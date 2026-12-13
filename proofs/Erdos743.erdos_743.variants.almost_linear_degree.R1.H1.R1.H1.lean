@@ -1,0 +1,4 @@
+import OMAReductions.R_Erdos743_erdos_743_variants_almost_linear_degree_R1_H1_R1
+
+theorem OMA.solution : OMA.R_Erdos743_erdos_743_variants_almost_linear_degree_R1_H1_R1.H1 := by
+  exact OMA.R_Erdos743_erdos_743_variants_almost_linear_degree_R1_H1_R1.degree_dichotomy
