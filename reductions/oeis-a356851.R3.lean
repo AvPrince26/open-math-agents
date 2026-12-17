@@ -4,7 +4,7 @@ import OMAStatements.S_oeis_a356851
 surjectivity by growth of the exponent of an occurring prime power.
 
 Every prime divides arbitrarily late terms and occurs as a value. These
-results are unconditional. If the multiples of p stopped, then every
+results are unconditional, as is occurrence of 2p and 3p for every prime p. If the multiples of p stopped, then every
 multiple of a suitable semiprime pr would be absent. Two disjoint pairs
 would force a large prime term q. An unused pq would keep the subsequent
 q-cofactors bounded by p. At the first exit y, gcd(y,p!) retains all the
@@ -21,8 +21,8 @@ new prime-coverage proof. -/
 namespace OMA.R_oeis_a356851_R3
 open OMA.S_oeis_a356851 ArithmeticFunction Filter
 
-/-- From an occurring prime to its first proper power. -/
-def H1 : Prop := ∀ p : ℕ, p.Prime → (∃ t, p ∈ terms t) → ∃ t, p^2 ∈ terms t
+/-- From an occurring prime above 3 to its first proper power. -/
+def H1 : Prop := ∀ p : ℕ, p.Prime → 3 < p → (∃ t, p ∈ terms t) → ∃ t, p^2 ∈ terms t
 
 /-- There is no final exponent among the proper powers of a fixed prime. -/
 def H2 : Prop := ∀ p k : ℕ, p.Prime → 2 ≤ k → (∃ t, p^k ∈ terms t) →
@@ -510,6 +510,132 @@ theorem prime_hit (p : ℕ) (hp : p.Prime) : ∃ t, p ∈ terms t := by
   rw [e]
   exact shares hp hp.pos (Nat.dvd_refl p) d
 
+/-- If p itself was just chosen, p and its predecessor are multiples
+of p. The next value is a multiple of p too. -/
+lemma flank (p t : ℕ) (hp : p.Prime) (e : «next» (terms t) = p) :
+    (∀ x ∈ (terms (t+1)).take 2, p ∣ x) ∧ p ∣ «next» (terms (t+1)) := by
+  obtain ⟨x,y,l,shape,_⟩ := adjacent t
+  have left : terms (t+1) = p::x::y::l := by rw [terms,e,shape]
+  have right : terms (t+2) = «next» (terms (t+1)) :: p :: terms t := by
+    rw [terms]
+    exact congrArg (List.cons _) (show terms (t+1) = p :: terms t by rw [terms,e])
+  have dx := power_test (k := 1) (x := x) hp (by rw [Nat.pow_one]; exact pair_gcd left)
+  constructor
+  · rw [left]
+    intro z hz
+    simp only [List.take_succ_cons,List.take_zero,List.mem_cons,List.not_mem_nil,or_false] at hz
+    rcases hz with rfl | rfl
+    · exact Nat.dvd_refl _
+    · exact dx
+  · exact power_test (k := 1) hp (by rw [Nat.pow_one,Nat.gcd_comm]; exact pair_gcd right)
+
+/-- When a multiple of p is selected after a pair of multiples, an
+unused p*r bounds its cofactor by r. -/
+lemma cofactor_bound (p r t : ℕ) (hp : p.Prime) (hr : r.Prime)
+    (two : ∀ x ∈ (terms t).take 2, p ∣ x) (d : p ∣ «next» (terms t))
+    (miss : p*r ∉ terms t) :
+    ∃ j, 0 < j ∧ j ≤ r ∧ p*j ∉ terms t ∧ «next» (terms t) = p*j := by
+  have mp := Nat.mul_pos hp.pos hr.pos
+  have le := minimum_at t _ mp miss (by
+    rw [two_factors hp hr]
+    exact fun x hx => shares hp mp (Nat.dvd_mul_right _ _) (two x hx))
+  obtain ⟨j,e⟩ := d
+  have pos := (valid t).1
+  have fresh := (valid t).2.1
+  rw [e] at pos fresh le
+  refine ⟨j,?_,Nat.le_of_mul_le_mul_left le hp.pos,fresh,e⟩
+  cases j with
+  | zero => rw [Nat.mul_zero] at pos; omega
+  | succ j => exact Nat.succ_pos _
+
+lemma after_double (p t : ℕ) (hp : p.Prime) (e : «next» (terms t) = p)
+    (f : «next» (terms (t+1)) = p*2) : p ∣ «next» (terms (t+2)) := by
+  let y := «next» (terms (t+2))
+  have shape : terms (t+2) = p*2 :: p :: terms t := by
+    rw [terms,f,terms,e]
+  have right : terms (t+3) = y :: p*2 :: p :: terms t := congrArg (List.cons y) shape
+  apply Classical.byContradiction
+  intro miss
+  have g := strip_prime p y 2 hp miss (pair_gcd right)
+  have dy := power_test (p := 2) (k := 1) (x := y) Nat.prime_two
+    (by rw [Nat.pow_one,Nat.gcd_comm]; exact g)
+  have pos : 0 < y := (valid (t+2)).1
+  have ne : y ≠ 2 := by
+    intro h
+    have old : 2 ∈ terms (t+2) := persists (Nat.zero_le _) (by change 2 ∈ [4,2,1]; decide)
+    exact (valid (t+2)).2.1 (show y ∈ terms (t+2) by rw [h]; exact old)
+  have le := Nat.le_of_dvd pos dy
+  have count := fewer 2 y (by decide) dy (by omega)
+  rw [Nat.primeFactorsList_prime Nat.prime_two,List.length_cons,List.length_nil] at count
+  have mem : p ∈ (terms (t+2)).take 2 := by
+    rw [shape,List.take_succ_cons,List.take_succ_cons]
+    exact List.mem_cons_of_mem _ List.mem_cons_self
+  have h := (valid (t+2)).2.2 p ((List.take_prefix_take_left count).subset mem)
+  exact miss (power_test (k := 1) hp (by rw [Nat.pow_one,Nat.gcd_comm]; exact h))
+
+lemma small_products (p t : ℕ) (hp : p.Prime) (e : «next» (terms t) = p) :
+    p*2 ∈ terms (t+2) ∧ p*3 ∈ terms (t+3) := by
+  have prev : p ∈ terms (t+1) := by rw [terms,e]; exact List.mem_cons_self
+  obtain ⟨two,d⟩ := flank p t hp e
+  have double : p*2 ∈ terms (t+2) := by
+    by_cases h : p*2 ∈ terms (t+1)
+    · exact List.mem_cons_of_mem _ h
+    obtain ⟨j,a,b,n,f⟩ := cofactor_bound _ _ _ hp Nat.prime_two two d h
+    have ne : j ≠ 1 := fun je => n (by rw [je,Nat.mul_one]; exact prev)
+    rw [terms,f,show j = 2 by omega]
+    exact List.mem_cons_self
+  refine ⟨double,?_⟩
+  by_cases h : p*3 ∈ terms (t+2)
+  · exact List.mem_cons_of_mem _ h
+  have h' : p*3 ∉ terms (t+1) := fun m => h (List.mem_cons_of_mem _ m)
+  obtain ⟨j,a,b,n,f⟩ := cofactor_bound _ _ _ hp Nat.prime_three two d h'
+  have ne : j ≠ 1 := fun je => n (by rw [je,Nat.mul_one]; exact prev)
+  have ne3 : j ≠ 3 := by
+    intro je
+    apply h
+    rw [terms,f,je]
+    exact List.mem_cons_self
+  rw [show j = 2 by omega] at f
+  have newtwo : ∀ x ∈ (terms (t+2)).take 2, p ∣ x := by
+    rw [terms,f,terms,e]
+    intro x hx
+    simp only [List.take_succ_cons,List.take_zero,List.mem_cons,List.not_mem_nil,or_false] at hx
+    rcases hx with rfl | rfl
+    · exact Nat.dvd_mul_right _ _
+    · exact Nat.dvd_refl _
+  obtain ⟨k,c,l,u,z⟩ := cofactor_bound _ _ _ hp Nat.prime_three newtwo (after_double p t hp e f) h
+  have k1 : k ≠ 1 := fun he => u (by rw [he,Nat.mul_one]; exact List.mem_cons_of_mem _ prev)
+  have k2 : k ≠ 2 := fun he => u (by rw [he]; exact double)
+  rw [terms,z,show k = 3 by omega]
+  exact List.mem_cons_self
+
+lemma entry_after_seed (p : ℕ) (hp : p.Prime) (ne : p ≠ 2) :
+    ∃ t, «next» (terms t) = p := by
+  have out : p ∉ terms 0 := by
+    change p ∉ [4,2,1]
+    intro h
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with e | e | e
+    · have dv : 2 ∣ p := by rw [e]; decide
+      exact ne ((Nat.prime_dvd_prime_iff_eq Nat.prime_two hp).mp dv).symm
+    · exact ne e
+    · have := hp.one_lt
+      omega
+  obtain ⟨t,mem⟩ := prime_hit p hp
+  obtain ⟨j,_,h⟩ := new_after mem out
+  exact ⟨j,h⟩
+
+/-- Two infinite families of composites are unconditionally present. -/
+theorem double_and_triple (p : ℕ) (hp : p.Prime) :
+    (∃ t, p*2 ∈ terms t) ∧ (∃ t, p*3 ∈ terms t) := by
+  by_cases e : p = 2
+  · obtain ⟨j,h⟩ := entry_after_seed 3 Nat.prime_three (by decide)
+    rw [e,Nat.mul_comm 2 3]
+    exact ⟨⟨0,by change 4 ∈ [4,2,1]; decide⟩,⟨j+2,(small_products 3 j Nat.prime_three h).1⟩⟩
+  obtain ⟨t,h⟩ := entry_after_seed p hp e
+  have pair := small_products p t hp h
+  exact ⟨⟨t+2,pair.1⟩,⟨t+3,pair.2⟩⟩
+
 /-- At the selection of p^k every smaller multiple of p with at most
 k prime factors is already in the history. -/
 theorem before_power (p k t m : ℕ) (hp : p.Prime) (hm : 0 < m) (d : p ∣ m)
@@ -528,7 +654,18 @@ theorem before_power (p k t m : ℕ) (hp : p.Prime) (hm : 0 < m) (d : p ∣ m)
 lemma higher (start : H1) (grow : H2) (p : ℕ) (hp : p.Prime) (B : ℕ) :
     ∃ k, B+2 ≤ k ∧ ∃ t, p^k ∈ terms t := by
   induction B with
-  | zero => exact ⟨2,Nat.le_refl _,start p hp (prime_hit p hp)⟩
+  | zero =>
+    refine ⟨2,Nat.le_refl _,?_⟩
+    by_cases large : 3 < p
+    · exact start p hp large (prime_hit p hp)
+    have := hp.two_le
+    rw [show p^2 = p*p by rw [Nat.pow_succ,Nat.pow_one]]
+    have cases23 : p = 2 ∨ p = 3 := by omega
+    rcases cases23 with e | e
+    · rw [e]
+      exact (double_and_triple 2 Nat.prime_two).1
+    · rw [e]
+      exact (double_and_triple 3 Nat.prime_three).2
   | succ B ih =>
     obtain ⟨k,b,h⟩ := ih
     obtain ⟨l,lt,mem⟩ := grow p k hp (by omega) h
