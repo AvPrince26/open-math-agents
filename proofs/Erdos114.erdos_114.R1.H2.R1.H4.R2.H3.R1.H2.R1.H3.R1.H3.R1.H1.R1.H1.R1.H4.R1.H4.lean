@@ -1,85 +1,15 @@
 import OMAReductions.R_Erdos114_erdos_114_R1_H2_R1_H4_R2_H3_R1_H2_R1_H3_R1_H3_R1_H1_R1_H1_R1_H4_R1
 import Mathlib
-
+set_option maxHeartbeats 30000000 in
+section
+set_option maxRecDepth 60000 in
+section
 
 noncomputable section
 open Set MeasureTheory Polynomial
 open scoped ENNReal
 namespace EHP
-def cubicPhaseTest (n α β f g θ h : ℝ) : ℝ :=
-  g ^ 2 * Real.sin (n * θ + α) ^ 2 * Real.sin ((n - 3) * θ + α + β) ^ 2 +
-  4 / 27 * f ^ 3 * Real.sin (n * θ + α) * Real.sin ((n - 2) * θ + α) ^ 3 +
-  2 * h * f * g * Real.sin (2 * θ) * Real.sin (n * θ + α) * Real.sin ((n - 3) * θ + α + β) +
-  h ^ 2 * f ^ 2 * (Real.sin (2 * θ) ^ 2 - 4 / 3 * Real.sin ((n - 2) * θ + α) ^ 2) +
-  4 * h ^ 3 * g * Real.cos (n * θ + α) * Real.sin ((n - 3) * θ + α + β) +
-  4 * h ^ 4 * f * Real.cos (2 * θ) - 4 * h ^ 6
-
-def quinticPhaseArea (α β f g : ℝ) : ℝ≥0∞ :=
-  ∫⁻ θ in Icc (0:ℝ) Real.pi, ∫⁻ h : ℝ, if 0<cubicPhaseTest 5 α β f g θ h then (1:ℝ≥0∞) else 0
-
-theorem lintegral_Icc_translate (f : ℝ → ℝ≥0∞) (a b c : ℝ) :
-    (∫⁻ x in Icc a b, f (x+c)) = ∫⁻ x in Icc (a+c) (b+c), f x := by
-  have hm (x : ℝ) : x+c ∈ Icc (a+c) (b+c) ↔ x ∈ Icc a b := by
-    simp only [mem_Icc, add_le_add_iff_right]
-  calc
-    _ = ∫⁻ x : ℝ, (Icc (a+c) (b+c)).indicator f (x+c) := by
-      rw [← lintegral_indicator measurableSet_Icc]
-      apply lintegral_congr
-      intro x
-      simp only [Set.indicator_apply,hm]
-    _ = ∫⁻ x : ℝ, (Icc (a+c) (b+c)).indicator f x :=
-      lintegral_add_right_eq_self (μ:=volume) _ c
-    _ = _ := lintegral_indicator measurableSet_Icc _
-
-theorem lintegral_Icc_double (f : ℝ → ℝ≥0∞) (T : ℝ) (hT : 0  ≤  T) :
-    (∫⁻ x in Icc (0:ℝ) (2*T), f x) =
-      (∫⁻ x in Icc (0:ℝ) T, f x) +
-      ∫⁻ x in Icc (0:ℝ) T, f (x+T) := by
-  have hs : (∫⁻ x in Ioc (0:ℝ) (2*T), f x) =
-      (∫⁻ x in Ioc (0:ℝ) T, f x) + ∫⁻ x in Ioc T (2*T), f x := by
-    rw [← Ioc_union_Ioc_eq_Ioc hT (by linarith : T  ≤  2*T),
-      lintegral_union measurableSet_Ioc (Ioc_disjoint_Ioc_of_le le_rfl)]
-  have ht := lintegral_Icc_translate f 0 T T
-  rw [zero_add,show T+T=2*T by ring] at ht
-  rw [ht]
-  simpa only [Measure.restrict_congr_set Ioc_ae_eq_Icc] using hs
-
-theorem lintegral_Ioi_comp_neg (f : ℝ → ℝ≥0∞) :
-    (∫⁻ h in Ioi (0:ℝ), f (-h)) = ∫⁻ h in Iio (0:ℝ), f h := by
-  calc
-    _ = ∫⁻ h : ℝ, (Iio (0:ℝ)).indicator f (-h) := by
-      rw [← lintegral_indicator measurableSet_Ioi]
-      apply lintegral_congr
-      intro h
-      simp only [Set.indicator_apply,mem_Ioi,mem_Iio,neg_lt_zero]
-    _ = ∫⁻ h : ℝ, (Iio (0:ℝ)).indicator f h :=
-      lintegral_neg_eq_self (μ:=volume) _
-    _ = _ := lintegral_indicator measurableSet_Iio _
-
-theorem lintegral_Ioi_add_comp_neg (f : ℝ → ℝ≥0∞) :
-    (∫⁻ h in Ioi (0:ℝ), f h) + (∫⁻ h in Ioi (0:ℝ), f (-h)) =
-      ∫⁻ h : ℝ, f h := by
-  rw [lintegral_Ioi_comp_neg,Measure.restrict_congr_set Iio_ae_eq_Iic]
-  simpa only [compl_Ioi] using lintegral_add_compl f (A:=Ioi (0:ℝ)) measurableSet_Ioi
-
-theorem exists_closed_strip_cell (N : ℕ) (hN : 0 < N) (a x : ℝ) (hx : 0  ≤  x)
-    (ht : x  ≤  (N:ℝ)*a) :
-    ∃ i < N, (i:ℝ)*a  ≤  x ∧ x  ≤  (i+1:ℕ)*a := by
-  induction N with
-  | zero => omega
-  | succ n ih =>
-    by_cases hn : (n:ℝ)*a  ≤  x
-    · exact ⟨n, Nat.lt_succ_self _, hn, ht⟩
-    · have hn0 : 0 < n := by
-        apply Nat.pos_of_ne_zero
-        intro hz
-        exact hn (by simpa only [hz,Nat.cast_zero,zero_mul] using hx)
-      obtain ⟨i,hi,hh⟩ := ih hn0 (le_of_not_ge hn)
-      exact ⟨i, Nat.lt_succ_of_lt hi, hh⟩
-
-
 end EHP
-
 
 noncomputable section
 
@@ -104,9 +34,6 @@ theorem trigZeroCoeff_spec (n : ℕ) :
 
 def sinTaylor (n : ℕ) (x : ℝ) : ℝ :=
   ∑ k ∈ Finset.range (n + 1), ((trigZeroCoeff k).1 : ℝ) * x ^ k / (k.factorial : ℝ)
-
-def cosTaylor (n : ℕ) (x : ℝ) : ℝ :=
-  ∑ k ∈ Finset.range (n + 1), ((trigZeroCoeff k).2 : ℝ) * x ^ k / (k.factorial : ℝ)
 
 /-- A Taylor bound with the factorial of the first omitted degree. -/
 theorem taylor_at_zero_bound (f : ℝ → ℝ) (n : ℕ) (x : ℝ)
@@ -151,48 +78,7 @@ theorem sinTaylor_error (n : ℕ) (x : ℝ) :
     taylor_at_zero_bound Real.sin n x Real.contDiff_sin
       (Real.abs_iteratedDeriv_sin_le_one (n + 1))
 
-theorem cosTaylor_error (n : ℕ) (x : ℝ) :
-    |Real.cos x - cosTaylor n x|  ≤  |x| ^ (n + 1) / ((n + 1).factorial : ℝ) := by
-  simpa only [cosTaylor, (trigZeroCoeff_spec _).2] using
-    taylor_at_zero_bound Real.cos n x Real.contDiff_cos
-      (Real.abs_iteratedDeriv_cos_le_one (n + 1))
-
-/-- Rational data enclose a sine value once the polynomial and remainder
-bounds have been checked. -/
-theorem sin_mem_of_taylor (n : ℕ) (x a b e : ℝ)
-    (ha : a + e  ≤  sinTaylor n x) (hb : sinTaylor n x  ≤  b - e)
-    (he : |x| ^ (n + 1) / ((n + 1).factorial : ℝ)  ≤  e) :
-    Real.sin x ∈ Set.Icc a b := by
-  have H := abs_le.mp ((sinTaylor_error n x).trans he)
-  constructor <;> linarith
-
-theorem cos_mem_of_taylor (n : ℕ) (x a b e : ℝ)
-    (ha : a + e  ≤  cosTaylor n x) (hb : cosTaylor n x  ≤  b - e)
-    (he : |x| ^ (n + 1) / ((n + 1).factorial : ℝ)  ≤  e) :
-    Real.cos x ∈ Set.Icc a b := by
-  have H := abs_le.mp ((cosTaylor_error n x).trans he)
-  constructor <;> linarith
-
-/-- Evaluation at a rational center also encloses a nearby irrational
-argument. The displacement is controlled by the exact Lipschitz constant. -/
-theorem sin_mem_of_taylor_center (n : ℕ) (x y a b e δ : ℝ)
-    (ha : a + e + δ  ≤  sinTaylor n y) (hb : sinTaylor n y  ≤  b - e - δ)
-    (he : |y| ^ (n + 1) / ((n + 1).factorial : ℝ)  ≤  e)
-    (hδ : |x - y|  ≤  δ) : Real.sin x ∈ Set.Icc a b := by
-  have happrox := abs_le.mp ((sinTaylor_error n y).trans he)
-  have hnear := abs_le.mp ((Real.abs_sin_sub_sin_le x y).trans hδ)
-  constructor <;> linarith
-
-theorem cos_mem_of_taylor_center (n : ℕ) (x y a b e δ : ℝ)
-    (ha : a + e + δ  ≤  cosTaylor n y) (hb : cosTaylor n y  ≤  b - e - δ)
-    (he : |y| ^ (n + 1) / ((n + 1).factorial : ℝ)  ≤  e)
-    (hδ : |x - y|  ≤  δ) : Real.cos x ∈ Set.Icc a b := by
-  have happrox := abs_le.mp ((cosTaylor_error n y).trans he)
-  have hnear := abs_le.mp ((Real.abs_cos_sub_cos_le x y).trans hδ)
-  constructor <;> linarith
-
 end EHP
-
 
 namespace EHP.Certificates
 
@@ -220,8 +106,6 @@ def mul (I J : IntSpan) : IntSpan :=
 def absLo (I : IntSpan) : ℤ := max 0 (max I.lo (-I.hi))
 def absHi (I : IntSpan) : ℤ := max (-I.lo) I.hi
 def square (I : IntSpan) : IntSpan := ⟨I.absLo^2,I.absHi^2⟩
-
-theorem point_mem (a : ℤ) : (point a).Contains (a:ℝ) := ⟨le_rfl,le_rfl⟩
 
 theorem add_mem {I J : IntSpan} {x y : ℝ} (hx : I.Contains x) (hy : J.Contains y) :
     (I.add J).Contains (x+y) := by
@@ -292,7 +176,6 @@ structure IntRectangle where
 namespace IntRectangle
 
 def Contains (I : IntRectangle) (z : ℂ) : Prop := I.re.Contains z.re ∧ I.im.Contains z.im
-def realPoint (a : ℤ) : IntRectangle := ⟨.point a,.point 0⟩
 def add (I J : IntRectangle) : IntRectangle := ⟨I.re.add J.re,I.im.add J.im⟩
 def sub (I J : IntRectangle) : IntRectangle := ⟨I.re.sub J.re,I.im.sub J.im⟩
 def neg (I : IntRectangle) : IntRectangle := ⟨I.re.neg,I.im.neg⟩
@@ -301,13 +184,6 @@ def mul (I J : IntRectangle) : IntRectangle :=
   ⟨(I.re.mul J.re).sub (I.im.mul J.im),(I.re.mul J.im).add (I.im.mul J.re)⟩
 def square (I : IntRectangle) : IntRectangle :=
   ⟨I.re.square.sub I.im.square,.scale 2 (I.re.mul I.im)⟩
-def normSq (I : IntRectangle) : IntSpan := I.re.square.add I.im.square
-def det (I J : IntRectangle) : IntSpan := (I.re.mul J.im).sub (I.im.mul J.re)
-
-theorem realPoint_mem (a : ℤ) : (realPoint a).Contains (a:ℂ) := by
-  simpa only [Contains,realPoint,Complex.intCast_re,Complex.intCast_im,Int.cast_zero] using
-    And.intro (IntSpan.point_mem a) (IntSpan.point_mem 0)
-
 theorem add_mem {I J : IntRectangle} {z w : ℂ} (hz : I.Contains z) (hw : J.Contains w) :
     (I.add J).Contains (z+w) := ⟨IntSpan.add_mem hz.1 hw.1,IntSpan.add_mem hz.2 hw.2⟩
 
@@ -339,18 +215,8 @@ theorem square_mem {I : IntRectangle} {z : ℂ} (hz : I.Contains z) :
   · rw [show z.re*z.im+z.im*z.re=2*(z.re*z.im) by ring]
     exact hi
 
-theorem normSq_mem {I : IntRectangle} {z : ℂ} (hz : I.Contains z) :
-    I.normSq.Contains (‖z‖^2) := by
-  rw [Complex.sq_norm,Complex.normSq_apply,←sq,←sq]
-  exact IntSpan.add_mem (IntSpan.square_mem hz.1) (IntSpan.square_mem hz.2)
-
-theorem det_mem {I J : IntRectangle} {z w : ℂ} (hz : I.Contains z) (hw : J.Contains w) :
-    (I.det J).Contains (z.re*w.im-z.im*w.re) :=
-  IntSpan.sub_mem (IntSpan.mul_mem hz.1 hw.2) (IntSpan.mul_mem hz.2 hw.1)
-
 end IntRectangle
 end EHP.Certificates
-
 
 namespace EHP.Certificates.QuinticSineGrid
 
@@ -464,18 +330,6 @@ theorem sample_correct (a : ℕ → ℤ) (hv : (List.range 257).all (quarterChec
     exact H
 
 def span (a : ℕ → ℤ) (k : ℕ) : IntSpan := ⟨sample a k - 2,sample a k + 2⟩
-
-theorem sin_mem (a : ℕ → ℤ) (hv : (List.range 257).all (quarterCheck a)=true) (k : ℕ) :
-    (span a k).Contains (65536*Real.sin (angle k)) := by
-  have hh := abs_le.mp (sample_correct a hv k)
-  simp only [IntSpan.Contains,span,Int.cast_add,Int.cast_sub,Int.cast_ofNat]
-  constructor <;> linarith only [hh.1,hh.2]
-
-theorem cos_mem (a : ℕ → ℤ) (hv : (List.range 257).all (quarterCheck a)=true) (k : ℕ) :
-    (span a (k+256)).Contains (65536*Real.cos (angle k)) := by
-  have h := sin_mem a hv (k+256)
-  rw [show angle (k+256)=angle k+Real.pi/2 by unfold angle; push_cast; ring,Real.sin_add_pi_div_two] at h
-  exact h
 
 end EHP.Certificates.QuinticSineGrid
 
@@ -617,7 +471,6 @@ instance {R : Type*} [Zero R] [LT R] [DecidableLT R] (B : Controls R) : Decidabl
 def positive (p : HeightSextic) (w : QuinticPaired.Band) : Bool :=
   decide ((p.controls (w.lo:ℤ) w.hi).Positive)
 
-set_option maxHeartbeats 6000000 in
 private theorem expansion (p : HeightSextic) (l u x : ℝ) :
     let B := p.controls l u
     120*(u-l)^6*p.value x =
@@ -678,8 +531,6 @@ def packedQuarter : ℕ → ℕ
 def quarter (k : ℕ) : ℤ :=
   (((packedQuarter (k/16)) >>> (17*(k%16))) % 131072 : ℕ)
 
-set_option maxRecDepth 2000 in
-set_option maxHeartbeats 2000000 in
 theorem quarter_valid : (List.range 257).all (QuinticSineGrid.quarterCheck quarter) = true := by
   decide +kernel
 
@@ -736,23 +587,6 @@ def rowCheck (i quota j : ℕ) : List Column → Bool
 /-- The same lower bound in height ticks applies to all 32 angle cells. -/
 inductive Row (i quota : ℕ) : Prop where
   | checked (cs : List Column) (size : cs.length = 32) (ok : rowCheck i quota 0 cs = true)
-
-private theorem exists_column_aux {i quota k : ℕ} (cs : List Column)
-    (hc : rowCheck i quota k cs = true) (j : ℕ) (hl : k  ≤  j) (hu : j < k + cs.length) :
-    ∃ c, columnCheck i j quota c = true := by
-  induction cs generalizing k with
-  | nil => simp at hu; omega
-  | cons c tail ih =>
-    have ok : columnCheck i k quota c = true ∧ rowCheck i quota (k+1) tail = true := by
-      simpa only [rowCheck, Bool.and_eq_true] using hc
-    by_cases he : j=k
-    · subst j; exact ⟨c,ok.1⟩
-    · exact ih ok.2 (by omega) (by simp only [List.length_cons] at hu; omega)
-
-theorem Row.exists_column {i quota : ℕ} (row : Row i quota) (j : ℕ) (hj : j < 32) :
-    ∃ c, columnCheck i j quota c = true := by
-  obtain ⟨cs, size, ok⟩ := row
-  exact exists_column_aux cs ok j (Nat.zero_le j) (by simpa only [Nat.zero_add,size] using hj)
 
 end EHP.Certificates.QuinticQuarter
 
@@ -836,109 +670,6 @@ open scoped ENNReal
 
 namespace EHP
 
-private theorem phase_add_alpha (α β f g θ h : ℝ) :
-    cubicPhaseTest 5 (α+Real.pi) β f g θ h = cubicPhaseTest 5 α β f g θ h := by
-  unfold cubicPhaseTest
-  rw [show 5*θ+(α+Real.pi)=5*θ+α+Real.pi by ring,
-    show (5-3)*θ+(α+Real.pi)+β=(5-3)*θ+α+β+Real.pi by ring,
-    show (5-2)*θ+(α+Real.pi)=(5-2)*θ+α+Real.pi by ring]
-  simp only [Real.sin_add_pi,Real.cos_add_pi]
-  ring
-
-private theorem phase_add_beta (α β f g θ h : ℝ) :
-    cubicPhaseTest 5 α (β+Real.pi) f g θ h = cubicPhaseTest 5 α β f g θ (-h) := by
-  unfold cubicPhaseTest
-  rw [show (5-3)*θ+α+(β+Real.pi)=(5-3)*θ+α+β+Real.pi by ring,Real.sin_add_pi]
-  ring
-
-private theorem phase_reflection (α β f g θ h : ℝ) :
-    cubicPhaseTest 5 (-α) (-β) f g (Real.pi-θ) h = cubicPhaseTest 5 α β f g θ h := by
-  have s₅ (x : ℝ) : Real.sin (5*Real.pi-x)=Real.sin x := by
-    have ht := Real.sin_nat_mul_pi_sub x 5
-    norm_num at ht
-    exact ht
-  have c₅ (x : ℝ) : Real.cos (5*Real.pi-x)= -Real.cos x := by
-    have ht := Real.cos_nat_mul_pi_sub x 5
-    norm_num at ht
-    exact ht
-  have s₃ (x : ℝ) : Real.sin (3*Real.pi-x)=Real.sin x := by
-    have ht := Real.sin_nat_mul_pi_sub x 3
-    norm_num at ht
-    exact ht
-  have s₂ (x : ℝ) : Real.sin (2*Real.pi-x)= -Real.sin x := by
-    simpa using Real.sin_nat_mul_pi_sub x 2
-  have c₂ (x : ℝ) : Real.cos (2*Real.pi-x)=Real.cos x := by
-    simpa using Real.cos_nat_mul_pi_sub x 2
-  unfold cubicPhaseTest
-  norm_num only [show (5:ℝ)-3=2 by norm_num,show (5:ℝ)-2=3 by norm_num]
-  rw [show 5*(Real.pi-θ)+ -α=5*Real.pi-(5*θ+α) by ring,
-    show 3*(Real.pi-θ)+ -α=3*Real.pi-(3*θ+α) by ring,
-    show 2*(Real.pi-θ)+ -α+ -β=2*Real.pi-(2*θ+α+β) by ring,
-    show 2*(Real.pi-θ)=2*Real.pi-(2*θ) by ring]
-  simp only [s₅,c₅,s₃,s₂,c₂]
-  ring
-
-theorem quintic_phase_area_periodic_alpha (β f g : ℝ) :
-    Function.Periodic (fun α => quinticPhaseArea α β f g) Real.pi := by
-  intro α
-  simp only [quinticPhaseArea,phase_add_alpha]
-
-theorem quintic_phase_area_periodic_beta (α f g : ℝ) :
-    Function.Periodic (fun β => quinticPhaseArea α β f g) Real.pi := by
-  intro β
-  simp only [quinticPhaseArea,phase_add_beta]
-  apply lintegral_congr
-  intro θ
-  exact lintegral_neg_eq_self (μ:=volume)
-    (fun h : ℝ => if 0<cubicPhaseTest 5 α β f g θ h then (1:ℝ≥0∞) else 0)
-
-private theorem reflect_angle_integral (F : ℝ → ℝ≥0∞) :
-    (∫⁻ θ in Icc (0:ℝ) Real.pi, F (Real.pi-θ))=∫⁻ θ in Icc (0:ℝ) Real.pi, F θ := by
-  let S := Icc (0:ℝ) Real.pi
-  calc
-    _ = ∫⁻ θ : ℝ, S.indicator F (Real.pi-θ) := by
-      rw [←lintegral_indicator measurableSet_Icc]
-      apply lintegral_congr
-      intro θ
-      have h : Real.pi-θ∈S ↔ θ∈S := by
-        change (0 ≤ Real.pi-θ ∧ Real.pi-θ ≤ Real.pi) ↔ (0 ≤ θ ∧ θ ≤ Real.pi)
-        constructor <;> rintro ⟨h₁,h₂⟩ <;> constructor <;> linarith
-      simp only [Set.indicator_apply,h,S]
-    _ = ∫⁻ θ : ℝ, S.indicator F θ := lintegral_sub_left_eq_self _ _
-    _ = _ := lintegral_indicator measurableSet_Icc F
-
-theorem quintic_phase_area_reflect (α β f g : ℝ) :
-    quinticPhaseArea (-α) (-β) f g=quinticPhaseArea α β f g := by
-  have h (θ h : ℝ) : cubicPhaseTest 5 (-α) (-β) f g θ h =
-      cubicPhaseTest 5 α β f g (Real.pi-θ) h := by
-    simpa only [sub_sub_cancel] using phase_reflection α β f g (Real.pi-θ) h
-  simp only [quinticPhaseArea,h]
-  exact reflect_angle_integral
-    (fun θ => ∫⁻ h : ℝ, if 0<cubicPhaseTest 5 α β f g θ h then (1:ℝ≥0∞) else 0)
-
-/-- A single representative of the phases works for every pair of coefficient sizes. -/
-theorem quintic_phase_representative (α β : ℝ) :
-    ∃ a ∈ Icc (0:ℝ) (Real.pi/2), ∃ b ∈ Icc (0:ℝ) Real.pi,
-      ∀ f g, quinticPhaseArea α β f g=quinticPhaseArea a b f g := by
-  let a := toIcoMod Real.pi_pos 0 α
-  let b := toIcoMod Real.pi_pos 0 β
-  have ha : a∈Ico (0:ℝ) Real.pi := toIcoMod_mem_Ico' Real.pi_pos _
-  have hb : b∈Ico (0:ℝ) Real.pi := toIcoMod_mem_Ico' Real.pi_pos _
-  have hred (f g : ℝ) : quinticPhaseArea α β f g=quinticPhaseArea a b f g := by
-    dsimp [a,b]
-    rw [←self_sub_toIcoDiv_zsmul,←self_sub_toIcoDiv_zsmul]
-    exact (((quintic_phase_area_periodic_beta _ f g).sub_zsmul_eq _).trans
-      ((quintic_phase_area_periodic_alpha β f g).sub_zsmul_eq _)).symm
-  by_cases h : a ≤ Real.pi/2
-  · exact ⟨a,⟨ha.1,h⟩,b,⟨hb.1,hb.2.le⟩,hred⟩
-  · refine ⟨Real.pi-a,⟨sub_nonneg.mpr ha.2.le,by linarith only [lt_of_not_ge h]⟩,
-      Real.pi-b,⟨sub_nonneg.mpr hb.2.le,sub_le_self _ hb.1⟩,?_⟩
-    intro f g
-    rw [hred,←quintic_phase_area_reflect a b,show Real.pi-a= -a+Real.pi by ring,
-      show Real.pi-b= -b+Real.pi by ring]
-    exact (((quintic_phase_area_periodic_beta _ f g) (-b)).trans
-      ((quintic_phase_area_periodic_alpha (-b) f g) (-a))).symm
-
 end EHP
 
 noncomputable section
@@ -954,96 +685,6 @@ def cubicEvenSlice (n α f θ h : ℝ) : ℝ :=
   h^2*((f*Real.sin (2*θ))^2-4/3*(f*Real.sin ((n-2)*θ+α))^2) +
   4*h^4*f*Real.cos (2*θ)-4*h^6
 
-private theorem phase_even_expansion (n α β f g θ h : ℝ) :
-    let y := Real.sin (n*θ+α)
-    let c := g*Real.sin ((n-3)*θ+α+β)
-    let b := 2*h*f*Real.sin (2*θ)*y+4*h^3*Real.cos (n*θ+α)
-    cubicPhaseTest n α β f g θ h=cubicEvenSlice n α f θ h+c*b+(c*y)^2 := by
-  dsimp [cubicPhaseTest,cubicEvenSlice]
-  ring
-
-/-- Completing the square in the constant coefficient of the slice.
-The remaining term is the cube of its depressed cubic's linear coefficient,
-up to the explicit positive factor. -/
-theorem cubic_phase_square_identity (n α β f g θ h : ℝ) :
-    let y := Real.sin (n*θ+α)
-    let c := g*Real.sin ((n-3)*θ+α+β)
-    let b := 2*h*f*Real.sin (2*θ)*y+4*h^3*Real.cos (n*θ+α)
-    4*y^2*cubicPhaseTest n α β f g θ h =
-      (2*y^2*c+b)^2+16/27*(y*(f*Real.sin ((n-2)*θ+α))-3*h^2)^3 := by
-  dsimp only
-  rw [phase_even_expansion]
-  dsimp [cubicEvenSlice]
-  rw [show (n-2)*θ+α=(n*θ+α)-2*θ by ring,Real.sin_sub]
-  linear_combination -(16*h^6)*(Real.sin_sq_add_cos_sq (n*θ+α))
-
-/-- This condition on the leading and linear terms forces a positive
-discriminant for every constant coefficient of the slice. -/
-theorem cubic_phase_positive_of_slope (n α β f g θ h : ℝ)
-    (hs : 3*h^2<Real.sin (n*θ+α)*(f*Real.sin ((n-2)*θ+α))) :
-    0<cubicPhaseTest n α β f g θ h := by
-  have hh := cubic_phase_square_identity n α β f g θ h
-  dsimp only at hh
-  have hprod : 0 < 4*(Real.sin (n*θ+α))^2 * cubicPhaseTest n α β f g θ h := by
-    rw [hh]
-    exact add_pos_of_nonneg_of_pos (sq_nonneg _) (mul_pos (by norm_num) (pow_pos (sub_pos.mpr hs) 3))
-  by_contra! he
-  exact hprod.not_ge (mul_nonpos_of_nonneg_of_nonpos (by positivity) he)
-
-private theorem cubic_pair_positive (n α β f g θ h : ℝ)
-    (he : 0<cubicEvenSlice n α f θ h) :
-    0<cubicPhaseTest n α β f g θ h ∨ 0<cubicPhaseTest n α β f g θ (-h) := by
-  rw [phase_even_expansion,phase_even_expansion]
-  have hsym : cubicEvenSlice n α f θ (-h)=cubicEvenSlice n α f θ h := by
-    unfold cubicEvenSlice; ring
-  rw [hsym]
-  by_contra! hz
-  nlinarith only [he,hz.1,hz.2,sq_nonneg
-    (g*Real.sin ((n-3)*θ+α+β)*Real.sin (n*θ+α))]
-
-private theorem phase_measurable_height (n α β f g θ : ℝ) :
-    Measurable (fun h : ℝ => if 0<cubicPhaseTest n α β f g θ h then (1:ℝ≥0∞) else 0) := by
-  have hcont : Continuous (fun h => cubicPhaseTest n α β f g θ h) := by unfold cubicPhaseTest; fun_prop
-  exact Measurable.ite (isOpen_lt continuous_const hcont).measurableSet measurable_const measurable_const
-
-/-- At heights h and -h, the even part alone can certify one intersection
-loss. The slope condition certifies two, independently of both g and β. -/
-theorem cubic_pair_indicator_bound (n α β f g θ h : ℝ) :
-    (if 0<cubicEvenSlice n α f θ h then (1:ℝ≥0∞) else 0) +
-      (if 3*h^2<Real.sin (n*θ+α)*(f*Real.sin ((n-2)*θ+α)) then (1:ℝ≥0∞) else 0)  ≤ 
-    (if 0<cubicPhaseTest n α β f g θ h then (1:ℝ≥0∞) else 0) +
-      (if 0<cubicPhaseTest n α β f g θ (-h) then (1:ℝ≥0∞) else 0) := by
-  by_cases hs : 3*h^2<Real.sin (n*θ+α)*(f*Real.sin ((n-2)*θ+α))
-  · have hp := cubic_phase_positive_of_slope n α β f g θ h hs
-    have hm := cubic_phase_positive_of_slope n α β f g θ (-h) (by simpa only [neg_sq] using hs)
-    simp only [if_pos hs,if_pos hp,if_pos hm]
-    split <;> simp
-  · simp only [if_neg hs,add_zero]
-    by_cases he : 0<cubicEvenSlice n α f θ h
-    · rcases cubic_pair_positive n α β f g θ h he with hp|hm
-      · simp [he,hp]
-      · simp [he,hm]
-    · simp [he]
-
-theorem quintic_phase_area_ge_paired (α β f g : ℝ) :
-    (∫⁻ θ in Icc (0:ℝ) Real.pi, ∫⁻ h in Ioi (0:ℝ),
-      (if 0<cubicEvenSlice 5 α f θ h then (1:ℝ≥0∞) else 0) +
-      (if 3*h^2<Real.sin (5*θ+α)*(f*Real.sin (3*θ+α)) then (1:ℝ≥0∞) else 0))  ≤ 
-      quinticPhaseArea α β f g := by
-  unfold quinticPhaseArea
-  apply lintegral_mono
-  intro θ
-  let F := fun h : ℝ => if 0<cubicPhaseTest 5 α β f g θ h then (1:ℝ≥0∞) else 0
-  calc
-    _  ≤  ∫⁻ h in Ioi (0:ℝ), F h+F (-h) := by
-      apply lintegral_mono
-      intro h
-      simpa only [F,show (5:ℝ)-2=3 by norm_num] using
-        cubic_pair_indicator_bound 5 α β f g θ h
-    _ = _ := by
-      rw [lintegral_add_left (phase_measurable_height 5 α β f g θ)]
-      exact lintegral_Ioi_add_comp_neg F
-
 end EHP
 
 noncomputable section
@@ -1056,72 +697,6 @@ namespace EHP
 out the constant coefficient of the real cubic slice. -/
 def cubicOddFactor (n α f θ h : ℝ) : ℝ :=
   2*h*f*Real.sin (2*θ)*Real.sin (n*θ+α) + 4*h^3*Real.cos (n*θ+α)
-
-/-- At opposite heights the two signs depend on the constant coefficient
-only through its absolute value. This identity also holds when either
-discriminant vanishes. -/
-theorem cubic_opposite_sign_counts (n α β f g θ h : ℝ) :
-    let E := cubicEvenSlice n α f θ h
-    let y := Real.sin (n*θ+α)
-    let C := |g*Real.sin ((n-3)*θ+α+β)|
-    let B := |cubicOddFactor n α f θ h|
-    (if 0<cubicPhaseTest n α β f g θ h then (1:ℝ≥0∞) else 0) +
-      (if 0<cubicPhaseTest n α β f g θ (-h) then 1 else 0) =
-    (if 0<E+C^2*y^2+C*B then 1 else 0) + (if 0<E+C^2*y^2-C*B then 1 else 0) := by
-  dsimp only
-  let c := g*Real.sin ((n-3)*θ+α+β)
-  let y := Real.sin (n*θ+α)
-  let B := cubicOddFactor n α f θ h
-  let W := cubicEvenSlice n α f θ h + c^2*y^2
-  have hplus : cubicPhaseTest n α β f g θ h = W+c*B := by
-    dsimp [W,c,y,B,cubicEvenSlice,cubicOddFactor,cubicPhaseTest]; ring
-  have hminus : cubicPhaseTest n α β f g θ (-h) = W-c*B := by
-    dsimp [W,c,y,B,cubicEvenSlice,cubicOddFactor,cubicPhaseTest]; ring
-  rw [hplus,hminus,sq_abs,←abs_mul]
-  change _ = (if 0<W+|c*B| then 1 else 0) + (if 0<W-|c*B| then 1 else 0)
-  rcases le_total 0 (c*B) with hs|hs
-  · rw [abs_of_nonneg hs]
-  · rw [abs_of_nonpos hs,←sub_eq_add_neg,sub_neg_eq_add,add_comm]
-
-/-- For C in [a,b], the lower of the two signed discriminants is positive
-throughout the interval if its three quadratic Bernstein coefficients are
-positive. The interval may consist of a single point. -/
-theorem cubic_constant_interval_positive (E Y B a b C : ℝ)
-    (hC : C ∈ Icc a b) (h₀ : 0<E+a^2*Y-a*B)
-    (h₁ : 0<2*E+2*a*b*Y-(a+b)*B) (h₂ : 0<E+b^2*Y-b*B) :
-    0<E+C^2*Y-C*B := by
-  rcases eq_or_lt_of_le (hC.1.trans hC.2) with he|he
-  · have hc : C=a := le_antisymm (hC.2.trans he.ge) hC.1
-    simpa only [hc] using h₀
-  have hid : (b-a)^2*(E+C^2*Y-C*B) =
-      (b-C)^2*(E+a^2*Y-a*B) +
-      ((b-C)*(C-a))*(2*E+2*a*b*Y-(a+b)*B) +
-      (C-a)^2*(E+b^2*Y-b*B) := by ring
-  have hn := mul_nonneg (mul_nonneg (sub_nonneg.mpr hC.2) (sub_nonneg.mpr hC.1)) h₁.le
-  have hp : 0 < (b-a)^2*(E+C^2*Y-C*B) := by
-    rw [hid]
-    rcases eq_or_lt_of_le hC.1 with h|h
-    · have hb : 0<b-C := by linarith only [h,he]
-      exact add_pos_of_pos_of_nonneg (add_pos_of_pos_of_nonneg
-        (mul_pos (sq_pos_of_pos hb) h₀) hn) (mul_nonneg (sq_nonneg _) h₂.le)
-    · exact add_pos_of_nonneg_of_pos (add_nonneg (mul_nonneg (sq_nonneg _) h₀.le) hn)
-        (mul_pos (sq_pos_of_pos (sub_pos.mpr h)) h₂)
-  exact pos_of_mul_pos_right hp (sq_nonneg _)
-
-/-- The other sign is increasing as a function of the nonnegative
-magnitude of the constant coefficient. -/
-theorem cubic_constant_one_lower (E Y B a C : ℝ) (hY : 0 ≤ Y) (hB : 0 ≤ B)
-    (ha : 0 ≤ a) (hC : a ≤ C) : E+a^2*Y+a*B  ≤  E+C^2*Y+C*B := by
-  have hs := pow_le_pow_left₀ ha hC 2
-  linarith only [mul_le_mul_of_nonneg_right hs hY,mul_le_mul_of_nonneg_right hC hB]
-
-/-- A half-line of constant coefficients is admissible once the decreasing
-sign has passed the vertex of its quadratic. -/
-theorem cubic_constant_tail_lower (E Y B a C : ℝ) (hY : 0 ≤ Y) (hC : a ≤ C)
-    (hs : B ≤ 2*a*Y) : E+a^2*Y-a*B  ≤  E+C^2*Y-C*B := by
-  have ht : 0 ≤ (C+a)*Y-B := by
-    nlinarith only [hs,mul_nonneg (sub_nonneg.mpr hC) hY]
-  nlinarith only [mul_nonneg (sub_nonneg.mpr hC) ht]
 
 end EHP
 
@@ -1142,46 +717,10 @@ def quinticMagnitudeWidth (α f θ r : ℝ) : ℝ≥0∞ :=
     (if 0 < E + r^2*y^2 + r*b then (1:ℝ≥0∞) else 0) +
     (if 0 < E + r^2*y^2 - r*b then (1:ℝ≥0∞) else 0)
 
-theorem quintic_slice_eq_magnitude_width_scaled (α β f g θ : ℝ) :
-    (∫⁻ h : ℝ, if 0 < cubicPhaseTest 5 α β f g θ h then (1:ℝ≥0∞) else 0) =
-      quinticMagnitudeWidth α f θ |g*Real.sin (2*θ+(α+β))| := by
-  let F (h : ℝ) : ℝ≥0∞ := if 0 < cubicPhaseTest 5 α β f g θ h then 1 else 0
-  have hc : Continuous (fun h => cubicPhaseTest 5 α β f g θ h) := by unfold cubicPhaseTest; fun_prop
-  have hm : Measurable F :=
-    Measurable.ite (isOpen_lt continuous_const hc).measurableSet measurable_const measurable_const
-  change (∫⁻ h, F h) = _
-  rw [← lintegral_Ioi_add_comp_neg F, ← lintegral_add_left hm]
-  apply lintegral_congr
-  intro h
-  simpa only [F,show (5:ℝ)-3=2 by norm_num, add_assoc] using
-    cubic_opposite_sign_counts 5 α β f g θ h
-
-theorem quintic_slice_eq_magnitude_width (α β f θ : ℝ) :
-    (∫⁻ h : ℝ, if 0 < cubicPhaseTest 5 α β f 1 θ h then (1:ℝ≥0∞) else 0) =
-      quinticMagnitudeWidth α f θ |Real.sin (2*θ+(α+β))| := by
-  simpa only [one_mul] using quintic_slice_eq_magnitude_width_scaled α β f 1 θ
-
 /-- Directions separated by a right angle have the same absolute constant
 coefficient. A single radial variable therefore controls both widths. -/
 def quinticPairedWidth (α f θ r : ℝ) : ℝ≥0∞ :=
   quinticMagnitudeWidth α f θ r + quinticMagnitudeWidth α f (θ+Real.pi/2) r
-
-theorem quintic_phase_area_eq_paired_width (α β f : ℝ) :
-    quinticPhaseArea α β f 1 =
-      ∫⁻ θ in Icc (0:ℝ) (Real.pi/2),
-        quinticPairedWidth α f θ |Real.sin (2*θ+(α+β))| := by
-  let W (θ : ℝ) := ∫⁻ h : ℝ, if 0 < cubicPhaseTest 5 α β f 1 θ h then (1:ℝ≥0∞) else 0
-  have hc : Continuous (fun t : ℝ × ℝ => cubicPhaseTest 5 α β f 1 t.1 t.2) := by
-    unfold cubicPhaseTest; fun_prop
-  have hm : Measurable W := (Measurable.ite (isOpen_lt continuous_const hc).measurableSet
-    (measurable_const (a := (1:ℝ≥0∞))) (measurable_const (a := (0:ℝ≥0∞)))).lintegral_prod_right
-  change (∫⁻ θ in Icc (0:ℝ) Real.pi, W θ) = _
-  conv_lhs => rw [show Real.pi=2*(Real.pi/2) by ring, lintegral_Icc_double _ _ (by positivity),
-    ← lintegral_add_left hm]
-  apply lintegral_congr
-  intro θ
-  simp only [W,quinticPairedWidth,quintic_slice_eq_magnitude_width,
-    show 2*(θ+Real.pi/2)+(α+β)=(2*θ+(α+β))+Real.pi by ring,Real.sin_add_pi,abs_neg]
 
 end EHP
 
@@ -1224,28 +763,6 @@ theorem cell_contains (i : ℕ) (hi : i < 64) (r : ℝ) (hr : r ∈ Icc (0:ℝ) 
   exact ⟨⟨by linarith only [hr.1], by linarith only [hl,hb.1]⟩,
     ⟨by linarith only [hr.2], by linarith only [hu,hb.2]⟩⟩
 
-private theorem sin_cell (i : ℕ) (hi : i < 64) (t : ℝ) (ht : t∈Icc (edge i) (edge (i+1))) :
-    (cell i).Contains (65536*Real.sin t) := by
-  have h0 := (edge_quadrant i hi.le).1
-  have h1 := (edge_quadrant (i+1) hi).2
-  have ht0 := h0.trans ht.1
-  have ht1 := ht.2.trans h1
-  apply cell_contains i hi
-  · exact ⟨Real.sin_nonneg_of_mem_Icc ⟨ht0, by linarith only [ht1,Real.pi_pos]⟩,Real.sin_le_one _⟩
-  · exact ⟨Real.sin_le_sin_of_le_of_le_pi_div_two (by linarith only [h0,Real.pi_pos]) ht1 ht.1,
-      Real.sin_le_sin_of_le_of_le_pi_div_two (by linarith only [ht0,Real.pi_pos]) h1 ht.2⟩
-
-private theorem quarter_cell (t : ℝ) (ht : t ∈ Icc (0:ℝ) (Real.pi/4)) :
-    ∃ j < 32, (cell j).Contains (65536*Real.sin t) ∧
-      (cell (63-j)).Contains (65536*Real.cos t) := by
-  obtain ⟨j,hj,lo,hi⟩ := EHP.exists_closed_strip_cell 32 (by decide) (Real.pi/128) t ht.1 (by
-    norm_num only [Nat.cast_ofNat]; linarith only [ht.2])
-  refine ⟨j,hj,sin_cell j (by omega) t ⟨lo,hi⟩,?_⟩
-  rw [←Real.sin_pi_div_two_sub t]
-  apply sin_cell (63-j) (by omega)
-  simp only [edge,Nat.cast_sub (by omega : j ≤ 63),Nat.cast_add_one,Nat.cast_ofNat] at lo hi ⊢
-  constructor <;> linarith only [lo,hi]
-
 /-- A direction has a representative in the first eighth of a turn, up to
 interchanging the absolute sine and cosine. The endpoint cases are included. -/
 theorem phase_octant (ψ : ℝ) :
@@ -1268,17 +785,6 @@ theorem phase_octant (ψ : ℝ) :
   · exact ⟨Real.pi/2-t,⟨by linarith only [ht1],by linarith only [hsmall]⟩,
       Or.inr ⟨(Real.sin_pi_div_two_sub t).trans hc,(Real.cos_pi_div_two_sub t).trans hs⟩⟩
 
-theorem phase_cells (ψ : ℝ) :
-    ∃ j < 32,
-      ((cell j).Contains (65536*|Real.sin ψ|) ∧ (cell (63-j)).Contains (65536*|Real.cos ψ|)) ∨
-      ((cell j).Contains (65536*|Real.cos ψ|) ∧ (cell (63-j)).Contains (65536*|Real.sin ψ|)) := by
-  obtain ⟨t,ht,h⟩ := phase_octant ψ
-  obtain ⟨j,hj,hy,hx⟩ := quarter_cell t ht
-  refine ⟨j,hj,?_⟩
-  rcases h with ⟨hs,hc⟩ | ⟨hs,hc⟩
-  · exact Or.inl (by simpa only [hs,hc] using And.intro hy hx)
-  · exact Or.inr (by simpa only [hs,hc] using And.intro hy hx)
-
 end EHP.Certificates.QuinticQuarter
 
 noncomputable section
@@ -1288,88 +794,6 @@ namespace EHP.Certificates.QuinticQuarter
 
 def sineBin (i : ℕ) : Set ℝ := Ioc (Real.sin (edge i)) (Real.sin (edge (i+1)))
 
-theorem bin_disjoint {i j : ℕ} (hi : i < 64) (hj : j < 64) (hne : i  ≠  j) :
-    Disjoint (sineBin i) (sineBin j) := by
-  have step {a b : ℕ} (hab : a < b) (hb : b < 64) :
-      Real.sin (edge (a+1))  ≤  Real.sin (edge b) := by
-    apply Real.monotoneOn_sin _ _ (edge_mono hab)
-    · have e := edge_quadrant (a+1) (Nat.le_trans hab hb.le)
-      exact ⟨by linarith only [e.1,Real.pi_pos],e.2⟩
-    · have e := edge_quadrant b hb.le
-      exact ⟨by linarith only [e.1,Real.pi_pos],e.2⟩
-  rcases lt_or_gt_of_ne hne with h|h
-  · exact Ioc_disjoint_Ioc_of_le (step h hj)
-  · exact (Ioc_disjoint_Ioc_of_le (step h hi)).symm
-
-private def binProbe (i : ℕ) (v : ℝ) : ℝ := if |Real.sin v| ∈ sineBin i then 1 else 0
-
-private theorem probe_int (i : ℕ) {g : ℝ → ℝ} (hg : Continuous g) (a b : ℝ) :
-    IntervalIntegrable (fun t => binProbe i (g t)) volume a b := by
-  have hset : MeasurableSet {t | |Real.sin (g t)| ∈ sineBin i} :=
-    measurableSet_Ioc.preimage ((Real.continuous_sin.comp hg).abs.measurable)
-  apply (intervalIntegrable_const (c := (1:ℝ))).mono_fun'
-    (Measurable.ite hset measurable_const measurable_const).aestronglyMeasurable
-  apply Eventually.of_forall
-  intro t
-  by_cases h : |Real.sin (g t)| ∈ sineBin i <;> simp [binProbe,h]
-
-private theorem probe_quadrant (i : ℕ) (hi : i < 64) :
-    (∫ t in (0:ℝ)..(Real.pi/2), binProbe i t) = Real.pi/128 := by
-  let J := Ioc (edge i) (edge (i+1))
-  have hp : 0  ≤  Real.pi/2 := by positivity
-  have hlow := edge_quadrant i hi.le
-  have hupp := edge_quadrant (i+1) hi
-  have hsub : J ⊆ Ioc (0:ℝ) (Real.pi/2) := fun t h => ⟨hlow.1.trans_lt h.1,h.2.trans hupp.2⟩
-  have hsin (t : ℝ) (h : t ∈ Icc (0:ℝ) (Real.pi/2)) :
-      |Real.sin t| ∈ sineBin i ↔ t ∈ J := by
-    have inRange {x : ℝ} (hx : x ∈ Icc (0:ℝ) (Real.pi/2)) :
-        x ∈ Icc (-(Real.pi/2)) (Real.pi/2) := ⟨(neg_nonpos.mpr hp).trans hx.1,hx.2⟩
-    rw [abs_of_nonneg (Real.sin_nonneg_of_mem_Icc ⟨h.1,by linarith only [h.2,Real.pi_pos]⟩)]
-    exact and_congr (Real.strictMonoOn_sin.lt_iff_lt (inRange hlow) (inRange h))
-      (Real.strictMonoOn_sin.le_iff_le (inRange h) (inRange hupp))
-  have he : EqOn (binProbe i) (J.indicator (fun _ => (1:ℝ))) (uIcc 0 (Real.pi/2)) := by
-    intro t ht
-    rw [uIcc_of_le hp] at ht
-    simp only [binProbe,Set.indicator_apply,hsin t ht]
-  rw [intervalIntegral.integral_congr he,intervalIntegral.integral_of_le hp,
-    setIntegral_indicator (show MeasurableSet J from measurableSet_Ioc),inter_eq_right.mpr hsub,
-    setIntegral_const,Real.volume_real_Ioc_of_le (edge_mono (Nat.le_succ i)),smul_eq_mul,mul_one]
-  simp only [edge,Nat.cast_add_one]
-  ring
-
-/-- The angular mass of a radial sine bin is independent of the phase shift.
-Half-open bins partition the nonzero radial values without double counting. -/
-theorem bin_lintegral (i : ℕ) (hi : i < 64) (δ : ℝ) :
-    (∫⁻ θ in Icc (0:ℝ) (Real.pi/2),
-      if |Real.sin (2*θ+δ)| ∈ sineBin i then (1:ℝ≥0∞) else 0) = ENNReal.ofReal (Real.pi/128) := by
-  let F := binProbe i
-  have hp : Function.Periodic F Real.pi := by intro t; simp [F,binProbe,Real.sin_add_pi]
-  have hsym (t : ℝ) : F (Real.pi-t)=F t := by simp [F,binProbe,Real.sin_pi_sub]
-  have hiF (a b : ℝ) : IntervalIntegrable F volume a b := probe_int i continuous_id a b
-  have hshift := hp.intervalIntegral_add_eq δ 0
-  simp only [zero_add] at hshift
-  have href := intervalIntegral.integral_comp_sub_left (a:=0) (b:=Real.pi/2) F Real.pi
-  simp only [hsym,show Real.pi-Real.pi/2=Real.pi/2 by ring,sub_zero] at href
-  have hq : (∫ θ in (0:ℝ)..(Real.pi/2), F θ) = Real.pi/128 := probe_quadrant i hi
-  have hmain : (∫ θ in (0:ℝ)..(Real.pi/2), F (2*θ+δ)) = Real.pi/128 := by
-    rw [intervalIntegral.integral_comp_mul_add F (by norm_num : (2:ℝ) ≠ 0),
-      mul_zero,zero_add,show 2*(Real.pi/2)+δ=δ+Real.pi by ring,hshift,
-      ←intervalIntegral.integral_add_adjacent_intervals (hiF 0 (Real.pi/2)) (hiF (Real.pi/2) Real.pi),
-      ←href,hq,smul_eq_mul]
-    ring
-  have hH := probe_int i (by fun_prop : Continuous (fun θ : ℝ => 2*θ+δ)) 0 (Real.pi/2)
-  have hI := (intervalIntegrable_iff_integrableOn_Icc_of_le (μ:=volume)
-    (by positivity : 0  ≤  Real.pi/2)).mp hH
-  have hnon (θ : ℝ) : 0  ≤  F (2*θ+δ) := by unfold F binProbe; split <;> norm_num
-  have hconvert := ofReal_integral_eq_lintegral_ofReal hI (Eventually.of_forall hnon)
-  rw [integral_Icc_eq_integral_Ioc,←intervalIntegral.integral_of_le (by positivity : 0 ≤ Real.pi/2)] at hconvert
-  change ENNReal.ofReal (∫ θ in (0:ℝ)..(Real.pi/2), F (2*θ+δ)) = _ at hconvert
-  rw [hmain] at hconvert
-  rw [hconvert]
-  apply lintegral_congr
-  intro θ
-  by_cases h : |Real.sin (2*θ+δ)| ∈ sineBin i <;> simp [binProbe,h]
-
 end EHP.Certificates.QuinticQuarter
 
 noncomputable section
@@ -1377,76 +801,6 @@ open Set MeasureTheory
 open scoped ENNReal Classical
 namespace EHP
 open Certificates.QuinticQuarter (edge sineBin)
-
-/-- The closed cells include both 0 and 1. The integration itself uses
-the disjoint half-open cells of the same mesh. -/
-theorem quintic_radius_in_closed_bin (r : ℝ) (hr : r ∈ Icc (0:ℝ) 1) :
-    ∃ i < 64, r ∈ Icc (Real.sin (edge i)) (Real.sin (edge (i+1))) := by
-  let t := Real.arcsin r
-  have ht₀ : 0  ≤  t := Real.arcsin_nonneg.mpr hr.1
-  have ht₁ : t  ≤  Real.pi/2 := Real.arcsin_le_pi_div_two _
-  have ht : Real.sin t = r := Real.sin_arcsin (by linarith only [hr.1]) hr.2
-  obtain ⟨i,hi,hl,hu⟩ := exists_closed_strip_cell 64 (by decide) (Real.pi/128) t ht₀
-    (by norm_num only [Nat.cast_ofNat]; linarith only [ht₁])
-  have hl₀ := (Certificates.QuinticQuarter.edge_quadrant i hi.le).1
-  have hu₁ := (Certificates.QuinticQuarter.edge_quadrant (i+1) hi).2
-  refine ⟨i,hi,?_⟩
-  rw [←ht]
-  exact ⟨Real.sin_le_sin_of_le_of_le_pi_div_two (by linarith only [hl₀,Real.pi_pos]) ht₁ hl,
-    Real.sin_le_sin_of_le_of_le_pi_div_two (by linarith only [ht₀,Real.pi_pos]) hu₁ hu⟩
-
-/-- Separate a lower bound for the paired width into an angular term and
-a list of radial weights. Each radial cell has the same angular mass
-for every second phase. The constant on the right permits signed lower
-weights after shifting them by a common amount. -/
-theorem quintic_radial_weights_lower (α β f : ℝ) (U : ℝ → ℝ≥0∞)
-    (v : ℕ → ℝ≥0∞) (offset : ℝ≥0∞) (hU : Measurable U)
-    (hrow : ∀ t ∈ Icc (0:ℝ) (Real.pi/2), ∀ i < 64, ∀ r ∈ Icc (0:ℝ) 1,
-      r ∈ Icc (Real.sin (edge i)) (Real.sin (edge (i+1))) →
-      U t + v i  ≤  quinticPairedWidth α f t r + offset) :
-    (∫⁻ t in Icc (0:ℝ) (Real.pi/2), U t) +
-      (∑ i ∈ Finset.range 64, v i) * ENNReal.ofReal (Real.pi/128)  ≤ 
-    quinticPhaseArea α β f 1 + offset * ENNReal.ofReal (Real.pi/2) := by
-  let J := Icc (0:ℝ) (Real.pi/2)
-  let r (t : ℝ) := |Real.sin (2*t+(α+β))|
-  let hit (i : ℕ) (t : ℝ) : ℝ≥0∞ := if r t ∈ sineBin i then 1 else 0
-  have hr (t : ℝ) : r t ∈ Icc (0:ℝ) 1 := ⟨abs_nonneg _,Real.abs_sin_le_one _⟩
-  have hhit (i : ℕ) : Measurable (hit i) := by
-    have hc : Continuous r := by dsimp [r]; fun_prop
-    exact Measurable.ite (measurableSet_Ioc.preimage hc.measurable) measurable_const measurable_const
-  have hpoint (t : ℝ) (ht : t ∈ J) :
-      U t + ∑ i ∈ Finset.range 64, v i * hit i t  ≤  quinticPairedWidth α f t (r t) + offset := by
-    by_cases h : ∃ i ∈ Finset.range 64, r t ∈ sineBin i
-    · obtain ⟨i,hi,hm⟩ := h
-      have hi' := Finset.mem_range.mp hi
-      rw [Finset.sum_eq_single i, show hit i t=1 from if_pos hm, mul_one]
-      · exact hrow t ht i hi' _ (hr t) (Ioc_subset_Icc_self hm)
-      · intro j hj hji
-        have hno : r t ∉ sineBin j := fun hmem => Set.disjoint_left.mp
-          (Certificates.QuinticQuarter.bin_disjoint (Finset.mem_range.mp hj) hi' hji) hmem hm
-        rw [show hit j t=0 from if_neg hno,mul_zero]
-      · exact fun hn => (hn hi).elim
-    · have hz (i : ℕ) (hi : i ∈ Finset.range 64) : v i * hit i t = 0 := by
-        rw [show hit i t=0 from if_neg (fun hc => h ⟨i,hi,hc⟩),mul_zero]
-      rw [Finset.sum_eq_zero hz,add_zero]
-      obtain ⟨i,hi,hm⟩ := quintic_radius_in_closed_bin (r t) (hr t)
-      exact (le_self_add).trans (hrow t ht i hi _ (hr t) hm)
-  let μ : Measure ℝ := volume.restrict J
-  have hv (i : ℕ) (hi : i ∈ Finset.range 64) :
-      (∫⁻ t, v i * hit i t ∂μ) = v i * ENNReal.ofReal (Real.pi/128) := by
-    rw [lintegral_const_mul _ (hhit i)]
-    exact congrArg (v i * ·) (Certificates.QuinticQuarter.bin_lintegral i
-      (Finset.mem_range.mp hi) (α+β))
-  have H : (∫⁻ t, U t + ∑ i ∈ Finset.range 64, v i * hit i t ∂μ)  ≤ 
-      ∫⁻ t, quinticPairedWidth α f t (r t) + offset ∂μ :=
-    setLIntegral_mono' measurableSet_Icc hpoint
-  rw [lintegral_add_left hU, lintegral_finsetSum (μ:=μ) (f:=fun i t => v i * hit i t)
-    (Finset.range 64) (fun i _ => measurable_const.mul (hhit i)),Finset.sum_congr rfl hv,
-    ← Finset.sum_mul,lintegral_add_right _ measurable_const,lintegral_const] at H
-  have hμ : μ univ = ENNReal.ofReal (Real.pi/2) := by
-    rw [Measure.restrict_apply_univ,Real.volume_Icc,sub_zero]
-  rw [hμ] at H
-  simpa only [quintic_phase_area_eq_paired_width] using H
 
 end EHP
 
@@ -1562,164 +916,6 @@ def quinticQuarterTest (r y x h : ℝ) : ℝ :=
   let A := 2*h*r*y
   let B := 4*h^4
   (r*y)^2 - y/432 - max (A+B/2) (A/2+B)/4 - h^2/12 + 4*r*x*h^3 - 4*h^6
-
-def quinticQuarterHeight (r y x : ℝ) : ℝ≥0∞ :=
-  ∫⁻ h in Ioi (0 : ℝ), if 0 < quinticQuarterTest r y x h then (1:ℝ≥0∞) else 0
-
-def quinticOppositeHeights (r y x : ℝ) : ℝ≥0∞ :=
-  quinticQuarterHeight r y x + quinticQuarterHeight r y (-x)
-
-private theorem projection_lower (X Y s k : ℝ) (hs : s^2+k^2=1) :
-    -max (|X| + |Y| / 2) (|X| / 2+|Y|)  ≤  X*s+Y*k := by
-  have hab : (X*s+Y*k)^2  ≤  X^2+Y^2 := by
-    have he : (X*s+Y*k)^2+(X*k-Y*s)^2 = (X^2+Y^2)*(s^2+k^2) := by ring
-    rw [hs,mul_one] at he
-    linarith only [he,sq_nonneg (X*k-Y*s)]
-  have bound (a b : ℝ) (ha : 0  ≤  a) (hb : 0  ≤  b) (hle : b ≤ a) :
-      a^2+b^2  ≤  (a+b/2)^2 := by nlinarith only [mul_nonneg (sub_nonneg.mpr hle) hb,sq_nonneg b]
-  rcases le_total |Y| |X| with h|h
-  · have H := bound |X| |Y| (abs_nonneg X) (abs_nonneg Y) h
-    rw [sq_abs,sq_abs] at H
-    have hm := (sq_le_sq₀ (abs_nonneg _) (by positivity : 0 ≤ |X| + |Y| / 2)).mp
-      ((sq_abs (X*s+Y*k)).le.trans (hab.trans H))
-    exact (neg_le_neg (le_max_left _ _)).trans (abs_le.mp hm).1
-  · have H := bound |Y| |X| (abs_nonneg Y) (abs_nonneg X) h
-    rw [sq_abs,sq_abs,add_comm (Y^2),add_comm |Y|] at H
-    have hm := (sq_le_sq₀ (abs_nonneg _) (by positivity : 0 ≤ |X| / 2+|Y|)).mp
-      ((sq_abs (X*s+Y*k)).le.trans (hab.trans H))
-    exact (neg_le_neg (le_max_right _ _)).trans (abs_le.mp hm).1
-
-private theorem quarter_signed_lower (α β f θ h : ℝ) (hf : f∈Icc (0:ℝ) (1/4)) :
-    let c := Real.sin (2*θ+α+β)
-    let y := Real.sin (5*θ+α)
-    let k := Real.cos (5*θ+α)
-    let A := 2*|h| * |c| * |y|
-    let B := 4*h^4
-    (|c| * |y|)^2-|y| / 432-max (A+B/2) (A/2+B)/4-h^2/12+4*h^3*c*k-4*h^6  ≤ 
-      cubicPhaseTest 5 α β f 1 θ h := by
-  dsimp only
-  let c := Real.sin (2*θ+α+β)
-  let y := Real.sin (5*θ+α)
-  let j := Real.sin (3*θ+α)
-  let s := Real.sin (2*θ)
-  let k := Real.cos (2*θ)
-  let X := 2*h*y*c
-  let Y := 4*h^4
-  let M := max (|X| + |Y| / 2) (|X| / 2+|Y|)
-  have hM : 0 ≤ M := (by positivity : 0 ≤ |X| + |Y| / 2).trans (le_max_left _ _)
-  have him := projection_lower X Y s k (Real.sin_sq_add_cos_sq (2*θ))
-  have hlin : -M/4  ≤  f*(X*s+Y*k) := by
-    nlinarith only [mul_le_mul_of_nonneg_left him hf.1, mul_le_mul_of_nonneg_right hf.2 hM]
-  have hj : |j| ≤ 1 := Real.abs_sin_le_one _
-  have hj₃ : |j^3| ≤ 1 := by simpa only [abs_pow,one_pow] using pow_le_pow_left₀ (abs_nonneg j) hj 3
-  have hf₃ := pow_le_pow_left₀ hf.1 hf.2 3
-  have hterm : |f^3*y*j^3|  ≤  (1/4)^3*|y| := by
-    rw [abs_mul,abs_mul,abs_of_nonneg (pow_nonneg hf.1 3)]
-    calc
-      _  ≤  (f^3 * |y|) * 1 := mul_le_mul_of_nonneg_left hj₃ (mul_nonneg (pow_nonneg hf.1 _) (abs_nonneg y))
-      _  ≤  _ := by simpa only [mul_one] using mul_le_mul_of_nonneg_right hf₃ (abs_nonneg y)
-  have hj₂ : j^2  ≤  1 := by simpa only [sq_abs,one_pow] using pow_le_pow_left₀ (abs_nonneg j) hj 2
-  have hfj : f^2*j^2  ≤  (1/4)^2 := by
-    calc
-      _  ≤  f^2*1 := mul_le_mul_of_nonneg_left hj₂ (sq_nonneg f)
-      _  ≤  _ := by simpa only [mul_one] using pow_le_pow_left₀ hf.1 hf.2 2
-  have hquad := mul_le_mul_of_nonneg_left hfj (sq_nonneg h)
-  have hrepr : cubicPhaseTest 5 α β f 1 θ h = (|c| * |y|)^2+
-      4/27*(f^3*y*j^3)+f*(X*s+Y*k)+h^2*f^2*s^2-4/3*h^2*f^2*j^2+
-      4*h^3*c*Real.cos (5*θ+α)-4*h^6 := by
-    rw [mul_pow,sq_abs,sq_abs]
-    norm_num [cubicPhaseTest,X,Y,c,y,j,s,k] <;> ring
-  have hX : |X| = 2 * |h| * |c| * |y| := by
-    norm_num [X, abs_mul] <;> ring
-  have hY : |Y|=4*h^4 := abs_of_nonneg (by dsimp [Y]; positivity)
-  change -max (|X| + |Y| / 2) (|X| / 2+|Y|)/4  ≤  _ at hlin
-  rw [hX,hY] at hlin
-  rw [hrepr]
-  nlinarith only [hlin,(abs_le.mp hterm).1,hquad,
-    mul_nonneg (mul_nonneg (sq_nonneg h) (sq_nonneg f)) (sq_nonneg s)]
-
-private theorem indicator_mono {a b : ℝ} (h : a ≤ b) :
-    (if 0<a then (1:ℝ≥0∞) else 0)  ≤  (if 0<b then 1 else 0) := by
-  by_cases ha : 0 < a
-  · simp only [if_pos ha, if_pos (ha.trans_le h), le_refl]
-  · simp only [if_neg ha, zero_le]
-
-/-- Two opposite heights remove the unknown sign of the odd cubic coefficient. -/
-theorem quintic_quarter_opposite_lower (α β f θ : ℝ) (hf : f∈Icc (0:ℝ) (1/4)) :
-    quinticOppositeHeights |Real.sin (2*θ+α+β)| |Real.sin (5*θ+α)| |Real.cos (5*θ+α)|  ≤ 
-      ∫⁻ h : ℝ, if 0<cubicPhaseTest 5 α β f 1 θ h then (1:ℝ≥0∞) else 0 := by
-  let c := Real.sin (2*θ+α+β)
-  let y := Real.sin (5*θ+α)
-  let k := Real.cos (5*θ+α)
-  let F := fun h : ℝ => if 0<cubicPhaseTest 5 α β f 1 θ h then (1:ℝ≥0∞) else 0
-  change quinticOppositeHeights |c| |y| |k|  ≤  ∫⁻ h : ℝ, F h
-  rw [←lintegral_Ioi_add_comp_neg F]
-  have hh (t : ℝ) (ht : 0<t) :
-      quinticQuarterTest |c| |y| (if 0 ≤ c*k then |k| else -|k|) t  ≤  cubicPhaseTest 5 α β f 1 θ t ∧
-      quinticQuarterTest |c| |y| (if 0 ≤ c*k then -|k| else |k|) t  ≤  cubicPhaseTest 5 α β f 1 θ (-t) := by
-    let G (v : ℝ) :=
-      let A := 2 * |v| * |c| * |y|
-      let B := 4 * v^4
-      (|c| * |y|)^2 - |y| / 432 - max (A+B/2) (A/2+B)/4 - v^2/12 + 4*v^3*c*k - 4*v^6
-    have p : G t  ≤  cubicPhaseTest 5 α β f 1 θ t := quarter_signed_lower α β f θ t hf
-    have m : G (-t)  ≤  cubicPhaseTest 5 α β f 1 θ (-t) := quarter_signed_lower α β f θ (-t) hf
-    dsimp only [G] at p m
-    rw [abs_of_pos ht] at p
-    rw [abs_neg,abs_of_pos ht,neg_sq,show (-t)^4=t^4 by ring,
-      show (-t)^6=t^6 by ring,show (-t)^3= -t^3 by ring] at m
-    have H := abs_mul c k
-    unfold quinticQuarterTest
-    by_cases hc : 0 ≤ c*k
-    · simp only [if_pos hc]
-      rw [abs_of_nonneg hc] at H
-      constructor
-      · nlinarith only [p,congrArg (fun z : ℝ => 4*t^3*z) H]
-      · nlinarith only [m,congrArg (fun z : ℝ => 4*t^3*z) H]
-    · simp only [if_neg hc]
-      rw [abs_of_neg (lt_of_not_ge hc)] at H
-      constructor
-      · nlinarith only [p,congrArg (fun z : ℝ => 4*t^3*z) H]
-      · nlinarith only [m,congrArg (fun z : ℝ => 4*t^3*z) H]
-  unfold quinticOppositeHeights quinticQuarterHeight
-  by_cases hc : 0 ≤ c*k
-  · apply add_le_add <;> apply setLIntegral_mono' measurableSet_Ioi <;> intro t ht
-    · exact indicator_mono (by simpa only [if_pos hc] using (hh t ht).1)
-    · exact indicator_mono (by simpa only [if_pos hc] using (hh t ht).2)
-  · rw [add_comm]
-    apply add_le_add <;> apply setLIntegral_mono' measurableSet_Ioi <;> intro t ht
-    · exact indicator_mono (by simpa only [if_neg hc] using (hh t ht).1)
-    · exact indicator_mono (by simpa only [if_neg hc] using (hh t ht).2)
-
-/-- Pairing directions separated by π/2 interchanges the two direction
-coordinates. The unknown phase of the cubic coefficient enters only through r. -/
-theorem quintic_quarter_four_heights (α β f : ℝ) (hf : f ∈ Icc (0 : ℝ) (1/4)) :
-    (∫⁻ θ in Icc (0 : ℝ) (Real.pi/2),
-      let r := |Real.sin (2*θ+α+β)|
-      let y := |Real.sin (5*θ+α)|
-      let x := |Real.cos (5*θ+α)|
-      quinticOppositeHeights r y x + quinticOppositeHeights r x y)  ≤ 
-      quinticPhaseArea α β f 1 := by
-  let F := fun θ : ℝ => ∫⁻ h : ℝ, if 0 < cubicPhaseTest 5 α β f 1 θ h then (1 : ℝ≥0∞) else 0
-  have hm : Measurable F := by
-    have hc : Continuous (fun v : ℝ × ℝ => cubicPhaseTest 5 α β f 1 v.1 v.2) := by
-      unfold cubicPhaseTest
-      fun_prop
-    exact (Measurable.ite (isOpen_lt continuous_const hc).measurableSet
-      (measurable_const (a := (1 : ℝ≥0∞))) (measurable_const (a := (0 : ℝ≥0∞)))).lintegral_prod_right
-  calc
-    _  ≤  ∫⁻ θ in Icc (0 : ℝ) (Real.pi/2), F θ + F (θ+Real.pi/2) := by
-      apply lintegral_mono
-      intro θ
-      apply add_le_add (quintic_quarter_opposite_lower α β f θ hf)
-      have hh := quintic_quarter_opposite_lower α β f (θ+Real.pi/2) hf
-      rwa [show 2*(θ+Real.pi/2)+α+β=(2*θ+α+β)+Real.pi by ring, Real.sin_add_pi,abs_neg,
-        show 5*(θ+Real.pi/2)+α=(5*θ+α+Real.pi/2)+2*Real.pi by ring,
-        Real.sin_add_two_pi,Real.cos_add_two_pi,Real.sin_add_pi_div_two,
-        Real.cos_add_pi_div_two,abs_neg] at hh
-    _ = _ := by
-      rw [lintegral_add_left hm, ←lintegral_Icc_double _ (Real.pi/2) (by positivity),
-        show 2*(Real.pi/2)=Real.pi by ring]
-      rfl
 
 end EHP
 
@@ -2087,31 +1283,6 @@ open scoped ENNReal
 namespace EHP.Certificates.QuinticHalf
 open QuinticQuarter (height)
 
-/-- An integer minimum over each radial bin contributes its full angular
-mass. This includes both angular endpoints and every second phase. -/
-theorem area_from_rows (v : ℕ → ℕ) (rows : ∀ i < 64, Covered i (v i) root)
-    (α β f : ℝ) (hf : f ∈ Icc (0:ℝ) (1/2)) :
-    ENNReal.ofReal (((∑ i ∈ Finset.range 64, v i : ℕ):ℝ)/512 * (Real.pi/128))  ≤ 
-      quinticPhaseArea α β f 1 := by
-  have heven (θ h : ℝ) : cubicEvenSlice 5 α f θ h =
-      4/27*f^3*Real.sin (5*θ+α)*Real.sin (3*θ+α)^3 +
-        h^2*f^2*(Real.sin (2*θ)^2-4/3*Real.sin (3*θ+α)^2) +
-        4*h^4*f*Real.cos (2*θ)-4*h^6 := by
-    unfold cubicEvenSlice
-    norm_num
-    ring
-  let mass (i : ℕ) := ENNReal.ofReal (height (v i))
-  have H := quintic_radial_weights_lower α β f (fun _ => 0) mass 0 measurable_const (by
-    intro t _ i hi r hr hb
-    simpa only [zero_add,add_zero,mass] using (rows i hi).paired_width hi α t f r hf hr hb)
-  simp only [lintegral_zero,zero_add,zero_mul,add_zero] at H
-  have he : (∑ i ∈ Finset.range 64, mass i) =
-      ENNReal.ofReal (((∑ i ∈ Finset.range 64, v i : ℕ):ℝ)/512) := by
-    simp only [mass,height,Nat.cast_sum]
-    rw [←ENNReal.ofReal_sum_of_nonneg (fun i _ => by positivity),Finset.sum_div]
-  rw [he,←ENNReal.ofReal_mul (by positivity)] at H
-  exact H
-
 end EHP.Certificates.QuinticHalf
 
 namespace EHP.Certificates.QuinticHalf
@@ -2183,16 +1354,10 @@ def units : ℕ → ℕ
   | 63 => 1149
   | _ => 0
 
-set_option maxHeartbeats 3000000 in
-set_option maxRecDepth 4096 in
-theorem total_units : ∑ i ∈ Finset.range 64, units i = 52789 := by
-  decide +kernel
-
 end EHP.Certificates.QuinticHalf
 
 namespace EHP.Certificates.QuinticHalf
 
-set_option maxRecDepth 60000 in
 def tree060 : Tree :=
 (.angle 16
 (.imagPart 16
@@ -2358,8 +1523,6 @@ def tree060 : Tree :=
 (.leaf ⟨[⟨0,475⟩],[⟨0,152⟩],[⟨0,358⟩],[⟨0,182⟩]⟩)
 (.leaf ⟨[⟨0,470⟩],[⟨0,174⟩],[⟨0,359⟩],[⟨0,165⟩]⟩))))))
 
-set_option maxRecDepth 60000 in
-set_option maxHeartbeats 30000000 in
 theorem row060 : Covered 60 1149 root :=
   ⟨tree060,by decide +kernel⟩
 
@@ -2367,7 +1530,6 @@ end EHP.Certificates.QuinticHalf
 
 namespace EHP.Certificates.QuinticHalf
 
-set_option maxRecDepth 60000 in
 def tree061 : Tree :=
 (.angle 16
 (.imagPart 16
@@ -2529,8 +1691,6 @@ def tree061 : Tree :=
 (.leaf ⟨[⟨0,475⟩],[⟨0,152⟩],[⟨0,358⟩],[⟨0,183⟩]⟩)
 (.leaf ⟨[⟨0,470⟩],[⟨0,174⟩],[⟨0,359⟩],[⟨0,166⟩]⟩))))))
 
-set_option maxRecDepth 60000 in
-set_option maxHeartbeats 30000000 in
 theorem row061 : Covered 61 1149 root :=
   ⟨tree061,by decide +kernel⟩
 
@@ -2538,7 +1698,6 @@ end EHP.Certificates.QuinticHalf
 
 namespace EHP.Certificates.QuinticHalf
 
-set_option maxRecDepth 60000 in
 def tree062 : Tree :=
 (.angle 16
 (.imagPart 16
@@ -2700,8 +1859,6 @@ def tree062 : Tree :=
 (.leaf ⟨[⟨0,476⟩],[⟨0,152⟩],[⟨0,359⟩],[⟨0,183⟩]⟩)
 (.leaf ⟨[⟨0,471⟩],[⟨0,175⟩],[⟨0,360⟩],[⟨0,166⟩]⟩))))))
 
-set_option maxRecDepth 60000 in
-set_option maxHeartbeats 30000000 in
 theorem row062 : Covered 62 1149 root :=
   ⟨tree062,by decide +kernel⟩
 
@@ -2709,7 +1866,6 @@ end EHP.Certificates.QuinticHalf
 
 namespace EHP.Certificates.QuinticHalf
 
-set_option maxRecDepth 60000 in
 def tree063 : Tree :=
 (.angle 16
 (.imagPart 16
@@ -2871,8 +2027,6 @@ def tree063 : Tree :=
 (.leaf ⟨[⟨0,476⟩],[⟨0,152⟩],[⟨0,359⟩],[⟨0,183⟩]⟩)
 (.leaf ⟨[⟨0,471⟩],[⟨0,175⟩],[⟨0,360⟩],[⟨0,166⟩]⟩))))))
 
-set_option maxRecDepth 60000 in
-set_option maxHeartbeats 30000000 in
 theorem row063 : Covered 63 1149 root :=
   ⟨tree063,by decide +kernel⟩
 

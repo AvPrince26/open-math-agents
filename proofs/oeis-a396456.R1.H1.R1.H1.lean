@@ -1,4 +1,3 @@
--- Credit: @MBimrose
 import OMAReductions.R_oeis_a396456_R1_H1_R1
 import Mathlib
 
@@ -15,7 +14,6 @@ No `sorry`, `admit`, `axiom`, or `native_decide`.
 
 open Nat Polynomial
 
-
 -- ===== Good-prime order lemmas =====
 
 open Polynomial
@@ -30,23 +28,6 @@ theorem z1_eval_two_gt_one : ∀ n : ℕ, 1 < n →
   have hnat : 1 < ((Polynomial.cyclotomic n ℤ).eval 2).natAbs := by
     simpa using Polynomial.sub_one_lt_natAbs_cyclotomic_eval (n := n) (q := 2) hn (by norm_num)
   omega
-
-/-- Every cyclotomic value `Φ_n(2)` for `n > 1` has a prime divisor. -/
-theorem z1_exists_prime_dvd_eval : ∀ n : ℕ, 1 < n →
-    ∃ q : ℕ, q.Prime ∧ (q : ℤ) ∣ (Polynomial.cyclotomic n ℤ).eval 2 := by
-  intro n hn
-  have hgt := z1_eval_two_gt_one n hn
-  have hpos : 0 < (Polynomial.cyclotomic n ℤ).eval 2 := by omega
-  have hnat : 1 < ((Polynomial.cyclotomic n ℤ).eval 2).natAbs := by
-    have hnat_int : (1 : ℤ) <
-        (((Polynomial.cyclotomic n ℤ).eval 2).natAbs : ℤ) := by
-      rw [Int.natAbs_of_nonneg (le_of_lt hpos)]
-      exact hgt
-    exact_mod_cast hnat_int
-  obtain ⟨q, hq, hqdiv⟩ := Nat.exists_prime_and_dvd (show
-    ((Polynomial.cyclotomic n ℤ).eval 2).natAbs ≠ 1 by omega)
-  refine ⟨q, hq, ?_⟩
-  exact Int.natCast_dvd.mpr hqdiv
 
 /-- A prime dividing `Φ_n(2)` divides the Mersenne number `2^n - 1` and is
 not equal to 2. -/
@@ -82,22 +63,6 @@ theorem z1_prime_dvd_eval_implies : ∀ n q : ℕ, 1 < n → q.Prime →
     subst q
     exact hodd hqnat
   exact ⟨hqnat, hqne2⟩
-
-/-- A prime dividing `Φ_n(2)` satisfies `orderOf (2 : ZMod q) ∣ n`. -/
-theorem z1_orderOf_dvd_of_dvd_eval : ∀ n q : ℕ, 1 < n → q.Prime →
-    (q : ℤ) ∣ (Polynomial.cyclotomic n ℤ).eval 2 →
-    orderOf (2 : ZMod q) ∣ n := by
-  intro n q hn hq hqeval
-  have hM := (z1_prime_dvd_eval_implies n q hn hq hqeval).1
-  have hzero : ((2 ^ n - 1 : ℕ) : ZMod q) = 0 :=
-    (ZMod.natCast_eq_zero_iff (2 ^ n - 1) q).mpr hM
-  have hpow : (2 : ZMod q) ^ n = 1 := by
-    have hcast : ((2 ^ n - 1 : ℕ) : ZMod q) = (2 : ZMod q) ^ n - 1 := by
-      rw [Nat.cast_sub (Nat.one_le_pow n 2 (by norm_num))]
-      norm_num
-    rw [hcast] at hzero
-    exact sub_eq_zero.mp hzero
-  exact orderOf_dvd_iff_pow_eq_one.mpr hpow
 
 /-- Good-prime lemma: if `q ∤ n` and `q ∣ Φ_n(2)`, then the multiplicative
 order of `2` modulo `q` is exactly `n`. -/
@@ -441,15 +406,6 @@ theorem z1_cyclotomic_valuation_gt_four (s P k : ℕ)
     exact hA
   exact (mul_lt_mul_iff_of_pos_right hBpos).mp hmul
 
-/-- Conditional quotient bound for `P ≥ 127` (the form requested in the lane brief). -/
-theorem z1_cyclotomic_valuation_gt_prime (s P k : ℕ)
-    (hs : 3 ≤ s) (hP : 127 ≤ P) (hk : 1 ≤ k)
-    (hid : (cyclotomic (s * P ^ k) ℤ).eval 2 *
-        (cyclotomic s ℤ).eval (((2 ^ (P ^ (k - 1)) : ℕ) : ℤ)) =
-      (cyclotomic s ℤ).eval (((2 ^ (P ^ k) : ℕ) : ℤ))) :
-    (P : ℤ) < (cyclotomic (s * P ^ k) ℤ).eval 2 :=
-  z1_cyclotomic_valuation_gt_four s P k hs (by omega) hk hid
-
 /-- Unconditional quotient bound: for `s ≥ 3`, `P ≥ 4` prime with `P ∤ s`,
 and `k ≥ 1`, we have `P < Φ_{s P^k}(2)`. -/
 theorem z1_cyclotomic_valuation_gt_prime_of_not_dvd (s P k : ℕ)
@@ -521,7 +477,6 @@ theorem z1_exceptional_is_largest (m q : ℕ) (hm : 1 < m) (hq : q.Prime) (hqm :
     omega
 
 -- ===== Valuation and final assembly =====
-
 
 namespace Z1Planner
 

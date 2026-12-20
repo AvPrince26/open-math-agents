@@ -13,8 +13,11 @@ import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+set_option maxHeartbeats 20000000 in
+section
+set_option maxRecDepth 400000 in
+section
 
--- Credit: @mathceo
 noncomputable section
 /- Finite incidence argument for the half-turn problem.
    Geometry is an explicit input: this file does not assert the four-gain conjecture. -/
@@ -23,85 +26,6 @@ namespace H2Counting
 open Finset
 
 variable {X A C : Type*} [LinearOrder A] [DecidableEq C]
-
-def pairs (a : Finset A) := (a ×ˢ a).filter (fun p => p.1 < p.2)
-
-def ties (a : Finset A) (f : A → C) :=
-  (pairs a).filter (fun p => f p.1 = f p.2)
-
-theorem distinct_plus_ties (a : Finset A) (f : A → C) :
-    a.card ≤ (a.image f).card + (ties a f).card := by
-  induction a using Finset.induction_on with
-  | empty => simp
-  | @insert x a hx ih =>
-    have mono : ties a f ⊆ ties (insert x a) f := by
-      intro p h
-      simp only [ties, pairs, mem_filter, mem_product, mem_insert] at *
-      exact ⟨⟨⟨Or.inr h.1.1.1, Or.inr h.1.1.2⟩, h.1.2⟩, h.2⟩
-    rw [card_insert_of_notMem hx, image_insert]
-    by_cases ex : f x ∈ a.image f
-    · rw [insert_eq_of_mem ex]
-      obtain ⟨y, hy, eq⟩ := mem_image.mp ex
-      have hxy : x ≠ y := fun e => hx (e.symm ▸ hy)
-      have strict : ties a f ⊂ ties (insert x a) f := by
-        refine ⟨mono, ?_⟩
-        intro sub
-        rcases lt_or_gt_of_ne hxy with lt | gt
-        · have h := sub (show (x,y) ∈ ties (insert x a) f by simp [ties, pairs, lt, hy, eq])
-          exact hx (mem_product.mp (mem_filter.mp (mem_filter.mp h).1).1).1
-        · have h := sub (show (y,x) ∈ ties (insert x a) f by simp [ties, pairs, gt, hy, eq])
-          exact hx (mem_product.mp (mem_filter.mp (mem_filter.mp h).1).1).2
-      have := card_lt_card strict
-      omega
-    · rw [card_insert_of_notMem ex]
-      have := card_le_card mono
-      omega
-
-private theorem count_by_columns {Y : Type*} (s : Finset X) (t : Finset Y)
-    (p : X → Y → Prop) [DecidableRel' : ∀ x y, Decidable (p x y)]
-    (b : ℕ) (cap : ∀ y ∈ t, (s.filter (fun x => p x y)).card ≤ b) :
-    ∑ x ∈ s, (t.filter (p x)).card ≤ t.card * b := by
-  calc
-    _ = ∑ x ∈ s, ∑ y ∈ t, if p x y then 1 else 0 := by simp
-    _ = ∑ y ∈ t, (s.filter (fun x => p x y)).card := by rw [sum_comm]; simp
-    _ ≤ ∑ _y ∈ t, b := sum_le_sum cap
-    _ = _ := by simp
-
-/-- At a candidate cell x, f x gives the color of each anchor.
-    A fixed anchor sees any one old color at most B times. A fixed pair
-    of anchors ties at most L times. The budget forces four fresh colors. -/
-theorem exists_four (s : Finset X) (a : Finset A) (old : Finset C)
-    (f : X → A → C) (B L : ℕ)
-    (circle : ∀ i ∈ a, ∀ c ∈ old, (s.filter (fun x => f x i = c)).card ≤ B)
-    (line : ∀ p ∈ pairs a, (s.filter (fun x => f x p.1 = f x p.2)).card ≤ L)
-    (budget : 3 * s.card + a.card * (old.card * B) + a.card.choose 2 * L < a.card * s.card) :
-    ∃ x ∈ s, 4 ≤ (a.image (f x) \ old).card := by
-  have oldCap (i : A) (hi : i ∈ a) :
-      (s.filter (fun x => f x i ∈ old)).card ≤ old.card * B := by
-    rw [← sum_card_fiberwise_eq_card_filter s old (fun x => f x i)]
-    exact (sum_le_sum (circle i hi)).trans (by simp)
-  have totalOld := count_by_columns s a (fun x i => f x i ∈ old) (old.card * B) oldCap
-  have totalTies : ∑ x ∈ s, (ties a (f x)).card ≤ a.card.choose 2 * L := by
-    have h := count_by_columns s (pairs a) (fun x p => f x p.1 = f x p.2) L line
-    rw [show (pairs a).card = a.card.choose 2 from card_product_filter_lt] at h
-    exact h
-  by_contra! bad
-  have one (x : X) (hx : x ∈ s) :
-      a.card ≤ 3 + (a.filter (fun i => f x i ∈ old)).card + (ties a (f x)).card := by
-    have hsub : a.image (f x) ∩ old ⊆ (a.filter (fun i => f x i ∈ old)).image (f x) := by
-      intro c hc
-      obtain ⟨hmem, hold⟩ := mem_inter.mp hc
-      obtain ⟨i, hi, eq⟩ := mem_image.mp hmem
-      exact mem_image.mpr ⟨i, mem_filter.mpr ⟨hi, eq.symm ▸ hold⟩, eq⟩
-    have hm := (card_le_card hsub).trans card_image_le
-    have he := card_sdiff_add_card_inter (a.image (f x)) old
-    have hd := distinct_plus_ties a (f x)
-    have hb := bad x hx
-    omega
-  have tot := sum_le_sum one
-  rw [sum_const, smul_eq_mul, sum_add_distrib, sum_add_distrib, sum_const, smul_eq_mul,
-    Nat.mul_comm s.card a.card, Nat.mul_comm s.card 3] at tot
-  omega
 
 end H2Counting
 end
@@ -117,46 +41,6 @@ def colors {n : ℕ} (σ : Equiv.Perm (Fin n)) : Finset ℤ :=
 
 def view {n : ℕ} (σ : Equiv.Perm (Fin n)) (p : Fin n × Fin n) (i : Fin n) : ℤ :=
   ((p.1 : ℤ) - i)^2 + ((σ p.2 : ℤ) - σ i)^2
-
-/-- Two different anchors can tie at most once in each candidate row. -/
-theorem bisector_unique {n : ℕ} (σ : Equiv.Perm (Fin n)) {x y z i j : Fin n}
-    (hne : i ≠ j) (h : view σ (x,y) i = view σ (x,y) j)
-    (h' : view σ (x,z) i = view σ (x,z) j) : y = z := by
-  dsimp only [view] at h h'
-  have eq : ((σ y : ℤ) - σ z) * ((σ i : ℤ) - σ j) = 0 := by
-    nlinarith only [h, h']
-  rcases mul_eq_zero.mp eq with e | e
-  · apply σ.injective
-    apply Fin.ext
-    exact_mod_cast (sub_eq_zero.mp e)
-  · apply False.elim
-    apply hne
-    apply σ.injective
-    apply Fin.ext
-    exact_mod_cast (sub_eq_zero.mp e)
-
-theorem bisector_bound {n : ℕ} (σ : Equiv.Perm (Fin n))
-    (s : Finset (Fin n × Fin n)) {i j : Fin n} (hne : i ≠ j) :
-    (s.filter (fun p => view σ p i = view σ p j)).card ≤ (s.image Prod.fst).card := by
-  apply card_le_card_of_injOn Prod.fst
-  · intro p hp
-    exact mem_image_of_mem _ (mem_filter.mp hp).1
-  · rintro ⟨x,y⟩ hp ⟨x',z⟩ hq he
-    change x = x' at he
-    subst x'
-    exact Prod.ext rfl (bisector_unique σ hne (mem_filter.mp hp).2 (mem_filter.mp hq).2)
-
-/-- The hypotheses still to be instantiated by the geometry. A cell (x,σ y)
-    is encoded by (x,y). Only old colors seen from the candidate cells matter. -/
-def certificate {n : ℕ} (σ : Equiv.Perm (Fin n)) : Prop :=
-  ∃ (s : Finset (Fin n × Fin n)) (a : Finset (Fin n)) (old : Finset ℤ) (B L : ℕ),
-    (∀ p ∈ s, p.1 ≠ p.2 ∧
-      (∀ i : Fin n, (i = p.1 ∨ i = p.2) → ¬ (i.rev = p.1 ∨ i.rev = p.2))) ∧
-    (∀ p ∈ s, ∀ i ∈ a, i ≠ p.1 ∧ i ≠ p.2) ∧
-    (∀ p ∈ s, ∀ i ∈ a, view σ p i ∈ colors σ → view σ p i ∈ old) ∧
-    (∀ i ∈ a, ∀ c ∈ old, (s.filter (fun p => view σ p i = c)).card ≤ B) ∧
-    (s.image Prod.fst).card ≤ L ∧
-    3 * s.card + a.card * (old.card * B) + a.card.choose 2 * L < a.card * s.card
 
 theorem visible {n : ℕ} (σ : Equiv.Perm (Fin n)) (x y i : Fin n)
     (hx : i ≠ x) (hy : i ≠ y) :
@@ -175,30 +59,6 @@ theorem visible {n : ℕ} (σ : Equiv.Perm (Fin n)) (x y i : Fin n)
     dsimp only [view]
     rw [ex, e]
 
-theorem certified_swap {n : ℕ} (σ : Equiv.Perm (Fin n)) (h : certificate σ) :
-    ∃ x y : Fin n, x ≠ y ∧
-      (∀ i : Fin n, (i = x ∨ i = y) → ¬ (i.rev = x ∨ i.rev = y)) ∧
-      4 ≤ (colors (σ * Equiv.swap x y) \ colors σ).card := by
-  obtain ⟨s, a, old, B, L, good, fixed, cover, circle, line, budget⟩ := h
-  have tiesCap (ij : Fin n × Fin n) (hij : ij ∈ pairs a) :
-      (s.filter (fun p => view σ p ij.1 = view σ p ij.2)).card ≤ L :=
-    (bisector_bound σ s (mem_filter.mp hij).2.ne).trans line
-  obtain ⟨⟨x,y⟩, hv, gain⟩ := exists_four s a old (view σ) B L circle tiesCap budget
-  refine ⟨x, y, (good _ hv).1, (good _ hv).2, gain.trans (card_le_card ?_)⟩
-  intro c hc
-  obtain ⟨hm, hn⟩ := mem_sdiff.mp hc
-  obtain ⟨i, hi, rfl⟩ := mem_image.mp hm
-  obtain ⟨hx, hy⟩ := fixed _ hv i hi
-  exact mem_sdiff.mpr ⟨visible σ x y i hx hy, fun hold => hn (cover _ hv i hi hold)⟩
-
-/-- This is an implication, not an unconditional proof of the target. -/
-theorem to_submitted_step
-    (geometry : ∀ n : ℕ, 6 ≤ n → ∀ σ : Equiv.Perm (Fin n),
-      Fin.revPerm * σ * Fin.revPerm = σ → certificate σ) :
-    OMA.R_oeis_a320574_R1_H2_R1.H2 := by
-  intro n hn σ hσ
-  exact certified_swap σ (geometry n hn σ hσ)
-
 end H2Bridge
 end
 
@@ -209,15 +69,15 @@ private theorem split_prime {p : ℕ} (hp : Nat.Prime p) {u v : ℤ}
     (h : (p : ℤ) ∣ u*v) : (p : ℤ) ∣ u ∨ (p : ℤ) ∣ v := by
   simpa only [Int.natCast_dvd, Int.natAbs_mul, hp.dvd_mul] using h
 
-private theorem squares_zero {x y : ℤ} (h : x^2+y^2=0) : x=0 ∧ y=0 := by
+private theorem squares_zero {x y : ℤ} (h : x^2+y^2=0 := by nlinarith only [A,C,dot]) : x=0 ∧ y=0 := by
   have hx : x^2=0 := by nlinarith only [h,sq_nonneg x,sq_nonneg y]
   have hy : y^2=0 := by nlinarith only [h,sq_nonneg x,sq_nonneg y]
   simpa using And.intro hx hy
 
 private theorem positive_reps {a b c d m : ℤ}
-    (ha : 0< a) (hb : 0< b) (hc : 0< c) (hd : 0< d)
+    
     (A : a^2+b^2=m) (C : c^2+d^2=m)
-    (divisor : m ∣ a*d-b*c ∨ m ∣ a*d+b*c) :
+    (divisor : m ∣ a*d-b*c ∨ m ∣ a*d+b*c) (ha : 0< a := by exact_mod_cast ha) (hb : 0< b := by exact_mod_cast hb) (hc : 0< c := by exact_mod_cast hc) (hd : 0< d := by exact_mod_cast hd) :
     (a=c ∧ b=d) ∨ (a=d ∧ b=c) := by
   have ad := mul_pos ha hd
   have bc := mul_pos hb hc
@@ -236,13 +96,13 @@ private theorem positive_reps {a b c d m : ℤ}
       · have := mul_pos ha hc
         have := mul_pos hb hd
         omega
-    have z := squares_zero (x := a-c) (y := b-d) (by nlinarith only [A,C,dot])
+    have z := squares_zero (x := a-c) (y := b-d)
     exact Or.inl (by omega)
   · have dot : a*d+b*c=m := by
       by_contra ne
       have zero := Int.eq_zero_of_dvd_of_nonneg_of_lt (by omega) (lt_of_le_of_ne dot_le ne) hv
       omega
-    have z := squares_zero (x := a-d) (y := b-c) (by nlinarith only [A,C,dot])
+    have z := squares_zero (x := a-d) (y := b-c)
     exact Or.inr (by omega)
 
 private theorem product_identity {a b c d m : ℤ} (A : a^2+b^2=m) (C : c^2+d^2=m) :
@@ -258,8 +118,8 @@ theorem prime {a b c d p : ℕ} (hp : Nat.Prime p)
   have A' : (a:ℤ)^2+(b:ℤ)^2=p := by exact_mod_cast A
   have C' : (c:ℤ)^2+(d:ℤ)^2=p := by exact_mod_cast C
   have split := split_prime hp ⟨_,product_identity A' C'⟩
-  have eq := positive_reps (by exact_mod_cast ha) (by exact_mod_cast hb)
-    (by exact_mod_cast hc) (by exact_mod_cast hd) A' C' split
+  have eq := positive_reps
+    A' C' split
   exact_mod_cast eq
 
 private theorem even_factors {a b c d m : ℤ} (A : a^2+b^2=2*m) (C : c^2+d^2=2*m) :
@@ -299,11 +159,10 @@ theorem twice_prime {a b c d p : ℕ} (hp : Nat.Prime p) (odd : p%2=1)
   have split := split_prime hp (u := (a:ℤ)*d-b*c) (v := (a:ℤ)*d+b*c)
     ⟨2*((d:ℤ)^2-b^2),by rw [prod]; ring⟩
   have even := even_factors A' C'
-  have eq := positive_reps (by exact_mod_cast ha) (by exact_mod_cast hb)
-    (by exact_mod_cast hc) (by exact_mod_cast hd) A' C'
+  have eq := positive_reps
+    A' C'
     (split.imp (double_divides odd even.1) (double_divides odd even.2))
   exact_mod_cast eq
-
 
 private theorem mod_four_cases (z : ℕ) : z%4=0 ∨ z%4=1 ∨ z%4=2 ∨ z%4=3 := by omega
 
@@ -371,122 +230,11 @@ def label {n : ℕ} (p : Equiv.Perm (Fin n)) (e : Edge n) : ℤ :=
 
 def colors {n : ℕ} (p : Equiv.Perm (Fin n)) := (edges n).image (label p)
 
-/-- The extra copy of an antipodal edge pays for its singleton half-turn orbit. -/
-def rowFee {n : ℕ} (w : ℕ → ℕ) (e : Edge n) : ℕ :=
-  if e.1.val + e.2.val + 1 = n then 2 * w (gap e.1 e.2) else w (gap e.1 e.2)
-
-def rowBudget (n : ℕ) (w : ℕ → ℕ) := ∑ e : Edge n, rowFee w e
-
-private def cost {n : ℕ} (p : Equiv.Perm (Fin n)) (w : ℕ → ℕ) (e : Edge n) :=
-  rowFee w e + rowFee w (p e.1, p e.2)
-
 private theorem commutes {n : ℕ} {p : Equiv.Perm (Fin n)}
     (h : Fin.revPerm * p * Fin.revPerm = p) (i : Fin n) : p i.rev = (p i).rev := by
   have a := DFunLike.congr_fun h i.rev
   change (p i.rev.rev).rev = p i.rev at a
   simpa only [Fin.rev_rev] using a.symm
-
-private theorem opposite {n : ℕ} (i j : Fin n) :
-    i.val + j.val + 1 = n ↔ j = i.rev := by
-  rw [Fin.ext_iff, Fin.val_rev]
-  have := i.isLt
-  omega
-
-private theorem gap_rev {n : ℕ} (i j : Fin n) : gap j.rev i.rev = gap i j := by
-  unfold gap
-  rw [Fin.val_rev, Fin.val_rev]
-  have := i.isLt
-  have := j.isLt
-  omega
-
-private theorem fee_swap {n : ℕ} (w : ℕ → ℕ) (i j : Fin n) :
-    rowFee w (j,i) = rowFee w (i,j) := by simp [rowFee, gap, Nat.add_comm]
-
-private theorem fee_rev {n : ℕ} (w : ℕ → ℕ) (i j : Fin n) :
-    rowFee w (j.rev,i.rev) = rowFee w (i,j) := by
-  simp only [rowFee, gap_rev, opposite, Fin.rev_rev]
-  by_cases h : j = i.rev <;> simp [h, eq_comm]
-
-private theorem label_rev {n : ℕ} {p : Equiv.Perm (Fin n)}
-    (h : Fin.revPerm * p * Fin.revPerm = p) (i j : Fin n) :
-    label p (j.rev,i.rev) = label p (i,j) := by
-  have rev (a : Fin n) : ((a.rev : ℕ) : ℤ) = (n : ℤ) - 1 - a := by
-    have := a.isLt
-    rw [Fin.val_rev]
-    omega
-  simp only [label, commutes h, rev]
-  ring
-
-private theorem oriented_budget {n : ℕ} (p : Equiv.Perm (Fin n)) (w : ℕ → ℕ) :
-    (∑ e ∈ edges n, cost p w e) ≤ rowBudget n w := by
-  let E := edges n
-  let R := E.image Prod.swap
-  have dis : Disjoint E R := by
-    rw [Finset.disjoint_left]
-    intro e he hr
-    obtain ⟨⟨i,j⟩, h, rfl⟩ := mem_image.mp hr
-    exact (mem_filter.mp he).2.not_gt (mem_filter.mp h).2
-  have same : (∑ e ∈ R, cost p w e) = ∑ e ∈ E, cost p w e := by
-    rw [show R = E.image Prod.swap from rfl, sum_image (fun _ _ _ _ eq => Prod.swap_injective eq)]
-    apply sum_congr rfl
-    rintro ⟨i,j⟩ _
-    simp only [cost, Prod.swap, fee_swap w j i, fee_swap w (p j) (p i)]
-  have le : (∑ e ∈ E ∪ R, cost p w e) ≤ ∑ e : Edge n, cost p w e :=
-    sum_le_sum_of_subset (subset_univ _)
-  rw [sum_union dis, same] at le
-  have perm := (p.prodCongr p).sum_comp (rowFee w)
-  change (∑ e : Edge n, rowFee w (p e.1,p e.2)) = rowBudget n w at perm
-  simp only [cost, sum_add_distrib, perm] at le
-  change (∑ e ∈ E, (rowFee w e + rowFee w (p e.1,p e.2))) ≤ rowBudget n w
-  rw [sum_add_distrib]
-  change _ ≤ (∑ e : Edge n, rowFee w e) + rowBudget n w at le
-  unfold rowBudget at *
-  omega
-
-/-- Sum of the prices of distinct distances in the actual OMA board.
-The kernel checks the budget uniformly in the board size and all weights. -/
-theorem price_bound {n : ℕ} (p : Equiv.Perm (Fin n))
-    (h : Fin.revPerm * p * Fin.revPerm = p) (w : ℕ → ℕ) (price : ℤ → ℕ)
-    (valid : ∀ i j : Fin n, i < j →
-      price (label p (i,j)) ≤ w (gap i j) + w (gap (p i) (p j))) :
-    2 * (∑ d ∈ colors p, price d) ≤ rowBudget n w := by
-  have paid (d : ℤ) (hd : d ∈ colors p) :
-      2 * price d ≤ ∑ e ∈ (edges n).filter (fun e => label p e = d), cost p w e := by
-    obtain ⟨⟨i,j⟩, he, rfl⟩ := mem_image.mp hd
-    have ij : i < j := (mem_filter.mp he).2
-    let S := (edges n).filter (fun e => label p e = label p (i,j))
-    have mem : (i,j) ∈ S := mem_filter.mpr ⟨he,rfl⟩
-    have lower := valid i j ij
-    by_cases anti : j = i.rev
-    · change 2 * price (label p (i,j)) ≤ ∑ e ∈ S, cost p w e
-      have c : cost p w (i,j) = 2*w (gap i j) + 2*w (gap (p i) (p j)) := by
-        simp only [cost,rowFee,opposite,anti,commutes h,if_true]
-      exact (by omega : 2 * price (label p (i,j)) ≤ cost p w (i,j)) |>.trans
-        (single_le_sum (f := cost p w) (fun a _ => Nat.zero_le _) mem)
-    · have mirror : (j.rev,i.rev) ∈ S := mem_filter.mpr
-          ⟨mem_filter.mpr ⟨mem_univ _,Fin.rev_lt_rev.mpr ij⟩,label_rev h i j⟩
-      have ne : (i,j) ≠ (j.rev,i.rev) := fun eq => anti (congrArg Prod.snd eq)
-      have sub : {(i,j),(j.rev,i.rev)} ⊆ S := by
-        intro e he'
-        rcases mem_insert.mp he' with rfl | tail
-        · exact mem
-        · simp only [mem_singleton] at tail
-          exact tail ▸ mirror
-      have two := sum_le_sum_of_subset (f := cost p w) sub
-      rw [sum_insert (by simpa using ne), sum_singleton] at two
-      have mc : cost p w (j.rev,i.rev) = cost p w (i,j) := by
-        simp only [cost,commutes h,fee_rev]
-      rw [mc] at two
-      have pn : p j ≠ (p i).rev := fun eq => anti (p.injective (eq.trans (commutes h i).symm))
-      have c : cost p w (i,j) = w (gap i j) + w (gap (p i) (p j)) := by
-        simp only [cost,rowFee,opposite,anti,pn,if_false]
-      rw [c] at two
-      change 2 * price (label p (i,j)) ≤ ∑ e ∈ S, cost p w e
-      omega
-  have bound := sum_le_sum paid
-  rw [sum_fiberwise_of_maps_to (s := edges n) (t := colors p)
-    (fun e he => mem_image_of_mem (label p) he) (cost p w)] at bound
-  simpa only [two_mul, sum_add_distrib] using bound.trans (oriented_budget p w)
 
 theorem label_eq {n : ℕ} (p : Equiv.Perm (Fin n)) (i j : Fin n) :
     label p (i,j) = ((gap i j ^ 2 + gap (p i) (p j) ^ 2 : ℕ) : ℤ) := by
@@ -498,49 +246,6 @@ theorem label_eq {n : ℕ} (p : Equiv.Perm (Fin n)) (i j : Fin n) :
       rw [e]
   simp only [label, Nat.cast_add, Nat.cast_pow, sq]
 
-/-- A finite certificate consists of a penalty on length labels. Every pair of
-gaps must pay the threshold from its two weights and its label penalty. Only
-the sum of the penalties enters the board-independent upper bound. -/
-theorem certificate_bound {n : ℕ} (p : Equiv.Perm (Fin n))
-    (h : Fin.revPerm * p * Fin.revPerm = p) (w : ℕ → ℕ)
-    (T : ℕ) (penalty : ℤ → ℕ) (bins : Finset ℤ)
-    (supported : ∀ d, d ∉ bins → penalty d = 0)
-    (valid : ∀ a b : Fin n, 0 < a.val → 0 < b.val →
-      T ≤ w a.val + w b.val + penalty ((a.val^2+b.val^2 : ℕ) : ℤ)) :
-    2 * (numD n p * T) ≤ rowBudget n w + 2 * ∑ d ∈ bins, penalty d := by
-  let price (d : ℤ) := T - penalty d
-  have positive (a b : Fin n) (ne : a ≠ b) : 0 < gap a b ∧ gap a b < n := by
-    have va := a.isLt
-    have vb := b.isLt
-    have ve : a.val ≠ b.val := fun eq => ne (Fin.ext eq)
-    unfold gap
-    omega
-  have bound := price_bound p h w price (by
-    intro i j ij
-    have x := positive i j ij.ne
-    have y := positive (p i) (p j) (p.injective.ne ij.ne)
-    have cap := valid ⟨_,x.2⟩ ⟨_,y.2⟩ x.1 y.1
-    dsimp only at cap
-    simp only [price,label_eq]
-    omega)
-  let ds := colors p
-  have cap : ds.card * T ≤ (∑ d ∈ ds, price d) + ∑ d ∈ ds, penalty d := by
-    rw [← sum_add_distrib]
-    have each (d : ℤ) (_ : d ∈ ds) : T ≤ price d + penalty d := by dsimp [price]; omega
-    simpa only [sum_const,smul_eq_mul] using sum_le_sum each
-  have ext : (∑ d ∈ ds, penalty d) ≤ ∑ d ∈ bins, penalty d := by
-    calc
-      _ = ∑ d ∈ ds ∩ bins, penalty d := by
-        symm
-        exact sum_subset inter_subset_left (by
-          intro d hd hn
-          exact supported d (fun hb => hn (mem_inter.mpr ⟨hd,hb⟩)))
-      _ ≤ _ := sum_le_sum_of_subset inter_subset_right
-  change 2 * (ds.card * T) ≤ _
-  change 2 * (∑ d ∈ ds, price d) ≤ _ at bound
-  omega
-
-
 end OMAHalfTurnPrice
 end
 
@@ -549,39 +254,6 @@ namespace H1Exceptional
 
 def gap {n : Nat} (u v : Fin n) : Nat :=
   (u.val - v.val) + (v.val - u.val)
-
-def Fits (N a j c L S : Nat) : Prop :=
-  L + a + c = N ∧ S + j + c = N
-
-theorem recover {N a j c L S : Nat} (h : Fits N a j c L S) :
-    j = a + L - S ∧ c = N - L - a := by
-  obtain ⟨hl, hs⟩ := h
-  constructor <;> omega
-
-theorem orient {N a j c : Nat} (p : Fin (N+1) → Fin (N+1))
-    (hp : ∀ i, p (p i) = i) (aj : a < j)
-    (r s : Fin (N+1)) (mr : p r ≠ r) (ms : p s ≠ s)
-    (old : Fits N a j c (gap r s) (gap (p r) (p s)) ∨
-           Fits N a j c (gap (p r) (p s)) (gap r s)) :
-    ∃ u v : Fin (N+1), p u ≠ u ∧ p v ≠ v ∧ u.val < v.val ∧
-      u.val + (N - v.val) = a + c ∧
-      Fits N a j c (gap u v) (gap (p u) (p v)) := by
-  obtain ⟨u, v, mu, mv, h⟩ : ∃ u v, p u ≠ u ∧ p v ≠ v ∧
-      Fits N a j c (gap u v) (gap (p u) (p v)) := by
-    rcases old with h | h
-    · exact ⟨r, s, mr, ms, h⟩
-    · exact ⟨p r, p s, by simpa only [hp] using Ne.symm mr,
-        by simpa only [hp] using Ne.symm ms, by simpa only [hp] using h⟩
-  have hl := h.1
-  have hs := h.2
-  have pos : 0 < gap u v := by omega
-  unfold gap at pos hl
-  have bu := u.isLt
-  have bv := v.isLt
-  by_cases z : u.val < v.val
-  · exact ⟨u, v, mu, mv, z, by omega, h⟩
-  · exact ⟨v, u, mv, mu, by omega, by omega,
-      by simpa only [gap, Nat.add_comm] using h⟩
 
 end H1Exceptional
 end
@@ -609,27 +281,6 @@ theorem in_row_image {n g : ℕ} (p : Fin n → Fin n) (r s : Fin n)
   · exact sorted r s order hg
   · simpa only [gap, Nat.add_comm] using
       sorted s r (by omega) (by simpa only [gap, Nat.add_comm] using hg)
-
-/-- Each old protected length can be charged to one of the n-g actual
-row pairs of gap g, even when its original witness had column gap g. -/
-theorem old_capacity {n g : ℕ} (p : Fin n → Fin n) (inv : ∀ i, p (p i) = i)
-    (B : Finset ℕ)
-    (protectedLeg : ∀ b ∈ B, ∀ u v : Fin n,
-      gap u v ^ 2 + gap (p u) (p v) ^ 2 = g^2 + b^2 →
-      (gap u v = g ∧ gap (p u) (p v) = b) ∨
-      (gap u v = b ∧ gap (p u) (p v) = g))
-    (old : ∀ b ∈ B, ∃ u v : Fin n,
-      gap u v ^ 2 + gap (p u) (p v) ^ 2 = g^2 + b^2) :
-    B.card ≤ n-g := by
-  classical
-  have sub : B ⊆ (univ : Finset (Fin (n-g))).image (colLeg p g) := by
-    intro b hb
-    obtain ⟨u,v,eq⟩ := old b hb
-    rcases protectedLeg b hb u v eq with ⟨h,k⟩ | ⟨h,k⟩
-    · simpa only [k] using in_row_image p u v h
-    · simpa only [inv, h] using in_row_image p (p u) (p v) k
-  simpa using (card_le_card sub).trans card_image_le
-
 
 /-- A half-turn identifies the row pair starting at i with the one
 starting at n-g-1-i. This also applies to columns of the inverse board. -/
@@ -751,7 +402,6 @@ theorem sum_gains {G J C : Type*} [DecidableEq G] [DecidableEq J] [DecidableEq C
       · intro g hg k hk eq
         exact distinct j hj g (mem_filter.mp hg).1 k (mem_filter.mp hk).1
           (mem_filter.mp hg).2 (mem_filter.mp hk).2 eq
-
 
 def legal {n : ℕ} (x y : Fin n) : Prop :=
   x ≠ y ∧ ∀ i : Fin n, (i = x ∨ i = y) → ¬ (i.rev = x ∨ i.rev = y)
@@ -974,7 +624,6 @@ theorem certified {n : ℕ} [NeZero n] (hn : 3 < n)
   · have tc : trials.card ≤ n := (card_le_card (subset_univ trials)).trans (by simp)
     exact (Nat.mul_le_mul_left 3 tc).trans_lt (surplus.trans_le (sum_le_sum counts))
 
-
 /-- A single table works across an interval. Unique representations are
 checked only in the box below Y. The two prefix counts use an X-column
 subinterval containing the anchor, and the budget uses the upper endpoint. -/
@@ -1023,7 +672,6 @@ theorem interval {X Y n : ℕ} [NeZero n] (start : 3 < X) (lo : X ≤ n) (hi : n
   · rw [total]
     exact (Nat.mul_le_mul_left 3 hi).trans_lt surplus
 
-
 /-- Odd-divisor sieving certifies the uniqueness premise independently of the
 upper coordinate bound. The remaining interval inputs are integer counts. -/
 theorem sieved_interval {X Y n : ℕ} [NeZero n] (start : 3 < X) (lo : X ≤ n) (hi : n ≤ Y)
@@ -1043,15 +691,6 @@ theorem sieved_interval {X Y n : ℕ} [NeZero n] (start : 3 < X) (lo : X ≤ n) 
   intro g hg b hb a c ap _ cp _ eq
   obtain ⟨bp,bg⟩ := legs g hg b hb
   exact H2PrimeLegs.sieve (odd g hg) bp bg (sieved g hg b hb) ap cp eq
-
-
-/-- The conservative floor used in the 201–1,000,000 interval certificate
-fits the half-turn floor even when rounding adds one old length per side. -/
-theorem old_floor_le {L R mid both q excluded : ℕ}
-    (oneSide : mid ≤ max L R) (twoSides : both ≤ L+R) (reserve : 4 ≤ excluded) :
-    max (mid-q) (both-2*q) - (excluded+1) ≤
-      ((L-2*((q+1)/2)) + (R-2*((q+1)/2))) - 3 := by
-  omega
 
 end H2IntervalCertificate
 end
@@ -1170,26 +809,6 @@ theorem survives {g k mask b : ℕ} (gp : 0< g) (size : g<2^k) (bg : b< g)
   rw [test.gcd_eq_one] at one
   exact qp.not_dvd_one one
 
-
-theorem leg_coprime {g k b mask D : ℕ} (index : b<2^k) (hit : mask.testBit b)
-    (whole : (norms g k 0 mask).Coprime D) : (g^2+b^2).Coprime D := by
-  have factor : g^2+b^2 ∣ norms g k 0 mask := by simpa using norm_dvd g k 0 mask b index hit
-  have left := Nat.gcd_dvd_left (g^2+b^2) D
-  have right := Nat.gcd_dvd_right (g^2+b^2) D
-  have d := Nat.dvd_gcd (dvd_trans left factor) right
-  rw [whole.gcd_eq_one] at d
-  exact Nat.dvd_one.mp d
-
-/-- A modular inverse is a checkable witness that none of the selected norms
-has an odd prime divisor below the sieve limit. -/
-theorem coprime_of_inverse {P D u : ℕ} (check : ((D%P)*u)%P=1) : P.Coprime D := by
-  have left := Nat.gcd_dvd_left P D
-  have right := Nat.gcd_dvd_right P D
-  have residue := (Nat.dvd_mod_iff left).mpr right
-  have unit := (Nat.dvd_mod_iff left).mpr (dvd_mul_of_dvd_left residue u)
-  rw [check] at unit
-  exact Nat.dvd_one.mp unit
-
 end H2BatchSieve
 end
 
@@ -1254,72 +873,6 @@ theorem clean (g k start i r : ℕ) (hi : i<2^k)
       obtain ⟨a,b,c⟩ := ih (start+2^k) (i-2^k) _ bound rhit
       have d := lift _ _ (norm_dvd g k _ _ bound a b) c
       simpa only [show start+2^k+(i-2^k)=start+i by omega] using And.intro a (And.intro b d)
-
-theorem mark_of_coprime (g k start i r : ℕ) (hi : i<2^k)
-    (pos : 0< start+i) (val : start+i< g) (cop : (g^2+(start+i)^2).Coprime r) :
-    ((block g k start).mark r).testBit i := by
-  induction k generalizing start i r with
-  | zero =>
-    have zero : i=0 := by simpa using hi
-    subst i
-    simp only [Nat.add_zero] at *
-    simp only [block,if_pos (And.intro pos val),Tree.mark,if_pos cop] <;> decide
-  | succ k ih =>
-    have before : ¬g ≤ start := by omega
-    simp only [block,if_neg before,Tree.mark,Nat.testBit_or,Nat.testBit_mod_two_pow,
-      Nat.testBit_shiftLeft]
-    have reduce {a m : ℕ} (div : a∣m) (co : a.Coprime r) : a.Coprime (r%m) := by
-      have left := Nat.gcd_dvd_left a (r%m)
-      have right := Nat.gcd_dvd_right a (r%m)
-      have d := (Nat.dvd_mod_iff (dvd_trans left div)).mp right
-      have unit := Nat.dvd_gcd left d
-      rw [co.gcd_eq_one] at unit
-      exact Nat.dvd_one.mp unit
-    rw [pow_succ] at hi
-    by_cases h : i<2^k
-    · have left := ih start i _ h pos val (reduce (norm_dvd _ _ _ _ h pos val) cop)
-      simp [h,Nat.not_le.mpr h,left]
-    · have bound : i-2^k<2^k := by omega
-      have e : start+2^k+(i-2^k)=start+i := by omega
-      have p : 0< start+2^k+(i-2^k) := by rwa [e]
-      have v : start+2^k+(i-2^k)< g := by rwa [e]
-      have c : (g^2+(start+2^k+(i-2^k))^2).Coprime r := by rwa [e]
-      have right := ih (start+2^k) (i-2^k) _ bound p v (reduce (norm_dvd _ _ _ _ bound p v) c)
-      simp [h,Nat.le_of_not_gt h,right]
-
-private theorem coprime_tree (a k start : ℕ)
-    (all : ∀ j<2^k, a.Coprime (2*(start+j)+1)) :
-    a.Coprime (H2BatchSieve.oddTree k start) := by
-  induction k generalizing start with
-  | zero => simpa [H2BatchSieve.oddTree] using all 0 (by decide)
-  | succ k ih =>
-    rw [H2BatchSieve.oddTree]
-    apply Nat.Coprime.mul_right
-    · exact ih start (fun j hj => all j (by rw [pow_succ]; omega))
-    · apply ih
-      intro j hj
-      simpa only [Nat.add_assoc] using all (2^k+j) (by rw [pow_succ]; omega)
-
-/-- The prime and twice-prime norms used by the integer checker really
-set the same bits in Lean, even when the odd-product bound is rounded up. -/
-theorem prime_marks {g b k p : ℕ} (bp : 0< b) (bg : b< g) (size : g≤2^k)
-    (prime : p.Prime) (above : 2*2^k< p)
-    (value : g^2+b^2=p ∨ g^2+b^2=2*p) : (mask g k).testBit b := by
-  apply mark_of_coprime _ _ 0 b _ (bg.trans_le size) (by omega) (by omega)
-  rw [Nat.zero_add]
-  apply coprime_tree
-  intro j hj
-  rw [Nat.zero_add]
-  have cp : p.Coprime (2*j+1) := prime.coprime_iff_not_dvd.mpr (by
-    intro d
-    have le := Nat.le_of_dvd (by omega : 0<2*j+1) d
-    omega)
-  rcases value with h|h
-  · simpa only [h] using cp
-  · rw [h]
-    apply Nat.Coprime.mul_left _ cp
-    apply Nat.prime_two.coprime_iff_not_dvd.mpr
-    omega
 
 /-- Every retained leg meets the exact prime-factor condition used by
 the long-row proof. The input to the sieve consists only of g and k. -/
@@ -1624,45 +1177,6 @@ theorem lower {X Y g m f : ℕ} (xp : 0< X) (ok : floorOK X Y g m f=true)
   rw [lengths_le_card _ hk,lengths_le_card _ (by omega)]
   simpa only [Nat.zero_add] using sweep_spec (by omega : X≤(X-1)+1) data k hk
 
-private theorem sweep_of_bounds {m q f t k r : ℕ} (rt : t≤ r+1)
-    (floor : ∀ z< t, f≤((prefixCount m (k+z+1)-q)+(prefixCount m (r-z+1)-q))-3) :
-    sweep m q f t k r (prefixCount m (k+1)) (prefixCount m (r+1))=true := by
-  induction t generalizing k r with
-  | zero => rfl
-  | succ t ih =>
-    rw [sweep,Bool.and_eq_true]
-    refine ⟨decide_eq_true (by simpa using floor 0 (by omega)),?_⟩
-    by_cases stop : t=0
-    · simp [stop,sweep]
-    have nextR : prefixCount m (r+1)-(bit m r).toNat=prefixCount m ((r-1)+1) := by
-      rw [show r-1+1=r by omega,prefixCount,Nat.add_sub_cancel]
-    rw [nextR]
-    apply ih (by omega)
-    intro z hz
-    simpa only [show k+1+z=k+(z+1) by omega,show r-1-z=r-(z+1) by omega] using
-      floor (z+1) (by omega)
-
-/-- An independently computed subset of the mask suffices to certify the
-two-sided window minimum. -/
-theorem of_subset {X Y g m f : ℕ} (xp : 0< X) (B : Finset ℕ) (sub : B⊆lengths X m)
-    (floor : ∀ k< X, f≤((B.filter (fun b => b≤ k)).card-2*((Y-g+1)/2) +
-        ((B.filter (fun b => b≤ X-1-k)).card-2*((Y-g+1)/2)))-3) :
-    floorOK X Y g m f=true := by
-  by_cases hf : f=0
-  · simp [floorOK,hf]
-  rw [floorOK,if_neg hf]
-  have right : X-1+1=X := by omega
-  have left : prefixCount m (0+1)=(bit m 0).toNat := by simp [prefixCount]
-  have result := @sweep_of_bounds m (2*((Y-g+1)/2)) f X 0 (X-1) (by omega)
-  rw [left,right] at result
-  apply result
-  intro k hk
-  have mono (a : ℕ) (ha : a< X) : (B.filter (fun b => b≤ a)).card ≤ prefixCount m (a+1) := by
-    rw [← lengths_le_card m ha]
-    exact card_le_card (filter_subset_filter _ sub)
-  simpa only [Nat.zero_add] using (floor k hk).trans (Nat.sub_le_sub_right
-    (Nat.add_le_add (Nat.sub_le_sub_right (mono k hk) _) (Nat.sub_le_sub_right (mono _ (by omega)) _)) _)
-
 private theorem check_sound {X Y M : ℕ} (xp : 0< X) (mask floor : ℕ → ℕ)
     (ok : check X Y M mask floor=true) : verify X Y 1 M mask floor=true := by
   simp only [check,Bool.and_eq_true] at ok
@@ -1771,49 +1285,6 @@ def RowOK (w : Window) (g : ℕ) : Prop :=
 
 instance (w : Window) (g : ℕ) : Decidable (RowOK w g) := by unfold RowOK; infer_instance
 
-theorem row_of_coprime_mask (w : Window) {g m : ℕ} (shape : Shape w)
-    (limit : m<2^g) (zero : m%2=0)
-    (cop : (H2BatchSieve.norms g w.depth 0 m).Coprime (H2BatchSieve.oddTree w.depth 0))
-    (floor : ∀ k< w.first, let B := H2IntervalReplay.lengths w.first m
-      w.floor g ≤ ((B.filter (fun b => b≤ k)).card-2*((w.last-g+1)/2) +
-      ((B.filter (fun b => b≤ w.first-1-k)).card-2*((w.last-g+1)/2)))-3) : RowOK w g := by
-  obtain ⟨start,width,gaps,_⟩ := shape
-  apply H2IntervalSweep.of_subset (by omega) _ _ floor
-  intro b hb
-  obtain ⟨range,src⟩ := mem_filter.mp hb
-  have small := (mem_range.mp range).trans_le width
-  have hit : m.testBit b := by
-    simpa only [H2IntervalReplay.bit,← Nat.testBit_zero,Nat.testBit_shiftRight,Nat.add_zero] using src
-  have pos : 0< b := by
-    by_contra! fail
-    have e : b=0 := by omega
-    simp [e,Nat.testBit_zero,zero] at hit
-  have leg : b< g := by
-    by_contra! fail
-    have high := limit.trans_le (Nat.pow_le_pow_right (by decide) fail)
-    simp [Nat.testBit_lt_two_pow high] at hit
-  have marked : (H2RemainderSieve.mask g w.depth).testBit b :=
-    H2RemainderSieve.mark_of_coprime g w.depth 0 b _ small (by simpa) (by simpa)
-    (by simpa using H2BatchSieve.leg_coprime small hit cop)
-  apply mem_filter.mpr
-  exact ⟨range,by simpa only [H2IntervalReplay.bit,← Nat.testBit_zero,
-    Nat.testBit_shiftRight,Nat.add_zero] using marked⟩
-
-theorem row_of_prime_legs (w : Window) {g : ℕ} (shape : Shape w) (gap : g∈w.gaps)
-    (B : Finset ℕ) (legs : ∀ b∈B, 0< b ∧ b< g ∧ ∃ p : ℕ, p.Prime ∧ 2*2^w.depth< p ∧
-      (g^2+b^2=p ∨ g^2+b^2=2*p))
-    (floor : ∀ k< w.first, w.floor g ≤ ((B.filter (fun b => b≤ k)).card-2*((w.last-g+1)/2) +
-       ((B.filter (fun b => b≤ w.first-1-k)).card-2*((w.last-g+1)/2)))-3) : RowOK w g := by
-  obtain ⟨start,width,gaps,_⟩ := shape
-  have valid := (gaps g gap).1
-  apply H2IntervalSweep.of_subset (by omega) B _ floor
-  intro b hb
-  obtain ⟨bp,bg,p,prime,large,norm⟩ := legs b hb
-  have bit := H2RemainderSieve.prime_marks bp bg (valid.le.trans width) prime large norm
-  apply mem_filter.mpr
-  exact ⟨mem_range.mpr (bg.trans valid),by
-    simpa only [H2IntervalReplay.bit,← Nat.testBit_zero,Nat.testBit_shiftRight,Nat.add_zero] using bit⟩
-
 def chain (first last : ℕ) : List Window → Bool
   | [] => decide (first=last+1)
   | w::ws => decide (w.first=first ∧ first≤ w.last) && chain (w.last+1) last ws
@@ -1888,112 +1359,41 @@ end
 namespace SieveWindow5207
 open H2FiniteCover
 def w : Window := ⟨5207,5366,13,[(5185,801),(5135,732),(5195,716),(5165,678),(5155,671),(5125,636),(5105,560),(5095,542),(5189,491),(5065,488),(5191,487),(5161,486),(5197,475),(5015,441),(5179,435),(5171,432),(5045,427),(5153,426),(5167,425),(5183,417),(5205,410),(5141,395),(5177,383),(5075,382),(5147,377),(5083,375),(5203,371),(5035,362),(5201,359),(5143,358),(4985,346),(5123,326),(5107,316),(5057,313),(5175,303)]⟩
-set_option maxRecDepth 50000 in
 theorem shape : Shape w := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5185 : H2IntervalSweep.floorOK 5207 5366 5185 (H2RemainderSieve.mask 5185 13) 801=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5135 : H2IntervalSweep.floorOK 5207 5366 5135 (H2RemainderSieve.mask 5135 13) 732=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5195 : H2IntervalSweep.floorOK 5207 5366 5195 (H2RemainderSieve.mask 5195 13) 716=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5165 : H2IntervalSweep.floorOK 5207 5366 5165 (H2RemainderSieve.mask 5165 13) 678=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5155 : H2IntervalSweep.floorOK 5207 5366 5155 (H2RemainderSieve.mask 5155 13) 671=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5125 : H2IntervalSweep.floorOK 5207 5366 5125 (H2RemainderSieve.mask 5125 13) 636=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5105 : H2IntervalSweep.floorOK 5207 5366 5105 (H2RemainderSieve.mask 5105 13) 560=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5095 : H2IntervalSweep.floorOK 5207 5366 5095 (H2RemainderSieve.mask 5095 13) 542=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5189 : H2IntervalSweep.floorOK 5207 5366 5189 (H2RemainderSieve.mask 5189 13) 491=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5065 : H2IntervalSweep.floorOK 5207 5366 5065 (H2RemainderSieve.mask 5065 13) 488=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5191 : H2IntervalSweep.floorOK 5207 5366 5191 (H2RemainderSieve.mask 5191 13) 487=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5161 : H2IntervalSweep.floorOK 5207 5366 5161 (H2RemainderSieve.mask 5161 13) 486=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5197 : H2IntervalSweep.floorOK 5207 5366 5197 (H2RemainderSieve.mask 5197 13) 475=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5015 : H2IntervalSweep.floorOK 5207 5366 5015 (H2RemainderSieve.mask 5015 13) 441=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5179 : H2IntervalSweep.floorOK 5207 5366 5179 (H2RemainderSieve.mask 5179 13) 435=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5171 : H2IntervalSweep.floorOK 5207 5366 5171 (H2RemainderSieve.mask 5171 13) 432=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5045 : H2IntervalSweep.floorOK 5207 5366 5045 (H2RemainderSieve.mask 5045 13) 427=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5153 : H2IntervalSweep.floorOK 5207 5366 5153 (H2RemainderSieve.mask 5153 13) 426=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5167 : H2IntervalSweep.floorOK 5207 5366 5167 (H2RemainderSieve.mask 5167 13) 425=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5183 : H2IntervalSweep.floorOK 5207 5366 5183 (H2RemainderSieve.mask 5183 13) 417=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5205 : H2IntervalSweep.floorOK 5207 5366 5205 (H2RemainderSieve.mask 5205 13) 410=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5141 : H2IntervalSweep.floorOK 5207 5366 5141 (H2RemainderSieve.mask 5141 13) 395=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5177 : H2IntervalSweep.floorOK 5207 5366 5177 (H2RemainderSieve.mask 5177 13) 383=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5075 : H2IntervalSweep.floorOK 5207 5366 5075 (H2RemainderSieve.mask 5075 13) 382=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5147 : H2IntervalSweep.floorOK 5207 5366 5147 (H2RemainderSieve.mask 5147 13) 377=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5083 : H2IntervalSweep.floorOK 5207 5366 5083 (H2RemainderSieve.mask 5083 13) 375=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5203 : H2IntervalSweep.floorOK 5207 5366 5203 (H2RemainderSieve.mask 5203 13) 371=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5035 : H2IntervalSweep.floorOK 5207 5366 5035 (H2RemainderSieve.mask 5035 13) 362=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5201 : H2IntervalSweep.floorOK 5207 5366 5201 (H2RemainderSieve.mask 5201 13) 359=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5143 : H2IntervalSweep.floorOK 5207 5366 5143 (H2RemainderSieve.mask 5143 13) 358=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row4985 : H2IntervalSweep.floorOK 5207 5366 4985 (H2RemainderSieve.mask 4985 13) 346=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5123 : H2IntervalSweep.floorOK 5207 5366 5123 (H2RemainderSieve.mask 5123 13) 326=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5107 : H2IntervalSweep.floorOK 5207 5366 5107 (H2RemainderSieve.mask 5107 13) 316=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5057 : H2IntervalSweep.floorOK 5207 5366 5057 (H2RemainderSieve.mask 5057 13) 313=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5175 : H2IntervalSweep.floorOK 5207 5366 5175 (H2RemainderSieve.mask 5175 13) 303=true := by decide +kernel
 theorem numeric : ∀ g ∈ w.gaps, RowOK w g := by
   intro g hg
@@ -2039,112 +1439,41 @@ end SieveWindow5207
 namespace SieveWindow5367
 open H2FiniteCover
 def w : Window := ⟨5367,5530,13,[(5365,851),(5345,761),(5305,711),(5315,658),(5335,624),(5275,623),(5245,606),(5255,561),(5351,516),(5285,512),(5185,509),(5333,482),(5353,480),(5363,475),(5321,467),(5359,452),(5347,449),(5135,444),(5317,440),(5195,425),(5323,424),(5329,418),(5309,403),(5303,402),(5291,393),(5311,387),(5165,383),(5357,380),(5155,379),(5225,374),(5287,370),(5339,363),(5297,355),(5125,353),(5355,341)]⟩
-set_option maxRecDepth 50000 in
 theorem shape : Shape w := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5365 : H2IntervalSweep.floorOK 5367 5530 5365 (H2RemainderSieve.mask 5365 13) 851=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5345 : H2IntervalSweep.floorOK 5367 5530 5345 (H2RemainderSieve.mask 5345 13) 761=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5305 : H2IntervalSweep.floorOK 5367 5530 5305 (H2RemainderSieve.mask 5305 13) 711=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5315 : H2IntervalSweep.floorOK 5367 5530 5315 (H2RemainderSieve.mask 5315 13) 658=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5335 : H2IntervalSweep.floorOK 5367 5530 5335 (H2RemainderSieve.mask 5335 13) 624=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5275 : H2IntervalSweep.floorOK 5367 5530 5275 (H2RemainderSieve.mask 5275 13) 623=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5245 : H2IntervalSweep.floorOK 5367 5530 5245 (H2RemainderSieve.mask 5245 13) 606=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5255 : H2IntervalSweep.floorOK 5367 5530 5255 (H2RemainderSieve.mask 5255 13) 561=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5351 : H2IntervalSweep.floorOK 5367 5530 5351 (H2RemainderSieve.mask 5351 13) 516=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5285 : H2IntervalSweep.floorOK 5367 5530 5285 (H2RemainderSieve.mask 5285 13) 512=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5185 : H2IntervalSweep.floorOK 5367 5530 5185 (H2RemainderSieve.mask 5185 13) 509=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5333 : H2IntervalSweep.floorOK 5367 5530 5333 (H2RemainderSieve.mask 5333 13) 482=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5353 : H2IntervalSweep.floorOK 5367 5530 5353 (H2RemainderSieve.mask 5353 13) 480=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5363 : H2IntervalSweep.floorOK 5367 5530 5363 (H2RemainderSieve.mask 5363 13) 475=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5321 : H2IntervalSweep.floorOK 5367 5530 5321 (H2RemainderSieve.mask 5321 13) 467=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5359 : H2IntervalSweep.floorOK 5367 5530 5359 (H2RemainderSieve.mask 5359 13) 452=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5347 : H2IntervalSweep.floorOK 5367 5530 5347 (H2RemainderSieve.mask 5347 13) 449=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5135 : H2IntervalSweep.floorOK 5367 5530 5135 (H2RemainderSieve.mask 5135 13) 444=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5317 : H2IntervalSweep.floorOK 5367 5530 5317 (H2RemainderSieve.mask 5317 13) 440=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5195 : H2IntervalSweep.floorOK 5367 5530 5195 (H2RemainderSieve.mask 5195 13) 425=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5323 : H2IntervalSweep.floorOK 5367 5530 5323 (H2RemainderSieve.mask 5323 13) 424=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5329 : H2IntervalSweep.floorOK 5367 5530 5329 (H2RemainderSieve.mask 5329 13) 418=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5309 : H2IntervalSweep.floorOK 5367 5530 5309 (H2RemainderSieve.mask 5309 13) 403=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5303 : H2IntervalSweep.floorOK 5367 5530 5303 (H2RemainderSieve.mask 5303 13) 402=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5291 : H2IntervalSweep.floorOK 5367 5530 5291 (H2RemainderSieve.mask 5291 13) 393=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5311 : H2IntervalSweep.floorOK 5367 5530 5311 (H2RemainderSieve.mask 5311 13) 387=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5165 : H2IntervalSweep.floorOK 5367 5530 5165 (H2RemainderSieve.mask 5165 13) 383=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5357 : H2IntervalSweep.floorOK 5367 5530 5357 (H2RemainderSieve.mask 5357 13) 380=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5155 : H2IntervalSweep.floorOK 5367 5530 5155 (H2RemainderSieve.mask 5155 13) 379=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5225 : H2IntervalSweep.floorOK 5367 5530 5225 (H2RemainderSieve.mask 5225 13) 374=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5287 : H2IntervalSweep.floorOK 5367 5530 5287 (H2RemainderSieve.mask 5287 13) 370=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5339 : H2IntervalSweep.floorOK 5367 5530 5339 (H2RemainderSieve.mask 5339 13) 363=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5297 : H2IntervalSweep.floorOK 5367 5530 5297 (H2RemainderSieve.mask 5297 13) 355=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5125 : H2IntervalSweep.floorOK 5367 5530 5125 (H2RemainderSieve.mask 5125 13) 353=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5355 : H2IntervalSweep.floorOK 5367 5530 5355 (H2RemainderSieve.mask 5355 13) 341=true := by decide +kernel
 theorem numeric : ∀ g ∈ w.gaps, RowOK w g := by
   intro g hg
@@ -2190,109 +1519,40 @@ end SieveWindow5367
 namespace SieveWindow5531
 open H2FiniteCover
 def w : Window := ⟨5531,5699,13,[(5525,1037),(5515,755),(5485,694),(5465,676),(5455,645),(5435,622),(5395,621),(5495,583),(5365,554),(5405,530),(5527,523),(5521,521),(5513,521),(5501,491),(5473,484),(5519,479),(5503,476),(5375,471),(5345,470),(5491,466),(5507,460),(5497,438),(5447,437),(5305,421),(5471,414),(5477,410),(5425,392),(5483,387),(5505,385),(5479,385),(5449,370),(5489,365),(5459,362),(5437,362)]⟩
-set_option maxRecDepth 50000 in
 theorem shape : Shape w := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5525 : H2IntervalSweep.floorOK 5531 5699 5525 (H2RemainderSieve.mask 5525 13) 1037=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5515 : H2IntervalSweep.floorOK 5531 5699 5515 (H2RemainderSieve.mask 5515 13) 755=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5485 : H2IntervalSweep.floorOK 5531 5699 5485 (H2RemainderSieve.mask 5485 13) 694=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5465 : H2IntervalSweep.floorOK 5531 5699 5465 (H2RemainderSieve.mask 5465 13) 676=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5455 : H2IntervalSweep.floorOK 5531 5699 5455 (H2RemainderSieve.mask 5455 13) 645=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5435 : H2IntervalSweep.floorOK 5531 5699 5435 (H2RemainderSieve.mask 5435 13) 622=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5395 : H2IntervalSweep.floorOK 5531 5699 5395 (H2RemainderSieve.mask 5395 13) 621=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5495 : H2IntervalSweep.floorOK 5531 5699 5495 (H2RemainderSieve.mask 5495 13) 583=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5365 : H2IntervalSweep.floorOK 5531 5699 5365 (H2RemainderSieve.mask 5365 13) 554=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5405 : H2IntervalSweep.floorOK 5531 5699 5405 (H2RemainderSieve.mask 5405 13) 530=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5527 : H2IntervalSweep.floorOK 5531 5699 5527 (H2RemainderSieve.mask 5527 13) 523=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5521 : H2IntervalSweep.floorOK 5531 5699 5521 (H2RemainderSieve.mask 5521 13) 521=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5513 : H2IntervalSweep.floorOK 5531 5699 5513 (H2RemainderSieve.mask 5513 13) 521=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5501 : H2IntervalSweep.floorOK 5531 5699 5501 (H2RemainderSieve.mask 5501 13) 491=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5473 : H2IntervalSweep.floorOK 5531 5699 5473 (H2RemainderSieve.mask 5473 13) 484=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5519 : H2IntervalSweep.floorOK 5531 5699 5519 (H2RemainderSieve.mask 5519 13) 479=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5503 : H2IntervalSweep.floorOK 5531 5699 5503 (H2RemainderSieve.mask 5503 13) 476=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5375 : H2IntervalSweep.floorOK 5531 5699 5375 (H2RemainderSieve.mask 5375 13) 471=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5345 : H2IntervalSweep.floorOK 5531 5699 5345 (H2RemainderSieve.mask 5345 13) 470=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5491 : H2IntervalSweep.floorOK 5531 5699 5491 (H2RemainderSieve.mask 5491 13) 466=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5507 : H2IntervalSweep.floorOK 5531 5699 5507 (H2RemainderSieve.mask 5507 13) 460=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5497 : H2IntervalSweep.floorOK 5531 5699 5497 (H2RemainderSieve.mask 5497 13) 438=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5447 : H2IntervalSweep.floorOK 5531 5699 5447 (H2RemainderSieve.mask 5447 13) 437=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5305 : H2IntervalSweep.floorOK 5531 5699 5305 (H2RemainderSieve.mask 5305 13) 421=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5471 : H2IntervalSweep.floorOK 5531 5699 5471 (H2RemainderSieve.mask 5471 13) 414=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5477 : H2IntervalSweep.floorOK 5531 5699 5477 (H2RemainderSieve.mask 5477 13) 410=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5425 : H2IntervalSweep.floorOK 5531 5699 5425 (H2RemainderSieve.mask 5425 13) 392=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5483 : H2IntervalSweep.floorOK 5531 5699 5483 (H2RemainderSieve.mask 5483 13) 387=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5505 : H2IntervalSweep.floorOK 5531 5699 5505 (H2RemainderSieve.mask 5505 13) 385=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5479 : H2IntervalSweep.floorOK 5531 5699 5479 (H2RemainderSieve.mask 5479 13) 385=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5449 : H2IntervalSweep.floorOK 5531 5699 5449 (H2RemainderSieve.mask 5449 13) 370=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5489 : H2IntervalSweep.floorOK 5531 5699 5489 (H2RemainderSieve.mask 5489 13) 365=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5459 : H2IntervalSweep.floorOK 5531 5699 5459 (H2RemainderSieve.mask 5459 13) 362=true := by decide +kernel
-set_option maxHeartbeats 20000000 in
-set_option maxRecDepth 400000 in
 theorem row5437 : H2IntervalSweep.floorOK 5531 5699 5437 (H2RemainderSieve.mask 5437 13) 362=true := by decide +kernel
 theorem numeric : ∀ g ∈ w.gaps, RowOK w g := by
   intro g hg

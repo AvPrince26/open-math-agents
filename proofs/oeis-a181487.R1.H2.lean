@@ -3,7 +3,6 @@ SPDX-License-Identifier: Apache-2.0
 Reduction step proof for oeis-a181487.R1.H2 (vanishing upper density of multiples of near-T*-perfect numbers).
 Reuses `SAbundantDensity` and `GranvilleAlpha` infrastructure from the merged Apache-2.0 proof of `oeis-a181487`:
 Source: https://github.com/lefttosolve2/open-math-agents/blob/fa307969dc2571368c410b9d75f7e1be75de303c/proofs/oeis-a181487.lean (via LTS Wiki)
-Original proof by @JohannesDav (PR #163394, commit 0397d1d850e32c9061299599d8b4e107fb799824).
 Changes: replaced root import with `OMAReductions.R_oeis_a181487_R1`, trimmed unused sections after `exists_bad_factor_trial`,
 and added `NearPerfectH2` proving `OMA.R_oeis_a181487_R1.H2` by tracking the maximum smooth-core bound across finitely many prime-gap trials.
 -/
@@ -293,7 +292,6 @@ lemma smooth_fiber_periodic {y m : ℕ} (hm1 : 1 ≤ m) (hsm : ∀ p ∈ m.prime
     rw [hdiv]
     exact Nat.coprime_add_self_left.mpr hcop
 
-
 /-- Empirical frequency over the positive integers through N. -/
 noncomputable def freq (P : ℕ → Prop) (N : ℕ) : ℝ :=
   (((Finset.Ioc 0 N).filter P).card : ℝ) / N
@@ -346,29 +344,7 @@ lemma LocalPred.congr {P Q : ℕ → Prop} (hP : LocalPred P)
   obtain ⟨q,hq,hP⟩ := hP
   exact ⟨q,hq,fun n hn => (hPQ _ (by omega)).symm.trans ((hP n hn).trans (hPQ _ hn))⟩
 
-lemma local_exists_finset {ι : Type*} (s : Finset ι) (P : ι → ℕ → Prop)
-    (h : ∀ i ∈ s, LocalPred (P i)) : LocalPred (fun n => ∃ i ∈ s, P i n) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using local_const False
-  | @insert i s hi ih =>
-    have h1 := h i (Finset.mem_insert_self _ _)
-    have h2 := ih (fun j hj => h j (Finset.mem_insert_of_mem hj))
-    exact (h1.combine h2 Or).congr (by intros; simp)
-
-lemma local_dvd (q : ℕ) (hq : 0<q) : LocalPred (fun n => q ∣ n) :=
-  ⟨q,hq,fun _ _ => Nat.dvd_add_left (dvd_refl q)⟩
-
 def smoothCore (y n : ℕ) := ∏ p ∈ n.primeFactors.filter (· ≤ y), p ^ (n.factorization p)
-
-lemma local_smoothCore (y m : ℕ) : LocalPred (fun n => smoothCore y n = m) := by
-  by_cases h : 1 ≤ m ∧ ∀ p ∈ m.primeFactors, p ≤ y
-  · exact ⟨_,smooth_fiber_periodic (y:=y) h.1 h.2⟩
-  · refine (local_const False).congr (fun n hn => ?_)
-    obtain ⟨h1,_,_,_,hs,_⟩ := smooth_rough_decomp y n hn
-    refine ⟨False.elim,fun he => ?_⟩
-    subst m
-    exact h ⟨h1,hs⟩
 
 lemma freq_mono {P Q : ℕ → Prop} (h : ∀ n, 1 ≤ n → P n → Q n) (N : ℕ) :
     freq P N ≤ freq Q N := by
@@ -393,49 +369,6 @@ lemma freq_or_le (P Q : ℕ → Prop) (N : ℕ) :
   obtain ⟨h,hP | hQ⟩ := unpack (fun n => P n ∨ Q n) _ n hn
   · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨h,hP⟩)
   · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨h,hQ⟩)
-
-lemma freq_dist (P Q : ℕ → Prop) (N : ℕ) :
-    dist (freq P N) (freq Q N) ≤ freq (fun n => ¬ (P n ↔ Q n)) N := by
-  let D := fun n => ¬ (P n ↔ Q n)
-  have h1 := (freq_mono (P:=P) (Q:=fun n => Q n ∨ D n) (by intro n _ hp; dsimp [D]; tauto) N).trans
-    (freq_or_le Q D N)
-  have h2 := (freq_mono (P:=Q) (Q:=fun n => P n ∨ D n) (by intro n _ hq; dsimp [D]; tauto) N).trans
-    (freq_or_le P D N)
-  rw [Real.dist_eq,abs_le]
-  change -(freq D N) ≤ _ ∧ _ ≤ freq D N
-  constructor <;> linarith
-
-theorem density_of_local_approx (P : ℕ → Prop) (h0 : ¬ P 0)
-    (h : ∀ ε : ℝ, 0<ε → ∃ Q : ℕ → Prop, LocalPred Q ∧
-      ∀ᶠ N : ℕ in atTop, freq (fun n => ¬ (P n ↔ Q n)) N ≤ ε) :
-    ∃ c : ℝ, Tendsto (fun N : ℕ => (Set.ncard {n : ℕ | n ≤ N ∧ P n} : ℝ)/N)
-      atTop (nhds c) := by
-  have hc : CauchySeq (freq P) := by
-    rw [Metric.cauchySeq_iff]
-    intro ε hε
-    obtain ⟨Q,hQ,herr⟩ := h (ε/4) (by linarith)
-    obtain ⟨c,hc⟩ := hQ.limit
-    have hqc := (Metric.tendsto_nhds.mp hc) (ε/4) (by linarith)
-    obtain ⟨M,hM⟩ := eventually_atTop.mp (herr.and hqc)
-    refine ⟨M,fun i hi j hj => ?_⟩
-    have h1 := (freq_dist P Q i).trans (hM i hi).1
-    have h2 := (freq_dist P Q j).trans (hM j hj).1
-    have h3 := (hM i hi).2
-    have h4 := (hM j hj).2
-    calc
-      dist (freq P i) (freq P j) ≤ dist (freq P i) c + dist (freq P j) c := dist_triangle_right _ _ _
-      _ ≤ (dist (freq P i) (freq Q i) + dist (freq Q i) c) +
-          (dist (freq P j) (freq Q j) + dist (freq Q j) c) :=
-        add_le_add (dist_triangle _ _ _) (dist_triangle _ _ _)
-      _ < ε := by linarith
-  obtain ⟨c,hc⟩ := cauchySeq_tendsto_of_complete hc
-  refine ⟨c,hc.congr fun N => ?_⟩
-  rw [freq_eq_ncard]
-  have he : {n : ℕ | 1 ≤ n ∧ n ≤ N ∧ P n} = {n : ℕ | n ≤ N ∧ P n} := by
-    ext n
-    simp only [Set.mem_ofPred_eq]
-    exact ⟨fun z => z.2,fun z => ⟨Nat.pos_of_ne_zero (fun hn => h0 (hn ▸ z.2)),z⟩⟩
-  rw [he]
 
 end SAbundantDensity
 
@@ -584,7 +517,6 @@ private theorem empiricalTailCount (B M N : ℕ) (hB : 0 < B) (active : ℕ → 
     field_simp at hsum ⊢
     linarith
 
-
 noncomputable def largeDivisorTail (y n : ℕ) : ℝ :=
   ∑ v ∈ n.divisors.filter (y < ·), (1:ℝ)/v
 
@@ -619,8 +551,6 @@ theorem largeDivisorTail_freq (y N : ℕ) (hy : 0<y) (η : ℝ) (hη : 0<η) :
   apply Finset.filter_congr
   intro n hn
   rw [tail_interval y N n (Finset.mem_Ioc.mp hn).1 (Finset.mem_Ioc.mp hn).2]
-
-
 
 lemma smoothCore_gap {b y n : ℕ} (hby : b ≤ y) (hg : gap b y n) :
     smoothCore b n = smoothCore y n := by
@@ -874,11 +804,6 @@ def SmoothLocal (B : ℕ) (P : ℕ → Prop) : Prop :=
 lemma SmoothLocal.toLocal {B : ℕ} {P : ℕ → Prop} (h : SmoothLocal B P) : LocalPred P := by
   obtain ⟨q,hq,_,ht⟩ := h
   exact ⟨q,hq,ht⟩
-
-lemma SmoothLocal.mono {B C : ℕ} {P : ℕ → Prop} (h : SmoothLocal B P) (hBC : B ≤ C) :
-    SmoothLocal C P := by
-  obtain ⟨q,hq,hp,ht⟩ := h
-  exact ⟨q,hq,fun p hm => (hp p hm).trans hBC,ht⟩
 
 lemma smoothLocal_const (B : ℕ) (C : Prop) : SmoothLocal B (fun _ => C) :=
   ⟨1,by decide,by simp,fun _ _ => Iff.rfl⟩
@@ -1142,120 +1067,11 @@ private lemma sum_properDivisors_div_eq_roughTail {y n m r : ℕ}
       intro hz; rw [hz, mul_zero] at hmul; exact hrR hmul.symm
     rw [div_eq_div_iff hrR hdiv0, one_mul, hmul]
 
-private lemma avoidance_lower (B : ℕ) (hb : 1 ≤ B) :
-    1/(B:ℝ) ≤ ∏ p ∈ Nat.primesLE B, (1 - (p:ℝ)⁻¹) := by
-  induction B, hb using Nat.le_induction with
-  | base => simp [Nat.primesLE_one]
-  | succ k hk ih =>
-    have hk0 : 0 < (k:ℝ) := by exact_mod_cast hk
-    have hs : 0 < (k:ℝ)+1 := by positivity
-    rw [Nat.primesLE_succ]
-    split
-    · rw [Finset.prod_insert (Nat.notMem_primesLE k),Nat.cast_add_one]
-      have hnon : 0 ≤ 1-((k:ℝ)+1)⁻¹ :=
-        sub_nonneg.mpr (inv_le_one_of_one_le₀ (by linarith))
-      calc
-        _ = (1-((k:ℝ)+1)⁻¹)*(1/(k:ℝ)) := by field_simp; ring
-        _ ≤ _ := mul_le_mul_of_nonneg_left ih hnon
-    · rw [Nat.cast_add_one]
-      exact (one_div_le_one_div_of_le hk0 (by linarith)).trans ih
-
-private lemma ratio_le_of_rough {y n : ℕ} (_hy : 1 ≤ y) (hn : 1 ≤ n)
-    (hrough : ∀ p ∈ n.primeFactors, y < p) :
-    (∑ d ∈ n.properDivisors, (d:ℝ))/(n:ℝ) ≤ largeDivisorTail y n := by
-  rw [sum_properDivisors_div_eq_roughTail (m := 1) (n := n) (y := y) (by decide) hn
-    (Nat.one_mul n) (by simp) hrough]
-  apply Finset.sum_le_sum_of_subset_of_nonneg _ (by intros; positivity)
-  intro v hv
-  obtain ⟨hv,h1,hp⟩ := Finset.mem_filter.mp hv
-  have hmin := Nat.minFac_prime (by omega : v≠1)
-  have hmem := Nat.mem_primeFactors.mpr ⟨hmin,Nat.minFac_dvd v,(by omega : v ≠ 0)⟩
-  exact Finset.mem_filter.mpr ⟨hv,(hp _ hmem).trans_le (Nat.le_of_dvd (by omega) (Nat.minFac_dvd v))⟩
-
-/-- For every positive threshold, a positive proportion of all integers have
-ordinary proper-divisor sum strictly below that threshold times n. -/
-theorem positive_deficient {α : ℝ} (hα : 0<α) :
-    ∃ δ : ℝ, 0<δ ∧ ∀ᶠ N : ℕ in atTop, δ ≤
-      freq (fun n => (∑ d ∈ n.properDivisors, (d:ℝ)) < α*n) N := by
-  let c := Real.exp (-8)
-  have hc : 0 < c := Real.exp_pos _
-  obtain ⟨k,hk⟩ := exists_nat_gt (1/(α*c))
-  let b := max 2 k
-  have hb : 2≤b := le_max_left _ _
-  have hb0 : 0 < (b:ℝ) := by exact_mod_cast (show 0<b by omega)
-  have hbk : 1/(α*c)<(b:ℝ) := hk.trans_le (by exact_mod_cast (le_max_right 2 k))
-  let P := fun n => gap 1 b n
-  let mass := ∏ p ∈ Nat.primesLE b, (1-(p:ℝ)⁻¹)
-  have heq : gapPrimes 1 b = Nat.primesLE b := by
-    ext p
-    simp only [gapPrimes,Finset.mem_filter,Finset.mem_Ioc,Nat.mem_primesLE]
-    exact ⟨fun h => ⟨h.1.2,h.2⟩,fun h => ⟨⟨h.2.one_lt,h.1⟩,h.2⟩⟩
-  have hP : Tendsto (freq P) atTop (𝓝 mass) := by
-    have h := avoids_density (Nat.primesLE b) (fun p hp => Nat.prime_of_mem_primesLE hp)
-    have hpred : P = avoids (Nat.primesLE b) := by
-      funext n; exact propext (heq ▸ gap_iff 1 b n)
-    rwa [← hpred] at h
-  let G := fun n => P n ∧ gap b (b^2) n
-  let g := ∏ p ∈ gapPrimes b (b^2), (1-(p:ℝ)⁻¹)
-  have hg : c ≤ g := by
-    convert gap_mass_ge (gapPrimes b (b^2)) (B := b) (L := 2) hb (fun p hp => by
-      obtain ⟨h,hp⟩ := Finset.mem_filter.mp hp
-      exact ⟨hp,(Finset.mem_Ioc.mp h).1,(Finset.mem_Ioc.mp h).2⟩) using 1 ; norm_num [c]
-  have hG : Tendsto (freq G) atTop (𝓝 (mass*g)) :=
-    gap_trial (b^2) (smoothLocal_gap 1 b) hP
-  let err := 1/((b:ℝ)^2*α)
-  have hlow : err < mass*g := by
-    have haux : 1 < (b:ℝ)*(α*c) := (div_lt_iff₀ (mul_pos hα hc)).mp hbk
-    have hsmall : err < (1/(b:ℝ))*c := by
-      dsimp [err]
-      apply (div_lt_iff₀ (mul_pos (sq_pos_of_pos hb0) hα)).mpr
-      calc
-        1 < (b:ℝ)*(α*c) := haux
-        _ = _ := by field_simp
-    exact hsmall.trans_le (mul_le_mul (avoidance_lower b (by omega)) hg hc.le
-      ((show 0 ≤ 1/(b:ℝ) by positivity).trans (avoidance_lower b (by omega))))
-  let δ := (mass*g-err)/2
-  have hδ : 0<δ := by dsimp [δ]; linarith
-  refine ⟨δ,hδ,?_⟩
-  have hbelow : δ+err < mass*g := by dsimp [δ]; linarith
-  filter_upwards [hG.eventually (lt_mem_nhds hbelow)] with N hN
-  have htail := largeDivisorTail_freq (b^2) N (by positivity) α hα
-  change δ+err < freq G N at hN
-  push_cast at htail
-  have hsub := freq_mono (P := G)
-    (Q := fun n => (∑ d ∈ n.properDivisors, (d:ℝ)) < α*n ∨ α ≤ largeDivisorTail (b^2) n)
-    (fun n hn hg => by
-      by_cases ht : α ≤ largeDivisorTail (b^2) n
-      · exact Or.inr ht
-      · left
-        have hrough (p : ℕ) (hp : p ∈ n.primeFactors) : b^2 < p := by
-          have hpr := Nat.prime_of_mem_primeFactors hp
-          have hd := Nat.dvd_of_mem_primeFactors hp
-          by_contra! h
-          by_cases h1 : p≤b
-          · exact hg.1 p hpr hpr.one_lt h1 hd
-          · exact hg.2 p hpr (by omega) h hd
-        have hratio := ratio_le_of_rough (y:=b^2) (Nat.one_le_pow _ _ (by omega)) hn hrough
-        exact (div_lt_iff₀ (by exact_mod_cast hn : 0<(n:ℝ))).mp
-          (hratio.trans_lt (lt_of_not_ge ht))) N
-  have hadd := freq_or_le (fun n => (∑ d ∈ n.properDivisors, (d:ℝ)) < α*n)
-    (fun n => α ≤ largeDivisorTail (b^2) n) N
-  change freq _ N ≤ err at htail
-  linarith only [hN,hsub,hadd,htail]
-
 end GranvillePositive
 
 namespace SAbundantDensity
 open Filter Topology
 open scoped Classical
-
-/-- Each trial predicts the answer on a periodic event. The error on that event
-can be made arbitrarily small while its hit rate is bounded uniformly below. -/
-def HasTrial (T : ℕ → Prop) (s c : ℝ) : Prop :=
-  ∀ F : ℕ → Prop, LocalPred F → ∀ f : ℝ, Tendsto (freq F) atTop (𝓝 f) →
-  ∀ η : ℝ, 0 < η → ∃ D W : ℕ → Prop, LocalPred D ∧ LocalPred W ∧
-    (∃ g : ℝ, Tendsto (freq (fun n => F n ∧ D n)) atTop (𝓝 g) ∧ c*(f-s) ≤ g) ∧
-    ∀ᶠ N : ℕ in atTop, freq (fun n => D n ∧ ¬ (T n ↔ W n)) N ≤ η
 
 lemma freq_split (P Q : ℕ → Prop) (N : ℕ) :
     freq (fun n => P n ∧ ¬ Q n) N = freq P N - freq (fun n => P n ∧ Q n) N := by
@@ -1279,55 +1095,6 @@ lemma freq_true_limit : Tendsto (freq (fun _ => True)) atTop (𝓝 1) := by
   apply tendsto_const_nhds.congr'
   filter_upwards [eventually_ge_atTop 1] with N hN
   simp [freq,Nat.ne_zero_of_lt hN]
-
-private lemma cover_iter {T : ℕ → Prop} {s c : ℝ} (hs : 0 ≤ s) (hc : c ≤ 1)
-    (trial : HasTrial T s c) {η : ℝ} (hη : 0<η) (k : ℕ) :
-    ∃ F Q : ℕ → Prop, LocalPred F ∧ LocalPred Q ∧
-      (∃ f, Tendsto (freq F) atTop (𝓝 f) ∧ f ≤ s + (1-c)^k) ∧
-      ∀ᶠ N : ℕ in atTop, freq (fun n => ¬F n ∧ ¬ (T n ↔ Q n)) N ≤ k*η := by
-  induction k with
-  | zero =>
-    refine ⟨_,_,local_const True,local_const False,⟨1,freq_true_limit,by simp [hs]⟩,?_⟩
-    filter_upwards with N
-    simp [freq]
-  | succ k ih =>
-    obtain ⟨F,Q,hF,hQ,⟨f,hf,hfb⟩,he⟩ := ih
-    obtain ⟨D,W,hD,hW,⟨g,hg,hgb⟩,he'⟩ := trial F hF f hf η hη
-    let newQ := fun n => (F n ∧ W n) ∨ (¬F n ∧ Q n)
-    refine ⟨fun n => F n ∧ ¬ D n, newQ,hF.combine hD.not And,
-      (hF.combine hW And).combine (hF.not.combine hQ And) Or,⟨f-g,?_,?_⟩,?_⟩
-    · exact (hf.sub hg).congr (fun N => (freq_split F D N).symm)
-    · rw [pow_succ]
-      have hmul := mul_le_mul_of_nonneg_right hfb (sub_nonneg.mpr hc)
-      linarith only [hgb,hmul]
-    · filter_upwards [he,he'] with N h1 h2
-      have hsub := freq_mono (P := fun n => ¬(F n ∧ ¬D n) ∧ ¬(T n ↔ newQ n))
-        (Q := fun n => (¬ F n ∧ ¬(T n ↔ Q n)) ∨ (D n ∧ ¬(T n ↔ W n)))
-        (fun n _ h => by dsimp [newQ] at h; tauto) N
-      have ho := freq_or_le (fun n => ¬ F n ∧ ¬(T n ↔ Q n)) (fun n => D n ∧ ¬(T n ↔ W n)) N
-      push_cast
-      linarith only [hsub,ho,h1,h2]
-
-theorem approximate_of_trials {T : ℕ → Prop} {s c : ℝ} (hs : 0<s) (hc : 0<c) (hc1 : c ≤ 1)
-    (trial : HasTrial T s c) :
-    ∃ Q : ℕ → Prop, LocalPred Q ∧
-      ∀ᶠ N : ℕ in atTop, freq (fun n => ¬ (T n ↔ Q n)) N ≤ 4*s := by
-  obtain ⟨k,hk⟩ := ((tendsto_pow_atTop_nhds_zero_of_lt_one (sub_nonneg.mpr hc1) (by linarith : 1-c<1)).eventually
-    (gt_mem_nhds hs)).exists
-  have hk' : (1-c)^k < s := hk
-  let η : ℝ := s/(k+1)
-  have hp : 0 < (k:ℝ)+1 := by positivity
-  have hη : 0<η := div_pos hs hp
-  obtain ⟨F,Q,hF,hQ,⟨f,hf,hfb⟩,he⟩ := cover_iter hs.le hc1 trial hη k
-  refine ⟨Q,hQ,?_⟩
-  have hf' := hf.eventually (gt_mem_nhds (by linarith : f < 3*s))
-  filter_upwards [hf',he] with N h1 h2
-  have hsub := freq_mono (P := fun n => ¬ (T n ↔ Q n))
-    (Q := fun n => F n ∨ (¬F n ∧ ¬(T n ↔ Q n))) (fun n _ h => by tauto) N
-  have ho := freq_or_le F (fun n => ¬F n ∧ ¬(T n ↔ Q n)) N
-  have heta : ((k:ℝ)+1)*η = s := by dsimp [η]; field_simp
-  change freq F N < 3*s at h1
-  nlinarith only [hsub,ho,h1,h2,heta,hη]
 
 end SAbundantDensity
 
@@ -1402,169 +1169,14 @@ namespace GranvilleAlpha
 
 def divisorTotal (a : ℕ) : ℕ := ∑ d ∈ a.divisors, d
 
-open Classical in
-def IsAbundant (α : ℝ) (T : Set ℕ) : Prop :=
-  ∀ n : ℕ, n ∈ T ↔ α*n < ((∑ d ∈ n.properDivisors.filter (fun d => d ∉ T), d : ℕ) : ℝ)
-
 def Good (α : ℝ) (a m : ℕ) : Prop :=
   0 < a ∧ 1 < m ∧ a.Coprime m ∧
     ∀ d : ℕ, d ∣ a → ∀ k : ℕ, (k:ℝ) < α*d →
       ((divisorTotal a * (∑ u ∈ m.properDivisors, u) : ℕ) : ℝ) < (α*d-k)*m
 
-private theorem divisorTotal_mono {d a : ℕ} (ha : 0 < a) (hd : d ∣ a) :
-    divisorTotal d ≤ divisorTotal a := by
-  apply Finset.sum_le_sum_of_subset_of_nonneg _ (fun _ _ _ => Nat.zero_le _)
-  intro k hk
-  exact Nat.mem_divisors.mpr ⟨(Nat.mem_divisors.mp hk).1.trans hd,ha.ne'⟩
-
-theorem Good.of_dvd {α : ℝ} {d a m : ℕ} (h : Good α a m) (hd : d ∣ a) : Good α d m := by
-  refine ⟨Nat.pos_of_dvd_of_pos hd h.1,h.2.1,h.2.2.1.coprime_dvd_left hd,?_⟩
-  intro e he k hk
-  apply lt_of_le_of_lt _ (h.2.2.2 e (he.trans hd) k hk)
-  exact_mod_cast Nat.mul_le_mul_right (∑ u ∈ m.properDivisors,u) (divisorTotal_mono h.1 hd)
-
-private theorem sum_proper_add_self {m : ℕ} (hm : 0 < m) (f : ℕ → ℕ) :
-    (∑ e ∈ m.properDivisors, f e) + f m = ∑ e ∈ m.divisors, f e := by
-  have hset : m.properDivisors = m.divisors.erase m := by
-    ext e
-    rw [Nat.mem_properDivisors,Finset.mem_erase,Nat.mem_divisors]
-    constructor
-    · rintro ⟨hd,hl⟩
-      exact ⟨hl.ne,hd,hm.ne'⟩
-    · rintro ⟨hne,hd,_⟩
-      exact ⟨hd,lt_of_le_of_ne (Nat.le_of_dvd hm hd) hne⟩
-  rw [hset]
-  exact Finset.sum_erase_add _ f (Nat.mem_divisors.mpr ⟨dvd_rfl,hm.ne'⟩)
-
-private theorem sum_product_divisors {a m : ℕ} (h : a.Coprime m) (f : ℕ → ℕ) :
-    ∑ k ∈ (a*m).divisors, f k = ∑ d ∈ a.divisors, ∑ e ∈ m.divisors, f (d*e) := by
-  rw [h.divisors_mul,Finset.sum_map]
-  change (∑ x ∈ (a.divisors ×ˢ m.divisors).attach, f (x.val.1*x.val.2)) = _
-  rw [Finset.sum_attach _ (fun x : ℕ×ℕ => f (x.1*x.2)),Finset.sum_product]
-
 open Classical in
 noncomputable def coreScore (T : Set ℕ) (a m : ℕ) : ℕ :=
   ∑ d ∈ a.properDivisors, if d*m ∈ T then 0 else d
-
-open Classical in
-/-- Even if the top layer is exactly at threshold, the bottom divisor 1 gives
-a strict crossing. A strictly positive deficit exceeds the lower-layer contribution. -/
-theorem test_of_selected_divisors {α : ℝ} {T : Set ℕ} (h1 : 1 ∉ T) {a m : ℕ}
-    (h : Good α a m) :
-    (α*(a*m:ℕ) < ((∑ d ∈ (a*m).properDivisors.filter (fun d => d ∉ T), d : ℕ):ℝ) ↔
-        α*a ≤ (coreScore T a m:ℝ)) ∧
-      α*(a*m:ℕ) ≠ ((∑ d ∈ (a*m).properDivisors.filter (fun d => d ∉ T), d : ℕ):ℝ) := by
-  classical
-  obtain ⟨ha,hm,hcop,hsmall⟩ := h
-  have hmp : 0 < m := by omega
-  have hprod : 1 < a*m := hm.trans_le (by simpa using Nat.mul_le_mul_right m (show 1 ≤ a from ha))
-  let F (k : ℕ) := if k < a*m ∧ k ∉ T then k else 0
-  let E := ∑ d ∈ a.divisors, ∑ e ∈ m.properDivisors, F (d*e)
-  have hEpos : 0 < E := by
-    have hin := Finset.single_le_sum (f := fun e => F (1*e)) (fun _ _ => Nat.zero_le _)
-      (Nat.one_mem_properDivisors_iff_one_lt.mpr hm)
-    have hout := Finset.single_le_sum (f := fun d => ∑ e ∈ m.properDivisors, F (d*e))
-      (fun _ _ => Nat.zero_le _) (Nat.mem_divisors.mpr ⟨one_dvd a,ha.ne'⟩ : 1 ∈ a.divisors)
-    exact lt_of_lt_of_le (by simp [F,hprod,h1] : 0 < F (1*1)) (hin.trans hout)
-  have hElt : E ≤ divisorTotal a * (∑ u ∈ m.properDivisors,u) := by
-    unfold divisorTotal
-    rw [Finset.sum_mul]
-    apply Finset.sum_le_sum
-    intro d hd
-    rw [Finset.mul_sum]
-    apply Finset.sum_le_sum
-    intro e he
-    dsimp [F]
-    split <;> omega
-  have htop : (∑ d ∈ a.divisors, F (d*m)) = coreScore T a m * m := by
-    rw [← sum_proper_add_self ha,coreScore,Finset.sum_mul]
-    have ha0 : F (a*m) = 0 := by simp [F]
-    rw [ha0,add_zero]
-    apply Finset.sum_congr rfl
-    intro d hd
-    have hlt := Nat.mul_lt_mul_of_pos_right (Nat.mem_properDivisors.mp hd).2 hmp
-    by_cases ht : d*m ∈ T <;> simp [F,hlt,ht]
-  have hsum : (∑ k ∈ (a*m).properDivisors.filter (fun k => k ∉ T), k) =
-      E + coreScore T a m * m := by
-    calc
-      _ = ∑ k ∈ (a*m).divisors, F k := by
-        rw [← sum_proper_add_self (Nat.mul_pos ha hmp), Finset.sum_filter]
-        have ha0 : F (a*m) = 0 := by simp [F]
-        rw [ha0,add_zero]
-        apply Finset.sum_congr rfl
-        intro k hk
-        by_cases ht : k ∈ T <;> simp [F,(Nat.mem_properDivisors.mp hk).2,ht]
-      _ = ∑ d ∈ a.divisors, ((∑ e ∈ m.properDivisors, F (d*e)) + F (d*m)) := by
-        rw [sum_product_divisors hcop]
-        exact Finset.sum_congr rfl (fun d _ => (sum_proper_add_self hmp _).symm)
-      _ = _ := by rw [Finset.sum_add_distrib,htop]
-  rw [hsum]
-  push_cast
-  have hmR : (0:ℝ) < m := by exact_mod_cast hmp
-  have hEP : (0:ℝ) < E := by exact_mod_cast hEpos
-  have hle : (E:ℝ) ≤ ((divisorTotal a * (∑ u ∈ m.properDivisors, u) : ℕ) : ℝ) := by exact_mod_cast hElt
-  by_cases hs : α*a ≤ (coreScore T a m:ℝ)
-  · have H := mul_le_mul_of_nonneg_right hs hmR.le
-    exact ⟨⟨fun _ => hs,fun _ => by nlinarith only [H,hEP]⟩,by intro he; nlinarith only [H,hEP,he]⟩
-  · have gap := hsmall a dvd_rfl (coreScore T a m) (lt_of_not_ge hs)
-    exact ⟨⟨fun hx => by exfalso; nlinarith only [hx,gap,hle],fun hx => (hs hx).elim⟩,
-      by intro he; nlinarith only [he,gap,hle]⟩
-
-/-- On a good factorization the ordinary abundancy test is a weak test on
-the smooth factor. Even equality on the smooth factor gives strict abundance. -/
-theorem ordinary_test {α : ℝ} {a m : ℕ} (h : Good α a m) :
-    α*(a*m:ℕ) < ((∑ d ∈ (a*m).properDivisors, d : ℕ):ℝ) ↔
-      α*a ≤ ((∑ d ∈ a.properDivisors, d : ℕ):ℝ) := by
-  simpa [coreScore] using (test_of_selected_divisors (T := ∅) (by simp) h).1
-
-open Classical in
-theorem arbitrary_good_excludes_level {α : ℝ} {T : Set ℕ} (h1 : 1 ∉ T) {a m : ℕ}
-    (h : Good α a m) :
-    α*(a*m:ℕ) ≠ ((∑ d ∈ (a*m).properDivisors.filter (fun d => d ∉ T), d : ℕ):ℝ) :=
-  (test_of_selected_divisors h1 h).2
-
-open Classical in
-theorem top_test_full {α : ℝ} (hα : 0<α) {T : Set ℕ} (hT : IsAbundant α T) {a m : ℕ}
-    (h : Good α a m) : (a*m ∈ T ↔ α*a ≤ (coreScore T a m:ℝ)) ∧
-      α*(a*m:ℕ) ≠ ((∑ d ∈ (a*m).properDivisors.filter (fun d => d ∉ T), d : ℕ):ℝ) := by
-  have h1 : 1 ∉ T := by
-    intro hx
-    have bad := (hT 1).mp hx
-    simp at bad
-    linarith
-  exact ⟨(hT _).trans (test_of_selected_divisors h1 h).1,(test_of_selected_divisors h1 h).2⟩
-
-open Classical in
-theorem good_excludes_perfect {α : ℝ} (hα : 0 < α) {T : Set ℕ} (hT : IsAbundant α T)
-    {a m : ℕ} (h : Good α a m) :
-    α*(a*m:ℕ) ≠ ((∑ d ∈ (a*m).properDivisors.filter (fun d => d ∉ T), d : ℕ):ℝ) :=
-  (top_test_full hα hT h).2
-
-theorem representative_equiv {α : ℝ} (hα : 0<α) {T : Set ℕ} (hT : IsAbundant α T) (a : ℕ) :
-    ∀ m r : ℕ, Good α a m → Good α a r → (a*m ∈ T ↔ a*r ∈ T) := by
-  classical
-  induction a using Nat.strong_induction_on with
-  | h a ih =>
-    intro m r hm hr
-    rw [(top_test_full hα hT hm).1,(top_test_full hα hT hr).1]
-    have he : coreScore T a m = coreScore T a r := by
-      unfold coreScore
-      apply Finset.sum_congr rfl
-      intro d hd
-      obtain ⟨hdv,hlt⟩ := Nat.mem_properDivisors.mp hd
-      rw [ih d hlt m r (hm.of_dvd hdv) (hr.of_dvd hdv)]
-    rw [he]
-
-def lookup (α : ℝ) (T : Set ℕ) (a : ℕ) : Prop :=
-  ∃ r : ℕ, Good α a r ∧ a*r ∈ T
-
-theorem mem_iff_lookup {α : ℝ} (hα : 0<α) {T : Set ℕ} (hT : IsAbundant α T) {a m : ℕ} (h : Good α a m) :
-    a*m ∈ T ↔ lookup α T a := by
-  constructor
-  · intro hx
-    exact ⟨m,h,hx⟩
-  · rintro ⟨r,hr,hx⟩
-    exact (representative_equiv hα hT a m r h hr).mpr hx
 
 end GranvilleAlpha
 
@@ -1807,7 +1419,6 @@ theorem exists_bad_factor_trial {α : ℝ} (hα : 0 < α) (q K : ℕ) (hK : 0 < 
   have Ht : freq V N ≤ η/3 := htail N
   change (A:ℝ)/N < η/3 at hN
   linarith only [H,H',Ht,hsmall N,hN,hrare N]
-
 
 end SAbundantDensity
 

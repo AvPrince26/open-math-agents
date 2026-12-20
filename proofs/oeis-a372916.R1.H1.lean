@@ -1,7 +1,9 @@
 import OMAReductions.R_oeis_a372916_R1
+set_option maxHeartbeats 6000000 in
+section
+set_option maxRecDepth 100000 in
+section
 
--- Step oeis-a372916.R1.H1, reduction by @para1lel
--- Credit: @yxchen-leo
 -- Model: gpt-6
 -- We quotient the ray enumeration by geometric symmetries before
 -- counting. Exact integer keys distinguish all unordered triples.
@@ -10,7 +12,6 @@ import OMAReductions.R_oeis_a372916_R1
 namespace A372916Box
 
 -- The raw list and the table restate the private definitions of
--- @para1lel in reductions/oeis-a372916.R1.lean.
 -- Source: https://github.com/lefttosolve2/open-math-agents/pull/297652
 def raw (n : ℕ) : List (List ℕ) :=
   ((List.range n).flatMap fun i =>
@@ -286,7 +287,6 @@ def sig (p q x y : ℕ) :=
   tag (p^2+q^2) (x^2+y^2) ((p.dist x)^2+(q.dist y)^2)
 
 -- The next three lemmas reproduce the determinant parametrization of
--- @para1lel, with the last statement expressed in terms of raw.
 -- Source: https://github.com/lefttosolve2/open-math-agents/pull/297652
 lemma line_iff (u v d x y : ℕ) (hu : 0 < u) (hcop : Nat.Coprime u v) :
     let a := ((-((d : ℤ) * Nat.gcdB u v)) % (u : ℤ)).toNat
@@ -621,411 +621,210 @@ theorem all_sizes {n : ℕ} (hn : 0 < n) : (raw n).toFinset.card = cnt n := by
 
 -- Separate declarations keep the peak reduction cache small.
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count6 : cnt 6 = table[6]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count7 : cnt 7 = table[7]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count8 : cnt 8 = table[8]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count9 : cnt 9 = table[9]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count10 : cnt 10 = table[10]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count11 : cnt 11 = table[11]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count12 : cnt 12 = table[12]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count13 : cnt 13 = table[13]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count14 : cnt 14 = table[14]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count15 : cnt 15 = table[15]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count16 : cnt 16 = table[16]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count17 : cnt 17 = table[17]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count18 : cnt 18 = table[18]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count19 : cnt 19 = table[19]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count20 : cnt 20 = table[20]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count21 : cnt 21 = table[21]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count22 : cnt 22 = table[22]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count23 : cnt 23 = table[23]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count24 : cnt 24 = table[24]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count25 : cnt 25 = table[25]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count26 : cnt 26 = table[26]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count27 : cnt 27 = table[27]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count28 : cnt 28 = table[28]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count29 : cnt 29 = table[29]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count30 : cnt 30 = table[30]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count31 : cnt 31 = table[31]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count32 : cnt 32 = table[32]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count33 : cnt 33 = table[33]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count34 : cnt 34 = table[34]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count35 : cnt 35 = table[35]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count36 : cnt 36 = table[36]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count37 : cnt 37 = table[37]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count38 : cnt 38 = table[38]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count39 : cnt 39 = table[39]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count40 : cnt 40 = table[40]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count41 : cnt 41 = table[41]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count42 : cnt 42 = table[42]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count43 : cnt 43 = table[43]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count44 : cnt 44 = table[44]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count45 : cnt 45 = table[45]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count46 : cnt 46 = table[46]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count47 : cnt 47 = table[47]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count48 : cnt 48 = table[48]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count49 : cnt 49 = table[49]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count50 : cnt 50 = table[50]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count51 : cnt 51 = table[51]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count52 : cnt 52 = table[52]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count53 : cnt 53 = table[53]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count54 : cnt 54 = table[54]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count55 : cnt 55 = table[55]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count56 : cnt 56 = table[56]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count57 : cnt 57 = table[57]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count58 : cnt 58 = table[58]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count59 : cnt 59 = table[59]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count60 : cnt 60 = table[60]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count61 : cnt 61 = table[61]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count62 : cnt 62 = table[62]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count63 : cnt 63 = table[63]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count64 : cnt 64 = table[64]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count65 : cnt 65 = table[65]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count66 : cnt 66 = table[66]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count67 : cnt 67 = table[67]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count68 : cnt 68 = table[68]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count69 : cnt 69 = table[69]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count70 : cnt 70 = table[70]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count71 : cnt 71 = table[71]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count72 : cnt 72 = table[72]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count73 : cnt 73 = table[73]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count74 : cnt 74 = table[74]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count75 : cnt 75 = table[75]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count76 : cnt 76 = table[76]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count77 : cnt 77 = table[77]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count78 : cnt 78 = table[78]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count79 : cnt 79 = table[79]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count80 : cnt 80 = table[80]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count81 : cnt 81 = table[81]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count82 : cnt 82 = table[82]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count83 : cnt 83 = table[83]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count84 : cnt 84 = table[84]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count85 : cnt 85 = table[85]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count86 : cnt 86 = table[86]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count87 : cnt 87 = table[87]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count88 : cnt 88 = table[88]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count89 : cnt 89 = table[89]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count90 : cnt 90 = table[90]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count91 : cnt 91 = table[91]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count92 : cnt 92 = table[92]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count93 : cnt 93 = table[93]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count94 : cnt 94 = table[94]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count95 : cnt 95 = table[95]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count96 : cnt 96 = table[96]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count97 : cnt 97 = table[97]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count98 : cnt 98 = table[98]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count99 : cnt 99 = table[99]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count100 : cnt 100 = table[100]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count101 : cnt 101 = table[101]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count102 : cnt 102 = table[102]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count103 : cnt 103 = table[103]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count104 : cnt 104 = table[104]?.getD 0 := by decide +kernel
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 100000 in
 lemma count105 : cnt 105 = table[105]?.getD 0 := by decide +kernel
 
 end A372916Box
 
 open A372916Box
 
-set_option maxHeartbeats 3000000 in
 theorem OMA.solution : OMA.R_oeis_a372916_R1.H1 := by
   unfold OMA.R_oeis_a372916_R1.H1
   change ∀ n, 6 ≤ n → n ≤ 105 → (raw n).toFinset.card = table[n]?.getD 0

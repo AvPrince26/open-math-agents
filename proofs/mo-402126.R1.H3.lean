@@ -24,103 +24,6 @@ open OMA.S_mo_402126 MeasureTheory
 
 noncomputable section
 
-def proj (u : Plane) : Plane →L[ℝ] ℝ :=
-  u.1 • ContinuousLinearMap.fst ℝ ℝ ℝ + u.2 • ContinuousLinearMap.snd ℝ ℝ ℝ
-
-theorem proj_apply (u v : Plane) : proj u v = u.1 * v.1 + u.2 * v.2 := rfl
-
-theorem unit {n : ℕ} (i : Fin n) :
-    (outwardDirection i).1 ^ 2 + (outwardDirection i).2 ^ 2 = 1 :=
-  Real.cos_sq_add_sin_sq _
-
-theorem proj_self {n : ℕ} (i : Fin n) :
-    proj (outwardDirection i) (outwardDirection i) = 1 := by
-  rw [proj_apply, ← pow_two, ← pow_two, unit]
-
-theorem sum_dirs {n : ℕ} (hn : 2 ≤ n) : ∑ i : Fin n, outwardDirection i = 0 := by
-  let z := Complex.exp (2 * Real.pi * Complex.I / n)
-  have hpow (i : Fin n) : z ^ i.val =
-      Complex.exp (((2 * Real.pi * (i.val : ℝ) / (n : ℝ) : ℝ) : ℂ) * Complex.I) := by
-    unfold z
-    rw [← Complex.exp_nat_mul]
-    push_cast
-    congr 1
-    ring
-  have hs : ∑ i : Fin n, z ^ i.val = 0 := by
-    have hz : IsPrimitiveRoot z n := Complex.isPrimitiveRoot_exp n (by omega)
-    have h := hz.geom_sum_eq_zero (show 1 < n by omega)
-    rw [← Fin.sum_univ_eq_sum_range] at h
-    exact h
-  apply Prod.ext
-  · have hr := congrArg Complex.re hs
-    rw [Prod.fst_sum]
-    simp only [Complex.re_sum, hpow, Complex.exp_ofReal_mul_I_re, Complex.zero_re] at hr
-    exact hr
-  · have hi := congrArg Complex.im hs
-    rw [Prod.snd_sum]
-    simp only [Complex.im_sum, hpow, Complex.exp_ofReal_mul_I_im, Complex.zero_im] at hi
-    exact hi
-
-theorem proj_sum {n : ℕ} (hn : 2 ≤ n) (x : Plane) :
-    (∑ i : Fin n, proj (outwardDirection i) x) = 0 := by
-  have ha := congrArg Prod.fst (sum_dirs hn)
-  have hb := congrArg Prod.snd (sum_dirs hn)
-  simp only [Prod.fst_sum, Prod.fst_zero] at ha
-  simp only [Prod.snd_sum, Prod.snd_zero] at hb
-  simp only [proj_apply, Finset.sum_add_distrib, ← Finset.sum_mul, ha, hb, zero_mul, add_zero]
-
-theorem proj_ge_neg {u v : Plane} {g : ℝ} (hu : u.1 ^ 2 + u.2 ^ 2 = 1)
-    (hv : v.1 ^ 2 + v.2 ^ 2 = g ^ 2) (hg : 0 ≤ g) : -g ≤ proj u v := by
-  rw [proj_apply]
-  have hsq : (u.1 * v.1 + u.2 * v.2) ^ 2 ≤ g ^ 2 := by
-    calc
-      _ ≤ (u.1 ^ 2 + u.2 ^ 2) * (v.1 ^ 2 + v.2 ^ 2) := by
-        nlinarith only [sq_nonneg (u.1 * v.2 - u.2 * v.1)]
-      _ = _ := by rw [hu, hv, one_mul]
-  exact (abs_le.mp ((sq_le_sq₀ (abs_nonneg _) hg).mp (by rwa [sq_abs]))).1
-
-/-- Even if one star is carried directly inward, all the others move outward at speed one. -/
-theorem velocity_nonneg {n : ℕ} (v : ℝ → Plane) (c : ℝ → Option (Fin n)) (t : ℝ)
-    {g : ℝ} (hg : 0 ≤ g) (hle : g ≤ (n : ℝ) - 1)
-    (hs : (v t).1 ^ 2 + (v t).2 ^ 2 = g ^ 2) :
-    0 ≤ ∑ i : Fin n, proj (outwardDirection i) (starVelocity v c i t) := by
-  cases hc : c t with
-  | none => simp [starVelocity, hc, proj_self]
-  | some j =>
-    have heq (i : Fin n) : proj (outwardDirection i) (starVelocity v c i t) =
-        1 + if i = j then proj (outwardDirection j) (v t) - 1 else 0 := by
-      by_cases hij : i = j
-      · subst i
-        simp [starVelocity, hc]
-      · simp [starVelocity, hc, hij, Ne.symm hij, proj_self]
-    simp [heq, Finset.sum_add_distrib]
-    linarith [proj_ge_neg (unit j) hs hg]
-
-/-- A reunion makes the sum of the projected positions zero, strictly below its
-initial value n. At speeds at most n − 1 the integral of its velocity is nonnegative. -/
-theorem lower {n : ℕ} (hn : 2 ≤ n) {g : ℝ} (h : canReunite n g) : (n : ℝ) - 1 < g := by
-  rcases h with ⟨hg, T, v, c, hT, _, hint, hspeed, _, p, hend⟩
-  by_contra! hle
-  let F (i : Fin n) (t : ℝ) : ℝ := proj (outwardDirection i) (starVelocity v c i t)
-  have hi (i : Fin n) : IntervalIntegrable (F i) volume 0 T :=
-    ⟨(proj (outwardDirection i)).integrable_comp (hint i).1,
-      (proj (outwardDirection i)).integrable_comp (hint i).2⟩
-  have hnonneg : 0 ≤ ∫ t in (0 : ℝ)..T, ∑ i : Fin n, F i t := by
-    apply intervalIntegral.integral_nonneg_of_ae_restrict hT.le
-    filter_upwards [hspeed] with t ht
-    exact velocity_nonneg v c t hg hle ht
-  have he (i : Fin n) : (∫ t in (0 : ℝ)..T, F i t) = proj (outwardDirection i) p - 1 := by
-    unfold F
-    rw [(proj (outwardDirection i)).intervalIntegral_comp_comm (hint i)]
-    have q := congrArg (proj (outwardDirection i)) (hend i)
-    rw [starPosition, map_add, proj_self] at q
-    linarith
-  rw [intervalIntegral.integral_finsetSum (f := F) (fun i _ => hi i)] at hnonneg
-  simp only [he, Finset.sum_sub_distrib, proj_sum hn, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, nsmul_eq_mul, mul_one] at hnonneg
-  have hn' : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  linarith
-
 end
 end StarLower
 
@@ -270,7 +173,7 @@ private noncomputable def symmetric (K M : ℕ) (z : ℤ) : ℝ :=
   if v < 0 then 0 else level K v.toNat
 
 private lemma symmetric_left {K M r : ℕ} (hK : 0 < K) (hM : M = K+2*r)
-    (z : ℤ) (hz : z ≤ (M:ℤ)+r) :
+    (z : ℤ) (hz : z ≤ (M:ℤ)+r := by omega) :
     symmetric K M z = if z < 0 then 0 else level K z.toNat := by
   unfold symmetric
   dsimp only
@@ -283,7 +186,7 @@ private lemma symmetric_left {K M r : ℕ} (hK : 0 < K) (hM : M = K+2*r)
 private lemma symmetric_step {K M r : ℕ} (hK : 0 < K) (hM : M = K+2*r)
     (z : ℤ) (hz : z ≤ (M:ℤ)+r) :
     symmetric K M (z-1) = slope K z.toNat * symmetric K M z := by
-  rw [symmetric_left hK hM z hz, symmetric_left hK hM (z-1) (by omega)]
+  rw [symmetric_left hK hM z hz, symmetric_left hK hM (z-1)]
   by_cases h : z ≤ 0
   · rw [if_pos (by omega : z-1 < 0), show z.toNat = 0 by omega]
     simp [slope]
@@ -336,13 +239,13 @@ theorem profile (r : ℕ) (δ : ℝ) (hd : 0 < δ) :
   have hM : M = K + 2*r := rfl
   refine ⟨M, symmetric K M, by omega, ?_, ?_, ?_⟩
   · intro i hi
-    rw [symmetric_left hK hM i (by omega), if_pos hi]
+    rw [symmetric_left hK hM i, if_pos hi]
   · intro i
     unfold symmetric
     rw [show 2 * (M:ℤ) - (2 * M - i) = i by ring, min_comm]
   · intro j hj
     refine ⟨?_, slope K j, slope_mem _ _, ?_⟩
-    · rw [symmetric_left hK hM j (by omega), if_neg (by omega : ¬(j:ℤ) < 0)]
+    · rw [symmetric_left hK hM j, if_neg (by omega : ¬(j:ℤ) < 0)]
       exact level_one hK _
     · intro i hi
       refine (symmetric_error hK hM j hj i).trans ((div_le_iff₀ hk).mpr ?_)
@@ -454,7 +357,7 @@ private noncomputable def jump (r : ℕ) (z : ℂ) (w : Samples r) : ℂ :=
 
 private noncomputable def geo (r : ℕ) (x : ℝ) : Samples r := fun i => x^i.val
 
-private theorem geo_idx (r : ℕ) (x : ℝ) (i : ℕ) (hi : i ≤ 2*r) :
+private theorem geo_idx (r : ℕ) (x : ℝ) (i : ℕ) (hi : i ≤ 2*r := by omega) :
     geo r x (idx r i) = x^i := by
   simp only [geo, idx, min_eq_left hi]
 
@@ -464,16 +367,16 @@ private theorem jump_geo (r : ℕ) (z : ℂ) (x : ℝ) :
   rw [jump, Finset.mul_sum, Finset.sum_mul]
   refine Finset.sum_congr rfl fun i hi => ?_
   have hir := Finset.mem_range.mp hi
-  rw [geo_idx r x i (by omega), geo_idx r x (i+r) (by omega),
-      geo_idx r x (i+1) (by omega), geo_idx r x (i+1+r) (by omega)]
+  rw [geo_idx r x i, geo_idx r x (i+r),
+      geo_idx r x (i+1), geo_idx r x (i+1+r)]
   push_cast
   rw [pow_add _ i r, pow_add _ (i+1) r, pow_succ]
   ring
 
 private theorem denom_geo (r : ℕ) (z : ℂ) (x : ℝ) :
     denom r z (geo r x) = 1 - 2*z.re*x^r + x^(2*r) := by
-  rw [denom, geo_idx r x 0 (by omega), geo_idx r x r (by omega),
-    geo_idx r x (2*r) (by omega), pow_zero]
+  rw [denom, geo_idx r x 0, geo_idx r x r,
+    geo_idx r x (2*r), pow_zero]
 
 /-- The two strict margins on geometric progressions persist in a single
 neighbourhood of their compact image, including both endpoints. -/
