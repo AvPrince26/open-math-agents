@@ -2,8 +2,13 @@ import OMAReductions.R_arxiv_2309_16252_R3_H1_R1
 import Mathlib
 
 -- Credit: @AvPrince26
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/8df6f28cd623aca72b421b19bb423a7ec48b3e2e/proofs/arxiv-2309.16252.R1.H1.R2.H1.lean (via LTS Wiki)
 
 /-!
+Credit: @csjune
+
+The original proof uses induction on chief factors. This shorter proof replaces
+that induction by minimization over all finite common covers.
 A minimum-order common source is perfect and inherits the generator bound.
 The existence claim is Proposition 7.6 of Pagano and Shusterman (arXiv 2609.30200).
 The lifting and tuple conversion lemmas below are from the sibling proof by csjune.
