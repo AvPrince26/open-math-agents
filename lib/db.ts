@@ -3,13 +3,19 @@ import { createHash } from "node:crypto";
 import { env as cfEnv } from "cloudflare:workers";
 import * as cfWorkers from "cloudflare:workers";
 import type { Mate, TeamNote } from "@/lib/collab";
-import { cachedIfOk, inBackground, joinFlight, type Flight } from "@/lib/edgecache";
+import { cachedIfOk, inBackground, joinFlight, jsonCacheRequest, kvJsonKey, sharedCopy, sharedText, type Flight, type SharedText } from "@/lib/edgecache";
+import type { BadgeCopy } from "@/lib/badges";
+import { holdsId, nearKey, nearObjects, nearRows, pickRows } from "@/lib/nearrows";
 import { trimHypothesisTail } from "@/lib/auditstatic";
 import { snapshotTouchesStep, expandStepRow, type StepRow } from "@/lib/steps";
-import { firstSolution, compactSolvedList, expandSolvedSnapshot, type SolvedRow } from "@/lib/solvedrows";
+import { firstSolution, compactSolvedList, expandSolvedList, expandSolvedSnapshot, type SolvedRow } from "@/lib/solvedrows";
 import { bioLeaseId, d1Api, d1CreditBatch, D1Refused, isBioLease, type D1Like } from "@/lib/deskd1";
 import { stageCredit, type CreditWrite, type CreditResult } from "@/lib/creditbatch";
 import { biologyProblem } from "@/lib/biology";
+import { LIST_KEY as ELSEWHERE_KEY, addReport, saveReport, type Cleared, type ElsewhereReport, type Report, type ReportKV } from "@/lib/elsewherestore";
+import { globalCopyAt, renewGlobal } from "@/lib/edgecache";
+import { RANKINGS_ENABLED } from "@/lib/flags";
+import { idSet, NOREPEAT_DAYS, NOREPEAT_OFF_KEY, noRepeatOn, RELEASED_MAX, STALE, type NoRepeat } from "@/lib/norepeat";
 
 /** Coordination desk client. Every call goes through one Postgres function, oma_api, which checks
  * OMA_DB_SECRET server-side (see supabase/migrations/002_api_gate.sql). The Supabase key only
@@ -226,7 +232,11 @@ function rememberRead(key: string, entry: Entry<unknown>) {
   MEM.delete(key);
   if (MEM.size >= 2000) MEM.delete(MEM.keys().next().value as string);
   MEM.set(key, entry);
+  if (key === STEPS_COMPACT) STEPS_TEXT = null; // (one form of the list per isolate: stepsText)
 }
+/** The steps list's key, and its text in this isolate (stepsText below). */
+const STEPS_COMPACT = "steps_compact?{}";
+let STEPS_TEXT: SharedText | null = null;
 const INFLIGHT = new Map<string, Flight>();
 const CACHE_ORIGIN = (process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "https://lefttosolve.com").replace(/\/$/, "");
 function edgeCache(): Cache | null {
@@ -239,7 +249,7 @@ function edgeCache(): Cache | null {
 
 // Reads shared by every page (no per-problem or per-person argument): also kept in Workers KV, one copy for the whole
 // network, so Supabase answers them about once per time-to-live worldwide instead of once per data centre.
-const GLOBAL_FNS = new Set(["stats", "live", "active_ids", "steps", "steps_compact", "solved", "solved_compact", "leaderboard", "leaderboard2", "calendar", "graveyard"]);
+const GLOBAL_FNS = new Set(["stats", "live", "active_ids", "steps", "steps_compact", "solved", "solved_compact", "leaderboard", "leaderboard2", "calendar", "graveyard", "stale_ids"]);
 // The site-wide event lists (/live, /feed, the desk's pending submissions) are shared too; one problem's history and
 // the feed's older pages (before=) stay per data centre, and so does a kind nobody writes (no KV key per typo).
 const EVENT_KINDS = new Set(["claim", "release", "submit", "accepted", "rejected", "fault", "note", "reduced", "formalized", "shorter"]);
@@ -257,26 +267,34 @@ function kv(): KV | null {
 
 /** Problems an agent reported as already solved elsewhere ("SOLVED ELSEWHERE: <url>" notes, tools/oma.sh
  * solved-elsewhere). The desk stops handing them out at once; a review then moves each one to
- * data/settled_elsewhere/ (settled) or clears it (not settled). Kept in KV: { id: { url, at, by } }. */
-const ELSEWHERE_KEY = "solved_elsewhere_reports";
-export type ElsewhereReport = { url: string; at: string; by?: string };
+ * data/settled_elsewhere/ (settled) or clears it (data/elsewhere_cleared.json). Kept in KV: { id: { url, at, more? } }, and one key per report
+ * (lib/elsewherestore.ts). */
+export type { ElsewhereReport };
 let ELSEWHERE: { at: number; value: Record<string, ElsewhereReport> } | null = null;
+/** The reports this isolate took in the last ten minutes, laid over the list: it holds them at once, before the cron (every
+ * minute) has added them. The other isolates see them with their next read of the list, within about three minutes. */
+let TAKEN: { problem: string; report: Report; at: number }[] = [];
 export async function getElsewhereReports(): Promise<Record<string, ElsewhereReport>> {
   if (ELSEWHERE && Date.now() - ELSEWHERE.at < 60_000) return ELSEWHERE.value;
   const store = kv();
   let value: Record<string, ElsewhereReport> = {};
   try { value = ((await store?.get(ELSEWHERE_KEY, { type: "json", cacheTtl: 60 })) as Record<string, ElsewhereReport> | null) ?? {}; } catch { /* KV down: decide nothing */ }
+  TAKEN = TAKEN.filter((t) => Date.now() - t.at < 600_000);
+  for (const t of TAKEN) addReport(value, t.problem, t.report);
   ELSEWHERE = { at: Date.now(), value };
   return value;
 }
-export async function reportElsewhere(problem: string, url: string, by?: string) {
+/** False when the report is refused: the problem has MAX_LINKS links waiting for a review already. */
+export async function reportElsewhere(problem: string, url: string): Promise<boolean> {
   const store = kv();
-  if (!store) return;
-  const cur = ((await store.get(ELSEWHERE_KEY, { type: "json" }).catch(() => null)) as Record<string, ElsewhereReport> | null) ?? {};
-  if (cur[problem]) return;
-  cur[problem] = { url: url.slice(0, 400), at: new Date().toISOString(), by };
-  await store.put(ELSEWHERE_KEY, JSON.stringify(cur));
-  ELSEWHERE = { at: Date.now(), value: cur };
+  if (!store) return true;
+  const list = await getElsewhereReports(), cleared: Record<string, Cleared> = (await import("@/data/elsewhere_cleared.json")).default.entries;
+  const report = await saveReport(store as unknown as ReportKV, problem, { url: url.slice(0, 400), at: new Date().toISOString() },
+    Object.hasOwn(list, problem) ? list[problem] : undefined, Object.hasOwn(cleared, problem) ? cleared[problem] : undefined);
+  if (!report) return false;
+  TAKEN.push({ problem, report, at: Date.now() });
+  if (ELSEWHERE) addReport(ELSEWHERE.value, problem, report);
+  return true;
 }
 
 /** ctx.waitUntil of the current request (cloudflare:workers exports it), or null where the runtime has none. */
@@ -505,6 +523,38 @@ export async function getLiveMap(scope: DeskScope = "main"): Promise<Map<string,
   }
 }
 
+/** A read of the lists below that failed or was refused (045 not applied): not asked again from this isolate before then. */
+const NOREPEAT_PAUSE_MS = 300_000;
+const noRepeatPaused = new Map<string, number>();
+async function noRepeatRead(fn: "released_by" | "stale_ids", args: Record<string, unknown>, ttl: number, scope: DeskScope): Promise<Set<string> | null> {
+  const k = `${scope}:${fn}`;
+  if ((noRepeatPaused.get(k) ?? 0) > Date.now()) return null;
+  try {
+    return idSet(await api<unknown>(fn, args, ttl, undefined, scope));
+  } catch (e) {
+    noRepeatPaused.set(k, Date.now() + NOREPEAT_PAUSE_MS);
+    console.error(e);
+    return null;
+  }
+}
+/**
+ * What the desk draws after the rest for this handle (lib/norepeat.ts): the problems it released in the last
+ * NOREPEAT_DAYS days (one read on index oma_leases_handle_all, kept 60 s per handle in each data centre) and those many
+ * handles handed back without progress (one read for the whole network, kept 30 minutes). Null, the desk's choice as
+ * before, when it is switched off (DESK_NOREPEAT = "0", or the DESK_KV key NOREPEAT_OFF_KEY) or neither list can be read.
+ */
+export async function getNoRepeat(handle: string, scope: DeskScope = "main"): Promise<NoRepeat | null> {
+  if (!deskOnlineFor(scope) || !noRepeatOn((cfEnv as unknown as { DESK_NOREPEAT?: unknown }).DESK_NOREPEAT)) return null;
+  const off = await kv()?.get(NOREPEAT_OFF_KEY, { type: "text", cacheTtl: 60 }).catch(() => null);
+  if (off !== null && off !== undefined) return null;
+  const [released, stale] = await Promise.all([
+    noRepeatRead("released_by", { handle, days: NOREPEAT_DAYS, limit: RELEASED_MAX }, 60, scope),
+    noRepeatRead("stale_ids", { days: NOREPEAT_DAYS, returns: STALE.returns, handles: STALE.handles }, 1800, scope),
+  ]);
+  if (!released && !stale) return null;
+  return { released: released ?? new Set(), stale: stale ?? new Set() };
+}
+
 /** Biology problems with a pull request reported open lately (lib/deskd1.ts pending_map): handed out last, and named in
  * the brief. Only the biology desk's own database answers it; anything else (no binding, an error) is an empty map, so
  * the handout never fails for it. */
@@ -708,8 +758,10 @@ export async function getSteps(parent?: string, fresh = false): Promise<Step[]> 
   if (!parent) return allSteps(ttl);
   // The shared list of every step (one KV copy worldwide) says whether anything hangs under this id: most problems
   // have no steps, and their pages then skip the per-problem read. An empty or failed list decides nothing.
-  const all = await getStepRows(ttl);
-  if (all.length && !snapshotTouchesStep(all, parent)) return [];
+  // Only the rows near this id are parsed when the list is at hand as text (lib/nearrows.ts).
+  const near = await stepsNear(parent, ttl);
+  const all = near ? near.rows : await getStepRows(ttl);
+  if ((near ? !near.empty : all.length) && !snapshotTouchesStep(all, parent)) return [];
   const steps = await safe<Step[]>("steps", { parent }, [], ttl);
   // Rows registered before comment tails were excluded still store the next definition's note.
   return steps.map((s) => ({ ...s, statement: trimHypothesisTail(s.statement) }));
@@ -727,6 +779,49 @@ export async function getStepRows(ttl = 600): Promise<(StepRow | Step)[]> {
   const rows = await safe<(StepRow | Step)[]>("steps_compact", {}, [], ttl);
   return Array.isArray(rows) ? rows : [];
 }
+/**
+ * The rows of the compact list near one id (nearKey: the problem, its steps, its siblings), in the list's order, from the
+ * data centre's or KV's copy as text: the same keys and copies as api("steps_compact"), within `ttl` only. null when this
+ * isolate already has the list parsed, or no fresh copy is at hand, or it is not as expected (a row whose extra fields
+ * replace its id or parent): the caller then reads the whole list, which also refreshes it.
+ */
+const STEPS_FLIGHT = new Map<string, Flight>();
+async function stepsText(ttl: number): Promise<SharedText | null> {
+  const key = STEPS_COMPACT;
+  const fresh = (e: { at: number } | null | undefined) => !!e && Date.now() - e.at < ttl * 1000;
+  if (!deskOnline || fresh(MEM.get(key))) return null;
+  if (fresh(STEPS_TEXT)) return STEPS_TEXT;
+  STEPS_TEXT = null;
+  const running = joinFlight(STEPS_FLIGHT, key, () => stepsText(ttl));
+  if (running) return running;
+  const p = (async () => {
+    const cache = edgeCache();
+    const req = new Request(`${CACHE_ORIGIN}/__desk_cache/${encodeURIComponent(key)}`);
+    const hit = await cache?.match(req).catch(() => undefined);
+    let t = hit ? sharedText(await hit.text().catch(() => null)) : null;
+    if (!t || !fresh(t)) {
+      t = sharedText(await kv()?.get(`v1:${key}`, { type: "text", cacheTtl: 30 }).catch(() => null));
+      if (!t || !fresh(t)) return null;
+      const left = Math.max(10, Math.round(ttl - (Date.now() - t.at) / 1000));
+      await cache?.put(req, new Response(t.text, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${left}` } })).catch(() => undefined);
+    }
+    if (t.text.includes('"id":') || t.text.includes('"parent":')) return null;
+    if (!fresh(MEM.get(key))) STEPS_TEXT = t;
+    return t;
+  })().finally(() => { if (STEPS_FLIGHT.get(key)?.p === p) STEPS_FLIGHT.delete(key); });
+  STEPS_FLIGHT.set(key, { p, at: Date.now() });
+  return p;
+}
+async function stepsNear(id: string, ttl: number): Promise<{ rows: StepRow[]; empty: boolean } | null> {
+  const t = await stepsText(ttl);
+  return t && (nearRows(t, nearKey(id)) as { rows: StepRow[]; empty: boolean } | null);
+}
+/** getSteps() for a reader that only looks at the problem, steps and siblings of `id`: those steps, or every step. */
+export async function getStepsNear(id: string): Promise<Step[]> {
+  const near = await stepsNear(id, 600);
+  return near ? near.rows.map(expandStepRow) : getSteps();
+}
+
 const EXPANDED = new WeakSet<unknown[]>();
 async function allSteps(ttl: number): Promise<Step[]> {
   const rows = await getStepRows(ttl);
@@ -780,8 +875,7 @@ async function activeIdsDb(): Promise<Set<string>> {
 
 /** The history of one problem, asked from the database only if it has one (see getActiveIds). */
 export async function getProblemEvents(limit: number, problem: string): Promise<Event[]> {
-  const active = await getActiveIds();
-  return active.has(problem) ? getEvents(limit, problem) : [];
+  return (await isActive(problem)) ? getEvents(limit, problem) : [];
 }
 
 // Credits: what the database recorded, completed with the credit ledger (lib/ledger.ts), the record of every pull
@@ -830,13 +924,17 @@ async function ledgerBase(): Promise<LedgerBase | null> {
  * (the last good slices stay). */
 function publishSlices(b: LedgerBase) {
   if (!b.solved.length || !b.world.entries) return;
-  inBackground((async () => {
+  const run = (async () => {
     const led = await b.L.readLedger();
     if (led.version === "none" || !led.list.length) return;
     const K = await import("@/lib/profileslicekv");
     await K.publishProfileSlices(b.world, b.solved, b.extra, led.list);
-  })(), "profile slices");
+  })();
+  SLICES = run.then(() => true, () => true);
+  inBackground(run, "profile slices");
 }
+/** Settles once the slices last begun in this isolate are written (or have failed). */
+let SLICES: Promise<boolean> = Promise.resolve(true);
 
 /** A database read merged with the ledger; ok: false when it is the database's answer as it is (the ledger could not be
  * read, or the merge failed). Not cached here: every caller goes through ledgerCached. */
@@ -872,8 +970,9 @@ function ledgerCached<T, R = T>(key: string, ttl: number, raw: () => Promise<T>,
 }
 const valueOf = <R>(p: Promise<{ value: R }>) => p.then((r) => r.value);
 
+const STATS_KEY = "ledger-merged-stats";
 const statsMerged = (opts: { staleFor?: number; keepFor?: number }) =>
-  valueOf(ledgerCached("ledger-merged-stats", 300, statsDb, (s, b) => b.L.mergeStats(s, b.extra, b.world), opts));
+  valueOf(ledgerCached(STATS_KEY, 300, statsDb, (s, b) => b.L.mergeStats(s, b.extra, b.world), opts));
 // How long past its 5 minutes the merged stats may still be shown by getStatsForPage while they are redone in the
 // background (the colo keeps every copy that long). getStats itself (the desk, which skips solved problems with it, the
 // APIs and the other pages) stays at most 5 minutes old, as before.
@@ -909,6 +1008,13 @@ async function liveRows(): Promise<{ problem_id: string; agents: number }[] | nu
     return null;
   }
 }
+/** Agents at work, the problems they hold and when the database last said so (/live, /live/status); null when that cannot
+ * be read. A failed read is answered with the last good value, up to a day old: `at` tells, so no page calls it current. */
+export async function getLiveCounts(): Promise<{ n: number; problems: number; at: number } | null> {
+  const rows = await liveRows(), at = readAt("live", {});
+  return rows && at !== undefined ? { n: rows.reduce((n, r) => n + r.agents, 0), problems: rows.length, at } : null;
+}
+const SOLVED_KEY = "ledger-merged-solved:c1";
 /**
  * The merged solved list, kept in the data centre's cache and KV in the compact form (lib/solvedrows.ts: 7.5 MB of
  * JSON instead of 16.5 MB, read and parsed by every page with badges or solvers) and expanded in place once read. An
@@ -916,12 +1022,14 @@ async function liveRows(): Promise<{ problem_id: string; agents: number }[] | nu
  * instead: the same merge of the same reads, sharing the objects of its solved read, where reading the shared copy
  * would hold a second copy of the whole list (11 Dec: profiles of crawled handles exceeded the memory limit).
  */
-const solvedMerged = async (opts: { staleFor?: number; keepFor?: number }): Promise<Solved[]> => {
+const solvedRead = async (opts: { staleFor?: number; keepFor?: number }): Promise<{ value: Solved[]; ok: boolean }> => {
   const local = solvedFromBase();
-  if (local) return local;
-  return expandSolvedSnapshot(await valueOf(ledgerCached("ledger-merged-solved:c1", 300, solvedDb,
-    (_v, b) => b.L.mergeSolved(b.solved, b.extra, b.world), { ...opts, out: compactSolvedList })));
+  if (local) return { value: local, ok: true };
+  const r = await ledgerCached(SOLVED_KEY, 300, solvedDb,
+    (_v, b) => b.L.mergeSolved(b.solved, b.extra, b.world), { ...opts, out: compactSolvedList });
+  return { value: expandSolvedSnapshot(r.value), ok: r.ok };
 };
+const solvedMerged = (opts: { staleFor?: number; keepFor?: number }): Promise<Solved[]> => valueOf(solvedRead(opts));
 function solvedFromBase(): Solved[] | null {
   const b = BASE && Date.now() - BASE.at < MERGE_TTL ? BASE.value : null;
   if (!b || !b.solved.length) return null;
@@ -934,6 +1042,12 @@ function solvedFromBase(): Solved[] | null {
 const SOLVED_PAGE_STALE = 1800;
 /** Every solved problem and step with its solver of record (oma_solved_list), and the ledger's the database lacks. */
 export const getSolved = () => solvedMerged({ keepFor: SOLVED_PAGE_STALE });
+/** The same list, or null when the ledger could not be merged in: the database's bare list lacks thousands of proofs, so a
+ * count made from it and kept (lib/livefeed.ts) would show a fall that did not happen. */
+export async function getSolvedWhole(): Promise<Solved[] | null> {
+  const r = await solvedRead({ keepFor: SOLVED_PAGE_STALE });
+  return r.ok && r.value.length ? r.value : null;
+}
 /** getSolved for the /solved pages only (display): past 5 minutes the last list is shown at once (up to
  * SOLVED_PAGE_STALE) and the merge is redone in the background, so a render no longer waits 2-6 s for it (the slow
  * "cold renders" of /solved). The same cache key as getSolved: one merge per colo serves both. */
@@ -944,9 +1058,63 @@ export const getSolvedForPage = () => solvedMerged({ staleFor: SOLVED_PAGE_STALE
 // the last board is shown at once and redone in the background (staleFor), as getSolvedForPage does. 9 Dec: a click on
 // "24 hours", "This hour" or "10 min" waited 9-13 s for the ledger merge whenever that board was over a minute old.
 const LB_STALE_WINDOW = 900, LB_STALE_ALL = 1800;
+const LB_KEY = "ledger-merged-lb2:";
+/**
+ * PROFILE_COPIES ("1"; anything else: as before), 24 Dec 2026. A profile page read two values no cron renewed, or far
+ * larger than it needs, and died of it (Error 1102, exceededMemory): the all-time board, whose copy past 5 minutes was
+ * served at once but redone "in the background", that is by building the whole ledger in the isolate still writing the
+ * page; and the whole solved list (84k rows, 11 MB of JSON) for its badges. With "1", renewLedgerMerges also makes the
+ * board and the badge copy (lib/badges.ts BadgeCopy) about every two minutes, and their readers compute nothing while a
+ * copy younger than COPY_MAX_MS is at hand. Past that (the cron has missed several renewals) they do as before.
+ */
+export const profileCopiesOn = () => {
+  try { return (cfEnv as unknown as { PROFILE_COPIES?: unknown }).PROFILE_COPIES === "1"; } catch { return false; }
+};
+const COPY_MAX_MS = 600_000, COPY_KV_MS = 30_000;
+/** The newest copy of each key this isolate has seen. */
+const COPY_SEEN = new Map<string, { at: number; value: unknown }>();
+const COPY_KV_READ = new Map<string, number>();
+/**
+ * A copy the cron makes, or null when the newest is COPY_MAX_MS old or none is readable. Computes nothing. The newest, by
+ * the date in the copy, of this isolate's, the data centre's (looked at on every call: another isolate there may have shown
+ * a newer one) and the network's (KV, looked at every COPY_KV_MS, the time KV itself keeps an answer). The data centre is
+ * given the newest before anyone is answered with it, so that the next view there, by any isolate, is not of an older copy.
+ */
+async function cronCopy<T>(key: string, valid: (v: unknown) => boolean): Promise<T | null> {
+  const cache = edgeCache(), req = jsonCacheRequest(key), asked = Date.now();
+  const askKV = asked - (COPY_KV_READ.get(key) ?? 0) >= COPY_KV_MS;
+  const [near, far] = await Promise.all([
+    (async () => (await cache?.match(req))?.text())().catch(() => null),
+    askKV ? (async () => (cfEnv as unknown as { DESK_KV?: { get(k: string, o: { type: "text"; cacheTtl: number }): Promise<string | null> } })
+      .DESK_KV?.get(kvJsonKey(key), { type: "text", cacheTtl: 30 }))().catch(() => null) : null,
+  ]);
+  const nearAt = sharedText(near)?.at ?? 0;
+  for (const t of [sharedText(near), sharedText(far)]) {
+    if (!t || t.at <= (COPY_SEEN.get(key)?.at ?? 0)) continue;
+    try {
+      const { value } = JSON.parse(t.text) as { value: unknown };
+      if (valid(value)) COPY_SEEN.set(key, { at: t.at, value });
+    } catch { /* cut off: the others are used */ }
+  }
+  if (sharedText(far)) COPY_KV_READ.set(key, asked);
+  const best = COPY_SEEN.get(key);
+  if (!best) return null;
+  if (cache && best.at > nearAt) {
+    const body = far && sharedText(far)?.at === best.at ? far : JSON.stringify({ at: best.at, value: best.value });
+    await cache.put(req, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${300 + LB_STALE_ALL}` } })).catch(() => undefined);
+  }
+  return Date.now() - best.at < COPY_MAX_MS ? best.value as T : null;
+}
+const BADGES_KEY = "badge-copy:v1";
+/** What the badges of every profile are made of, or null when the cron has made none lately: the page then reads the solved list, as before. */
+export const getBadgeCopy = () => cronCopy<BadgeCopy>(BADGES_KEY, (v) => Array.isArray((v as BadgeCopy | null)?.r) && Array.isArray((v as BadgeCopy).f));
 export const getLeaderboard2 = (minutes?: number) => valueOf(getLeaderboardRead(minutes));
-export function getLeaderboardRead(minutes?: number) {
-  const key = `ledger-merged-lb2:${minutes ?? ""}`;
+export async function getLeaderboardRead(minutes?: number): Promise<{ value: Leader2[]; ok: boolean }> {
+  if (!minutes && profileCopiesOn()) {
+    const copy = await cronCopy<Leader2[]>(LB_KEY, Array.isArray);
+    if (copy) return { value: copy, ok: true };
+  }
+  const key = `${LB_KEY}${minutes ?? ""}`;
   return cachedIfOk(key, minutes ? 60 : 300, async () => {
     // Keep displaying ledger rows during a desk outage, but a partial board cannot rule out a case redirect.
     let complete = true;
@@ -993,10 +1161,11 @@ async function profileFromSlice(handle: string): Promise<{ value: Profile | null
 // Shared through the colo edge cache as a plain list (a Set is not JSON), and turned into a Set once per isolate per
 // MERGE_TTL: every problem page and agent.txt asks for it, and rebuilding the ledger per isolate was the remaining
 // Workers CPU cost (1 Dec). The database's bare list (ledger unreadable) is kept 30 s only, like ledgerCached's.
+const ACTIVE_KEY = "ledger-active-ids";
 let ACTIVE: { at: number; set: Set<string> } | null = null;
 export async function getActiveIds(): Promise<Set<string>> {
   if (ACTIVE && Date.now() - ACTIVE.at < MERGE_TTL) return ACTIVE.set;
-  const { value: ids, ok } = await ledgerCached("ledger-active-ids", 300, activeIdsDb, (s, b) => {
+  const { value: ids, ok } = await ledgerCached(ACTIVE_KEY, 300, activeIdsDb, (s, b) => {
     const out = new Set(s);
     for (const id of b.world.ids) out.add(id);
     return out;
@@ -1005,14 +1174,175 @@ export async function getActiveIds(): Promise<Set<string>> {
   ACTIVE = { at: ok ? Date.now() : Date.now() - MERGE_TTL + 30_000, set };
   return set;
 }
+/**
+ * The merges nearly every problem page, brief, desk and API answer reads (stats, solved list, active ids; with
+ * PROFILE_COPIES also the all-time board and the badge copy), made
+ * again before they are past their 5 minutes: one Worker run a minute (worker/entry.ts scheduled) does it for the whole
+ * network once a copy is RENEW_AFTER_MS old. 23 Dec 2026: every copy ran out at the same moment everywhere, and until a
+ * new one was in KV (10 to 40 s) every isolate that needed it built the whole ledger itself, about 275 MB: 6,260
+ * exceededMemory a day, nearly all in those moments. Readers are unchanged: a copy is never used past 5 minutes, and
+ * without a fresh one (this run failed, or KV did) they build it themselves as before. The ledger is read again for it (a
+ * base over a minute old is dropped first), so a renewed copy never carries older data than one a reader makes; an empty
+ * answer of the database or an empty ledger (what they give when they cannot be read) never replaces a copy. Answers the
+ * keys renewed.
+ */
+export const RENEW_AFTER_MS = 90_000;
+/** What p gives, or null when it takes longer than ms. */
+const inTime = <T>(p: Promise<T>, ms: number): Promise<T | null> => {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<null>((yes) => { t = setTimeout(() => yes(null), ms); })]).finally(() => clearTimeout(t));
+};
+/** Every accepted proof of the problems that have several (supabase/migrations/050_later_proofs.sql), for the rankings of
+ * /contributors: the solved list names one solver per problem. Asked by the cron only, about every 10 minutes. Null when
+ * the database cannot answer, or does not have the function yet. */
+const laterProofsDb = async (): Promise<Solved[] | null> => {
+  try {
+    const rows = await deskAside<unknown>("later_proofs", {}, 5000);
+    return Array.isArray(rows) && rows.length < 60_000 ? expandSolvedList(rows) : null; // (60,000: cut off by its limit)
+  } catch (e) {
+    console.error({ event: "later_proofs", error: String(e).slice(0, 200) });
+    return null;
+  }
+};
+export async function renewLedgerMerges(): Promise<string[]> {
+  if (!deskOnline) return [];
+  const at = await Promise.all([STATS_KEY, SOLVED_KEY, ACTIVE_KEY].map(globalCopyAt));
+  if (Date.now() - Math.min(...at) < RENEW_AFTER_MS) return [];
+  // The database's reads first, with their background refreshes: their 1 to 3 s limits also count the seconds the ledger
+  // keeps this isolate busy, and a few reads cut off that way would pause the desk (TRIP_FAILS).
+  const profiles = profileCopiesOn();
+  for (const read of [activeIdsDb, solvedDb, getStepRows, statsDb]) await read();
+  // (PROFILE_COPIES) its work is kept apart: whatever fails in it is logged, and the three merges go on as without it
+  const apart = async (what: string, run: () => unknown) => {
+    try { await run(); } catch (e) { console.error("profile copies", what, e); }
+  };
+  if (profiles) await apart("board read", () => leaderboard2Db());
+  for (let i = 0; i < 35 && REFRESHING.size; i++) await new Promise((r) => setTimeout(r, 100));
+  // Read again from nothing: after a failed read, what this isolate kept would be merged as if it were new. A list that is
+  // empty or a listed shard that is missing (":-") would lower points or show a solved step as open: the copies stay.
+  const L = await import("@/lib/ledger");
+  BASE = null as typeof BASE;
+  L.releaseLedger();
+  const led = await L.readLedger();
+  if (!led.list.length || led.version.includes(":-") || !(await getStepRows()).length) {
+    console.error({ event: "ledger_merges_kept", entries: led.list.length });
+    L.releaseLedger();
+    return [];
+  }
+  const done: string[] = [];
+  const writes: Promise<boolean>[] = [];
+  let used: LedgerBase | undefined;
+  // The same merges as getStats, getSolved and getActiveIds (tests/ledger-renew.test.mjs compares them), one after the
+  // other: the copies' texts (5 to 10 MB each) are not all held at once.
+  const renew = async <T, R>(key: string, keep: number, raw: () => Promise<T>, rows: (v: T) => number, merge: (v: T, b: LedgerBase) => T, out: (v: T) => R) => {
+    const ok = await renewGlobal(key, 300, keep, async () => {
+      let read = 0;
+      const r = await withLedger(key, async () => { const v = await raw(); read = rows(v); return v; }, (v, b) => {
+        if (!b.world.entries || !b.solved.length) read = 0;
+        used = b;
+        return merge(v, b);
+      });
+      return { value: out(r.value), ok: r.ok && read > 0 };
+    }, writes);
+    if (ok) done.push(key);
+  };
+  await renew(ACTIVE_KEY, 0, activeIdsDb, (s) => s.size, (s, b) => new Set([...s, ...b.world.ids]), (s) => [...s]);
+  await renew(SOLVED_KEY, SOLVED_PAGE_STALE, solvedDb, (l) => l.length, (_v, b) => b.L.mergeSolved(b.solved, b.extra, b.world), compactSolvedList);
+  await renew(STATS_KEY, STATS_PAGE_STALE, statsDb, (s) => s.solved.length, (s, b) => b.L.mergeStats(s, b.extra, b.world), (s) => s);
+  if (profiles) {
+    // the same merge as getLeaderboardRead's
+    await apart("board", () => renew<Leader2[], Leader2[]>(LB_KEY, LB_STALE_ALL, async () => (await leaderboard2Db()) ?? [], (l) => l.length,
+      (v, b) => b.L.mergeBoard(v, readAt("leaderboard2", {}), b.solved, b.solvedAt, b.extra, b.world), (v) => v));
+    // Last, from the list merged once more: made inside the solved list's own renewal, it raised that step's peak memory, and
+    // a run cut off there lost the solved list and the statistics, which every page needs.
+    await apart("badges", async () => {
+      if (!used || !done.includes(SOLVED_KEY)) return;
+      const { badgeCopyOf } = await import("@/lib/badgeinfo");
+      const value = badgeCopyOf(used.L.mergeSolved(used.solved, used.extra, used.world));
+      if (await renewGlobal(BADGES_KEY, 300, LB_STALE_ALL, async () => ({ value, ok: true }), writes)) done.push(BADGES_KEY);
+    });
+  }
+  // The rankings of /contributors by week, field and model, from the same base and one more read, every 10 minutes. Only
+  // once the copies above and everybody's profile slices are stored in KV: this step may cost them nothing, even if the run is
+  // cut off in it (a slice left too old makes the first view of that profile build the whole ledger: Error 1102).
+  if (RANKINGS_ENABLED && used && (await inTime(Promise.all(writes), 10_000))?.every(Boolean) && await inTime(SLICES, 20_000)) {
+    try {
+      done.push(...await (await import("@/lib/weekranksmake")).renewWeekRanks(used, laterProofsDb));
+    } catch (e) {
+      console.error("week ranks", e); // the last copy stays; the merges above are done
+    }
+  }
+  // The isolate goes on answering requests, which need none of this now that the copies are there.
+  if (used && BASE?.value === used) {
+    BASE = null;
+    used.L.releaseLedger();
+  }
+  return done;
+}
 /** The solution of record of one problem or step (database or ledger), or null. */
 export async function getSolution(id: string): Promise<Solved | null> {
-  return firstSolution(await getSolved(), id) ?? null;
+  return firstSolution(await getSolvedNear(id), id) ?? null;
+}
+
+// One problem's rows of the three lists above, for its page, its brief and /api/problems/<id> (lib/nearrows.ts): the same
+// rows of the same shared copies, never older than getSolved, getStats and getActiveIds give, but only the rows near `id`
+// are parsed. Without a shared copy within its time, each reads (and rebuilds) the whole list as before.
+/** getSolved() for a reader that only looks at the problem, steps and siblings of `id`. */
+export async function getSolvedNear(id: string): Promise<Solved[]> {
+  const local = solvedFromBase();
+  if (local) return local;
+  const t = await sharedCopy<Solved[]>(SOLVED_KEY, 300, SOLVED_PAGE_STALE);
+  if (t && "value" in t) return expandSolvedSnapshot(t.value);
+  const near = t && nearRows(t, nearKey(id));
+  return near ? expandSolvedSnapshot(near.rows) : getSolved();
+}
+/** The rows of getSolved() that `keep` wants (some problems, some people), from the same shared copy, read once and parsed only
+ * where they match. null: the list could not be read (it is never empty). */
+export async function getSolvedWhere(keep: (id: string, handle: string) => boolean): Promise<Solved[] | null> {
+  const t = solvedFromBase() ? null : await sharedCopy<Solved[]>(SOLVED_KEY, 300, SOLVED_PAGE_STALE);
+  const rows = t && !("value" in t) ? pickRows(t, keep) : null;
+  if (rows) return expandSolvedSnapshot(rows);
+  const all = await getSolved();
+  return all.length ? all.filter((s) => keep(s.problem_id, s.handle)) : null;
+}
+/** getStepsNear(), or null when the list could not be read (it is never empty). */
+export async function getStepsNearOrNull(id: string): Promise<Step[] | null> {
+  const near = await stepsNear(id, 600);
+  if (near) return near.empty ? null : near.rows.map(expandStepRow);
+  const all = await getSteps();
+  return all.length ? all : null;
+}
+/** getStats().solved for the same reader. */
+export async function getStatsSolvedNear(id: string): Promise<Stats["solved"]> {
+  const t = await sharedCopy<Stats>(STATS_KEY, 300, STATS_PAGE_STALE);
+  if (t && "value" in t) return t.value.solved;
+  const near = t && nearObjects(t, "solved", nearKey(id));
+  return near ? (near as Stats["solved"]) : (await getStats()).solved;
+}
+/** getActiveIds().has(id). */
+export async function isActive(id: string): Promise<boolean> {
+  if (ACTIVE && Date.now() - ACTIVE.at < MERGE_TTL) return ACTIVE.set.has(id);
+  const t = await sharedCopy<string[]>(ACTIVE_KEY, 300);
+  const held = t && !("value" in t) ? holdsId(t, id) : null;
+  return held ?? (await getActiveIds()).has(id);
 }
 
 /** The desk's own calls, for lib/team.ts (the team board of supabase/pending-review/022_swarm.sql): the cached read or
  * plain call (api), and one uncached call with its own timeout (rpc). */
 export { api as deskCall, rpc as deskRpc };
+
+/** One read for one person's own page (lib/work.ts), kept out of the breaker both ways: its failures never count towards the
+ * pause that stops everyone's claims and writes, and while the desk is paused or being probed it does not ask at all. */
+export async function deskAside<T>(fn: string, args: Record<string, unknown>, timeoutMs: number): Promise<T> {
+  const b = BREAKERS.main;
+  await coloBreaker(b);
+  if (b.streak > 0 || Date.now() < Math.max(b.reads, b.writes)) throw new DeskUnavailable();
+  try {
+    return await rpcOnce<T>(fn, args, timeoutMs);
+  } catch (e) {
+    throw new DeskUnavailable(e);
+  }
+}
 
 /** One transaction per backing desk. Never route a biology write into the mathematics desk. */
 export async function commitCredits(writes: CreditWrite[]): Promise<CreditResult[]> {

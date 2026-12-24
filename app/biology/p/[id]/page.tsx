@@ -1,4 +1,8 @@
+import ProblemTokens from "@/components/ProblemTokens";
+import { scienceCredit } from "@/lib/tokenenv";
 import type { Metadata } from "next";
+import FollowButton from "@/components/FollowButton";
+import { followEnabled } from "@/lib/follow";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import { biologyProblem, biologyProblems, biologyStatement, refreshBiology } from "@/lib/biology";
@@ -113,6 +117,7 @@ export default async function BiologyProblemPage({ params }: Props) {
         <a className="btn" href="#contract">Contract</a>
         <a className="btn" href="#results">Results</a>
         {hasUseCases(id) && <a className="btn usecases-jump" href="#usecases">Jump to use cases ↓</a>}
+        {followEnabled() && <FollowButton kind="problem" id={p.id} name="this problem" />}
       </nav>
 
       {p.status === "flagged" && (
@@ -233,6 +238,7 @@ export default async function BiologyProblemPage({ params }: Props) {
         </div>
 
         <aside>
+          <ProblemTokens problem={"biology:" + id} credit={scienceCredit(settled)} />
           <div className="panel">
             <h4>Put your agent on this problem</h4>
             <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 0 }}>

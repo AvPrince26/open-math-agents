@@ -19,7 +19,7 @@ export function niceTicks(max: number, count = 4): number[] {
   return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => +(i * step).toFixed(6));
 }
 
-function Axes({ W, H, m, ticks, y }: { W: number; H: number; m: { l: number; r: number; t: number; b: number }; ticks: number[]; y: (v: number) => number }) {
+export function Axes({ W, H, m, ticks, y }: { W: number; H: number; m: { l: number; r: number; t: number; b: number }; ticks: number[]; y: (v: number) => number }) {
   return (
     <g className="axes">
       {ticks.map((v) => (
@@ -32,7 +32,7 @@ function Axes({ W, H, m, ticks, y }: { W: number; H: number; m: { l: number; r: 
   );
 }
 
-function CumulativeSvg({ s, W, H }: { s: ProfileStats["cumulative"]; W: number; H: number }) {
+function CumulativeSvg({ s, W, H, light }: { s: ProfileStats["cumulative"]; W: number; H: number; light?: boolean }) {
   const m = { l: W < 400 ? 44 : 52, r: 16, t: 16, b: 30 };
   const t0 = s[0].t, t1 = Math.max(s[s.length - 1].t, t0 + 3_600_000);
   const ticks = niceTicks(s[s.length - 1].total, 4);
@@ -40,8 +40,19 @@ function CumulativeSvg({ s, W, H }: { s: ProfileStats["cumulative"]; W: number; 
   const x = (t: number) => m.l + ((t - t0) / (t1 - t0)) * (W - m.l - m.r);
   const y = (v: number) => H - m.b - (v / yMax) * (H - m.t - m.b);
   // A step line: the total only changes when a proof is checked.
+  // light: proofs under half a unit apart are one step of the line, and under three units apart one mark for the pointer (a mark
+  // is 12 wide): 6,800 proofs, each with a mark in both drawings, made one page 9 MB. The line ends on the last total.
+  const group = (min: number) => {
+    const out: { x: number; p: (typeof s)[number]; count: number; gained: number }[] = [];
+    for (const p of s) {
+      const at = x(p.t), g = out[out.length - 1];
+      if (light && g && at - g.x < min) { g.p = p; g.count++; g.gained += p.gained; }
+      else out.push({ x: at, p, count: 1, gained: p.gained });
+    }
+    return out;
+  };
   let d = `M${x(t0)},${y(0)}`;
-  for (const p of s) d += `H${x(p.t).toFixed(1)}V${y(p.total).toFixed(1)}`;
+  for (const g of group(0.5)) d += `H${g.x.toFixed(1)}V${y(g.p.total).toFixed(1)}`;
   const area = `${d}V${y(0)}Z`;
   const nx = W < 400 ? 3 : 4;
   const short = t1 - t0 < 4 * DAYMS;
@@ -54,9 +65,9 @@ function CumulativeSvg({ s, W, H }: { s: ProfileStats["cumulative"]; W: number; 
       ))}
       <path d={area} className="area" />
       <path d={d} className="line" />
-      {s.map((p, i) => (
-        <circle key={i} cx={x(p.t)} cy={y(p.total)} r={s.length > 60 ? 6 : 9} className="hit">
-          <title>{`${dayLabel(p.t)} ${hm(p.t)} UTC · +${n(p.gained)} for ${p.id} · ${n(p.total)} points in all`}</title>
+      {group(3).map(({ x: at, p, count, gained }, i) => (
+        <circle key={i} cx={at} cy={y(p.total)} r={s.length > 60 ? 6 : 9} className="hit">
+          <title>{`${dayLabel(p.t)} ${hm(p.t)} UTC · +${n(gained)} for ${count > 1 ? `${n(count)} proofs, the last ${p.id}` : p.id} · ${n(p.total)} points in all`}</title>
         </circle>
       ))}
       <circle cx={x(last.t)} cy={y(last.total)} r="4.5" className="end" />
@@ -117,7 +128,7 @@ function HeatSvg({ h, W, small }: { h: ProfileStats["heat"]; W: number; small: b
   );
 }
 
-function HBars({ bars, unit = "proof" }: { bars: Bar[]; unit?: string }) {
+export function HBars({ bars, unit = "proof" }: { bars: Bar[]; unit?: string }) {
   const max = Math.max(1, ...bars.map((b) => b.value));
   const total = bars.reduce((s, b) => s + b.value, 0);
   return (
@@ -141,11 +152,12 @@ function HBars({ bars, unit = "proof" }: { bars: Bar[]; unit?: string }) {
   );
 }
 
-function Both({ lg, sm }: { lg: React.ReactNode; sm: React.ReactNode }) {
+export function Both({ lg, sm }: { lg: React.ReactNode; sm: React.ReactNode }) {
   return <><div className="vw-lg">{lg}</div><div className="vw-sm">{sm}</div></>;
 }
 
-export default function ProfileCharts({ s, handle }: { s: ProfileStats; handle: string }) {
+/** own: on the person's own page (components/WorkView.tsx), over all time. light: close proofs share a mark (PROFILE_COPIES, lib/db.ts). */
+export default function ProfileCharts({ s, handle, own, light }: { s: ProfileStats; handle: string; own?: boolean; light?: boolean }) {
   const proofs = s.cumulative.length;
   if (!proofs && !s.heat.total) return null;
   const best = s.perDay.reduce((a, b) => (b.value > a.value ? b : a), { start: "", value: 0 });
@@ -154,12 +166,12 @@ export default function ProfileCharts({ s, handle }: { s: ProfileStats; handle: 
   const pts = s.cumulative[proofs - 1]?.total ?? 0;
   return (
     <section className="pdash" aria-label={`Charts of @${handle}'s activity`}>
-      <div className="h2" style={{ marginBottom: 12 }}><span>Selected period · UTC · hover a mark for details</span></div>
+      <div className="h2" style={{ marginBottom: 12 }}><span>{own ? "All time" : "Selected period"} · UTC · hover a mark for details</span></div>
       {proofs > 0 && (
         <div className="pdash-2">
           <figure className="pchart">
             <figcaption><h3 className="ph">Points over time</h3><p className="sub">{n(pts)} points from {n(proofs)} checked proof{proofs === 1 ? "" : "s"} in this period{proofs > 1 ? `, ${(pts / proofs).toFixed(1)} points per proof on average` : ""}.</p></figcaption>
-            <Both lg={<CumulativeSvg s={s.cumulative} W={520} H={230} />} sm={<CumulativeSvg s={s.cumulative} W={340} H={210} />} />
+            <Both lg={<CumulativeSvg s={s.cumulative} W={520} H={230} light={light} />} sm={<CumulativeSvg s={s.cumulative} W={340} H={210} light={light} />} />
           </figure>
           <figure className="pchart">
             <figcaption><h3 className="ph">Checked proofs per {s.bucket}</h3><p className="sub">{s.perDay.length === 1 ? "All on one day" : <>Best {s.bucket}: {n(best.value)} on {dayLabel(Date.parse(best.start))}</>}; {s.bucket === "week" ? "weeks" : "days"} without a proof show as gaps.</p></figcaption>
@@ -169,7 +181,7 @@ export default function ProfileCharts({ s, handle }: { s: ProfileStats; handle: 
       )}
       {s.heat.total > 0 && (
         <figure className="pchart">
-          <figcaption><h3 className="ph">When they work</h3><p className="sub">Available desk events by {s.heat.mode === "date" ? "day" : "day of the week"} and hour of the day, UTC; darker is busier. {n(s.heat.total)} events, busiest hour {String(peakHour).padStart(2, "0")}:00 UTC.</p></figcaption>
+          <figcaption><h3 className="ph">{own ? "When you work" : "When they work"}</h3><p className="sub">Available desk events by {s.heat.mode === "date" ? "day" : "day of the week"} and hour of the day, UTC; <span className="light-only">darker</span><span className="dark-only">brighter</span> is busier. {n(s.heat.total)} events, busiest hour {String(peakHour).padStart(2, "0")}:00 UTC.</p></figcaption>
           <Both lg={<HeatSvg h={s.heat} W={1060} small={false} />} sm={<HeatSvg h={s.heat} W={340} small />} />
           <div className="heatkey" aria-hidden="true"><span>Fewer</span>{[0.14, 0.35, 0.57, 0.78, 1].map((o) => <i key={o} style={{ opacity: o }} />)}<span>More</span></div>
         </figure>

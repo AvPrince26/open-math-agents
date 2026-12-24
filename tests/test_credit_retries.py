@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,138 @@ class RetryRecovery(unittest.TestCase):
             tool.write_text("exit 0\n")
             subprocess.run([*cmd, "retry"], env=env, check=True)
             self.assertEqual(snapshot(), "")
+
+    def test_verdict_acknowledgment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            curl = root / "curl"
+            curl.write_text('#!/bin/sh\nprintf "%s" "$BODY"\nexit "$RC"\n')
+            curl.chmod(0o755)
+            pr, files, retry = root / "pr", root / "files", root / "retry"
+            pr.write_text('{"number":17}')
+            files.write_text('[]')
+            env = {"PATH": f"{root}:{os.environ['PATH']}", "CREDIT_PR": str(pr),
+                   "CREDIT_FILES": str(files), "MERGE_SHA": "invalid", "CREDIT_RETRY_FILE": str(retry)}
+            for body, rc, terminal in [
+                ('{"ok":true}', 18, False),  # curl received fewer bytes than promised
+                ('{"ok": true}', 0, True),
+                ('{"nested":{"ok":true}}', 0, False),
+                ('{"ok":true', 0, False),
+                ('{"ok":"true"}', 0, False),
+                ('{} {"ok":true}', 0, False),
+                ('{"error":"not_merged"}', 0, False),
+                ('{"error":"bad_request"}', 0, True),
+                ('{"ok":false,"error":"bad_request"}', 0, True),
+                ('{"error":"bad_request","metadata":{"ok":true}}', 0, True),
+                ('{"ok":true,"error":"bad_request"}', 0, False),
+                ('{"ok":"true","error":"bad_request"}', 0, False),
+                ('{"error":"bad_request"}', 18, False),
+            ]:
+                with self.subTest(body=body, rc=rc):
+                    retry.unlink(missing_ok=True)
+                    result = subprocess.run(["bash", HELPER.with_name("credit.sh"), "17"], cwd=root,
+                                            env={**env, "BODY": body, "RC": str(rc)}, capture_output=True)
+                    self.assertEqual(result.returncode == 0, terminal, result.stderr)
+                    self.assertEqual(retry.read_text() if retry.exists() else "", "" if terminal else "17\n")
+                    if terminal:
+                        answer = json.loads(body)
+                        if "error" in answer:
+                            answer = {"error": answer["error"]}
+                            self.assertNotIn(b'"ok":true', result.stdout + result.stderr)
+                        self.assertEqual(result.stdout.strip(), json.dumps(answer, separators=(",", ":")).encode())
+                    else:
+                        explanation = b'{"error":"not_merged"}\n' if body == '{"error":"not_merged"}' else b""
+                        self.assertEqual(result.stdout, explanation)
+                        if explanation:
+                            self.assertEqual(module.outcome(result, False, False), "not_merged")
+                        combined = result.stdout + result.stderr
+                        self.assertNotIn(b'"ok":true', combined)
+                        self.assertNotIn(b'"error":"', result.stderr if explanation else combined)
+
+    def test_writer_keeps_incomplete_acknowledgment_retryable(self):
+        # Exercise the actual receipt guard without a merge or service request.
+        script = HELPER.with_name("verdict_one.sh").read_text()
+        start = script.index('        if [[ -e writer-receipt.flag &&')
+        stop = script.index("\n        else", start)
+        guard = script[start:stop] + "\nelse exit 2; fi\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            credit = root / "base/tools/credit.sh"
+            credit.parent.mkdir(parents=True)
+            credit.write_text('[[ "$CREDIT_SOURCE_BLOB" == "$EXPECTED_BLOB" ]] || exit 3\n'
+                              'printf "%s\n" "$RESPONSE"\nexit "$RC"\n')
+            (root / "writer-receipt.flag").touch()
+            journal = root / "credit_attempts.log"
+            env = {**os.environ, "PR": "17", "HEAD_SHA": "a" * 40, "MERGE_SHA": "b" * 40,
+                   "INTAKE_BLOB": "c" * 40, "EXPECTED_BLOB": "c" * 40, "RESPONSE": '{"ok":true}',
+                   "CREDIT_RETRY_FILE": str(root / "credit_retry.txt")}
+            subprocess.run(["bash", "-c", guard], cwd=root, env={**env, "RC": "18"}, check=True)
+            self.assertFalse(journal.exists())
+            subprocess.run(["bash", "-c", guard], cwd=root, env={**env, "RC": "0"}, check=True)
+            self.assertEqual(journal.read_text(), f"done 17 {'a' * 40} {'b' * 40}\n")
+
+    def test_stalled_github_read_queues_credit_for_retry(self):
+        # Select the actual GNU executable even on hosts where timeout names another implementation.
+        gnu = next((p for name in ("timeout", "gtimeout", "gnutimeout")
+                    if (p := shutil.which(name)) and b"GNU coreutils" in subprocess.run([p, "--version"], capture_output=True).stdout), None)
+        self.assertIsNotNone(gnu, "credit read tests require GNU coreutils timeout")
+        for nested in (0, 1, 2):
+            with self.subTest(nested=nested), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                inbox = root / "credit_retry.txt"
+                # Shorten only the new outer deadline; preserve the real timeout semantics.
+                timer = root / "timeout"
+                timer.write_text('#!/bin/bash\nif [[ "$1 $2 $3" == "-k 1 15" ]]; then shift 3; exec "$REAL_TIMEOUT" -k 1 0.3 "$@"; fi\nexec "$REAL_TIMEOUT" "$@"\n')
+                timer.chmod(0o755)
+                # Mirror the exported merger gh wrapper, which itself uses timeout.
+                script = """
+                    gh() {
+                        echo "$@" >> calls
+                        if [[ "$NESTED" == 2 ]]; then timeout 5 bash -c 'trap "" TERM; sleep 4';
+                        elif [[ "$NESTED" == 1 ]]; then timeout 5 sleep 4; else sleep 4; fi
+                        return 1
+                    }
+                    export -f gh
+                    bash "$1" 17
+                """
+                env = {"PATH": f"{root}:{os.environ['PATH']}", "REPO": "owner/repo", "NESTED": str(nested), "REAL_TIMEOUT": gnu,
+                       "CREDIT_EXPECT_HEAD": "a" * 40, "CREDIT_EXPECT_MERGE": "b" * 40,
+                       "CREDIT_RETRY_FILE": str(inbox), "OMA_SITE": "http://127.0.0.1:1"}
+                result = subprocess.run(["bash", "-c", script, "_", HELPER.with_name("credit.sh")],
+                                        cwd=root, env=env, timeout=3, capture_output=True)
+                self.assertIn(result.returncode, (124, 137), result.stderr)
+                self.assertEqual((root / "calls").read_text(), "api repos/owner/repo/pulls/17\n")
+                self.assertEqual(inbox.read_text(), "17\n")
+                self.assertFalse((root / "credit.json").exists())
+
+    def test_github_read_requires_working_gnu_timeout(self):
+        gnu = next((p for name in ("timeout", "gtimeout", "gnutimeout")
+                    if (p := shutil.which(name)) and b"GNU coreutils" in subprocess.run([p, "--version"], capture_output=True).stdout), None)
+        self.assertIsNotNone(gnu, "credit read tests require GNU coreutils timeout")
+        for alias in (None, "gtimeout", "gnutimeout"):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                inbox = root / "retry"
+                (root / "gh").write_text('#!/bin/bash\necho called >> calls\nsleep 4\n')
+                (root / "gh").chmod(0o755)
+                for name in ("timeout", "gtimeout", "gnutimeout"):
+                    f = root / name
+                    if name == alias:
+                        f.write_text('#!/bin/bash\nif [[ "$1 $2 $3" == "-k 1 15" ]]; then shift 3; exec "$REAL_TIMEOUT" -k 1 0.3 "$@"; fi\nexec "$REAL_TIMEOUT" "$@"\n')
+                    else:
+                        f.write_text('#!/bin/sh\necho timeout unsupported\nexit 1\n')
+                    f.chmod(0o755)
+                env = {"PATH": f"{root}:{os.environ['PATH']}", "REPO": "owner/repo", "REAL_TIMEOUT": gnu,
+                       "CREDIT_EXPECT_HEAD": "a" * 40, "CREDIT_EXPECT_MERGE": "b" * 40,
+                       "CREDIT_RETRY_FILE": str(inbox), "OMA_SITE": "http://127.0.0.1:1"}
+                result = subprocess.run(["bash", HELPER.with_name("credit.sh"), "17"], cwd=root, env=env,
+                                        capture_output=True, timeout=3)
+                self.assertIn(result.returncode, (124, 137) if alias else (1,), result.stderr)
+                self.assertEqual((root / "calls").exists(), alias is not None)
+                self.assertEqual(inbox.read_text(), "17\n")
+                self.assertFalse((root / "credit.json").exists())
+                if alias is None:
+                    self.assertIn(b"GNU timeout unavailable", result.stderr)
 
     def test_initial_credit_records_a_failed_file_read(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -125,6 +258,83 @@ class RetryRecovery(unittest.TestCase):
             pull.write_text(json.dumps(pr))
             subprocess.run(cmd, cwd=root, env=env, check=True, capture_output=True)
             self.assertEqual(json.loads(posted.read_text())["mergeSha"], sha)
+
+            posted.unlink()
+            entry = {"filename": "proofs/test.lean", "status": "added"}
+            files.write_text(json.dumps([{**entry, "patch": "x" * (2 * 1024 * 1024)}]))
+            subprocess.run(cmd, cwd=root, env=env, check=True, capture_output=True)
+            payload = json.loads(posted.read_text())
+            self.assertEqual(payload["mergeSha"], sha)
+            self.assertEqual(payload["files"], [entry])
+
+            posted.unlink()
+            # Independent JSON responses: no extra values or non-array file list.
+            marker = "unexpected-response-content"
+            malformed = '[{"filename":"' + marker * 5500
+            for invalid in ("[] []", "{}", "[", "null", malformed):
+                with self.subTest(files="large malformed JSON" if invalid == malformed else invalid):
+                    files.write_text(invalid)
+                    retry = root / "retry"
+                    retry.write_text("")
+                    run = subprocess.run(cmd, cwd=root, env={**env, "CREDIT_RETRY_FILE": str(retry)},
+                                         capture_output=True)
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertFalse(posted.exists())
+                    self.assertEqual(retry.read_text(), "17\n")
+                    if invalid == malformed:
+                        self.assertFalse(marker.encode() in run.stderr, "raw response in diagnostic")
+                        self.assertIn(b"Invalid GitHub files response JSON", run.stderr)
+
+    def test_default_credit_waits_for_github_merge_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "gh").write_text(
+                '#!/bin/sh\ncase "$2" in\n'
+                '*/pulls/17) n=$(grep -c "^pull$" "$CALLS" || :); echo pull >> "$CALLS";'
+                ' sed -n "$((n + 1))p" "$PULLS";;\n'
+                '*/commits/*) echo commit >> "$CALLS"; printf "%s\\n" "$COMMIT";;\n'
+                '*/pulls/17/files) echo files >> "$CALLS";'
+                ' echo \'[{"filename":"proofs/Demo.lean","status":"modified"}]\';;\n'
+                '*) exit 97;;\nesac\n'
+            )
+            (root / "sleep").write_text('#!/bin/sh\necho "wait:$1" >> "$CALLS"\n')
+            (root / "curl").write_text(
+                '#!/bin/sh\necho post >> "$CALLS"; cp credit.json "$POSTED"\n'
+                'if jq -e \'.merged == true\' credit.json >/dev/null; then\n'
+                '  echo \'{"ok":true}\'; else echo \'{"error":"not_merged"}\'; fi\n'
+            )
+            for name in ("gh", "sleep", "curl"):
+                (root / name).chmod(0o755)
+            pulls, posted, calls, retry = (root / name for name in ("pulls", "posted", "calls", "retry"))
+            sha = "b" * 40
+            pr = dict(number=17, base={"ref": "main"}, head={"sha": "a" * 40}, merge_commit_sha=sha,
+                      user={"login": "author"}, html_url="https://github.com/owner/repo/pull/17")
+            commit = {"sha": sha, "parents": [{"sha": "c" * 40}], "commit": {"message": "Demo proof (#17)"}}
+            env = {"PATH": f"{root}:{os.environ['PATH']}", "REPO": "owner/repo",
+                   "OMA_SITE": "https://desk.invalid", "CREDIT_RETRY_FILE": str(retry), "PULLS": str(pulls),
+                   "POSTED": str(posted), "CALLS": str(calls), "COMMIT": json.dumps(commit)}
+            for values, confirmed in (([False, False, False], False), (["true"] * 3, False),
+                                      ([True], True), ([False, False, True], True)):
+                with self.subTest(values=values):
+                    pulls.write_text("".join(json.dumps({**pr, "merged": value}) + "\n" for value in values))
+                    calls.write_text("")
+                    retry.unlink(missing_ok=True)
+                    posted.unlink(missing_ok=True)
+                    result = subprocess.run(["bash", HELPER.with_name("credit.sh"), "17"], cwd=root,
+                                            env=env, capture_output=True, text=True)
+                    expected = ["pull", "wait:4"] * (len(values) - 1) + ["pull"]
+                    if confirmed:
+                        expected += ["commit", "files", "post"]
+                    self.assertEqual(calls.read_text().splitlines(), expected, result.stdout + result.stderr)
+                    if confirmed:
+                        self.assertEqual(result.returncode, 0)
+                        self.assertFalse(retry.exists())
+                        self.assertEqual(json.loads(posted.read_text())["mergeSha"], sha)
+                    else:
+                        self.assertEqual(result.returncode, 1)
+                        self.assertEqual(retry.read_text(), "17\n")
+                        self.assertFalse(posted.exists())
+
 
     def test_default_credit_needs_the_pull_requests_own_merge_commit(self):
         # Default mode (verdict.yml, backlog_pass.sh): GitHub's merged flag follows the head commit, so a pull request
