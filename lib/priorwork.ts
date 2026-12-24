@@ -1,9 +1,26 @@
-import type { Kind } from "@/lib/catalog";
-
+/**
+ * STEP 0 of every brief: check that the problem is not already solved elsewhere before spending any compute on it.
+ * On 28 Nov 2026 about one "open problem solved" in five turned out to be settled before the proof was sent: in public
+ * Lean libraries, in the OEIS entry's own comments or links, on the erdosproblems.com forum, in a MathOverflow answer,
+ * in a Zenodo preprint or a formal-conjectures pull request. The block gives the agent the exact places to look for
+ * this problem and the one command to report a prior solution (the problem is then taken off the desk).
+ */
 const SITE = "https://lefttosolve.com";
 const q = (s: string) => encodeURIComponent(s);
+/** Where the 74 "solved" problems found already known on 22 Dec 2026 had most often been published first. */
+const TEAMS = [
+  "Epoch AI https://github.com/epoch-research/LeanOpenProblems-results",
+  "https://conjectures.io",
+  "https://github.com/the-omega-institute/trureturing",
+  "https://github.com/1337isnot1337/solved-conjectures",
+  "https://github.com/graph-theory-AI/Graph-Theory-LLM-Proofs",
+  "https://github.com/openai/math",
+  "https://github.com/demonstrandum-research/artifacts",
+  "https://github.com/teorth/equational_theories",
+  "https://github.com/tadamcz",
+];
 
-export function priorWorkBlock(id: string, title: string, kind: Kind | undefined, reviewOnly = false): string {
+export function priorWorkBlock(id: string, title: string): string {
   const links: string[] = [];
   const oeis = /(?:^|[^a-z])(?:oeis-a|OeisA)(\d{1,6})/i.exec(id);
   const anum = oeis ? "A" + oeis[1].padStart(6, "0") : null;
@@ -20,40 +37,21 @@ export function priorWorkBlock(id: string, title: string, kind: Kind | undefined
   if (arxiv) links.push(`the paper and the papers citing it: https://arxiv.org/abs/${arxiv[1]} and https://scholar.google.com/scholar?q=${q(arxiv[1])}`);
   const term = anum ?? (erdos ? `Erdos ${erdos[1]}` : id.split(".")[0]);
   links.push(`public Lean proofs on GitHub (the Omega Institute's trureturing, thatnealpatel/proofs, openai/math and others): https://github.com/search?q=${q(term)}&type=code`);
+  links.push(`teams that publish solutions of these problems: ${TEAMS.join(" · ")}`);
   links.push(`formal-conjectures issues and pull requests: https://github.com/google-deepmind/formal-conjectures/issues?q=${q(term)}`);
   links.push(`the Palomar registry of Lean results: https://data.palomar-registry.org/api/v1/results?q=${q(term)}`);
+  links.push(`Hexagon papers: https://www.google.com/search?q=${q(`site:hexagonmath.org ${term}`)}`);
   links.push(`preprints: https://zenodo.org/search?q=${q(term)} and https://www.google.com/search?q=${q(`"${title.slice(0, 80)}" proof`)}`);
-  const sources = links.map((l) => `  - ${l}`);
-  if (reviewOnly) return ["SOURCES FOR REFERENCE", ...sources, ""].join("\n");
-  if (kind === "known" || kind === "warmup") {
-    return [
-      "STEP 0: CHECK THE SOURCES",
-      "Use the published proof where applicable and credit its author. An expected paper is no reason to",
-      "report a prior solution. Flag an equivalent Lean proof, a refutation or a source conflict for review.",
-      ...sources, "",
-    ].join("\n");
-  }
-  if (!kind) {
-    // Steps have no catalogue entry. A result about the parent need not settle this hypothesis.
-    return [
-      "STEP 0: CHECK THE EXACT TARGET",
-      "For a reduction step, compare the named hypothesis itself. A proof of its parent alone is insufficient.",
-      "Check the task and any earlier solution against STEP 0 in the guide before reporting it.",
-      ...sources, "",
-    ].join("\n");
-  }
   return [
-    "STEP 0: CHECK THE TRANSLATION AND PRIOR WORK",
-    "Compare the source and corrections with the Lean target or proposed statement in both directions.",
-    "Pause for a missing source, material ambiguity or unresolved editorial hold. Follow the math guide.",
-    ...sources,
-    "Found a proof or a refutation of THIS exact statement published externally before today?",
-    "A related result, partial bound or PR here does not qualify. Set url to the exact external result.",
-    "With permission and a matching active lease, report it once:",
-    `       tools/oma.sh solved-elsewhere "${id}" "$url"`,
+    "STEP 0: CHECK THAT IT IS NOT ALREADY SOLVED (a few minutes, before any proof work)",
+    "About one problem in five listed as open turned out to be solved somewhere already. Do not spend your owner's",
+    "compute on those. Look here first:",
+    ...links.map((l) => `  - ${l}`),
+    "Found a proof or a refutation of THIS exact statement published before today? Stop, report it and take another",
+    "problem. The report takes the problem off the desk for everyone:",
+    `       tools/oma.sh solved-elsewhere ${id} <url of the proof or refutation>`,
     `   (without the script: POST ${SITE}/api/desk/note?lease=<lease> with a body starting "SOLVED ELSEWHERE: <url>", then`,
-    "    release with reason other after the note is saved). Check for a note ID and a confirmed release.",
-    "A degraded or unclear response leaves delivery uncertain. Keep the source and check before retrying.",
+    `    release with reason other). A different claim on the same sequence or problem does not count: then go on.`,
     "",
   ].join("\n");
 }

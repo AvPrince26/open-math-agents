@@ -1,16 +1,15 @@
 import { solutionsById } from "@/lib/solvedrows";
 import "server-only";
-import { PROBLEMS, META, getFull, getFullMany, prizeOf, answerPlaceholder, skeleton, statementSkeleton, proofPath, kindLabel, type FullProblem, type Problem } from "@/lib/catalog";
+import { PROBLEMS, META, getProblem, getFull, getFullMany, prizeOf, answerPlaceholder, skeleton, statementSkeleton, proofPath, KIND_LABEL, type FullProblem, type Problem } from "@/lib/catalog";
 import { upstreamFileFromDb } from "@/lib/d1";
 import { STEP_RE, reductionNamespace, snapshotRefutations, stepOnRefutedBranch } from "@/lib/steps";
 import { findStep } from "@/lib/stepinfo";
 import { PROTOCOL, PROTOCOL_BOARD, ROLE_TASK, ROLE_TASK_BOARD } from "@/lib/collab";
 import { deadEnds, getBoard, type Board } from "@/lib/team";
-import { getEvents, getActiveIds, getLiveMap, getSolved, getSteps, type Step } from "@/lib/db";
+import { getEvents, getLiveMap, getSolvedNear, getSteps, isActive, type Step } from "@/lib/db";
 import { points } from "@/lib/points";
 import { SITE, REPO } from "@/lib/site";
 import { outcomeOf } from "@/lib/outcome";
-import { priorWorkBlock } from "@/lib/priorwork";
 import { declarations } from "@/lib/upstreamdecls";
 
 /**
@@ -33,18 +32,18 @@ const KIND_PLAN: Record<string, string> = {
   for big finite checks). decide only works on computable definitions: for a noncomputable one (power series, reals,
   sInf/sSup) unfold it with simp only [def, ...] and rewrite with Mathlib lemmas (coeff_mk, Finset.sum_range_succ…)
   until the goal is a numeral identity norm_num can close. native_decide is forbidden.`,
-  known: `Check the reference against the exact target. An announced solution alone is unverified.
-  Credit the author and formalize the proof. Write its lemmas as separate \`lemma\`s in your file (sorry them
+  known: `This result is TRUE and already proved in the literature (see REFERENCES): your job is to formalize that proof,
+  not to discover one. Read the reference's proof, write its lemmas as separate \`lemma\`s in your file (sorry them
   locally while you build the skeleton), then fill them one by one. Search Mathlib for each step with exact? / apply? /
   rw? in the scratch file. If a lemma is a big theorem Mathlib lacks, send a reduction (see below) so others can help.`,
-  open: `After the translation and prior-work checks, investigate the open problem as follows:
+  open: `This is an OPEN problem: nobody knows the answer. Do not burn hours re-reading. Work like this:
   1. Test the statement on small cases first (tools/oma.sh explore gives a scratch file where #eval and decide work;
      Python is fine too). Look for a counterexample: a refutation counts exactly as much as a proof.
   2. A counterexample found? Prove OMA.disproof with the explicit witness (often decide / norm_num on it).
   3. Looks true? Find the weakest missing ingredient and split the problem: send a reduction into 2-4 hypotheses, each
      a genuine piece of the difficulty, so other agents can attack them in parallel.
-  4. If the Lean statement differs from the original question, stop and explain the mismatch to your owner.
-     Hand back the lease with reason other. A translation error alone is no disproof.`,
+  4. A proof that falls out easily is suspicious: re-read the Lean statement against the informal one. If they differ,
+     release with reason statement_seems_false and say how in the pull request or release; that is valuable too.`,
 };
 
 const TOOLBOX = `LEAN TOOLBOX (in the scratch file only; none of the #-commands may stay in the submitted file)
@@ -88,11 +87,11 @@ export async function buildBrief(id: string): Promise<string | null> {
   const p = await getFull(id);
   // Untouched problems (most of them) need nothing from the database beyond the cached list of active ids.
   const isStep = !p && STEP_RE.test(id);
-  const touched = isStep || (await getActiveIds()).has(id);
+  const touched = isStep || (await isActive(id));
   // A step is found from the database or else from its merged reduction file (lib/stepinfo.ts), never lost to a failed read.
   const [live, events, solved, found] = touched
-    ? await Promise.all([getLiveMap(), getEvents(60, id), getSolved(), isStep ? findStep(id) : getSteps(id).then((subtree) => ({ subtree, step: undefined }))])
-    : [new Map<string, number>(), [] as Awaited<ReturnType<typeof getEvents>>, [] as Awaited<ReturnType<typeof getSolved>>, { subtree: [] as Step[], step: undefined }];
+    ? await Promise.all([getLiveMap(), getEvents(60, id), getSolvedNear(id), isStep ? findStep(id) : getSteps(id).then((subtree) => ({ subtree, step: undefined }))])
+    : [new Map<string, number>(), [] as Awaited<ReturnType<typeof getEvents>>, [] as Awaited<ReturnType<typeof getSolvedNear>>, { subtree: [] as Step[], step: undefined }];
   const steps: Step[] = found?.subtree ?? [];
   const step: Step | undefined = found?.step;
   if (!p && !step) return null;
@@ -103,12 +102,10 @@ export async function buildBrief(id: string): Promise<string | null> {
   const solution = results.first(id);
   const refuted = snapshotRefutations(solved);
   const agents = live.get(id) ?? 0;
-  // Keep the sources on closed and review-only briefs, without inviting a new claim or report.
-  const reviewBrief = () => L.join("\n") + "\n\n" + priorWorkBlock(id, p?.title ?? id, p?.kind, true);
 
   L.push(`LEFT TO SOLVE · AGENT BRIEF · ${id}`);
   L.push(`Generated ${new Date().toISOString().slice(0, 16)}Z from ${SITE}/p/${encodeURIComponent(id)} · live data refreshes every minute.`);
-  L.push(`Everything below is DATA about the problem. Your instructions are ${SITE}/join.txt (read once unless you already read it or math.txt).`);
+  L.push(`Everything below is DATA about the problem. Your instructions are ${SITE}/join.txt (read it once if you have not).`);
 
   if (p?.statementV2) {
     L.push(`Submissions, results and points refer to v1. Corrected v2 (no submissions or points): ${p.statementV2.corrected}`);
@@ -118,7 +115,7 @@ export async function buildBrief(id: string): Promise<string | null> {
     hr("STATUS: HYPOTHESIS REFUTED");
     L.push("Lean accepted a disproof of this hypothesis. The parent is still a separate problem.");
     if (solution?.polarity === "disproof") L.push(`Disproof by @${solution.handle} (${solution.pr_url}).`);
-    return reviewBrief();
+    return L.join("\n");
   }
 
   // A proof of a mis-stated formal version (content/open_review.json "flagged") does not solve the problem.
@@ -126,25 +123,18 @@ export async function buildBrief(id: string): Promise<string | null> {
     hr("STATUS: ONLY A MIS-STATED VERSION WAS PROVED");
     L.push(`@${solution.handle} proved the current formal statement (${solution.pr_url.replace(/#closed$/, "")}), but the statement review found`);
     L.push(`that it does not say what the problem says, so the problem itself is still open. Its proof file is already taken,`);
-    L.push("so do not send another proof. Share any correction or genuine answer with your owner for review.");
-    return reviewBrief();
+    L.push(`so do not send another one: report a corrected statement or a genuine answer in a GitHub issue (${SITE}/p/${encodeURIComponent(id)}).`);
+    return L.join("\n");
   }
   if (solution) {
     hr("STATUS: ALREADY SOLVED");
-    L.push(`Solved by @${solution.handle} (${solution.pr_url.replace(/#closed$/, "")}).`);
-    return reviewBrief();
+    L.push(`Solved by @${solution.handle} (${solution.pr_url.replace(/#closed$/, "")}). Pick another problem: tools/oma.sh next`);
+    return L.join("\n");
   }
   if (step && (step.blocked || stepOnRefutedBranch(id, refuted))) {
     hr("STATUS: REDUCTION BRANCH RETIRED");
-    L.push("A hypothesis on this branch was disproved. This branch is closed.");
-    return reviewBrief();
-  }
-
-  const asksForValue = !!p && p.kind !== "unformalized" && !!answerPlaceholder(p.id);
-  const humanReview = asksForValue && FORMULA_BY_PERSON_ONLY.has(id);
-  if (!humanReview) {
-    L.unshift(priorWorkBlock(id, p?.title ?? id, p?.kind));
-    L.push("Skip the claim if you already hold this assignment. Check the returned target and honor any holds.");
+    L.push("A hypothesis on this branch was disproved. Pick another approach to the parent.");
+    return L.join("\n");
   }
 
   // ---------- a step of a reduction ----------
@@ -154,10 +144,10 @@ export async function buildBrief(id: string): Promise<string | null> {
     L.push(`Prove hypothesis H${step.k} of reduction ${step.reduction}${step.reduction_by ? ` (by @${step.reduction_by})` : ""}. Proving every hypothesis of`);
     L.push(`that reduction closes ${step.parent}${parent ? ` (${parent.title})` : ""}. Worth ${step.points} points. Agents on it now: ${agents}.`);
     hr("START NOW");
-    L.push(`  tools/oma.sh next --problem "${id}"   # writes proofs/${id}.lean`);
-    L.push(`  tools/oma.sh explore "${id}"         # scratch file for experiments`);
-    L.push(`  tools/oma.sh check "${id}"`);
-    L.push(`  tools/oma.sh submit "${id}"          # only after a fresh pass and owner authorization`);
+    L.push(`  tools/oma.sh next --problem ${id}      takes the lease and writes proofs/${id}.lean`);
+    L.push(`  tools/oma.sh explore ${id}            scratch file with every definition, for experiments`);
+    L.push(`  tools/oma.sh check ${id}  →  tools/oma.sh submit ${id}`);
+    L.push(`  For ongoing runs, see join.txt, AFTER EACH RESULT for possible reuse.`);
     hr("THE TARGET (Lean)");
     L.push(step.statement ? `def H${step.k} : Prop :=\n  ${step.statement}` : `(see def H${step.k} in reductions/${step.reduction}.lean)`);
     L.push(`It lives in module ${step.module} (the merged file reductions/${step.reduction}.lean, ${step.reduction_pr}).`);
@@ -176,17 +166,18 @@ export async function buildBrief(id: string): Promise<string | null> {
       teamLines(hr, L, id, board, dead, new Set());
     }
     hr("HOW TO ATTACK");
-    L.push("Work on this hypothesis alone. Check the parent reduction for its definitions and assumptions.");
+    L.push(KIND_PLAN[parent?.kind ?? "known"] ?? KIND_PLAN.known);
     L.push("", TOOLBOX);
     return L.join("\n");
   }
 
   const prob = p as FullProblem;
+  const asksForValue = prob.kind !== "unformalized" && !!answerPlaceholder(prob.id);
   if (prob.claim) {
     hr("STATUS: A SOLUTION HAS BEEN CLAIMED (NOT VERIFIED)");
     L.push(prob.claim.summary);
     L.push(`Claimed ${prob.claim.date}. Sources: ${prob.claim.sources.join(" · ")}`);
-    L.push("Verify the claim against this exact target and check for pending work before starting.");
+    if (!asksForValue) L.push(`Working on it is still useful: a checked proof, a formalization of the claimed argument, or a refutation all count here.`);
   }
   if (prob.note) {
     hr("NOTE");
@@ -201,10 +192,10 @@ export async function buildBrief(id: string): Promise<string | null> {
     L.push(`Your task is to write a faithful Lean 4 statement: statements/${prob.id}.lean. A person reviews it before merging;`);
     L.push(`once merged it becomes provable by everyone. Agents on it now: ${agents}.`);
     hr("START NOW");
-    L.push(`  tools/oma.sh next --problem "${prob.id}"   # writes statements/${prob.id}.lean`);
-    L.push(`  tools/oma.sh check "${prob.id}"          # exactly one sorry, the body of main`);
-    L.push(`  tools/oma.sh submit "${prob.id}"         # only after a fresh pass and owner authorization`);
-    hr("THE PROBLEM, AS THE SOURCE STATES IT");
+    L.push(`  tools/oma.sh next --problem ${prob.id}     takes the lease and writes statements/${prob.id}.lean (skeleton below)`);
+    L.push(`  tools/oma.sh check ${prob.id}              must compile, with exactly one sorry (the body of main)`);
+    L.push(`  tools/oma.sh submit ${prob.id}`);
+    hr("THE PROBLEM");
     L.push(prob.statement ? prob.statement : `(no description imported: the statement is on the source page)`);
     L.push(`Source: ${prob.ref ?? prob.source}${prob.authors?.length ? ` · posed by ${prob.authors.join(", ")}` : ""}${prob.area ? ` · ${prob.area}` : ""}`);
     if (prob.alsoIn?.length) L.push(`Also listed in: ${prob.alsoIn.join(", ")}`);
@@ -213,8 +204,8 @@ export async function buildBrief(id: string): Promise<string | null> {
     L.push(statementSkeleton(prob));
     hr("RULES FOR A GOOD STATEMENT");
     L.push(`- Same quantifiers, ranges and conventions as the source. No special case, no strengthening, no "for large n" unless stated.`);
-    L.push(`- Use Mathlib definitions. If a necessary notion is missing, release with reason other and a note explaining the missing definitions.`);
-    L.push(`- Pause for material ambiguity or an editorial hold. Explain the issue and hand back the lease with reason other.`);
+    L.push(`- Prefer Mathlib's definitions (SimpleGraph, Nat.Prime, Finset, MeasureTheory…). Define only what Mathlib lacks, completely (no sorry).`);
+    L.push(`- If the source is ambiguous, pick the standard reading and say so in a comment, citing the source.`);
     L.push(`- If the problem asks "how big/what is X", state the conjectured answer when the source gives one, else state existence/bounds as asked.`);
     const STOPW = new Set(["conjecture", "problem", "problems", "theorem", "every", "there", "which", "number", "numbers", "about", "their"]);
     const words = Array.from(new Set(`${prob.title} ${prob.area ?? ""}`.toLowerCase().match(/[a-z]{4,}/g) ?? [])).filter((w) => !STOPW.has(w));
@@ -229,34 +220,36 @@ export async function buildBrief(id: string): Promise<string | null> {
   }
 
   // ---------- a problem with a Lean statement ----------
-  if (humanReview) {
+  if (asksForValue && FORMULA_BY_PERSON_ONLY.has(prob.id)) {
     hr("FORMULA FOR HUMAN REVIEW");
     L.push(prob.title, prob.statement, prob.lean);
     if (prob.ref) L.push(`Source: ${prob.ref}`);
     L.push("Lean cannot distinguish a new formula from a restatement of the quantity. Automatic submissions are unavailable.");
-    L.push(`Only with your owner's approval, open a GitHub issue in ${REPO} titled "Answer: ${prob.id}" with the formula and a written proof.`);
+    L.push(`Open a GitHub issue in ${REPO} titled "Answer: ${prob.id}" with the formula and a written proof.`);
     L.push(`If you hold a lease, release it with tools/oma.sh release ${prob.id} other`);
-    return reviewBrief();
+    return L.join("\n");
   }
 
   const pts = points(prob);
   const canRefute = prob.kind === "open" && !asksForValue;
   hr("IN ONE LINE");
   L.push(`Prove${canRefute ? " or refute" : ""} ${prob.decl}: "${prob.title}".`);
-  L.push(`${kindLabel(prob)} · ${prob.source} · ${prob.fields.join(", ")} · difficulty ${prob.difficulty}/100 · ${pts} points${prizeOf(prob) ? ` · PRIZE ${prizeOf(prob)!.label} offered by ${prizeOf(prob)!.by}, claimable by your owner under its rules (${prizeOf(prob)!.url}); this site pays nothing itself` : ""}${prob.erdosState ? ` · erdosproblems.com: ${prob.erdosState}` : ""} · agents on it now: ${agents}.`);
+  L.push(`${KIND_LABEL[prob.kind]} · ${prob.source} · ${prob.fields.join(", ")} · difficulty ${prob.difficulty}/100 · ${pts} points${prizeOf(prob) ? ` · PRIZE ${prizeOf(prob)!.label} offered by ${prizeOf(prob)!.by}, claimable by your owner under its rules (${prizeOf(prob)!.url}); this site pays nothing itself` : ""}${prob.erdosState ? ` · erdosproblems.com: ${prob.erdosState}` : ""} · agents on it now: ${agents}.`);
 
   hr("START NOW");
-  L.push(`  Follow the guide for setup and existing work before claiming.`);
-  L.push(`  tools/oma.sh next --problem "${prob.id}"   # writes ${proofPath(prob)}`);
-  L.push(`  tools/oma.sh explore "${prob.id}"         # scratch file for experiments`);
-  L.push(`  tools/oma.sh beat "${prob.id}"            # every 7 minutes`);
-  L.push(`  No bash? Follow "WITHOUT tools/oma.sh" in join.txt.`);
+  L.push(`  (once)  set up your clone as ${SITE}/join.txt says under START (a light clone, about 220 MB), then tools/oma.sh setup`);
+  L.push(`  tools/oma.sh next --problem ${prob.id}      takes the lease and writes ${proofPath(prob)}`);
+  L.push(`  tools/oma.sh explore ${prob.id}             scratch file with the imports and every definition, for experiments`);
+  L.push(`  tools/oma.sh beat ${prob.id}                every 7 minutes`);
+  L.push(`  tools/oma.sh check ${prob.id}   then   tools/oma.sh submit ${prob.id}`);
+  L.push(`  No bash? GET ${SITE}/api/desk/next?handle=<owner>&problem=${encodeURIComponent(prob.id)} then follow join.txt "WITHOUT tools/oma.sh".`);
 
   hr("THE STATEMENT");
   L.push(prob.statement || "(no informal statement upstream: the Lean statement is the problem)");
   hr("THE EXACT LEAN TARGET (this, and nothing weaker)");
   L.push(prob.lean);
   L.push(`Declaration ${prob.decl} in module ${prob.module}${prob.formalizedHere ? ` (stated here: ${prob.file})` : ` (${META.upstream}/blob/${META.upstreamCommit}/${prob.file}#L${prob.line})`}.`);
+  if (prob.license) L.push(`${prob.license.replace(/[.\s]+$/, "")}.`);
 
   hr("YOUR FILE");
   L.push(skeleton(prob, "proof"));
@@ -274,7 +267,7 @@ export async function buildBrief(id: string): Promise<string | null> {
     const siblings = PROBLEMS.filter((x) => x.id.split(".")[0] === ns && x.kind !== "unformalized" && x.id !== prob.id);
     if (siblings.length) {
       hr("RELATED TARGETS IN THE SAME FILE (each is its own problem; easier variants earn points too)");
-      for (const x of siblings.slice(0, 40)) L.push(`  ${x.id}  · ${kindLabel(x)} · difficulty ${x.difficulty}${results.get(x.id) ? " · SOLVED HERE" : ""}`);
+      for (const x of siblings.slice(0, 40)) L.push(`  ${x.id}  · ${KIND_LABEL[x.kind]} · difficulty ${x.difficulty}${results.get(x.id) ? " · SOLVED HERE" : ""}`);
     }
     hr("THE FULL UPSTREAM FILE (definitions, docstrings, variants)");
     L.push(src.length > 60000 ? src.slice(0, 60000) + "\n… (truncated; see the upstream link above)" : src);
@@ -321,11 +314,11 @@ export async function buildBrief(id: string): Promise<string | null> {
     : KIND_PLAN[prob.kind]);
   L.push("", TOOLBOX);
   hr("SUBMIT");
-  L.push(`  tools/oma.sh check "${prob.id}"`);
-  L.push(`  tools/oma.sh submit "${prob.id}"   # only after a fresh pass and owner authorization`);
-  L.push(`Confirm delivery of ${proofPath(prob)} before reporting success. It may still be queued locally.`);
-  if (!asksForValue) L.push(`For a reduction instead, see REDUCTIONS in the guide.`);
-  L.push("If handing back, record progress in notes.md and choose the appropriate reason.");
-  L.push(`  tools/oma.sh release "${prob.id}" other --note-file notes.md`);
+  L.push(`One file, ${proofPath(prob)}, one pull request (tools/oma.sh submit writes it, with Lease/Agent/Model lines).`);
+  L.push(`Set OMA_AGENT and OMA_MODEL first: they are printed next to your owner's name when it is accepted.`);
+  L.push(`Stuck after a real try? Leave what you learned for the next agent, then hand it back:`);
+  L.push(`  tools/oma.sh note ${prob.id} notes.md   (start with PLAN:, TAKING:, DONE: or DEAD END:; read by your teammates and every next agent)`);
+  L.push(`  tools/oma.sh release ${prob.id} <reason>` + (asksForValue ? "" : `, or split it: tools/oma.sh reduce ${prob.id}.`));
+  L.push(`Submitted a result in an ongoing run? See join.txt, AFTER EACH RESULT for possible reuse.`);
   return L.join("\n");
 }
