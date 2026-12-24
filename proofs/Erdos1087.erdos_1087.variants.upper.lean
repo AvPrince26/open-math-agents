@@ -1,6 +1,15 @@
 import FormalConjectures.ErdosProblems.«1087»
 
-/-! `O(n^(7/2))` upper bound on degenerate 4-point sets via Kővári–Sós–Turán on circles. -/
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/207e1eb6174a4c7633d7edc0d12cc6368f8322f0/proofs/Erdos1087.erdos_1087.variants.upper.lean
+/-!
+Keep the previous proof's circle intersection and Kővári–Sós–Turán
+lemmas. Use one incidence estimate for both patterns of equal distances.
+For an ordered pair (z,w), allow the circle around x to have any radius
+r(x,z,w). Count points y on it. Setting r to dist z x or dist z w counts
+the two types, and each degenerate set produces at least two records.
+This gives D² ≤ n³(D + 2n⁴) for the number D of degenerate sets.
+Thus D ≤ n³(1 + √(1 + 8n))/2 ≤ 2n^(7/2).
+-/
 
 open Filter Asymptotics Finset Erdos1087
 open scoped EuclideanGeometry
@@ -44,54 +53,26 @@ private lemma kst {α β : Type*} [DecidableEq α] (X : Finset α) (Y : Finset �
           _ ≤ #X * k := by rw [sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ card_erase_le
     _ = _ := by rw [sum_add_distrib, sum_const, smul_eq_mul, mul_assoc]
 
-private lemma quad_bound (a b c : ℕ) (hb : b ≤ c) (h : a ^ 2 ≤ b * (a + 2 * c)) : a ^ 2 ≤ 9 * b * c := by
-  by_contra! hc
-  have h1 : (3 * b) ^ 2 < a ^ 2 := by nlinarith
-  have h2 : 3 * b < a := lt_of_pow_lt_pow_left₀ 2 (Nat.zero_le _) h1
-  nlinarith
+private noncomputable def records (P : Finset ℝ²) (r : ℝ² → ℝ² × ℝ² → ℝ) :=
+  ((((P ×ˢ P) ×ˢ P) ×ˢ P).filter fun t => dist t.1.2 t.2 = r t.2 t.1.1)
 
-private noncomputable def isoS (P : Finset ℝ²) : Finset ((ℝ² × ℝ²) × ℝ²) :=
-  (((P ×ˢ P).filter fun yz => yz.1 ≠ yz.2) ×ˢ P).filter fun t => dist t.2 t.1.1 = dist t.2 t.1.2
-
-private noncomputable def eqS (P : Finset ℝ²) : Finset ((ℝ² × ℝ²) × (ℝ² × ℝ²)) :=
-  ((P ×ˢ P) ×ˢ (P ×ˢ P)).filter fun t => dist t.2.1 t.2.2 = dist t.1.1 t.1.2
-
-private lemma iso_bound (P : Finset ℝ²) : #(isoS P) ^ 2 ≤ 9 * #P ^ 5 := by
+/-- A uniform estimate for radii indexed by a center and an arbitrary pair. -/
+private lemma records_bound (P : Finset ℝ²) (r : ℝ² → ℝ² × ℝ² → ℝ) :
+    #(records P r) ^ 2 ≤ #P ^ 3 * (#(records P r) + 2 * #P ^ 4) := by
   classical
-  have hle : #(isoS P) ^ 2 ≤ 9 * #P ^ 2 * #P ^ 3 := by
-    refine quad_bound _ (#P ^ 2) (#P ^ 3)
-      ((Nat.eq_zero_or_pos #P).elim (fun h => by simp [h]) fun h => Nat.pow_le_pow_right h (by norm_num)) ?_
-    set Y := (P ×ˢ P).filter fun yz : ℝ² × ℝ² => yz.1 ≠ yz.2
-    have hcard : #(isoS P) = ∑ yz ∈ Y, #(P.filter fun x => dist x yz.1 = dist x yz.2) :=
-      card_fp Y P fun yz x => dist x yz.1 = dist x yz.2
-    have hYc : #Y ≤ #P ^ 2 := by rw [sq, ← card_product]; exact card_filter_le _ _
-    have hk := kst P Y (fun x yz => dist x yz.1 = dist x yz.2) (2 * #P) fun x _ x' _ hxx' => by
-      calc _ ≤ #((P ×ˢ P).filter fun yz : ℝ² × ℝ² => dist yz.2 x = dist yz.1 x ∧ dist yz.2 x' = dist yz.1 x') :=
-            card_le_card fun yz hyz => by
-              simp only [Y, mem_filter] at hyz ⊢
-              exact ⟨hyz.1.1, by rw [dist_comm yz.2, dist_comm yz.1]; exact hyz.2.1.symm,
-                by rw [dist_comm yz.2, dist_comm yz.1]; exact hyz.2.2.symm⟩
-        _ = ∑ y ∈ P, #(P.filter fun z => dist z x = dist y x ∧ dist z x' = dist y x') :=
-            card_fp P P fun y z => dist z x = dist y x ∧ dist z x' = dist y x'
-        _ ≤ ∑ _ ∈ P, 2 := sum_le_sum fun _ _ => two_circles P hxx' _ _
-        _ = 2 * #P := by rw [sum_const, smul_eq_mul, mul_comm]
-    rw [hcard]
-    exact (hk.trans (Nat.mul_le_mul_right _ hYc)).trans (le_of_eq (by ring))
-  linarith [show 9 * #P ^ 2 * #P ^ 3 = 9 * #P ^ 5 by ring]
-
-private lemma eq_bound (P : Finset ℝ²) : #(eqS P) ^ 2 ≤ 9 * #P ^ 7 := by
-  classical
-  have hm (d : ℝ) : #((P ×ˢ P).filter fun xy : ℝ² × ℝ² => dist xy.1 xy.2 = d) ^ 2 ≤ 9 * #P ^ 3 := by
-    have hle : #((P ×ˢ P).filter fun xy : ℝ² × ℝ² => dist xy.1 xy.2 = d) ^ 2 ≤ 9 * #P * #P ^ 2 := by
-      refine quad_bound _ #P (#P ^ 2)
-        ((Nat.eq_zero_or_pos #P).elim (fun h => by simp [h]) fun _ => Nat.le_self_pow (by norm_num) _) ?_
-      rw [card_fp P P fun y x => dist y x = d]
-      exact (kst P P (fun x y => dist y x = d) 2 fun x _ x' _ hxx' => two_circles P hxx' d d).trans (le_of_eq (by ring))
-    linarith [show 9 * #P * #P ^ 2 = 9 * #P ^ 3 by ring]
-  rw [show #(eqS P) = ∑ zw ∈ P ×ˢ P, #((P ×ˢ P).filter fun xy : ℝ² × ℝ² => dist xy.1 xy.2 = dist zw.1 zw.2) from
-    card_fp (P ×ˢ P) (P ×ˢ P) fun zw xy => dist xy.1 xy.2 = dist zw.1 zw.2]
-  refine sq_sum_le_card_mul_sum_sq.trans ((Nat.mul_le_mul_left _ (sum_le_sum fun _ _ => hm _)).trans ?_)
-  exact le_of_eq (by rw [Finset.sum_const, smul_eq_mul, Finset.card_product]; dsimp; ring)
+  let Y := (P ×ˢ P) ×ˢ P
+  let R (x : ℝ²) (t : (ℝ² × ℝ²) × ℝ²) := dist t.2 x = r x t.1
+  have H := kst P Y R (2 * #P ^ 2) fun x _ y _ h => by
+    rw [show #(Y.filter fun t => R x t ∧ R y t) =
+        ∑ z ∈ P ×ˢ P, #(P.filter fun u => dist u x = r x z ∧ dist u y = r y z) from
+      card_fp (P ×ˢ P) P fun z u => dist u x = r x z ∧ dist u y = r y z]
+    refine (sum_le_sum fun _ _ => two_circles P h _ _).trans ?_
+    rw [sum_const, smul_eq_mul, card_product]
+    exact le_of_eq (by ring)
+  have E : #(records P r) = ∑ t ∈ Y, #(P.filter fun x => R x t) :=
+    card_fp Y P fun t x => R x t
+  rw [← E, show #Y = #P ^ 3 by simp [Y]; ring] at H
+  exact H.trans_eq (by ring)
 
 private lemma eq_insert4 {S : Finset ℝ²} (hS : #S = 4) {x y z w : ℝ²} (hx : x ∈ S) (hy : y ∈ S)
     (hz : z ∈ S) (hw : w ∈ S) (hxy : x ≠ y) (hxz : x ≠ z) (hxw : x ≠ w) (hyz : y ≠ z)
@@ -101,35 +82,49 @@ private lemma eq_insert4 {S : Finset ℝ²} (hS : #S = 4) {x y z w : ℝ²} (hx 
     simp only [mem_insert, mem_singleton] at hp; rcases hp with rfl | rfl | rfl | rfl <;> assumption) ?_
   rw [hS, card_insert_of_notMem (by simp [hxy, hxz, hxw]), card_insert_of_notMem (by simp [hyz, hyw]), card_pair hzw]
 
-private lemma degenerate_sq (P : Finset ℝ²) : degenerateCount P ^ 2 ≤ 36 * #P ^ 7 := by
+/-- A finite quadratic bound, retaining the linear term in the incidence estimate. -/
+lemma degenerate_quadratic (P : Finset ℝ²) :
+    degenerateCount P ^ 2 ≤ #P ^ 3 * (degenerateCount P + 2 * #P ^ 4) := by
   classical
-  let g1 : ((ℝ² × ℝ²) × ℝ²) × ℝ² → Finset ℝ² := fun t => {t.1.2, t.1.1.1, t.1.1.2, t.2}
-  let g2 : (ℝ² × ℝ²) × (ℝ² × ℝ²) → Finset ℝ² := fun t => {t.2.1, t.2.2, t.1.1, t.1.2}
-  have hsub : (P.powersetCard 4).filter HasRepeatedDistance ⊆ ((isoS P ×ˢ P).image g1) ∪ ((eqS P).image g2) := fun S hS => by
+  let A := records P (fun x z => dist z.1 x)
+  let B := records P (fun _ z => dist z.1 z.2)
+  let G : ((ℝ² × ℝ²) × ℝ²) × ℝ² → Finset ℝ² := fun t =>
+    {t.2, t.1.2, t.1.1.1, t.1.1.2}
+  have H : degenerateCount P * 2 ≤ #(A ∪ B) * 1 := by
+    refine card_mul_le_card_mul (fun S t => G t = S) ?_ fun t _ =>
+      card_le_one_iff.2 fun hx hy => (mem_filter.1 hx).2.symm.trans (mem_filter.1 hy).2
+    intro S hS
     obtain ⟨h1, hrep⟩ := mem_filter.1 hS
     obtain ⟨hSP, hS4⟩ := mem_powersetCard.1 h1
-    obtain ⟨a, ha, b, hb, c, hc, d, hd, hab, hcd, hne, hdist⟩ :
-        ∃ a ∈ S, ∃ b ∈ S, ∃ c ∈ S, ∃ d ∈ S, a ≠ b ∧ c ≠ d ∧ s(a, b) ≠ s(c, d) ∧ dist a b = dist c d := by
-      by_contra! hcon
-      refine lt_irrefl (S.card.choose 2) (lt_of_le_of_lt ?_ hrep)
-      rw [← Sym2.card_image_offDiag]; unfold distinctDistances distanceSet
-      refine card_le_card_of_injOn (Sym2.lift ⟨dist, dist_comm⟩) (fun e he => by
-        simp only [coe_image, Set.mem_image, mem_coe] at he ⊢
-        obtain ⟨⟨u, v⟩, huv, rfl⟩ := he; exact ⟨(u, v), huv, rfl⟩) (fun e₁ he₁ e₂ he₂ heq => by
-        simp only [coe_image, Set.mem_image, mem_coe] at he₁ he₂
-        obtain ⟨⟨u, v⟩, huv, rfl⟩ := he₁; obtain ⟨⟨w, z⟩, hwz, rfl⟩ := he₂
-        simp only [mem_offDiag] at huv hwz
-        by_contra hne; exact hcon u huv.1 v huv.2.1 w hwz.1 z hwz.2.1 huv.2.2 hwz.2.2 hne heq)
-    have hiso : ∀ x y z, x ∈ S → y ∈ S → z ∈ S → y ≠ z → dist x y = dist x z →
-        S ∈ ((isoS P ×ˢ P).image g1) ∪ ((eqS P).image g2) := fun x y z hx hy hz hyz hxyz => by
+    -- A collision on unordered pairs witnesses the repeated distance.
+    let D : Sym2 ℝ² → ℝ := Sym2.lift ⟨dist, dist_comm⟩
+    have small : #((S.offDiag.image Sym2.mk.uncurry).image D) <
+        #(S.offDiag.image Sym2.mk.uncurry) := by
+      rw [image_image, Sym2.card_image_offDiag]
+      exact hrep
+    obtain ⟨u, hu, v, hv, hne, hdist⟩ := exists_ne_map_eq_of_card_image_lt small
+    obtain ⟨⟨a, b⟩, hab, rfl⟩ := mem_image.1 hu
+    obtain ⟨⟨c, d⟩, hcd, rfl⟩ := mem_image.1 hv
+    obtain ⟨ha, hb, hab⟩ := mem_offDiag.1 hab
+    obtain ⟨hc, hd, hcd⟩ := mem_offDiag.1 hcd
+    change s(a, b) ≠ s(c, d) at hne
+    change dist a b = dist c d at hdist
+    -- Equal edges sharing x allow the other two endpoints to swap.
+    have hiso (x y z : ℝ²) (hx : x ∈ S) (hy : y ∈ S) (hz : z ∈ S)
+        (hyz : y ≠ z) (hxyz : dist x y = dist x z) :
+        2 ≤ #((A ∪ B).bipartiteAbove (fun S t => G t = S) S) := by
       have hxy : x ≠ y := fun h => by subst h; rw [dist_self] at hxyz; exact hyz (dist_eq_zero.1 hxyz.symm)
       have hxz : x ≠ z := fun h => by subst h; rw [dist_self] at hxyz; exact hyz (dist_eq_zero.1 hxyz).symm
       obtain ⟨w, hwS, hw⟩ := exists_mem_notMem_of_card_lt_card (show #({x, y, z} : Finset ℝ²) < #S by
         rw [hS4]; exact card_le_three.trans_lt (by norm_num))
       simp only [mem_insert, mem_singleton, not_or] at hw
-      refine mem_union_left _ (mem_image.2 ⟨(((y, z), x), w), ?_,
-        eq_insert4 hS4 hx hy hz hwS hxy hxz (Ne.symm hw.1) hyz (Ne.symm hw.2.1) (Ne.symm hw.2.2)⟩)
-      simp [isoS, hSP hx, hSP hy, hSP hz, hSP hwS, hyz, hxyz]
+      have h4 := eq_insert4 hS4 hx hy hz hwS hxy hxz (Ne.symm hw.1)
+        hyz (Ne.symm hw.2.1) (Ne.symm hw.2.2)
+      have h : dist y x = dist z x := by rw [dist_comm y, dist_comm z, hxyz]
+      refine one_lt_card.2 ⟨(((z,w),y),x), ?_, (((y,w),z),x), ?_, by simp [hyz.symm]⟩
+      · simp [bipartiteAbove, A, records, G, hSP hx, hSP hy, hSP hz, hSP hwS, h, h4]
+      · rw [insert_comm y z] at h4
+        simp [bipartiteAbove, A, records, G, hSP hx, hSP hy, hSP hz, hSP hwS, h, h4]
     by_cases hac : a = c
     · subst hac; exact hiso a b d ha hb hd (fun h => by subst h; exact hne rfl) hdist
     by_cases had : a = d
@@ -138,31 +133,46 @@ private lemma degenerate_sq (P : Finset ℝ²) : degenerateCount P ^ 2 ≤ 36 * 
     · subst hbc; exact hiso b a d hb ha hd had (by rw [dist_comm, hdist])
     by_cases hbd : b = d
     · subst hbd; exact hiso b a c hb ha hc hac (by rw [dist_comm, hdist, dist_comm])
-    exact mem_union_right _ (mem_image.2 ⟨((c, d), (a, b)), by simp [eqS, hSP ha, hSP hb, hSP hc, hSP hd, hdist],
-      eq_insert4 hS4 ha hb hc hd hab hac had hbc hbd hcd⟩)
-  have h1 : degenerateCount P ≤ #(isoS P) * #P + #(eqS P) :=
-    ((card_le_card hsub).trans (card_union_le _ _)).trans
-      ((Nat.add_le_add card_image_le card_image_le).trans (by rw [card_product]))
-  have h2 := iso_bound P; have h3 := eq_bound P
-  have h4 : (#(isoS P) * #P) ^ 2 ≤ 9 * #P ^ 7 := by
-    calc _ = #(isoS P) ^ 2 * #P ^ 2 := by ring
-      _ ≤ 9 * #P ^ 5 * #P ^ 2 := Nat.mul_le_mul_right _ h2
-      _ = _ := by ring
-  have h5 : degenerateCount P ^ 2 ≤ (#(isoS P) * #P + #(eqS P)) ^ 2 := Nat.pow_le_pow_left h1 2
-  have h6 : (#(isoS P) * #P + #(eqS P)) ^ 2 ≤ 2 * ((#(isoS P) * #P) ^ 2 + #(eqS P) ^ 2) := by
-    zify; nlinarith [sq_nonneg ((#(isoS P) : ℤ) * (#P : ℤ) - #(eqS P))]
-  omega
+    -- For disjoint edges, swap the two endpoints defining the radius.
+    have h4 := eq_insert4 hS4 ha hb hc hd hab hac had hbc hbd hcd
+    refine one_lt_card.2 ⟨(((c,d),b),a), ?_, (((d,c),b),a), ?_, by simp [hcd]⟩
+    · simp [bipartiteAbove, B, records, G, hSP ha, hSP hb, hSP hc, hSP hd,
+        dist_comm b a, hdist, h4]
+    · rw [show ({c,d} : Finset ℝ²) = {d,c} from pair_comm c d] at h4
+      simp [bipartiteAbove, B, records, G, hSP ha, hSP hb, hSP hc, hSP hd,
+        dist_comm b a, dist_comm d c, hdist, h4]
+  have U := card_union_le A B
+  -- One of the two radius rules supplies at least D records.
+  obtain ⟨r, hr⟩ : ∃ r, degenerateCount P ≤ #(records P r) := by
+    rcases le_total #A #B with h | h
+    · exact ⟨fun _ z => dist z.1 z.2, show degenerateCount P ≤ #B by omega⟩
+    · exact ⟨fun x z => dist z.1 x, show degenerateCount P ≤ #A by omega⟩
+  have h := records_bound P r
+  rcases le_total (degenerateCount P) (#P ^ 3) with h' | h'
+  · rw [sq]
+    exact Nat.mul_le_mul h' (Nat.le_add_right ..)
+  nlinarith
+
+private lemma degenerate_sq (P : Finset ℝ²) : degenerateCount P ^ 2 ≤ 4 * #P ^ 7 := by
+  have H := degenerate_quadratic P
+  by_contra! h
+  have u : 2 * #P ^ 3 < degenerateCount P := by
+    refine lt_of_pow_lt_pow_left₀ 2 (Nat.zero_le _) (lt_of_le_of_lt ?_ h)
+    rcases Nat.eq_zero_or_pos #P with z | z
+    · simp [z]
+    nlinarith [Nat.pow_le_pow_right z (show 6 ≤ 7 by decide)]
+  nlinarith [Nat.mul_le_mul_right (degenerateCount P) u.le]
 
 end OMA.E1087
 
 open OMA.E1087 in
 theorem OMA.solution : type_of% @Erdos1087.erdos_1087.variants.upper := by
-  refine IsBigO.of_bound 6 (Eventually.of_forall fun n => ?_)
-  have hfs : f n ≤ Nat.sqrt (36 * n ^ 7) := csSup_le' <| by
+  refine IsBigO.of_bound 2 (Eventually.of_forall fun n => ?_)
+  have hfs : f n ≤ Nat.sqrt (4 * n ^ 7) := csSup_le' <| by
     rintro m ⟨P, hP, rfl⟩; exact Nat.le_sqrt'.2 (hP ▸ degenerate_sq P)
-  have hf : f n ^ 2 ≤ 36 * n ^ 7 := (Nat.pow_le_pow_left hfs 2).trans (Nat.sqrt_le' _)
+  have hf : f n ^ 2 ≤ 4 * n ^ 7 := (Nat.pow_le_pow_left hfs 2).trans (Nat.sqrt_le' _)
   have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hpow : ((n : ℝ) ^ (7 / 2 : ℝ)) ^ 2 = (n : ℝ) ^ 7 := by rw [← Real.rpow_natCast, ← Real.rpow_mul hn]; norm_num
   rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (Nat.cast_nonneg _), abs_of_nonneg (Real.rpow_nonneg hn _)]
   refine (pow_le_pow_iff_left₀ (n := 2) (Nat.cast_nonneg _) (by positivity) (by norm_num)).1 ?_
-  rw [mul_pow, hpow]; exact_mod_cast (by norm_num [hf] : f n ^ 2 ≤ 36 * n ^ 7)
+  rw [mul_pow, hpow]; exact_mod_cast (by norm_num [hf] : f n ^ 2 ≤ 4 * n ^ 7)
