@@ -333,13 +333,15 @@ test("CLI note delivery and recovery with the desk decoder and plan parser", asy
     receipt = bad === "missing-receipt" ? {ok:true} : undefined;
     failure = bad === "missing-receipt" ? undefined : bad;
     const requestStart = requests.length;
+    const beforeDrafts = drafts();
     const out = await new Promise(resolve => execFile("bash", [join(cwd, "tools/oma.sh"), "solved-elsewhere", id, "https://example.org/refusal"], { cwd, env },
       (err, stdout, stderr) => resolve({err, text:stdout+stderr})));
     assert.ok(out.err, out.text);
     assert.doesNotMatch(out.text, /^Reported\./m);
     assert.deepEqual(requests.slice(requestStart), ["note"]);
     assert.equal(readFileSync(lease,"utf8"),token);
-    assert.ok(drafts().some(d=>d.includes("https://example.org/refusal")), "input retained");
+    const expectedNote = "SOLVED ELSEWHERE: https://example.org/refusal\nThis exact statement was already proved or refuted there.\n";
+    assert.deepEqual(drafts().sort(), [...beforeDrafts, expectedNote].sort(), "exact input retained");
   }
 
 });
