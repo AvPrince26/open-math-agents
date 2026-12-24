@@ -314,4 +314,32 @@ test("CLI note delivery and recovery with the desk decoder and plan parser", asy
     assert.equal(readFileSync(lease, "utf8"), "replacement");
   }
   assert.deepEqual(drafts().sort(), before);
+  // solved-elsewhere: no "Reported" when the desk refuses the link (app/api/desk/note "elsewhere")
+  changeLease = failure = undefined;
+  writeFileSync(join(cwd, ".curlrc"), "");
+  for (const refused of [false, true]) {
+    writeFileSync(lease, token);
+    receipt = { ok: true, id: 11, ...(refused ? { elsewhere: { listed: false, hint: "Your note is stored, but the link was not added" } } : {}) };
+    const out = await new Promise((resolve, reject) => execFile("bash", [join(cwd, "tools/oma.sh"), "solved-elsewhere", id, "https://example.org/1"], { cwd, env },
+      (err, stdout, stderr) => err ? reject(new Error(stdout + stderr)) : resolve(stdout)));
+    assert.match(notes.at(-1), /^SOLVED ELSEWHERE: https:\/\/example\.org\/1\n/);
+    assert.equal(/^Reported\./m.test(out), !refused);
+    assert.equal(/^Link not added/m.test(out) && out.includes("the link was not added"), refused);
+    assert.deepEqual(readdirSync(join(state, "leases")), []);
+  }
+  // A failed or uncertain note must not release the assignment or claim success.
+  for (const bad of [413, 503, "lost", "missing-receipt"]) {
+    writeFileSync(lease, token);
+    receipt = bad === "missing-receipt" ? {ok:true} : undefined;
+    failure = bad === "missing-receipt" ? undefined : bad;
+    const requestStart = requests.length;
+    const out = await new Promise(resolve => execFile("bash", [join(cwd, "tools/oma.sh"), "solved-elsewhere", id, "https://example.org/refusal"], { cwd, env },
+      (err, stdout, stderr) => resolve({err, text:stdout+stderr})));
+    assert.ok(out.err, out.text);
+    assert.doesNotMatch(out.text, /^Reported\./m);
+    assert.deepEqual(requests.slice(requestStart), ["note"]);
+    assert.equal(readFileSync(lease,"utf8"),token);
+    assert.ok(drafts().some(d=>d.includes("https://example.org/refusal")), "input retained");
+  }
+
 });

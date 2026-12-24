@@ -59,10 +59,12 @@ const STUBS = {
       return { ...f, boardOn: true };
     };`,
   "@/lib/desk": `
+    export function postRequired() { throw new Error("unexpected GET"); }
+    export function postOptions() { throw new Error("unexpected OPTIONS"); }
     export const json = (b, status = 200) => new Response(JSON.stringify(b), { status }), guarded = (h) => h, bioLimit = async () => null, isBioLease = () => true, bodyText = (req) => req.text();
     export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;`,
   "@/lib/deskoffline": `export const OFFLINE_LEASE = /^offline-/, dbDown = () => false, notStored = (o, w) => ({ stored: false, what: w });`,
-  "@/lib/flags": `export const BIOLOGY_ENABLED = true, PHYSICS_ENABLED = false;`,
+  "@/lib/flags": `export const BIOLOGY_ENABLED = true, PHYSICS_ENABLED = false, CS_ENABLED = false, CHEMISTRY_ENABLED = false;`,
   "@/lib/biology": `export const biologyProblem = (id) => /^example-/.test(id) ? { id, verify: "certified" } : null;`,
   "@/lib/snippet": `export const planItems = () => [];`,
   "@/lib/textboard": `export const textItems = () => [];`,
@@ -112,7 +114,6 @@ test("note route rejects oversize text and JSON without saving a prefix", async 
     assert.equal(r.body.error, "note_too_long");
     assert.equal(r.body.limit, 4000);
   }
-  // Slicing before trimming would silently discard the final character.
   assert.equal((await post(lease, full.padEnd(20000) + "x")).status, 413);
   assert.equal((await post(lease, JSON.stringify({ note: ` ${full} ` }))).status, 200);
   const feed = await d1Api(S.db, "team_feed", { problem });

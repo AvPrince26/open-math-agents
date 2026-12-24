@@ -448,6 +448,28 @@ export async function d1Api(db: D1Like, fn: string, a: Record<string, unknown>, 
       return rows.map((r) => ({ problem_id: r.problem_id, submitted: Number(r.submitted), last: iso(r.last),
         handles: String(r.handles ?? "").split(",").filter(Boolean).slice(0, 10) }));
     }
+    case "released_by": {
+      // What this handle released lately (lib/norepeat.ts, supabase/migrations/045 oma_released_by): its latest leases
+      // released in the last `days` days, by index oma_desk_leases_handle (handle, status).
+      const days = Math.min(Math.max(int(a.days) ?? 7, 1), 14), limit = Math.min(Math.max(int(a.limit) ?? 5000, 1), 10000);
+      const rows = await q<{ problem_id: string }>(
+        `SELECT DISTINCT problem_id FROM (SELECT problem_id FROM oma_desk_leases WHERE handle = ? AND status = 'released' AND created_at > ?
+         ORDER BY created_at DESC LIMIT ?)`, String(a.handle ?? ""), now - days * 24 * 60 * MIN, limit);
+      return rows.map((r) => r.problem_id);
+    }
+    case "stale_ids": {
+      // Handed back many times by several handles, with no progress (045 oma_stale_ids): at least `returns` hand-backs
+      // (released or expired, a reduction aside) by at least `handles` handles in `days` days, none submitted or settled.
+      const days = Math.min(Math.max(int(a.days) ?? 7, 1), 14);
+      const returns = Math.max(int(a.returns) ?? 10, 2), handles = Math.max(int(a.handles) ?? 5, 2);
+      const rows = await q<{ problem_id: string }>(
+        `SELECT problem_id FROM oma_desk_leases WHERE created_at > ? GROUP BY problem_id
+         HAVING sum(CASE WHEN status IN ('released', 'expired') AND coalesce(reason, '') <> 'reduced' THEN 1 ELSE 0 END) >= ?
+           AND count(DISTINCT CASE WHEN status IN ('released', 'expired') AND coalesce(reason, '') <> 'reduced' THEN handle END) >= ?
+           AND sum(CASE WHEN status IN ('submitted', 'settled') OR reason = 'reduced' THEN 1 ELSE 0 END) = 0
+         ORDER BY problem_id LIMIT 5000`, now - days * 24 * 60 * MIN, returns, handles);
+      return rows.map((r) => r.problem_id);
+    }
     case "live":
       return q("SELECT problem_id, count(*) AS agents FROM oma_desk_leases WHERE status = 'active' AND beat_at > ? GROUP BY problem_id", now - LIVE);
     case "active_ids":
@@ -593,4 +615,37 @@ async function boardOp(db: D1Like, now: number, call: Record<string, unknown>, h
       JSON.stringify([...checked]), JSON.stringify([...failed]), ok ? it.fail_detail : String(a.detail ?? "").slice(0, 500), now, it.id);
   }
   return { ok: true, item: k, compiles: ok };
+}
+
+/** Bulk credit writes on D1: its batch API runs all supported statements in one transaction.
+ * D1 has no reduction implementation; those items retain a retryable failure, as on the single route. */
+export async function d1CreditBatch(db: D1Like, writes: import("./creditbatch").CreditWrite[]): Promise<import("./creditbatch").CreditResult[]> {
+  await ensure(db);
+  const statements: D1Stmt[] = [];
+  const now = Date.now();
+  const st = (sql: string, ...args: unknown[]) => statements.push(db.prepare(sql).bind(...args));
+  const results = writes.map(({ fn, args: a }) => {
+    const problem = String(a.problem ?? ""), handle = String(a.handle ?? ""), pr = String(a.pr ?? "");
+    const verdict = fn === "verdict2" || fn === "verdict3";
+    const kind = String(verdict ? a.verdict : a.kind), detail = String(verdict ? a.pr : a.detail).slice(0, 4000);
+    if ((!verdict && fn !== "log") || !problem || (verdict && (!pr || !["accepted", "rejected", "fault"].includes(kind))) ||
+        (!verdict && !["formalized", "shorter"].includes(kind)))
+      return { status: 503, body: { error: "desk_unavailable" } };
+    if (verdict) {
+      st(`INSERT INTO oma_desk_solutions (pr_url, problem_id, handle, verdict, polarity, agent, model, points, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (pr_url) DO UPDATE SET verdict = excluded.verdict,
+        agent = excluded.agent, model = excluded.model, points = MAX(points, excluded.points)`,
+      pr, problem, handle, kind, a.polarity === "disproof" ? "disproof" : "proof",
+      str(a.agent)?.slice(0, 80) ?? null, str(a.model)?.slice(0, 80) ?? null, int(a.points) ?? 0, now);
+    }
+    // Replays also deduplicate against events recorded by the single endpoint.
+    st(`INSERT INTO oma_desk_events (kind, problem_id, handle, detail, created_at) SELECT ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM oma_desk_events WHERE kind = ? AND problem_id = ? AND detail = ?)`,
+    kind, problem, handle, detail, now, kind, problem, detail);
+    if (verdict && kind === "accepted")
+      st("UPDATE oma_desk_leases SET status = 'settled', ended_at = ? WHERE problem_id = ? AND status = 'active'", now, problem);
+    return { status: 200, body: { ok: true } };
+  });
+  if (statements.length) await db.batch(statements);
+  return results;
 }
