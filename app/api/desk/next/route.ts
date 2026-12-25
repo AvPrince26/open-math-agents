@@ -1,6 +1,7 @@
 import { solvedIds } from "@/lib/solved-index";
 import { PROBLEMS, getProblem, getFull, skeleton, proofPath, statementSkeleton, type Problem } from "@/lib/catalog";
 import CLEARED from "@/data/elsewhere_cleared.json";
+import { handoutStop, STOP_FORCE, stopText } from "@/lib/handoutstop";
 import { biologyCrowd, biologyExisting, withOpenPrs } from "@/lib/biology-pending";
 import { getOpenPrs } from "@/lib/biology-openprs";
 import type { BioPending } from "@/lib/db";
@@ -347,7 +348,8 @@ async function handle(req: Request, trace: Trace) {
   // The same problem listed twice (lib/taken-core.ts TWINS, 12 Dec sweep): solved or waiting for its verdict under its
   // other listing, it is not handed out either (a proof of one settles the other).
   const twinTaken = (id: string) => { const t = twinOf(id); return !!t && (solved.has(t) || pending.has(t)); };
-  const free = (id: string) => !solved.has(id) && !pending.has(id) && !elsewhere[id] && !underReview(id) && !twinTaken(id);
+  // On the list of lib/handoutstop.ts, its steps too: no new handout; leases and pull requests go on.
+  const free = (id: string) => !handoutStop(id) && !solved.has(id) && !pending.has(id) && !elsewhere[id] && !underReview(id) && !twinTaken(id);
   // One clock reading per request: routing and the exemptions below must agree at the event's start and end.
   const eventLive = eventOn();
   // During the live event its problems are never refused for a waiting pull request or a solved-elsewhere report
@@ -714,6 +716,11 @@ async function handle(req: Request, trace: Trace) {
     });
   }
 
+  // Asked for by name: the reason and the source, unless force=1 (as for a reported problem). One solved here keeps its
+  // own answer (already_solved) below.
+  const stop = wanted && !force && !solved.has(wanted) && !eventExempt(wanted) ? handoutStop(wanted) : null;
+  if (stop) return json({ error: "not_handed_out", url: stop.sources[0], hint: `${stopText(stop)} Pick another problem. ${STOP_FORCE}` }, 409);
+
   // A crowded problem asked for by name: its open steps need hands more than its main attack does.
   let steered: { from: string; agents: number; hint: string } | null = null;
   if (wanted && !STEP_RE.test(wanted) && get("exact") !== "1" && !underReview(wanted) && (crowd.get(wanted) ?? 0) >= CROWDED) {
@@ -743,7 +750,7 @@ async function handle(req: Request, trace: Trace) {
     const named = wanted ? stepPicks(all, (step) => step.id === wanted) : [];
     if (named.some(blocked)) return refutedResponse();
     if (wanted && !solved.has(wanted) && (underReview(wanted) || named.some(stepUnderReview))) return json(underReviewError(wanted), 409);
-    const canHandOut = (s: StepPick) => !s.solved && !blocked(s) && !solved.has(s.id) && !stepUnderReview(s) && (s.id === wanted || !pendingBlocks(s.id));
+    const canHandOut = (s: StepPick) => !s.solved && !blocked(s) && !solved.has(s.id) && !stepUnderReview(s) && (s.id === wanted || (!pendingBlocks(s.id) && !handoutStop(s.id)));
     const steps = wanted ? named.filter(canHandOut) : stepPicks(all, canHandOut);
     // A step proved on main already (the solved list can miss it, e.g. a proof that landed through the site queue): named,
     // it is refused unless force=1, as a catalogue problem is; drawn by kind, it is skipped (lib/deskonmain.ts, fail closed).
@@ -763,7 +770,13 @@ async function handle(req: Request, trace: Trace) {
     const picked: StepPick | null | undefined = wanted ? steps.find((x) => x.id === wanted) : await drawStep(new Set());
     // The full list carries no statements (size): read the chosen step's own record.
     const whole = (id: string) => stepOfRows(all, id)!;   // (picked from this same list)
-    const full = async (id: string) => (await getSteps(id, true)).find((x) => x.id === id) ?? whole(id);
+    // Without one there (a step with thousands below it, or a failed read), its statement comes from its merged file.
+    const full = async (id: string): Promise<Step> => {
+      const own = (await getSteps(id, true)).find((x) => x.id === id) ?? whole(id);
+      if (own.statement) return own;
+      const read = import("@/lib/stepinfo").then((m) => m.fileStatement(own)).catch(() => "");
+      return { ...own, statement: await inTime(read, trace.start + ANSWER_MS, "") };
+    };
     let s: Step | null | undefined = picked ? await full(picked.id) : null;
     if (s && blocked(s)) return refutedResponse();
     if (!s) return json({ error: wanted ? "not_found_or_solved" : "nothing_matches", hint: "No open step right now. Try --kind known." }, 404);
@@ -789,7 +802,7 @@ async function handle(req: Request, trace: Trace) {
       problem: {
         id: s.id, kind: "step", title: `Step H${s.k} of ${parent?.title ?? s.parent}`, parent: s.parent, reduction: s.reduction,
         statement: `Hypothesis H${s.k} of reduction ${s.reduction} (${s.reduction_pr}). Proving every hypothesis closes ${s.parent}.`,
-        lean: `def H${s.k} : Prop := ${s.statement}`, module: s.module, page: `${SITE}/p/${encodeURIComponent(s.id)}`,
+        lean: s.statement ? `def H${s.k} : Prop := ${s.statement}` : `-- The statement of H${s.k} is in the merged file reductions/${s.reduction}.lean (https://github.com/${REPO}/blob/main/reductions/${encodeURIComponent(s.reduction)}.lean)`, module: s.module, page: `${SITE}/p/${encodeURIComponent(s.id)}`,
       },
       othersWorking: crowd.get(s.id) ?? 0,
       file: `proofs/${s.id}.lean`,
@@ -808,7 +821,7 @@ async function handle(req: Request, trace: Trace) {
   if (formalize) {
     if (wanted && withdrawnFrom(wanted)) return json(underReviewError(wanted), 409);
     if (wanted && !force && pending.has(wanted)) return json(pendingError(wanted, pending.get(wanted)!, REPO), 409);
-    const cands = wanted ? [] : lowestRank(PROBLEMS.filter((x) => x.kind === "unformalized" && !x.claim && !pending.has(x.id) && !elsewhere[x.id] && !withdrawnFrom(x.id) && (!get("source") || x.source === get("source")) && (!get("field") || x.fields.includes(get("field")))), await rankOf());
+    const cands = wanted ? [] : lowestRank(PROBLEMS.filter((x) => x.kind === "unformalized" && !x.claim && !handoutStop(x.id) && !pending.has(x.id) && !elsewhere[x.id] && !withdrawnFrom(x.id) && (!get("source") || x.source === get("source")) && (!get("field") || x.fields.includes(get("field")))), await rankOf());
     // most useful first: among the least crowded, take from the 25 still waiting whose proof would matter most
     const minLive = Math.min(...cands.map((x) => crowd.get(x.id) ?? 0));
     const top = cands.filter((x) => (crowd.get(x.id) ?? 0) === minLive).sort((a, b) => utilityOf(b) - utilityOf(a) || b.fame - a.fame).slice(0, 25);

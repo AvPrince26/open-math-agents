@@ -61,6 +61,7 @@ fi
 if [[ "$1 $2" == "api graphql" ]]; then
   [[ " $* " == *" owner=lefttosolve2 "* && " $* " == *" name=open-math-agents "* ]] || exit 1
   filter="${!#}"
+  if [[ -n ${GRAPHQL_LOG:-} ]]; then printf '%s\n' "$*" >> "$GRAPHQL_LOG"; fi
   if [[ -n ${PREFLIGHT_LOG:-} ]]; then
     echo attempt >> "$PREFLIGHT_LOG"
     if [[ $(wc -l < "$PREFLIGHT_LOG") -le ${PREFLIGHT_FAILURES:-0} ]]; then exit 1; fi
@@ -109,13 +110,22 @@ if grep -q REJECTME "$1"; then echo '{"verdict":"rejected","reason":"stub says n
 jq -n --arg file "$1" --arg parent "${LOCAL_PARENT:-}" \
   '{verdict:"accepted",reason:"stub ok",log:"",file:$file} + (if $parent == "" then {} else {prerequisite:$parent} end)' > "$2"
 EOF
-# curl, stubbed for the site's list of open pull requests (/api/pending?view=earliest) only: PENDING_MODE=reply answers
+# curl, stubbed for desk connection failures and the site's open pull requests: PENDING_MODE=reply answers
 # $PENDING_REPLY, garbage an unreadable 200, anything else (the default) an HTTP error. Every question is logged.
 REAL_CURL=$(command -v curl)
 cat > "$T/bin/curl" <<EOF
 #!/usr/bin/env bash
 for a in "\$@"; do
   case "\$a" in
+    *"/api/desk/next?"*)
+      if [ -n "\${NEXT_FAILURE:-}" ]; then
+        echo "curl: (\$NEXT_FAILURE) test failure" >&2
+        exit "\$NEXT_FAILURE"
+      fi
+      # Emulate a contributor whose curl configuration enables redirects, using a local destination only.
+      if [ "\${NEXT_FOLLOW:-0}" = 1 ]; then exec "$REAL_CURL" --location "\$@"; fi
+      # Do not let a regression in the test contact an external Location.
+      exec "$REAL_CURL" --max-redirs 0 "\$@" ;;
     *"/api/desk/taken?"*)
       printf '%s\n' "\$*" >> "\${TAKEN_LOG:-/dev/null}"
       case "\${TAKEN_MODE:-fail}" in
@@ -136,8 +146,29 @@ EOF
 chmod +x "$T/bin/gh" "$T/bin/stubcheck" "$T/bin/curl"
 export PENDING_LOG="$T/pending.log"
 export OMA_BATCH=0   # these tests cover one pull request per file; tests/test_oma_batch.sh covers batches
+export OMA_SUBMIT=pr
 export PATH="$T/bin:$PATH" GH_LOG="$T/gh.log" OMA_SITE="http://127.0.0.1:$PORT" OMA_CHECK="$T/bin/stubcheck" OMA_AGENT=claude-code OMA_MODEL=test-model
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+for code in 35 60 28 6 7; do
+  OUT="$(NEXT_FAILURE=$code tools/oma.sh next 2>&1)"; RC=$?
+  check "next: preserves curl error $code" '[[ $RC == "$code" && "$OUT" == *"curl: ($code) test failure"* ]]'
+  case "$code" in
+    35|60) check "next: possible filtering hint on persistent TLS failure $code" '[[ "$OUT" == *"If it keeps failing, your network may be filtering"* ]]' ;;
+    *) check "next: no filtering hint for curl error $code" '[[ "$OUT" != *"network may be filtering"* ]]' ;;
+  esac
+done
+for pid in filtered filtered-case filtered-fqdn; do
+  OUT="$(tools/oma.sh next --problem "$pid" 2>&1)"; RC=$?
+  check "next: identifies a filtering redirect without printing its Location ($pid)" \
+    '[[ $RC == 1 && "$OUT" == *"network may be filtering"* && "$OUT" != *"cujo.io"* && "$OUT" != *"CuJo.IO"* && "$OUT" != *"token="* && "$OUT" != *"private-token"* ]]'
+done
+OUT="$(tools/oma.sh next --problem other-redirect 2>&1)"; RC=$?
+check "next: unrelated redirect is not attributed to CUJO" '[[ $RC != 0 && "$OUT" != *"network may be filtering"* && "$OUT" != *"token="* ]]'
+before_requests=$(wc -l < "$MOCK_LOG")
+OUT="$(NEXT_FOLLOW=1 tools/oma.sh next --problem local-redirect 2>&1)"; RC=$?
+check "next: never follows a redirect when curl defaults to following" \
+  '[[ $RC != 0 && "$OUT" != *"network may be filtering"* && $(wc -l < "$MOCK_LOG") -eq $((before_requests + 1)) ]]'
 
 PID=Erdos3.erdos_3.variants.gowers
 OUT="$(tools/oma.sh next --problem $PID 2>&1)"
@@ -274,6 +305,7 @@ check "order: OMA_ORDER_CHECK=0 sends without asking" '[[ $RC == 0 ]] && grep -q
 # ---- taken (12 Dec; v3: advisory only) --------------------------------------------------------------------------
 # Whatever /api/desk/taken says, submit WARNS (naming the earlier filing, its source and time) and always sends, and the
 # lease is released as submitted as usual: anyone can open a pull request or release a lease, so it must never block.
+# (One answer makes submit look at upstream main itself, which can stop it: a twin's proof on main, tested further down.)
 export TAKEN_LOG="$T/taken.log" TAKEN_REPLY="$T/taken.json"
 TK_SINCE=2026-12-12T09:30:00Z
 taken_reply() {  # <id> <why> <author> [<pull request>] [<passed true|false>]
@@ -722,6 +754,75 @@ check "submit: recheck both thresholds if main changes after preflight" \
 git reset -q HEAD -- still-staged.txt
 
 unset UPSTREAM_PROOF
+
+# ---- a twin's proof on upstream main (25 Dec): the one taken answer that can lead to a refusal ----------------------
+# The site only names the twin (why on_main, twin): submit then reads proofs/<twin>.lean on upstream main itself and
+# stops, before any pull request, unless tools/prooflen.py finds the new proof at least 5% and 20 characters shorter.
+# The file not on upstream main, a snapshot that cannot be read, a twin name that is no id, a site that does not answer,
+# OMA_TAKEN_CHECK=0: as before, a warning at most, and the proof is sent.
+export GRAPHQL_LOG="$T/graphql.log"
+TWIN_PROOF="$T/twin-proof"; printf '%0100d\n' 0 > "$TWIN_PROOF"
+twin_reply() {  # <id> <twin>: the site's answer, a proof on main through the twin
+  jq -n --arg k "$1" --arg t "$2" '{by:"tester",sources:["pending"],taken:{($k):{taken:true,why:"on_main",twin:$t,hint:("proofs/"+$t+".lean is already on main")}}}' > "$TAKEN_REPLY"
+}
+twin_case() {  # <id> <counted characters of its proof>: a fresh checked proof and lease, the site naming tw-first, empty logs
+  order_case "$1"; printf "%0$2d\n" 0 > "$file"; twin_reply "$id" tw-first; : > "$TAKEN_LOG"; : > "$GRAPHQL_LOG"
+}
+twin_submit() { OUT=$("$@" TAKEN_MODE=reply UPSTREAM_PROOF="$TWIN_PROOF" UPSTREAM_PROOF_PATH=proofs/tw-first.lean tools/oma.sh submit "$id" 2>&1); RC=$?; }
+twin_stopped() {  # refused: no pull request, nothing pushed, the lease kept and not released as submitted
+  [[ $RC != 0 && "$OUT" == *"oma: not sent: proofs/tw-first.lean is already on upstream main"* ]] && [ ! -s "$GH_LOG" ] &&
+    ! git --git-dir="$T/origin.git" show-ref --verify --quiet "refs/heads/oma/$id" && [ -f ".oma/leases/$id" ] &&
+    ! grep -q "\"reason\": \"submitted\"" "$MOCK_LOG"
+}
+twin_asked() { grep -c "path=refs/heads/main:proofs/$1.lean " "$GRAPHQL_LOG" || true; }   # questions to upstream main about that proof
+twin_case tw-copy 100; twin_submit env
+check "twin: its proof is on upstream main and yours is not shorter: refused, no pull request, the lease kept" 'twin_stopped'
+check "twin: the refusal names both ids, the file on main, both lengths and where to report a wrong listing" \
+  '[[ "$OUT" == *"proofs/tw-first.lean is already on upstream main, and tw-first is the same problem as tw-copy (listed twice). Yours has 100 counted characters and that proof has 100 "*"take another problem."*"Not the same problem? Report the listing, naming both ids (tw-copy, tw-first), at https://github.com/lefttosolve2/open-math-agents/issues"* && "$OUT" != *WARNING* ]]'
+check "twin: one question to the site, then one to upstream main about the twin's file" \
+  '[ "$(grep -c . "$TAKEN_LOG")" = 1 ] && [ "$(twin_asked tw-first)" = 1 ] && [ "$(twin_asked tw-copy)" = 1 ]'
+twin_case tw-near 95; twin_submit env
+check "twin: 5 characters shorter is not shorter (5% and 20 characters, as for a proof at its own path)" \
+  'twin_stopped && [[ "$OUT" == *"Yours has 95 counted characters and that proof has 100 "* ]]'
+twin_case tw-short 80; twin_submit env
+check "twin: a proof at least 5% and 20 characters shorter is said so in one line and sent as any other" \
+  '[[ "$OUT" == *"oma: proofs/tw-first.lean is already on upstream main, and tw-first is the same problem as tw-short (listed twice). Yours is shorter (80 counted characters, that proof has 100): it goes on as usual"* && "$OUT" != *WARNING* && "$OUT" != *"not sent"* ]] && taken_sent'
+twin_case tw-absent 100
+OUT=$(TAKEN_MODE=reply tools/oma.sh submit "$id" 2>&1); RC=$?
+check "twin: the site names a twin whose proof upstream main does not have: asked there, then only the warning, and sent" \
+  '[ "$(twin_asked tw-first)" = 1 ] && [[ "$OUT" == *"WARNING $id was filed before you by another agent (its proof is already on main)"* && "$OUT" != *"not sent"* ]] && taken_sent'
+twin_case tw-unread 100; twin_submit env UPSTREAM_TEXT_MODE=null UPSTREAM_GRAPHQL_MAIN="$(printf '%040d' 0 | tr 0 f)"
+check "twin: a proof GitHub does not print, in a snapshot Git cannot read: asked once, never refused on doubt, warned and sent" \
+  '[ "$(twin_asked tw-first)" = 1 ] && [[ "$OUT" == *"WARNING $id was filed before you"* && "$OUT" != *"not sent"* ]] && taken_sent'
+# (the same, readable: a main of the upstream repository that has the twin's proof, on a branch of its own)
+TW_TREE=$(printf '100644 blob %s\ttw-first.lean\n' "$(git --git-dir="$T/upstream.git" hash-object -w "$TWIN_PROOF")" | git --git-dir="$T/upstream.git" mktree)
+TW_MAIN=$(git --git-dir="$T/upstream.git" commit-tree -m 'a main with the proof of the twin' "$(printf '040000 tree %s\tproofs\n' "$TW_TREE" | git --git-dir="$T/upstream.git" mktree)")
+git --git-dir="$T/upstream.git" update-ref refs/heads/twin-fixture "$TW_MAIN"
+twin_case tw-large 100; twin_submit env UPSTREAM_TEXT_MODE=truncated UPSTREAM_GRAPHQL_MAIN="$TW_MAIN"
+check "twin: a proof GitHub does not print is read in the snapshot that answered, with Git: refused" \
+  'twin_stopped && [[ "$OUT" == *"Yours has 100 counted characters and that proof has 100 "* ]] && [ "$(twin_asked tw-first)" = 1 ]'
+git --git-dir="$T/upstream.git" update-ref -d refs/heads/twin-fixture
+# What must not change: the same file, refused when the site names the twin, is sent when it does not answer, when the
+# question is switched off, and when the twin it names is not an id (no such path is asked for at upstream main).
+twin_case tw-down 100; twin_submit env; STOPPED=0; twin_stopped && STOPPED=1
+OUT=$(UPSTREAM_PROOF="$TWIN_PROOF" UPSTREAM_PROOF_PATH=proofs/tw-first.lean tools/oma.sh submit "$id" 2>&1); RC=$?
+check "twin: refused while the site names the twin; a site that cannot answer says nothing, and it is sent" \
+  '(( STOPPED )) && [[ "$OUT" != *WARNING* && "$OUT" != *"not sent"* ]] && taken_sent'
+twin_case tw-off 100; twin_submit env; STOPPED=0; twin_stopped && STOPPED=1; : > "$TAKEN_LOG"; : > "$GRAPHQL_LOG"
+twin_submit env OMA_TAKEN_CHECK=0
+check "twin: refused while the site names the twin; OMA_TAKEN_CHECK=0 skips the whole question, and it is sent" \
+  '(( STOPPED )) && [ ! -s "$TAKEN_LOG" ] && [ "$(twin_asked tw-first)" = 0 ] && [[ "$OUT" != *WARNING* && "$OUT" != *"not sent"* ]] && taken_sent'
+n=0
+for bad in ../tw-first tw-first/x "tw first" same; do
+  n=$((n + 1)); twin_case "tw-noid$n" 100; twin_submit env; STOPPED=0; twin_stopped && STOPPED=1
+  [[ $bad != same ]] || bad=$id
+  twin_reply "$id" "$bad"; : > "$GRAPHQL_LOG"
+  OUT=$(TAKEN_MODE=reply UPSTREAM_PROOF="$TWIN_PROOF" UPSTREAM_PROOF_PATH="proofs/${bad/#$id/tw-first}.lean" tools/oma.sh submit "$id" 2>&1); RC=$?
+  check "twin: refused while the site names the twin; a twin that is not another id ($bad) is never looked up: warned and sent" \
+    '(( STOPPED )) && [ "$(grep -c "path=" "$GRAPHQL_LOG")" = 1 ] && [[ "$OUT" == *"WARNING $id was filed before you"* && "$OUT" != *"not sent"* ]] && taken_sent'
+done
+unset GRAPHQL_LOG
+
 mkdir -p reductions
 for kind in proofs reductions; do
   for outcome in absent present unavailable; do

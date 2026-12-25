@@ -7,15 +7,11 @@ theorem card_sh (p q : ℕ) [DecidablePred (IsShuffle p q)] :
     (Finset.univ.filter (IsShuffle p q)).card = (p + q).choose p := by
   have h0 : ((Finset.univ : Finset (Fin (p+q))).powersetCard p).card = (p+q).choose p := by simp
   rw [← h0]
-  have hinj : ∀ σ : Equiv.Perm (Fin (p+q)), Function.Injective (fun a : Fin p => σ (Fin.castAdd q a)) :=
-    fun σ => σ.injective.comp (Fin.castAdd_injective p q)
   have hcard : ∀ σ : Equiv.Perm (Fin (p+q)),
-      (Finset.univ.image (fun a : Fin p => σ (Fin.castAdd q a))).card = p := fun σ => by
-    rw [Finset.card_image_of_injective _ (hinj σ)]; simp
+      (Finset.univ.image (fun a : Fin p => σ (Fin.castAdd q a))).card = p := fun σ =>
+    (Finset.card_image_of_injective _ (σ.injective.comp (Fin.castAdd_injective p q))).trans (Finset.card_fin p)
   refine Finset.card_bij (fun σ _ => Finset.univ.image (fun a : Fin p => σ (Fin.castAdd q a))) ?_ ?_ ?_
-  · intro σ _
-    rw [Finset.mem_powersetCard]
-    exact ⟨Finset.subset_univ _, hcard σ⟩
+  · exact fun σ _ => Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hcard σ⟩
   · intro σ hσ τ hτ h
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ hτ
     have h1 := Finset.orderEmbOfFin_unique (hcard σ) (f := fun a : Fin p => σ (Fin.castAdd q a))
@@ -60,75 +56,60 @@ variable {I K : Type} [Fintype I] [DecidableEq I] [Field K] [DecidableEq K] (ζ 
 
 theorem card_Sh (v₁ v₂ : I → ℕ) : (Shuffles v₁ v₂).card = ∏ i, (v₁ i + v₂ i).choose (v₁ i) := by
   classical
-  have : Shuffles v₁ v₂ = Fintype.piFinset (fun i => Finset.univ.filter (IsShuffle (v₁ i) (v₂ i))) := by
-    ext σ
-    simp [Shuffles, Fintype.mem_piFinset]
-  rw [this, Fintype.card_piFinset]
+  rw [show Shuffles v₁ v₂ = Fintype.piFinset fun i => Finset.univ.filter (IsShuffle (v₁ i) (v₂ i)) by
+    ext; simp [Shuffles], Fintype.card_piFinset]
   exact Finset.prod_congr rfl fun i _ => card_sh _ _
-
-theorem altsum (v : I → ℕ) [Fintype (splitSub v)] :
-    ∑ s : splitSub v, ((Shuffles s.1 (v - s.1)).card : K) * (-1) ^ totalDeg s.1 = if v = 0 then 1 else 0 := by
-  classical
-  let E : (∀ i : I, Fin (v i + 1)) ≃ splitSub v :=
-    { toFun := fun g => ⟨fun i => (g i).val, fun i => Nat.le_of_lt_succ (g i).isLt⟩
-      invFun := fun s i => ⟨s.1 i, Nat.lt_succ_of_le (s.2 i)⟩
-      left_inv := fun g => by funext i; exact Fin.ext rfl
-      right_inv := fun s => Subtype.ext (by funext i; rfl) }
-  rw [← E.sum_comp]
-  have h1 : ∀ g : (∀ i : I, Fin (v i + 1)), ((Shuffles (E g).1 (v - (E g).1)).card : K) * (-1) ^ totalDeg (E g).1
-      = ∏ i, ((-1 : K) ^ (g i).val * ((v i).choose (g i).val : K)) := by
-    intro g
-    rw [card_Sh, totalDeg, ← Finset.prod_pow_eq_pow_sum, Nat.cast_prod, ← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    have : (E g).1 i + (v - (E g).1) i = v i := by
-      have := (E g).2 i
-      simp only [Pi.sub_apply]; omega
-    rw [this, mul_comm]
-    rfl
-  rw [Finset.sum_congr rfl fun g _ => h1 g]
-  have h2 := Finset.prod_univ_sum (fun i : I => (Finset.univ : Finset (Fin (v i + 1))))
-    (fun i k => ((-1 : K) ^ k.val * ((v i).choose k.val : K)))
-  rw [Fintype.piFinset_univ] at h2
-  rw [← h2]
-  have h3 : ∀ i, ∑ k : Fin (v i + 1), ((-1 : K) ^ k.val * ((v i).choose k.val : K)) = if v i = 0 then 1 else 0 := by
-    intro i
-    rw [Fin.sum_univ_eq_sum_range (fun k => ((-1 : K) ^ k * ((v i).choose k : K)))]
-    have := congrArg (Int.cast : ℤ → K) (Int.alternating_sum_range_choose (n := v i))
-    push_cast at this
-    exact this
-  rw [Finset.prod_congr rfl fun i _ => h3 i]
-  by_cases hv : v = 0
-  · simp [hv]
-  · rw [if_neg hv]
-    obtain ⟨i, hi⟩ := Function.ne_iff.1 hv
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)
 
 variable {v v₁ v₂ : I → ℕ}
 
+def E : (∀ i : I, Fin (v i + 1)) ≃ splitSub v :=
+  ⟨fun g => ⟨fun i => g i, fun i => (g i).is_le⟩, fun s i => ⟨s.1 i, Nat.lt_succ_of_le (s.2 i)⟩,
+    fun _ => rfl, fun _ => rfl⟩
+
+instance : Fintype (splitSub v) := .ofEquiv _ E
+
+theorem altsum :
+    ∑ s : splitSub v, ((Shuffles s.1 (v - s.1)).card : K) * (-1) ^ totalDeg s.1 = if v = 0 then 1 else 0 := by
+  have h1 : ∀ g : (∀ i : I, Fin (v i + 1)), ((Shuffles (E g).1 (v - (E g).1)).card : K) * (-1) ^ totalDeg (E g).1
+      = ∏ i, (-1 : K) ^ (g i : ℕ) * (v i).choose (g i) := fun g => by
+    rw [card_Sh, totalDeg, ← Finset.prod_pow_eq_pow_sum, Nat.cast_prod, ← Finset.prod_mul_distrib]
+    exact Finset.prod_congr rfl fun i _ => by
+      rw [show (E g).1 i + (v - (E g).1) i = v i from Nat.add_sub_of_le (g i).is_le, mul_comm]; rfl
+  have h3 : ∀ i, ∑ k : Fin (v i + 1), (-1 : K) ^ (k : ℕ) * (v i).choose k = if v i = 0 then 1 else 0 := fun i => by
+    rw [Fin.sum_univ_eq_sum_range (fun k => (-1 : K) ^ k * (v i).choose k)]
+    simpa using congrArg (Int.cast : ℤ → K) (Int.alternating_sum_range_choose (n := v i))
+  rw [← E.sum_comp, Finset.sum_congr rfl fun g _ => h1 g,
+    ← Fintype.prod_sum fun i (k : Fin (v i + 1)) => (-1 : K) ^ (k : ℕ) * (v i).choose k,
+    Finset.prod_congr rfl fun i _ => h3 i, Fintype.prod_boole]
+  congr 1
+  simp [funext_iff]
+
+theorem fin (m : CartanMon I K) (c x : K) (h : v = 0 → m = 0 ∧ c = x) :
+    ∑ s : splitSub v, ∑ _σ ∈ Shuffles s.1 (v - s.1), AddMonoidAlgebra.single m ((-1) ^ totalDeg s.1 * c) =
+      if v = 0 then AddMonoidAlgebra.single 0 x else 0 := by
+  simp only [Finset.sum_const, AddMonoidAlgebra.smul_single]
+  simp only [nsmul_eq_mul, ← mul_assoc, ← AddMonoidAlgebra.singleAddHom_apply, ← map_sum, ← Finset.sum_mul, altsum]
+  split_ifs with hv
+  · obtain ⟨rfl, rfl⟩ := h hv
+    simp
+  · simp
+
 theorem chi_zero (t : Vars K v) : chi ζ 0 t = 1 := by simp [chi]
-theorem chi_add (m n : CartanMon I K) (t : Vars K v) : chi ζ (m + n) t = chi ζ m t * chi ζ n t := by
-  unfold chi
-  exact Finsupp.prod_add_index' (fun _ => zpow_zero _) (fun _ _ _ => zpow_add _ _ _)
+theorem chi_add (m n : CartanMon I K) (t : Vars K v) : chi ζ (m + n) t = chi ζ m t * chi ζ n t :=
+  Finsupp.prod_add_index' (fun _ => zpow_zero _) fun _ _ _ => zpow_add _ _ _
 theorem chi_neg (m : CartanMon I K) (t : Vars K v) : chi ζ (-m) t = (chi ζ m t)⁻¹ := by
   rw [eq_inv_iff_mul_eq_one, ← chi_add, neg_add_cancel, chi_zero]
 theorem chi_single (i : I) (z : K) (t : Vars K v) : chi ζ (Finsupp.single (i, z) 1) t = psiRatio ζ i z t := by
   unfold chi
   rw [Finsupp.prod_single_index (zpow_zero _), zpow_one]
 theorem chi_sum {J : Type} (s : Finset J) (m : J → CartanMon I K) (t : Vars K v) :
-    chi ζ (∑ j ∈ s, m j) t = ∏ j ∈ s, chi ζ (m j) t := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp [chi_zero]
-  | insert a s ha ih => rw [Finset.sum_insert ha, Finset.prod_insert ha, chi_add, ih]
+    chi ζ (∑ j ∈ s, m j) t = ∏ j ∈ s, chi ζ (m j) t :=
+  (Finsupp.prod_finsetSum_index (fun _ => zpow_zero _) fun _ _ _ => zpow_add _ _ _).symm
+
+instance (i : I) : IsEmpty (Fin ((0 : I → ℕ) i)) := Fin.isEmpty
+
 theorem chi_empty (m : CartanMon I K) (t : Vars K (0 : I → ℕ)) : chi ζ m t = 1 := by
-  unfold chi
-  refine Finset.prod_eq_one fun p _ => ?_
-  have : psiRatio ζ p.1 p.2 t = 1 := by
-    unfold psiRatio pairFac1L pairFac1R
-    have : ∀ j : I, IsEmpty (Fin ((0 : I → ℕ) j)) := fun j => by
-      change IsEmpty (Fin 0); infer_instance
-    simp
-  simp only [this, one_zpow]
+  simp [chi, psiRatio, pairFac1L, pairFac1R]
 
 theorem chi_psi (t₁ : Vars K v₁) (t₂ : Vars K v₂) :
     chi ζ (psiDeg t₂) t₁ = pairFac ζ t₂ t₁ * (pairFac ζ t₁ t₂)⁻¹ := by
@@ -146,10 +127,8 @@ theorem chi_psi (t₁ : Vars K v₁) (t₂ : Vars K v₂) :
     rw [Finset.prod_comm]
 
 theorem tw_single (t : Vars K v) (m : CartanMon I K) (c : K) :
-    twist ζ t (AddMonoidAlgebra.single m c) = AddMonoidAlgebra.single m (((chi ζ m t)⁻¹ : Kˣ) * c : K) := by
-  unfold twist
-  rw [AddMonoidAlgebra.coeff_single, Finsupp.sum_single_index (by simp)]
-  rfl
+    twist ζ t (AddMonoidAlgebra.single m c) = AddMonoidAlgebra.single m (((chi ζ m t)⁻¹ : Kˣ) * c : K) :=
+  Finsupp.sum_single_index (by simp)
 
 theorem ap_single (t : Vars K v) (m : CartanMon I K) (c : K) :
     antipodePt ζ v t (AddMonoidAlgebra.single m c) =
@@ -158,24 +137,17 @@ theorem ap_single (t : Vars K v) (m : CartanMon I K) (c : K) :
   rw [AddMonoidAlgebra.coeff_single, Finsupp.sum_single_index (by simp), AddMonoidAlgebra.single_mul_single,
     AddMonoidAlgebra.smul_single, one_mul, smul_eq_mul, sub_eq_add_neg]
 
-theorem ap_add (t : Vars K v) (x y : AddMonoidAlgebra K (CartanMon I K)) :
-    antipodePt ζ v t (x + y) = antipodePt ζ v t x + antipodePt ζ v t y := by
-  unfold antipodePt
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.sum_add_index' (by simp) (by
-    intro a b c; rw [mul_add, AddMonoidAlgebra.single_add]), mul_add, smul_add]
-
 theorem ap_sum {J : Type} (s : Finset J) (t : Vars K v) (x : J → AddMonoidAlgebra K (CartanMon I K)) :
-    antipodePt ζ v t (∑ j ∈ s, x j) = ∑ j ∈ s, antipodePt ζ v t (x j) :=
-  map_sum (AddMonoidHom.mk' (antipodePt ζ v t) (ap_add ζ t)) x s
+    antipodePt ζ v t (∑ j ∈ s, x j) = ∑ j ∈ s, antipodePt ζ v t (x j) := by
+  unfold antipodePt
+  rw [AddMonoidAlgebra.coeff_sum, ← Finsupp.sum_finsetSum_index (by simp) fun _ _ _ => by
+    rw [mul_add, AddMonoidAlgebra.single_add], Finset.mul_sum, Finset.smul_sum]
 
 theorem psi_split (σ : ∀ i : I, Equiv.Perm (Fin (v₁ i + v₂ i))) (t : Vars K (v₁ + v₂)) :
     psiDeg t = psiDeg (leftPart σ t) + psiDeg (rightPart σ t) := by
   unfold psiDeg
   rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  change ∑ a : Fin (v₁ i + v₂ i), Finsupp.single (i, t i a) (1:ℤ) = _
-  rw [← Equiv.sum_comp (σ i) (fun a => Finsupp.single (i, t i a) (1:ℤ)), Fin.sum_univ_add]
-  rfl
+  exact Finset.sum_congr rfl fun i _ => (Equiv.sum_comp (σ i) _).symm.trans (Fin.sum_univ_add _)
 
 theorem deg_add : totalDeg (v₁ + v₂) = totalDeg v₁ + totalDeg v₂ := Finset.sum_add_distrib
 
@@ -184,14 +156,8 @@ def fl (σ : ∀ i : I, Equiv.Perm (Fin (v₁ i + v₂ i))) : ∀ i : I, Equiv.P
 
 theorem fl_mem (σ : ∀ i : I, Equiv.Perm (Fin (v₁ i + v₂ i))) (h : σ ∈ Shuffles v₁ v₂) :
     fl σ ∈ Shuffles v₂ v₁ := by
-  classical
   simp only [Shuffles, Finset.mem_filter, Finset.mem_univ, true_and] at h ⊢
-  intro i
-  refine ⟨fun a b hab => ?_, fun a b hab => ?_⟩
-  · have := (h i).2 hab
-    simpa [fl] using this
-  · have := (h i).1 hab
-    simpa [fl] using this
+  exact fun i => ⟨fun a b hab => by simpa [fl] using (h i).2 hab, fun a b hab => by simpa [fl] using (h i).1 hab⟩
 
 theorem fl_fl (σ : ∀ i : I, Equiv.Perm (Fin (v₁ i + v₂ i))) : fl (fl σ) = σ := by
   funext i
@@ -203,38 +169,21 @@ theorem p1 (f : Vars K v₁ → K) (g : Vars K v₂ → K) (t : Vars K (v₁ + v
       shMul ζ (antipode ζ v₂ (ofH v₂ g)) (antipode ζ v₁ (ofH v₁ f)) (castVarsAdd t) := by
   unfold antipode shMul ofH
   rw [ap_sum]
-  refine Finset.sum_nbij' fl fl (fun σ h => fl_mem σ h) (fun σ h => fl_mem σ h) (fun σ _ => fl_fl σ)
-    (fun σ _ => fl_fl σ) ?_
-  intro σ _
-  have hl : leftPart (fl σ) (castVarsAdd t) = rightPart σ t := by
-    funext i a; simp [leftPart, rightPart, castVarsAdd, fl]
-  have hr : rightPart (fl σ) (castVarsAdd t) = leftPart σ t := by
-    funext i a; simp [leftPart, rightPart, castVarsAdd, fl]
-  rw [hl, hr]
-  simp only [tw_single, ap_single, AddMonoidAlgebra.single_mul_single, chi_zero, add_zero, sub_zero]
-  rw [psi_split σ t, chi_neg, inv_inv, chi_psi, deg_add]
+  refine Finset.sum_nbij' fl fl fl_mem fl_mem (fun σ _ => fl_fl σ) (fun σ _ => fl_fl σ) fun σ _ => ?_
+  obtain ⟨hl, hr⟩ : leftPart (fl σ) (castVarsAdd t) = rightPart σ t ∧
+      rightPart (fl σ) (castVarsAdd t) = leftPart σ t := by
+    constructor <;> funext i a <;> simp [leftPart, rightPart, castVarsAdd, fl]
+  simp only [hl, hr, tw_single, ap_single, AddMonoidAlgebra.single_mul_single, chi_zero, add_zero, sub_zero,
+    psi_split σ t, chi_neg, inv_inv, chi_psi, deg_add]
   congr 1
   · abel
-  · have := (pairFac ζ (rightPart σ t) (leftPart σ t)).ne_zero
-    push_cast
+  · push_cast
     field_simp
     ring
 
-theorem psi_empty (t : Vars K (0 : I → ℕ)) : psiDeg t = 0 := by
-  unfold psiDeg
-  refine Finset.sum_eq_zero fun i _ => ?_
-  change ∑ a : Fin 0, _ = _
-  simp
-theorem fac_l (t : Vars K (0 : I → ℕ)) (t' : Vars K v) : pairFac ζ t t' = 1 := by
-  unfold pairFac
-  refine Finset.prod_eq_one fun i _ => Finset.prod_eq_one fun j _ => ?_
-  change ∏ a : Fin 0, _ = _
-  simp
-theorem fac_r (t : Vars K (0 : I → ℕ)) (t' : Vars K v) : pairFac ζ t' t = 1 := by
-  unfold pairFac
-  refine Finset.prod_eq_one fun i _ => Finset.prod_eq_one fun j _ => Finset.prod_eq_one fun a _ => ?_
-  change ∏ a : Fin 0, _ = _
-  simp
+theorem psi_empty (t : Vars K (0 : I → ℕ)) : psiDeg t = 0 := by simp [psiDeg]
+theorem fac_l (t : Vars K (0 : I → ℕ)) (t' : Vars K v) : pairFac ζ t t' = 1 := by simp [pairFac]
+theorem fac_r (t : Vars K (0 : I → ℕ)) (t' : Vars K v) : pairFac ζ t' t = 1 := by simp [pairFac]
 theorem deg0 : totalDeg (0 : I → ℕ) = 0 := by simp [totalDeg]
 
 theorem p2 (i : I) (z : K) (f : Vars K v → K) (t : Vars K (0 + v + 0)) :
@@ -243,15 +192,11 @@ theorem p2 (i : I) (z : K) (f : Vars K v → K) (t : Vars K (0 + v + 0)) :
     shMul ζ (shMul ζ (antipode ζ 0 (ofPsiInv i z))
       (antipode ζ v (ofH v f))) (antipode ζ 0 (ofPsi i z)) t := by
   unfold antipode shMul ofH ofPsi ofPsiInv
-  rw [ap_sum]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  rw [Finset.sum_mul, Finset.sum_mul, Finset.sum_mul, Finset.sum_mul, ap_sum]
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  have hm : (Finsupp.single (i, z) (-1:ℤ) : CartanMon I K) = - Finsupp.single (i, z) 1 := by simp
-  simp only [tw_single, ap_single, AddMonoidAlgebra.single_mul_single, hm]
-  rw [psi_split σ t, psi_split τ (leftPart σ t)]
-  simp only [psi_empty, fac_l, fac_r, chi_empty, chi_zero, chi_neg, deg_add, deg0, neg_zero, zero_sub,
-    add_zero, sub_zero, zero_add, neg_neg, inv_inv, Units.val_one, mul_one, one_mul, pow_zero, inv_one,
+  simp only [Finset.sum_mul, ap_sum]
+  refine Finset.sum_congr rfl fun σ _ => Finset.sum_congr rfl fun τ _ => ?_
+  simp only [tw_single, ap_single, AddMonoidAlgebra.single_mul_single, Finsupp.single_neg, psi_split σ t,
+    psi_split τ (leftPart σ t), psi_empty, fac_l, fac_r, chi_empty, chi_zero, chi_neg, deg0, neg_zero,
+    zero_sub, add_zero, sub_zero, zero_add, neg_neg, inv_inv, Units.val_one, mul_one, one_mul, pow_zero, inv_one,
     add_neg_cancel]
   congr 1
   · abel
@@ -264,9 +209,7 @@ theorem p3 (i : I) (z : K) (t : Vars K (0 + 0)) :
     shMul ζ (antipode ζ 0 (ofPsi i z)) (ofPsi i z) t = AddMonoidAlgebra.single 0 (1 : K) ∧
     shMul ζ (ofPsi i z) (antipode ζ 0 (ofPsi i z)) t = AddMonoidAlgebra.single 0 (1 : K) := by
   unfold antipode shMul ofPsi
-  simp only [tw_single, ap_single, AddMonoidAlgebra.single_mul_single, psi_empty, fac_l, chi_empty, deg0,
-    neg_zero, zero_sub, add_zero, Units.val_one, mul_one, pow_zero, inv_one, neg_add_cancel, add_neg_cancel,
-    Finset.sum_const, Sh0, one_smul, and_self]
+  simp [tw_single, ap_single, psi_empty, fac_l, chi_empty, deg0, Sh0]
 
 theorem psi_cast {w v : I → ℕ} (h : w = v) (t : Vars K v) :
     psiDeg (K := K) (v := w) (fun i a => t i (a.cast (congrFun h i))) = psiDeg t := by
@@ -277,88 +220,42 @@ theorem split_eq {v₁ : I → ℕ} (hs : ∀ i, v₁ i ≤ v i) (hadd : v₁ + 
     splitF hs f (leftPart σ (fun i a => t i (a.cast (congrFun hadd i))))
       (rightPart σ (fun i a => t i (a.cast (congrFun hadd i)))) = f t := by
   unfold splitF
-  rw [← hf (fun i => (finCongr (congrFun hadd i).symm).trans ((σ i).trans (finCongr (congrFun hadd i)))) t]
+  rw [← hf (fun i => (finCongr (congrFun hadd i)).permCongr (σ i)) t]
   congr 1
   funext i a
   have key : ∀ b : Fin (v₁ i + (v - v₁) i), joinVars (leftPart σ (fun i a => t i (a.cast (congrFun hadd i))))
       (rightPart σ (fun i a => t i (a.cast (congrFun hadd i)))) i b = t i ((σ i b).cast (congrFun hadd i)) := by
-    intro b
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) b
-    · simp [joinVars, leftPart]
-    · simp [joinVars, rightPart]
+    refine Fin.addCases (fun a => ?_) (fun b => ?_) <;> simp [joinVars, leftPart, rightPart]
   exact key _
 
 theorem p4 (f : Vars K v → K) (hf : IsSym v f) (t : Vars K v) :
     muSLeftCoprod ζ v f t = (if v = 0 then AddMonoidAlgebra.single 0 (f t) else 0) ∧
     muSRightCoprod ζ v f t = (if v = 0 then AddMonoidAlgebra.single 0 (f t) else 0) := by
-  have hadd : ∀ s : splitSub v, s.1 + (v - s.1) = v := fun s => by
-    funext i; change s.1 i + (v i - s.1 i) = v i; have := s.2 i; omega
-  have hsum : ∀ (m : CartanMon I K) (s : splitSub v) (c : K),
-      ∑ _σ ∈ Shuffles s.1 (v - s.1), AddMonoidAlgebra.single m c =
-        AddMonoidAlgebra.single m (((Shuffles s.1 (v - s.1)).card : K) * c) := by
-    intro m s c
-    rw [Finset.sum_const, AddMonoidAlgebra.smul_single, nsmul_eq_mul]
-  have hs2 : ∀ {J : Type} (s : Finset J) (m : CartanMon I K) (c : J → K),
-      ∑ j ∈ s, AddMonoidAlgebra.single m (c j) = AddMonoidAlgebra.single m (∑ j ∈ s, c j) := by
-    intro J s m c
-    exact (map_sum (AddMonoidHom.mk' (fun c : K => AddMonoidAlgebra.single m c)
-      (fun a b => AddMonoidAlgebra.single_add m a b)) c s).symm
   constructor
-  · unfold muSLeftCoprod
-    simp only
-    letI : Fintype (splitSub v) := Fintype.ofEquiv (∀ i : I, Fin (v i + 1))
-      { toFun := fun g => ⟨fun i => (g i).val, fun i => Nat.le_of_lt_succ (g i).isLt⟩
-        invFun := fun s i => ⟨s.1 i, Nat.lt_succ_of_le (s.2 i)⟩
-        left_inv := fun g => by funext i; exact Fin.ext rfl
-        right_inv := fun s => Subtype.ext (by funext i; rfl) }
-    trans ∑ s : splitSub v, AddMonoidAlgebra.single (-(psiDeg t))
-        (((Shuffles s.1 (v - s.1)).card : K) * ((-1) ^ totalDeg s.1 * f t))
-    · refine Finset.sum_congr rfl fun s _ => ?_
-      rw [← hsum]
-      refine Finset.sum_congr rfl fun σ _ => ?_
-      rw [split_eq s.2 (hadd s) f hf t σ, tw_single, ap_single, AddMonoidAlgebra.single_mul_single,
-        AddMonoidAlgebra.single_mul_single, chi_psi, chi_zero, ← psi_cast (hadd s) t, psi_split σ]
-      congr 1
-      · abel
-      · push_cast
-        field_simp
-    rw [hs2]
-    simp only [← mul_assoc]
-    rw [← Finset.sum_mul, altsum]
-    split_ifs with hv
-    · subst hv; rw [psi_empty]; simp
-    · simp
-  · unfold muSRightCoprod
-    simp only
-    letI : Fintype (splitSub v) := Fintype.ofEquiv (∀ i : I, Fin (v i + 1))
-      { toFun := fun g => ⟨fun i => (g i).val, fun i => Nat.le_of_lt_succ (g i).isLt⟩
-        invFun := fun s i => ⟨s.1 i, Nat.lt_succ_of_le (s.2 i)⟩
-        left_inv := fun g => by funext i; exact Fin.ext rfl
-        right_inv := fun s => Subtype.ext (by funext i; rfl) }
-    trans ∑ s : splitSub v, AddMonoidAlgebra.single (0 : CartanMon I K)
-        (((Shuffles s.1 (v - s.1)).card : K) * ((-1) ^ totalDeg s.1 * ((-1) ^ totalDeg v * f t)))
-    · refine Finset.sum_congr rfl fun s _ => ?_
-      rw [← hsum]
-      refine Finset.sum_congr rfl fun σ _ => ?_
-      have hd : (-1 : K) ^ totalDeg (v - s.1) = (-1) ^ totalDeg s.1 * (-1) ^ totalDeg v := by
-        have : totalDeg v = totalDeg s.1 + totalDeg (v - s.1) := by rw [← deg_add, hadd s]
-        rw [this, pow_add, ← mul_assoc, ← pow_add, ← two_mul, pow_mul]
-        simp
-      rw [split_eq s.2 (hadd s) f hf t σ, ap_single, tw_single, AddMonoidAlgebra.single_mul_single,
-        AddMonoidAlgebra.single_mul_single, sub_zero, chi_neg, inv_inv, chi_psi, chi_zero, hd]
-      congr 1
-      · abel
-      · push_cast
-        field_simp
-    rw [hs2]
-    simp only [← mul_assoc]
-    rw [← Finset.sum_mul, ← Finset.sum_mul, altsum]
-    split_ifs with hv
-    · subst hv; rw [deg0]; simp
-    · simp
+  · rw [← fin (-psiDeg t) (f t) (f t) fun h => by subst h; simp [psi_empty]]
+    simp only [muSLeftCoprod]
+    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun σ _ => ?_
+    rw [split_eq _ _ f hf, tw_single, ap_single, AddMonoidAlgebra.single_mul_single,
+      AddMonoidAlgebra.single_mul_single, chi_psi, chi_zero, ← neg_add', ← psi_split, psi_cast, add_zero,
+      add_zero]
+    congr 1
+    push_cast
+    field_simp
+    all_goals exact add_tsub_cancel_of_le s.2
+  · rw [← fin 0 ((-1) ^ totalDeg v * f t) (f t) fun h => by subst h; simp [deg0]]
+    simp only [muSRightCoprod]
+    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun σ _ => ?_
+    rw [split_eq _ _ f hf, ap_single, tw_single, AddMonoidAlgebra.single_mul_single,
+      AddMonoidAlgebra.single_mul_single, sub_zero, chi_neg, inv_inv, chi_psi, chi_zero, add_neg_cancel, add_zero,
+      show (-1 : K) ^ totalDeg (v - s.1) = (-1) ^ totalDeg s.1 * (-1) ^ totalDeg v by
+        rw [← congrArg totalDeg (add_tsub_cancel_of_le (a := s.1) s.2), deg_add, pow_add, ← mul_assoc, ← mul_pow]
+        simp]
+    congr 1
+    push_cast
+    field_simp
+    exact add_tsub_cancel_of_le s.2
 end OMA_H_O
 
 theorem OMA.solution : type_of% @OMA.S_arxiv_2007_13365.main := by
   intro I _ _ K _ _ ζ
-  exact ⟨fun _ _ f g t => OMA_H_O.p1 ζ f g t, fun i z _ f t => OMA_H_O.p2 ζ i z f t,
-    fun i z t => OMA_H_O.p3 ζ i z t, fun _ f hf t => OMA_H_O.p4 ζ f hf t⟩
+  exact ⟨fun _ _ => OMA_H_O.p1 ζ, fun i z _ => OMA_H_O.p2 ζ i z, OMA_H_O.p3 ζ, fun _ => OMA_H_O.p4 ζ⟩

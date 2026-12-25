@@ -49,7 +49,7 @@ export type Invalid = { field: string; message: string };
 
 // Control characters other than tab and newline never belong in a proposal (they hide text in reviews).
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F​-‏‪-‮⁦-⁩]/g;
-const clean = (v: unknown): string => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim() : "");
+export const clean = (v: unknown): string => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim() : "");
 const oneLine = (s: string) => s.replace(/\s+/g, " ");
 
 /**

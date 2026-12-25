@@ -2,207 +2,163 @@ import OMAStatements.S_mo_271232
 
 open OMA.S_mo_271232 MulOpposite Matrix
 
-namespace OMA.P_mo_271232
+namespace OMA_Helpers
 
 abbrev Mat := Matrix (Fin 3) (Fin 3) ℝ
+abbrev X : V := ![1,0,0]
+abbrev Y : V := ![0,1,0]
+abbrev Z : V := ![0,0,1]
 
-lemma cyclicColumn (X Y Z : Mat) (u v s : V)
-    (hxy : X * Y - Y * X = Z) (hzx : Z * X - X * Z = Y)
-    (fxy : X *ᵥ v - Y *ᵥ u = s) (fzx : Z *ᵥ u - X *ᵥ s = v) :
-    X *ᵥ (X *ᵥ u + Y *ᵥ v + Z *ᵥ s) = (X * X + Y * Y + Z * Z) *ᵥ u := by
-  have p := congrArg (fun T : Mat => T *ᵥ v) hxy
-  have q := congrArg (fun T : Mat => T *ᵥ s) hzx
-  simp only [sub_mulVec, ← mulVec_mulVec] at p q
-  have q' : X *ᵥ (Z *ᵥ s) = Z *ᵥ (X *ᵥ s) - Y *ᵥ s := by rw [← q]; abel
-  have f' : X *ᵥ s = Z *ᵥ u - v := by rw [← fzx]; abel
-  simp only [mulVec_add, add_mulVec, ← mulVec_mulVec]
-  rw [sub_eq_iff_eq_add.mp p, q', sub_eq_iff_eq_add.mp fxy, f', mulVec_add, mulVec_sub]
-  abel
-
-lemma traceBracket (X Y Z : Mat) :
-    trace ((X * Y - Y * X) * Z) = trace (X * (Y * Z - Z * Y)) := by
-  simp only [sub_mul, mul_sub, trace_sub, Matrix.mul_assoc]
-  rw [trace_mul_cycle' X Z Y]
-
-set_option maxHeartbeats 2000000 in
-lemma cubeZero (X : Mat) (t1 : trace X = 0) (t2 : trace (X * X) = 0)
-    (t3 : trace (X * X * X) = 0) : X * X * X = 0 := by
-  have h : (6 : ℝ) • (X * X * X) - (6 * trace X) • (X * X) +
-      (3 * (trace X ^ 2 - trace (X * X))) • X =
-      (trace X ^ 3 - 3 * trace X * trace (X * X) + 2 * trace (X * X * X)) • (1 : Mat) := by
+lemma cube (a : Mat) (h : trace a = 0) (k : trace (a*a) = 0)
+    (l : trace (a*a*a) = 0) : a*a*a = 0 := by
+  have E : a*a*a = (trace a) • (a*a) +
+      ((trace (a*a) - trace a ^ 2) / 2) • a +
+      ((trace a ^ 3 - 3 * trace a * trace (a*a) + 2 * trace (a*a*a)) / 6) • (1 : Mat) := by
     ext i j
     fin_cases i <;> fin_cases j <;>
-      simp [trace, Matrix.mul_apply, dotProduct, Fin.sum_univ_three, Matrix.one_apply] <;> ring
-  simp only [t1, t2, t3, mul_zero, zero_smul, zero_pow (by decide : 2 ≠ 0),
-    zero_pow (by decide : 3 ≠ 0), zero_sub, neg_zero, sub_zero, add_zero] at h
-  exact (smul_eq_zero.mp h).resolve_left (by norm_num)
+      simp [trace_fin_three, Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
+  simpa [h,k,l] using E
 
-lemma zeroGenerator (X Y Z : Mat) (hxy : X * Y - Y * X = Z)
-    (hyz : Y * Z - Z * Y = X) (hzx : Z * X - X * Z = Y)
-    (t : trace (X * X + Y * Y + Z * Z) = 0) : Y = 0 := by
-  have tx : trace X = 0 := by rw [← hyz, trace_sub, trace_mul_comm Y Z, sub_self]
-  have txy : trace (X * X) = trace (Y * Y) := by
-    calc
-      _ = trace ((Y * Z - Z * Y) * X) := congrArg (fun A : Mat => trace (A * X)) hyz.symm
-      _ = _ := by rw [traceBracket, hzx]
-  have txz : trace (Z * Z) = trace (X * X) := by
-    calc
-      _ = trace ((X * Y - Y * X) * Z) := congrArg (fun A : Mat => trace (A * Z)) hxy.symm
-      _ = _ := by rw [traceBracket, hyz]
-  have txx : trace (X * X) = 0 := by simp only [trace_add, ← txy, txz] at t; linarith
-  have tyxx : trace (Y * (Y * X)) = 0 := by
-    have rot : trace ((Y * Z) * (Y * Y)) = trace ((Z * Y) * (Y * Y)) := by
-      calc
-        _ = trace ((Z * (Y * Y)) * Y) := by rw [Matrix.mul_assoc Y, trace_mul_comm Y]
-        _ = _ := congrArg trace (by noncomm_ring)
-    rw [← Matrix.mul_assoc, trace_mul_comm, ← hyz, sub_mul, trace_sub, rot, sub_self]
-  have txxx : trace (X * X * X) = 0 := by
-    have p : Z * (X * X) - X * X * Z = Y * X + X * Y := by
-      rw [← hzx]; noncomm_ring
-    calc
-      _ = trace ((Y * Z - Z * Y) * (X * X)) := by rw [hyz, Matrix.mul_assoc]
-      _ = 0 := by rw [traceBracket, p, mul_add, trace_add, trace_mul_cycle' Y X Y, tyxx, add_zero]
-  have cx := cubeZero X tx txx txxx
-  let D (B : Mat) := X * B - B * X
-  have dz : D Z = -Y := by dsimp [D]; rw [← hzx]; abel
-  have dn : D (-Y) = -Z := by dsimp [D]; rw [← hxy]; noncomm_ring
-  have dnz : D (-Z) = Y := by dsimp [D]; rw [← hzx]; noncomm_ring
-  have h : D (D (D (D (D Z)))) = 0 := by
-    dsimp [D]
-    have p : X * X * X * X * X * Z - 5 * (X * X * X * X * Z * X) +
-        10 * (X * X * X * Z * X * X) - 10 * (X * X * Z * (X * X * X)) +
-        5 * (X * Z * (X * X * X) * X) - Z * (X * X * X) * X * X = 0 := by
-      simp [cx]
-    convert p using 1 <;> noncomm_ring
-  rwa [dz, dn, dnz, show D Y = Z from hxy, dz, neg_eq_zero] at h
+lemma trbr (a b : Mat) : trace (a*b-b*a) = 0 := by
+  rw [trace_sub, trace_mul_comm, sub_self]
 
-set_option maxHeartbeats 1000000 in
-lemma obstruction (X Y Z : Mat) (hxy : X * Y - Y * X = Z)
-    (hyz : Y * Z - Z * Y = X) (hzx : Z * X - X * Z = Y)
-    (fxy : X *ᵥ ![0,1,0] - Y *ᵥ ![1,0,0] = ![0,0,1])
-    (fyz : Y *ᵥ ![0,0,1] - Z *ᵥ ![0,1,0] = ![1,0,0])
-    (fzx : Z *ᵥ ![1,0,0] - X *ᵥ ![0,0,1] = ![0,1,0]) : False := by
-  let b : V := X *ᵥ ![1,0,0] + Y *ᵥ ![0,1,0] + Z *ᵥ ![0,0,1]
-  let C := X * X + Y * Y + Z * Z
-  have g0 : X *ᵥ b = C *ᵥ ![1,0,0] := cyclicColumn X Y Z _ _ _ hxy hzx fxy fzx
-  have g1 : Y *ᵥ b = C *ᵥ ![0,1,0] := by
-    convert cyclicColumn Y Z X _ _ _ hyz hxy fyz fxy using 1 <;>
-      simp only [b, C, mulVec_add, add_mulVec] <;> abel
-  have g2 : Z *ᵥ b = C *ᵥ ![0,0,1] := by
-    convert cyclicColumn Z X Y _ _ _ hzx hyz fzx fyz using 1 <;>
-      simp only [b, C, mulVec_add, add_mulVec] <;> abel
-  have hx : trace X = 0 := by rw [← hyz, trace_sub, trace_mul_comm Y Z, sub_self]
-  have hy : trace Y = 0 := by rw [← hzx, trace_sub, trace_mul_comm Z X, sub_self]
-  have hz : trace Z = 0 := by rw [← hxy, trace_sub, trace_mul_comm X Y, sub_self]
-  have t : trace C = 0 := by
-    have a0 := congrFun g0 0
-    have a1 := congrFun g1 1
-    have a2 := congrFun g2 2
-    have xy0 := congrFun fxy 0
-    have xy1 := congrFun fxy 1
-    have yz1 := congrFun fyz 1
-    have yz2 := congrFun fyz 2
-    have zx0 := congrFun fzx 0
-    have zx2 := congrFun fzx 2
-    simp [trace, mulVec_apply, dotProduct, Fin.sum_univ_three] at a0 a1 a2 xy0 xy1 yz1 yz2 zx0 zx2 hx hy hz ⊢
-    linear_combination -a0 - a1 - a2 + b 0 * (hx - xy1 + zx2) +
-      b 1 * (hy + xy0 - yz2) + b 2 * (hz + yz1 - zx0)
-  have y0 := zeroGenerator X Y Z hxy hyz hzx t
-  have z0 : Z = 0 := by rw [← hxy, y0, mul_zero, zero_mul, sub_self]
-  have x0 : X = 0 := by rw [← hyz, y0, mul_zero, zero_mul, sub_self]
-  have f := congrFun fxy 2
-  simp only [x0, y0, zero_mulVec, sub_self] at f
-  change (0 : ℝ) = 1 at f
-  exact zero_ne_one f
+lemma cyclic (a b c : Mat) (p : a*b-b*a=c) (q : b*c-c*b=a) :
+    trace (a*a) = trace (c*c) ∧ trace (a*a*a) = 0 := by
+  have f : ∀ u v : Mat, trace ((u*b-b*u)*v) = trace (u*(b*v-v*b)) := by
+    intro u v
+    rw [sub_mul, mul_sub, trace_sub, trace_sub, mul_assoc, mul_assoc, trace_mul_comm b,
+      mul_assoc]
+  have g := f a c
+  rw [p,q] at g
+  refine ⟨g.symm, ?_⟩
+  have i := f (a*a) c
+  rw [show a*a*b-b*(a*a) = a*c+c*a by rw [← p]; noncomm_ring, q, add_mul,
+    trace_add, mul_assoc a c, mul_assoc c, trace_mul_comm c, ← mul_assoc a c c] at i
+  have t := trbr b (c*c*c)
+  rw [show b*(c*c*c)-c*c*c*b = a*c*c+c*a*c+c*c*a by rw [← q]; noncomm_ring,
+    trace_add, trace_add, mul_assoc c a, trace_mul_comm c (a*c),
+    trace_mul_comm (c*c), ← mul_assoc a] at t
+  linarith
 
-end OMA.P_mo_271232
+lemma vanish (a b c : Mat) (p : a*b-b*a=c) (r : c*a-a*c=b)
+    (n : a*a*a=0) : c = 0 := by
+  let D := fun v : Mat => a*v-v*a
+  have t : D (D (D (D (D b)))) = c := by
+    have u : D c = -b := by simp [D, ← r]
+    have v : ∀ m, D (-m) = - D m := by intro m; simp [D]; abel
+    rw [show D b = c from p,u,v,show D b = c from p,v,u,neg_neg,show D b = c from p]
+  rw [← t]
+  unfold D
+  noncomm_ring
+  simp only [show ∀ v : Mat, a*(a*(a*v)) = 0 by
+    intro v; rw [← mul_assoc, ← mul_assoc, n, zero_mul],
+    show a*(a*a) = 0 by rw [← mul_assoc,n], mul_zero, smul_zero, add_zero]
 
-open OMA.P_mo_271232
+lemma cas (a b c : Mat) (x y z : V) (p : a*b-b*a=c) (r : c*a-a*c=b)
+    (u : a *ᵥ y - b *ᵥ x = z) (v : c *ᵥ x - a *ᵥ z = y) :
+    a *ᵥ (a *ᵥ x + b *ᵥ y + c *ᵥ z) = (a*a+b*b+c*c) *ᵥ x := by
+  rw [mulVec_add, mulVec_add, mulVec_mulVec y, mulVec_mulVec z,
+    show a*b = c+b*a from sub_eq_iff_eq_add.mp p,
+    show a*c = c*a-b by rw [← r]; abel, add_mulVec, sub_mulVec,
+    ← mulVec_mulVec y, ← mulVec_mulVec z, show a *ᵥ y = z+b *ᵥ x from sub_eq_iff_eq_add.mp u,
+    show a *ᵥ z = c *ᵥ x-y by rw [← v]; abel, mulVec_add, mulVec_sub,
+    add_mulVec, add_mulVec, mulVec_mulVec, mulVec_mulVec, mulVec_mulVec]
+  abel
 
-set_option maxHeartbeats 2000000 in
+lemma obstruction (a b c : Mat) (p : a*b-b*a=c) (q : b*c-c*b=a) (r : c*a-a*c=b)
+    (u : a *ᵥ Y - b *ᵥ X = Z) (v : b *ᵥ Z - c *ᵥ Y = X)
+    (w : c *ᵥ X - a *ᵥ Z = Y) : False := by
+  have ha := q ▸ trbr b c
+  have hb := r ▸ trbr c a
+  have hc := p ▸ trbr a b
+  let s := a *ᵥ X + b *ᵥ Y + c *ᵥ Z
+  have t : (a *ᵥ s) 0 + (b *ᵥ s) 1 + (c *ᵥ s) 2 = 0 := by
+    simp [trace_fin_three, X,Y,Z,mulVec,dotProduct,Fin.sum_univ_succ,funext_iff,Fin.forall_fin_succ] at ha hb hc u v w
+    simp [mulVec,dotProduct,Fin.sum_univ_succ]
+    linear_combination s 0 * (ha - u.2.1 + w.2.2) + s 1 * (hb + u.1 - v.2.2) + s 2 * (hc - w.1 + v.2.1)
+  have f : trace (a*a+b*b+c*c) = 0 := by
+    have i := cas a b c X Y Z p r u w
+    have j := cas b c a Y Z X q p v u
+    have k := cas c a b Z X Y r q w v
+    rw [show b *ᵥ Y + c *ᵥ Z + a *ᵥ X = s by unfold s; abel,
+      show b*b+c*c+a*a = a*a+b*b+c*c by abel] at j
+    rw [show c *ᵥ Z + a *ᵥ X + b *ᵥ Y = s by unfold s; abel,
+      show c*c+a*a+b*b = a*a+b*b+c*c by abel] at k
+    rw [j,k] at t
+    unfold s at t
+    rw [i] at t
+    rw [trace_fin_three]
+    simpa [mulVec,dotProduct,Fin.sum_univ_succ,X,Y,Z] using t
+  rw [trace_add, trace_add] at f
+  have h := vanish a b c p r (cube a ha (by linarith [(cyclic a b c p q).1,
+    (cyclic b c a q r).1]) (cyclic a b c p q).2)
+  rw [h, mul_zero, zero_mul, sub_zero] at q
+  rw [h, mul_zero, zero_mul, sub_zero] at r
+  rw [← q, ← r, zero_mulVec, zero_mulVec, sub_zero] at u
+  simpa [Z] using congrFun u 2
+
+end OMA_Helpers
+
+open OMA_Helpers
+
 theorem OMA.solution : type_of% @OMA.S_mo_271232.main := by
-  intro A M _ _ _ _ _ h x y z d P L e w hi hh hp hl hd dh hw eh ep wx wy wz span pxy pyz pzx
-  let D (a : A) (m : M) := a • m - op a • m
-  have dl (a : A) (m : M) : D a m = h • L a m := hl a m
-  have hleft (a : A) (m : M) : a • (h • m) = h • (a • m) := by
-    rw [← hh m, smul_comm a (op h), hh]
-  have hright (a : A) (m : M) : op a • (h • m) = h • (op a • m) := (smul_comm h (op a) m).symm
-  have slide (a : A) (m : M) : D a (h • m) = h • D a m := by
-    simp only [D, hleft, hright, smul_sub]
-  have lh (a : A) (m : M) : L a (h • m) = h • L a m := by
-    apply hi
-    exact (dl a _).symm.trans ((slide a m).trans (congrArg (fun n : M => h • n) (dl a m)))
-  have la (a : A) (m n : M) : L a (m + n) = L a m + L a n := by
-    apply hi
-    dsimp only
-    rw [smul_add, ← dl, ← dl, ← dl]
-    simp only [D, smul_add]
+  intro A M _ _ _ _ _ h x y z d P L e w inj cen comm act der dh ev eh ep ex ey ez gen xy yz zx
+  have move (a : A) (m : M) : h • a • m = a • h • m := by
+    rw [← cen, ← cen, smul_comm a]
+  have add (a : A) (m n : M) : L a (m+n) = L a m + L a n := by
+    apply inj
+    simp only [smul_add, ← act]
     abel
-  have ls (a b : A) (m : M) : L a (b • m) = P a b • m + b • L a m := by
-    apply hi
-    dsimp only
-    rw [smul_add, ← hleft b (L a m), ← dl, ← mul_smul h (P a b), ← hp, ← dl]
-    simp only [D, sub_smul, mul_smul, smul_sub, ← smul_comm b (op a)]
+  have scale (a b : A) (m : M) : L a (b • m) = P a b • m + b • L a m := by
+    apply inj
+    change h • _ = h • _
+    rw [← act, smul_add, ← mul_smul h, ← comm, sub_smul, mul_smul, mul_smul,
+      move b, ← act, smul_sub, smul_comm b (op a)]
     abel
-  have ld (a b : A) (m : M) : L (a + b) m = L a m + L b m := by
-    apply hi
-    dsimp only
-    rw [smul_add, ← dl, ← dl, ← dl]
-    simp only [D, op_add, add_smul]
-    abel
-  have lhr (r : A) (m : M) : L (h * r) m = h • L r m := by
-    apply hi
-    change h • L (h * r) m = h • (h • L r m)
-    rw [← dl (h * r), ← dl r]
-    simp only [D, op_mul, mul_smul, hh, hright, smul_sub]
+  let T : A → Mat := fun a => Matrix.of fun i =>
+    ![w (L a (d x)) i, w (L a (d y)) i, w (L a (d z)) i]
+  have rep (a : A) (m : M) : T a *ᵥ w m = w (L a m) := by
+    obtain ⟨b,c,f,n,rfl⟩ := gen m
+    ext i
+    simp [add,scale,ev,ep,eh,ex,ey,ez,T,mulVec,dotProduct,Fin.sum_univ_succ]
+    ring
   have jac (a b : A) (m : M) : L a (L b m) - L b (L a m) = L (P a b) m := by
-    apply hi
-    dsimp only
-    rw [smul_sub, ← dl, ← dl, ← lhr, ← hp]
-    apply hi
-    dsimp only
-    rw [smul_sub, ← slide, ← slide, ← dl, ← dl, ← dl]
-    simp only [D, op_sub, op_mul, sub_smul, mul_smul, smul_sub,
-      ← smul_comm b (op a), ← smul_comm a (op b)]
+    apply inj
+    apply inj
+    change h • h • _ = h • h • _
+    rw [smul_sub, ← act, ← act, ← act, smul_sub, smul_sub, smul_sub, smul_sub,
+      move a, move b, smul_comm h (op a), smul_comm h (op b), ← act, ← act,
+      ← mul_smul, ← comm, smul_comm h (op (P a b)), ← cen m,
+      ← mul_smul (op (P a b)), ← op_mul, ← comm]
+    simp only [op_sub, op_mul, sub_smul, mul_smul, smul_sub, smul_comm a (op b),
+      smul_comm b (op a)]
     abel
-  have w0 (m : M) : w (h • m) = 0 := by simp [hw, eh]
-  have wl (a b : A) (m : M) : w (L a (b • m)) = e b • w (L a m) := by
-    simp [ls, hw, ep]
-  have wp (a b c : A) (p : ∃ r, P a b = c + h * r) (m : M) :
-      w (L (P a b) m) = w (L c m) := by
-    obtain ⟨r, pr⟩ := p
-    rw [pr, ld, map_add, lhr, w0, add_zero]
-  have wd (a b c : A) (p : ∃ r, P a b = c + h * r) :
-      w (L a (d b)) - w (L b (d a)) = w (d c) := by
-    obtain ⟨r, pr⟩ := p
-    have ee : L a (d b) - L b (d a) = d (P a b) := by
-      apply hi
-      dsimp only
-      rw [smul_sub, ← hl, ← hl, ← dh, ← hp, map_sub, hd, hd]
-      abel
-    rw [← map_sub, ee, pr, map_add, dh, map_add, w0, add_zero]
-  let T (a : A) : Mat := fun i j => w (L a (![d x, d y, d z] j)) i
-  have ww (j : Fin 3) : w (![d x, d y, d z] j) = Pi.single j 1 := by
-    fin_cases j <;> ext k <;> fin_cases k <;> simp [wx, wy, wz, Pi.single_apply]
-  have basis (a : A) (j : Fin 3) :
-      T a *ᵥ w (![d x, d y, d z] j) = w (L a (![d x, d y, d z] j)) := by
-    rw [ww, mulVec_single_one]
-    rfl
-  have act (a : A) (m : M) : T a *ᵥ w m = w (L a m) := by
-    obtain ⟨k, l, n, r, hm⟩ := span m
-    have ex : T a *ᵥ w (d x) = w (L a (d x)) := basis a 0
-    have ey : T a *ᵥ w (d y) = w (L a (d y)) := basis a 1
-    have ez : T a *ᵥ w (d z) = w (L a (d z)) := basis a 2
-    rw [hm]
-    simp only [map_add, la, lh, w0, add_zero, wl, hw, mulVec_add, mulVec_smul, ex, ey, ez]
-  have bracket (a b c : A) (p : ∃ r, P a b = c + h * r) : T a * T b - T b * T a = T c := by
-    ext i j
-    have r : (T a * T b - T b * T a) *ᵥ w (![d x, d y, d z] j) =
-        T c *ᵥ w (![d x, d y, d z] j) := by
-      rw [sub_mulVec, ← mulVec_mulVec, ← mulVec_mulVec, act, act, act, act, act,
-        ← map_sub, jac, wp a b c p]
-    simpa only [ww, mulVec_single_one, Matrix.col_apply] using congrFun r i
-  apply obstruction (T x) (T y) (T z) (bracket x y z pxy) (bracket y z x pyz) (bracket z x y pzx)
-  · rw [← wy, ← wx, act, act, wd x y z pxy, wz]
-  · rw [← wz, ← wy, act, act, wd y z x pyz, wx]
-  · rw [← wx, ← wz, act, act, wd z x y pzx, wy]
+  have pair (a b c : A) (H : ∃ r, P a b = c + h*r) :
+      T a*T b - T b*T a = T c ∧ T a *ᵥ w (d b) - T b *ᵥ w (d a) = w (d c) := by
+    obtain ⟨r,hr⟩ := H
+    constructor
+    · have E (m : M) : L (P a b) m = L c m + h • L r m := by
+        apply inj
+        change h • _ = h • _
+        rw [← act, smul_add, ← act, ← act, hr, add_smul, op_add, add_smul,
+          mul_smul, op_mul, mul_smul, cen, smul_sub, smul_comm h (op r)]
+        abel
+      have F (m : M) : (T a*T b - T b*T a) *ᵥ w m = T c *ᵥ w m := by
+        rw [sub_mulVec, ← mulVec_mulVec, ← mulVec_mulVec, rep, rep, rep, rep, rep,
+          ← map_sub, jac, E, map_add, ev, eh, zero_smul, add_zero]
+      ext l n
+      fin_cases n
+      · simpa [ex,mulVec,dotProduct,Fin.sum_univ_succ] using congrFun (F (d x)) l
+      · simpa [ey,mulVec,dotProduct,Fin.sum_univ_succ] using congrFun (F (d y)) l
+      · simpa [ez,mulVec,dotProduct,Fin.sum_univ_succ] using congrFun (F (d z)) l
+    · have E : L a (d b) - L b (d a) = d (P a b) := by
+        apply inj
+        change h • _ = h • _
+        rw [smul_sub, ← act, ← act, ← dh, ← comm, map_sub, der, der]
+        abel
+      rw [rep,rep,← map_sub,E,hr,map_add,dh,map_add,ev,eh,zero_smul,add_zero]
+  have i := pair x y z xy
+  have j := pair y z x yz
+  have k := pair z x y zx
+  rw [ex,ey,ez] at i j k
+  exact obstruction (T x) (T y) (T z) i.1 j.1 k.1 i.2 j.2 k.2

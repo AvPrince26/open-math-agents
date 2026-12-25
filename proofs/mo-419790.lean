@@ -4,15 +4,16 @@ import Mathlib
 /-!
 # Proof of MathOverflow 419790: Möbius inversion for `π_0(x)` and `Π_0(x)`
 
-1. For any `y < 2`, `π(y) = 0`, `π_-(y) = 0`, and `π_0(y) = 0`.
-2. For any `y > 1`, `π(y + δ) = π(y)` for `0 < δ < ⌊y⌋₊ + 1 - y`, and
-   `π(y - δ) = π_-(y)` for `0 < δ < y - (⌈y⌉₊ - 1)`.
-3. For any `x > 1`, choosing `M` with `x < 2^M`, every `x^{1/m}` with `m ≥ M` is `< 2`,
-   so `Π(y)` and `Π_0(y)` reduce to finite sums over `1 ≤ m ≤ M` for `y` near `x`.
-   Composing `y ↦ y^{1/m}` with step 2 proves the right/left limit for `Π_0(x)`.
+1. For any `y < 2`, `π(y) = 0` and `π_0(y) = 0`.
+2. For `x > 1` and `α > 0`, for small `ε > 0` the point `(x + ε)^α` lies in `[x^α, ⌊x^α⌋₊ + 1)`
+   and `(x - ε)^α` lies in `(⌈x^α⌉₊ - 1, x^α)`, so `(π((x+ε)^α) + π((x-ε)^α)) / 2 = π_0(x^α)`.
+   With `α = 1` this is the limit for `π_0(x)`.
+3. For any `x > 1`, choosing `M` with `2x < 2^M`, every `y^{1/m}` with `m ≥ M` and `y < 2^M`
+   is `< 2`, so `Π(y)` and `Π_0(y)` reduce to finite sums over `1 ≤ m ≤ M` for `y` near `x`;
+   step 2 termwise proves the limit for `Π_0(x)`.
 4. Expanding `Π_0(x^{1/n})` as a finite sum over `1 ≤ m ≤ M`, substituting
    `(x^{1/n})^{1/m} = x^{1/(nm)}`, grouping pairs `(n, m)` by `d = n * m`, and applying
-   `∑_{n ∣ d} μ(n) = [d = 1]` yields `π_0(x)`.
+   `∑_{n ∣ d} μ(n) = [d = 1]` (Mathlib's `μ * ζ = 1`) yields `π_0(x)`.
 -/
 
 namespace OMA.P_mo_419790
@@ -31,247 +32,89 @@ private noncomputable def rPi (y : ℝ) : ℝ :=
 private noncomputable def rPi0 (y : ℝ) : ℝ :=
   ∑' m : ℕ, ((m + 1 : ℕ) : ℝ)⁻¹ * pi0 (y ^ ((m + 1 : ℕ) : ℝ)⁻¹)
 
-private lemma pi_eq_zero_of_lt_two {y : ℝ} (hy : y < 2) : pi y = 0 := by
-  unfold pi
-  have hfl : ⌊y⌋₊ ≤ 1 := by
-    by_cases h0 : y ≤ 0
-    · rw [Nat.floor_eq_zero.mpr (by linarith)]; norm_num
-    · push Not at h0
-      have : ⌊y⌋₊ < 2 := (Nat.floor_lt h0.le).mpr (by exact_mod_cast hy)
-      omega
-  have hempty : (Finset.range (⌊y⌋₊ + 1)).filter Nat.Prime = ∅ := by
-    rw [Finset.filter_eq_empty_iff]
+private lemma pi_eq_zero_of_lt_two {y : ℝ} (hy : y < 2) : pi y = 0 ∧ pi0 y = 0 := by
+  have h : ∀ n ≤ 2, (((Finset.range n).filter Nat.Prime).card : ℝ) = 0 := fun n hn ↦ by
+    rw [Nat.cast_eq_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro p hp hpr
-    rw [Finset.mem_range] at hp
-    have := hpr.two_le; omega
-  simp [hempty]
-
-private lemma piM_eq_zero_of_lt_two {y : ℝ} (hy : y < 2) : piM y = 0 := by
-  unfold piM
-  have hcl : ⌈y⌉₊ ≤ 2 := Nat.ceil_le.mpr (by exact_mod_cast hy.le)
-  have hempty : (Finset.range ⌈y⌉₊).filter Nat.Prime = ∅ := by
-    rw [Finset.filter_eq_empty_iff]
-    intro p hp hpr
-    rw [Finset.mem_range] at hp
-    have := hpr.two_le; omega
-  simp [hempty]
-
-private lemma pi0_eq_zero_of_lt_two {y : ℝ} (hy : y < 2) : pi0 y = 0 := by
-  unfold pi0; rw [pi_eq_zero_of_lt_two hy, piM_eq_zero_of_lt_two hy]; ring
-
-private lemma pi_right_const {y : ℝ} (hy : 0 < y) :
-    ∀ᶠ z : ℝ in nhdsWithin y (Set.Ioi y), pi z = pi y := by
-  have hlt : y < ((⌊y⌋₊ + 1 : ℕ) : ℝ) := by rw [Nat.cast_add_one]; exact Nat.lt_floor_add_one y
-  have hmem : Set.Ioo y ((⌊y⌋₊ + 1 : ℕ) : ℝ) ∈ nhdsWithin y (Set.Ioi y) :=
-    Ioo_mem_nhdsGT hlt
-  filter_upwards [hmem] with z hz
-  unfold pi
-  have hfl : ⌊z⌋₊ = ⌊y⌋₊ := by
-    refine Nat.floor_eq_iff (lt_trans hy hz.1).le |>.mpr ⟨?_, by simpa [Nat.cast_add_one] using hz.2⟩
-    exact le_trans (Nat.floor_le hy.le) hz.1.le
-  rw [hfl]
-
-private lemma pi_left_const {y : ℝ} (hy : 1 < y) :
-    ∀ᶠ z : ℝ in nhdsWithin y (Set.Iio y), pi z = piM y := by
-  have hpos : 0 < ⌈y⌉₊ := Nat.ceil_pos.mpr (by linarith)
-  have hlow : ((⌈y⌉₊ - 1 : ℕ) : ℝ) < y := by
-    by_contra h; push Not at h
-    have : ⌈y⌉₊ ≤ ⌈y⌉₊ - 1 := Nat.ceil_le.mpr h
+    have := hpr.two_le
+    have := Finset.mem_range.1 hp
     omega
-  have hmem : Set.Ioo ((⌈y⌉₊ - 1 : ℕ) : ℝ) y ∈ nhdsWithin y (Set.Iio y) :=
-    Ioo_mem_nhdsLT hlow
-  filter_upwards [hmem] with z hz
-  unfold pi piM
-  have hz_nn : 0 ≤ z := le_trans (Nat.cast_nonneg _) hz.1.le
-  have hcl : ⌊z⌋₊ = ⌈y⌉₊ - 1 := by
-    refine (Nat.floor_eq_iff hz_nn).mpr ⟨hz.1.le, ?_⟩
-    rw [← Nat.cast_add_one, Nat.sub_add_cancel hpos]
-    exact lt_of_lt_of_le hz.2 (Nat.le_ceil y)
-  rw [hcl, Nat.sub_add_cancel hpos]
+  have h1 : pi y = 0 := h _ ((Nat.floor_lt' two_ne_zero).2 (by exact_mod_cast hy))
+  exact ⟨h1, by rw [pi0, h1, piM, h _ (Nat.ceil_le.2 (by exact_mod_cast hy.le))]; norm_num⟩
 
 private lemma rpow_inv_lt_two {x : ℝ} (hx : 1 < x) {M k : ℕ} (hM : x < (2 : ℝ) ^ M)
     (hk : M ≤ k) : x ^ ((k : ℝ)⁻¹) < 2 := by
-  have hk_pos : 0 < k := by
-    by_contra h0; push Not at h0
-    have : k = 0 := by omega
-    subst this
-    have : M = 0 := by omega
-    subst this
-    norm_num at hM; linarith
-  have hk_r : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
-  have h2M : x < (2 : ℝ) ^ k := lt_of_lt_of_le hM (pow_le_pow_right₀ (by norm_num) hk)
-  calc x ^ ((k : ℝ)⁻¹) < ((2 : ℝ) ^ k) ^ ((k : ℝ)⁻¹) :=
-        Real.rpow_lt_rpow (by linarith) h2M (inv_pos.mpr hk_r)
-    _ = ((2 : ℝ) ^ (k : ℝ)) ^ ((k : ℝ)⁻¹) := by rw [Real.rpow_natCast]
-    _ = (2 : ℝ) ^ ((k : ℝ) * (k : ℝ)⁻¹) := by rw [← Real.rpow_mul (by norm_num)]
-    _ = 2 := by rw [mul_inv_cancel₀ hk_r.ne', Real.rpow_one]
+  rcases k.eq_zero_or_pos with rfl | h
+  · simp
+  rw [Real.rpow_inv_lt_iff_of_pos (by linarith) (by norm_num) (by exact_mod_cast h),
+    Real.rpow_natCast]
+  exact hM.trans_le (pow_le_pow_right₀ (by norm_num) hk)
 
 private lemma rPi_eq_sum {y : ℝ} (hy : 1 < y) {M : ℕ} (hM : y < (2 : ℝ) ^ M) :
-    rPi y = ∑ m ∈ Finset.range M, ((m + 1 : ℕ) : ℝ)⁻¹ * pi (y ^ ((m + 1 : ℕ) : ℝ)⁻¹) := by
-  unfold rPi
-  refine tsum_eq_sum fun m hm ↦ ?_
-  rw [Finset.mem_range] at hm
-  have hlt := rpow_inv_lt_two hy hM (by omega : M ≤ m + 1)
-  rw [pi_eq_zero_of_lt_two hlt, mul_zero]
+    rPi y = ∑ m ∈ Finset.range M, ((m + 1 : ℕ) : ℝ)⁻¹ * pi (y ^ ((m + 1 : ℕ) : ℝ)⁻¹) :=
+  tsum_eq_sum fun m hm ↦ by
+    rw [(pi_eq_zero_of_lt_two (rpow_inv_lt_two hy hM (by simp at hm; omega))).1, mul_zero]
 
 private lemma rPi0_eq_sum {y : ℝ} (hy : 1 < y) {M : ℕ} (hM : y < (2 : ℝ) ^ M) :
-    rPi0 y = ∑ m ∈ Finset.range M, ((m + 1 : ℕ) : ℝ)⁻¹ * pi0 (y ^ ((m + 1 : ℕ) : ℝ)⁻¹) := by
-  unfold rPi0
-  refine tsum_eq_sum fun m hm ↦ ?_
-  rw [Finset.mem_range] at hm
-  have hlt := rpow_inv_lt_two hy hM (by omega : M ≤ m + 1)
-  rw [pi0_eq_zero_of_lt_two hlt, mul_zero]
+    rPi0 y = ∑ m ∈ Finset.range M, ((m + 1 : ℕ) : ℝ)⁻¹ * pi0 (y ^ ((m + 1 : ℕ) : ℝ)⁻¹) :=
+  tsum_eq_sum fun m hm ↦ by
+    rw [(pi_eq_zero_of_lt_two (rpow_inv_lt_two hy hM (by simp at hm; omega))).2, mul_zero]
+
+private lemma pi_avg_ev {x : ℝ} (hx : 1 < x) {α : ℝ} (hα : 0 < α) :
+    ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0),
+      pi0 (x ^ α) = (pi ((x + ε) ^ α) + pi ((x - ε) ^ α)) / 2 := by
+  have hy := Real.one_lt_rpow hx hα
+  have e := Nat.le_ceil (x ^ α)
+  have h1 : Filter.Tendsto (fun ε : ℝ ↦ (x + ε) ^ α) (nhdsWithin 0 (Set.Ioi 0)) (nhds (x ^ α)) :=
+    (((continuous_add_left x).rpow_const fun _ ↦ Or.inr hα.le).tendsto' 0 _ (by simp)).mono_left
+      nhdsWithin_le_nhds
+  have h2 : Filter.Tendsto (fun ε : ℝ ↦ (x - ε) ^ α) (nhdsWithin 0 (Set.Ioi 0)) (nhds (x ^ α)) :=
+    (((continuous_sub_left x).rpow_const fun _ ↦ Or.inr hα.le).tendsto' 0 _ (by simp)).mono_left
+      nhdsWithin_le_nhds
+  filter_upwards [Ioo_mem_nhdsGT (by linarith : (0 : ℝ) < x),
+    h1.eventually (gt_mem_nhds (Nat.lt_floor_add_one _)),
+    h2.eventually (lt_mem_nhds (by linarith [Nat.ceil_lt_add_one (by linarith : (0 : ℝ) ≤ x ^ α)] :
+      (⌈x ^ α⌉₊ : ℝ) - 1 < x ^ α))] with ε hε a b
+  have c := Real.rpow_le_rpow (by linarith) (by linarith [hε.1] : x ≤ x + ε) hα.le
+  have d := Real.rpow_lt_rpow (by linarith [hε.2]) (by linarith [hε.1] : x - ε < x) hα
+  have f1 : ⌊(x + ε) ^ α⌋₊ = ⌊x ^ α⌋₊ :=
+    Nat.floor_eq_on_Ico _ _ ⟨(Nat.floor_le (by linarith)).trans c, a⟩
+  have f2 : ⌊(x - ε) ^ α⌋₊ + 1 = ⌈x ^ α⌉₊ := by
+    rw [← Nat.floor_add_one (by linarith), Nat.floor_eq_iff (by linarith)]
+    constructor <;> linarith
+  simp only [pi0, pi, piM, f1, f2]
 
 private lemma pi_tendsto_avg {x : ℝ} (hx : 1 < x) :
     Filter.Tendsto (fun ε : ℝ ↦ (pi (x + ε) + pi (x - ε)) / 2)
-      (nhdsWithin 0 (Set.Ioi 0)) (nhds (pi0 x)) := by
-  have ht1 : Filter.Tendsto (fun ε : ℝ ↦ x + ε) (nhdsWithin 0 (Set.Ioi 0))
-      (nhdsWithin x (Set.Ioi x)) := by
-    refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
-    · simpa using (tendsto_const_nhds (x := x)).add (Filter.tendsto_id.mono_left (nhdsWithin_le_nhds : nhdsWithin (0 : ℝ) (Set.Ioi 0) ≤ nhds 0))
-    · filter_upwards [self_mem_nhdsWithin] with ε hε
-      show x < x + ε; linarith [Set.mem_Ioi.mp hε]
-  have ht2 : Filter.Tendsto (fun ε : ℝ ↦ x - ε) (nhdsWithin 0 (Set.Ioi 0))
-      (nhdsWithin x (Set.Iio x)) := by
-    refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
-    · simpa using (tendsto_const_nhds (x := x)).sub (Filter.tendsto_id.mono_left (nhdsWithin_le_nhds : nhdsWithin (0 : ℝ) (Set.Ioi 0) ≤ nhds 0))
-    · filter_upwards [self_mem_nhdsWithin] with ε hε
-      show x - ε < x; linarith [Set.mem_Ioi.mp hε]
-  have hlim1 : ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0), pi (x + ε) = pi x :=
-    ht1.eventually (pi_right_const (by linarith))
-  have hlim2 : ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0), pi (x - ε) = piM x :=
-    ht2.eventually (pi_left_const hx)
-  refine tendsto_const_nhds.congr' ?_
-  filter_upwards [hlim1, hlim2] with ε h1 h2
-  rw [h1, h2]; rfl
+      (nhdsWithin 0 (Set.Ioi 0)) (nhds (pi0 x)) :=
+  tendsto_const_nhds.congr' (by simpa [Filter.EventuallyEq] using pi_avg_ev hx one_pos)
 
 private lemma rPi_tendsto_avg {x : ℝ} (hx : 1 < x) :
     Filter.Tendsto (fun ε : ℝ ↦ (rPi (x + ε) + rPi (x - ε)) / 2)
       (nhdsWithin 0 (Set.Ioi 0)) (nhds (rPi0 x)) := by
-  obtain ⟨M, hM⟩ : ∃ M : ℕ, x < (2 : ℝ) ^ M := by
-    obtain ⟨M, hM⟩ := pow_unbounded_of_one_lt (x + 1) (by norm_num : (1 : ℝ) < 2)
-    exact ⟨M, by linarith⟩
-  obtain ⟨M', hM'⟩ := pow_unbounded_of_one_lt (x + 1) (by norm_num : (1 : ℝ) < 2)
-  have hev_plus : ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0),
-      rPi (x + ε) = ∑ m ∈ Finset.range M',
-        ((m + 1 : ℕ) : ℝ)⁻¹ * pi ((x + ε) ^ ((m + 1 : ℕ) : ℝ)⁻¹) := by
-    filter_upwards [Ioo_mem_nhdsGT (zero_lt_one : (0 : ℝ) < 1)] with ε hε
-    exact rPi_eq_sum (by linarith [hε.1]) (by linarith [hε.2])
-  have hev_minus : ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0),
-      rPi (x - ε) = ∑ m ∈ Finset.range M',
-        ((m + 1 : ℕ) : ℝ)⁻¹ * pi ((x - ε) ^ ((m + 1 : ℕ) : ℝ)⁻¹) := by
-    filter_upwards [Ioo_mem_nhdsGT (show (0 : ℝ) < x - 1 by linarith)] with ε hε
-    exact rPi_eq_sum (by linarith [hε.2]) (by linarith [hε.1])
-  have hev_term : ∀ m ∈ Finset.range M',
-      ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0),
-        (pi ((x + ε) ^ ((m + 1 : ℕ) : ℝ)⁻¹) + pi ((x - ε) ^ ((m + 1 : ℕ) : ℝ)⁻¹)) / 2 =
-          pi0 (x ^ ((m + 1 : ℕ) : ℝ)⁻¹) := fun m _ ↦ by
-    set α : ℝ := ((m + 1 : ℕ) : ℝ)⁻¹
-    have hα : 0 < α := inv_pos.mpr (by exact_mod_cast Nat.succ_pos m)
-    have hy : 1 < x ^ α := Real.one_lt_rpow hx hα
-    have ht1 : Filter.Tendsto (fun ε : ℝ ↦ (x + ε) ^ α) (nhdsWithin 0 (Set.Ioi 0))
-        (nhdsWithin (x ^ α) (Set.Ioi (x ^ α))) := by
-      refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
-      · have hc : ContinuousAt (fun t : ℝ ↦ t ^ α) x :=
-          Real.continuousAt_rpow_const x α (Or.inl (by linarith))
-        have hadd : Filter.Tendsto (fun ε : ℝ ↦ x + ε) (nhdsWithin 0 (Set.Ioi 0)) (nhds x) := by
-          simpa using (tendsto_const_nhds (x := x)).add (Filter.tendsto_id.mono_left (nhdsWithin_le_nhds : nhdsWithin (0 : ℝ) (Set.Ioi 0) ≤ nhds 0))
-        exact hc.tendsto.comp hadd
-      · filter_upwards [self_mem_nhdsWithin] with ε hε
-        show x ^ α < (x + ε) ^ α
-        exact Real.rpow_lt_rpow (by linarith) (by linarith [Set.mem_Ioi.mp hε]) hα
-    have ht2 : Filter.Tendsto (fun ε : ℝ ↦ (x - ε) ^ α) (nhdsWithin 0 (Set.Ioi 0))
-        (nhdsWithin (x ^ α) (Set.Iio (x ^ α))) := by
-      refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
-      · have hc : ContinuousAt (fun t : ℝ ↦ t ^ α) x :=
-          Real.continuousAt_rpow_const x α (Or.inl (by linarith))
-        have hsub : Filter.Tendsto (fun ε : ℝ ↦ x - ε) (nhdsWithin 0 (Set.Ioi 0)) (nhds x) := by
-          simpa using (tendsto_const_nhds (x := x)).sub (Filter.tendsto_id.mono_left (nhdsWithin_le_nhds : nhdsWithin (0 : ℝ) (Set.Ioi 0) ≤ nhds 0))
-        exact hc.tendsto.comp hsub
-      · filter_upwards [Ioo_mem_nhdsGT (show (0 : ℝ) < x - 1 by linarith)] with ε hε
-        show (x - ε) ^ α < x ^ α
-        exact Real.rpow_lt_rpow (by linarith [hε.2]) (by linarith [hε.1]) hα
-    filter_upwards [ht1.eventually (pi_right_const (by linarith)),
-      ht2.eventually (pi_left_const hy)] with ε h1 h2
-    rw [h1, h2]; rfl
-  have hev_all : ∀ᶠ ε : ℝ in nhdsWithin 0 (Set.Ioi 0),
-      ∀ m ∈ Finset.range M',
-        (pi ((x + ε) ^ ((m + 1 : ℕ) : ℝ)⁻¹) + pi ((x - ε) ^ ((m + 1 : ℕ) : ℝ)⁻¹)) / 2 =
-          pi0 (x ^ ((m + 1 : ℕ) : ℝ)⁻¹) :=
-    (Filter.eventually_all_finset (Finset.range M')).mpr hev_term
+  obtain ⟨M, hM⟩ := pow_unbounded_of_one_lt (2 * x) one_lt_two
   refine tendsto_const_nhds.congr' ?_
-  filter_upwards [hev_plus, hev_minus, hev_all] with ε hp hm ha
-  rw [hp, hm, rPi0_eq_sum hx (by linarith : x < (2 : ℝ) ^ M')]
-  rw [← Finset.sum_add_distrib, Finset.sum_div]
-  refine Finset.sum_congr rfl fun m hm' ↦ ?_
-  have h1 := ha m hm'
-  rw [← h1]; ring
-
-private lemma sum_moebius_divisors (d : ℕ) (hd : d ≠ 0) :
-    ∑ n ∈ d.divisors, (ArithmeticFunction.moebius n : ℝ) = if d = 1 then 1 else 0 := by
-  have h : (ArithmeticFunction.moebius * (ArithmeticFunction.zeta : ArithmeticFunction ℤ)) d =
-      (1 : ArithmeticFunction ℤ) d := by
-    rw [ArithmeticFunction.moebius_mul_coe_zeta]
-  have hsum : ∑ n ∈ d.divisors, ArithmeticFunction.moebius n = if d = 1 then 1 else 0 := by
-    have hmul : (ArithmeticFunction.moebius * (ArithmeticFunction.zeta : ArithmeticFunction ℤ)) d =
-        ∑ n ∈ d.divisors, ArithmeticFunction.moebius n := by
-      rw [ArithmeticFunction.mul_apply]
-      refine Finset.sum_bij (fun x _ ↦ x.1) ?_ ?_ ?_ ?_
-      · intro x hx
-        rw [Nat.mem_divisorsAntidiagonal] at hx
-        rw [Nat.mem_divisors]; exact ⟨⟨x.2, hx.1.symm⟩, hx.2⟩
-      · intro x hx y hy hxy
-        rw [Nat.mem_divisorsAntidiagonal] at hx hy
-        have hx1 : x.1 ≠ 0 := fun h0 ↦ hx.2 (by rw [← hx.1, h0, zero_mul])
-        exact Prod.ext hxy (Nat.eq_of_mul_eq_mul_left (Nat.pos_of_ne_zero hx1)
-          (by rw [hx.1, hxy, hy.1]))
-      · intro k hk
-        rw [Nat.mem_divisors] at hk
-        refine ⟨(k, d / k), ?_, rfl⟩
-        rw [Nat.mem_divisorsAntidiagonal]; exact ⟨Nat.mul_div_cancel' hk.1, hk.2⟩
-      · intro x hx
-        rw [Nat.mem_divisorsAntidiagonal] at hx
-        have hx2 : x.2 ≠ 0 := fun h0 ↦ hd (by rw [← hx.1, h0, mul_zero])
-        simp [ArithmeticFunction.zeta_apply, hx2]
-    rw [← hmul, h, ArithmeticFunction.one_apply]
-  simpa using congr_arg (fun z : ℤ ↦ (z : ℝ)) hsum
+  filter_upwards [Ioo_mem_nhdsGT (by linarith : (0 : ℝ) < x - 1),
+    (Filter.eventually_all_finset (Finset.range M)).2 fun m _ ↦
+      pi_avg_ev hx (α := ((m + 1 : ℕ) : ℝ)⁻¹) (by positivity)] with ε hε h
+  rw [rPi0_eq_sum hx (by linarith : x < 2 ^ M),
+    rPi_eq_sum (by linarith [hε.1]) (by linarith [hε.2] : x + ε < 2 ^ M),
+    rPi_eq_sum (by linarith [hε.2]) (by linarith [hε.1] : x - ε < 2 ^ M),
+    ← Finset.sum_add_distrib, Finset.sum_div]
+  exact Finset.sum_congr rfl fun m hm ↦ by rw [h m hm]; ring
 
 private lemma mobius_inversion {x : ℝ} (hx : 1 < x) :
     pi0 x = ∑' n : ℕ,
       (ArithmeticFunction.moebius (n + 1) : ℝ) / ((n + 1 : ℕ) : ℝ) *
         rPi0 (x ^ ((n + 1 : ℕ) : ℝ)⁻¹) := by
   obtain ⟨M, hM⟩ := pow_unbounded_of_one_lt x (by norm_num : (1 : ℝ) < 2)
-  have hM_pos : 1 ≤ M := by
-    by_contra h0; push Not at h0
-    have : M = 0 := by omega
-    subst this; norm_num at hM; linarith
+  have hM_pos : 1 ≤ M := Nat.one_le_iff_ne_zero.2 (by rintro rfl; norm_num at hM; linarith)
   have htrunc : (∑' n : ℕ,
       (ArithmeticFunction.moebius (n + 1) : ℝ) / ((n + 1 : ℕ) : ℝ) *
         rPi0 (x ^ ((n + 1 : ℕ) : ℝ)⁻¹)) =
       ∑ n ∈ Finset.Icc 1 M,
         (ArithmeticFunction.moebius n : ℝ) / (n : ℝ) *
           ∑ m ∈ Finset.Icc 1 M, (m : ℝ)⁻¹ * pi0 (x ^ ((n * m : ℕ) : ℝ)⁻¹) := by
-    have ht1 : (∑' n : ℕ,
-        (ArithmeticFunction.moebius (n + 1) : ℝ) / ((n + 1 : ℕ) : ℝ) *
-          rPi0 (x ^ ((n + 1 : ℕ) : ℝ)⁻¹)) =
-        ∑ n ∈ Finset.range M,
-          (ArithmeticFunction.moebius (n + 1) : ℝ) / ((n + 1 : ℕ) : ℝ) *
-            rPi0 (x ^ ((n + 1 : ℕ) : ℝ)⁻¹) := by
-      refine tsum_eq_sum fun n hn ↦ ?_
-      rw [Finset.mem_range] at hn
-      have hlt := rpow_inv_lt_two hx hM (by omega : M ≤ n + 1)
-      have hz : rPi0 (x ^ ((n + 1 : ℕ) : ℝ)⁻¹) = 0 := by
-        unfold rPi0
-        refine (tsum_congr fun m ↦ ?_).trans tsum_zero
-        have hlt2 : (x ^ ((n + 1 : ℕ) : ℝ)⁻¹) ^ ((m + 1 : ℕ) : ℝ)⁻¹ < 2 := by
-          have h1 := rpow_inv_lt_two hx hM (le_trans (by omega : M ≤ n + 1) (Nat.le_mul_of_pos_right _ (Nat.succ_pos m)))
-          have hr : (x ^ ((n + 1 : ℕ) : ℝ)⁻¹) ^ ((m + 1 : ℕ) : ℝ)⁻¹ =
-              x ^ (((n + 1) * (m + 1) : ℕ) : ℝ)⁻¹ := by
-            rw [← Real.rpow_mul (by linarith), ← mul_inv, Nat.cast_mul]
-          linarith
-        rw [pi0_eq_zero_of_lt_two hlt2, mul_zero]
-      rw [hz, mul_zero]
-    rw [ht1]
     have hreidx : ∀ (f : ℕ → ℝ), ∑ i ∈ Finset.range M, f (i + 1) = ∑ k ∈ Finset.Icc 1 M, f k :=
       fun f ↦ by
         refine Finset.sum_bij (fun i _ ↦ i + 1) ?_ ?_ ?_ (fun _ _ ↦ rfl)
@@ -279,22 +122,22 @@ private lemma mobius_inversion {x : ℝ} (hx : 1 < x) :
         · intro i _ j _ h; omega
         · intro k hk; rw [Finset.mem_Icc] at hk
           exact ⟨k - 1, Finset.mem_range.mpr (by omega), by omega⟩
-    rw [hreidx (fun n ↦ (ArithmeticFunction.moebius n : ℝ) / (n : ℝ) * rPi0 (x ^ (n : ℝ)⁻¹))]
+    rw [tsum_eq_sum (s := Finset.range M) fun n hn ↦ by
+        have hlt := rpow_inv_lt_two hx hM (by simp at hn; omega : M ≤ n + 1)
+        have hz : rPi0 (x ^ ((n + 1 : ℕ) : ℝ)⁻¹) = 0 := (tsum_congr fun m ↦ by
+          rw [(pi_eq_zero_of_lt_two (rpow_inv_lt_two (Real.one_lt_rpow hx (by positivity))
+            (by rwa [pow_one]) (by omega : 1 ≤ m + 1))).2, mul_zero]).trans tsum_zero
+        rw [hz, mul_zero],
+      hreidx (fun n ↦ (ArithmeticFunction.moebius n : ℝ) / (n : ℝ) * rPi0 (x ^ (n : ℝ)⁻¹))]
     refine Finset.sum_congr rfl fun n hn ↦ ?_
     rw [Finset.mem_Icc] at hn
-    have hxn : 1 < x ^ (n : ℝ)⁻¹ :=
-      Real.one_lt_rpow hx (inv_pos.mpr (by exact_mod_cast hn.1))
-    have hxnM : x ^ (n : ℝ)⁻¹ < (2 : ℝ) ^ M := by
-      calc x ^ (n : ℝ)⁻¹ ≤ x ^ (1 : ℝ) := by
-            refine Real.rpow_le_rpow_of_exponent_le hx.le ?_
-            exact inv_le_one_of_one_le₀ (by exact_mod_cast hn.1)
-        _ = x := Real.rpow_one x
-        _ < (2 : ℝ) ^ M := hM
-    rw [rPi0_eq_sum hxn hxnM, hreidx (fun m ↦ (m : ℝ)⁻¹ * pi0 ((x ^ (n : ℝ)⁻¹) ^ (m : ℝ)⁻¹))]
+    rw [rPi0_eq_sum (Real.one_lt_rpow hx (inv_pos.2 (by exact_mod_cast hn.1)))
+        ((Real.rpow_le_self_of_one_le hx.le (inv_le_one_of_one_le₀ (by exact_mod_cast hn.1))).trans_lt
+          hM),
+      hreidx (fun m ↦ (m : ℝ)⁻¹ * pi0 ((x ^ (n : ℝ)⁻¹) ^ (m : ℝ)⁻¹))]
     congr 1
     refine Finset.sum_congr rfl fun m _ ↦ ?_
     rw [← Real.rpow_mul (by linarith), ← mul_inv, Nat.cast_mul]
-  rw [htrunc]
   have hprod :
       ∑ n ∈ Finset.Icc 1 M,
         (ArithmeticFunction.moebius n : ℝ) / (n : ℝ) *
@@ -307,37 +150,17 @@ private lemma mobius_inversion {x : ℝ} (hx : 1 < x) :
           (ArithmeticFunction.moebius n : ℝ) / (n : ℝ) *
             ∑ m ∈ Finset.Icc 1 M, (m : ℝ)⁻¹ * pi0 (x ^ ((n * m : ℕ) : ℝ)⁻¹) =
         ∑ p ∈ (Finset.Icc 1 M ×ˢ Finset.Icc 1 M).filter (fun p ↦ p.1 * p.2 ≤ M),
-          (ArithmeticFunction.moebius p.1 : ℝ) * ((p.1 * p.2 : ℕ) : ℝ)⁻¹ *
-            pi0 (x ^ ((p.1 * p.2 : ℕ) : ℝ)⁻¹) := by
+          (ArithmeticFunction.moebius p.1 : ℝ) * (((p.1 * p.2 : ℕ) : ℝ)⁻¹ *
+            pi0 (x ^ ((p.1 * p.2 : ℕ) : ℝ)⁻¹)) := by
       simp_rw [Finset.mul_sum]
-      rw [← Finset.sum_product']
-      have heq_f : ∑ p ∈ Finset.Icc 1 M ×ˢ Finset.Icc 1 M,
-          (ArithmeticFunction.moebius p.1 : ℝ) / (p.1 : ℝ) *
-            ((p.2 : ℝ)⁻¹ * pi0 (x ^ ((p.1 * p.2 : ℕ) : ℝ)⁻¹)) =
-          ∑ p ∈ Finset.Icc 1 M ×ˢ Finset.Icc 1 M,
-            (ArithmeticFunction.moebius p.1 : ℝ) * ((p.1 * p.2 : ℕ) : ℝ)⁻¹ *
-              pi0 (x ^ ((p.1 * p.2 : ℕ) : ℝ)⁻¹) :=
-        Finset.sum_congr rfl fun p _ ↦ by
-          rw [div_eq_mul_inv, Nat.cast_mul, mul_inv]; ring
-      rw [heq_f]
-      symm
-      refine Finset.sum_subset (Finset.filter_subset _ _) ?_
-      intro p hp hnot
-      simp only [Finset.mem_filter, not_and, not_le] at hnot
-      have hgt : M < p.1 * p.2 := hnot hp
-      have hlt := rpow_inv_lt_two hx hM (by omega : M ≤ p.1 * p.2)
-      rw [pi0_eq_zero_of_lt_two hlt, mul_zero]
+      rw [← Finset.sum_product', Finset.sum_filter]
+      refine Finset.sum_congr rfl fun p _ ↦ ?_
+      split_ifs with h
+      · rw [div_eq_mul_inv, Nat.cast_mul, mul_inv]; ring
+      · rw [(pi_eq_zero_of_lt_two (rpow_inv_lt_two hx hM (by omega))).2, mul_zero, mul_zero]
     rw [hL]
-    have hR :
-        ∑ d ∈ Finset.Icc 1 M,
-          (∑ n ∈ d.divisors, (ArithmeticFunction.moebius n : ℝ)) *
-            ((d : ℝ)⁻¹ * pi0 (x ^ (d : ℝ)⁻¹)) =
-        ∑ d ∈ Finset.Icc 1 M, ∑ n ∈ d.divisors,
-          (ArithmeticFunction.moebius n : ℝ) * (d : ℝ)⁻¹ * pi0 (x ^ (d : ℝ)⁻¹) := by
-      refine Finset.sum_congr rfl fun d _ ↦ ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun n _ ↦ by ring
-    rw [hR, Finset.sum_sigma']
+    simp_rw [Finset.sum_mul]
+    rw [Finset.sum_sigma']
     refine Finset.sum_bij (fun p _ ↦ ⟨p.1 * p.2, p.1⟩) ?_ ?_ ?_ ?_
     · intro p hp
       simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_Icc] at hp
@@ -360,18 +183,13 @@ private lemma mobius_inversion {x : ℝ} (hx : 1 < x) :
         refine ⟨⟨⟨hpos_n, by nlinarith⟩, ⟨hpos_m, by nlinarith⟩⟩, by rw [hmul]; exact hs.1.2⟩
       · exact Sigma.ext (Nat.mul_div_cancel' hs.2.1) (heq_of_eq rfl)
     · intro _ _; rfl
-  rw [hprod]
-  have hclean : ∀ d ∈ Finset.Icc 1 M,
-      (∑ n ∈ d.divisors, (ArithmeticFunction.moebius n : ℝ)) *
-        ((d : ℝ)⁻¹ * pi0 (x ^ (d : ℝ)⁻¹)) =
-      if d = 1 then pi0 x else 0 := fun d hd ↦ by
-    rw [Finset.mem_Icc] at hd
-    rw [sum_moebius_divisors d (by omega)]
-    split_ifs with h1
-    · subst h1; simp
-    · simp
-  rw [Finset.sum_congr rfl hclean, Finset.sum_ite_eq' (Finset.Icc 1 M) 1 (fun _ ↦ pi0 x),
-      if_pos (Finset.mem_Icc.mpr ⟨le_rfl, hM_pos⟩)]
+  rw [htrunc, hprod]
+  have h : ∀ d : ℕ, ∑ n ∈ d.divisors, (ArithmeticFunction.moebius n : ℝ) = if d = 1 then 1 else 0 :=
+    fun d ↦ by
+      rw [← Int.cast_sum, ← ArithmeticFunction.coe_mul_zeta_apply,
+        ArithmeticFunction.moebius_mul_coe_zeta, ArithmeticFunction.one_apply]
+      split_ifs <;> simp
+  simp [h, ite_mul, hM_pos]
 
 end OMA.P_mo_419790
 

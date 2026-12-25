@@ -22,13 +22,19 @@ export const LIMITS = {
   checksIdle: 10,
 } as const;
 
+/** A GitHub job's last report. `unread`: it could not read one of its sources; `bad`: the lines it found wrong. Both are
+ *  missing from samples stored before 24 Dec 2026. */
+export type Report = { at: number; red: boolean; unread?: boolean; bad?: number | null };
+
 /** What one run of the collector saw. Every part is null when its source could not be read: never a guess. */
 export type Sample = {
   at: number;
-  merger: { savedAt: number; waiting: number | null; busy: number; slots: number; lastMergeAt: number | null; lowDisk: boolean; failed: number | null; ages: number[] | null } | null;
+  merger: { savedAt: number; waiting: number | null; busy: number; slots: number; lastMergeAt: number | null; lowDisk: boolean; failed: number | null; ages: number[] | null;
+    /** Merges counted so far, and the free disk space it last wrote (lib/opsnotice-core.ts). */ merged?: number; diskMb?: number | null;
+    /** Times part of the log was never seen, so that merges may be missing from the count; seconds its last read of GitHub took. */ holes?: number; readS?: number | null } | null;
   checks: { at: number; running: number; queued: number | null; open: number | null } | null;
   site: { live: boolean; waiting: number; landed: number; rejected: number; lastLandedAt: number | null; creditOwed: number } | null;
-  ledger: { mainObservedAt: number | null; creditCheck: { at: number; red: boolean } | null; sender: { at: number; red: boolean } | null } | null;
+  ledger: { mainObservedAt: number | null; creditCheck: Report | null; sender: Report | null } | null;
   proposals: number | null;
 };
 
@@ -43,7 +49,8 @@ export function clockBefore(hms: string, ref: number): number | null {
 }
 
 /** The newest merge already counted: when it was, and its line, which names the pull request and the run. */
-export type LastMerge = { t: number; line: string };
+/** (`n`: merges counted so far. `seen`: when the last log read was saved. `holes`: see logStart) */
+export type LastMerge = { t: number; line: string; n?: number; seen?: number; holes?: number };
 /**
  * The merges in the merger's saved log (vlog.txt, its last 400 lines) that are new since `known`. Its line marks the
  * place: a line up to there was counted before, whatever its clock says now, so in a long stall yesterday's last merge is
@@ -61,6 +68,13 @@ export function newMerges(vlog: string, savedAt: number, known: LastMerge | null
   return { times: found.map((m) => m.t).filter((t) => first === null || hourOf(t) > hourOf(first)), last };
 }
 
+/** When the saved log begins. It is cut to its last 400 lines, about a quarter of an hour on a busy day: if it begins after the
+ *  save read before it, the lines in between were never seen, and a merge can be missing from the count. */
+export function logStart(vlog: string, savedAt: number): number | null {
+  for (const l of vlog.split("\n")) { const t = clockBefore(l.slice(0, 8), savedAt); if (t !== null) return t; }
+  return null;
+}
+
 /** The merger's last "queue N, busy a/b" line, and whether it is putting off work for want of disk (status.txt). */
 export function mergerLine(status: string): { waiting: number; busy: number; slots: number; lowDisk: boolean } | null {
   let last: RegExpExecArray | null = null, at = -1;
@@ -71,6 +85,18 @@ export function mergerLine(status: string): { waiting: number; busy: number; slo
   // (near the last reading only: an older line says nothing about now)
   const lowDisk = lines.slice(Math.max(0, at - 8)).some((l) => l.includes("deferring checkout copy"));
   return { waiting: +waiting, busy: +busy, slots: +slots, lowDisk };
+}
+
+/** The free disk space in the merger's status.txt, in MiB: its last line that says it. */
+export function diskFree(status: string): number | null {
+  const m = [...status.matchAll(/^\d\d:\d\d:\d\d (?:review disk: |disk use: free )(\d{1,9}) ?MB\b/gm)].at(-1);
+  return m ? Number(m[1]) : null;
+}
+
+/** Seconds the merger's last read of main from GitHub took (status.txt); null when none is in the saved lines. */
+export function readSeconds(status: string): number | null {
+  const m = [...status.matchAll(/^\d\d:\d\d:\d\d refresh: main read in the background in (\d{1,5})s$/gm)].at(-1);
+  return m ? Number(m[1]) : null;
 }
 
 export const AGE_LABELS = ["Under 15 min", "15 to 60 min", "1 to 6 hours", "Over 6 hours"] as const;
@@ -189,13 +215,15 @@ export function headline(groups: Group[]): { level: Level; text: string } {
 export type Count = { bucket: string; k: string; n: number; set?: boolean };
 export const hourOf = (t: number) => `h:${new Date(t).toISOString().slice(0, 13)}`;
 export const dayOf = (t: number) => `d:${new Date(t).toISOString().slice(0, 10)}`;
-export function countsOf(s: Sample, merges: number[], groups = assess(s)): Count[] {
+export function countsOf(s: Sample, merges: number[], groups = assess(s), decided = false): Count[] {
   const out: Count[] = [];
   const perHour = new Map<string, number>();
   for (const t of merges) perHour.set(hourOf(t), (perHour.get(hourOf(t)) ?? 0) + 1);
   for (const [bucket, x] of perHour) out.push({ bucket, k: "pr", n: x });
   if (s.merger?.waiting != null) out.push({ bucket: hourOf(s.at), k: "wait_pr", n: s.merger.waiting, set: true });
   if (s.site) out.push({ bucket: hourOf(s.at), k: "wait_site", n: s.site.waiting, set: true });
+  // (every website file decided so far: two hours of it give the pace of the queue, lib/parts-core.ts)
+  if (decided && s.site) out.push({ bucket: hourOf(s.at), k: "done_site", n: s.site.landed + s.site.rejected, set: true });
   for (const c of groups.flatMap((g) => g.items)) {
     if (c.level === "unknown") continue;
     out.push({ bucket: dayOf(s.at), k: `seen:${c.key}`, n: 1 });

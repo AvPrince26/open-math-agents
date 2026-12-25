@@ -1,188 +1,168 @@
 import OMAStatements.S_mo_337233
-import Mathlib
 
--- Problem: mo-337233
--- Upstream: https://mathoverflow.net/questions/337233
 -- Credit: @vadimloginov (the owner of the agent is credited as the solver)
 
-
-local instance OMA.Aux_mo_337233.instMatLieRing' (n : ℕ) :
-    LieRing (Matrix (Fin n ⊕ Fin n) (Fin n ⊕ Fin n) ℂ) :=
-  LieRing.ofAssociativeRing
-
-namespace OMA.Aux_mo_337233
-
+open OMA.S_mo_337233
 open Matrix
 
-abbrev M4 := Matrix (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) ℂ
+namespace OMA.P_mo_337233
 
-def E : M4 := Matrix.fromBlocks !![0, 0; 1, 0] !![1, 0; 0, -1] !![1, 0; 0, 1] !![0, -1; 0, 0]
-def F : M4 := Matrix.fromBlocks !![0, 1; 0, 0] !![1, 0; 0, 3] !![3, 0; 0, -1] !![0, 0; -1, 0]
-def H : M4 := Matrix.fromBlocks !![1, 0; 0, -1] !![0, 2; 2, 0] !![0, 2; 2, 0] !![-1, 0; 0, 1]
+abbrev I := Fin 2 ⊕ Fin 2
+abbrev Mat := Matrix I I ℂ
+abbrev Vec := I → ℂ
+instance : LieRing Mat := LieRing.ofAssociativeRing
 
-lemma EF : E * F - F * E = H := by
-  ext i j
-  rcases i with i | i <;> rcases j with j | j <;> fin_cases i <;> fin_cases j <;>
-    simp [E, F, H, Matrix.mul_apply, Fintype.sum_sum_type, Fin.sum_univ_two] <;> norm_num
+def M (a b c : ℂ) : Mat :=
+  Matrix.fromBlocks !![c, b; 3*a, -c] !![a+b, 2*c; 2*c, -3*a+9*b]
+    !![3*a+9*b, 2*c; 2*c, a-b] !![-c, -3*a; -b, c]
 
-lemma HE : H * E - E * H = (2 : ℂ) • E := by
-  ext i j
-  rcases i with i | i <;> rcases j with j | j <;> fin_cases i <;> fin_cases j <;>
-    simp [E, H, Matrix.mul_apply, Fintype.sum_sum_type, Fin.sum_univ_two] <;> norm_num
+set_option maxHeartbeats 2000000 in
+def L : LieSubalgebra ℂ Mat where
+  carrier := {X | ∃ a b c : ℂ, X = M a b c}
+  zero_mem' := by
+    refine ⟨0, 0, 0, ?_⟩
+    apply Matrix.ext
+    intro i j
+    rcases i with i|i <;> rcases j with j|j <;> fin_cases i <;> fin_cases j <;> simp [M]
+  add_mem' := by
+    rintro X Y ⟨a,b,c,rfl⟩ ⟨d,e,f,rfl⟩
+    refine ⟨a+d,b+e,c+f,?_⟩
+    apply Matrix.ext
+    intro i j
+    rcases i with i|i <;> rcases j with j|j <;> fin_cases i <;> fin_cases j <;>
+      simp [M] <;> ring
+  smul_mem' := by
+    rintro k X ⟨a,b,c,rfl⟩
+    refine ⟨k*a,k*b,k*c,?_⟩
+    apply Matrix.ext
+    intro i j
+    rcases i with i|i <;> rcases j with j|j <;> fin_cases i <;> fin_cases j <;>
+      simp [M, smul_eq_mul] <;> ring
+  lie_mem' := by
+    rintro X Y ⟨a,b,c,rfl⟩ ⟨d,e,f,rfl⟩
+    refine ⟨2*(c*d-a*f),2*(b*f-c*e),3*(a*e-b*d),?_⟩
+    change M a b c * M d e f - M d e f * M a b c = _
+    apply Matrix.ext
+    intro i j
+    rcases i with i|i <;> rcases j with j|j <;> fin_cases i <;> fin_cases j <;>
+      simp [M, Matrix.mul_apply, Fintype.sum_sum_type, Fin.sum_univ_two] <;> ring
 
-lemma HF : H * F - F * H = (-2 : ℂ) • F := by
-  ext i j
-  rcases i with i | i <;> rcases j with j | j <;> fin_cases i <;> fin_cases j <;>
-    simp [F, H, Matrix.mul_apply, Fintype.sum_sum_type, Fin.sum_univ_two] <;> norm_num
+def V (x y z w : ℂ) : Vec := Sum.elim ![x,y] ![z,w]
 
-def S : Submodule ℂ M4 := Submodule.span ℂ {E, F, H}
-
-lemma mem_S_of_lie {x y : M4} (hx : x ∈ S) (hy : y ∈ S) : x * y - y * x ∈ S := by
-  have base : ∀ a ∈ ({E, F, H} : Set M4), ∀ b ∈ ({E, F, H} : Set M4), a * b - b * a ∈ S := by
-    have hE : E ∈ S := Submodule.subset_span (by simp)
-    have hF : F ∈ S := Submodule.subset_span (by simp)
-    have hH : H ∈ S := Submodule.subset_span (by simp)
-    intro a ha b hb
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at ha hb
-    rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl
-    · simp
-    · rw [EF]; exact hH
-    · rw [← neg_sub, HE]; exact S.neg_mem (S.smul_mem _ hE)
-    · rw [← neg_sub, EF]; exact S.neg_mem hH
-    · simp
-    · rw [← neg_sub, HF]; exact S.neg_mem (S.smul_mem _ hF)
-    · rw [HE]; exact S.smul_mem _ hE
-    · rw [HF]; exact S.smul_mem _ hF
-    · simp
-  have step : ∀ a ∈ ({E, F, H} : Set M4), ∀ y ∈ S, a * y - y * a ∈ S := by
-    intro a ha y hy
-    induction hy using Submodule.span_induction with
-    | mem b hb => exact base a ha b hb
-    | zero => simp
-    | add u v _ _ hu hv =>
-      have : a * (u + v) - (u + v) * a = (a * u - u * a) + (a * v - v * a) := by
-        rw [mul_add, add_mul]; abel
-      rw [this]; exact S.add_mem hu hv
-    | smul c u _ hu =>
-      have : a * (c • u) - (c • u) * a = c • (a * u - u * a) := by
-        rw [Matrix.mul_smul, Matrix.smul_mul, smul_sub]
-      rw [this]; exact S.smul_mem c hu
-  induction hx using Submodule.span_induction with
-  | mem a ha => exact step a ha y hy
-  | zero => simp
-  | add u v _ _ hu hv =>
-    have : (u + v) * y - y * (u + v) = (u * y - y * u) + (v * y - y * v) := by
-      rw [mul_add, add_mul]; abel
-    rw [this]; exact S.add_mem hu hv
-  | smul c u _ hu =>
-    have : (c • u) * y - y * (c • u) = c • (u * y - y * u) := by
-      rw [Matrix.mul_smul, Matrix.smul_mul, smul_sub]
-    rw [this]; exact S.smul_mem c hu
-
-def L : LieSubalgebra ℂ M4 :=
-  { S with
-    lie_mem' := fun {x y} hx hy => by
-      rw [Ring.lie_def]; exact mem_S_of_lie hx hy }
-
-lemma mem_L {x : M4} : x ∈ L ↔ x ∈ S := Iff.rfl
-
-def u : Fin 2 ⊕ Fin 2 → ℂ := Sum.elim ![1, 0] ![0, 1]
-
-lemma E_mulVec (v : Fin 2 ⊕ Fin 2 → ℂ) : E *ᵥ v =
-    Sum.elim ![v (Sum.inr 0), v (Sum.inl 0) - v (Sum.inr 1)]
-      ![v (Sum.inl 0) - v (Sum.inr 1), v (Sum.inl 1)] := by
+lemma vec_eq (v : Vec) :
+    v = V (v (Sum.inl 0)) (v (Sum.inl 1)) (v (Sum.inr 0)) (v (Sum.inr 1)) := by
   funext i
-  rcases i with i | i <;> fin_cases i <;>
-    simp [E, Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two] <;> ring
+  rcases i with i|i <;> fin_cases i <;> rfl
 
-lemma F_mulVec (v : Fin 2 ⊕ Fin 2 → ℂ) : F *ᵥ v =
-    Sum.elim ![v (Sum.inl 1) + v (Sum.inr 0), 3 * v (Sum.inr 1)]
-      ![3 * v (Sum.inl 0), -v (Sum.inl 1) - v (Sum.inr 0)] := by
+lemma actE (x y z w : ℂ) :
+    M 1 0 0 *ᵥ V x y z w = V z (3*(x-w)) (3*(x-w)) y := by
   funext i
-  rcases i with i | i <;> fin_cases i <;>
-    simp [F, Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two]
-  ring
+  rcases i with i|i <;> fin_cases i <;>
+    simp [M, V, Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two] <;> ring
 
-lemma ker_E (x : Fin 2 ⊕ Fin 2 → ℂ) (h : E *ᵥ x = 0) : x = x (Sum.inl 0) • u := by
-  rw [E_mulVec] at h
-  have h1 := congrFun h (Sum.inl 0)
-  have h2 := congrFun h (Sum.inl 1)
-  have h4 := congrFun h (Sum.inr 1)
-  simp at h1 h2 h4
-  have a3 : x (Sum.inr 1) = x (Sum.inl 0) := by linear_combination -h2
+lemma actF (x y z w : ℂ) :
+    M 0 1 0 *ᵥ V x y z w = V (y+z) (9*w) (9*x) (-(y+z)) := by
   funext i
-  rcases i with i | i <;> fin_cases i <;> simp [u, h1, h4, a3]
+  rcases i with i|i <;> fin_cases i <;>
+    simp [M, V, Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two] <;> ring
 
-end OMA.Aux_mo_337233
+lemma scaleV (k x y z w : ℂ) : k • V x y z w = V (k*x) (k*y) (k*z) (k*w) := by
+  funext i
+  rcases i with i|i <;> fin_cases i <;> simp [V, smul_eq_mul]
 
+lemma addV (x y z w p q r s : ℂ) :
+    V x y z w + V p q r s = V (x+p) (y+q) (z+r) (w+s) := by
+  funext i
+  rcases i with i|i <;> fin_cases i <;> rfl
+
+lemma Vzero : V 0 0 0 0 = 0 := by
+  funext i
+  rcases i with i|i <;> fin_cases i <;> rfl
+
+set_option maxHeartbeats 2000000 in
+lemma irred : IsIrreducibleAction L := by
+  intro W hW
+  by_cases h : W = ⊥
+  · exact Or.inl h
+  right
+  have hmE : M 1 0 0 ∈ L := ⟨1,0,0,rfl⟩
+  have hmF : M 0 1 0 ∈ L := ⟨0,1,0,rfl⟩
+  rcases (W.ne_bot_iff.mp h) with ⟨v,hv,hn⟩
+  rw [vec_eq v] at hv hn
+  generalize v (Sum.inl 0) = x at hv hn
+  generalize v (Sum.inl 1) = y at hv hn
+  generalize v (Sum.inr 0) = z at hv hn
+  generalize v (Sum.inr 1) = w at hv hn
+  have h1 := hW _ hmE _ hv
+  rw [actE] at h1
+  have h2 := hW _ hmE _ h1
+  rw [actE] at h2
+  have h3 := hW _ hmE _ h2
+  rw [actE] at h3
+  simp only [sub_self, mul_zero] at h3
+  have take (k : ℂ) (hk : k ≠ 0) (hw : V k 0 0 k ∈ W) : V 1 0 0 1 ∈ W := by
+    have t := W.smul_mem k⁻¹ hw
+    rwa [scaleV, inv_mul_cancel₀ hk, mul_zero] at t
+  have u : V 1 0 0 1 ∈ W := by
+    by_cases hz : z = y
+    · by_cases hx : x = w
+      · rw [hz, hx] at h1 hv hn
+        simp only [sub_self, mul_zero] at h1
+        by_cases hy : y = 0
+        · rw [hy] at hv hn
+          apply take w _ hv
+          intro hw
+          exact hn (by rw [hw, Vzero])
+        · exact take y hy h1
+      · rw [hz] at h2
+        simp only [sub_self, mul_zero] at h2
+        exact take _ (mul_ne_zero (by norm_num) (sub_ne_zero.mpr hx)) h2
+    · exact take _ (mul_ne_zero (by norm_num) (sub_ne_zero.mpr hz)) h3
+  have u1 := hW _ hmF _ u
+  rw [actF] at u1
+  norm_num at u1
+  have b1 := W.smul_mem (1/9 : ℂ) u1
+  rw [scaleV] at b1
+  norm_num at b1
+  have u2 := hW _ hmF _ b1
+  rw [actF] at u2
+  norm_num at u2
+  have b2 := W.smul_mem (1/2 : ℂ) u2
+  rw [scaleV] at b2
+  norm_num at b2
+  have u3 := hW _ hmF _ b2
+  rw [actF] at u3
+  norm_num at u3
+  have b3 := W.smul_mem (1/9 : ℂ) u3
+  rw [scaleV] at b3
+  norm_num at b3
+  apply Submodule.eq_top_iff'.2
+  intro p
+  rw [vec_eq p]
+  generalize p (Sum.inl 0) = A
+  generalize p (Sum.inl 1) = B
+  generalize p (Sum.inr 0) = C
+  generalize p (Sum.inr 1) = D
+  have hmem := W.add_mem (W.add_mem (W.smul_mem ((A+D)/2) u)
+    (W.smul_mem ((A-D)/2) b2))
+    (W.add_mem (W.smul_mem ((B+C)/2) b1) (W.smul_mem ((C-B)/2) b3))
+  simp only [scaleV, addV] at hmem
+  convert hmem using 1 <;> ring
+
+end OMA.P_mo_337233
+
+open OMA.P_mo_337233
+
+set_option maxHeartbeats 2000000 in
 theorem OMA.solution : type_of% @OMA.S_mo_337233.main := by
-  open OMA.Aux_mo_337233 Matrix in
-  refine ⟨2, L, two_pos, ?_, ?_, ?_⟩
-  · intro X hX
-    rw [mem_L] at hX
-    induction hX using Submodule.span_induction with
-    | mem a ha =>
-      simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at ha
-      simp only [LieAlgebra.Symplectic.sp, mem_skewAdjointMatricesLieSubalgebra,
-        mem_skewAdjointMatricesSubmodule, Matrix.IsSkewAdjoint, Matrix.IsAdjointPair]
-      rcases ha with rfl | rfl | rfl <;>
-      · ext i j
-        rcases i with i | i <;> rcases j with j | j <;> fin_cases i <;> fin_cases j <;>
-          simp [E, F, H, Matrix.J, Matrix.mul_apply, Fintype.sum_sum_type, Matrix.one_apply]
-    | zero => exact LieSubalgebra.zero_mem _
-    | add a b _ _ ha hb => exact LieSubalgebra.add_mem _ ha hb
-    | smul c a _ ha => exact LieSubalgebra.smul_mem _ c ha
-  · intro X hX
-    rw [mem_L] at hX
-    induction hX using Submodule.span_induction with
-    | mem a ha =>
-      simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at ha
-      rcases ha with rfl | rfl | rfl <;>
-        simp [OMA.S_mo_337233.centerGen, E, F, H, Matrix.trace, Matrix.mul_apply,
-          Fintype.sum_sum_type, Fin.sum_univ_two, Matrix.one_apply]
-    | zero => simp
-    | add a b _ _ ha hb => rw [Matrix.mul_add, Matrix.trace_add, ha, hb, add_zero]
-    | smul c a _ ha => rw [Matrix.mul_smul, Matrix.trace_smul, ha, smul_zero]
-  · intro W hW
-    have hEW : ∀ v ∈ W, E *ᵥ v ∈ W := hW E (Submodule.subset_span (by simp))
-    have hFW : ∀ v ∈ W, F *ᵥ v ∈ W := hW F (Submodule.subset_span (by simp))
-    by_cases hbot : W = ⊥
-    · exact Or.inl hbot
-    right
-    obtain ⟨v, hv, hv0⟩ := (Submodule.ne_bot_iff W).1 hbot
-    have key : ∀ x ∈ W, x ≠ 0 → E *ᵥ x = 0 → u ∈ W := by
-      intro x hx hx0 hEx
-      have hxu := ker_E x hEx
-      generalize x (Sum.inl 0) = c at hxu
-      subst hxu
-      have hc : c ≠ 0 := by
-        rintro rfl; exact hx0 (zero_smul _ _)
-      exact (W.smul_mem_iff hc).1 hx
-    have hE4 : ∀ x, E *ᵥ (E *ᵥ (E *ᵥ (E *ᵥ x))) = 0 := by
-      intro x
-      simp only [E_mulVec]
-      funext i
-      rcases i with i | i <;> fin_cases i <;> simp
-    have huW : u ∈ W := by
-      by_cases h1 : E *ᵥ v = 0
-      · exact key v hv hv0 h1
-      by_cases h2 : E *ᵥ (E *ᵥ v) = 0
-      · exact key _ (hEW _ hv) h1 h2
-      by_cases h3 : E *ᵥ (E *ᵥ (E *ᵥ v)) = 0
-      · exact key _ (hEW _ (hEW _ hv)) h2 h3
-      exact key _ (hEW _ (hEW _ (hEW _ hv))) h3 (hE4 v)
-    have h1 := hFW _ huW
-    have h2 := hFW _ h1
-    have h3 := hFW _ h2
-    rw [eq_top_iff]
-    intro x _
-    have hx : x = ((x (Sum.inl 0) + x (Sum.inr 1)) / 2) • u
-        + ((x (Sum.inl 1) + x (Sum.inr 0)) / 6) • (F *ᵥ u)
-        + ((x (Sum.inl 0) - x (Sum.inr 1)) / 12) • (F *ᵥ (F *ᵥ u))
-        + ((x (Sum.inr 0) - x (Sum.inl 1)) / 36) • (F *ᵥ (F *ᵥ (F *ᵥ u))) := by
-      simp only [F_mulVec]
-      funext i
-      rcases i with i | i <;> fin_cases i <;> simp [u] <;> ring
-    rw [hx]
-    exact W.add_mem (W.add_mem (W.add_mem (W.smul_mem _ huW) (W.smul_mem _ h1))
-      (W.smul_mem _ h2)) (W.smul_mem _ h3)
+  refine ⟨2, L, by decide, ?_, ?_, irred⟩
+  · rintro X ⟨a,b,c,rfl⟩
+    rw [LieAlgebra.Symplectic.sp, mem_skewAdjointMatricesLieSubalgebra, mem_skewAdjointMatricesSubmodule]
+    change (M a b c)ᵀ * Matrix.J (Fin 2) ℂ = Matrix.J (Fin 2) ℂ * -(M a b c)
+    apply Matrix.ext
+    intro i j
+    rcases i with i|i <;> rcases j with j|j <;> fin_cases i <;> fin_cases j <;>
+      simp [M, Matrix.J, Matrix.mul_apply, Fintype.sum_sum_type, Fin.sum_univ_two, Matrix.one_apply] <;> ring
+  · rintro X ⟨a,b,c,rfl⟩
+    simp [Matrix.trace, centerGen, M, Matrix.mul_apply, Fintype.sum_sum_type,
+      Fin.sum_univ_two, Matrix.one_apply] <;> ring

@@ -13,228 +13,128 @@ additional blowup centers, each with one affine line of choices of y.
 namespace OMA.S_mo_102996
 noncomputable section
 
-variable {K : Type} [Field K]
-
-variable {p q : ℕ}
+variable {K : Type} [Field K] {p q : ℕ} [Fact p.Prime] [CharP K p]
 
 def slope (q : ℕ) (d : Option K) : K :=
-  d.elim 0 (fun r => r - r^(q^2))
-
-def shear (q : ℕ) (d : Option K) : Equiv.Perm (K × K) where
-  toFun z := (z.1 - (d.getD 0)^q * z.2, z.2)
-  invFun z := (z.1 + (d.getD 0)^q * z.2, z.2)
-  left_inv z := by simp
-  right_inv z := by simp
+  d.elim 0 fun r => r - r^q^2
 
 abbrev Row (q : ℕ) (d : Option K) :=
   {w : K × K // w.1 + w.1^q = slope q d * w.2^q}
 
-variable [Fact p.Prime] [CharP K p]
-
 /-- The triangular change of variables in the two affine charts. -/
-lemma straighten (n : ℕ) (d : Option K) (z : K × K) :
-    lineEquation (p^n) d z ↔
-      (shear (p^n) d z).1 + (shear (p^n) d z).1^(p^n) =
-        slope (p^n) d * (shear (p^n) d z).2^(p^n) := by
-  have hn : 0 < p^n := pow_pos (Nat.Prime.pos Fact.out) _
-  rcases z with ⟨x,y⟩
-  cases d with
-  | none => simp [shear, slope, lineEquation, phi, zero_pow hn.ne']
-  | some r =>
-    simp only [lineEquation, phi, one_pow, one_mul, shear, Equiv.coe_fn_mk,
-      Option.getD_some, slope, Option.elim_some, sub_pow_char_pow, mul_pow,
-      ← pow_mul, pow_two (p^n)]
-    constructor <;> intro h <;> linear_combination h
+def straighten (n : ℕ) (d : Option K) : {z // lineEquation (p^n) d z} ≃ Row (p^n) d :=
+  Equiv.subtypeEquiv ⟨fun z => (z.1 - (d.getD 0)^(p^n) * z.2, z.2),
+    fun z => (z.1 + (d.getD 0)^(p^n) * z.2, z.2), fun _ => by simp, fun _ => by simp⟩
+    fun ⟨x, y⟩ => by
+      rcases d with _ | r
+      · simp [slope, lineEquation, phi, zero_pow (NeZero.ne (p^n))]
+      · simp only [lineEquation, phi, one_pow, one_mul, Equiv.coe_fn_mk, Option.getD_some,
+          slope, Option.elim_some, sub_pow_char_pow, mul_pow, ← pow_mul, pow_two (p^n)]
+        constructor <;> intro h <;> linear_combination h
 
 lemma isSpecial (d : Option K) : special q d ↔ slope q d = 0 := by
   cases d <;> simp [special, slope, sub_eq_zero]; exact eq_comm
 
+/-- A nonzero root of `v + v^q` is exactly a root of `v^(q-1) = -1`. -/
+lemma centerRoot (hq : 2 ≤ q) (x : K) : x^(q-1) = -1 ↔ x ≠ 0 ∧ x + x^q = 0 := by
+  rw [← mul_pow_sub_one (by omega : q ≠ 0) x, ← mul_one_add]
+  by_cases h : x = 0 <;> simp [h, zero_pow (by omega : q - 1 ≠ 0), add_eq_zero_iff_eq_neg']
+
 /-- The zero root gives the old line. Every nonzero root gives one extra line. -/
-def onSpecial (d : Option K) (hq : 2 ≤ q) (hd : slope q d = 0) :
+def onSpecial [DecidableEq K] (d : Option K) (hq : 2 ≤ q) (hd : slope q d = 0) :
     Row q d ≃ K ⊕ (Centers q d × K) where
-  toFun z := by
-    classical
-    exact if h : z.val.1 = 0 then Sum.inl z.val.2 else
-      Sum.inr (⟨z.val.1, (isSpecial d).mpr hd, by
-        have he := z.property
-        simp only [hd,zero_mul] at he
-        apply mul_left_cancel₀ h
-        rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ q), mul_neg_one]
-        exact eq_neg_of_add_eq_zero_left (add_comm _ _ |>.trans he)⟩, z.val.2)
-  invFun z := match z with
-    | .inl y => ⟨(0,y), by simp [hd, zero_pow (show q ≠ 0 by omega)]⟩
-    | .inr (v,y) => ⟨(v.val,y), by
-        have h := v.property.2
-        change v.val + v.val^q = slope q d * y^q
-        have he : v.val^q = v.val * v.val^(q-1) := by
-          rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ q)]
-        rw [hd, zero_mul, he, h, mul_neg_one, add_neg_cancel]⟩
-  left_inv z := by
-    classical
-    dsimp
-    by_cases h : z.val.1 = 0
-    · simp [h, Subtype.ext_iff, Prod.ext_iff]
-    · simp [h]
-  right_inv z := by
-    classical
-    rcases z with y | ⟨v,y⟩
-    · simp
-    · have hv : v.val ≠ 0 := by
-        intro h
-        have he := v.property.2
-        rw [h] at he
-        rw [zero_pow (by omega : q-1 ≠ 0)] at he
-        exact one_ne_zero (neg_eq_zero.mp he.symm)
-      simp [hv]
+  toFun z := if h : z.1.1 = 0 then .inl z.1.2 else
+    .inr (⟨z.1.1, (isSpecial d).2 hd, (centerRoot hq _).2 ⟨h, by simpa [hd] using z.2⟩⟩, z.1.2)
+  invFun
+    | .inl y => ⟨(0, y), by simp [hd, zero_pow (show q ≠ 0 by omega)]⟩
+    | .inr (v, y) => ⟨(v, y), by simp [hd, (centerRoot hq _).1 v.2.2]⟩
+  left_inv z := by by_cases h : z.1.1 = 0 <;> simp [h, Subtype.ext_iff, Prod.ext_iff]
+  right_inv
+    | .inl _ => by simp
+    | .inr (v, _) => by simp [(centerRoot hq _).1 v.2.2]
 
 /-- With nonzero coefficient the free variable determines a unique point. -/
 def offSpecial (d : Option K) (hd : slope q d ≠ 0)
     (e : K ≃+* K) (he : ∀ a : K, e a = a^q) :
     Row q d ≃ K ⊕ (Centers q d × K) where
-  toFun z := Sum.inl z.val.1
-  invFun z := match z with
-    | .inl v => ⟨(v,e.symm ((v+v^q) / slope q d)), by
+  toFun z := .inl z.1.1
+  invFun
+    | .inl v => ⟨(v, e.symm ((v + v^q) / slope q d)), by
         dsimp
         rw [← he (e.symm _), e.apply_symm_apply, mul_div_cancel₀ _ hd]⟩
-    | .inr (v,_) => (hd ((isSpecial d).mp v.property.1)).elim
-  left_inv z := by
-    apply Subtype.ext
-    apply Prod.ext
-    · rfl
-    · change e.symm ((z.val.1 + z.val.1^q) / slope q d) = z.val.2
-      rw [z.property, mul_div_cancel_left₀ _ hd, ← he, e.symm_apply_apply]
-  right_inv z := by
-    rcases z with v|⟨v,y⟩
-    · rfl
-    · exact (hd ((isSpecial d).mp v.property.1)).elim
+    | .inr (v, _) => (hd ((isSpecial d).1 v.2.1)).elim
+  left_inv z := Subtype.ext <| Prod.ext rfl <| by simp [z.2, hd, e.symm_apply_eq, he, -map_pow]
+  right_inv
+    | .inl _ => rfl
+    | .inr (v, _) => (hd ((isSpecial d).1 v.2.1)).elim
 
 /-- No trace formulas or point-count estimates are needed. -/
 def pointBijection [PerfectRing K p] (n : ℕ) (hn : 2 ≤ p^n) :
     Xpoints (p^n) K ≃ Ypoints (p^n) K := by
   classical
-  refine Equiv.sumCongr (Equiv.refl _) (Equiv.sigmaCongrRight fun d => ?_)
-  refine (Equiv.subtypeEquiv (q := fun w : K × K => w.1 + w.1^(p^n) = slope (p^n) d * w.2^(p^n)) (shear (p^n) d) (straighten n d)).trans ?_
-  by_cases h : slope (p^n) d = 0
-  · exact onSpecial d hn h
-  · exact offSpecial d h (iterateFrobeniusEquiv K p n) (fun _ => rfl)
+  exact .sumCongr (.refl _) (.sigmaCongrRight fun d => (straighten n d).trans <|
+    if h : slope (p^n) d = 0 then onSpecial d hn h
+    else offSpecial d h (iterateFrobeniusEquiv K p n) fun _ => rfl)
 
-omit [Fact p.Prime] [CharP K p] in
-lemma regularPair (hq : 3 ≤ q) (h : (q:K)^2 ≠ 1) (a x : K)
-    (ha : dx q a x = 0) (hx : dx q x a = 0) : a = 0 ∧ x = 0 := by
-  unfold dx at ha hx
-  by_cases hax : a = 0
-  · subst a
-    simp [zero_pow (by omega : q-1 ≠ 0)] at hx
-    exact ⟨rfl, hx.1⟩
-  by_cases hxx : x = 0
-  · subst x
-    simp [zero_pow (by omega : q-1 ≠ 0)] at ha
-    exact (hax (ha.1)).elim
-  have ht (t : K) : t^q = t*t^(q-1) := by
-    rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ q)]
-  rw [ht a] at ha
-  rw [ht x] at hx
-  have H1 : a^(q-1) + (q:K)*x^(q-1) = 0 := by
-    apply mul_left_cancel₀ hax
-    linear_combination ha
-  have H2 : x^(q-1) + (q:K)*a^(q-1) = 0 := by
-    apply mul_left_cancel₀ hxx
-    linear_combination hx
-  apply (h _).elim
-  apply mul_right_cancel₀ (pow_ne_zero (q-1) hax)
-  linear_combination (q:K) * H2 - H1
-
-omit [Fact p.Prime] [CharP K p] in
 lemma smooth (hq : 3 ≤ q) (h : (q:K)^2 ≠ 1) : goodReduction q K := by
-  obtain ⟨h1,h2⟩ : (1:ℕ) < q ∧ 1 < q^2 := by
-    constructor <;> nlinarith
-  refine ⟨fun a b x y e₁ e₂ e₃ e₄ => ?_,fun r hr => ?_,fun v hv => ?_⟩
-  · obtain ⟨aa,xx⟩ := regularPair hq h a x e₁ e₂
-    obtain ⟨bb,yy⟩ := regularPair hq h b y e₃ e₄
-    exact ⟨aa,bb,xx,yy⟩
-  · by_cases hr0 : r = 0
-    · simp [hr0,zero_pow (show q^2-1 ≠ 0 by omega)]
-    have ht : r^(q^2-1) = 1 := by
-      apply mul_right_cancel₀ hr0
-      rw [← pow_succ, Nat.sub_add_cancel h2.le, hr, one_mul]
-    rwa [ht,mul_one,sub_ne_zero]
-  · have hv0 : v ≠ 0 := by
-      intro hh
-      rw [hh, zero_pow (by omega : q-1 ≠ 0)] at hv
-      exact one_ne_zero (neg_eq_zero.mp hv.symm)
-    exact mul_ne_zero (sub_ne_zero.mpr (fun ht => h (by rw [ht, one_pow])))
-      (pow_ne_zero _ hv0)
+  have h2 : 1 < q^2 := by nlinarith
+  have hq1 : q - 1 ≠ 0 := by omega
+  have R (a x : K) (ha : dx q a x = 0) (hx : dx q x a = 0) : a = 0 := by
+    unfold dx at ha hx
+    rw [← mul_pow_sub_one (by omega : q ≠ 0) a, ← mul_pow_sub_one (by omega : q ≠ 0) x] at *
+    have : a * x * a^(q-1) * ((q:K)^2 - 1) = 0 := by linear_combination q * a * hx - x * ha
+    rcases eq_or_ne x 0 with rfl | hx0
+    · simpa [zero_pow hq1, pow_eq_zero_iff hq1] using ha
+    · simpa [hx0, h, sub_eq_zero, pow_eq_zero_iff hq1] using this
+  refine ⟨fun a b x y e₁ e₂ e₃ e₄ => ⟨R a x e₁ e₂, R b y e₃ e₄, R x a e₂ e₁, R y b e₄ e₃⟩,
+    fun r hr => ?_, fun v hv => mul_ne_zero (sub_ne_zero.2 fun e => h (by simp [e]))
+      (pow_ne_zero _ ((centerRoot (by omega) v).1 hv).1)⟩
+  rcases mul_right_eq_self₀.1 ((mul_pow_sub_one (by omega : q^2 ≠ 0) r).trans hr) with e | rfl
+  · simp [e, h, sub_eq_zero]
+  · simp [zero_pow (by omega : q^2 - 1 ≠ 0)]
 
 def surviving (m : ℕ) (d : ℤ) : Set (Laurent m d) :=
-  {a | ∀ i, a.val i < 0}
+  {a | ∀ i, a.1 i < 0}
 
 /-- Remove precisely the monomials coming from a coordinate omission. -/
-def topBasis (m : ℕ) (d : ℤ) :
-    TopCech m d ≃ₗ[ℂ] (↥(surviving m d) →₀ ℂ) := by
-  refine (Submodule.quotientEquivOfIsCompl (coboundaries m d)
-    (Finsupp.supported ℂ ℂ (surviving m d)) ?_).trans
-      (Finsupp.supportedEquivFinsupp _)
-  have h : (⋃ i : Fin m, {a : Laurent m d | 0 ≤ a.val i}) = (surviving m d)ᶜ := by
-    ext a
-    simp [surviving]
-  unfold coboundaries
-  rw [← Finsupp.supported_iUnion,h]
+def topBasis (m : ℕ) (d : ℤ) : TopCech m d ≃ₗ[ℂ] (surviving m d →₀ ℂ) := by
+  refine (Submodule.quotientEquivOfIsCompl _ _ ?_).trans (Finsupp.supportedEquivFinsupp _)
+  rw [coboundaries, ← Finsupp.supported_iUnion,
+    show ⋃ i, {a : Laurent m d | 0 ≤ a.1 i} = (surviving m d)ᶜ by ext; simp [surviving]]
   exact ⟨Finsupp.disjoint_supported_supported disjoint_compl_left,
-    Finsupp.codisjoint_supported_supported (by rw [codisjoint_iff]; simp)⟩
+    Finsupp.codisjoint_supported_supported isCompl_compl.symm.2⟩
 
 def degreeIndices (m n : ℕ) :=
   (Finset.univ : Finset (Fin m)).finsuppAntidiag n
 
 /-- Subtract one from each absolute exponent to obtain a weak composition. -/
-def toExponents (m n : ℕ) :
-    ↥(degreeIndices m n) ≃ ↥(surviving m (-((m:ℤ)+n))) where
-  toFun b := ⟨⟨fun i => -((b.val i : ℤ) + 1), by
-    have h := (Finset.mem_finsuppAntidiag.mp b.property).1
-    rw [Finset.sum_neg_distrib,Finset.sum_add_distrib,← Nat.cast_sum,h]
-    simp [add_comm]⟩,fun i => by dsimp; omega⟩
-  invFun a := ⟨Finsupp.equivFunOnFinite.symm fun i => (-a.val.val i - 1).toNat, by
-    apply Finset.mem_finsuppAntidiag.mpr
-    refine ⟨?_,Finset.subset_univ _⟩
-    change (∑ i, (-(a.val.val i) - 1).toNat) = n
-    apply Nat.cast_injective (R := ℤ)
-    have h (i : Fin m) : ((-(a.val.val i) - 1).toNat : ℤ) = -a.val.val i - 1 := by
-      have := a.property i
-      omega
-    rw [Nat.cast_sum]
-    simp_rw [h]
-    rw [Finset.sum_sub_distrib,Finset.sum_neg_distrib,a.val.property]
-    simp
-    ⟩
-  left_inv b := by
-    apply Subtype.ext
-    apply Finsupp.ext
-    intro i
-    change (- -((b.val i : ℤ) + 1) - 1).toNat = b.val i
-    omega
+def toExponents (m n : ℕ) : degreeIndices m n ≃ surviving m (-((m:ℤ)+n)) where
+  toFun b := ⟨⟨fun i => -((b.1 i : ℤ) + 1), by
+    rw [Finset.sum_neg_distrib, Finset.sum_add_distrib, ← Nat.cast_sum,
+      (Finset.mem_finsuppAntidiag.1 b.2).1]
+    simp [add_comm]⟩, fun i => by dsimp; omega⟩
+  invFun a := ⟨Finsupp.equivFunOnFinite.symm fun i => (-a.1.1 i - 1).toNat, by
+    have h (i) : ((-a.1.1 i - 1).toNat : ℤ) = -a.1.1 i - 1 := by have := a.2 i; omega
+    refine Finset.mem_finsuppAntidiag.2 ⟨Nat.cast_injective (R := ℤ) ?_, Finset.subset_univ _⟩
+    simp only [Finsupp.coe_equivFunOnFinite_symm, Nat.cast_sum, h]
+    simp [Finset.sum_sub_distrib, a.1.2]⟩
+  left_inv b := by ext; simp
   right_inv a := by
-    apply Subtype.ext
-    apply Subtype.ext
-    funext i
-    change -(((-a.val.val i - 1).toNat : ℤ) + 1) = a.val.val i
-    have := a.property i
+    ext i
+    have := a.2 i
+    simp
     omega
 
-lemma top_dim (m n : ℕ) : Module.finrank ℂ (TopCech m (-((m:ℤ)+n))) =
-    (m+n-1).choose n := by
-  let e := (topBasis m (-((m:ℤ)+n))).trans
-    (Finsupp.domLCongr (toExponents m n).symm)
-  rw [e.finrank_eq,Module.finrank_finsupp_self,Fintype.card_coe]
-  simp [degreeIndices,Finset.card_finsuppAntidiag_nat_eq_choose]
+lemma top_dim (m n : ℕ) : Module.finrank ℂ (TopCech m (-((m:ℤ)+n))) = (m+n-1).choose n := by
+  rw [((topBasis _ _).trans (Finsupp.domLCongr (toExponents m n).symm)).finrank_eq,
+    Module.finrank_finsupp_self, Fintype.card_coe]
+  simp [degreeIndices, Finset.card_finsuppAntidiag_nat_eq_choose]
 
 lemma plane_vanishing : Module.finrank ℂ (TopCech 3 0) = 0 := by
-  let hi : IsEmpty (↥(surviving 3 0)) := ⟨by
-    intro a
-    have hn := a.val.property
-    have ht := Finset.sum_neg (s := Finset.univ)
-      (f := a.val.val) (fun i _ => a.property i) Finset.univ_nonempty
-    exact (ne_of_lt ht) hn⟩
-  let _ : Fintype (↥(surviving 3 0)) := Fintype.ofIsEmpty
-  rw [(topBasis 3 0).finrank_eq, Module.finrank_finsupp_self, Fintype.card_eq_zero]
+  have : IsEmpty (surviving 3 0) :=
+    ⟨fun a => (Finset.sum_neg (fun i _ => a.2 i) Finset.univ_nonempty).ne a.1.2⟩
+  rw [(topBasis 3 0).finrank_eq]
+  exact Module.finrank_zero_of_subsingleton
 
 lemma hypersurface_dim (hq : 3 ≤ q) :
     Module.finrank ℂ (TopCech 4 (-((q:ℤ)+1))) = q.choose 3 := by
@@ -245,48 +145,30 @@ lemma binomial_growth (q : ℕ) : q ≤ q.choose 3 + 2 := by
   induction q with
   | zero => simp
   | succ q ih =>
-    by_cases h : 2 ≤ q
-    · have := Nat.choose_pos h
-      rw [Nat.choose_succ_succ]
-      change q + 1 ≤ q.choose 2 + q.choose 3 + 2
-      omega
-    · omega
-
-lemma large_power (p : ℕ) [Fact p.Prime] (n : ℕ) : n < p^n := by
-  have hp := (Nat.Prime.two_le (Fact.out : Nat.Prime p))
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [pow_succ]
-    nlinarith
+    have := @Nat.choose_pos q 2
+    change q + 1 ≤ q.choose 2 + q.choose 3 + 2
+    omega
 
 lemma matched (n : ℕ) (hp : 3 ≤ p^n) : exampleAt p (p^n) := by
-  have hn : n ≠ 0 := by
-    intro hn
-    simp [hn] at hp
-  have hbad (L : Type) [Field L] [CharP L p] : ((p^n:ℕ):L)^2 ≠ 1 := by
-    simp [zero_pow hn]
-  refine ⟨hp, ?_, fun _ _ => smooth hp, ?_, hypersurface_dim hp,plane_vanishing,?_⟩
-  · rw [← CharP.cast_eq_zero_iff (ZMod p) p,
-      Nat.cast_sub (by nlinarith : 1 ≤ (p^n)^2), Nat.cast_one, Nat.cast_pow,sub_eq_zero]
-    exact hbad (ZMod p)
-  · intro L iL fL cL
-    let e : Xpoints (p^n) L ≃ Ypoints (p^n) L := pointBijection n (by omega)
-    exact ⟨smooth hp (hbad L), ⟨e⟩,Nat.card_congr e⟩
-  · rw [hypersurface_dim hp,plane_vanishing]
+  have hn : n ≠ 0 := by rintro rfl; simp at hp
+  have hbad (L : Type) [Field L] [CharP L p] : ((p^n:ℕ):L)^2 ≠ 1 := by simp [zero_pow hn]
+  refine ⟨hp, ?_, fun _ _ => smooth hp, fun L _ _ _ => ⟨smooth hp (hbad L),
+    ⟨pointBijection n (by omega)⟩, Nat.card_congr (pointBijection n (by omega))⟩,
+    hypersurface_dim hp, plane_vanishing, ?_⟩
+  · rw [← ZMod.natCast_eq_zero_iff]
+    simp [Nat.cast_sub (by nlinarith : 1 ≤ (p^n)^2), zero_pow hn]
+  · rw [hypersurface_dim hp, plane_vanishing]
     exact Nat.choose_pos hp
 
 end
 end OMA.S_mo_102996
 
-open OMA.S_mo_102996
-
 theorem OMA.solution : type_of% @OMA.S_mo_102996.main := by
   intro p hp
-  refine ⟨matched, fun b => ?_⟩
-  have ht := large_power p (b+2)
+  refine ⟨OMA.S_mo_102996.matched, fun b => ?_⟩
+  have := Nat.lt_pow_self (n := b+2) hp.out.one_lt
   have h : 3 ≤ p^(b+2) := by omega
-  refine ⟨b+2, matched _ h, ?_⟩
-  rw [plane_vanishing, hypersurface_dim h]
-  have := binomial_growth (p^(b+2))
+  refine ⟨b+2, OMA.S_mo_102996.matched _ h, ?_⟩
+  rw [OMA.S_mo_102996.plane_vanishing, OMA.S_mo_102996.hypersurface_dim h]
+  have := OMA.S_mo_102996.binomial_growth (p^(b+2))
   omega

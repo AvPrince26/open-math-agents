@@ -1,57 +1,63 @@
 import OMAReductions.R_Hall_weak_hall_conjecture_R3_H2_R1
+import Mathlib
+
+/-! The factors y-z and y+z are coprime and their product is a cube.
+Each is therefore a positive cube. The difference of distinct positive
+cubes is at least three times the product of their cube roots. -/
 
 theorem OMA.solution : OMA.R_Hall_weak_hall_conjecture_R3_H2_R1.H2 := by
-  intro x y z hx hxo hco hz h
-  have hzy : z < y := by
-    by_contra hc; push Not at hc
-    have : y ^ 2 ≤ z ^ 2 := Nat.pow_le_pow_left hc 2
-    have : 0 < x ^ 3 := by positivity
+  intro x y z hx hodd hxy hz he
+  have hyz : z < y := by
+    by_contra! h
+    have hpow := Nat.pow_le_pow_left h 2
+    have hx3 : 0 < x ^ 3 := by positivity
     omega
-  set u := y - z with hu
-  set v := y + z with hv
-  have huv : u * v = x ^ 3 := by
-    have : (y - z) * (y + z) = y ^ 2 - z ^ 2 := by
-      rw [sq, sq, Nat.mul_comm, ← Nat.mul_self_sub_mul_self_eq]
-    rw [hu, hv, this]; omega
-  have hcop : Nat.Coprime u v := by
-    rw [Nat.coprime_iff_gcd_eq_one]
-    by_contra hg
-    obtain ⟨p, hp, hpd⟩ := Nat.exists_prime_and_dvd hg
-    have hpu : p ∣ u := hpd.trans (Nat.gcd_dvd_left _ _)
-    have hpv : p ∣ v := hpd.trans (Nat.gcd_dvd_right _ _)
-    have hpx : p ∣ x := hp.dvd_of_dvd_pow (huv ▸ Dvd.dvd.mul_right hpu v)
-    have hp2 : p ≠ 2 := by
-      rintro rfl; exact (Nat.not_even_iff_odd.mpr hxo) (even_iff_two_dvd.mpr hpx)
-    have h2y : p ∣ 2 * y := by
-      have : 2 * y = u + v := by omega
-      rw [this]; exact dvd_add hpu hpv
-    have hpy : p ∣ y := (Nat.Coprime.dvd_of_dvd_mul_left
-      ((Nat.coprime_primes hp Nat.prime_two).mpr hp2) h2y)
-    exact hp.one_lt.ne' (Nat.eq_one_of_dvd_coprimes hco hpx hpy)
-  obtain ⟨a, ha⟩ := exists_eq_pow_of_mul_eq_pow (Nat.isUnit_iff.mpr hcop) huv
-  obtain ⟨b, hb⟩ := exists_eq_pow_of_mul_eq_pow (Nat.isUnit_iff.mpr hcop.symm)
-    ((Nat.mul_comm v u).trans huv)
-  have hab : x = a * b := by
-    have : x ^ 3 = (a * b) ^ 3 := by rw [← huv, ha, hb, mul_pow]
-    exact Nat.pow_left_injective (by norm_num) this
-  have hao : Odd a := by
-    rw [hab] at hxo; exact (Nat.odd_mul.mp hxo).1
-  have hbo : Odd b := by
-    rw [hab] at hxo; exact (Nat.odd_mul.mp hxo).2
-  have hlt : a < b := by
-    have : u < v := by omega
-    rw [ha, hb] at this
-    exact lt_of_pow_lt_pow_left₀ 3 (Nat.zero_le _) this
-  have hb2 : a + 2 ≤ b := by
-    obtain ⟨i, rfl⟩ := hao; obtain ⟨j, rfl⟩ := hbo; omega
-  have hz2 : 2 * z = b ^ 3 - a ^ 3 := by rw [← ha, ← hb]; omega
-  have ha1 : 1 ≤ a := hao.pos
-  have key : 6 * (a * b) ≤ b ^ 3 - a ^ 3 := by
-    obtain ⟨c, rfl⟩ : ∃ c, b = a + 2 + c := ⟨b - (a + 2), by omega⟩
-    have e : (a + 2 + c) ^ 3 = a ^ 3 + (3 * a ^ 2 * (2 + c) + 3 * a * (2 + c) ^ 2 + (2 + c) ^ 3) := by ring
-    have h1 : 6 * a ^ 2 ≤ 3 * a ^ 2 * (2 + c) := by nlinarith [Nat.zero_le (a ^ 2 * c)]
-    have h2 : 6 * a * (2 + c) ≤ 3 * a * (2 + c) ^ 2 := by nlinarith [Nat.zero_le (a * (2 + c) * c)]
-    have h3 : 6 * (a * (a + 2 + c)) = 6 * a ^ 2 + 6 * a * (2 + c) := by ring
-    have : a ^ 3 + 6 * (a * (a + 2 + c)) ≤ (a + 2 + c) ^ 3 := by rw [e, h3]; omega
+  let a := y - z
+  let b := y + z
+  have ha : a + z = y := Nat.sub_add_cancel hyz.le
+  have hb : b = a + 2 * z := by dsimp [b]; omega
+  have hab : a * b = x ^ 3 := by
+    rw [← ha] at he
+    rw [hb]
+    nlinarith
+  have hc : a.Coprime b := by
+    by_contra h
+    obtain ⟨p, hp, hpa, hpb⟩ := Nat.Prime.not_coprime_iff_dvd.mp h
+    have hpx : p ∣ x := hp.dvd_of_dvd_pow (hab ▸ dvd_mul_of_dvd_left hpa b)
+    have hpy2 : p ∣ 2 * y := by
+      have hs : a + b = 2 * y := by dsimp [b]; omega
+      rw [← hs]
+      exact dvd_add hpa hpb
+    rcases hp.dvd_mul.mp hpy2 with hp2 | hpy
+    · have hpe : p = 2 := (Nat.dvd_prime Nat.prime_two).mp hp2 |>.resolve_left hp.ne_one
+      subst p
+      exact (Nat.not_even_iff_odd.mpr hodd) (even_iff_two_dvd.mpr hpx)
+    · exact (Nat.Prime.not_coprime_iff_dvd.mpr ⟨p,hp,hpx,hpy⟩) hxy
+  have hunit : IsUnit (gcd a b) := by
+    rw [show gcd a b = 1 from hc]
+    exact isUnit_one
+  obtain ⟨u, hu⟩ := exists_eq_pow_of_mul_eq_pow hunit hab
+  have hunit' : IsUnit (gcd b a) := by rwa [gcd_comm]
+  obtain ⟨v, hv⟩ := exists_eq_pow_of_mul_eq_pow hunit' (by rwa [mul_comm b a])
+  have huv : u < v := by
+    by_contra! h
+    have hpow := Nat.pow_le_pow_left h 3
     omega
-  omega
+  have hroot : x = u * v := by
+    have hpow : x ^ 3 = (u * v) ^ 3 := by rw [← hab, hu, hv, mul_pow]
+    exact Nat.pow_left_injective (by decide : 3 ≠ 0) hpow
+  have hgap : 3 * u * v ≤ v ^ 3 - u ^ 3 := by
+    have hdiff : 1 ≤ v - u := by omega
+    have hle : 3 * u * v ≤ (v - u) * (3 * u * v) := by
+      simpa using Nat.mul_le_mul_right (3 * u * v) hdiff
+    have heq : v ^ 3 - u ^ 3 = (v - u) * (3 * u * v + (v - u)^2) := by
+      have h' : v - u + u = v := Nat.sub_add_cancel huv.le
+      rw [← h'] 
+      simp only [Nat.add_sub_cancel_right]
+      ring_nf
+      omega
+    rw [heq]
+    exact hle.trans (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))
+  have hsub : v ^ 3 - u ^ 3 = 2 * z := by omega
+  rw [hroot]
+  simpa only [hsub, mul_assoc] using hgap

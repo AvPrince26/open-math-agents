@@ -1,95 +1,83 @@
 import OMAStatements.S_mo_377207
+import Mathlib
 
-namespace OMA.S_mo_377207
+open OMA.S_mo_377207
 
-/-! ## Part 1: Silver's Uncountability Criterion for EM Well-Foundedness -/
+namespace OMA.P_mo_377207
 
-private theorem not_wf_iff_desc {α : Type} {r : α → α → Prop} :
-    ¬ WellFounded r → ∃ f : Nat → α, ∀ k, r (f (k + 1)) (f k) := by
-  intro hnw
-  have hex : ∃ x : α, ¬ Acc r x := Classical.byContradiction fun h =>
-    hnw (WellFounded.intro fun x => Classical.byContradiction fun hna => h ⟨x, hna⟩)
-  have hstep : ∀ x : α, ¬ Acc r x → ∃ y : α, r y x ∧ ¬ Acc r y := by
-    intro x hna
-    exact Classical.byContradiction fun h =>
-      hna (Acc.intro x fun y hy => Classical.byContradiction fun hnay => h ⟨y, hy, hnay⟩)
-  let next : { x : α // ¬ Acc r x } → { x : α // ¬ Acc r x } := fun ⟨x, hx⟩ =>
-    let y := Classical.choose (hstep x hx)
-    ⟨y, (Classical.choose_spec (hstep x hx)).2⟩
-  let x₀ : { x : α // ¬ Acc r x } := ⟨Classical.choose hex, Classical.choose_spec hex⟩
-  let seq : Nat → { x : α // ¬ Acc r x } := Nat.rec x₀ (fun _ prev => next prev)
+abbrev SLinOrd := OMA.S_mo_377207.LinOrd
+
+/-!
+Proof of MathOverflow 377207 (Zero-sharp and sets of indiscernibles).
+-/
+
+lemma evalTerm_renameTerm {L : FOLang} (M : Structure L) {n m : Nat}
+    (σ : Fin n → Fin m) (env : Fin m → M.Dom) (t : Term L n) :
+    evalTerm M env (renameTerm σ t) = evalTerm M (fun i => env (σ i)) t := by
+  induction t with
+  | var i => rfl
+  | app f args ih =>
+    simp only [renameTerm, evalTerm]
+    congr 1
+    funext j
+    exact ih j
+
+/-! ### Part 1: Silver's Uncountability Criterion -/
+
+private lemma desc_chain_of_not_wf {α : Type} {r : α → α → Prop} (hnwf : ¬ WellFounded r) :
+    ∃ f : Nat → α, ∀ k : Nat, r (f (k + 1)) (f k) := by
+  have hex0 : ∃ x : α, ¬ Acc r x := by
+    by_contra h
+    apply hnwf
+    refine ⟨fun x => ?_⟩
+    by_contra hnx
+    exact h ⟨x, hnx⟩
+  have hstep : ∀ x : { x : α // ¬ Acc r x }, ∃ y : { y : α // ¬ Acc r y }, r y.1 x.1 := by
+    intro ⟨x, hnx⟩
+    by_contra h
+    apply hnx
+    refine Acc.intro x (fun y hy => ?_)
+    by_contra hny
+    exact h ⟨⟨y, hny⟩, hy⟩
+  let next : { x : α // ¬ Acc r x } → { x : α // ¬ Acc r x } :=
+    fun x => Classical.choose (hstep x)
+  let x0 : { x : α // ¬ Acc r x } :=
+    ⟨Classical.choose hex0, Classical.choose_spec hex0⟩
+  let seq : Nat → { x : α // ¬ Acc r x } := fun k => Nat.rec x0 (fun _ acc => next acc) k
   refine ⟨fun k => (seq k).1, fun k => ?_⟩
-  exact (Classical.choose_spec (hstep (seq k).1 (seq k).2)).1
+  exact Classical.choose_spec (hstep (seq k))
 
-private theorem wf_no_desc {α : Type} {r : α → α → Prop} (hwf : WellFounded r)
-    (f : Nat → α) (hf : ∀ k, r (f (k + 1)) (f k)) : False := by
-  have hacc : ∀ x, Acc r x → ∀ k, f k = x → False := by
-    intro x hacc
-    induction hacc with
-    | intro x _ ih =>
-      intro k hk
-      subst hk
-      exact ih (f (k + 1)) (hf k) (k + 1) rfl
-  exact hacc (f 0) (hwf.apply (f 0)) 0 rfl
-
-private def cantorPair (a b : Nat) : Nat :=
-  (a + b) * (a + b + 1) / 2 + b
-
-private theorem cantorPair_inj {a₁ b₁ a₂ b₂ : Nat}
-    (h : cantorPair a₁ b₁ = cantorPair a₂ b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
-  have htri : ∀ s : Nat, 2 * (s * (s + 1) / 2) = s * (s + 1) := by
-    intro s
-    induction s with
-    | zero => rfl
-    | succ s ih =>
-      have h1 : (s + 1) * (s + 1 + 1) = s * (s + 1) + 2 * (s + 1) := by
-        rw [Nat.succ_mul, Nat.mul_succ, Nat.mul_succ]; omega
-      rw [h1, Nat.add_mul_div_left _ _ (by decide)]
-      omega
-  have hs1 := htri (a₁ + b₁)
-  have hs2 := htri (a₂ + b₂)
-  have hsum : a₁ + b₁ = a₂ + b₂ := by
-    rcases Nat.lt_trichotomy (a₁ + b₁) (a₂ + b₂) with hlt | heq | hgt
-    · have hle : a₁ + b₁ + 1 ≤ a₂ + b₂ := hlt
-      have hmul : (a₁ + b₁ + 1) * (a₁ + b₁ + 2) ≤ (a₂ + b₂) * (a₂ + b₂ + 1) :=
-        Nat.mul_le_mul hle (by omega)
-      have hexp : (a₁ + b₁ + 1) * (a₁ + b₁ + 2) = (a₁ + b₁) * (a₁ + b₁ + 1) + 2 * (a₁ + b₁ + 1) := by
-        rw [Nat.succ_mul, Nat.mul_succ, Nat.mul_succ]; omega
-      simp only [cantorPair] at h
-      omega
-    · exact heq
-    · have hle : a₂ + b₂ + 1 ≤ a₁ + b₁ := hgt
-      have hmul : (a₂ + b₂ + 1) * (a₂ + b₂ + 2) ≤ (a₁ + b₁) * (a₁ + b₁ + 1) :=
-        Nat.mul_le_mul hle (by omega)
-      have hexp : (a₂ + b₂ + 1) * (a₂ + b₂ + 2) = (a₂ + b₂) * (a₂ + b₂ + 1) + 2 * (a₂ + b₂ + 1) := by
-        rw [Nat.succ_mul, Nat.mul_succ, Nat.mul_succ]; omega
-      simp only [cantorPair] at h
-      omega
-  simp only [cantorPair, hsum] at h
-  omega
-
-private theorem emLt_map {L : FOLang} {B : EMBlueprint L} {A C : LinOrd}
-    (e : StrictMonoEmbed A C) {p₁ p₂ : PreElem L A} (h : emLt B A p₁ p₂) :
-    emLt B C
-      ⟨p₁.n, p₁.term, fun i => e.toFun (p₁.tuple i), fun i j hij => e.map_lt (p₁.hinc i j hij)⟩
-      ⟨p₂.n, p₂.term, fun i => e.toFun (p₂.tuple i), fun i j hij => e.map_lt (p₂.hinc i j hij)⟩ := by
-  rcases h with ⟨m, c, hinc, σ₁, σ₂, h₁, h₂, hholds⟩
-  exact ⟨m, fun i => e.toFun (c i), fun i j hij => e.map_lt (hinc i j hij), σ₁, σ₂,
-    fun i => congrArg e.toFun (h₁ i), fun j => congrArg e.toFun (h₂ j), hholds⟩
-
-private theorem part1_silver_wf (L : FOLang) (B : EMBlueprint L) (I : LinOrd)
+theorem part1 (L : FOLang) (B : EMBlueprint L) (I : SLinOrd)
     (hI : IsUncountableWellOrder I) (hwfI : WellFounded (emLt B I))
-    (J : LinOrd) (hJ : IsWellOrder J) : WellFounded (emLt B J) := by
-  apply Classical.byContradiction
-  intro hnw
-  rcases not_wf_iff_desc hnw with ⟨p, hp⟩
-  -- For each k, pick the witness (m_k, c_k, ...) for emLt B J (p (k+1)) (p k)
-  let wit (k : Nat) := Classical.choose (hp k)
-  let cWit (k : Nat) : Fin (wit k) → J.Carrier := Classical.choose (Classical.choose_spec (hp k))
-  let inS (x : J.Carrier) : Prop :=
-    ∃ k : Nat, (∃ i : Fin (p k).n, (p k).tuple i = x) ∨ (∃ i : Fin (wit k), cWit k i = x)
-  let S : LinOrd := {
-    Carrier := { x : J.Carrier // inS x }
+    (J : SLinOrd) (hJ : IsWellOrder J) : WellFounded (emLt B J) := by
+  by_contra hnwfJ
+  obtain ⟨p, hp⟩ := desc_chain_of_not_wf hnwfJ
+  let m : Nat → Nat := fun k => Classical.choose (hp k)
+  let c : ∀ k : Nat, Fin (m k) → J.Carrier :=
+    fun k => Classical.choose (Classical.choose_spec (hp k))
+  have hc_spec : ∀ k : Nat, ∃ (hc : IsStrictInc J (c k))
+      (σ₁ : Fin (p (k + 1)).n → Fin (m k)) (σ₂ : Fin (p k).n → Fin (m k)),
+      (∀ i, c k (σ₁ i) = (p (k + 1)).tuple i) ∧
+      (∀ j, c k (σ₂ j) = (p k).tuple j) ∧
+      B.holds (m k) (.rel L.ltRel (fun t =>
+        if t.val = 0 then renameTerm σ₁ (p (k + 1)).term else renameTerm σ₂ (p k).term)) :=
+    fun k => Classical.choose_spec (Classical.choose_spec (hp k))
+  let hc : ∀ k, IsStrictInc J (c k) := fun k => Classical.choose (hc_spec k)
+  let σ₁ : ∀ k, Fin (p (k + 1)).n → Fin (m k) :=
+    fun k => Classical.choose (Classical.choose_spec (hc_spec k))
+  let σ₂ : ∀ k, Fin (p k).n → Fin (m k) :=
+    fun k => Classical.choose (Classical.choose_spec (Classical.choose_spec (hc_spec k)))
+  have hσ₁ : ∀ k i, c k (σ₁ k i) = (p (k + 1)).tuple i :=
+    fun k => (Classical.choose_spec (Classical.choose_spec (Classical.choose_spec (hc_spec k)))).1
+  have hσ₂ : ∀ k j, c k (σ₂ k j) = (p k).tuple j :=
+    fun k => (Classical.choose_spec (Classical.choose_spec (Classical.choose_spec (hc_spec k)))).2.1
+  have hholds : ∀ k, B.holds (m k) (.rel L.ltRel (fun t =>
+      if t.val = 0 then renameTerm (σ₁ k) (p (k + 1)).term
+      else renameTerm (σ₂ k) (p k).term)) :=
+    fun k => (Classical.choose_spec (Classical.choose_spec (Classical.choose_spec (hc_spec k)))).2.2
+  let SDom := { x : J.Carrier // ∃ k : Nat, ∃ j : Fin (m k), c k j = x }
+  let S : SLinOrd := {
+    Carrier := SDom
     lt := fun x y => J.lt x.1 y.1
     irrefl := fun x => J.irrefl x.1
     trans := fun h1 h2 => J.trans h1 h2
@@ -99,1253 +87,800 @@ private theorem part1_silver_wf (L : FOLang) (B : EMBlueprint L) (I : LinOrd)
       · exact Or.inr (Or.inl (Subtype.ext h))
       · exact Or.inr (Or.inr h)
   }
-  have hSwf : IsWellOrder S := InvImage.wf Subtype.val hJ
-  have hScount : IsCountable S.Carrier := by
-    let encode : S.Carrier → Nat := fun ⟨x, hx⟩ =>
-      letI := Classical.propDecidable
-      let k := Classical.choose hx
-      have hk := Classical.choose_spec hx
-      if h : ∃ i : Fin (p k).n, (p k).tuple i = x then
-        cantorPair (2 * k) (Classical.choose h).val
-      else
-        cantorPair (2 * k + 1) (Classical.choose (hk.resolve_left h)).val
-    refine ⟨encode, fun ⟨x₁, hx₁⟩ ⟨x₂, hx₂⟩ heq => ?_⟩
+  have hS_wo : IsWellOrder S := InvImage.wf Subtype.val hJ
+  have hS_cnt : IsCountable S.Carrier := by
+    let g : SDom → Nat := fun x =>
+      let k := Classical.choose x.2
+      let j := Classical.choose (Classical.choose_spec x.2)
+      Nat.pair k j.val
+    refine ⟨g, fun x y hxy => ?_⟩
+    have hpair := Nat.pair_eq_pair.mp hxy
+    have hk : Classical.choose x.2 = Classical.choose y.2 := hpair.1
+    have hjv : (Classical.choose (Classical.choose_spec x.2)).val =
+        (Classical.choose (Classical.choose_spec y.2)).val := hpair.2
+    have hx := Classical.choose_spec (Classical.choose_spec x.2)
+    have hy := Classical.choose_spec (Classical.choose_spec y.2)
+    have hcongr : ∀ k₁ k₂ : Nat, k₁ = k₂ → ∀ (j₁ : Fin (m k₁)) (j₂ : Fin (m k₂)),
+        j₁.val = j₂.val → c k₁ j₁ = c k₂ j₂ := by
+      rintro k₁ _ rfl j₁ j₂ hj
+      rw [Fin.ext hj]
     apply Subtype.ext
-    dsimp only
-    simp only [encode] at heq
-    split at heq <;> split at heq
-    · rcases cantorPair_inj heq with ⟨hk, hi⟩
-      have hk' : Classical.choose hx₁ = Classical.choose hx₂ := by omega
-      have h1 := Classical.choose_spec ‹∃ i : Fin (p (Classical.choose hx₁)).n, _›
-      have h2 := Classical.choose_spec ‹∃ i : Fin (p (Classical.choose hx₂)).n, _›
-      have haux : ∀ {k₁ k₂ : Nat} (heqk : k₁ = k₂) (i₁ : Fin (p k₁).n) (i₂ : Fin (p k₂).n),
-          i₁.val = i₂.val → (p k₁).tuple i₁ = (p k₂).tuple i₂ := by
-        intro k₁ k₂ heqk; subst heqk; intro i₁ i₂ heqi; rw [Fin.ext heqi]
-      rw [← h1, ← h2]
-      exact haux hk' _ _ hi
-    · rcases cantorPair_inj heq with ⟨hk, _⟩; omega
-    · rcases cantorPair_inj heq with ⟨hk, _⟩; omega
-    · rcases cantorPair_inj heq with ⟨hk, hi⟩
-      have hk' : Classical.choose hx₁ = Classical.choose hx₂ := by omega
-      have h1 := Classical.choose_spec ((Classical.choose_spec hx₁).resolve_left ‹_›)
-      have h2 := Classical.choose_spec ((Classical.choose_spec hx₂).resolve_left ‹_›)
-      have haux : ∀ {k₁ k₂ : Nat} (heqk : k₁ = k₂) (i₁ : Fin (wit k₁)) (i₂ : Fin (wit k₂)),
-          i₁.val = i₂.val → cWit k₁ i₁ = cWit k₂ i₂ := by
-        intro k₁ k₂ heqk; subst heqk; intro i₁ i₂ heqi; rw [Fin.ext heqi]
-      rw [← h1, ← h2]
-      exact haux hk' _ _ hi
-  rcases hI.2 S hSwf hScount with ⟨e⟩
-  let q : Nat → PreElem L I := fun k =>
-    ⟨(p k).n, (p k).term,
-     fun i => e.toFun ⟨(p k).tuple i, ⟨k, Or.inl ⟨i, rfl⟩⟩⟩,
-     fun i j hij => e.map_lt ((p k).hinc i j hij)⟩
-  have hq : ∀ k, emLt B I (q (k + 1)) (q k) := by
+    rw [← hx, ← hy]
+    exact hcongr _ _ hk _ _ hjv
+  obtain ⟨e⟩ := hI.2 S hS_wo hS_cnt
+  let q : Nat → PreElem L I := fun k => {
+    n := (p k).n
+    term := (p k).term
+    tuple := fun i => e.toFun ⟨(p k).tuple i, ⟨k, σ₂ k i, hσ₂ k i⟩⟩
+    hinc := fun i j hij => e.map_lt ((p k).hinc i j hij)
+  }
+  have hq : ∀ k : Nat, emLt B I (q (k + 1)) (q k) := by
     intro k
-    have hspec := Classical.choose_spec (Classical.choose_spec (hp k))
-    rcases hspec with ⟨hinc, σ₁, σ₂, h₁, h₂, hholds⟩
-    exact ⟨wit k,
-      fun i => e.toFun ⟨cWit k i, ⟨k, Or.inr ⟨i, rfl⟩⟩⟩,
-      fun i j hij => e.map_lt (hinc i j hij),
-      σ₁, σ₂,
-      fun i => congrArg e.toFun (Subtype.ext (h₁ i)),
-      fun j => congrArg e.toFun (Subtype.ext (h₂ j)),
-      hholds⟩
-  exact wf_no_desc hwfI q hq
+    refine ⟨m k, fun j => e.toFun ⟨c k j, ⟨k, j, rfl⟩⟩, fun i j hij => e.map_lt (hc k i j hij),
+      σ₁ k, σ₂ k, ?_, ?_, hholds k⟩
+    · intro i
+      dsimp [q]
+      congr 1
+      exact Subtype.ext (hσ₁ k i)
+    · intro j
+      dsimp [q]
+      congr 1
+      exact Subtype.ext (hσ₂ k j)
+  have hrec : ∀ x : PreElem L I, Acc (emLt B I) x → ∀ k : Nat, x ≠ q k := by
+    intro x hacc
+    induction hacc with
+    | intro x _ ih =>
+      intro k hxk
+      subst hxk
+      exact ih (q (k + 1)) (hq k) (k + 1) rfl
+  exact hrec (q 0) (hwfI.apply (q 0)) 0 rfl
 
-/-! ## Part 3: Silver's Remarkability Theorem for Uncountable Indiscernibles -/
+/-! ### Part 3: Silver's Remarkability Theorem -/
 
-private theorem part3_remarkability (L : FOLang) (M : Structure L) (I : LinOrd)
-    (ι : I.Carrier → M.Dom) (hInd : IsOrderIndiscernibles M I ι)
+theorem part3 (L : FOLang) (M : Structure L) (I : SLinOrd) (ι : I.Carrier → M.Dom)
+    (hind : IsOrderIndiscernibles M I ι)
     (hγ₀ : ∃ γ₀ : I.Carrier,
       IsCountable { x : M.Dom // structLt M x (ι γ₀) } ∧
       ¬ IsCountable { δ : I.Carrier // I.lt γ₀ δ })
     (t : Term L 2)
-    (ht : ∀ γ δ, I.lt γ δ →
-      structLt M (evalTerm M (fun i => if i.val = 0 then ι γ else ι δ) t) (ι γ))
-    (γ δ₁ δ₂ : I.Carrier) (h₁ : I.lt γ δ₁) (h₂ : I.lt δ₁ δ₂) :
-    evalTerm M (fun i => if i.val = 0 then ι γ else ι δ₁) t =
-    evalTerm M (fun i => if i.val = 0 then ι γ else ι δ₂) t := by
-  rcases hγ₀ with ⟨γ₀, ⟨f, hf⟩, hunc⟩
-  have hcol : ∃ d₁ d₂ : { δ : I.Carrier // I.lt γ₀ δ }, d₁ ≠ d₂ ∧
-      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d₁.1) t =
-      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d₂.1) t := by
-    apply Classical.byContradiction
-    intro hno
+    (hbound : ∀ γ δ, I.lt γ δ →
+      structLt M (evalTerm M (fun i => if i.val = 0 then ι γ else ι δ) t) (ι γ)) :
+    ∀ γ δ₁ δ₂, I.lt γ δ₁ → I.lt δ₁ δ₂ →
+      evalTerm M (fun i => if i.val = 0 then ι γ else ι δ₁) t =
+      evalTerm M (fun i => if i.val = 0 then ι γ else ι δ₂) t := by
+  obtain ⟨γ₀, ⟨f, hf⟩, hunc⟩ := hγ₀
+  let BType := { δ : I.Carrier // I.lt γ₀ δ }
+  let AType := { x : M.Dom // structLt M x (ι γ₀) }
+  let g : BType → AType := fun ⟨δ, hδ⟩ =>
+    ⟨evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι δ) t, hbound γ₀ δ hδ⟩
+  have hnot_inj : ∃ d₁ d₂ : BType, d₁ ≠ d₂ ∧ g d₁ = g d₂ := by
+    by_contra h
     apply hunc
-    refine ⟨fun d => f ⟨evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d.1) t, ht γ₀ d.1 d.2⟩, ?_⟩
-    intro d₁ d₂ heq
-    have hsub := hf _ _ heq
-    have hval : evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d₁.1) t =
-        evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d₂.1) t :=
-      congrArg Subtype.val hsub
-    exact Classical.byContradiction fun hne => hno ⟨d₁, d₂, hne, hval⟩
-  rcases hcol with ⟨⟨d₁, hd₁⟩, ⟨d₂, hd₂⟩, hne, heq⟩
-  have hpair : ∃ e₁ e₂ : I.Carrier, I.lt γ₀ e₁ ∧ I.lt e₁ e₂ ∧
-      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι e₁) t =
-      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι e₂) t := by
-    rcases I.trichot d₁ d₂ with hlt | rfl | hgt
-    · exact ⟨d₁, d₂, hd₁, hlt, heq⟩
-    · exact False.elim (hne rfl)
-    · exact ⟨d₂, d₁, hd₂, hgt, heq.symm⟩
-  rcases hpair with ⟨e₁, e₂, he₁, he₂, hEq0⟩
-  let σ₁ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨0, by decide⟩ else ⟨1, by decide⟩
-  let σ₂ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
+    refine ⟨fun d => f (g d), fun d₁ d₂ hd => ?_⟩
+    by_contra hne
+    exact h ⟨d₁, d₂, hne, hf _ _ hd⟩
+  obtain ⟨⟨d₁, hd₁⟩, ⟨d₂, hd₂⟩, hne, heq⟩ := hnot_inj
+  have hne_val : d₁ ≠ d₂ := fun h => hne (Subtype.ext h)
+  have heq_val : evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d₁) t =
+      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι d₂) t :=
+    congrArg Subtype.val heq
+  have hex_inc : ∃ a b : I.Carrier, I.lt γ₀ a ∧ I.lt a b ∧
+      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι a) t =
+      evalTerm M (fun i => if i.val = 0 then ι γ₀ else ι b) t := by
+    rcases I.trichot d₁ d₂ with h | h | h
+    · exact ⟨d₁, d₂, hd₁, h, heq_val⟩
+    · exact False.elim (hne_val h)
+    · exact ⟨d₂, d₁, hd₂, h, heq_val.symm⟩
+  obtain ⟨a, b, hga, hab, heq_ab⟩ := hex_inc
+  intro γ δ₁ δ₂ hg1 h12
+  let σ₁ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨0, by omega⟩ else ⟨1, by omega⟩
+  let σ₂ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨0, by omega⟩ else ⟨2, by omega⟩
   let φ : Formula L 3 := .eq (renameTerm σ₁ t) (renameTerm σ₂ t)
-  have heval_rename : ∀ (env : Fin 3 → M.Dom) (σ : Fin 2 → Fin 3) (s : Term L 2),
-      evalTerm M env (renameTerm σ s) = evalTerm M (fun i => env (σ i)) s := by
-    intro env σ s
-    induction s with
-    | var i => rfl
-    | app fn args ih =>
-      simp only [renameTerm, evalTerm]
-      congr 1; funext j; exact ih j
-  let a : Fin 3 → I.Carrier := fun i =>
-    match i with | ⟨0, _⟩ => γ₀ | ⟨1, _⟩ => e₁ | ⟨2, _⟩ => e₂
-  let b : Fin 3 → I.Carrier := fun i =>
-    match i with | ⟨0, _⟩ => γ | ⟨1, _⟩ => δ₁ | ⟨2, _⟩ => δ₂
-  have ha : IsStrictInc I a := by
+  let tup₁ : Fin 3 → I.Carrier := fun i =>
+    if i.val = 0 then γ₀ else if i.val = 1 then a else b
+  let tup₂ : Fin 3 → I.Carrier := fun i =>
+    if i.val = 0 then γ else if i.val = 1 then δ₁ else δ₂
+  have htup₁ : IsStrictInc I tup₁ := by
     intro i j hij
-    match i, j with
-    | ⟨0, _⟩, ⟨1, _⟩ => exact he₁
-    | ⟨0, _⟩, ⟨2, _⟩ => exact I.trans he₁ he₂
-    | ⟨1, _⟩, ⟨2, _⟩ => exact he₂
-    | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨0, _⟩ | ⟨2, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨2, _⟩ =>
-      dsimp only at hij; omega
-  have hb : IsStrictInc I b := by
+    fin_cases i <;> fin_cases j <;> simp at hij <;>
+      simp [tup₁] <;> first | exact hga | exact hab | exact I.trans hga hab
+  have htup₂ : IsStrictInc I tup₂ := by
     intro i j hij
-    match i, j with
-    | ⟨0, _⟩, ⟨1, _⟩ => exact h₁
-    | ⟨0, _⟩, ⟨2, _⟩ => exact I.trans h₁ h₂
-    | ⟨1, _⟩, ⟨2, _⟩ => exact h₂
-    | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨0, _⟩ | ⟨2, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨2, _⟩ =>
-      dsimp only at hij; omega
-  have hiff := hInd.2 3 φ a b ha hb
-  simp only [φ, Satisfies, heval_rename] at hiff
-  have ha1 : (fun i : Fin 2 => ι (a (σ₁ i))) = fun i => if i.val = 0 then ι γ₀ else ι e₁ := by
-    funext i; match i with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  have ha2 : (fun i : Fin 2 => ι (a (σ₂ i))) = fun i => if i.val = 0 then ι γ₀ else ι e₂ := by
-    funext i; match i with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  have hb1 : (fun i : Fin 2 => ι (b (σ₁ i))) = fun i => if i.val = 0 then ι γ else ι δ₁ := by
-    funext i; match i with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  have hb2 : (fun i : Fin 2 => ι (b (σ₂ i))) = fun i => if i.val = 0 then ι γ else ι δ₂ := by
-    funext i; match i with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  rw [ha1, ha2, hb1, hb2] at hiff
-  exact hiff.mp hEq0
+    fin_cases i <;> fin_cases j <;> simp at hij <;>
+      simp [tup₂] <;> first | exact hg1 | exact h12 | exact I.trans hg1 h12
+  have hsat₁ : Satisfies M (fun i => ι (tup₁ i)) φ := by
+    dsimp [Satisfies, φ]
+    rw [evalTerm_renameTerm, evalTerm_renameTerm]
+    have henv1 : (fun i : Fin 2 => ι (tup₁ (σ₁ i))) =
+        (fun i : Fin 2 => if i.val = 0 then ι γ₀ else ι a) := by
+      funext i; fin_cases i <;> rfl
+    have henv2 : (fun i : Fin 2 => ι (tup₁ (σ₂ i))) =
+        (fun i : Fin 2 => if i.val = 0 then ι γ₀ else ι b) := by
+      funext i; fin_cases i <;> rfl
+    rw [henv1, henv2]
+    exact heq_ab
+  have hsat₂ : Satisfies M (fun i => ι (tup₂ i)) φ :=
+    (hind.2 3 φ tup₁ tup₂ htup₁ htup₂).mp hsat₁
+  dsimp [Satisfies, φ] at hsat₂
+  rw [evalTerm_renameTerm, evalTerm_renameTerm] at hsat₂
+  have henv1' : (fun i : Fin 2 => ι (tup₂ (σ₁ i))) =
+      (fun i : Fin 2 => if i.val = 0 then ι γ else ι δ₁) := by
+    funext i; fin_cases i <;> rfl
+  have henv2' : (fun i : Fin 2 => ι (tup₂ (σ₂ i))) =
+      (fun i : Fin 2 => if i.val = 0 then ι γ else ι δ₂) := by
+    funext i; fin_cases i <;> rfl
+  rw [henv1', henv2'] at hsat₂
+  exact hsat₂
 
-/-! ## Part 2: Concrete `(L₀, B₀, t₀)` Separating Countable and Uncountable Well-Foundedness -/
+/-! ### Part 2: Counterexample on countable ω vs ω + 1 -/
 
--- Rationals from first principles (for a homogeneous dense linear order without endpoints)
-private structure QRaw where
-  num : Int
-  den : Nat
-  den_pos : 0 < den
+inductive BinSym : Nat → Type where
+  | mk : BinSym 2
 
-private def qEqv (x y : QRaw) : Prop :=
-  x.num * Int.ofNat y.den = y.num * Int.ofNat x.den
+def L₀ : FOLang where
+  Func := BinSym
+  Rel := BinSym
+  ltRel := .mk
 
-private theorem qEqv_refl (x : QRaw) : qEqv x x := rfl
+def t₀ : Term L₀ 2 :=
+  .app .mk (fun i => if i.val = 0 then .var ⟨0, by omega⟩ else .var ⟨1, by omega⟩)
 
-private theorem qEqv_symm {x y : QRaw} (h : qEqv x y) : qEqv y x := h.symm
+inductive FreeDom (A : Type) : Type where
+  | gen : A → FreeDom A
+  | app : FreeDom A → FreeDom A → FreeDom A
 
-private theorem qEqv_trans {x y z : QRaw} (h1 : qEqv x y) (h2 : qEqv y z) : qEqv x z := by
-  unfold qEqv at h1 h2 ⊢
-  have hmul : x.num * Int.ofNat z.den * Int.ofNat y.den =
-      z.num * Int.ofNat x.den * Int.ofNat y.den := by
-    calc x.num * Int.ofNat z.den * Int.ofNat y.den
-        = (x.num * Int.ofNat y.den) * Int.ofNat z.den := by ac_rfl
-      _ = (y.num * Int.ofNat x.den) * Int.ofNat z.den := by rw [h1]
-      _ = (y.num * Int.ofNat z.den) * Int.ofNat x.den := by ac_rfl
-      _ = (z.num * Int.ofNat y.den) * Int.ofNat x.den := by rw [h2]
-      _ = z.num * Int.ofNat x.den * Int.ofNat y.den := by ac_rfl
-  have hne : Int.ofNat y.den ≠ 0 := Int.ofNat_ne_zero.mpr (Nat.ne_of_gt y.den_pos)
-  exact Int.eq_of_mul_eq_mul_right hne hmul
+def mapFreeDom {A B : Type} (f : A → B) : FreeDom A → FreeDom B
+  | .gen x => .gen (f x)
+  | .app u v => .app (mapFreeDom f u) (mapFreeDom f v)
 
-private def qSetoid : Setoid QRaw :=
-  ⟨qEqv, ⟨qEqv_refl, qEqv_symm, qEqv_trans⟩⟩
+lemma mapFreeDom_comp {A B C : Type} (g : B → C) (f : A → B) (u : FreeDom A) :
+    mapFreeDom g (mapFreeDom f u) = mapFreeDom (fun x => g (f x)) u := by
+  induction u with
+  | gen x => rfl
+  | app u v ihu ihv => simp [mapFreeDom, ihu, ihv]
 
-private abbrev Q := Quotient qSetoid
+lemma mapFreeDom_id {A : Type} (u : FreeDom A) :
+    mapFreeDom id u = u := by
+  induction u with
+  | gen x => rfl
+  | app u v ihu ihv => simp [mapFreeDom, ihu, ihv]
 
-private def qOfInt (z : Int) : Q := Quotient.mk qSetoid ⟨z, 1, Nat.zero_lt_one⟩
+def freeSize {A : Type} : FreeDom A → Nat
+  | .gen _ => 1
+  | .app u v => freeSize u + freeSize v + 1
 
-private def qAddRaw (x y : QRaw) : QRaw :=
-  ⟨x.num * Int.ofNat y.den + y.num * Int.ofNat x.den, x.den * y.den, Nat.mul_pos x.den_pos y.den_pos⟩
+lemma freeSize_mapFreeDom {A B : Type} (f : A → B) (u : FreeDom A) :
+    freeSize (mapFreeDom f u) = freeSize u := by
+  induction u with
+  | gen x => rfl
+  | app u v ihu ihv => simp [freeSize, mapFreeDom, ihu, ihv]
 
-private def qSubRaw (x y : QRaw) : QRaw :=
-  ⟨x.num * Int.ofNat y.den - y.num * Int.ofNat x.den, x.den * y.den, Nat.mul_pos x.den_pos y.den_pos⟩
+inductive FreeKind (A : Type) : Type where
+  | t0 (sz : Nat)
+  | t1 (x y : A)
+  | t2 (x : A)
 
-private def qMulRaw (x y : QRaw) : QRaw :=
-  ⟨x.num * y.num, x.den * y.den, Nat.mul_pos x.den_pos y.den_pos⟩
+open Classical in
+noncomputable def freeKind (I : SLinOrd) : FreeDom I.Carrier → FreeKind I.Carrier
+  | .gen x => .t2 x
+  | .app (.gen x) (.gen y) => if I.lt x y then .t1 x y else .t0 3
+  | u => .t0 (freeSize u)
 
-private def qLtRaw (x y : QRaw) : Prop :=
-  x.num * Int.ofNat y.den < y.num * Int.ofNat x.den
+def freeKindLt (I : SLinOrd) : FreeKind I.Carrier → FreeKind I.Carrier → Prop
+  | .t0 s₁, .t0 s₂ => s₁ < s₂
+  | .t0 _, .t1 _ _ => True
+  | .t0 _, .t2 _ => True
+  | .t1 x₁ y₁, .t1 x₂ y₂ => I.lt y₁ y₂ ∨ (y₁ = y₂ ∧ I.lt x₂ x₁)
+  | .t1 _ _, .t2 _ => True
+  | .t2 x₁, .t2 x₂ => I.lt x₁ x₂
+  | _, _ => False
 
-private theorem qLtRaw_congr {x₁ x₂ y₁ y₂ : QRaw} (hx : qEqv x₁ x₂) (hy : qEqv y₁ y₂) :
-    qLtRaw x₁ y₁ = qLtRaw x₂ y₂ := by
-  apply propext
-  unfold qLtRaw
-  unfold qEqv at hx hy
-  have hd1 : (0 : Int) < Int.ofNat x₂.den * Int.ofNat y₂.den :=
-    Int.mul_pos (Int.ofNat_lt.mpr x₂.den_pos) (Int.ofNat_lt.mpr y₂.den_pos)
-  have hd2 : (0 : Int) < Int.ofNat x₁.den * Int.ofNat y₁.den :=
-    Int.mul_pos (Int.ofNat_lt.mpr x₁.den_pos) (Int.ofNat_lt.mpr y₁.den_pos)
-  constructor
-  · intro h
-    have h1 := Int.mul_lt_mul_of_pos_right h hd1
-    have hl : x₁.num * Int.ofNat y₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-        (x₂.num * Int.ofNat y₂.den) * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by
-      calc x₁.num * Int.ofNat y₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den)
-          = (x₁.num * Int.ofNat x₂.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by ac_rfl
-        _ = (x₂.num * Int.ofNat x₁.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by rw [hx]
-        _ = (x₂.num * Int.ofNat y₂.den) * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by ac_rfl
-    have hr : y₁.num * Int.ofNat x₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-        (y₂.num * Int.ofNat x₂.den) * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by
-      calc y₁.num * Int.ofNat x₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den)
-          = (y₁.num * Int.ofNat y₂.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by ac_rfl
-        _ = (y₂.num * Int.ofNat y₁.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by rw [hy]
-        _ = (y₂.num * Int.ofNat x₂.den) * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by ac_rfl
-    rw [hl, hr] at h1
-    exact Int.lt_of_mul_lt_mul_right h1 (by omega)
-  · intro h
-    have h1 := Int.mul_lt_mul_of_pos_right h hd2
-    have hl : x₂.num * Int.ofNat y₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den) =
-        (x₁.num * Int.ofNat y₁.den) * (Int.ofNat x₂.den * Int.ofNat y₂.den) := by
-      calc x₂.num * Int.ofNat y₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den)
-          = (x₂.num * Int.ofNat x₁.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by ac_rfl
-        _ = (x₁.num * Int.ofNat x₂.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by rw [← hx]
-        _ = (x₁.num * Int.ofNat y₁.den) * (Int.ofNat x₂.den * Int.ofNat y₂.den) := by ac_rfl
-    have hr : y₂.num * Int.ofNat x₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den) =
-        (y₁.num * Int.ofNat x₁.den) * (Int.ofNat x₂.den * Int.ofNat y₂.den) := by
-      calc y₂.num * Int.ofNat x₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den)
-          = (y₂.num * Int.ofNat y₁.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by ac_rfl
-        _ = (y₁.num * Int.ofNat y₂.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by rw [← hy]
-        _ = (y₁.num * Int.ofNat x₁.den) * (Int.ofNat x₂.den * Int.ofNat y₂.den) := by ac_rfl
-    rw [hl, hr] at h1
-    exact Int.lt_of_mul_lt_mul_right h1 (by omega)
+noncomputable def freeLt (I : SLinOrd) (u v : FreeDom I.Carrier) : Prop :=
+  freeKindLt I (freeKind I u) (freeKind I v)
 
-private def qLt : Q → Q → Prop :=
-  Quotient.lift₂ qLtRaw (fun _ _ _ _ hx hy => qLtRaw_congr hx hy)
+private lemma strict_mono_inj_iff (A B : SLinOrd) (f : A.Carrier → B.Carrier)
+    (hf : ∀ x y, A.lt x y → B.lt (f x) (f y)) :
+    (∀ x y, f x = f y → x = y) ∧ (∀ x y, A.lt x y ↔ B.lt (f x) (f y)) := by
+  have hinj : ∀ x y, f x = f y → x = y := by
+    intro x y hxy
+    rcases A.trichot x y with h | h | h
+    · exact False.elim (B.irrefl (f x) (hxy ▸ hf x y h))
+    · exact h
+    · exact False.elim (B.irrefl (f x) (hxy ▸ hf y x h))
+  refine ⟨hinj, fun x y => ⟨hf x y, fun h => ?_⟩⟩
+  rcases A.trichot x y with hlt | heq | hgt
+  · exact hlt
+  · exact False.elim (B.irrefl (f x) (heq ▸ h))
+  · exact False.elim (B.irrefl (f x) (B.trans h (hf y x hgt)))
 
-private def qOrder : LinOrd where
-  Carrier := Q
-  lt := qLt
-  irrefl := fun x => Quotient.inductionOn x fun a => by
-    change ¬ (a.num * Int.ofNat a.den < a.num * Int.ofNat a.den); omega
-  trans := fun {x y z} => Quotient.inductionOn₃ x y z fun a b c h1 h2 => by
-    change a.num * Int.ofNat b.den < b.num * Int.ofNat a.den at h1
-    change b.num * Int.ofNat c.den < c.num * Int.ofNat b.den at h2
-    change a.num * Int.ofNat c.den < c.num * Int.ofNat a.den
-    have hbd : (0 : Int) < Int.ofNat b.den := Int.ofNat_lt.mpr b.den_pos
-    have hcd : (0 : Int) < Int.ofNat c.den := Int.ofNat_lt.mpr c.den_pos
-    have had : (0 : Int) < Int.ofNat a.den := Int.ofNat_lt.mpr a.den_pos
-    have m1 := Int.mul_lt_mul_of_pos_right h1 hcd
-    have m2 := Int.mul_lt_mul_of_pos_right h2 had
-    have eq1 : b.num * Int.ofNat a.den * Int.ofNat c.den =
-        b.num * Int.ofNat c.den * Int.ofNat a.den := by ac_rfl
-    have eq2 : a.num * Int.ofNat b.den * Int.ofNat c.den =
-        (a.num * Int.ofNat c.den) * Int.ofNat b.den := by ac_rfl
-    have eq3 : c.num * Int.ofNat b.den * Int.ofNat a.den =
-        (c.num * Int.ofNat a.den) * Int.ofNat b.den := by ac_rfl
-    rw [eq1] at m1
-    have m3 := Int.lt_trans m1 m2
-    rw [eq2, eq3] at m3
-    exact Int.lt_of_mul_lt_mul_right m3 (by omega)
-  trichot := fun x y => Quotient.inductionOn₂ x y fun a b => by
-    change (a.num * Int.ofNat b.den < b.num * Int.ofNat a.den) ∨
-      Quotient.mk qSetoid a = Quotient.mk qSetoid b ∨
-      (b.num * Int.ofNat a.den < a.num * Int.ofNat b.den)
-    rcases Int.lt_trichotomy (a.num * Int.ofNat b.den) (b.num * Int.ofNat a.den) with h | h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl (Quotient.sound h))
-    · exact Or.inr (Or.inr h)
+lemma freeKind_mapFreeDom (A B : SLinOrd) (f : A.Carrier → B.Carrier)
+    (hf : ∀ x y, A.lt x y → B.lt (f x) (f y)) (u : FreeDom A.Carrier) :
+    freeKind B (mapFreeDom f u) = match freeKind A u with
+      | .t0 s => .t0 s
+      | .t1 x y => .t1 (f x) (f y)
+      | .t2 x => .t2 (f x) := by
+  have hiff := (strict_mono_inj_iff A B f hf).2
+  cases u with
+  | gen x => rfl
+  | app u₁ u₂ =>
+    cases u₁ with
+    | gen x =>
+      cases u₂ with
+      | gen y =>
+        dsimp [freeKind, mapFreeDom]
+        split_ifs with h1 h2 h2
+        · rfl
+        · exact False.elim (h2 ((hiff x y).mpr h1))
+        · exact False.elim (h1 ((hiff x y).mp h2))
+        · rfl
+      | app a b =>
+        simp [freeKind, mapFreeDom, freeSize, freeSize_mapFreeDom]
+    | app a b =>
+      cases u₂ with
+      | gen y =>
+        simp [freeKind, mapFreeDom, freeSize, freeSize_mapFreeDom]
+      | app c d =>
+        simp [freeKind, mapFreeDom, freeSize, freeSize_mapFreeDom]
 
-private def qAdd : Q → Q → Q :=
-  Quotient.lift₂ (fun x y => Quotient.mk qSetoid (qAddRaw x y)) (fun x₁ y₁ x₂ y₂ hx hy => by
-    apply Quotient.sound
-    change x₁.num * Int.ofNat x₂.den = x₂.num * Int.ofNat x₁.den at hx
-    change y₁.num * Int.ofNat y₂.den = y₂.num * Int.ofNat y₁.den at hy
-    change (x₁.num * Int.ofNat y₁.den + y₁.num * Int.ofNat x₁.den) * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-      (x₂.num * Int.ofNat y₂.den + y₂.num * Int.ofNat x₂.den) * (Int.ofNat x₁.den * Int.ofNat y₁.den)
-    have h1 := Int.add_mul (x₁.num * Int.ofNat y₁.den) (y₁.num * Int.ofNat x₁.den) (Int.ofNat x₂.den * Int.ofNat y₂.den)
-    have h2 := Int.add_mul (x₂.num * Int.ofNat y₂.den) (y₂.num * Int.ofNat x₂.den) (Int.ofNat x₁.den * Int.ofNat y₁.den)
-    have e1 : x₁.num * Int.ofNat y₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-        x₂.num * Int.ofNat y₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by
-      calc _ = (x₁.num * Int.ofNat x₂.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by ac_rfl
-        _ = (x₂.num * Int.ofNat x₁.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by rw [hx]
-        _ = _ := by ac_rfl
-    have e2 : y₁.num * Int.ofNat x₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-        y₂.num * Int.ofNat x₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by
-      calc _ = (y₁.num * Int.ofNat y₂.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by ac_rfl
-        _ = (y₂.num * Int.ofNat y₁.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by rw [hy]
-        _ = _ := by ac_rfl
-    omega)
-
-private def qSub : Q → Q → Q :=
-  Quotient.lift₂ (fun x y => Quotient.mk qSetoid (qSubRaw x y)) (fun x₁ y₁ x₂ y₂ hx hy => by
-    apply Quotient.sound
-    change x₁.num * Int.ofNat x₂.den = x₂.num * Int.ofNat x₁.den at hx
-    change y₁.num * Int.ofNat y₂.den = y₂.num * Int.ofNat y₁.den at hy
-    change (x₁.num * Int.ofNat y₁.den - y₁.num * Int.ofNat x₁.den) * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-      (x₂.num * Int.ofNat y₂.den - y₂.num * Int.ofNat x₂.den) * (Int.ofNat x₁.den * Int.ofNat y₁.den)
-    have h1 := Int.sub_mul (x₁.num * Int.ofNat y₁.den) (y₁.num * Int.ofNat x₁.den) (Int.ofNat x₂.den * Int.ofNat y₂.den)
-    have h2 := Int.sub_mul (x₂.num * Int.ofNat y₂.den) (y₂.num * Int.ofNat x₂.den) (Int.ofNat x₁.den * Int.ofNat y₁.den)
-    have e1 : x₁.num * Int.ofNat y₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-        x₂.num * Int.ofNat y₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by
-      calc _ = (x₁.num * Int.ofNat x₂.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by ac_rfl
-        _ = (x₂.num * Int.ofNat x₁.den) * (Int.ofNat y₁.den * Int.ofNat y₂.den) := by rw [hx]
-        _ = _ := by ac_rfl
-    have e2 : y₁.num * Int.ofNat x₁.den * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-        y₂.num * Int.ofNat x₂.den * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by
-      calc _ = (y₁.num * Int.ofNat y₂.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by ac_rfl
-        _ = (y₂.num * Int.ofNat y₁.den) * (Int.ofNat x₁.den * Int.ofNat x₂.den) := by rw [hy]
-        _ = _ := by ac_rfl
-    omega)
-
-private def qMul : Q → Q → Q :=
-  Quotient.lift₂ (fun x y => Quotient.mk qSetoid (qMulRaw x y)) (fun x₁ y₁ x₂ y₂ hx hy => by
-    apply Quotient.sound
-    change x₁.num * Int.ofNat x₂.den = x₂.num * Int.ofNat x₁.den at hx
-    change y₁.num * Int.ofNat y₂.den = y₂.num * Int.ofNat y₁.den at hy
-    change x₁.num * y₁.num * (Int.ofNat x₂.den * Int.ofNat y₂.den) =
-      x₂.num * y₂.num * (Int.ofNat x₁.den * Int.ofNat y₁.den)
-    calc x₁.num * y₁.num * (Int.ofNat x₂.den * Int.ofNat y₂.den)
-        = (x₁.num * Int.ofNat x₂.den) * (y₁.num * Int.ofNat y₂.den) := by ac_rfl
-      _ = (x₂.num * Int.ofNat x₁.den) * (y₂.num * Int.ofNat y₁.den) := by rw [hx, hy]
-      _ = x₂.num * y₂.num * (Int.ofNat x₁.den * Int.ofNat y₁.den) := by ac_rfl)
-
-private def qInvPosRaw (x : QRaw) : QRaw :=
-  if h : 0 < x.num then ⟨Int.ofNat x.den, x.num.toNat, by omega⟩
-  else ⟨1, 1, Nat.zero_lt_one⟩
-
-private def qInv : Q → Q :=
-  Quotient.lift (fun x => Quotient.mk qSetoid (qInvPosRaw x)) (fun x y h => by
-    apply Quotient.sound
-    change x.num * Int.ofNat y.den = y.num * Int.ofNat x.den at h
-    change (qInvPosRaw x).num * Int.ofNat (qInvPosRaw y).den =
-      (qInvPosRaw y).num * Int.ofNat (qInvPosRaw x).den
-    unfold qInvPosRaw
-    by_cases hx : 0 < x.num
-    · have hy : 0 < y.num := by
-        have hxd : (0 : Int) < Int.ofNat x.den := Int.ofNat_lt.mpr x.den_pos
-        have hyd : (0 : Int) < Int.ofNat y.den := Int.ofNat_lt.mpr y.den_pos
-        have hpos : 0 < x.num * Int.ofNat y.den := Int.mul_pos hx hyd
-        rw [h] at hpos
-        exact Classical.byContradiction fun hny => by
-          have : y.num * Int.ofNat x.den ≤ 0 := Int.mul_nonpos_of_nonpos_of_nonneg (by omega) (Int.le_of_lt hxd)
-          omega
-      simp only [dif_pos hx, dif_pos hy]
-      have hx' : Int.ofNat x.num.toNat = x.num := Int.toNat_of_nonneg (Int.le_of_lt hx)
-      have hy' : Int.ofNat y.num.toNat = y.num := Int.toNat_of_nonneg (Int.le_of_lt hy)
-      rw [hx', hy']
-      calc Int.ofNat x.den * y.num = y.num * Int.ofNat x.den := by ac_rfl
-        _ = x.num * Int.ofNat y.den := h.symm
-        _ = Int.ofNat y.den * x.num := by ac_rfl
-    · have hy : ¬ (0 < y.num) := by
-        intro hy
-        have hxd : (0 : Int) < Int.ofNat x.den := Int.ofNat_lt.mpr x.den_pos
-        have hyd : (0 : Int) < Int.ofNat y.den := Int.ofNat_lt.mpr y.den_pos
-        have hpos : 0 < y.num * Int.ofNat x.den := Int.mul_pos hy hxd
-        rw [← h] at hpos
-        have : x.num * Int.ofNat y.den ≤ 0 := Int.mul_nonpos_of_nonpos_of_nonneg (by omega) (Int.le_of_lt hyd)
-        omega
-      simp [hx, hy])
-
-private def qDiv (x y : Q) : Q := qMul x (qInv y)
-
--- Key Q algebraic and order lemmas
-private theorem qAdd_sub_cancel (a b : Q) : qAdd a (qSub b a) = b :=
-  Quotient.inductionOn₂ a b fun x y => by
-    apply Quotient.sound
-    change (x.num * (Int.ofNat y.den * Int.ofNat x.den) +
-      (y.num * Int.ofNat x.den - x.num * Int.ofNat y.den) * Int.ofNat x.den) * Int.ofNat y.den =
-      y.num * (Int.ofNat x.den * (Int.ofNat y.den * Int.ofNat x.den))
-    rw [Int.add_mul, Int.sub_mul, Int.sub_mul]
-    have e3 : x.num * (Int.ofNat y.den * Int.ofNat x.den) * Int.ofNat y.den =
-        x.num * Int.ofNat y.den * Int.ofNat x.den * Int.ofNat y.den := by ac_rfl
-    have e4 : y.num * Int.ofNat x.den * Int.ofNat x.den * Int.ofNat y.den =
-        y.num * (Int.ofNat x.den * (Int.ofNat y.den * Int.ofNat x.den)) := by ac_rfl
-    omega
-
-private theorem qSub_add_cancel (a b : Q) : qSub (qAdd a b) a = b :=
-  Quotient.inductionOn₂ a b fun x y => by
-    apply Quotient.sound
-    change ((x.num * Int.ofNat y.den + y.num * Int.ofNat x.den) * Int.ofNat x.den -
-      x.num * (Int.ofNat x.den * Int.ofNat y.den)) * Int.ofNat y.den =
-      y.num * (Int.ofNat x.den * Int.ofNat y.den * Int.ofNat x.den)
-    rw [Int.sub_mul, Int.add_mul, Int.add_mul]
-    have e3 : x.num * (Int.ofNat x.den * Int.ofNat y.den) * Int.ofNat y.den =
-        x.num * Int.ofNat y.den * Int.ofNat x.den * Int.ofNat y.den := by ac_rfl
-    have e4 : y.num * Int.ofNat x.den * Int.ofNat x.den * Int.ofNat y.den =
-        y.num * (Int.ofNat x.den * Int.ofNat y.den * Int.ofNat x.den) := by ac_rfl
-    omega
-
-private theorem qAdd_sub_self (a b : Q) : qAdd a (qSub a a) = a := by
-  have := qAdd_sub_cancel a a; exact this
-
-private theorem qSub_lt_sub_iff (a x y : Q) : qLt (qSub x a) (qSub y a) ↔ qLt x y :=
-  Quotient.inductionOn₃ a x y fun c u v => by
-    change (u.num * Int.ofNat c.den - c.num * Int.ofNat u.den) * (Int.ofNat v.den * Int.ofNat c.den) <
-      (v.num * Int.ofNat c.den - c.num * Int.ofNat v.den) * (Int.ofNat u.den * Int.ofNat c.den) ↔
-      u.num * Int.ofNat v.den < v.num * Int.ofNat u.den
-    have e1 := Int.sub_mul (u.num * Int.ofNat c.den) (c.num * Int.ofNat u.den) (Int.ofNat v.den * Int.ofNat c.den)
-    have e2 := Int.sub_mul (v.num * Int.ofNat c.den) (c.num * Int.ofNat v.den) (Int.ofNat u.den * Int.ofNat c.den)
-    have e3 : c.num * Int.ofNat u.den * (Int.ofNat v.den * Int.ofNat c.den) =
-        c.num * Int.ofNat v.den * (Int.ofNat u.den * Int.ofNat c.den) := by ac_rfl
-    have e4 : u.num * Int.ofNat c.den * (Int.ofNat v.den * Int.ofNat c.den) =
-        (u.num * Int.ofNat v.den) * (Int.ofNat c.den * Int.ofNat c.den) := by ac_rfl
-    have e5 : v.num * Int.ofNat c.den * (Int.ofNat u.den * Int.ofNat c.den) =
-        (v.num * Int.ofNat u.den) * (Int.ofNat c.den * Int.ofNat c.den) := by ac_rfl
-    have hcd : (0 : Int) < Int.ofNat c.den * Int.ofNat c.den :=
-      Int.mul_pos (Int.ofNat_lt.mpr c.den_pos) (Int.ofNat_lt.mpr c.den_pos)
+lemma freeLt_mapFreeDom (A B : SLinOrd) (f : A.Carrier → B.Carrier)
+    (hf : ∀ x y, A.lt x y → B.lt (f x) (f y)) (u v : FreeDom A.Carrier) :
+    freeLt B (mapFreeDom f u) (mapFreeDom f v) ↔ freeLt A u v := by
+  obtain ⟨hinj, hiff⟩ := strict_mono_inj_iff A B f hf
+  dsimp [freeLt]
+  rw [freeKind_mapFreeDom A B f hf u, freeKind_mapFreeDom A B f hf v]
+  cases freeKind A u <;> cases freeKind A v <;> simp only [freeKindLt]
+  case t2.t2 x₁ x₂ => exact (hiff x₁ x₂).symm
+  case t1.t1 x₁ y₁ x₂ y₂ =>
     constructor
-    · intro h
-      have h1 : (u.num * Int.ofNat v.den) * (Int.ofNat c.den * Int.ofNat c.den) <
-          (v.num * Int.ofNat u.den) * (Int.ofNat c.den * Int.ofNat c.den) := by omega
-      exact Int.lt_of_mul_lt_mul_right h1 (by omega)
-    · intro h
-      have h1 := Int.mul_lt_mul_of_pos_right h hcd
-      omega
+    · rintro (h | ⟨heq, h⟩)
+      · exact Or.inl ((hiff y₁ y₂).mpr h)
+      · exact Or.inr ⟨hinj y₁ y₂ heq, (hiff x₂ x₁).mpr h⟩
+    · rintro (h | ⟨rfl, h⟩)
+      · exact Or.inl ((hiff y₁ y₂).mp h)
+      · exact Or.inr ⟨rfl, (hiff x₂ x₁).mp h⟩
 
-private theorem qAdd_lt_add_left_iff (a x y : Q) : qLt (qAdd a x) (qAdd a y) ↔ qLt x y := by
-  have h1 := qSub_lt_sub_iff a (qAdd a x) (qAdd a y)
-  rw [qSub_add_cancel, qSub_add_cancel] at h1
-  exact h1.symm
+def FreeAlg (α : Type) (r : FreeDom α → FreeDom α → Prop) : Structure L₀ where
+  Dom := FreeDom α
+  interpFunc := fun f args => match f with
+    | .mk => .app (args ⟨0, by omega⟩) (args ⟨1, by omega⟩)
+  interpRel := fun rel args => match rel with
+    | .mk => r (args ⟨0, by omega⟩) (args ⟨1, by omega⟩)
 
-private theorem qMul_pos_lt_iff {c : Q} (hc : qLt (qOfInt 0) c) (x y : Q) :
-    qLt (qMul c x) (qMul c y) ↔ qLt x y :=
-  Quotient.inductionOn₃ c x y (fun a u v hc => by
-    change 0 * Int.ofNat a.den < a.num * 1 at hc
-    rw [Int.zero_mul, Int.mul_one] at hc
-    have had : (0 : Int) < Int.ofNat a.den := Int.ofNat_lt.mpr a.den_pos
-    have hpos : (0 : Int) < a.num * Int.ofNat a.den := Int.mul_pos hc had
-    change a.num * u.num * (Int.ofNat a.den * Int.ofNat v.den) <
-      a.num * v.num * (Int.ofNat a.den * Int.ofNat u.den) ↔
-      u.num * Int.ofNat v.den < v.num * Int.ofNat u.den
-    have e1 : a.num * u.num * (Int.ofNat a.den * Int.ofNat v.den) =
-        (u.num * Int.ofNat v.den) * (a.num * Int.ofNat a.den) := by ac_rfl
-    have e2 : a.num * v.num * (Int.ofNat a.den * Int.ofNat u.den) =
-        (v.num * Int.ofNat u.den) * (a.num * Int.ofNat a.den) := by ac_rfl
-    rw [e1, e2]
-    exact ⟨fun h => Int.lt_of_mul_lt_mul_right h (by omega),
-           fun h => Int.mul_lt_mul_of_pos_right h hpos⟩) hc
+noncomputable abbrev FreeStruct (I : SLinOrd) : Structure L₀ :=
+  FreeAlg I.Carrier (freeLt I)
 
-private theorem qSub_pos_of_lt {a b : Q} (h : qLt a b) : qLt (qOfInt 0) (qSub b a) :=
-  Quotient.inductionOn₂ a b (fun x y h => by
-    change x.num * Int.ofNat y.den < y.num * Int.ofNat x.den at h
-    change 0 * Int.ofNat (y.den * x.den) < (y.num * Int.ofNat x.den - x.num * Int.ofNat y.den) * 1
-    rw [Int.zero_mul, Int.mul_one]
-    omega) h
-
-private theorem qDiv_pos {a b : Q} (ha : qLt (qOfInt 0) a) (hb : qLt (qOfInt 0) b) :
-    qLt (qOfInt 0) (qDiv a b) :=
-  Quotient.inductionOn₂ a b (fun x y ha hb => by
-    change 0 * Int.ofNat x.den < x.num * 1 at ha
-    change 0 * Int.ofNat y.den < y.num * 1 at hb
-    rw [Int.zero_mul, Int.mul_one] at ha hb
-    change 0 * Int.ofNat (x.den * (qInvPosRaw y).den) < (x.num * (qInvPosRaw y).num) * 1
-    rw [Int.zero_mul, Int.mul_one]
-    simp only [qInvPosRaw, dif_pos hb]
-    have hyd : (0 : Int) < Int.ofNat y.den := Int.ofNat_lt.mpr y.den_pos
-    exact Int.mul_pos ha hyd) ha hb
-
-private theorem qAffine_cancel {a₁ a₂ b₁ b₂ : Q} (ha : qLt a₁ a₂) (hb : qLt b₁ b₂) (x : Q) :
-    qAdd a₁ (qMul (qDiv (qSub a₂ a₁) (qSub b₂ b₁))
-      (qSub (qAdd b₁ (qMul (qDiv (qSub b₂ b₁) (qSub a₂ a₁)) (qSub x a₁))) b₁)) = x := by
-  rw [qSub_add_cancel]
-  have h1 : ∀ (u v w : Q), qLt (qOfInt 0) u → qLt (qOfInt 0) v →
-      qMul (qDiv u v) (qMul (qDiv v u) w) = w := by
-    intro u v w hu hv
-    exact Quotient.inductionOn₃ u v w (fun p q r hu hv => by
-      change 0 * Int.ofNat p.den < p.num * 1 at hu
-      change 0 * Int.ofNat q.den < q.num * 1 at hv
-      rw [Int.zero_mul, Int.mul_one] at hu hv
-      apply Quotient.sound
-      change (p.num * (qInvPosRaw q).num * (q.num * (qInvPosRaw p).num * r.num)) * Int.ofNat r.den =
-        r.num * Int.ofNat (p.den * (qInvPosRaw q).den * (q.den * (qInvPosRaw p).den * r.den))
-      simp only [qInvPosRaw, dif_pos hu, dif_pos hv]
-      have hp' : Int.ofNat p.num.toNat = p.num := Int.toNat_of_nonneg (Int.le_of_lt hu)
-      have hq' : Int.ofNat q.num.toNat = q.num := Int.toNat_of_nonneg (Int.le_of_lt hv)
-      change (p.num * Int.ofNat q.den * (q.num * Int.ofNat p.den * r.num)) * Int.ofNat r.den =
-        r.num * (Int.ofNat p.den * Int.ofNat q.num.toNat * (Int.ofNat q.den * Int.ofNat p.num.toNat * Int.ofNat r.den))
-      rw [hp', hq']
-      ac_rfl) hu hv
-  rw [h1 (qSub a₂ a₁) (qSub b₂ b₁) (qSub x a₁) (qSub_pos_of_lt ha) (qSub_pos_of_lt hb), qAdd_sub_cancel]
-
-private theorem qAffine_at_left {a₁ a₂ b₁ b₂ : Q} (_x : Q) :
-    qAdd b₁ (qMul (qDiv (qSub b₂ b₁) (qSub a₂ a₁)) (qSub a₁ a₁)) = b₁ := by
-  have h0 : ∀ c : Q, qMul c (qSub a₁ a₁) = qOfInt 0 := fun c =>
-    Quotient.inductionOn₂ c a₁ fun p q => by
-      apply Quotient.sound
-      change (p.num * (q.num * Int.ofNat q.den - q.num * Int.ofNat q.den)) * 1 =
-        0 * Int.ofNat (p.den * (q.den * q.den))
-      rw [Int.sub_self, Int.mul_zero, Int.zero_mul, Int.zero_mul]
-  rw [h0]
-  exact Quotient.inductionOn b₁ fun p => by
-    apply Quotient.sound
-    change (p.num * 1 + 0 * Int.ofNat p.den) * Int.ofNat p.den = p.num * (Int.ofNat p.den * 1)
-    rw [Int.mul_one, Int.zero_mul, Int.add_zero, Int.mul_one]
-
-private theorem qAffine_at_right {a₁ a₂ b₁ b₂ : Q} (ha : qLt a₁ a₂) :
-    qAdd b₁ (qMul (qDiv (qSub b₂ b₁) (qSub a₂ a₁)) (qSub a₂ a₁)) = b₂ := by
-  have h1 : ∀ (u v : Q), qLt (qOfInt 0) v → qMul (qDiv u v) v = u := fun u v hv =>
-    Quotient.inductionOn₂ u v (fun p q hv => by
-      change 0 * Int.ofNat q.den < q.num * 1 at hv
-      rw [Int.zero_mul, Int.mul_one] at hv
-      apply Quotient.sound
-      change (p.num * (qInvPosRaw q).num * q.num) * Int.ofNat p.den =
-        p.num * Int.ofNat (p.den * (qInvPosRaw q).den * q.den)
-      simp only [qInvPosRaw, dif_pos hv]
-      have hq' : Int.ofNat q.num.toNat = q.num := Int.toNat_of_nonneg (Int.le_of_lt hv)
-      change (p.num * Int.ofNat q.den * q.num) * Int.ofNat p.den =
-        p.num * (Int.ofNat p.den * Int.ofNat q.num.toNat * Int.ofNat q.den)
-      rw [hq']; ac_rfl) hv
-  rw [h1 (qSub b₂ b₁) (qSub a₂ a₁) (qSub_pos_of_lt ha), qAdd_sub_cancel]
-
-private theorem qAdd_sub_self_right (b a : Q) : qAdd b (qSub a a) = b :=
-  Quotient.inductionOn₂ b a fun p q => by
-    apply Quotient.sound
-    change (p.num * (Int.ofNat q.den * Int.ofNat q.den) +
-      (q.num * Int.ofNat q.den - q.num * Int.ofNat q.den) * Int.ofNat p.den) * Int.ofNat p.den =
-      p.num * (Int.ofNat p.den * (Int.ofNat q.den * Int.ofNat q.den))
-    rw [Int.sub_self, Int.zero_mul, Int.add_zero]
-    ac_rfl
-
-private noncomputable def qPWRec {m : Nat} (a b : Fin (m + 1) → Q) (x : Q) :
-    (k : Nat) → k ≤ m → Q
-  | 0, _ => qAdd (b ⟨0, Nat.zero_lt_succ m⟩) (qSub x (a ⟨0, Nat.zero_lt_succ m⟩))
-  | k + 1, hk =>
-    let hk0 : k ≤ m := Nat.le_of_succ_le hk
-    let hkm : k < m + 1 := Nat.lt_succ_of_le hk0
-    let hk1m : k + 1 < m + 1 := Nat.lt_succ_of_le hk
-    letI := Classical.propDecidable
-    if qLt x (a ⟨k, hkm⟩) then
-      qPWRec a b x k hk0
-    else if qLt x (a ⟨k + 1, hk1m⟩) then
-      qAdd (b ⟨k, hkm⟩)
-        (qMul (qDiv (qSub (b ⟨k + 1, hk1m⟩) (b ⟨k, hkm⟩))
-                    (qSub (a ⟨k + 1, hk1m⟩) (a ⟨k, hkm⟩)))
-              (qSub x (a ⟨k, hkm⟩)))
-    else
-      qAdd (b ⟨k + 1, hk1m⟩) (qSub x (a ⟨k + 1, hk1m⟩))
-
-private noncomputable def qAut {n : Nat} (a b : Fin n → Q) (x : Q) : Q :=
-  match n with
-  | 0 => x
-  | m + 1 => qPWRec a b x m (Nat.le_refl m)
-
-private theorem qPWRec_lt_of_lt {m : Nat} (a b : Fin (m + 1) → Q)
-    (ha : IsStrictInc qOrder a) (hb : IsStrictInc qOrder b) :
-    ∀ (k : Nat) (hk : k ≤ m),
-      (∀ x, qLt x (a ⟨k, by omega⟩) → qLt (qPWRec a b x k hk) (b ⟨k, by omega⟩)) ∧
-      (∀ x, ¬ qLt x (a ⟨k, by omega⟩) → ¬ qLt (qPWRec a b x k hk) (b ⟨k, by omega⟩)) ∧
-      (∀ x y, qLt x y → qLt (qPWRec a b x k hk) (qPWRec a b y k hk)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro _
-    refine ⟨?_, ?_, ?_⟩
-    · intro x hx
-      simp only [qPWRec]
-      have h1 := (qSub_lt_sub_iff (a ⟨0, Nat.zero_lt_succ m⟩) x (a ⟨0, Nat.zero_lt_succ m⟩)).mpr hx
-      have h2 := (qAdd_lt_add_left_iff (b ⟨0, Nat.zero_lt_succ m⟩) _ _).mpr h1
-      rw [qAdd_sub_self_right] at h2
-      exact h2
-    · intro x hnx
-      simp only [qPWRec]
-      intro hlt
-      have h2 := (qAdd_lt_add_left_iff (b ⟨0, Nat.zero_lt_succ m⟩)
-        (qSub x (a ⟨0, Nat.zero_lt_succ m⟩)) (qSub (a ⟨0, Nat.zero_lt_succ m⟩) (a ⟨0, Nat.zero_lt_succ m⟩))).mp
-        (by rw [qAdd_sub_self_right]; exact hlt)
-      exact hnx ((qSub_lt_sub_iff _ _ _).mp h2)
-    · intro x y hxy
-      simp only [qPWRec]
-      exact (qAdd_lt_add_left_iff _ _ _).mpr ((qSub_lt_sub_iff _ _ _).mpr hxy)
-  | succ k ih =>
-    intro hk
-    rcases ih (by omega) with ⟨ih_lt, ih_ge, ih_mono⟩
-    have hak : qLt (a ⟨k, by omega⟩) (a ⟨k + 1, by omega⟩) := ha _ _ (Nat.lt_succ_self k)
-    have hbk : qLt (b ⟨k, by omega⟩) (b ⟨k + 1, by omega⟩) := hb _ _ (Nat.lt_succ_self k)
-    have hslope : qLt (qOfInt 0) (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-        (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) :=
-      qDiv_pos (qSub_pos_of_lt hbk) (qSub_pos_of_lt hak)
-    refine ⟨?_, ?_, ?_⟩
-    · intro x hx
-      simp only [qPWRec]
-      by_cases h1 : qLt x (a ⟨k, by omega⟩)
-      · simp only [if_pos h1]
-        exact qOrder.trans (ih_lt x h1) hbk
-      · simp only [if_neg h1, if_pos hx]
-        have h2 := (qSub_lt_sub_iff (a ⟨k, by omega⟩) x (a ⟨k + 1, by omega⟩)).mpr hx
-        have h3 := (qMul_pos_lt_iff hslope _ _).mpr h2
-        have h4 := (qAdd_lt_add_left_iff (b ⟨k, by omega⟩) _ _).mpr h3
-        rw [qAffine_at_right hak] at h4
-        exact h4
-    · intro x hnx
-      have hnxk : ¬ qLt x (a ⟨k, by omega⟩) := fun h => hnx (qOrder.trans h hak)
-      simp only [qPWRec, if_neg hnxk, if_neg hnx]
-      intro hlt
-      have h2 := (qAdd_lt_add_left_iff (b ⟨k + 1, by omega⟩)
-        (qSub x (a ⟨k + 1, by omega⟩)) (qSub (a ⟨k + 1, by omega⟩) (a ⟨k + 1, by omega⟩))).mp
-        (by rw [qAdd_sub_self_right]; exact hlt)
-      exact hnx ((qSub_lt_sub_iff _ _ _).mp h2)
-    · intro x y hxy
-      simp only [qPWRec]
-      by_cases hx1 : qLt x (a ⟨k, by omega⟩)
-      · simp only [if_pos hx1]
-        by_cases hy1 : qLt y (a ⟨k, by omega⟩)
-        · simp only [if_pos hy1]; exact ih_mono x y hxy
-        · simp only [if_neg hy1]
-          have hxlt : qLt (qPWRec a b x k (by omega)) (b ⟨k, by omega⟩) := ih_lt x hx1
-          by_cases hy2 : qLt y (a ⟨k + 1, by omega⟩)
-          · simp only [if_pos hy2]
-            have hge : ¬ qLt (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-                (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub y (a ⟨k, by omega⟩))))
-                (b ⟨k, by omega⟩) := by
-              intro hlt
-              have hlt' : qLt (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-                  (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub y (a ⟨k, by omega⟩))))
-                (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-                  (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub (a ⟨k, by omega⟩) (a ⟨k, by omega⟩)))) := by
-                rw [qAffine_at_left y]; exact hlt
-              have := (qSub_lt_sub_iff _ _ _).mp ((qMul_pos_lt_iff hslope _ _).mp
-                ((qAdd_lt_add_left_iff _ _ _).mp hlt'))
-              exact hy1 this
-            rcases qOrder.trichot (b ⟨k, by omega⟩) _ with hlt | heq | hgt
-            · exact qOrder.trans hxlt hlt
-            · rw [← heq]; exact hxlt
-            · exact False.elim (hge hgt)
-          · simp only [if_neg hy2]
-            have hge : ¬ qLt (qAdd (b ⟨k + 1, by omega⟩) (qSub y (a ⟨k + 1, by omega⟩)))
-                (b ⟨k + 1, by omega⟩) := by
-              intro hlt
-              have := (qSub_lt_sub_iff _ _ _).mp ((qAdd_lt_add_left_iff (b ⟨k + 1, by omega⟩)
-                (qSub y (a ⟨k + 1, by omega⟩)) (qSub (a ⟨k + 1, by omega⟩) (a ⟨k + 1, by omega⟩))).mp
-                (by rw [qAdd_sub_self_right]; exact hlt))
-              exact hy2 this
-            have hxlt2 : qLt (qPWRec a b x k (by omega)) (b ⟨k + 1, by omega⟩) :=
-              qOrder.trans hxlt hbk
-            rcases qOrder.trichot (b ⟨k + 1, by omega⟩) _ with hlt | heq | hgt
-            · exact qOrder.trans hxlt2 hlt
-            · rw [← heq]; exact hxlt2
-            · exact False.elim (hge hgt)
-      · simp only [if_neg hx1]
-        have hy1 : ¬ qLt y (a ⟨k, by omega⟩) := fun h => hx1 (qOrder.trans hxy h)
-        simp only [if_neg hy1]
-        by_cases hx2 : qLt x (a ⟨k + 1, by omega⟩)
-        · simp only [if_pos hx2]
-          by_cases hy2 : qLt y (a ⟨k + 1, by omega⟩)
-          · simp only [if_pos hy2]
-            exact (qAdd_lt_add_left_iff _ _ _).mpr ((qMul_pos_lt_iff hslope _ _).mpr
-              ((qSub_lt_sub_iff _ _ _).mpr hxy))
-          · simp only [if_neg hy2]
-            have hxlt : qLt (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-                (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub x (a ⟨k, by omega⟩))))
-                (b ⟨k + 1, by omega⟩) := by
-              have h2 := (qSub_lt_sub_iff (a ⟨k, by omega⟩) x (a ⟨k + 1, by omega⟩)).mpr hx2
-              have h3 := (qMul_pos_lt_iff hslope _ _).mpr h2
-              have h4 := (qAdd_lt_add_left_iff (b ⟨k, by omega⟩) _ _).mpr h3
-              rw [qAffine_at_right hak] at h4; exact h4
-            have hge : ¬ qLt (qAdd (b ⟨k + 1, by omega⟩) (qSub y (a ⟨k + 1, by omega⟩)))
-                (b ⟨k + 1, by omega⟩) := by
-              intro hlt
-              have := (qSub_lt_sub_iff _ _ _).mp ((qAdd_lt_add_left_iff (b ⟨k + 1, by omega⟩)
-                (qSub y (a ⟨k + 1, by omega⟩)) (qSub (a ⟨k + 1, by omega⟩) (a ⟨k + 1, by omega⟩))).mp
-                (by rw [qAdd_sub_self_right]; exact hlt))
-              exact hy2 this
-            rcases qOrder.trichot (b ⟨k + 1, by omega⟩) _ with hlt | heq | hgt
-            · exact qOrder.trans hxlt hlt
-            · rw [← heq]; exact hxlt
-            · exact False.elim (hge hgt)
-        · simp only [if_neg hx2]
-          have hy2 : ¬ qLt y (a ⟨k + 1, by omega⟩) := fun h => hx2 (qOrder.trans hxy h)
-          simp only [if_neg hy2]
-          exact (qAdd_lt_add_left_iff _ _ _).mpr ((qSub_lt_sub_iff _ _ _).mpr hxy)
-
-private theorem qPWRec_inv {m : Nat} (a b : Fin (m + 1) → Q)
-    (ha : IsStrictInc qOrder a) (hb : IsStrictInc qOrder b) :
-    ∀ (k : Nat) (hk : k ≤ m) (x : Q),
-      qPWRec b a (qPWRec a b x k hk) k hk = x := by
-  intro k
-  induction k with
-  | zero =>
-    intro _ x
-    simp only [qPWRec]
-    rw [qSub_add_cancel, qAdd_sub_cancel]
-  | succ k ih =>
-    intro hk x
-    have hlt_ge := qPWRec_lt_of_lt a b ha hb k (by omega)
-    have hak : qLt (a ⟨k, by omega⟩) (a ⟨k + 1, by omega⟩) := ha _ _ (Nat.lt_succ_self k)
-    have hbk : qLt (b ⟨k, by omega⟩) (b ⟨k + 1, by omega⟩) := hb _ _ (Nat.lt_succ_self k)
-    have hslope : qLt (qOfInt 0) (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-        (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) :=
-      qDiv_pos (qSub_pos_of_lt hbk) (qSub_pos_of_lt hak)
-    by_cases h1 : qLt x (a ⟨k, by omega⟩)
-    · have hstep : qPWRec a b x (k + 1) hk = qPWRec a b x k (by omega) := by
-        simp only [qPWRec, if_pos h1]
-      rw [hstep]
-      have hlt : qLt (qPWRec a b x k (by omega)) (b ⟨k, by omega⟩) := hlt_ge.1 x h1
-      simp only [qPWRec, if_pos hlt]
-      exact ih (by omega) x
-    · by_cases h2 : qLt x (a ⟨k + 1, by omega⟩)
-      · have hstep : qPWRec a b x (k + 1) hk =
-            qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-              (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub x (a ⟨k, by omega⟩))) := by
-          simp only [qPWRec, if_neg h1, if_pos h2]
-        rw [hstep]
-        have hge : ¬ qLt (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-            (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub x (a ⟨k, by omega⟩))))
-            (b ⟨k, by omega⟩) := by
-          intro hlt
-          have hlt' : qLt (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-              (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub x (a ⟨k, by omega⟩))))
-            (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-              (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub (a ⟨k, by omega⟩) (a ⟨k, by omega⟩)))) := by
-            rw [qAffine_at_left x]; exact hlt
-          exact h1 ((qSub_lt_sub_iff _ _ _).mp ((qMul_pos_lt_iff hslope _ _).mp
-            ((qAdd_lt_add_left_iff _ _ _).mp hlt')))
-        have hlt2 : qLt (qAdd (b ⟨k, by omega⟩) (qMul (qDiv (qSub (b ⟨k + 1, by omega⟩) (b ⟨k, by omega⟩))
-            (qSub (a ⟨k + 1, by omega⟩) (a ⟨k, by omega⟩))) (qSub x (a ⟨k, by omega⟩))))
-            (b ⟨k + 1, by omega⟩) := by
-          have h3 := (qSub_lt_sub_iff (a ⟨k, by omega⟩) x (a ⟨k + 1, by omega⟩)).mpr h2
-          have h4 := (qMul_pos_lt_iff hslope _ _).mpr h3
-          have h5 := (qAdd_lt_add_left_iff (b ⟨k, by omega⟩) _ _).mpr h4
-          rw [qAffine_at_right hak] at h5; exact h5
-        simp only [qPWRec, if_neg hge, if_pos hlt2]
-        exact qAffine_cancel hak hbk x
-      · have hstep : qPWRec a b x (k + 1) hk =
-            qAdd (b ⟨k + 1, by omega⟩) (qSub x (a ⟨k + 1, by omega⟩)) := by
-          simp only [qPWRec, if_neg h1, if_neg h2]
-        rw [hstep]
-        have hge2 : ¬ qLt (qAdd (b ⟨k + 1, by omega⟩) (qSub x (a ⟨k + 1, by omega⟩)))
-            (b ⟨k + 1, by omega⟩) := by
-          intro hlt
-          exact h2 ((qSub_lt_sub_iff _ _ _).mp ((qAdd_lt_add_left_iff (b ⟨k + 1, by omega⟩)
-            (qSub x (a ⟨k + 1, by omega⟩)) (qSub (a ⟨k + 1, by omega⟩) (a ⟨k + 1, by omega⟩))).mp
-            (by rw [qAdd_sub_self_right]; exact hlt)))
-        have hge1 : ¬ qLt (qAdd (b ⟨k + 1, by omega⟩) (qSub x (a ⟨k + 1, by omega⟩)))
-            (b ⟨k, by omega⟩) := fun h => hge2 (qOrder.trans h hbk)
-        simp only [qPWRec, if_neg hge1, if_neg hge2]
-        rw [qSub_add_cancel, qAdd_sub_cancel]
-
-private theorem qPWRec_at {m : Nat} (a b : Fin (m + 1) → Q)
-    (ha : IsStrictInc qOrder a) (hb : IsStrictInc qOrder b) :
-    ∀ (k : Nat) (hk : k ≤ m) (i : Fin (m + 1)), i.val ≤ k →
-      qPWRec a b (a i) k hk = b i := by
-  intro k
-  induction k with
-  | zero =>
-    intro _ i hi
-    have hi0 : i = ⟨0, Nat.zero_lt_succ m⟩ := by apply Fin.ext; dsimp only; omega
-    subst hi0
-    simp only [qPWRec]
-    exact qAdd_sub_self_right _ _
-  | succ k ih =>
-    intro hk i hi
-    simp only [qPWRec]
-    by_cases hlt : i.val < k
-    · have h1 : qLt (a i) (a ⟨k, by omega⟩) := ha i ⟨k, by omega⟩ hlt
-      simp only [if_pos h1]
-      exact ih (by omega) i (by omega)
-    · by_cases heq : i.val = k
-      · have hlt_k : k < m + 1 := by omega
-        have hi' : i = ⟨k, hlt_k⟩ := Fin.ext heq
-        rw [hi']
-        have h1 : ¬ qLt (a ⟨k, hlt_k⟩) (a ⟨k, hlt_k⟩) := qOrder.irrefl _
-        have h2 : qLt (a ⟨k, hlt_k⟩) (a ⟨k + 1, by omega⟩) := ha _ _ (Nat.lt_succ_self k)
-        simp only [if_neg h1, if_pos h2]
-        exact qAffine_at_left (a ⟨k, hlt_k⟩)
-      · have hlt_k1 : k + 1 < m + 1 := by omega
-        have hi' : i = ⟨k + 1, hlt_k1⟩ := by apply Fin.ext; dsimp only; omega
-        rw [hi']
-        have h1 : ¬ qLt (a ⟨k + 1, hlt_k1⟩) (a ⟨k, by omega⟩) :=
-          fun h => qOrder.irrefl _ (qOrder.trans (ha ⟨k, by omega⟩ ⟨k + 1, hlt_k1⟩ (Nat.lt_succ_self k)) h)
-        have h2 : ¬ qLt (a ⟨k + 1, hlt_k1⟩) (a ⟨k + 1, hlt_k1⟩) := qOrder.irrefl _
-        simp only [if_neg h1, if_neg h2]
-        exact qAdd_sub_self_right _ _
-
--- Language L₀: one binary function symbol, one binary relation symbol `ltRel`
-private def L0 : FOLang where
-  Func := fun k => if k = 2 then Unit else Empty
-  Rel := fun k => if k = 2 then Unit else Empty
-  ltRel := ()
-
-private def f0Sym : L0.Func 2 := ()
-
-private def t0 : Term L0 2 :=
-  .app f0Sym (fun i => .var i)
-
--- Structure M₀ on Q ⊕ (Q × Q)
-private noncomputable def qMax (x y : Q) : Q :=
-  letI := Classical.propDecidable
-  if qLt x y then y else x
-
-private noncomputable def qMin (x y : Q) : Q :=
-  letI := Classical.propDecidable
-  if qLt x y then x else y
-
-private def domLeft : Q ⊕ (Q × Q) → Q
-  | .inl x => x
-  | .inr (x, _) => x
-
-private def domRight : Q ⊕ (Q × Q) → Q
-  | .inl y => y
-  | .inr (_, y) => y
-
-private def m0Lt : Q ⊕ (Q × Q) → Q ⊕ (Q × Q) → Prop
-  | .inr _, .inl _ => True
-  | .inl x, .inl y => qLt x y
-  | .inr (x₁, y₁), .inr (x₂, y₂) =>
-    qLt (qMax x₁ y₁) (qMax x₂ y₂) ∨ (qMax x₁ y₁ = qMax x₂ y₂ ∧ qLt (qMin x₂ y₂) (qMin x₁ y₁))
-  | .inl _, .inr _ => False
-
-private def M0 : Structure L0 where
-  Dom := Q ⊕ (Q × Q)
-  interpFunc := fun {k} f args =>
-    match k, f with
-    | 2, () =>
-      let a := args ⟨0, by decide⟩
-      let b := args ⟨1, by decide⟩
-      Sum.inr (domLeft a, domRight b)
-    | 0, f | 1, f | _ + 3, f => Empty.elim f
-  interpRel := fun {k} r args =>
-    match k, r with
-    | 2, () => m0Lt (args ⟨0, by decide⟩) (args ⟨1, by decide⟩)
-    | 0, r | 1, r | _ + 3, r => Empty.elim r
-
--- Automorphism of M₀ induced by any order-automorphism π of Q
-private def liftAut (π : Q → Q) : M0.Dom → M0.Dom
-  | .inl x => .inl (π x)
-  | .inr (x, y) => .inr (π x, π y)
-
-private theorem liftAut_evalTerm (π : Q → Q) {n : Nat} (env : Fin n → M0.Dom) (t : Term L0 n) :
-    evalTerm M0 (fun i => liftAut π (env i)) t = liftAut π (evalTerm M0 env t) := by
+lemma evalTerm_FreeAlg {α β : Type} (r₁ : FreeDom α → FreeDom α → Prop)
+    (r₂ : FreeDom β → FreeDom β → Prop) (f : α → β)
+    {n : Nat} (env : Fin n → α) (t : Term L₀ n) :
+    evalTerm (FreeAlg β r₂) (fun i => .gen (f (env i))) t =
+    mapFreeDom f (evalTerm (FreeAlg α r₁) (fun i => .gen (env i)) t) := by
   induction t with
   | var i => rfl
-  | @app k f args ih =>
-    match k, f with
-    | 2, () =>
-      change Sum.inr (domLeft (evalTerm M0 (fun i => liftAut π (env i)) (args ⟨0, by decide⟩)),
-                      domRight (evalTerm M0 (fun i => liftAut π (env i)) (args ⟨1, by decide⟩))) =
-        liftAut π (Sum.inr (domLeft (evalTerm M0 env (args ⟨0, by decide⟩)),
-                            domRight (evalTerm M0 env (args ⟨1, by decide⟩))))
-      rw [ih ⟨0, by decide⟩, ih ⟨1, by decide⟩]
-      cases evalTerm M0 env (args ⟨0, by decide⟩) <;>
-        cases evalTerm M0 env (args ⟨1, by decide⟩) <;> rfl
-    | 0, f | 1, f | _ + 3, f => exact Empty.elim f
+  | app g args ih =>
+    cases g
+    simp only [evalTerm, FreeAlg, mapFreeDom]
+    exact congrArg₂ FreeDom.app (ih ⟨0, by omega⟩) (ih ⟨1, by omega⟩)
 
-private theorem liftAut_satisfies (π πInv : Q → Q)
-    (hinv1 : ∀ x, πInv (π x) = x) (hinv2 : ∀ y, π (πInv y) = y)
-    (hmono : ∀ x y, qLt x y → qLt (π x) (π y))
-    (hmonoInv : ∀ x y, qLt x y → qLt (πInv x) (πInv y)) :
-    ∀ {n : Nat} (φ : Formula L0 n) (env : Fin n → M0.Dom),
-      Satisfies M0 (fun i => liftAut π (env i)) φ ↔ Satisfies M0 env φ := by
-  have hlt_iff : ∀ x y, qLt (π x) (π y) ↔ qLt x y := fun x y =>
-    ⟨fun h => by have := hmonoInv _ _ h; rwa [hinv1, hinv1] at this, hmono x y⟩
-  have hinj : ∀ x y, π x = π y → x = y := fun x y h => by
-    have := congrArg πInv h; rwa [hinv1, hinv1] at this
-  have hlift_inj : ∀ x y, liftAut π x = liftAut π y → x = y := by
-    intro x y h
-    cases x <;> cases y <;> simp only [liftAut] at h
-    · exact congrArg Sum.inl (hinj _ _ (Sum.inl.inj h))
-    · cases h
-    · cases h
-    · have hp := Sum.inr.inj h
-      exact congrArg Sum.inr (Prod.ext (hinj _ _ (congrArg Prod.fst hp)) (hinj _ _ (congrArg Prod.snd hp)))
-  have hmax : ∀ x y, qMax (π x) (π y) = π (qMax x y) := by
-    intro x y; simp only [qMax]
-    by_cases h : qLt x y
-    · simp [(hlt_iff x y).mpr h, h]
-    · simp [mt (hlt_iff x y).mp h, h]
-  have hmin : ∀ x y, qMin (π x) (π y) = π (qMin x y) := by
-    intro x y; simp only [qMin]
-    by_cases h : qLt x y
-    · simp [(hlt_iff x y).mpr h, h]
-    · simp [mt (hlt_iff x y).mp h, h]
-  have hm0lt : ∀ x y, m0Lt (liftAut π x) (liftAut π y) ↔ m0Lt x y := by
-    intro x y
-    cases x with
-    | inl a =>
-      cases y with
-      | inl b => exact hlt_iff a b
-      | inr _ => exact Iff.rfl
-    | inr p =>
-      cases y with
-      | inl _ => exact Iff.rfl
-      | inr q =>
-        simp only [liftAut, m0Lt, hmax, hmin, hlt_iff]
-        exact ⟨fun h => h.elim Or.inl (fun ⟨heq, hlt⟩ => Or.inr ⟨hinj _ _ heq, hlt⟩),
-               fun h => h.elim Or.inl (fun ⟨heq, hlt⟩ => Or.inr ⟨congrArg π heq, hlt⟩)⟩
+def RatOrder : SLinOrd where
+  Carrier := Rat
+  lt := (· < ·)
+  irrefl := lt_irrefl
+  trans := lt_trans
+  trichot := lt_trichotomy
+
+def FinOrder (m : Nat) : SLinOrd where
+  Carrier := Fin m
+  lt := fun i j => i.val < j.val
+  irrefl := fun i => Nat.lt_irrefl i.val
+  trans := fun h1 h2 => Nat.lt_trans h1 h2
+  trichot := fun i j => by
+    rcases Nat.lt_trichotomy i.val j.val with h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inl (Fin.ext h))
+    · exact Or.inr (Or.inr h)
+
+/-! #### Automorphisms of Rat -/
+
+private def scaleAbove (p q r x : Rat) : Rat :=
+  if x ≤ p then x else p + ((r - p) / (q - p)) * (x - p)
+
+private lemma scaleAbove_le (p q r x : Rat) (hx : x ≤ p) : scaleAbove p q r x = x := by
+  simp [scaleAbove, hx]
+
+private lemma scaleAbove_gt (p q r x : Rat) (hpq : p < q) (hpr : p < r) (hx : p < x) :
+    p < scaleAbove p q r x := by
+  have hnle : ¬ x ≤ p := not_le.mpr hx
+  simp only [scaleAbove, hnle, ↓reduceIte]
+  have h1 : 0 < r - p := sub_pos.mpr hpr
+  have h2 : 0 < q - p := sub_pos.mpr hpq
+  have h3 : 0 < x - p := sub_pos.mpr hx
+  have hpos : 0 < (r - p) / (q - p) * (x - p) := mul_pos (div_pos h1 h2) h3
+  linarith
+
+private lemma scaleAbove_mono (p q r : Rat) (hpq : p < q) (hpr : p < r) :
+    ∀ x y : Rat, x < y → scaleAbove p q r x < scaleAbove p q r y := by
+  intro x y hxy
+  by_cases hx : x ≤ p
+  · rw [scaleAbove_le p q r x hx]
+    by_cases hy : y ≤ p
+    · rw [scaleAbove_le p q r y hy]
+      exact hxy
+    · have hyp : p < y := not_le.mp hy
+      exact lt_of_le_of_lt hx (scaleAbove_gt p q r y hpq hpr hyp)
+  · have hxp : p < x := not_le.mp hx
+    have hyp : p < y := lt_trans hxp hxy
+    have hny : ¬ y ≤ p := not_le.mpr hyp
+    simp only [scaleAbove, hx, hny, ↓reduceIte]
+    have hk : 0 < (r - p) / (q - p) := div_pos (sub_pos.mpr hpr) (sub_pos.mpr hpq)
+    have hsub : x - p < y - p := sub_lt_sub_right hxy p
+    nlinarith
+
+private lemma scaleAbove_inv (p q r x : Rat) (hpq : p < q) (hpr : p < r) :
+    scaleAbove p r q (scaleAbove p q r x) = x := by
+  by_cases hx : x ≤ p
+  · rw [scaleAbove_le p q r x hx, scaleAbove_le p r q x hx]
+  · have hxp : p < x := not_le.mp hx
+    have hgt : p < scaleAbove p q r x := scaleAbove_gt p q r x hpq hpr hxp
+    have hnle : ¬ scaleAbove p q r x ≤ p := not_le.mpr hgt
+    simp only [scaleAbove, hx, ↓reduceIte] at hnle ⊢
+    simp only [scaleAbove, hnle, ↓reduceIte]
+    have hq : q - p ≠ 0 := sub_ne_zero.mpr (ne_of_gt hpq)
+    have hr : r - p ≠ 0 := sub_ne_zero.mpr (ne_of_gt hpr)
+    field_simp
+    ring
+
+private lemma scaleAbove_at (p q r : Rat) (hpq : p < q) :
+    scaleAbove p q r q = r := by
+  have hnle : ¬ q ≤ p := not_le.mpr hpq
+  simp only [scaleAbove, hnle, ↓reduceIte]
+  have hq : q - p ≠ 0 := sub_ne_zero.mpr (ne_of_gt hpq)
+  field_simp
+  ring
+
+private lemma exists_rat_aut_bounded :
+    ∀ (n : Nat) (bound : Rat) (a b : Fin n → Rat),
+      (∀ i, bound < a i) → (∀ i, bound < b i) →
+      (∀ i j : Fin n, i.val < j.val → a i < a j) →
+      (∀ i j : Fin n, i.val < j.val → b i < b j) →
+      ∃ (g gInv : Rat → Rat),
+        (∀ x y, x < y → g x < g y) ∧
+        (∀ x, gInv (g x) = x) ∧
+        (∀ x, g (gInv x) = x) ∧
+        (∀ x, x ≤ bound → g x = x) ∧
+        (∀ i, g (a i) = b i) := by
+  intro n
+  induction n with
+  | zero =>
+    intro bound a b _ _ _ _
+    exact ⟨id, id, fun _ _ h => h, fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun i => Fin.elim0 i⟩
+  | succ n ih =>
+    intro bound a b ha_gt hb_gt ha_inc hb_inc
+    let a0 := a ⟨0, Nat.zero_lt_succ n⟩
+    let b0 := b ⟨0, Nat.zero_lt_succ n⟩
+    have ha0 : bound < a0 := ha_gt ⟨0, Nat.zero_lt_succ n⟩
+    have hb0 : bound < b0 := hb_gt ⟨0, Nat.zero_lt_succ n⟩
+    let g1 := scaleAbove bound a0 b0
+    let g1Inv := scaleAbove bound b0 a0
+    have hg1_mono : ∀ x y, x < y → g1 x < g1 y := scaleAbove_mono bound a0 b0 ha0 hb0
+    have hg1_inv1 : ∀ x, g1Inv (g1 x) = x := fun x => scaleAbove_inv bound a0 b0 x ha0 hb0
+    have hg1_inv2 : ∀ x, g1 (g1Inv x) = x := fun x => scaleAbove_inv bound b0 a0 x hb0 ha0
+    have hg1_fix : ∀ x, x ≤ bound → g1 x = x := scaleAbove_le bound a0 b0
+    have hg1_0 : g1 a0 = b0 := scaleAbove_at bound a0 b0 ha0
+    let a' : Fin n → Rat := fun i => g1 (a i.succ)
+    let b' : Fin n → Rat := fun i => b i.succ
+    have ha'_gt : ∀ i : Fin n, b0 < a' i := by
+      intro i
+      rw [← hg1_0]
+      exact hg1_mono _ _ (ha_inc ⟨0, Nat.zero_lt_succ n⟩ i.succ (Nat.zero_lt_succ i.val))
+    have hb'_gt : ∀ i : Fin n, b0 < b' i :=
+      fun i => hb_inc ⟨0, Nat.zero_lt_succ n⟩ i.succ (Nat.zero_lt_succ i.val)
+    have ha'_inc : ∀ i j : Fin n, i.val < j.val → a' i < a' j :=
+      fun i j hij => hg1_mono _ _ (ha_inc i.succ j.succ (Nat.succ_lt_succ hij))
+    have hb'_inc : ∀ i j : Fin n, i.val < j.val → b' i < b' j :=
+      fun i j hij => hb_inc i.succ j.succ (Nat.succ_lt_succ hij)
+    obtain ⟨g2, g2Inv, hg2_mono, hg2_inv1, hg2_inv2, hg2_fix, hg2_map⟩ :=
+      ih b0 a' b' ha'_gt hb'_gt ha'_inc hb'_inc
+    refine ⟨fun x => g2 (g1 x), fun x => g1Inv (g2Inv x), ?_, ?_, ?_, ?_, ?_⟩
+    · intro x y hxy
+      exact hg2_mono _ _ (hg1_mono _ _ hxy)
+    · intro x
+      dsimp only
+      rw [hg2_inv1, hg1_inv1]
+    · intro x
+      dsimp only
+      rw [hg1_inv2, hg2_inv2]
+    · intro x hx
+      dsimp only
+      rw [hg1_fix x hx, hg2_fix x (le_trans hx (le_of_lt hb0))]
+    · intro i
+      refine Fin.cases ?_ (fun j => ?_) i
+      · change g2 (g1 a0) = b0
+        rw [hg1_0, hg2_fix b0 (le_refl b0)]
+      · exact hg2_map j
+
+private lemma exists_rat_aut (n : Nat) (a b : Fin n → Rat)
+    (ha : IsStrictInc RatOrder a) (hb : IsStrictInc RatOrder b) :
+    ∃ (g gInv : Rat → Rat),
+      (∀ x y, x < y → g x < g y) ∧
+      (∀ x, gInv (g x) = x) ∧
+      (∀ x, g (gInv x) = x) ∧
+      (∀ i, g (a i) = b i) := by
+  cases n with
+  | zero =>
+    exact ⟨id, id, fun _ _ h => h, fun _ => rfl, fun _ => rfl, fun i => Fin.elim0 i⟩
+  | succ n =>
+    let bound : Rat := min (a 0) (b 0) - 1
+    have ha_gt : ∀ i : Fin (n + 1), bound < a i := by
+      intro i
+      have h0 : bound < a 0 := by
+        have hmin : min (a 0) (b 0) ≤ a 0 := min_le_left _ _
+        dsimp [bound]
+        linarith
+      rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
+      · have : i = 0 := Fin.ext hi0
+        rw [this]; exact h0
+      · exact lt_trans h0 (ha 0 i hipos)
+    have hb_gt : ∀ i : Fin (n + 1), bound < b i := by
+      intro i
+      have h0 : bound < b 0 := by
+        have hmin : min (a 0) (b 0) ≤ b 0 := min_le_right _ _
+        dsimp [bound]
+        linarith
+      rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
+      · have : i = 0 := Fin.ext hi0
+        rw [this]; exact h0
+      · exact lt_trans h0 (hb 0 i hipos)
+    obtain ⟨g, gInv, h1, h2, h3, _, h5⟩ := exists_rat_aut_bounded (n + 1) bound a b ha_gt hb_gt ha hb
+    exact ⟨g, gInv, h1, h2, h3, h5⟩
+
+private lemma satisfies_aut {L : FOLang} (M : Structure L)
+    (π πInv : M.Dom → M.Dom)
+    (h1 : ∀ x, πInv (π x) = x) (h2 : ∀ x, π (πInv x) = x)
+    (hfunc : ∀ {k : Nat} (f : L.Func k) (args : Fin k → M.Dom),
+      M.interpFunc f (fun i => π (args i)) = π (M.interpFunc f args))
+    (hrel : ∀ {k : Nat} (r : L.Rel k) (args : Fin k → M.Dom),
+      M.interpRel r (fun i => π (args i)) ↔ M.interpRel r args) :
+    ∀ {n : Nat} (φ : Formula L n) (env : Fin n → M.Dom),
+      Satisfies M (fun i => π (env i)) φ ↔ Satisfies M env φ := by
+  have hpi_inj : ∀ x y, π x = π y → x = y := by
+    intro x y hxy
+    calc x = πInv (π x) := (h1 x).symm
+      _ = πInv (π y) := congrArg πInv hxy
+      _ = y := h1 y
+  have heval : ∀ {n : Nat} (env : Fin n → M.Dom) (t : Term L n),
+      evalTerm M (fun i => π (env i)) t = π (evalTerm M env t) := by
+    intro n env t
+    induction t with
+    | var i => rfl
+    | app f args ih =>
+      simp only [evalTerm]
+      have hargs : (fun j => evalTerm M (fun i => π (env i)) (args j)) =
+          (fun j => π (evalTerm M env (args j))) := funext ih
+      rw [hargs, hfunc]
   intro n φ
   induction φ with
   | eq t₁ t₂ =>
     intro env
-    simp only [Satisfies, liftAut_evalTerm]
-    exact ⟨hlift_inj _ _, congrArg (liftAut π)⟩
-  | @rel _ k r args =>
+    simp only [Satisfies, heval]
+    exact ⟨hpi_inj _ _, congrArg π⟩
+  | rel r args =>
     intro env
-    match k, r with
-    | 2, () =>
-      change m0Lt (evalTerm M0 (fun i => liftAut π (env i)) (args ⟨0, by decide⟩))
-                  (evalTerm M0 (fun i => liftAut π (env i)) (args ⟨1, by decide⟩)) ↔
-             m0Lt (evalTerm M0 env (args ⟨0, by decide⟩))
-                  (evalTerm M0 env (args ⟨1, by decide⟩))
-      rw [liftAut_evalTerm, liftAut_evalTerm]
-      exact hm0lt _ _
-    | 0, r | 1, r | _ + 3, r => exact Empty.elim r
-  | bot => intro _; exact Iff.rfl
+    simp only [Satisfies]
+    have hargs : (fun j => evalTerm M (fun i => π (env i)) (args j)) =
+        (fun j => π (evalTerm M env (args j))) := funext (fun j => heval env (args j))
+    rw [hargs]
+    exact hrel r _
+  | bot =>
+    intro env
+    rfl
   | imp φ ψ ih1 ih2 =>
-    intro env; simp only [Satisfies]; rw [ih1 env, ih2 env]
+    intro env
+    simp only [Satisfies]
+    rw [ih1 env, ih2 env]
   | all φ ih =>
     intro env
     simp only [Satisfies]
+    have hcons : ∀ x : M.Dom,
+        consEnv (π x) (fun i => π (env i)) = fun i => π (consEnv x env i) := by
+      intro x
+      funext i
+      dsimp [consEnv]
+      split_ifs <;> rfl
     constructor
-    · intro h x
-      have h1 := h (liftAut π x)
-      have heq : consEnv (liftAut π x) (fun i => liftAut π (env i)) =
-          fun i => liftAut π (consEnv x env i) := by
-        funext i; by_cases h0 : i.val = 0 <;> simp [consEnv, h0]
-      rw [heq] at h1
-      exact (ih (consEnv x env)).mp h1
-    · intro h y
-      have hy : y = liftAut π (liftAut πInv y) := by
-        cases y with
-        | inl a => simp [liftAut, hinv2]; rfl
-        | inr p => cases p; simp [liftAut, hinv2]; rfl
-      rw [hy]
-      have heq : consEnv (liftAut π (liftAut πInv y)) (fun i => liftAut π (env i)) =
-          fun i => liftAut π (consEnv (liftAut πInv y) env i) := by
-        funext i; by_cases h0 : i.val = 0 <;> simp [consEnv, h0]
-      rw [heq]
-      exact (ih (consEnv (liftAut πInv y) env)).mpr (h (liftAut πInv y))
+    · intro hall x
+      have hx := hall (π x)
+      rw [hcons x] at hx
+      exact (ih (consEnv x env)).mp hx
+    · intro hall x
+      have hx := hall (πInv x)
+      have hx' := (ih (consEnv (πInv x) env)).mpr hx
+      rw [← hcons (πInv x), h2 x] at hx'
+      exact hx'
 
-private def B0 : EMBlueprint L0 where
-  witness := M0
-  indOrd := qOrder
-  seq := fun n => qOfInt (Int.ofNat n)
-  seq_strict := fun i j hij => by
-    change Int.ofNat i * 1 < Int.ofNat j * 1
-    rw [Int.mul_one, Int.mul_one]
-    exact Int.ofNat_lt.mpr hij
-  indMap := Sum.inl
+noncomputable def B₀ : EMBlueprint L₀ where
+  witness := FreeStruct RatOrder
+  indOrd := RatOrder
+  seq := fun n => (n : Rat)
+  seq_strict := fun i j hij => Nat.cast_lt.mpr hij
+  indMap := FreeDom.gen
   isIndisc := by
-    refine ⟨fun x y hxy => hxy, ?_⟩
-    intro n φ a b ha hb
-    cases n with
-    | zero =>
-      have heq : a = b := funext fun i => Fin.elim0 i
-      subst heq
-      exact Iff.rfl
-    | succ m =>
-      let π := qAut a b
-      let πInv := qAut b a
-      have h1 : ∀ x, πInv (π x) = x := qPWRec_inv a b ha hb m (Nat.le_refl m)
-      have h2 : ∀ y, π (πInv y) = y := qPWRec_inv b a hb ha m (Nat.le_refl m)
-      have hm1 := (qPWRec_lt_of_lt a b ha hb m (Nat.le_refl m)).2.2
-      have hm2 := (qPWRec_lt_of_lt b a hb ha m (Nat.le_refl m)).2.2
-      have hiff := liftAut_satisfies π πInv h1 h2 hm1 hm2 φ (fun i => Sum.inl (a i))
-      have heq : (fun i : Fin (m + 1) => liftAut π (Sum.inl (a i))) = fun i => Sum.inl (b i) := by
+    constructor
+    · intro x y hxy
+      exact hxy
+    · intro n φ a b ha hb
+      obtain ⟨g, gInv, hg_mono, hg_inv1, hg_inv2, hg_map⟩ := exists_rat_aut n a b ha hb
+      let π := mapFreeDom g
+      let πInv := mapFreeDom gInv
+      have h1 : ∀ u, πInv (π u) = u := fun u => by
+        dsimp [π, πInv]
+        rw [mapFreeDom_comp]
+        have : (fun x => gInv (g x)) = id := funext hg_inv1
+        rw [this, mapFreeDom_id]
+      have h2 : ∀ u, π (πInv u) = u := fun u => by
+        dsimp [π, πInv]
+        rw [mapFreeDom_comp]
+        have : (fun x => g (gInv x)) = id := funext hg_inv2
+        rw [this, mapFreeDom_id]
+      have hfunc : ∀ {k : Nat} (f : L₀.Func k) (args : Fin k → FreeDom Rat),
+          (FreeStruct RatOrder).interpFunc f (fun i => π (args i)) =
+          π ((FreeStruct RatOrder).interpFunc f args) := by
+        intro k f args
+        cases f
+        rfl
+      have hrel : ∀ {k : Nat} (r : L₀.Rel k) (args : Fin k → FreeDom Rat),
+          (FreeStruct RatOrder).interpRel r (fun i => π (args i)) ↔
+          (FreeStruct RatOrder).interpRel r args := by
+        intro k r args
+        cases r
+        exact freeLt_mapFreeDom RatOrder RatOrder g hg_mono _ _
+      have heq_env : (fun i : Fin n => FreeDom.gen (b i)) =
+          (fun i : Fin n => π (FreeDom.gen (a i))) := by
         funext i
-        simp only [liftAut]
-        congr 1
-        exact qPWRec_at a b ha hb m (Nat.le_refl m) i (Nat.le_of_lt_succ i.isLt)
-      rw [heq] at hiff
-      exact hiff.symm
+        dsimp [π, mapFreeDom]
+        rw [hg_map i]
+        rfl
+      rw [heq_env]
+      exact (satisfies_aut (FreeStruct RatOrder) π πInv h1 h2 hfunc hrel φ (fun i => .gen (a i))).symm
 
--- Evaluate any L0-term syntactically to either var i or pair (leftVar, rightVar)
-private def termLeftVar {n : Nat} : Term L0 n → Fin n
-  | .var i => i
-  | @Term.app _ _ k f args =>
-    match k, f with
-    | 2, () => termLeftVar (args ⟨0, by decide⟩)
-    | 0, f | 1, f | _ + 3, f => Empty.elim f
+/-! #### Well-foundedness of H(B₀, ω) -/
 
-private def termRightVar {n : Nat} : Term L0 n → Fin n
-  | .var i => i
-  | @Term.app _ _ k f args =>
-    match k, f with
-    | 2, () => termRightVar (args ⟨1, by decide⟩)
-    | 0, f | 1, f | _ + 3, f => Empty.elim f
+private def Lex3 (a b : Nat × Nat × Nat) : Prop :=
+  a.1 < b.1 ∨ (a.1 = b.1 ∧ (a.2.1 < b.2.1 ∨ (a.2.1 = b.2.1 ∧ a.2.2 < b.2.2)))
 
-private def termIsVar {n : Nat} : Term L0 n → Bool
-  | .var _ => true
-  | .app _ _ => false
+private lemma lex3_wf : WellFounded Lex3 := by
+  refine ⟨fun ⟨a₁, a₂, a₃⟩ => ?_⟩
+  induction a₁ using Nat.strong_induction_on generalizing a₂ a₃ with
+  | h a₁ ih₁ =>
+    induction a₂ using Nat.strong_induction_on generalizing a₃ with
+    | h a₂ ih₂ =>
+      induction a₃ using Nat.strong_induction_on with
+      | h a₃ ih₃ =>
+        refine Acc.intro (a₁, a₂, a₃) (fun p hb => ?_)
+        rcases p with ⟨b₁, b₂, b₃⟩
+        rcases hb with h1 | ⟨rfl, h2 | ⟨rfl, h3⟩⟩
+        · exact ih₁ b₁ h1 b₂ b₃
+        · exact ih₂ b₂ h2 b₃
+        · exact ih₃ b₃ h3
 
-private theorem evalTerm_M0 {n : Nat} (env : Fin n → Q) (t : Term L0 n) :
-    evalTerm M0 (fun i => Sum.inl (env i)) t =
-    if termIsVar t then Sum.inl (env (termLeftVar t))
-    else Sum.inr (env (termLeftVar t), env (termRightVar t)) := by
+private noncomputable def natKindRank : FreeKind Nat → Nat × Nat × Nat
+  | .t0 s => (0, s, 0)
+  | .t1 x y => (1, y, y - x)
+  | .t2 x => (2, x, 0)
+
+private lemma freeKind_Nat_t1 {u : FreeDom Nat} {x y : Nat}
+    (h : freeKind NatOrder u = .t1 x y) : x < y := by
+  cases u with
+  | gen _ => simp [freeKind] at h
+  | app u₁ u₂ =>
+    cases u₁ with
+    | gen a =>
+      cases u₂ with
+      | gen b =>
+        dsimp [freeKind] at h
+        split_ifs at h with hab
+        · cases h; exact hab
+      | app _ _ => simp [freeKind] at h
+    | app _ _ => simp [freeKind] at h
+
+private lemma wf_freeLt_Nat : WellFounded (freeLt NatOrder) := by
+  have hsub : ∀ u v : FreeDom Nat, freeLt NatOrder u v →
+      Lex3 (natKindRank (freeKind NatOrder u)) (natKindRank (freeKind NatOrder v)) := by
+    intro u v huv
+    dsimp [freeLt] at huv
+    cases hu : freeKind NatOrder u with
+    | t0 s₁ =>
+      rw [hu] at huv
+      cases hv : freeKind NatOrder v with
+      | t0 s₂ => rw [hv] at huv; exact Or.inr ⟨rfl, Or.inl huv⟩
+      | t1 x₂ y₂ => exact Or.inl (by dsimp [natKindRank]; omega)
+      | t2 x₂ => exact Or.inl (by dsimp [natKindRank]; omega)
+    | t1 x₁ y₁ =>
+      rw [hu] at huv
+      have hxy := freeKind_Nat_t1 hu
+      cases hv : freeKind NatOrder v with
+      | t0 s₂ => rw [hv] at huv; exact False.elim huv
+      | t1 x₂ y₂ =>
+        rw [hv] at huv
+        rcases huv with hlt | ⟨rfl, hlt⟩
+        · exact Or.inr ⟨rfl, Or.inl hlt⟩
+        · exact Or.inr ⟨rfl, Or.inr ⟨rfl, by dsimp [natKindRank, NatOrder] at hxy hlt ⊢; omega⟩⟩
+      | t2 x₂ => exact Or.inl (by dsimp [natKindRank]; omega)
+    | t2 x₁ =>
+      rw [hu] at huv
+      cases hv : freeKind NatOrder v with
+      | t0 s₂ => rw [hv] at huv; exact False.elim huv
+      | t1 x₂ y₂ => rw [hv] at huv; exact False.elim huv
+      | t2 x₂ => rw [hv] at huv; exact Or.inr ⟨rfl, Or.inl huv⟩
+  exact Subrelation.wf (fun {_ _} h => hsub _ _ h)
+    (InvImage.wf (fun u => natKindRank (freeKind NatOrder u)) lex3_wf)
+
+private noncomputable def evalFree (I : SLinOrd) (p : PreElem L₀ I) : FreeDom I.Carrier :=
+  evalTerm (FreeStruct I) (fun i => .gen (p.tuple i)) p.term
+
+private lemma evalTerm_FreeAlg_rename {m : Nat} {β : Type}
+    (r₂ : FreeDom β → FreeDom β → Prop)
+    (r₁ : FreeDom (Fin m) → FreeDom (Fin m) → Prop)
+    (f : Fin m → β) {n : Nat} (σ : Fin n → Fin m) (t : Term L₀ n) :
+    evalTerm (FreeAlg β r₂) (fun i => (FreeDom.gen (f i) : (FreeAlg β r₂).Dom)) (renameTerm σ t) =
+    mapFreeDom f (evalTerm (FreeAlg (Fin m) r₁) (fun i => (FreeDom.gen (σ i) : (FreeAlg (Fin m) r₁).Dom)) t) := by
   induction t with
   | var i => rfl
-  | @app k f args ih =>
-    match k, f with
-    | 2, () =>
-      change Sum.inr (domLeft (evalTerm M0 (fun i => Sum.inl (env i)) (args ⟨0, by decide⟩)),
-                      domRight (evalTerm M0 (fun i => Sum.inl (env i)) (args ⟨1, by decide⟩))) =
-        Sum.inr (env (termLeftVar (args ⟨0, by decide⟩)), env (termRightVar (args ⟨1, by decide⟩)))
-      rw [ih ⟨0, by decide⟩, ih ⟨1, by decide⟩]
-      cases h0 : args ⟨0, by decide⟩ <;> cases h1 : args ⟨1, by decide⟩ <;>
-        simp [termIsVar, termLeftVar, termRightVar, domLeft, domRight]
-    | 0, f | 1, f | _ + 3, f => exact Empty.elim f
+  | app g args ih =>
+    cases g
+    simp only [renameTerm, evalTerm, FreeAlg, mapFreeDom]
+    exact congrArg₂ FreeDom.app (ih ⟨0, by omega⟩) (ih ⟨1, by omega⟩)
 
-private theorem termLeftVar_rename {n m : Nat} (σ : Fin n → Fin m) (t : Term L0 n) :
-    termLeftVar (renameTerm σ t) = σ (termLeftVar t) := by
-  induction t with
-  | var i => rfl
-  | @app k f args ih =>
-    match k, f with
-    | 2, () => exact ih ⟨0, by decide⟩
-    | 0, f | 1, f | _ + 3, f => exact Empty.elim f
+private lemma emLt_B₀_to_freeLt (I : SLinOrd) (p₁ p₂ : PreElem L₀ I)
+    (h : emLt B₀ I p₁ p₂) : freeLt I (evalFree I p₁) (evalFree I p₂) := by
+  obtain ⟨m, c, hc, σ₁, σ₂, hσ₁, hσ₂, hholds⟩ := h
+  let seqFin : Fin m → RatOrder.Carrier := fun k => (k.val : Rat)
+  have h1_eq := evalTerm_FreeAlg_rename (freeLt RatOrder) (freeLt (FinOrder m)) seqFin σ₁ p₁.term
+  have h2_eq := evalTerm_FreeAlg_rename (freeLt RatOrder) (freeLt (FinOrder m)) seqFin σ₂ p₂.term
+  have hsub : freeLt RatOrder
+      (evalTerm (FreeAlg RatOrder.Carrier (freeLt RatOrder))
+        (fun i => (FreeDom.gen (seqFin i) : (FreeAlg RatOrder.Carrier (freeLt RatOrder)).Dom))
+        (renameTerm σ₁ p₁.term))
+      (evalTerm (FreeAlg RatOrder.Carrier (freeLt RatOrder))
+        (fun i => (FreeDom.gen (seqFin i) : (FreeAlg RatOrder.Carrier (freeLt RatOrder)).Dom))
+        (renameTerm σ₂ p₂.term)) := hholds
+  rw [h1_eq, h2_eq] at hsub
+  have hfin : freeLt (FinOrder m)
+      (evalTerm (FreeAlg (Fin m) (freeLt (FinOrder m)))
+        (fun i => (FreeDom.gen (σ₁ i) : (FreeAlg (Fin m) (freeLt (FinOrder m))).Dom)) p₁.term)
+      (evalTerm (FreeAlg (Fin m) (freeLt (FinOrder m)))
+        (fun i => (FreeDom.gen (σ₂ i) : (FreeAlg (Fin m) (freeLt (FinOrder m))).Dom)) p₂.term) :=
+    (freeLt_mapFreeDom (FinOrder m) RatOrder seqFin
+      (fun i j hij => Nat.cast_lt.mpr hij) _ _).mp hsub
+  have hI : freeLt I
+      (mapFreeDom c (evalTerm (FreeAlg (Fin m) (freeLt (FinOrder m)))
+        (fun i => (FreeDom.gen (σ₁ i) : (FreeAlg (Fin m) (freeLt (FinOrder m))).Dom)) p₁.term))
+      (mapFreeDom c (evalTerm (FreeAlg (Fin m) (freeLt (FinOrder m)))
+        (fun i => (FreeDom.gen (σ₂ i) : (FreeAlg (Fin m) (freeLt (FinOrder m))).Dom)) p₂.term)) :=
+    (freeLt_mapFreeDom (FinOrder m) I c hc _ _).mpr hfin
+  have hc1_eq : mapFreeDom c (evalTerm (FreeAlg (Fin m) (freeLt (FinOrder m)))
+      (fun i => (FreeDom.gen (σ₁ i) : (FreeAlg (Fin m) (freeLt (FinOrder m))).Dom)) p₁.term) =
+      evalFree I p₁ :=
+    Eq.trans
+      (evalTerm_FreeAlg (α := Fin m) (β := I.Carrier) (freeLt (FinOrder m)) (freeLt I) c σ₁ p₁.term).symm
+      (by congr 1; funext i; exact congrArg FreeDom.gen (hσ₁ i))
+  have hc2_eq : mapFreeDom c (evalTerm (FreeAlg (Fin m) (freeLt (FinOrder m)))
+      (fun i => (FreeDom.gen (σ₂ i) : (FreeAlg (Fin m) (freeLt (FinOrder m))).Dom)) p₂.term) =
+      evalFree I p₂ :=
+    Eq.trans
+      (evalTerm_FreeAlg (α := Fin m) (β := I.Carrier) (freeLt (FinOrder m)) (freeLt I) c σ₂ p₂.term).symm
+      (by congr 1; funext i; exact congrArg FreeDom.gen (hσ₂ i))
+  rw [hc1_eq, hc2_eq] at hI
+  exact hI
 
-private theorem termRightVar_rename {n m : Nat} (σ : Fin n → Fin m) (t : Term L0 n) :
-    termRightVar (renameTerm σ t) = σ (termRightVar t) := by
-  induction t with
-  | var i => rfl
-  | @app k f args ih =>
-    match k, f with
-    | 2, () => exact ih ⟨1, by decide⟩
-    | 0, f | 1, f | _ + 3, f => exact Empty.elim f
+theorem part2_wf_nat : WellFounded (emLt B₀ NatOrder) :=
+  Subrelation.wf (fun {_ _} h => emLt_B₀_to_freeLt NatOrder _ _ h)
+    (InvImage.wf (evalFree NatOrder) wf_freeLt_Nat)
 
-private theorem termIsVar_rename {n m : Nat} (σ : Fin n → Fin m) (t : Term L0 n) :
-    termIsVar (renameTerm σ t) = termIsVar t := by
-  cases t <;> rfl
-
--- Measure on PreElem L0 NatOrder into (Bool, Nat, Nat) showing WellFounded (emLt B0 NatOrder)
-private def natRank (p : PreElem L0 NatOrder) : Bool × Nat × Nat :=
-  if termIsVar p.term then
-    (true, (p.tuple (termLeftVar p.term) : Nat), 0)
-  else
-    let a : Nat := p.tuple (termLeftVar p.term)
-    let b : Nat := p.tuple (termRightVar p.term)
-    (false, max a b, max a b - min a b)
-
-private def tripleLt (x y : Bool × Nat × Nat) : Prop :=
-  (x.1 = false ∧ y.1 = true) ∨
-  (x.1 = y.1 ∧ (x.2.1 < y.2.1 ∨ (x.2.1 = y.2.1 ∧ x.2.2 < y.2.2)))
-
-private theorem tripleLt_wf : WellFounded tripleLt := by
-  have haux : ∀ (b : Bool) (m n : Nat), Acc tripleLt (b, m, n) := by
-    intro b
-    have hstep : ∀ (b : Bool) (hprev : ∀ b' m' n', (b' = false ∧ b = true) → Acc tripleLt (b', m', n')),
-        ∀ m n, Acc tripleLt (b, m, n) := by
-      intro b hprev m
-      induction m using Nat.strongRecOn with
-      | ind m ihm =>
-        intro n
-        induction n using Nat.strongRecOn with
-        | ind n ihn =>
-          refine Acc.intro (b, m, n) fun ⟨b', m', n'⟩ h => ?_
-          rcases h with ⟨h1, h2⟩ | ⟨heq, hlt | ⟨heq2, hlt2⟩⟩
-          · exact hprev b' m' n' ⟨h1, h2⟩
-          · dsimp only at heq hlt; subst heq; exact ihm m' hlt n'
-          · dsimp only at heq heq2 hlt2; subst heq; subst heq2; exact ihn n' hlt2
-    cases b with
-    | false => exact hstep false (fun _ _ _ h => False.elim (Bool.noConfusion h.2))
-    | true =>
-      have hfalse := hstep false (fun _ _ _ h => False.elim (Bool.noConfusion h.2))
-      exact hstep true (fun b' m' n' h => by rw [h.1]; exact hfalse m' n')
-  exact WellFounded.intro fun ⟨b, m, n⟩ => haux b m n
-
-private theorem qOfInt_lt_iff (a b : Nat) :
-    qLt (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) ↔ a < b := by
-  change Int.ofNat a * 1 < Int.ofNat b * 1 ↔ a < b
-  rw [Int.mul_one, Int.mul_one]
-  exact Int.ofNat_lt
-
-private theorem qOfInt_inj {a b : Nat} (h : qOfInt (Int.ofNat a) = qOfInt (Int.ofNat b)) : a = b := by
-  have h1 : Int.ofNat a * 1 = Int.ofNat b * 1 := Quotient.exact h
-  rw [Int.mul_one, Int.mul_one] at h1
-  exact Int.ofNat.inj h1
-
-private theorem qMax_nat (a b : Nat) :
-    qMax (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) = qOfInt (Int.ofNat (max a b)) := by
-  simp only [qMax]
-  by_cases h : a < b
-  · have hq : qLt (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) := (qOfInt_lt_iff a b).mpr h
-    rw [if_pos hq, Nat.max_eq_right (Nat.le_of_lt h)]
-  · have hq : ¬ qLt (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) := mt (qOfInt_lt_iff a b).mp h
-    rw [if_neg hq, Nat.max_eq_left (Nat.le_of_not_lt h)]
-
-private theorem qMin_nat (a b : Nat) :
-    qMin (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) = qOfInt (Int.ofNat (min a b)) := by
-  simp only [qMin]
-  by_cases h : a < b
-  · have hq : qLt (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) := (qOfInt_lt_iff a b).mpr h
-    rw [if_pos hq, Nat.min_eq_left (Nat.le_of_lt h)]
-  · have hq : ¬ qLt (qOfInt (Int.ofNat a)) (qOfInt (Int.ofNat b)) := mt (qOfInt_lt_iff a b).mp h
-    rw [if_neg hq, Nat.min_eq_right (Nat.le_of_not_lt h)]
-
-private theorem part2_wf_nat : WellFounded (emLt B0 NatOrder) := by
-  apply Subrelation.wf (r := InvImage tripleLt natRank)
-  · intro p₁ p₂ h
-    rcases h with ⟨m, c, hinc, σ₁, σ₂, h₁, h₂, hholds⟩
-    let c' : Fin m → Nat := c
-    have hc_lt : ∀ i j : Fin m, c' i < c' j ↔ i.val < j.val := by
-      intro i j
-      constructor
-      · intro hlt
-        rcases Nat.lt_trichotomy i.val j.val with h | heq | hgt
-        · exact h
-        · have : i = j := Fin.ext heq; subst this; omega
-        · have : c' j < c' i := hinc j i hgt; omega
-      · exact hinc i j
-    have hmax_c : ∀ i j : Fin m, max (c' i) (c' j) = c' ⟨max i.val j.val, by omega⟩ := by
-      intro i j
-      by_cases h : i.val < j.val
-      · have hc : c' i < c' j := hinc i j h
-        rw [Nat.max_eq_right (Nat.le_of_lt hc)]
-        congr 1; exact Fin.ext (Nat.max_eq_right (Nat.le_of_lt h)).symm
-      · have hle : j.val ≤ i.val := by omega
-        have hc : c' j ≤ c' i := by
-          rcases Nat.eq_or_lt_of_le hle with heq | hlt
-          · have : j = i := Fin.ext heq; rw [this]; exact Nat.le_refl _
-          · exact Nat.le_of_lt (hinc j i hlt)
-        rw [Nat.max_eq_left hc]
-        congr 1; exact Fin.ext (Nat.max_eq_left hle).symm
-    have hmin_c : ∀ i j : Fin m, min (c' i) (c' j) = c' ⟨min i.val j.val, by omega⟩ := by
-      intro i j
-      by_cases h : i.val < j.val
-      · have hc : c' i < c' j := hinc i j h
-        rw [Nat.min_eq_left (Nat.le_of_lt hc)]
-        congr 1; exact Fin.ext (Nat.min_eq_left (Nat.le_of_lt h)).symm
-      · have hle : j.val ≤ i.val := by omega
-        have hc : c' j ≤ c' i := by
-          rcases Nat.eq_or_lt_of_le hle with heq | hlt
-          · have : j = i := Fin.ext heq; rw [this]; exact Nat.le_refl _
-          · exact Nat.le_of_lt (hinc j i hlt)
-        rw [Nat.min_eq_right hc]
-        congr 1; exact Fin.ext (Nat.min_eq_right hle).symm
-    change m0Lt (evalTerm M0 (fun i => Sum.inl (qOfInt (Int.ofNat i.val))) (renameTerm σ₁ p₁.term))
-                (evalTerm M0 (fun i => Sum.inl (qOfInt (Int.ofNat i.val))) (renameTerm σ₂ p₂.term)) at hholds
-    rw [evalTerm_M0, evalTerm_M0, termIsVar_rename, termIsVar_rename,
-      termLeftVar_rename, termLeftVar_rename, termRightVar_rename, termRightVar_rename] at hholds
-    simp only [InvImage, natRank, tripleLt]
-    have hl1 : c' (σ₁ (termLeftVar p₁.term)) = p₁.tuple (termLeftVar p₁.term) := h₁ _
-    have hr1 : c' (σ₁ (termRightVar p₁.term)) = p₁.tuple (termRightVar p₁.term) := h₁ _
-    have hl2 : c' (σ₂ (termLeftVar p₂.term)) = p₂.tuple (termLeftVar p₂.term) := h₂ _
-    have hr2 : c' (σ₂ (termRightVar p₂.term)) = p₂.tuple (termRightVar p₂.term) := h₂ _
-    cases hv1 : termIsVar p₁.term <;> cases hv2 : termIsVar p₂.term <;>
-      simp only [hv1, hv2, Bool.false_eq_true, ↓reduceIte] at hholds ⊢
-    · -- both false (inr, inr)
-      simp only [m0Lt, qMax_nat, qMin_nat, qOfInt_lt_iff] at hholds
-      right; refine ⟨trivial, ?_⟩
-      rw [← hl1, ← hr1, ← hl2, ← hr2, hmax_c, hmax_c, hmin_c, hmin_c]
-      rcases hholds with hlt | ⟨heq, hlt⟩
-      · left; exact (hc_lt _ _).mpr hlt
-      · right
-        have heq' := qOfInt_inj heq
-        have hfin : (⟨max (σ₁ (termLeftVar p₁.term)).val (σ₁ (termRightVar p₁.term)).val, by omega⟩ : Fin m) =
-            ⟨max (σ₂ (termLeftVar p₂.term)).val (σ₂ (termRightVar p₂.term)).val, by omega⟩ := Fin.ext heq'
-        refine ⟨congrArg c' hfin, ?_⟩
-        have hmin_lt : c' ⟨min (σ₂ (termLeftVar p₂.term)).val (σ₂ (termRightVar p₂.term)).val, by omega⟩ <
-            c' ⟨min (σ₁ (termLeftVar p₁.term)).val (σ₁ (termRightVar p₁.term)).val, by omega⟩ :=
-          (hc_lt _ _).mpr hlt
-        have hle1 : c' ⟨min (σ₁ (termLeftVar p₁.term)).val (σ₁ (termRightVar p₁.term)).val, by omega⟩ ≤
-            c' ⟨max (σ₁ (termLeftVar p₁.term)).val (σ₁ (termRightVar p₁.term)).val, by omega⟩ := by
-          rw [← hmin_c, ← hmax_c]; omega
-        rw [hfin] at hle1 ⊢
-        omega
-    · -- false, true
-      left; exact ⟨trivial, trivial⟩
-    · -- true, false
-      exact False.elim hholds
-    · -- both true (inl, inl)
-      simp only [m0Lt, qOfInt_lt_iff] at hholds
-      right; refine ⟨trivial, Or.inl ?_⟩
-      rw [← hl1, ← hl2]
-      exact (hc_lt _ _).mpr hholds
-  · exact InvImage.wf natRank tripleLt_wf
-
-private theorem part2_not_wf_omegaPlusOne : ¬ WellFounded (emLt B0 OmegaPlusOne) := by
+theorem part2_not_wf_omegaPlusOne : ¬ WellFounded (emLt B₀ OmegaPlusOne) := by
   intro hwf
-  let f : Nat → PreElem L0 OmegaPlusOne :=
-    fun n => emEval2 OmegaPlusOne t0 (some n) none trivial
-  apply wf_no_desc hwf f
-  intro n
-  -- Witness with m = 3, c = [some n, some (n + 1), none]
-  let c : Fin 3 → Option Nat := fun i =>
-    match i with | ⟨0, _⟩ => some n | ⟨1, _⟩ => some (n + 1) | ⟨2, _⟩ => none
-  have hinc : IsStrictInc OmegaPlusOne c := by
-    intro i j hij
-    match i, j with
-    | ⟨0, _⟩, ⟨1, _⟩ => exact Nat.lt_succ_self n
-    | ⟨0, _⟩, ⟨2, _⟩ => trivial
-    | ⟨1, _⟩, ⟨2, _⟩ => trivial
-    | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨0, _⟩ | ⟨2, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨2, _⟩ =>
-      dsimp only at hij; omega
-  let σ₁ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨1, by decide⟩ else ⟨2, by decide⟩
-  let σ₂ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
-  refine ⟨3, c, hinc, σ₁, σ₂, ?_, ?_, ?_⟩
-  · intro i; match i with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  · intro j; match j with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  · change m0Lt (Sum.inr (qOfInt (Int.ofNat 1), qOfInt (Int.ofNat 2)))
-                (Sum.inr (qOfInt (Int.ofNat 0), qOfInt (Int.ofNat 2)))
-    simp only [m0Lt, qMax_nat, qMin_nat, qOfInt_lt_iff]
-    right
-    exact ⟨rfl, Nat.zero_lt_one⟩
+  let p : Nat → PreElem L₀ OmegaPlusOne :=
+    fun k => emEval2 OmegaPlusOne t₀ (some k) none trivial
+  have hdesc : ∀ k : Nat, emLt B₀ OmegaPlusOne (p (k + 1)) (p k) := by
+    intro k
+    let c : Fin 3 → Option Nat := fun i =>
+      if i.val = 0 then some k else if i.val = 1 then some (k + 1) else none
+    have hc : IsStrictInc OmegaPlusOne c := by
+      intro i j hij
+      fin_cases i <;> fin_cases j <;> simp at hij <;> simp [c, OmegaPlusOne, omegaPlusOneLt]
+    let σ₁ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨1, by omega⟩ else ⟨2, by omega⟩
+    let σ₂ : Fin 2 → Fin 3 := fun i => if i.val = 0 then ⟨0, by omega⟩ else ⟨2, by omega⟩
+    refine ⟨3, c, hc, σ₁, σ₂, ?_, ?_, ?_⟩
+    · intro i; fin_cases i <;> rfl
+    · intro j; fin_cases j <;> rfl
+    · dsimp [EMBlueprint.holds, Satisfies, B₀, FreeStruct, t₀, renameTerm, evalTerm]
+      change freeLt RatOrder
+        (.app (.gen (B₀.seq 1)) (.gen (B₀.seq 2)))
+        (.app (.gen (B₀.seq 0)) (.gen (B₀.seq 2)))
+      have h12 : RatOrder.lt (B₀.seq 1) (B₀.seq 2) := B₀.seq_strict 1 2 (by omega)
+      have h02 : RatOrder.lt (B₀.seq 0) (B₀.seq 2) := B₀.seq_strict 0 2 (by omega)
+      have h01 : RatOrder.lt (B₀.seq 0) (B₀.seq 1) := B₀.seq_strict 0 1 (by omega)
+      dsimp [freeLt, freeKind]
+      rw [if_pos h12, if_pos h02]
+      exact Or.inr ⟨rfl, h01⟩
+  have hrec : ∀ x : PreElem L₀ OmegaPlusOne, Acc (emLt B₀ OmegaPlusOne) x →
+      ∀ k : Nat, x ≠ p k := by
+    intro x hacc
+    induction hacc with
+    | intro x _ ih =>
+      intro k hxk
+      subst hxk
+      exact ih (p (k + 1)) (hdesc k) (k + 1) rfl
+  exact hrec (p 0) (hwf.apply (p 0)) 0 rfl
 
-private theorem part2_not_wf_uncountable (I : LinOrd) (hI : IsUncountableWellOrder I) :
-    ¬ WellFounded (emLt B0 I) := by
-  intro hwf
-  have hsome : ∀ n : Nat, Acc OmegaPlusOne.lt (some n) := by
-    intro n
-    induction n with
-    | zero => exact Acc.intro (some 0) fun y hy => by cases y <;> simp [OmegaPlusOne, omegaPlusOneLt] at hy
-    | succ n ih =>
-      exact Acc.intro (some (n + 1)) fun y hy => by
-        cases y with
-        | none => exact False.elim hy
-        | some m =>
-          have hlt : m < n + 1 := hy
-          rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hlt) with rfl | hm
-          · exact ih
-          · exact Acc.inv ih hm
-  have hOwf : IsWellOrder OmegaPlusOne := by
-    apply WellFounded.intro
-    intro x
-    cases x with
-    | some n => exact hsome n
-    | none =>
-      exact Acc.intro none fun y hy => by
-        cases y with
-        | none => exact False.elim hy
-        | some m => exact hsome m
-  exact part2_not_wf_omegaPlusOne (part1_silver_wf L0 B0 I hI hwf OmegaPlusOne hOwf)
-
-private theorem part2_t0_lt (γ δ : Nat) (h : NatOrder.lt γ δ) :
-    emLt B0 NatOrder (emEval2 NatOrder t0 γ δ h) (emIndisc L0 NatOrder γ) := by
+theorem part2_lt_indisc (γ δ : Nat) (h : NatOrder.lt γ δ) :
+    emLt B₀ NatOrder (emEval2 NatOrder t₀ γ δ h) (emIndisc L₀ NatOrder γ) := by
   let c : Fin 2 → Nat := fun i => if i.val = 0 then γ else δ
-  have hinc : IsStrictInc NatOrder c := by
+  have hc : IsStrictInc NatOrder c := by
     intro i j hij
-    match i, j with
-    | ⟨0, _⟩, ⟨1, _⟩ => exact h
-    | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ => dsimp only at hij; omega
-  refine ⟨2, c, hinc, id, fun _ => ⟨0, by decide⟩, fun i => rfl, fun j => rfl, ?_⟩
-  change m0Lt (Sum.inr (qOfInt (Int.ofNat 0), qOfInt (Int.ofNat 1)))
-              (Sum.inl (qOfInt (Int.ofNat 0)))
-  trivial
+    fin_cases i <;> fin_cases j <;> simp at hij
+    exact h
+  let σ₁ : Fin 2 → Fin 2 := id
+  let σ₂ : Fin 1 → Fin 2 := fun _ => ⟨0, by omega⟩
+  refine ⟨2, c, hc, σ₁, σ₂, ?_, ?_, ?_⟩
+  · intro i; fin_cases i <;> rfl
+  · intro j; fin_cases j; rfl
+  · dsimp [EMBlueprint.holds, Satisfies, B₀, FreeStruct, t₀, emIndisc, renameTerm, evalTerm]
+    change freeLt RatOrder
+      (.app (.gen (B₀.seq 0)) (.gen (B₀.seq 1)))
+      (.gen (B₀.seq 0))
+    have h01 : RatOrder.lt (B₀.seq 0) (B₀.seq 1) := B₀.seq_strict 0 1 (by omega)
+    dsimp [freeLt, freeKind]
+    rw [if_pos h01]
+    trivial
 
-private theorem part2_t0_ne (γ δ₁ δ₂ : Nat) (h₁ : NatOrder.lt γ δ₁) (h₂ : NatOrder.lt γ δ₂)
-    (h12 : NatOrder.lt δ₁ δ₂) :
-    ¬ emEqv B0 NatOrder (emEval2 NatOrder t0 γ δ₁ h₁) (emEval2 NatOrder t0 γ δ₂ h₂) := by
-  rintro ⟨m, c, hinc, σ₁, σ₂, hc₁, hc₂, hholds⟩
-  change Sum.inr (qOfInt (Int.ofNat (σ₁ ⟨0, Nat.zero_lt_two⟩).val), qOfInt (Int.ofNat (σ₁ ⟨1, Nat.one_lt_two⟩).val)) =
-         Sum.inr (qOfInt (Int.ofNat (σ₂ ⟨0, Nat.zero_lt_two⟩).val), qOfInt (Int.ofNat (σ₂ ⟨1, Nat.one_lt_two⟩).val)) at hholds
-  have hp := Prod.ext_iff.mp (Sum.inr.inj hholds)
-  have heq := qOfInt_inj hp.2
-  have hfin : σ₁ ⟨1, Nat.one_lt_two⟩ = σ₂ ⟨1, Nat.one_lt_two⟩ := Fin.ext heq
-  have h1 : c (σ₁ ⟨1, Nat.one_lt_two⟩) = δ₁ := hc₁ ⟨1, Nat.one_lt_two⟩
-  have h2 : c (σ₂ ⟨1, Nat.one_lt_two⟩) = δ₂ := hc₂ ⟨1, Nat.one_lt_two⟩
-  have hEq : δ₁ = δ₂ := h1.symm.trans ((congrArg c hfin).trans h2)
-  have hlt : δ₁ < δ₂ := h12
-  omega
+theorem part2_not_eqv (γ δ₁ δ₂ : Nat) (h₁ : NatOrder.lt γ δ₁) (h₂ : NatOrder.lt γ δ₂)
+    (hlt : NatOrder.lt δ₁ δ₂) :
+    ¬ emEqv B₀ NatOrder (emEval2 NatOrder t₀ γ δ₁ h₁) (emEval2 NatOrder t₀ γ δ₂ h₂) := by
+  intro ⟨m, c, _, σ₁, σ₂, hσ₁, hσ₂, hholds⟩
+  dsimp [emEval2] at σ₁ σ₂ hσ₁ hσ₂
+  change FreeDom.app (.gen ((σ₁ ⟨0, by omega⟩).val : Rat)) (.gen ((σ₁ ⟨1, by omega⟩).val : Rat)) =
+    FreeDom.app (.gen ((σ₂ ⟨0, by omega⟩).val : Rat)) (.gen ((σ₂ ⟨1, by omega⟩).val : Rat)) at hholds
+  injection hholds with _ hright
+  have hseq : ((σ₁ ⟨1, by omega⟩).val : Rat) = ((σ₂ ⟨1, by omega⟩).val : Rat) := by
+    injection hright
+  have hval : (σ₁ ⟨1, by omega⟩).val = (σ₂ ⟨1, by omega⟩).val :=
+    Nat.cast_injective hseq
+  have hfin : σ₁ ⟨1, by omega⟩ = σ₂ ⟨1, by omega⟩ := Fin.ext hval
+  have h1' : c (σ₁ ⟨1, by omega⟩) = δ₁ := hσ₁ ⟨1, by omega⟩
+  have h2' : c (σ₂ ⟨1, by omega⟩) = δ₂ := hσ₂ ⟨1, by omega⟩
+  rw [hfin, h2'] at h1'
+  rw [← h1'] at hlt
+  exact NatOrder.irrefl δ₂ hlt
 
-end OMA.S_mo_377207
+end OMA.P_mo_377207
 
-theorem OMA.solution : type_of% @OMA.S_mo_377207.main :=
-  ⟨OMA.S_mo_377207.part1_silver_wf,
-   ⟨OMA.S_mo_377207.L0, OMA.S_mo_377207.B0, OMA.S_mo_377207.t0,
-    OMA.S_mo_377207.part2_wf_nat,
-    OMA.S_mo_377207.part2_not_wf_omegaPlusOne,
-    OMA.S_mo_377207.part2_not_wf_uncountable,
-    OMA.S_mo_377207.part2_t0_lt,
-    OMA.S_mo_377207.part2_t0_ne⟩,
-   OMA.S_mo_377207.part3_remarkability⟩
+theorem OMA.solution : type_of% @OMA.S_mo_377207.main := by
+  refine ⟨OMA.P_mo_377207.part1, ?_, OMA.P_mo_377207.part3⟩
+  refine ⟨OMA.P_mo_377207.L₀, OMA.P_mo_377207.B₀, OMA.P_mo_377207.t₀,
+    OMA.P_mo_377207.part2_wf_nat, OMA.P_mo_377207.part2_not_wf_omegaPlusOne, ?_,
+    OMA.P_mo_377207.part2_lt_indisc, OMA.P_mo_377207.part2_not_eqv⟩
+  intro I hI hwfI
+  have hwo : IsWellOrder OmegaPlusOne := by
+    refine ⟨fun x => ?_⟩
+    cases x with
+    | some n =>
+      induction n using Nat.strong_induction_on with
+      | h n ih =>
+        refine Acc.intro (some n) (fun y hy => ?_)
+        cases y with
+        | none => exact False.elim hy
+        | some m => exact ih m hy
+    | none =>
+      refine Acc.intro none (fun y hy => ?_)
+      cases y with
+      | none => exact False.elim hy
+      | some m =>
+        clear hy
+        induction m using Nat.strong_induction_on with
+        | h m ih =>
+          refine Acc.intro (some m) (fun z hz => ?_)
+          cases z with
+          | none => exact False.elim hz
+          | some k => exact ih k hz
+  exact OMA.P_mo_377207.part2_not_wf_omegaPlusOne
+    (OMA.P_mo_377207.part1 OMA.P_mo_377207.L₀ OMA.P_mo_377207.B₀ I hI hwfI OmegaPlusOne hwo)

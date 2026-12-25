@@ -1,107 +1,101 @@
 import OMAStatements.S_mo_223486
+import Mathlib
+open FirstOrder FirstOrder.Language Filter OMA.S_mo_223486
 
-open FirstOrder FirstOrder.Language Filter
-open OMA.S_mo_223486
+namespace OMA_Helpers
 
-namespace OMA.P_mo_223486
+lemma collect {I B : Type} [Min B] (C : B → Prop) (s : B → Set I)
+    (h₀ : ∃ b, C b) (hc : ∀ a b, C a → C b → C (a ⊓ b))
+    (hs : ∀ a b, s (a ⊓ b) ⊆ s a ∩ s b)
+    (hne : ∀ b, C b → (s b).Nonempty) :
+    ∃ U : Ultrafilter I, ∀ b, C b → s b ∈ U := by
+  let t : Subtype C → Set I := fun b => s b.val
+  have : Nonempty (Subtype C) := nonempty_subtype.mpr h₀
+  have hd : Directed (· ⊇ ·) t := by
+    intro a b
+    exact ⟨⟨_, hc _ _ a.property b.property⟩,
+      fun _ h => (hs _ _ h).1, fun _ h => (hs _ _ h).2⟩
+  have hb := hasBasis_iInf_principal hd
+  have := hb.neBot_iff.mpr fun {i} _ => hne i.val i.property
+  obtain ⟨U, hU⟩ := Ultrafilter.exists_le (⨅ i, 𝓟 (t i))
+  exact ⟨U, fun b h => hU (hb.mem_iff.mpr ⟨⟨b,h⟩, trivial, Set.Subset.rfl⟩)⟩
 
-theorem chooseUltrafilter {I B : Type} [Nonempty I] (S : I → Set B)
-    (hne : ∀ i, (S i).Nonempty)
-    (hdir : ∀ i j, ∃ k, S k ⊆ S i ∩ S j) :
-    ∃ U : Ultrafilter B, ∀ i, S i ∈ (U : Filter B) := by
-  let f : I → Filter B := fun i => 𝓟 (S i)
-  haveI : NeBot (⨅ i, f i) :=
-    iInf_neBot_of_directed'
-      (fun i j => by
-        obtain ⟨k, hk⟩ := hdir i j
-        exact ⟨k, principal_mono.2 (hk.trans Set.inter_subset_left),
-          principal_mono.2 (hk.trans Set.inter_subset_right)⟩)
-      (fun i => (hne i).principal_neBot)
-  obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (f := ⨅ i, f i)
-  exact ⟨U, fun i => le_principal_iff.1 (hU.trans (iInf_le f i))⟩
-
-theorem realizeClosure {L : Language.{0,0}} {B C : Type} [L.Structure B] [Nonempty B]
-    [DecidableEq C] (φ : L.Formula C) :
-    B ⊨ φ.exClosure ↔ ∃ v : C → B, φ.Realize v := by
+lemma closeFormula {P : Type} (φ : lang.Formula P) :
+    ∃ σ : lang.Sentence, ∀ (N : Type) [lang.Structure N] [Nonempty N],
+      N ⊨ σ ↔ ∃ v : P → N, φ.Realize v := by
   classical
-  rw [Formula.realize_exClosure]
+  let ψ : lang.Formula φ.freeVarFinset := φ.restrictFreeVar id
+  refine ⟨Formula.iExs _ (ψ.relabel Sum.inr), ?_⟩
+  intro N _ _
+  simp only [Sentence.Realize, Formula.realize_iExs, Formula.realize_relabel,
+    Sum.elim_comp_inr]
   constructor
-  · rintro ⟨v, hv⟩
-    let w : C → B := fun c =>
-      if hc : c ∈ φ.freeVarFinset then v ⟨c, hc⟩ else Classical.choice inferInstance
-    exact ⟨w, (BoundedFormula.realize_restrictFreeVar w (by simp [w])).1 hv⟩
-  · rintro ⟨v, hv⟩
-    exact ⟨v ∘ Subtype.val,
-      (BoundedFormula.realize_restrictFreeVar (φ := φ) (f := id) v (fun _ => rfl)).2 hv⟩
+  · rintro ⟨v,hv⟩
+    let w := Function.extend (@Subtype.val P (· ∈ φ.freeVarFinset)) v
+      (fun _ => Classical.choice (inferInstance : Nonempty N))
+    refine ⟨w, ?_⟩
+    exact (BoundedFormula.realize_restrictFreeVar (φ := φ) (f := id) (v := v)
+      w (fun a => (Subtype.val_injective.extend_apply v _ a).symm)).mp hv
+  · rintro ⟨v,hv⟩
+    exact ⟨v ∘ Subtype.val, (BoundedFormula.realize_restrictFreeVar
+      (φ := φ) (f := id) v (fun _ => rfl)).mpr hv⟩
 
-theorem intoOfSentences {L : Language.{0,0}} {I P : Type} (T : I → Type)
-    [∀ i, L.Structure (T i)] [∀ i, Nonempty (T i)] [L.Structure P] [Nonempty P]
-    (h : ∀ φ : L.Sentence, P ⊨ φ → ∃ i, T i ⊨ φ) :
-    IntoProduct (L := L) T P := by
+lemma into {I : Type} (T : I → Type) [∀ i, lang.Structure (T i)]
+    [∀ i, Nonempty (T i)] (P : Type) [lang.Structure P] [Nonempty P]
+    (h : ∀ σ : lang.Sentence, (∀ i, T i ⊨ σ) → P ⊨ σ) :
+    IntoProduct (L := lang) T P := by
   classical
-  let D := {φ : L.Formula P // φ.Realize (id : P → P)}
-  letI : Nonempty D := ⟨⟨⊤, Formula.realize_top.2 trivial⟩⟩
-  let S : D → Set (TargetIndex I T P) := fun φ => {a | φ.val.Realize a.2}
-  have hne (φ : D) : (S φ).Nonempty := by
-    obtain ⟨i, hi⟩ := h φ.val.exClosure ((realizeClosure φ.val).2 ⟨id, φ.property⟩)
-    obtain ⟨v, hv⟩ := (realizeClosure φ.val).1 hi
-    exact ⟨⟨i, v⟩, hv⟩
-  have hdir (φ ψ : D) : ∃ θ, S θ ⊆ S φ ∩ S ψ := by
-    refine ⟨⟨φ.val ⊓ ψ.val, Formula.realize_inf.2 ⟨φ.property, ψ.property⟩⟩, ?_⟩
-    intro a ha
-    exact Formula.realize_inf.1 ha
-  obtain ⟨W, hW⟩ := chooseUltrafilter S hne hdir
-  refine ⟨W, ⟨⟨fun p => ↑(fun a : TargetIndex I T P => a.2 p), ?_⟩⟩⟩
+  let s := fun φ : lang.Formula P => {a : TargetIndex I T P | φ.Realize a.2}
+  have hn : ∀ φ : lang.Formula P, φ.Realize id → (s φ).Nonempty := by
+    intro φ hφ
+    obtain ⟨σ, hσ⟩ := closeFormula φ
+    by_contra he
+    apply (Sentence.realize_not P).mp (h σ.not ?_) ((hσ P).mpr ⟨id,hφ⟩)
+    intro i
+    apply (Sentence.realize_not _).mpr
+    intro hi
+    obtain ⟨v,hv⟩ := (hσ (T i)).mp hi
+    exact he ⟨⟨i,v⟩,hv⟩
+  obtain ⟨W,hW⟩ := collect (fun φ : lang.Formula P => φ.Realize id) s
+    ⟨⊤, by simp⟩ (fun _ _ ha hb => Formula.realize_inf.mpr ⟨ha,hb⟩)
+    (fun _ _ _ hab => Formula.realize_inf.mp hab) hn
+  let D := fun a : TargetIndex I T P => T a.1
+  let f : P → (W : Filter _).Product D := fun p => ↑(fun a : TargetIndex I T P => a.2 p)
+  have hf : ∀ φ : lang.Formula P, φ.Realize id → φ.Realize f := by
+    intro φ hφ
+    exact (Ultraproduct.realize_formula_cast (u := W) (M := D) φ
+      (fun p a => a.2 p)).mpr (hW φ hφ)
+  refine ⟨W, ⟨⟨f, ?_⟩⟩⟩
   intro n φ x
-  change (φ.Realize (fun k => (↑(fun a : TargetIndex I T P => a.2 (x k)) :
-    (W : Filter (TargetIndex I T P)).Product (fun a => T a.1)))) ↔ φ.Realize x
-  rw [Ultraproduct.realize_formula_cast]
-  have transfer (ψ : L.Formula (Fin n)) (hp : ψ.Realize x) :
-      ∀ᶠ a : TargetIndex I T P in W, ψ.Realize (fun k => a.2 (x k)) := by
-    have hx : (ψ.relabel x).Realize id := by simpa [Formula.realize_relabel] using hp
-    simpa only [S, Set.mem_setOf_eq, Formula.realize_relabel, Function.comp_def] using
-      (show ∀ᶠ a : TargetIndex I T P in W, (ψ.relabel x).Realize a.2 from hW ⟨_, hx⟩)
-  refine ⟨fun ha => ?_, transfer φ⟩
-  by_contra hp
-  have hn := transfer φ.not (Formula.realize_not.2 hp)
-  obtain ⟨a, hpos, hneg⟩ := (ha.and hn).exists
-  exact Formula.realize_not.1 hneg hpos
+  rw [← Formula.realize_relabel]
+  have he : (φ.relabel x).Realize id ↔ φ.Realize x := Formula.realize_relabel
+  refine ⟨fun hx => ?_, fun hx => hf _ (he.mpr hx)⟩
+  by_contra hn
+  exact Formula.realize_not.mp (hf _ (Formula.realize_not.mpr (mt he.mp hn))) hx
 
-end OMA.P_mo_223486
-
-open OMA.P_mo_223486
+end OMA_Helpers
+open OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_223486.main := by
-  intro M J hM E A V hV
   classical
+  intro M J _ E A V _
   constructor
-  · intro hr
-    let D := {φ : lang.Sentence // ∀ X : Set M, Expansion E A X ⊨ φ}
-    letI : Nonempty D := ⟨⟨⊤, fun _ => Sentence.realize_top _⟩⟩
-    let S : D → Set J := fun φ => {j | ∀ X : Set (V j), Level E A V j X ⊨ φ.val}
-    have hne (φ : D) : (S φ).Nonempty := hr φ.val φ.property
-    have hdir (φ ψ : D) : ∃ θ, S θ ⊆ S φ ∩ S ψ := by
-      refine ⟨⟨φ.val ⊓ ψ.val, fun X => (Sentence.realize_inf _).2 ⟨φ.property X, ψ.property X⟩⟩, ?_⟩
-      intro j hj
-      exact ⟨fun X => ((Sentence.realize_inf _).1 (hj X)).1,
-        fun X => ((Sentence.realize_inf _).1 (hj X)).2⟩
-    obtain ⟨U, hU⟩ := chooseUltrafilter S hne hdir
-    refine ⟨U, fun X => intoOfSentences (Expansion E A) (fun φ hp => ?_)⟩
-    by_contra hn
-    have hneg (Y : Set M) : Expansion E A Y ⊨ φ.not :=
-      (Sentence.realize_not _).2 (fun hy => hn ⟨Y, hy⟩)
-    have he : ∀ᶠ j in (U : Filter J), ∀ Y : Set (V j), Level E A V j Y ⊨ φ.not :=
-      hU ⟨φ.not, hneg⟩
-    have hP := (Ultraproduct.sentence_realize (M := fun j => Level E A V j (X j)) (u := U) φ.not).2
-      (he.mono fun j hj => hj (X j))
-    exact (Sentence.realize_not _).1 hP hp
-  · rintro ⟨U, hU⟩ φ hφ
-    by_contra hn
-    push_neg at hn
-    choose X hX using hn
-    obtain ⟨W, ⟨f⟩⟩ := hU X
-    have ht := (Ultraproduct.sentence_realize (u := W) φ).2
-      (Eventually.of_forall fun a => hφ a.1)
-    have hs := (Ultraproduct.sentence_realize (u := U) φ).1 ((f.map_sentence φ).2 ht)
-    obtain ⟨j, hj⟩ := hs.exists
+  · intro h
+    let C := fun σ : lang.Sentence => ∀ X : Set M, Expansion E A X ⊨ σ
+    let s := fun σ : lang.Sentence => {j : J | ∀ X : Set (V j), Level E A V j X ⊨ σ}
+    obtain ⟨U,hU⟩ := collect C s ⟨⊤, fun _ => by simp⟩
+      (fun _ _ ha hb X => (Sentence.realize_inf _).mpr ⟨ha X,hb X⟩)
+      (fun _ _ _ hab => ⟨fun X => ((Sentence.realize_inf _).mp (hab X)).1,
+        fun X => ((Sentence.realize_inf _).mp (hab X)).2⟩) h
+    refine ⟨U, fun X => into _ _ ?_⟩
+    intro σ hσ
+    apply (Ultraproduct.sentence_realize σ).mpr
+    exact Filter.mem_of_superset (hU σ hσ) fun j hj => hj (X j)
+  · rintro ⟨U,hU⟩ σ hσ
+    by_contra! h
+    choose X hX using h
+    obtain ⟨W,⟨f⟩⟩ := hU X
+    have hp := (f.map_sentence σ).mpr ((Ultraproduct.sentence_realize σ).mpr
+      (Eventually.of_forall fun a => hσ a.1))
+    obtain ⟨j,hj⟩ := ((Ultraproduct.sentence_realize σ).mp hp).exists
     exact hX j hj

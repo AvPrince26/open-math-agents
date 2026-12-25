@@ -116,7 +116,7 @@ test("tables present: every field", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "public, max-age=30");
   assert.ok(Math.abs(Date.parse(body.now) - Date.now()) < 60_000);
-  assert.deepEqual(Object.keys(body), ["now", "worker", "ledger", "ledger_known", "switches", "would_credit_last_hour", "sender", "credit_check", "main"]);
+  assert.deepEqual(Object.keys(body), ["now", "worker", "ledger", "ledger_known", "switches", "would_credit_last_hour", "mirror_parked", "sender", "credit_check", "main", "mirror_lag"]);
   assert.deepEqual(body.worker, { contract: PR_LEDGER_CONTRACT, version_id: "0f1e2d3c-aaaa-bbbb-cccc-1234567890ab" });
   assert.deepEqual(body.ledger, { epoch: 1766200000000, gen: 7, done_gen: 7, c12_gen: 7, seeded: true, next_part: null, gen_parts: 3, gen_seed: 1,
     gen_base: null, from_at: ISO(-7 * 86_400_000), through_at: ISO(-60_000), invalid_reason: null, invalid_at: null, updated_at: ISO(-30_000),
@@ -128,18 +128,47 @@ test("tables present: every field", async () => {
   const h = body.would_credit_last_hour;
   assert.ok(Math.abs(Date.parse(h.since) - (Date.now() - 3600_000)) < 60_000);
   assert.deepEqual({ ...h, since: null }, { since: null, accepted: 3, would_credit: 2, credited: 1, would_double_credit_alerts: 1 });
+  assert.deepEqual(body.mirror_parked, { count: 0, oldest_age_s: null });
   // (allowlisted fields: owed_doubts as its count; the bad rows only as bad_count)
   assert.deepEqual(body.sender, { ...SENDER, last_run: { ...SENDER.last_run, owed_doubts: 0 } });
   const { bad: _bad, ...checkShown } = CHECK;
   assert.deepEqual(body.credit_check, checkShown);
   assert.deepEqual(body.main, { commit: "a".repeat(40), synced_at: ISO(-120_000), observed_at: ISO(-60_000), loading: false, usable: true });
-  // (point SELECTs only, a few)
-  assert.ok(SENT.length <= 9, SENT.join("\n"));
-  for (const s of SENT) assert.match(s, /^\s*SELECT\b/i, s);
+  assert.deepEqual(body.mirror_lag, { pending: 0, oldest_pending_at: null, warning: null });
+  // (a few point SELECTs and the read-only column check)
+  assert.ok(SENT.length <= 10, SENT.join("\n"));   // (10 with both reads: parked rows and mirror lag)
+  for (const s of SENT) assert.match(s, /^\s*(SELECT\b|PRAGMA table_info\(sub_accept\)$)/i, s);
   // (the ledger state: ONE statement reads the head, main_sync and the gate together)
   const state = SENT.filter((s) => /pr_ledger_c9_head|main_sync/.test(s));
   assert.equal(state.length, 1, state.join("\n"));
   assert.match(state[0], /LEFT JOIN pr_ledger_c9_head/); assert.match(state[0], /LEFT JOIN main_sync/);
+});
+
+test("credited_at missing under kill: numeric mirror-state counts, read only, and a later upgrade is visible", async t => {
+  const { db, dbx } = await fullDb(); t.after(() => db.close());
+  db.exec("ALTER TABLE sub_accept DROP COLUMN credited_at");
+  // A recheck can clear would_credit; both done and pending mirrors still prove acceptance credit.
+  db.prepare("UPDATE sub_accept SET would_credit = 0 WHERE seq = 12").run();
+  acceptRow(db, 16, ISO(-60_000), 0, "pending");
+  for (const kill of ["0", "1"]) {
+    globalThis.__env = env(dbx, { OMA_ACCEPT_KILL: kill }); // fullDb also has the D1 kill row.
+    SENT.length = 0;
+    const { res, body } = await get();
+    assert.equal(res.status, 200);
+    assert.equal(body.switches.kill.present, true);
+    assert.equal(body.switches.accept_kill_env, kill === "1");
+    const h = body.would_credit_last_hour;
+    assert.ok(h);
+    assert.deepEqual({ ...h, since: null }, { since: null, accepted: 4, would_credit: 3, credited: 2, would_double_credit_alerts: 1 });
+    assert.equal(SENT.filter(s => s === "PRAGMA table_info(sub_accept)").length, 1);
+    for (const s of SENT) assert.match(s, /^\s*(SELECT\b|PRAGMA table_info\(sub_accept\)$)/i, s);
+    assert.ok(!db.prepare("PRAGMA table_info(sub_accept)").all().some(c => c.name === "credited_at"));
+  }
+  // Same D1 binding: a later schema upgrade must not leave a cached "column missing" answer behind.
+  db.exec("ALTER TABLE sub_accept ADD COLUMN credited_at TEXT");
+  db.prepare("UPDATE sub_accept SET credited_at = ? WHERE seq = 13").run(ISO(-60_000));
+  const h = (await get()).body.would_credit_last_hour;
+  assert.deepEqual([h.would_credit, h.credited], [4, 3]);
 });
 
 test("switches: OMA_ACCEPT_KILL / OMA_ACCEPT_CREDIT / a pending mirror make the path reservation required; no version binding: null", async () => {
@@ -162,6 +191,48 @@ test("switches: OMA_ACCEPT_KILL / OMA_ACCEPT_CREDIT / a pending mirror make the 
   b = (await get()).body;
   assert.deepEqual(b.switches.path_reserve, { required: false, active: false, unmirrored: false });
   assert.equal(b.worker.version_id, null);
+});
+
+test("normal-lane credit never turns a refused or shadow-only acceptance into acceptance credit", async t => {
+  const { db, dbx } = await fullDb(); t.after(() => db.close());
+  const store = new D1SubmitStore(dbx);
+  globalThis.__env = env(dbx);
+  const counts = async () => {
+    const h = (await get()).body.would_credit_last_hour;
+    return [h.would_credit, h.credited];
+  };
+  const before = await counts();
+  for (const seq of [11, 13]) {
+    db.prepare("INSERT INTO sub_queue (seq, submission, state, claim, updated_at) VALUES (?, 'sub1', 'claimed', 'normal-lane', ?)")
+      .run(seq, ISO(0));
+    await store.report("normal-lane", [{ seq, outcome: "landed", sha: "c".repeat(40) }], NOW);
+    assert.equal(db.prepare("SELECT credit FROM sub_queue WHERE seq = ?").get(seq).credit, "owed");
+    assert.deepEqual(await counts(), before, `${seq}: normal-lane owed is not acceptance credit`);
+    assert.equal(await store.credit([{ seq, credit: "ok" }], NOW), 1);
+    assert.deepEqual(await counts(), before, `${seq}: normal-lane ok is not acceptance credit`);
+  }
+});
+
+test("acceptance-credit schema upgrade retains legacy mirror credit through rechecks, excluding normal landings", async t => {
+  const { db, dbx } = await fullDb(); t.after(() => db.close());
+  acceptRow(db, 16, ISO(-60_000), 1, null);
+  db.prepare("UPDATE sub_accept SET refuse_reason = 'mirror:basis changed' WHERE seq IN (13, 16)").run();
+  for (const seq of [11, 13, 16]) db.prepare(`INSERT INTO sub_queue (seq, submission, state, credit, landed_at, updated_at)
+    VALUES (?, 'sub1', ?, 'owed', ?, ?)`).run(seq, seq === 16 ? "queued" : "landed", ISO(-60_000), ISO(0));
+  db.exec("ALTER TABLE sub_accept DROP COLUMN credited_at"); // Pre-fix database, including an already requeued acceptance.
+  resetAcceptSchema();
+  await ensureAcceptSchema(dbx);
+  const credited = () => db.prepare("SELECT seq, credited_at FROM sub_accept WHERE credited_at IS NOT NULL ORDER BY seq").all();
+  assert.deepEqual(credited().map(x => x.seq), [12, 15, 16], "shadow credit and a mirror reason on a refused row are insufficient");
+  assert.equal(credited().at(-1).credited_at, ISO(-60_000));
+  const before = credited();
+  db.prepare("UPDATE sub_accept SET would_credit = 0, refuse_reason = 'index_stale' WHERE seq = 16").run();
+  resetAcceptSchema();
+  await ensureAcceptSchema(dbx);
+  assert.deepEqual(credited(), before, "schema initialization is idempotent; recheck cannot erase credit provenance");
+  globalThis.__env = env(dbx);
+  const h = (await get()).body.would_credit_last_hour;
+  assert.deepEqual([h.would_credit, h.credited], [3, 2]);
 });
 
 // (each fixture: a change to the full database and the reason expected; known only for "ok")
@@ -205,14 +276,16 @@ test("fail closed: each read error makes its part null; ledger_known unreadable;
     [/pr_ledger_c9_head/, (b) => { assert.equal(b.ledger, null); assert.equal(b.main, null); assert.deepEqual(b.ledger_known, { known: false, reason: "unreadable", receipts_from: null, receipts_through: null }); }],
     [/FROM main_sync/, (b) => { assert.equal(b.main, null); assert.equal(b.ledger, null); assert.deepEqual(b.ledger_known, { known: false, reason: "unreadable", receipts_from: null, receipts_through: null }); }],
     [/FROM sub_meta WHERE k IN/, (b) => { assert.equal(b.switches.kill, null); assert.equal(b.sender, null); assert.equal(b.credit_check, null); assert.equal(b.ledger_known.known, true); }],
-    [/FROM sub_accept INDEXED BY/, (b) => { assert.equal(b.would_credit_last_hour, null); }],
+    [/PRAGMA table_info\(sub_accept\)/, (b) => { assert.equal(b.would_credit_last_hour, null); assert.equal(b.ledger_known.known, true); }],
+    [/FROM sub_accept INDEXED BY/, (b) => { assert.equal(b.would_credit_last_hour, null); assert.equal(b.mirror_parked, null); }],
+    [/sub_accept_mirror_parked/, (b) => { assert.equal(b.mirror_parked, null); assert.equal(b.would_credit_last_hour.accepted, 3); }],
     [/FROM sub_accept_alert/, (b) => { assert.equal(b.would_credit_last_hour.would_double_credit_alerts, null); assert.equal(b.would_credit_last_hour.accepted, 3); }],
     [/mirror_state = 'pending'/, (b) => { assert.deepEqual(b.switches.path_reserve, { required: true, active: true, unmirrored: true }); }],
     [/./, (b) => {
       assert.deepEqual({ ...b, now: null }, { now: null, worker: { contract: PR_LEDGER_CONTRACT, version_id: null }, ledger: null,
         ledger_known: { known: false, reason: "unreadable", receipts_from: null, receipts_through: null },
         switches: { accept_shadow: true, accept_credit: false, accept_kill_env: false, kill: null, path_reserve: { required: true, active: true, unmirrored: true } },
-        would_credit_last_hour: null, sender: null, credit_check: null, main: null });
+        would_credit_last_hour: null, mirror_parked: null, sender: null, credit_check: null, main: null, mirror_lag: null });
     }],
   ];
   for (const [re, check] of cases) {
@@ -235,6 +308,7 @@ test("tables missing: every D1 part null, no CREATE/ALTER/write issued, nothing 
   assert.equal(res.status, 200);
   assert.equal(body.ledger, null); assert.equal(body.credit_check, null); assert.equal(body.sender, null); assert.equal(body.main, null);
   assert.equal(body.would_credit_last_hour, null);
+  assert.equal(body.mirror_parked, null);
   assert.deepEqual(body.ledger_known, { known: false, reason: "unreadable", receipts_from: null, receipts_through: null });
   // (no sub_accept: nothing unmirrored, as acceptUnmirroredExist reads it; the shadow keeps the reservation active)
   assert.deepEqual(body.switches, { accept_shadow: true, accept_credit: false, accept_kill_env: false, kill: null,
@@ -261,7 +335,7 @@ test("no D1 binding: every D1 part null; the switches still answer", async () =>
   assert.deepEqual({ ...body, now: null }, { now: null, worker: { contract: PR_LEDGER_CONTRACT, version_id: null }, ledger: null,
     ledger_known: { known: false, reason: "unreadable", receipts_from: null, receipts_through: null },
     switches: { accept_shadow: true, accept_credit: true, accept_kill_env: true, kill: null, path_reserve: null },
-    would_credit_last_hour: null, sender: null, credit_check: null, main: null });
+    would_credit_last_hour: null, mirror_parked: null, sender: null, credit_check: null, main: null, mirror_lag: null });
 });
 
 test("no secret in the answer: no env value, lease, claim, sync id, op, kill detail or unknown head column", async () => {
@@ -460,4 +534,39 @@ test("GET only: the route exports GET (and its dynamic flag), no other method", 
   assert.deepEqual(Object.keys(route).sort(), ["GET", "dynamic"]);
   assert.equal(route.dynamic, "force-dynamic");
   for (const m of ["POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]) assert.equal(route[m], undefined);
+});
+
+test("mirror_parked: count and oldest parked age, partial index used, missing index tolerated, bad timestamp yields null", async t => {
+  const { db, dbx } = await fullDb(); t.after(() => db.close());
+  acceptRow(db, 20, ISO(-7200_000), 1, "parked");
+  acceptRow(db, 21, ISO(-1800_000), 1, "parked");
+  globalThis.__env = env(dbx);
+  const { res, body } = await get();
+  assert.equal(res.status, 200);
+  assert.equal(body.mirror_parked.count, 2);
+  assert.ok(body.mirror_parked.oldest_age_s >= 7190 && body.mirror_parked.oldest_age_s <= 7260, `oldest_age_s=${body.mirror_parked.oldest_age_s}`);
+  const plan = db.prepare("EXPLAIN QUERY PLAN SELECT COUNT(*) AS n, MIN(accepted_at) AS oldest FROM sub_accept INDEXED BY sub_accept_mirror_parked WHERE mirror_state = 'parked'")
+    .all().map((x) => x.detail);
+  assert.ok(plan.some((d) => /sub_accept_mirror_parked/.test(d)), plan.join(" | "));
+  // Bad timestamp never echoes text and yields oldest_age_s: null.
+  db.prepare("UPDATE sub_accept SET accepted_at = ? WHERE seq IN (20, 21)").run("ghp_secrettoken 9");
+  const text = await (await route.GET(new Request("https://example.test/api/ledger-status"))).text();
+  assert.ok(!text.includes("secrettoken"), text);
+  assert.deepEqual(JSON.parse(text).mirror_parked, { count: 2, oldest_age_s: null });
+  // Missing partial index on an existing sub_accept (before any park DDL) reads 0, read-only.
+  db.exec("UPDATE sub_accept SET mirror_state = 'done' WHERE seq IN (20, 21); DROP INDEX sub_accept_mirror_parked;");
+  assert.deepEqual((await get()).body.mirror_parked, { count: 0, oldest_age_s: null });
+});
+
+test("mirror_lag: credit on and a row pending its mirror for more than 6 h warns mirror_lagging; credit off or a fresh row does not", async () => {
+  const { db, dbx } = await fullDb();   // (row 15: mirror pending, accepted 3 h ago)
+  globalThis.__env = env(dbx, { OMA_ACCEPT_CREDIT: "1" });
+  let b = (await get()).body;
+  assert.deepEqual(b.mirror_lag, { pending: 1, oldest_pending_at: ISO(-3 * 3600_000), warning: null });
+  db.prepare("UPDATE sub_accept SET updated_at = ? WHERE seq = 15").run(ISO(-7 * 3600_000));
+  b = (await get()).body;
+  assert.deepEqual(b.mirror_lag, { pending: 1, oldest_pending_at: ISO(-7 * 3600_000), warning: "mirror_lagging" });
+  globalThis.__env = env(dbx, { OMA_ACCEPT_CREDIT: "0" });
+  b = (await get()).body;
+  assert.equal(b.mirror_lag.warning, null);
 });

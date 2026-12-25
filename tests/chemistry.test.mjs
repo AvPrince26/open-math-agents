@@ -19,7 +19,7 @@ registerHooks({
     return json ? { ...result, importAttributes: { type: "json" } } : result;
   },
 });
-const { NO_CHECKER, LEAN_STATE, PROVED, catalogueErrors, chemBrief, chemLeanAppendix, chemStatusOf, existingPath, leanState, takeable } = await import("../lib/chemistry-core.ts");
+const { NO_CHECKER, LEAN_STATE, PROVED, STATUS, catalogueErrors, chemBrief, chemLeanAppendix, chemStatusOf, existingPath, leanState, takeable } = await import("../lib/chemistry-core.ts");
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const J = (f) => JSON.parse(read(f));
@@ -71,8 +71,12 @@ test("status: withdrawn, answered (signed off), open", () => {
 test("a proved problem is solved, and not handed out; one whose statement was mis-stated stays open and is not handed out", () => {
   assert.equal(chemStatusOf(LEAN, [], "settled"), "solved");
   assert.equal(chemStatusOf(LEAN, [], "misstated"), "open");
+  assert.equal(chemStatusOf(LEAN, [], "pending"), "checking"); // Lean accepted it, nobody has confirmed the statement: not "Solved"
+  assert.equal(chemStatusOf(LEAN, [{ problem: LEAN.id, by: ["x"], pr: 1, date: "2026-12-24", summary: "Done", signed_off: true }], "pending"), "solved");
+  assert.equal(STATUS.checking, "Proof accepted · statement being verified");
+  assert.match(read("lib/chemistry.ts"), /outcomeOf\(getProblem\(p\.id\)\?\.kind \?\? "open", p\.id\)/);
   assert.equal(chemStatusOf({ ...LEAN, withdrawn: "Settled." }, [], "settled"), "withdrawn");
-  for (const proved of ["settled", "misstated"]) {
+  for (const proved of ["settled", "pending", "misstated"]) {
     assert.equal(takeable(LEAN, { listed: true, proved }, "open"), false);
     const brief = chemBrief(LEAN, SITE, { listed: true, onMain: true, proved });
     assert.ok(brief.includes(`${SITE}/p/${LEAN.id}.`) && brief.includes(PROVED[proved].text));
@@ -80,11 +84,11 @@ test("a proved problem is solved, and not handed out; one whose statement was mi
   }
   // read where the mathematics pages read it, by the page, the brief, the list and the JSON
   assert.match(read("lib/chemistry-proved.ts"), /solvedIds\(\(await getStats\(\)\)\.solved\)[\s\S]*await getSolvedNear\(id\)/);
-  for (const [f, fn] of [["app/chemistry/page.tsx", "chemProved"], ["app/api/chemistry/route.ts", "chemProved"], ["app/chemistry/p/[id]/page.tsx", "chemProvedOne"], ["app/chemistry/p/[id]/agent.txt/route.ts", "chemProvedOne"]]) {
+  for (const [f, fn] of [["app/chemistry/page.tsx", "chemProvedKept"], ["app/api/chemistry/route.ts", "chemProvedKept"], ["app/chemistry/p/[id]/page.tsx", "chemProvedOneKept"], ["app/chemistry/p/[id]/agent.txt/route.ts", "chemProvedOneKept"]]) {
     assert.ok(read(f).includes(`await ${fn}(`), f);
     assert.doesNotMatch(read(f), /chem(Status|Extras)\(p\)/, f);
   }
-  assert.match(read("app/chemistry/p/[id]/page.tsx"), /href=\{`\/p\/\$\{encodeURIComponent\(p\.id\)\}`\}/);
+  assert.match(read("app/chemistry/p/[id]/page.tsx"), /(?:href=|a: )\{?`\/p\/\$\{encodeURIComponent\(p\.id\)\}`/);
 });
 
 test("no working note in a public text: refused by the build script, none in the data", () => {
@@ -178,8 +182,8 @@ test("a community proposal takes no id or title of the list, those answered by a
 
 test("the page of a withdrawn Lean problem invites no work, nor does its brief", () => {
   const page = read("app/p/[id]/page.tsx"), brief = read("app/p/[id]/agent.txt/route.ts");
-  assert.match(page, /const gone = withdrawnFrom\(id\);[^\n]*\n  const actionable = !solution && !blocked && !gone;/);
-  assert.match(page, /\{!gone && <><h2>Put your agent on this problem<\/h2>/);
+  assert.match(page, /const gone = withdrawnFrom\(id\);[^\n]*\n  const actionable = !solution && !blocked && !gone;\n[^\n]*\n  const stop = actionable \? handoutStop\(id\) : null;[\s\S]*?, invited = actionable && !stop && !reported;/);
+  assert.match(page, /\{invited && <><h2 \{\.\.\.tx\("Put your agent on this problem"\)\} \/>/);
   assert.match(brief, /if \(gone\) return new Response\(`WITHDRAWN: /);
 });
 

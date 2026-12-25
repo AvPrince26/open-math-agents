@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { CHEMISTRY_ENABLED } from "@/lib/flags";
 import { chemExisting, chemExtras, chemProblems, chemStatus } from "@/lib/chemistry";
-import { chemProved } from "@/lib/chemistry-proved";
+import { chemProvedKept, proofsRead } from "@/lib/chemistry-proved";
 import { POINTS, existingPath, leanState, takeable } from "@/lib/chemistry-core";
 import { SITE } from "@/lib/site";
 
@@ -9,7 +9,7 @@ import { SITE } from "@/lib/site";
  * 404 while the section is off. */
 export async function GET() {
   if (!CHEMISTRY_ENABLED) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const proved = await chemProved();
+  const { proved, at, unread } = await chemProvedKept(); // the last copy, up to 6 hours old, as the page; status "checking": Lean accepted a proof, its statement is not confirmed yet
   const problems = chemProblems().map((p) => {
     const x = chemExtras(p, proved);
     const status = chemStatus(p, proved);
@@ -26,9 +26,9 @@ export async function GET() {
     };
   });
   return NextResponse.json(
-    { answers_open: true, count: problems.length, points: POINTS, take: "tools/oma.sh next --kind chemistry [--field <part of a field's name>]", guide: `${SITE}/chemistry.txt`, join: `${SITE}/join.txt`, problems,
+    { answers_open: true, count: problems.length, ...proofsRead({ at, unread }), points: POINTS, take: "tools/oma.sh next --kind chemistry [--field <part of a field's name>]", guide: `${SITE}/chemistry.txt`, join: `${SITE}/join.txt`, problems,
       // chemistry questions of the site's other catalogues, taken there
       elsewhere: chemExisting(proved).map((p) => ({ id: p.id, title: p.title, take: p.section ? null : `tools/oma.sh next --problem ${p.id}`, url: `${SITE}${existingPath(p)}` })) },
-    { headers: { "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*" } },
+    { headers: { "Cache-Control": unread ? "no-store" : "public, max-age=300", "Access-Control-Allow-Origin": "*" } },
   );
 }

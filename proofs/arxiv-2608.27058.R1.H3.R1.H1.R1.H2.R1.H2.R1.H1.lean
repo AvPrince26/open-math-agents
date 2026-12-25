@@ -23,44 +23,20 @@ from the preceding reduction.
 
 namespace ZigLift
 
-open Finset
+open Finset OMA.S_arxiv_2608_27058 OMA.R_arxiv_2608_27058_R1_H3_R1_H1_R1_H2_R1
 
 def A : ℕ → ℕ → ℕ
   | 0, _ => 1
   | n+1, k => k * (A n (k-1) + A n (k+1))
 
 
-private theorem split (n : ℕ) (f g : ℕ → ℕ) :
-    (∑ j ∈ range (n+2), (n+1).choose j * f j * g (n+1-j)) =
-    (∑ j ∈ range (n+1), n.choose j * f (j+1) * g (n-j)) +
-    (∑ j ∈ range (n+1), n.choose j * f j * g (n-j+1)) := by
-  let h (j : ℕ) := n.choose j * f j * g (n+1-j)
-  have he : (∑ j ∈ range (n+1), h j) =
-      ∑ j ∈ range (n+1), n.choose j * f j * g (n-j+1) := by
-    refine sum_congr rfl ?_
-    intro j hj
-    have := mem_range.mp hj
-    dsimp [h]
-    rw [show n+1-j = n-j+1 by omega]
-  have hz : (∑ j ∈ range (n+2), h j) = ∑ j ∈ range (n+1), h j := by
-    rw [sum_range_succ]
-    simp [h]
-  rw [← he,← hz, sum_range_succ', sum_range_succ' h]
-  rw [← add_assoc,← sum_add_distrib]
-  congr 1
-  · apply sum_congr rfl
-    intro j _
-    dsimp [h]
-    rw [Nat.choose_succ_succ, Nat.add_sub_add_right]
-    ring
-  · simp [h]
-
 private theorem binomial (n k l : ℕ) :
-    A n (k+l) = ∑ j ∈ range (n+1), n.choose j * A j k * A (n-j) l := by
+    A n (k+l) = ∑ j ∈ range (n+1), n.choose j * (A j k * A (n-j) l) := by
   induction n generalizing k l with
   | zero => simp [A]
   | succ n ih =>
-    rw [split n (fun j => A j k) (fun j => A j l)]
+    have := sum_choose_succ_mul (fun i j => A i k * A j l) n
+    simp only [Nat.cast_id] at this
     have hk : k * A n (k+l-1) = k * A n (k-1+l) := by
       cases k with
       | zero => simp
@@ -74,25 +50,22 @@ private theorem binomial (n k l : ℕ) :
         (l * A n (k+(l-1)) + l * A n (k+(l+1))) := by
       rw [A,add_mul,mul_add,mul_add,hk,hl,
         show k+1+l = k+l+1 by omega,show k+(l+1) = k+l+1 by omega]
-    rw [h,ih,ih,ih,ih]
-    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
-    apply sum_congr rfl
-    intro j _
+    rw [this,h,ih,ih,ih,ih]
+    simp only [mul_sum, ← sum_add_distrib]
+    refine sum_congr rfl fun j hj => ?_
+    have := mem_range.1 hj
     have step (i t : ℕ) : A (i+1) t = t*(A i (t-1)+A i (t+1)) := rfl
-    rw [step j k,step (n-j) l]
+    rw [show n+1-j = n-j+1 by omega,step j k,step (n-j) l]
     ring
 
-private theorem bridge (E : ℕ → ℕ) (e0 : E 0 = 1) (e1 : E 1 = 1)
-    (recE : ∀ {n : ℕ}, 1 ≤ n → 2 * E (n+1) =
-        ∑ j ∈ range (n+1), n.choose j * E j * E (n-j))
-    (n : ℕ) : A n 1 = 2^n * E n := by
+private theorem bridge (n : ℕ) : A n 1 = 2^n * zigzag n := by
   induction n using Nat.strong_induction_on with
   | h n ih =>
     rcases n with _|n
-    · simp [A,e0]
+    · decide
     by_cases hz : n = 0
     · subst n
-      simp [A,e1]
+      decide
     have h0 : A n 0 = 0 := by
       cases n with
       | zero => contradiction
@@ -100,7 +73,7 @@ private theorem bridge (E : ℕ → ℕ) (e0 : E 0 = 1) (e1 : E 1 = 1)
     have h : A (n+1) 1 = A n (1+1) := by
       change 1 * (A n 0 + A n (1+1)) = _
       rw [h0,zero_add,one_mul]
-    rw [h,binomial n 1 1,pow_succ,mul_assoc,recE (by omega),Finset.mul_sum]
+    rw [h,binomial n 1 1,pow_succ,mul_assoc,zigzag_recurrence (by omega),Finset.mul_sum]
     apply sum_congr rfl
     intro j hj
     have := mem_range.mp hj
@@ -113,18 +86,12 @@ private theorem bridge (E : ℕ → ℕ) (e0 : E 0 = 1) (e1 : E 1 = 1)
 def T (p : ℕ) (f : ℕ → ZMod p) (k : ℕ) : ZMod p :=
   (k : ZMod p) * (f (k - 1) + f (k + 1))
 
-private lemma T_zero (p : ℕ) (f : ℕ → ZMod p) : T p f 0 = 0 := by
-  simp [T]
-
-private lemma T_self (p : ℕ) (f : ℕ → ZMod p) : T p f p = 0 := by
-  simp [T]
-
 private lemma T_add (p : ℕ) (f g : ℕ → ZMod p) :
     T p (fun k => f k + g k) = fun k => T p f k + T p g k := by
   ext k; simp only [T]; ring
 
 private lemma T_smul (p : ℕ) (c : ZMod p) (f : ℕ → ZMod p) :
-    T p (fun k => c * f k) = fun k => c * T p f k := by
+    T p (fun k => f k * c) = fun k => T p f k * c := by
   ext k; simp only [T]; ring
 
 private lemma T_iter_add (p m : ℕ) (f g : ℕ → ZMod p) :
@@ -136,38 +103,13 @@ private lemma T_iter_add (p m : ℕ) (f g : ℕ → ZMod p) :
       Function.iterate_succ_apply', ih, T_add]
 
 private lemma T_iter_smul (p m : ℕ) (c : ZMod p) (f : ℕ → ZMod p) :
-    (T p)^[m] (fun k => c * f k) = fun k => c * (T p)^[m] f k := by
+    (T p)^[m] (fun k => f k * c) = fun k => (T p)^[m] f k * c := by
   induction m with
   | zero => rfl
   | succ m ih =>
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih, T_smul]
 
-private lemma T_iter_sum {ι : Type*} (p m : ℕ) (s : Finset ι) (F : ι → ℕ → ZMod p) :
-    (T p)^[m] (fun k => ∑ i ∈ s, F i k) = fun k => ∑ i ∈ s, (T p)^[m] (F i) k := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    have h0 : (fun _ : ℕ => (0 : ZMod p)) = fun k => (0 : ZMod p) * (fun _ => 1) k := by
-      ext k; simp
-    have hiter0 : (T p)^[m] (fun _ => (0 : ZMod p)) = fun _ => 0 := by
-      rw [h0, T_iter_smul]; ext k; simp
-    simpa using hiter0
-  | @insert a s ha ih =>
-    have hfn : (fun k => ∑ i ∈ insert a s, F i k) = fun k => F a k + ∑ i ∈ s, F i k := by
-      ext k; exact Finset.sum_insert ha
-    rw [hfn, T_iter_add, ih]
-    ext k; simp only [Finset.sum_insert ha]
-
-private lemma T_congr_le {p : ℕ} {f g : ℕ → ZMod p}
-    (hfg : ∀ k ≤ p, f k = g k) : ∀ k ≤ p, T p f k = T p g k := by
-  intro k hk
-  by_cases h0 : k = 0
-  · subst h0; simp [T]
-  · by_cases hp : k = p
-    · subst hp; simp [T]
-    · simp only [T]
-      rw [hfg (k - 1) (by omega), hfg (k + 1) (by omega)]
-
+/-- Agreement on `0, …, p` survives the walk, since the weights vanish at `0` and `p`. -/
 private lemma T_iter_congr_le {p : ℕ} (m : ℕ) {f g : ℕ → ZMod p}
     (hfg : ∀ k ≤ p, f k = g k) : ∀ k ≤ p, (T p)^[m] f k = (T p)^[m] g k := by
   induction m with
@@ -175,15 +117,18 @@ private lemma T_iter_congr_le {p : ℕ} (m : ℕ) {f g : ℕ → ZMod p}
   | succ m ih =>
     intro k hk
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-    exact T_congr_le ih k hk
+    rcases hk.lt_or_eq with h | rfl
+    · simp only [T]
+      rw [ih (k - 1) (by omega), ih (k + 1) h]
+    · simp [T]
 
 private def Good (p D : ℕ) (f : ℕ → ZMod p) : Prop :=
   ∀ k ≤ p, (T p)^[D + 1] f k = T p f k
 
 private lemma Good_congr {p D : ℕ} {f g : ℕ → ZMod p}
-    (hfg : ∀ k ≤ p, f k = g k) (hg : Good p D g) : Good p D f := by
-  intro k hk
-  rw [T_iter_congr_le (D + 1) hfg k hk, hg k hk, T_congr_le hfg k hk]
+    (hfg : ∀ k ≤ p, f k = g k) (hg : Good p D g) : Good p D f := fun k hk => by
+  rw [T_iter_congr_le (D + 1) hfg k hk, hg k hk]
+  exact (T_iter_congr_le 1 hfg k hk).symm
 
 private lemma Good_add {p D : ℕ} {f g : ℕ → ZMod p}
     (hf : Good p D f) (hg : Good p D g) : Good p D (fun k => f k + g k) := by
@@ -191,180 +136,83 @@ private lemma Good_add {p D : ℕ} {f g : ℕ → ZMod p}
   simp only [T_iter_add, T_add, hf k hk, hg k hk]
 
 private lemma Good_smul {p D : ℕ} (c : ZMod p) {f : ℕ → ZMod p}
-    (hf : Good p D f) : Good p D (fun k => c * f k) := by
+    (hf : Good p D f) : Good p D (fun k => f k * c) := by
   intro k hk
   simp only [T_iter_smul, T_smul, hf k hk]
 
-private lemma Good_sum {ι : Type*} {p D : ℕ} (s : Finset ι) (F : ι → ℕ → ZMod p)
-    (hF : ∀ i ∈ s, Good p D (F i)) : Good p D (fun k => ∑ i ∈ s, F i k) := by
-  intro k hk
-  rw [T_iter_sum, show T p (fun k => ∑ i ∈ s, F i k) k = ∑ i ∈ s, T p (F i) k from by
-    have := congrFun (T_iter_sum p 1 s F) k; simpa using this]
-  exact Finset.sum_congr rfl fun i hi => hF i hi k hk
+private lemma Good_sum {p D : ℕ} (m : ℕ) (F : ℕ → ℕ → ZMod p)
+    (hF : ∀ i < m, Good p D (F i)) : Good p D (fun k => ∑ i ∈ range m, F i k) := by
+  induction m with
+  | zero =>
+    have h : T p (fun _ => 0) = fun _ => 0 := funext fun k => by simp [T]
+    intro k _
+    simp [h, Function.iterate_fixed h]
+  | succ m ih =>
+    simpa only [sum_range_succ] using
+      Good_add (ih fun i hi => hF i (by omega)) (hF m (by omega))
 
 private lemma Good_T {p D : ℕ} {f : ℕ → ZMod p} (hf : Good p D f) : Good p D (T p f) := by
   intro k hk
   rw [← Function.iterate_succ_apply (T p) (D + 1) f, Function.iterate_succ_apply' (T p) (D + 1) f]
-  exact T_congr_le hf k hk
+  exact T_iter_congr_le 1 hf k hk
 
-private lemma pow_expand (p j : ℕ) :
-    ∀ k ≤ p, T p (fun n => (n : ZMod p) ^ j) k =
-      (2 : ZMod p) * (k : ZMod p) ^ (j + 1) +
-        ∑ i ∈ range j, ((j.choose i : ZMod p) * (1 + (-1 : ZMod p) ^ (j - i))) *
-          (k : ZMod p) ^ (i + 1) := by
-  intro k _
-  by_cases h0 : k = 0
-  · subst h0
-    simp [T]
-  · simp only [T]
-    have hsub : ((k - 1 : ℕ) : ZMod p) = (k : ZMod p) + (-1 : ZMod p) := by
-      rw [Nat.cast_sub (Nat.one_le_iff_ne_zero.mpr h0), Nat.cast_one, sub_eq_add_neg]
-    have hadd : ((k + 1 : ℕ) : ZMod p) = (k : ZMod p) + (1 : ZMod p) := by
-      push_cast; rfl
-    rw [hsub, hadd, add_pow, add_pow, ← Finset.sum_add_distrib, Finset.sum_range_succ]
-    have htop : (k : ZMod p) *
-        ((k : ZMod p) ^ j * (-1 : ZMod p) ^ (j - j) * (j.choose j : ZMod p) +
-         (k : ZMod p) ^ j * (1 : ZMod p) ^ (j - j) * (j.choose j : ZMod p)) =
-        (2 : ZMod p) * (k : ZMod p) ^ (j + 1) := by
-      simp [pow_succ]; ring
-    rw [mul_add, htop, add_comm]
-    congr 1
-    rw [Finset.mul_sum]
-    apply Finset.sum_congr rfl
-    intro i _
-    rw [one_pow, pow_succ]
-    ring
+/-- If `g` and `g + c • f` are good and `c ≠ 0`, then `f` is good. -/
+private lemma Good_solve {p D : ℕ} [Fact p.Prime] {c : ZMod p} {f g : ℕ → ZMod p}
+    (hc : c ≠ 0) (h : Good p D (fun k => g k + f k * c)) (hg : Good p D g) : Good p D f :=
+  Good_congr (fun k _ => by rw [mul_neg_one, add_neg_cancel_comm, mul_inv_cancel_right₀ hc])
+    (Good_smul c⁻¹ (Good_add h (Good_smul (-1) hg)))
 
-private lemma Good_pow {p D : ℕ} (hp : p.Prime) (h2 : p ≠ 2)
+/-- The walk raises the degree of `k ^ j` by one, with leading coefficient two. -/
+private lemma pow_expand (p j k : ℕ) : T p (fun n => (n : ZMod p) ^ j) k =
+    ∑ i ∈ range (j + 1), (k : ZMod p) ^ (i + 1) * ((j.choose i : ZMod p) * (1 + (-1) ^ (j - i))) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp [T, pow_succ]
+  simp only [T]
+  rw [Nat.cast_pred hk, Nat.cast_add_one, sub_eq_add_neg, add_pow, add_pow, ← sum_add_distrib,
+    mul_sum]
+  exact sum_congr rfl fun i _ => by ring
+
+private lemma Good_pow {p D : ℕ} [Fact p.Prime] (h2 : p ≠ 2)
     (one : ∀ k : ℕ, (T p)^[D + 1] (fun _ => 1) k = T p (fun _ => 1) k) :
     ∀ j : ℕ, Good p D (fun k => (k : ZMod p) ^ j) := by
-  have : Fact p.Prime := ⟨hp⟩
-  have h2ne : (2 : ZMod p) ≠ 0 := by
-    intro hzero
-    have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using hzero)
-    have hle : p ≤ 2 := Nat.le_of_dvd (by decide) hdvd
-    have h2le : 2 ≤ p := hp.two_le
-    omega
   intro j
   induction j using Nat.strong_induction_on with
   | h j ih =>
     match j with
-    | 0 =>
-      intro k _
-      simpa using one k
+    | 0 => exact fun k _ => by simpa using one k
     | m + 1 =>
-      have hm : Good p D (fun k => (k : ZMod p) ^ m) := ih m (Nat.lt_succ_self m)
-      have hTm : Good p D (T p (fun k => (k : ZMod p) ^ m)) := Good_T hm
-      have hlow : Good p D (fun k =>
-          ∑ i ∈ range m, ((m.choose i : ZMod p) * (1 + (-1 : ZMod p) ^ (m - i))) *
-            (k : ZMod p) ^ (i + 1)) := by
-        refine Good_sum (range m) _ fun i hi => ?_
-        rw [mem_range] at hi
-        exact Good_smul _ (ih (i + 1) (by omega))
-      have hdiff : Good p D (fun k => (2 : ZMod p) * (k : ZMod p) ^ (m + 1)) := by
-        refine Good_congr (g := fun k => T p (fun n => (n : ZMod p) ^ m) k +
-            (-1 : ZMod p) * (∑ i ∈ range m,
-              ((m.choose i : ZMod p) * (1 + (-1 : ZMod p) ^ (m - i))) *
-                (k : ZMod p) ^ (i + 1))) ?_ (Good_add hTm (Good_smul (-1) hlow))
-        intro k hk
-        rw [pow_expand p m k hk]
-        ring
-      have hscaled := Good_smul (2 : ZMod p)⁻¹ hdiff
-      refine Good_congr ?_ hscaled
-      intro k _
-      rw [← mul_assoc, inv_mul_cancel₀ h2ne, one_mul]
+      exact Good_solve
+        (by simpa [one_add_one_eq_two] using Ring.two_ne_zero (R := ZMod p) (by rwa [ZMod.ringChar_zmod_n]))
+        (Good_congr (fun k _ => ((pow_expand p m k).trans (sum_range_succ _ m)).symm)
+          (Good_T (ih m (by omega))))
+        (Good_sum m _ fun i hi => Good_smul _ (ih (i + 1) (by omega)))
 
-private lemma Good_shift_pow {p D : ℕ} (hp : p.Prime) (h2 : p ≠ 2)
+private lemma Good_shift_pow {p D : ℕ} [Fact p.Prime] (h2 : p ≠ 2)
     (one : ∀ k : ℕ, (T p)^[D + 1] (fun _ => 1) k = T p (fun _ => 1) k)
-    (a : ZMod p) (m : ℕ) :
-    Good p D (fun k => ((k : ZMod p) - a) ^ m) := by
-  refine Good_congr (g := fun k => ∑ i ∈ range (m + 1),
-      ((-a) ^ (m - i) * (m.choose i : ZMod p)) * (k : ZMod p) ^ i) ?_ ?_
-  · intro k _
-    rw [sub_eq_add_neg, add_pow]
-    apply Finset.sum_congr rfl
-    intro i _; ring
-  · exact Good_sum (range (m + 1)) _ fun i _ => Good_smul _ (Good_pow hp h2 one i)
+    (a : ZMod p) (m : ℕ) : Good p D (fun k => ((k : ZMod p) + a) ^ m) :=
+  Good_congr (fun _ _ => add_pow _ _ _)
+    (Good_sum _ _ fun i _ => Good_smul _ (Good_smul _ (Good_pow h2 one i)))
 
+/-- Lagrange interpolation on `0, …, p - 1` by the functions `1 - (k - a) ^ (p - 1)`. -/
 theorem transfer {p D : ℕ} (hp : p.Prime) (h2 : p ≠ 2)
     (one : ∀ k : ℕ, (T p)^[D + 1] (fun _ => 1) k = T p (fun _ => 1) k)
     (f : ℕ → ZMod p) (h : f 0 = f p) :
     (T p)^[D + 1] f 1 = T p f 1 := by
   have : Fact p.Prime := ⟨hp⟩
-  have hp2 : 2 ≤ p := hp.two_le
-  have hp1 : p - 1 ≠ 0 := by omega
-  let g : ℕ → ZMod p := fun k =>
-    f 0 + ∑ a ∈ Ico 1 p, (f a - f 0) * ((1 : ZMod p) + (-1 : ZMod p) * ((k : ZMod p) - (a : ZMod p)) ^ (p - 1))
-  have hGood_g : Good p D g := by
-    have hOne : Good p D (fun _ => (1 : ZMod p)) := fun k _ => one k
-    have hConst : Good p D (fun _ => f 0) := by simpa using Good_smul (f 0) hOne
-    refine Good_add hConst ?_
-    refine Good_sum (Ico 1 p) _ fun a _ => Good_smul (f a - f 0) ?_
-    exact Good_add hOne (Good_smul (-1) (Good_shift_pow hp h2 one (a : ZMod p) (p - 1)))
-  have hfg : ∀ k ≤ p, f k = g k := by
-    intro k hk
-    dsimp only [g]
-    have hdelta : ∀ a ∈ Ico 1 p,
-        (1 : ZMod p) + (-1 : ZMod p) * ((k : ZMod p) - (a : ZMod p)) ^ (p - 1) =
-          if (k : ZMod p) = (a : ZMod p) then 1 else 0 := by
-      intro a _
-      split_ifs with hka
-      · rw [hka, sub_self, zero_pow hp1]; ring
-      · have hne : (k : ZMod p) - (a : ZMod p) ≠ 0 := sub_ne_zero.mpr hka
-        rw [ZMod.pow_card_sub_one_eq_one hne]; ring
-    have hsum : ∑ a ∈ Ico 1 p,
-        (f a - f 0) * ((1 : ZMod p) + (-1 : ZMod p) * ((k : ZMod p) - (a : ZMod p)) ^ (p - 1)) =
-        ∑ a ∈ Ico 1 p, if (k : ZMod p) = (a : ZMod p) then f a - f 0 else 0 := by
-      apply Finset.sum_congr rfl
-      intro a ha
-      rw [hdelta a ha]
-      split_ifs <;> ring
-    rw [hsum]
-    by_cases h0 : k = 0
-    · subst h0
-      have hzero : ∑ a ∈ Ico 1 p, (if ((0 : ℕ) : ZMod p) = (a : ZMod p) then f a - f 0 else 0) = 0 := by
-        apply Finset.sum_eq_zero
-        intro a ha
-        rw [mem_Ico] at ha
-        have hne : ((0 : ℕ) : ZMod p) ≠ (a : ZMod p) := by
-          intro heq
-          have hdvd : p ∣ a := (ZMod.natCast_eq_zero_iff a p).mp (by simpa using heq.symm)
-          have hle : p ≤ a := Nat.le_of_dvd (by omega) hdvd
-          omega
-        rw [if_neg hne]
-      rw [hzero, add_zero]
-    · by_cases hkp : k = p
-      · subst k
-        have hzero : ∑ a ∈ Ico 1 p, (if (p : ZMod p) = (a : ZMod p) then f a - f 0 else 0) = 0 := by
-          apply Finset.sum_eq_zero
-          intro a ha
-          rw [mem_Ico] at ha
-          have hne : (p : ZMod p) ≠ (a : ZMod p) := by
-            intro heq
-            rw [ZMod.natCast_self] at heq
-            have hdvd : p ∣ a := (ZMod.natCast_eq_zero_iff a p).mp heq.symm
-            have hle : p ≤ a := Nat.le_of_dvd (by omega) hdvd
-            omega
-          rw [if_neg hne]
-        rw [hzero, add_zero, h]
-      · have hkmem : k ∈ Ico 1 p := mem_Ico.mpr ⟨by omega, by omega⟩
-        have hiff : ∀ a ∈ Ico 1 p, ((k : ZMod p) = (a : ZMod p)) ↔ a = k := by
-          intro a ha
-          rw [mem_Ico] at ha
-          constructor
-          · intro heq
-            have hmod := (ZMod.natCast_eq_natCast_iff k a p).mp heq
-            rw [Nat.ModEq, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt ha.2] at hmod
-            exact hmod.symm
-          · intro heq; rw [heq]
-        have hsingle : ∑ a ∈ Ico 1 p, (if (k : ZMod p) = (a : ZMod p) then f a - f 0 else 0) =
-            f k - f 0 := by
-          trans ∑ a ∈ Ico 1 p, if a = k then f a - f 0 else 0
-          · apply Finset.sum_congr rfl; intro a ha; rw [if_congr (hiff a ha) rfl rfl]
-          · simp [hkmem]
-        rw [hsingle]; ring
-  have hGood_f : Good p D f := Good_congr hfg hGood_g
-  exact hGood_f 1 (by omega)
+  have := hp.two_le
+  have H (k : ℕ) (hk : k < p) :
+      f k = ∑ a ∈ range p, (1 + ((k : ZMod p) + -a) ^ (p - 1) * -1) * f a := by
+    rw [sum_eq_single_of_mem k (mem_range.2 hk), add_neg_cancel, zero_pow (by omega : p - 1 ≠ 0)]
+    · ring
+    intro a ha hak
+    have : (k : ZMod p) + -a ≠ 0 := mt add_neg_eq_zero.1 fun e => hak
+      (((ZMod.natCast_eq_natCast_iff _ _ _).1 e.symm).eq_of_lt_of_lt (mem_range.1 ha) hk)
+    rw [ZMod.pow_card_sub_one_eq_one this]
+    ring
+  exact Good_congr (fun k hk => hk.lt_or_eq.elim (H k) fun e => by
+      rw [e, ← h, ZMod.natCast_self]; simpa using H 0 (by omega))
+    (Good_sum _ _ fun a _ => Good_smul _ (Good_add (fun k _ => one k)
+      (Good_smul (-1) (Good_shift_pow h2 one (-a) _)))) 1 (by omega)
 
 private theorem walk (p n k : ℕ) :
     (T p)^[n] (fun _ => 1) k = (A n k : ZMod p) := by
@@ -378,7 +226,7 @@ private theorem walk (p n k : ℕ) :
 private theorem after_multiple {p k : ℕ} (hk : (k : ZMod p) = 0) (n : ℕ) :
     (A n (k+1) : ZMod p) = A n 1 := by
   rw [binomial n k 1, sum_range_succ']
-  have hz : (∑ j ∈ range n, ((n.choose (j+1) * A (j+1) k * A (n-(j+1)) 1 : ℕ) : ZMod p)) = 0 := by
+  have hz : (∑ j ∈ range n, ((n.choose (j+1) * (A (j+1) k * A (n-(j+1)) 1) : ℕ) : ZMod p)) = 0 := by
     refine sum_eq_zero ?_
     intro j _
     rw [A]
@@ -393,9 +241,7 @@ private theorem all_periodic {p D : ℕ} (hp : p.Prime)
     ∀ k n : ℕ, 1 ≤ n → (A (n+D) k : ZMod p) = A n k := by
   let : Fact p.Prime := ⟨hp⟩
   have zero (n : ℕ) (hn : 1 ≤ n) : A n 0 = 0 := by
-    cases n with
-    | zero => omega
-    | succ m => simp [A]
+    cases n <;> simp_all [A]
   intro k
   induction k using Nat.strong_induction_on with
   | h k ih =>
@@ -414,17 +260,8 @@ private theorem all_periodic {p D : ℕ} (hp : p.Prime)
       rw [hprev] at h
       exact add_left_cancel (mul_left_cancel₀ hk h)
 
-private theorem constant_period {p D : ℕ}
-    (hall : ∀ k n : ℕ, 1 ≤ n → (A (n+D) k : ZMod p) = A n k) :
-    ∀ k : ℕ, (T p)^[D+1] (fun _ => 1) k = T p (fun _ => 1) k := by
-  intro k
-  rw [walk,add_comm D,hall k 1 le_rfl]
-  exact (walk p 1 k).symm
-
-private theorem lift {p D : ℕ} (hp : p.Prime)
+private theorem lift {p D : ℕ} (hp : p.Prime) (h2 : p ≠ 2)
     (period : ∀ n : ℕ, 1 ≤ n → (A (n+D) 1 : ZMod p) = A n 1)
-    (trans : (∀ k : ℕ, (T p)^[D+1] (fun _ => 1) k = T p (fun _ => 1) k) →
-      ∀ f : ℕ → ZMod p, f 0 = f p → (T p)^[D+1] f 1 = T p f 1)
     (m : ℕ) (hm : 3 ≤ m) :
     (A (m+D+D) 1 : ZMod (p^2)) - A (m+D) 1 = A (m+D) 1 - A m 1 := by
   have hall := all_periodic hp period
@@ -457,7 +294,8 @@ private theorem lift {p D : ℕ} (hp : p.Prime)
     have equal : f (n+1) 0 = f (n+1) p := by
       rw [evo]
       simp [T]
-    have hx := trans (constant_period hall) (f (n+1)) equal
+    have hx := transfer (D := D) hp h2 (fun k => by
+      rw [walk, add_comm D, hall k 1 le_rfl]; exact (walk p 1 k).symm) (f (n+1)) equal
     rw [it,← evo,show n+1+(D+1) = n+2+D by omega] at hx
     exact hx
   obtain ⟨n,rfl⟩ : ∃ n : ℕ, m=n+3 := ⟨m-3,by omega⟩
@@ -478,70 +316,37 @@ private theorem lift {p D : ℕ} (hp : p.Prime)
 private theorem product_aux (p a b c d : ℕ)
     (hab : (a : ZMod p) = b) (hcd : (c : ZMod p) = d) :
     ((a : ZMod (p^2)) - b) * (c - (d : ZMod (p^2))) = 0 := by
-  have ab : (p:ℤ) ∣ (a:ℤ) - b := by
-    apply (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp
-    push_cast
-    rw [hab,sub_self]
-  have cd : (p:ℤ) ∣ (c:ℤ) - d := by
-    apply (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp
-    push_cast
-    rw [hcd,sub_self]
-  have both : (↑(p^2 : ℕ) : ℤ) ∣ ((a:ℤ)-b)*((c:ℤ)-d) := by
-    rw [Nat.cast_pow,pow_two]
-    exact mul_dvd_mul ab cd
-  have eq := (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mpr both
-  push_cast at eq
-  exact eq
-
-private theorem unscale (p n D : ℕ) (E : ℕ → ℕ)
-    (hp : p.Prime) (h2 : p ≠ 2) (ha : (2 : ZMod p)^D = 1)
-    (he : (E (n+D+D) : ZMod p) = E (n+D))
-    (h : ((2 : ZMod (p^2))^(n+D+D))*E (n+D+D) -
-       2^(n+D)*(E (n+D) : ZMod (p^2)) =
-       2^(n+D)*(E (n+D) : ZMod (p^2)) - 2^n*(E n : ZMod (p^2))) :
-    (E (n+D+D) : ZMod (p^2)) - E (n+D) = E (n+D) - E n := by
-  have h2p : Nat.Coprime 2 p := by
-    apply Nat.Coprime.symm
-    apply hp.coprime_iff_not_dvd.mpr
-    intro hd
-    exact h2 ((Nat.dvd_prime Nat.prime_two).mp hd |>.resolve_left hp.ne_one)
-  have hu : IsUnit ((2 : ZMod (p^2))^n) := by
-    have hu := (ZMod.unitOfCoprime 2 (h2p.pow_right 2)).isUnit
-    apply IsUnit.pow
-    simpa using hu
-  have a : ((2^D:ℕ) : ZMod p) = ((1 : ℕ) : ZMod p) := by simpa using ha
-  have haa := product_aux p _ _ _ _ a a
-  have hae := product_aux p _ _ _ _ a he
-  push_cast at haa hae
-  apply hu.mul_right_cancel
-  rw [pow_add,pow_add] at h
-  linear_combination h - (2 : ZMod (p^2))^n * E (n+D+D) * haa -
-    2 * (2 : ZMod (p^2))^n * hae
+  have := (ZMod.intCast_zmod_eq_zero_iff_dvd (((b:ℤ) - a) * (d - c)) (p^2)).2 (by
+    rw [Nat.cast_pow, sq]
+    exact mul_dvd_mul ((ZMod.natCast_eq_natCast_iff _ _ _).1 hab).dvd
+      ((ZMod.natCast_eq_natCast_iff _ _ _).1 hcd).dvd)
+  push_cast at this
+  linear_combination this
 
 private theorem lift_walk {p D : ℕ} (hp : p.Prime) (h2 : p ≠ 2)
     (hd : p-1 ∣ D) (E : ℕ → ℕ) (ha : ∀ n : ℕ, A n 1 = 2^n * E n)
     (he : ∀ n : ℕ, 1 ≤ n → E (n+D) ≡ E n [MOD p])
-    (trans : (∀ k : ℕ, (T p)^[D+1] (fun _ => 1) k = T p (fun _ => 1) k) →
-      ∀ f : ℕ → ZMod p, f 0 = f p → (T p)^[D+1] f 1 = T p f 1)
     (n : ℕ) (hn : 3 ≤ n) :
     (E (n+D+D) : ZMod (p^2)) - E (n+D) = E (n+D) - E n := by
+  have : Fact p.Prime := ⟨hp⟩
   have ep (i : ℕ) (hi : 1 ≤ i) : (E (i+D) : ZMod p) = E i :=
     (ZMod.natCast_eq_natCast_iff _ _ _).mpr (he i hi)
-  have hu : (2 : ZMod p)^D=1 := by
-    let : Fact p.Prime := ⟨hp⟩
-    have ne : (2 : ZMod p) ≠ 0 := by
-      have h : ¬ p ∣ 2 := fun hd => h2 (((Nat.dvd_prime Nat.prime_two).mp hd).resolve_left hp.ne_one)
-      simpa using mt (ZMod.natCast_eq_zero_iff 2 p).mp h
+  have hu : ((2^D : ℕ) : ZMod p) = (1 : ℕ) := by
     obtain ⟨j,rfl⟩ := hd
-    rw [pow_mul,ZMod.pow_card_sub_one_eq_one ne, one_pow]
-  have per (i : ℕ) (hi : 1 ≤ i) : (A (i+D) 1 : ZMod p) = A i 1 := by
-    rw [ha,ha]
     push_cast
-    rw [pow_add, hu, mul_one,ep i hi]
-  have h := lift hp per trans n hn
-  rw [ha,ha,ha] at h
-  push_cast at h
-  exact unscale p n D E hp h2 hu (ep (n+D) (by omega)) h
+    rw [pow_mul, ZMod.pow_card_sub_one_eq_one
+      (Ring.two_ne_zero (R := ZMod p) (by rwa [ZMod.ringChar_zmod_n])), one_pow]
+  have h := lift hp h2 (fun i hi => by
+    rw [ha, ha]; push_cast at hu ⊢; rw [pow_add, hu, mul_one, ep i hi]) n hn
+  have haa := product_aux p _ _ _ _ hu hu
+  have hae := product_aux p _ _ _ _ hu (ep (n+D) (by omega))
+  rw [ha, ha, ha] at h
+  push_cast at h haa hae
+  apply (show IsUnit ((2 : ZMod (p^2))^n) by simpa using ((ZMod.isUnit_iff_coprime 2 _).2
+    (((Nat.coprime_primes Nat.prime_two hp).2 h2.symm).pow_right 2)).pow n).mul_right_cancel
+  rw [pow_add,pow_add] at h
+  linear_combination h - (2 : ZMod (p^2))^n * E (n+D+D) * haa -
+    2 * (2 : ZMod (p^2))^n * hae
 
 private theorem affine {p D : ℕ} (E : ℕ → ℕ)
     (per : ∀ i : ℕ, 1 ≤ i → E (i+D) ≡ E i [MOD p])
@@ -573,17 +378,13 @@ private theorem affine {p D : ℕ} (E : ℕ → ℕ)
   change _ = _ + _ * d
   rw [K,← ht,add_mul,mul_right_comm (p : ZMod (p^2)),hz,zero_mul,add_zero]
 
-end ZigLift
 
-open OMA.S_arxiv_2608_27058
+end ZigLift
 
 theorem OMA.solution : OMA.R_arxiv_2608_27058_R1_H3_R1_H1_R1_H2_R1_H2_R1.H1 := by
   intro p hp h2
   dsimp only
   intro n hn j
-  have scale := ZigLift.bridge zigzag (by decide) (by decide)
-    OMA.R_arxiv_2608_27058_R1_H3_R1_H1_R1_H2_R1.zigzag_recurrence
   have per := OMA.R_arxiv_2608_27058_R1_H3_R1_H1_R1_H2_R1.zigzag_mod_prime_periodic hp h2
-  have second := ZigLift.lift_walk hp h2 (Nat.dvd_lcm_left (p-1) 4)
-    zigzag scale per (ZigLift.transfer hp h2)
-  exact ZigLift.affine zigzag per second n hn j
+  exact ZigLift.affine _ per
+    (ZigLift.lift_walk hp h2 (Nat.dvd_lcm_left (p-1) 4) _ ZigLift.bridge per) n hn j

@@ -7,10 +7,10 @@ import { mainIndexUsable } from "@/lib/mainindex";
  * ledger's seed state and read gate, the accept switches, the last hour of accepts and two snapshots a GitHub job
  * writes, so reviewers can read them without an operator in the loop.
  *
- * READ ONLY: a few point SELECTs. The ledger state (the head, main_sync and the gate's answer) is ONE statement, so the
- * gate and the interval it vouches for come from the same snapshot (review round 2, P2: separate reads could tear and
+ * READ ONLY: point SELECTs and a schema read. The ledger state (head, main_sync and the gate's answer) is ONE statement,
+ * so the gate and the interval it vouches for come from the same snapshot (review round 2, P2: separate reads could tear and
  * say known: true beside a null or older interval); if it fails, ledger, main and the interval are null and
- * ledger_known reads {known: false, reason: "unreadable"} (fail closed). Each other part is its own read (a table or
+ * ledger_known reads {known: false, reason: "unreadable"} (fail closed). Each other part fails independently (a required table or
  * column missing, or any read error, makes THAT part null). It never runs a DDL (no ensure*Schema, CREATE, ALTER) and
  * never writes. acceptUnmirroredExist (the path reservation's own read) is read only too (its cache is in memory).
  *
@@ -71,6 +71,12 @@ export const SENDER_FIELDS: Fields = { updated_at: "iso", red: "bool", error: { 
 export const CREDIT_CHECK_FIELDS: Fields = { updated_at: "iso", red: "bool", error: { code: CREDIT_CHECK_ERROR_CODES },
   errors: { codes: CREDIT_CHECK_ERROR_CODES }, since: "iso", rows_checked: "count", bad_count: "count", awards_last_hour: "count", notes: "count" };
 export const LAST_HOUR_MS = 3_600_000;
+/**
+ * A row credited at acceptance is paid only once the accept mirror lands it or its catalogue is confirmed; with credit on
+ * and the mirror off (SITE_ACCEPT_MIRROR, a repository variable the Worker cannot read) accepted rows wait unpaid. The
+ * Worker sees the effect: a row pending its mirror for longer than this, with credit on, is a warning (mirror_lag).
+ */
+export const MIRROR_LAG_WARN_MS = 6 * 3_600_000;
 
 export type LedgerStatusEnv = { shadow: boolean; credit: boolean; kill: boolean; versionId: string | null };
 type Snapshot = Record<string, unknown> | { error: string; chars?: number } | null;
@@ -86,9 +92,11 @@ export type LedgerStatus = {
     path_reserve: { required: boolean; active: boolean; unmirrored: boolean } | null;
   };
   would_credit_last_hour: { since: string; accepted: number; would_credit: number; credited: number; would_double_credit_alerts: number | null } | null;
+  mirror_parked: { count: number; oldest_age_s: number | null } | null;
   sender: Snapshot;
   credit_check: Snapshot;
   main: { commit: string | null; synced_at: string | null; observed_at: string | null; loading: boolean; usable: boolean } | null;
+  mirror_lag: { pending: number; oldest_pending_at: string | null; warning: string | null } | null;
 };
 
 // (every time shown: strictly ISO 8601 and a real date, else null; Date.parse alone also accepts free text such as
@@ -241,15 +249,22 @@ async function pathReserveOf(db: D1Like, sw: LedgerStatusEnv): Promise<LedgerSta
 }
 
 /**
- * The accepts of the last hour (sub_accept, by its index sub_accept_at): rows, would_credit, and credited at acceptance
- * (mirror_state set: the live credit's mark); and the would-double-credit alerts of the hour (sub_accept_alert, by its
- * index sub_accept_alert_at; null when unreadable). null: sub_accept unreadable.
+ * The accepts of the last hour (sub_accept, by its index sub_accept_at): rows, would_credit (including retained credit),
+ * and credited (mirror_state set or credited_at when available); plus the hour's would-double-credit alerts
+ * (sub_accept_alert, by sub_accept_alert_at; null when unreadable). null: sub_accept unreadable.
  */
 async function lastHourOf(db: D1Like, now: Date): Promise<LedgerStatus["would_credit_last_hour"]> {
   const since = new Date(now.getTime() - LAST_HOUR_MS).toISOString();
   let r: { n?: unknown; w?: unknown; c?: unknown } | null;
   try {
-    r = await db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(would_credit = 1), 0) AS w, COALESCE(SUM(mirror_state IS NOT NULL), 0) AS c
+    // A kill row can prevent the credited_at upgrade from running. Inspect once per call, without DDL, so a later
+    // upgrade is visible too. Older schemas retain only mirror_state as acceptance-credit provenance.
+    const columns = await db.prepare("PRAGMA table_info(sub_accept)").all<{ name: string }>();
+    const credited = columns.results.some((c) => c.name === "credited_at")
+      ? `(mirror_state IS NOT NULL OR credited_at IS NOT NULL)` : `(mirror_state IS NOT NULL)`;
+    // Rechecks replace would_credit/refuse_reason, but never the fact that acceptance credited this row.
+    r = await db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(would_credit = 1 OR ${credited}), 0) AS w,
+      COALESCE(SUM(${credited}), 0) AS c
       FROM sub_accept INDEXED BY sub_accept_at WHERE accepted_at >= ?1`).bind(since).first();
   } catch { return null; }
   let alerts: number | null = null;
@@ -261,11 +276,49 @@ async function lastHourOf(db: D1Like, now: Date): Promise<LedgerStatus["would_cr
   return { since, accepted: num(r?.n) ?? 0, would_credit: num(r?.w) ?? 0, credited: num(r?.c) ?? 0, would_double_credit_alerts: alerts };
 }
 
+/**
+ * Parked mirror rows (sub_accept, by its partial index sub_accept_mirror_parked): count and oldest age in seconds
+ * (from accepted_at, strict ISO 8601; null when none or invalid). Read only, no DDL: if the partial index does not
+ * exist yet on an existing sub_accept table, answers {count: 0, oldest_age_s: null}; if sub_accept is missing or
+ * unreadable, answers null (fail closed).
+ */
+async function mirrorParkedOf(db: D1Like, now: Date): Promise<LedgerStatus["mirror_parked"]> {
+  try {
+    const r = await db.prepare(
+      "SELECT COUNT(*) AS n, MIN(accepted_at) AS oldest FROM sub_accept INDEXED BY sub_accept_mirror_parked WHERE mirror_state = 'parked'",
+    ).first<{ n?: unknown; oldest?: unknown }>();
+    const count = num(r?.n) ?? 0;
+    const oldestIso = count > 0 ? iso(r?.oldest) : null;
+    const oldestAge = oldestIso !== null ? Math.max(0, Math.round((now.getTime() - Date.parse(oldestIso)) / 1000)) : null;
+    return { count, oldest_age_s: oldestAge };
+  } catch (e) {
+    if (/no such index/i.test(String(e))) return { count: 0, oldest_age_s: null };
+    return null;
+  }
+}
+
+/**
+ * Rows pending the accept mirror (the partial index sub_accept_mirror_pending) and the oldest one's latest acceptance
+ * write; warning "mirror_lagging" when credit is on and that row has waited more than MIRROR_LAG_WARN_MS (check that
+ * SITE_ACCEPT_MIRROR is 1 and the mirror job runs: docs/accept-mirror.md). null: sub_accept unreadable.
+ */
+async function mirrorLagOf(db: D1Like, sw: LedgerStatusEnv, now: Date): Promise<LedgerStatus["mirror_lag"]> {
+  let r: { n?: unknown; o?: unknown } | null;
+  try {
+    r = await db.prepare(`SELECT COUNT(*) AS n, MIN(COALESCE(updated_at, accepted_at)) AS o
+      FROM sub_accept INDEXED BY sub_accept_mirror_pending WHERE mirror_state = 'pending'`).first();
+  } catch { return null; }
+  const pending = num(r?.n) ?? 0;
+  const oldest = pending > 0 ? iso(r?.o) : null;
+  const lagging = sw.credit === true && pending > 0 && (oldest === null || now.getTime() - Date.parse(oldest) > MIRROR_LAG_WARN_MS);
+  return { pending, oldest_pending_at: oldest, warning: lagging ? "mirror_lagging" : null };
+}
+
 /** The status (db null: no D1 binding, every D1 part null). Read only; never throws for a missing table. */
 export async function ledgerStatus(db: D1Like | null, sw: LedgerStatusEnv, now: Date): Promise<LedgerStatus> {
-  const [state, meta, reserve, hour] = db
-    ? await Promise.all([ledgerState(db, now), metaRows(db), pathReserveOf(db, sw), lastHourOf(db, now)])
-    : [undefined, null, null, null];
+  const [state, meta, reserve, hour, parked, lag] = db
+    ? await Promise.all([ledgerState(db, now), metaRows(db), pathReserveOf(db, sw), lastHourOf(db, now), mirrorParkedOf(db, now), mirrorLagOf(db, sw, now)])
+    : [undefined, null, null, null, null, null];
   const head = state === undefined ? undefined : state.head;
   const main = state === undefined ? undefined : state.main;
   const reason = ledgerKnownReason(head, main, now);
@@ -286,8 +339,10 @@ export async function ledgerStatus(db: D1Like | null, sw: LedgerStatusEnv, now: 
     switches: { accept_shadow: sw.shadow === true, accept_credit: sw.credit === true, accept_kill_env: sw.kill === true,
       kill: killOf(meta), path_reserve: reserve },
     would_credit_last_hour: hour,
+    mirror_parked: parked,
     sender: snapshotOf(meta, LEDGER_STATUS_SENDER_KEY, SENDER_FIELDS),
     credit_check: snapshotOf(meta, LEDGER_STATUS_CREDIT_CHECK_KEY, CREDIT_CHECK_FIELDS),
     main: mainOf(main, now),
+    mirror_lag: lag,
   };
 }

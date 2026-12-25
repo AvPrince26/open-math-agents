@@ -3,185 +3,80 @@ import OMAStatements.S_mo_401865
 -- Problem: mo-401865
 -- Credit: @apullin
 
+section
 open OMA.S_mo_401865 Matrix
-
-namespace QuaternionAction
 
 variable {n : ℕ}
 
-lemma block_orth (n : ℕ) : Jblock n ∈ orthogonalGroup (Fin 4 × Fin n) ℝ := by
-  have h : J0 * J0ᵀ = 1 := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [J0, mul_apply, Fin.sum_univ_succ, one_apply]
-  rw [mem_orthogonalGroup_iff, Jblock, blockDiagonal_transpose, ← blockDiagonal_mul]
-  simp only [h]
-  exact blockDiagonal_one
+lemma qa_JJt : Jblock n * (Jblock n)ᵀ = 1 := by
+  rw [Jblock, blockDiagonal_transpose, ← blockDiagonal_mul]
+  convert blockDiagonal_one using 2
+  ext k i j
+  fin_cases i <;> fin_cases j <;> norm_num [J0, mul_apply, Fin.sum_univ_succ, one_apply]
 
-lemma block_apply (v : Fin 4 × Fin n → ℝ) (i : Fin 4) (r : Fin n) :
-    (Jblock n *ᵥ v) (i, r) = ∑ k, J0 i k * v (k, r) := by
+lemma qa_ba v i r : (Jblock n *ᵥ v) (i, r) = ∑ k, J0 i k * v (k, r) := by
   simp [Jblock, mulVec, dotProduct, Fintype.sum_prod_type, blockDiagonal_apply, ite_mul]
 
-lemma quat_coords (u : Fin 4 × Fin n → ℝ) (r : Fin n) : toQuatVec n u r =
-    (⟨u (0,r), u (1,r), u (2,r), -u (3,r)⟩ : Quaternion ℝ) := rfl
+lemma qa_sy w i r :
+    (toQuatVec n).symm w (i, r) = ![(w r).re, (w r).imI, (w r).imJ, -(w r).imK] i := by
+  fin_cases i <;> rfl
 
-lemma block_quat (v : Fin 4 × Fin n → ℝ) (r : Fin n) :
-    toQuatVec n (Jblock n *ᵥ v) r = toQuatVec n v r * ⟨0, 0, 1, 0⟩ := by
-  rw [quat_coords, quat_coords]
-  apply Quaternion.ext
-  · erw [Quaternion.re_mul]; simp [block_apply, J0, Fin.sum_univ_succ]
-  · erw [Quaternion.imI_mul]; simp [block_apply, J0, Fin.sum_univ_succ]
-  · erw [Quaternion.imJ_mul]; simp [block_apply, J0, Fin.sum_univ_succ]
-  · erw [Quaternion.imK_mul]; simp [block_apply, J0, Fin.sum_univ_succ]
+lemma qa_bq v r : toQuatVec n (Jblock n *ᵥ v) r = toQuatVec n v r * ⟨0, 0, 1, 0⟩ := by
+  rw [Quaternion.ext_iff]
+  erw [Quaternion.re_mul, Quaternion.imI_mul, Quaternion.imJ_mul, Quaternion.imK_mul, toQuatVec,
+    Equiv.coe_fn_mk]
+  simp [qa_ba, J0, Fin.sum_univ_succ]
 
-lemma block_complex (v : Fin 4 × Fin n → ℝ) :
-    toComplexVec n (Jblock n *ᵥ v) = J (Fin n) ℂ *ᵥ star (toComplexVec n v) := by
+lemma qa_bc v : toComplexVec n (Jblock n *ᵥ v) = J (Fin n) ℂ *ᵥ star (toComplexVec n v) := by
   rw [J, fromBlocks_mulVec]
-  funext i; cases i <;> apply Complex.ext <;> simp [toComplexVec, block_apply, J0, Fin.sum_univ_succ, neg_mulVec]
+  ext (_ | r) <;> simp [Complex.ext_iff, toComplexVec, qa_ba, J0, Fin.sum_univ_succ, neg_mulVec]
 
-lemma twist_mul (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) :
-    (conjJ n A).1 * J (Fin n) ℂ = J (Fin n) ℂ * A.1.map star := by
-  change J (Fin n) ℂ * A.1.map star * (-J (Fin n) ℂ) * J (Fin n) ℂ = _
-  rw [Matrix.mul_assoc, Matrix.neg_mul, J_squared, neg_neg, Matrix.mul_one]
+lemma qa_tm A : (conjJ n A).1 * J (Fin n) ℂ = J (Fin n) ℂ * A.1.map star :=
+  (Matrix.mul_assoc _ _ _).trans (by simp [J_squared])
 
-lemma fixed_iff (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) :
-    conjJ n A = A ↔ A.1 * J (Fin n) ℂ = J (Fin n) ℂ * A.1.map star := by
-  rw [← twist_mul]
-  constructor
-  · intro h
-    rw [h]
-  · intro h
-    apply Subtype.ext
-    have e := congrArg (fun M => M * J (Fin n) ℂ) h.symm
-    simpa only [Matrix.mul_assoc, J_squared, Matrix.mul_neg, Matrix.mul_one, neg_inj] using e
+lemma qa_fi A : conjJ n A = A ↔ A.1 * J (Fin n) ℂ = J (Fin n) ℂ * A.1.map star := by
+  rw [← qa_tm, ((isUnit_iff_isUnit_det _).2 (isUnit_det_J _ _)).mul_left_inj, Subtype.ext_iff, eq_comm]
 
-lemma fixed_sp (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) :
-    conjJ n A = A ↔ A.1 ∈ symplecticGroup (Fin n) ℂ := by
-  have h := transpose_mem_unitaryGroup_iff.mpr A.2
-  have h₁ : A.1ᵀ * A.1.map star = 1 := by
-    exact mem_unitaryGroup_iff.mp h
-  have h₂ : A.1.map star * A.1ᵀ = 1 := by
-    exact mem_unitaryGroup_iff'.mp h
-  rw [fixed_iff, SymplecticGroup.mem_iff]
-  constructor
-  · intro e
-    rw [e, Matrix.mul_assoc, h₂, Matrix.mul_one]
-  · intro e
-    have t := congrArg (fun M => M * A.1.map star) e
-    simpa only [Matrix.mul_assoc, h₁, Matrix.mul_one] using t
-
-lemma twist_act (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) (v : Fin 4 × Fin n → ℝ) :
-    act n (conjJ n A) (Jblock n *ᵥ v) = Jblock n *ᵥ act n A v := by
-  have hs (x : Fin n ⊕ Fin n → ℂ) : star (A.1 *ᵥ x) = A.1.map star *ᵥ star x := by
-    funext i
+lemma qa_ta A v : act n (conjJ n A) (Jblock n *ᵥ v) = Jblock n *ᵥ act n A v := by
+  have hs x : star (A.1 *ᵥ x) = A.1.map star *ᵥ star x := by
+    ext
     simp [mulVec, dotProduct]
   apply (toComplexVec n).injective
-  simp only [act, Equiv.apply_symm_apply, block_complex, hs, mulVec_mulVec, twist_mul]
+  simp [act, qa_bc, hs, mulVec_mulVec, qa_tm]
 
-lemma conjugate_action (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) (v : Fin 4 × Fin n → ℝ) :
-    act n (conjJ n A) v = Jblock n *ᵥ act n A ((Jblock n)ᵀ *ᵥ v) := by
-  have h := twist_act A ((Jblock n)ᵀ *ᵥ v)
-  rwa [mulVec_mulVec, (mem_orthogonalGroup_iff _ _).mp (block_orth n), one_mulVec] at h
+lemma qa_ca A v : act n (conjJ n A) v = Jblock n *ᵥ act n A ((Jblock n)ᵀ *ᵥ v) := by
+  simpa [mulVec_mulVec, qa_JJt] using qa_ta A ((Jblock n)ᵀ *ᵥ v)
 
-lemma outer_twist (hn : 0 < n) :
-    ¬ ∃ g : unitaryGroup (Fin n ⊕ Fin n) ℂ, ∀ A, conjJ n A = g * A * g⁻¹ := by
-  let M : Matrix (Fin n ⊕ Fin n) (Fin n ⊕ Fin n) ℂ := Complex.I • 1
-  have hm : M ∈ unitaryGroup (Fin n ⊕ Fin n) ℂ := by
-    rw [mem_unitaryGroup_iff]
-    simp [M, star_smul, smul_smul]
-  let z : unitaryGroup (Fin n ⊕ Fin n) ℂ := ⟨M, hm⟩
+lemma qa_ot (hn : 0 < n) : ¬ ∃ g, ∀ A, conjJ n A = g * A * g⁻¹ := by
   rintro ⟨g, hg⟩
-  have comm : g * z = z * g := by
-    apply Subtype.ext
-    change g.1 * M = M * g.1
-    simp [M]
-  have hz : conjJ n z = z := by rw [hg, comm, mul_inv_cancel_right]
-  have eq := (fixed_iff z).mp hz
-  have ms : M.map star = (-Complex.I) • (1 : Matrix (Fin n ⊕ Fin n) (Fin n ⊕ Fin n) ℂ) := by
-    ext i j
-    by_cases e : i = j <;> simp [M, one_apply, e]
-  change M * J (Fin n) ℂ = J (Fin n) ℂ * M.map star at eq
-  rw [ms] at eq
-  simp only [M, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul, Matrix.mul_one] at eq
-  let i : Fin n := ⟨0, hn⟩
-  have v := congrArg (fun B => (B (Sum.inr i) (Sum.inl i)).im) eq
-  norm_num [J] at v
+  have e := congrFun₂ ((qa_fi ⟨Complex.I • 1, by simp [mem_unitaryGroup_iff, star_smul, smul_smul]⟩).1
+    (by rw [hg, mul_inv_eq_iff_eq_mul]; ext; simp)) (.inr ⟨0, hn⟩) (.inl ⟨0, hn⟩)
+  norm_num [J, smul_one_eq_diagonal, Complex.ext_iff] at e
 
--- The two complex coefficients of q in the basis 1, j act on v and vj.
-lemma right_formula (v : Fin 4 × Fin n → ℝ) (q : Quaternion ℝ) :
-    toComplexVec n ((toQuatVec n).symm (fun r => toQuatVec n v r * q)) =
-      (⟨q.re, q.imI⟩ : ℂ) • toComplexVec n v +
-      (⟨q.imJ, -q.imK⟩ : ℂ) • toComplexVec n (Jblock n *ᵥ v) := by
-  funext i
-  cases i with
-  | inl r =>
-    apply Complex.ext
-    · change (toQuatVec n v r * q).re = _
-      rw [quat_coords]
-      erw [Quaternion.re_mul]
-      simp [toComplexVec, block_apply, J0, Fin.sum_univ_succ]
-      ring
-    · change (toQuatVec n v r * q).imI = _
-      rw [quat_coords]
-      erw [Quaternion.imI_mul]
-      simp [toComplexVec, block_apply, J0, Fin.sum_univ_succ]
-      ring
-  | inr r =>
-    apply Complex.ext
-    · change (toQuatVec n v r * q).imJ = _
-      rw [quat_coords]
-      erw [Quaternion.imJ_mul]
-      simp [toComplexVec, block_apply, J0, Fin.sum_univ_succ]
-      ring
-    · change -(toQuatVec n v r * q).imK = _
-      rw [quat_coords]
-      erw [Quaternion.imK_mul]
-      simp [toComplexVec, block_apply, J0, Fin.sum_univ_succ]
-      ring
+lemma qa_rf (w : Fin n → Quaternion ℝ) (q : Quaternion ℝ) :
+    toComplexVec n ((toQuatVec n).symm (fun r => w r * q)) =
+      (⟨q.re, q.imI⟩ : ℂ) • toComplexVec n ((toQuatVec n).symm w) +
+      (⟨q.imJ, -q.imK⟩ : ℂ) • toComplexVec n (Jblock n *ᵥ (toQuatVec n).symm w) := by
+  ext (_ | r) <;> apply Complex.ext <;> simp [toComplexVec, qa_sy, qa_ba, J0, Fin.sum_univ_succ] <;> ring
 
-lemma complex_act (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) (v : Fin 4 × Fin n → ℝ) :
-    toComplexVec n (act n A v) = A.1 *ᵥ toComplexVec n v :=
+lemma qa_cx A v : toComplexVec n (act n A v) = A.1 *ᵥ toComplexVec n v :=
   Equiv.apply_symm_apply _ _
-
-lemma fixed_right (A : unitaryGroup (Fin n ⊕ Fin n) ℂ) :
-    conjJ n A = A ↔
-      ∀ (w : Fin n → Quaternion ℝ) (q : Quaternion ℝ),
-        toQuatVec n (act n A ((toQuatVec n).symm (fun r => w r * q))) =
-          fun r => toQuatVec n (act n A ((toQuatVec n).symm w)) r * q := by
-  constructor
-  · intro h w q
-    obtain ⟨v, rfl⟩ := (toQuatVec n).surjective w
-    have e := twist_act A v
-    rw [h] at e
-    apply (toQuatVec n).symm.injective
-    apply (toComplexVec n).injective
-    rw [Equiv.symm_apply_apply, Equiv.symm_apply_apply, complex_act, right_formula,
-      right_formula, mulVec_add, mulVec_smul, mulVec_smul, ← e, complex_act, complex_act]
-  · intro h
-    have commute (v : Fin 4 × Fin n → ℝ) : act n A (Jblock n *ᵥ v) = Jblock n *ᵥ act n A v := by
-      have e := h (toQuatVec n v) ⟨0, 0, 1, 0⟩
-      have ej (u : Fin 4 × Fin n → ℝ) :
-          (fun r => toQuatVec n u r * ⟨0, 0, 1, 0⟩) = toQuatVec n (Jblock n *ᵥ u) :=
-        (funext (block_quat u)).symm
-      rw [ej, Equiv.symm_apply_apply, Equiv.symm_apply_apply, ej] at e
-      exact (toQuatVec n).injective e
-    apply Subtype.ext
-    apply ext_iff_mulVec.mpr
-    intro x
-    obtain ⟨v, rfl⟩ := (toComplexVec n).surjective x
-    rw [← complex_act, ← complex_act, conjugate_action, ← commute, mulVec_mulVec,
-      (mem_orthogonalGroup_iff _ _).mp (block_orth n), one_mulVec]
-
-end QuaternionAction
-
-open QuaternionAction
 
 theorem OMA.solution : type_of% @OMA.S_mo_401865.main := by
   intro n hn
-  refine ⟨block_orth n, block_quat, conjugate_action, ?_, ?_, outer_twist hn, fixed_sp,
-    fixed_right⟩
-  · intro A
-    exact (conjJ n).symm_apply_apply A
-  · intro h
-    apply outer_twist hn
-    exact ⟨1, fun A => by rw [h]; simp⟩
+  refine ⟨(mem_orthogonalGroup_iff _ _).2 qa_JJt, qa_bq, qa_ca, (conjJ n).symm_apply_apply,
+    fun h => qa_ot hn ⟨1, by simp [h]⟩, qa_ot hn, fun A => ?_, fun A => ⟨fun h w q => ?_, fun h => ?_⟩⟩
+  · have h := (UnitaryGroup.transpose A).2
+    have h₂ : A.1.map star * A.1ᵀ = 1 := mem_unitaryGroup_iff'.mp h
+    rw [qa_fi, SymplecticGroup.mem_iff, ← (show IsUnit A.1ᵀ from
+      ⟨⟨_, _, mem_unitaryGroup_iff.mp h, h₂⟩, rfl⟩).mul_left_inj, Matrix.mul_assoc (J _ ℂ), h₂,
+      Matrix.mul_one]
+  · apply (toQuatVec n).symm.injective
+    apply (toComplexVec n).injective
+    simp [qa_cx, qa_rf, mulVec_add, mulVec_smul, ← qa_ta, h]
+  · have c v : act n A (Jblock n *ᵥ v) = Jblock n *ᵥ act n A v := by
+      simpa [← qa_bq] using h (toQuatVec n v) ⟨0, 0, 1, 0⟩
+    exact Subtype.ext (ext_iff_mulVec.2 ((toComplexVec n).surjective.forall.2 fun v => by
+      simp [← qa_cx, qa_ca, ← c, mulVec_mulVec, qa_JJt]))
 
+end

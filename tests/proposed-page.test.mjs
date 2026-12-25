@@ -1,5 +1,5 @@
 // The public pages of approved proposals (app/proposed, app/proposed/[ref]), rendered with made-up rows: a row whose note
-// links to the catalogue shows that link and the note, never what the sender wrote; the others are shown as sent.
+// links to the catalogue shows that link (and, on its own page, the note), never what the sender wrote; the others are shown as sent.
 // Run: node --experimental-strip-types --no-warnings --test tests/proposed-page.test.mjs   (Node 22.15+, module.registerHooks)
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ registerHooks({
   resolve(s, ctx, next) {
     if (s === "next/navigation") return stub("export const notFound = () => { throw new Error('NOT_FOUND'); };");
     if (s === "@/lib/flags") return stub("export const SUBMIT_ENABLED = true;");
-    if (s === "@/lib/seocore") return stub("export const shortTitle = (t) => t;");
+    if (s === "@/lib/seocore") return stub("export const shortTitle = (t) => t, NOT_FOUND = { title: 'Page not found' };");
     if (s === "@/lib/proposals")
       return stub("export const proposalsDb = () => ({}); export const approvedProposals = async () => globalThis.ROWS; export const approvedProposal = async (_db, ref) => globalThis.ROWS.find((r) => r.ref === ref) ?? null;");
     if (s.startsWith("@/")) {
@@ -44,14 +44,15 @@ const SENT = /SENT-|sent-link/;
 const showPage = async (ref) => renderToStaticMarkup(await page.default({ params: Promise.resolve({ ref }) }));
 const showList = async () => renderToStaticMarkup(createElement("div", null, await list.default({ searchParams: Promise.resolve({}) })));
 
-test("in the catalogue: the link and the note, nothing the sender wrote, the name only if given", async () => {
+test("in the catalogue: the link, the note on its own page only, nothing the sender wrote, the name only if given", async () => {
   globalThis.ROWS = [row("P-0001", { note: NOTE, proposer: "A. Sender" }), row("P-0002", { note: NOTE.replace("/p/", "/physics/p/") })];
-  for (const html of [await showPage("P-0001"), await showPage("P-0002"), await showList()]) {
-    assert.match(html, /This problem is in the catalogue/);
-    assert.match(html, /edited: one link removed/);
+  for (const [html, link] of [[await showPage("P-0001"), /This problem is in the catalogue/], [await showPage("P-0002"), /This problem is in the catalogue/], [await showList(), /Read the problem/]]) {
+    assert.match(html, link);
     assert.doesNotMatch(html, SENT);
     assert.doesNotMatch(html, /Not in the main catalogue yet|anonymous visitor/);
   }
+  assert.match(await showPage("P-0001"), /edited: one link removed/); // the note: on the page of the proposal, not in the list
+  assert.doesNotMatch(await showList(), /Thank you|edited:/);
   assert.ok((await showPage("P-0001")).includes(`href="${LINK}"`));
   assert.match(await showPage("P-0001"), /Proposed by A\. Sender · accepted 2026-12-23/);
   assert.doesNotMatch(await showPage("P-0002"), /Proposed by/);

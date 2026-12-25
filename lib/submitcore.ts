@@ -915,8 +915,9 @@ export type QueueResult = {
 /** refused: the ledger refused the credit for good (unknown problem, bad reduction...: the errors tools/credit.sh treats
  * as final, tools/site_batch.sh credit_one): never sent again. owed: not recorded yet, sent again by the sweep. */
 export type CreditState = { seq: number; credit: "ok" | "held" | "withheld" | "owed" | "refused"; due?: string };
-/** A landed receipt as the ledger credits it; landedAt: when the site recorded the landing (ISO). */
+/** A receipt as the ledger credits it; landedAt: its first acceptance or landing (ISO, the original score time). */
 export type CreditReceipt = QueueFile & { state: string; landedSha: string | null; landedAt?: string | null;
+  credit?: CreditState["credit"] | null;
   /** its body is in the files' bucket (lib/hfbucket.ts) and could not be read now: content is empty, not the file */
   bodyUnavailable?: true };
 export interface QueueStore {

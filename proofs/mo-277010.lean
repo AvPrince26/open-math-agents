@@ -1,136 +1,84 @@
 import OMAStatements.S_mo_277010
-import Mathlib
 
-private lemma eq_zero_of_fin2 {p : Fin 2 → ℂ} (h0 : p 0 = 0) (h1 : p 1 = 0) : p = 0 := by
-  funext i
-  fin_cases i
-  · exact h0
-  · exact h1
+open OMA.S_mo_277010
+open MvPolynomial
+
+namespace OMA.P_mo_277010
+
+theorem point_eq_zero (p : Fin 2 → ℂ) : p = 0 ↔ p 0 = 0 ∧ p 1 = 0 := by
+  constructor
+  · rintro rfl
+    exact ⟨rfl, rfl⟩
+  · rintro ⟨hx, hy⟩
+    funext i
+    fin_cases i
+    · exact hx
+    · exact hy
+
+end OMA.P_mo_277010
+
+open OMA.P_mo_277010
 
 theorem OMA.solution : type_of% @OMA.S_mo_277010.main := by
   intro t p
-  cases t with
-  | A n hn =>
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    have h01 : (0 : Fin 2) ≠ 1 := by decide
-    simp only [OMA.S_mo_277010.isSingularAt, OMA.S_mo_277010.adePoly,
-      map_add, map_pow, MvPolynomial.pderiv_pow, MvPolynomial.pderiv_X_self,
-      MvPolynomial.pderiv_X_of_ne h10, MvPolynomial.pderiv_X_of_ne h01,
-      map_mul, map_natCast, MvPolynomial.eval_X, mul_zero, zero_mul, add_zero, zero_add,
-      mul_one, pow_one, Nat.add_sub_cancel]
+  rw [point_eq_zero]
+  have h01 : (0 : Fin 2) ≠ 1 := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := Ne.symm h01
+  cases t <;>
+    simp only [adePoly, isSingularAt, map_add, pderiv_mul, pderiv_pow,
+      pderiv_X_self, pderiv_X_of_ne h01, pderiv_X_of_ne h10, eval_mul,
+      eval_pow, eval_X, map_zero, map_one, map_natCast, mul_zero,
+      zero_mul, mul_one, one_mul, add_zero, zero_add] <;> norm_num1 <;> try simp only [pow_one]
+  case A n hn =>
+    have hn' : n ≠ 0 := by omega
+    have hn1 : n + 1 ≠ 0 := by omega
+    have hcast : ((n + 1 : ℕ) : ℂ) ≠ 0 := by exact_mod_cast hn1
     constructor
     · rintro ⟨_, hx, hy⟩
-      have hp0 : p 0 = 0 := by
-        have h2 : (2 : ℂ) ≠ 0 := by norm_num
-        simpa using (mul_eq_zero.mp hx).resolve_left h2
-      have hp1 : p 1 = 0 := by
-        have hn1 : ((n + 1 : ℕ) : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-        have hpow : p 1 ^ n = 0 := (mul_eq_zero.mp hy).resolve_left hn1
-        exact pow_eq_zero_iff (by omega : n ≠ 0) |>.mp hpow
-      exact eq_zero_of_fin2 hp0 hp1
-    · rintro rfl
-      refine ⟨?_, ?_, ?_⟩
-      · simp [zero_pow (by omega : n + 1 ≠ 0)]
-      · simp
-      · simp [zero_pow (by omega : n ≠ 0)]
-  | D n hn =>
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    have h01 : (0 : Fin 2) ≠ 1 := by decide
-    simp only [OMA.S_mo_277010.isSingularAt, OMA.S_mo_277010.adePoly,
-      map_add, map_mul, map_pow, MvPolynomial.pderiv_mul, MvPolynomial.pderiv_pow,
-      MvPolynomial.pderiv_X_self, MvPolynomial.pderiv_X_of_ne h10,
-      MvPolynomial.pderiv_X_of_ne h01, map_natCast, MvPolynomial.eval_X,
-      mul_zero, zero_mul, add_zero, zero_add, mul_one, pow_one]
+      refine ⟨?_, ?_⟩
+      · exact (mul_eq_zero.mp hx).resolve_left (by norm_num)
+      · exact (pow_eq_zero_iff hn').mp ((mul_eq_zero.mp hy).resolve_left (by simpa using hcast))
+    · rintro ⟨hx, hy⟩
+      simp [hx, hy, zero_pow hn', zero_pow hn1]
+  case D n hn =>
+    have h1 : n - 1 ≠ 0 := by omega
+    have h2 : n - 1 - 1 ≠ 0 := by omega
+    have hcast : ((n - 1 : ℕ) : ℂ) ≠ 0 := by exact_mod_cast h1
     constructor
     · rintro ⟨_, hx, hy⟩
-      have hxy : p 0 = 0 ∨ p 1 = 0 := by
-        have h2 : (2 : ℂ) ≠ 0 := by norm_num
-        have hmul : p 0 * p 1 = 0 := by
-          have : (2 : ℂ) * (p 0 * p 1) = 0 := by linear_combination hx
-          exact (mul_eq_zero.mp this).resolve_left h2
-        exact mul_eq_zero.mp hmul
-      rcases hxy with hp0 | hp1
-      · rw [hp0] at hy
-        simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_add] at hy
-        have hn1 : ((n - 1 : ℕ) : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-        have hpow : p 1 ^ (n - 1 - 1) = 0 := (mul_eq_zero.mp hy).resolve_left hn1
-        have hp1 : p 1 = 0 := pow_eq_zero_iff (by omega : n - 1 - 1 ≠ 0) |>.mp hpow
-        exact eq_zero_of_fin2 hp0 hp1
-      · rw [hp1] at hy
-        rw [zero_pow (by omega : n - 1 - 1 ≠ 0), mul_zero, add_zero] at hy
-        have hp0 : p 0 = 0 := pow_eq_zero_iff (by decide : 2 ≠ 0) |>.mp hy
-        exact eq_zero_of_fin2 hp0 hp1
-    · rintro rfl
-      refine ⟨?_, ?_, ?_⟩
-      · simp [zero_pow (by omega : n - 1 ≠ 0)]
-      · simp
-      · simp [zero_pow (by omega : n - 1 - 1 ≠ 0)]
-  | E6 =>
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    have h01 : (0 : Fin 2) ≠ 1 := by decide
-    simp only [OMA.S_mo_277010.isSingularAt, OMA.S_mo_277010.adePoly,
-      map_add, map_pow, MvPolynomial.pderiv_pow, MvPolynomial.pderiv_X_self,
-      MvPolynomial.pderiv_X_of_ne h10, MvPolynomial.pderiv_X_of_ne h01,
-      map_mul, map_natCast, MvPolynomial.eval_X, mul_zero, zero_mul, add_zero, zero_add,
-      mul_one]
+      by_cases h : p 1 = 0
+      · have hx2 : p 0 ^ 2 = 0 := by simpa [h, zero_pow h2] using hy
+        exact ⟨(pow_eq_zero_iff (by decide)).mp hx2, h⟩
+      · have hx0 : p 0 = 0 :=
+          (mul_eq_zero.mp ((mul_eq_zero.mp hx).resolve_right h)).resolve_left (by norm_num)
+        have hy' : ((n - 1 : ℕ) : ℂ) * p 1 ^ (n - 1 - 1) = 0 := by
+          simpa [hx0] using hy
+        exact ⟨hx0, (pow_eq_zero_iff h2).mp ((mul_eq_zero.mp hy').resolve_left hcast)⟩
+    · rintro ⟨hx, hy⟩
+      simp [hx, hy, zero_pow h1, zero_pow h2]
+  case E6 =>
     constructor
     · rintro ⟨_, hx, hy⟩
-      have hp0 : p 0 = 0 := by
-        have h3 : (3 : ℂ) ≠ 0 := by norm_num
-        have hpow : p 0 ^ 2 = 0 := (mul_eq_zero.mp hx).resolve_left h3
-        exact pow_eq_zero_iff (by decide : 2 ≠ 0) |>.mp hpow
-      have hp1 : p 1 = 0 := by
-        have h4 : (4 : ℂ) ≠ 0 := by norm_num
-        have hpow : p 1 ^ 3 = 0 := (mul_eq_zero.mp hy).resolve_left h4
-        exact pow_eq_zero_iff (by decide : 3 ≠ 0) |>.mp hpow
-      exact eq_zero_of_fin2 hp0 hp1
-    · rintro rfl
-      norm_num
-  | E7 =>
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    have h01 : (0 : Fin 2) ≠ 1 := by decide
-    simp only [OMA.S_mo_277010.isSingularAt, OMA.S_mo_277010.adePoly,
-      map_add, map_mul, map_pow, MvPolynomial.pderiv_mul, MvPolynomial.pderiv_pow,
-      MvPolynomial.pderiv_X_self, MvPolynomial.pderiv_X_of_ne h10,
-      MvPolynomial.pderiv_X_of_ne h01, map_natCast, MvPolynomial.eval_X,
-      mul_zero, zero_mul, add_zero, zero_add, mul_one, one_mul]
+      exact ⟨(pow_eq_zero_iff (by decide)).mp ((mul_eq_zero.mp hx).resolve_left (by norm_num)),
+        (pow_eq_zero_iff (by decide)).mp ((mul_eq_zero.mp hy).resolve_left (by norm_num))⟩
+    · rintro ⟨hx, hy⟩
+      simp [hx, hy]
+  case E7 =>
     constructor
     · rintro ⟨_, hx, hy⟩
-      have hxy : p 0 = 0 ∨ p 1 = 0 := by
-        have h3 : (3 : ℂ) ≠ 0 := by norm_num
-        have hmul : p 0 * p 1 ^ 2 = 0 := by
-          have : (3 : ℂ) * (p 0 * p 1 ^ 2) = 0 := by linear_combination hy
-          exact (mul_eq_zero.mp this).resolve_left h3
-        rcases mul_eq_zero.mp hmul with h0 | h1
-        · exact Or.inl h0
-        · exact Or.inr (pow_eq_zero_iff (by decide : 2 ≠ 0) |>.mp h1)
-      rcases hxy with hp0 | hp1
-      · rw [hp0] at hx
-        norm_num at hx
-        exact eq_zero_of_fin2 hp0 hx
-      · rw [hp1] at hx
-        norm_num at hx
-        exact eq_zero_of_fin2 hx hp1
-    · rintro rfl
-      norm_num
-  | E8 =>
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    have h01 : (0 : Fin 2) ≠ 1 := by decide
-    simp only [OMA.S_mo_277010.isSingularAt, OMA.S_mo_277010.adePoly,
-      map_add, map_pow, MvPolynomial.pderiv_pow, MvPolynomial.pderiv_X_self,
-      MvPolynomial.pderiv_X_of_ne h10, MvPolynomial.pderiv_X_of_ne h01,
-      map_mul, map_natCast, MvPolynomial.eval_X, mul_zero, zero_mul, add_zero, zero_add,
-      mul_one]
+      rcases mul_eq_zero.mp hy with h | h
+      · have hy3 : p 1 ^ 3 = 0 := by simpa [h] using hx
+        exact ⟨h, (pow_eq_zero_iff (by decide)).mp hy3⟩
+      · have hy0 : p 1 = 0 :=
+          (pow_eq_zero_iff (by decide)).mp ((mul_eq_zero.mp h).resolve_left (by norm_num))
+        have hx2 : 3 * p 0 ^ 2 = 0 := by simpa [hy0] using hx
+        exact ⟨(pow_eq_zero_iff (by decide)).mp ((mul_eq_zero.mp hx2).resolve_left (by norm_num)), hy0⟩
+    · rintro ⟨hx, hy⟩
+      simp [hx, hy]
+  case E8 =>
     constructor
     · rintro ⟨_, hx, hy⟩
-      have hp0 : p 0 = 0 := by
-        have h3 : (3 : ℂ) ≠ 0 := by norm_num
-        have hpow : p 0 ^ 2 = 0 := (mul_eq_zero.mp hx).resolve_left h3
-        exact pow_eq_zero_iff (by decide : 2 ≠ 0) |>.mp hpow
-      have hp1 : p 1 = 0 := by
-        have h5 : (5 : ℂ) ≠ 0 := by norm_num
-        have hpow : p 1 ^ 4 = 0 := (mul_eq_zero.mp hy).resolve_left h5
-        exact pow_eq_zero_iff (by decide : 4 ≠ 0) |>.mp hpow
-      exact eq_zero_of_fin2 hp0 hp1
-    · rintro rfl
-      norm_num
+      exact ⟨(pow_eq_zero_iff (by decide)).mp ((mul_eq_zero.mp hx).resolve_left (by norm_num)),
+        (pow_eq_zero_iff (by decide)).mp ((mul_eq_zero.mp hy).resolve_left (by norm_num))⟩
+    · rintro ⟨hx, hy⟩
+      simp [hx, hy]

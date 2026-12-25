@@ -117,9 +117,17 @@ class FakeGitHub:
                     mergedAt=z(p['merged_at']) if p['merged'] else None,
                     mergeCommit=dict(oid=p['merge_oid']) if p['merged'] else None,
                     createdAt=z(p['created']), updatedAt=z(p['updated']), isDraft=p['draft'],
+                    changedFiles=p.get('changed', len(files)),
                     files=None if p.get('no_list') else dict(
                         totalCount=len(files), nodes=files[:100],
                         pageInfo=dict(hasNextPage=len(files) > 100, endCursor='f100' if len(files) > 100 else None)))
+
+    @staticmethod
+    def asked(query, node):
+        """Only the fields the query's own selection names, as GitHub answers (a fake that returned the whole node hid
+        that the sweep's listing never asked for changedFiles)."""
+        fields = query[query.index('node {' if 'edges' in query else 'pullRequest('):]
+        return {k: v for k, v in node.items() if re.search(rf'\b{k}\b', fields)}
 
     def __call__(self, repo, query, variables, root, budget):
         budget.request()
@@ -155,7 +163,7 @@ class FakeGitHub:
             return out
         if 'm0' in variables or 'n0' in variables:   # node reads by number (n0: r8's state reads, for the r8 proofs)
             m = 'm' if 'm0' in variables else 'n'
-            return {f'p{i}': self.node(variables[f'{m}{i}'])
+            return {f'p{i}': self.asked(query, self.node(variables[f'{m}{i}']))
                     if variables[f'{m}{i}'] in self.prs and variables[f'{m}{i}'] not in self.unreadable else None
                     for i in range(len(variables))}
         if 'number' in variables:
@@ -163,6 +171,9 @@ class FakeGitHub:
             if self.on_file_read:
                 self.on_file_read(number, variables['cursor'])
             start = int(variables['cursor'][1:]) if variables['cursor'] else 0
+            if start in p.get('null_pages', ()):   # GitHub answers files: null for some pages of a huge PR
+                return dict(pullRequest=dict(number=number, headRefOid=p['head'], baseRefName=p['base'],
+                                             baseRefOid=p['base_oid'], state=self.state_of(number), files=None))
             part = p['files'][start:start + 100]
             more = start + 100 < len(p['files'])
             return dict(pullRequest=dict(number=number, headRefOid=p['head'], baseRefName=self.file_base or p['base'],
@@ -189,7 +200,7 @@ class FakeGitHub:
 
         def shown(n):
             node = self.node(n)
-            return {k: node[k] for k in ('number', 'updatedAt', 'state', 'baseRefName')} if light else node
+            return self.asked(query, node)
         return dict(pullRequests=dict(edges=[dict(cursor=cur(n), node=shown(n)) for n in page],
                                       pageInfo=dict(hasNextPage=len(order) > len(page),
                                                     endCursor=cur(page[-1]) if page else None)))
@@ -311,6 +322,14 @@ class FakeStore:
             if page['sweep'] is not None:
                 self.state['caught_up_sweep'] = max(self.state['caught_up_sweep'], page['sweep'])
             return self.gens()
+        if 'json_to_recordset' in query:   # CURRENT_SQL (the real one: test_pr_ledger_store)
+            rows = {p['pr']: p for c in self.pages + self.catchups for p in c['prs']}
+            margin = timedelta(seconds=ledger.MARGIN)
+            return json.dumps([x['pr'] for x in self.payload(query) if x['pr'] in rows
+                               and rows[x['pr']].get('reason') is None
+                               and rows[x['pr']].get('gone', {}).get('state', 'OPEN') == x['state']
+                               and ingest.timestamp(rows[x['pr']]['listed_at'])
+                               >= ingest.timestamp(x['updated_at']) + margin])
         if 'json_object_agg' in query:   # KNOWN_SQL
             return '{}'
         if 'LIMIT' in query and 'pr_ingest_gone' in query:   # VANISHED_SQL
@@ -697,6 +716,48 @@ class ListingModeTest(unittest.TestCase):
         row = ledger.by_number('o/r', 2, self.gh.node(2), self.root, ledger.LedgerBudget(), self.gh, T0, no_sleep)
         self.assertEqual((row['reason'], row['gone']['state']), ('too-many-files', 'CLOSED'))
 
+    def test_a_pr_over_the_cap_whose_file_pages_fail_does_not_stop_the_sweep(self):
+        # 22 Dec, #191592: 17,488 changed files, GraphQL lists 3,000 and answers files: null for the 6th page
+        huge = [(f'x{i}', 'MODIFIED') for i in range(3000)]
+        self.gh.add(1, T0 - timedelta(hours=2), [('proofs/a.lean', 'ADDED')])
+        self.gh.add(2, T0 - timedelta(hours=1), huge, changed=17488, null_pages=(500,))
+        self.gh.add(3, T0 - timedelta(minutes=30), [('proofs/b.lean', 'ADDED')])
+        self.page()
+        rows = {p['pr']: p for p in self.store.pages[0]['prs']}
+        self.assertEqual([rows[n].get('reason') for n in (1, 2, 3)], [None, 'too-many-files', None])
+        self.assertFalse([c for c in self.gh.calls if c.get('number') == 2])   # none of its file pages is read
+        # at the cap, not over it, a page that fails is still a read error
+        self.gh.prs[2]['changed'] = 3000
+        self.store = FakeStore()
+        with self.assertRaises(RuntimeError), redirect_stdout(io.StringIO()):
+            self.page()
+        self.assertEqual(self.store.pages, [])
+
+    def test_a_list_that_reads_to_its_end_at_the_cap_is_not_complete(self):
+        # GraphQL's totalCount is capped too: 3,000 of 3,001 files read without an error were recorded as complete
+        capped = [(f'x{i}', 'MODIFIED') for i in range(2999)] + [('proofs/a.lean', 'ADDED')]
+        self.gh.add(1, T0 - timedelta(hours=1), capped, changed=3001)
+        self.gh.add(2, T0 - timedelta(minutes=30), capped, changed=3000)
+        self.page()
+        rows = {p['pr']: p for p in self.store.pages[0]['prs']}
+        self.assertEqual((rows[1].get('reason'), rows[1]['files']), ('too-many-files', []))
+        self.assertEqual((rows[2].get('reason'), [f['path'] for f in rows[2]['files']]), (None, ['proofs/a.lean']))
+        row = ledger.by_number('o/r', 1, self.gh.asked(ledger.node_query(1), self.gh.node(1)), self.root,
+                               ledger.LedgerBudget(), self.gh, T0, no_sleep)
+        self.assertEqual(row['reason'], 'too-many-files')   # the by-number reads too
+
+    def test_every_query_that_gives_a_file_list_asks_for_the_count(self):
+        for query in (ledger.LIST_QUERY, ledger.node_query(1)):
+            node = self.gh.asked(query, self.gh_node())
+            self.assertIn('changedFiles', node)
+        del node['changedFiles']
+        with self.assertRaises(RuntimeError):   # never taken as under the cap
+            ledger.at_file_cap('o/r', node, self.root, ledger.LedgerBudget(), self.gh)
+
+    def gh_node(self):
+        self.gh.add(9, T0 - timedelta(hours=1), [('proofs/z.lean', 'ADDED')])
+        return self.gh.node(9)
+
     def test_a_pr_without_a_file_list_below_the_cap_stays_a_read_error(self):
         self.gh.add(1, T0 - timedelta(hours=1), [(f'x{i}', 'MODIFIED') for i in range(2999)], no_list=True)
         out = io.StringIO()
@@ -802,6 +863,45 @@ class ListingModeTest(unittest.TestCase):
         for n in range(1, 40):
             self.gh.add(n, T0 - timedelta(hours=2), [], updated=T0 - timedelta(minutes=5))
         self.assertIsNone(self.catch_up(requests=1))
+        self.assertEqual(self.store.catchups, [])
+
+    def test_a_bootstrap_catch_up_over_its_bound_keeps_its_progress(self):
+        # 25 Dec: 91,731 PRs updated since the floor, 400 requests a catch-up: every run read the same PRs again and
+        # wrote nothing, so the ledger could never be seeded
+        self.store.state.update(complete_sweep=1, through_at=z(T0 - timedelta(hours=1)))
+        for n in range(1, 451):
+            self.gh.add(n, T0 - timedelta(hours=2), [(f'proofs/p{n}.lean', 'ADDED')],
+                        updated=T0 - timedelta(minutes=30))
+
+        def node_reads():
+            return [n for c in self.gh.calls for k, n in c.items() if re.fullmatch(r'm\d+', k)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertIsNone(self.catch_up(requests=40))   # the listing first, then 10 PRs a request
+        done = node_reads()
+        self.assertTrue(100 < len(done) < 450, len(done))
+        self.assertIn(f'({len(done)} of 450 PRs read)', out.getvalue())
+        self.assertEqual([p['pr'] for c in self.store.catchups for p in c['prs']], done)   # all written,
+        self.assertEqual({(c['through_at'], c['sweep']) for c in self.store.catchups}, {(None, None)})   # no claim
+        before = len(self.store.catchups)
+        self.assertEqual(self.store.state['caught_up_sweep'], 0)
+        self.gh.prs[7]['updated'] = T0 + timedelta(seconds=30)   # read already, and updated since: read again
+        self.gh.calls.clear()
+        now = T0 + timedelta(minutes=10)
+        got = self.catch_up(clock=lambda: now, requests=100)
+        self.assertEqual(sorted(node_reads()), [7] + list(range(len(done) + 1, 451)))
+        self.assertEqual(got, (now - timedelta(seconds=ledger.MARGIN), list(range(1, 451))))
+        claims = [c['through_at'] for c in self.store.catchups[before:]]
+        self.assertEqual(claims, [None] * (len(claims) - 1) + [ledger.iso_ms(got[0])])   # the claim goes last
+        self.assertEqual(self.store.state['caught_up_sweep'], 1)
+
+    def test_a_steady_catch_up_over_its_bound_writes_nothing(self):
+        # after the bootstrap a delta names what this catch-up read: all of it or nothing, as before
+        self.store.state.update(complete_sweep=1, caught_up_sweep=1, through_at=z(T0 - timedelta(hours=1)))
+        for n in range(1, 301):
+            self.gh.add(n, T0 - timedelta(hours=2), [(f'proofs/p{n}.lean', 'ADDED')],
+                        updated=T0 - timedelta(minutes=30))
+        self.assertIsNone(self.catch_up(requests=20))
         self.assertEqual(self.store.catchups, [])
 
     def test_sweep_margin_matches_the_catch_up(self):

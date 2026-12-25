@@ -1,211 +1,95 @@
 import OMAStatements.S_mo_132847
-import Mathlib
 
-namespace OMA_H_C
+section
+open OMA.S_mo_132847 Set Topology MeasureTheory
 
-open OMA.S_mo_132847 Set Filter Topology MeasureTheory
-open scoped ContDiff
-
-lemma nearSign {f : ℝ → ℝ} (hf : Continuous f) {t : ℝ} (ht : f t ≠ 0) :
-    ∀ᶠ r in 𝓝 t, f r ≠ 0 ∧ (0 < f r ↔ 0 < f t) := by
-  rcases lt_or_gt_of_ne ht with h | h
-  · filter_upwards [hf.continuousAt.eventually_lt (continuousAt_const (y := (0:ℝ))) h] with r hr
-    exact ⟨ne_of_lt hr, iff_of_false (not_lt_of_ge hr.le) (not_lt_of_ge h.le)⟩
-  · filter_upwards [(continuousAt_const (y := (0:ℝ))).eventually_lt hf.continuousAt h] with r hr
-    exact ⟨ne_of_gt hr, iff_of_true hr h⟩
-
-lemma mulSign {a b : ℝ} (ha : a ≠ 0) (hb : b ≠ 0) :
-    0 < a * b ↔ (0 < a ↔ 0 < b) := by
-  rcases lt_or_gt_of_ne ha with h | h <;> rcases lt_or_gt_of_ne hb with j | j
-  · simp [not_lt_of_ge h.le, not_lt_of_ge j.le, mul_pos_of_neg_of_neg h j]
-  · simp [not_lt_of_ge h.le, j, not_lt_of_ge (mul_neg_of_neg_of_pos h j).le]
-  · simp [h, not_lt_of_ge j.le, not_lt_of_ge (mul_neg_of_pos_of_neg h j).le]
-  · simp [h, j, mul_pos h j]
-
-lemma gapOfSign (K : Knot) (s : ℝ) (hs : s ≠ 0)
-    (h : ∀ t, K.u t = 0 → 0 < s * K.v t) : Gap K := by
-  let N : Set (ℝ × ℝ) := {q | K.u q.2 + q.1 * K.v q.2 ≠ 0 ∨ 0 < s * K.v q.2}
-  have hn : IsOpen N := by
-    exact (isOpen_ne_fun ((K.su.continuous.comp continuous_snd).add
-      (continuous_fst.mul (K.sv.continuous.comp continuous_snd))) continuous_const).union
-      (isOpen_lt continuous_const (continuous_const.mul (K.sv.continuous.comp continuous_snd)))
-  have hsub : ({0} : Set ℝ) ×ˢ Icc (0:ℝ) 1 ⊆ N := by
-    rintro ⟨b,t⟩ ⟨hb, ht⟩
-    have e : b = 0 := hb
-    subst b
-    change K.u t + 0 * K.v t ≠ 0 ∨ 0 < s * K.v t
-    by_cases e : K.u t = 0
-    · exact Or.inr (h t e)
-    · exact Or.inl (by simpa using e)
-  obtain ⟨U,V,hU,_,h0,hV,hUV⟩ := generalized_tube_lemma isCompact_singleton isCompact_Icc hn hsub
-  obtain ⟨ε, he, hε⟩ := Metric.isOpen_iff.mp hU 0 (h0 (by simp))
-  refine ⟨s,-ε,ε,hs,by linarith,?_⟩
-  intro b hb t ht
-  have hper : Function.Periodic (fun r => (K.u r, K.v r)) 1 :=
-    fun r => Prod.ext (K.pu r) (K.pv r)
-  obtain ⟨r,hr,heu⟩ := hper.exists_mem_Ico₀ (by norm_num) t
-  have hbu : b ∈ U := hε (by
-    rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_lt]
-    exact hb)
-  have hh := hUV (show (b,r) ∈ U ×ˢ V from ⟨hbu, hV ⟨hr.1, hr.2.le⟩⟩)
-  change K.u r + b * K.v r ≠ 0 ∨ 0 < s * K.v r at hh
-  have eu := congrArg Prod.fst heu
-  have ev := congrArg Prod.snd heu
-  change K.u t = K.u r at eu
-  change K.v t = K.v r at ev
-  rw [← eu, ← ev] at hh
-  exact hh.resolve_left (fun hn => hn ht)
-
-lemma binaryGap (K : Knot) (h : Binary K) : Gap K := by
-  classical
-  rcases h with ⟨p, ⟨_, hreg, hcusp⟩, hp, hz⟩
-  let g : ℝ → Prop := fun t => if K.u t = 0 then 0 < K.v t else (0 < K.u t ↔ p t = 1)
-  have hg : IsLocallyConstant g := (IsLocallyConstant.iff_eventually_eq g).2 (by
-    intro t
-    by_cases ht : K.u t = 0
-    · have hv := K.regular t ht
-      filter_upwards [nearSign K.sv.continuous hv, hcusp t ht] with r hr hc
-      by_cases hru : K.u r = 0
-      · simp only [g, ht, hru, if_true]
-        exact propext hr.2
-      · have e := hc hru
-        rw [hz t ht, zero_add] at e
-        have ep : p r = 1 ↔ 0 < K.u r * K.v t := by rw [e]; split <;> simp_all
-        simp only [g, ht, hru, if_true, if_false]
-        rw [ep, mulSign hru hv]
-        exact propext (by by_cases hq : 0 < K.u r <;> simp [hq])
-    · filter_upwards [nearSign K.su.continuous ht, hreg t ht] with r hr hp'
-      simp only [g, ht, hr.1, if_false, hp', hr.2])
-  have hg0 : ∀ t, g t = g 0 := fun t => hg.apply_eq_of_preconnectedSpace t 0
-  by_cases h0 : g 0
-  · refine gapOfSign K 1 one_ne_zero fun t ht => ?_
-    have hgt : g t := (hg0 t).mpr h0
-    simpa [g, ht] using hgt
-  · refine gapOfSign K (-1) (by norm_num) fun t ht => ?_
-    have hgt : ¬ 0 < K.v t := by simpa [g, ht] using (fun hgt : g t => h0 ((hg0 t).mp hgt))
-    have hn : K.v t < 0 := lt_of_le_of_ne (le_of_not_gt hgt) (K.regular t ht)
-    simpa using neg_pos.mpr hn
-
-noncomputable def shear (K : Knot) (b : ℝ) : Knot where
+noncomputable def shearK (K : Knot) (b : ℝ) : Knot where
   x t := K.x t + b * K.y t
   y := K.y
-  z t := K.z t + (b / 2) * (K.y t * K.y t)
+  z t := K.z t + b / 2 * K.y t ^ 2
   u t := K.u t + b * K.v t
   v := K.v
   sx := K.sx.add (contDiff_const.mul K.sy)
   sy := K.sy
-  sz := K.sz.add (contDiff_const.mul (K.sy.mul K.sy))
+  sz := K.sz.add (contDiff_const.mul (K.sy.pow 2))
   su := K.su.add (contDiff_const.mul K.sv)
   sv := K.sv
-  px t := by simp only [K.px t, K.py t]
+  px t := by simp [K.px t, K.py t]
   py := K.py
-  pz t := by simp only [K.pz t, K.py t]
-  pu t := by simp only [K.pu t, K.pv t]
+  pz t := by simp [K.pz t, K.py t]
+  pu t := by simp [K.pu t, K.pv t]
   pv := K.pv
   dx t := (K.dx t).add ((K.dy t).const_mul b)
   dy := K.dy
-  contact t := by
-    have e : K.y t * (K.u t + b * K.v t) =
-        K.y t * K.u t + (b / 2) * (K.v t * K.y t + K.y t * K.v t) := by ring
-    rw [e]
-    exact (K.contact t).add (((K.dy t).mul (K.dy t)).const_mul (b / 2))
-  regular t h hv := K.regular t (by simpa [hv] using h) hv
-  embedded a c hx hy hz := K.embedded a c (by rwa [hy, add_left_inj] at hx) hy
-    (by rwa [hy, add_left_inj] at hz)
+  contact t := ((K.contact t).add (((K.dy t).pow 2).const_mul _)).congr_deriv (by ring)
+  regular t ht hv := K.regular t (by simp_all) hv
+  embedded a c hx hy hz := K.embedded a c (by simp_all) hy (by simp_all)
 
-lemma shearStep (K : Knot) (b : ℝ) : Step K (shear K b) := by
-  refine ⟨fun r => shear K (r * b), ?_, by simp, ?_⟩
-  · simp only [zero_mul]
-    cases K
-    simp [shear]
-  · intro f hf
-    simp only [mem_insert_iff, mem_singleton_iff] at hf
-    rcases hf with rfl | rfl | rfl
-    · exact ((K.sx.comp contDiff_snd).add ((contDiff_fst.mul contDiff_const).mul
-        (K.sy.comp contDiff_snd))).contDiffOn
-    · exact (K.sy.comp contDiff_snd).contDiffOn
-    · exact ((K.sz.comp contDiff_snd).add
-        (((contDiff_fst.mul contDiff_const).div_const 2).mul
-          ((K.sy.comp contDiff_snd).mul (K.sy.comp contDiff_snd)))).contDiffOn
+lemma deformK {K M : Knot} (h : Isotopic K M) (b : ℝ) : Isotopic K (shearK M b) :=
+  .trans _ _ _ h (.rel _ _ ⟨fun s => shearK M (s * b), by cases M; simp [shearK], by simp, by
+    cases M; rintro _ (rfl | rfl | rfl) <;> simp only [shearK] <;> fun_prop⟩)
 
-lemma ordinaryShear (K : Knot) {a d : ℝ} (had : a < d) :
-    ∃ b ∈ Ioo a d, Ordinary (shear K b) := by
-  classical
-  let f : ℝ → ℝ := fun t => -K.u t / K.v t
-  let S : Set ℝ := {t | HasDerivAt f 0 t}
-  have hm : volume (f '' S) = 0 := by
-    apply addHaar_image_eq_zero_of_det_fderivWithin_eq_zero volume
-      (f' := fun _ => (0 : ℝ →L[ℝ] ℝ))
-    · intro t ht
-      have hh : HasDerivAt f 0 t := ht
-      simpa using hh.hasFDerivAt.hasFDerivWithinAt (s := S)
-    · simp
-  have hex : ∃ b ∈ Ioo a d, b ∉ f '' S := by
-    by_contra! h
-    have hh : volume (Ioo a d) ≤ volume (f '' S) := measure_mono (show Ioo a d ⊆ f '' S from h)
-    rw [hm, Real.volume_Ioo] at hh
-    exact (not_le_of_gt (ENNReal.ofReal_pos.mpr (sub_pos.mpr had))) hh
-  obtain ⟨b,hb,hbs⟩ := hex
-  refine ⟨b,hb,?_⟩
-  intro t ht hd
-  change K.u t + b * K.v t = 0 at ht
-  have hv : K.v t ≠ 0 := fun e => K.regular t (by simpa [e] using ht) e
-  have huD := (K.su.differentiable (by simp) t).hasDerivAt
-  have hvD := (K.sv.differentiable (by simp) t).hasDerivAt
-  have hd' := (huD.add (hvD.const_mul b)).deriv
-  change deriv (fun r => K.u r + b * K.v r) t = 0 at hd
-  change deriv (fun r => K.u r + b * K.v r) t = _ at hd'
-  rw [hd] at hd'
-  have hfb : f t = b := (div_eq_iff hv).2 (by linarith)
-  apply hbs
-  refine ⟨t, ?_, hfb⟩
-  change HasDerivAt f 0 t
-  have e : K.u t = -b * K.v t := by linarith
-  have eqn : ((-deriv K.u t) * K.v t - (-K.u t) * deriv K.v t) / K.v t ^ 2 = 0 := by
-    apply (div_eq_zero_iff).2
-    left
-    rw [e]
-    linear_combination K.v t * hd'
-  rw [← eqn]
-  exact huD.neg.div hvD hv
+lemma slopeK (K : Knot) {a d : ℝ} (had : a < d) : ∃ b ∈ Ioo a d, Ordinary (shearK K b) := by
+  let f t := -K.u t / K.v t
+  obtain ⟨b, hb, hout⟩ := not_subset.1 fun h : Ioo a d ⊆ f '' {t | HasDerivAt f 0 t} =>
+    had.not_ge (by simpa using measure_mono_null h (addHaar_image_eq_zero_of_det_fderivWithin_eq_zero
+      volume (f' := 0) (fun t ht => HasFDerivAt.hasFDerivWithinAt (hasFDerivAt_iff_hasDerivAt.2 ht))
+      (by simp [ContinuousLinearMap.det])))
+  refine ⟨b, hb, fun t (ht : K.u t + b * K.v t = 0) hbad => ?_⟩
+  have hv : K.v t ≠ 0 := fun h => K.regular t (by simp_all) h
+  have U := (K.su.differentiable (by simp) t).hasDerivAt
+  have V := (K.sv.differentiable (by simp) t).hasDerivAt
+  exact hout ⟨t, (U.fun_neg.div V hv).congr_deriv (div_eq_zero_iff.2 (.inl (by
+    linear_combination -K.v t * (U.add (V.const_mul b)).deriv.symm.trans hbad + deriv K.v t * ht))),
+    (div_eq_iff hv).2 (by linarith)⟩
 
-lemma signBinary (K : Knot) (s : ℝ) (hs : s ≠ 0)
-    (h : ∀ t, K.u t = 0 → 0 < s * K.v t) : Binary K := by
-  classical
-  let p : ℝ → ℤ := fun t => if 0 < K.u t * s then 1 else 0
-  have hz : ∀ t, K.u t = 0 → p t = 0 := by
-    intro t ht
-    simp [p, ht]
-  refine ⟨p, ⟨?_, ?_, ?_⟩, ?_, hz⟩
-  · intro t
-    simp only [p, K.pu t]
-  · intro t ht
-    filter_upwards [nearSign K.su.continuous ht] with r hr
-    simp only [p, mulSign hr.1 hs, mulSign ht hs, hr.2]
-  · intro t ht
-    have hvt := h t ht
-    have hv := K.regular t ht
-    have hh := (mulSign hs hv).mp hvt
-    apply Filter.Eventually.of_forall
-    intro r hr
-    simp only [hz t ht, zero_add, p, mulSign hr hs, mulSign hr hv, hh]
-  · intro t
-    unfold p
-    split <;> simp
+lemma widenK {K : Knot} {s : ℝ} (hs : s ≠ 0) (h : ∀ t, K.u t = 0 → 0 < s * K.v t) : Gap K := by
+  let w t := (K.u t, K.v t)
+  have := isCompact_iff_compactSpace.1 (Function.Periodic.compact_of_continuous (f := w)
+    (fun t => Prod.ext (K.pu t) (K.pv t)) one_ne_zero (K.su.continuous.prodMk K.sv.continuous))
+  have hc : IsClosed ({q : range w × ℝ | q.1.1.1 + q.2 * q.1.1.2 = 0} ∩ {q | s * q.1.1.2 ≤ 0}) :=
+    (isClosed_eq (by fun_prop) continuous_const).inter (isClosed_le (by fun_prop) continuous_const)
+  obtain ⟨a, d, had, sub⟩ := (isClosedMap_snd_of_compactSpace _ hc).isOpen_compl.exists_Ioo_subset
+    ⟨0, by rintro ⟨⟨⟨_, t, rfl⟩, b⟩, ⟨ht, hle⟩, rfl⟩; exact (h t (by simpa [w] using ht)).not_ge hle⟩
+  exact ⟨s, a, d, hs, had, fun b hb t ht => not_le.1 fun hn => sub hb ⟨(⟨_, t, rfl⟩, b), ⟨ht, hn⟩, rfl⟩⟩
 
-end OMA_H_C
+lemma stableK {g : ℝ → ℝ} (hg : Continuous g) {t : ℝ} (ht : g t ≠ 0) :
+    ∀ᶠ r in 𝓝 t, g r ≠ 0 ∧ (0 < g r ↔ 0 < g t) :=
+  ((hg.mul continuous_const).continuousAt.eventually (lt_mem_nhds (mul_self_pos.2 ht))).mono
+    fun r hr => ⟨left_ne_zero_of_mul hr.ne', pos_iff_pos_of_mul_pos hr⟩
 
-open OMA.S_mo_132847 OMA_H_C in
+lemma signsK {x y : ℝ} (hx : x ≠ 0) (hy : y ≠ 0) : 0 < x * y ↔ (0 < x ↔ 0 < y) := by
+  rcases hx.lt_or_gt with h | h <;> rcases hy.lt_or_gt with k | k <;>
+    simp [mul_pos_iff, h, k, h.not_gt, k.not_gt]
+
+lemma fromK {K : Knot} (h : Binary K) : Gap K := by
+  obtain ⟨p, ⟨-, arc, cusp⟩, -, low⟩ := h
+  let f t := if K.u t = 0 then 0 < K.v t else (p t = 1 ↔ 0 < K.u t)
+  have lc : IsLocallyConstant f := (IsLocallyConstant.iff_eventually_eq f).2 fun t => by
+    by_cases ht : K.u t = 0
+    · have hv := K.regular t ht
+      filter_upwards [stableK K.sv.continuous hv, cusp t ht] with r hr hp
+      by_cases hu : K.u r = 0 <;> simp [f, ht, hu, hp, low t ht, hr.2, signsK, hv] <;> tauto
+    · filter_upwards [stableK K.su.continuous ht, arc t ht] with r hr hp
+      simp [f, ht, hr, hp]
+  have e t (ht : K.u t = 0) : f 0 = (0 < K.v t) :=
+    (lc.apply_eq_of_preconnectedSpace t 0).symm.trans (if_pos ht)
+  by_cases h0 : f 0
+  · exact widenK one_ne_zero fun t ht => by simpa [e t ht] using h0
+  · exact widenK (s := -1) (by norm_num) fun t ht => by
+      simpa [e t ht, (K.regular t ht).le_iff_lt] using h0
+
+lemma makeK (K : Knot) {s : ℝ} (hs : s ≠ 0) (h : ∀ t, K.u t = 0 → 0 < s * K.v t) : Binary K :=
+  ⟨fun t => if 0 < K.u t * s then 1 else 0, ⟨fun t => by simp [K.pu t], fun t ht =>
+    (stableK K.su.continuous ht).mono fun r hr => by simp [signsK hr.1 hs, signsK ht hs, hr.2],
+    fun t ht => .of_forall fun r hr => by
+      simp [ht, signsK hr hs, signsK hr (K.regular t ht), (signsK hs (K.regular t ht)).1 (h t ht)]⟩,
+    fun t => (ite_eq_or_eq _ _ _).symm, fun t ht => by simp [ht]⟩
+
+end
+
 theorem OMA.solution : type_of% @OMA.S_mo_132847.main := by
-  intro K
-  constructor
-  · rintro ⟨_, L, hKL, _, hB⟩
-    exact ⟨L, hKL, binaryGap L hB⟩
-  · rintro ⟨M, hKM, s, a, d, hs, had, h⟩
-    obtain ⟨b,hb,ho⟩ := ordinaryShear M had
-    have hi : Isotopic K (shear M b) := Relation.EqvGen.trans _ _ _ hKM
-      (Relation.EqvGen.rel _ _ (shearStep M b))
-    have hB := signBinary (shear M b) s hs (h b hb)
-    refine ⟨?_, shear M b, hi, ho, hB⟩
-    obtain ⟨p,hp,_,_⟩ := hB
-    exact ⟨shear M b, hi, ho, p, hp⟩
+  exact fun K => ⟨fun ⟨_, L, i, _, h⟩ => ⟨L, i, fromK h⟩, fun ⟨M, i, s, a, d, hs, h, g⟩ =>
+    let ⟨b, hb, o⟩ := slopeK M h
+    let ⟨p, hp, q⟩ := makeK (shearK M b) hs (g b hb)
+    ⟨⟨_, deformK i b, o, p, hp⟩, _, deformK i b, o, p, hp, q⟩⟩

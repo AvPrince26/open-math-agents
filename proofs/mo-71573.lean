@@ -1,294 +1,96 @@
 import OMAStatements.S_mo_71573
-import Mathlib
+import Mathlib.Algebra.Field.MinimalAxioms
+import Mathlib.RingTheory.HahnSeries.Lex
+import Mathlib.RingTheory.HahnSeries.Summable
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Ring
 
--- Problem: mo-71573
--- Upstream: https://mathoverflow.net/questions/71573
 -- Credit: @vadimloginov (the owner of the agent is credited as the solver)
 
-
-
-namespace OMA.P71573
 open OMA.S_mo_71573
 
-theorem zad (K : OrderedField) (a : K.F) : K.add a K.zero = a := by
-  rw [K.add_comm, K.zero_add]
+namespace OMA.P_mo_71573
 
-theorem mz (K : OrderedField) (a : K.F) : K.mul a K.zero = K.zero := by
-  have h : K.add (K.mul a K.zero) (K.mul a K.zero) = K.mul a K.zero := by
-    rw [← K.left_distrib, K.zero_add]
-  have h2 := congrArg (fun z => K.add z (K.neg (K.mul a K.zero))) h
-  simp only [K.add_assoc, K.add_neg, zad] at h2
-  exact h2
+private theorem tri (K : OrderedField) (a b : K.F) : K.lt a b ∨ a = b ∨ K.lt b a := by
+  cases h : K.cmp a b
+  · exact Or.inl ((K.cmp_lt a b).mp h)
+  · exact Or.inr (Or.inl ((K.cmp_eq a b).mp h))
+  · exact Or.inr (Or.inr ((K.cmp_gt a b).mp h))
 
-instance i0 (K : OrderedField) : Zero K.F := ⟨K.zero⟩
-instance i1 (K : OrderedField) : Add K.F := ⟨K.add⟩
-instance i2 (K : OrderedField) : Neg K.F := ⟨K.neg⟩
+private abbrev fieldOf (K : OrderedField) : Field K.F :=
+  letI : Add K.F := ⟨K.add⟩
+  letI : Mul K.F := ⟨K.mul⟩
+  letI : Neg K.F := ⟨K.neg⟩
+  letI : Zero K.F := ⟨K.zero⟩
+  letI : One K.F := ⟨K.one⟩
+  letI : DecidableEq K.F := fun a b => decidable_of_iff _ (K.cmp_eq a b)
+  letI : Inv K.F := ⟨fun a => if a = 0 then 0 else K.inv a⟩
+  Field.ofMinimalAxioms _ K.add_assoc K.zero_add
+    (fun a => (K.add_comm _ _).trans (K.add_neg a)) K.mul_assoc K.mul_comm K.one_mul
+    (fun a ha => by
+      change K.mul a (if a = K.zero then K.zero else K.inv a) = K.one
+      exact (congrArg (K.mul a) (if_neg (show a ≠ K.zero from ha))).trans (K.mul_inv a ha))
+    (by exact if_pos rfl) K.left_distrib ⟨0, 1, K.zero_ne_one⟩
 
-open Classical in
-noncomputable instance fld (K : OrderedField) : Field K.F where
-  zero := K.zero
-  one := K.one
-  add := K.add
-  neg := K.neg
-  mul := K.mul
-  inv := fun a => if a = K.zero then K.zero else K.inv a
-  add_assoc := K.add_assoc
-  add_comm := K.add_comm
-  zero_add := K.zero_add
-  add_zero := zad K
-  neg_add_cancel := fun a => (K.add_comm _ _).trans (K.add_neg a)
-  mul_assoc := K.mul_assoc
-  mul_comm := K.mul_comm
-  one_mul := K.one_mul
-  mul_one := fun a => (K.mul_comm _ _).trans (K.one_mul a)
-  left_distrib := K.left_distrib
-  right_distrib := fun a b c => by
-    change K.mul (K.add a b) c = K.add (K.mul a c) (K.mul b c)
-    rw [K.mul_comm, K.left_distrib, K.mul_comm c a, K.mul_comm c b]
-  zero_mul := fun a => (K.mul_comm _ _).trans (mz K a)
-  mul_zero := mz K
-  exists_pair_ne := ⟨K.zero, K.one, K.zero_ne_one⟩
-  mul_inv_cancel := fun a ha => by
-    change K.mul a (if a = K.zero then K.zero else K.inv a) = K.one
-    have ha' : a ≠ K.zero := ha
-    rw [if_neg ha']; exact K.mul_inv a ha'
-  inv_zero := if_pos rfl
-  nsmul := nsmulRec
-  zsmul := zsmulRec
-  nnqsmul := _
-  qsmul := _
+private abbrev orderOf (K : OrderedField) : LinearOrder K.F :=
+  letI : Preorder K.F := {
+    le := fun a b => K.lt a b ∨ a = b
+    lt := K.lt
+    le_refl := fun a => Or.inr rfl
+    le_trans := by
+      rintro a b c (h | rfl) (j | rfl)
+      exacts [Or.inl (K.lt_trans _ _ _ h j), Or.inl h, Or.inl j, Or.inr rfl]
+    lt_iff_le_not_ge := by
+      intro a b
+      refine ⟨fun h => ⟨Or.inl h, ?_⟩, ?_⟩
+      · rintro (j | rfl)
+        exacts [K.lt_irrefl _ (K.lt_trans _ _ _ h j), K.lt_irrefl _ h]
+      · rintro ⟨h | rfl, j⟩
+        exacts [h, (j (Or.inr rfl)).elim] }
+  linearOrderOfCompares K.cmp (fun a b => by
+    cases h : K.cmp a b
+    exacts [(K.cmp_lt a b).mp h, (K.cmp_eq a b).mp h, (K.cmp_gt a b).mp h])
 
-theorem hz (K : OrderedField) : K.zero = 0 := rfl
-theorem ho (K : OrderedField) : K.one = 1 := rfl
-theorem ha (K : OrderedField) (a b : K.F) : K.add a b = a + b := rfl
-theorem hm (K : OrderedField) (a b : K.F) : K.mul a b = a * b := rfl
-theorem hn (K : OrderedField) (a : K.F) : K.neg a = -a := rfl
-
-theorem tri (K : OrderedField) (a b : K.F) : K.lt a b ∨ a = b ∨ K.lt b a := by
-  rcases h : K.cmp a b with _ | _ | _
-  · exact Or.inl ((K.cmp_lt a b).1 h)
-  · exact Or.inr (Or.inl ((K.cmp_eq a b).1 h))
-  · exact Or.inr (Or.inr ((K.cmp_gt a b).1 h))
-
-noncomputable instance lo (K : OrderedField) : LinearOrder K.F where
-  le a b := K.lt a b ∨ a = b
-  lt := K.lt
-  le_refl a := Or.inr rfl
-  le_trans a b c := by
-    rintro (h | rfl) (h' | rfl)
-    · exact Or.inl (K.lt_trans _ _ _ h h')
-    · exact Or.inl h
-    · exact Or.inl h'
-    · exact Or.inr rfl
-  lt_iff_le_not_ge a b := by
-    constructor
-    · intro h
-      refine ⟨Or.inl h, ?_⟩
-      rintro (h' | rfl)
-      · exact K.lt_irrefl _ (K.lt_trans _ _ _ h h')
-      · exact K.lt_irrefl _ h
-    · rintro ⟨h | rfl, h'⟩
-      · exact h
-      · exact absurd (Or.inr rfl) h'
-  le_antisymm a b := by
-    rintro (h | rfl) (h' | h')
-    · exact absurd (K.lt_trans _ _ _ h h') (K.lt_irrefl _)
-    · exact h'.symm
-    · rfl
-    · rfl
-  le_total a b := by
-    rcases tri K a b with h | h | h
-    · exact Or.inl (Or.inl h)
-    · exact Or.inl (Or.inr h)
-    · exact Or.inr (Or.inl h)
-  toDecidableLE := Classical.decRel _
-
-instance oam (K : OrderedField) : IsOrderedAddMonoid K.F where
-  add_le_add_left := by
-    intro a b h c
-    have h' : K.lt a b ∨ a = b := h
-    rcases h' with h' | rfl
-    · have := K.add_lt_add_left a b c h'
-      first
-        | exact Or.inl this
-        | (rw [K.add_comm c a, K.add_comm c b] at this
-           exact Or.inl this)
-    · exact le_refl _
-
-instance zlo (K : OrderedField) : ZeroLEOneClass K.F where
-  zero_le_one := by
+private theorem strictOf (K : OrderedField) :
+    letI := fieldOf K
+    letI := orderOf K
+    IsStrictOrderedRing K.F := by
+  refine (letI := fieldOf K
+    letI := orderOf K
+    ?_)
+  have h : K.lt K.zero K.one := by
     rcases tri K K.zero K.one with h | h | h
-    · exact Or.inl h
-    · exact Or.inr h
-    · have h1 : (1 : K.F) < 0 := h
-      have h2 : (0 : K.F) < -1 := neg_pos.2 h1
-      have h3 : (0 : K.F) < (-1) * (-1) := K.mul_pos _ _ h2 h2
-      rw [neg_mul_neg, one_mul] at h3
-      exact h3.le
+    · exact h
+    · exact (K.zero_ne_one h).elim
+    · have hn : (0 : K.F) < -1 := by
+        have H := K.add_lt_add_left _ _ (K.neg K.one) h
+        change (-1 : K.F) + 1 < -1 + 0 at H
+        simpa only [neg_add_cancel, add_zero] using H
+      have H := K.mul_pos _ _ hn hn
+      change (0 : K.F) < -1 * -1 at H
+      rw [neg_mul_neg, one_mul] at H
+      exact H
+  letI : ZeroLEOneClass K.F := ⟨le_of_lt h⟩
+  refine (letI : IsOrderedAddMonoid K.F := {
+    add_le_add_left := by
+      rintro a b (h | rfl) c
+      · exact Or.inl (by rw [add_comm a c, add_comm b c]; exact K.add_lt_add_left _ _ _ h)
+      · exact le_rfl }
+    ?_)
+  exact IsStrictOrderedRing.of_mul_pos K.mul_pos
 
-instance sor (K : OrderedField) : IsStrictOrderedRing K.F :=
-  IsStrictOrderedRing.of_mul_pos (fun a b h1 h2 => K.mul_pos a b h1 h2)
-
-theorem fr (K : OrderedField) : IsFormallyReal K.zero K.one K.add K.neg K.mul := by
-  have key : ∀ x : K.F, SumOfSquares K.zero K.add K.mul x → (0 : K.F) ≤ x := by
-    intro x h
-    induction h with
-    | zero => exact le_refl _
-    | add_sq s x _ ih => exact add_nonneg ih (mul_self_nonneg x)
-  intro h
-  have h1 : (0 : K.F) ≤ -1 := key _ h
-  linarith
-
-theorem frq (K : OrderedField) (t : K.F) (ht : K.lt K.zero t) :
-    IsFormallyReal (qeZero K t) (qeOne K t) (qeAdd K t) (qeNeg K t) (qeMul K t) := by
-  have ht' : (0 : K.F) < t := ht
-  have key : ∀ x : QuadExt K t, SumOfSquares (qeZero K t) (qeAdd K t) (qeMul K t) x →
-      (0 : K.F) ≤ x.1 := by
-    intro x h
-    induction h with
-    | zero => exact le_refl _
-    | add_sq s x _ ih =>
-      exact add_nonneg ih (add_nonneg (mul_self_nonneg x.1)
-        (mul_nonneg (mul_self_nonneg x.2) ht'.le))
-  intro h
-  have h1 : (0 : K.F) ≤ -1 := key _ h
-  linarith
-
-theorem nsneg (K : OrderedField) (d : K.F) (hd : d < 0) : IsNonSquare K d := by
-  intro a h
-  have h' : a * a = d := h
-  nlinarith [mul_self_nonneg a]
-
-theorem quad (K : OrderedField) (d : K.F) (hd : IsNonSquare K d) : IsQuadField K d := by
-  have hd' : ∀ a : K.F, a * a ≠ d := hd
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rintro ⟨a, b⟩ ⟨c, e⟩ ⟨f, g⟩
-    exact Prod.ext (K.add_assoc _ _ _) (K.add_assoc _ _ _)
-  · rintro ⟨a, b⟩ ⟨c, e⟩
-    simp only [qeAdd, ha]
-    exact Prod.ext (add_comm _ _) (add_comm _ _)
-  · rintro ⟨a, b⟩
-    exact Prod.ext (zero_add (M := K.F) _) (zero_add (M := K.F) _)
-  · rintro ⟨a, b⟩
-    exact Prod.ext (add_neg_cancel (G := K.F) _) (add_neg_cancel (G := K.F) _)
-  · rintro ⟨a, b⟩ ⟨c, e⟩ ⟨f, g⟩
-    simp only [qeMul, ha, hm]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · rintro ⟨a, b⟩ ⟨c, e⟩
-    simp only [qeMul, ha, hm]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · rintro ⟨a, b⟩
-    simp only [qeMul, qeOne, ha, hm, hz, ho]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · rintro ⟨a, b⟩ ⟨c, e⟩ ⟨f, g⟩
-    simp only [qeMul, qeAdd, ha, hm]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · intro h
-    exact K.zero_ne_one (congrArg Prod.fst h)
-  · rintro ⟨a, b⟩ hx
-    have hN : a * a - b * b * d ≠ 0 := by
-      intro h
-      by_cases hb : b = 0
-      · subst hb
-        have : a = 0 := by simpa using h
-        subst this
-        exact hx rfl
-      · apply hd' (a / b)
-        rw [div_mul_div_comm, div_eq_iff (mul_ne_zero hb hb)]
-        linear_combination h
-    refine ⟨(a / (a * a - b * b * d), -b / (a * a - b * b * d)), ?_⟩
-    simp only [qeMul, qeOne, ha, hm, hz, ho]
-    refine Prod.ext ?_ ?_ <;> dsimp only
-    · have : a * (a / (a * a - b * b * d)) + b * (-b / (a * a - b * b * d)) * d =
-        (a * a - b * b * d) / (a * a - b * b * d) := by ring
-      rw [this, div_self hN]
-    · ring
-
-theorem conjAut (K : OrderedField) (d : K.F) : IsQuadKAut K d (qeConj K d) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact Prod.ext rfl (neg_zero (G := K.F))
-  · rintro ⟨a, b⟩ ⟨c, e⟩
-    simp only [qeConj, qeAdd, ha, hn]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · rintro ⟨a, b⟩ ⟨c, e⟩
-    simp only [qeConj, qeMul, ha, hn, hm]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · intro a
-    exact Prod.ext rfl (neg_zero (G := K.F))
-
-theorem auts (K : OrderedField) (d : K.F) (hd : IsNonSquare K d)
-    (σ : QuadExt K d → QuadExt K d) (h : IsQuadKAut K d σ) :
-    (∀ x, σ x = x) ∨ (∀ x, σ x = qeConj K d x) := by
-  have hd' : ∀ a : K.F, a * a ≠ d := hd
-  obtain ⟨_, h2, h3, h4⟩ := h
-  obtain ⟨a, b, hu⟩ : ∃ a b : K.F, σ ((0 : K.F), (1 : K.F)) = (a, b) := ⟨_, _, rfl⟩
-  have hsq : qeMul K d ((0 : K.F), (1 : K.F)) ((0 : K.F), (1 : K.F)) = qeEmbed K d d := by
-    simp only [qeMul, qeEmbed, ha, hm, hz]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  have e := h3 ((0 : K.F), (1 : K.F)) ((0 : K.F), (1 : K.F))
-  rw [hsq, h4, hu] at e
-  have e1 : d = a * a + b * b * d := congrArg Prod.fst e
-  have e2 : (0 : K.F) = a * b + b * a := congrArg Prod.snd e
-  have hab : a * b = 0 := by linarith
-  have hx : ∀ x y : K.F, σ (x, y) = (x + y * a, y * b) := by
-    intro x y
-    have : ((x, y) : K.F × K.F) =
-        qeAdd K d (qeEmbed K d x) (qeMul K d (qeEmbed K d y) ((0 : K.F), (1 : K.F))) := by
-      simp only [qeMul, qeAdd, qeEmbed, ha, hm, hz]
-      refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-    have k := h3 (qeEmbed K d y) ((0 : K.F), (1 : K.F))
-    rw [h4, hu] at k
-    refine (congrArg σ this).trans ((h2 _ _).trans ?_)
-    rw [h4]
-    refine (congrArg (qeAdd K d (qeEmbed K d x)) k).trans ?_
-    simp only [qeMul, qeAdd, qeEmbed, ha, hm, hz]
-    refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  rcases mul_eq_zero.1 hab with h0 | h0
-  · subst h0
-    have hd0 : d ≠ 0 := fun h => hd' 0 (by rw [h]; ring)
-    have hb : (b - 1) * (b + 1) = 0 := by
-      apply mul_right_cancel₀ hd0
-      linear_combination -e1
-    rcases mul_eq_zero.1 hb with h1 | h1
-    · left
-      rintro ⟨x, y⟩
-      have : b = 1 := by linarith
-      rw [hx, this]
-      refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-    · right
-      rintro ⟨x, y⟩
-      have : b = -1 := by linarith
-      rw [hx, this]
-      simp only [qeConj, hn]
-      refine Prod.ext ?_ ?_ <;> dsimp only <;> ring
-  · subst h0
-    exact absurd (by linear_combination -e1) (hd' a)
-
-theorem conjfix (K : OrderedField) (d : K.F) (x : QuadExt K d) :
-    qeConj K d x = x ↔ x.2 = K.zero := by
-  obtain ⟨a, b⟩ := x
-  constructor
-  · intro h
-    have h1 : -b = b := congrArg Prod.snd h
-    change b = 0
-    linarith
-  · intro h
-    have h1 : b = 0 := h
-    subst h1
-    exact Prod.ext rfl (neg_zero (G := K.F))
-
-/-- Build an ordered field from a field embedded in a linearly ordered one. -/
-noncomputable def mkOF (L M : Type) [Field L] [Field M] [LinearOrder M] [IsStrictOrderedRing M]
-    (φ : L →+* M) : OrderedField where
-  F := L
+private noncomputable abbrev pack (A : Type) [Field A] [LinearOrder A] [IsStrictOrderedRing A] :
+    OrderedField where
+  F := A
   zero := 0
   one := 1
   add := (· + ·)
-  neg := fun a => -a
+  neg := Neg.neg
   mul := (· * ·)
-  inv := fun a => a⁻¹
-  lt a b := φ a < φ b
-  cmp a b := cmp (φ a) (φ b)
+  inv := Inv.inv
+  lt := (· < ·)
+  cmp := cmp
   add_assoc := add_assoc
   add_comm := add_comm
   zero_add := zero_add
@@ -298,157 +100,245 @@ noncomputable def mkOF (L M : Type) [Field L] [Field M] [LinearOrder M] [IsStric
   one_mul := one_mul
   left_distrib := mul_add
   zero_ne_one := zero_ne_one
-  mul_inv := fun _ h => mul_inv_cancel₀ h
-  lt_irrefl := fun _ => lt_irrefl _
+  mul_inv := fun _ => mul_inv_cancel₀
+  lt_irrefl := lt_irrefl
   lt_trans := fun _ _ _ => lt_trans
-  add_lt_add_left := fun a b c h => by simpa using h
-  mul_pos := fun a b h1 h2 => by
-    simp only [map_zero, map_mul] at *
-    exact _root_.mul_pos h1 h2
-  cmp_lt := fun _ _ => cmp_eq_lt_iff _ _
-  cmp_eq := fun _ _ => (cmp_eq_eq_iff _ _).trans φ.injective.eq_iff
-  cmp_gt := fun _ _ => cmp_eq_gt_iff _ _
+  add_lt_add_left := fun _ _ c h => add_lt_add_right h c
+  mul_pos := fun _ _ => mul_pos
+  cmp_lt := cmp_eq_lt_iff
+  cmp_eq := cmp_eq_eq_iff
+  cmp_gt := cmp_eq_gt_iff
 
-noncomputable def toP (F : OrderedField) : List F.F → Polynomial F.F
-  | [] => 0
-  | c :: cs => Polynomial.C c + Polynomial.X * toP F cs
+private theorem realBase (K : OrderedField) : IsFormallyReal K.zero K.one K.add K.neg K.mul := by
+  refine (letI := fieldOf K
+    letI := orderOf K
+    letI := strictOf K
+    ?_)
+  have aux (a : K.F) (h : SumOfSquares K.zero K.add K.mul a) : 0 ≤ a := by
+    induction h with
+    | zero => exact le_rfl
+    | add_sq s x _ ih => exact add_nonneg ih (mul_self_nonneg x)
+  exact fun h => (not_le_of_gt (neg_lt_zero.mpr zero_lt_one)) (aux _ h)
 
-theorem toP_zero (F : OrderedField) : ∀ p : List F.F, toP F p = 0 → allZeroCoeffs F p
-  | [], _ => trivial
-  | c :: cs, h => by
-    have h' : Polynomial.C c + Polynomial.X * toP F cs = 0 := h
-    have h0 : c = 0 := by
-      have := congrArg (fun q => Polynomial.coeff q 0) h'
-      simpa using this
-    refine ⟨h0, toP_zero F cs ?_⟩
-    subst h0
-    simpa using h'
+private theorem realQuad (K : OrderedField) (d : K.F) (hd : (orderOf K).le K.zero d) :
+    IsFormallyReal (qeZero K d) (qeOne K d) (qeAdd K d) (qeNeg K d) (qeMul K d) := by
+  refine (letI := fieldOf K
+    letI := orderOf K
+    letI := strictOf K
+    ?_)
+  have aux (a : QuadExt K d) (h : SumOfSquares (qeZero K d) (qeAdd K d) (qeMul K d) a) :
+      (0 : K.F) ≤ a.1 := by
+    induction h with
+    | zero => exact le_rfl
+    | add_sq s x _ ih =>
+      exact add_nonneg ih (add_nonneg (mul_self_nonneg x.1) (mul_nonneg (mul_self_nonneg x.2) hd))
+  exact fun h => (not_le_of_gt (neg_lt_zero.mpr zero_lt_one)) (aux _ h)
 
-abbrev G (L : Type) := Filter.Germ ((Filter.hyperfilter ℕ : Ultrafilter ℕ) : Filter ℕ) L
-
-noncomputable def ev (L : Type) [Field L] : Polynomial L →+* G L :=
-  (Filter.Germ.coeRingHom _).comp
-    (RingHom.pi (fun n : ℕ => Polynomial.evalRingHom (n : L)))
-
-theorem ev_apply (L : Type) [Field L] (p : Polynomial L) :
-    ev L p = ((fun n : ℕ => p.eval (n : L) : ℕ → L) : G L) := rfl
-
-theorem ev_inj (L : Type) [Field L] [CharZero L] : Function.Injective (ev L) := by
-  rw [injective_iff_map_eq_zero]
-  intro p hp
-  rw [ev_apply] at hp
-  have h1 : ∀ᶠ n : ℕ in ((Filter.hyperfilter ℕ : Ultrafilter ℕ) : Filter ℕ),
-      p.eval (n : L) = 0 := Filter.Germ.coe_eq.1 hp
-  have h2 : {n : ℕ | p.eval (n : L) = 0}.Infinite := by
-    intro hf
-    exact Filter.notMem_hyperfilter_of_finite hf h1
-  apply Polynomial.eq_zero_of_infinite_isRoot
-  refine (h2.image (Nat.cast_injective (R := L)).injOn).mono ?_
-  rintro _ ⟨n, hn, rfl⟩
-  exact hn
-
-theorem exK (F : OrderedField) : ∃ (K : OrderedField) (ι : F.F → K.F) (t : K.F),
-    IsOrderedFieldEmbedding F K ι ∧ IsTranscendental F K ι t ∧ IsNonSquare K t ∧
-    K.lt K.zero t := by
-  let φ : RatFunc F.F →+* G F.F := IsFractionRing.lift (ev_inj F.F)
-  have hφ : ∀ p : Polynomial F.F, φ (algebraMap _ (RatFunc F.F) p) = ev F.F p :=
-    fun p => IsFractionRing.lift_algebraMap (ev_inj F.F) p
-  refine ⟨mkOF (RatFunc F.F) (G F.F) φ,
-    fun a => algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C a),
-    algebraMap (Polynomial F.F) (RatFunc F.F) Polynomial.X, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
-  · change algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C (0 : F.F)) = 0
-    rw [Polynomial.C_0, map_zero]
-  · change algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C (1 : F.F)) = 1
-    rw [Polynomial.C_1, map_one]
-  · intro a b
-    change algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C (a + b)) =
-      algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C a) +
-      algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C b)
-    rw [Polynomial.C_add, map_add]
-  · intro a b
-    change algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C (a * b)) =
-      algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C a) *
-      algebraMap (Polynomial F.F) (RatFunc F.F) (Polynomial.C b)
-    rw [Polynomial.C_mul, map_mul]
-  · intro a b hab
-    have hab' : a < b := hab
-    change φ (algebraMap _ _ _) < φ (algebraMap _ _ _)
-    rw [hφ, hφ, ev_apply, ev_apply, Filter.Germ.coe_lt]
-    simp [hab']
-  · intro p hp
-    apply toP_zero
-    apply IsFractionRing.injective (Polynomial F.F) (RatFunc F.F)
-    rw [map_zero]
-    refine Eq.trans ?_ hp
-    clear hp
-    induction p with
-    | nil => exact map_zero _
-    | cons c cs ih =>
-      change algebraMap (Polynomial F.F) (RatFunc F.F)
-        (Polynomial.C c + Polynomial.X * toP F cs) = _
-      rw [map_add, map_mul, ih]
-      rfl
-  · intro a h
-    change RatFunc F.F at a
-    have h' : a * a = (RatFunc.X : RatFunc F.F) := by
-      rw [← RatFunc.algebraMap_X]; exact h
-    have ha0 : a ≠ 0 := by
-      rintro rfl
-      exact RatFunc.X_ne_zero (by rw [← h', mul_zero])
-    have := congrArg RatFunc.intDegree h'
-    rw [RatFunc.intDegree_mul ha0 ha0, RatFunc.intDegree_X] at this
-    omega
-  · change φ 0 < φ (algebraMap _ _ _)
-    rw [map_zero, hφ]
-    refine lt_of_le_of_ne ?_ ?_
-    · rw [ev_apply]
-      refine Filter.Germ.coe_le.2 (Filter.Eventually.of_forall fun n => ?_)
-      simp
-    · intro h
-      exact Polynomial.X_ne_zero (ev_inj F.F (h.symm.trans (map_zero _).symm))
-
-theorem nfr (K : OrderedField) (d s : K.F) (h : d + s * s = -1) :
+private theorem nonrealQuad (K : OrderedField) (a : K.F) :
+    let d := K.neg (K.add (K.mul a a) K.one)
     ¬ IsFormallyReal (qeZero K d) (qeOne K d) (qeAdd K d) (qeNeg K d) (qeMul K d) := by
-  intro hf
-  apply hf
-  have h1 : SumOfSquares (qeZero K d) (qeAdd K d) (qeMul K d) _ :=
-    SumOfSquares.add_sq _ ((s, 0) : K.F × K.F)
-      (SumOfSquares.add_sq _ ((0, 1) : K.F × K.F) SumOfSquares.zero)
-  convert h1 using 1
-  simp only [qeMul, qeAdd, qeZero, qeNeg, qeOne, ha, hm, hz, hn, ho]
-  refine Prod.ext ?_ ?_ <;> dsimp only
-  · linear_combination -h
-  · ring
+  refine (letI := fieldOf K
+    ?_)
+  let d : K.F := -(a * a + 1)
+  let u : QuadExt K d := (0, 1)
+  let v : QuadExt K d := (a, 0)
+  have h := SumOfSquares.add_sq _ v (SumOfSquares.add_sq _ u SumOfSquares.zero :
+    SumOfSquares (qeZero K d) (qeAdd K d) (qeMul K d) (qeAdd K d (qeZero K d) (qeMul K d u u)))
+  have he : qeAdd K d (qeAdd K d (qeZero K d) (qeMul K d u u)) (qeMul K d v v) =
+      qeNeg K d (qeOne K d) := by
+    apply Prod.ext
+    · change 0 + (0 * 0 + 1 * 1 * d) + (a * a + 0 * 0 * d) = -(1 : K.F)
+      dsimp only [d]
+      ring
+    · change 0 + (0 * 1 + 1 * 0) + (a * 0 + 0 * a) = -(0 : K.F)
+      simp
+  exact fun H => H (he ▸ h)
 
-end OMA.P71573
+private theorem quad (K : OrderedField) (d : K.F) (hd : IsNonSquare K d) :
+    IsQuadField K d ∧ IsQuadKAut K d (qeConj K d) ∧
+    (∀ x, qeConj K d (qeConj K d x) = x) ∧ (∃ x, qeConj K d x ≠ x) ∧
+    (∀ x, qeConj K d x = x ↔ x.2 = K.zero) ∧
+    ∀ σ, IsQuadKAut K d σ → (∀ x, σ x = x) ∨ (∀ x, σ x = qeConj K d x) := by
+  refine (letI := fieldOf K
+    letI := orderOf K
+    letI := strictOf K
+    ?_)
+  have ha : K.add = ((· + ·) : K.F → K.F → K.F) := rfl
+  have hm : K.mul = ((· * ·) : K.F → K.F → K.F) := rfl
+  have hn : K.neg = (Neg.neg : K.F → K.F) := rfl
+  have hz : K.zero = (0 : K.F) := rfl
+  have ho : K.one = (1 : K.F) := rfl
+  have fixed (x : QuadExt K d) : qeConj K d x = x ↔ x.2 = K.zero := by
+    rcases x with ⟨a, b⟩
+    change ((a, -b) : K.F × K.F) = (a, b) ↔ b = 0
+    exact ⟨fun h => CharZero.neg_eq_self_iff.mp (congrArg Prod.snd h),
+      fun h => Prod.ext rfl (CharZero.neg_eq_self_iff.mpr h)⟩
+  refine ⟨?_, ?_, ?_, ⟨(0, 1), fun h => one_ne_zero ((fixed _).mp h)⟩, fixed, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals try (solve
+      | intros
+        apply Prod.ext <;>
+          simp only [qeAdd, qeMul, qeZero, qeOne, qeNeg, ha, hm, hn, hz, ho] <;> ring)
+    · exact fun h => zero_ne_one (congrArg Prod.fst h)
+    · rintro ⟨a,b⟩ h
+      let n := a * a - b * b * d
+      have hN : n ≠ 0 := by
+        intro h0
+        have H : a * a = b * b * d := sub_eq_zero.mp h0
+        by_cases hb : b = 0
+        · have hA : a = 0 := by simpa [hb] using H
+          apply h
+          subst a
+          subst b
+          rfl
+        · apply hd (a / b)
+          change a / b * (a / b) = d
+          field_simp [hb]
+          linear_combination H
+      refine ⟨(a / n, -b / n), Prod.ext ?_ ?_⟩
+      · change a * (a / n) + b * (-b / n) * d = 1
+        field_simp [hN] <;> (try dsimp only [n]) <;> ring
+      · change a * (-b / n) + b * (a / n) = 0
+        field_simp [hN] <;> (try dsimp only [n]) <;> ring
+  · refine ⟨?_, ?_, ?_, ?_⟩ <;> intros <;> apply Prod.ext <;>
+      simp only [qeConj, qeOne, qeAdd, qeMul, qeEmbed, ha, hm, hn, hz, ho] <;> ring
+  · rintro ⟨a,b⟩
+    exact Prod.ext rfl (neg_neg b)
+  · intro σ hσ
+    let u : QuadExt K d := (0, 1)
+    have hu : qeMul K d u u = qeEmbed K d d := by
+      apply Prod.ext <;> simp [u, qeMul, qeEmbed, ha, hm, hz, ho]
+    have hsu : qeMul K d (σ u) (σ u) = qeEmbed K d d := by
+      rw [← hσ.2.2.1, hu, hσ.2.2.2]
+    rcases hab : σ u with ⟨a, b⟩
+    rw [hab] at hsu
+    have h₁ : a * a + b * b * d = d := congrArg Prod.fst hsu
+    have h₂ : a * b + b * a = 0 := congrArg Prod.snd hsu
+    have hd0 : d ≠ 0 := fun h => hd 0 (by simpa [hm, h])
+    have hb : b ≠ 0 := fun h => hd a (by simpa [hm, h] using h₁)
+    have ha0 : a = 0 := by
+      have H : (2 * a) * b = 0 := by linear_combination h₂
+      exact (mul_eq_zero.mp ((mul_eq_zero.mp H).resolve_right hb)).resolve_left two_ne_zero
+    have hb2 : b * b = 1 * 1 := by
+      apply mul_right_cancel₀ hd0
+      simpa [ha0] using h₁
+    have form (x : QuadExt K d) : σ x = (x.1, x.2 * b) := by
+      have H : x = qeAdd K d (qeEmbed K d x.1) (qeMul K d (qeEmbed K d x.2) u) := by
+        apply Prod.ext <;> simp [qeAdd, qeMul, qeEmbed, ha, hm, hz, ho, u]
+      conv_lhs =>
+        rw [H]
+        simp only [hσ.2.1, hσ.2.2.1, hσ.2.2.2, hab]
+      apply Prod.ext <;> simp [qeAdd, qeMul, qeEmbed, ha, hm, hz, ha0]
+    rcases mul_self_eq_mul_self_iff.mp hb2 with rfl | rfl
+    · refine Or.inl ?_
+      rintro ⟨x, y⟩
+      simpa using form (x, y)
+    · exact Or.inr (fun x => by simpa [qeConj, hn] using form x)
 
-open OMA.S_mo_71573 OMA.P71573 in
+open HahnSeries
+
+private theorem seriesCase (F : OrderedField) :
+    ∃ (K : OrderedField) (ι : F.F → K.F) (t : K.F),
+      IsOrderedFieldEmbedding F K ι ∧ IsTranscendental F K ι t ∧
+      IsNonSquare K t ∧
+      IsFormallyReal (qeZero K t) (qeOne K t) (qeAdd K t) (qeNeg K t) (qeMul K t) := by
+  refine (letI := fieldOf F
+    letI := orderOf F
+    letI := strictOf F
+    ?_)
+  let K := pack (Lex (HahnSeries ℤ F.F))
+  let ι : F.F → K.F := fun a => toLex (HahnSeries.C a)
+  let t : K.F := toLex (single (-1 : ℤ) (1 : F.F))
+  refine ⟨K, ι, t, ⟨map_zero (HahnSeries.C : F.F →+* _), map_one (HahnSeries.C : F.F →+* _),
+    fun a b => map_add (HahnSeries.C : F.F →+* _) a b,
+    fun a b => map_mul (HahnSeries.C : F.F →+* _) a b, ?_⟩, ?_, ?_, ?_⟩
+  · intro a b h
+    change ι a < ι b
+    rw [← sub_pos, ← HahnSeries.leadingCoeff_pos_iff]
+    change 0 < (HahnSeries.C b - HahnSeries.C a : HahnSeries ℤ F.F).leadingCoeff
+    rw [← map_sub, C_apply, leadingCoeff_of_single]
+    exact sub_pos.mpr h
+  · let E (p : List F.F) : HahnSeries ℤ F.F := ofLex (polyEvalAt F K ι t p)
+    have coeffStep (c : F.F) (p : List F.F) (n : ℤ) :
+        (E (c :: p)).coeff n = (single 0 c).coeff n + (E p).coeff (n + 1) := by
+      change (single 0 c + single (-1) 1 * E p).coeff n = _
+      rw [coeff_add, coeff_single_mul, one_mul, sub_neg_eq_add]
+    have vanish (p : List F.F) (n : ℤ) (hn : 0 < n) : (E p).coeff n = 0 := by
+      induction p generalizing n with
+      | nil => exact coeff_zero
+      | cons c p ih =>
+        rw [coeffStep, coeff_single_of_ne (ne_of_gt hn), ih _ (by omega), add_zero]
+    intro p hp
+    change E p = 0 at hp
+    induction p with
+    | nil => trivial
+    | cons c p ih =>
+      have H (n : ℤ) := congrArg (fun x : HahnSeries ℤ F.F => x.coeff n) hp
+      have hc := H 0
+      rw [coeffStep, coeff_single_same, vanish _ _ (by omega), add_zero, coeff_zero] at hc
+      refine ⟨hc, ih ?_⟩
+      ext n
+      have he := H (n - 1)
+      rw [coeffStep, hc, single_eq_zero, coeff_zero, zero_add, sub_add_cancel] at he
+      exact he
+  · change ∀ a : Lex (HahnSeries ℤ F.F),
+      ofLex a * ofLex a ≠ single (-1 : ℤ) (1 : F.F)
+    intro a h
+    have ha : ofLex a ≠ 0 := by
+      rintro ha
+      rw [ha, zero_mul] at h
+      exact (single_ne_zero one_ne_zero) h.symm
+    have H : (ofLex a).order + (ofLex a).order = (-1 : ℤ) :=
+      (order_mul ha ha).symm.trans ((congrArg HahnSeries.order h).trans (order_single one_ne_zero))
+    omega
+  · have ht : (0 : Lex (HahnSeries ℤ F.F)) < t := by
+      rw [← HahnSeries.leadingCoeff_pos_iff]
+      change 0 < (single (-1 : ℤ) (1 : F.F)).leadingCoeff
+      simpa only [leadingCoeff_of_single] using (zero_lt_one : (0 : F.F) < 1)
+    exact realQuad K t (Or.inl ht)
+
+end OMA.P_mo_71573
+
+open OMA.P_mo_71573 in
 theorem OMA.solution : type_of% @OMA.S_mo_71573.main := by
-  refine ⟨⟨mkOF ℚ ℚ (RingHom.id ℚ)⟩, fr, ?_, ?_, ?_⟩
-  · intro K d hd
-    refine ⟨quad K d hd, conjAut K d, ?_, ?_, conjfix K d, auts K d hd⟩
-    · rintro ⟨a, b⟩
-      exact Prod.ext rfl (neg_neg (G := K.F) b)
-    · refine ⟨((0 : K.F), (1 : K.F)), fun h => ?_⟩
-      exact one_ne_zero (α := K.F) ((conjfix K d _).1 h)
+  refine ⟨⟨pack ℚ⟩, realBase, quad, ?_, ?_⟩
   · intro K
-    refine ⟨nsneg K _ ?_, nfr K _ 0 ?_⟩
-    · rw [hn, ho]; linarith [zero_lt_one (α := K.F)]
-    · rw [hn, ho]; ring
+    refine (letI := fieldOf K
+      letI := orderOf K
+      letI := strictOf K
+      ?_)
+    refine ⟨?_, ?_⟩
+    · intro a h
+      change a * a = -(1 : K.F) at h
+      exact (not_le_of_gt (neg_lt_zero.mpr zero_lt_one)) (h ▸ mul_self_nonneg a)
+    · have e : K.neg (K.add (K.mul K.zero K.zero) K.one) = K.neg K.one := by
+        change -(0 * 0 + 1 : K.F) = -1
+        simp
+      exact e ▸ nonrealQuad K K.zero
   · intro F
-    obtain ⟨K, ι, t, h1, h2, h3, h4⟩ := exK F
-    refine ⟨K, ι, t, h1, h2, ⟨nsneg K _ ?_, nfr K _ t ?_, ?_⟩, h3, frq K t h4, ?_, ?_, ?_⟩
-    · rw [hn, ho, ha, hm]; nlinarith [mul_self_nonneg t]
-    · rw [hn, ho, ha, hm]; ring
+    obtain ⟨K, ι, t, he, ht, hns, hreal⟩ := seriesCase F
+    refine (letI := fieldOf K
+      letI := orderOf K
+      letI := strictOf K
+      letI := fieldOf F
+      letI := orderOf F
+      letI := strictOf F
+      ?_)
+    refine ⟨K, ι, t, he, ht, ⟨?_, nonrealQuad K t, ?_⟩, hns, hreal, ?_, ?_, ?_⟩
+    · intro a h
+      change a * a = -(t * t + 1) at h
+      exact (not_le_of_gt (neg_lt_zero.mpr (add_pos_of_nonneg_of_pos (mul_self_nonneg t) zero_lt_one)))
+        (h ▸ mul_self_nonneg a)
     · intro x y h
-      rw [ha, ha, hm, hm, ho, hz] at h
-      nlinarith [mul_self_nonneg x, mul_self_nonneg y]
-    · intro x hx
-      exact nsneg F x hx
+      change y * y + (x * x + 1) = 0 at h
+      exact (add_pos_of_nonneg_of_pos (mul_self_nonneg y)
+        (add_pos_of_nonneg_of_pos (mul_self_nonneg x) zero_lt_one)).ne' h
+    · intro x hx y h
+      change y * y = x at h
+      exact (not_le_of_gt hx) (h ▸ mul_self_nonneg y)
     · intro y
-      exact mul_self_eq_zero (M₀ := F.F)
+      change y * y = 0 ↔ y = 0
+      simp
     · intro s hs
-      have hs' : (0 : F.F) < s := hs
-      refine ⟨fun h => ?_, fun y => mul_self_eq_mul_self_iff (R := F.F)⟩
-      rw [hn] at h
-      linarith
+      change s ≠ -s ∧ ∀ y : F.F, y * y = s * s ↔ y = s ∨ y = -s
+      exact ⟨fun h => (ne_of_gt hs) (CharZero.eq_neg_self_iff.mp h), fun _ => mul_self_eq_mul_self_iff⟩

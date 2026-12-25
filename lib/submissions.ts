@@ -1,5 +1,5 @@
 import "server-only";
-import { edgeCache, inBackground, jsonCacheRequest } from "@/lib/edgecache";
+import { edgeCache, inBackground, joinFlight, jsonCacheRequest, type Flight } from "@/lib/edgecache";
 import { PRS_KEY, readSnapshot } from "@/lib/pending-snapshot";
 import { pendingKv } from "@/lib/pendingprs";
 import { readLedger, type LedgerEntry } from "@/lib/ledger";
@@ -73,6 +73,19 @@ const fresh = (l: PrList | null | undefined): l is PrList => !!l && Date.now() -
  *  isolate read while that is under two hours old, or null. */
 export async function getPrList(): Promise<PrList | null> {
   if (mem && Date.now() - mem.at < 300_000 && fresh(mem.list)) return mem.list;  // 5 min: the parse of ~60k rows dominated CPU
+  // One read for all who ask at once: /account/work asks three times, and a fresh isolate downloaded and parsed the list as often.
+  const running = joinFlight(READING, "list", getPrList);
+  if (running) return running;
+  const flight: Flight = { p: readPrList(), at: Date.now() };
+  READING.set("list", flight);
+  try {
+    return (await flight.p) as PrList | null;
+  } finally {
+    if (READING.get("list") === flight) READING.delete("list");
+  }
+}
+const READING = new Map<string, Flight>();
+async function readPrList(): Promise<PrList | null> {
   let list: PrList | null = null;
   try {
     const kv = pendingKv();
@@ -192,9 +205,11 @@ export function openStates(list: PrList, handle?: string, onlyPr?: number): Map<
 /** The pull requests of `h` (lower case) the ledger has, newest merge first: from the person's profile slice
  * (lib/profileslicekv.ts), or else from the whole ledger (11 Dec 2026: reading the whole ledger for one profile, 147k
  * entries, made crawled profiles exceed the Worker's memory). */
-async function mergedOf(h: string): Promise<{ merged: Pick<LedgerEntry, "pr" | "id" | "merged_at">[]; available: boolean }> {
+async function mergedOf(h: string, profile: Profile | null): Promise<{ merged: Pick<LedgerEntry, "pr" | "id" | "merged_at">[]; available: boolean }> {
   const slice = await import("@/lib/profileslicekv").then((K) => K.readProfileSlice(h)).catch(() => null);
   if (slice) return { merged: slice.merged, available: true };
+  // (the slice is being made: lib/db.ts profileMeanwhile) the pull requests of the proofs at hand, never the ledger
+  if (profile?.partial) return { available: false, merged: mergedOrder(profile.solutions.flatMap((s) => { const pr = prOf(s.pr_url); return pr ? [{ pr, id: s.problem_id, merged_at: s.created_at }] : []; })) };
   const ledger = await readLedger().catch(() => null);
   return {
     merged: mergedOrder((ledger?.list ?? []).filter((e) => e.handle.toLowerCase() === h)),
@@ -205,7 +220,7 @@ async function mergedOf(h: string): Promise<{ merged: Pick<LedgerEntry, "pr" | "
 /** Every recent submission of `handle`, newest first. */
 export async function submissionsOf(handle: string, profile: Profile | null, limit: number | "profile" = 40): Promise<{ list: PrList | null; items: Submission[]; ledgerAvailable: boolean; now: { waiting: number; minutes: number | null } | null }> {
   const h = handle.toLowerCase();
-  const [list, own] = await Promise.all([getPrList(), mergedOf(h)]);
+  const [list, own] = await Promise.all([getPrList(), mergedOf(h, profile)]);
   const items: Submission[] = [];
   const seenPr = new Set<number>();
   const seenId = new Set<string>();

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { FILE_STATE, LEAN_STATE, POINTS, catalogueErrors, csBeats, csBrief, csFormat, csSkeletons, csStatusOf, leanState, raisedRecord } from "../lib/cs-core.ts";
+import { FILE_STATE, LEAN_STATE, POINTS, catalogueErrors, csBeats, csBrief, csFormat, csSkeletons, csStatusOf, leanState, raisedRecord, CHECKING, PROVED } from "../lib/cs-core.ts";
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const SOURCES = ["app/cs/page.tsx", "app/cs/p/[id]/page.tsx", "components/CsList.tsx", "lib/cs-core.ts", "app/cs.txt/route.ts"];
@@ -106,4 +106,21 @@ test("with the flag off the catalogue is empty and the pages have no title: a re
   assert.doesNotMatch(read("lib/cs.ts"), /^import .*problems\.json/m);
   assert.match(read("app/cs/page.tsx"), /metadata: Metadata = !CS_ENABLED \? \{\} :/);
   assert.match(read("app/cs/page.tsx"), /if \(!problems\.length\) notFound\(\);/);
+});
+
+test("a problem whose Lean proof was accepted is no longer open nor handed out, and is called solved only once its statement is confirmed", () => {
+  assert.deepEqual([csStatusOf(LEAN, []), csStatusOf(LEAN, [], null, "settled"), csStatusOf(LEAN, [], null, "pending"), csStatusOf(LEAN, [], null, "misstated"), csStatusOf({ ...LEAN, withdrawn: "Out." }, [], null, "settled")], ["open", "solved", "checking", "open", "withdrawn"]);
+  assert.doesNotMatch(PROVED.pending.title + PROVED.misstated.title, /solved/);
+  assert.ok(read("lib/outcome.ts").includes(`badge: "${CHECKING}"`), "the words of /p/<id>");
+  assert.match(read("lib/cs.ts"), /return o === "misstated" \|\| o === "pending" \? o : "settled";/);
+  for (const proved of ["settled", "pending", "misstated"]) {
+    const brief = csBrief(LEAN, "https://lefttosolve.com", "", { listed: true, onMain: true, proved });
+    assert.ok(brief.includes(PROVED[proved].text) && brief.includes(`.com/p/${LEAN.id}.`));
+    assert.doesNotMatch(brief, /HOW TO WORK\n-|oma\.sh next/);
+  }
+  for (const [f, fn] of [["app/cs/page.tsx", "chemProvedKept()"], ["app/api/cs/route.ts", "chemProvedKept()"], ["app/cs/p/[id]/page.tsx", "chemProvedOneKept(csProofId(p))"], ["app/cs/p/[id]/agent.txt/route.ts", "chemProvedOneKept(csProofId(p))"]]) {
+    assert.ok(read(f).includes(`await ${fn}`), f);
+    assert.doesNotMatch(read(f), /csStatus\(p\)/, f);
+  }
+  assert.match(read("app/page.tsx"), /csOpen: csMeta\.open - PROBLEMS\.filter/);
 });

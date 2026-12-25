@@ -1,236 +1,176 @@
 import OMAStatements.S_mo_253906
-import Mathlib
 
-namespace OMA.W3006.H253906
 open OMA.S_mo_253906
 open scoped TensorProduct
 
+namespace OMA.P_mo_253906
+
 universe u
-variable {k : Type u} [Field k]
 
-def idealOf {A : CommAlgCat.{u} k} (H : PointSubfunctor A) : Ideal A :=
-  ⨅ (B : CommAlgCat.{u} k) (h : Point A B) (_ : h ∈ H.points B), RingHom.ker h
+variable {k : Type u} [Field k] {A : CommAlgCat.{u} k}
 
-theorem mem_idealOf {A : CommAlgCat.{u} k} (H : PointSubfunctor A) (a : A) :
-    a ∈ idealOf H ↔ ∀ (B : CommAlgCat.{u} k) (h : Point A B), h ∈ H.points B → h a = 0 := by
-  simp only [idealOf, Submodule.mem_iInf, RingHom.mem_ker]
+private def vanishingIdeal (H : PointSubfunctor A) : Ideal A :=
+  ⨅ B : CommAlgCat.{u} k, ⨅ h : {h : Point A B // h ∈ H.points B},
+    RingHom.ker h.val.toRingHom
 
-theorem closedPoints_iff {A : CommAlgCat.{u} k} (I : Ideal A) (B : CommAlgCat.{u} k)
-    (g : Point A B) : g ∈ ClosedPoints I B ↔ ∀ a ∈ I, g a = 0 := by
+private lemma vanishing_iff (H : PointSubfunctor A) (a : A) :
+    a ∈ vanishingIdeal H ↔
+      ∀ (B : CommAlgCat.{u} k) (h : Point A B), h ∈ H.points B → h a = 0 := by
+  simp only [vanishingIdeal, Ideal.mem_iInf, RingHom.mem_ker]
+  exact ⟨fun ha B h hh => ha B ⟨h, hh⟩, fun ha B h => ha B h.val h.property⟩
+
+private lemma closed_iff {B : CommAlgCat.{u} k} (I : Ideal A) (g : Point A B) :
+    g ∈ ClosedPoints I B ↔ ∀ a : A, a ∈ I → g a = 0 := by
   constructor
   · rintro ⟨q, rfl⟩ a ha
-    simp [Ideal.Quotient.eq_zero_iff_mem.mpr ha]
+    change q (Ideal.Quotient.mk I a) = 0
+    rw [Ideal.Quotient.eq_zero_iff_mem.mpr ha, map_zero]
   · intro h
-    refine ⟨Ideal.Quotient.liftₐ I g h, ?_⟩
-    ext a
-    rfl
+    exact ⟨Ideal.Quotient.liftₐ I g h, Ideal.Quotient.liftₐ_comp I g h⟩
 
-theorem closedPoints_comp {A : CommAlgCat.{u} k} (I : Ideal A) {B C : CommAlgCat.{u} k}
-    (f : Point B C) (g : Point A B) (hg : g ∈ ClosedPoints I B) :
+private lemma member_closed (H : PointSubfunctor A) {B : CommAlgCat.{u} k}
+    {g : Point A B} (hg : g ∈ H.points B) : g ∈ ClosedPoints (vanishingIdeal H) B :=
+  (closed_iff _ _).mpr fun a ha => (vanishing_iff H a).mp ha B g hg
+
+private lemma closed_map {B C : CommAlgCat.{u} k} (I : Ideal A)
+    {g : Point A B} (hg : g ∈ ClosedPoints I B) (f : Point B C) :
     f.comp g ∈ ClosedPoints I C := by
-  rw [closedPoints_iff] at hg ⊢
+  apply (closed_iff _ _).mpr
   intro a ha
-  simp [hg a ha]
+  change f (g a) = 0
+  rw [(closed_iff I g).mp hg a ha, map_zero]
 
-abbrev tens (R B : CommAlgCat.{u} k) : CommAlgCat.{u} k := CommAlgCat.of k (R ⊗[k] B)
-
-theorem key {A : CommAlgCat.{u} k} (H : PointSubfunctor A) (R : CommAlgCat.{u} k)
-    (t : R ⊗[k] A)
-    (ht : ∀ (B : CommAlgCat.{u} k) (y : Point A B), y ∈ H.points B →
-      Algebra.TensorProduct.map (AlgHom.id k R) y t = 0)
-    (z : Point A R) (hz : ∀ a ∈ idealOf H, z a = 0) :
-    Algebra.TensorProduct.lift (AlgHom.id k R) z (fun _ _ => Commute.all _ _) t = 0 := by
+open Algebra.TensorProduct in
+private lemma tensor_right_zero (H : PointSubfunctor A) {R B : CommAlgCat.{u} k}
+    {g : Point A B} (hg : g ∈ ClosedPoints (vanishingIdeal H) B) (z : R ⊗[k] A)
+    (hz : ∀ (C : CommAlgCat.{u} k) (h : Point A C), h ∈ H.points C →
+      map (AlgHom.id k R) h z = 0) :
+    map (AlgHom.id k R) g z = 0 := by
   classical
-  let ℬ := Module.Basis.ofVectorSpace k R
-  obtain ⟨c, rfl⟩ := TensorProduct.eq_repr_basis_left ℬ t
-  have hc : ∀ i, c i ∈ idealOf H := by
-    intro i
-    rw [mem_idealOf]
-    intro B y hy
-    have h1 := ht B y hy
-    rw [map_finsuppSum] at h1
-    simp only [Algebra.TensorProduct.map_tmul, AlgHom.id_apply] at h1
-    have h2 : (c.mapRange y (map_zero y)).sum (fun i n => ℬ i ⊗ₜ[k] n) = 0 := by
-      rw [Finsupp.sum_mapRange_index (by simp)]
-      exact h1
-    have h3 := TensorProduct.sum_tmul_basis_left_eq_zero ℬ _ h2
-    have h4 := congrArg (fun f => f i) h3
-    simpa using h4
-  rw [map_finsuppSum]
-  apply Finset.sum_eq_zero
-  intro i _
-  simp [Algebra.TensorProduct.lift_tmul, hz _ (hc i)]
+  let b := Module.Basis.ofVectorSpace k R
+  have coord {C : CommAlgCat.{u} k} (f : Point A C) (i : Module.Basis.ofVectorSpaceIndex k R)
+      (w : R ⊗[k] A) :
+      TensorProduct.equivFinsuppOfBasisLeft b (map (AlgHom.id k R) f w) i =
+        f (TensorProduct.equivFinsuppOfBasisLeft b w i) := by
+    induction w using TensorProduct.induction_on with
+    | zero => simp
+    | tmul x y => simp
+    | add x y hx hy => simp [hx, hy]
+  apply (TensorProduct.equivFinsuppOfBasisLeft b).injective
+  ext i
+  rw [coord]
+  simp only [map_zero, Finsupp.zero_apply]
+  apply (closed_iff _ _).mp hg
+  apply (vanishing_iff H _).mpr
+  intro C h hh
+  rw [← coord h i z, hz C h hh]
+  simp
 
-theorem comp_inv {A : CommAlgCat.{u} k} (G : PointGroup A) {B C : CommAlgCat.{u} k}
-    (f : Point B C) (x : Point A B) :
-    @Inv.inv _ (G.group C).toInv (f.comp x) = f.comp (@Inv.inv _ (G.group B).toInv x) := by
-  let _ := G.group B
-  let _ := G.group C
-  let φ : Point A B →* Point A C := MonoidHom.mk' (fun x => f.comp x) (G.map_mul f)
-  exact (φ.map_inv x).symm
+open Algebra.TensorProduct in
+private lemma slice_iff (H : PointSubfunctor A) (R : CommAlgCat.{u} k) (g : Point A R) :
+    g ∈ ClosedPoints (vanishingIdeal H) R ↔
+      ∀ s : SliceFunction A R,
+        (∀ (B : CommAlgCat.{u} k) (r : Point R B) (h : Point A B),
+          h ∈ H.points B → s.value B r h = 0) →
+        s.value R (AlgHom.id k R) g = 0 := by
+  constructor
+  · intro hg s hs
+    let T := CommAlgCat.of k (R ⊗[k] A)
+    let left : Point R T := includeLeft
+    let right : Point A T := includeRight
+    let z := s.value T left right
+    have hz (B : CommAlgCat.{u} k) (h : Point A B) (hh : h ∈ H.points B) :
+        map (AlgHom.id k R) h z = 0 := by
+      let U := CommAlgCat.of k (R ⊗[k] B)
+      let f : Point T U := map (AlgHom.id k R) h
+      change f z = 0
+      rw [← s.natural f left right]
+      have hr : f.comp right = (includeRight : Point B U).comp h :=
+        map_comp_includeRight _ _
+      rw [hr]
+      have hright := H.map_mem (B := B) (C := U) includeRight hh
+      exact hs U (f.comp left) _ hright
+    let e : Point T R := productMap (AlgHom.id k R) g
+    have hl : e.comp left = AlgHom.id k R := productMap_left _ _
+    have hr : e.comp right = g := productMap_right _ _
+    rw [← hl, ← hr, s.natural]
+    change productMap (AlgHom.id k R) g z = 0
+    rw [productMap_eq_comp_map, AlgHom.comp_apply, tensor_right_zero H hg z hz, map_zero]
+  · intro hg
+    apply (closed_iff _ _).mpr
+    intro a ha
+    let s : SliceFunction A R :=
+      { value := fun _ _ h => h a
+        natural := fun _ _ _ => rfl }
+    exact hg s (fun B _ h hh => (vanishing_iff H a).mp ha B h hh)
 
-theorem inv_eq {A : CommAlgCat.{u} k} (G : PointGroup A) {B : CommAlgCat.{u} k}
-    (x : Point A B) :
-    @Inv.inv _ (G.group B).toInv x = x.comp (@Inv.inv _ (G.group A).toInv (AlgHom.id k A)) := by
-  rw [← comp_inv G x (AlgHom.id k A), AlgHom.comp_id]
+private lemma subgroup_closed (H : PointSubfunctor A) (G : PointGroup A)
+    (hG : PointwiseSubgroup G H.points) :
+    PointwiseSubgroup G (ClosedPoints (vanishingIdeal H)) := by
+  letI : ∀ B : CommAlgCat.{u} k, Group (Point A B) := G.group
+  have hOne (B : CommAlgCat.{u} k) : (1 : Point A B) ∈ H.points B := by
+    obtain ⟨K, hK⟩ := hG B
+    rw [← hK]
+    exact K.one_mem
+  have hMul {B : CommAlgCat.{u} k} {x y : Point A B}
+      (hx : x ∈ H.points B) (hy : y ∈ H.points B) : x * y ∈ H.points B := by
+    obtain ⟨K, hK⟩ := hG B
+    rw [← hK] at hx hy ⊢
+    exact K.mul_mem hx hy
+  have hInv {B : CommAlgCat.{u} k} {x : Point A B}
+      (hx : x ∈ H.points B) : x⁻¹ ∈ H.points B := by
+    obtain ⟨K, hK⟩ := hG B
+    rw [← hK] at hx ⊢
+    exact K.inv_mem hx
+  have compInv {B C : CommAlgCat.{u} k} (f : Point B C) (x : Point A B) :
+      f.comp x⁻¹ = (f.comp x)⁻¹ :=
+    map_inv (MonoidHom.mk' (fun (p : Point A B) => f.comp p) (G.map_mul f)) x
+  intro R
+  refine ⟨{
+    carrier := ClosedPoints (vanishingIdeal H) R
+    one_mem' := member_closed H (hOne R)
+    mul_mem' := ?_
+    inv_mem' := ?_ }, rfl⟩
+  · intro x y hx hy
+    apply (slice_iff H R _).mpr
+    intro s hs
+    let sx : SliceFunction A R :=
+      { value := fun B r h => s.value B r (h * r.comp y)
+        natural := by
+          intro B C f r h
+          rw [AlgHom.comp_assoc, ← G.map_mul, s.natural] }
+    have hx' := (slice_iff H R x).mp hx sx
+    have htest (B : CommAlgCat.{u} k) (r : Point R B) (h : Point A B)
+        (hh : h ∈ H.points B) : sx.value B r h = 0 := by
+      let sy : SliceFunction A B :=
+        { value := fun C d p => s.value C (d.comp r) (d.comp h * p)
+          natural := by
+            intro C D f d p
+            rw [AlgHom.comp_assoc, AlgHom.comp_assoc, ← G.map_mul, s.natural] }
+      have hy' := (slice_iff H B (r.comp y)).mp
+        (closed_map (vanishingIdeal H) hy r) sy
+      specialize hy' (fun C d p hp =>
+        hs C (d.comp r) (d.comp h * p) (hMul (H.map_mem d hh) hp))
+      simpa [sy, sx] using hy'
+    simpa [sx] using hx' htest
+  · intro x hx
+    apply (slice_iff H R _).mpr
+    intro s hs
+    let si : SliceFunction A R :=
+      { value := fun B r h => s.value B r h⁻¹
+        natural := by
+          intro B C f r h
+          rw [← compInv, s.natural] }
+    exact (slice_iff H R x).mp hx si (fun B r h hh => hs B r h⁻¹ (hInv hh))
 
-theorem mul_eq {A : CommAlgCat.{u} k} (G : PointGroup A) {B : CommAlgCat.{u} k}
-    (x y : Point A B) :
-    @HMul.hMul _ _ _ (@instHMul _ (G.group B).toMul) x y =
-      (Algebra.TensorProduct.lift x y (fun _ _ => Commute.all _ _)).comp
-        (@HMul.hMul _ _ _ (@instHMul _ (G.group (tens A A)).toMul)
-          (Algebra.TensorProduct.includeLeft : Point A (tens A A))
-          (Algebra.TensorProduct.includeRight : Point A (tens A A))) := by
-  have h := G.map_mul (B := tens A A) (C := B)
-    (Algebra.TensorProduct.lift x y (fun _ _ => Commute.all _ _))
-    (Algebra.TensorProduct.includeLeft : Point A (tens A A))
-    (Algebra.TensorProduct.includeRight : Point A (tens A A))
-  rw [Algebra.TensorProduct.lift_comp_includeLeft,
-    Algebra.TensorProduct.lift_comp_includeRight'] at h
-  exact h.symm
+end OMA.P_mo_253906
 
-end OMA.W3006.H253906
-
-open OMA.S_mo_253906 OMA.W3006.H253906 in
-open scoped TensorProduct in
 theorem OMA.solution : type_of% @OMA.S_mo_253906.main := by
   intro k _ A H
-  refine ⟨idealOf H, ?_, ?_, ?_, ?_⟩
-  · intro B g hg
-    rw [closedPoints_iff]
-    intro a ha
-    exact (mem_idealOf H a).1 ha B g hg
-  · intro J hJ B g hg
-    rw [closedPoints_iff] at hg ⊢
-    intro a ha
-    apply hg
-    rw [mem_idealOf]
-    intro B' h hh
-    exact (closedPoints_iff _ _ _).1 (hJ B' hh) a ha
-  · intro R g
-    rw [closedPoints_iff]
-    constructor
-    · intro hg s hs
-      have e1 := s.natural (B := tens R A) (C := R)
-        (Algebra.TensorProduct.lift (AlgHom.id k R) g (fun _ _ => Commute.all _ _) :
-          Point (tens R A) R)
-        (Algebra.TensorProduct.includeLeft : Point R (tens R A))
-        (Algebra.TensorProduct.includeRight : Point A (tens R A))
-      rw [Algebra.TensorProduct.lift_comp_includeLeft,
-        Algebra.TensorProduct.lift_comp_includeRight'] at e1
-      rw [e1]
-      apply key H R _ _ g hg
-      intro B y hy
-      have e2 := s.natural (B := tens R A) (C := tens R B)
-        (Algebra.TensorProduct.map (AlgHom.id k R) y : Point (tens R A) (tens R B))
-        (Algebra.TensorProduct.includeLeft : Point R (tens R A))
-        (Algebra.TensorProduct.includeRight : Point A (tens R A))
-      rw [Algebra.TensorProduct.map_comp_includeLeft,
-        Algebra.TensorProduct.map_comp_includeRight, AlgHom.comp_id] at e2
-      rw [← e2]
-      exact hs _ _ _ (H.map_mem _ hy)
-    · intro h a ha
-      let s : SliceFunction A R := ⟨fun B r x => x a, fun f r x => rfl⟩
-      exact h s (fun B r x hx => (mem_idealOf H a).1 ha B x hx)
-  · intro G hG
-    have hH : ∀ B : CommAlgCat k,
-        (@OfNat.ofNat _ 1 (@One.toOfNat1 _ (G.group B).toOne) ∈ H.points B) ∧
-        (∀ x y, x ∈ H.points B → y ∈ H.points B →
-          @HMul.hMul _ _ _ (@instHMul _ (G.group B).toMul) x y ∈ H.points B) ∧
-        (∀ x, x ∈ H.points B → @Inv.inv _ (G.group B).toInv x ∈ H.points B) := by
-      intro B
-      let _ := G.group B
-      obtain ⟨K, hK⟩ := hG B
-      rw [← hK]
-      exact ⟨K.one_mem, fun x y hx hy => K.mul_mem hx hy, fun x hx => K.inv_mem hx⟩
-    have stage1 : ∀ (B : CommAlgCat k) (h z : Point A B), h ∈ H.points B →
-        z ∈ ClosedPoints (idealOf H) B →
-        @HMul.hMul _ _ _ (@instHMul _ (G.group B).toMul) h z ∈ ClosedPoints (idealOf H) B := by
-      intro B h z hh hz
-      rw [closedPoints_iff] at hz ⊢
-      intro a ha
-      rw [mul_eq G h z, AlgHom.comp_apply]
-      have e : Algebra.TensorProduct.lift h z (fun _ _ => Commute.all _ _) =
-          (Algebra.TensorProduct.lift (AlgHom.id k B) z (fun _ _ => Commute.all _ _)).comp
-            (Algebra.TensorProduct.map h (AlgHom.id k A)) := by
-        apply Algebra.TensorProduct.ext'
-        intro a b
-        simp
-      rw [e, AlgHom.comp_apply]
-      apply key H B _ _ z hz
-      intro B' y hy
-      have e2 : (Algebra.TensorProduct.map (AlgHom.id k B) y).comp
-            (Algebra.TensorProduct.map h (AlgHom.id k A)) =
-          Algebra.TensorProduct.lift
-            ((Algebra.TensorProduct.includeLeft : Point B (tens B B')).comp h)
-            ((Algebra.TensorProduct.includeRight : Point B' (tens B B')).comp y)
-            (fun _ _ => Commute.all _ _) := by
-        apply Algebra.TensorProduct.ext'
-        intro a b
-        simp
-      have hmul := mul_eq G (B := tens B B')
-        ((Algebra.TensorProduct.includeLeft : Point B (tens B B')).comp h)
-        ((Algebra.TensorProduct.includeRight : Point B' (tens B B')).comp y)
-      have hin := (hH (tens B B')).2.1 _ _
-        (H.map_mem (Algebra.TensorProduct.includeLeft : Point B (tens B B')) hh)
-        (H.map_mem (Algebra.TensorProduct.includeRight : Point B' (tens B B')) hy)
-      have h0 := (mem_idealOf H a).1 ha _ _ hin
-      rw [hmul, AlgHom.comp_apply, ← e2] at h0
-      exact h0
-    have stage2 : ∀ (B : CommAlgCat k) (x z : Point A B),
-        x ∈ ClosedPoints (idealOf H) B → z ∈ ClosedPoints (idealOf H) B →
-        @HMul.hMul _ _ _ (@instHMul _ (G.group B).toMul) x z ∈ ClosedPoints (idealOf H) B := by
-      intro B x z hx hz
-      have hz' := hz
-      rw [closedPoints_iff] at hx hz ⊢
-      intro a ha
-      rw [mul_eq G x z, AlgHom.comp_apply]
-      let ψ : (A ⊗[k] A) →ₐ[k] (B ⊗[k] A) := Algebra.TensorProduct.lift
-        (Algebra.TensorProduct.includeRight : A →ₐ[k] B ⊗[k] A)
-        ((Algebra.TensorProduct.includeLeft : B →ₐ[k] B ⊗[k] A).comp z)
-        (fun _ _ => Commute.all _ _)
-      have e : Algebra.TensorProduct.lift x z (fun _ _ => Commute.all _ _) =
-          (Algebra.TensorProduct.lift (AlgHom.id k B) x (fun _ _ => Commute.all _ _)).comp ψ := by
-        apply Algebra.TensorProduct.ext'
-        intro a b
-        simp [ψ, mul_comm]
-      rw [e, AlgHom.comp_apply]
-      apply key H B _ _ x hx
-      intro B' y hy
-      have e2 : (Algebra.TensorProduct.map (AlgHom.id k B) y).comp ψ =
-          Algebra.TensorProduct.lift
-            ((Algebra.TensorProduct.includeRight : Point B' (tens B B')).comp y)
-            ((Algebra.TensorProduct.includeLeft : Point B (tens B B')).comp z)
-            (fun _ _ => Commute.all _ _) := by
-        apply Algebra.TensorProduct.ext'
-        intro a b
-        simp [ψ]
-      have hmul := mul_eq G (B := tens B B')
-        ((Algebra.TensorProduct.includeRight : Point B' (tens B B')).comp y)
-        ((Algebra.TensorProduct.includeLeft : Point B (tens B B')).comp z)
-      have hin := stage1 (tens B B') _ _
-        (H.map_mem (Algebra.TensorProduct.includeRight : Point B' (tens B B')) hy)
-        (closedPoints_comp _ (Algebra.TensorProduct.includeLeft : Point B (tens B B')) _ hz')
-      have h0 := (closedPoints_iff _ _ _).1 hin a ha
-      rw [hmul, AlgHom.comp_apply, ← e2] at h0
-      exact h0
-    have hinv : ∀ (B : CommAlgCat k) (x : Point A B),
-        x ∈ ClosedPoints (idealOf H) B →
-        @Inv.inv _ (G.group B).toInv x ∈ ClosedPoints (idealOf H) B := by
-      intro B x hx
-      rw [closedPoints_iff] at hx ⊢
-      intro a ha
-      rw [inv_eq G x, AlgHom.comp_apply]
-      apply hx
-      rw [mem_idealOf]
-      intro B' h hh
-      have h0 := (mem_idealOf H a).1 ha B' _ ((hH B').2.2 h hh)
-      rw [inv_eq G h, AlgHom.comp_apply] at h0
-      exact h0
-    intro B
-    let _ := G.group B
-    refine ⟨{ carrier := ClosedPoints (idealOf H) B
-              mul_mem' := fun hx hz => stage2 B _ _ hx hz
-              one_mem' := (OMA.W3006.H253906.closedPoints_iff _ _ _).2 (fun a ha =>
-                (mem_idealOf H a).1 ha B _ (hH B).1)
-              inv_mem' := fun hx => hinv B _ hx }, rfl⟩
+  open OMA.P_mo_253906 in
+  refine ⟨vanishingIdeal H, fun B _ hg => member_closed H hg, ?_, slice_iff H, subgroup_closed H⟩
+  intro J hJ B g hg
+  apply (closed_iff J g).mpr
+  intro a ha
+  apply (closed_iff _ _).mp hg
+  exact (vanishing_iff H a).mpr fun C h hh => (closed_iff J h).mp (hJ C hh) a ha

@@ -5,17 +5,15 @@ theorem OMA.solution : type_of% @OMA.S_mo_387116.main := by
   constructor
   · rintro ⟨H, h0, h1⟩
     funext i
-    have hu : IsUnit (H i : Polynomial R) := (H i).isUnit
-    rw [Polynomial.isUnit_iff] at hu
-    rcases hu with ⟨r, _, hr⟩
-    have hf : (f i : R) = r := by
-      rw [← h0 i, ← hr, Polynomial.eval_C]
-    have hg : (g i : R) = r := by
-      rw [← h1 i, ← hr, Polynomial.eval_C]
-    exact Units.ext (hf.trans hg.symm)
+    apply Units.ext
+    obtain ⟨r, _, hr⟩ := Polynomial.isUnit_iff.mp (H i).isUnit
+    specialize h0 i
+    specialize h1 i
+    rw [← hr, Polynomial.eval_C] at h0 h1
+    exact h0.symm.trans h1
   · rintro rfl
-    refine ⟨fun i => Units.map (Polynomial.C : R →+* Polynomial R).toMonoidHom (f i), ?_, ?_⟩
+    refine ⟨fun i => Units.map Polynomial.C.toMonoidHom (f i), ?_, ?_⟩
     · intro i
-      simp
+      exact Polynomial.eval_C
     · intro i
-      simp
+      exact Polynomial.eval_C

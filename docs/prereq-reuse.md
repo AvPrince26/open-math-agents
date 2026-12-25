@@ -1,7 +1,8 @@
 # Reusing compiled prerequisites between checks
 
-Off by default. Repository variable `OMA_PREREQ_REUSE=1` turns it on for the checks that run on GitHub runners
-(`batch-check.yml`, `batch-pr.yml`), from each job's next start. Empty or `0`: every check is made as before.
+Off by default. Repository variable `OMA_PREREQ_REUSE=1` turns it on for the [batch] lanes' checks on GitHub runners
+(`batch-pr.yml`), and `OMA_PREREQ_REUSE_CHECKS=1` for `batch-check.yml`'s (its managed retries and re-checks run in the
+same rounds, so it is turned on separately), from each job's next start. Empty or `0`: every check is made as before.
 
 ## What it does
 
@@ -35,16 +36,19 @@ needs it. The shards of `batch-check.yml` have no such list and store every modu
 ## What reuse cannot do to a verdict
 
 - **A wrong rejection.** Whatever is not accepted with reuse is checked again in full, and the full verdict is given.
-  If the first check took over 14 minutes, there may be
-  no time for a second one: the file then gets no verdict and is checked in full next time.
+  That full check always has at least `tools/check.sh`'s own time (60 + 1200 + 1800 s): if the first check took over
+  340 s, there is no time for it, and the file gets no verdict and is checked in full next time (in `batch-check.yml`,
+  at once, alone, as after a time limit).
 - **A wrong acceptance.** 5% of the checks that reuse something (`OMA_PREREQ_AUDIT`, percent) are also made in full. The
   full check runs first and its verdict is the one given. Set the repository variable `OMA_PREREQ_AUDIT`
   to `100` to require a full check for every reuse candidate. The comparison runs in a separate directory.
   A full check that consumes at least a quarter of the budget or gives no definite answer skips comparison.
   A failed comparison is logged as inconclusive. Neither counts as agreement.
 - If the two checks of a file disagree, reuse stops for that job. The log says `STOPPED for this job`, with the
-  file and both verdicts, and the run shows a warning. Then set `OMA_PREREQ_REUSE` to `0` and look at that file.
-- A check made alone (a second try, a last attempt) and the sampled re-checks of the checking server reuse nothing.
+  file and both verdicts, and the run shows a warning (`batch-check.yml`: its stop step; `batch-pr.yml`: the step
+  "Prerequisite reuse disagreements"). Then set `OMA_PREREQ_REUSE` to `0` and look at that file.
+- A check made alone (a second try, a last attempt), one pull request's own check (`batch_check.sh once`, the
+  merger's retries) and the sampled re-checks of the checking server reuse nothing.
 - Time limits, memory kills and faults count as no answer, not as a disagreement.
 
 ## Logs
@@ -60,10 +64,12 @@ check reuse: none: {"modules": 1, "reused": 0, "built": 0, "why": "too few files
 
 | Variable | Default | |
 |---|---|---|
-| `OMA_PREREQ_REUSE` | `0` | `1`: on |
+| `OMA_PREREQ_REUSE` | `0` | `1`: on for `batch-pr.yml` |
+| `OMA_PREREQ_REUSE_CHECKS` | `0` | `1`: on for `batch-check.yml` |
 | `OMA_PREREQ_AUDIT` | `5` | percent of the checks with reuse that are also made in full |
 | `OMA_PREREQ_FILL` | `200` | seconds one check may spend on what the store lacks, taken off the check's own limit |
 | `OMA_PREREQ_STORE` | `/mnt/oma/prereqs` in the workflows | the store; 4 GiB, least recently used modules go first |
+| `OMA_PREREQ_FREE_GB` | `8` | free space the store's disk must keep, looked at before each build: below it nothing is built or assembled (the check is made without reuse) and the whole store goes |
 
 ## Not covered
 

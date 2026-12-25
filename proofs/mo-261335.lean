@@ -1,222 +1,163 @@
 import OMAStatements.S_mo_261335
-import Mathlib
+import Mathlib.Analysis.Polynomial.Basic
+import Mathlib.Algebra.BigOperators.Intervals
+import Mathlib.Tactic
+
 -- Credit: @pankajarm
 
-namespace OMA.X242w2C
+open OMA.S_mo_261335
 
-open OMA.S_mo_261335 Polynomial Filter
+namespace OMA.P_mo_261335
 
-def good (m : ℕ) (v : Exponent) : Prop :=
-  0 ≤ v.1 ∧ 0 ≤ v.2.1 ∧ 2 * v.1 + v.2.1 ≤ (m : ℤ) ∧ 0 ≤ v.2.2 ∧ v.2.2 ≤ (m : ℤ)
+open Finset Filter Polynomial
 
-theorem allowed_of_good {m : ℕ} {v : Exponent} (h : good m v) (c : Chart) : allowed m c v := by
-  obtain ⟨a, b, c'⟩ := c
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  cases a <;> cases b <;> cases c' <;> simp only [allowed] <;> simp <;> omega
+abbrev Index (m : ℕ) := (Σ i : Fin (m / 2 + 1), Fin (m + 1 - 2 * i.val)) × Fin (m + 1)
 
-theorem exists_not_allowed {m : ℕ} {v : Exponent} (h : ¬ good m v) : ∃ c, ¬ allowed m c v := by
-  by_contra hc
-  push Not at hc
-  have e1 := hc (false, false, false)
-  have e2 := hc (false, true, false)
-  have e3 := hc (false, false, true)
-  simp only [allowed] at e1 e2 e3
-  simp at e1 e2 e3
-  exact h ⟨by omega, by omega, by omega, by omega, by omega⟩
+def good (m : ℕ) (v : Exponent) : Prop := ∀ c, allowed m c v
 
-def S (m : ℕ) : Finset (ℕ × ℕ × ℕ) :=
-  (Finset.range (m + 1) ×ˢ Finset.range (m + 1) ×ˢ Finset.range (m + 1)).filter
-    (fun p => 2 * p.1 + p.2.1 ≤ m)
+lemma good_iff (m : ℕ) (v : Exponent) :
+    good m v ↔ 0 ≤ v.1 ∧ 0 ≤ v.2.1 ∧ 0 ≤ v.2.2 ∧
+      2 * v.1 + v.2.1 ≤ (m : ℤ) ∧ v.2.2 ≤ (m : ℤ) := by
+  constructor
+  · intro hv
+    have ⟨hx, hy, hz⟩ := hv (false, false, false)
+    have ⟨_, hxy, hzm⟩ := hv (true, true, true)
+    exact ⟨hx, hy, hz, hxy, hzm⟩
+  · rintro ⟨hx, hy, hz, hxy, hzm⟩ ⟨a, b, c⟩
+    have hxm : v.1 ≤ (m : ℤ) := by omega
+    cases a <;> cases b <;> cases c <;> simp [allowed, hx, hy, hz, hxm, hxy, hzm]
 
-theorem mem_S {m : ℕ} (p : ℕ × ℕ × ℕ) :
-    p ∈ S m ↔ 2 * p.1 + p.2.1 ≤ m ∧ p.2.2 ≤ m := by
-  obtain ⟨a, b, c⟩ := p
-  simp only [S, Finset.mem_filter, Finset.mem_product, Finset.mem_range]
+def exponent {m : ℕ} (i : Index m) : Exponent := (i.1.1.val, i.1.2.val, i.2.val)
+
+lemma good_exponent {m : ℕ} (i : Index m) : good m (exponent i) := by
+  apply (good_iff _ _).2
+  have hx := i.1.1.isLt
+  have hy := i.1.2.isLt
+  have hz := i.2.isLt
+  simp only [exponent]
   omega
 
-def ι (p : ℕ × ℕ × ℕ) : Exponent := ((p.1 : ℤ), (p.2.1 : ℤ), (p.2.2 : ℤ))
-
-def τ (v : Exponent) : ℕ × ℕ × ℕ := (v.1.toNat, v.2.1.toNat, v.2.2.toNat)
-
-theorem good_ι {m : ℕ} {p : ℕ × ℕ × ℕ} (hp : p ∈ S m) : good m (ι p) := by
-  rw [mem_S] at hp
-  simp only [good, ι]
+def index {m : ℕ} (v : Exponent) (hv : good m v) : Index m := by
+  have hw := (good_iff _ _).1 hv
+  have hx := hw.1
+  have hy := hw.2.1
+  have hz := hw.2.2.1
+  have hxy := hw.2.2.2.1
+  have hzm := hw.2.2.2.2
+  refine (⟨⟨v.1.toNat, by omega⟩, ⟨v.2.1.toNat, ?_⟩⟩, ⟨v.2.2.toNat, by omega⟩)
+  change v.2.1.toNat < m + 1 - 2 * v.1.toNat
   omega
 
-theorem τ_mem {m : ℕ} {v : Exponent} (h : good m v) : τ v ∈ S m := by
-  rw [mem_S]
-  simp only [τ]
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  omega
+lemma exponent_index {m : ℕ} (v : Exponent) (hv : good m v) :
+    exponent (index v hv) = v := by
+  obtain ⟨hx, hy, hz, _, _⟩ := (good_iff _ _).1 hv
+  exact Prod.ext (Int.toNat_of_nonneg hx)
+    (Prod.ext (Int.toNat_of_nonneg hy) (Int.toNat_of_nonneg hz))
 
-theorem ι_τ {m : ℕ} {v : Exponent} (h : good m v) : ι (τ v) = v := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  obtain ⟨a, b, c⟩ := v
-  simp only [ι, τ, Prod.mk.injEq]
-  simp at h1 h2 h4
-  omega
+lemma index_exponent {m : ℕ} (i : Index m) :
+    index (exponent i) (good_exponent i) = i := by
+  rcases i with ⟨⟨⟨x, hx⟩, ⟨y, hy⟩⟩, ⟨z, hz⟩⟩
+  rfl
 
-theorem τ_ι (p : ℕ × ℕ × ℕ) : τ (ι p) = p := by
-  obtain ⟨a, b, c⟩ := p
-  simp [ι, τ]
-
-def c0 : Chart := (false, false, false)
-
-noncomputable def equivS (K : Type) [Field K] (m : ℕ) : sections K m ≃ₗ[K] (S m → K) := by
+noncomputable def coordinates (K : Type) [Field K] (m : ℕ) :
+    sections K m ≃ₗ[K] (Index m → K) := by
   classical
-  exact
-  { toFun := fun f p => f.1 c0 (ι p.1)
-    invFun := fun g => ⟨fun _ v => if h : good m v then g ⟨τ v, τ_mem h⟩ else 0, by
-      refine ⟨?_, ?_⟩
-      · intro c v hv
-        show (if h : good m v then g ⟨τ v, τ_mem h⟩ else 0) = 0
-        rw [dif_neg]
-        intro hg
-        exact hv (allowed_of_good hg c)
-      · intro c d v
-        rfl⟩
-    map_add' := fun f g => rfl
-    map_smul' := fun r f => rfl
-    left_inv := by
-      intro f
-      apply Subtype.ext
-      funext c v
-      simp only
-      by_cases hg : good m v
-      · rw [dif_pos hg]
-        simp only [ι_τ hg]
-        exact f.2.2 c0 c v
-      · rw [dif_neg hg]
-        obtain ⟨c', hc'⟩ := exists_not_allowed hg
-        rw [f.2.2 c c' v, f.2.1 c' v hc']
-    right_inv := by
-      intro g
-      funext p
-      simp only
-      rw [dif_pos (good_ι p.2)]
-      congr 1 }
+  refine
+    { toFun := fun f i => f.val (false, false, false) (exponent i)
+      invFun := fun g => ⟨fun _ v => if hv : good m v then g (index v hv) else 0, ?_⟩
+      left_inv := ?_
+      right_inv := ?_
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl }
+  · refine ⟨?_, fun _ _ _ => rfl⟩
+    intro c v hc
+    exact dif_neg (fun hv => hc (hv c))
+  · intro f
+    have hf := f.property
+    change (∀ c v, ¬ allowed m c v → f.val c v = 0) ∧
+      (∀ c d v, f.val c v = f.val d v) at hf
+    apply Subtype.ext
+    funext c v
+    change (if hv : good m v then f.val (false, false, false) (exponent (index v hv)) else 0)
+      = f.val c v
+    split_ifs with hv
+    · rw [exponent_index]
+      exact hf.2 _ _ _
+    · obtain ⟨d, hd⟩ := not_forall.mp hv
+      exact ((hf.2 c d v).trans (hf.1 d v hd)).symm
+  · intro g
+    funext i
+    change (if hv : good m (exponent i) then g (index (exponent i) hv) else 0) = g i
+    rw [dif_pos (good_exponent i), index_exponent]
 
-def F (m : ℕ) : ℕ := ∑ a ∈ Finset.range (m + 1), (m + 1 - 2 * a)
-
-theorem F_add_two (m : ℕ) : F (m + 2) = F m + (m + 3) := by
-  unfold F
-  rw [Finset.sum_range_succ', Finset.sum_range_succ]
-  have : ∀ a ∈ Finset.range (m + 1), (m + 2 + 1 - 2 * (a + 1)) = m + 1 - 2 * a := by
-    intro a _
-    omega
-  rw [Finset.sum_congr rfl this]
-  omega
-
-theorem F_formula (m : ℕ) : 4 * F m + m % 2 = (m + 2) ^ 2 := by
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
-    match m, ih with
-    | 0, _ => simp [F]
-    | 1, _ => simp [F, Finset.sum_range_succ]
-    | k + 2, ih =>
-      rw [F_add_two]
-      have := ih k (by omega)
-      have h2 : (k + 2) % 2 = k % 2 := by omega
-      rw [h2]
-      nlinarith
-
-theorem card_S (m : ℕ) : (S m).card = F m * (m + 1) := by
-  rw [S, Finset.card_filter, Finset.sum_product, F, Finset.sum_mul]
-  apply Finset.sum_congr rfl
-  intro a _
-  rw [Finset.sum_product]
-  have hc : ∀ x ∈ Finset.range (m + 1), (∑ y ∈ Finset.range (m + 1),
-      (if 2 * (a, x, y).1 + (a, x, y).2.1 ≤ m then 1 else 0)) =
-      (if 2 * a + x ≤ m then 1 else 0) * (m + 1) := by
-    intro x _
-    split_ifs <;> simp
-  rw [Finset.sum_congr rfl hc]
-  rw [← Finset.sum_mul, ← Finset.card_filter]
-  have : (Finset.range (m + 1)).filter (fun b => 2 * a + b ≤ m) = Finset.range (m + 1 - 2 * a) := by
-    ext b
-    simp only [Finset.mem_filter, Finset.mem_range]
-    omega
-  rw [this, Finset.card_range]
-
-theorem h_eq (K : Type) [Field K] (m : ℕ) : h K m = F m * (m + 1) := by
+lemma count (K : Type) [Field K] (m : ℕ) :
+    4 * h K m = ((m + 2)^2 - m % 2) * (m + 1) := by
+  have hsum : (∑ i ∈ range (m / 2 + 1), (m + 1 - 2 * i)) =
+      (m / 2 + 1) * (m + 1 - m / 2) := by
+    rw [sum_tsub_distrib _ (f := fun _ => m + 1) (g := fun i => 2 * i) (by
+      intro i hi
+      have := mem_range.mp hi
+      omega)]
+    rw [← mul_sum, mul_comm 2, sum_range_id_mul_two]
+    simp only [sum_const, card_range, nsmul_eq_mul, Nat.add_sub_cancel]
+    rw [Nat.mul_sub_left_distrib]
+    rfl
   unfold h
-  rw [(equivS K m).finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_coe, card_S]
+  rw [(coordinates K m).finrank_eq, Module.finrank_fintype_fun_eq_card]
+  simp only [Index, Fintype.card_prod, Fintype.card_sigma, Fintype.card_fin]
+  rw [Fin.sum_univ_eq_sum_range (fun i => m + 1 - 2 * i), hsum, ← mul_assoc]
+  congr 1
+  set q := m / 2
+  apply Nat.eq_sub_of_add_eq
+  obtain hr | hr : m % 2 = 0 ∨ m % 2 = 1 := by omega
+  · have hm : m = 2 * q := by omega
+    have hd : m + 1 - q = q + 1 := by omega
+    rw [hr, hd, hm]
+    ring
+  · have hm : m = 2 * q + 1 := by omega
+    have hd : m + 1 - q = q + 2 := by omega
+    rw [hr, hd, hm]
+    ring
 
-theorem part1 (K : Type) [Field K] (m : ℕ) : 4 * h K m = ((m + 2)^2 - m % 2) * (m + 1) := by
-  rw [h_eq, ← F_formula m]
-  rw [Nat.add_sub_cancel]
-  ring
-
-theorem h_even (K : Type) [Field K] (k : ℕ) :
-    (h K (2 * k) : ℝ) = ((2 * k : ℕ) + 1) * ((2 * k : ℕ) + 2) ^ 2 / 4 := by
-  have e := part1 K (2 * k)
-  have h2 : (2 * k) % 2 = 0 := by omega
-  rw [h2, Nat.sub_zero] at e
-  have e' : (4 : ℝ) * (h K (2 * k) : ℝ) = (((2 * k : ℕ) : ℝ) + 2) ^ 2 * (((2 * k : ℕ) : ℝ) + 1) := by
-    exact_mod_cast e
-  linarith
-
-theorem h_odd (K : Type) [Field K] (k : ℕ) :
-    (h K (2 * k + 1) : ℝ) = ((2 * k + 1 : ℕ) + 1) * ((2 * k + 1 : ℕ) + 2) ^ 2 / 4
-      - (((2 * k + 1 : ℕ) : ℝ) + 1) / 4 := by
-  have e := part1 K (2 * k + 1)
-  have h2 : (2 * k + 1) % 2 = 1 := by omega
-  rw [h2] at e
-  have h3 : (2 * k + 1 + 2) ^ 2 - 1 = 4 * ((k + 1) * (k + 2)) := by
-    have : (2 * k + 1 + 2) ^ 2 = 4 * ((k + 1) * (k + 2)) + 1 := by ring
-    omega
-  rw [h3] at e
-  have e' : (4 : ℝ) * (h K (2 * k + 1) : ℝ) =
-      4 * (((k : ℝ) + 1) * ((k : ℝ) + 2)) * ((2 * (k : ℝ) + 1) + 1) := by
-    exact_mod_cast e
-  push_cast
-  nlinarith
-
-noncomputable def R : ℝ[X] := C (1 / 4 : ℝ) * (X + 1) * (X + 2) ^ 2
-
-theorem eval_R (x : ℝ) : R.eval x = (x + 1) * (x + 2) ^ 2 / 4 := by
-  simp [R]
-  ring
-
-theorem part2 (K : Type) [Field K] (P : ℝ[X]) (B : ℝ) :
+lemma unbounded (K : Type) [Field K] (P : Polynomial ℝ) (B : ℝ) :
     ∃ m : ℕ, B < |(h K m : ℝ) - P.eval (m : ℝ)| := by
-  by_contra hcon
-  push Not at hcon
-  set T := P - R with hT
-  have heven : ∀ k : ℕ, |T.eval ((2 * k : ℕ) : ℝ)| ≤ B := by
-    intro k
-    have := hcon (2 * k)
-    rw [h_even] at this
-    rw [hT, eval_sub, eval_R, abs_sub_comm]
-    convert this using 2
-  have hdeg : T.degree ≤ 0 := by
-    by_contra hd
-    push Not at hd
-    have ht := Polynomial.abs_tendsto_atTop T hd
-    obtain ⟨N, hN⟩ := (ht.eventually_gt_atTop B).exists_forall_of_atTop
-    have := hN ((2 * ⌈N⌉₊ : ℕ) : ℝ) (by
-      have := Nat.le_ceil N
-      push_cast
-      have : (0 : ℝ) ≤ ⌈N⌉₊ := by positivity
-      linarith)
-    linarith [heven ⌈N⌉₊]
-  have hTc := eq_C_of_degree_le_zero hdeg
-  set c := T.coeff 0
-  obtain ⟨k, hk⟩ := exists_nat_gt (2 * (B + |c|))
-  have := hcon (2 * k + 1)
-  rw [h_odd] at this
-  have hP : P = R + C c := by rw [← hTc, hT]; ring
-  rw [hP, eval_add, eval_C, eval_R] at this
-  have e : ((2 * k + 1 : ℕ) + 1) * ((2 * k + 1 : ℕ) + 2) ^ 2 / 4 - (((2 * k + 1 : ℕ) : ℝ) + 1) / 4
-      - ((((2 * k + 1 : ℕ) : ℝ) + 1) * (((2 * k + 1 : ℕ) : ℝ) + 2) ^ 2 / 4 + c)
-      = -(((k : ℝ) + 1) / 2 + c) := by
-    push_cast; ring
-  rw [e, abs_neg] at this
-  have := le_abs_self ((k + 1 : ℝ) / 2 + c)
-  have := neg_abs_le c
-  linarith
+  let Q : Polynomial ℝ := (X + C 2)^2 * (X + C 1) - C 4 * P
+  have he (m : ℕ) : Q.eval (m : ℝ) - (↑(m % 2) : ℝ) * (↑m + 1) =
+      4 * ((h K m : ℝ) - P.eval (m : ℝ)) := by
+    have hc := congrArg (fun n : ℕ => (n : ℝ)) (count K m)
+    have hle : m % 2 ≤ (m + 2)^2 :=
+      (show m % 2 ≤ 1 by omega).trans (Nat.pow_pos (by omega))
+    change (↑(4 * h K m : ℕ) : ℝ) = (↑(((m + 2)^2 - m % 2) * (m + 1) : ℕ) : ℝ) at hc
+    push_cast [Nat.cast_sub hle] at hc
+    simp [Q]
+    linear_combination -hc
+  by_contra! hb
+  have ha (m : ℕ) : |Q.eval (m : ℝ) - (↑(m % 2) : ℝ) * (↑m + 1)| ≤ 4 * B := by
+    rw [he, abs_mul, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 4)]
+    gcongr
+    exact hb m
+  have hdeg : Q.degree ≤ 0 := by
+    by_contra! hp
+    obtain ⟨x, hx⟩ := eventually_atTop.1 ((Q.abs_tendsto_atTop hp).eventually_gt_atTop (4 * B))
+    obtain ⟨n, hn⟩ := exists_nat_gt x
+    have ha' := ha (2 * n)
+    have hmod : (2 * n) % 2 = 0 := by omega
+    simp only [hmod, Nat.cast_zero, zero_mul, sub_zero] at ha'
+    apply (not_lt_of_ge ha') (hx _ ?_)
+    push_cast
+    linarith [Nat.cast_nonneg (α := ℝ) n]
+  have hC : Q = C (Q.coeff 0) := eq_C_of_degree_le_zero hdeg
+  obtain ⟨n, hn⟩ := exists_nat_gt (Q.coeff 0 + 4 * B)
+  have hu := ha (2 * n + 1)
+  have hmod : (2 * n + 1) % 2 = 1 := by omega
+  rw [hmod, hC] at hu
+  simp only [eval_C, Nat.cast_one, one_mul] at hu
+  have hl := neg_abs_le (Q.coeff 0 - (↑(2 * n + 1 : ℕ) + 1))
+  push_cast at hu hl
+  linarith [Nat.cast_nonneg (α := ℝ) n]
 
-end OMA.X242w2C
+end OMA.P_mo_261335
 
-theorem OMA.solution : type_of% @OMA.S_mo_261335.main :=
-  fun K _ => ⟨OMA.X242w2C.part1 K, OMA.X242w2C.part2 K⟩
+theorem OMA.solution : type_of% @OMA.S_mo_261335.main := by
+  intro K _
+  exact ⟨OMA.P_mo_261335.count K, OMA.P_mo_261335.unbounded K⟩

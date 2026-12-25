@@ -33,6 +33,7 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import errno
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,10 @@ REQUIRED = [("lib/lean", ".olean"), ("lib/lean", ".ilean"), ("lib/lean", ".trace
 MAX_FILE = 512 * 1024 * 1024
 MAX_CHAIN = 200
 MAX_STORE = 4 * 1024 ** 3  # bytes of modules kept; past it the least recently used go
+# free space the store's disk must keep (OMA_PREREQ_FREE_GB, default 8), looked at before the overlay and before each
+# build: below it nothing is built or assembled, the check is made without reuse ("disk"), and the whole store goes. The store's own count leaves out
+# build folders, the lanes' copies and the work trees beside it on /mnt
+MIN_FREE = int(float(os.environ.get("OMA_PREREQ_FREE_GB") or 8) * 1024 ** 3)
 FAILED_FOR = 3600  # seconds before a module that could not be stored is tried again
 # Storing a module costs about 25 s and saves about 9 s at every use, this one included.
 WORTH_STORING = 3
@@ -382,7 +387,8 @@ class Store:
             raise Unsure(f"{module} is not stored")
         return files
 
-    def prune(self):
+    def prune(self, limit=None):
+        limit = MAX_STORE if limit is None else limit
         entries = []
         for entry in (self.path / "modules").iterdir():
             try:
@@ -392,7 +398,7 @@ class Store:
                 continue
         total = sum(size for _, size, _ in entries)
         for _, size, entry in sorted(entries):
-            if total <= MAX_STORE:
+            if total <= limit:
                 break
             shutil.rmtree(entry, ignore_errors=True)
             total -= size
@@ -401,6 +407,10 @@ class Store:
         """The template's prebuilt libraries plus these files. Hard links: every sandbox mounts the result read-only
         and works on a copy of its own (tools/check.sh copies the template's build folder)."""
         def link(source, destination):
+            # (a file of the template already there is a hard link to the template's own: replaced, never written
+            # through, so the shared $OMA_FC/.lake/build is never changed)
+            if os.path.lexists(destination):
+                os.unlink(destination)
             try:
                 os.link(source, destination)
             except OSError:
@@ -409,6 +419,15 @@ class Store:
         for name, path in files.items():
             (target / name).parent.mkdir(parents=True, exist_ok=True)
             link(path, target / name)
+
+
+def short_of_space(store, store_path):
+    """Under MIN_FREE free on the store's disk: the whole store goes (it is this job's alone, and remade as needed), and
+    this check is made without reuse."""
+    free = shutil.disk_usage(store_path).free
+    if free < MIN_FREE:
+        store.prune(0)
+        raise Unsure(f"disk: {free // 1024 ** 2} MiB free, under {MIN_FREE // 1024 ** 2} MiB")
 
 
 def overlay(work, store_path, seconds, prefix, ahead=None):
@@ -420,6 +439,7 @@ def overlay(work, store_path, seconds, prefix, ahead=None):
     try:
         chain = Chain(work, fc)
         store = Store(store_path, work, fc, prefix, seconds)
+        short_of_space(store, store_path)
         result["modules"] = len(chain.modules)
         coming = chain.ahead(ahead) if ahead is not None else None
         stored = set()
@@ -437,6 +457,7 @@ def overlay(work, store_path, seconds, prefix, ahead=None):
                     result["why"] = "too few files left that need it" if by_name else "needed for the first time"
                     continue
                 if not found:
+                    short_of_space(store, store_path)   # (before every build: the lanes beside it fill the disk too)
                     found, built = store.fill(module, chain)
             except Unsure as error:
                 result["why"] = str(error)
@@ -450,6 +471,11 @@ def overlay(work, store_path, seconds, prefix, ahead=None):
             store.prune()
     except (Unsure, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         files = {}
+        if isinstance(error, OSError) and error.errno == errno.ENOSPC:   # (the disk filled up: the whole store goes)
+            try:
+                Store(store_path, work, fc, prefix, seconds).prune(0)
+            except Exception:
+                pass
         result["why"] = f"{type(error).__name__}: {error}"
     result["seconds"] = round(time.monotonic() - started, 2)
     result["why"] = re.sub(r"[^ -~]+", " ", result["why"])[:500]

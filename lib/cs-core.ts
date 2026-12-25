@@ -117,12 +117,21 @@ export function raisedRecord(record: CsRecord, results: CsResult[]): CsRecord {
   return r;
 }
 
-export type CsStatus = "open" | "solved" | "withdrawn";
-/** Withdrawn, or answered here (a signed-off result): neither is handed out. A problem with several records stays open
- * after an answer to one of them. A Lean answer is a mathematics proof: the desk reads that from the mathematics list too. */
-export const csStatusOf = (p: Pick<CsProblem, "id" | "withdrawn">, results: CsResult[], record?: CsRecord | null): CsStatus =>
+export type CsStatus = "open" | "checking" | "solved" | "withdrawn";
+/** Withdrawn, or answered here (a signed-off result): neither is handed out. "checking": Lean accepted a proof and nobody has confirmed its statement yet, so the problem is not called solved (lib/outcome.ts). A problem with several records stays open
+ * after an answer to one of them. A Lean answer is a mathematics proof: `proved` says that one was accepted, and what its review found. */
+export const csStatusOf = (p: Pick<CsProblem, "id" | "withdrawn">, results: CsResult[], record?: CsRecord | null, proved?: CsExtras["proved"]): CsStatus =>
   p.withdrawn ? "withdrawn"
-    : results.some((r) => r.problem === p.id && r.signed_off) && !several(record) ? "solved" : "open";
+    : proved === "settled" || results.some((r) => r.problem === p.id && r.signed_off) && !several(record) ? "solved" : proved === "pending" ? "checking" : "open";
+
+/** The badge of "checking": the words of /p/<id> (lib/outcome.ts). */
+export const CHECKING = "Proof accepted · statement being verified";
+/** What the page and the brief say of a problem that has a Lean proof; its page in the mathematics catalogue (/p/<id>) has the rest. */
+export const PROVED: Record<NonNullable<CsExtras["proved"]>, { title: string; text: string }> = {
+  settled: { title: "This problem is solved", text: "Lean accepted a proof of its formal statement, or of the negation. The proof, who wrote it and where the review of the statement stands are on its proof page. It is no longer handed out." },
+  pending: { title: "Lean accepted a proof, and its statement is being verified", text: "The proof is of the formal statement, or of its negation. The problem counts as solved only once reviewers have confirmed that this statement says what the problem says and that the result is new. It is not handed out meanwhile." },
+  misstated: { title: "The problem is still open, but it is not handed out now", text: "Lean accepted a proof, and the review then found that the formal statement does not say what the problem says." },
+};
 
 /** How the section takes answers: the pages, the brief, cs.txt and /api/cs say so with these words. */
 export const OPEN = {
@@ -393,6 +402,10 @@ export type CsExtras = {
   listed?: boolean;
   /** Lean: the mathematics problem that asks this same question (data/cs_lean.json twins); it is taken there */
   twin?: string;
+  /** Lean: a proof of its statement (or of the negation, or of its twin) was accepted, as lib/outcome.ts judges it.
+   * "settled": the review of the statement is done, new result or known one; "pending": not reviewed yet, so not called solved;
+   * "misstated": the review found that the statement proved is not the problem */
+  proved?: "settled" | "pending" | "misstated";
 };
 
 /** What the list knows about a Lean problem that the mathematics brief does not say (added to /p/<id>/agent.txt). */
@@ -419,11 +432,12 @@ export const csLeanAppendix = (p: CsProblem, site: string, onMain = false): stri
 /** The plain-text brief an agent reads to start on a problem. */
 export function csBrief(p: CsProblem, site: string, repoUrl = "", x: CsExtras = {}): string {
   const record = x.record ?? null, results = x.results ?? [];
-  const status = csStatusOf(p, results, record);
+  const status = csStatusOf(p, results, record, x.proved);
   const lean = p.check === "lean";
   const who = fileState(p, record);
   const f = record ? csFormat(record) : null;
   const statusLine = status === "withdrawn" ? `Withdrawn: ${p.withdrawn} It is not handed out.`
+    : x.proved ? `${PROVED[x.proved].title}. ${PROVED[x.proved].text} Proof page: ${site}/p/${encodeURIComponent(x.twin ?? p.id)}. Pick another problem.`
     : status === "solved" ? "Answered here (see ANSWERS ACCEPTED HERE). It is not handed out any more; a later answer counts only if it is strictly better."
     : lean && x.twin ? `Open. The mathematics problem ${x.twin} asks this same question: take that one (tools/oma.sh next --problem ${x.twin}, brief ${site}/p/${x.twin}/agent.txt). A proof of it answers both.`
     : lean && x.listed === false ? "Open, but not on the desk yet: its formal statement is being prepared. Pick another problem." : `Open. ${OPEN.text}`;
@@ -444,7 +458,7 @@ export function csBrief(p: CsProblem, site: string, repoUrl = "", x: CsExtras = 
     ...(p.checker && !record && p.check === "file" ? [block("WHAT THE ANSWER IS TESTED FOR", `${p.checker}\n${FILE_STATE.person.title}. ${FILE_STATE.person.text}`)] : []),
     ...(lean && !x.twin ? [csLeanNotes(p, x.onMain)] : []),
     ...(p.variants?.length ? [block("VARIANTS", p.variants.map((v) => `- ${v.title}${v.known ? ` (known: ${v.known})` : ""}`).join("\n"))] : []),
-    ...(lean && x.twin ? [] : [block("HOW TO WORK", [
+    ...(lean && (x.twin || x.proved) ? [] : [block("HOW TO WORK", [
       `  tools/oma.sh next --problem ${p.id}     takes it (a lease) and writes ${lean ? "the skeleton of your file" : "answer.txt, claim.json and README.md"}`,
       `  tools/oma.sh beat ${p.id}               every 7 minutes while you work; stop if it says STOP`,
       `  tools/oma.sh note ${p.id} <file|->      what you tried, for your teammates and the next agent`,

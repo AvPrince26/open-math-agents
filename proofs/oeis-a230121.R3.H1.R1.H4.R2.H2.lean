@@ -1,57 +1,53 @@
 import OMAReductions.R_oeis_a230121_R3_H1_R1_H4_R2
-import Mathlib
 
--- Step oeis-a230121.R3.H1.R1.H4.R2.H2: if a > 2b or c > 2d use that factor itself; otherwise the Eisenstein product gives r = ac+ad+bd (or ac+bc+bd) and s = |ad - bc| with r > 2s and r^2+rs+s^2 equal to the product
 -- Credit: @jacobtop-tcg
 
+/-!
+If `a > 2b` or `c > 2d`, that factor is already in the sector `r > 2s`.
+Otherwise both factors lie near the boundary, and the Eisenstein product
+`(a + bρ)(c + dρ̄)` has coordinates `(ac + ad + bd, bc - ad)` (or the
+symmetric pair), which lie in the sector.
+-/
+
 theorem OMA.solution : OMA.R_oeis_a230121_R3_H1_R1_H4_R2.H2 := by
-  show ∀ a b c d : ℕ, 0 < b → b ≤ a → 0 < d → d ≤ c → a*d ≠ b*c → ∃ r s : ℕ, 0 < s ∧ 2*s < r ∧ r*r+r*s+s*s ∣ (a*a+a*b+b*b)*(c*c+c*d+d*d)
   intro a b c d hb hba hd hdc hne
-  by_cases h1 : 2*b < a
-  · exact ⟨a, b, hb, h1, Dvd.intro _ rfl⟩
-  by_cases h2 : 2*d < c
-  · exact ⟨c, d, hd, h2, Dvd.intro_left _ rfl⟩
-  have ha2 : a ≤ 2*b := Nat.le_of_not_lt h1
-  have hc2 : c ≤ 2*d := Nat.le_of_not_lt h2
-  have hbd : 0 < b*d := Nat.mul_pos hb hd
-  have e1 : b*c ≤ a*c := Nat.mul_le_mul_right c hba
-  have e2 : b*d ≤ a*d := Nat.mul_le_mul_right d hba
-  have e3 : a*d ≤ a*c := Nat.mul_le_mul_left a hdc
-  have e4 : b*d ≤ b*c := Nat.mul_le_mul_left b hdc
-  have e5 : b*c ≤ 2*(b*d) := by
-    have h := Nat.mul_le_mul_left b hc2
-    have h' : b*(2*d) = 2*(b*d) := by ring
-    omega
-  have e6 : a*d ≤ 2*(b*d) := by
-    have h := Nat.mul_le_mul_right d ha2
-    have h' : 2*b*d = 2*(b*d) := by ring
-    omega
-  rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-  · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt hlt)
-    have hkpos : 0 < k := by omega
-    have hr : 2*k < a*c+a*d+b*d := by omega
-    have hid : (a*c+a*d+b*d)*(a*c+a*d+b*d)+(a*c+a*d+b*d)*k+k*k = (a*a+a*b+b*b)*(c*c+c*d+d*d) := by
-      have hk' : (k:ℤ) = (b:ℤ)*(c:ℤ) - (a:ℤ)*(d:ℤ) := by
-        have h := congrArg (Nat.cast : ℕ → ℤ) hk
-        push_cast at h
+  by_cases h1 : 2 * b < a
+  · exact ⟨a, b, hb, h1, dvd_mul_right _ _⟩
+  by_cases h2 : 2 * d < c
+  · exact ⟨c, d, hd, h2, dvd_mul_left _ _⟩
+  push_neg at h1 h2
+  rcases Nat.lt_or_gt_of_ne hne with h | h
+  · obtain ⟨e, he⟩ := Nat.exists_eq_add_of_lt h
+    refine ⟨a * c + a * d + b * d, e + 1, Nat.succ_pos _, ?_, ?_⟩
+    · have f1 : b * c ≤ a * c := Nat.mul_le_mul_right c hba
+      have f2 : b * c ≤ b * (2 * d) := Nat.mul_le_mul_left b h2
+      have f3 : b * (2 * d) = 2 * (b * d) := by ring
+      have f4 : b * d ≤ a * d := Nat.mul_le_mul_right d hba
+      have f5 : 0 < a * d := Nat.mul_pos (lt_of_lt_of_le hb hba) hd
+      omega
+    · apply dvd_of_eq
+      have hY : ((e : ℤ) + 1) = (b : ℤ) * c - (a : ℤ) * d := by
+        have := congrArg (fun n : ℕ => (n : ℤ)) he
+        push_cast at this
         linarith
-      have hz : (((a*c+a*d+b*d)*(a*c+a*d+b*d)+(a*c+a*d+b*d)*k+k*k : ℕ) : ℤ) = (((a*a+a*b+b*b)*(c*c+c*d+d*d) : ℕ) : ℤ) := by
-        push_cast
-        rw [hk']
-        ring
-      exact_mod_cast hz
-    exact ⟨a*c+a*d+b*d, k, hkpos, hr, dvd_of_eq hid⟩
-  · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt hgt)
-    have hkpos : 0 < k := by omega
-    have hr : 2*k < a*c+b*c+b*d := by omega
-    have hid : (a*c+b*c+b*d)*(a*c+b*c+b*d)+(a*c+b*c+b*d)*k+k*k = (a*a+a*b+b*b)*(c*c+c*d+d*d) := by
-      have hk' : (k:ℤ) = (a:ℤ)*(d:ℤ) - (b:ℤ)*(c:ℤ) := by
-        have h := congrArg (Nat.cast : ℕ → ℤ) hk
-        push_cast at h
+      zify
+      rw [hY]
+      ring
+  · obtain ⟨e, he⟩ := Nat.exists_eq_add_of_lt h
+    refine ⟨c * a + c * b + d * b, e + 1, Nat.succ_pos _, ?_, ?_⟩
+    · have f1 : d * a ≤ c * a := Nat.mul_le_mul_right a hdc
+      have f2 : d * a ≤ d * (2 * b) := Nat.mul_le_mul_left d h1
+      have f3 : d * (2 * b) = 2 * (d * b) := by ring
+      have f4 : d * b ≤ c * b := Nat.mul_le_mul_right b hdc
+      have f5 : 0 < c * b := Nat.mul_pos (lt_of_lt_of_le hd hdc) hb
+      have f6 : a * d = d * a := Nat.mul_comm a d
+      have f7 : b * c = c * b := Nat.mul_comm b c
+      omega
+    · apply dvd_of_eq
+      have hY : ((e : ℤ) + 1) = (a : ℤ) * d - (b : ℤ) * c := by
+        have := congrArg (fun n : ℕ => (n : ℤ)) he
+        push_cast at this
         linarith
-      have hz : (((a*c+b*c+b*d)*(a*c+b*c+b*d)+(a*c+b*c+b*d)*k+k*k : ℕ) : ℤ) = (((a*a+a*b+b*b)*(c*c+c*d+d*d) : ℕ) : ℤ) := by
-        push_cast
-        rw [hk']
-        ring
-      exact_mod_cast hz
-    exact ⟨a*c+b*c+b*d, k, hkpos, hr, dvd_of_eq hid⟩
+      zify
+      rw [hY]
+      ring

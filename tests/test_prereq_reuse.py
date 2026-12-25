@@ -338,6 +338,31 @@ class Store(Base):
         self.assertEqual([r["reused"] + r["built"] for r in results], [3] * 4)
         self.assertEqual(sum(r["built"] for r in results), 3)
 
+    def test_a_template_file_is_replaced_never_written_through(self):
+        # (25 Dec) the result's files are hard links to the template's own: one of them replaced by a stored file must
+        # be a new file, the shared template unchanged
+        store = prereq_store.Store(self.store, None, self.fc, [], 0)
+        new = self.t / "new.olean"; new.write_text("new")
+        template = self.fc / ".lake/build/lib/lean/Base.olean"
+        before = template.read_text()
+        target = self.t / "assembled"
+        store.assemble(target, {"lib/lean/Base.olean": new})
+        self.assertEqual((target / "lib/lean/Base.olean").read_text(), "new")
+        self.assertEqual(template.read_text(), before)
+
+    def test_batch_check_has_its_own_switch(self):
+        yml = (REPO / ".github/workflows/batch-check.yml").read_text()
+        self.assertIn("OMA_PREREQ_REUSE: ${{ vars.OMA_PREREQ_REUSE_CHECKS || '0' }}", yml)
+        self.assertNotIn("vars.OMA_PREREQ_REUSE ||", yml)
+
+    def test_a_disk_short_of_space_builds_nothing(self):
+        self.filled()
+        self.env = {**self.env, "OMA_PREREQ_FREE_GB": "100000000"}
+        result = self.overlay()
+        self.assertEqual(self.got(result), (0, 0))
+        self.assertIn("disk: ", result["why"])
+        self.assertEqual(self.calls(), [])
+
     def test_the_least_recently_used_modules_go_first(self):
         self.filled()
         store = prereq_store.Store(self.store, None, self.fc, [], 0)
@@ -436,6 +461,28 @@ class Policy(unittest.TestCase):
         self.assertEqual(got, "R fault:checker produced no verdict (exit 75) times of R")
         self.assertEqual(self.check("rejected|does not compile|2000"), "F accepted:ok times of F")
 
+    def test_a_full_check_after_a_rejection_has_check_sh_s_whole_time(self):
+        # (25 Dec) a rejection with reuse after 340 s leaves under check.sh's 3,060 s: no verdict, checked in full later
+        got = self.check("rejected|does not compile|400")
+        self.assertEqual(got, "R fault:checker produced no verdict (exit 75) times of R")
+        shutil.rmtree(self.t / "bc")
+        self.check("rejected|does not compile|330")
+        self.assertEqual(len(self.limits), 2); self.assertGreaterEqual(self.limits[1], 3060)
+
+    def test_a_rejection_too_late_for_a_full_check_is_retried_alone(self):
+        # (25 Dec) its "no verdict (exit 75)" counts as a limit for batch-check.yml's retry alone; another exit 75 not
+        script = r'''
+source <(sed '/^case "\$CMD" in/,$d' "$REPO/tools/batch_check.sh")
+W="$T/n"; mkdir -p "$W"; echo '{"verdict":"fault","reason":"checker produced no verdict (exit 75)"}' > "$W/verdict.json"
+needs_solo_retry "$W" 0 && echo plain-retried || echo plain-kept
+echo 'rejected after 400 s, to be checked again in full' > "$W/reuse.note"
+needs_solo_retry "$W" 0 && echo late-retried || echo late-kept
+'''
+        out = subprocess.run(["bash", "-c", script], env={**os.environ, "REPO": str(REPO), "T": str(self.t),
+                                                          "BC": str(self.t / "bc"), "WS": str(self.t)},
+                             stdout=subprocess.PIPE, text=True).stdout.split()
+        self.assertEqual(out, ["plain-kept", "late-retried"])
+
     def test_a_late_time_limit_keeps_its_own_words(self):
         self.assertEqual(self.check("rejected|timeout: over 30 minutes|2000"),
                          "R rejected:timeout: over 30 minutes times of R")
@@ -524,7 +571,8 @@ class Harness(unittest.TestCase):
     def test_the_lanes_share_one_store_and_show_what_was_reused(self):
         for name in (".github/workflows/batch-check.yml", ".github/workflows/batch-pr.yml"):
             text = (REPO / name).read_text()
-            self.assertIn("OMA_PREREQ_REUSE: ${{ vars.OMA_PREREQ_REUSE || '0' }}", text)
+            self.assertIn("OMA_PREREQ_REUSE: ${{ vars.OMA_PREREQ_REUSE || '0' }}" if name.endswith("batch-pr.yml") else
+                          "OMA_PREREQ_REUSE: ${{ vars.OMA_PREREQ_REUSE_CHECKS || '0' }}", text)
             self.assertIn("OMA_PREREQ_AUDIT: ${{ vars.OMA_PREREQ_AUDIT || '5' }}", text)
             self.assertIn("OMA_PREREQ_STORE: /mnt/oma/prereqs", text)
         for name in ("batch_pr.sh", "site_batch.sh"):

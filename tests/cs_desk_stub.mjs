@@ -55,7 +55,7 @@ const STUBS = {
     // lib/norepeat.ts: what the handle released lately and the stale problems (null: none, the choice as before)
     export const getNoRepeat = async (handle) => { const n = S.norepeat; S.norepeatAsked = [...(S.norepeatAsked ?? []), handle];
       return n ? { released: new Set(n.released ?? []), stale: new Set(n.stale ?? []) } : null; };
-    export const getStats = async () => { if (S.down) throw new Error("down"); return { solved: S.solved.map((problem_id) => ({ problem_id })) }; }, getSolvedNear = async () => (await getStats()).solved, getSteps = async () => [], getStepRows = async () => S.steps ?? [];`,
+    export const getStats = async () => { if (S.down) throw new Error("down"); return { solved: S.solved.map((problem_id) => ({ problem_id })) }; }, getStatsForPage = getStats, getSolvedNear = async () => (await getStats()).solved, getSolvedWhere = async (keep) => (await getStats()).solved.filter((r) => keep(r.problem_id)), getStatsKept = getStats, statsAsOf = () => null, solvedAsOf = () => null, getSteps = async () => [], getStepRows = async () => S.steps ?? [];`,
   "@/lib/team": `export const getFeed = async () => ({ team: [], notes: [] }), boardOp = async () => null, BoardOff = class extends Error {}, deadEnds = async () => [],
     claimTeam = async (id) => { const S = globalThis.__csDesk; S.taken.push(id); return S.held[id] ? { held: true, lease: "x", ...S.held[id] } : { lease: "22222222-2222-2222-2222-222222222222", boardOn: false }; };`,
   "@/lib/desk": `export const bioLimit = async () => null, json = (b, status = 200) => new Response(JSON.stringify(b), { status }), clientIp = () => "1.1.1.1", guarded = (h) => h,

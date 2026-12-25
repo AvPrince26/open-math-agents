@@ -1,121 +1,114 @@
 import OMAStatements.S_mo_51449
-import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Inv
 
-namespace OMA.S_mo_51449_Proof
+open OMA.S_mo_51449
+open scoped Matrix Topology
 
-open NormedSpace
-open scoped Topology
+namespace OMA.P_mo_51449
 
-private lemma commuting_exp_hasDerivAt {𝔸 : Type*} [NormedRing 𝔸] [NormedAlgebra ℝ 𝔸]
-    [CompleteSpace 𝔸] (A B : 𝔸) (w : ℝ → ℝ) (t w' : ℝ)
-    (hAB : A * B = B * A) (hw : HasDerivAt w w' t) :
-    HasDerivAt (fun s : ℝ => exp (s • A + w s • B))
-      ((A + w' • B) * exp (t • A + w t • B)) t := by
-  let : NormedAlgebra ℚ 𝔸 := NormedAlgebra.restrictScalars ℚ ℝ 𝔸
-  have hcomm (s : ℝ) : Commute (s • A) (w s • B) :=
-    (Commute.smul_left hAB s).smul_right (w s)
-  have heq : (fun s : ℝ => exp (s • A + w s • B)) =
-      (fun s : ℝ => exp (s • A) * exp (w s • B)) :=
-    funext fun s => exp_add_of_commute (hcomm s)
-  have hf := hasDerivAt_exp_smul_const' A t
-  have hg : HasDerivAt (fun s : ℝ => exp (w s • B)) ((w' • B) * exp (w t • B)) t := by
-    simpa [Function.comp_def, smul_mul_assoc] using
-      HasDerivAt.scomp t (hasDerivAt_exp_smul_const' B (w t)) hw
-  have hc : Commute (exp (t • A)) (w' • B) :=
-    ((Commute.smul_left hAB t).smul_right w').exp_left
-  rw [heq, exp_add_of_commute (hcomm t), add_mul]
-  have hprod := hf.mul hg
-  change HasDerivAt (fun s : ℝ => exp (s • A) * exp (w s • B)) _ t at hprod
-  rw [← mul_assoc (exp (t • A)) (w' • B), hc.eq] at hprod
-  simpa only [mul_assoc] using hprod
+abbrev Mat := Matrix (Fin 2) (Fin 2) ℝ
 
-private abbrev M := Matrix (Fin 2) (Fin 2) ℝ
+def shear (z : ℝ) : Matˣ where
+  val := !![1, -z; 0, 1]
+  inv := !![1, z; 0, 1]
+  val_inv := by rw [Matrix.mul_fin_two, Matrix.one_fin_two]; simp
+  inv_val := by rw [Matrix.mul_fin_two, Matrix.one_fin_two]; simp
 
-private lemma exp_smul_idempotent (a : ℝ) (P : M) (hP : P * P = P) :
-    exp (a • P) = 1 + (Real.exp a - 1) • P := by
-  have hpow (n : ℕ) : P ^ (n + 1) = P := by
-    induction n with
-    | zero => simp
-    | succ n ih => rw [pow_succ, ih, hP]
-  have hscalar : HasSum (fun n : ℕ => a ^ n / (n.factorial : ℝ)) (Real.exp a) := by
-    rw [Real.exp_eq_exp_ℝ]
-    exact expSeries_div_hasSum_exp a
-  have hzero : HasSum (fun n : ℕ => if n = 0 then (1 : ℝ) else 0) 1 :=
-    hasSum_ite_eq 0 1
-  have hone : HasSum (fun n : ℕ => if n = 0 then (1 : M) else 0) 1 :=
-    hasSum_ite_eq 0 1
-  have hterms :
-      (fun n : ℕ => (n.factorial : ℝ)⁻¹ • (a • P) ^ n) =
-        fun n => (if n = 0 then (1 : M) else 0) +
-          (a ^ n / (n.factorial : ℝ) - (if n = 0 then 1 else 0)) • P := by
-    funext n
-    cases n with
-    | zero => simp
-    | succ n => simp [smul_pow, hpow, smul_smul, div_eq_mul_inv, mul_comm]
-  simp only [exp_eq_tsum ℝ, hterms]
-  exact (hone.add ((hscalar.sub hzero).smul_const P)).tsum_eq
+lemma shear_exp (a z : ℝ) :
+    NormedSpace.exp (!![a, a * z; 0, 0] : Mat) =
+      !![Real.exp a, (Real.exp a - 1) * z; 0, 1] := by
+  have h := Matrix.exp_units_conj (shear z) (Matrix.diagonal ![a, (0 : ℝ)])
+  rw [Matrix.exp_diagonal] at h
+  have hd : Matrix.diagonal (fun i : Fin 2 => NormedSpace.exp (![a, (0 : ℝ)] i)) =
+      (!![Real.exp a, 0; 0, 1] : Mat) := by
+    rw [Matrix.diagonal_fin_two, ← Real.exp_eq_exp_ℝ]
+    simp
+  rw [Pi.exp_def, hd, Matrix.diagonal_fin_two] at h
+  change NormedSpace.exp
+      ((!![1, -z; 0, 1] : Mat) * !![a, 0; 0, 0] * !![1, z; 0, 1]) =
+      (!![1, -z; 0, 1] : Mat) * !![Real.exp a, 0; 0, 1] * !![1, z; 0, 1] at h
+  simp only [Matrix.mul_fin_two, one_mul, mul_one, mul_zero, zero_mul, add_zero,
+    zero_add] at h
+  rw [sub_mul, one_mul, sub_eq_add_neg]
+  exact h
 
-private lemma exp_upper_tri (s : ℝ) (hs : s ≠ 0) :
-    exp (!![s ^ 2, s; (0 : ℝ), 0] : M) =
+def A : Mat := !![0, 1; 0, 0]
+def B : Mat := !![1, 0; 0, 0]
+
+lemma exp_formula (s : ℝ) (hs : s ≠ 0) :
+    NormedSpace.exp (s • A + (s ^ 2) • B) =
       !![Real.exp (s ^ 2), (Real.exp (s ^ 2) - 1) / s; 0, 1] := by
-  let P : M := !![1, s⁻¹; 0, 0]
-  have hP : P * P = P := by
+  have h : s • A + (s ^ 2) • B = !![s ^ 2, s; 0, 0] := by
     ext i j
-    fin_cases i <;> fin_cases j <;> simp [P, Matrix.mul_apply, Fin.sum_univ_two]
-  have hsmul : (!![s ^ 2, s; (0 : ℝ), 0] : M) = (s ^ 2) • P := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> simp [P, pow_two, hs]
-  rw [hsmul, exp_smul_idempotent _ _ hP]
-  ext i j
-  fin_cases i <;> fin_cases j <;> norm_num [P, Matrix.one_apply, div_eq_mul_inv]
+    fin_cases i <;> fin_cases j <;>
+      simp [A, B, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
+  have hsq : s ^ 2 * s⁻¹ = s := by
+    rw [pow_two, mul_assoc, mul_inv_cancel₀ hs, mul_one]
+  rw [h, div_eq_mul_inv, ← shear_exp, hsq]
 
-private lemma noncommuting_counterexample :
-    let A : M := !![0, 1; 0, 0]
-    let B : M := !![1, 0; 0, 0]
-    A * B ≠ B * A ∧
-    deriv (fun s : ℝ => (exp (s • A + (s ^ 2) • B)) 0 1) 1 ≠
-      ((A + (2 : ℝ) • B) * exp ((1 : ℝ) • A + (1 : ℝ) • B)) 0 1 := by
-  intro A B
-  refine ⟨?_, ?_⟩
+lemma commuting_case {𝔸 : Type*} [NormedRing 𝔸] [NormedAlgebra ℝ 𝔸] [CompleteSpace 𝔸]
+    (X Y : 𝔸) (w : ℝ → ℝ) (t v : ℝ) (hxy : X * Y = Y * X)
+    (hw : HasDerivAt w v t) :
+    HasDerivAt (fun s : ℝ => NormedSpace.exp (s • X + w s • Y))
+      ((X + v • Y) * NormedSpace.exp (t • X + w t • Y)) t := by
+  let _ : NormedAlgebra ℚ 𝔸 := .restrictScalars ℚ ℝ 𝔸
+  have hc : Commute X Y := hxy
+  have hsplit (s : ℝ) :
+      NormedSpace.exp (s • X + w s • Y) =
+        NormedSpace.exp (s • X) * NormedSpace.exp (w s • Y) :=
+    NormedSpace.exp_add_of_commute ((hc.smul_left s).smul_right (w s))
+  simp only [hsplit]
+  have hY := (hasDerivAt_exp_smul_const' Y (w t)).scomp t hw
+  have hX := hasDerivAt_exp_smul_const' X t
+  have hcomm : Commute (NormedSpace.exp (t • X)) Y := (hc.smul_left t).exp_left
+  have hmul : HasDerivAt (fun s : ℝ => NormedSpace.exp (s • X) *
+      NormedSpace.exp (w s • Y))
+      ((X * NormedSpace.exp (t • X)) * NormedSpace.exp (w t • Y) +
+        NormedSpace.exp (t • X) * (v • (Y * NormedSpace.exp (w t • Y)))) t :=
+    hX.mul hY
+  convert hmul using 1
+  rw [add_mul, smul_mul_assoc, mul_smul_comm,
+    ← mul_assoc (NormedSpace.exp (t • X)) Y, hcomm.eq]
+  simp only [mul_assoc]
+
+end OMA.P_mo_51449
+
+open OMA.P_mo_51449
+
+theorem OMA.solution : type_of% @OMA.S_mo_51449.main := by
+  refine ⟨commuting_case, ?_⟩
+  change A * B ≠ B * A ∧
+    deriv (fun s : ℝ => (NormedSpace.exp (s • A + (s ^ 2) • B)) 0 1) 1 ≠
+      ((A + (2 : ℝ) • B) * NormedSpace.exp ((1 : ℝ) • A + (1 : ℝ) • B)) 0 1
+  constructor
   · intro h
-    have h01 := congrFun (congrFun h 0) 1
-    norm_num [A, B, Matrix.mul_apply, Fin.sum_univ_two] at h01
-  · have hlin (s : ℝ) : s • A + (s ^ 2) • B = !![s ^ 2, s; 0, 0] := by
-      ext i j
-      fin_cases i <;> fin_cases j <;> simp [A, B]
-    have hev : (fun s : ℝ => (exp (s • A + (s ^ 2) • B)) 0 1) =ᶠ[𝓝 1]
-        (fun s : ℝ => (Real.exp (s ^ 2) - 1) / s) := by
-      filter_upwards [continuousAt_id.eventually_ne one_ne_zero] with s hs
-      simp [hlin s, exp_upper_tri s hs]
-    have hnum : HasDerivAt (fun s : ℝ => Real.exp (s ^ 2) - 1) (2 * Real.exp 1) 1 := by
-      simpa [Function.comp_def, mul_comm] using
-        ((Real.hasDerivAt_exp ((1 : ℝ) ^ 2)).comp 1 (hasDerivAt_pow 2 (1 : ℝ))).sub_const 1
-    have hderiv : HasDerivAt (fun s : ℝ => (Real.exp (s ^ 2) - 1) / s)
+    have he := congrArg (fun M : Mat => M 0 1) h
+    norm_num [A, B, Matrix.mul_fin_two] at he
+  · have hscalar : HasDerivAt (fun s : ℝ => (Real.exp (s ^ 2) - 1) / s)
         (Real.exp 1 + 1) 1 := by
-      have h := hnum.div (hasDerivAt_id (1 : ℝ)) one_ne_zero
-      have hvalue : ((2 * Real.exp 1) * 1 - (Real.exp ((1 : ℝ) ^ 2) - 1) * 1) /
-          (1 : ℝ) ^ 2 = Real.exp 1 + 1 := by
-        norm_num <;> ring
-      change HasDerivAt (fun s : ℝ => (Real.exp (s ^ 2) - 1) / s) _ 1 at h
-      simpa only [id_eq, hvalue] using h
-    have hlhs : deriv (fun s : ℝ => (exp (s • A + (s ^ 2) • B)) 0 1) 1 = Real.exp 1 + 1 :=
-      hev.deriv_eq.trans hderiv.deriv
-    have hrhs_exp : exp ((1 : ℝ) • A + (1 : ℝ) • B) =
-        !![Real.exp 1, Real.exp 1 - 1; 0, 1] := by
-      simpa using (congrArg exp (hlin 1)).trans (exp_upper_tri 1 one_ne_zero)
-    have hrhs : ((A + (2 : ℝ) • B) * exp ((1 : ℝ) • A + (1 : ℝ) • B)) 0 1 =
-        2 * Real.exp 1 - 1 := by
-      rw [hrhs_exp]
-      simp [A, B, Matrix.mul_apply, Fin.sum_univ_two]
-      ring
-    rw [hlhs, hrhs]
-    linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
-
-end OMA.S_mo_51449_Proof
-
-theorem OMA.solution : type_of% @OMA.S_mo_51449.main :=
-  ⟨OMA.S_mo_51449_Proof.commuting_exp_hasDerivAt,
-   OMA.S_mo_51449_Proof.noncommuting_counterexample⟩
+      have hnum : HasDerivAt (fun s : ℝ => Real.exp (s ^ 2) - 1)
+          (Real.exp 1 * 2) 1 := by
+        simpa using (hasDerivAt_pow 2 (1 : ℝ)).exp.sub_const 1
+      have hquot : HasDerivAt (fun s : ℝ => (Real.exp (s ^ 2) - 1) / s)
+          ((Real.exp 1 * 2 * 1 - (Real.exp ((1 : ℝ) ^ 2) - 1) * 1) / (1 : ℝ) ^ 2) 1 :=
+        hnum.fun_div (hasDerivAt_id' (1 : ℝ)) one_ne_zero
+      convert hquot using 1
+      norm_num <;> ring
+    have hentry := hscalar.congr_of_eventuallyEq (f₁ :=
+        fun s : ℝ => (NormedSpace.exp (s • A + (s ^ 2) • B)) 0 1) (by
+      filter_upwards [eventually_ne_nhds (one_ne_zero : (1 : ℝ) ≠ 0)] with s hs
+      rw [exp_formula s hs]
+      rfl)
+    have hmatrix : A + (2 : ℝ) • B = !![2, 1; 0, 0] := by
+      ext i j
+      fin_cases i <;> fin_cases j <;>
+        norm_num [A, B, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
+    have hexp := exp_formula 1 one_ne_zero
+    norm_num at hexp
+    rw [hentry.deriv, hmatrix, one_smul, one_smul, hexp, Matrix.mul_fin_two]
+    change Real.exp 1 + 1 ≠ 2 * (Real.exp 1 - 1) + 1 * 1
+    have hlt := Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)
+    intro h
+    linarith

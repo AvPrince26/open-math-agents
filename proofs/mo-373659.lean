@@ -109,47 +109,19 @@ noncomputable section
 
 /-! ## A perfect field with independent points on the second elliptic curve -/
 
-lemma elliptic (L : Type*) [Field L] [CharZero L] :
-    (gaussian L).IsElliptic ∧ (eisenstein L).IsElliptic := by
-  constructor <;> constructor <;>
-    norm_num [gaussian,eisenstein,WeierstrassCurve.Δ,WeierstrassCurve.b₂,
-      WeierstrassCurve.b₄,WeierstrassCurve.b₆,WeierstrassCurve.b₈,isUnit_iff_ne_zero]
-
+open WeierstrassCurve in
 lemma surface (I : Type*) : surfaceField I := by
   let R := MvPolynomial I ℂ
   let L := FractionRing R
   let K := AlgebraicClosure L
-  let f : R →ₐ[ℂ] L := IsScalarTower.toAlgHom ℂ R L
-  let g : L →ₐ[ℂ] K := IsScalarTower.toAlgHom ℂ L K
-  let x : I → K := fun i => g (f (MvPolynomial.X i))
-  have hx : AlgebraicIndependent ℂ x := by
-    have he : MvPolynomial.aeval x = g.comp f :=
-      MvPolynomial.algHom_ext fun i => MvPolynomial.aeval_X x i
-    rw [algebraicIndependent_iff_injective_aeval,he]
-    exact g.injective.comp (IsFractionRing.injective R L)
-  choose y hy using fun i => IsAlgClosed.exists_pow_nat_eq (x i ^ 3 + 1) (n := 2) (by decide)
-  exact ⟨K,inferInstance,inferInstance,inferInstance,x,y,hx,hy,inferInstance,
-    elliptic (ground x y)⟩
+  let f := IsScalarTower.toAlgHom ℂ R K
+  choose y hy using fun i => IsAlgClosed.exists_pow_nat_eq (f (MvPolynomial.X i) ^ 3 + 1) two_pos
+  exact ⟨K, inferInstance, inferInstance, inferInstance, _, y,
+    (MvPolynomial.algebraicIndependent_X I ℂ).map' (f := f)
+      ((algebraMap L K).injective.comp (IsFractionRing.injective R L)), hy, inferInstance,
+    by norm_num [isElliptic_iff, gaussian, eisenstein, Δ, b₂, b₄, b₆, b₈]⟩
 
-/-! ## The two CM types and the fixed point count -/
-
-lemma no_cube_root : ¬∃ a b : ℚ, a^2 - b^2 + a + 1 = 0 ∧ 2*a*b + b = 0 := by
-  rintro ⟨a,b,ha,hb⟩
-  have hs : (2*a + 1) * b = 0 := by linarith
-  rcases mul_eq_zero.mp hs with h | h
-  · have he : a = -1/2 := by linarith
-    rw [he] at ha
-    have heq : (2*b)^2 = 3 := by linarith
-    have hir : Irrational (Real.sqrt 3) := by norm_num
-    apply hir.ne_rat |2*b|
-    have hh : (↑(2*b : ℚ) : ℝ)^2 = 3 := by exact_mod_cast heq
-    rw [← hh,Real.sqrt_sq_eq_abs,Rat.cast_abs]
-  · rw [h] at ha
-    nlinarith [sq_nonneg (2*a + 1)]
-
-lemma order_three (v : ℤ × ℤ) : turn (turn (turn v)) = v := by
-  ext <;> simp [turn]
-  ring
+/-! ## The fixed point count -/
 
 lemma degree_three : fixedDegree = 3 := by decide
 
@@ -159,33 +131,14 @@ section
 
 variable {I : Type*}
 
-def testRow (I : Type*) : Triple I →+ Coeff I where
-  toFun t := t.1 - t.2.1 - t.2.2
-  map_zero' := by simp
-  map_add' x y := by
-    simp only [Prod.fst_add,Prod.snd_add]
-    abel
+def testRow (I : Type*) : Triple I →+ Coeff I :=
+  AddMonoidHom.mk' (fun t => t.1 - t.2.1 - t.2.2) fun _ _ => by simp; abel
 
-lemma relations (t : Triple I) :
-    t ∈ (degeneracy I).range ↔ testRow I t = 0 := by
-  rw [AddMonoidHom.mem_range]
-  constructor
-  · rintro ⟨⟨u,v⟩,rfl⟩
-    change u + v - u - v = 0
-    abel
-  · intro h
-    change t.1 - t.2.1 - t.2.2 = 0 at h
-    refine ⟨(t.2.1,t.2.2),Prod.ext ?_ rfl⟩
-    change t.2.1 + t.2.2 = t.1
-    rw [add_comm]
-    exact (sub_eq_iff_eq_add.mp (sub_eq_zero.mp h)).symm
-
-lemma trace_eq (a b : Triple I) :
-    QuotientAddGroup.mk' (degeneracy I).range a =
-      QuotientAddGroup.mk' (degeneracy I).range b ↔
-    testRow I a = testRow I b := by
-  rw [QuotientAddGroup.mk'_apply,QuotientAddGroup.mk'_apply,QuotientAddGroup.eq_iff_sub_mem,
-    relations,map_sub,sub_eq_zero]
+lemma trace_eq (a b : Triple I) : (a : Rectangles I) = b ↔ testRow I a = testRow I b := by
+  rw [QuotientAddGroup.eq_iff_sub_mem, ← sub_eq_zero, ← map_sub]
+  generalize a - b = t
+  exact ⟨by rintro ⟨⟨u, v⟩, rfl⟩; exact sub_eq_zero.2 (add_sub_cancel_left u v),
+    fun h => ⟨t.2, Prod.ext (sub_eq_zero.1 ((sub_sub t.1 t.2.1 t.2.2).symm.trans h)).symm rfl⟩⟩
 
 lemma test_diagonal (a : Coeff I) : testRow I (diagonal I a) = a := by
   change fixedDegree • a - a - a = a
@@ -193,72 +146,31 @@ lemma test_diagonal (a : Coeff I) : testRow I (diagonal I a) = a := by
   abel
 
 lemma complete_test (I : Type*) : Bijective (classes I) := by
-  constructor
-  · intro a b h
-    have he := (trace_eq (diagonal I a) (diagonal I b)).mp h
-    rwa [test_diagonal,test_diagonal] at he
-  · intro z
-    obtain ⟨t,rfl⟩ := QuotientAddGroup.mk'_surjective (degeneracy I).range z
-    exact ⟨testRow I t,(trace_eq _ _).mpr (test_diagonal _)⟩
+  refine ⟨fun a b h => ?_, fun z => ?_⟩
+  · simpa only [test_diagonal] using (trace_eq _ _).1 h
+  · obtain ⟨t, rfl⟩ := QuotientAddGroup.mk_surjective z
+    exact ⟨testRow I t, (trace_eq _ _).2 (test_diagonal _)⟩
 
 end
 
 /-! ## Realizing every cyclic order in the torus -/
 
-lemma order_in_circle (n : ℕ) : ∃ z : AddCircle (1 : ℝ), addOrderOf z = n := by
-  by_cases hn : n = 0
-  · subst n
-    let z : AddCircle (1 : ℝ) := ↑(Real.sqrt 2)
-    refine ⟨z,?_⟩
-    by_contra hc
-    have he := addOrderOf_nsmul_eq_zero z
-    change addOrderOf z • (↑(Real.sqrt 2) : AddCircle (1 : ℝ)) = 0 at he
-    rw [← AddCircle.coe_nsmul,AddCircle.coe_eq_zero_iff] at he
-    obtain ⟨m,hm⟩ := he
-    rw [zsmul_one,nsmul_eq_mul] at hm
-    apply irrational_sqrt_two.ne_rational m (addOrderOf z)
-    rw [Int.cast_natCast,eq_div_iff (by exact_mod_cast hc),mul_comm]
-    exact hm.symm
-  · let _ : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
-    have h := AddCircle.addOrderOf_coe_rat (p := (1 : ℝ)) (q := (n : ℚ)⁻¹)
-    rw [Rat.inv_natCast_den_of_pos (Nat.pos_of_ne_zero hn)] at h
-    exact ⟨_,h⟩
-
 lemma torus_order (n : ℕ) : ∃ z : Torus, addOrderOf z = n := by
-  obtain ⟨v,hv⟩ := order_in_circle n
-  let f : AddCircle (1 : ℝ) →+ Torus := AddMonoidHom.inl _ _
-  have hi : Injective f := fun a b h => congrArg Prod.fst h
-  exact ⟨_,(addOrderOf_injective f hi v).trans hv⟩
-
-def divide (m : ℤ) (z : Torus) : Torus :=
-  if z = 0 then 0 else (DivisibleBy.div z.1 m,DivisibleBy.div z.2 m)
-
-lemma divide_zero (m : ℤ) : divide m 0 = 0 := by
-  exact if_pos rfl
+  obtain ⟨v, hv⟩ : ∃ v : AddCircle (1 : ℝ), addOrderOf v = n := by
+    rcases n.eq_zero_or_pos with rfl | h
+    · exact ⟨√2, addOrderOf_eq_zero_iff.2 (AddCircle.not_isOfFinAddOrder_iff_forall_rat_ne_div.2
+        fun q h => irrational_sqrt_two.ne_rat q (h.trans (div_one _)).symm)⟩
+    · exact ⟨_, AddCircle.addOrderOf_period_div h⟩
+  exact ⟨(v, v), by simp [Prod.addOrderOf_mk, hv]⟩
 
 /-! ## Divisibility with finite supports -/
 
-abbrev coeff_divisible (I : Type*) : DivisibleBy (Coeff I) ℤ where
-  div a m := Finsupp.mapRange (divide m) (divide_zero m) a
-  div_zero a := by
-    apply Finsupp.ext
-    intro i
-    rw [Finsupp.mapRange_apply,Finsupp.zero_apply,divide]
-    split
-    · rfl
-    · rw [DivisibleBy.div_zero,DivisibleBy.div_zero]
-      rfl
-  div_cancel := by
-    intro m a hm
-    apply Finsupp.ext
-    intro i
-    rw [Finsupp.smul_apply,Finsupp.mapRange_apply]
-    by_cases hi : a i = 0
-    · rw [hi,divide_zero,smul_zero]
-    · rw [divide,if_neg hi,Prod.smul_mk,DivisibleBy.div_cancel _ hm,
-        DivisibleBy.div_cancel _ hm]
+instance (I : Type*) : DivisibleBy (Coeff I) ℤ :=
+  divisibleByOfSMulRightSurj _ _ fun {n} hn a => ⟨Finsupp.mapRange
+    (fun z : Torus => DivisibleBy.div z n - DivisibleBy.div 0 n) (sub_self _) a,
+    by ext <;> simp [smul_sub, DivisibleBy.div_cancel _ hn]⟩
 
-/-! ## A maximal partial embedding -/
+/-! ## A maximal partial embedding and the free coordinate -/
 
 section
 
@@ -271,127 +183,58 @@ def good (B : Graph G) : Prop :=
   ∀ z ∈ B, (z.1 = 0 ↔ z.2 = 0) ∧
     ∀ i, z.2 i ≠ 0 → ∃ b, (i,b) ∈ B
 
-lemma bottom_good : good (⊥ : Graph G) := by
-  intro z hz
-  rw [Submodule.mem_bot] at hz
-  simp [hz]
-
-lemma good_chain {s : Set (Graph G)} (hs : ∀ B ∈ s, good B)
-    (hne : s.Nonempty) (hc : IsChain (· ≤ ·) s) : good (sSup s) := by
-  intro z hz
-  obtain ⟨B,hB,hzB⟩ := (Submodule.mem_sSup_of_directed hne hc.directedOn).mp hz
-  obtain ⟨h,h'⟩ := hs B hB z hzB
-  refine ⟨h,?_⟩
-  intro i hi
-  obtain ⟨b,hb⟩ := h' i hi
-  exact ⟨b,(le_sSup hB : B ≤ sSup s) hb⟩
-
-lemma maximal_graph (G : Type*) [AddCommGroup G] : ∃ B : Graph G, Maximal good B := by
-  have h := zorn_le_nonempty₀ {B : Graph G | good B}
-  obtain ⟨B,_,hB⟩ := h (by
-    intro c hc hchain y hy
-    exact ⟨sSup c,good_chain (fun B hB => hc hB) ⟨y,hy⟩ hchain,fun _ hz => le_sSup hz⟩)
-    ⊥ bottom_good
-  exact ⟨B,hB⟩
-
-end
-
-/-! ## Extending the map and finding a free coordinate -/
-
-section
-
-variable {G : Type*} [AddCommGroup G] {B : Graph G}
-
-def extendsGraph (B : Graph G) (f : G →+ Coeff G) :=
-  ∀ z ∈ B, f z.1 = z.2
-
-lemma extend (hB : good B) : ∃ f, extendsGraph B f := by
-  let u : B →+ G := (AddMonoidHom.fst G (Coeff G)).comp B.subtype.toAddMonoidHom
-  let v : B →+ Coeff G := (AddMonoidHom.snd G (Coeff G)).comp B.subtype.toAddMonoidHom
-  have hu : Injective u := by
-    apply (injective_iff_map_eq_zero u).mpr
-    intro z hz
-    exact Subtype.ext (Prod.ext hz ((hB z.val z.property).1.mp hz))
-  let _ := coeff_divisible G
-  obtain ⟨f,hf⟩ := (Module.Baer.of_divisible (Coeff G)).extension_property_addMonoidHom u hu v
-  exact ⟨f,fun z hz => DFunLike.congr_fun hf ⟨z,hz⟩⟩
-
-lemma fresh (hB : good B) {f : G →+ Coeff G} (hf : extendsGraph B f)
-    {x : G} (hx : x ≠ 0) (hk : f x = 0) :
-    ∀ z ∈ B, z.2 x = 0 := by
-  intro z hz
-  by_contra h
-  obtain ⟨b,hb⟩ := (hB z hz).2 x h
-  exact hx ((hB _ hb).1.mpr ((hf _ hb).symm.trans hk))
-
-lemma same_annihilator {x : G} {t : Torus} (ht : addOrderOf t = addOrderOf x) (m : ℤ) :
-    m • t = 0 ↔ m • x = 0 := by
-  rw [← addOrderOf_dvd_iff_zsmul_eq_zero,← addOrderOf_dvd_iff_zsmul_eq_zero,ht]
-
-end
-
-/-! ## Adjoining one new cyclic summand -/
-
-section
-
-variable {G : Type*} [AddCommGroup G] {B : Graph G}
-
-lemma bigger_good (hB : good B) {f : G →+ Coeff G} (hf : extendsGraph B f)
-    {x : G} (hx : x ≠ 0) (hk : f x = 0) {t : Torus} (ht : addOrderOf t = addOrderOf x) :
-    good (B ⊔ Submodule.span ℤ {(x,Finsupp.single x t)}) := by
-  intro w hw
-  obtain ⟨z,hz,y,hy,rfl⟩ := Submodule.mem_sup.mp hw
-  obtain ⟨m,rfl⟩ := Submodule.mem_span_singleton.mp hy
-  have hz0 := fresh hB hf hx hk z hz
-  have hv := (hB z hz).1
-  simp only [Prod.fst_add,Prod.snd_add,Prod.smul_fst,Prod.smul_snd,Finsupp.smul_single]
-  constructor
-  · constructor
-    · intro h
-      have ha := congrArg f h
-      rw [map_add,hf z hz,map_zsmul,hk,smul_zero,add_zero,map_zero] at ha
-      rw [hv.mpr ha,zero_add] at h
-      rw [ha,(same_annihilator ht m).mpr h,Finsupp.single_zero,add_zero]
-    · intro h
-      have hb := DFunLike.congr_fun h x
-      rw [Finsupp.add_apply,hz0,zero_add,Finsupp.single_eq_same,Finsupp.zero_apply] at hb
-      rw [hb,Finsupp.single_zero,add_zero] at h
-      rw [hv.mpr h,(same_annihilator ht m).mp hb,zero_add]
-  · intro i hi
-    by_cases he : i = x
-    · subst i
-      exact ⟨Finsupp.single x t,Submodule.mem_sup_right
-        (Submodule.subset_span (Set.mem_singleton _))⟩
-    · rw [Finsupp.add_apply,Finsupp.single_eq_of_ne he,add_zero] at hi
-      obtain ⟨b,hb⟩ := (hB z hz).2 i hi
-      exact ⟨b,Submodule.mem_sup_left hb⟩
-
 end
 
 /-! ## The extension has zero kernel -/
 
-lemma embed_coeff (G : Type*) [AddCommGroup G] :
-    ∃ f : G →+ Coeff G, Injective f := by
-  obtain ⟨B,hB⟩ := maximal_graph G
-  obtain ⟨f,hf⟩ := extend hB.1
-  refine ⟨f,(injective_iff_map_eq_zero f).mpr ?_⟩
-  intro x hk
+lemma embed_coeff (G : Type*) [AddCommGroup G] : ∃ f : G →+ Coeff G, Injective f := by
+  obtain ⟨B, -, hB⟩ : ∃ B : Graph G, ⊥ ≤ B ∧ Maximal good B :=
+    zorn_le_nonempty₀ {B | good B} (fun c hc hchain y hy => ⟨sSup c, fun z hz => by
+      obtain ⟨B, hB, hzB⟩ := (Submodule.mem_sSup_of_directed ⟨y, hy⟩ hchain.directedOn).1 hz
+      exact ⟨(hc hB z hzB).1, fun i hi => ((hc hB z hzB).2 i hi).imp fun _ hb => le_sSup hB hb⟩,
+      fun _ => le_sSup⟩) ⊥ (by simp [good])
+  obtain ⟨f, hf⟩ : ∃ f : G →+ Coeff G, ∀ z ∈ B, f z.1 = z.2 :=
+    ((Module.Baer.of_divisible (Coeff G)).extension_property_addMonoidHom
+      ((AddMonoidHom.fst _ _).comp B.subtype.toAddMonoidHom)
+      ((injective_iff_map_eq_zero _).2 fun z hz => Subtype.ext (Prod.ext hz ((hB.1 _ z.2).1.1 hz)))
+      ((AddMonoidHom.snd _ _).comp B.subtype.toAddMonoidHom)).imp
+      fun _ hf z hz => DFunLike.congr_fun hf ⟨z, hz⟩
+  refine ⟨f, (injective_iff_map_eq_zero f).2 fun x hk => ?_⟩
   by_contra hx
-  obtain ⟨t,ht⟩ := torus_order (addOrderOf x)
-  have he := hB.2 (bigger_good hB.1 hf hx hk ht) le_sup_left
-  have hb : (x,Finsupp.single x t) ∈ B :=
-    he (Submodule.mem_sup_right (Submodule.subset_span (Set.mem_singleton _)))
-  exact hx ((hB.1 _ hb).1.mpr ((hf _ hb).symm.trans hk))
-
+  obtain ⟨t, ht⟩ := torus_order (addOrderOf x)
+  have hs : ∀ m : ℤ, m • t = 0 ↔ m • x = 0 := by simp [← addOrderOf_dvd_iff_zsmul_eq_zero, ht]
+  have hg : good (B ⊔ Submodule.span ℤ {(x, Finsupp.single x t)}) := by
+    intro w hw
+    obtain ⟨z, hz, y, hy, rfl⟩ := Submodule.mem_sup.mp hw
+    obtain ⟨m, rfl⟩ := Submodule.mem_span_singleton.mp hy
+    have hz0 : z.2 x = 0 := Classical.byContradiction fun h =>
+      let ⟨b, hb⟩ := (hB.1 z hz).2 x h; hx ((hB.1 _ hb).1.2 ((hf _ hb).symm.trans hk))
+    have hv := (hB.1 z hz).1
+    refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun i hi => ?_⟩
+    · have ha : z.2 = 0 := by simpa [hf z hz, hk] using congrArg f h
+      simp [hv.2 ha] at h
+      simp [ha, (hs m).2 h]
+    · have hb : m • t = 0 := by simpa [hz0] using DFunLike.congr_fun h x
+      simp [hb] at h
+      simp [hv.2 h, (hs m).1 hb]
+    · by_cases he : i = x
+      · subst he
+        exact ⟨_, Submodule.mem_sup_right (Submodule.mem_span_singleton_self _)⟩
+      · exact ((hB.1 z hz).2 i (by simpa [Finsupp.single_eq_of_ne he] using hi)).imp
+          fun _ => Submodule.mem_sup_left
+  have hb := hB.2 hg le_sup_left (Submodule.mem_sup_right (Submodule.mem_span_singleton_self _))
+  exact hx ((hB.1 _ hb).1.2 ((hf _ hb).symm.trans hk))
 end
 
 end OMA.S_mo_373659
 
-open OMA.S_mo_373659
-
+open OMA.S_mo_373659 in
 theorem OMA.solution : type_of% @OMA.S_mo_373659.main := by
-  refine ⟨no_cube_root,order_three,degree_three,?_⟩
-  intro G _
-  obtain ⟨e,he⟩ := embed_coeff G
-  exact ⟨surface G,fun _ _ => trace_eq _ _,complete_test G,
-    e,(complete_test G).1.comp he⟩
+  refine ⟨?_, fun v => ?_, degree_three, fun G _ => ⟨surface G, trace_eq, complete_test G,
+    (embed_coeff G).imp fun _ => (complete_test G).1.comp⟩⟩
+  · rintro ⟨a, b, ha, hb⟩
+    rcases mul_eq_zero.1 (by linarith : (2*a + 1) * b = 0) with h | h
+    · exact ((irrational_sqrt_ratCast_iff (q := 3)).1 (by norm_num)).1 ⟨2*b, by nlinarith⟩
+    · nlinarith [sq_nonneg (2*a + 1)]
+  · ext <;> simp [turn]
+    ring

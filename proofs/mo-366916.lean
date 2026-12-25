@@ -1,139 +1,127 @@
 import OMAStatements.S_mo_366916
-import Mathlib
 
-namespace OMA.W3011.mo366916
-
-open Filter OMA.S_mo_366916
+open OMA.S_mo_366916
+open Filter
 open scoped Topology
 
-theorem partA : ∀ x, (∀ y, lefschetzQuadratic (x + y) -
-      lefschetzQuadratic x - lefschetzQuadratic y = 0) → x = 0 := by
-  intro x h
-  have e : ∀ y, lefschetzQuadratic (x + y) - lefschetzQuadratic x - lefschetzQuadratic y =
-      x 0 * y 1 + y 0 * x 1 + 2 * x 2 * y 2 := by
-    intro y
-    simp only [lefschetzQuadratic, Pi.add_apply]
-    ring
-  have h0 := h (Pi.single 1 1)
-  have h1 := h (Pi.single 0 1)
-  have h2 := h (Pi.single 2 1)
-  rw [e] at h0 h1 h2
-  simp at h0 h1 h2
+namespace OMA.P_mo_366916
+
+private abbrev V := Fin 3 → ℂ
+private abbrev W := Fin 5 → ℂ
+
+private lemma quadratic_nondegenerate (x : V)
+    (h : ∀ y, lefschetzQuadratic (x + y) -
+      lefschetzQuadratic x - lefschetzQuadratic y = 0) : x = 0 := by
+  have h₀ := h ![0, 1, 0]
+  have h₁ := h ![1, 0, 0]
+  have h₂ := h ![0, 0, 1]
+  simp [lefschetzQuadratic] at h₀ h₁ h₂
   funext i
   fin_cases i
-  · simpa using h0
-  · simpa using h1
-  · simpa using h2
+  · change x 0 = 0
+    linear_combination h₀
+  · change x 1 = 0
+    linear_combination h₁
+  · change x 2 = 0
+    linear_combination h₂ / 2
 
-theorem partB (R : Type) [CommRing R] (p : Fin 5 → R) (b t : R) :
+private lemma chart_equations (R : Type) [CommRing R] (p : Fin 5 → R) (b t : R) :
     chartLiesInFiber p b t ↔
-      b = -(p 2 + (p 4) ^ 2) * p 1 - 2 * p 3 * p 4 ∧ t = chartProjection p := by
-  unfold chartLiesInFiber chartProjection
-  simp only [QuadraticAlgebra.ext_iff, pow_two, QuadraticAlgebra.re_add,
-    QuadraticAlgebra.im_add, QuadraticAlgebra.re_mul, QuadraticAlgebra.im_mul]
+      b = -(p 2 + (p 4) ^ 2) * p 1 - 2 * p 3 * p 4 ∧
+      t = chartProjection p := by
+  simp only [chartLiesInFiber, pow_two, QuadraticAlgebra.ext_iff,
+    QuadraticAlgebra.re_add, QuadraticAlgebra.im_add, QuadraticAlgebra.re_mul,
+    QuadraticAlgebra.im_mul, zero_mul, one_mul, mul_one, zero_add]
   constructor
-  · rintro ⟨h1, h2⟩
+  · rintro ⟨hre, him⟩
     constructor
-    · linear_combination h2
-    · linear_combination -h1
-  · rintro ⟨h1, h2⟩
-    constructor
-    · rw [h2]; ring
-    · rw [h1]; ring
+    · linear_combination him
+    · unfold chartProjection
+      linear_combination -hre
+  · rintro ⟨rfl, rfl⟩
+    unfold chartProjection
+    constructor <;> ring
 
-theorem partD : HasFDerivAt (chartProjection (R := ℂ)) (0 : (Fin 5 → ℂ) →L[ℂ] ℂ) 0 := by
-  have h0 := hasFDerivAt_apply (𝕜 := ℂ) (0 : Fin 5) (0 : Fin 5 → ℂ)
-  have h2 := hasFDerivAt_apply (𝕜 := ℂ) (2 : Fin 5) (0 : Fin 5 → ℂ)
-  have h3 := hasFDerivAt_apply (𝕜 := ℂ) (3 : Fin 5) (0 : Fin 5 → ℂ)
-  have h4 := hasFDerivAt_apply (𝕜 := ℂ) (4 : Fin 5) (0 : Fin 5 → ℂ)
-  have hall := (h3.mul h3).add ((h2.add (h4.mul h4)).mul h0)
-  have hfun : chartProjection (R := ℂ) = fun p : Fin 5 → ℂ =>
-      p 3 * p 3 + (p 2 + p 4 * p 4) * p 0 := by
-    funext p
-    simp [chartProjection, pow_two]
-  rw [hfun]
-  exact hall.congr_fderiv (by ext v; simp)
+private lemma critical_origin :
+    HasFDerivAt (chartProjection (R := ℂ)) (0 : W →L[ℂ] ℂ) 0 := by
+  have hp (i : Fin 5) : HasFDerivAt (fun p : W => p i) (ContinuousLinearMap.proj i) 0 :=
+    (ContinuousLinearMap.proj i : W →L[ℂ] ℂ).hasFDerivAt
+  have hsq (i : Fin 5) : HasFDerivAt (fun p : W => (p i) ^ 2) (0 : W →L[ℂ] ℂ) 0 := by
+    refine ((hp i).pow 2).congr_fderiv ?_
+    apply ContinuousLinearMap.ext
+    intro p
+    simp
+  change HasFDerivAt (fun p : W => (p 3) ^ 2 + (p 2 + (p 4) ^ 2) * p 0)
+    (0 : W →L[ℂ] ℂ) 0
+  refine ((hsq 3).add (((hp 2).add (hsq 4)).mul (hp 0))).congr_fderiv ?_
+  apply ContinuousLinearMap.ext
+  intro p
+  simp
 
-theorem key (g h : (Fin 5 → ℂ) → ℂ) (hg0 : g 0 = 0) (hh0 : h 0 = 0)
-    (hg : DifferentiableAt ℂ g 0) (hh : DifferentiableAt ℂ h 0)
-    (hf : ∀ᶠ p in 𝓝 0, chartProjection p = g p * h p) (v : Fin 5 → ℂ) :
-    v 3 ^ 2 + v 2 * v 0 = fderiv ℂ g 0 v * fderiv ℂ h 0 v := by
-  have hl : HasDerivAt (fun t : ℂ => t • v) v 0 := by
-    simpa using (hasDerivAt_id (0 : ℂ)).smul_const v
-  have hg' : HasDerivAt (fun t : ℂ => g (t • v)) (fderiv ℂ g 0 v) 0 :=
-    hg.hasFDerivAt.comp_hasDerivAt_of_eq (0 : ℂ) hl (by simp)
-  have hh' : HasDerivAt (fun t : ℂ => h (t • v)) (fderiv ℂ h 0 v) 0 :=
-    hh.hasFDerivAt.comp_hasDerivAt_of_eq (0 : ℂ) hl (by simp)
-  have t1 := hg'.tendsto_slope_zero
-  have t2 := hh'.tendsto_slope_zero
-  have tprod := t1.mul t2
-  let φ : ℂ → ℂ := fun t => v 3 ^ 2 + (v 2 + t * v 4 ^ 2) * v 0
-  have hφc : Continuous φ := by fun_prop
-  have tφ : Tendsto φ (𝓝[≠] 0) (𝓝 (v 3 ^ 2 + v 2 * v 0)) := by
-    have := hφc.tendsto 0
-    simp only [φ, zero_mul, add_zero] at this
-    exact this.mono_left nhdsWithin_le_nhds
-  have hmap : Tendsto (fun t : ℂ => t • v) (𝓝 0) (𝓝 0) := by
-    have hc : Continuous fun t : ℂ => t • v := continuous_id.smul continuous_const
-    exact hc.tendsto' 0 0 (by simp)
-  have hev : ∀ᶠ t in 𝓝[≠] (0 : ℂ),
-      (t⁻¹ • (g ((0 + t) • v) - g ((0 : ℂ) • v))) * (t⁻¹ • (h ((0 + t) • v) - h ((0 : ℂ) • v)))
-        = φ t := by
-    have e1 : ∀ᶠ t in 𝓝[≠] (0 : ℂ), chartProjection (t • v) = g (t • v) * h (t • v) :=
-      nhdsWithin_le_nhds (hmap.eventually hf)
-    filter_upwards [e1, self_mem_nhdsWithin] with t ht htne
-    have htne' : t ≠ 0 := htne
-    simp only [zero_add, zero_smul, hg0, hh0, sub_zero, smul_eq_mul]
-    have : g (t • v) * h (t • v) = t ^ 2 * φ t := by
-      rw [← ht]
-      simp only [chartProjection, φ, Pi.smul_apply, smul_eq_mul]
-      ring
-    calc t⁻¹ * g (t • v) * (t⁻¹ * h (t • v)) = (t⁻¹) ^ 2 * (g (t • v) * h (t • v)) := by ring
-      _ = φ t := by rw [this]; field_simp
-  exact tendsto_nhds_unique tφ (Tendsto.congr' hev tprod)
+private noncomputable def chartSlice : V →L[ℂ] W :=
+  ContinuousLinearMap.pi
+    ![ContinuousLinearMap.proj 0, 0, ContinuousLinearMap.proj 1, ContinuousLinearMap.proj 2, 0]
 
-theorem partE : ¬ HasNodalFactorization (chartProjection (R := ℂ)) := by
-  rintro ⟨g, h, hg0, hh0, hg, hh, hf⟩
-  have K := key g h hg0 hh0 hg hh hf
-  let e : Fin 5 → (Fin 5 → ℂ) := fun i => Pi.single i 1
-  have k3 := K (e 3)
-  have k2 := K (e 2)
-  have k0 := K (e 0)
-  have k23 := K (e 2 + e 3)
-  have k02 := K (e 0 + e 2)
-  rw [map_add, map_add] at k23 k02
-  have v3 : (e 3) 3 ^ 2 + (e 3) 2 * (e 3) 0 = 1 := by simp [e]
-  have v2 : (e 2) 3 ^ 2 + (e 2) 2 * (e 2) 0 = 0 := by simp [e]
-  have v0 : (e 0) 3 ^ 2 + (e 0) 2 * (e 0) 0 = 0 := by simp [e]
-  have v23 : (e 2 + e 3) 3 ^ 2 + (e 2 + e 3) 2 * (e 2 + e 3) 0 = 1 := by simp [e]
-  have v02 : (e 0 + e 2) 3 ^ 2 + (e 0 + e 2) 2 * (e 0 + e 2) 0 = 1 := by simp [e]
-  rw [v3] at k3
-  rw [v2] at k2
-  rw [v0] at k0
-  rw [v23] at k23
-  rw [v02] at k02
-  generalize fderiv ℂ g 0 (e 0) = a0 at *
-  generalize fderiv ℂ g 0 (e 2) = a2 at *
-  generalize fderiv ℂ g 0 (e 3) = a3 at *
-  generalize fderiv ℂ h 0 (e 0) = b0 at *
-  generalize fderiv ℂ h 0 (e 2) = b2 at *
-  generalize fderiv ℂ h 0 (e 3) = b3 at *
-  have ha3 : a3 ≠ 0 := left_ne_zero_of_mul_eq_one k3.symm
-  have hb3 : b3 ≠ 0 := right_ne_zero_of_mul_eq_one k3.symm
-  have hz : a2 = 0 ∧ b2 = 0 := by
-    rcases mul_eq_zero.mp k2.symm with h2 | h2
-    · subst h2
-      have : a3 * b2 = 0 := by linear_combination k3 - k23
-      exact ⟨rfl, (mul_eq_zero.mp this).resolve_left ha3⟩
-    · subst h2
-      have : a2 * b3 = 0 := by linear_combination k3 - k23
-      exact ⟨(mul_eq_zero.mp this).resolve_right hb3, rfl⟩
-  obtain ⟨rfl, rfl⟩ := hz
-  have : (1 : ℂ) = 0 := by linear_combination k02 - k0
-  exact one_ne_zero this
+private lemma chart_along_line (s : ℂ) (w : V) :
+    chartProjection (s • chartSlice w) = s ^ 2 * lefschetzQuadratic w := by
+  simp [chartProjection, chartSlice, lefschetzQuadratic, smul_eq_mul]
+  ring
 
-end OMA.W3011.mo366916
+private lemma tendsto_line_slope {g : W → ℂ} {G : W →L[ℂ] ℂ}
+    (hg : HasFDerivAt g G 0) (hg₀ : g 0 = 0) (w : W) :
+    Tendsto (fun s : ℂ => s⁻¹ * g (s • w)) (𝓝[≠] 0) (𝓝 (G w)) := by
+  have hline : HasDerivAt (fun s : ℂ => g (s • w)) (G w) 0 := by
+    simpa [HasLineDerivAt] using hg.hasLineDerivAt w
+  simpa [hg₀, smul_eq_mul] using hline.tendsto_slope_zero
 
-theorem OMA.solution : type_of% @OMA.S_mo_366916.main :=
-  ⟨OMA.W3011.mo366916.partA, OMA.W3011.mo366916.partB, by simp [OMA.S_mo_366916.chartProjection],
-   OMA.W3011.mo366916.partD, OMA.W3011.mo366916.partE⟩
+private lemma quadratic_as_linear_product {g h : W → ℂ} {G H : W →L[ℂ] ℂ}
+    (hg₀ : g 0 = 0) (hh₀ : h 0 = 0)
+    (hg : HasFDerivAt g G 0) (hh : HasFDerivAt h H 0)
+    (he : ∀ᶠ p in 𝓝 0, chartProjection p = g p * h p) (w : V) :
+    lefschetzQuadratic w = G (chartSlice w) * H (chartSlice w) := by
+  have hline : Tendsto (fun s : ℂ => s • chartSlice w) (𝓝[≠] 0) (𝓝 0) := by
+    have hcont : Continuous (fun s : ℂ => s • chartSlice w) :=
+      continuous_id.smul continuous_const
+    have ht := hcont.continuousAt (x := (0 : ℂ))
+    exact (by simpa [ContinuousAt] using ht :
+      Tendsto (fun s : ℂ => s • chartSlice w) (𝓝 0) (𝓝 0)).mono_left nhdsWithin_le_nhds
+  have hlocal : ∀ᶠ s : ℂ in 𝓝[≠] 0,
+      chartProjection (s • chartSlice w) = g (s • chartSlice w) * h (s • chartSlice w) :=
+    hline.eventually he
+  have hlimit := (tendsto_line_slope hg hg₀ (chartSlice w)).mul
+    (tendsto_line_slope hh hh₀ (chartSlice w))
+  have heq : (fun s : ℂ => (s⁻¹ * g (s • chartSlice w)) * (s⁻¹ * h (s • chartSlice w))) =ᶠ[𝓝[≠] 0]
+      (fun _ => lefschetzQuadratic w) := by
+    filter_upwards [hlocal, self_mem_nhdsWithin (s := ({0} : Set ℂ)ᶜ)] with s hs hne
+    have hn : s ≠ 0 := hne
+    calc
+      (s⁻¹ * g (s • chartSlice w)) * (s⁻¹ * h (s • chartSlice w)) =
+          s⁻¹ ^ 2 * (g (s • chartSlice w) * h (s • chartSlice w)) := by ring
+      _ = s⁻¹ ^ 2 * (s ^ 2 * lefschetzQuadratic w) := by rw [← hs, chart_along_line]
+      _ = lefschetzQuadratic w := by
+        rw [← mul_assoc, ← mul_pow, inv_mul_cancel₀ hn, one_pow, one_mul]
+  exact (tendsto_nhds_unique (hlimit.congr' heq) tendsto_const_nhds).symm
+
+private lemma no_nodal_factorization :
+    ¬ HasNodalFactorization (chartProjection (R := ℂ)) := by
+  rintro ⟨g, h, hg₀, hh₀, hg, hh, he⟩
+  obtain ⟨G, hG⟩ := hg
+  obtain ⟨H, hH⟩ := hh
+  have hq := quadratic_as_linear_product hg₀ hh₀ hG hH he
+  let L : V →ₗ[ℂ] ℂ × ℂ := (G.comp chartSlice).toLinearMap.prod (H.comp chartSlice).toLinearMap
+  have hL : Function.Injective L := by
+    refine (injective_iff_map_eq_zero L).mpr fun x hx => quadratic_nondegenerate x ?_
+    have hGx : G (chartSlice x) = 0 := congrArg Prod.fst hx
+    have hHx : H (chartSlice x) = 0 := congrArg Prod.snd hx
+    intro y
+    rw [hq (x + y), hq x, hq y]
+    simp [map_add, hGx, hHx]
+  have hdim := LinearMap.finrank_le_finrank_of_injective hL
+  norm_num [V, Module.finrank_fin_fun, Module.finrank_prod] at hdim
+
+end OMA.P_mo_366916
+
+theorem OMA.solution : type_of% @OMA.S_mo_366916.main := by
+  exact ⟨OMA.P_mo_366916.quadratic_nondegenerate, OMA.P_mo_366916.chart_equations,
+    by simp [chartProjection], OMA.P_mo_366916.critical_origin,
+    OMA.P_mo_366916.no_nodal_factorization⟩
