@@ -1,144 +1,61 @@
 import OMAReductions.R_OeisA56777_comesFromPrimeQuadruple_of_a_R2_H2_R2
 import Mathlib
 
--- Cube case: if one endpoint is p^3 and the other has at least five prime factors
--- (with multiplicity), the divisor-sum jump forces sigma(n) - n = p^2 + p + 1 at the
--- many-factor endpoint n, while n/minFac(n) >= n^(4/5) is a proper divisor; this bounds p,
--- and the few remaining small p are checked directly. The totient equation is not needed.
+-- Credit: @7fff-zip
+-- Shorter proof by @wcwishson
+-- The totient jump alone suffices.
 
+open Nat ArithmeticFunction
 open scoped ArithmeticFunction.sigma
 
-namespace A56777Cube
+/-- A partner with at least five prime factors has a large proper divisor
+obtained by deleting a least prime factor. -/
+private lemma cube_long_partner {p m : ℕ}
+    (hl : 5 ≤ m.primeFactorsList.length)
+    (hd : m = m.totient + p^2) (hnear : p^3 ≤ m + 12) : False := by
+  have hm : m ≠ 0 := by rintro rfl; simp at hl
+  let r := m.minFac
+  have hr : r.Prime := minFac_prime (show m ≠ 1 by rintro rfl; simp at hl)
+  have large : r^5 ≤ m := calc
+    _ ≤ r^m.primeFactorsList.length := Nat.pow_le_pow_right hr.pos hl
+    _ ≤ m.primeFactorsList.prod := List.pow_card_le_prod _ _ fun _ hi =>
+      minFac_le_of_dvd (prime_of_mem_primeFactorsList hi).two_le (dvd_of_mem_primeFactorsList hi)
+    _ = _ := prod_primeFactorsList hm
+  obtain ⟨d,eq⟩ : ∃ d, m = r*d := minFac_dvd m
+  have dpos : 0 < d := Nat.pos_of_ne_zero fun e => hm (by rw [eq,e,mul_zero])
+  have dlt : d < m := (lt_mul_of_one_lt_left dpos hr.one_lt).trans_eq eq.symm
+  have dd : d ∣ m := ⟨r,eq.trans (mul_comm _ _)⟩
+  have ub : d ≤ p^2 := by
+    have sub := divisors_subset_properDivisors hm dd dlt.ne
+    have hsum : d ≤ ∑ i ∈ m.properDivisors, i.totient :=
+      (sum_totient d).symm.le.trans (Finset.sum_le_sum_of_subset sub)
+    have ht := sum_totient m
+    rw [← insert_self_properDivisors hm,Finset.sum_insert self_notMem_properDivisors] at ht
+    omega
+  have low : r^4 ≤ d := by
+    rw [show r^5 = r*r^4 by ring,eq] at large
+    exact Nat.le_of_mul_le_mul_left large hr.pos
+  have sixteen : 16 ≤ p^2 := (Nat.pow_le_pow_left hr.two_le 4).trans (low.trans ub)
+  have pr : p ≤ r := by
+    by_contra! lt
+    have lower := Nat.mul_le_mul_right (p^2) (show r+1 ≤ p by omega)
+    have upper := Nat.mul_le_mul_left r ub
+    rw [add_mul,one_mul,show p*p^2 = p^3 by ring] at lower
+    omega
+  have gt := Nat.pow_lt_pow_right hr.one_lt (show 2 < 4 by decide)
+  exact gt.not_ge (low.trans (ub.trans (Nat.pow_le_pow_left pr 2)))
 
-theorem key {n s : ℕ} (hn : 5 ≤ n.primeFactorsList.length) (hσ : σ 1 n ≤ n + s) :
-    n ^ 4 < (s + 1) ^ 5 := by
-  have hn0 : n ≠ 0 := by rintro rfl; simp at hn
-  have hn1 : n ≠ 1 := by rintro rfl; simp at hn
-  set q := n.minFac with hqdef
-  have hq : q.Prime := Nat.minFac_prime hn1
-  have hq2 := hq.two_le
-  have hqle : ∀ x ∈ n.primeFactorsList, q ≤ x := by
-    intro x hx
-    exact Nat.minFac_le_of_dvd (Nat.prime_of_mem_primeFactorsList hx).two_le
-      (Nat.dvd_of_mem_primeFactorsList hx)
-  have hq5 : q ^ 5 ≤ n := by
-    calc q ^ 5 ≤ q ^ n.primeFactorsList.length := Nat.pow_le_pow_right hq.pos hn
-      _ ≤ n.primeFactorsList.prod := List.pow_card_le_prod _ _ hqle
-      _ = n := Nat.prod_primeFactorsList hn0
-  have hqd : q ∣ n := Nat.minFac_dvd n
-  have hdq : n / q < n := Nat.div_lt_self (Nat.pos_of_ne_zero hn0) hq.one_lt
-  have hsum : n + n / q ≤ σ 1 n := by
-    rw [ArithmeticFunction.sigma_one_apply]
-    calc n + n / q = ∑ d ∈ ({n, n / q} : Finset ℕ), d := by
-          rw [Finset.sum_pair (by omega)]
-      _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (by
-          intro x hx
-          simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-          rcases hx with rfl | rfl
-          · exact Nat.mem_divisors.mpr ⟨dvd_rfl, hn0⟩
-          · exact Nat.mem_divisors.mpr ⟨Nat.div_dvd_of_dvd hqd, hn0⟩) (by intros; omega)
-  have hds : n / q ≤ s := by omega
-  have hlt : n < q * (s + 1) := by
-    calc n < q * (n / q + 1) := Nat.lt_mul_div_succ n hq.pos
-      _ ≤ q * (s + 1) := Nat.mul_le_mul_left _ (by omega)
-  have h5 : n ^ 5 < q ^ 5 * (s + 1) ^ 5 := by
-    rw [← mul_pow]; exact Nat.pow_lt_pow_left hlt (by norm_num)
-  have h6 : n * n ^ 4 < n * (s + 1) ^ 5 := by
-    calc n * n ^ 4 = n ^ 5 := by ring
-      _ < q ^ 5 * (s + 1) ^ 5 := h5
-      _ ≤ n * (s + 1) ^ 5 := Nat.mul_le_mul_right _ hq5
-  exact Nat.lt_of_mul_lt_mul_left h6
-
-theorem sigma_cube {p : ℕ} (hp : p.Prime) : σ 1 (p ^ 3) = p ^ 3 + (p ^ 2 + p + 1) := by
-  rw [ArithmeticFunction.sigma_one_apply_prime_pow hp]
-  simp [Finset.sum_range_succ]
+private lemma cube_totient {p : ℕ} (hp : p.Prime) :
+    (p^3).totient + p^2 = p^3 := by
+  rw [Nat.totient_prime_pow_succ hp 2,← mul_add_one,Nat.sub_add_cancel hp.one_lt.le]
   ring
 
-theorem big1 {p : ℕ} (hp : 5 ≤ p) : (p ^ 2 + p + 2) ^ 5 < (p ^ 3) ^ 4 := by
-  have h1 : 25 * (p ^ 2 + p + 2) ≤ 32 * p ^ 2 := by nlinarith
-  have h2 : (25 * (p ^ 2 + p + 2)) ^ 5 ≤ (32 * p ^ 2) ^ 5 := Nat.pow_le_pow_left h1 5
-  have h3 : 25 ≤ p ^ 2 := by nlinarith
-  have hp0 : 0 < p ^ 10 := by positivity
-  have h4 : 32 ^ 5 * p ^ 10 < 25 ^ 5 * (p ^ 2 * p ^ 10) := by
-    have : 32 ^ 5 * p ^ 10 < 25 ^ 5 * 25 * p ^ 10 := by
-      apply Nat.mul_lt_mul_of_pos_right (by norm_num) hp0
-    calc 32 ^ 5 * p ^ 10 < 25 ^ 5 * 25 * p ^ 10 := this
-      _ ≤ 25 ^ 5 * (p ^ 2 * p ^ 10) := by
-        rw [mul_assoc]; exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ h3)
-  have h5 : 25 ^ 5 * (p ^ 2 + p + 2) ^ 5 < 25 ^ 5 * (p ^ 3) ^ 4 := by
-    calc 25 ^ 5 * (p ^ 2 + p + 2) ^ 5 = (25 * (p ^ 2 + p + 2)) ^ 5 := by ring
-      _ ≤ (32 * p ^ 2) ^ 5 := h2
-      _ = 32 ^ 5 * p ^ 10 := by ring
-      _ < 25 ^ 5 * (p ^ 2 * p ^ 10) := h4
-      _ = 25 ^ 5 * (p ^ 3) ^ 4 := by ring
-  exact Nat.lt_of_mul_lt_mul_left h5
-
-theorem big2 {p : ℕ} (hp : 7 ≤ p) : 16 * (p ^ 2 + p + 2) ^ 5 < (p ^ 3) ^ 4 := by
-  have h1 : 49 * (p ^ 2 + p + 2) ≤ 58 * p ^ 2 := by nlinarith
-  have h2 : (49 * (p ^ 2 + p + 2)) ^ 5 ≤ (58 * p ^ 2) ^ 5 := Nat.pow_le_pow_left h1 5
-  have h3 : 49 ≤ p ^ 2 := by nlinarith
-  have hp0 : 0 < p ^ 10 := by positivity
-  have h4 : 16 * 58 ^ 5 * p ^ 10 < 49 ^ 5 * (p ^ 2 * p ^ 10) := by
-    have : 16 * 58 ^ 5 * p ^ 10 < 49 ^ 5 * 49 * p ^ 10 := by
-      apply Nat.mul_lt_mul_of_pos_right (by norm_num) hp0
-    calc 16 * 58 ^ 5 * p ^ 10 < 49 ^ 5 * 49 * p ^ 10 := this
-      _ ≤ 49 ^ 5 * (p ^ 2 * p ^ 10) := by
-        rw [mul_assoc]; exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ h3)
-  have h5 : 49 ^ 5 * (16 * (p ^ 2 + p + 2) ^ 5) < 49 ^ 5 * (p ^ 3) ^ 4 := by
-    calc 49 ^ 5 * (16 * (p ^ 2 + p + 2) ^ 5) = 16 * (49 * (p ^ 2 + p + 2)) ^ 5 := by ring
-      _ ≤ 16 * (58 * p ^ 2) ^ 5 := Nat.mul_le_mul_left _ h2
-      _ = 16 * 58 ^ 5 * p ^ 10 := by ring
-      _ < 49 ^ 5 * (p ^ 2 * p ^ 10) := h4
-      _ = 49 ^ 5 * (p ^ 3) ^ 4 := by ring
-  exact Nat.lt_of_mul_lt_mul_left h5
-
-end A56777Cube
-
-open A56777Cube
-
 theorem OMA.solution : OMA.R_OeisA56777_comesFromPrimeQuadruple_of_a_R2_H2_R2.H1 := by
-  intro a b hab _hφ hσ h
-  rcases h with ⟨p, hp, rfl, hb⟩ | ⟨p, hp, rfl, ha⟩
-  · -- a = p^3, b = p^3 + 12 has at least five prime factors
-    have hs : σ 1 b ≤ b + (p ^ 2 + p + 1) := by
-      rw [hσ, sigma_cube hp]; omega
-    have hk : b ^ 4 < (p ^ 2 + p + 2) ^ 5 := by simpa [add_assoc] using key hb hs
-    have hp4 : p ≤ 4 := by
-      by_contra hc
-      have h1 := big1 (p := p) (by omega)
-      have h2 : (p ^ 3) ^ 4 ≤ b ^ 4 := Nat.pow_le_pow_left (by omega) 4
-      omega
-    subst hab
-    interval_cases p <;> norm_num at hk
-  · -- b = p^3, a = p^3 - 12 has at least five prime factors
-    have hs : σ 1 a ≤ a + (p ^ 2 + p + 1) := by
-      have := sigma_cube hp
-      omega
-    have hk : a ^ 4 < (p ^ 2 + p + 2) ^ 5 := by simpa [add_assoc] using key ha hs
-    have ha32 : 32 ≤ a := by
-      have hn1 : a ≠ 1 := by rintro rfl; simp at ha
-      have hn0 : a ≠ 0 := by rintro rfl; simp at ha
-      have hq2 := (Nat.minFac_prime hn1).two_le
-      have hqle : ∀ x ∈ a.primeFactorsList, 2 ≤ x := fun x hx =>
-        (Nat.prime_of_mem_primeFactorsList hx).two_le
-      calc 32 = 2 ^ 5 := by norm_num
-        _ ≤ 2 ^ a.primeFactorsList.length := Nat.pow_le_pow_right (by norm_num) ha
-        _ ≤ a.primeFactorsList.prod := List.pow_card_le_prod _ _ hqle
-        _ = a := Nat.prod_primeFactorsList hn0
-    have hp6 : p ≤ 6 := by
-      by_contra hc
-      have h1 := big2 (p := p) (by omega)
-      have h2 : (p ^ 3) ^ 4 ≤ (2 * a) ^ 4 := Nat.pow_le_pow_left (by omega) 4
-      have h3 : (2 * a) ^ 4 = 16 * a ^ 4 := by ring
-      omega
-    interval_cases p
-    · omega
-    · omega
-    · omega
-    · omega
-    · obtain rfl : a = 52 := by omega
-      norm_num at hk
-    · obtain rfl : a = 113 := by omega
-      norm_num at hk
-    · obtain rfl : a = 204 := by omega
-      norm_num at hk
+  intro a b hb ht _ hs
+  rcases hs with ⟨p,hp,e,hl⟩|⟨p,hp,e,hl⟩
+  · have hc := cube_totient hp
+    rw [← e] at hc
+    exact cube_long_partner (p := p) hl (by omega) (by omega)
+  · have hc := cube_totient hp
+    rw [← e] at hc
+    exact cube_long_partner (p := p) hl (by omega) (by omega)
