@@ -18,6 +18,14 @@ private lemma e1_progression (b : ℤ) (n : ℕ) :
     rw [sum_range_succ, mul_add, ih, Nat.cast_succ]
     ring
 
+-- Normalize only the scalar formula, leaving the summand unchanged.
+private lemma e1_numeric (S b : ℤ) (hb : b = -418 ∨ b = -419)
+    (h : 3 * S =
+      2 * ((420 : ℕ) : ℤ) * (((420 : ℕ) : ℤ) - 1) * (2 * ((420 : ℕ) : ℤ) - 1) +
+        6 * b * ((420 : ℕ) : ℤ) * (((420 : ℕ) : ℤ) - 1) + 3 * b^2 * ((420 : ℕ) : ℤ)) :
+    24695860 ≤ S := by
+  rcases hb with e | e <;> rw [e] at h <;> norm_num at h <;> omega
+
 private lemma e1_pack (P : Finset ℤ) (hp : P.card = 420) (t : ℤ) :
     24695860 ≤ ∑ x ∈ P, (2*x - t)^2 := by
   let c (j : ℕ) : ℤ := t / 2 + j - 209
@@ -71,7 +79,7 @@ private lemma e1_pack (P : Finset ℤ) (hp : P.card = 420) (t : ℤ) :
     simp_rw [eq]
     have h := e1_progression b 420
     have alt : b = -418 ∨ b = -419 := by unfold b; omega
-    rcases alt with e | e <;> rw [e] at h ⊢ <;> norm_num at h <;> omega
+    exact e1_numeric _ b alt h
   exact hnear.trans ((sub_le_sub_iff_right _).mp cmp)
 
 private def e1_layers (A : Finset ℕ) :=
