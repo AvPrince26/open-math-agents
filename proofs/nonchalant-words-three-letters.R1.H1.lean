@@ -2,21 +2,24 @@ import OMAReductions.R_nonchalant_words_three_letters_R1
 
 -- Step nonchalant-words-three-letters.R1.H1
 -- Credit: @a458312
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/355680
+-- Credit: @cenyejinxi (previous shortening)
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/357621
+-- Credit: @winsid96 (interval packing and the stronger bound)
 
 /-!
-Pack false positives of the bounded-period insertion test by scales.
+A cut at i creates a square of period p. Removing the inserted letter
+leaves X Y X c Y or X c Y X Y. Record where the other c occurs, the
+direction of the match and the lengths of X and Y.
 
-Deleting an inserted letter from a new square gives X Y X c Y or
-X c Y X Y. Record its period p, the direction of the matching letter
-c, and one long side. For m ≤ p < m+(⌊m/4⌋+1), one side has at least
-2⌊m/4⌋ letters. Two cuts of equal direction and side in the same
-bin of width ⌊m/4⌋+1 give two copies of a block of length ⌊m/4⌋,
-at distance at most that length. Square-freeness makes the copies
-coincide. Then one inserted letter equals its immediate neighbor.
-
-This bounds the number at the current scale by 16 |w| / m.
-Increase m by ⌊m/4⌋+1 and iterate. In the last occupied scale
-2m ≤ |w|+1, giving a terminal saving of 128 in the geometric sum.
+At scale m put r = ⌊m/4⌋. For periods m through m+r one side has length
+at least 2r. Cuts with the same direction and long side are more than
+r apart, since closer cuts would force equal overlapping blocks or a
+period-one square. Give each cut r+1 consecutive positions, numbering
+from the end opposite its match. The match needs room for m letters
+and the long side for another 2r. Shift past the latter when it
+precedes the cut. Each class then uses only |w|+1-m-r positions,
+strengthening the additive constant from 128 to 148.
 -/
 
 namespace Ternary
@@ -92,163 +95,135 @@ lemma avoid_neighbors (hi : i ≤ w.length) (tiny : ∀ a, ¬Square (put w i c) 
    fun l h => tiny i ⟨by omega, by rw [size_put hi]; omega, fun t ht =>
       (at_put hi (by omega)).trans (h.trans (getp hi (by omega)).symm)⟩⟩
 
-structure Encounter (w : W) (i p : ℕ) (c : Fin 3) where
-  (j x y : ℕ)
+structure Mark (w : W) (i : ℕ) where
+  (p j x y : ℕ)
   forward : Bool
-  hb : x+y+1=p ∧ x ≤ i ∧ x ≤ j ∧ i+y ≤ w.length ∧ j+1+y ≤ w.length
+  hb : x+y+1=p ∧ x ≤ i ∧ x ≤ j ∧ i+y ≤ w.length ∧ j+1+y ≤ w.length ∧ 2*p ≤ w.length+1
   offset : if forward then j+1=i+p else j+p=i
-  letter : w[j]?=some c
+  avoid : (0 < i → w[j]? ≠ w[i-1]?) ∧ (i < w.length → w[j]? ≠ w[i]?)
   left : Blk w (i-x) (j-x) x
   right : Blk w i (j+1) y
 
-lemma get_encounter (hs : squareFree w) (hi : i ≤ w.length)
-    (sq : Square (put w i c) a p) : Nonempty (Encounter w i p c) := by
+lemma mark (hs : squareFree w) (hm : 4 ≤ m) (hi : i ≤ w.length)
+    (no : ¬squareFree (put w i c))
+    (ok : ∀ a p : ℕ, 0 < p → p < m → a ≤ i → i < a+2*p → a+2*p ≤ (put w i c).length →
+      ∃ t < p, (put w i c)[a+t]? ≠ (put w i c)[a+p+t]?) :
+    ∃ u : Mark w i, m ≤ u.p := by
+  have clean (a p) (hp : p < m) (sq : Square (put w i c) a p) : False := by
+    obtain ⟨t,ht,neq⟩ := (through_cut hs hi sq).elim (ok a p sq.1 hp) sq.2.1
+    exact neq (sq.2.2 t ht)
+  have diff {j : ℕ} (h : w[j]? = some c) :
+      (0 < i → w[j]? ≠ w[i-1]?) ∧ (i < w.length → w[j]? ≠ w[i]?) := by
+    rw [h]
+    exact avoid_neighbors hi fun a => clean a 1 (by omega)
+  rw [test_iff] at no
+  push Not at no
+  obtain ⟨a,p,sq⟩ := no
+  have pm := le_of_not_gt fun h => clean a p h sq
   obtain ⟨hl,hr⟩ := through_cut hs hi sq
   obtain ⟨hp,he,E⟩ := sq
   rw [size_put hi] at he
   by_cases h : i < a+p
-  · exact ⟨⟨i+p-1,i-a,a+p-i-1,true,by omega,by simp; omega,
-      (getp hi (by omega)).symm.trans ((E (i-a) (by omega)).symm.trans (at_put hi (by omega))),
+  · exact ⟨⟨p,i+p-1,i-a,a+p-i-1,true,by omega,by simp; omega,
+      diff ((getp hi (by omega)).symm.trans ((E (i-a) (by omega)).symm.trans (at_put hi (by omega)))),
       fun s t h => (getp hi (by omega)).symm.trans ((E (s-a) (by omega)).trans (getp hi (by omega))),
       fun s t h => (getp hi (by omega)).symm.trans
-        ((E (s+1-a) (by omega)).trans (getp hi (by omega)))⟩⟩
-  · exact ⟨⟨i-p,i-(a+p),a+2*p-i-1,false,by omega,by simp; omega,
-      (getp hi (by omega)).symm.trans ((E (i-p-a) (by omega)).trans (at_put hi (by omega))),
+        ((E (s+1-a) (by omega)).trans (getp hi (by omega)))⟩,pm⟩
+  · exact ⟨⟨p,i-p,i-(a+p),a+2*p-i-1,false,by omega,by simp; omega,
+      diff ((getp hi (by omega)).symm.trans ((E (i-p-a) (by omega)).trans (at_put hi (by omega)))),
       fun s t h => (getp hi (by omega)).symm.trans
         ((E (s-p-a) (by omega)).symm.trans (getp hi (by omega))),
       fun s t h => (getp hi (by omega)).symm.trans
-        ((E (s+1-p-a) (by omega)).symm.trans (getp hi (by omega)))⟩⟩
+        ((E (s+1-p-a) (by omega)).symm.trans (getp hi (by omega)))⟩,pm⟩
 
-def RightPart (w : W) (i j r : ℕ) : Prop :=
-  j+1+2*r ≤ w.length ∧ Blk w i (j+1) (2*r)
+def slot (u : Mark w i) (r x : ℕ) : Bool × Bool × ℕ :=
+  let pos := if u.forward then i else w.length-i
+  let right := decide (2*r ≤ u.y)
+  (u.forward, right, (if u.forward = right then pos else pos-2*r) + x)
 
-def LeftPart (w : W) (i j r : ℕ) : Prop :=
-  2*r ≤ i ∧ 2*r ≤ j ∧ j < w.length ∧ Blk w (i-2*r) (j-2*r) (2*r)
-
-lemma apart_right (h : squareFree w) (u : RightPart w i j r) (v : RightPart w a b r)
-    (ne : w[b]? ≠ w[a-1]?) (d : i < a ∧ a ≤ i+r ∧ i+b ≤ j+a+r ∧ j+a ≤ i+b+r) : False := by
-  obtain ⟨uj,U⟩ := u
-  obtain ⟨vb,V⟩ := v
-  have := near_equal (u := j+1+(a-i)) (v := b+1) (k := r) h (by omega)
-    fun s t h => (U (s+i-(j+1)) _ (by omega)).symm.trans (V _ _ (by omega))
-  exact ne (U _ _ (by omega)).symm
-
-lemma apart_left (h : squareFree w) (u : LeftPart w i j r) (v : LeftPart w a b r)
-    (ne : w[j]? ≠ w[i]?) (d : i < a ∧ a ≤ i+r ∧ i+b ≤ j+a+r ∧ j+a ≤ i+b+r) : False := by
-  obtain ⟨ui,uj,uj',U⟩ := u
-  obtain ⟨va,vb,vb',V⟩ := v
-  have := near_equal (u := j-r) (v := b-(a-i)-r) (k := r) h (by omega)
-    fun s t h => (U (s+i-j) _ (by omega)).symm.trans (V _ _ (by omega))
-  exact ne (V _ _ (by omega)).symm
-
-def Clean (w : W) (i m : ℕ) (c : Fin 3) : Prop :=
-  ∀ a p, p < m → ¬Square (put w i c) a p
-
-def Band (w : W) (i m : ℕ) : Prop :=
-  i ≤ w.length ∧ ∃ c, Clean w i m c ∧ ∃ a p, p < m+(m/4+1) ∧ Square (put w i c) a p
-
-structure Mark (w : W) (i m : ℕ) where
-  (j p : ℕ)
-  (forward side : Bool)
-  hb : i ≤ w.length ∧ j < w.length ∧ m ≤ p ∧ p < m+(m/4+1)
-  loc : if forward then j+1=i+p else j+p=i
-  avoidL : 0 < i → w[j]? ≠ w[i-1]?
-  avoidR : i < w.length → w[j]? ≠ w[i]?
-  edge : if side then RightPart w i j (m/4) else LeftPart w i j (m/4)
-
-lemma match_mark (hs : squareFree w) (hm : 4 ≤ m)
-    (hb : Band w i m) : Nonempty (Mark w i m) := by
-  obtain ⟨hi,c,ok,a,p,hp,sq⟩ := hb
-  have pm : m ≤ p := not_lt.1 fun l => ok a p l sq
-  obtain ⟨e⟩ := get_encounter hs hi sq
-  obtain ⟨f,g⟩ := avoid_neighbors hi fun a => ok a 1 (by omega)
-  rw [← e.letter] at f g
-  have := e.hb
-  by_cases h : 2*(m/4) ≤ e.y
-  · exact ⟨⟨e.j,p,e.forward,true,by omega,e.offset,f,g,by omega,
-      fun s t h => e.right s t (by omega)⟩⟩
-  · exact ⟨⟨e.j,p,e.forward,false,by omega,e.offset,f,g,by omega,by omega,by omega,
-      fun s t h => e.left s t (by omega)⟩⟩
-
-def basePos (n i : ℕ) (f : Bool) : ℕ := if f then i else n-i
-
-def label (u : Mark w i m) : Bool × Bool × ℕ :=
-  (u.forward,u.side,basePos w.length i u.forward / (m/4+1))
-
-lemma label_bound (hm : 4 ≤ m) (u : Mark w i m) :
-    (label u).2.2 < w.length / (m/4+1) := by
+lemma disjoint (hs : squareFree w) (u : Mark w i) (v : Mark w a)
+    (hu : m ≤ u.p ∧ u.p ≤ m + m/4) (hv : m ≤ v.p ∧ v.p ≤ m + m/4)
+    (lt : i < a) (hx : x ≤ m/4) (hy : y ≤ m/4)
+    (e : slot u (m/4) x = slot v (m/4) y) : False := by
+  simp only [slot, Prod.mk.injEq] at e
+  obtain ⟨dir,side,pos⟩ := e
   have := u.hb
-  have := u.loc
-  have h : basePos w.length i u.forward + (m/4+1) ≤ w.length := by
-    cases h : u.forward <;> simp [basePos, h] at this ⊢ <;> omega
-  have := Nat.div_le_div_right (c := m/4+1) h
-  rwa [Nat.add_div_right _ (by omega)] at this
+  have := v.hb
+  have d : a ≤ i+m/4 ∧ i+v.j ≤ u.j+a+m/4 ∧ u.j+a ≤ i+v.j+m/4 := by
+    have l := u.offset
+    have k := v.offset
+    rw [← dir] at k
+    simp only [← dir, ← side] at pos
+    by_cases h : 2*(m/4) ≤ u.y <;> cases f : u.forward <;>
+      simp [f,h] at l k pos side <;> omega
+  by_cases h : 2*(m/4) ≤ u.y
+  · simp [h] at side
+    have := near_equal (u := u.j+1+(a-i)) (v := v.j+1) (k := m/4) hs (by omega)
+      fun s t h => (u.right (s+i-(u.j+1)) _ (by omega)).symm.trans (v.right _ _ (by omega))
+    exact v.avoid.1 (by omega) (u.right _ _ (by omega)).symm
+  · simp [h] at side
+    have := near_equal (u := u.j-m/4) (v := v.j-(a-i)-m/4) (k := m/4) hs (by omega)
+      fun s t h => (u.left (s+i-u.j) _ (by omega)).symm.trans (v.left _ _ (by omega))
+    exact u.avoid.2 (by omega) (v.left _ _ (by omega)).symm
 
-lemma same_bucket (h : x / (r+1) = y / (r+1)) : x ≤ y+r ∧ y ≤ x+r := by
-  have e := Nat.div_add_mod x (r+1)
-  have := Nat.div_add_mod y (r+1)
-  have := Nat.mod_lt x (by omega : 0 < r+1)
-  have := Nat.mod_lt y (by omega : 0 < r+1)
-  rw [h] at e
-  omega
+open Finset
 
-lemma no_collision (hs : squareFree w) (u : Mark w i m) (v : Mark w a m)
-    (lt : i < a) : label u = label v → False := by
-  obtain ⟨j,p,f,sd,hu,lu,-,aR,eu⟩ := u
-  obtain ⟨b,q,f',sd',hv,lv,bL,-,ev⟩ := v
-  simp only [label, Prod.mk.injEq]
-  rintro ⟨rfl,rfl,e⟩
-  have := same_bucket e
-  have rel : i < a ∧ a ≤ i+m/4 ∧ i+b ≤ j+a+m/4 ∧ j+a ≤ i+b+m/4 := by
-    cases f <;> simp [basePos] at lu lv this <;> omega
-  cases sd <;> simp at eu ev
-  exacts [apart_left hs eu ev (aR (by omega)) rel, apart_right hs eu ev (bL (by omega)) rel]
+lemma scale (hs : squareFree w) (len : 2*m ≤ w.length+1)
+    (all : ∀ i ∈ S, ∃ u : Mark w i, m ≤ u.p ∧ u.p ≤ m + m/4) :
+    m*(S.card+20) ≤ 16*(w.length+1) := by
+  choose u hu using fun i : S => all i i.2
+  have bound := card_le_card_of_injOn
+    (s := S.attach ×ˢ range (m/4+1))
+    (t := univ ×ˢ univ ×ˢ range (w.length+1-m-m/4))
+    (fun z => slot (u z.1) (m/4) z.2) (by
+      rintro ⟨i,x⟩ h
+      have := hu i
+      have := (u i).hb
+      have off := (u i).offset
+      simp [slot] at h ⊢
+      by_cases h : 2*(m/4) ≤ (u i).y <;> cases f : (u i).forward <;>
+        simp [f,h] at off ⊢ <;> omega) (by
+      rintro ⟨i,x⟩ hi ⟨a,y⟩ ha e
+      simp at hi ha
+      change slot (u i) (m/4) x = slot (u a) (m/4) y at e
+      rcases lt_trichotomy i.val a.val with l|l|l
+      · exact (disjoint hs _ _ (hu i) (hu a) l (by omega) (by omega) e).elim
+      · obtain rfl := Subtype.ext l
+        simp [slot] at e
+        simp [e]
+      · exact (disjoint hs _ _ (hu a) (hu i) l (by omega) (by omega) e.symm).elim)
+  simp at bound
+  -- For more than twelve cuts, use the slack in m ≤ 4(r+1)
+  -- on the excess only. This keeps the rounding loss independent of m.
+  rcases le_total S.card 12 with h | h
+  · linarith [Nat.mul_le_mul_left m h]
+  · obtain ⟨s, he⟩ := Nat.exists_eq_add_of_le h
+    rw [he] at bound ⊢
+    linarith [Nat.mul_le_mul_right s (by omega : m ≤ 4*(m/4+1)),
+      show (w.length+1-m-m/4)+m+(m/4) = w.length+1 by omega,
+      show m ≤ 4*(m/4)+3 by omega]
 
-open Finset in
-lemma scale (hs : squareFree w) (hm : 4 ≤ m)
-    (all : ∀ i ∈ S, Band w i m) :
-    m*S.card ≤ 16*w.length := by
-  have := card_le_card_of_injective (t := univ ×ˢ univ ×ˢ range (w.length / (m/4+1)))
-    (f := fun i : S =>
-      ⟨label (Classical.choice (match_mark hs hm (all i i.2))), by simp [label_bound hm]⟩)
-    fun i a e => by
-      have e := congrArg Subtype.val e
-      rcases lt_trichotomy i.1 a.1 with h|h|h
-      exacts [(no_collision hs _ _ h e).elim, Subtype.ext h, (no_collision hs _ _ h e.symm).elim]
-  simp at this
-  linarith [Nat.mul_le_mul_left m this, Nat.div_mul_le_self w.length (m/4+1),
-    Nat.mul_le_mul_right (w.length / (m/4+1)) (by omega : m ≤ 4*(m/4+1))]
-
-def Bad (w : W) (i m : ℕ) : Prop :=
-  i ≤ w.length ∧ ∃ c, Clean w i m c ∧ ¬squareFree (put w i c)
-
-lemma long_enough (h : Bad w i m) : 2*m ≤ w.length+1 := by
-  obtain ⟨hi,c,ok,no⟩ := h
-  by_contra
-  exact no (test_iff.2 fun a p sq => ok a p (by have := sq.2.1; rw [size_put hi] at this; omega) sq)
-
-lemma residual (h : Bad w i m) (h' : ¬Band w i m) : Bad w i (m+(m/4+1)) :=
-  let ⟨hi,c,ok,no⟩ := h
-  ⟨hi,c,fun a p hp sq => h' ⟨hi,c,ok,a,p,hp,sq⟩,no⟩
-
-lemma combine_bounds (ha : m*s ≤ 16*n) (hb : (m+(m/4+1))*(t+128) ≤ 80*(n+1)) :
-    m*(s+t+128) ≤ 80*(n+1) := by
-  nlinarith [Nat.mul_le_mul_right (t+128) (by omega : 5*m ≤ 4*(m+(m/4+1)))]
-
-open Finset in
-theorem packed {S : Finset ℕ} {m : ℕ} (hs : squareFree w) (hm : 4 ≤ m)
-    (ne : S.Nonempty) (all : ∀ i ∈ S, Bad w i m) :
-    2*m ≤ w.length+1 ∧ m*(S.card+128) ≤ 80*(w.length+1) := by
+theorem packed {S : Finset ℕ} {m : ℕ} (hs : squareFree w) (ne : S.Nonempty)
+    (all : ∀ i ∈ S, ∃ u : Mark w i, m ≤ u.p) :
+    2*m ≤ w.length+1 ∧ m*(S.card+148) ≤ 80*(w.length+1) := by
   classical
-  have bound := long_enough (all _ ne.choose_spec)
-  refine ⟨bound,?_⟩
-  have small := scale hs hm (S := S.filter (Band w · m)) fun i hi => (mem_filter.1 hi).2
-  rw [← card_filter_add_card_filter_not (Band w · m)]
-  rcases (S.filter (¬Band w · m)).eq_empty_or_nonempty with h | h
+  have len : 2*m ≤ w.length+1 := by
+    obtain ⟨u,h⟩ := all _ ne.choose_spec
+    have := u.hb
+    omega
+  refine ⟨len, ?_⟩
+  let band := fun i => ∃ u : Mark w i, m ≤ u.p ∧ u.p ≤ m + m/4
+  have small := scale hs len (S := S.filter band) fun i hi => (mem_filter.1 hi).2
+  rw [← card_filter_add_card_filter_not band]
+  rcases (S.filter (¬band ·)).eq_empty_or_nonempty with h | h
   · rw [h, card_empty]
     linarith
-  · exact combine_bounds small (packed hs (by omega) h fun i hi =>
-      residual (all i (mem_filter.1 hi).1) (mem_filter.1 hi).2).2
+  · have large := (packed (m := m+m/4+1) hs h fun i hi => by
+      obtain ⟨mem,out⟩ := mem_filter.1 hi
+      obtain ⟨u,lo⟩ := all i mem
+      exact ⟨u, by have := show ¬u.p ≤ m+m/4 from fun le => out ⟨u,lo,le⟩; omega⟩).2
+    linarith [Nat.mul_le_mul_right ((S.filter (¬band ·)).card+148)
+      (by omega : 5*m ≤ 4*(m+m/4+1))]
 termination_by w.length+1-m
 decreasing_by omega
 
@@ -256,8 +231,7 @@ end Ternary
 
 theorem OMA.solution : OMA.R_nonchalant_words_three_letters_R1.H1 := by
   intro w m S hs hm ne all
-  refine Ternary.packed hs hm ne fun i hi => ?_
-  obtain ⟨le,c,no,ok⟩ := all i hi
-  refine ⟨le,c,fun a p hp sq => ?_,no⟩
-  obtain ⟨t,ht,neq⟩ := (Ternary.through_cut hs le sq).elim (ok a p sq.1 hp) sq.2.1
-  exact neq (sq.2.2 t ht)
+  have h := Ternary.packed (m := m) hs ne fun i hi => by
+    obtain ⟨le,c,no,ok⟩ := all i hi
+    exact Ternary.mark hs hm le no ok
+  exact ⟨h.1, (Nat.mul_le_mul_left m (by omega : S.card+128 ≤ S.card+148)).trans h.2⟩
