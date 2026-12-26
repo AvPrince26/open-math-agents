@@ -1,24 +1,23 @@
 import OMAReductions.R_mse_5008052_R1_H2_R1_H2_R1
-import Mathlib
 
 namespace OMA.P_mse_5008052_H1
 
-private lemma hp_q_30011 : Nat.Prime 2389 := by norm_num
-private lemma hp_q_30047 : Nat.Prime 229 := by norm_num
-private lemma hp_q_30059 : Nat.Prime 2341 := by norm_num
-private lemma hp_q_30071 : Nat.Prime 1613 := by norm_num
-private lemma hp_q_30091 : Nat.Prime 2309 := by norm_num
-private lemma hp_q_30103 : Nat.Prime 173 := by norm_num
-private lemma hp_q_30119 : Nat.Prime 157 := by norm_num
-private lemma hp_q_30139 : Nat.Prime 137 := by norm_num
-private lemma hp_q_30187 : Nat.Prime 89 := by norm_num
-private lemma hp_q_30203 : Nat.Prime 73 := by norm_num
-private lemma hp_q_30211 : Nat.Prime 6653 := by norm_num
-private lemma hp_q_30223 : Nat.Prime 53 := by norm_num
-private lemma hp_q_30259 : Nat.Prime 17 := by norm_num
-private lemma hp_q_30271 : Nat.Prime 5 := by norm_num
+lemma hp_q_30011 : Nat.Prime 2389 := by norm_num
+lemma hp_q_30047 : Nat.Prime 229 := by norm_num
+lemma hp_q_30059 : Nat.Prime 2341 := by norm_num
+lemma hp_q_30071 : Nat.Prime 1613 := by norm_num
+lemma hp_q_30091 : Nat.Prime 2309 := by norm_num
+lemma hp_q_30103 : Nat.Prime 173 := by norm_num
+lemma hp_q_30119 : Nat.Prime 157 := by norm_num
+lemma hp_q_30139 : Nat.Prime 137 := by norm_num
+lemma hp_q_30187 : Nat.Prime 89 := by norm_num
+lemma hp_q_30203 : Nat.Prime 73 := by norm_num
+lemma hp_q_30211 : Nat.Prime 6653 := by norm_num
+lemma hp_q_30223 : Nat.Prime 53 := by norm_num
+lemma hp_q_30259 : Nat.Prime 17 := by norm_num
+lemma hp_q_30271 : Nat.Prime 5 := by norm_num
 
-private lemma prime_mem (p : ℕ) (hp : p.Prime) (h1 : 30001 ≤ p) (h2 : p ≤ 30300) (hm : p % 4 ≠ 1) :
+lemma prime_mem (p : ℕ) (hp : p.Prime) (h1 : 30001 ≤ p) (h2 : p ≤ 30300) (hm : p % 4 ≠ 1) :
     p ∈ ([30011, 30047, 30059, 30071, 30091, 30103, 30119, 30139, 30187, 30203, 30211, 30223, 30259, 30271] : List ℕ) := by
   by_contra hnot
   have : ∀ x : ℕ, 30001 ≤ x → x ≤ 30300 → x % 4 ≠ 1 → x ∉ ([30011, 30047, 30059, 30071, 30091, 30103, 30119, 30139, 30187, 30203, 30211, 30223, 30259, 30271] : List ℕ) → ¬ x.Prime := by
