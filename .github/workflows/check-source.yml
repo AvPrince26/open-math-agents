@@ -51,7 +51,7 @@ jobs:
     needs: pace
     if: ${{ github.repository == 'lefttosolve2/open-math-agents' && (github.ref == 'refs/heads/main' && !cancelled() && (needs.pace.result == 'success' || needs.pace.result == 'skipped')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 38
     # (the job's own group, as the workflow's was: one save at a time, at most one waiting; the chain's wait, above, is
     # another job, so it never holds this lock)
     concurrency:
@@ -59,9 +59,10 @@ jobs:
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
+      OMA_COMPARE_SPLIT: ${{ vars.OMA_COMPARE_SPLIT }}  # "0": a failed comparison of main is not asked in halves (check_source.py)
     steps:
       - name: Main's tools/ and data/ trees
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/check-source"
           curl -sSf --retry 8 --retry-all-errors --retry-max-time 900 -K - -H "Accept: application/vnd.github.raw+json" \

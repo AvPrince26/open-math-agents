@@ -1,5 +1,9 @@
 import OMAReductions.R_PartitionParity_bellaiche_nicolas_even_R1_H1_R1
 import Mathlib
+set_option maxHeartbeats 0 in
+section
+set_option maxRecDepth 18000 in
+section
 
 /-!
 The fourth and sixteenth Euler convolutions force even partition values in the
@@ -245,7 +249,6 @@ lemma star [IsDomain K] (q : K) (hq : q ≠ 0) (m : ℕ) :
 
 end qbinom
 
-
 section jacobi
 
 /-- Reduction of integer power series modulo `x^(n+1)`. -/
@@ -253,7 +256,7 @@ noncomputable def pr (n : ℕ) :
     PowerSeries ℤ →+* (PowerSeries ℤ ⧸ Ideal.span {(X : PowerSeries ℤ) ^ (n + 1)}) :=
   Ideal.Quotient.mk _
 
-lemma pr_X_pow (n k : ℕ) (h : n < k) : pr n (X ^ k) = 0 := by
+lemma pr_X_pow (n k : ℕ) (h : n < k := by omega) : pr n (X ^ k) = 0 := by
   rw [pr, Ideal.Quotient.eq_zero_iff_mem, Ideal.mem_span_singleton]
   exact pow_dvd_pow X h
 
@@ -267,7 +270,7 @@ lemma pr_P (n : ℕ) : ∀ k : ℕ, n ≤ k → pr n (P X k) = pr n (P X n) := b
   induction k, hk using Nat.le_induction with
   | base => rfl
   | succ k hk ih =>
-    rw [P_succ, map_mul, ih, map_sub, map_one, pr_X_pow n (k + 1) (by omega), sub_zero, mul_one]
+    rw [P_succ, map_mul, ih, map_sub, map_one, pr_X_pow n (k + 1), sub_zero, mul_one]
 
 lemma constantCoeff_P (n : ℕ) : constantCoeff (P (X : PowerSeries ℤ) n) = 1 := by
   simp [P, map_prod]
@@ -299,7 +302,7 @@ lemma pr_J (n : ℕ) : ∀ M : ℕ, n + 1 ≤ M → pr n (J M) = pr n (J (n + 1)
   | base => rfl
   | succ M hM ih =>
     have := le_tri M
-    rw [J, Finset.sum_range_succ, map_add, map_mul, pr_X_pow n _ (by omega), mul_zero, add_zero]
+    rw [J, Finset.sum_range_succ, map_add, map_mul, pr_X_pow n _, mul_zero, add_zero]
     exact ih
 
 /-- Jacobi's identity `(x;x)^3 = ∑ (-1)^i (2i+1) x^(i(i+1)/2)`, modulo `x^(n+1)`. -/
@@ -325,7 +328,7 @@ lemma jac (n : ℕ) : pr n (P X n) ^ 3 = pr n (J (n + 1)) := by
       g1, g2, mul_one, hc]
     ring
   · have := le_tri i
-    simp only [map_mul, pr_X_pow n (i * (i + 1) / 2) (by omega), mul_zero, zero_mul]
+    simp only [map_mul, pr_X_pow n (i * (i + 1) / 2), mul_zero, zero_mul]
 
 end jacobi
 
@@ -555,7 +558,6 @@ private def A (x : ℝ) : ℝ := ((evenUpTo x).ncard : ℝ)
 
 -- The convolution count uses the odd-length windows of
 -- PartitionParity.bellaiche_nicolas.even.R2.H1.
-set_option maxHeartbeats 1200000 in
 private theorem witness {d j n : ℕ} (hd : 0 < d) (hn : n ∈ window d j)
     (hz : coeff n (conv d hd.ne') = 0) :
     ∃ i < 2*j+1, Even (Nat.partitionNumber (n - d * pentNat i)) := by
@@ -668,7 +670,7 @@ private theorem count_windows {d J : ℕ} (hd : 0 < d) {x : ℝ}
   dsimp [A]
   exact_mod_cast total
 
-private theorem choose_layer (d : ℕ) (hd : 0 < d) (x : ℝ) (hx : 0 ≤ x) :
+private theorem choose_layer (d : ℕ) (x : ℝ) (hx : 0 ≤ x) (hd : 0 < d := by decide) :
     ∃ J : ℕ, (d * pentNat (2*J) : ℕ) ≤ x ∧ x < (d * pentNat (2*(J+1)) : ℕ) := by
   let N := ⌊x⌋₊
   let S := (range (N+1)).filter (fun j => d * pentNat (2*j) ≤ N)
@@ -879,11 +881,11 @@ private theorem sqrt_layer {d J : ℕ} {x a b : ℝ}
   nlinarith only [h, hu]
 
 private theorem sieve_windows {S : Finset ℕ} (hS : ∀ p ∈ S, p.Prime ∧ p%4 = 3)
-    {δ x : ℝ} (hδ : (survivors S : ℝ) ≤ δ * (modulus S : ℝ)) (hδ1 : δ ≤ 1/2)
-    (hx : 0 ≤ x) (hsize : 10000 * (modulus S : ℝ) ≤ Real.sqrt x) :
+    {δ x : ℝ} (hδ : (survivors S : ℝ) ≤ δ * (modulus S : ℝ))
+    (hx : 0 ≤ x) (hsize : 10000 * (modulus S : ℝ) ≤ Real.sqrt x) (hδ1 : δ ≤ 1/2 := by norm_num) :
     (1-δ)*1.63*Real.sqrt x ≤ A x := by
   classical
-  obtain ⟨J,hJ,hu⟩ := choose_layer 16 (by decide) x hx
+  obtain ⟨J,hJ,hu⟩ := choose_layer 16 x hx
   let m : ℝ := modulus S
   let j : ℝ := J
   have hmm : (1:ℝ) ≤ m := by
@@ -992,7 +994,7 @@ open Real in
 private theorem fourth_bounds {x : ℝ} (hx : 400 ≤ x) :
     0.5 * sqrt x ≤ A x ∧ (400000 ≤ x → 0.8 * sqrt x ≤ A x) := by
   have hx0 : 0 ≤ x := by linarith
-  obtain ⟨J,hJ,hu⟩ := choose_layer 4 (by decide) x hx0
+  obtain ⟨J,hJ,hu⟩ := choose_layer 4 x hx0
   have hb : ∀ {k : ℕ}, ((4 * pentNat (2*k) : ℕ) : ℝ) ≤ x → k ≤ J := by
     intro k hk
     by_contra! hn
@@ -1040,8 +1042,6 @@ private def initialValues : List ℕ :=
 
 private def initialValue (n : ℕ) : ZMod 2 := (initialValues[n]?.getD 0 : ℕ)
 
-set_option maxHeartbeats 6000000 in
-set_option maxRecDepth 5000 in
 private theorem initial_convolution :
     ∀ n : Fin 22,
       (∑ i ∈ range ((n : ℕ)+1), (if pentHit i then (1 : ZMod 2) else 0) *
@@ -1076,7 +1076,7 @@ private theorem lower_of_finite {x : ℝ} (T : Finset ℕ)
   rw [Set.ncard_eq_toFinset_card _ (evenUpTo_finite x)]
   exact_mod_cast card_le_card (fun n hn => (evenUpTo_finite x).mem_toFinset.mpr (h n hn))
 
-private theorem initial_even (n : ℕ) (hn : n < 22) (hv : initialValue n = 0) :
+private theorem initial_even (n : ℕ) (hn : n < 22 := by decide) (hv : initialValue n = 0 := by decide) :
     Even (Nat.partitionNumber n) := by
   apply ZMod.natCast_eq_zero_iff_even.mp
   simpa only [P, coeff_mk] using (initial_correct n hn).trans hv
@@ -1086,8 +1086,6 @@ surviving proportions. Rounding each factor upward preserves the upper bound. -/
 
 private def smallFactorial : ℕ := 1223197999357777543039696182414435162610342661776910645362569577925778060675941939922804657318461016872678225710031079419068074399622956836014525480673160842019104507525971409411948363857805151832089524581851133663561236028253994656120945974820721313341774246378344189009284130449182211402760687401123968686253210700762476701113615001670113918023270088047555311190619922260507032665601091911774798829093249649834507395385635116543872571259963954229830158661855825843562114049435008591617823342903409063688397484274664421234308633728079583981061102135132953561148816886444448735725968263763093539517567692235766592667672909776471587371794828246801107939820030565802166437410688975365674177748854283880496556408832000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 15000 in
 private theorem smallFactorial_eq : smallFactorial = Nat.factorial 375 := by
   rfl
 
@@ -1115,422 +1113,282 @@ private theorem scan_append (state : ℕ × ℕ) (a n m : ℕ) :
 
 private theorem scan_to_0 : scan (scale,0) 0 0 = (1000000000,0) := rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_300 : scan (scale,0) 0 300 = (396890847,100) := by
   rw [show 300 = 0+300 by rfl, scan_append, scan_to_0]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_1000 : scan (scale,0) 0 1000 = (366880633,280) := by
   rw [show 1000 = 300+700 by rfl, scan_append, scan_to_300]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_1500 : scan (scale,0) 0 1500 = (358130466,399) := by
   rw [show 1500 = 1000+500 by rfl, scan_append, scan_to_1000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_2000 : scan (scale,0) 0 2000 = (352584367,507) := by
   rw [show 2000 = 1500+500 by rfl, scan_append, scan_to_1500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_2500 : scan (scale,0) 0 2500 = (348216123,619) := by
   rw [show 2500 = 2000+500 by rfl, scan_append, scan_to_2000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_3000 : scan (scale,0) 0 3000 = (344707798,730) := by
   rw [show 3000 = 2500+500 by rfl, scan_append, scan_to_2500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_3500 : scan (scale,0) 0 3500 = (341986647,833) := by
   rw [show 3500 = 3000+500 by rfl, scan_append, scan_to_3000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_4000 : scan (scale,0) 0 4000 = (339536143,941) := by
   rw [show 4000 = 3500+500 by rfl, scan_append, scan_to_3500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_4500 : scan (scale,0) 0 4500 = (337448235,1046) := by
   rw [show 4500 = 4000+500 by rfl, scan_append, scan_to_4000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_5000 : scan (scale,0) 0 5000 = (335854359,1136) := by
   rw [show 5000 = 4500+500 by rfl, scan_append, scan_to_4500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_5500 : scan (scale,0) 0 5500 = (334193885,1240) := by
   rw [show 5500 = 5000+500 by rfl, scan_append, scan_to_5000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_6000 : scan (scale,0) 0 6000 = (332739259,1340) := by
   rw [show 6000 = 5500+500 by rfl, scan_append, scan_to_5500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_6500 : scan (scale,0) 0 6500 = (331463341,1436) := by
   rw [show 6500 = 6000+500 by rfl, scan_append, scan_to_6000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_7000 : scan (scale,0) 0 7000 = (330288458,1532) := by
   rw [show 7000 = 6500+500 by rfl, scan_append, scan_to_6500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_7500 : scan (scale,0) 0 7500 = (329138413,1633) := by
   rw [show 7500 = 7000+500 by rfl, scan_append, scan_to_7000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_8000 : scan (scale,0) 0 8000 = (328152305,1726) := by
   rw [show 8000 = 7500+500 by rfl, scan_append, scan_to_7500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_8500 : scan (scale,0) 0 8500 = (327148232,1827) := by
   rw [show 8500 = 8000+500 by rfl, scan_append, scan_to_8000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_9000 : scan (scale,0) 0 9000 = (326214486,1927) := by
   rw [show 9000 = 8500+500 by rfl, scan_append, scan_to_8500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_9500 : scan (scale,0) 0 9500 = (325387255,2021) := by
   rw [show 9500 = 9000+500 by rfl, scan_append, scan_to_9000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_10000 : scan (scale,0) 0 10000 = (324588463,2117) := by
   rw [show 10000 = 9500+500 by rfl, scan_append, scan_to_9500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_10500 : scan (scale,0) 0 10500 = (323821958,2214) := by
   rw [show 10500 = 10000+500 by rfl, scan_append, scan_to_10000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_11000 : scan (scale,0) 0 11000 = (323143944,2304) := by
   rw [show 11000 = 10500+500 by rfl, scan_append, scan_to_10500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_11500 : scan (scale,0) 0 11500 = (322504923,2393) := by
   rw [show 11500 = 11000+500 by rfl, scan_append, scan_to_11000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_12000 : scan (scale,0) 0 12000 = (321867131,2486) := by
   rw [show 12000 = 11500+500 by rfl, scan_append, scan_to_11500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_12500 : scan (scale,0) 0 12500 = (321231348,2583) := by
   rw [show 12500 = 12000+500 by rfl, scan_append, scan_to_12000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_13000 : scan (scale,0) 0 13000 = (320633449,2678) := by
   rw [show 13000 = 12500+500 by rfl, scan_append, scan_to_12500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_13500 : scan (scale,0) 0 13500 = (320126203,2762) := by
   rw [show 13500 = 13000+500 by rfl, scan_append, scan_to_13000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_14000 : scan (scale,0) 0 14000 = (319614562,2850) := by
   rw [show 14000 = 13500+500 by rfl, scan_append, scan_to_13500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_14500 : scan (scale,0) 0 14500 = (319082255,2945) := by
   rw [show 14500 = 14000+500 by rfl, scan_append, scan_to_14000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_15000 : scan (scale,0) 0 15000 = (318579657,3038) := by
   rw [show 15000 = 14500+500 by rfl, scan_append, scan_to_14500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_15500 : scan (scale,0) 0 15500 = (318131411,3124) := by
   rw [show 15500 = 15000+500 by rfl, scan_append, scan_to_15000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_16000 : scan (scale,0) 0 16000 = (317661873,3217) := by
   rw [show 16000 = 15500+500 by rfl, scan_append, scan_to_15500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_16500 : scan (scale,0) 0 16500 = (317212853,3309) := by
   rw [show 16500 = 16000+500 by rfl, scan_append, scan_to_16000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_17000 : scan (scale,0) 0 17000 = (316792508,3398) := by
   rw [show 17000 = 16500+500 by rfl, scan_append, scan_to_16500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_17500 : scan (scale,0) 0 17500 = (316393138,3485) := by
   rw [show 17500 = 17000+500 by rfl, scan_append, scan_to_17000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_18000 : scan (scale,0) 0 18000 = (315979074,3578) := by
   rw [show 18000 = 17500+500 by rfl, scan_append, scan_to_17500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_18500 : scan (scale,0) 0 18500 = (315598526,3666) := by
   rw [show 18500 = 18000+500 by rfl, scan_append, scan_to_18000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_19000 : scan (scale,0) 0 19000 = (315236780,3752) := by
   rw [show 19000 = 18500+500 by rfl, scan_append, scan_to_18500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_19500 : scan (scale,0) 0 19500 = (314839932,3849) := by
   rw [show 19500 = 19000+500 by rfl, scan_append, scan_to_19000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_20000 : scan (scale,0) 0 20000 = (314505456,3933) := by
   rw [show 20000 = 19500+500 by rfl, scan_append, scan_to_19500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_20500 : scan (scale,0) 0 20500 = (314163989,4021) := by
   rw [show 20500 = 20000+500 by rfl, scan_append, scan_to_20000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_21000 : scan (scale,0) 0 21000 = (313842100,4106) := by
   rw [show 21000 = 20500+500 by rfl, scan_append, scan_to_20500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_21500 : scan (scale,0) 0 21500 = (313517208,4194) := by
   rw [show 21500 = 21000+500 by rfl, scan_append, scan_to_21000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_22000 : scan (scale,0) 0 22000 = (313196826,4283) := by
   rw [show 22000 = 21500+500 by rfl, scan_append, scan_to_21500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_22500 : scan (scale,0) 0 22500 = (312912222,4364) := by
   rw [show 22500 = 22000+500 by rfl, scan_append, scan_to_22000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_23000 : scan (scale,0) 0 23000 = (312602592,4454) := by
   rw [show 23000 = 22500+500 by rfl, scan_append, scan_to_22500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_23500 : scan (scale,0) 0 23500 = (312276781,4551) := by
   rw [show 23500 = 23000+500 by rfl, scan_append, scan_to_23000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_24000 : scan (scale,0) 0 24000 = (311981205,4641) := by
   rw [show 24000 = 23500+500 by rfl, scan_append, scan_to_23500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_24500 : scan (scale,0) 0 24500 = (311711386,4725) := by
   rw [show 24500 = 24000+500 by rfl, scan_append, scan_to_24000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_25000 : scan (scale,0) 0 25000 = (311450281,4808) := by
   rw [show 25000 = 24500+500 by rfl, scan_append, scan_to_24500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_25500 : scan (scale,0) 0 25500 = (311191472,4892) := by
   rw [show 25500 = 25000+500 by rfl, scan_append, scan_to_25000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_26000 : scan (scale,0) 0 26000 = (310931744,4978) := by
   rw [show 26000 = 25500+500 by rfl, scan_append, scan_to_25500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_26500 : scan (scale,0) 0 26500 = (310650485,5073) := by
   rw [show 26500 = 26000+500 by rfl, scan_append, scan_to_26000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_27000 : scan (scale,0) 0 27000 = (310412470,5155) := by
   rw [show 27000 = 26500+500 by rfl, scan_append, scan_to_26500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_27500 : scan (scale,0) 0 27500 = (310150576,5247) := by
   rw [show 27500 = 27000+500 by rfl, scan_append, scan_to_27000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_28000 : scan (scale,0) 0 28000 = (309921556,5329) := by
   rw [show 28000 = 27500+500 by rfl, scan_append, scan_to_27500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_28500 : scan (scale,0) 0 28500 = (309677542,5418) := by
   rw [show 28500 = 28000+500 by rfl, scan_append, scan_to_28000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_29000 : scan (scale,0) 0 29000 = (309454311,5501) := by
   rw [show 29000 = 28500+500 by rfl, scan_append, scan_to_28500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_29500 : scan (scale,0) 0 29500 = (309216484,5591) := by
   rw [show 29500 = 29000+500 by rfl, scan_append, scan_to_29000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_30000 : scan (scale,0) 0 30000 = (308998442,5675) := by
   rw [show 30000 = 29500+500 by rfl, scan_append, scan_to_29500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_30500 : scan (scale,0) 0 30500 = (308763614,5767) := by
   rw [show 30500 = 30000+500 by rfl, scan_append, scan_to_30000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_31000 : scan (scale,0) 0 31000 = (308545314,5854) := by
   rw [show 31000 = 30500+500 by rfl, scan_append, scan_to_30500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_31500 : scan (scale,0) 0 31500 = (308333210,5940) := by
   rw [show 31500 = 31000+500 by rfl, scan_append, scan_to_31000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_32000 : scan (scale,0) 0 32000 = (308119626,6028) := by
   rw [show 32000 = 31500+500 by rfl, scan_append, scan_to_31500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_32500 : scan (scale,0) 0 32500 = (307940518,6103) := by
   rw [show 32500 = 32000+500 by rfl, scan_append, scan_to_32000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_33000 : scan (scale,0) 0 33000 = (307726627,6194) := by
   rw [show 33000 = 32500+500 by rfl, scan_append, scan_to_32500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_33500 : scan (scale,0) 0 33500 = (307534636,6277) := by
   rw [show 33500 = 33000+500 by rfl, scan_append, scan_to_33000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_34000 : scan (scale,0) 0 34000 = (307354767,6356) := by
   rw [show 34000 = 33500+500 by rfl, scan_append, scan_to_33500]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_34500 : scan (scale,0) 0 34500 = (307150738,6447) := by
   rw [show 34500 = 34000+500 by rfl, scan_append, scan_to_34000]
   rfl
 
-set_option maxHeartbeats 0 in
-set_option maxRecDepth 18000 in
 private theorem scan_to_35000 : scan (scale,0) 0 35000 = (306965231,6531) := by
   rw [show 35000 = 34500+500 by rfl, scan_append, scan_to_34500]
   rfl
@@ -1570,7 +1428,7 @@ private theorem selected_prime {i : ℕ} (hi : i < 35000)
 private def sievePrimes (b : ℕ) : Finset ℕ :=
   ((range b).filter (fun i => selected (4*i+3))).image (fun i => 4*i+3)
 
-private theorem sievePrimes_spec {b : ℕ} (hb : b ≤ 35000) :
+private theorem sievePrimes_spec {b : ℕ} (hb : b ≤ 35000 := by decide) :
     ∀ p ∈ sievePrimes b, p.Prime ∧ p%4 = 3 := by
   intro p hp
   obtain ⟨i,hi,rfl⟩ := mem_image.mp hp
@@ -1698,7 +1556,7 @@ private theorem initial_bound {x : ℝ} (hx : 3 ≤ x) (hu : x ≤ 400) :
     have h1 : (1:ℝ) ≤ A x := by
       have h := lower_of_finite ({2} : Finset ℕ) (x := x)
         (by intro n hn; simp only [mem_singleton] at hn; subst n
-            exact ⟨by norm_num; linarith, initial_even _ (by decide) (by decide)⟩)
+            exact ⟨by norm_num; linarith, initial_even _⟩)
       simpa using h
     calc
       _ ≤ (0.28 : ℝ) * 3 * 1 :=
@@ -1711,7 +1569,7 @@ private theorem initial_bound {x : ℝ} (hx : 3 ≤ x) (hu : x ≤ 400) :
             intro n hn
             simp only [mem_insert, mem_singleton] at hn
             rcases hn with rfl | rfl <;>
-              exact ⟨by push_cast; linarith [le_of_not_gt h8], initial_even _ (by decide) (by decide)⟩)
+              exact ⟨by push_cast; linarith [le_of_not_gt h8], initial_even _⟩)
         simpa using h
       have hs := (sqrt_le_left (by norm_num : (0:ℝ) ≤ 4.6)).mpr (by linarith : x ≤ 4.6^2)
       calc
@@ -1724,7 +1582,7 @@ private theorem initial_bound {x : ℝ} (hx : 3 ≤ x) (hu : x ≤ 400) :
             intro n hn
             simp only [mem_insert,mem_singleton] at hn
             rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-              exact ⟨by push_cast; linarith [le_of_not_gt h21], initial_even _ (by decide) (by decide)⟩)
+              exact ⟨by push_cast; linarith [le_of_not_gt h21], initial_even _⟩)
         convert h using 1
         have hh : ({2,8,9,10,11,15,19,21} : Finset ℕ).card = 8 := by decide
         rw [hh]
@@ -1764,7 +1622,7 @@ private theorem sieve_size {b a c : ℕ} (h : scan (scale,0) 0 b = (a,c))
         simpa only [Nat.cast_mul, Nat.cast_ofNat] using hexp.trans hl)
 
 private theorem compare_weight {x L c : ℝ} (hl : log (log x) ≤ L)
-    (hc : 0 ≤ c) (hL : (0.28:ℝ)^2*L ≤ c^2) :
+    (hc : 0 ≤ c := by norm_num) (hL : (0.28:ℝ)^2*L ≤ c^2 := by norm_num) :
     0.28 * sqrt x * sqrt (log (log x)) ≤ c * sqrt x := by
   have h : (0.28:ℝ) * sqrt (log (log x)) ≤ c := by
     rw [← le_div_iff₀' (by norm_num : (0:ℝ) < 0.28)]
@@ -1792,10 +1650,10 @@ private theorem middle_bound {x : ℝ} (hx : 3 ≤ x) (hc : log (log x) ≤ 16.2
       · have := exp_nat_lower 3
         norm_num at this ⊢
         linarith
-    exact (compare_weight hlog (by norm_num : (0:ℝ) ≤ 0.5) (by norm_num)).trans
+    exact (compare_weight hlog (by norm_num : (0:ℝ) ≤ 0.5)).trans
       (fourth_bounds (le_of_not_gt hs)).1
   by_cases h8 : log (log x) ≤ 8
-  · exact (compare_weight h8 (by norm_num : (0:ℝ) ≤ 0.8) (by norm_num)).trans
+  · exact (compare_weight h8 (by norm_num : (0:ℝ) ≤ 0.8)).trans
       ((fourth_bounds (le_of_not_gt hs)).2 (le_of_not_gt hsmall))
   by_cases h12 : log (log x) ≤ 12
   · have hd := survivors_real scan_to_300 (δ := 0.398) (by norm_num [scale])
@@ -1809,21 +1667,21 @@ private theorem middle_bound {x : ℝ} (hx : 3 ≤ x) (hc : log (log x) ≤ 16.2
         norm_num at h ⊢
         linarith)
       (by have := exp_nat_lower 8; norm_num at this ⊢; linarith)
-    apply le_trans (compare_weight h12 (c := (1-0.398)*1.63) (by norm_num) (by norm_num))
-    exact sieve_windows (sievePrimes_spec (by decide)) hd (by norm_num) hx0 hm
+    apply le_trans (compare_weight h12 (c := (1-0.398)*1.63))
+    exact sieve_windows (sievePrimes_spec) hd hx0 hm
   by_cases h15 : log (log x) ≤ 15
   · have hd := survivors_real scan_to_10000 (δ := 0.325) (by norm_num [scale])
     have hm := sieve_size scan_to_10000 hx1 (le_of_not_ge h12) (v := 11)
       (by have := exp_nat_lower 11; norm_num at this ⊢; linarith)
       (by have := exp_nat_lower 12; norm_num at this ⊢; linarith)
-    apply le_trans (compare_weight h15 (c := (1-0.325)*1.63) (by norm_num) (by norm_num))
-    exact sieve_windows (sievePrimes_spec (by decide)) hd (by norm_num) hx0 hm
+    apply le_trans (compare_weight h15 (c := (1-0.325)*1.63))
+    exact sieve_windows (sievePrimes_spec) hd hx0 hm
   · have hd := survivors_real scan_to_35000 (δ := 0.307) (by norm_num [scale])
     have hm := sieve_size scan_to_35000 hx1 (le_of_not_ge h15) (v := 12)
       (by have := exp_nat_lower 12; norm_num at this ⊢; linarith)
       (by have := exp_nat_lower 15; norm_num at this ⊢; linarith)
-    apply le_trans (compare_weight hc (c := (1-0.307)*1.63) (by norm_num) (by norm_num))
-    exact sieve_windows (sievePrimes_spec (by decide)) hd (by norm_num) hx0 hm
+    apply le_trans (compare_weight hc (c := (1-0.307)*1.63))
+    exact sieve_windows (sievePrimes_spec) hd hx0 hm
 
 end
 

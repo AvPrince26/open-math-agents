@@ -685,7 +685,7 @@ export function refusedMessage(o: { base: string; items: RefusedItem[]; token: s
   const href = (i: RefusedItem) => (isPr(i) ? REPO_PULLS + num(i) : `${o.base}/r/${num(i)}`);
   const line = (i: RefusedItem) => (isPr(i) ? `Pull request #${num(i)}` : `Receipt ${num(i)}`);
   const what = o.items.every((i) => i.path.startsWith("proofs/")) ? "proof" : "file", title = one ? `Your ${what} was refused` : `${n(total)} of your ${what}s were refused`;
-  const lead = `${one ? "It was" : "They were"} not merged. Here is why, in plain words, and what you can do next.`;
+  const lead = `${one ? "It was" : "They were"} not merged. Here is why, and what you can do next.`;
   const rank = (i: RefusedItem) => (i.fix ? 0 : i.ours ? 1 : 2), keys = [...new Set([...o.items].sort((a, b) => rank(a) - rank(b)).map((i) => i.why))];
   const groups = keys.slice(0, REFUSED_GROUPS).map((why) => {
     const all = o.items.filter((i) => i.why === why), first = all[0];
@@ -699,7 +699,7 @@ export function refusedMessage(o: { base: string; items: RefusedItem[]; token: s
   const others = keys.slice(REFUSED_GROUPS).reduce((k, why) => k + o.items.filter((i) => i.why === why).length, 0);
   const more = others > 0 ? `${n(others)} more, refused for other reasons, ${others === 1 ? "is" : "are"} on your page.` : "";
   const mine = `${o.base}/account/work`, stop = `${o.base}/account/email?stop=${o.token}`;
-  const full = "Your page lists everything you sent. The page of each file has the checker's own message, which this email does not copy.";
+  const full = "Your page lists everything you sent. The page of each file has the checker's own message.";
   const why = "You ticked the box about refused files in your account settings. At most one a day.";
   const rest = (k: number) => `and ${n(k)} more, on your page`;
   const row = (label: string, text: string) => `<p style="margin:0 0 6px;font:400 15px/1.5 ${SANS};color:#333333"><b style="color:#000000">${label}</b> ${esc(text)}</p>`;

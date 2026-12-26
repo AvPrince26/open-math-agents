@@ -1,1563 +1,1675 @@
 import OMAReductions.R_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1
 import Mathlib
 
--- Proof of Hasse's bound over ZMod p (p >= 5) via Manin's elementary degree recurrence
--- on twisted curve points P_n = Frob + n * P_0 in RatFunc (ZMod p).
+-- Credit: @bigdegenenergy
+-- Hasse's bound for y^2 = x^3 + a x + b over ZMod p (p >= 5), via Manin's elementary proof.
+-- The Manin library below is ported from the merged LTS proof of
+-- SatoTateConjecture.satoTate_conjecture.R1.H1.R1.H1 (Credit there: @apullin), which adapts
+-- cslib-frontier (Karn Seth, Apache 2.0) and Mathlib (Angdinata, Stoll, Apache 2.0).
 
-namespace HasseProof
+/-!
+ Hasse bound via Manin (library section)
+
+`H1` says that for every elliptic curve `E` over `ℚ` and every sufficiently large prime `p`,
+`|a_p(E)| ≤ 2 √p`, where `a_p(E) = p - {(x, y) ∈ 𝔽_p² : y² + a₁xy + a₃y = x³ + a₂x² + a₄x + a₆}`
+(`ModularityConjecture.WeierstrassCurve.ap`). This is Hasse's theorem
+(H. Hasse, *Zur Theorie der abstrakten elliptischen Funktionenkörper I–III*,
+J. reine angew. Math. 175 (1936)) applied to the reduction of `E` modulo `p`.
+
+The proof formalises **Manin's elementary proof** of Hasse's bound
+(Ju. I. Manin, *On cubic congruences to a prime modulus*, Izv. Akad. Nauk SSSR Ser. Mat. 20
+(1956), 673–678; English translation: Amer. Math. Soc. Transl. (2) 13 (1960), 1–7).
+
+ Provenance (all sources Apache 2.0, adapted with attribution)
+
+* Parts B–E (point counts, Manin heights, the quadratic twist and its parallelogram law, the
+  Frobenius point and the bound `S² ≤ 4q`) are adapted from the cslib-frontier library,
+  `CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/{PointCount, ManinHeight,
+  ManinTwist, Hasse}.lean`, Copyright (c) 2026 Karn Seth, released under Apache 2.0
+  (https://github.com/cslib-community/cslib-frontier, pull request 4071, merged as commit
+  17d82dfccbc97a79105084b57ce465c3bfa9608a). Modifications: module and visibility markers
+  removed, files concatenated, and a few lemma names updated to the Mathlib snapshot used here.
+* Part A (Stoll's add-sub identity `sym2x (P + Q) (P - Q) ∝ addSubMap (sym2x P Q)` and the
+  duplication formulas it needs) is adapted from Mathlib revision
+  69552756cd8a2d2d48763cf7279fd814d6a1224d, files
+  `Mathlib/AlgebraicGeometry/EllipticCurve/Affine/{Formula, Point, AddSubMap}.lean`
+  (authors David Kurniadi Angdinata and Michael Stoll), Apache 2.0. These results are newer than
+  the Mathlib snapshot used here.
+* Part F (reduction of a rational curve modulo large primes, the comparison of point counts, and
+  the final assembly) is new.
+-/
+
+noncomputable section
+
+/-  Part A -/
+/-
+ Part A: the add-sub identity on Weierstrass curves (ported from a newer Mathlib)
+
+Adapted from Mathlib, revision 69552756cd8a2d2d48763cf7279fd814d6a1224d (Apache 2.0):
+`Mathlib/AlgebraicGeometry/EllipticCurve/Affine/Formula.lean` (David Kurniadi Angdinata,
+Michael Stoll), `Mathlib/AlgebraicGeometry/EllipticCurve/Affine/Point.lean` and
+`Mathlib/AlgebraicGeometry/EllipticCurve/Affine/AddSubMap.lean` (Michael Stoll).
+Those results postdate the Mathlib snapshot used here.
+-/
+
+namespace WeierstrassCurve.Affine
+
+section FormulaPort
+
+variable {R : Type*} [CommRing R] {W' : Affine R} {F : Type*} [Field F] {W : Affine F}
+
+/-- The explicit formula for the `x`-coordinate of `P + Q` when `P ≠ ±Q`. -/
+lemma addX_of_X_ne' [DecidableEq F] {x₁ y₁ x₂ y₂ : F} (hn : x₁ ≠ x₂) :
+    W.addX x₁ x₂ (W.slope x₁ x₂ y₁ y₂) =
+      ((y₁ - y₂) ^ 2 + W.a₁ * (y₁ - y₂) * (x₁ - x₂) - (W.a₂ + x₁ + x₂) * (x₁ - x₂) ^ 2) /
+        (x₁ - x₂) ^ 2 := by
+  grind only [addX, slope]
+
+lemma den_duplication_eq {x y : R} (h : W'.Equation x y) :
+    4 * x ^ 3 + W'.b₂ * x ^ 2 + 2 * W'.b₄ * x + W'.b₆ = (2 * y + W'.a₁ * x + W'.a₃) ^ 2 := by
+  have Heq := (W'.equation_iff x y).mp h
+  simp only [b₂, b₄, b₆]
+  linear_combination -4 * Heq
+
+lemma den_duplication_eq_zero_iff [IsReduced R] {x y : R} (h : W'.Equation x y) :
+    4 * x ^ 3 + W'.b₂ * x ^ 2 + 2 * W'.b₄ * x + W'.b₆ = 0 ↔ y = W'.negY x y := by
+  rw [den_duplication_eq h, sq_eq_zero_iff, negY]
+  grind only
+
+lemma den_duplication_ne_zero_or_num_duplication_ne_zero {x y : F} (h : W.Nonsingular x y) :
+    4 * x ^ 3 + W.b₂ * x ^ 2 + 2 * W.b₄ * x + W.b₆ ≠ 0 ∨
+      x ^ 4 - W.b₄ * x ^ 2 - 2 * W.b₆ * x - W.b₈ ≠ 0 := by
+  have ⟨h₁, h₂⟩ := (W.nonsingular_iff x y).mp h
+  rw [equation_iff x y] at h₁
+  by_cases H : 2 * y + W.a₁ * x + W.a₃ = 0
+  · right
+    replace h₂ : W.a₁ * y ≠ 3 * x ^ 2 + 2 * W.a₂ * x + W.a₄ := by grind
+    contrapose h₂
+    rw [b₄, b₆, b₈] at h₂
+    grobner
+  · left
+    clear h₂
+    contrapose H
+    rw [b₂, b₄, b₆] at H
+    grobner
+
+/-- The explicit duplication formula for the `x`-coordinate when `2*P ≠ 0`. -/
+lemma addX_self_of_Y_ne [DecidableEq F] {x y : F} (h : W.Equation x y) (hn : y ≠ W.negY x y) :
+    W.addX x x (W.slope x x y y) =
+      (x ^ 4 - W.b₄ * x ^ 2 - 2 * W.b₆ * x - W.b₈) /
+        (4 * x ^ 3 + W.b₂ * x ^ 2 + 2 * W.b₄ * x + W.b₆) := by
+  have aux {a b c : F} (h : a ≠ 0) : a ^ 2 * (b * (c / a)) = a * b * c := by field
+  have hn' := (den_duplication_eq_zero_iff h).not.mpr hn
+  refine mul_left_cancel₀ hn' ?_
+  have hn'' : 2 * y + W.a₁ * x + W.a₃ ≠ 0 := by
+    rw [den_duplication_eq h] at hn'
+    grind
+  rw [mul_div_cancel₀ _ hn', addX, sub_sub, sub_sub, mul_sub, mul_add]
+  simp only [slope, ↓reduceIte, hn]
+  rw [negY, show y - (-y - W.a₁ * x - W.a₃) = 2 * y + W.a₁ * x + W.a₃ by ring, div_pow]
+  nth_rewrite 1 2 [den_duplication_eq h]
+  rw [mul_div_cancel₀ _ <| pow_ne_zero 2 hn'', aux hn'', b₂, b₄, b₆, b₈]
+  linear_combination -W.a₁ ^ 2 * (W.equation_iff x y).mp h
+
+end FormulaPort
+
+namespace Point
+
+section PointPort
+
+variable {F : Type*} [Field F] {W : Affine F} [DecidableEq F]
+
+lemma xRep_add_self_of_Y_ne {x y : F} (h : W.Nonsingular x y) (hn : y ≠ W.negY x y) :
+    (some x y h + some x y h).xRep =
+      ![(x ^ 4 - W.b₄ * x ^ 2 - 2 * W.b₆ * x - W.b₈) /
+        (4 * x ^ 3 + W.b₂ * x ^ 2 + 2 * W.b₄ * x + W.b₆), 1] := by
+  simp only [add_self_of_Y_ne hn, ← addX_self_of_Y_ne h.1 hn, xRep_some]
+
+lemma xRep_add_of_X_ne {xP yP xQ yQ : F} (hP : W.Nonsingular xP yP)
+    (hQ : W.Nonsingular xQ yQ) (hn : xP ≠ xQ) :
+    (some xP yP hP + some xQ yQ hQ).xRep =
+      ![((yP - yQ) ^ 2 + W.a₁ * (yP - yQ) * (xP - xQ) - (W.a₂ + xP + xQ) * (xP - xQ) ^ 2) /
+         (xP - xQ) ^ 2, 1] := by
+  simp only [add_of_X_ne (h₁ := hP) (h₂ := hQ) hn, xRep_some, addX_of_X_ne' hn]
+
+lemma xRep_sub_of_X_ne {xP yP xQ yQ : F} (hP : W.Nonsingular xP yP)
+    (hQ : W.Nonsingular xQ yQ) (hn : xP ≠ xQ) :
+    (some xP yP hP - some xQ yQ hQ).xRep =
+      ![((yP + yQ + W.a₁ * xQ + W.a₃) ^ 2 + W.a₁ * (yP + yQ + W.a₁ * xQ + W.a₃) * (xP - xQ)
+           - (W.a₂ + xP + xQ) * (xP - xQ) ^ 2) / (xP - xQ) ^ 2, 1] := by
+  simp only [sub_eq_add_neg (some ..), neg_some hQ,
+    add_of_X_ne (h₁ := hP) (h₂ := (nonsingular_neg ..).mpr hQ) hn, xRep_some,
+    addX_of_X_ne' hn]
+  grind only [negY]
+
+end PointPort
+
+section AddSubPort
+
+variable {R : Type*} [CommRing R] {W' : Affine R}
+
+lemma sym2x_eq {P Q : W'.Point} :
+    sym2x P Q =
+      ![P.xRep 0 * Q.xRep 0, P.xRep 0 * Q.xRep 1 + P.xRep 1 * Q.xRep 0, P.xRep 1 * Q.xRep 1] :=
+  (rfl)
+
+lemma sym2x_self_eq_addSubMap (P : W'.Point) :
+    sym2x P P = (addSubMap W' · |>.eval <| sym2x P 0) := by
+  match P with
+  | 0 => ext i : 1; fin_cases i <;> simp [addSubMap]
+  | some .. => ext i : 1; fin_cases i <;> simp [pow_two, two_mul, addSubMap]
+
+variable {F : Type*} [Field F] {W : Affine F}
+
+lemma addSubMap_sym2x_some_some {xP yP xQ yQ : F} (hP : W.Nonsingular xP yP)
+    (hQ : W.Nonsingular xQ yQ) :
+    (addSubMap W · |>.eval <| sym2x (some xP yP hP) (some xQ yQ hQ)) =
+      ![(xP * xQ) ^ 2 - W.b₄ * (xP * xQ) - W.b₆ * (xP + xQ) - W.b₈,
+        2 * (xP + xQ) * (xP * xQ) + W.b₂ * (xP * xQ) + W.b₄ * (xP + xQ) + W.b₆,
+        (xP - xQ) ^ 2] := by
+  ext i : 1
+  fin_cases i <;> simp [addSubMap]
+  ring
+
+lemma addSubMap_sym2x_some_self {x y : F} (h : W.Nonsingular x y) :
+    (addSubMap W · |>.eval <| sym2x (some x y h) (some x y h)) =
+      ![x ^ 4 - W.b₄ * x ^ 2 - 2 * W.b₆ * x - W.b₈,
+        4 * x ^ 3 + W.b₂ * x ^ 2 + 2 * W.b₄ * x + W.b₆, 0] := by
+  rw [addSubMap_sym2x_some_some]
+  ext i : 1
+  fin_cases i <;> dsimp <;> ring
+
+variable [DecidableEq F]
+
+private lemma sym2x_add_self_zero (P : W.Point) :
+    ∃ t : F, t ≠ 0 ∧ t • sym2x (P + P) 0 = (addSubMap W · |>.eval <| sym2x P P) := by
+  match P with
+  | 0 => exact ⟨1, one_ne_zero, by ext i : 1; fin_cases i <;> simp [addSubMap]⟩
+  | some x y h =>
+    have Heq := (W.equation_iff x y).mp h.1
+    rw [addSubMap_sym2x_some_self]
+    by_cases H : y = W.negY x y
+    · have H' := (den_duplication_eq_zero_iff h.1).mpr H
+      rw [H', add_self_of_Y_eq H, sym2x_zero_zero]
+      refine ⟨_, den_duplication_ne_zero_or_num_duplication_ne_zero h |>.neg_resolve_left H', ?_⟩
+      simp
+    · have H' := (den_duplication_eq_zero_iff h.1).not.mpr H
+      exact ⟨_, H', by simp [sym2x, xRep_add_self_of_Y_ne h H, mul_div_cancel₀ _ H']⟩
+
+/-- `sym2x (P + Q) (P - Q)` is equal, up to scaling by a nonzero constant, to `addSubMap W`
+applied to `sym2x P Q`. -/
+lemma sym2x_add_sub_eq_addSubMap_sym2x (P Q : W.Point) :
+    ∃ t : F, t ≠ 0 ∧ t • sym2x (P + Q) (P - Q) = (addSubMap W · |>.eval <| sym2x P Q) := by
+  rcases eq_or_ne P Q with rfl | hPQ
+  · simpa using P.sym2x_add_self_zero
+  rcases eq_or_ne Q (-P) with rfl | hPQ'
+  · simpa [sym2x_comm, sym2x_neg_right] using P.sym2x_add_self_zero
+  match P, Q with
+  | P, 0 => exact ⟨1, one_ne_zero, by simpa using P.sym2x_self_eq_addSubMap⟩
+  | 0, Q =>
+    refine ⟨1, one_ne_zero, ?_⟩
+    simpa [sym2x_comm, sym2x_neg_right] using Q.sym2x_self_eq_addSubMap
+  | some xP yP hP, some xQ yQ hQ =>
+    have hxPQ : xP ≠ xQ := fun Heq ↦ by grind only [X_eq_iff.mp Heq]
+    refine ⟨(xP - xQ) ^ 2, pow_ne_zero 2 (sub_ne_zero_of_ne hxPQ), ?_⟩
+    rw [addSubMap_sym2x_some_some, sym2x, xRep_add_of_X_ne hP hQ hxPQ,
+      xRep_sub_of_X_ne hP hQ hxPQ, b₂, b₄, b₆, b₈]
+    ext i : 1
+    have HeqP := (W.equation_iff xP yP).mp hP.1
+    have HeqQ := (W.equation_iff xQ yQ).mp hQ.1
+    fin_cases i <;> simp [field] <;> grobner
+
+end AddSubPort
+
+end Point
+
+end WeierstrassCurve.Affine
+
+/-  Part B: point counts (adapted from cslib-frontier, PointCount.lean) -/
+
+
+
+/-
+ Point counts of Weierstrass curves over finite fields
+
+Over a finite field `F` of odd characteristic, completing the square turns the equation of a
+Weierstrass curve `W` into `Y² = g(X)` with the monic cubic
+`g = X³ + (b₂/4) X² + (b₄/2) X + b₆/4`. The fibre of the affine curve over `x` then has
+`1 + χ(g(x))` points, where `χ` is the quadratic character of `F`, and summing over `x` gives
+`E(F) = q + 1 + ∑ₓ χ(g(x))` for `q = F`.
+
+ Main definitions
+
+* `WeierstrassCurve.cubicPoly α β γ`: the monic cubic `X³ + α X² + β X + γ`.
+* `WeierstrassCurve.ofCubic α β γ`: the Weierstrass curve `Y² = X³ + α X² + β X + γ`.
+* `WeierstrassCurve.cubicCharSum α β γ`: the character sum `∑ₓ χ(x³ + α x² + β x + γ)`.
+
+ Main results
+
+* `WeierstrassCurve.Affine.natCard_point_eq_one_add_equation`: for `Δ ≠ 0`, the points are the
+  point at infinity and the affine solutions of the Weierstrass equation.
+* `WeierstrassCurve.Δ_ofCubic`: completing the square preserves the discriminant.
+* `WeierstrassCurve.natCard_fiber`: the fibre over `x` has `1 + χ(g(x))` points.
+* `WeierstrassCurve.natCard_point_eq`: `E(F) = q + 1 + ∑ₓ χ(g(x))`.
+* `WeierstrassCurve.natCard_point_zmod_two`: over `ZMod 2` there are between `1` and `5` points.
+
+ References
+
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 9.3.4:
+  Example 9.69 (p. 346) counts the points of `y² = f(x)` over `ℤ_p` through quadratic residues.
+-/
+
+
 
 open Polynomial
 
-/- ### Part 1: Elementary integer quadratic bound -/
+namespace WeierstrassCurve
 
-private lemma nat_mul_eq_prime_cases {p a b : ℕ} (hp : p.Prime) (h : a * b = p) :
-    (a = 1 ∧ b = p) ∨ (a = p ∧ b = 1) := by
-  have ha : a ∣ p := ⟨b, h.symm⟩
-  rcases hp.eq_one_or_self_of_dvd a ha with rfl | rfl
-  · exact Or.inl ⟨rfl, by simpa using h⟩
-  · have hb : b = 1 := by
-      have ha0 : 0 < a := hp.pos
-      nlinarith
-    exact Or.inr ⟨rfl, hb⟩
+/-  Finiteness and the point count -/
 
-private lemma quad_nonneg_imp_lt {p : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) {t : ℤ}
-    (hquad : ∀ n : ℤ, 0 ≤ n ^ 2 - t * n + (p : ℤ)) :
-    t ^ 2 < 4 * (p : ℤ) := by
-  let k : ℤ := t / 2
-  have hmod : t = 2 * k ∨ t = 2 * k + 1 := by omega
-  rcases hmod with ht | ht
-  · have hk := hquad k
-    rw [ht] at hk
-    have hle : k ^ 2 ≤ (p : ℤ) := by nlinarith
-    have hne : k ^ 2 ≠ (p : ℤ) := by
-      intro heq
-      have hnat : k.natAbs * k.natAbs = p := by
-        have h1 : ((k.natAbs * k.natAbs : ℕ) : ℤ) = (p : ℤ) := by
-          rw [Nat.cast_mul, ← sq, Int.natAbs_sq, heq]
-        exact Int.ofNat.inj h1
-      rcases nat_mul_eq_prime_cases hp hnat with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
-    have hlt : k ^ 2 < (p : ℤ) := lt_of_le_of_ne hle hne
-    rw [ht]
-    nlinarith
-  · have hk := hquad k
-    rw [ht] at hk
-    have hle : k * (k + 1) ≤ (p : ℤ) := by nlinarith
-    have hne : k * (k + 1) ≠ (p : ℤ) := by
-      intro heq
-      have hnn : 0 ≤ k * (k + 1) := by omega
-      have hnat : k.natAbs * (k + 1).natAbs = p := by
-        have h1 : ((k.natAbs * (k + 1).natAbs : ℕ) : ℤ) = (p : ℤ) := by
-          rw [← Int.natAbs_mul, Int.natAbs_of_nonneg hnn, heq]
-        exact Int.ofNat.inj h1
-      rcases nat_mul_eq_prime_cases hp hnat with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
-    have hlt : k * (k + 1) < (p : ℤ) := lt_of_le_of_ne hle hne
-    rw [ht]
-    nlinarith
+namespace Affine
 
-/- ### Part 2: Degree of rational functions and triple coprimality -/
+variable {R : Type*} [CommRing R] [Finite R] (W : Affine R)
 
-section RatFuncDeg
+/-- The points of a Weierstrass curve over a finite ring form a finite type. -/
+instance : Finite W.Point :=
+  @Finite.of_equiv _ _ (inferInstanceAs (Finite (Option _))) W.nonsingularPointEquiv.symm
 
-variable {K : Type*} [Field K]
+/-- The number of points is one (the point at infinity) plus the number of nonsingular affine
+points. -/
+theorem natCard_point_eq_one_add_nonsingular :
+    Nat.card W.Point = 1 + Nat.card {xy : R × R // W.Nonsingular xy.1 xy.2} := by
+  rw [Nat.card_congr W.nonsingularPointEquiv, add_comm]
+  exact Finite.card_option
 
-private noncomputable def degRat (r : RatFunc K) : ℕ :=
-  max r.num.natDegree r.denom.natDegree
+/-- For `Δ ≠ 0`, the number of points is one plus the number of affine solutions of the
+Weierstrass equation. -/
+theorem natCard_point_eq_one_add_equation (hΔ : W.Δ ≠ 0) :
+    Nat.card W.Point = 1 + Nat.card {xy : R × R // W.Equation xy.1 xy.2} := by
+  rw [natCard_point_eq_one_add_nonsingular]
+  exact congrArg _ (Nat.card_congr (Equiv.subtypeEquivRight fun _ ↦
+    (equation_iff_nonsingular_of_Δ_ne_zero hΔ).symm))
 
-private lemma natDegree_mul_unit (P : K[X]) (u : K[X]ˣ) :
-    (P * (u : K[X])).natDegree = P.natDegree := by
-  by_cases hP : P = 0
-  · simp [hP]
-  · rw [Polynomial.natDegree_mul hP u.ne_zero,
-        Polynomial.natDegree_eq_zero_of_isUnit u.isUnit, add_zero]
+end Affine
 
-private lemma degRat_eq_of_coprime {r : RatFunc K} {A B : K[X]}
-    (hB : B ≠ 0) (hcop : IsCoprime A B)
-    (hr : r = algebraMap K[X] (RatFunc K) A / algebraMap K[X] (RatFunc K) B) :
-    degRat r = max A.natDegree B.natDegree := by
-  have heq : r.num * B = A * r.denom :=
-    (RatFunc.num_mul_eq_mul_denom_iff hB).mpr hr
-  have hdvd1 : B ∣ r.denom := by
-    have : B ∣ A * r.denom := ⟨r.num, by linear_combination -heq⟩
-    exact hcop.symm.dvd_of_dvd_mul_left this
-  have hdvd2 : r.denom ∣ B := by
-    have : r.denom ∣ r.num * B := ⟨A, by linear_combination heq⟩
-    exact r.isCoprime_num_denom.symm.dvd_of_dvd_mul_left this
-  have hassoc : Associated B r.denom := associated_of_dvd_dvd hdvd1 hdvd2
-  obtain ⟨u, hu⟩ := hassoc
-  have huA : A * (u : K[X]) = r.num := by
-    have h1 : r.num * B = A * (B * (u : K[X])) := by rw [heq, hu]
-    have h2 : r.num * B = (A * (u : K[X])) * B := by rw [h1]; ring
-    exact (mul_right_cancel₀ hB h2).symm
-  unfold degRat
-  rw [← hu, ← huA, natDegree_mul_unit, natDegree_mul_unit]
+/-  Curves `Y² = g(X)` for a monic cubic `g` -/
 
-private lemma degRat_algebraMap (P : K[X]) :
-    degRat (algebraMap K[X] (RatFunc K) P) = P.natDegree := by
-  have h := degRat_eq_of_coprime (r := algebraMap K[X] (RatFunc K) P) (A := P) (B := 1)
-    one_ne_zero (isCoprime_one_right) (by simp)
-  simpa using h
+section Cubic
 
-private lemma degRat_X : degRat (RatFunc.X : RatFunc K) = 1 := by
-  rw [← RatFunc.algebraMap_X, degRat_algebraMap, Polynomial.natDegree_X]
+variable {R : Type*} [CommRing R]
 
-private lemma degRat_X_pow (n : ℕ) : degRat ((RatFunc.X : RatFunc K) ^ n) = n := by
-  rw [← RatFunc.algebraMap_X, ← map_pow, degRat_algebraMap, Polynomial.natDegree_X_pow]
+/-- The monic cubic `X³ + α X² + β X + γ`. -/
+def cubicPoly (α β γ : R) : R[X] := X ^ 3 + C α * X ^ 2 + C β * X + C γ
 
-private def IsTripleCoprime (P Q R : K[X]) : Prop :=
-  ∃ u v w : K[X], u * P + v * Q + w * R = 1
+/-- The Weierstrass curve `Y² = X³ + α X² + β X + γ`. -/
+def ofCubic (α β γ : R) : WeierstrassCurve R := ⟨0, α, 0, β, γ⟩
 
-private lemma isTripleCoprime_of_no_irred {P Q R : K[X]} (hR : R ≠ 0)
-    (hirr : ∀ r : K[X], Irreducible r → r ∣ P → r ∣ Q → r ∣ R → False) :
-    IsTripleCoprime P Q R := by
-  classical
-  let g1 : K[X] := EuclideanDomain.gcd P Q
-  let g : K[X] := EuclideanDomain.gcd g1 R
-  have hgR : g ∣ R := EuclideanDomain.gcd_dvd_right g1 R
-  have hg0 : g ≠ 0 := fun h => hR (zero_dvd_iff.mp (h ▸ hgR))
-  have hgu : IsUnit g := by
-    by_contra hnu
-    obtain ⟨r, hr_irr, hr_dvd⟩ := WfDvdMonoid.exists_irreducible_factor hnu hg0
-    have hrg1 : r ∣ g1 := dvd_trans hr_dvd (EuclideanDomain.gcd_dvd_left g1 R)
-    exact hirr r hr_irr
-      (dvd_trans hrg1 (EuclideanDomain.gcd_dvd_left P Q))
-      (dvd_trans hrg1 (EuclideanDomain.gcd_dvd_right P Q))
-      (dvd_trans hr_dvd hgR)
-  obtain ⟨u0, hu0⟩ := hgu
-  have hg_eq : g = g1 * EuclideanDomain.gcdA g1 R + R * EuclideanDomain.gcdB g1 R :=
-    EuclideanDomain.gcd_eq_gcd_ab g1 R
-  have hg1_eq : g1 = P * EuclideanDomain.gcdA P Q + Q * EuclideanDomain.gcdB P Q :=
-    EuclideanDomain.gcd_eq_gcd_ab P Q
-  refine ⟨(u0⁻¹ : K[X]ˣ) * (EuclideanDomain.gcdA g1 R * EuclideanDomain.gcdA P Q),
-          (u0⁻¹ : K[X]ˣ) * (EuclideanDomain.gcdA g1 R * EuclideanDomain.gcdB P Q),
-          (u0⁻¹ : K[X]ˣ) * EuclideanDomain.gcdB g1 R, ?_⟩
-  have h1 : ((u0⁻¹ : K[X]ˣ) : K[X]) * g = 1 := by
-    rw [← hu0]
-    exact_mod_cast u0.inv_mul
-  calc
-    ((u0⁻¹ : K[X]ˣ) : K[X]) * (EuclideanDomain.gcdA g1 R * EuclideanDomain.gcdA P Q) * P +
-      ((u0⁻¹ : K[X]ˣ) : K[X]) * (EuclideanDomain.gcdA g1 R * EuclideanDomain.gcdB P Q) * Q +
-      ((u0⁻¹ : K[X]ˣ) : K[X]) * EuclideanDomain.gcdB g1 R * R
-      = ((u0⁻¹ : K[X]ˣ) : K[X]) *
-          ((P * EuclideanDomain.gcdA P Q + Q * EuclideanDomain.gcdB P Q) *
-            EuclideanDomain.gcdA g1 R + R * EuclideanDomain.gcdB g1 R) := by ring
-    _ = ((u0⁻¹ : K[X]ˣ) : K[X]) * g := by rw [← hg1_eq, ← hg_eq]
-    _ = 1 := h1
+variable (α β γ : R)
 
-private lemma isTripleCoprime_vieta_lhs {A1 B1 A2 B2 : K[X]}
-    (h1 : IsCoprime A1 B1) (h2 : IsCoprime A2 B2)
-    (hB1 : B1 ≠ 0) (hB2 : B2 ≠ 0) :
-    IsTripleCoprime (A1 * A2) (A1 * B2 + A2 * B1) (B1 * B2) := by
-  apply isTripleCoprime_of_no_irred (mul_ne_zero hB1 hB2)
-  intro r hr hA hS hB
-  have hrp : Prime r := hr.prime
-  have hA' : r ∣ A1 ∨ r ∣ A2 := hrp.dvd_or_dvd hA
-  have hB' : r ∣ B1 ∨ r ∣ B2 := hrp.dvd_or_dvd hB
-  have hnot1 : ¬ (r ∣ A1 ∧ r ∣ B1) := fun ⟨h1a, h1b⟩ => hr.not_isUnit (h1.isUnit_of_dvd' h1a h1b)
-  have hnot2 : ¬ (r ∣ A2 ∧ r ∣ B2) := fun ⟨h2a, h2b⟩ => hr.not_isUnit (h2.isUnit_of_dvd' h2a h2b)
-  rcases hA' with hA1 | hA2 <;> rcases hB' with hB1' | hB2'
-  · exact hnot1 ⟨hA1, hB1'⟩
-  · have hmul : r ∣ A2 * B1 := by
-      have : A2 * B1 = (A1 * B2 + A2 * B1) - A1 * B2 := by ring
-      rw [this]
-      exact dvd_sub hS (dvd_mul_of_dvd_left hA1 B2)
-    rcases hrp.dvd_or_dvd hmul with hA2 | hB1'
-    · exact hnot2 ⟨hA2, hB2'⟩
-    · exact hnot1 ⟨hA1, hB1'⟩
-  · have hmul : r ∣ A1 * B2 := by
-      have : A1 * B2 = (A1 * B2 + A2 * B1) - A2 * B1 := by ring
-      rw [this]
-      exact dvd_sub hS (dvd_mul_of_dvd_left hA2 B1)
-    rcases hrp.dvd_or_dvd hmul with hA1 | hB2'
-    · exact hnot1 ⟨hA1, hB1'⟩
-    · exact hnot2 ⟨hA2, hB2'⟩
-  · exact hnot2 ⟨hA2, hB2'⟩
+@[simp] lemma ofCubic_a₁ : (ofCubic α β γ).a₁ = 0 := rfl
+@[simp] lemma ofCubic_a₂ : (ofCubic α β γ).a₂ = α := rfl
+@[simp] lemma ofCubic_a₃ : (ofCubic α β γ).a₃ = 0 := rfl
+@[simp] lemma ofCubic_a₄ : (ofCubic α β γ).a₄ = β := rfl
+@[simp] lemma ofCubic_a₆ : (ofCubic α β γ).a₆ = γ := rfl
 
-private lemma associated_of_triple_coprime {P1 Q1 R1 P2 Q2 R2 : K[X]}
-    (hR2 : R2 ≠ 0)
-    (ht1 : IsTripleCoprime P1 Q1 R1) (ht2 : IsTripleCoprime P2 Q2 R2)
-    (hP : P1 * R2 = P2 * R1) (hQ : Q1 * R2 = Q2 * R1) :
-    ∃ u : K[X]ˣ, R1 = R2 * (u : K[X]) ∧ P1 = P2 * (u : K[X]) ∧ Q1 = Q2 * (u : K[X]) := by
-  obtain ⟨u2, v2, w2, h2⟩ := ht2
-  have hdvd1 : R2 ∣ R1 := by
-    refine ⟨u2 * P1 + v2 * Q1 + w2 * R1, ?_⟩
-    calc R1 = (u2 * P2 + v2 * Q2 + w2 * R2) * R1 := by rw [h2, one_mul]
-      _ = u2 * (P2 * R1) + v2 * (Q2 * R1) + w2 * R2 * R1 := by ring
-      _ = u2 * (P1 * R2) + v2 * (Q1 * R2) + w2 * R2 * R1 := by rw [← hP, ← hQ]
-      _ = R2 * (u2 * P1 + v2 * Q1 + w2 * R1) := by ring
-  obtain ⟨u1, v1, w1, h1⟩ := ht1
-  have hdvd2 : R1 ∣ R2 := by
-    refine ⟨u1 * P2 + v1 * Q2 + w1 * R2, ?_⟩
-    calc R2 = (u1 * P1 + v1 * Q1 + w1 * R1) * R2 := by rw [h1, one_mul]
-      _ = u1 * (P1 * R2) + v1 * (Q1 * R2) + w1 * R1 * R2 := by ring
-      _ = u1 * (P2 * R1) + v1 * (Q2 * R1) + w1 * R1 * R2 := by rw [hP, hQ]
-      _ = R1 * (u1 * P2 + v1 * Q2 + w1 * R2) := by ring
-  obtain ⟨u, hu⟩ := associated_of_dvd_dvd hdvd1 hdvd2
-  refine ⟨u, hu.symm, ?_, ?_⟩
-  · have h : P1 * R2 = (P2 * (u : K[X])) * R2 := by rw [hP, ← hu]; ring
-    exact mul_right_cancel₀ hR2 h
-  · have h : Q1 * R2 = (Q2 * (u : K[X])) * R2 := by rw [hQ, ← hu]; ring
-    exact mul_right_cancel₀ hR2 h
+lemma eval_cubicPoly (x : R) :
+    (cubicPoly α β γ).eval x = x ^ 3 + α * x ^ 2 + β * x + γ := by
+  simp [cubicPoly]
 
-private lemma max_natDegree_vieta_lhs {A1 B1 A2 B2 : K[X]}
-    (h1 : IsCoprime A1 B1) (h2 : IsCoprime A2 B2)
-    (hB1 : B1 ≠ 0) (hB2 : B2 ≠ 0) :
-    max (A1 * A2).natDegree (max (A1 * B2 + A2 * B1).natDegree (B1 * B2).natDegree) =
-      max A1.natDegree B1.natDegree + max A2.natDegree B2.natDegree := by
-  by_cases hA1 : A1 = 0
-  · subst hA1
-    have hB1u : IsUnit B1 := isCoprime_zero_left.mp h1
-    have hdB1 : B1.natDegree = 0 := Polynomial.natDegree_eq_zero_of_isUnit hB1u
-    have hdB1B2 : (B1 * B2).natDegree = B2.natDegree := by
-      rw [Polynomial.natDegree_mul hB1 hB2, hdB1, zero_add]
-    have hdA2B1 : (A2 * B1).natDegree = A2.natDegree := by
-      by_cases hA2 : A2 = 0
-      · simp [hA2]
-      · rw [Polynomial.natDegree_mul hA2 hB1, hdB1, add_zero]
-    simp [hdB1, hdB1B2, hdA2B1]
-  · by_cases hA2 : A2 = 0
-    · subst hA2
-      have hB2u : IsUnit B2 := isCoprime_zero_left.mp h2
-      have hdB2 : B2.natDegree = 0 := Polynomial.natDegree_eq_zero_of_isUnit hB2u
-      have hdB1B2 : (B1 * B2).natDegree = B1.natDegree := by
-        rw [Polynomial.natDegree_mul hB1 hB2, hdB2, add_zero]
-      have hdA1B2 : (A1 * B2).natDegree = A1.natDegree := by
-        rw [Polynomial.natDegree_mul hA1 hB2, hdB2, add_zero]
-      simp [hdB2, hdB1B2, hdA1B2]
-    · have hAA : (A1 * A2).natDegree = A1.natDegree + A2.natDegree :=
-        Polynomial.natDegree_mul hA1 hA2
-      have hBB : (B1 * B2).natDegree = B1.natDegree + B2.natDegree :=
-        Polynomial.natDegree_mul hB1 hB2
-      have hAB : (A1 * B2).natDegree = A1.natDegree + B2.natDegree :=
-        Polynomial.natDegree_mul hA1 hB2
-      have hBA : (A2 * B1).natDegree = A2.natDegree + B1.natDegree :=
-        Polynomial.natDegree_mul hA2 hB1
-      have hS_le : (A1 * B2 + A2 * B1).natDegree ≤
-          max (A1.natDegree + B2.natDegree) (A2.natDegree + B1.natDegree) := by
-        calc (A1 * B2 + A2 * B1).natDegree
-            ≤ max (A1 * B2).natDegree (A2 * B1).natDegree := Polynomial.natDegree_add_le _ _
-          _ = max (A1.natDegree + B2.natDegree) (A2.natDegree + B1.natDegree) := by rw [hAB, hBA]
-      rw [hAA, hBB]
-      by_cases hcmp : A1.natDegree + B2.natDegree = A2.natDegree + B1.natDegree
-      · omega
-      · have hS_eq : (A1 * B2 + A2 * B1).natDegree =
-            max (A1.natDegree + B2.natDegree) (A2.natDegree + B1.natDegree) := by
-          rcases lt_or_gt_of_ne hcmp with hlt | hgt
-          · rw [Polynomial.natDegree_add_eq_right_of_natDegree_lt (by rw [hAB, hBA]; exact hlt),
-                hBA]
-            omega
-          · rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt (by rw [hAB, hBA]; exact hgt),
-                hAB]
-            omega
-        rw [hS_eq]
-        omega
+lemma monic_cubicPoly : (cubicPoly α β γ).Monic := by
+  unfold cubicPoly
+  monicity!
 
-end RatFuncDeg
+variable [Nontrivial R]
 
-/- ### Part 3: Twisted elliptic curve arithmetic in `RatFunc (ZMod p)` -/
+lemma natDegree_cubicPoly : (cubicPoly α β γ).natDegree = 3 := by
+  unfold cubicPoly
+  compute_degree!
 
-section CurveArith
+lemma cubicPoly_ne_zero : cubicPoly α β γ ≠ 0 :=
+  (monic_cubicPoly α β γ).ne_zero
 
-variable {p : ℕ} [Fact p.Prime]
+end Cubic
 
-private lemma zmod_two_ne_zero (hp5 : 5 ≤ p) : (2 : ZMod p) ≠ 0 := by
-  intro h
-  have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using h)
-  have hle : p ≤ 2 := Nat.le_of_dvd (by decide) hdvd
-  omega
+/-- The character sum `∑ₓ χ(x³ + α x² + β x + γ)` of the quadratic character `χ` of `F`. -/
+def cubicCharSum {F : Type*} [Field F] [Fintype F] [DecidableEq F] (α β γ : F) : ℤ :=
+  ∑ x : F, quadraticChar F ((cubicPoly α β γ).eval x)
 
-private lemma zmod_four_ne_zero (hp5 : 5 ≤ p) : (4 : ZMod p) ≠ 0 := by
-  intro h
-  have hdvd : p ∣ 4 := (ZMod.natCast_eq_zero_iff 4 p).mp (by simpa using h)
-  have hle : p ≤ 4 := Nat.le_of_dvd (by decide) hdvd
-  omega
+/-  Completing the square -/
 
-private lemma zmod_eight_ne_zero (hp5 : 5 ≤ p) : (8 : ZMod p) ≠ 0 := by
-  have h2 := zmod_two_ne_zero (p := p) hp5
-  have : (8 : ZMod p) = 2 * 2 * 2 := by ring
-  rw [this]
-  exact mul_ne_zero (mul_ne_zero h2 h2) h2
+section CompleteSquare
 
-private noncomputable abbrev fPoly (a b : ZMod p) : (ZMod p)[X] :=
-  X ^ 3 + C a * X + C b
+variable {F : Type*} [Field F] (W : WeierstrassCurve F)
 
-private noncomputable abbrev fpPoly (a : ZMod p) : (ZMod p)[X] :=
-  C 3 * X ^ 2 + C a
+private lemma four_ne_zero_of_two (h2 : (2 : F) ≠ 0) : (4 : F) ≠ 0 := by
+  rw [show (4 : F) = 2 * 2 by norm_num]
+  exact mul_ne_zero h2 h2
 
-private noncomputable abbrev phi2Poly (a b : ZMod p) : (ZMod p)[X] :=
-  X ^ 4 - C (2 * a) * X ^ 2 - C (8 * b) * X + C (a ^ 2)
-
-private lemma derivative_fPoly (a b : ZMod p) :
-    Polynomial.derivative (fPoly a b) = fpPoly a := by
-  simp only [fPoly, fpPoly, Polynomial.derivative_add, Polynomial.derivative_X_pow,
-    Polynomial.derivative_mul, Polynomial.derivative_C, Polynomial.derivative_X,
-    zero_mul, zero_add, mul_one, add_zero]
-  norm_num
-
-private lemma fPoly_natDegree (a b : ZMod p) : (fPoly a b).natDegree = 3 := by
-  unfold fPoly
-  have h1 : (C a * X + C b : (ZMod p)[X]).natDegree ≤ 1 := by
-    refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ (by simp))
-    exact (Polynomial.natDegree_C_mul_le _ _).trans (by simp)
-  rw [add_assoc, Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-  · simp
-  · simpa using lt_of_le_of_lt h1 (by decide : 1 < 3)
-
-private lemma fPoly_ne_zero (a b : ZMod p) : fPoly a b ≠ 0 := by
-  intro h
-  have := fPoly_natDegree a b
-  rw [h, Polynomial.natDegree_zero] at this
-  omega
-
-private lemma phi2Poly_natDegree (a b : ZMod p) : (phi2Poly a b).natDegree = 4 := by
-  have hrest : (- C (2 * a) * X ^ 2 - C (8 * b) * X + C (a ^ 2) : (ZMod p)[X]).natDegree ≤ 2 := by
-    have h1 : (-C (2 * a) * X ^ 2 : (ZMod p)[X]).natDegree ≤ 2 := by
-      rw [← C_neg]
-      exact (Polynomial.natDegree_C_mul_le _ _).trans (by simp)
-    have h2 : (C (8 * b) * X : (ZMod p)[X]).natDegree ≤ 1 :=
-      (Polynomial.natDegree_C_mul_le _ _).trans (by simp)
-    have h3 : (C (a ^ 2) : (ZMod p)[X]).natDegree ≤ 0 := by simp
-    refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ (by omega))
-    exact (Polynomial.natDegree_sub_le _ _).trans (max_le h1 (by omega))
-  have heq : phi2Poly a b = X ^ 4 + (- C (2 * a) * X ^ 2 - C (8 * b) * X + C (a ^ 2)) := by
-    unfold phi2Poly; ring
-  rw [heq, Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-  · simp
-  · simpa using lt_of_le_of_lt hrest (by decide : 2 < 4)
-
-private lemma bezout_f_fp (a b : ZMod p) :
-    (C (18 * a) * X - C (27 * b)) * fPoly a b +
-      (-C (6 * a) * X ^ 2 + C (9 * b) * X - C (4 * a ^ 2)) * fpPoly a =
-    -C (4 * a ^ 3 + 27 * b ^ 2) := by
-  unfold fPoly fpPoly
-  simp only [map_add, map_mul, map_pow, map_ofNat]
+private lemma ofCubic_b₂ (h2 : (2 : F) ≠ 0) :
+    (ofCubic (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).b₂ = W.b₂ := by
+  have := four_ne_zero_of_two h2
+  simp only [b₂, ofCubic_a₁, ofCubic_a₂]
+  field_simp
   ring
 
-private lemma isCoprime_f_fp {a b : ZMod p} (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    IsCoprime (fPoly a b) (fpPoly a) := by
-  let Δ : ZMod p := 4 * a ^ 3 + 27 * b ^ 2
-  refine ⟨C (-Δ⁻¹) * (C (18 * a) * X - C (27 * b)),
-          C (-Δ⁻¹) * (-C (6 * a) * X ^ 2 + C (9 * b) * X - C (4 * a ^ 2)), ?_⟩
-  calc C (-Δ⁻¹) * (C (18 * a) * X - C (27 * b)) * fPoly a b +
-        C (-Δ⁻¹) * (-C (6 * a) * X ^ 2 + C (9 * b) * X - C (4 * a ^ 2)) * fpPoly a
-      = C (-Δ⁻¹) * ((C (18 * a) * X - C (27 * b)) * fPoly a b +
-          (-C (6 * a) * X ^ 2 + C (9 * b) * X - C (4 * a ^ 2)) * fpPoly a) := by ring
-    _ = C (-Δ⁻¹) * (-C Δ) := by rw [bezout_f_fp]
-    _ = C (Δ⁻¹ * Δ) := by simp [← map_mul, mul_neg, neg_mul]
-    _ = 1 := by rw [inv_mul_cancel₀ hΔ, map_one]
-
-private lemma phi2Poly_eq (a b : ZMod p) :
-    phi2Poly a b = fpPoly a ^ 2 - C 8 * X * fPoly a b := by
-  unfold phi2Poly fpPoly fPoly
-  simp only [map_mul, map_pow, map_ofNat]
+private lemma ofCubic_b₄ (h2 : (2 : F) ≠ 0) :
+    (ofCubic (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).b₄ = W.b₄ := by
+  simp only [b₄, ofCubic_a₁, ofCubic_a₃, ofCubic_a₄]
+  field_simp
   ring
 
-private lemma isCoprime_f_phi2 {a b : ZMod p} (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    IsCoprime (fPoly a b) (phi2Poly a b) := by
-  obtain ⟨U, V, hUV⟩ := isCoprime_f_fp hΔ
-  refine ⟨U ^ 2 * fPoly a b + 2 * U * V * fpPoly a + C 8 * X * V ^ 2, V ^ 2, ?_⟩
-  rw [phi2Poly_eq]
-  calc (U ^ 2 * fPoly a b + 2 * U * V * fpPoly a + C 8 * X * V ^ 2) * fPoly a b +
-        V ^ 2 * (fpPoly a ^ 2 - C 8 * X * fPoly a b)
-      = (U * fPoly a b + V * fpPoly a) ^ 2 := by ring
-    _ = 1 := by rw [hUV, one_pow]
+private lemma ofCubic_b₆ (h2 : (2 : F) ≠ 0) :
+    (ofCubic (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).b₆ = W.b₆ := by
+  have := four_ne_zero_of_two h2
+  simp only [b₆, ofCubic_a₃, ofCubic_a₆]
+  field_simp
+  ring
 
-private noncomputable abbrev fRF (a b : ZMod p) : RatFunc (ZMod p) :=
-  algebraMap (ZMod p)[X] (RatFunc (ZMod p)) (fPoly a b)
+private lemma ofCubic_b₈ (h2 : (2 : F) ≠ 0) :
+    (ofCubic (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).b₈ = W.b₈ := by
+  have h4 := four_ne_zero_of_two h2
+  have hb8 : W.b₈ = (W.b₂ * W.b₆ - W.b₄ ^ 2) / 4 := by
+    rw [eq_div_iff h4, mul_comm]
+    exact W.b_relation
+  rw [hb8]
+  simp only [b₈, ofCubic_a₁, ofCubic_a₂, ofCubic_a₃, ofCubic_a₄, ofCubic_a₆]
+  field_simp
+  ring
 
-private lemma fRF_eq (a b : ZMod p) :
-    fRF a b = (RatFunc.X : RatFunc (ZMod p)) ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b := by
-  unfold fRF fPoly
-  simp [map_add, map_mul, map_pow, RatFunc.algebraMap_C, RatFunc.algebraMap_X]
+/-- Completing the square preserves the discriminant: when `2 ≠ 0`, the curve
+`Y² = X³ + (b₂/4) X² + (b₄/2) X + b₆/4` has the discriminant of `W`. -/
+theorem Δ_ofCubic (h2 : (2 : F) ≠ 0) : (ofCubic (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).Δ = W.Δ := by
+  rw [Δ, Δ, ofCubic_b₂ W h2, ofCubic_b₄ W h2, ofCubic_b₆ W h2, ofCubic_b₈ W h2]
 
-private lemma fRF_ne_zero (a b : ZMod p) : fRF a b ≠ 0 :=
-  RatFunc.algebraMap_ne_zero (fPoly_ne_zero a b)
-
-private def OnCurve (a b : ZMod p) (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) : Prop :=
-  pt.1 ^ 3 + RatFunc.C a * pt.1 + RatFunc.C b = pt.2 ^ 2 * fRF a b
-
-private noncomputable def negPt (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) :
-    RatFunc (ZMod p) × RatFunc (ZMod p) :=
-  (pt.1, -pt.2)
-
-private noncomputable def addP0 (a b : ZMod p) (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) :
-    RatFunc (ZMod p) × RatFunc (ZMod p) :=
-  let lam := (pt.2 - 1) / (pt.1 - RatFunc.X)
-  let u' := lam ^ 2 * fRF a b - pt.1 - RatFunc.X
-  (u', -pt.2 - lam * (u' - pt.1))
-
-private noncomputable def subP0 (a b : ZMod p) (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) :
-    RatFunc (ZMod p) × RatFunc (ZMod p) :=
-  let lam := (pt.2 + 1) / (pt.1 - RatFunc.X)
-  let u' := lam ^ 2 * fRF a b - pt.1 - RatFunc.X
-  (u', -pt.2 - lam * (u' - pt.1))
-
-omit [Fact p.Prime] in
-private lemma negPt_negPt (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) :
-    negPt (negPt pt) = pt := by
-  rcases pt with ⟨u, w⟩; simp [negPt]
-
-private lemma onCurve_negPt {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (h : OnCurve a b pt) : OnCurve a b (negPt pt) := by
-  simpa [OnCurve, negPt] using h
-
-private lemma addP0_negPt (a b : ZMod p) (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) :
-    addP0 a b (negPt pt) = negPt (subP0 a b pt) := by
-  rcases pt with ⟨u, w⟩
-  simp only [addP0, subP0, negPt, Prod.mk.injEq]
-  constructor
-  · have h1 : (-w - 1) / (u - RatFunc.X) = -((w + 1) / (u - RatFunc.X)) := by ring
-    rw [h1, neg_sq]
-  · have h1 : (-w - 1) / (u - RatFunc.X) = -((w + 1) / (u - RatFunc.X)) := by ring
-    rw [h1, neg_sq]
+/-- Completing the square: `W.Equation x y ↔ (2y + a₁x + a₃)² = 4 g(x)` with
+`g = X³ + (b₂/4) X² + (b₄/2) X + b₆/4`. -/
+lemma equation_iff_sq_eq (h2 : (2 : F) ≠ 0) (x y : F) :
+    W.toAffine.Equation x y ↔
+      (2 * y + W.a₁ * x + W.a₃) ^ 2 = 4 * (cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x := by
+  have h4 := four_ne_zero_of_two h2
+  have hg : 4 * (cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x =
+      4 * x ^ 3 + W.b₂ * x ^ 2 + 2 * W.b₄ * x + W.b₆ := by
+    rw [eval_cubicPoly]
+    field_simp
     ring
+  rw [Affine.equation_iff, hg]
+  simp only [b₂, b₄, b₆]
+  constructor
+  · intro h
+    linear_combination 4 * h
+  · intro h
+    apply mul_left_cancel₀ h4
+    linear_combination h
 
-private lemma subP0_negPt (a b : ZMod p) (pt : RatFunc (ZMod p) × RatFunc (ZMod p)) :
-    subP0 a b (negPt pt) = negPt (addP0 a b pt) := by
-  have h := congrArg negPt (addP0_negPt a b (negPt pt))
-  rw [negPt_negPt, negPt_negPt] at h
-  exact h.symm
+end CompleteSquare
 
-private lemma onCurve_addP0 {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) :
-    OnCurve a b (addP0 a b pt) := by
-  rcases pt with ⟨u, w⟩
-  have hsub : u - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne
-  have hfX : RatFunc.X ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b = fRF a b := (fRF_eq a b).symm
-  have hcu : u ^ 3 + RatFunc.C a * u + RatFunc.C b = w ^ 2 * fRF a b := hc
-  have hdiff : (u - RatFunc.X) * (u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a) =
-      (w - 1) * (w + 1) * fRF a b := by
-    linear_combination hcu - hfX
-  unfold OnCurve addP0
-  dsimp only
-  set lam : RatFunc (ZMod p) := (w - 1) / (u - RatFunc.X)
-  have hlam : lam * (u - RatFunc.X) = w - 1 := div_mul_cancel₀ _ hsub
-  have hdiff2 : u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a =
-      lam * (w + 1) * fRF a b := by
-    apply mul_left_cancel₀ hsub
-    calc (u - RatFunc.X) * (u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a)
-        = (w - 1) * (w + 1) * fRF a b := hdiff
-      _ = lam * (u - RatFunc.X) * (w + 1) * fRF a b := by rw [← hlam]
-      _ = (u - RatFunc.X) * (lam * (w + 1) * fRF a b) := by ring
-  set u' : RatFunc (ZMod p) := lam ^ 2 * fRF a b - u - RatFunc.X
-  have hu' : u' + u + RatFunc.X = lam ^ 2 * fRF a b := by dsimp [u']; ring
-  -- u'^3 + a u' + b - (u^3 + a u + b) = (u' - u)(u'^2 + u' u + u^2 + a)
-  -- and (-w - lam (u' - u))^2 f - w^2 f = lam (u' - u) (2 w + lam (u' - u)) f
-  -- Notice: (u'^2 + u' u + u^2 + a) - lam (2 w + lam (u' - u)) f
-  --   = (u' + u + X)(u' - X) + (u^2 + u X + X^2 + a) - lam(2w + lam(u'-u)) f
-  --   = lam^2 f (u' - X) + lam (w + 1) f - lam (2w + lam(u' - u)) f
-  --   = lam f (lam(u - X) + 1 - w) = 0 !!
-  have hkey : (u' ^ 2 + u' * u + u ^ 2 + RatFunc.C a) -
-      lam * (2 * w + lam * (u' - u)) * fRF a b = 0 := by
-    calc (u' ^ 2 + u' * u + u ^ 2 + RatFunc.C a) - lam * (2 * w + lam * (u' - u)) * fRF a b
-        = (u' + u + RatFunc.X) * (u' - RatFunc.X) +
-            (u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a) -
-            lam * (2 * w + lam * (u' - u)) * fRF a b := by ring
-      _ = (lam ^ 2 * fRF a b) * (u' - RatFunc.X) + (lam * (w + 1) * fRF a b) -
-            lam * (2 * w + lam * (u' - u)) * fRF a b := by rw [hu', hdiff2]
-      _ = lam * fRF a b * (lam * (u - RatFunc.X) - (w - 1)) := by ring
-      _ = 0 := by rw [hlam, sub_self, mul_zero]
-  linear_combination hcu + (u' - u) * hkey
+/-  The point count -/
 
-private lemma onCurve_subP0 {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) :
-    OnCurve a b (subP0 a b pt) := by
-  have h1 := onCurve_addP0 (onCurve_negPt hc) (by simpa [negPt] using hne)
-  rw [addP0_negPt] at h1
-  simpa [negPt_negPt] using onCurve_negPt h1
+section Count
 
-private lemma subP0_addP0 {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hne1 : pt.1 ≠ RatFunc.X) (hne2 : (addP0 a b pt).1 ≠ RatFunc.X) :
-    subP0 a b (addP0 a b pt) = pt := by
-  rcases pt with ⟨u, w⟩
-  have hsub1 : u - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne1
-  set lam : RatFunc (ZMod p) := (w - 1) / (u - RatFunc.X)
-  set u' : RatFunc (ZMod p) := lam ^ 2 * fRF a b - u - RatFunc.X
-  set w' : RatFunc (ZMod p) := -w - lam * (u' - u)
-  have hsub2 : u' - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne2
-  have hlam : lam * (u - RatFunc.X) = w - 1 := div_mul_cancel₀ _ hsub1
-  have hslope : (w' + 1) / (u' - RatFunc.X) = -lam := by
-    rw [div_eq_iff hsub2]
-    dsimp [w']
-    linear_combination hlam
-  change ((((w' + 1) / (u' - RatFunc.X)) ^ 2 * fRF a b - u' - RatFunc.X),
-      -w' - ((w' + 1) / (u' - RatFunc.X)) *
-        ((((w' + 1) / (u' - RatFunc.X)) ^ 2 * fRF a b - u' - RatFunc.X) - u')) = (u, w)
-  rw [hslope]
-  ext
-  · dsimp [u']; ring
-  · dsimp [u', w']; ring
+variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 
-private lemma addP0_subP0 {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hne1 : pt.1 ≠ RatFunc.X) (hne2 : (subP0 a b pt).1 ≠ RatFunc.X) :
-    addP0 a b (subP0 a b pt) = pt := by
-  have h1 : (addP0 a b (negPt pt)).1 ≠ RatFunc.X := by
-    rw [addP0_negPt]; simpa [negPt] using hne2
-  have h2 := subP0_addP0 (a := a) (b := b) (pt := negPt pt) (by simpa [negPt] using hne1) h1
-  rw [addP0_negPt, subP0_negPt] at h2
-  have h3 := congrArg negPt h2
-  simpa [negPt_negPt] using h3
-
-private lemma vieta_sum {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) :
-    (addP0 a b pt).1 + (subP0 a b pt).1 =
-      2 * ((pt.1 + RatFunc.X) * (pt.1 * RatFunc.X + RatFunc.C a) + 2 * RatFunc.C b) /
-        (pt.1 - RatFunc.X) ^ 2 := by
-  rcases pt with ⟨u, w⟩
-  have hsub : u - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne
-  have hfX : RatFunc.X ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b = fRF a b := (fRF_eq a b).symm
-  have hcu : u ^ 3 + RatFunc.C a * u + RatFunc.C b = w ^ 2 * fRF a b := hc
-  unfold addP0 subP0
-  dsimp only
-  field_simp [hsub]
-  linear_combination -2 * hcu - 2 * hfX
-
-private lemma vieta_prod {a b : ZMod p} {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) :
-    (addP0 a b pt).1 * (subP0 a b pt).1 =
-      ((pt.1 * RatFunc.X - RatFunc.C a) ^ 2 - 4 * RatFunc.C b * (pt.1 + RatFunc.X)) /
-        (pt.1 - RatFunc.X) ^ 2 := by
-  rcases pt with ⟨u, w⟩
-  have hsub : u - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne
-  have hfX : fRF a b = RatFunc.X ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b := fRF_eq a b
-  have hcu : w ^ 2 * fRF a b = u ^ 3 + RatFunc.C a * u + RatFunc.C b := hc.symm
-  unfold addP0 subP0
-  dsimp only
-  field_simp [hsub]
-  have hw4 : w ^ 4 * fRF a b ^ 2 = (w ^ 2 * fRF a b) ^ 2 := by ring
-  calc _
-      = w ^ 4 * fRF a b ^ 2 - 2 * (w ^ 2 * fRF a b) * fRF a b + fRF a b ^ 2 -
-        2 * (w ^ 2 * fRF a b + fRF a b) * ((u - RatFunc.X) ^ 2 * (u + RatFunc.X)) +
-        ((u - RatFunc.X) ^ 2 * (u + RatFunc.X)) ^ 2 := by ring
-    _ = ((u - RatFunc.X) ^ 2 * ((u * RatFunc.X - RatFunc.C a) ^ 2 -
-          4 * RatFunc.C b * (u + RatFunc.X))) := by
-        rw [hw4, hcu, hfX]; ring
-
-/- ### Part 4: The degree parallelogram law `degRat u₊ + degRat u₋ = 2 * degRat u + 2` -/
-
-private lemma degRat_add_sub {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0)
-    {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) :
-    degRat (addP0 a b pt).1 + degRat (subP0 a b pt).1 = 2 * degRat pt.1 + 2 := by
-  set u := pt.1
-  set up := (addP0 a b pt).1
-  set um := (subP0 a b pt).1
-  let A := u.num
-  let B := u.denom
-  let A1 := up.num
-  let B1 := up.denom
-  let A2 := um.num
-  let B2 := um.denom
-  have hB : B ≠ 0 := RatFunc.denom_ne_zero u
-  have hB1 : B1 ≠ 0 := RatFunc.denom_ne_zero up
-  have hB2 : B2 ≠ 0 := RatFunc.denom_ne_zero um
-  have hcop : IsCoprime A B := RatFunc.isCoprime_num_denom u
-  have hcop1 : IsCoprime A1 B1 := RatFunc.isCoprime_num_denom up
-  have hcop2 : IsCoprime A2 B2 := RatFunc.isCoprime_num_denom um
-  let D : (ZMod p)[X] := (A - B * X) ^ 2
-  let Nsum : (ZMod p)[X] :=
-    C 2 * ((A + B * X) * (A * X + C a * B) + C (2 * b) * B ^ 2)
-  let Nprod : (ZMod p)[X] :=
-    (A * X - C a * B) ^ 2 - C (4 * b) * B * (A + B * X)
-  have hABX : A - B * X ≠ 0 := by
-    intro h0
-    apply hne
-    have hAB : A = B * X := sub_eq_zero.mp h0
-    have hu : u = algebraMap (ZMod p)[X] (RatFunc (ZMod p)) A /
-        algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B := (RatFunc.num_div_denom u).symm
-    rw [hu, hAB, map_mul, RatFunc.algebraMap_X, mul_div_cancel_left₀ _ (RatFunc.algebraMap_ne_zero hB)]
-  have hD0 : D ≠ 0 := pow_ne_zero 2 hABX
-  have hsum_rf : up + um =
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) Nsum /
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) D := by
-    have hs := vieta_sum hc hne
-    have hu : u = algebraMap (ZMod p)[X] (RatFunc (ZMod p)) A /
-        algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B := (RatFunc.num_div_denom u).symm
-    change up + um = 2 * ((u + RatFunc.X) * (u * RatFunc.X + RatFunc.C a) + 2 * RatFunc.C b) /
-      (u - RatFunc.X) ^ 2 at hs
-    rw [hs, hu]
-    have hBm : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B ≠ 0 := RatFunc.algebraMap_ne_zero hB
-    have hDm : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) (A - B * X) ≠ 0 :=
-      RatFunc.algebraMap_ne_zero hABX
-    have hsubm : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) A /
-        algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B - RatFunc.X ≠ 0 := by
-      rw [← hu]; exact sub_ne_zero.mpr hne
-    dsimp only [Nsum, D]
-    simp only [map_add, map_sub, map_mul, map_pow, RatFunc.algebraMap_C, RatFunc.algebraMap_X,
-      map_ofNat]
-    field_simp [hBm, hsubm]
-  have hprod_rf : up * um =
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) Nprod /
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) D := by
-    have hp := vieta_prod hc hne
-    have hu : u = algebraMap (ZMod p)[X] (RatFunc (ZMod p)) A /
-        algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B := (RatFunc.num_div_denom u).symm
-    change up * um = ((u * RatFunc.X - RatFunc.C a) ^ 2 - 4 * RatFunc.C b * (u + RatFunc.X)) /
-      (u - RatFunc.X) ^ 2 at hp
-    rw [hp, hu]
-    have hBm : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B ≠ 0 := RatFunc.algebraMap_ne_zero hB
-    have hsubm : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) A /
-        algebraMap (ZMod p)[X] (RatFunc (ZMod p)) B - RatFunc.X ≠ 0 := by
-      rw [← hu]; exact sub_ne_zero.mpr hne
-    dsimp only [Nprod, D]
-    simp only [map_add, map_sub, map_mul, map_pow, RatFunc.algebraMap_C, RatFunc.algebraMap_X,
-      map_ofNat]
-    field_simp [hBm, hsubm]
-  have hP_eq : (A1 * A2) * D = Nprod * (B1 * B2) := by
-    apply RatFunc.algebraMap_injective (ZMod p)
-    have hup : up = algebraMap _ _ A1 / algebraMap _ _ B1 := (RatFunc.num_div_denom up).symm
-    have hum : um = algebraMap _ _ A2 / algebraMap _ _ B2 := (RatFunc.num_div_denom um).symm
-    have h1 : (algebraMap (ZMod p)[X] (RatFunc (ZMod p)) (A1 * A2)) /
-        algebraMap _ _ (B1 * B2) =
-        algebraMap _ _ Nprod / algebraMap _ _ D := by
-      rw [← hprod_rf, hup, hum, div_mul_div_comm, ← map_mul, ← map_mul]
-    rw [div_eq_div_iff (RatFunc.algebraMap_ne_zero (mul_ne_zero hB1 hB2))
-      (RatFunc.algebraMap_ne_zero hD0)] at h1
-    simpa [map_mul] using h1
-  have hQ_eq : (A1 * B2 + A2 * B1) * D = Nsum * (B1 * B2) := by
-    apply RatFunc.algebraMap_injective (ZMod p)
-    have hup : up = algebraMap _ _ A1 / algebraMap _ _ B1 := (RatFunc.num_div_denom up).symm
-    have hum : um = algebraMap _ _ A2 / algebraMap _ _ B2 := (RatFunc.num_div_denom um).symm
-    have h1 : (algebraMap (ZMod p)[X] (RatFunc (ZMod p)) (A1 * B2 + A2 * B1)) /
-        algebraMap _ _ (B1 * B2) =
-        algebraMap _ _ Nsum / algebraMap _ _ D := by
-      rw [← hsum_rf, hup, hum, div_add_div _ _ (RatFunc.algebraMap_ne_zero hB1)
-        (RatFunc.algebraMap_ne_zero hB2)]
-      simp [map_add, map_mul, mul_comm]
-    rw [div_eq_div_iff (RatFunc.algebraMap_ne_zero (mul_ne_zero hB1 hB2))
-      (RatFunc.algebraMap_ne_zero hD0)] at h1
-    simpa [map_mul] using h1
-  have htc_lhs : IsTripleCoprime (A1 * A2) (A1 * B2 + A2 * B1) (B1 * B2) :=
-    isTripleCoprime_vieta_lhs hcop1 hcop2 hB1 hB2
-  have htc_rhs : IsTripleCoprime Nprod Nsum D := by
-    apply isTripleCoprime_of_no_irred hD0
-    intro r hr hNp hNs hDr
-    have hrp : Prime r := hr.prime
-    have hq : r ∣ A - B * X := hrp.dvd_of_dvd_pow hDr
-    have hrB : ¬ r ∣ B := by
-      intro hB'
-      have hA' : r ∣ A := by
-        have : A = (A - B * X) + B * X := by ring
-        rw [this]
-        exact dvd_add hq (dvd_mul_of_dvd_left hB' X)
-      exact hr.not_isUnit (hcop.isUnit_of_dvd' hA' hB')
-    have hNs_mod : Nsum - C 4 * B ^ 2 * fPoly a b =
-        (A - B * X) * (C 2 * ((A + B * X) * X + (B * X ^ 2 + C a * B))) := by
-      dsimp only [Nsum, fPoly]
-      simp only [map_mul, map_ofNat]
-      ring
-    have hNp_mod : Nprod - B ^ 2 * phi2Poly a b =
-        (A - B * X) * (X * (A * X + B * X ^ 2 - C (2 * a) * B) - C (4 * b) * B) := by
-      dsimp only [Nprod, phi2Poly]
-      simp only [map_mul, map_pow, map_ofNat]
-      ring
-    have hd1 : r ∣ C 4 * B ^ 2 * fPoly a b := by
-      have : C 4 * B ^ 2 * fPoly a b = Nsum - (Nsum - C 4 * B ^ 2 * fPoly a b) := by ring
-      rw [this, hNs_mod]
-      exact dvd_sub hNs (dvd_mul_of_dvd_left hq _)
-    have hd2 : r ∣ B ^ 2 * phi2Poly a b := by
-      have : B ^ 2 * phi2Poly a b = Nprod - (Nprod - B ^ 2 * phi2Poly a b) := by ring
-      rw [this, hNp_mod]
-      exact dvd_sub hNp (dvd_mul_of_dvd_left hq _)
-    have hrf : r ∣ fPoly a b := by
-      rcases hrp.dvd_or_dvd hd1 with h4B | hf
-      · rcases hrp.dvd_or_dvd h4B with h4 | hB2'
-        · have hu4 : IsUnit (C (4 : ZMod p)) := (zmod_four_ne_zero hp5).isUnit.map C
-          exact (hr.not_isUnit (isUnit_of_dvd_unit h4 hu4)).elim
-        · exact (hrB (hrp.dvd_of_dvd_pow hB2')).elim
-      · exact hf
-    have hrphi : r ∣ phi2Poly a b := by
-      rcases hrp.dvd_or_dvd hd2 with hB2' | hphi
-      · exact (hrB (hrp.dvd_of_dvd_pow hB2')).elim
-      · exact hphi
-    exact hr.not_isUnit ((isCoprime_f_phi2 hΔ).isUnit_of_dvd' hrf hrphi)
-  obtain ⟨c, hcD, hcP, hcQ⟩ :=
-    associated_of_triple_coprime hD0 htc_lhs htc_rhs hP_eq hQ_eq
-  have hmax_eq :
-      max (A1 * A2).natDegree (max (A1 * B2 + A2 * B1).natDegree (B1 * B2).natDegree) =
-      max Nprod.natDegree (max Nsum.natDegree D.natDegree) := by
-    rw [hcP, hcQ, hcD, natDegree_mul_unit, natDegree_mul_unit, natDegree_mul_unit]
-  have hlhs := max_natDegree_vieta_lhs hcop1 hcop2 hB1 hB2
-  -- Now prove max Nprod.natDegree (max Nsum.natDegree D.natDegree) = 2 * max A.natDegree B.natDegree + 2
-  have hBX : (B * X).natDegree = B.natDegree + 1 := by
-    rw [Polynomial.natDegree_mul hB Polynomial.X_ne_zero, Polynomial.natDegree_X]
-  have hrhs : max Nprod.natDegree (max Nsum.natDegree D.natDegree) =
-      2 * max A.natDegree B.natDegree + 2 := by
-    by_cases hgt : B.natDegree < A.natDegree
-    · have hA0 : A ≠ 0 := by
-        intro h0; rw [h0, Polynomial.natDegree_zero] at hgt; omega
-      have hAX : (A * X).natDegree = A.natDegree + 1 := by
-        rw [Polynomial.natDegree_mul hA0 Polynomial.X_ne_zero, Polynomial.natDegree_X]
-      have hCaB : (C a * B).natDegree ≤ B.natDegree := Polynomial.natDegree_C_mul_le a B
-      have hAX_sub : (A * X - C a * B).natDegree = A.natDegree + 1 := by
-        rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt (by omega)]
-        exact hAX
-      have hsq : ((A * X - C a * B) ^ 2).natDegree = 2 * A.natDegree + 2 := by
-        rw [Polynomial.natDegree_pow, hAX_sub]; omega
-      have hABX_add : (A + B * X).natDegree ≤ A.natDegree := by
-        exact (Polynomial.natDegree_add_le _ _).trans (max_le le_rfl (by omega))
-      have htail : (C (4 * b) * B * (A + B * X)).natDegree ≤ B.natDegree + A.natDegree := by
-        calc (C (4 * b) * B * (A + B * X)).natDegree
-            ≤ (C (4 * b) * B).natDegree + (A + B * X).natDegree := Polynomial.natDegree_mul_le
-          _ ≤ B.natDegree + A.natDegree :=
-              Nat.add_le_add (Polynomial.natDegree_C_mul_le _ _) hABX_add
-      have hNp_deg : Nprod.natDegree = 2 * A.natDegree + 2 := by
-        dsimp only [Nprod]
-        rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt (by omega)]
-        exact hsq
-      have hD_deg : D.natDegree ≤ 2 * A.natDegree := by
-        dsimp only [D]
-        rw [Polynomial.natDegree_pow]
-        have : (A - B * X).natDegree ≤ A.natDegree :=
-          (Polynomial.natDegree_sub_le _ _).trans (max_le le_rfl (by omega))
-        omega
-      have hNs_deg : Nsum.natDegree ≤ 2 * A.natDegree + 1 := by
-        dsimp only [Nsum]
-        refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
-        refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-        · have h2 : (A * X + C a * B).natDegree ≤ A.natDegree + 1 :=
-            (Polynomial.natDegree_add_le _ _).trans (max_le (by omega) (by omega))
-          exact (Polynomial.natDegree_mul_le).trans (by omega)
-        · exact (Polynomial.natDegree_C_mul_le _ _).trans (by rw [Polynomial.natDegree_pow]; omega)
-      rw [hNp_deg]
-      omega
-    · have hle : A.natDegree ≤ B.natDegree := Nat.le_of_not_lt hgt
-      have hsub_deg : (A - B * X).natDegree = B.natDegree + 1 := by
-        rw [Polynomial.natDegree_sub_eq_right_of_natDegree_lt (by omega)]
-        exact hBX
-      have hD_deg : D.natDegree = 2 * B.natDegree + 2 := by
-        dsimp only [D]
-        rw [Polynomial.natDegree_pow, hsub_deg]; omega
-      have hAX_le : (A * X).natDegree ≤ B.natDegree + 1 :=
-        (Polynomial.natDegree_mul_le).trans (by rw [Polynomial.natDegree_X]; omega)
-      have hCaB : (C a * B).natDegree ≤ B.natDegree := Polynomial.natDegree_C_mul_le a B
-      have hABX_add : (A + B * X).natDegree ≤ B.natDegree + 1 :=
-        (Polynomial.natDegree_add_le _ _).trans (max_le (by omega) (by omega))
-      have hNp_le : Nprod.natDegree ≤ 2 * B.natDegree + 2 := by
-        dsimp only [Nprod]
-        refine (Polynomial.natDegree_sub_le _ _).trans (max_le ?_ ?_)
-        · rw [Polynomial.natDegree_pow]
-          have : (A * X - C a * B).natDegree ≤ B.natDegree + 1 :=
-            (Polynomial.natDegree_sub_le _ _).trans (max_le hAX_le (by omega))
-          omega
-        · calc (C (4 * b) * B * (A + B * X)).natDegree
-              ≤ (C (4 * b) * B).natDegree + (A + B * X).natDegree := Polynomial.natDegree_mul_le
-            _ ≤ B.natDegree + (B.natDegree + 1) :=
-                Nat.add_le_add (Polynomial.natDegree_C_mul_le _ _) hABX_add
-            _ ≤ 2 * B.natDegree + 2 := by omega
-      have hNs_le : Nsum.natDegree ≤ 2 * B.natDegree + 2 := by
-        dsimp only [Nsum]
-        refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
-        refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-        · have h2 : (A * X + C a * B).natDegree ≤ B.natDegree + 1 :=
-            (Polynomial.natDegree_add_le _ _).trans (max_le hAX_le (by omega))
-          exact (Polynomial.natDegree_mul_le).trans (by omega)
-        · exact (Polynomial.natDegree_C_mul_le _ _).trans (by rw [Polynomial.natDegree_pow]; omega)
-      rw [hD_deg]
-      omega
-  unfold degRat
-  change max A1.natDegree B1.natDegree + max A2.natDegree B2.natDegree =
-    2 * max A.natDegree B.natDegree + 2
-  rw [← hlhs, hmax_eq, hrhs]
-
-/- ### Part 5: Multiples `Q m = m • P₀` and non-degeneracy of `P n = Φ + n • P₀` -/
-
-private noncomputable def Q2 (a b : ZMod p) : RatFunc (ZMod p) × RatFunc (ZMod p) :=
-  let m : RatFunc (ZMod p) := (3 * RatFunc.X ^ 2 + RatFunc.C a) / (2 * fRF a b)
-  let u2 : RatFunc (ZMod p) := m ^ 2 * fRF a b - 2 * RatFunc.X
-  (u2, -1 - m * (u2 - RatFunc.X))
-
-private lemma rf_two_ne_zero (hp5 : 5 ≤ p) : (2 : RatFunc (ZMod p)) ≠ 0 := by
-  have h : (algebraMap (ZMod p)[X] (RatFunc (ZMod p))) (C (2 : ZMod p)) ≠ 0 :=
-    RatFunc.algebraMap_ne_zero (Polynomial.C_ne_zero.mpr (zmod_two_ne_zero hp5))
-  simpa [map_ofNat] using h
-
-private lemma rf_four_ne_zero (hp5 : 5 ≤ p) : (4 : RatFunc (ZMod p)) ≠ 0 := by
-  have h : (algebraMap (ZMod p)[X] (RatFunc (ZMod p))) (C (4 : ZMod p)) ≠ 0 :=
-    RatFunc.algebraMap_ne_zero (Polynomial.C_ne_zero.mpr (zmod_four_ne_zero hp5))
-  simpa [map_ofNat] using h
-
-private lemma Q2_fst_eq (a b : ZMod p) (hp5 : 5 ≤ p) :
-    (Q2 a b).1 =
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) (phi2Poly a b) /
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) (C 4 * fPoly a b) := by
-  have h2 : (2 : RatFunc (ZMod p)) ≠ 0 := rf_two_ne_zero hp5
-  have h4 : (4 : RatFunc (ZMod p)) ≠ 0 := rf_four_ne_zero hp5
-  have hf0 : fRF a b ≠ 0 := fRF_ne_zero a b
-  have hfX : fRF a b = RatFunc.X ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b := fRF_eq a b
-  unfold Q2 phi2Poly fPoly
-  dsimp only
-  simp only [map_add, map_sub, map_mul, map_pow, RatFunc.algebraMap_C, RatFunc.algebraMap_X,
-    map_ofNat]
-  rw [← hfX]
-  field_simp [h2, h4, hf0]
-  rw [hfX]
-  ring
-
-private lemma degRat_Q2 {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    degRat (Q2 a b).1 = 4 := by
-  have h4 : C (4 : ZMod p) ≠ 0 := Polynomial.C_ne_zero.mpr (zmod_four_ne_zero hp5)
-  have hB0 : C 4 * fPoly a b ≠ 0 := mul_ne_zero h4 (fPoly_ne_zero a b)
-  have hu4 : IsUnit (C (4 : ZMod p)) := (zmod_four_ne_zero hp5).isUnit.map C
-  have hcop : IsCoprime (phi2Poly a b) (C 4 * fPoly a b) := by
-    obtain ⟨U, V, hUV⟩ := (isCoprime_f_phi2 hΔ).symm
-    obtain ⟨u4, hu4eq⟩ := hu4
-    refine ⟨U, V * ((u4⁻¹ : (ZMod p)[X]ˣ) : (ZMod p)[X]), ?_⟩
-    have hinv : ((u4⁻¹ : (ZMod p)[X]ˣ) : (ZMod p)[X]) * C (4 : ZMod p) = 1 := by
-      rw [← hu4eq]; exact_mod_cast u4.inv_mul
-    calc U * phi2Poly a b + V * ((u4⁻¹ : (ZMod p)[X]ˣ) : (ZMod p)[X]) * (C 4 * fPoly a b)
-        = U * phi2Poly a b + V * ((((u4⁻¹ : (ZMod p)[X]ˣ) : (ZMod p)[X]) * C 4) * fPoly a b) := by ring
-      _ = U * phi2Poly a b + V * fPoly a b := by rw [hinv, one_mul]
-      _ = 1 := hUV
-  rw [degRat_eq_of_coprime hB0 hcop (Q2_fst_eq a b hp5), phi2Poly_natDegree]
-  have hd : (C 4 * fPoly a b).natDegree = 3 := by
-    rw [Polynomial.natDegree_C_mul (zmod_four_ne_zero hp5), fPoly_natDegree]
-  rw [hd]
-  rfl
-
-private lemma onCurve_Q2 {a b : ZMod p} (hp5 : 5 ≤ p) : OnCurve a b (Q2 a b) := by
-  have h2 : (2 : RatFunc (ZMod p)) ≠ 0 := rf_two_ne_zero hp5
-  have hf0 : fRF a b ≠ 0 := fRF_ne_zero a b
-  have hfX : RatFunc.X ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b = fRF a b := (fRF_eq a b).symm
-  unfold OnCurve Q2
-  dsimp only
-  set m : RatFunc (ZMod p) := (3 * RatFunc.X ^ 2 + RatFunc.C a) / (2 * fRF a b)
-  have hm : 2 * m * fRF a b = 3 * RatFunc.X ^ 2 + RatFunc.C a := by
-    dsimp [m]; field_simp [h2, hf0]
-  set u2 : RatFunc (ZMod p) := m ^ 2 * fRF a b - 2 * RatFunc.X
-  have hu2 : u2 + 2 * RatFunc.X = m ^ 2 * fRF a b := by dsimp [u2]; ring
-  have hkey : (u2 ^ 2 + u2 * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a) -
-      m * (2 + m * (u2 - RatFunc.X)) * fRF a b = 0 := by
-    calc (u2 ^ 2 + u2 * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a) -
-          m * (2 + m * (u2 - RatFunc.X)) * fRF a b
-        = (u2 + 2 * RatFunc.X) * (u2 - RatFunc.X) +
-            (3 * RatFunc.X ^ 2 + RatFunc.C a) -
-            m * (2 + m * (u2 - RatFunc.X)) * fRF a b := by ring
-      _ = (m ^ 2 * fRF a b) * (u2 - RatFunc.X) + (2 * m * fRF a b) -
-            m * (2 + m * (u2 - RatFunc.X)) * fRF a b := by rw [hu2, ← hm]
-      _ = 0 := by ring
-  linear_combination hfX + (u2 - RatFunc.X) * hkey
-
-private lemma subP0_Q2 {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    subP0 a b (Q2 a b) = (RatFunc.X, 1) := by
-  have hne : (Q2 a b).1 ≠ RatFunc.X := by
-    intro h
-    have h1 := degRat_Q2 hp5 hΔ
-    rw [h, degRat_X] at h1
-    omega
-  have hsub : (Q2 a b).1 - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne
-  unfold Q2 at hsub ⊢
-  set m : RatFunc (ZMod p) := (3 * RatFunc.X ^ 2 + RatFunc.C a) / (2 * fRF a b)
-  set u2 : RatFunc (ZMod p) := m ^ 2 * fRF a b - 2 * RatFunc.X
-  set w2 : RatFunc (ZMod p) := -1 - m * (u2 - RatFunc.X)
-  have hslope : (w2 + 1) / (u2 - RatFunc.X) = -m := by
-    rw [div_eq_iff hsub]
-    dsimp [w2]; ring
-  unfold subP0
-  dsimp only
-  rw [hslope]
-  ext
-  · dsimp [u2]; ring
-  · dsimp [u2, w2]; ring
-
-private lemma eq_neg_Q2_of_addP0_eq_X {a b : ZMod p} (hp5 : 5 ≤ p)
-    {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) (hX : (addP0 a b pt).1 = RatFunc.X) :
-    pt = negPt (Q2 a b) := by
-  rcases pt with ⟨u, w⟩
-  have hsub : u - RatFunc.X ≠ 0 := sub_ne_zero.mpr hne
-  have h2 : (2 : RatFunc (ZMod p)) ≠ 0 := rf_two_ne_zero hp5
-  have hf0 : fRF a b ≠ 0 := fRF_ne_zero a b
-  have hfX : RatFunc.X ^ 3 + RatFunc.C a * RatFunc.X + RatFunc.C b = fRF a b := (fRF_eq a b).symm
-  have hcu : u ^ 3 + RatFunc.C a * u + RatFunc.C b = w ^ 2 * fRF a b := hc
-  set lam : RatFunc (ZMod p) := (w - 1) / (u - RatFunc.X)
-  have hlam : lam * (u - RatFunc.X) = w - 1 := div_mul_cancel₀ _ hsub
-  have hlam2 : lam ^ 2 * fRF a b = u + 2 * RatFunc.X := by
-    unfold addP0 at hX
-    dsimp only at hX
-    have hX' : lam ^ 2 * fRF a b - u - RatFunc.X = RatFunc.X := hX
-    calc lam ^ 2 * fRF a b = (lam ^ 2 * fRF a b - u - RatFunc.X) + u + RatFunc.X := by ring
-      _ = RatFunc.X + u + RatFunc.X := by rw [hX']
-      _ = u + 2 * RatFunc.X := by ring
-  have hdiff : (u - RatFunc.X) * (u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a) =
-      (w - 1) * (w + 1) * fRF a b := by
-    linear_combination hcu - hfX
-  have hdiff2 : u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a =
-      lam * (w + 1) * fRF a b := by
-    apply mul_left_cancel₀ hsub
-    calc (u - RatFunc.X) * (u ^ 2 + u * RatFunc.X + RatFunc.X ^ 2 + RatFunc.C a)
-        = (w - 1) * (w + 1) * fRF a b := hdiff
-      _ = lam * (u - RatFunc.X) * (w + 1) * fRF a b := by rw [← hlam]
-      _ = (u - RatFunc.X) * (lam * (w + 1) * fRF a b) := by ring
-  have h2lam : 2 * lam * fRF a b = 3 * RatFunc.X ^ 2 + RatFunc.C a := by
-    have hw1 : w + 1 = 2 + lam * (u - RatFunc.X) := by
-      calc w + 1 = 2 + (w - 1) := by ring
-        _ = 2 + lam * (u - RatFunc.X) := by rw [hlam]
-    have h1 : lam * (w + 1) * fRF a b = 2 * lam * fRF a b + lam ^ 2 * fRF a b * (u - RatFunc.X) := by
-      rw [hw1]; ring
-    rw [h1, hlam2] at hdiff2
-    linear_combination -hdiff2
-  have hlam_eq : lam = (3 * RatFunc.X ^ 2 + RatFunc.C a) / (2 * fRF a b) := by
-    rw [eq_div_iff (mul_ne_zero h2 hf0)]
-    linear_combination h2lam
-  unfold negPt Q2
-  dsimp only
-  rw [← hlam_eq]
-  have hu_eq : u = lam ^ 2 * fRF a b - 2 * RatFunc.X := by
-    calc u = (u + 2 * RatFunc.X) - 2 * RatFunc.X := by ring
-      _ = lam ^ 2 * fRF a b - 2 * RatFunc.X := by rw [← hlam2]
-  ext
-  · exact hu_eq
-  · rw [← hu_eq]
-    calc w = 1 + (w - 1) := by ring
-      _ = 1 + lam * (u - RatFunc.X) := by rw [← hlam]
-      _ = -(-1 - lam * (u - RatFunc.X)) := by ring
-
-private lemma eq_Q2_of_subP0_eq_X {a b : ZMod p} (hp5 : 5 ≤ p)
-    {pt : RatFunc (ZMod p) × RatFunc (ZMod p)}
-    (hc : OnCurve a b pt) (hne : pt.1 ≠ RatFunc.X) (hX : (subP0 a b pt).1 = RatFunc.X) :
-    pt = Q2 a b := by
-  have h1 : (addP0 a b (negPt pt)).1 = RatFunc.X := by
-    rw [addP0_negPt]; simpa [negPt] using hX
-  have h2 := eq_neg_Q2_of_addP0_eq_X hp5 (onCurve_negPt hc) (by simpa [negPt] using hne) h1
-  have h3 := congrArg negPt h2
-  simpa [negPt_negPt] using h3
-
-/-- `Qseq a b k` represents `(k + 2) • P₀` for `k : ℕ`. -/
-private noncomputable def Qseq (a b : ZMod p) : ℕ → RatFunc (ZMod p) × RatFunc (ZMod p)
-  | 0 => Q2 a b
-  | k + 1 => addP0 a b (Qseq a b k)
-
-private lemma Qseq_all {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    ∀ k : ℕ,
-      OnCurve a b (Qseq a b k) ∧
-      degRat (Qseq a b k).1 = (k + 2) ^ 2 ∧
-      (Qseq a b k).1 ≠ RatFunc.X ∧
-      (∀ m, k = m + 1 → subP0 a b (Qseq a b k) = Qseq a b m) := by
-  intro k
-  induction k using Nat.strong_induction_on with
-  | h k ih =>
-    cases k with
-    | zero =>
-      have hdeg := degRat_Q2 hp5 hΔ
-      have hne : (Q2 a b).1 ≠ RatFunc.X := by
-        intro h; rw [h, degRat_X] at hdeg; omega
-      exact ⟨onCurve_Q2 hp5, hdeg, hne, fun _ h => by omega⟩
-    | succ m =>
-      obtain ⟨hcm, hdegm, hnem, hsubm⟩ := ih m (Nat.lt_succ_self m)
-      have hc' : OnCurve a b (Qseq a b (m + 1)) := onCurve_addP0 hcm hnem
-      have hpar := degRat_add_sub hp5 hΔ hcm hnem
-      have hsub_deg : degRat (subP0 a b (Qseq a b m)).1 = (m + 1) ^ 2 := by
-        cases m with
-        | zero => rw [show Qseq a b 0 = Q2 a b from rfl, subP0_Q2 hp5 hΔ, degRat_X]; rfl
-        | succ r =>
-          rw [hsubm r rfl]
-          exact (ih r (by omega)).2.1
-      have hdeg' : degRat (Qseq a b (m + 1)).1 = (m + 1 + 2) ^ 2 := by
-        change degRat (addP0 a b (Qseq a b m)).1 = _
-        have h1 : degRat (addP0 a b (Qseq a b m)).1 + (m + 1) ^ 2 = 2 * (m + 2) ^ 2 + 2 := by
-          rw [← hsub_deg, ← hdegm]; exact hpar
-        nlinarith
-      have hne' : (Qseq a b (m + 1)).1 ≠ RatFunc.X := by
-        intro h; rw [h, degRat_X] at hdeg'
-        have h3 : 3 ≤ m + 1 + 2 := by omega
-        have : 9 ≤ (m + 1 + 2) * (m + 1 + 2) := Nat.mul_le_mul h3 h3
-        rw [sq] at hdeg'
-        omega
-      refine ⟨hc', hdeg', hne', ?_⟩
-      intro r hr
-      have hrm : m = r := by omega
-      subst hrm
-      exact subP0_addP0 hnem hne'
-
-/-- Frobenius point `Φ = (X^p, f(X)^((p-1)/2))`. -/
-private noncomputable def FrobPt (a b : ZMod p) : RatFunc (ZMod p) × RatFunc (ZMod p) :=
-  ((RatFunc.X : RatFunc (ZMod p)) ^ p, (fRF a b) ^ (p / 2))
-
-private lemma onCurve_FrobPt (a b : ZMod p) (hp5 : 5 ≤ p) : OnCurve a b (FrobPt a b) := by
-  have hp : p.Prime := Fact.out
-  have hodd : p % 2 = 1 := by
-    have := hp.eq_two_or_odd
-    omega
-  have h2div : 2 * (p / 2) + 1 = p := by omega
-  have hfpow : (fPoly a b) ^ p = X ^ (3 * p) + C a * X ^ p + C b := by
-    have h1 := FiniteField.expand_card (K := ZMod p) (fPoly a b)
-    rw [ZMod.card p] at h1
-    rw [← h1]
-    unfold fPoly
-    simp only [map_add, map_mul, map_pow, Polynomial.expand_X, Polynomial.expand_C]
-    rw [← pow_mul, mul_comm p 3]
-  unfold OnCurve FrobPt
-  dsimp only
-  have hlhs : ((RatFunc.X : RatFunc (ZMod p)) ^ p) ^ 3 +
-      RatFunc.C a * (RatFunc.X : RatFunc (ZMod p)) ^ p + RatFunc.C b =
-      (fRF a b) ^ p := by
-    unfold fRF
-    rw [← map_pow, hfpow]
-    simp only [map_add, map_mul, map_pow, RatFunc.algebraMap_C, RatFunc.algebraMap_X]
-    rw [← pow_mul, mul_comm p 3]
-  rw [hlhs, ← pow_mul, mul_comm (p / 2) 2, ← pow_succ, h2div]
-
-private noncomputable def Ppos (a b : ZMod p) : ℕ → RatFunc (ZMod p) × RatFunc (ZMod p)
-  | 0 => FrobPt a b
-  | n + 1 => addP0 a b (Ppos a b n)
-
-private noncomputable def Pneg (a b : ZMod p) : ℕ → RatFunc (ZMod p) × RatFunc (ZMod p)
-  | 0 => FrobPt a b
-  | n + 1 => subP0 a b (Pneg a b n)
-
-private noncomputable def Pseq (a b : ZMod p) : ℤ → RatFunc (ZMod p) × RatFunc (ZMod p)
-  | Int.ofNat n => Ppos a b n
-  | Int.negSucc n => Pneg a b (n + 1)
-
-private lemma prime_ne_sq {p m : ℕ} (hp : p.Prime) : p ≠ m ^ 2 := by
-  intro h
-  have hmul : m * m = p := by linarith [sq m]
-  rcases nat_mul_eq_prime_cases hp hmul with ⟨h1, h2⟩ | ⟨h1, h2⟩
-  · exact hp.ne_one (by omega)
-  · exact hp.ne_one (by omega)
-
-private lemma Ppos_props {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    ∀ n : ℕ, OnCurve a b (Ppos a b n) ∧ (Ppos a b n).1 ≠ RatFunc.X ∧
-      (∀ m, n = m + 1 → subP0 a b (Ppos a b n) = Ppos a b m) := by
-  have hp : p.Prime := Fact.out
-  intro n
-  induction n using Nat.strong_induction_on with
-  | h n ih =>
-    cases n with
-    | zero =>
-      have hne : (FrobPt a b).1 ≠ RatFunc.X := by
-        intro h
-        have hd : degRat (FrobPt a b).1 = p := degRat_X_pow p
-        rw [h, degRat_X] at hd
-        omega
-      exact ⟨onCurve_FrobPt a b hp5, hne, fun _ h => by omega⟩
-    | succ m =>
-      obtain ⟨hcm, hnem, hsubm⟩ := ih m (Nat.lt_succ_self m)
-      have hc' : OnCurve a b (Ppos a b (m + 1)) := onCurve_addP0 hcm hnem
-      have hne' : (Ppos a b (m + 1)).1 ≠ RatFunc.X := by
-        intro hX
-        have hPm : Ppos a b m = negPt (Q2 a b) := eq_neg_Q2_of_addP0_eq_X hp5 hcm hnem hX
-        -- Walk backwards: for all k ≤ m, Ppos (m - k) = negPt (Qseq k)
-        have hback : ∀ k ≤ m, Ppos a b (m - k) = negPt (Qseq a b k) := by
-          intro k
-          induction k with
-          | zero => intro _; simpa [Qseq] using hPm
-          | succ k ihk =>
-            intro hk
-            have hk' : k ≤ m := by omega
-            have hcur := ihk hk'
-            have hstep : m - k = (m - (k + 1)) + 1 := by omega
-            have hsub := (ih (m - k) (by omega)).2.2 (m - (k + 1)) hstep
-            rw [← hsub, hcur, subP0_negPt]
-            rfl
-        have h0 := hback m le_rfl
-        rw [Nat.sub_self] at h0
-        have hdeg0 : degRat (Ppos a b 0).1 = p := degRat_X_pow p
-        have hdegQ : degRat (negPt (Qseq a b m)).1 = (m + 2) ^ 2 := by
-          simpa [negPt] using (Qseq_all hp5 hΔ m).2.1
-        rw [h0, hdegQ] at hdeg0
-        exact prime_ne_sq hp hdeg0.symm
-      refine ⟨hc', hne', ?_⟩
-      intro r hr
-      have : m = r := by omega
-      subst this
-      exact subP0_addP0 hnem hne'
-
-private lemma Pneg_props {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    ∀ n : ℕ, OnCurve a b (Pneg a b n) ∧ (Pneg a b n).1 ≠ RatFunc.X ∧
-      (∀ m, n = m + 1 → addP0 a b (Pneg a b n) = Pneg a b m) := by
-  have hp : p.Prime := Fact.out
-  intro n
-  induction n using Nat.strong_induction_on with
-  | h n ih =>
-    cases n with
-    | zero =>
-      have hne : (FrobPt a b).1 ≠ RatFunc.X := by
-        intro h
-        have hd : degRat (FrobPt a b).1 = p := degRat_X_pow p
-        rw [h, degRat_X] at hd
-        omega
-      exact ⟨onCurve_FrobPt a b hp5, hne, fun _ h => by omega⟩
-    | succ m =>
-      obtain ⟨hcm, hnem, haddm⟩ := ih m (Nat.lt_succ_self m)
-      have hc' : OnCurve a b (Pneg a b (m + 1)) := onCurve_subP0 hcm hnem
-      have hne' : (Pneg a b (m + 1)).1 ≠ RatFunc.X := by
-        intro hX
-        have hPm : Pneg a b m = Q2 a b := eq_Q2_of_subP0_eq_X hp5 hcm hnem hX
-        have hback : ∀ k ≤ m, Pneg a b (m - k) = Qseq a b k := by
-          intro k
-          induction k with
-          | zero => intro _; simpa [Qseq] using hPm
-          | succ k ihk =>
-            intro hk
-            have hcur := ihk (by omega)
-            have hstep : m - k = (m - (k + 1)) + 1 := by omega
-            have hadd := (ih (m - k) (by omega)).2.2 (m - (k + 1)) hstep
-            rw [← hadd, hcur]
-            rfl
-        have h0 := hback m le_rfl
-        rw [Nat.sub_self] at h0
-        have hdeg0 : degRat (Pneg a b 0).1 = p := degRat_X_pow p
-        have hdegQ : degRat (Qseq a b m).1 = (m + 2) ^ 2 := (Qseq_all hp5 hΔ m).2.1
-        rw [h0, hdegQ] at hdeg0
-        exact prime_ne_sq hp hdeg0.symm
-      refine ⟨hc', hne', ?_⟩
-      intro r hr
-      have : m = r := by omega
-      subst this
-      exact addP0_subP0 hnem hne'
-
-private lemma Pseq_addP0 {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) (n : ℤ) :
-    addP0 a b (Pseq a b n) = Pseq a b (n + 1) := by
-  cases n with
-  | ofNat k =>
-    rfl
-  | negSucc k =>
-    cases k with
-    | zero =>
-      change addP0 a b (Pneg a b 1) = Ppos a b 0
-      exact (Pneg_props hp5 hΔ 1).2.2 0 rfl
-    | succ m =>
-      change addP0 a b (Pneg a b (m + 2)) = Pneg a b (m + 1)
-      exact (Pneg_props hp5 hΔ (m + 2)).2.2 (m + 1) rfl
-
-private lemma Pseq_subP0 {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) (n : ℤ) :
-    subP0 a b (Pseq a b n) = Pseq a b (n - 1) := by
-  cases n with
-  | ofNat k =>
-    cases k with
-    | zero =>
-      rfl
-    | succ m =>
-      rw [show Int.ofNat (m + 1) - 1 = Int.ofNat m by simp]
-      exact (Ppos_props hp5 hΔ (m + 1)).2.2 m rfl
-  | negSucc k =>
-    rfl
-
-private lemma degRat_Pseq_step {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) (n : ℤ) :
-    degRat (Pseq a b (n + 1)).1 + degRat (Pseq a b (n - 1)).1 =
-      2 * degRat (Pseq a b n).1 + 2 := by
-  have hc : OnCurve a b (Pseq a b n) ∧ (Pseq a b n).1 ≠ RatFunc.X := by
-    cases n with
-    | ofNat k => exact ⟨(Ppos_props hp5 hΔ k).1, (Ppos_props hp5 hΔ k).2.1⟩
-    | negSucc k => exact ⟨(Pneg_props hp5 hΔ (k + 1)).1, (Pneg_props hp5 hΔ (k + 1)).2.1⟩
-  have h := degRat_add_sub hp5 hΔ hc.1 hc.2
-  rw [Pseq_addP0 hp5 hΔ n, Pseq_subP0 hp5 hΔ n] at h
+/-- The number of square roots of `a` is `1 + χ(a)`. -/
+private lemma natCard_sqrts (hF : ringChar F ≠ 2) (a : F) :
+    (Nat.card {z : F // z ^ 2 = a} : ℤ) = 1 + quadraticChar F a := by
+  have h := quadraticChar_card_sqrts hF a
+  rw [← Nat.card_eq_card_toFinset] at h
+  rw [add_comm]
   exact h
 
-/- ### Part 6: Exact degree of `P (-1)` via Euler's criterion and factorization of `X^p - X` -/
+/-- The fibre of the affine curve over `x` has `1 + χ(g(x))` points, where
+`g = X³ + (b₂/4) X² + (b₄/2) X + b₆/4`. -/
+theorem natCard_fiber (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) (x : F) :
+    (Nat.card {y : F // W.toAffine.Equation x y} : ℤ) =
+      1 + quadraticChar F ((cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x) := by
+  have h2 : (2 : F) ≠ 0 := Ring.two_ne_zero hF
+  set g := (cubicPoly (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4)).eval x
+  have e : {y : F // W.toAffine.Equation x y} ≃ {z : F // z ^ 2 = 4 * g} :=
+    Equiv.subtypeEquiv ((Equiv.mulLeft₀ (2 : F) h2).trans (Equiv.addRight (W.a₁ * x + W.a₃)))
+      fun y ↦ by
+        rw [equation_iff_sq_eq W h2, add_assoc]
+        exact Iff.rfl
+  rw [Nat.card_congr e, natCard_sqrts hF, map_mul, show (4 : F) = 2 ^ 2 by norm_num,
+    quadraticChar_sq_one' h2, one_mul]
 
-private lemma prod_X_sub_C_eq :
-    (∏ x : ZMod p, (X - C x : (ZMod p)[X])) = X ^ p - X := by
-  have hp : p.Prime := Fact.out
-  have hcard : Fintype.card (ZMod p) = p := ZMod.card p
-  have hroots : (X ^ p - X : (ZMod p)[X]).roots = Finset.univ.val := by
-    have h := FiniteField.roots_X_pow_card_sub_X (ZMod p)
-    simpa [hcard] using h
-  have hmonic : (X ^ p - X : (ZMod p)[X]).Monic := by
-    apply Polynomial.monic_X_pow_sub
-    rw [Polynomial.degree_X]
-    exact_mod_cast hp.one_lt
-  have hdeg : (X ^ p - X : (ZMod p)[X]).natDegree = p :=
-    FiniteField.X_pow_card_sub_X_natDegree_eq (ZMod p) (p := p) hp.one_lt
-  have hcard_roots : (X ^ p - X : (ZMod p)[X]).roots.card = (X ^ p - X : (ZMod p)[X]).natDegree := by
-    rw [hroots, hdeg]
-    exact hcard
-  have hfac := Polynomial.prod_multiset_X_sub_C_of_monic_of_roots_card_eq hmonic hcard_roots
-  rw [hroots] at hfac
-  rw [Finset.prod_eq_multiset_prod]
-  exact hfac
+/-- The number of affine solutions of the Weierstrass equation is `q + ∑ₓ χ(g(x))`. -/
+theorem natCard_equation (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) :
+    (Nat.card {xy : F × F // W.toAffine.Equation xy.1 xy.2} : ℤ) =
+      Fintype.card F + cubicCharSum (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4) := by
+  rw [Nat.card_congr (Equiv.subtypeProdEquivSigmaSubtype fun x y ↦ W.toAffine.Equation x y),
+    Nat.card_sigma, Nat.cast_sum]
+  simp only [natCard_fiber hF, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, mul_one, cubicCharSum]
 
-private lemma degRat_Pseq_neg_one {a b : ZMod p} (hp5 : 5 ≤ p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    (degRat (Pseq a b (-1)).1 : ℤ) =
-      (p : ℤ) + 1 + ∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b) := by
-  have hp : p.Prime := Fact.out
-  have hodd : p % 2 = 1 := by
-    have := hp.eq_two_or_odd; omega
-  have h2div : 2 * (p / 2) + 1 = p := by omega
-  have hchar2 : ringChar (ZMod p) ≠ 2 := by
-    rw [ZMod.ringChar_zmod_n]; omega
-  let f : (ZMod p)[X] := fPoly a b
-  let XpX : (ZMod p)[X] := X ^ p - X
-  let N : (ZMod p)[X] := f * (f ^ (p / 2) + 1) ^ 2 - (X ^ p + X) * XpX ^ 2
-  let D : (ZMod p)[X] := XpX ^ 2
-  have hXpX0 : XpX ≠ 0 :=
-    FiniteField.X_pow_card_sub_X_ne_zero (ZMod p) (p := p) hp.one_lt
-  have hD0 : D ≠ 0 := pow_ne_zero 2 hXpX0
-  have hPm1_eq : (Pseq a b (-1)).1 =
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) N /
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) D := by
-    change (subP0 a b (FrobPt a b)).1 = _
-    unfold subP0 FrobPt
-    dsimp only
-    have hsub0 : (RatFunc.X : RatFunc (ZMod p)) ^ p - RatFunc.X ≠ 0 := by
-      have : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) XpX ≠ 0 :=
-        RatFunc.algebraMap_ne_zero hXpX0
-      simpa [XpX, map_sub, map_pow, RatFunc.algebraMap_X] using this
-    have hN_map : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) N =
-        fRF a b * (fRF a b ^ (p / 2) + 1) ^ 2 -
-          (RatFunc.X ^ p + RatFunc.X) * (RatFunc.X ^ p - RatFunc.X) ^ 2 := by
-      let φ := algebraMap (ZMod p)[X] (RatFunc (ZMod p))
-      have hφf : φ f = fRF a b := rfl
-      have hφX : φ X = RatFunc.X := RatFunc.algebraMap_X
-      show φ (f * (f ^ (p / 2) + 1) ^ 2 - (X ^ p + X) * (X ^ p - X) ^ 2) = _
-      rw [map_sub, map_mul, map_pow, map_add φ (f ^ (p / 2)) 1, map_pow, map_one,
-        map_mul, map_add φ (X ^ p) X, map_pow, map_pow, map_sub, map_pow, hφf, hφX]
-    have hD_map : algebraMap (ZMod p)[X] (RatFunc (ZMod p)) D =
-        (RatFunc.X ^ p - RatFunc.X) ^ 2 := by
-      dsimp only [D, XpX]
-      rw [map_pow, map_sub, map_pow, RatFunc.algebraMap_X]
-    rw [hN_map, hD_map]
-    field_simp [hsub0]
-    ring
-  -- Step A: natDegree N = 2 * p + 1
-  have hfp : f ^ p = X ^ (3 * p) + C a * X ^ p + C b := by
-    have h1 := FiniteField.expand_card (K := ZMod p) f
-    rw [ZMod.card p] at h1
-    rw [← h1]
-    dsimp only [f, fPoly]
-    simp only [map_add, map_mul, map_pow, Polynomial.expand_X, Polynomial.expand_C]
-    rw [← pow_mul, mul_comm p 3]
-  have hN_expand : N = X ^ (2 * p + 1) +
-      (X ^ (p + 2) + C a * X ^ p - X ^ 3 + C b + C 2 * f ^ (p / 2 + 1) + f) := by
-    have h1 : f * (f ^ (p / 2) + 1) ^ 2 = f ^ p + C 2 * f ^ (p / 2 + 1) + f := by
-      have hpow : f * (f ^ (p / 2)) ^ 2 = f ^ p := by
-        rw [← pow_mul, mul_comm (p / 2) 2, mul_comm f, ← pow_succ, h2div]
-      have hmid : f * (2 * f ^ (p / 2)) = C 2 * f ^ (p / 2 + 1) := by
-        rw [pow_succ, map_ofNat]; ring
-      calc f * (f ^ (p / 2) + 1) ^ 2
-          = f * (f ^ (p / 2)) ^ 2 + f * (2 * f ^ (p / 2)) + f := by ring
-        _ = f ^ p + C 2 * f ^ (p / 2 + 1) + f := by rw [hpow, hmid]
-    have h2 : (X ^ p + X : (ZMod p)[X]) * XpX ^ 2 =
-        X ^ (3 * p) - X ^ (2 * p + 1) - X ^ (p + 2) + X ^ 3 := by
-      dsimp only [XpX]
-      have e1 : (X ^ p : (ZMod p)[X]) ^ 3 = X ^ (3 * p) := by rw [← pow_mul, mul_comm]
-      have e2 : (X ^ p : (ZMod p)[X]) ^ 2 * X = X ^ (2 * p + 1) := by
-        rw [← pow_mul, mul_comm p 2, ← pow_succ]
-      have e3 : (X ^ p : (ZMod p)[X]) * X ^ 2 = X ^ (p + 2) := by rw [← pow_add]
-      calc (X ^ p + X) * (X ^ p - X) ^ 2
-          = (X ^ p) ^ 3 - (X ^ p) ^ 2 * X - X ^ p * X ^ 2 + X ^ 3 := by ring
-        _ = X ^ (3 * p) - X ^ (2 * p + 1) - X ^ (p + 2) + X ^ 3 := by rw [e1, e2, e3]
-    dsimp only [N]
-    rw [h1, hfp, h2]
-    ring
-  have hN_deg : N.natDegree = 2 * p + 1 := by
-    have hrest : (X ^ (p + 2) + C a * X ^ p - X ^ 3 + C b +
-        C 2 * f ^ (p / 2 + 1) + f : (ZMod p)[X]).natDegree < 2 * p + 1 := by
-      have hd_f : f.natDegree = 3 := fPoly_natDegree a b
-      have h1 : (X ^ (p + 2) : (ZMod p)[X]).natDegree ≤ p + 2 := by simp
-      have h2 : (C a * X ^ p : (ZMod p)[X]).natDegree ≤ p :=
-        (Polynomial.natDegree_C_mul_le _ _).trans (by simp)
-      have h3 : (X ^ 3 : (ZMod p)[X]).natDegree ≤ 3 := by simp
-      have h4 : (C b : (ZMod p)[X]).natDegree ≤ 0 := by simp
-      have h5 : (C 2 * f ^ (p / 2 + 1) : (ZMod p)[X]).natDegree ≤ 3 * (p / 2 + 1) :=
-        (Polynomial.natDegree_C_mul_le _ _).trans
-          ((Polynomial.natDegree_pow_le).trans (by rw [hd_f]; omega))
-      have h6 : f.natDegree ≤ 3 := by omega
-      have hbound : ∀ (P Q : (ZMod p)[X]) (m : ℕ), P.natDegree < m → Q.natDegree < m →
-          (P + Q).natDegree < m := fun P Q m hP hQ =>
-        lt_of_le_of_lt (Polynomial.natDegree_add_le P Q) (max_lt hP hQ)
-      have hbounds : ∀ (P Q : (ZMod p)[X]) (m : ℕ), P.natDegree < m → Q.natDegree < m →
-          (P - Q).natDegree < m := fun P Q m hP hQ =>
-        lt_of_le_of_lt (Polynomial.natDegree_sub_le P Q) (max_lt hP hQ)
-      refine hbound _ _ _ (hbound _ _ _ (hbound _ _ _ (hbounds _ _ _ (hbound _ _ _ ?_ ?_) ?_) ?_) ?_) ?_
-      · omega
-      · omega
-      · omega
-      · omega
-      · omega
-      · omega
-    rw [hN_expand, Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-    · simp
-    · simpa using hrest
-  -- Step B: Exact multiplicity v x of (X - C x) in gcd(N, D)
-  have hqcases : ∀ x : ZMod p, quadraticChar (ZMod p) (f.eval x) = 0 ∨
-      quadraticChar (ZMod p) (f.eval x) = 1 ∨
-      quadraticChar (ZMod p) (f.eval x) = -1 := by
-    intro x
-    by_cases h0 : f.eval x = 0
-    · left; rw [h0]; exact quadraticChar_zero
-    · right; exact quadraticChar_dichotomy h0
-  let v : ZMod p → ℕ := fun x => (1 - quadraticChar (ZMod p) (f.eval x)).toNat
-  have hv_int : ∀ x : ZMod p, (v x : ℤ) = 1 - quadraticChar (ZMod p) (f.eval x) := by
-    intro x
-    dsimp only [v]
-    rcases hqcases x with h | h | h <;> rw [h] <;> norm_num
-  have hv_le' : ∀ x : ZMod p, v x ≤ 2 := by
-    intro x
-    have h := hv_int x
-    rcases hqcases x with hc | hc | hc <;> omega
-  have hfacXpX : XpX = ∏ x : ZMod p, (X - C x) := (prod_X_sub_C_eq (p := p)).symm
-  have hXsub_dvd_XpX : ∀ x : ZMod p, (X - C x) ∣ XpX := by
-    intro x
-    rw [hfacXpX]
-    exact Finset.dvd_prod_of_mem _ (Finset.mem_univ x)
-  have hXsub2_dvd_D : ∀ x : ZMod p, (X - C x) ^ 2 ∣ D := by
-    intro x
-    exact pow_dvd_pow_of_dvd (hXsub_dvd_XpX x) 2
-  have heval_pow : ∀ x : ZMod p,
-      (f ^ (p / 2)).eval x = (quadraticChar (ZMod p) (f.eval x) : ZMod p) := by
-    intro x
-    rw [Polynomial.eval_pow]
-    have h := quadraticChar_eq_pow_of_char_ne_two' hchar2 (f.eval x)
-    rw [ZMod.card p] at h
-    exact h.symm
-  have hdvd_N : ∀ x : ZMod p, (X - C x) ^ (v x) ∣ N := by
-    intro x
-    rcases hqcases x with h0 | h1 | hm1
-    · have hvx : v x = 1 := by have := hv_int x; omega
-      rw [hvx, pow_one]
-      have hfx0 : f.eval x = 0 := by
-        by_contra hne
-        rcases quadraticChar_dichotomy hne with h | h <;> omega
-      have h1 : (X - C x) ∣ f := Polynomial.dvd_iff_isRoot.mpr hfx0
-      have h2 : (X - C x) ∣ (X ^ p + X) * XpX ^ 2 :=
-        dvd_mul_of_dvd_right (dvd_trans (hXsub_dvd_XpX x) (dvd_pow_self _ (by decide))) _
-      exact dvd_sub (dvd_mul_of_dvd_left h1 _) h2
-    · have hvx : v x = 0 := by have := hv_int x; omega
-      rw [hvx, pow_zero]
-      exact one_dvd N
-    · have hvx : v x = 2 := by have := hv_int x; omega
-      rw [hvx]
-      have hroot : (f ^ (p / 2) + 1).eval x = 0 := by
-        rw [Polynomial.eval_add, Polynomial.eval_one, heval_pow, hm1]
-        norm_num
-      have h1 : (X - C x) ^ 2 ∣ (f ^ (p / 2) + 1) ^ 2 :=
-        pow_dvd_pow_of_dvd (Polynomial.dvd_iff_isRoot.mpr hroot) 2
-      exact dvd_sub (dvd_mul_of_dvd_right h1 _) (dvd_mul_of_dvd_right (hXsub2_dvd_D x) _)
-  have hndvd_N : ∀ x : ZMod p, v x < 2 → ¬ (X - C x) ^ (v x + 1) ∣ N := by
-    intro x hvlt hdvd
-    rcases hqcases x with h0 | h1 | hm1
-    · have hvx : v x = 1 := by have := hv_int x; omega
-      rw [hvx] at hdvd
-      have hdvd_left : (X - C x) ^ 2 ∣ f * (f ^ (p / 2) + 1) ^ 2 := by
-        have : f * (f ^ (p / 2) + 1) ^ 2 = N + (X ^ p + X) * XpX ^ 2 := by dsimp [N]; ring
-        rw [this]
-        exact dvd_add hdvd (dvd_mul_of_dvd_right (hXsub2_dvd_D x) _)
-      have hndvd_fac : ¬ (X - C x) ∣ (f ^ (p / 2) + 1) := by
-        rw [Polynomial.dvd_iff_isRoot, Polynomial.IsRoot.def, Polynomial.eval_add,
-          Polynomial.eval_one, heval_pow, h0, Int.cast_zero, zero_add]
-        exact one_ne_zero
-      have hcop_fac : IsCoprime ((X - C x) ^ 2) ((f ^ (p / 2) + 1) ^ 2) := by
-        refine (IsCoprime.pow_left (IsCoprime.pow_right ?_))
-        exact (Polynomial.irreducible_X_sub_C x).coprime_iff_not_dvd.mpr hndvd_fac
-      have hdvd_f : (X - C x) ^ 2 ∣ f := hcop_fac.dvd_of_dvd_mul_right hdvd_left
-      obtain ⟨Q, hQ⟩ := hdvd_f
-      have hfp0 : (fpPoly a).eval x = 0 := by
-        rw [← derivative_fPoly a b]
-        change (Polynomial.derivative f).eval x = 0
-        rw [hQ, Polynomial.derivative_mul, Polynomial.derivative_pow]
-        simp
-      have hf0 : f.eval x = 0 := by
-        rw [hQ]; simp
-      obtain ⟨U, V, hUV⟩ := isCoprime_f_fp hΔ
-      have hev := congrArg (Polynomial.eval x) hUV
-      rw [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_one] at hev
-      change U.eval x * f.eval x + V.eval x * (fpPoly a).eval x = 1 at hev
-      rw [hf0, hfp0, mul_zero, mul_zero, add_zero] at hev
-      exact zero_ne_one hev
-    · have hvx : v x = 0 := by have := hv_int x; omega
-      rw [hvx, zero_add, pow_one] at hdvd
-      have hfx_ne : f.eval x ≠ 0 := by
-        intro h0; rw [h0, quadraticChar_zero] at h1; omega
-      have hNev : N.eval x = 0 := Polynomial.dvd_iff_isRoot.mp hdvd
-      have hXpX_ev : XpX.eval x = 0 := Polynomial.dvd_iff_isRoot.mp (hXsub_dvd_XpX x)
-      have hcalc : N.eval x = f.eval x * 4 := by
-        change (f * (f ^ (p / 2) + 1) ^ 2 - (X ^ p + X) * XpX ^ 2).eval x = f.eval x * 4
-        rw [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_pow,
-          Polynomial.eval_add (p := f ^ (p / 2)), Polynomial.eval_one, heval_pow, h1,
-          Int.cast_one, Polynomial.eval_mul, Polynomial.eval_pow, hXpX_ev]
-        ring
-      rw [hcalc] at hNev
-      exact mul_ne_zero hfx_ne (zmod_four_ne_zero hp5) hNev
-    · have := hv_int x; omega
-  -- Step C: Define G and H, show G * H = D, G ∣ N, N = G * A, IsCoprime A H
-  let G : (ZMod p)[X] := ∏ x : ZMod p, (X - C x) ^ (v x)
-  let H : (ZMod p)[X] := ∏ x : ZMod p, (X - C x) ^ (2 - v x)
-  have hGH : G * H = D := by
-    dsimp only [G, H, D]
-    rw [← Finset.prod_mul_distrib, hfacXpX, ← Finset.prod_pow]
-    refine Finset.prod_congr rfl fun x _ => ?_
-    rw [← pow_add, Nat.add_sub_cancel' (hv_le' x)]
-  have hG0 : G ≠ 0 := fun h => hD0 (by rw [← hGH, h, zero_mul])
-  have hH0 : H ≠ 0 := fun h => hD0 (by rw [← hGH, h, mul_zero])
-  have hG_dvd_N : G ∣ N := by
-    dsimp only [G]
-    refine Finset.prod_dvd_of_coprime ?_ (fun x _ => hdvd_N x)
-    intro x _ y _ hxy
-    refine IsCoprime.pow_left (IsCoprime.pow_right ?_)
-    have hne : (y - x : ZMod p) ≠ 0 := sub_ne_zero.mpr hxy.symm
-    refine ⟨C (y - x)⁻¹, -C (y - x)⁻¹, ?_⟩
-    calc C (y - x)⁻¹ * (X - C x) + -C (y - x)⁻¹ * (X - C y)
-        = C (y - x)⁻¹ * C (y - x) := by simp only [map_sub]; ring
-      _ = C ((y - x)⁻¹ * (y - x)) := by rw [← map_mul]
-      _ = 1 := by rw [inv_mul_cancel₀ hne, map_one]
-  obtain ⟨A, hGA⟩ := hG_dvd_N
-  have hcopAH : IsCoprime A H := by
-    have htc : IsTripleCoprime A A H := by
-      apply isTripleCoprime_of_no_irred hH0
-      intro r hr hrA _ hrH
-      have hrp : Prime r := hr.prime
-      have hex : ∃ x ∈ (Finset.univ : Finset (ZMod p)), r ∣ (X - C x) ^ (2 - v x) :=
-        hrp.exists_mem_finset_dvd hrH
-      obtain ⟨x, _, hrxpow⟩ := hex
-      have hne_exp : 2 - v x ≠ 0 := by
-        intro h0
-        rw [h0, pow_zero] at hrxpow
-        exact hr.not_isUnit (isUnit_of_dvd_one hrxpow)
-      have hvlt : v x < 2 := by omega
-      have hrx : r ∣ X - C x := hrp.dvd_of_dvd_pow hrxpow
-      have hassoc : Associated r (X - C x) :=
-        hr.associated_of_dvd (Polynomial.irreducible_X_sub_C x) hrx
-      have hXsub_dvd_A : (X - C x) ∣ A := hassoc.symm.dvd.trans hrA
-      have hXsubv_dvd_G : (X - C x) ^ (v x) ∣ G :=
-        Finset.dvd_prod_of_mem _ (Finset.mem_univ x)
-      have hcontra : (X - C x) ^ (v x + 1) ∣ N := by
-        rw [hGA, pow_succ]
-        exact mul_dvd_mul hXsubv_dvd_G hXsub_dvd_A
-      exact hndvd_N x hvlt hcontra
-    obtain ⟨u, w1, w2, h⟩ := htc
-    exact ⟨u + w1, w2, by linear_combination h⟩
-  have hPm1_AH : (Pseq a b (-1)).1 =
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) A /
-      algebraMap (ZMod p)[X] (RatFunc (ZMod p)) H := by
-    rw [hPm1_eq, hGA, ← hGH, map_mul, map_mul,
-      mul_div_mul_left _ _ (RatFunc.algebraMap_ne_zero hG0)]
-  have hG_deg : G.natDegree = ∑ x : ZMod p, v x := by
-    dsimp only [G]
-    rw [Polynomial.natDegree_prod _ _ (fun x _ => pow_ne_zero _ (Polynomial.X_sub_C_ne_zero x))]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Polynomial.natDegree_pow, Polynomial.natDegree_X_sub_C, mul_one]
-  have hH_deg : H.natDegree = ∑ x : ZMod p, (2 - v x) := by
-    dsimp only [H]
-    rw [Polynomial.natDegree_prod _ _ (fun x _ => pow_ne_zero _ (Polynomial.X_sub_C_ne_zero x))]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Polynomial.natDegree_pow, Polynomial.natDegree_X_sub_C, mul_one]
-  have hA0 : A ≠ 0 := by
-    intro h0
-    have hN0 : N = 0 := by rw [hGA, h0, mul_zero]
-    rw [hN0, Polynomial.natDegree_zero] at hN_deg
-    omega
-  have hGA_deg : G.natDegree + A.natDegree = 2 * p + 1 := by
-    rw [← Polynomial.natDegree_mul hG0 hA0, ← hGA, hN_deg]
-  have hGH_deg : G.natDegree + H.natDegree = 2 * p := by
-    rw [← Polynomial.natDegree_mul hG0 hH0, hGH]
-    dsimp only [D]
-    rw [Polynomial.natDegree_pow]
-    have hXpX_deg : XpX.natDegree = p :=
-      FiniteField.X_pow_card_sub_X_natDegree_eq (ZMod p) (p := p) hp.one_lt
-    rw [hXpX_deg]
-  have hdeg_Pm1 : degRat (Pseq a b (-1)).1 = A.natDegree := by
-    rw [degRat_eq_of_coprime hH0 hcopAH hPm1_AH]
-    exact max_eq_left (by omega)
-  have hsum_v : (G.natDegree : ℤ) =
-      (p : ℤ) - ∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b) := by
-    rw [hG_deg, Nat.cast_sum]
-    calc ∑ x : ZMod p, (v x : ℤ)
-        = ∑ x : ZMod p, (1 - quadraticChar (ZMod p) (f.eval x)) :=
-          Finset.sum_congr rfl fun x _ => hv_int x
-      _ = ∑ _x : ZMod p, (1 : ℤ) - ∑ x : ZMod p, quadraticChar (ZMod p) (f.eval x) := by
-          rw [Finset.sum_sub_distrib]
-      _ = (p : ℤ) - ∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b) := by
-          rw [Finset.sum_const, Finset.card_univ, ZMod.card p, nsmul_eq_mul, mul_one]
-          congr 1
-          refine Finset.sum_congr rfl fun x _ => ?_
-          dsimp only [f, fPoly]
-          simp [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow]
-  rw [hdeg_Pm1]
+/-- **Point count.** An elliptic curve over a finite field `F` of odd characteristic has
+`q + 1 + ∑ₓ χ(g(x))` points, where `g = X³ + (b₂/4) X² + (b₄/2) X + b₆/4`. -/
+theorem natCard_point_eq (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) [W.IsElliptic] :
+    (Nat.card W.toAffine.Point : ℤ) =
+      Fintype.card F + 1 + cubicCharSum (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4) := by
+  rw [W.toAffine.natCard_point_eq_one_add_equation W.isUnit_Δ.ne_zero, Nat.cast_add,
+    natCard_equation hF]
+  ring
+
+end Count
+
+/-- Over `ZMod 2` every Weierstrass curve has between `1` and `5` points. -/
+theorem natCard_point_zmod_two (W : WeierstrassCurve (ZMod 2)) :
+    1 ≤ Nat.card W.toAffine.Point ∧ Nat.card W.toAffine.Point ≤ 5 := by
+  have hle : Nat.card {xy : ZMod 2 × ZMod 2 // W.toAffine.Nonsingular xy.1 xy.2} ≤ 4 := by
+    have h := Finite.card_subtype_le fun xy : ZMod 2 × ZMod 2 ↦ W.toAffine.Nonsingular xy.1 xy.2
+    rwa [Nat.card_prod, Nat.card_zmod] at h
+  rw [W.toAffine.natCard_point_eq_one_add_nonsingular]
   omega
 
-/- ### Part 7: Final assembly of Hasse's bound -/
+end WeierstrassCurve
 
-theorem hasse_bound (p : ℕ) [Fact p.Prime] (hp5 : 5 ≤ p) (a b : ZMod p)
-    (hΔ : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
-    (∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b)) ^ 2 < 4 * (p : ℤ) := by
+/-  Part C: Manin heights (adapted from cslib-frontier, ManinHeight.lean) -/
+
+
+
+/-
+ Heights of primitive polynomial triples
+
+Manin's proof of Hasse's bound measures points of a quadratic twist by degrees of polynomial
+triples. A triple `w : Fin 3 → k[X]` is primitive if no prime divides all three components, and
+its height is the largest degree of a component. Proportional primitive triples have the same
+height; the symmetric product of two coprime pairs is primitive, of height the sum of the
+heights of the pairs; and the add-sub map of an elliptic curve over `k`, applied to a primitive
+triple over `k[X]`, gives a primitive triple of twice the height.
+
+ Main definitions
+
+* `WeierstrassCurve.Manin.IsPrimTriple`: no prime divides all three components.
+* `WeierstrassCurve.Manin.hgt`: the largest degree of a component.
+* `WeierstrassCurve.Manin.sym2Pair`: the symmetric product `(r r', r s' + s r', s s')`.
+
+ Main results
+
+* `WeierstrassCurve.Manin.hgt_eq_of_smul_eq`: proportional primitive triples have equal heights.
+* `WeierstrassCurve.Manin.isPrim_sym2Pair`, `WeierstrassCurve.Manin.hgt_sym2Pair`: the
+  symmetric product of coprime pairs.
+* `WeierstrassCurve.Manin.isPrim_addSubMap`, `WeierstrassCurve.Manin.hgt_addSubMap`: the add-sub
+  map preserves primitivity and doubles the height.
+
+ Implementation notes
+
+This file, `ManinTwist` and `Hasse` adapt Manin's elementary proof of Hasse's bound
+[Manin1956]. His §2 (pp. 675–676) follows the heights of a sequence of points on the twist,
+obtained from the Frobenius point by adding multiples of the generic point, shows that they satisfy
+the recurrence `d (n + 1) + d (n - 1) = 2 d n + 2`, and solves it in closed form. His Lemma 2
+(p. 676) is the cancellation count that brings the number of solutions into the height. The Lean
+development follows this plan but is not a literal transcription:
+
+* **The recurrence.** It is the parallelogram law `WeierstrassCurve.Manin.parallelogram`. That law
+  comes from conjugating Mathlib's add-sub map identity on the twist (`ManinTwist`) and comparing
+  heights of primitive triples (this file), rather than from Manin's own computation.
+* **The sequence index.** The closed form `WeierstrassCurve.Manin.d_P₁_sub_zsmul_P₀` is stated for
+  `P₁ - n • P₀`, with `P₁` the Frobenius point and `P₀` the generic point. Manin's sequence adds
+  the generic point, so his index corresponds to `-n`.
+* **The cancellation count.** Lemma 2 corresponds to `WeierstrassCurve.Manin.d_P₁_sub_P₀`: the
+  reduced denominator of `x(P₁ - P₀) / D` is `∏_c (T - c)^(1 + χ(g(c)))`, of degree `q + S`.
+* **Affine points and the point at infinity.** Manin counts the solutions of the congruence
+  `y² ≡ g(x)`, which are the affine points; there are `q + S` of them
+  (`WeierstrassCurve.natCard_equation`). The Lean endpoints count `W.toAffine.Point`, which also
+  contains the point at infinity, so `E(F) = q + 1 + S` (`WeierstrassCurve.natCard_point_eq`).
+* **The quadratic term and characteristic three.** Manin works with a cubic without an `x²` term,
+  and removing that term needs `3` to be invertible. Here `g = X³ + α X² + β X + γ` keeps the
+  quadratic term, so only odd characteristic is needed (to complete the square), and
+  characteristic three is included.
+
+ References
+
+* [Ju. I. Manin, *On cubic congruences to a prime modulus*][Manin1956], Izv. Akad. Nauk SSSR
+  Ser. Mat. 20:5 (1956), pp. 673–678: §2 (pp. 675–676) and Lemma 2 (p. 676).
+* Hasse's bound is Theorem 9.72 of
+  [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020] (p. 351), which
+  states it without proof.
+-/
+
+
+
+open Polynomial
+
+namespace WeierstrassCurve
+
+/-- `addSubMap` commutes with base change of the curve. -/
+lemma addSubMap_map {R S : Type*} [CommRing R] [CommRing S] (W : WeierstrassCurve R)
+    (f : R →+* S) (i : Fin 3) :
+    (W.map f).addSubMap i = MvPolynomial.map f (W.addSubMap i) := by
+  fin_cases i <;> simp [addSubMap, map_b₂, map_b₄, map_b₆, map_b₈, map_ofNat]
+
+namespace Manin
+
+variable {k : Type*} [Field k]
+
+/-- A triple over `k[X]` is primitive if no prime divides all three components. -/
+def IsPrimTriple (w : Fin 3 → k[X]) : Prop := ∀ π : k[X], Prime π → ¬ ∀ i, π ∣ w i
+
+/-- The height of a triple over `k[X]`: the largest degree of a component. -/
+def hgt (w : Fin 3 → k[X]) : ℕ := Finset.univ.sup fun i ↦ (w i).natDegree
+
+/-- The symmetric product `(r r', r s' + s r', s s')` of the pairs `(r, s)` and `(r', s')`. -/
+def sym2Pair (r s r' s' : k[X]) : Fin 3 → k[X] := ![r * r', r * s' + s * r', s * s']
+
+/-  The height of a triple -/
+
+lemma natDegree_le_hgt (w : Fin 3 → k[X]) (i : Fin 3) : (w i).natDegree ≤ hgt w :=
+  Finset.le_sup (f := fun i ↦ (w i).natDegree) (Finset.mem_univ i)
+
+lemma hgt_le_iff {w : Fin 3 → k[X]} {n : ℕ} : hgt w ≤ n ↔ ∀ i, (w i).natDegree ≤ n := by
+  simp [hgt, Finset.sup_le_iff]
+
+lemma exists_natDegree_eq_hgt (w : Fin 3 → k[X]) : ∃ i, (w i).natDegree = hgt w := by
+  obtain ⟨i, -, hi⟩ :=
+    Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty (fun i ↦ (w i).natDegree)
+  exact ⟨i, hi.symm⟩
+
+lemma hgt_eq_of_le_of_le {w : Fin 3 → k[X]} {n : ℕ} (hle : ∀ i, (w i).natDegree ≤ n)
+    (hge : ∃ i, n ≤ (w i).natDegree) : hgt w = n := by
+  obtain ⟨i, hi⟩ := hge
+  exact le_antisymm (hgt_le_iff.2 hle) (hi.trans (natDegree_le_hgt w i))
+
+/-  Primitive triples -/
+
+/-- A triple is primitive iff every common divisor of its components is a unit. -/
+lemma isPrimTriple_iff {w : Fin 3 → k[X]} :
+    IsPrimTriple w ↔ ∀ d : k[X], (∀ i, d ∣ w i) → IsUnit d := by
+  constructor
+  · intro hw d hd
+    by_contra hu
+    by_cases h0 : d = 0
+    · subst h0
+      exact hw X prime_X fun i ↦ (zero_dvd_iff.1 (hd i)) ▸ dvd_zero X
+    · obtain ⟨π, hπ, hπd⟩ := WfDvdMonoid.exists_irreducible_factor hu h0
+      exact hw π hπ.prime fun i ↦ hπd.trans (hd i)
+  · intro h π hπ hdvd
+    exact hπ.not_isUnit (h π hdvd)
+
+private lemma natDegree_mul_of_isUnit {a : k[X]} (ha : IsUnit a) (p : k[X]) :
+    (a * p).natDegree = p.natDegree := by
+  obtain ⟨r, hr, rfl⟩ := Polynomial.isUnit_iff.1 ha
+  exact natDegree_C_mul hr.ne_zero
+
+/-- Primitive triples that are proportional over `RatFunc k` have the same height. -/
+theorem hgt_eq_of_smul_eq {v w : Fin 3 → k[X]} (hv : IsPrimTriple v) (hw : IsPrimTriple w)
+    {t : RatFunc k} (h : t • (fun i ↦ algebraMap k[X] (RatFunc k) (v i)) =
+      fun i ↦ algebraMap k[X] (RatFunc k) (w i)) :
+    hgt v = hgt w := by
+  have hb : algebraMap k[X] (RatFunc k) t.denom ≠ 0 :=
+    (map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 t.denom_ne_zero
+  have hab : IsCoprime t.num t.denom := RatFunc.isCoprime_num_denom t
+  have key : ∀ i, t.num * v i = t.denom * w i := by
+    intro i
+    have hi := congrFun h i
+    simp only [Pi.smul_apply, smul_eq_mul] at hi
+    rw [← RatFunc.num_div_denom t, div_mul_eq_mul_div, div_eq_iff hb] at hi
+    apply RatFunc.algebraMap_injective k
+    rw [map_mul, map_mul, hi, mul_comm]
+  have hbu : IsUnit t.denom := isPrimTriple_iff.1 hv _ fun i ↦
+    hab.symm.dvd_of_dvd_mul_left (Dvd.intro _ (key i).symm)
+  have hau : IsUnit t.num := isPrimTriple_iff.1 hw _ fun i ↦
+    hab.dvd_of_dvd_mul_left (Dvd.intro _ (key i))
+  unfold hgt
+  congr 1
+  funext i
+  rw [← natDegree_mul_of_isUnit hau, key i, natDegree_mul_of_isUnit hbu]
+
+/-  The symmetric product of two coprime pairs -/
+
+/-- The symmetric product of two coprime pairs is primitive. -/
+theorem isPrim_sym2Pair {r s r' s' : k[X]} (h : IsCoprime r s) (h' : IsCoprime r' s') :
+    IsPrimTriple (sym2Pair r s r' s') := by
+  intro π hπ hdvd
+  have h0 : π ∣ r * r' := hdvd 0
+  have h1 : π ∣ r * s' + s * r' := hdvd 1
+  have h2 : π ∣ s * s' := hdvd 2
+  rcases hπ.dvd_or_dvd h0 with hr | hr'
+  · have hs : ¬ π ∣ s := fun hs ↦ hπ.not_isUnit (h.isUnit_of_dvd' hr hs)
+    have hs' : π ∣ s' := (hπ.dvd_or_dvd h2).resolve_left hs
+    have hsr' : π ∣ s * r' := (dvd_add_right (dvd_mul_of_dvd_left hr s')).1 h1
+    exact hπ.not_isUnit (h'.isUnit_of_dvd' ((hπ.dvd_or_dvd hsr').resolve_left hs) hs')
+  · have hs' : ¬ π ∣ s' := fun hs' ↦ hπ.not_isUnit (h'.isUnit_of_dvd' hr' hs')
+    have hs : π ∣ s := (hπ.dvd_or_dvd h2).resolve_right hs'
+    have hrs' : π ∣ r * s' := (dvd_add_left (dvd_mul_of_dvd_left hs r')).1 h1
+    exact hπ.not_isUnit (h.isUnit_of_dvd' ((hπ.dvd_or_dvd hrs').resolve_right hs') hs)
+
+/-- For a coprime pair, a coefficient at `max (deg r) (deg s)` is nonzero. -/
+private lemma coeff_max_ne_zero {r s : k[X]} (h : IsCoprime r s) :
+    r.coeff (max r.natDegree s.natDegree) ≠ 0 ∨ s.coeff (max r.natDegree s.natDegree) ≠ 0 := by
+  by_cases hs : s = 0
+  · subst hs
+    left
+    rw [natDegree_zero, max_eq_left (Nat.zero_le _)]
+    exact mt leadingCoeff_eq_zero.1 (isCoprime_zero_right.1 h).ne_zero
+  by_cases hr : r = 0
+  · subst hr
+    right
+    rw [natDegree_zero, max_eq_right (Nat.zero_le _)]
+    exact mt leadingCoeff_eq_zero.1 hs
+  rcases le_total r.natDegree s.natDegree with hle | hle
+  · right
+    rw [max_eq_right hle]
+    exact mt leadingCoeff_eq_zero.1 hs
+  · left
+    rw [max_eq_left hle]
+    exact mt leadingCoeff_eq_zero.1 hr
+
+/-- The product of two nonzero linear forms `(a Z + b)(a' Z + b')` is nonzero. -/
+private lemma coeffs_mul_ne_zero {a b a' b' : k} (h : a ≠ 0 ∨ b ≠ 0) (h' : a' ≠ 0 ∨ b' ≠ 0) :
+    a * a' ≠ 0 ∨ a * b' + b * a' ≠ 0 ∨ b * b' ≠ 0 := by
+  by_contra hc
+  simp only [not_or, ne_eq, not_not] at hc
+  obtain ⟨h0, h1, h2⟩ := hc
+  rcases h with ha | hb <;> rcases h' with ha' | hb' <;> simp_all
+
+/-- The height of the symmetric product of two coprime pairs is the sum of their heights. -/
+theorem hgt_sym2Pair {r s r' s' : k[X]} (h : IsCoprime r s) (h' : IsCoprime r' s') :
+    hgt (sym2Pair r s r' s') =
+      max r.natDegree s.natDegree + max r'.natDegree s'.natDegree := by
+  set n := max r.natDegree s.natDegree
+  set n' := max r'.natDegree s'.natDegree
+  have hr : r.natDegree ≤ n := le_max_left _ _
+  have hs : s.natDegree ≤ n := le_max_right _ _
+  have hr' : r'.natDegree ≤ n' := le_max_left _ _
+  have hs' : s'.natDegree ≤ n' := le_max_right _ _
+  have hmul : ∀ {p q : k[X]}, p.natDegree ≤ n → q.natDegree ≤ n' →
+      (p * q).natDegree ≤ n + n' := fun hp hq ↦ natDegree_mul_le.trans (add_le_add hp hq)
+  apply hgt_eq_of_le_of_le
+  · intro i
+    fin_cases i
+    · exact hmul hr hr'
+    · exact natDegree_add_le_of_degree_le (hmul hr hs') (hmul hs hr')
+    · exact hmul hs hs'
+  · rcases coeffs_mul_ne_zero (coeff_max_ne_zero h) (coeff_max_ne_zero h') with h0 | h1 | h2
+    · refine ⟨0, le_natDegree_of_ne_zero ?_⟩
+      change (r * r').coeff (n + n') ≠ 0
+      rwa [coeff_mul_add_eq_of_natDegree_le hr hr']
+    · refine ⟨1, le_natDegree_of_ne_zero ?_⟩
+      change (r * s' + s * r').coeff (n + n') ≠ 0
+      rwa [coeff_add, coeff_mul_add_eq_of_natDegree_le hr hs',
+        coeff_mul_add_eq_of_natDegree_le hs hr']
+    · refine ⟨2, le_natDegree_of_ne_zero ?_⟩
+      change (s * s').coeff (n + n') ≠ 0
+      rwa [coeff_mul_add_eq_of_natDegree_le hs hs']
+
+/-  The add-sub map doubles the height -/
+
+/-- A homogeneous polynomial of degree `n` over `k`, evaluated at a triple over `k[X]`, has
+degree at most `n * hgt w`. -/
+private lemma natDegree_eval₂_C_le {P : MvPolynomial (Fin 3) k} {n : ℕ} (hP : P.IsHomogeneous n)
+    (w : Fin 3 → k[X]) : (MvPolynomial.eval₂ C w P).natDegree ≤ n * hgt w := by
+  rw [MvPolynomial.eval₂_eq']
+  refine natDegree_sum_le_of_forall_le _ _ fun d hd ↦ ?_
+  refine (natDegree_C_mul_le _ _).trans ((natDegree_prod_le _ _).trans ?_)
+  have hn : n = ∑ i, d i := by
+    rw [hP.degree_eq_sum_deg_support hd, ← Finsupp.degree_apply, Finsupp.degree_eq_sum]
+  calc ∑ i, (w i ^ d i).natDegree ≤ ∑ i, d i * hgt w :=
+        Finset.sum_le_sum fun i _ ↦
+          natDegree_pow_le.trans (Nat.mul_le_mul_left _ (natDegree_le_hgt w i))
+    _ = n * hgt w := by rw [← Finset.sum_mul, hn]
+
+/-- The coefficient at `T ^ (n * H)` of a homogeneous polynomial of degree `n` over `k`,
+evaluated at a triple of polynomials of degree at most `H`, is its value at the coefficients at
+`T ^ H`. -/
+private lemma coeff_eval₂_C_of_isHomogeneous {P : MvPolynomial (Fin 3) k} {n : ℕ}
+    (hP : P.IsHomogeneous n) {w : Fin 3 → k[X]} {H : ℕ} (hw : ∀ i, (w i).natDegree ≤ H) :
+    (MvPolynomial.eval₂ C w P).coeff (n * H) =
+      MvPolynomial.eval (fun i ↦ (w i).coeff H) P := by
+  rw [MvPolynomial.eval₂_eq', MvPolynomial.eval_eq', finsetSum_coeff]
+  refine Finset.sum_congr rfl fun d hd ↦ ?_
+  have hn : n = ∑ i, d i := by
+    rw [hP.degree_eq_sum_deg_support hd, ← Finsupp.degree_apply, Finsupp.degree_eq_sum]
+  have hp : ∀ i, (w i ^ d i).natDegree ≤ d i * H := fun i ↦
+    natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hw i))
+  rw [coeff_C_mul, Fin.prod_univ_three, Fin.prod_univ_three, hn, Fin.sum_univ_three, add_mul,
+    add_mul, coeff_mul_add_eq_of_natDegree_le (natDegree_mul_le.trans (add_le_add (hp 0) (hp 1)))
+      (hp 2), coeff_mul_add_eq_of_natDegree_le (hp 0) (hp 1), coeff_pow_of_natDegree_le (hw 0),
+    coeff_pow_of_natDegree_le (hw 1), coeff_pow_of_natDegree_le (hw 2)]
+
+/-- The coefficients at `T ^ hgt w` of a primitive triple are not all zero. -/
+private lemma coeff_hgt_ne_zero {w : Fin 3 → k[X]} (hw : IsPrimTriple w) :
+    (fun i ↦ (w i).coeff (hgt w)) ≠ 0 := by
+  intro h0
+  obtain ⟨i, hi⟩ := exists_natDegree_eq_hgt w
+  have hwi : w i = 0 := by
+    rw [← leadingCoeff_eq_zero, leadingCoeff, hi]
+    exact congrFun h0 i
+  have hH : hgt w = 0 := by rw [← hi, hwi, natDegree_zero]
+  refine hw X prime_X fun j ↦ ?_
+  have hj : w j = 0 := by
+    rw [eq_C_of_natDegree_le_zero ((natDegree_le_hgt w j).trans hH.le), ← hH]
+    rw [congrFun h0 j, Pi.zero_apply, map_zero]
+  rw [hj]
+  exact dvd_zero X
+
+/-- The add-sub map of `E.map C` sends primitive triples to primitive triples. -/
+theorem isPrim_addSubMap (E : WeierstrassCurve k) (hΔ : E.Δ ≠ 0) {w : Fin 3 → k[X]}
+    (hw : IsPrimTriple w) :
+    IsPrimTriple fun j ↦ MvPolynomial.eval w ((E.map C).addSubMap j) := by
+  have : E.IsElliptic := ⟨isUnit_iff_ne_zero.2 hΔ⟩
+  intro π hπ hdvd
+  refine hw π hπ fun i ↦ hπ.dvd_of_dvd_pow (n := 4) ?_
+  rw [← addSubMapCoeff_condition (E.map C) w i]
+  exact Finset.dvd_sum fun j _ ↦ dvd_mul_of_dvd_right (hdvd j) _
+
+/-- The add-sub map of `E.map C` doubles the height of a primitive triple. -/
+theorem hgt_addSubMap (E : WeierstrassCurve k) (hΔ : E.Δ ≠ 0) {w : Fin 3 → k[X]}
+    (hw : IsPrimTriple w) :
+    hgt (fun j ↦ MvPolynomial.eval w ((E.map C).addSubMap j)) = 2 * hgt w := by
+  have : E.IsElliptic := ⟨isUnit_iff_ne_zero.2 hΔ⟩
+  have hA : ∀ j, MvPolynomial.eval w ((E.map C).addSubMap j) =
+      MvPolynomial.eval₂ C w (E.addSubMap j) := fun j ↦ by
+    rw [addSubMap_map, MvPolynomial.eval_map]
+  apply hgt_eq_of_le_of_le
+  · intro j
+    rw [hA]
+    exact natDegree_eval₂_C_le (isHomogeneous_addSubMap E j) w
+  · obtain ⟨j, hj⟩ := Function.ne_iff.1 (addSubMap_ne_zero E (coeff_hgt_ne_zero hw))
+    refine ⟨j, le_natDegree_of_ne_zero ?_⟩
+    rw [hA, coeff_eval₂_C_of_isHomogeneous (isHomogeneous_addSubMap E j) (natDegree_le_hgt w)]
+    exact hj
+
+end Manin
+
+end WeierstrassCurve
+
+/-  Part D: the twist and the parallelogram law (adapted from cslib-frontier, ManinTwist.lean) -/
+
+
+
+/-
+ The quadratic twist and Manin's parallelogram law
+
+Let `g = X³ + α X² + β X + γ` over a field `k` and `D = g(T) ∈ k[T]`. The curve
+`Y² = X³ + α D X² + β D² X + γ D³` over `k(T)` is the quadratic twist of `Y² = g(X)` by `D`:
+`(x, y) ↦ (x / D, y / D²)` identifies it with `D Y² = g(X)`, which contains the generic point
+`P₀ = (D T, D²)`. Manin's height of a point is `d P = max (deg r) (deg s)` where `x(P) / D = r / s`
+in lowest terms (and `d 0 = 0`). It satisfies the exact parallelogram law
+`d (P + Q) + d (P - Q) = 2 d P + 2 d Q`. The proof conjugates Stoll's identity
+`WeierstrassCurve.Affine.Point.sym2x_add_sub_eq_addSubMap_sym2x` on the twist by
+`Λ = diag(1, D, D²)`, which turns it into the add-sub map of `Y² = g(X)` applied to primitive
+triples over `k[T]`, and then compares heights.
+
+ Main definitions
+
+* `WeierstrassCurve.Manin.twistPoly`, `WeierstrassCurve.Manin.twist`: the twist over `k[T]` and
+  over `k(T)`.
+* `WeierstrassCurve.Manin.P₀`: the point `(D T, D²)` of the twist.
+* `WeierstrassCurve.Manin.xPair`, `WeierstrassCurve.Manin.d`: the reduced pair of `x / D` and
+  Manin's height.
+
+ Main results
+
+* `WeierstrassCurve.Manin.d_P₀`: `d P₀ = 1`.
+* `WeierstrassCurve.Manin.parallelogram`: `d (P + Q) + d (P - Q) = 2 d P + 2 d Q`.
+
+ References
+
+* [Ju. I. Manin, *On cubic congruences to a prime modulus*][Manin1956], §2. The implementation
+  notes of `ManinHeight` explain how this development follows it.
+-/
+
+
+
+open Polynomial
+
+namespace WeierstrassCurve.Manin
+
+variable {k : Type*} [Field k]
+
+/-  The twist and the point `P₀` -/
+
+/-- The twist `Y² = X³ + α D X² + β D² X + γ D³` over `k[T]`, where `D = g(T)` for
+`g = X³ + α X² + β X + γ`. -/
+def twistPoly (α β γ : k) : WeierstrassCurve k[X] :=
+  ⟨0, C α * cubicPoly α β γ, 0, C β * cubicPoly α β γ ^ 2, C γ * cubicPoly α β γ ^ 3⟩
+
+/-- The twist over `k(T) = RatFunc k`. -/
+def twist (α β γ : k) : WeierstrassCurve (RatFunc k) :=
+  (twistPoly α β γ).map (algebraMap k[X] (RatFunc k))
+
+variable (α β γ : k)
+
+@[simp] lemma twistPoly_a₁ : (twistPoly α β γ).a₁ = 0 := rfl
+@[simp] lemma twistPoly_a₂ : (twistPoly α β γ).a₂ = C α * cubicPoly α β γ := rfl
+@[simp] lemma twistPoly_a₃ : (twistPoly α β γ).a₃ = 0 := rfl
+@[simp] lemma twistPoly_a₄ : (twistPoly α β γ).a₄ = C β * cubicPoly α β γ ^ 2 := rfl
+@[simp] lemma twistPoly_a₆ : (twistPoly α β γ).a₆ = C γ * cubicPoly α β γ ^ 3 := rfl
+
+/-- The discriminant of the twist is `D⁶` times that of `Y² = g(X)`. -/
+lemma twistPoly_Δ : (twistPoly α β γ).Δ = cubicPoly α β γ ^ 6 * C (ofCubic α β γ).Δ := by
+  simp only [Δ, b₂, b₄, b₆, b₈, twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, twistPoly_a₄,
+    twistPoly_a₆, ofCubic_a₁, ofCubic_a₂, ofCubic_a₃, ofCubic_a₄, ofCubic_a₆, map_add, map_sub,
+    map_mul, map_neg, map_pow, map_ofNat, map_zero]
+  ring
+
+/-- `(D T, D²)` lies on the twist over `k[T]`. -/
+lemma equation_P₀ :
+    (twistPoly α β γ).toAffine.Equation (cubicPoly α β γ * X) (cubicPoly α β γ ^ 2) := by
+  rw [Affine.equation_iff]
+  simp only [twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, twistPoly_a₄, twistPoly_a₆]
+  unfold cubicPoly
+  ring
+
+variable {α β γ}
+
+lemma twistPoly_Δ_ne_zero (hΔ : (ofCubic α β γ).Δ ≠ 0) : (twistPoly α β γ).Δ ≠ 0 := by
+  rw [twistPoly_Δ]
+  exact mul_ne_zero (pow_ne_zero _ (cubicPoly_ne_zero α β γ)) (C_ne_zero.2 hΔ)
+
+/-- A solution over `k[T]` is a nonsingular point of the twist over `k(T)` when `Δ ≠ 0`. -/
+lemma nonsingular_of_equation (hΔ : (ofCubic α β γ).Δ ≠ 0) {x y : k[X]}
+    (h : (twistPoly α β γ).toAffine.Equation x y) :
+    (twist α β γ).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) x)
+      (algebraMap k[X] (RatFunc k) y) :=
+  ((twistPoly α β γ).toAffine.map_nonsingular (RatFunc.algebraMap_injective k) _ _).2
+    ((Affine.equation_iff_nonsingular_of_Δ_ne_zero (twistPoly_Δ_ne_zero hΔ)).1 h)
+
+variable (α β γ) in
+open scoped Classical in
+/-- The point `P₀ = (D T, D²)` of the twist (`0` if these coordinates are singular, which does
+not happen when `Δ ≠ 0`, see `P₀_eq`). -/
+def P₀ : (twist α β γ).toAffine.Point :=
+  if h : (twist α β γ).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) (cubicPoly α β γ * X))
+      (algebraMap k[X] (RatFunc k) (cubicPoly α β γ ^ 2)) then .some _ _ h else .zero
+
+lemma P₀_eq (hΔ : (ofCubic α β γ).Δ ≠ 0) :
+    P₀ α β γ = .some _ _ (nonsingular_of_equation hΔ (equation_P₀ α β γ)) := by
+  rw [P₀, dif_pos (nonsingular_of_equation hΔ (equation_P₀ α β γ))]
+
+/-  Manin's height -/
+
+/-- The reduced pair `(num, denom)` of `x / D` for an affine point `(x, y)` of the twist, and
+`(1, 0)` for the point at infinity. -/
+def xPair : (twist α β γ).toAffine.Point → k[X] × k[X]
+  | .zero => (1, 0)
+  | .some x _ _ => ((x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ)).num,
+      (x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ)).denom)
+
+/-- Manin's height of a point of the twist: `max (deg r) (deg s)` for `x / D = r / s` in lowest
+terms, and `0` at infinity. -/
+def d (P : (twist α β γ).toAffine.Point) : ℕ := max (xPair P).1.natDegree (xPair P).2.natDegree
+
+lemma xPair_some {x y : RatFunc k} (h : (twist α β γ).toAffine.Nonsingular x y) :
+    xPair (.some x y h) = ((x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ)).num,
+      (x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ)).denom) := by
+  simp only [xPair]
+
+lemma isCoprime_xPair (P : (twist α β γ).toAffine.Point) :
+    IsCoprime (xPair P).1 (xPair P).2 := by
+  cases P with
+  | zero => exact isCoprime_one_left
+  | some x y h => exact RatFunc.isCoprime_num_denom _
+
+lemma algebraMap_cubicPoly_ne_zero (α β γ : k) :
+    algebraMap k[X] (RatFunc k) (cubicPoly α β γ) ≠ 0 :=
+  (map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 (cubicPoly_ne_zero α β γ)
+
+/-- The height of an affine point of the twist depends only on `x / D`. -/
+lemma d_some_eq_of_div {x y : RatFunc k} (h : (twist α β γ).toAffine.Nonsingular x y)
+    {r : RatFunc k} (hx : x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ) = r) :
+    d (.some x y h) = max r.num.natDegree r.denom.natDegree := by
+  rw [d, xPair_some, hx]
+
+/-- A point with x-coordinate `D f` for a polynomial `f` has height `deg f`. -/
+lemma d_some_of_x_eq {x y : RatFunc k} (h : (twist α β γ).toAffine.Nonsingular x y) (f : k[X])
+    (hx : x = algebraMap k[X] (RatFunc k) (cubicPoly α β γ * f)) :
+    d (.some x y h) = f.natDegree := by
+  rw [d, xPair_some, hx, map_mul, mul_div_cancel_left₀ _ (algebraMap_cubicPoly_ne_zero α β γ),
+    RatFunc.num_algebraMap, RatFunc.denom_algebraMap, natDegree_one]
+  exact max_eq_left (Nat.zero_le _)
+
+/-- `d P₀ = 1`. -/
+theorem d_P₀ (hΔ : (ofCubic α β γ).Δ ≠ 0) : d (P₀ α β γ) = 1 := by
+  rw [P₀_eq hΔ, d_some_of_x_eq _ X rfl, natDegree_X]
+
+/-  The parallelogram law -/
+
+/-- The components of `addSubMap` are homogeneous quadratics. -/
+private lemma eval₂_smul_addSubMap {R S : Type*} [CommRing R] [CommRing S]
+    (W : WeierstrassCurve R) (f : R →+* S) (c : S) (v : Fin 3 → S) (j : Fin 3) :
+    MvPolynomial.eval₂ f (c • v) (W.addSubMap j) =
+      c ^ 2 * MvPolynomial.eval₂ f v (W.addSubMap j) := by
+  fin_cases j <;> simp [addSubMap] <;> ring
+
+variable (α β γ) in
+/-- The diagonal `![1, D, D²]` of the conjugation `Λ` between the twist and `Y² = g(X)`. -/
+private def twistScale : Fin 3 → RatFunc k :=
+  ![1, algebraMap k[X] (RatFunc k) (cubicPoly α β γ),
+    algebraMap k[X] (RatFunc k) (cubicPoly α β γ) ^ 2]
+
+variable (α β γ) in
+/-- The add-sub map of `Y² = g(X)` at `Λ u` is `Λ` applied to the add-sub map of the twist at
+`u`. -/
+private lemma eval₂_addSubMap_twistScale (u : Fin 3 → RatFunc k) (j : Fin 3) :
+    MvPolynomial.eval₂ ((algebraMap k[X] (RatFunc k)).comp C)
+        (fun i ↦ twistScale α β γ i * u i) ((ofCubic α β γ).addSubMap j) =
+      twistScale α β γ j * MvPolynomial.eval u ((twist α β γ).addSubMap j) := by
+  rw [twist, addSubMap_map, MvPolynomial.eval_map]
+  fin_cases j <;> simp [addSubMap, twistScale, b₂, b₄, b₆, b₈, map_ofNat] <;> ring
+
+/-- `(xRep P 0, D · xRep P 1)` is a nonzero multiple of the reduced pair `xPair P`. -/
+private lemma exists_xRep_eq (P : (twist α β γ).toAffine.Point) :
+    ∃ l : RatFunc k, l ≠ 0 ∧ P.xRep 0 = l * algebraMap k[X] (RatFunc k) (xPair P).1 ∧
+      algebraMap k[X] (RatFunc k) (cubicPoly α β γ) * P.xRep 1 =
+        l * algebraMap k[X] (RatFunc k) (xPair P).2 := by
+  cases P with
+  | zero => exact ⟨1, one_ne_zero, by simp [← Affine.Point.zero_def, xPair],
+      by simp [← Affine.Point.zero_def, xPair]⟩
+  | some x y h =>
+    simp only [Affine.Point.xRep_some, xPair_some, Matrix.cons_val_zero, Matrix.cons_val_one,
+      mul_one]
+    have hD := algebraMap_cubicPoly_ne_zero α β γ
+    have hx : x = algebraMap k[X] (RatFunc k) (cubicPoly α β γ) *
+        (x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ)) := by field_simp
+    generalize x / algebraMap k[X] (RatFunc k) (cubicPoly α β γ) = z at hx ⊢
+    have hb : algebraMap k[X] (RatFunc k) z.denom ≠ 0 :=
+      (map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 (RatFunc.denom_ne_zero _)
+    refine ⟨algebraMap k[X] (RatFunc k) (cubicPoly α β γ) / algebraMap k[X] (RatFunc k) z.denom,
+      div_ne_zero hD hb, ?_, ?_⟩
+    · rw [hx]
+      conv_lhs => rw [← RatFunc.num_div_denom z]
+      field_simp
+    · field_simp
+
+/-- `Λ · sym2x P Q` is a nonzero multiple of the primitive triple
+`sym2Pair (xPair P) (xPair Q)`. -/
+private lemma exists_twistScale_sym2x (P Q : (twist α β γ).toAffine.Point) :
+    ∃ c : RatFunc k, c ≠ 0 ∧ (fun i ↦ twistScale α β γ i * P.sym2x Q i) =
+      c • fun i ↦ algebraMap k[X] (RatFunc k)
+        (sym2Pair (xPair P).1 (xPair P).2 (xPair Q).1 (xPair Q).2 i) := by
+  obtain ⟨l, hl, h0, h1⟩ := exists_xRep_eq P
+  obtain ⟨l', hl', h0', h1'⟩ := exists_xRep_eq Q
+  refine ⟨l * l', mul_ne_zero hl hl', ?_⟩
+  funext i
+  fin_cases i
+  · simp [twistScale, Affine.Point.sym2x_eq, sym2Pair, h0, h0']
+    ring
+  · simp only [twistScale, Fin.mk_one, Fin.isValue, Matrix.cons_val_one, Matrix.cons_val_zero,
+      Affine.Point.sym2x_eq, Nat.succ_eq_add_one, Nat.reduceAdd, sym2Pair, Pi.smul_apply, map_add,
+      map_mul, smul_eq_mul]
+    linear_combination Q.xRep 0 * h1 + P.xRep 0 * h1' +
+      l' * algebraMap k[X] (RatFunc k) (xPair Q).2 * h0 +
+      l * algebraMap k[X] (RatFunc k) (xPair P).2 * h0'
+  · simp only [twistScale, Fin.reduceFinMk, Matrix.cons_val, Affine.Point.sym2x_eq,
+      Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, sym2Pair, Pi.smul_apply, map_mul,
+      smul_eq_mul]
+    linear_combination (algebraMap k[X] (RatFunc k) (cubicPoly α β γ) * Q.xRep 1) * h1 +
+      l * algebraMap k[X] (RatFunc k) (xPair P).2 * h1'
+
+open scoped Classical in
+/-- Stoll's identity conjugated by `Λ`: the add-sub map of `Y² = g(X)` over `k[T]`, applied to
+the triple of `(P, Q)`, is proportional to the triple of `(P + Q, P - Q)`. -/
+private lemma exists_smul_eq_addSubMap (P Q : (twist α β γ).toAffine.Point) :
+    ∃ s : RatFunc k, s • (fun j ↦ algebraMap k[X] (RatFunc k)
+        (sym2Pair (xPair (P + Q)).1 (xPair (P + Q)).2 (xPair (P - Q)).1 (xPair (P - Q)).2 j)) =
+      fun j ↦ algebraMap k[X] (RatFunc k) (MvPolynomial.eval
+        (sym2Pair (xPair P).1 (xPair P).2 (xPair Q).1 (xPair Q).2)
+        (((ofCubic α β γ).map C).addSubMap j)) := by
+  obtain ⟨t, -, hts⟩ := Affine.Point.sym2x_add_sub_eq_addSubMap_sym2x P Q
+  obtain ⟨c, hc, hcS⟩ := exists_twistScale_sym2x P Q
+  obtain ⟨c', -, hcS'⟩ := exists_twistScale_sym2x (P + Q) (P - Q)
+  set w := sym2Pair (xPair P).1 (xPair P).2 (xPair Q).1 (xPair Q).2
+  set v := sym2Pair (xPair (P + Q)).1 (xPair (P + Q)).2 (xPair (P - Q)).1 (xPair (P - Q)).2
+  refine ⟨t * c' / c ^ 2, funext fun j ↦ ?_⟩
+  have key : algebraMap k[X] (RatFunc k)
+      (MvPolynomial.eval w (((ofCubic α β γ).map C).addSubMap j)) * c ^ 2 =
+      t * c' * algebraMap k[X] (RatFunc k) (v j) := by
+    rw [addSubMap_map, MvPolynomial.eval_map, MvPolynomial.eval₂_comp_left, mul_comm,
+      ← eval₂_smul_addSubMap]
+    have h1 : (algebraMap k[X] (RatFunc k)) ∘ w = fun i ↦ algebraMap k[X] (RatFunc k) (w i) :=
+      rfl
+    rw [h1, ← hcS, eval₂_addSubMap_twistScale, ← congrFun hts j]
+    have h2 := congrFun hcS' j
+    simp only [Pi.smul_apply, smul_eq_mul] at h2 ⊢
+    rw [mul_assoc t, ← h2]
+    ring
+  simp only [Pi.smul_apply, smul_eq_mul]
+  rw [div_mul_eq_mul_div, div_eq_iff (pow_ne_zero 2 hc), key]
+
+open scoped Classical in
+/-- **Manin's parallelogram law.** On the twist, `d (P + Q) + d (P - Q) = 2 d P + 2 d Q` for all
+points `P` and `Q`. -/
+theorem parallelogram (hΔ : (ofCubic α β γ).Δ ≠ 0) (P Q : (twist α β γ).toAffine.Point) :
+    d (P + Q) + d (P - Q) = 2 * d P + 2 * d Q := by
+  obtain ⟨s, hs⟩ := exists_smul_eq_addSubMap P Q
+  have hw := isPrim_sym2Pair (isCoprime_xPair P) (isCoprime_xPair Q)
+  have h := hgt_eq_of_smul_eq
+    (isPrim_sym2Pair (isCoprime_xPair (P + Q)) (isCoprime_xPair (P - Q)))
+    (isPrim_addSubMap (ofCubic α β γ) hΔ hw) hs
+  rw [hgt_addSubMap _ hΔ hw, hgt_sym2Pair (isCoprime_xPair _) (isCoprime_xPair _),
+    hgt_sym2Pair (isCoprime_xPair _) (isCoprime_xPair _)] at h
+  simp only [d]
+  omega
+
+end WeierstrassCurve.Manin
+
+/-  Part E: Hasse's bound (adapted from cslib-frontier, Hasse.lean) -/
+
+
+
+/-
+ Hasse's bound via Manin's proof
+
+Let `F` be a finite field of odd characteristic with `q` elements, let
+`g = X³ + α X² + β X + γ` over `F` with `Δ ≠ 0`, and let `S = ∑ₓ χ(g(x))`
+(`WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)` over `F(T)`
+(`WeierstrassCurve.Manin.twist`), the Frobenius point `P₁ = (D T^q, D^((q+3)/2))` has height `q`
+and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`. The parallelogram law and `d P₀ = 1` then
+force `d (P₁ - n • P₀) = n² + S n + q` for every integer `n`. Heights are nonnegative and `q` is
+odd, so `S² ≤ 4 q`. Together with the point count `E(F) = q + 1 + S`
+(`WeierstrassCurve.natCard_point_eq`) this is Hasse's bound. The argument is Manin's elementary
+proof [Manin1956]; the implementation notes of `ManinHeight` map its steps to this development.
+
+The height of `P₁ - P₀` comes from the group law: `x(P₁ - P₀) / D = N / (T^q - T)²` with
+`N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` and `m = q / 2`. Since `T^q - T = ∏_c (T - c)`,
+the reduced denominator is `∏_c (T - c)^(1 + χ(g(c)))`; the exponent of each factor is read off
+from Euler's criterion `g(c)^m = χ(g(c))` and from the simple roots of `g`.
+
+ Main definitions
+
+* `WeierstrassCurve.Manin.P₁`: the Frobenius point of the twist.
+
+ Main results
+
+* `WeierstrassCurve.Manin.d_P₁_sub_P₀`: `d (P₁ - P₀) = q + 1 + S`.
+* `WeierstrassCurve.Manin.d_P₁_sub_zsmul_P₀`: `d (P₁ - n • P₀) = n² + S n + q`.
+* `WeierstrassCurve.cubicCharSum_sq_le`: `S² ≤ 4 q`.
+* `WeierstrassCurve.hasse_bound`: `(E(F) - (q + 1))² ≤ 4 q` for every elliptic curve over a
+  finite field of odd characteristic.
+* `WeierstrassCurve.abs_natCard_point_sub_le`: `|E(F) - (q + 1)| ≤ 2 √q`.
+* `WeierstrassCurve.hasse_bound_zmod`: `p + 1 - 2 √p ≤ E(ZMod p) ≤ p + 1 + 2 √p` for every
+  prime `p`.
+
+ References
+
+* [Ju. I. Manin, *On cubic congruences to a prime modulus*][Manin1956], §2 (pp. 675–676) and
+  Lemma 2 (p. 676).
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Theorem 9.72
+  (p. 351), which states the bound over `ZMod p` without proof.
+-/
+
+
+
+open Polynomial
+
+namespace WeierstrassCurve.Manin
+
+/-  Two facts about integer sequences -/
+
+/-- Two functions `ℤ → ℤ` that satisfy `f (m + 1) + f (m - 1) = 2 f m + 2` and agree at `0` and
+`1` agree everywhere. -/
+private lemma eq_of_rec {f g : ℤ → ℤ} (h0 : f 0 = g 0) (h1 : f 1 = g 1)
+    (hf : ∀ m, f (m + 1) + f (m - 1) = 2 * f m + 2)
+    (hg : ∀ m, g (m + 1) + g (m - 1) = 2 * g m + 2) (n : ℤ) : f n = g n := by
+  suffices h : f n = g n ∧ f (n + 1) = g (n + 1) from h.1
+  induction n using Int.induction_on with
+  | zero => exact ⟨h0, by rwa [zero_add]⟩
+  | succ i ih =>
+    refine ⟨ih.2, ?_⟩
+    have a := hf ((i : ℤ) + 1)
+    have b := hg ((i : ℤ) + 1)
+    rw [add_sub_cancel_right] at a b
+    omega
+  | pred i ih =>
+    rw [sub_add_cancel]
+    refine ⟨?_, ih.1⟩
+    have a := hf (-(i : ℤ))
+    have b := hg (-(i : ℤ))
+    omega
+
+/-- An integer quadratic `n² + S n + q` with `q` odd that is nonnegative on `ℤ` has `S² ≤ 4 q`.
+For `S = 2 k` evaluate at `-k`; for `S = 2 k + 1` evaluate at `-(k + 1)`, which gives
+`k (k + 1) ≤ q`, and `k (k + 1)` is even while `q` is odd. -/
+private lemma sq_le_of_forall_nonneg {q S : ℤ} (hq : Odd q)
+    (h : ∀ n : ℤ, 0 ≤ n ^ 2 + S * n + q) : S ^ 2 ≤ 4 * q := by
+  obtain ⟨k, rfl | rfl⟩ := Int.even_or_odd' S
+  · have := h (-k)
+    nlinarith
+  · have h1 := h (-(k + 1))
+    have hle : k * (k + 1) ≤ q := by nlinarith
+    have hne : k * (k + 1) ≠ q := fun he ↦
+      Int.not_even_iff_odd.2 hq (he ▸ Int.even_mul_succ_self k)
+    have hlt : k * (k + 1) < q := lt_of_le_of_ne hle hne
+    nlinarith
+
+/-  Simple roots of the cubic and reduced fractions -/
+
+section SimpleRoots
+
+variable {k : Type*} [Field k] {α β γ : k}
+
+/-- If `Δ ≠ 0`, the roots of `g` are simple: `g'(c) ≠ 0` at every root `c`. This is the
+nonsingularity of `Y² = g(X)` at `(c, 0)`. -/
+lemma derivative_cubicPoly_eval_ne_zero (hΔ : (ofCubic α β γ).Δ ≠ 0) {c : k}
+    (hc : (cubicPoly α β γ).IsRoot c) : (derivative (cubicPoly α β γ)).eval c ≠ 0 := by
+  have heq : (ofCubic α β γ).toAffine.Equation c 0 := by
+    rw [Affine.equation_iff]
+    have := hc.eq_zero
+    rw [eval_cubicPoly] at this
+    simp only [ofCubic_a₁, ofCubic_a₂, ofCubic_a₃, ofCubic_a₄, ofCubic_a₆]
+    linear_combination -this
+  have hns := (Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).1 heq
+  rw [Affine.nonsingular_iff] at hns
+  have hd : (derivative (cubicPoly α β γ)).eval c = 3 * c ^ 2 + 2 * α * c + β := by
+    simp [cubicPoly]
+    ring
+  rw [hd]
+  simpa [eq_comm] using hns.2
+
+/-- If `Δ ≠ 0`, every root of `g` has multiplicity at most one. -/
+lemma rootMultiplicity_cubicPoly_le_one (hΔ : (ofCubic α β γ).Δ ≠ 0) (c : k) :
+    (cubicPoly α β γ).rootMultiplicity c ≤ 1 := by
+  by_contra h
+  rw [not_le, one_lt_rootMultiplicity_iff_isRoot (cubicPoly_ne_zero α β γ)] at h
+  exact derivative_cubicPoly_eval_ne_zero hΔ h.1 h.2
+
+/-- If `x = M / H` with `M` and `H` nonzero and coprime, then the reduced numerator and
+denominator of `x` have the degrees of `M` and `H`. -/
+private lemma natDegree_num_denom_of_eq_div {x : RatFunc k} {M H : k[X]} (hM : M ≠ 0)
+    (hH : H ≠ 0) (hMH : IsCoprime M H)
+    (hx : x = algebraMap k[X] (RatFunc k) M / algebraMap k[X] (RatFunc k) H) :
+    x.num.natDegree = M.natDegree ∧ x.denom.natDegree = H.natDegree := by
+  have e : x.num * H = M * x.denom := (RatFunc.num_mul_eq_mul_denom_iff hH).2 hx
+  have h1 : x.denom ∣ H :=
+    (RatFunc.isCoprime_num_denom x).symm.dvd_of_dvd_mul_left ⟨M, by rw [e, mul_comm]⟩
+  have h2 : H ∣ x.denom := hMH.symm.dvd_of_dvd_mul_left ⟨x.num, by rw [← e, mul_comm]⟩
+  have hdeg : x.denom.natDegree = H.natDegree :=
+    natDegree_eq_of_degree_eq (degree_eq_degree_of_associated (associated_of_dvd_dvd h1 h2))
+  refine ⟨?_, hdeg⟩
+  have hx0 : x ≠ 0 := by
+    rw [hx]
+    exact div_ne_zero ((map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 hM)
+      ((map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 hH)
+  have := congrArg natDegree e
+  rw [natDegree_mul (RatFunc.num_ne_zero hx0) hH, natDegree_mul hM (RatFunc.denom_ne_zero x),
+    hdeg] at this
+  omega
+
+end SimpleRoots
+
+/-  The Frobenius point `P₁` -/
+
+section Frobenius
+
+variable {F : Type*} [Field F] [Fintype F]
+
+/-- `D^q = g(T^q)` over `F`, where `q = |F|`. -/
+private lemma cubicPoly_pow_card (α β γ : F) :
+    cubicPoly α β γ ^ Fintype.card F = (X ^ Fintype.card F) ^ 3 +
+      C α * (X ^ Fintype.card F) ^ 2 + C β * X ^ Fintype.card F + C γ := by
+  rw [← FiniteField.expand_card]
+  simp [cubicPoly]
+
+/-- `P₁ = (D T^q, D^((q+3)/2))` lies on the twist over `F[T]`, since `D^q = g(T^q)`. -/
+lemma equation_P₁ (hF : ringChar F ≠ 2) (α β γ : F) :
+    (twistPoly α β γ).toAffine.Equation (cubicPoly α β γ * X ^ Fintype.card F)
+      (cubicPoly α β γ ^ ((Fintype.card F + 3) / 2)) := by
+  have hodd : (Fintype.card F + 3) / 2 * 2 = Fintype.card F + 3 := by
+    have := FiniteField.odd_card_of_char_ne_two hF
+    omega
+  rw [Affine.equation_iff]
+  simp only [twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, twistPoly_a₄, twistPoly_a₆]
+  rw [← pow_mul, hodd]
+  linear_combination cubicPoly α β γ ^ 3 * cubicPoly_pow_card α β γ
+
+variable {α β γ : F}
+
+variable (α β γ) in
+open scoped Classical in
+/-- The Frobenius point `P₁ = (D T^q, D^((q+3)/2))` of the twist (`0` if these coordinates are
+singular, which does not happen in odd characteristic when `Δ ≠ 0`, see `P₁_eq`). -/
+def P₁ : (twist α β γ).toAffine.Point :=
+  if h : (twist α β γ).toAffine.Nonsingular
+      (algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X ^ Fintype.card F))
+      (algebraMap F[X] (RatFunc F) (cubicPoly α β γ ^ ((Fintype.card F + 3) / 2))) then
+    .some _ _ h
+  else .zero
+
+lemma P₁_eq (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
+    P₁ α β γ = .some _ _ (nonsingular_of_equation hΔ (equation_P₁ hF α β γ)) := by
+  rw [P₁, dif_pos (nonsingular_of_equation hΔ (equation_P₁ hF α β γ))]
+
+/-- `d P₁ = q`. -/
+theorem d_P₁ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
+    d (P₁ α β γ) = Fintype.card F := by
+  rw [P₁_eq hF hΔ, d_some_of_x_eq _ (X ^ Fintype.card F) rfl, natDegree_X_pow]
+
+/-  The height of `P₁ - P₀` -/
+
+/-- `X ^ q - X = ∏ c, (X - C c)` over `F`. -/
+private lemma X_pow_card_sub_X_eq_prod :
+    (X ^ Fintype.card F - X : F[X]) = ∏ c : F, (X - C c) := by
+  have h1 : 1 < Fintype.card F := Fintype.one_lt_card
+  have hroots := FiniteField.roots_X_pow_card_sub_X F
+  have hmon : (X ^ Fintype.card F - X : F[X]).Monic :=
+    monic_X_pow_sub (by rw [degree_X]; exact_mod_cast h1)
+  have hcard : (X ^ Fintype.card F - X : F[X]).roots.card =
+      (X ^ Fintype.card F - X : F[X]).natDegree := by
+    rw [hroots, FiniteField.X_pow_card_sub_X_natDegree_eq F h1, Finset.card_val, Finset.card_univ]
+  conv_lhs => rw [← prod_multiset_X_sub_C_of_monic_of_roots_card_eq hmon hcard, hroots]
+  rfl
+
+/-- Every `X - C c` divides `X ^ q - X`. -/
+private lemma X_sub_C_dvd_X_pow_card_sub_X (c : F) :
+    X - C c ∣ (X ^ Fintype.card F - X : F[X]) := by
+  rw [dvd_iff_isRoot, IsRoot.def, eval_sub, eval_pow, eval_X, FiniteField.pow_card, sub_self]
+
+variable (α β γ) in
+/-- The numerator `N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` of `x(P₁ - P₀) / D`, where
+`m = q / 2`. -/
+private def d1Num : F[X] :=
+  cubicPoly α β γ * (cubicPoly α β γ ^ (Fintype.card F / 2) + 1) ^ 2 -
+    (C α + X ^ Fintype.card F + X) * (X ^ Fintype.card F - X) ^ 2
+
+variable (α β γ) in
+/-- `N = T^(2q+1) + (terms of degree at most 2q)`, using `D^q = g(T^q)`. -/
+private lemma d1Num_eq (hF : ringChar F ≠ 2) :
+    d1Num α β γ = X ^ (2 * Fintype.card F + 1) + (C β * X ^ Fintype.card F + C γ +
+      2 * cubicPoly α β γ ^ (Fintype.card F / 2 + 1) + cubicPoly α β γ +
+      X ^ (Fintype.card F + 2) + 2 * C α * X ^ (Fintype.card F + 1) - C α * X ^ 2 - X ^ 3) := by
+  have hodd : 2 * (Fintype.card F / 2) + 1 = Fintype.card F := by
+    have := FiniteField.odd_card_of_char_ne_two hF
+    omega
+  have he : cubicPoly α β γ ^ (2 * (Fintype.card F / 2) + 1) = (X ^ Fintype.card F) ^ 3 +
+      C α * (X ^ Fintype.card F) ^ 2 + C β * X ^ Fintype.card F + C γ := by
+    rw [hodd]
+    exact cubicPoly_pow_card α β γ
+  unfold d1Num
+  linear_combination he
+
+variable (α β γ) in
+/-- `deg N = 2 q + 1`. -/
+private lemma natDegree_d1Num (hF : ringChar F ≠ 2) :
+    (d1Num α β γ).natDegree = 2 * Fintype.card F + 1 := by
+  have hodd := FiniteField.odd_card_of_char_ne_two hF
+  have h3 : 3 ≤ Fintype.card F := by
+    have := Fintype.one_lt_card (α := F)
+    omega
+  rw [d1Num_eq α β γ hF, natDegree_add_eq_left_of_natDegree_lt] <;> rw [natDegree_X_pow]
+  have hD : (cubicPoly α β γ ^ (Fintype.card F / 2 + 1)).natDegree ≤
+      3 * (Fintype.card F / 2 + 1) := by
+    refine natDegree_pow_le.trans ?_
+    rw [natDegree_cubicPoly, mul_comm]
+  have hc := natDegree_cubicPoly α β γ
+  have hsub {f g : F[X]} {n : ℕ} (hf : f.natDegree ≤ n) (hg : g.natDegree ≤ n) :
+      (f - g).natDegree ≤ n := by
+    simpa only [max_self] using natDegree_sub_le_of_le hf hg
+  refine lt_of_le_of_lt (b := 2 * Fintype.card F) ?_ (by omega)
+  repeat' first
+    | with_reducible apply hsub
+    | with_reducible apply natDegree_add_le_of_degree_le
+  · compute_degree
+    omega
+  · simp
+  · refine natDegree_mul_le.trans ?_
+    rw [natDegree_ofNat]
+    omega
+  · omega
+  · rw [natDegree_X_pow]
+    omega
+  · compute_degree
+    omega
+  · compute_degree
+    omega
+  · rw [natDegree_X_pow]
+    omega
+
+/-- If `g(c) = 0`, then `(T - c)²` does not divide `D (D^m + 1)²`: `c` is a simple root of `D`
+and `(D^m + 1)(c) = 1`. -/
+private lemma not_sq_dvd_of_eval_eq_zero (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0)
+    {c : F} (h0 : (cubicPoly α β γ).eval c = 0) :
+    ¬ (X - C c) ^ 2 ∣ cubicPoly α β γ * (cubicPoly α β γ ^ (Fintype.card F / 2) + 1) ^ 2 := by
+  intro hDm
+  have hm : 0 < Fintype.card F / 2 := by
+    have := FiniteField.odd_card_of_char_ne_two hF
+    have := Fintype.one_lt_card (α := F)
+    omega
+  have hcop : IsCoprime (X - C c) (cubicPoly α β γ ^ (Fintype.card F / 2) + 1) := by
+    refine (irreducible_X_sub_C c).coprime_iff_not_dvd.2 fun h ↦ ?_
+    rw [dvd_iff_isRoot, IsRoot.def, eval_add, eval_pow, h0, zero_pow hm.ne', eval_one,
+      zero_add] at h
+    exact one_ne_zero h
+  have hD2 := (hcop.pow (m := 2) (n := 2)).dvd_of_dvd_mul_right hDm
+  have := rootMultiplicity_cubicPoly_le_one hΔ c
+  rw [← not_lt, ← Nat.succ_le_iff, le_rootMultiplicity_iff (cubicPoly_ne_zero α β γ)] at this
+  exact this hD2
+
+open scoped Classical in
+/-- The group law on the twist: `x(P₁ - P₀) / D = N / (T^q - T)²`, so `d (P₁ - P₀)` is the
+height of `N / (T^q - T)²`. -/
+private lemma d_P₁_sub_P₀_eq (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
+    d (P₁ α β γ - P₀ α β γ) = max
+      (algebraMap F[X] (RatFunc F) (d1Num α β γ) /
+        algebraMap F[X] (RatFunc F) ((X ^ Fintype.card F - X) ^ 2)).num.natDegree
+      (algebraMap F[X] (RatFunc F) (d1Num α β γ) /
+        algebraMap F[X] (RatFunc F) ((X ^ Fintype.card F - X) ^ 2)).denom.natDegree := by
+  have hodd : (Fintype.card F + 3) / 2 = Fintype.card F / 2 + 2 := by
+    have := FiniteField.odd_card_of_char_ne_two hF
+    omega
+  have hQ : (X ^ Fintype.card F - X : F[X]) ≠ 0 := FiniteField.X_pow_card_sub_X_ne_zero F Fintype.one_lt_card
+  have hQι : algebraMap F[X] (RatFunc F) (X ^ Fintype.card F - X) ≠ 0 :=
+    (map_ne_zero_iff _ (RatFunc.algebraMap_injective _)).2 hQ
+  have hDι := algebraMap_cubicPoly_ne_zero α β γ
+  have hx : algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X ^ Fintype.card F) ≠
+      algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X) := by
+    intro h
+    rw [map_mul, map_mul] at h
+    exact hQ (sub_eq_zero.2 (RatFunc.algebraMap_injective _ (mul_left_cancel₀ hDι h)))
+  rw [P₁_eq hF hΔ, P₀_eq hΔ, sub_eq_add_neg, Affine.Point.neg_some,
+    Affine.Point.add_of_X_ne hx]
+  refine d_some_eq_of_div _ ?_
+  rw [Affine.slope_of_X_ne hx]
+  simp only [Affine.addX, Affine.negY, twist, map_a₁, map_a₂, map_a₃,
+    twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, map_zero, zero_mul, sub_zero, add_zero,
+    d1Num, hodd, map_mul, map_pow, map_sub, map_add, map_one] at hQι ⊢
+  field_simp
+  ring
+
+variable [DecidableEq F]
+
+variable (α β γ) in
+/-- The exponent `1 + χ(g(c)) ∈ {0, 1, 2}` of `T - c` in the reduced denominator of
+`N / (T^q - T)²`. -/
+private def d1Exp (c : F) : ℕ := (1 + quadraticChar F ((cubicPoly α β γ).eval c)).toNat
+
+variable (α β γ) in
+/-- The reduced denominator `H = ∏_c (T - c)^(1 + χ(g(c)))` of `N / (T^q - T)²`. -/
+private def d1Den : F[X] := ∏ c, (X - C c) ^ d1Exp α β γ c
+
+variable (α β γ) in
+/-- The common factor `G = ∏_c (T - c)^(1 - χ(g(c)))` of `N` and `(T^q - T)²`. -/
+private def d1Gcd : F[X] := ∏ c, (X - C c) ^ (2 - d1Exp α β γ c)
+
+private lemma d1Exp_le_two (c : F) : d1Exp α β γ c ≤ 2 := by
+  rw [d1Exp]
+  by_cases ha : (cubicPoly α β γ).eval c = 0
+  · rw [ha, quadraticChar_zero]
+    decide
+  rcases quadraticChar_dichotomy ha with h | h <;> rw [h] <;> decide
+
+private lemma d1Gcd_mul_d1Den : d1Gcd α β γ * d1Den α β γ = (X ^ Fintype.card F - X) ^ 2 := by
+  rw [X_pow_card_sub_X_eq_prod, ← Finset.prod_pow, d1Gcd, d1Den, ← Finset.prod_mul_distrib]
+  refine Finset.prod_congr rfl fun c _ ↦ ?_
+  rw [← pow_add, Nat.sub_add_cancel (d1Exp_le_two c)]
+
+private lemma d1Gcd_ne_zero : d1Gcd α β γ ≠ 0 :=
+  Finset.prod_ne_zero_iff.2 fun c _ ↦ pow_ne_zero _ (X_sub_C_ne_zero c)
+
+private lemma d1Den_ne_zero : d1Den α β γ ≠ 0 :=
+  Finset.prod_ne_zero_iff.2 fun c _ ↦ pow_ne_zero _ (X_sub_C_ne_zero c)
+
+private lemma natDegree_d1Den : (d1Den α β γ).natDegree = ∑ c, d1Exp α β γ c := by
+  rw [d1Den, natDegree_prod_of_monic _ _ fun c _ ↦ (monic_X_sub_C c).pow _]
+  simp
+
+/-- `∑_c (1 + χ(g(c))) = q + S`. -/
+private lemma sum_d1Exp :
+    (∑ c, (d1Exp α β γ c : ℤ)) = Fintype.card F + cubicCharSum α β γ := by
+  have h : ∀ c, (d1Exp α β γ c : ℤ) = 1 + quadraticChar F ((cubicPoly α β γ).eval c) := by
+    intro c
+    refine Int.toNat_of_nonneg ?_
+    by_cases ha : (cubicPoly α β γ).eval c = 0
+    · rw [ha, quadraticChar_zero]
+      decide
+    rcases quadraticChar_dichotomy ha with h | h <;> rw [h] <;> decide
+  simp only [h, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_one, cubicCharSum]
+
+/-- The three cases for `c ∈ F`: `g(c) = 0`; `g(c)` is a nonzero square; `g(c)` is not a square.
+Euler's criterion gives `g(c)^(q/2) = χ(g(c))`. -/
+private lemma d1Exp_cases (hF : ringChar F ≠ 2) (c : F) :
+    ((cubicPoly α β γ).eval c = 0 ∧ d1Exp α β γ c = 1) ∨
+    ((cubicPoly α β γ).eval c ≠ 0 ∧ (cubicPoly α β γ).eval c ^ (Fintype.card F / 2) = 1 ∧
+      d1Exp α β γ c = 2) ∨
+    ((cubicPoly α β γ).eval c ^ (Fintype.card F / 2) = -1 ∧ d1Exp α β γ c = 0) := by
+  have hpow : (quadraticChar F ((cubicPoly α β γ).eval c) : F) =
+      (cubicPoly α β γ).eval c ^ (Fintype.card F / 2) :=
+    quadraticChar_eq_pow_of_char_ne_two' hF _
+  by_cases ha : (cubicPoly α β γ).eval c = 0
+  · refine Or.inl ⟨ha, ?_⟩
+    rw [d1Exp, ha, quadraticChar_zero]
+    rfl
+  rcases quadraticChar_dichotomy ha with h | h
+  · refine Or.inr (Or.inl ⟨ha, by rw [← hpow, h, Int.cast_one], ?_⟩)
+    rw [d1Exp, h]
+    rfl
+  · refine Or.inr (Or.inr ⟨by rw [← hpow, h, Int.cast_neg, Int.cast_one], ?_⟩)
+    rw [d1Exp, h]
+    rfl
+
+/-- `G` divides `N`: `T - c` divides both summands of `N` when `g(c) = 0`, and `(T - c)²` does
+when `χ(g(c)) = -1`. -/
+private lemma d1Gcd_dvd_d1Num (hF : ringChar F ≠ 2) : d1Gcd α β γ ∣ d1Num α β γ := by
+  refine Finset.prod_dvd_of_coprime (fun a _ b _ hab ↦ ?_) fun c _ ↦ ?_
+  · exact (pairwise_coprime_X_sub_C (K := F) (s := id) Function.injective_id hab).pow
+  have hQ := X_sub_C_dvd_X_pow_card_sub_X c
+  rcases d1Exp_cases (α := α) (β := β) (γ := γ) hF c with ⟨h0, he⟩ | ⟨_, _, he⟩ | ⟨hm, he⟩
+  · rw [he, show 2 - 1 = 1 from rfl, pow_one]
+    have hD : X - C c ∣ cubicPoly α β γ := dvd_iff_isRoot.2 h0
+    exact dvd_sub (dvd_mul_of_dvd_left hD _) (dvd_mul_of_dvd_right (dvd_pow hQ two_ne_zero) _)
+  · rw [he, pow_zero]
+    exact one_dvd _
+  · rw [he]
+    have hD : X - C c ∣ cubicPoly α β γ ^ (Fintype.card F / 2) + 1 := by
+      rw [dvd_iff_isRoot, IsRoot.def, eval_add, eval_pow, hm, eval_one, neg_add_cancel]
+    exact dvd_sub (dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd hD 2) _)
+      (dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd hQ 2) _)
+
+/-- If `N = G M`, then `M` and `H` are coprime: no `T - c` with `1 + χ(g(c)) > 0` divides `M`.
+For `χ(g(c)) = 1` this is `N(c) = 4 g(c) ≠ 0`; for `g(c) = 0` it is
+`not_sq_dvd_of_eval_eq_zero`. -/
+private lemma isCoprime_d1Den (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) {M : F[X]}
+    (hM : d1Num α β γ = d1Gcd α β γ * M) : IsCoprime M (d1Den α β γ) := by
+  refine IsCoprime.prod_right fun c _ ↦ ?_
+  have hQ := X_sub_C_dvd_X_pow_card_sub_X c
+  suffices hndvd : 0 < d1Exp α β γ c → ¬ X - C c ∣ M by
+    rcases Nat.eq_zero_or_pos (d1Exp α β γ c) with h | h
+    · rw [h, pow_zero]
+      exact isCoprime_one_right
+    · exact IsCoprime.pow_right ((irreducible_X_sub_C c).coprime_iff_not_dvd.2 (hndvd h)).symm
+  intro hpos hdvd
+  have hN : X - C c ∣ d1Num α β γ := hM ▸ dvd_mul_of_dvd_right hdvd _
+  rcases d1Exp_cases (α := α) (β := β) (γ := γ) hF c with ⟨h0, he⟩ | ⟨h0, h1, _⟩ | ⟨_, he⟩
+  · have hG : X - C c ∣ d1Gcd α β γ := by
+      have := Finset.dvd_prod_of_mem (fun c ↦ (X - C c) ^ (2 - d1Exp α β γ c))
+        (Finset.mem_univ c)
+      rwa [he, show 2 - 1 = 1 from rfl, pow_one] at this
+    have hN2 : (X - C c) ^ 2 ∣ d1Num α β γ := hM ▸ pow_two (X - C c) ▸ mul_dvd_mul hG hdvd
+    refine not_sq_dvd_of_eval_eq_zero hF hΔ h0 ?_
+    have := dvd_add hN2 (dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd hQ 2)
+      (C α + X ^ Fintype.card F + X))
+    rwa [d1Num, sub_add_cancel] at this
+  · rw [dvd_iff_isRoot, IsRoot.def, d1Num] at hN
+    simp only [eval_sub, eval_mul, eval_pow, eval_add, eval_one, eval_X, eval_C,
+      FiniteField.pow_card, sub_self, h1] at hN
+    have h4 : (cubicPoly α β γ).eval c * 2 ^ 2 = 0 := by
+      rw [← hN]
+      ring
+    exact mul_ne_zero h0 (pow_ne_zero 2 (Ring.two_ne_zero hF)) h4
+  · omega
+
+open scoped Classical in
+/-- Manin's value `d (P₁ - P₀) = q + 1 + S`, where `S = ∑ₓ χ(g(x))`. -/
+theorem d_P₁_sub_P₀ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
+    (d (P₁ α β γ - P₀ α β γ) : ℤ) = Fintype.card F + 1 + cubicCharSum α β γ := by
+  obtain ⟨M, hM⟩ := d1Gcd_dvd_d1Num (α := α) (β := β) (γ := γ) hF
+  have hN0 : d1Num α β γ ≠ 0 := by
+    refine ne_zero_of_natDegree_gt (n := 0) ?_
+    rw [natDegree_d1Num α β γ hF]
+    omega
+  have hM0 : M ≠ 0 := by
+    rintro rfl
+    rw [mul_zero] at hM
+    exact hN0 hM
+  have hGι : algebraMap F[X] (RatFunc F) (d1Gcd α β γ) ≠ 0 :=
+    (map_ne_zero_iff _ (RatFunc.algebraMap_injective _)).2 d1Gcd_ne_zero
+  have hx : algebraMap F[X] (RatFunc F) (d1Num α β γ) /
+      algebraMap F[X] (RatFunc F) ((X ^ Fintype.card F - X) ^ 2) =
+      algebraMap F[X] (RatFunc F) M / algebraMap F[X] (RatFunc F) (d1Den α β γ) := by
+    rw [hM, ← d1Gcd_mul_d1Den, map_mul, map_mul, mul_div_mul_left _ _ hGι]
+  obtain ⟨h1, h2⟩ := natDegree_num_denom_of_eq_div hM0 d1Den_ne_zero
+    (isCoprime_d1Den hF hΔ hM) hx
+  rw [d_P₁_sub_P₀_eq hF hΔ, h1, h2]
+  have hdegN := natDegree_d1Num α β γ hF
+  rw [hM, natDegree_mul d1Gcd_ne_zero hM0] at hdegN
+  have hdegQ := congrArg natDegree (d1Gcd_mul_d1Den (α := α) (β := β) (γ := γ))
+  rw [natDegree_mul d1Gcd_ne_zero d1Den_ne_zero, natDegree_pow,
+    FiniteField.X_pow_card_sub_X_natDegree_eq F Fintype.one_lt_card] at hdegQ
+  rw [max_eq_left (by omega), show M.natDegree = (d1Den α β γ).natDegree + 1 by omega,
+    natDegree_d1Den, Nat.cast_add, Nat.cast_sum, sum_d1Exp, Nat.cast_one]
+  ring
+
+open scoped Classical in
+/-- Manin's closed form: `d (P₁ - n • P₀) = n² + S n + q` for every `n : ℤ`. This is a two-sided
+induction from the parallelogram law with `P = P₁ - n • P₀` and `Q = P₀`, starting from
+`d P₁ = q` and `d (P₁ - P₀) = q + 1 + S`. -/
+theorem d_P₁_sub_zsmul_P₀ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) (n : ℤ) :
+    (d (P₁ α β γ - n • P₀ α β γ) : ℤ) = n ^ 2 + cubicCharSum α β γ * n + Fintype.card F := by
+  have hrec : ∀ m : ℤ, (d (P₁ α β γ - (m + 1) • P₀ α β γ) : ℤ) +
+      d (P₁ α β γ - (m - 1) • P₀ α β γ) = 2 * d (P₁ α β γ - m • P₀ α β γ) + 2 := by
+    intro m
+    have h := parallelogram hΔ (P₁ α β γ - m • P₀ α β γ) (P₀ α β γ)
+    rw [d_P₀ hΔ] at h
+    have e1 : P₁ α β γ - m • P₀ α β γ + P₀ α β γ = P₁ α β γ - (m - 1) • P₀ α β γ := by
+      rw [sub_zsmul, one_zsmul]
+      abel
+    have e2 : P₁ α β γ - m • P₀ α β γ - P₀ α β γ = P₁ α β γ - (m + 1) • P₀ α β γ := by
+      rw [add_zsmul, one_zsmul]
+      abel
+    rw [e1, e2] at h
+    omega
+  refine eq_of_rec (f := fun n ↦ (d (P₁ α β γ - n • P₀ α β γ) : ℤ))
+    (g := fun n ↦ n ^ 2 + cubicCharSum α β γ * n + Fintype.card F) ?_ ?_ hrec
+    (fun m ↦ by ring) n
+  · simp only [zero_zsmul, sub_zero, d_P₁ hF hΔ]
+    ring
+  · simp only [one_zsmul, d_P₁_sub_P₀ hF hΔ]
+    ring
+
+end Frobenius
+
+end WeierstrassCurve.Manin
+
+namespace WeierstrassCurve
+
+/-- **Manin's bound** on the character sum: `S² ≤ 4 q` when `Y² = g(X)` is elliptic over a finite
+field of odd characteristic with `q` elements. -/
+theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+    (hF : ringChar F ≠ 2) {α β γ : F} (hΔ : (ofCubic α β γ).Δ ≠ 0) :
+    cubicCharSum α β γ ^ 2 ≤ 4 * (Fintype.card F : ℤ) := by
+  have hodd : Odd (Fintype.card F : ℤ) := by
+    have := FiniteField.odd_card_of_char_ne_two hF
+    exact_mod_cast Nat.odd_iff.2 this
+  exact Manin.sq_le_of_forall_nonneg hodd fun n ↦ by
+    rw [← Manin.d_P₁_sub_zsmul_P₀ hF hΔ n]
+    exact Nat.cast_nonneg _
+
+/-- **Hasse's bound**: an elliptic curve `E` over a finite field `F` of odd characteristic with
+`q` elements has `(E(F) - (q + 1))² ≤ 4 q`. -/
+theorem hasse_bound {F : Type*} [Field F] [Fintype F] (hF : ringChar F ≠ 2)
+    (W : WeierstrassCurve F) [W.IsElliptic] :
+    ((Nat.card W.toAffine.Point : ℤ) - (Fintype.card F + 1)) ^ 2 ≤ 4 * Fintype.card F := by
+  classical
+  rw [natCard_point_eq hF W, add_sub_cancel_left]
+  refine cubicCharSum_sq_le hF ?_
+  rw [Δ_ofCubic W (Ring.two_ne_zero hF)]
+  exact W.isUnit_Δ.ne_zero
+
+/-- **Hasse's bound**, real form: `|E(F) - (q + 1)| ≤ 2 √q`. -/
+theorem abs_natCard_point_sub_le {F : Type*} [Field F] [Fintype F] (hF : ringChar F ≠ 2)
+    (W : WeierstrassCurve F) [W.IsElliptic] :
+    |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)| ≤
+      2 * Real.sqrt (Fintype.card F) := by
+  have h : ((Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)) ^ 2 ≤
+      4 * Fintype.card F := by
+    exact_mod_cast hasse_bound hF W
+  calc |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)|
+      ≤ Real.sqrt (4 * Fintype.card F) := Real.abs_le_sqrt h
+    _ = 2 * Real.sqrt (Fintype.card F) := by
+      rw [Real.sqrt_mul (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+
+/-- **Hasse's bound** over `ZMod p` for every prime `p` (Theorem 9.72 of [KatzLindell2020]):
+`p + 1 - 2 √p ≤ E(ZMod p) ≤ p + 1 + 2 √p`. -/
+theorem hasse_bound_zmod {p : ℕ} [Fact p.Prime] (W : WeierstrassCurve (ZMod p))
+    [W.IsElliptic] :
+    (p : ℝ) + 1 - 2 * Real.sqrt p ≤ Nat.card W.toAffine.Point ∧
+      (Nat.card W.toAffine.Point : ℝ) ≤ p + 1 + 2 * Real.sqrt p := by
+  rcases eq_or_ne p 2 with rfl | hp
+  · obtain ⟨h1, h5⟩ := natCard_point_zmod_two W
+    have h1' : (1 : ℝ) ≤ Nat.card W.toAffine.Point := by exact_mod_cast h1
+    have h5' : (Nat.card W.toAffine.Point : ℝ) ≤ 5 := by exact_mod_cast h5
+    have hs : 1 ≤ Real.sqrt 2 := Real.one_le_sqrt.2 (by norm_num)
+    simp only [Nat.cast_ofNat]
+    exact ⟨by linarith, by linarith⟩
+  · have hF : ringChar (ZMod p) ≠ 2 := by rwa [ZMod.ringChar_zmod_n]
+    have h := abs_natCard_point_sub_le hF W
+    rw [ZMod.card] at h
+    obtain ⟨h1, h2⟩ := abs_le.1 h
+    exact ⟨by linarith, by linarith⟩
+
+end WeierstrassCurve
+
+namespace OMA.P_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H1
+
+theorem prime_sq_ne_four_mul' {p : ℕ} (hp : p.Prime) (t : ℤ) :
+    t ^ 2 ≠ 4 * (p : ℤ) := by
+  intro h
+  have h2dvd_sq : (2 : ℤ) ∣ t ^ 2 := ⟨2 * (p : ℤ), by linarith⟩
+  have h2dvd : (2 : ℤ) ∣ t := Int.prime_two.dvd_or_dvd (by simpa [sq] using h2dvd_sq) |>.elim id id
+  obtain ⟨k, rfl⟩ := h2dvd
+  have hk : k ^ 2 = (p : ℤ) := by linarith
+  have hnat : k.natAbs * k.natAbs = p := by
+    have h1 : ((k.natAbs * k.natAbs : ℕ) : ℤ) = (p : ℤ) := by
+      rw [Nat.cast_mul, ← sq, Int.natAbs_sq, hk]
+    exact Int.ofNat.inj h1
+  have hdvd : k.natAbs ∣ p := ⟨k.natAbs, hnat.symm⟩
+  rcases hp.eq_one_or_self_of_dvd k.natAbs hdvd with h1 | hp_eq
+  · rw [h1, one_mul] at hnat
+    exact hp.ne_one hnat.symm
+  · rw [hp_eq] at hnat
+    have hgt : 1 < p := hp.one_lt
+    nlinarith
+
+theorem sixteen_ne_zero {p : ℕ} [Fact p.Prime] (hp5 : 5 ≤ p) : (16 : ZMod p) ≠ 0 := by
+  intro h
+  have h' : ((16 : ℕ) : ZMod p) = 0 := by exact_mod_cast h
+  rw [ZMod.natCast_eq_zero_iff] at h'
   have hp : p.Prime := Fact.out
-  set t : ℤ := ∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b)
-  let d : ℤ → ℤ := fun n => (degRat (Pseq a b n).1 : ℤ)
-  have hd0 : d 0 = (p : ℤ) := by
-    dsimp only [d]
-    change (degRat (FrobPt a b).1 : ℤ) = (p : ℤ)
-    rw [show (FrobPt a b).1 = (RatFunc.X : RatFunc (ZMod p)) ^ p from rfl, degRat_X_pow]
-  have hdm1 : d (-1) = (p : ℤ) + 1 + t := degRat_Pseq_neg_one hp5 hΔ
-  have hstep : ∀ n : ℤ, d (n + 1) + d (n - 1) = 2 * d n + 2 := by
-    intro n
-    dsimp only [d]
-    exact_mod_cast degRat_Pseq_step hp5 hΔ n
-  have hd_pos : ∀ k : ℕ, d (k : ℤ) = (k : ℤ) ^ 2 - t * (k : ℤ) + (p : ℤ) := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | h k ih =>
-      cases k with
-      | zero => simpa using hd0
-      | succ m =>
-        cases m with
-        | zero =>
-          have h0 := hstep 0
-          norm_num at h0 ⊢
-          linarith
-        | succ r =>
-          have hr1 := ih (r + 1) (by omega)
-          have hr0 := ih r (by omega)
-          have hs := hstep ((r : ℤ) + 1)
-          have h1 : ((r : ℤ) + 1) + 1 = ((r + 1 + 1 : ℕ) : ℤ) := by push_cast; ring
-          have h2 : ((r : ℤ) + 1) - 1 = (r : ℤ) := by ring
-          have h3 : ((r : ℤ) + 1) = ((r + 1 : ℕ) : ℤ) := by push_cast; ring
-          rw [h1, h2, h3] at hs
-          push_cast at hr1 hs ⊢
-          linarith
-  have hd_neg : ∀ k : ℕ, d (-(k : ℤ)) = (-(k : ℤ)) ^ 2 - t * (-(k : ℤ)) + (p : ℤ) := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | h k ih =>
-      cases k with
-      | zero => simpa using hd0
-      | succ m =>
-        cases m with
-        | zero =>
-          push_cast
-          linarith
-        | succ r =>
-          have hr1 := ih (r + 1) (by omega)
-          have hr0 := ih r (by omega)
-          have hs := hstep (-((r : ℤ) + 1))
-          have h1 : -((r : ℤ) + 1) + 1 = -(r : ℤ) := by ring
-          have h2 : -((r : ℤ) + 1) - 1 = -((r + 1 + 1 : ℕ) : ℤ) := by push_cast; ring
-          have h3 : -((r : ℤ) + 1) = -((r + 1 : ℕ) : ℤ) := by push_cast; ring
-          rw [h1, h2, h3] at hs
-          push_cast at hr1 hs ⊢
-          linarith
-  have hquad : ∀ n : ℤ, 0 ≤ n ^ 2 - t * n + (p : ℤ) := by
-    intro n
-    have hnn : 0 ≤ d n := Nat.cast_nonneg _
-    cases n with
-    | ofNat k =>
-      have := hd_pos k
-      simpa using this ▸ hnn
-    | negSucc k =>
-      have := hd_neg (k + 1)
-      have heq : Int.negSucc k = -((k + 1 : ℕ) : ℤ) := by
-        rw [Int.negSucc_eq]
-        push_cast
-        ring
-      rw [← heq] at this
-      exact this ▸ hnn
-  exact quad_nonneg_imp_lt hp hp5 hquad
+  have h2 : p ∣ 2 ^ 4 := by simpa using h'
+  have := Nat.le_of_dvd (by norm_num) (hp.dvd_of_dvd_pow h2)
+  omega
 
-end CurveArith
+theorem delta_ne_zero {p : ℕ} [Fact p.Prime] (hp5 : 5 ≤ p) (a b : ZMod p)
+    (h : (4 * a ^ 3 + 27 * b ^ 2 : ZMod p) ≠ 0) :
+    (WeierstrassCurve.ofCubic (0 : ZMod p) a b).Δ ≠ 0 := by
+  have hΔ : (WeierstrassCurve.ofCubic (0 : ZMod p) a b).Δ = -(16 * (4 * a ^ 3 + 27 * b ^ 2)) := by
+    simp only [WeierstrassCurve.Δ, WeierstrassCurve.b₂, WeierstrassCurve.b₄,
+      WeierstrassCurve.b₆, WeierstrassCurve.b₈, WeierstrassCurve.ofCubic_a₁,
+      WeierstrassCurve.ofCubic_a₂, WeierstrassCurve.ofCubic_a₃, WeierstrassCurve.ofCubic_a₄,
+      WeierstrassCurve.ofCubic_a₆]
+    ring
+  rw [hΔ, neg_ne_zero]
+  exact mul_ne_zero (sixteen_ne_zero hp5) h
 
-end HasseProof
+end OMA.P_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H1
 
-theorem OMA.solution :
-    OMA.R_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1.H1 :=
-  fun p _ hp5 a b hΔ => HasseProof.hasse_bound p hp5 a b hΔ
+theorem OMA.solution : OMA.R_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1.H1 := by
+  intro p _ hp5 a b hab
+  have hp : p.Prime := Fact.out
+  have hF : ringChar (ZMod p) ≠ 2 := by
+    rw [ZMod.ringChar_zmod_n]
+    omega
+  have hΔ := OMA.P_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H1.delta_ne_zero hp5 a b hab
+  have hle := WeierstrassCurve.cubicCharSum_sq_le hF hΔ
+  have hsum : WeierstrassCurve.cubicCharSum (0 : ZMod p) a b =
+      ∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b) := by
+    unfold WeierstrassCurve.cubicCharSum
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [WeierstrassCurve.eval_cubicPoly]
+    ring_nf
+  rw [hsum, ZMod.card] at hle
+  have hne := OMA.P_RamanujanTau_ramanujan_petersson_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H1.prime_sq_ne_four_mul' hp
+    (∑ x : ZMod p, quadraticChar (ZMod p) (x ^ 3 + a * x + b))
+  exact lt_of_le_of_ne hle hne

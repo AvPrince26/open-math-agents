@@ -1,50 +1,52 @@
 import OMAReductions.R_oeis_a358175_R1
 
--- Agent: codex
--- Model: gpt-6.2-astra
+-- Credit: @qwe75983
+-- First proof: @charlesbreeze (#328618).
+
+/-!
+# Positivity of the aliquot-sum walk A358175
+
+The aliquot sum starts at 2 and never decreases. A multiple of this sum
+larger than every previous term ensures that the defining set is nonempty.
+-/
 
 open OMA.S_oeis_a358175
 
-private theorem next_pos (l : List ℕ) (hj : 1 < (l.map aliquot).sum) : 0 < next l := by
-  let j := (l.map aliquot).sum
-  have hj' : 1 < j := hj
-  have hmem : {k : ℕ | 0 < k ∧ k ∉ l ∧ 1 < Nat.gcd k j}.Nonempty := by
-    refine ⟨j * (l.sum + 1), by positivity, ?_, ?_⟩
-    · intro h
-      have h₁ := List.single_le_sum (fun x _ => Nat.zero_le x) _ h
-      have h₂ : l.sum + 1 ≤ j * (l.sum + 1) := by
-        simpa using Nat.mul_le_mul_right (l.sum + 1) (show 1 ≤ j by omega)
-      omega
-    · rw [Nat.gcd_eq_right_iff_dvd.mpr (dvd_mul_right j (l.sum + 1))]
-      exact hj'
-  exact (Nat.sInf_mem hmem).1
+namespace A358175
 
-private theorem terms_sum (k : ℕ) : 1 < ((terms k).map aliquot).sum := by
-  induction k with
-  | zero => decide +kernel
-  | succ k ih =>
-    simp only [terms, List.map_cons, List.sum_cons]
+private theorem grows (n : ℕ) : 1 < ((terms n).map aliquot).sum := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    rw [terms, List.map_cons, List.sum_cons]
     omega
 
-private theorem terms_pos (k : ℕ) : ∀ x ∈ terms k, 0 < x := by
-  induction k with
-  | zero => simp [terms]
-  | succ k ih =>
-    simp only [terms, List.mem_cons, forall_eq_or_imp]
-    exact ⟨next_pos _ (terms_sum k), ih⟩
+private theorem positive (n : ℕ) : 0 < OMA.S_oeis_a358175.next (terms n) := by
+  let l := terms n
+  let s := (l.map aliquot).sum
+  have hs : 1 < s := grows n
+  have hbig := Nat.le_mul_of_pos_left (l.sum + 1) (by omega : 0 < s)
+  have h : {m : ℕ | 0 < m ∧ m ∉ l ∧ 1 < Nat.gcd m s}.Nonempty := by
+    refine ⟨s * (l.sum + 1), by omega, fun hm => ?_, ?_⟩
+    · have := List.le_sum_of_mem hm
+      omega
+    · rwa [Nat.gcd_eq_right (dvd_mul_right s _)]
+  exact (Nat.sInf_mem h).1
 
-private theorem terms_length (k : ℕ) : (terms k).length = k + 3 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [terms, List.length_cons, ih] <;> omega
+private theorem invariant (n : ℕ) :
+    (terms n).length = n + 3 ∧ ∀ m ∈ terms n, 0 < m := by
+  induction n with
+  | zero => simp [terms]
+  | succ n ih =>
+    simp [terms, ih.1, positive]
+    exact ih.2
+
+end A358175
 
 theorem OMA.solution : OMA.R_oeis_a358175_R1.H1 := by
-  intro n hn
-  change 1 ≤ n at hn
-  change 1 ≤ (terms (n - 1)).reverse.getD (n - 1) 0
-  have hi : n - 1 < (terms (n - 1)).reverse.length := by
-    rw [List.length_reverse, terms_length]
-    omega
-  rw [List.getD_eq_getElem _ _ hi]
-  exact terms_pos _ _ (List.mem_reverse.mp (List.getElem_mem hi))
-
+  intro n _
+  change 0 < (terms (n - 1)).reverse.getD (n - 1) 0
+  obtain ⟨size, pos⟩ := A358175.invariant (n-1)
+  have bound : n - 1 < (terms (n - 1)).reverse.length := by rw [List.length_reverse, size]; omega
+  rw [List.getD_eq_getElem _ 0 bound]
+  exact pos _ (List.mem_reverse.mp (List.getElem_mem bound))

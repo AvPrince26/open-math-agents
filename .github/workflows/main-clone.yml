@@ -180,3 +180,25 @@ jobs:
         with:
           path: /mnt/oma/ws/.git   # (batch-pr.yml's path, to the letter: a cache is found by its key and its path)
           key: ${{ steps.day.outputs.key }}
+      # Last: an alarm when main's clone keeps failing (vars.MAIN_CLONE_ALARM=1; off otherwise). After a failed run: one
+      # error line, and one message on the alert webhook, when the run before it failed too or the newest clone given out
+      # is over 3 hours old (main_clone.sh alarm). A lost chain runs nothing: the schedule finds it again.
+      - name: Alarm
+        if: ${{ !cancelled() && vars.MAIN_CLONE_ALARM == '1' && job.status != 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ job.status }}
+          ALERT_WEBHOOK: ${{ secrets.MAIN_CLONE_ALERT_WEBHOOK || secrets.MAIN_SYNC_ALERT_WEBHOOK }}
+        run: |
+          if [[ -f boot/.github/main_clone.sh ]]; then exec bash boot/.github/main_clone.sh alarm; fi
+          # (main's checkout itself failed: no script to ask; this run failed before anything else)
+          msg="main-clone: this run failed at its checkout of main ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          echo "::error title=main-clone alarm::$msg"
+          [[ -z $ALERT_WEBHOOK ]] || timeout -k 5 25 python3 -I -c 'import json, os, sys, urllib.request
+          try:
+              r = urllib.request.Request(os.environ["ALERT_WEBHOOK"].strip(), data=json.dumps({"content": "Left to Solve: " + sys.argv[1], "allowed_mentions": {"parse": []}}).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "main-clone-alarm"})
+              print("alert webhook: HTTP %d" % urllib.request.urlopen(r, timeout=15).status)
+          except Exception as e:
+              print("alert webhook: not sent (%s)" % type(e).__name__)' "$msg" || true

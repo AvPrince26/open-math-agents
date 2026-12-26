@@ -373,7 +373,9 @@ build_open_paths() {
       (( refused )) || echo "open batches map: GitHub refused a fetch of heads (HTTP 429) a short time ago: none fetched for ${cool} s more, those not here left unread" >&2
       refused=1; : > "$out.partial"; return 1
     fi
-    if git_told "$out.fetch.err" timeout "$left" git -C "$WS" fetch -q --no-tags origin "$@" 2> /dev/null; then
+    # (negotiated from main as here, ntips above: without it git offers every open batch's head here, several requests a
+    # fetch, each one GitHub can refuse: 26 Dec, one refused fetch left 54 of a claim's 141 files waiting)
+    if git_told "$out.fetch.err" timeout "$left" git -C "$WS" fetch -q --no-tags "${ntips[@]}" origin "$@" 2> /dev/null; then
       hfetched=$(( hfetched + $# )); return 0   # (a pause that another map set stays: it ends by its own time)
     fi
     fails=$(( fails + 1 ))
@@ -1347,6 +1349,116 @@ _map_unread_since() {  # $1 <kept>, $2 <map>: since when each batch of <map>.mis
 # open_unread_firsts <map> <queue>: "<n> <its author> <m>": the first unread batch, and the first one by anyone else (0:
 # none); nothing when every batch was read; 1 when that cannot be told. An unread batch not in the queue: author "-".
 # With an <map>.expired: the same three of the unread ones that are not in it, after them (0 - 0: all are).
+# unread_rest_paths <map>.missing <queue.paths> <moved> <out paths> <out moved> <open-queue> <newest receipt, ISO>: the open
+# batches the map could not read (Git refused, 429, or the time for heads ran out) that now hold EVERY later receipt (their
+# description lists no file, or their head moved: <moved>) and were opened no later than the newest receipt, asked of the
+# REST API (its own budget, not Git's), oldest first (a receipt goes free only when every such batch opened before it is
+# read, so the oldest free the most). Each one read whole at one head (pulls/<n>: its head and file count, at most 299;
+# then its files, renames with both names; the head asked again after, unchanged) is written to <out paths> as
+# "<number>\t<path>" lines in place of its description, and dropped from <out moved>: it then holds only its own files'
+# receipts, as a batch the map read. One not read whole holds as before. A batch read whole is kept in
+# SITE_UNREAD_REST_CACHE (default $RUNNER_TEMP/unread-rest-cache: the lane job's later claims) by its head: when a later
+# claim finds the same head and count, one call (pulls/<n>) reads it. The token is shared by every job of the repository:
+# before each batch its allowance is read again (rate_limit, not counted against it) and the batch is asked only while
+# over 5 calls stay above SITE_UNREAD_REST_FLOOR (25) % of its hour's allowance (unreadable: nothing more asked). At most
+# SITE_UNREAD_REST_CALLS (300) calls a claim and SITE_UNREAD_REST_HOUR (600) in the job's last hour, within
+# SITE_UNREAD_REST_SECONDS (90) and before SITE_DEADLINE; three failed calls in a row stop it, and a refusal (403 or 429)
+# stops the job's later claims too for SITE_UNREAD_REST_COOL (900) s (the stamp and the count beside the cache: one job's
+# own, SITE_UNREAD_REST_STATE, default $RUNNER_TEMP; none: the claim's own limits only). SITE_UNREAD_REST=0: none (copies
+# of the inputs). 26 Dec,
+# site-2: claims of 141 and 101 receipts had 54 and 86 deferred by 90 and 111 unread batches, and landed nothing. Prints the
+# number read.
+unread_rest_paths() {
+  local miss=$1 qp=$2 mv=$3 oqp=$4 omv=$5 oq=${6:-} newest=${7:-} n=0 calls=0 fails=0 t0 left u count head head2 page got rows names rc ok=" "
+  local cache=${SITE_UNREAD_REST_CACHE-${RUNNER_TEMP:+$RUNNER_TEMP/unread-rest-cache}} max secs floor hour cool now
+  local sd=${SITE_UNREAD_REST_STATE-${RUNNER_TEMP:-}}
+  { cp -f "$qp" "$oqp.t" 2>/dev/null || : > "$oqp.t"; } && mv -f "$oqp.t" "$oqp"
+  { cp -f "$mv" "$omv.t" 2>/dev/null || : > "$omv.t"; } && mv -f "$omv.t" "$omv"
+  [[ ${SITE_UNREAD_REST:-1} != 0 && -s $miss && -s $oq && $newest =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || { echo 0; return 0; }
+  max=${SITE_UNREAD_REST_CALLS:-300} secs=${SITE_UNREAD_REST_SECONDS:-90} floor=${SITE_UNREAD_REST_FLOOR:-25}
+  hour=${SITE_UNREAD_REST_HOUR:-600} cool=${SITE_UNREAD_REST_COOL:-900}
+  [[ $max =~ ^[0-9]{1,4}$ ]] || max=300; [[ $secs =~ ^[0-9]{1,4}$ ]] || secs=90; [[ $floor =~ ^[0-9]{1,2}$ ]] || floor=25
+  [[ $hour =~ ^[0-9]{1,5}$ ]] || hour=600; [[ $cool =~ ^[0-9]{1,5}$ ]] || cool=900
+  max=$(( 10#$max )); t0=$(date +%s); now=$t0
+  # (the job's own: a refusal's pause, and the calls of its last hour)
+  if [[ -n $sd && -d $sd ]]; then
+    if [[ $(head -c 20 "$sd/unread-rest-refused" 2>/dev/null) =~ ^([0-9]+) ]] && (( now - BASH_REMATCH[1] < 10#$cool && BASH_REMATCH[1] <= now )); then
+      echo 0; return 0
+    fi
+    hour=$(( 10#$hour - $(awk -v now="$now" '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 <= now && now - $1 < 3600 { u += $2 } END { print u + 0 }' "$sd/unread-rest-calls" 2>/dev/null || echo 0) ))
+    (( hour < max )) && max=$hour
+  fi
+  (( max > 0 )) || { echo 0; return 0; }
+  : > "$oqp.rest"; : > "$oqp.cache"
+  _urp_room() {  # 0 when the shared token keeps over 5 calls above the floor now (rate_limit, not counted); 1 when not, or unread
+    local r; r=$(timeout 15 gh api rate_limit --jq '"\(.resources.core.remaining) \(.resources.core.limit)"' 2> /dev/null)
+    [[ $r =~ ^([0-9]+)\ ([1-9][0-9]*)$ ]] && (( BASH_REMATCH[1] - BASH_REMATCH[2] * 10#$floor / 100 > 5 ))
+  }
+  _urp_call() {  # <path> <jq>: one call within what is left, its answer in <out paths>.out; a failure counted, a refusal ends the reading
+    left=$(( 10#$secs - ($(date +%s) - t0) )); [[ ${SITE_DEADLINE:-} =~ ^[0-9]+$ ]] && (( SITE_DEADLINE - $(date +%s) < left )) && left=$(( SITE_DEADLINE - $(date +%s) ))
+    (( left >= 3 && calls < max && fails < 3 )) || return 2
+    calls=$(( calls + 1 ))
+    timeout "$(( left < 30 ? left : 30 ))" gh api "repos/$REPO/$1" --jq "$2" > "$oqp.out" 2> "$oqp.err" && { fails=0; return 0; }
+    fails=$(( fails + 1 ))
+    if grep -qE 'HTTP (403|429)' "$oqp.err" 2>/dev/null; then
+      fails=3; [[ -z $sd || ! -d $sd ]] || { date +%s > "$sd/unread-rest-refused.t" && mv -f "$sd/unread-rest-refused.t" "$sd/unread-rest-refused"; } 2>/dev/null
+    fi
+    return 1
+  }
+  # (holding all: listed by no description line, or moved; opened no later than the newest receipt; oldest first)
+  while read -r u; do
+    (( fails < 3 && calls < max )) && _urp_room || break
+    _urp_call "pulls/$u" '"\(.changed_files) \(.head.sha)"'; rc=$?; (( rc == 0 )) || { (( rc == 2 )) && break; continue; }
+    got=$(cat "$oqp.out")
+    read -r count head <<< "$got"
+    [[ $count =~ ^[0-9]+$ && $head =~ ^[0-9a-f]{40}$ ]] && (( count >= 1 && count <= 299 )) || continue
+    # (read whole at this head by an earlier claim of this job: its files as then)
+    if [[ -n $cache && -s $cache ]] && names=$(awk -F'\t' -v u="$u" -v h="$head" -v c="$count" '$1 == u && $2 == h && $3 == c { print $4 }' "$cache" 2>/dev/null) && [[ -n $names ]]; then
+      awk -v u="$u" '{ print u "\t" $0 }' <<< "$names" >> "$oqp.rest"
+      awk -v u="$u" -v h="$head" -v c="$count" '{ print u "\t" h "\t" c "\t" $0 }' <<< "$names" >> "$oqp.cache"
+      ok+="$u "; n=$(( n + 1 )); continue
+    fi
+    names=""; rows=0
+    for page in 1 2 3; do
+      _urp_call "pulls/$u/files?per_page=100&page=$page" '.[] | [.filename, (.previous_filename // empty)] | join("\t")'; rc=$?
+      (( rc == 0 )) || { names=""; rows=-1; break; }
+      got=$(cat "$oqp.out")
+      [[ -n $got ]] || break
+      names+="$got"$'\n'; rows=$(( rows + $(grep -c . <<< "$got") ))
+      (( $(grep -c . <<< "$got") == 100 )) || break
+    done
+    (( rc == 2 )) && break
+    (( rows == count )) || continue
+    _urp_call "pulls/$u" '.head.sha'; rc=$?; (( rc == 2 )) && break
+    (( rc == 0 )) && head2=$(cat "$oqp.out") && [[ $head2 == "$head" ]] || continue
+    names=$(tr '\t' '\n' <<< "$names" | grep . | sort -u)
+    awk -v u="$u" '{ print u "\t" $0 }' <<< "$names" >> "$oqp.rest"
+    awk -v u="$u" -v h="$head" -v c="$count" '{ print u "\t" h "\t" c "\t" $0 }' <<< "$names" >> "$oqp.cache"
+    ok+="$u "; n=$(( n + 1 ))
+  done < <(awk -v nw="$newest" 'FILENAME == ARGV[1] { if ($1 ~ /^[1-9][0-9]*$/) m[$1] = 1; next }
+             FILENAME == ARGV[2] { split($0, f, "\t"); listed[f[1]] = 1; next }
+             FILENAME == ARGV[3] { if ($1 ~ /^[1-9][0-9]*$/) mv[$1] = 1; next }
+             ($1 in m) && !($1 in seen) && (!($1 in listed) || ($1 in mv)) && ($3 !~ /^[0-9]{4}-/ || $3 <= nw) { seen[$1] = 1; print $1 }' \
+           "$miss" "$qp" "$mv" "$oq" 2>/dev/null)
+  if (( n )); then
+    if awk -F'\t' -v r="$ok" 'BEGIN { split(r, a, " "); for (i in a) d[a[i]] = 1 } !($1 in d)' "$qp" > "$oqp.t" 2>/dev/null &&
+       cat "$oqp.rest" >> "$oqp.t" &&
+       awk -v r="$ok" 'BEGIN { split(r, a, " "); for (i in a) d[a[i]] = 1 } !($1 in d)' "$mv" > "$omv.t" 2>/dev/null; then
+      mv -f "$oqp.t" "$oqp" && mv -f "$omv.t" "$omv"
+    else
+      n=0   # (the copies of the inputs stay: as before)
+    fi
+  fi
+  # (the job's cache: those read now, and the earlier ones still unread by the map and not asked now; bounded by the queue)
+  if [[ -n $cache ]] && { [[ -f $cache ]] || : > "$cache"; } 2>/dev/null; then
+    awk -F'\t' -v r="$ok" 'BEGIN { split(r, a, " "); for (i in a) d[a[i]] = 1 }
+      FILENAME == ARGV[1] { if ($1 ~ /^[1-9][0-9]*$/) m[$1] = 1; next } FILENAME == ARGV[2] { print; next }
+      ($1 in m) && !($1 in d) && NF == 4' "$miss" "$oqp.cache" "$cache" 2>/dev/null > "$cache.t" && mv -f "$cache.t" "$cache" || rm -f "$cache.t"
+  fi
+  [[ -z $sd || ! -d $sd ]] || (( calls == 0 )) || echo "$now $calls" >> "$sd/unread-rest-calls" 2>/dev/null
+  rm -f "$oqp.rest" "$oqp.t" "$omv.t" "$oqp.err" "$oqp.out" "$oqp.cache"
+  echo "$n"
+}
 open_unread_firsts() {
   [[ -s $1.missing ]] || return 0
   awk -v ex="$([[ ! -s $1.expired ]] || echo "$1.expired")" '
@@ -1860,7 +1972,8 @@ _open_blocker_has() {  # $1 the map, $2 the batch, $3 the path: 0 it has the fil
     fetched=0; [[ -f $map.recheck ]] && fetched=$(awk -F'\t' '$3 == "fetch"' "$map.recheck" | wc -l)
     if (( fetched < max )); then
       how=fetch
-      if _bop_git 120 -C "$WS" fetch -q --no-tags --refmap= origin "+refs/pull/$n/head:refs/batch/open/$n" 2>/dev/null; then
+      main_tips
+      if _bop_git 120 -C "$WS" fetch -q --no-tags --refmap= "${MAIN_TIPS[@]}" origin "+refs/pull/$n/head:refs/batch/open/$n" 2>/dev/null; then
         cur=$(_bop_git 0 -C "$WS" rev-parse -q --verify "refs/batch/open/$n^{commit}" 2>/dev/null) || cur=unknown
       else cur=unknown; fi
     else
@@ -2281,7 +2394,8 @@ _bop_whole_keep() {  # $1 kept dir, $2 the map, $3 the extra object directories 
     done < <(awk 'FILENAME == ARGV[1] { if ($2 == "commit") h[$1] = 1; next } !($1 in h)' "$out.several.here" "$out.several.t")
     if (( ${#want[@]} && ! ${refused:-0} && $(_map_cooldown "$kept") == 0 )); then
       left=$(_heads_left 60 "$end") || { : > "$out.whole"; return 0; }
-      timeout "$left" git -C "$WS" fetch -q --no-tags --refmap= origin "${want[@]}" 2> "$out.several.err" ||
+      main_tips
+      timeout "$left" git -C "$WS" fetch -q --no-tags --refmap= "${MAIN_TIPS[@]}" origin "${want[@]}" 2> "$out.several.err" ||
         { if _map_throttled "$out.several.err"; then _map_note_refused "$kept"; fi; }
     fi
     while read -r sha mb ref; do

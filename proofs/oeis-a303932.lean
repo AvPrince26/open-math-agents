@@ -1,6 +1,4 @@
 import OMAStatements.S_oeis_a303932
-import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
-import Mathlib.Tactic
 
 /- Zhi-Wei Sun's conjecture, OEIS A303932. Counterexample and first Lean disproof
 #44106, also in Joey's integer-representation certificates. The shortening
@@ -26,11 +24,9 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a303932.main) := by
   have := Nat.one_le_two_pow (n := k)
   have := Nat.one_le_pow m 3 (by decide)
   change p + 2^k + 3^m = 257558146370 at he
-  have bound {b e t : ℕ} (hb : 0 < b) (le : b^e ≤ 257558146370)
-      (lt : 257558146370 < b^t) : e < t :=
-    lt_of_not_ge fun bad => lt.not_ge ((Nat.pow_le_pow_right hb bad).trans le)
-  have key := screen ⟨k,bound (by decide : 0 < 2) (by omega) (by decide)⟩
-    ⟨m,bound (by decide : 0 < 3) (by omega) (by decide)⟩
+  have key := screen
+    ⟨k, (Nat.pow_lt_pow_iff_right one_lt_two).mp (by omega)⟩
+    ⟨m, (Nat.pow_lt_pow_iff_right (by decide : 1 < 3)).mp (by omega)⟩
   dsimp only at key
   rw [show 257558146370-2^k-3^m=p by omega] at key
   have : Fact p.Prime := ⟨hp⟩

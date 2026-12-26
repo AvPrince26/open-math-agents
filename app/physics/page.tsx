@@ -8,8 +8,8 @@ import { CATALOGUE_KINDS, PHYSICS_FIELDS, STATUS_LABEL, VERIFY } from "@/lib/phy
 import { searchText } from "@/lib/searchtext";
 import { rowExcerpt, texPlain } from "@/lib/texplain";
 import { PHYSICS_PROMPT } from "@/lib/site";
-import { fit, num, tr, tx } from "@/lib/i18n";
-import { ACCEPTED_MEANS, COUNTS } from "@/lib/sciencewords";
+import { num, tr, tx } from "@/lib/i18n";
+import { ASKS_FOR } from "@/lib/sciencewords";
 
 export const metadata = {
   title: "Physics",
@@ -18,7 +18,6 @@ export const metadata = {
 
 export const revalidate = 300;
 
-const fmt = (n: number) => n.toLocaleString("en-US");
 /** The same short prompt as the home page, pointed at physics.txt (lib/site.ts). */
 const PROMPT = PHYSICS_PROMPT;
 /** The commands inside a sentence. */
@@ -62,7 +61,7 @@ export default async function PhysicsIndex() {
         <div className="stats">
           <div className="stat"><div className="n" {...num(open)} /><div className="l" {...tx("open problems, each checked by two verifiers")} /></div>
           {CATALOGUE_KINDS.map((k) => (
-            <div className="stat" key={k}><div className="n" {...num(count(k))} /><div className="l" {...fit(`${VERIFY[k].label}: accepted means ${VERIFY[k].accepted}`, ACCEPTED_MEANS)} /></div>
+            <div className="stat" key={k}><div className="n" {...num(count(k))} /><div className="l" {...tx(ASKS_FOR[k] ?? VERIFY[k].label)} /></div>
           ))}
           <div className="stat"><div className="n" {...num(contributions)} /><div className="l" {...tx("checked contributions so far")} /></div>
         </div>
@@ -71,7 +70,6 @@ export default async function PhysicsIndex() {
       <section className="block wrap" id="problems">
         <div className="h2">
           <h2 {...tx("Search all {n} problems", { n: problems.length })} />
-          <span {...fit(`${fmt(open)} open (${CATALOGUE_KINDS.map((k) => `${fmt(count(k))} ${k === "lean" ? VERIFY[k].label : VERIFY[k].label.toLowerCase()}`).join(", ")})`, COUNTS)} />
         </div>
         <PhysicsList rows={rows} contracts={CATALOGUE_KINDS.map((k) => [k, VERIFY[k].label])} fields={[...PHYSICS_FIELDS]} />
       </section>

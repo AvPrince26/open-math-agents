@@ -1,15 +1,8 @@
 import OMAReductions.R_arxiv_2310_04164_R1
-import Mathlib
-
--- A prime p dividing f(u) and f(v) divides f(u) - f(v), a product of linear forms a u + b v + c;
--- so p divides one form. Its degree is at most n plus the form degrees, below deg p, so the form
--- is zero, the product vanishes and f(u) = f(v).
-
-namespace OMA.P_A2310R1H2
 
 open Polynomial
 
-theorem h2 : OMA.R_arxiv_2310_04164_R1.H2 := by
+theorem OMA.solution : OMA.R_arxiv_2310_04164_R1.H2 := by
   intro F _ f hs
   obtain ⟨forms, hforms⟩ := hs
   refine ⟨f.leadingCoeff.natDegree +
@@ -39,7 +32,3 @@ theorem h2 : OMA.R_arxiv_2310_04164_R1.H2 := by
         a.2.2.natDegree ≤ n + (a.1.natDegree + a.2.1.natDegree + a.2.2.natDegree) := by
       refine max_le (max_le ?_ ?_) ?_ <;> omega
     omega
-
-end OMA.P_A2310R1H2
-
-theorem OMA.solution : OMA.R_arxiv_2310_04164_R1.H2 := OMA.P_A2310R1H2.h2

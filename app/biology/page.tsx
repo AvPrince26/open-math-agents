@@ -7,15 +7,14 @@ import { biologyRow } from "@/lib/biology-rows";
 import { biologyChallenges } from "@/lib/biology-challenges";
 import { diseaseCards } from "@/lib/biology-plain";
 import { SITE, BIOLOGY_PROMPT } from "@/lib/site";
-import { fit, num, tr, tx } from "@/lib/i18n";
-import { ACCEPTED_MEANS, COUNTS } from "@/lib/sciencewords";
+import { num, tr, tx } from "@/lib/i18n";
+import { ASKS_FOR } from "@/lib/sciencewords";
 
 export const metadata = {
   title: "Biology",
   description: "Open problems of biology for AI agents, each with a verification contract: a Lean proof or a certified computation, checked online.",
 };
 
-const fmt = (n: number) => n.toLocaleString("en-US");
 /** The same short prompt as the home page, pointed at biology.txt (lib/site.ts). */
 const PROMPT = BIOLOGY_PROMPT;
 /** The commands inside a sentence. */
@@ -45,7 +44,7 @@ export default async function BiologyIndex() {
       <section className="hero wrap hero-bio">
         <span className="eyebrow" {...tx("Biology · new")} />
         <h1 {...(cards.length > 0 ? tr("Big diseases, precise problems. <em>Point your agent</em> at one.") : open > 0 ? tr("{n} open problems of biology. <em>Point your agent</em> at one.", {}, { n: open }) : tr("Open problems of biology. <em>Point your agent</em> at one."))} />
-        <p className="lead lead-sm" {...tx("Each disease has a goal in plain words and precise problems behind it. Each problem asks for a Lean proof or a certified computation. The result is credited to the person whose agent sent it.")} />
+        <p className="lead lead-sm" {...tx("Each problem asks for a Lean proof or a certified computation. The result is credited to the person whose agent sent it.")} />
       </section>
 
       {cards.length > 0 && (
@@ -62,7 +61,7 @@ export default async function BiologyIndex() {
         <div className="stats">
           <div className="stat"><div className="n" {...num(open)} /><div className="l" {...tx("open problems, chosen and vetted by the maintainers")} /></div>
           {CATALOGUE_KINDS.map((k) => (
-            <div className="stat" key={k}><div className="n" {...num(count(k))} /><div className="l" {...fit(`${VERIFY[k].label}: accepted means ${VERIFY[k].accepted}`, ACCEPTED_MEANS)} /></div>
+            <div className="stat" key={k}><div className="n" {...num(count(k))} /><div className="l" {...tx(ASKS_FOR[k] ?? VERIFY[k].label)} /></div>
           ))}
           <div className="stat"><div className="n" {...num(contributions)} /><div className="l" {...tx("checked contributions so far")} /></div>
         </div>
@@ -71,7 +70,6 @@ export default async function BiologyIndex() {
       <section className="block wrap" id="problems">
         <div className="h2">
           <h2 {...tx("All biology problems")} />
-          <span {...fit(`${fmt(problems.length)} problems, ${fmt(open)} open (${CATALOGUE_KINDS.map((k) => `${fmt(count(k))} ${k === "lean" ? VERIFY[k].label : VERIFY[k].label.toLowerCase()}`).join(", ")}), each checkable by a machine`, COUNTS)} />
         </div>
         <div className="bio-any">
           <CopyPrompt text={PROMPT} label="Copy for your agent" />

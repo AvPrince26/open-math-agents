@@ -227,52 +227,17 @@ private lemma A184145_small : A184145 1 = 43 ∧ A184145 2 = 499 := by
   obtain ⟨h1, h2⟩ := rawCount_small
   simp [A184145_eq_rawCount_div, h1, h2]
 
-private lemma coeff_X_pow_mul_eq (k : ℕ) (f : PowerSeries ℤ) (n : ℕ) :
-    PowerSeries.coeff n (PowerSeries.X ^ k * f) =
-      if k ≤ n then PowerSeries.coeff (n - k) f else 0 := by
-  rw [PowerSeries.coeff_mul]
-  split_ifs with hk
-  · rw [Finset.sum_eq_single (k, n - k)]
-    · rw [PowerSeries.coeff_X_pow, if_pos rfl, one_mul]
-    · intro p hp hne
-      rw [Finset.mem_antidiagonal] at hp
-      have hne1 : p.1 ≠ k := fun h => hne (Prod.ext h (by omega))
-      rw [PowerSeries.coeff_X_pow, if_neg hne1, zero_mul]
-    · intro hnot; exfalso; apply hnot; rw [Finset.mem_antidiagonal]; omega
-  · apply Finset.sum_eq_zero
-    intro p hp; rw [Finset.mem_antidiagonal] at hp
-    rw [PowerSeries.coeff_X_pow, if_neg (by omega), zero_mul]
-
+open PowerSeries in
+set_option maxHeartbeats 1200000 in
 private lemma A184145_gf :
-    (1 - 9 * PowerSeries.X - 28 * PowerSeries.X ^ 2) *
-      PowerSeries.mk (fun n => if n = 0 then (0 : ℤ) else (A184145 n : ℤ)) =
-      PowerSeries.X * (43 + 112 * PowerSeries.X) := by
-  set F : PowerSeries ℤ := PowerSeries.mk (fun n => if n = 0 then (0 : ℤ) else (A184145 n : ℤ))
-  have hlhs : (1 - 9 * PowerSeries.X - 28 * PowerSeries.X ^ 2) * F =
-      F - PowerSeries.C 9 * (PowerSeries.X ^ 1 * F) -
-        PowerSeries.C 28 * (PowerSeries.X ^ 2 * F) := by
-    have h9 : PowerSeries.C (9 : ℤ) = (9 : PowerSeries ℤ) := rfl
-    have h28 : PowerSeries.C (28 : ℤ) = (28 : PowerSeries ℤ) := rfl
-    rw [h9, h28, pow_one]; ring
-  have hrhs : (PowerSeries.X : PowerSeries ℤ) * (43 + 112 * PowerSeries.X) =
-      PowerSeries.C 43 * PowerSeries.X + PowerSeries.C 112 * PowerSeries.X ^ 2 := by
-    have h43 : PowerSeries.C (43 : ℤ) = (43 : PowerSeries ℤ) := rfl
-    have h112 : PowerSeries.C (112 : ℤ) = (112 : PowerSeries ℤ) := rfl
-    rw [h43, h112]; ring
-  rw [hlhs, hrhs]
-  ext n
-  simp only [map_add, map_sub, PowerSeries.coeff_C_mul, coeff_X_pow_mul_eq,
-    PowerSeries.coeff_X_pow, PowerSeries.coeff_X]
+    (1 - 9 * X - 28 * X ^ 2) *
+      mk (fun n => if n = 0 then (0 : ℤ) else (A184145 n : ℤ)) =
+      X * (43 + 112 * X) := by
   obtain ⟨h1, h2⟩ := A184145_small
-  by_cases hn2 : n ≤ 2
-  · interval_cases n <;> simp [F, h1, h2]
-  · simp only [F, PowerSeries.coeff_mk, show n ≠ 0 by omega, show n ≠ 1 by omega,
-      show n ≠ 2 by omega, show 1 ≤ n by omega, show 2 ≤ n by omega,
-      show n - 1 ≠ 0 by omega, show n - 2 ≠ 0 by omega, ↓reduceIte, mul_zero, add_zero]
-    have hrec := A184145_rec (n - 3)
-    simp only [show n - 3 + 3 = n by omega, show n - 3 + 2 = n - 1 by omega,
-      show n - 3 + 1 = n - 2 by omega] at hrec
-    linarith
+  ext (_|_|_|m) <;>
+    simp [h1,h2,pow_succ,mul_add,sub_mul,mul_assoc,coeff_succ_X_mul,
+      coeff_X,coeff_C_mul,coeff_mul_C,-eq_intCast,← map_ofNat (C : ℤ →+* _)]
+  linear_combination A184145_rec m
 
 private lemma A184145_binet (n : ℕ) (hn : 1 ≤ n) :
     (A184145 n : ℝ) =

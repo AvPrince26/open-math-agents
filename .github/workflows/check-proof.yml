@@ -44,6 +44,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OMA_COMPARE_SPLIT: ${{ vars.OMA_COMPARE_SPLIT }}  # "0": a failed comparison of main is not asked in halves
         run: |
           set -euo pipefail
           state="$RUNNER_TEMP/check-source"; mkdir -p "$state"

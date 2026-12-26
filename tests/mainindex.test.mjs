@@ -50,7 +50,7 @@ test("normLen is tools/prooflen.py's length: random sources", () => {
 });
 
 test("normLen's whitespace is Python's, over every code point", () => {
-  const prog = "import re, sys, json; print(json.dumps([c for c in range(sys.maxunicode + 1) if re.match(r'\\s', chr(c))]))";
+  const prog = "import re, sys, json; space = re.compile(r'\\s').match; print(json.dumps([c for c in range(sys.maxunicode + 1) if space(chr(c))]))";
   const py = new Set(JSON.parse(execFileSync("python3", ["-I", "-c", prog]).toString()));
   const js = new Set();
   for (let c = 0; c <= 0x10ffff; c++) {

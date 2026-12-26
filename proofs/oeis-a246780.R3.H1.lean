@@ -593,440 +593,275 @@ def B23 : List ℕ := [1289677, 1291453, 1293239, 1295033, 1296829, 1298617, 130
 
 def B24 : List ℕ := [1480261, 1482307, 1484359, 1486411, 1488467, 1490527, 1492577, 1494643, 1496717, 1498789, 1500859, 1502939, 1505011, 1507097, 1509187, 1511273, 1513367]
 
--- All the computations, checked one after another by the kernel.
+-- Certify the sieve blocks and chain segments independently.
 set_option maxHeartbeats 0 in
-theorem all_ok : (S0 = (List.range' 0 542).filter isP) ∧
-    (S1 = (List.range' 542 682).filter isP) ∧
-    (S2 = (List.range' 1224 764).filter isP) ∧
-    (S3 = (List.range' 1988 754).filter isP) ∧
-    (S4 = (List.range' 2742 830).filter isP) ∧
-    (S5 = (List.range' 3572 838).filter isP) ∧
-    (S6 = (List.range' 4410 870).filter isP) ∧
-    (S7 = (List.range' 5280 854).filter isP) ∧
-    (S8 = (List.range' 6134 864).filter isP) ∧
-    (S9 = (List.range' 6998 922).filter isP) ∧
-    (S10 = (List.range' 7920 912).filter isP) ∧
-    (S11 = (List.range' 8832 902).filter isP) ∧
-    (S12 = (List.range' 9734 924).filter isP) ∧
-    (S13 = (List.range' 10658 1000).filter isP) ∧
-    (S14 = (List.range' 11658 896).filter isP) ∧
-    (S15 = (List.range' 12554 946).filter isP) ∧
-    (S16 = (List.range' 13500 1020).filter isP) ∧
-    (S17 = (List.range' 14520 882).filter isP) ∧
-    (S18 = (List.range' 15402 980).filter isP) ∧
-    (S19 = (List.range' 16382 1008).filter isP) ∧
-    (ds2 = (List.range 1231).filter isP) ∧
-    (look 1900 = 16411) ∧
-    ((List.range' 31 100).all okA = true) ∧
-    ((List.range' 131 100).all okA = true) ∧
-    ((List.range' 231 100).all okA = true) ∧
-    ((List.range' 331 100).all okA = true) ∧
-    ((List.range' 431 100).all okA = true) ∧
-    ((List.range' 531 100).all okA = true) ∧
-    ((List.range' 631 100).all okA = true) ∧
-    ((List.range' 731 100).all okA = true) ∧
-    ((List.range' 831 100).all okA = true) ∧
-    ((List.range' 931 100).all okA = true) ∧
-    ((List.range' 1031 100).all okA = true) ∧
-    ((List.range' 1131 100).all okA = true) ∧
-    ((List.range' 1231 100).all okA = true) ∧
-    ((List.range' 1331 100).all okA = true) ∧
-    ((List.range' 1431 100).all okA = true) ∧
-    ((List.range' 1531 100).all okA = true) ∧
-    ((List.range' 1631 100).all okA = true) ∧
-    ((List.range' 1731 100).all okA = true) ∧
-    ((List.range' 1831 71).all okA = true) ∧
-    (chk (16411 :: B0) = true) ∧
-    (chk (21179 :: B1) = true) ∧
-    (chk (26539 :: B2) = true) ∧
-    (chk (33023 :: B3) = true) ∧
-    (chk (41399 :: B4) = true) ∧
-    (chk (52189 :: B5) = true) ∧
-    (chk (65027 :: B6) = true) ∧
-    (chk (79427 :: B7) = true) ∧
-    (chk (97187 :: B8) = true) ∧
-    (chk (119039 :: B9) = true) ∧
-    (chk (146249 :: B10) = true) ∧
-    (chk (177239 :: B11) = true) ∧
-    (chk (211433 :: B12) = true) ∧
-    (chk (252457 :: B13) = true) ∧
-    (chk (301877 :: B14) = true) ∧
-    (chk (361183 :: B15) = true) ∧
-    (chk (432301 :: B16) = true) ∧
-    (chk (506929 :: B17) = true) ∧
-    (chk (592693 :: B18) = true) ∧
-    (chk (693257 :: B19) = true) ∧
-    (chk (811127 :: B20) = true) ∧
-    (chk (949391 :: B21) = true) ∧
-    (chk (1111247 :: B22) = true) ∧
-    (chk (1287917 :: B23) = true) ∧
-    (chk (1478209 :: B24) = true) ∧
-    (lastOf 16411 B0 = 21179) ∧
-    (lastOf 21179 B1 = 26539) ∧
-    (lastOf 26539 B2 = 33023) ∧
-    (lastOf 33023 B3 = 41399) ∧
-    (lastOf 41399 B4 = 52189) ∧
-    (lastOf 52189 B5 = 65027) ∧
-    (lastOf 65027 B6 = 79427) ∧
-    (lastOf 79427 B7 = 97187) ∧
-    (lastOf 97187 B8 = 119039) ∧
-    (lastOf 119039 B9 = 146249) ∧
-    (lastOf 146249 B10 = 177239) ∧
-    (lastOf 177239 B11 = 211433) ∧
-    (lastOf 211433 B12 = 252457) ∧
-    (lastOf 252457 B13 = 301877) ∧
-    (lastOf 301877 B14 = 361183) ∧
-    (lastOf 361183 B15 = 432301) ∧
-    (lastOf 432301 B16 = 506929) ∧
-    (lastOf 506929 B17 = 592693) ∧
-    (lastOf 592693 B18 = 693257) ∧
-    (lastOf 693257 B19 = 811127) ∧
-    (lastOf 811127 B20 = 949391) ∧
-    (lastOf 949391 B21 = 1111247) ∧
-    (lastOf 1111247 B22 = 1287917) ∧
-    (lastOf 1287917 B23 = 1478209) ∧
-    (lastOf 1478209 B24 = 1513367) :=
-  ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   ⟨by decide +kernel,
-   by decide +kernel⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+theorem sieve0 : S0 = (List.range' 0 542).filter isP := by decide +kernel
 
-theorem ka0 : (List.range' 31 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve1 : S1 = (List.range' 542 682).filter isP := by decide +kernel
 
-theorem ka1 : (List.range' 131 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve2 : S2 = (List.range' 1224 764).filter isP := by decide +kernel
 
-theorem ka2 : (List.range' 231 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve3 : S3 = (List.range' 1988 754).filter isP := by decide +kernel
 
-theorem ka3 : (List.range' 331 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve4 : S4 = (List.range' 2742 830).filter isP := by decide +kernel
 
-theorem ka4 : (List.range' 431 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve5 : S5 = (List.range' 3572 838).filter isP := by decide +kernel
 
-theorem ka5 : (List.range' 531 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve6 : S6 = (List.range' 4410 870).filter isP := by decide +kernel
 
-theorem ka6 : (List.range' 631 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve7 : S7 = (List.range' 5280 854).filter isP := by decide +kernel
 
-theorem ka7 : (List.range' 731 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve8 : S8 = (List.range' 6134 864).filter isP := by decide +kernel
 
-theorem ka8 : (List.range' 831 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve9 : S9 = (List.range' 6998 922).filter isP := by decide +kernel
 
-theorem ka9 : (List.range' 931 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve10 : S10 = (List.range' 7920 912).filter isP := by decide +kernel
 
-theorem ka10 : (List.range' 1031 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve11 : S11 = (List.range' 8832 902).filter isP := by decide +kernel
 
-theorem ka11 : (List.range' 1131 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve12 : S12 = (List.range' 9734 924).filter isP := by decide +kernel
 
-theorem ka12 : (List.range' 1231 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve13 : S13 = (List.range' 10658 1000).filter isP := by decide +kernel
 
-theorem ka13 : (List.range' 1331 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve14 : S14 = (List.range' 11658 896).filter isP := by decide +kernel
 
-theorem ka14 : (List.range' 1431 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve15 : S15 = (List.range' 12554 946).filter isP := by decide +kernel
 
-theorem ka15 : (List.range' 1531 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve16 : S16 = (List.range' 13500 1020).filter isP := by decide +kernel
 
-theorem ka16 : (List.range' 1631 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve17 : S17 = (List.range' 14520 882).filter isP := by decide +kernel
 
-theorem ka17 : (List.range' 1731 100).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve18 : S18 = (List.range' 15402 980).filter isP := by decide +kernel
 
-theorem ka18 : (List.range' 1831 71).all okA = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem sieve19 : S19 = (List.range' 16382 1008).filter isP := by decide +kernel
 
-theorem kc0 : chk (16411 :: B0) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem divisors_eq : ds2 = (List.range 1231).filter isP := by decide +kernel
 
-theorem kl0 : lastOf 16411 B0 = 21179 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem boundary_prime : look 1900 = 16411 := by decide +kernel
 
-theorem kc1 : chk (21179 :: B1) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc0 : chk (16411 :: B0) = true := by decide +kernel
 
-theorem kl1 : lastOf 21179 B1 = 26539 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl0 : lastOf 16411 B0 = 21179 := by decide +kernel
 
-theorem kc2 : chk (26539 :: B2) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc1 : chk (21179 :: B1) = true := by decide +kernel
 
-theorem kl2 : lastOf 26539 B2 = 33023 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl1 : lastOf 21179 B1 = 26539 := by decide +kernel
 
-theorem kc3 : chk (33023 :: B3) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc2 : chk (26539 :: B2) = true := by decide +kernel
 
-theorem kl3 : lastOf 33023 B3 = 41399 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl2 : lastOf 26539 B2 = 33023 := by decide +kernel
 
-theorem kc4 : chk (41399 :: B4) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc3 : chk (33023 :: B3) = true := by decide +kernel
 
-theorem kl4 : lastOf 41399 B4 = 52189 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl3 : lastOf 33023 B3 = 41399 := by decide +kernel
 
-theorem kc5 : chk (52189 :: B5) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc4 : chk (41399 :: B4) = true := by decide +kernel
 
-theorem kl5 : lastOf 52189 B5 = 65027 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl4 : lastOf 41399 B4 = 52189 := by decide +kernel
 
-theorem kc6 : chk (65027 :: B6) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc5 : chk (52189 :: B5) = true := by decide +kernel
 
-theorem kl6 : lastOf 65027 B6 = 79427 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl5 : lastOf 52189 B5 = 65027 := by decide +kernel
 
-theorem kc7 : chk (79427 :: B7) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc6 : chk (65027 :: B6) = true := by decide +kernel
 
-theorem kl7 : lastOf 79427 B7 = 97187 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl6 : lastOf 65027 B6 = 79427 := by decide +kernel
 
-theorem kc8 : chk (97187 :: B8) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc7 : chk (79427 :: B7) = true := by decide +kernel
 
-theorem kl8 : lastOf 97187 B8 = 119039 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl7 : lastOf 79427 B7 = 97187 := by decide +kernel
 
-theorem kc9 : chk (119039 :: B9) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc8 : chk (97187 :: B8) = true := by decide +kernel
 
-theorem kl9 : lastOf 119039 B9 = 146249 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl8 : lastOf 97187 B8 = 119039 := by decide +kernel
 
-theorem kc10 : chk (146249 :: B10) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc9 : chk (119039 :: B9) = true := by decide +kernel
 
-theorem kl10 : lastOf 146249 B10 = 177239 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl9 : lastOf 119039 B9 = 146249 := by decide +kernel
 
-theorem kc11 : chk (177239 :: B11) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc10 : chk (146249 :: B10) = true := by decide +kernel
 
-theorem kl11 : lastOf 177239 B11 = 211433 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl10 : lastOf 146249 B10 = 177239 := by decide +kernel
 
-theorem kc12 : chk (211433 :: B12) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc11 : chk (177239 :: B11) = true := by decide +kernel
 
-theorem kl12 : lastOf 211433 B12 = 252457 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl11 : lastOf 177239 B11 = 211433 := by decide +kernel
 
-theorem kc13 : chk (252457 :: B13) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc12 : chk (211433 :: B12) = true := by decide +kernel
 
-theorem kl13 : lastOf 252457 B13 = 301877 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl12 : lastOf 211433 B12 = 252457 := by decide +kernel
 
-theorem kc14 : chk (301877 :: B14) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc13 : chk (252457 :: B13) = true := by decide +kernel
 
-theorem kl14 : lastOf 301877 B14 = 361183 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl13 : lastOf 252457 B13 = 301877 := by decide +kernel
 
-theorem kc15 : chk (361183 :: B15) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc14 : chk (301877 :: B14) = true := by decide +kernel
 
-theorem kl15 : lastOf 361183 B15 = 432301 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl14 : lastOf 301877 B14 = 361183 := by decide +kernel
 
-theorem kc16 : chk (432301 :: B16) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc15 : chk (361183 :: B15) = true := by decide +kernel
 
-theorem kl16 : lastOf 432301 B16 = 506929 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl15 : lastOf 361183 B15 = 432301 := by decide +kernel
 
-theorem kc17 : chk (506929 :: B17) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc16 : chk (432301 :: B16) = true := by decide +kernel
 
-theorem kl17 : lastOf 506929 B17 = 592693 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl16 : lastOf 432301 B16 = 506929 := by decide +kernel
 
-theorem kc18 : chk (592693 :: B18) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc17 : chk (506929 :: B17) = true := by decide +kernel
 
-theorem kl18 : lastOf 592693 B18 = 693257 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl17 : lastOf 506929 B17 = 592693 := by decide +kernel
 
-theorem kc19 : chk (693257 :: B19) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc18 : chk (592693 :: B18) = true := by decide +kernel
 
-theorem kl19 : lastOf 693257 B19 = 811127 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl18 : lastOf 592693 B18 = 693257 := by decide +kernel
 
-theorem kc20 : chk (811127 :: B20) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc19 : chk (693257 :: B19) = true := by decide +kernel
 
-theorem kl20 : lastOf 811127 B20 = 949391 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl19 : lastOf 693257 B19 = 811127 := by decide +kernel
 
-theorem kc21 : chk (949391 :: B21) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc20 : chk (811127 :: B20) = true := by decide +kernel
 
-theorem kl21 : lastOf 949391 B21 = 1111247 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl20 : lastOf 811127 B20 = 949391 := by decide +kernel
 
-theorem kc22 : chk (1111247 :: B22) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc21 : chk (949391 :: B21) = true := by decide +kernel
 
-theorem kl22 : lastOf 1111247 B22 = 1287917 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl21 : lastOf 949391 B21 = 1111247 := by decide +kernel
 
-theorem kc23 : chk (1287917 :: B23) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc22 : chk (1111247 :: B22) = true := by decide +kernel
 
-theorem kl23 : lastOf 1287917 B23 = 1478209 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem kl22 : lastOf 1111247 B22 = 1287917 := by decide +kernel
 
-theorem kc24 : chk (1478209 :: B24) = true := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+set_option maxHeartbeats 0 in
+theorem kc23 : chk (1287917 :: B23) = true := by decide +kernel
 
-theorem kl24 : lastOf 1478209 B24 = 1513367 := all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+theorem kl23 : lastOf 1287917 B23 = 1478209 := by decide +kernel
 
-theorem S0_len : S0.length = 100 := by decide +kernel
+set_option maxHeartbeats 0 in
+theorem kc24 : chk (1478209 :: B24) = true := by decide +kernel
+
+theorem kl24 : lastOf 1478209 B24 = 1513367 := by decide +kernel
+
+set_option maxHeartbeats 0 in
+/-- The 1871 checks split into 18 full blocks and one block of length 71. -/
+theorem block_ok (i : ℕ) (hi : i < 19) :
+    (List.range' (31 + 100 * i) (min 100 (1871 - 100 * i))).all okA = true := by
+  interval_cases i <;> decide +kernel
 
 theorem L542 : L 542 = L 0 ++ S0 := by
-  rw [show (542 : ℕ) = 0 + 542 by norm_num, L_add, all_ok.1]
-
-theorem S1_len : S1.length = 100 := by decide +kernel
+  rw [show (542 : ℕ) = 0 + 542 by norm_num, L_add, sieve0]
 
 theorem L1224 : L 1224 = L 542 ++ S1 := by
-  rw [show (1224 : ℕ) = 542 + 682 by norm_num, L_add, all_ok.2.1]
-
-theorem S2_len : S2.length = 100 := by decide +kernel
+  rw [show (1224 : ℕ) = 542 + 682 by norm_num, L_add, sieve1]
 
 theorem L1988 : L 1988 = L 1224 ++ S2 := by
-  rw [show (1988 : ℕ) = 1224 + 764 by norm_num, L_add, all_ok.2.2.1]
-
-theorem S3_len : S3.length = 100 := by decide +kernel
+  rw [show (1988 : ℕ) = 1224 + 764 by norm_num, L_add, sieve2]
 
 theorem L2742 : L 2742 = L 1988 ++ S3 := by
-  rw [show (2742 : ℕ) = 1988 + 754 by norm_num, L_add, all_ok.2.2.2.1]
-
-theorem S4_len : S4.length = 100 := by decide +kernel
+  rw [show (2742 : ℕ) = 1988 + 754 by norm_num, L_add, sieve3]
 
 theorem L3572 : L 3572 = L 2742 ++ S4 := by
-  rw [show (3572 : ℕ) = 2742 + 830 by norm_num, L_add, all_ok.2.2.2.2.1]
-
-theorem S5_len : S5.length = 100 := by decide +kernel
+  rw [show (3572 : ℕ) = 2742 + 830 by norm_num, L_add, sieve4]
 
 theorem L4410 : L 4410 = L 3572 ++ S5 := by
-  rw [show (4410 : ℕ) = 3572 + 838 by norm_num, L_add, all_ok.2.2.2.2.2.1]
-
-theorem S6_len : S6.length = 100 := by decide +kernel
+  rw [show (4410 : ℕ) = 3572 + 838 by norm_num, L_add, sieve5]
 
 theorem L5280 : L 5280 = L 4410 ++ S6 := by
-  rw [show (5280 : ℕ) = 4410 + 870 by norm_num, L_add, all_ok.2.2.2.2.2.2.1]
-
-theorem S7_len : S7.length = 100 := by decide +kernel
+  rw [show (5280 : ℕ) = 4410 + 870 by norm_num, L_add, sieve6]
 
 theorem L6134 : L 6134 = L 5280 ++ S7 := by
-  rw [show (6134 : ℕ) = 5280 + 854 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.1]
-
-theorem S8_len : S8.length = 100 := by decide +kernel
+  rw [show (6134 : ℕ) = 5280 + 854 by norm_num, L_add, sieve7]
 
 theorem L6998 : L 6998 = L 6134 ++ S8 := by
-  rw [show (6998 : ℕ) = 6134 + 864 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.1]
-
-theorem S9_len : S9.length = 100 := by decide +kernel
+  rw [show (6998 : ℕ) = 6134 + 864 by norm_num, L_add, sieve8]
 
 theorem L7920 : L 7920 = L 6998 ++ S9 := by
-  rw [show (7920 : ℕ) = 6998 + 922 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.1]
-
-theorem S10_len : S10.length = 100 := by decide +kernel
+  rw [show (7920 : ℕ) = 6998 + 922 by norm_num, L_add, sieve9]
 
 theorem L8832 : L 8832 = L 7920 ++ S10 := by
-  rw [show (8832 : ℕ) = 7920 + 912 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S11_len : S11.length = 100 := by decide +kernel
+  rw [show (8832 : ℕ) = 7920 + 912 by norm_num, L_add, sieve10]
 
 theorem L9734 : L 9734 = L 8832 ++ S11 := by
-  rw [show (9734 : ℕ) = 8832 + 902 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S12_len : S12.length = 100 := by decide +kernel
+  rw [show (9734 : ℕ) = 8832 + 902 by norm_num, L_add, sieve11]
 
 theorem L10658 : L 10658 = L 9734 ++ S12 := by
-  rw [show (10658 : ℕ) = 9734 + 924 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S13_len : S13.length = 100 := by decide +kernel
+  rw [show (10658 : ℕ) = 9734 + 924 by norm_num, L_add, sieve12]
 
 theorem L11658 : L 11658 = L 10658 ++ S13 := by
-  rw [show (11658 : ℕ) = 10658 + 1000 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S14_len : S14.length = 100 := by decide +kernel
+  rw [show (11658 : ℕ) = 10658 + 1000 by norm_num, L_add, sieve13]
 
 theorem L12554 : L 12554 = L 11658 ++ S14 := by
-  rw [show (12554 : ℕ) = 11658 + 896 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S15_len : S15.length = 100 := by decide +kernel
+  rw [show (12554 : ℕ) = 11658 + 896 by norm_num, L_add, sieve14]
 
 theorem L13500 : L 13500 = L 12554 ++ S15 := by
-  rw [show (13500 : ℕ) = 12554 + 946 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S16_len : S16.length = 100 := by decide +kernel
+  rw [show (13500 : ℕ) = 12554 + 946 by norm_num, L_add, sieve15]
 
 theorem L14520 : L 14520 = L 13500 ++ S16 := by
-  rw [show (14520 : ℕ) = 13500 + 1020 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S17_len : S17.length = 100 := by decide +kernel
+  rw [show (14520 : ℕ) = 13500 + 1020 by norm_num, L_add, sieve16]
 
 theorem L15402 : L 15402 = L 14520 ++ S17 := by
-  rw [show (15402 : ℕ) = 14520 + 882 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S18_len : S18.length = 100 := by decide +kernel
+  rw [show (15402 : ℕ) = 14520 + 882 by norm_num, L_add, sieve17]
 
 theorem L16382 : L 16382 = L 15402 ++ S18 := by
-  rw [show (16382 : ℕ) = 15402 + 980 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-
-theorem S19_len : S19.length = 100 := by decide +kernel
+  rw [show (16382 : ℕ) = 15402 + 980 by norm_num, L_add, sieve18]
 
 theorem L17390 : L 17390 = L 16382 ++ S19 := by
-  rw [show (17390 : ℕ) = 16382 + 1008 by norm_num, L_add, all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+  rw [show (17390 : ℕ) = 16382 + 1008 by norm_num, L_add, sieve19]
 
 theorem Ss_flat : Ss.flatten = L 17390 := by
   rw [L17390, L16382, L15402, L14520, L13500, L12554, L11658, L10658, L9734, L8832, L7920, L6998, L6134, L5280, L4410, L3572, L2742, L1988, L1224, L542]
   simp [Ss, L]
 
 theorem Ss_len : ∀ l ∈ Ss, l.length = 100 := by
-  simp [Ss, S0_len, S1_len, S2_len, S3_len, S4_len, S5_len, S6_len, S7_len, S8_len, S9_len, S10_len, S11_len, S12_len, S13_len, S14_len, S15_len, S16_len, S17_len, S18_len, S19_len]
+  decide +kernel
 
 theorem look_eq {i : ℕ} (hi : i < 2000) : look i = Nat.nth Nat.Prime i := by
   have hlen : (L 17390).length = 2000 := by
     rw [← Ss_flat]
-    simp [Ss, S0_len, S1_len, S2_len, S3_len, S4_len, S5_len, S6_len, S7_len, S8_len, S9_len, S10_len, S11_len, S12_len, S13_len, S14_len, S15_len, S16_len, S17_len, S18_len, S19_len]
+    decide +kernel
   have h := (L_spec 17390 (by norm_num)).2 i (by omega)
   rw [look, ← flat_get Ss Ss_len i, Ss_flat, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
   simpa using h
@@ -1034,7 +869,7 @@ theorem look_eq {i : ℕ} (hi : i < 2000) : look i = Nat.nth Nat.Prime i := by
 theorem ds2_two : ∀ p ∈ ds2, 2 ≤ p := by decide +kernel
 
 theorem ds2_complete {q : ℕ} (hq : q < 1231) (hp : q.Prime) : q ∈ ds2 := by
-  rw [all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, List.mem_filter, List.mem_range]
+  rw [divisors_eq, List.mem_filter, List.mem_range]
   exact ⟨hq, isP_complete hp⟩
 
 theorem isQ_sound {n : ℕ} (hn : n < 1515361) (h : isQ n = true) : n.Prime := by
@@ -1228,43 +1063,9 @@ theorem step_real (n p q D L : ℝ) (hn : 0 < n) (hp : 1 ≤ p) (hpq : p ≤ q) 
 
 
 theorem okA_all (m : ℕ) (h1 : 31 ≤ m) (h2 : m ≤ 1901) : okA m = true := by
-  by_cases g0 : m < 131
-  · exact List.all_eq_true.mp ka0 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g1 : m < 231
-  · exact List.all_eq_true.mp ka1 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g2 : m < 331
-  · exact List.all_eq_true.mp ka2 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g3 : m < 431
-  · exact List.all_eq_true.mp ka3 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g4 : m < 531
-  · exact List.all_eq_true.mp ka4 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g5 : m < 631
-  · exact List.all_eq_true.mp ka5 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g6 : m < 731
-  · exact List.all_eq_true.mp ka6 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g7 : m < 831
-  · exact List.all_eq_true.mp ka7 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g8 : m < 931
-  · exact List.all_eq_true.mp ka8 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g9 : m < 1031
-  · exact List.all_eq_true.mp ka9 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g10 : m < 1131
-  · exact List.all_eq_true.mp ka10 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g11 : m < 1231
-  · exact List.all_eq_true.mp ka11 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g12 : m < 1331
-  · exact List.all_eq_true.mp ka12 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g13 : m < 1431
-  · exact List.all_eq_true.mp ka13 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g14 : m < 1531
-  · exact List.all_eq_true.mp ka14 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g15 : m < 1631
-  · exact List.all_eq_true.mp ka15 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g16 : m < 1731
-  · exact List.all_eq_true.mp ka16 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  by_cases g17 : m < 1831
-  · exact List.all_eq_true.mp ka17 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
-  exact List.all_eq_true.mp ka18 m (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  have hi : (m - 31) / 100 < 19 := by omega
+  apply List.all_eq_true.mp (block_ok _ hi) m
+  exact List.mem_range'_1.mpr ⟨by omega, by omega⟩
 
 theorem bval (m : ℕ) (h : okA m = true) (hm : 31 ≤ m) (hm2 : m ≤ 1901) : b m = vget (m - 31) := by
   simp only [okA, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -1294,7 +1095,7 @@ theorem regionC (n : ℕ) (h1 : 1901 ≤ n) (h2 : n < 33609) : b (n + 1) ≤ b n
   have hP0 : 16411 ≤ P := by
     have e : Nat.nth Nat.Prime 1900 = 16411 := by
       rw [← look_eq (show 1900 < 2000 by norm_num)]
-      exact all_ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      exact boundary_prime
     rw [hP, ← e]
     exact Nat.nth_monotone inf (by omega)
   have hPcap : P < 1513367 := by

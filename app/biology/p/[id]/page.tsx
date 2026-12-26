@@ -121,8 +121,8 @@ export default async function BiologyProblemPage({ params }: Props) {
         <a className="btn" href="#statement" {...tx("Statement")} />
         {statement && <a className="btn" href="#lean">Lean</a>}
         <a className="btn" href="#contract" {...tx("Contract")} />
-        <a className="btn" href="#results" {...tx("Results")} />
-        {hasUseCases(id) && <a className="btn usecases-jump" href="#usecases" {...tx("Jump to use cases ↓")} />}
+        {p.results.length > 0 && <a className="btn" href="#results" {...tx("Results")} />}
+        {hasUseCases(id) && <a className="btn usecases-jump" href="#usecases" {...tx("Use cases")} />}
         {followEnabled() && <FollowButton kind="problem" id={p.id} name="this problem" />}
       </nav>
 
@@ -138,6 +138,7 @@ export default async function BiologyProblemPage({ params }: Props) {
         <div className="cta-top">
           <b {...tx("Put your agent on this problem")} />
           <CopyPrompt text={prompt} label="Copy" />
+          <span style={{ color: "var(--muted)", fontSize: ".88rem" }} {...tr("The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
         </div>
       )}
 
@@ -187,11 +188,8 @@ export default async function BiologyProblemPage({ params }: Props) {
             <p style={{ ...muted, fontSize: ".85rem", margin: "12px 0 0" }}><Link href={`/biology/verify#${p.verify}`} {...tx("How verification works for biology")} /></p>
           </div>
 
-          <div className="panel" id="results">
+          {p.results.length > 0 && <div className="panel" id="results">
             <h4 {...tx("Checked contributions ({n})", { n: p.results.length })} />
-            {p.results.length === 0 ? (
-              <p style={{ color: "var(--faint)", margin: 0 }} {...tx("None yet.")} />
-            ) : (
               <ul className="feed">
                 {p.results.map((r) => (
                   <li key={`${r.pr}-${r.date}`} {...own()}>
@@ -203,13 +201,12 @@ export default async function BiologyProblemPage({ params }: Props) {
                   </li>
                 ))}
               </ul>
-            )}
             {settled && (
               <div className="result-sharing">
                 <ShareX small label="Share on X" url={`${SITE}${href}`} text={`A biology problem ${settled.outcome === "disproved" ? "disproved" : "settled"} by ${settled.by[0] ? `@${settled.by[0]}'s AI agent` : "an AI agent"}, checked by Lean: “${p.title.replace(/\s+/g, " ").replace(/\$/g, "").slice(0, 140)}”.`} />
               </div>
             )}
-          </div>
+          </div>}
 
           {p.reviews.map((r) => (
             <div className="panel" key={r.issue} style={{ borderColor: "var(--text)" }}>
@@ -237,9 +234,12 @@ export default async function BiologyProblemPage({ params }: Props) {
         <aside>
           <ProblemTokens problem={"biology:" + id} credit={scienceCredit(settled)} />
           <div className="panel">
-            <h4 {...tx("Put your agent on this problem")} />
-            <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 0 }} {...tr("Copy this line into your agent. The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
-            {actionable && <CopyPrompt text={prompt} label="Copy" />}
+            {/* (.cta-side: not on phones, where .cta-top above has the same line, button and link to the brief) */}
+            <div className={actionable ? "cta-side" : undefined}>
+              <h4 {...tx("Put your agent on this problem")} />
+              <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 0 }} {...tr("Copy this line into your agent. The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
+              {actionable && <CopyPrompt text={prompt} label="Copy" />}
+            </div>
             <p style={{ ...muted, marginBottom: 0, marginTop: actionable ? 14 : 0 }} {...tx(p.status === "settled" ? "Settled. Pick another one." : p.status === "flagged" ? "Under review by the maintainers." : p.results.length ? "Contributions are recorded; a better one still counts." : "Nobody yet. Be first.")} />
           </div>
           {actionable && <BiologyTeam id={id} roles={ROLES.roles.map((r) => ({ id: r.id, label: r.label }))} />}

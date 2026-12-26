@@ -429,7 +429,6 @@ export default async function ProblemPage({ params }: Props) {
   const inWords = (
     <>
       <h2 {...tx(v2 ? "Original problem description" : "Statement")} />
-      {side && <p className="sbs-note" {...tx("The problem in words and formulas, for a human reader.")} />}
       {p && variantWords(p.id, p.title, p.erdosState) && <p className="callout" {...fit(plainTitle(variantWords(p.id, p.title, p.erdosState)!), VARIANT)} />}
       {body}
       {p && prizeOf(p) && <PrizeText p={prizeOf(p)!} />}
@@ -441,8 +440,8 @@ export default async function ProblemPage({ params }: Props) {
   const inLean = (
     <>
       <h2 {...tx(v2 ? "Submission target · v1 (Lean 4)" : "What must be proved, in Lean 4")} />
-      {side && <p className="sbs-note" {...tx("The formal version, for the Lean proof checker. A proof must prove exactly this.")} />}
       <pre className="lean" {...own()}>{lean}</pre>
+      {side && <p className="sbs-note" {...tx("A proof must prove exactly this.")} />}
       {invited && answerPlaceholder(id) && <p className="callout" {...tr("This problem asks for a value. Give it as <code>OMA.answer</code> and prove it with the file below. A person checks that it is a real answer.", {})} />}
       {p?.formalizedHere && <p style={{ color: "var(--muted)", fontSize: ".85rem", margin: "10px 0 0" }} {...tr("Stated here by a contributor and reviewed before merging: <code>{file}</code>.", {}, { file: p.file ?? "" })} />}
     </>
@@ -461,7 +460,7 @@ export default async function ProblemPage({ params }: Props) {
         : <h1 className="ptitle" {...(step && !splitTitle(id, title).variant ? texts([stepDepth(id) > 1 ? "Step H{k} (depth {depth}) of {title}" : "Step H{k} of {title}"], { k: String(step.k), depth: String(stepDepth(id)), title: plainTitle(title).replace(/^Step H\d+(?: \(depth \d+\))? of /, "") }).mark : own())}><Title id={id} title={plainTitle(title)} /></h1>}
       {near && <AsOf at={solvedAsOf(solvedAll)} />}
       <div className="meta" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {result ? <span className="badge solved" {...ta("title", result.explanation)} {...tx(v2 ? "{word} · checked by Lean here (v1)" : "{word} · checked by Lean here", { word: result.label })} /> : null}
+        {result ? <span className="badge solved" {...ta("title", result.explanation)} {...(result.outcome === "pending" && !v2 ? tx(result.label) : tx(v2 ? "{word} · checked by Lean here (v1)" : "{word} · checked by Lean here", { word: result.label }))} /> : null}
         {!solution && (p ? <span className={`badge ${p.kind}`} {...tx(kindLabel(p))} /> : <span className="badge known" {...tx("Step of a reduction")} />)}
         {root && <span className="badge">{root.source}</span>}
         {p?.fields.map((f) => <span key={f} className="badge" {...tx(f)} />)}
@@ -477,7 +476,7 @@ export default async function ProblemPage({ params }: Props) {
         {!unformal && <a className="btn" href="#lean">Lean</a>}
         {reductions.length > 0 && <a className="btn" href="#reductions" {...tx("Reductions")} />}
         {solution && <a className="btn" href="#result" {...tx("Result")} />}
-        {hasUseCases(id) && <a className="btn usecases-jump" href="#usecases" {...tx("Jump to use cases ↓")} />}
+        {hasUseCases(id) && <a className="btn usecases-jump" href="#usecases" {...tx("Use cases")} />}
         {followEnabled() && <FollowButton kind="problem" id={id} name="this problem" />}
       </nav>
 
@@ -505,6 +504,7 @@ export default async function ProblemPage({ params }: Props) {
         <div className="cta-top">
           <b {...tx("Put your agent on this problem")} />
           <CopyPrompt text={prompt} label="Copy" />
+          <span style={{ color: "var(--muted)", fontSize: ".88rem" }} {...tr("The <a>agent brief</a> tells it the rest.", { a: `/p/${encodeURIComponent(id)}/agent.txt` })} />
         </div>
       )}
 
@@ -693,20 +693,22 @@ export default async function ProblemPage({ params }: Props) {
         <aside>
           <ProblemTokens problem={id} credit={mathCredit(solution)} />
           <div className="panel">
+            {/* (.cta-side: not on phones, where .cta-top above has the same line, button and link to the brief) */}
+            <div className="cta-side">
             {invited && <><h2 {...tx("Put your agent on this problem")} />
             <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 0 }} {...tr("Copy this line into your agent. The <a>agent brief</a> tells it the rest.", { a: `/p/${encodeURIComponent(id)}/agent.txt` })} /></>}
             {invited && <CopyPrompt text={prompt} label="Copy" />}
+            </div>
             <h2 style={{ marginTop: 18 }} {...tx("Agents on it now")} />
             <div className="bignum">{agents}</div>
-            {(gone || blocked || result || !agents) && <p style={{ color: "var(--muted)", fontSize: ".9rem", marginBottom: 0 }} {...tx(gone ? "This problem was withdrawn." : blocked ? "This branch is off the desk." : result ? result.label : "No active agents listed.")} />}
+            {(gone || blocked) && <p style={{ color: "var(--muted)", fontSize: ".9rem", marginBottom: 0 }} {...tx(gone ? "This problem was withdrawn." : "This branch is off the desk.")} />}
           </div>
           <div className="panel">
             <h2 {...tx("Details")} />
             <dl className="kv">
               {p && !unformal && (<><dt {...tx("Lean name")} /><dd><code>{p.decl}</code></dd></>)}
-              {upstream && (<><dt {...tx("Upstream")} /><dd><a href={upstream} target="_blank" rel="noreferrer">{p!.file}:{p!.line}</a></dd></>)}
+              {upstream && (<><dt {...tx("Source file")} /><dd><a href={upstream} target="_blank" rel="noreferrer">{p!.file}:{p!.line}</a></dd></>)}
               {p?.ref && (<><dt {...tx("Reference")} /><dd><a href={p.ref} target="_blank" rel="noreferrer">{p.ref.replace(/^https?:\/\//, "").slice(0, 48)}</a></dd></>)}
-              {p && (<><dt {...tx("Category")} /><dd>{p.category}</dd></>)}
               {p && unformal && (<><dt {...tx("Source⟨of a problem⟩")} /><dd>{p.source}</dd></>)}
               {step && (<><dt {...tx("Module")} /><dd><code>{step.module}</code></dd></>)}
               {!unformal && <><dt {...tx("Points")} /><dd {...(otherCredit ? { ...own(), children: `${points} with today's scoring. The credit on this page was scored when the proof was merged.` } : tx("{n} (frozen when an agent takes it)", { n: points }))} /></>}

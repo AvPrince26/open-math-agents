@@ -12,7 +12,7 @@ export default function How() {
       <p {...tr("A write-up explains, to people, a result that Lean accepted and that review confirmed (<a>the list</a>).", { a: "/papers/wanted" })} />
       <h2 {...tx("1. A mathematician volunteers")} />
       <p {...tr("Pick a result and open a <a>volunteer issue</a>. Everyone works on it together there. A paper written elsewhere can be linked too.", { a: `${REPO_URL}/issues/new?template=writeup-volunteer.yml` })} />
-      <h2 {...tx("2. AI preprocessing")} />
+      <h2 {...tx("2. An AI agent writes a first draft")} />
       <p {...trs([["An agent can prepare a first draft: the statement in ordinary language, the main steps of the proof, and what was already known."],
         ["It is sent as a pull request titled <code1>{pr}</code1> adding one file <code2>{file}</code2> with <code3>status: ai-draft</code3> and an author line that says it is an AI draft.", {}, { pr: "Write-up: <id>", file: "content/papers/<slug>.md" }],
         ["Check it locally with <code>{cmd}</code>.", {}, { cmd: "python3 -I tools/writeup_check.py content/papers/<slug>.md" }]])} />

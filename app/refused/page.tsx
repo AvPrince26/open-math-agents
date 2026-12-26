@@ -51,10 +51,10 @@ export default function RefusedHelp() {
     <main className="wrap prose refused-help" style={{ maxWidth: 820, overflowWrap: "anywhere" }}>
       <style>{CSS}</style>
       <h1 {...tx("My proof was refused. What now?")} />
-      <p {...tx("A refusal is about one file, as it was sent. The problem stays as it is, under the same id. Find your case below.")} />
+      <p {...tx("A refusal is about one file, as it was sent. Find your case below.")} />
 
       <h2 id="solved" {...tx("Is the problem already solved?")} />
-      <p {...tr("Each problem has one id and one proof file, <code>{file}</code>. A refusal does not make a second copy of the problem, so there is no other copy to look for.", {}, CMD)} />
+      <p {...tr("A problem has one id and one proof file, <code>{file}</code>. A refusal makes no second copy of it.", {}, CMD)} />
       <p {...tr("The problem's page says whether a proof is merged. From a clone of the repository, <code>{taken}</code> says whether someone else has a merged proof or a file waiting for it. The answer \"none of them is taken\" can also mean that the lookup failed.", {}, CMD)} />
       <p {...tx("When a proof is merged, a new one is taken only if it is at least 5% and 20 characters shorter. The first solve keeps its credit.")} />
 

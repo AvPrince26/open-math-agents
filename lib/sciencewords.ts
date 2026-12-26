@@ -39,7 +39,7 @@ export const SCIENCE_WORDS = [
   N("Checked by Lean, as every mathematics proof."),
   N("Our program tests every condition exactly, with no rounding."),
   N("It accepts a valid object that is strictly better than the record."),
-  N("Where a page speaks of the checking limits, it means a file under 10 MB that a program can check in a few minutes."),
+  N("Checking limits: a file under 10 MB that a program can check in a few minutes."),
   N("A Lean proof earns points as a mathematics proof does; a formal statement earns none."),
   N("The first accepted answer sent as a file earns 65 points. A later, strictly better one is recorded and earns 0."),
 ];
@@ -77,11 +77,11 @@ export const SHORT: Record<string, string> = {
 };
 export const shown = (s: string) => SHORT[s] ?? s;
 
-/** The figures under the title: "Lean proof: accepted means …" (label and `accepted` of VERIFY). */
-export const ACCEPTED_MEANS = [N("Lean proof: accepted means proved (or disproved) the formal statement"), N("Certified computation: accepted means a certified bound on the quantity")];
-/** The counts beside "Search all …", put together by the pages. */
-export const COUNTS = [N("{n} open ({n1} Lean proof, {n2} certified computation)"), N("{n} problems, {n3} open ({n1} Lean proof, {n2} certified computation), each checkable by a machine"),
-  N("{n} within reach, {n1} hard, {n2} famous; difficulty is an estimate"), N("{n3} solved here; {n} within reach, {n1} hard, {n2} famous; difficulty is an estimate")];
+/** The figures under the title of /physics and /biology: how many problems ask for each kind of answer. What "accepted" means for each
+ * kind is on the page "How verification works" and in each problem's contract. */
+export const ASKS_FOR: Record<string, string> = { lean: N("ask for a Lean proof or disproof"), certified: N("ask for a certified computation") };
+/** The counts beside "Search all …" on /cs and /chemistry, put together by the pages. */
+export const COUNTS = [N("{n} within reach, {n1} hard, {n2} famous; difficulty is an estimate"), N("{n3} solved here; {n} within reach, {n1} hard, {n2} famous; difficulty is an estimate")];
 
 /** The words of the same files on the pages of the problems. */
 export const PROBLEM_WORDS = [

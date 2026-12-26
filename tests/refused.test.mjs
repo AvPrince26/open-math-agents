@@ -223,7 +223,7 @@ test("the message: what, why in plain words, what to do next, the page, the stop
   assert.equal(m.subject, "2 of your proofs were refused");
   assert.equal(m.text, `2 of your proofs were refused
 
-They were not merged. Here is why, in plain words, and what you can do next.
+They were not merged. Here is why, and what you can do next.
 
 - P41
   Pull request #41
@@ -239,7 +239,7 @@ They were not merged. Here is why, in plain words, and what you can do next.
   Why: Its check ran out of time. Our time limit stopped it. Your file was not judged.
   What you can do: Make it faster for Lean to check, then send it again.
 
-Your page lists everything you sent. The page of each file has the checker's own message, which this email does not copy.
+Your page lists everything you sent. The page of each file has the checker's own message.
 Your page: https://lefttosolve.com/account/work
 
 --
@@ -250,7 +250,7 @@ Stop the emails about your work: https://lefttosolve.com/account/email?stop=${"t
   for (const part of ["Does not compile. Lean stopped on an error at line 3.", "Receipt 9001", 'href="https://lefttosolve.com/account/work"', 'href="https://lefttosolve.com/r/9001"', "Stop the emails about your work"]) assert.ok(m.html.includes(part), part);
   assert.ok(!/<img|<script|<link|http:\/\//.test(m.html));
   const one = say([item(5, "uses forbidden axioms: sorryAx", { path: "statements/S.lean" })]);
-  assert.deepEqual([one.subject, one.text.split("\n")[2]], ["Your file was refused: S", "It was not merged. Here is why, in plain words, and what you can do next."]);
+  assert.deepEqual([one.subject, one.text.split("\n")[2]], ["Your file was refused: S", "It was not merged. Here is why, and what you can do next."]);
 });
 
 test("many: what can be corrected first, six reasons and five files of each, the rest as a number; several lines give no number of one", () => {
