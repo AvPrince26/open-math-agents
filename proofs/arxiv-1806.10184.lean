@@ -181,7 +181,7 @@ lemma View.affine (h : View x o s H q T L) (a u d B : ℝ) (hd : 0<d)
   rw [he,show o+s*(a+d*u)=o+s*a+s*d*u by ring] at h
   refine ⟨by positivity,i,r,hq,by rw [hm,ht];ring,?_,h⟩
   intro v hv
-  nlinarith [hr v hv,mul_le_mul_of_nonneg_left hb hs.le]
+  linarith only [hr v hv,mul_le_mul_of_nonneg_left hb hs.le]
 end
 
 section
@@ -198,8 +198,6 @@ lemma View.pair (h : View x o s H q T (P :: (P+g) :: L))
   rw [show q+2=q+1+1 by ring]
   exact hs.pop hp hl Q (Q+g) (by rw [hQ];ring) (by ring)
 
-lemma View.shift (h : View x o s H q T ([P,Q] ++ L)) :
-    View x o s H q T (L ++ [P,Q]) := h.reorder List.perm_append_comm
 end
 
 /- Merge two families of pairs in the order predicted by coprime indices. -/
@@ -214,15 +212,15 @@ lemma Large.pos (u : Large q K) : 0<K := by linarith [u.big]
 lemma Large.sq (u : Large q K) : 1000000*K^2 ≤ q := by
   apply le_trans _ u.huge
   have := u.pos
-  nlinarith only [mul_le_mul_of_nonneg_right (show 1 ≤ K by linarith [u.big]) (sq_nonneg K)]
+  linarith only [mul_le_mul_of_nonneg_right (show 1 ≤ K by linarith [u.big]) (sq_nonneg K)]
 lemma Large.lin (u : Large q K) : 1000000*K ≤ q := by
-  nlinarith [u.sq,u.big]
+  linarith only [u.sq,mul_le_mul_of_nonneg_left u.big u.pos.le,u.pos]
 lemma Large.qpos (u : Large q K) : 0<q := by linarith [u.lin,u.big]
 lemma Large.far (u : Large q K) (he : q ≤ e) (ht : 0 ≤ A) (hg : 20*K ≤ A-T) :
     10*K*q ≤ A+e*(A-T) := by
   have hq := u.qpos
   have hk := u.pos
-  nlinarith only [ht,mul_nonneg hk.le hq.le,
+  linarith only [ht,mul_nonneg hk.le hq.le,
     mul_le_mul he hg (by positivity) (by linarith)]
 
 def Flight (x o s q K e z A B : ℝ) : Prop :=
@@ -252,7 +250,7 @@ lemma Flight.second (h : Flight x o s q K e z A B) (u : Large q K)
   have h4 : View x o s (10*K*q) e T ((1+B*z) :: (1+B*z+z) :: [A,A+1]) :=
     h.reorder (List.perm_append_comm (l₁:=[A,A+1]) (l₂:=[1+B*z,1+B*z+z]))
   refine ⟨1+B*z+z,by linarith,?_,?_⟩
-  · nlinarith [u.lin]
+  · linarith only [u.lin,he,hk,hz,hz',mul_le_mul_of_nonneg_left hz (u.qpos.le.trans he)]
   · exact h4.pair (by linarith) hb (by simp; constructor <;> linarith)
       (by linarith) (u.far he ha h3) (1+(B+(e+2))*z) (by ring)
 end
@@ -277,9 +275,9 @@ lemma Track.bounds (a : Track q K h A) (u : Large q K) (hn : 0 ≤ h) (hb : h �
     0 ≤ A ∧ A ≤ 3*K*q ∧ A ≤ h*q+20*K^2 := by
   have hq := u.qpos
   have hk := u.pos
-  have ht : A ≤ h*q+20*K^2 := by nlinarith only [a.hi,mul_le_mul_of_nonneg_right hb hk.le]
+  have ht : A ≤ h*q+20*K^2 := by linarith only [a.hi,mul_le_mul_of_nonneg_right hb hk.le]
   refine ⟨le_trans (mul_nonneg hn hq.le) a.lo,?_,ht⟩
-  nlinarith only [ht,mul_le_mul_of_nonneg_right hb hq.le,
+  linarith only [ht,mul_le_mul_of_nonneg_right hb hq.le,
     mul_le_mul_of_nonneg_left u.lin hk.le,sq_nonneg K]
 
 lemma Track.ceil (a : Track q K h A) (u : Large q K) (hn : 0 ≤ h) (hb : h ≤ 2*K)
@@ -287,7 +285,10 @@ lemma Track.ceil (a : Track q K h A) (u : Large q K) (hn : 0 ≤ h) (hb : h ≤ 
   obtain ⟨ha,hm,_⟩ := a.bounds u hn hb
   have hk := u.big
   have hq := u.lin
-  constructor <;> nlinarith
+  constructor
+  · linarith only [mul_nonneg ha (show 0 ≤ z by linarith)]
+  · linarith only [hm,hk,hq,hz',mul_le_mul_of_nonneg_left hz' ha,
+      mul_le_mul_of_nonneg_right hk u.qpos.le]
 
 lemma CloseRatio.cmp (hz : CloseRatio K j z) (u : Large q K)
     (a : Track q K h A) (b : Track q K k B)
@@ -301,7 +302,7 @@ lemma CloseRatio.cmp (hz : CloseRatio K j z) (u : Large q K)
   have bh := (b.bounds u kn (by linarith)).2.2
   have be : k*q*z ≤ B*z := mul_le_mul_of_nonneg_right b.lo (by linarith [hz.lo])
   have bt : B*z ≤ k*q*z+40*K^2 := by
-    nlinarith only [mul_le_mul_of_nonneg_right bh (show 0 ≤ z by linarith [hz.lo]),
+    linarith only [mul_le_mul_of_nonneg_right bh (show 0 ≤ z by linarith [hz.lo]),
       mul_le_mul_of_nonneg_right hz.hi (sq_nonneg K)]
   have he : k*|K*z-j| ≤ 1/100 :=
     (mul_le_mul_of_nonneg_right kb (abs_nonneg _)).trans hz.err
@@ -363,7 +364,7 @@ lemma merge_aux (u : Large q K) (hcop : j.Coprime K) (hjb : j ≤ 2*K)
       intro x o s z r p
       obtain ⟨h1,h2,_⟩ := a.bounds u (by positivity) hb
       apply p.first u he h1 _ r.lo ((r.cmp u a b (by positivity) hb (by positivity) kb).1 ha)
-      nlinarith [u.lin,u.big]
+      linarith only [h2,u.lin,u.big,mul_le_mul_of_nonneg_right u.big u.qpos.le]
     · have hd : j ∣ h := hcop.dvd_of_dvd_mul_right ⟨k,by rw [eq,Nat.mul_comm k]⟩
       have hj' : j=h := Nat.le_antisymm (Nat.le_of_dvd hh hd) hj
       subst h
@@ -411,7 +412,7 @@ lemma seed_start (u : Large q K) (hz : 1 ≤ z) (hz' : z ≤ 2)
   have hk := u.big
   have hq := u.lin
   have hq' := u.qpos
-  have hm : 5*q ≤ 10*K*q := by nlinarith
+  have hm : 5*q ≤ 10*K*q := by linarith only [mul_le_mul_of_nonneg_right hk hq'.le,hq']
   let S : List ℝ := if more then [E] else []
   have hl : ∀ v ∈ S, 1+z ≤ v := by
     unfold S
@@ -428,7 +429,7 @@ lemma seed_start (u : Large q K) (hz : 1 ≤ z) (hz' : z ≤ 2)
     (1+(q+2)*z) (1+(q+2)*z+z) (by ring) (by ring)
   rw [List.append_assoc] at v2
   conv at v2 => arg 5; rw [show q+1+1=q+2 by ring]
-  have hb : q+1 ≤ 1+(q+2)*z := by nlinarith
+  have hb : q+1 ≤ 1+(q+2)*z := by linarith only [hz,mul_le_mul_of_nonneg_left hz hq'.le]
   cases more
   · exact ⟨1+z,by linarith,by linarith,v2⟩
   · obtain ⟨he,he'⟩ := hE rfl
@@ -504,7 +505,9 @@ lemma train (u : Large q K) (he : q ≤ e) (ha : 0 ≤ A)
     have hn' : (1:ℝ) ≤ n := by exact_mod_cast hn
     have hp : 0 ≤ P := by
       unfold P spanLen
-      exact add_nonneg ha (mul_nonneg (by nlinarith) hg.le)
+      apply add_nonneg ha
+      exact mul_nonneg (sub_nonneg.mpr (le_trans (by norm_num : (2:ℝ) ≤ 1*2)
+        (mul_le_mul hn' (by linarith only [he,hq,hn']) (by norm_num) (by linarith only [hn'])))) hg.le
     have hQ : Q=P+(C+2)*g := by unfold Q P C spanLen; push_cast;ring
     have hs : P+g+20*K ≤ Q := by
       linarith only [hQ,hfg,hg,hk,mul_le_mul_of_nonneg_right hc hg.le]
@@ -731,10 +734,10 @@ lemma Crossing.gb (p : Crossing q K j e A B r l T G H w d g z) :
     0<g ∧ g ≤ 1/100 ∧ 50*K ≤ q*g := by
   obtain ⟨hd,h1,h2⟩ := p.db
   have u := p.toLarge
-  have hg : 2*d ≤ g := by nlinarith only [p.gap,hd,p.zone_w.1]
+  have hg : 2*d ≤ g := by linarith only [p.gap,hd,mul_le_mul_of_nonneg_left p.zone_w.1 hd.le]
   have hd' : d ≤ 1/1000 := by linarith [mul_le_mul_of_nonneg_right u.big hd.le]
   refine ⟨by linarith,?_,?_⟩
-  · nlinarith only [p.gap,hd,p.zone_w.2,hd']
+  · linarith only [p.gap,hd,mul_le_mul_of_nonneg_left p.zone_w.2 hd.le,hd']
   · linarith only [mul_le_mul_of_nonneg_right h1 u.pos.le,
       mul_le_mul_of_nonneg_right u.sq hd.le,mul_le_mul_of_nonneg_left hg u.qpos.le,u.pos]
 end
@@ -976,19 +979,6 @@ lemma Crossing.split_l (p : Crossing q K j e A B r l T G H w d g z)
   have h4 : 4 ≤ (1+w)*(1+v) := by nlinarith
   linarith only [mul_le_mul h4 hh (by norm_num) (by linarith),p.zone_w.1,s.zone_w.2]
 
-lemma CloseRatio.split_j {i : ℝ} (p : CloseRatio K j z) (s : CloseRatio K i y)
-    (a : Window q K) (hlt : j+2 ≤ i) : 1 ≤ K^14 * |z-y| := by
-  have u := a.large
-  have hk := u.big
-  have h1 : |K*z-j| ≤ 1/100 := le_trans (le_mul_of_one_le_left
-    (abs_nonneg _) (by linarith)) p.err
-  have h2 : |K*y-i| ≤ 1/100 := le_trans (le_mul_of_one_le_left
-    (abs_nonneg _) (by linarith)) s.err
-  have hx : 1 ≤ K*(y-z) := by linarith only [(abs_le.mp h1).2,(abs_le.mp h2).1,hlt]
-  rw [abs_sub_comm]
-  have hp : K ≤ K^14 := le_self_pow₀ (by linarith) (by decide)
-  exact le_trans hx ((mul_le_mul_of_nonneg_left (le_abs_self _) u.pos.le).trans
-    (mul_le_mul_of_nonneg_right hp (abs_nonneg _)))
 end
 
 /- Propagate the scale and the median variation through one return. -/
@@ -2032,10 +2022,10 @@ lemma Ready.change (h : Ready x q z a) (hq : 3/2 ≤ q) (hw : 5/4 ≤ w)
     linarith only [he,hz]
   have h1 : H ≤ prepH q z := by
     unfold prepH
-    nlinarith only [hH,mul_le_mul_of_nonneg_right hu (sq_nonneg (q+6)),hq,sq_nonneg q]
+    linarith only [hH,mul_le_mul_of_nonneg_right hu (sq_nonneg (q+6)),hq,sq_nonneg q]
   have h2 : H ≤ P := by
     unfold P
-    nlinarith only [hH,hz,hu,mul_le_mul_of_nonneg_right hu (sq_nonneg (q+6)),
+    linarith only [hH,hz,hu,mul_le_mul_of_nonneg_right hu (sq_nonneg (q+6)),
       hq,show 9/4 ≤ q^2 by nlinarith]
   have v3 := (v2.lower h1).drop (by simp;constructor <;> linarith)
   have v4 : View x (prepT x z a+a*(q+1)) (a*b) (prepH (q+2) w) (q+1+1) 0 [1,1+w] := by
