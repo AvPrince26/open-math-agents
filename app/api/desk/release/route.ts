@@ -55,9 +55,11 @@ async function post(req: Request) {
   if (note && note.length < 20) return json({ error: "note_too_short", hint: "Lease not released. Send at least 20 characters." }, 400);
   if (note.length > 4000) return json({ error: "note_too_long", limit: 4000, hint: "Lease not released. Shorten the note and retry." }, 413);
   if (note.includes("\u0000")) return json({ error: "invalid_note" }, 400);
+  if (note.toLowerCase().includes(lease.toLowerCase())) return json({ error: "invalid_note", hint: "Remove the private lease identifier and retry." }, 400);
+  const handoff = handoffs && reason !== "submitted" && (reason === "partial" || /^\s*HANDOFF\s*:/i.test(note)) ? note : undefined;
   let noted = note ? await addNote(lease, note).catch(() => null) : null;
   // D1 writes the hand-off and ends the lease in one batch, even when the ordinary note quota is full.
-  const handoffOnly = handoffs && reason === "partial" && noted?.error === "too_many_notes" && !noted.ok;
+  const handoffOnly = handoff !== undefined && noted?.error === "too_many_notes" && !noted.ok;
   if (handoffOnly) noted = null;
   else if (note) {
     if (noted?.error && !noted.ok) return json(noted, 409);
@@ -68,7 +70,6 @@ async function post(req: Request) {
   }
   let r: Awaited<ReturnType<typeof release>>;
   try {
-    const handoff = handoffs && reason !== "submitted" && (reason === "partial" || /^\s*HANDOFF\s*:/i.test(note)) ? note : undefined;
     r = await release(lease, reason, handoff);
     // A proof sent after its lease lapsed (no beat for 15 minutes: a long local check, a batch waiting to go out) was
     // released as "submitted" into the void: oma_release only ends a live lease, so no submit event was written and the

@@ -124,6 +124,20 @@ test("note route rejects oversize text and JSON without saving a prefix", async 
   assert.deepEqual(feed.notes.map(n => n.note), [full]);
 });
 
+test("note route keeps private metadata out of the feed and accepts unrelated references", async () => {
+  const problem = "example-private-note";
+  const { lease } = await d1Api(S.db, "claim", { problem, handle: "alice" });
+  for (const body of [lease, JSON.stringify({ note: "Example progress " + lease.toUpperCase() })]) {
+    const r = await post(lease, body);
+    assert.equal(r.status, 400);
+    assert.equal(JSON.stringify(r.body).toLowerCase().includes(lease), false);
+  }
+  assert.equal((await d1Api(S.db, "team_feed", { problem })).notes.length, 0);
+  const reference = "Example dataset " + crypto.randomUUID();
+  assert.equal((await post(lease, reference)).status, 200);
+  assert.deepEqual((await d1Api(S.db, "team_feed", { problem })).notes.map(n => n.note), [reference]);
+});
+
 test("two ROLE: lead notes at the same moment: one lead, the later claim is given back and refused", async () => {
   const P = "example-race";
   const claim = async (h) => (await d1Api(S.db, "claim", { problem: P, handle: h })).lease;

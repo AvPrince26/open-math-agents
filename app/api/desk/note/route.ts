@@ -40,6 +40,7 @@ async function post(req: Request) {
   note = note.replace(/\u0000/g, "").trim();
   if (note.length > 4000) return json({ error: "note_too_long", limit: 4000, hint: "Nothing was saved. Shorten the note or split it into parts." }, 413);
   if (note.length < 20) return json({ error: "note_too_short", hint: "Say what you tried, what you proved (Lean snippets welcome) and what failed." }, 400);
+  if (!offline && note.toLowerCase().includes(lease.toLowerCase())) return json({ error: "invalid_note", hint: "Remove the private lease identifier and retry." }, 400);
   let leadClaim: { problem: string; handle: string } | null = null;   // a biology "ROLE: lead" that passed the check
   if (BIOLOGY_ENABLED) {
     const t = parseTagged(ROLES, note);
