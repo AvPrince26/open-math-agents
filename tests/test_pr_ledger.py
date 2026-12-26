@@ -4749,8 +4749,25 @@ class PagerRemembersTheSizeThatFailed(unittest.TestCase):
         def limit():
             reads[0] += 1
             return 16 if reads[0] < 100 else 50
+        pager, _, _ = self.run_pages(90, limit)
+        self.assertLess(pager.cap, ledger.PAGE_START)                          # GitHub is slow: the cap is down
+        reads[0] = 0
         pager, _, _ = self.run_pages(400, limit)
-        self.assertEqual(pager.n, ledger.PAGE_MAX)
+        self.assertEqual((pager.n, pager.cap), (ledger.PAGE_MAX, ledger.PAGE_MAX))
+
+    def test_the_light_pager_is_back_at_full_size_after_80_good_reads(self):
+        pager = ledger.Pager(ledger.LIGHT_START, lambda s: None, ledger.LIGHT_MIN, ledger.LIGHT_MAX)
+        fail = [True]
+
+        def read(*_):
+            if fail.pop() if fail else False:
+                raise RuntimeError('HTTP 502')
+            return {}
+        pager.list(read, 'o/r', None, None, 'q', {})                           # one 502, then a good read
+        self.assertEqual(pager.cap, 75)
+        for _ in range(79):
+            pager.list(read, 'o/r', None, None, 'q', {})
+        self.assertEqual((pager.n, pager.cap), (ledger.LIGHT_MAX, ledger.LIGHT_MAX))   # steps of 5: 100 reads
 
     def test_never_below_the_smallest_page(self):
         pager = ledger.Pager(sleep=lambda s: None)
