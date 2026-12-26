@@ -27,27 +27,61 @@ private theorem prime (x : ℕ) (lo : 2400 < x) (hi : x < 2400^2)
   have h' := (hc.of_dvd_left dvd).eq_one_of_dvd (Nat.dvd_factorial (by omega) (by omega))
   omega
 
+private def pairProduct (i : ℕ) : ℕ :=
+  let p := 10002+2*i-m (idx i)
+  p * (p * phi (idx i) - 1)
+
+private def product : ℕ → ℕ
+  | 0 => 1
+  | i+1 => pairProduct i * product i
+
+private theorem component (i n : ℕ) (hi : i < n) : pairProduct i ∣ product n := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    rw [product]
+    by_cases e : i = n
+    · subst i; exact dvd_mul_right _ _
+    · exact dvd_mul_of_dvd_right (ih (by omega)) _
+
 private def valid (i : ℕ) : Bool :=
   let j := idx i
   let p := 10002 + 2*i - m j
   let q := p * phi j - 1
   decide (j < 90) && decide (2400 < p) && decide (p < 2400^2) &&
-    decide (2400 < q) && decide (q < 2400^2) &&
-    ((p*q).gcd (Nat.factorial 2400) == 1)
+    decide (2400 < q) && decide (q < 2400^2)
 
-private theorem checked : ∀ i : Fin 500, valid i.val = true := by decide +kernel
+private def verify : ℕ → Bool
+  | 0 => true
+  | i+1 => valid i && verify i
+
+private theorem verified : verify 500 = true := by decide +kernel
+
+private theorem checked (i n : ℕ) (hi : i < n) (h : verify n = true) : valid i = true := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    rw [verify, Bool.and_eq_true] at h
+    by_cases e : i = n
+    · subst i; exact h.1
+    · exact ih (by omega) h.2
+
+private theorem all_coprime : (product 500).gcd (Nat.factorial 2400) = 1 := by decide +kernel
 
 theorem OMA.solution : OMA.R_OeisA233566_conjecture_1_R1_H2_R1_H1_R1.H1 := by
   intro n lo hi he _ _
   obtain ⟨k,hk⟩ := he
   let i := k-5001
-  have h := checked ⟨i,by dsimp [i]; omega⟩
+  have h := checked i 500 (by dsimp [i]; omega) verified
   dsimp only [valid] at h
   rw [show 10002+2*i=n by dsimp [i]; omega] at h
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨hj,hp⟩,hp'⟩,hq⟩,hq'⟩,hc⟩ := h
+  obtain ⟨⟨⟨⟨hj,hp⟩,hp'⟩,hq⟩,hq'⟩ := h
+  have cp := (Nat.coprime_iff_gcd_eq_one.mpr all_coprime).of_dvd_left
+    (component i 500 (by dsimp [i]; omega))
+  dsimp only [pairProduct] at cp
+  rw [show 10002+2*i=n by dsimp [i]; omega] at cp
   obtain ⟨hm,hm',ht⟩ := phi_ok _ hj
-  have cp := Nat.coprime_iff_gcd_eq_one.mpr hc
   rw [Nat.coprime_mul_iff_left] at cp
   refine ⟨n - m (idx i), m (idx i), prime _ hp hp' (Nat.coprime_iff_gcd_eq_one.mp cp.1), ?_, hm, by omega, ?_⟩
   · exact ⟨m (idx i) / 2, by omega⟩
