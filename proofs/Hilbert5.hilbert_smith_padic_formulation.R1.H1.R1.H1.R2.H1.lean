@@ -1,3 +1,5 @@
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/8d55196e55a47e0a41295747e7d8547f9b5a01f7/proofs/Hilbert5.hilbert_smith_conjecture.R1.H2.lean (via LTS Wiki)
+-- Credit: @longvvy (Newman's theorem core), ported to Euclidean domains by @ordinarybob
 -- Credit: @longvvy
 import OMAReductions.R_Hilbert5_hilbert_smith_padic_formulation_R1_H1_R1_H1_R2
 /-!

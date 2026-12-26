@@ -15,15 +15,11 @@ lemma Z (n : ℕ) (hn : 2 ≤ n) : x n = 1 - (n + 2) / (2 * ((n : ℝ) ^ 2 + n +
       Real.cos (2 * (k : ℝ) * Real.pi / 3) / (n : ℝ) ^ k / (n : ℝ) ^ 3 := fun k => by
     rw [show 2 * ((k + 3 : ℕ) : ℝ) * Real.pi / 3 = 2 * k * Real.pi / 3 + 2 * Real.pi by push_cast; ring,
       Real.cos_add_two_pi, pow_add, div_div]
-  have c0 : Real.cos (2 * ((0 : ℕ) : ℝ) * Real.pi / 3) = 1 := by simp
-  have c1 : Real.cos (2 * ((1 : ℕ) : ℝ) * Real.pi / 3) = -(1 / 2) := by
-    rw [show 2 * ((1 : ℕ) : ℝ) * Real.pi / 3 = Real.pi - Real.pi / 3 by push_cast; ring,
-      Real.cos_pi_sub, Real.cos_pi_div_three]
-  have c2 : Real.cos (2 * ((2 : ℕ) : ℝ) * Real.pi / 3) = -(1 / 2) := by
-    rw [show 2 * ((2 : ℕ) : ℝ) * Real.pi / 3 = Real.pi / 3 + Real.pi by push_cast; ring,
-      Real.cos_add_pi, Real.cos_pi_div_three]
-  rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one, c0, c1, c2,
+  rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one,
     tsum_congr hshift, tsum_div_const, ← x] at h3
+  norm_num [show 2 * Real.pi / 3 = Real.pi - Real.pi / 3 by ring,
+    show 4 * Real.pi / 3 = Real.pi / 3 + Real.pi by ring,
+    Real.cos_pi_sub, Real.cos_add_pi, Real.cos_pi_div_three] at h3
   have := hr0.ne'
   have := (by linarith : (0 : ℝ) < n - 1).ne'
   have : (n : ℝ) ^ 2 + n + 1 ≠ 0 := by positivity

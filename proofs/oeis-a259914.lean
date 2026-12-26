@@ -20,35 +20,14 @@ lemma closed_form (r j : ℕ) : partialSums r j = closed r j := by
       field_simp
       ring
 
-def oddTerm (k : ℕ) : ℚ := (13*(k : ℚ)^2+25*k+12)*((2*k+2).factorial : ℚ) /
-    (((k+4).factorial : ℚ)*(k.factorial : ℚ))
-
-def evenTerm (k : ℕ) : ℚ := (13*(k : ℚ)^2+43*k+36)*((2*k+3).factorial : ℚ) /
-    (((k+4).factorial : ℚ)*((k+1).factorial : ℚ))
-
-lemma odd_path (k : ℕ) : path (2*k) = oddTerm k := by
-  rw [path, show 2*k/2 = k by omega, show (2*k+1)/2 = k by omega, closed_form, closed,
-    oddTerm, show k+(k+1)+1 = 2*k+2 by omega]
-  push_cast
-  ring
-
-lemma even_path (k : ℕ) : path (2*k+1) = evenTerm k := by
-  rw [path, show (2*k+1)/2 = k by omega, show (2*k+1+1)/2 = k+1 by omega, closed_form, closed,
-    evenTerm, show (k+1)+(k+1)+1 = 2*k+3 by omega]
-  push_cast
-  ring
-
 set_option maxHeartbeats 2500000 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a259914.main := by
   intro t
-  obtain ⟨k, rfl | rfl⟩ := Nat.even_or_odd' t
-  rw [show 2*k+3 = 2*(k+1)+1 by omega, even_path, show 2*k+2 = 2*(k+1) by omega, odd_path,
-    even_path, odd_path]
-  pick_goal 2
-  rw [show 2*k+1+3 = 2*(k+2) by omega, odd_path, show 2*k+1+2 = 2*(k+1)+1 by omega,
-      even_path, show 2*k+1+1 = 2*(k+1) by omega, odd_path, even_path]
+  obtain ⟨k,rfl|rfl⟩ := Nat.even_or_odd' t
   all_goals
-    simp only [oddTerm, evenTerm, Nat.mul_add, Nat.mul_one, Nat.reduceMul, Nat.add_assoc,
-      Nat.reduceAdd, Nat.factorial_succ, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
+    have e (i : ℕ) : (2*k+i)/2 = k+i/2 := by omega
+    simp [path,closed_form,Nat.add_assoc,e,show 2*k/2 = k by omega]
+    simp only [closed,Nat.succ_add,Nat.add_succ,Nat.factorial_succ,
+      Nat.cast_mul,Nat.cast_succ,Nat.cast_add]
     field_simp
     ring

@@ -178,7 +178,7 @@ theorem sum_V (n : ℕ) (P : R → Prop) [DecidablePred P] :
       (Finset.univ.filter (fun t => P t ∧ ¬ Z t ∧ ¬ O t)).card * f.h n := by
   rw [Finset.sum_congr rfl (fun t _ => split_V n (P t) t), Finset.sum_add_distrib,
     Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_ite, Finset.sum_ite]
-  simp only [Finset.sum_const, Finset.sum_const_zero, smul_eq_mul, add_zero, mul_zero]
+  simp only [Finset.sum_const,  smul_eq_mul, add_zero, mul_zero]
 
 theorem F_eq (n : ℕ) : ∀ s : R, F n s = V n s := by
   induction n with
@@ -194,7 +194,7 @@ theorem F_eq (n : ℕ) : ∀ s : R, F n s = V n s := by
     simp only [ih]
     rw [sum_V n (fun t => ok s ∧ compat s t), cZ s, cO s, cN s]
     unfold V
-    split_ifs <;> simp [f, f.g, f.h] <;> ring
+    split_ifs <;> simp [f, f.g, f.h]
 
 theorem a_succ (n : ℕ) : a (n + 1) = f n + 10 * f.g n + f.h n := by
   unfold a
@@ -236,34 +236,14 @@ end OMAAA223234Helpers
 
 open OMA.S_oeis_a223234 OMAAA223234Helpers
 
+open PowerSeries in
 theorem OMA.solution : type_of% @OMA.S_oeis_a223234.main := by
-  refine ⟨fun n hn => ?_, ?_, fun n hn => ?_⟩
-  · obtain ⟨k, rfl⟩ : ∃ k, n = k + 4 := ⟨n - 4, by omega⟩
-    rw [show k + 4 - 1 = k + 3 by omega, show k + 4 - 2 = k + 2 by omega]
-    exact a_rec k
-  · rw [G, PowerSeries.eq_mul_inv_iff_mul_eq (by simp)]
-    set F' := PowerSeries.mk (fun n => if n = 0 then (0 : ℚ) else (a n : ℚ))
-    have e1 : F' * ((1 + 3 * PowerSeries.X) * (1 - 10 * PowerSeries.X)) =
-        F' - PowerSeries.C (7 : ℚ) * (PowerSeries.X ^ 1 * F') -
-          PowerSeries.C (30 : ℚ) * (PowerSeries.X ^ 2 * F') := by
-      simp only [map_ofNat]
-      ring
-    have e2 : (PowerSeries.X * (12 - 19 * PowerSeries.X - 30 * PowerSeries.X ^ 2) : PowerSeries ℚ) =
-        PowerSeries.C (12 : ℚ) * PowerSeries.X ^ 1 - PowerSeries.C (19 : ℚ) * PowerSeries.X ^ 2 -
-          PowerSeries.C (30 : ℚ) * PowerSeries.X ^ 3 := by
-      simp only [map_ofNat]
-      ring
-    rw [e1, e2]
-    ext n
-    simp only [F', map_sub, PowerSeries.coeff_C_mul, PowerSeries.coeff_mk,
-      PowerSeries.coeff_X_pow_mul', PowerSeries.coeff_X_pow]
-    by_cases hn : n ≤ 3
-    · interval_cases n <;> norm_num [a_one, a_two, a_three]
-    · obtain ⟨j, rfl⟩ : ∃ j, n = j + 4 := ⟨n - 4, by omega⟩
-      have h := a_rec j
-      have q : ((a (j + 4) : ℕ) : ℚ) = ((7 * a (j + 3) + 30 * a (j + 2) : ℕ) : ℚ) := by rw [h]
-      push_cast at q
-      simp
-      linear_combination q
-  · obtain ⟨k, rfl⟩ : ∃ k, n = k + 2 := ⟨n - 2, by omega⟩
-    exact (closed k).1
+  refine ⟨?_, ?_, ?_⟩
+  · rintro (_|_|_|_|n) hn <;> try omega
+    exact a_rec n
+  · rw [G, eq_mul_inv_iff_mul_eq (by simp)]
+    ext (_|_|_|_|n) <;>
+      simp [a_one,a_two,a_three,a_rec,pow_succ,mul_add,mul_sub,add_mul,
+        ← mul_assoc,coeff_succ_mul_X,coeff_X,coeff_mul_C,← map_ofNat (C : ℚ →+* _)] <;> ring
+  · rintro (_|_|n) hn <;> try omega
+    exact (closed n).1

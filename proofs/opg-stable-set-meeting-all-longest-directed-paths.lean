@@ -4,106 +4,96 @@ import Mathlib.Data.List.OfFn
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.Fintype.Prod
 
+-- Problem: Stable set meeting all longest directed paths
+-- Credit: @ChimdinduDenalexOrakwue
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/f2c5c25c18e94d826088e25085d037635ffd0b21/proofs/opg-stable-set-meeting-all-longest-directed-paths.lean (via LTS Wiki)
+-- Related construction by Ai, Wang and Zhao, arXiv:2611.36316.
+-- Keep the earlier proof's spine and interval method, with a new local
+-- oriented graph found by searching for three cyclically related detours.
+-- There are 20 blocks of 13 vertices. A longest path uses 20 vertices.
+
 namespace LPX
 open OMA.S_opg_stable_set_meeting_all_longest_directed_paths (IsDirectedPath)
 universe u
-abbrev I := Fin 28
-abbrev J := Fin 15
+abbrev I := Fin 20
+abbrev J := Fin 13
 structure Node : Type u where
   i : I
   j : J
   deriving DecidableEq
 instance : Finite Node := Finite.of_injective (fun v : Node => (v.i, v.j)) (by intro x y h; cases x; cases y; simpa using h)
-inductive Seg {α : Type*} (r : α → α → Prop) : α → α → List α → Prop where
-  | one (x) : Seg r x x [x]
-  | step {x y z p} : r x y → Seg r y z p → Seg r x z (x :: p)
-lemma fromChain {α : Type*} {r : α → α → Prop} {x : α} {l : List α} (h : List.IsChain r (x::l)) : ∃ z, Seg r x z (x::l) := by
-  induction l generalizing x with
-  | nil => exact ⟨_, .one _⟩
-  | cons y l ih =>
-    obtain ⟨e,ht⟩ := List.isChain_cons_cons.mp h
-    obtain ⟨z,hz⟩ := ih ht
-    exact ⟨z,.step e hz⟩
-lemma smem {α : Type*} {r : α → α → Prop} {x y p} (h : Seg r x y p) : x ∈ p := by cases h <;> simp
-lemma summary {α : Type*} {r c : α → α → Prop} (a b : α → ℕ)
-    (edge : ∀ x y, r x y → c x y ∨ b x < a y)
-    (chunk : ∀ {x y p}, Seg c x y p → p.Nodup → p.length + a x ≤ b y + 1)
-    {x z p} (h : Seg r x z p) (hn : p.Nodup) : ∃ y q, Seg c x y q ∧ q.Sublist p ∧ p.length + b y ≤ q.length + b z := by
-  induction h with
-  | one x => exact ⟨x,[x],.one _,.refl _,by simp⟩
-  | @step x y z p e hp ih =>
-    obtain ⟨t,q,hq,hs,hl⟩ := ih hn.of_cons
-    rcases edge x y e with hc | he
-    · exact ⟨t,x::q,.step hc hq,hs.cons_cons _,by simp only [List.length_cons]; omega⟩
-    · have hq' := chunk hq (hn.of_cons.sublist hs)
-      exact ⟨x,[x],.one _,(List.nil_sublist p).cons_cons _,by simp only [List.length_cons,List.length_nil]; omega⟩
 
-def cert {α : Type*} [DecidableEq α] (f : α → List α) (ok : α → ℕ → Bool) : ℕ → α → List α → Bool
-  | 0,_,_ => false
-  | n+1,x,l => ok x l.length && (f x).all (fun y => decide (y ∈ x::l) || cert f ok n y (x::l))
-lemma cert_sound {α : Type*} [DecidableEq α] {f : α → List α} {ok : α → ℕ → Bool} {x z p} (h : Seg (fun u v => v ∈ f u) x z p) (hn : p.Nodup) {n l} (hd : ∀ v ∈ p, v ∉ l) (hc : cert f ok n x l = true) : ∃ k, l.length + p.length = k+1 ∧ ok z k = true := by
-  induction h generalizing n l with
-  | one x => cases n with
-    | zero => contradiction
-    | succ n => exact ⟨_, by simp, (Bool.and_eq_true_iff.mp hc).1⟩
-  | @step x y z p e hp ih => cases n with
-    | zero => contradiction
-    | succ n =>
-      have fresh : ∀ v ∈ p, v ∉ x::l := by
-        intro v hv hh
-        rcases List.mem_cons.mp hh with eq | hl
-        · exact hn.notMem (eq ▸ hv)
-        · exact hd v (List.mem_cons_of_mem _ hv) hl
-      have htest := List.all_eq_true.mp (Bool.and_eq_true_iff.mp hc).2 y e
-      have hnext : cert f ok n y (x::l) = true := by simpa [fresh y (smem hp)] using htest
-      obtain ⟨k,hk,hb⟩ := ih hn.of_cons fresh hnext
-      exact ⟨k,by simp only [List.length_cons] at *; omega,hb⟩
-
+/-- Coordinates 0,1,2 form the triangle and 12 is the spine vertex. -/
 def forward (x : J) : List J :=
-  [[1,6],[2,7],[0,8],[6,9],[7,10],[8,11],[1,4],[2,5],[0,3],[4,12],[5,12],[3,12],[13],[9,10,11],[]][x.val]!
-def next (rev : Bool) (x : J) : List J := if rev then (List.finRange 15).filter (fun v => x ∈ forward v) else forward x
-def left (x : J) : ℕ := if x=14 then 14 else if 3 ≤ x.val ∧ x.val < 6 then 3 else 0
-def right (x : J) : ℕ := if x.val < 3 ∨ x=14 then 14 else 13
-def lo (r : Bool) (x : J) := if r then 14 - right x else left x
-def hi (r : Bool) (x : J) := if r then 14 - left x else right x
-set_option maxHeartbeats 10000000 in
-set_option maxRecDepth 100000 in
-lemma tested : ∀ (r : Bool) (x : J), cert (next r) (fun y k => decide (lo r x + k ≤ hi r y)) 16 x [] = true := by decide
-lemma local_bound {r x y p} (h : Seg (fun u v => v ∈ next r u) x y p) (hn : p.Nodup) : p.length + lo r x ≤ hi r y + 1 := by
-  obtain ⟨k,hk,hb⟩ := cert_sound h hn (l := []) (by simp) (tested r x)
-  simp only [List.length_nil,Nat.zero_add] at hk
-  have hh := of_decide_eq_true hb
-  omega
+  [[1,11],[2,9],[0,10],[4,6],[5,7],[3,8],[9],[10],[11],[2,3],[0,4],[1,5],[]][x.val]!
+def next (r : Bool) (x : J) := if r then (List.finRange 13).filter (fun v => x ∈ forward v) else forward x
+def left (x : J) : ℕ := if x=12 then 10 else if 3 ≤ x.val ∧ x.val < 6 then 1 else 0
+def right (x : J) : ℕ := if x.val < 3 ∨ x=12 then 10 else 9
+def lo (r : Bool) (x : J) := if r then 10 - right x else left x
+def hi (r : Bool) (x : J) := if r then 10 - left x else right x
 
-def rev (i : I) : Bool := i.val < 14
-def off (i : I) := if rev i then i.val else i.val - 14
+def rev (i : I) : Bool := i.val < 10
+def off (i : I) := if rev i then i.val else i.val - 10
 def a (x : Node) := off x.i + lo (rev x.i) x.j
 def b (x : Node) := off x.i + hi (rev x.i) x.j
-abbrev inner (x y : Node) := x.i=y.i ∧ y.j ∈ next (rev x.i) x.j
-def D : Digraph Node where Adj x y := inner x y ∨ b x < a y
-instance (x y : Node) : Decidable (D.Adj x y) := inferInstanceAs (Decidable (inner x y ∨ b x < a y))
-lemma project {x y : Node} {p} (h : Seg inner x y p) : y.i=x.i ∧ ∃ q, p=q.map (Node.mk x.i) ∧ Seg (fun u v => v ∈ next (rev x.i) u) x.j y.j q := by
-  induction h with
-  | one x => exact ⟨rfl,[x.j],rfl,.one _⟩
-  | @step x y z p e h ih =>
-    obtain ⟨hz,q,hq,hseg⟩ := ih
-    obtain ⟨he,ha⟩ := e
-    rw [← he] at hz hq hseg
-    exact ⟨hz,x.j::q,by simp [hq],.step ha hseg⟩
-lemma chunk {x y : Node} {p} (h : Seg inner x y p) (hn : p.Nodup) : p.length + a x ≤ b y + 1 := by
-  obtain ⟨he,q,rfl,hq⟩ := project h
-  have hh := local_bound hq hn.of_map
-  simp only [List.length_map,a,b,he]
-  omega
-lemma bound {p : List Node} (hn : p.Nodup) (hc : List.IsChain D.Adj p) : p.length ≤ 28 := by
+def D : Digraph Node where
+  Adj x y := (x.i=y.i ∧ y.j ∈ next (rev x.i) x.j) ∨ b x < a y
+instance (x y : Node) : Decidable (D.Adj x y) :=
+  inferInstanceAs (Decidable ((x.i=y.i ∧ y.j ∈ next (rev x.i) x.j) ∨ b x < a y))
+
+/-- Certify the upper endpoint for every continuation inside one block.
+The counter k starts at the lower endpoint and increases by one per arc. -/
+def test (r : Bool) : ℕ → ℕ → J → List J → Bool
+  | 0,_,_,_ => false
+  | n+1,k,x,s => decide (k ≤ hi r x) &&
+    (next r x).all (fun y => decide (y ∈ x::s) || test r n (k+1) y (x::s))
+
+set_option maxHeartbeats 5000000 in
+lemma checked : ∀ (r : Bool) (x : J), test r 13 (lo r x) x [] = true := by decide +kernel
+
+/-- At an interval jump the local certificate can be restarted. -/
+lemma walk_bound (x : Node) (l : List Node) (hn : (x::l).Nodup) (hc : (x::l).IsChain D.Adj)
+    {n k : ℕ} {s : List J} (hs : ∀ j ∈ s, (Node.mk x.i j) ∉ x::l)
+    (ht : test (rev x.i) n k x.j s = true) : off x.i + k + l.length < 20 := by
+  induction l generalizing x n k s with
+  | nil =>
+    cases n with
+    | zero => contradiction
+    | succ n =>
+      have h := of_decide_eq_true (Bool.and_eq_true_iff.mp ht).1
+      have top : ∀ i j, off i + hi (rev i) j < 20 := by decide
+      have := top x.i x.j
+      simp; omega
+  | cons y l ih =>
+    cases n with
+    | zero => contradiction
+    | succ n =>
+      obtain ⟨hk,he⟩ := Bool.and_eq_true_iff.mp ht
+      obtain ⟨e,hc⟩ := List.isChain_cons_cons.mp hc
+      simp only [List.length_cons]
+      rcases e with ⟨eq,mem⟩|h
+      · have fresh : ∀ j ∈ x.j::s, (Node.mk y.i j) ∉ y::l := by
+          intro j hj
+          rw [← eq]
+          rcases List.mem_cons.mp hj with rfl|t
+          · exact hn.notMem
+          exact fun h => hs j t (List.mem_cons_of_mem _ h)
+        have hy : y.j ∉ x.j::s := fun h => fresh _ h (List.mem_cons_self ..)
+        have hz := List.all_eq_true.mp he y.j mem
+        simp [hy,eq] at hz
+        have := ih y hn.of_cons hc fresh hz
+        rw [eq]; omega
+      · have hb := of_decide_eq_true hk
+        have := ih y hn.of_cons hc (by simp) (checked _ _)
+        unfold b a at h
+        omega
+
+lemma bound {p : List Node} (hn : p.Nodup) (hc : p.IsChain D.Adj) : p.length ≤ 20 := by
   cases p with
   | nil => simp
   | cons x l =>
-    obtain ⟨z,hz⟩ := fromChain hc
-    obtain ⟨y,q,hq,hs,hl⟩ := summary a b (c := inner) (r := D.Adj) (fun _ _ e => e) chunk hz hn
-    have hh := chunk hq (hn.sublist hs)
-    have test : ∀ (i : I) (j : J), off i + hi (rev i) j < 28 := by decide
-    have hb : b z < 28 := test z.i z.j
+    have := walk_bound x l hn hc (by simp) (checked _ _)
+    simp only [List.length_cons]
     omega
 
 lemma pathList {α : Type*} {G : Digraph α} {n : ℕ} {p : Fin (n+1) → α} (h : IsDirectedPath G p) :
@@ -114,27 +104,41 @@ lemma pathList {α : Type*} {G : Digraph α} {n : ℕ} {p : Fin (n+1) → α} (h
   · intro i hi
     exact h.2 ⟨i, by omega⟩
 
-def root (i : I) : Node := ⟨i,14⟩
-def spine : List Node := (List.finRange 28).map root
+def root (i : I) : Node := ⟨i,12⟩
+def spine : List Node := (List.finRange 20).map root
 def tri (i : I) (t : Fin 3) : Node := ⟨i,⟨t.val,by omega⟩⟩
 def small (t : Fin 3) : List J :=
-  [[5,11,12,13,9,4,7,2,8,3,6,1],[3,9,12,13,10,5,8,0,6,4,7,2],[4,10,12,13,11,3,6,1,7,5,8,0]][t.val]!
+  [[3,6,9,2,10,4,5,8,11,1],[4,7,10,0,11,5,3,6,9,2],[5,8,11,1,9,3,4,7,10,0]][t.val]!
 def avoid (i : I) (t : Fin 3) : List Node :=
-  let start := if rev i then i.val else i.val-11
-  spine.take start ++ ((if rev i then (small t).reverse else small t).map (Node.mk i)) ++ spine.drop (start+12)
-abbrev Good (p : List Node) := p.Nodup ∧ List.IsChain D.Adj p ∧ p.length=28
-lemma spineGood : Good spine := by decide
+  let start := if rev i then i.val else i.val-9
+  spine.take start ++ ((if rev i then (small t).reverse else small t).map (Node.mk i)) ++ spine.drop (start+10)
+abbrev Good (p : List Node) := p.Nodup ∧ List.IsChain D.Adj p ∧ p.length=20
+lemma spineGood : Good spine := by decide +kernel
 set_option maxHeartbeats 10000000 in
 set_option maxRecDepth 100000 in
-lemma avoidGood : ∀ i t, Good (avoid i t) := by decide
+lemma avoidGood : ∀ i t, Good (avoid i t) := by decide +kernel
 abbrev near (x y : Node) := D.Adj x y ∨ D.Adj y x
 set_option maxHeartbeats 10000000 in
 set_option maxRecDepth 100000 in
-lemma cover : ∀ (i : I) (t : Fin 3), ∀ v ∈ avoid i t, near (root i) v ∨ ∃ s : Fin 3, s ≠ t ∧ v = tri i s := by decide
-lemma triNear : ∀ i (s t : Fin 3), s ≠ t → near (tri i s) (tri i t) := by decide
-lemma irr (x : Node.{u}) : ¬(D.{u}).Adj x x := by
-  have h : ∀ (i : I) (j : J), ¬(D.{u}).Adj ⟨i,j⟩ ⟨i,j⟩ := by decide
-  exact h x.i x.j
+lemma cover : ∀ (i : I) (t : Fin 3), ∀ v ∈ avoid i t, near (root i) v ∨ ∃ s : Fin 3, s ≠ t ∧ v = tri i s := by decide +kernel
+lemma triNear : ∀ i (s t : Fin 3), s ≠ t → near (tri i s) (tri i t) := by decide +kernel
+set_option maxHeartbeats 3000000 in
+lemma oriented (x y : Node.{u}) : D.Adj x y → ¬ D.Adj y x := by
+  by_cases e : x.i = y.i
+  · have h : ∀ (i : I) (j k : J), (D.{u}).Adj ⟨i,j⟩ ⟨i,k⟩ → ¬ (D.{u}).Adj ⟨i,k⟩ ⟨i,j⟩ :=
+      by decide +kernel
+    cases x; cases y
+    simp only at e
+    subst_vars
+    apply h
+  · have h : ∀ (i : I) (j : J), a.{u} ⟨i,j⟩ ≤ b.{u} ⟨i,j⟩ := by decide
+    intro s t
+    have hx : a x ≤ b x := h x.i x.j
+    have hy : a y ≤ b y := h y.i y.j
+    have s' : b x < a y := s.resolve_left (fun m => e m.1)
+    have t' : b y < a x := t.resolve_left (fun m => e m.1.symm)
+    omega
+lemma irr (x : Node.{u}) : ¬(D.{u}).Adj x x := fun e => oriented x x e e
 lemma isolated {S : Set Node} (hs : S.Pairwise (fun x y => ¬D.Adj x y)) {x y : Node} (hx : x ∈ S) (hy : y ∈ S) : ¬ near x y := by
   intro e
   by_cases hh : x=y
@@ -142,9 +146,9 @@ lemma isolated {S : Set Node} (hs : S.Pairwise (fun x y => ¬D.Adj x y)) {x y : 
   · exact e.elim (hs hx hy hh) (hs hy hx (fun he => hh he.symm))
 
 lemma goodPath {p : List Node} (hp : Good p) :
-    ∃ f : Fin (27+1) → Node, IsDirectedPath D f ∧ List.ofFn f = p := by
+    ∃ f : Fin (19+1) → Node, IsDirectedPath D f ∧ List.ofFn f = p := by
   obtain ⟨hn,hc,hl⟩ := hp
-  let f : Fin (27+1) → Node := fun i => p.get (Fin.cast hl.symm i)
+  let f : Fin (19+1) → Node := fun i => p.get (Fin.cast hl.symm i)
   refine ⟨f, ?_, ?_⟩
   · refine ⟨?_, ?_⟩
     · intro i j eq
@@ -155,7 +159,7 @@ lemma goodPath {p : List Node} (hp : Good p) :
   · apply List.ext_getElem
     · simpa only [List.length_ofFn] using hl.symm
     · intro i hi hp'
-      simp only [List.getElem_ofFn, f, List.get_eq_getElem] <;> rfl
+      simp only [List.getElem_ofFn, f, List.get_eq_getElem]; rfl
 end LPX
 
 open LPX in
@@ -165,7 +169,7 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_opg_stable_set_meeting_all_longest_di
   have meet : ∀ p, Good p → ∃ v ∈ S, v ∈ p := by
     intro p hp
     obtain ⟨f,hf,hp'⟩ := goodPath hp
-    obtain ⟨i,hi⟩ := hit 27 f hf (by
+    obtain ⟨i,hi⟩ := hit 19 f hf (by
       intro m q hq
       obtain ⟨hn,hc⟩ := pathList hq
       have hb := bound hn hc

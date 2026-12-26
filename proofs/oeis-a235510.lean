@@ -333,65 +333,18 @@ private lemma A235510_small :
   exact ⟨by exact_mod_cast h1, by exact_mod_cast h2, by exact_mod_cast h3,
     by exact_mod_cast h4, by exact_mod_cast h5⟩
 
-private lemma coeff_X_pow_mul_eq (k : ℕ) (f : PowerSeries ℤ) (n : ℕ) :
-    PowerSeries.coeff n (PowerSeries.X ^ k * f) =
-      if k ≤ n then PowerSeries.coeff (n - k) f else 0 := by
-  rw [PowerSeries.coeff_mul]
-  split_ifs with hk
-  · rw [Finset.sum_eq_single (k, n - k)]
-    · rw [PowerSeries.coeff_X_pow, if_pos rfl, one_mul]
-    · intro p hp hne
-      rw [Finset.mem_antidiagonal] at hp
-      have hne1 : p.1 ≠ k := fun h => hne (Prod.ext h (by omega))
-      rw [PowerSeries.coeff_X_pow, if_neg hne1, zero_mul]
-    · intro hnot; exfalso; apply hnot; rw [Finset.mem_antidiagonal]; omega
-  · apply Finset.sum_eq_zero
-    intro p hp; rw [Finset.mem_antidiagonal] at hp
-    rw [PowerSeries.coeff_X_pow, if_neg (by omega), zero_mul]
-
+open PowerSeries in
+set_option maxHeartbeats 1200000 in
 private lemma A235510_gf :
-    (1 - PowerSeries.X) ^ 2 * (1 + PowerSeries.X) * (1 - 3 * PowerSeries.X - 2 * PowerSeries.X ^ 2) *
-      PowerSeries.mk (fun n => if n = 0 then (0 : ℤ) else (A235510 n : ℤ)) =
-      PowerSeries.X * (16 - 6 * PowerSeries.X - 23 * PowerSeries.X ^ 2 +
-        6 * PowerSeries.X ^ 3 + 8 * PowerSeries.X ^ 4) := by
-  set F : PowerSeries ℤ := PowerSeries.mk (fun n => if n = 0 then (0 : ℤ) else (A235510 n : ℤ))
-  have hlhs : (1 - PowerSeries.X) ^ 2 * (1 + PowerSeries.X) *
-        (1 - 3 * PowerSeries.X - 2 * PowerSeries.X ^ 2) * F =
-      F - PowerSeries.C 4 * (PowerSeries.X ^ 1 * F) +
-        PowerSeries.C 6 * (PowerSeries.X ^ 3 * F) -
-        PowerSeries.X ^ 4 * F - PowerSeries.C 2 * (PowerSeries.X ^ 5 * F) := by
-    have h2 : PowerSeries.C (2 : ℤ) = (2 : PowerSeries ℤ) := rfl
-    have h4 : PowerSeries.C (4 : ℤ) = (4 : PowerSeries ℤ) := rfl
-    have h6 : PowerSeries.C (6 : ℤ) = (6 : PowerSeries ℤ) := rfl
-    rw [h2, h4, h6, pow_one]; ring
-  have hrhs : (PowerSeries.X : PowerSeries ℤ) *
-        (16 - 6 * PowerSeries.X - 23 * PowerSeries.X ^ 2 +
-          6 * PowerSeries.X ^ 3 + 8 * PowerSeries.X ^ 4) =
-      PowerSeries.C 16 * PowerSeries.X - PowerSeries.C 6 * PowerSeries.X ^ 2 -
-      PowerSeries.C 23 * PowerSeries.X ^ 3 + PowerSeries.C 6 * PowerSeries.X ^ 4 +
-      PowerSeries.C 8 * PowerSeries.X ^ 5 := by
-    have h6 : PowerSeries.C (6 : ℤ) = (6 : PowerSeries ℤ) := rfl
-    have h8 : PowerSeries.C (8 : ℤ) = (8 : PowerSeries ℤ) := rfl
-    have h16 : PowerSeries.C (16 : ℤ) = (16 : PowerSeries ℤ) := rfl
-    have h23 : PowerSeries.C (23 : ℤ) = (23 : PowerSeries ℤ) := rfl
-    rw [h6, h8, h16, h23]; ring
-  rw [hlhs, hrhs]
-  ext n
-  simp only [map_add, map_sub, PowerSeries.coeff_C_mul, coeff_X_pow_mul_eq,
-    PowerSeries.coeff_X_pow, PowerSeries.coeff_X]
+    (1 - X) ^ 2 * (1 + X) * (1 - 3 * X - 2 * X ^ 2) *
+      mk (fun n => if n = 0 then (0 : ℤ) else (A235510 n : ℤ)) =
+      X * (16 - 6 * X - 23 * X ^ 2 +
+        6 * X ^ 3 + 8 * X ^ 4) := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := A235510_small
-  by_cases hn5 : n ≤ 5
-  · interval_cases n <;> simp [F, h1, h2, h3, h4, h5]
-  · simp only [F, PowerSeries.coeff_mk, show n ≠ 0 by omega, show n ≠ 1 by omega,
-      show n ≠ 2 by omega, show n ≠ 3 by omega, show n ≠ 4 by omega, show n ≠ 5 by omega,
-      show 1 ≤ n by omega, show 3 ≤ n by omega, show 4 ≤ n by omega, show 5 ≤ n by omega,
-      show n - 1 ≠ 0 by omega, show n - 3 ≠ 0 by omega, show n - 4 ≠ 0 by omega,
-      show n - 5 ≠ 0 by omega, ↓reduceIte, mul_zero, sub_zero, add_zero]
-    have hrec := A235510_rec (n - 6)
-    simp only [show n - 6 + 6 = n by omega, show n - 6 + 5 = n - 1 by omega,
-      show n - 6 + 3 = n - 3 by omega, show n - 6 + 2 = n - 4 by omega,
-      show n - 6 + 1 = n - 5 by omega] at hrec
-    linarith
+  ext (_|_|_|_|_|_|m) <;>
+    simp [h1,h2,h3,h4,h5,pow_succ,mul_add,mul_sub,sub_mul,mul_assoc,coeff_succ_X_mul,
+      coeff_X,coeff_C_mul,coeff_mul_C,-eq_intCast,← map_ofNat (C : ℤ →+* _)]
+  linear_combination A235510_rec m
 
 private lemma A235510_binet (n : ℕ) (hn : 1 ≤ n) :
     (A235510 n : ℝ) =

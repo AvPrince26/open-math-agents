@@ -207,74 +207,13 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a269687.main := by
     rw [show k + 2 + 1 = k + 3 by omega] at e3
     omega
   refine ⟨?_, ?_⟩
-  · obtain ⟨b, hb⟩ : ∃ b : ℕ → ℚ, ∀ n, b n = (a (n + 1) : ℚ) := ⟨_, fun _ => rfl⟩
-    have hmk : mk (fun n => (a (n + 1) : ℚ)) = mk b := by
-      congr 1
-      funext n
-      exact (hb n).symm
-    have hbF : ∀ n, b n = (F n : ℚ) := by
-      intro n
-      rw [hb, hAa]
-    have hb0 : b 0 = 6 := by
-      rw [hbF]
-      exact_mod_cast hF0
-    have hb1 : b 1 = 36 := by
-      rw [hbF]
-      exact_mod_cast hF1
-    have hb2 : b 2 = 216 := by
-      rw [hbF]
-      exact_mod_cast hF2
-    have hr3 : ∀ m, 3 ≤ m →
-        b m - 10 * b (m - 1) + 21 * b (m - 2) + 20 * b (m - 3) = 0 := by
-      intro m hm
-      obtain ⟨k, rfl⟩ : ∃ k, m = k + 3 := ⟨m - 3, by omega⟩
-      rw [show k + 3 - 1 = k + 2 by omega, show k + 3 - 2 = k + 1 by omega,
-        show k + 3 - 3 = k by omega, hbF (k + 3), hbF (k + 2), hbF (k + 1), hbF k]
-      have h' : (F (k + 3) : ℚ) + 21 * F (k + 1) + 20 * F k = 10 * F (k + 2) := by
-        exact_mod_cast hrecF k
-      linarith
-    have gfb : mk b *
-        ((1 - 5 * X) * (1 - 5 * X - 4 * X ^ 2)) =
-        6 * (1 - 4 * X - 3 * X ^ 2) := by
-      have e : mk b *
-          ((1 - 5 * X) * (1 - 5 * X - 4 * X ^ 2)) =
-          mk b
-            - (C : ℚ →+* PowerSeries ℚ) 10 * (mk b * X ^ 1)
-            + (C : ℚ →+* PowerSeries ℚ) 21 * (mk b * X ^ 2)
-            + (C : ℚ →+* PowerSeries ℚ) 20 * (mk b * X ^ 3) := by
-        rw [map_ofNat (C : ℚ →+* PowerSeries ℚ) 10,
-          map_ofNat (C : ℚ →+* PowerSeries ℚ) 21,
-          map_ofNat (C : ℚ →+* PowerSeries ℚ) 20]
-        ring
-      have e2 : (6 * (1 - 4 * X - 3 * X ^ 2) : PowerSeries ℚ) =
-          (C : ℚ →+* PowerSeries ℚ) 6 * X ^ 0
-            - (C : ℚ →+* PowerSeries ℚ) 24 * X ^ 1
-            - (C : ℚ →+* PowerSeries ℚ) 18 * X ^ 2 := by
-        rw [map_ofNat (C : ℚ →+* PowerSeries ℚ) 6,
-          map_ofNat (C : ℚ →+* PowerSeries ℚ) 24,
-          map_ofNat (C : ℚ →+* PowerSeries ℚ) 18]
-        ring
-      rw [e, e2]
-      ext m
-      simp only [map_add, map_sub, coeff_C_mul, coeff_mul_X_pow',
-        coeff_mk, coeff_C]
-      rcases Nat.lt_or_ge m 3 with hm | hm
-      · interval_cases m
-        · norm_num [hb0]
-        · norm_num [hb0, hb1]
-        · norm_num [hb0, hb1, hb2]
-      · simp (disch := omega) only [if_pos, if_neg]
-        linarith [hr3 m hm]
-    rw [hmk]
-    calc X * mk b *
-          ((1 - 5 * X) * (1 - 5 * X - 4 * X ^ 2))
-        = X * (mk b *
-          ((1 - 5 * X) * (1 - 5 * X - 4 * X ^ 2))) := by
-          ring
-      _ = X * (6 * (1 - 4 * X - 3 * X ^ 2)) := by
-          rw [gfb]
-      _ = 6 * X * (1 - 4 * X - 3 * X ^ 2) := by
-          ring
+  · ext (_|_|_|_|m) <;>
+      simp [hAa,hF0,hF1,hF2,coeff_succ_X_mul,pow_succ,mul_sub,sub_mul,
+        ← mul_assoc,coeff_succ_mul_X,coeff_X,coeff_mul_C,← map_ofNat (C : ℚ →+* _)]
+    all_goals try (norm_num; done)
+    have h := congrArg (Nat.cast : ℕ → ℚ) (hrecF m)
+    push_cast at h
+    linear_combination h
   · have hsq : Real.sqrt 41 ^ 2 = 41 := Real.sq_sqrt (by norm_num)
     obtain ⟨c, hc⟩ : ∃ c : ℕ → ℝ, ∀ x, c x = 3 * (-41 * 2 ^ (2 + x) * 5 ^ x -
         5 * (5 - Real.sqrt 41) ^ x * (-41 + 7 * Real.sqrt 41) +

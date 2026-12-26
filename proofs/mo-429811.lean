@@ -1,340 +1,261 @@
 import OMAStatements.S_mo_429811
-open scoped TensorProduct BigOperators
+import Mathlib.Analysis.InnerProductSpace.l2Space
+import Mathlib.Logic.Denumerable
+import Mathlib.RingTheory.TensorProduct.Maps
+import Mathlib.LinearAlgebra.CliffordAlgebra.Contraction
+import Mathlib.Tactic
+
+-- Problem: Automorphisms of algebraic Clifford algebra of a Hilbert space
+-- Upstream: formal-conjectures statements/mo-429811.lean:0 (declaration OMA.S_mo_429811.main)
+-- Credit: solver
+-- Prove EXACTLY this target.
+
 open OMA.S_mo_429811
-open scoped RealInnerProductSpace
-namespace OMA.CliffordProof
+open scoped TensorProduct RealInnerProductSpace
 
-noncomputable section
+namespace OMA
 
-open scoped TensorProduct
+lemma pairedBasis (H : Type) [NormedAddCommGroup H] [InnerProductSpace ℝ H]
+    [CompleteSpace H] [TopologicalSpace.SeparableSpace H] (hi : ¬FiniteDimensional ℝ H) :
+    Nonempty (HilbertBasis (Bool × ℕ) ℝ H) := by
+  classical
+  obtain ⟨s, b, _⟩ := exists_hilbertBasis ℝ H
+  have : Infinite s := not_finite_iff_infinite.mp (fun hf => hi (by
+    let _ := Fintype.ofFinite s
+    exact FiniteDimensional.of_finite_basis b.toOrthonormalBasis.toBasis (Set.toFinite s)))
+  have hdis : Pairwise (Function.onFun Disjoint (fun i : s => Metric.ball (b i) (1/2))) := by
+    intro i j hij
+    apply Metric.ball_disjoint_ball
+    have h := norm_sub_sq_real (b i) (b j)
+    rw [b.orthonormal.2 hij, b.orthonormal.1 i, b.orthonormal.1 j] at h
+    rw [dist_eq_norm]
+    nlinarith [norm_nonneg (b i - b j)]
+  have : Countable s := hdis.countable_of_isOpen_disjoint (fun _ => Metric.isOpen_ball)
+    (fun _ => ⟨_, Metric.mem_ball_self (by norm_num)⟩)
+  obtain ⟨e⟩ := nonempty_equiv_of_countable (α := s) (β := Bool × ℕ)
+  refine ⟨HilbertBasis.mk (b.orthonormal.comp e.symm e.symm.injective) ?_⟩
+  rw [e.symm.surjective.range_comp, b.dense_span]
+
+lemma pairedRotation {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
+    (b : HilbertBasis (Bool × ℕ) ℝ H) :
+    ∃ J : H ≃ₗᵢ[ℝ] H, (∀ x, J (J x) = -x) ∧ (∀ n, J (b (false,n)) = b (true,n)) := by
+  classical
+  let v : Bool × ℕ → H := fun (ε,n) => if ε then -b (false,n) else b (true,n)
+  have hv : Orthonormal ℝ v := by
+    rw [orthonormal_iff_ite]
+    intro ⟨i,n⟩ ⟨j,m⟩
+    have h := (orthonormal_iff_ite.mp b.orthonormal)
+    cases i <;> cases j <;> simp [v, h]
+  have hd : ⊤ ≤ (Submodule.span ℝ (Set.range v)).topologicalClosure := by
+    rw [← b.dense_span]
+    apply Submodule.topologicalClosure_mono
+    apply Submodule.span_le.mpr
+    rintro _ ⟨⟨i,n⟩, rfl⟩
+    cases i
+    · have h := Submodule.subset_span (R := ℝ) (Set.mem_range_self (f := v) (true,n))
+      simpa [v] using (Submodule.span ℝ (Set.range v)).neg_mem h
+    · exact Submodule.subset_span (Set.mem_range.mpr ⟨(false,n), rfl⟩)
+  let d := HilbertBasis.mk hv hd
+  let J := b.repr.trans d.repr.symm
+  have hj : ∀ i, J (b i) = v i := by
+    intro i
+    change d.repr.symm (b.repr (b i)) = v i
+    rw [b.repr_self, d.repr_symm_single]
+    exact congrFun (HilbertBasis.coe_mk hv hd) i
+  refine ⟨J, ?_, fun n => hj (false,n)⟩
+  have hEq : Set.EqOn (fun x => J (J x)) (fun x => -x) (Set.range b) := by
+    rintro _ ⟨⟨i,n⟩,rfl⟩
+    cases i <;> simp [hj, v]
+  have hspan : Set.EqOn (fun x => J (J x)) (fun x => -x) (Submodule.span ℝ (Set.range b)) :=
+    LinearMap.eqOn_span (f := J.toLinearEquiv.toLinearMap.comp J.toLinearEquiv.toLinearMap)
+      (g := -(LinearMap.id : H →ₗ[ℝ] H)) hEq
+  intro x
+  apply hspan.closure (J.continuous.comp J.continuous) continuous_neg
+  change x ∈ (Submodule.span ℝ (Set.range b)).topologicalClosure
+  rw [b.dense_span]
+  trivial
 
 variable {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
 
-private abbrev A (H : Type) [NormedAddCommGroup H] [InnerProductSpace ℝ H] :=
-  ComplexClifford H
+noncomputable abbrev clQ (H : Type) [NormedAddCommGroup H] [InnerProductSpace ℝ H] : QuadraticForm ℝ H :=
+  LinearMap.BilinMap.toQuadraticMap (innerₗ H)
 
-private abbrev Q (H : Type) [NormedAddCommGroup H] [InnerProductSpace ℝ H] :=
-  LinearMap.BilinMap.toQuadraticMap (innerₗ (F := H))
+noncomputable abbrev clInc : CliffordAlgebra (clQ H) →ₐ[ℝ] ComplexClifford H :=
+  Algebra.TensorProduct.includeRight (A := ℂ)
 
-private def g : H →ₗ[ℝ] A H :=
-  (Algebra.TensorProduct.includeRight : CliffordAlgebra (Q H) →ₐ[ℝ] A H).toLinearMap ∘ₗ
-    CliffordAlgebra.ι (Q H)
+noncomputable abbrev genL : H →ₗ[ℝ] ComplexClifford H :=
+  clInc.toLinearMap.comp (CliffordAlgebra.ι (clQ H))
 
-private theorem g_sq (x : H) :
-    g x * g x = (inner ℝ x x) • (1 : A H) := by
-  let f : CliffordAlgebra (Q H) →ₐ[ℝ] A H := Algebra.TensorProduct.includeRight
-  change f (CliffordAlgebra.ι (Q H) x) * f (CliffordAlgebra.ι (Q H) x) = _
-  rw [← map_mul, CliffordAlgebra.ι_sq_scalar, AlgHom.commutes, Algebra.algebraMap_eq_smul_one]
+lemma genL_anti (x y : H) : genL x * genL y + genL y * genL x =
+    algebraMap ℝ (ComplexClifford H) (2 * ⟪x,y⟫) := by
+  change clInc _ * clInc _ + clInc _ * clInc _ = _
+  rw [← map_mul clInc, ← map_mul clInc, ← map_add clInc, CliffordAlgebra.ι_mul_ι_add_swap, AlgHom.commutes]
+  congr 1
+  change ⟪x + y,x + y⟫ - ⟪x,x⟫ - ⟪y,y⟫ = 2 * ⟪x,y⟫
+  simp only [inner_add_left, inner_add_right, real_inner_comm y x]
+  ring
+
+lemma genL_sq (x : H) : genL x * genL x = algebraMap ℝ (ComplexClifford H) ⟪x,x⟫ := by
+  change clInc _ * clInc _ = _
+  rw [← map_mul clInc, CliffordAlgebra.ι_sq_scalar, AlgHom.commutes]
   rfl
 
-private theorem g_anti (x y : H) :
-    g x * g y + g y * g x = (2 * inner ℝ x y) • (1 : A H) := by
-  have h := g_sq (x + y)
-  have hxy : inner ℝ y x = inner ℝ x y := real_inner_comm _ _
-  rw [map_add, add_mul, mul_add, mul_add, g_sq, g_sq] at h
-  simp only [inner_add_left, inner_add_right, hxy, add_smul] at h
-  rw [two_mul, add_smul]
-  apply add_left_cancel (a := (inner ℝ x x) • (1 : A H) + (inner ℝ y y) • 1)
-  convert h using 1 <;> abel
-
-private def extend (l : H →ₗ[ℝ] A H)
-    (h : ∀ x, l x * l x = (inner ℝ x x) • (1 : A H)) : A H →ₐ[ℂ] A H :=
-  Algebra.TensorProduct.lift (S := ℂ) (A := ℂ) (Algebra.ofId ℂ (A H))
-    (CliffordAlgebra.lift (Q H) ⟨l, by
-      intro x
-      rw [h, Algebra.algebraMap_eq_smul_one]
-      rfl⟩)
-    (fun z _ => Algebra.commute_algebraMap_left (R := ℂ) z _)
-
-private theorem extend_g (l : H →ₗ[ℝ] A H) (h) (x : H) : extend l h (g x) = l x := by
-  change extend l h (1 ⊗ₜ[ℝ] CliffordAlgebra.ι (Q H) x) = l x
-  unfold extend
-  erw [Algebra.TensorProduct.lift_tmul]
-  change (1 : A H) * _ = _
-  rw [one_mul, CliffordAlgebra.lift_ι_apply]
-
-private theorem hom_ext_g {f k : A H →ₐ[ℂ] A H} (h : ∀ x : H, f (g x) = k (g x)) :
-    f = k := by
+lemma cl_ext {f g : ComplexClifford H →ₐ[ℂ] ComplexClifford H} (h : ∀ x : H, f (genL x) = g (genL x)) : f = g := by
   apply Algebra.TensorProduct.ext
   · ext
   · apply CliffordAlgebra.hom_ext
     ext x
     exact h x
 
+lemma cl_lift (L : H →ₗ[ℝ] ComplexClifford H)
+    (hL : ∀ x, L x * L x = algebraMap ℝ (ComplexClifford H) ⟪x,x⟫) :
+    ∃ f : ComplexClifford H →ₐ[ℂ] ComplexClifford H, ∀ x : H, f (genL x) = L x := by
+  let g := CliffordAlgebra.lift (clQ H) ⟨L, hL⟩
+  let k := Algebra.ofId ℂ (ComplexClifford H)
+  have hc (z : ℂ) (a : CliffordAlgebra (clQ H)) : Commute (k z) (g a) :=
+    Algebra.commutes z (g a)
+  let f : ComplexClifford H →ₐ[ℂ] ComplexClifford H := Algebra.TensorProduct.lift k g hc
+  refine ⟨f, fun x => ?_⟩
+  have hh := DFunLike.congr_fun (Algebra.TensorProduct.lift_comp_includeRight k g hc)
+    (CliffordAlgebra.ι (clQ H) x)
+  exact hh.trans (CliffordAlgebra.lift_ι_apply _ _ _)
 
-private def flip {ι : Type} (e : ι ≃ ι × Bool) : ι ≃ ι :=
-  (e.trans (Equiv.prodCongr (Equiv.refl ι) (Equiv.swap false true))).trans e.symm
-
-private def sign {ι : Type} (e : ι ≃ ι × Bool) (i : ι) : ℝ :=
-  if (e i).2 then 1 else -1
-
-private theorem flip_at {ι : Type} (e : ι ≃ ι × Bool) (i : ι) (b : Bool) :
-    flip e (e.symm (i, b)) = e.symm (i, !b) := by
-  classical
-  cases b <;> simp [flip]
-
-private theorem sign_at {ι : Type} (e : ι ≃ ι × Bool) (i : ι) (b : Bool) :
-    sign e (e.symm (i, b)) = if b then 1 else -1 := by simp [sign]
-
-private def rotate {ι : Type} (e : ι ≃ ι × Bool) :
-    lp (fun _ : ι => ℝ) 2 →ₗᵢ[ℝ] lp (fun _ : ι => ℝ) 2 := by
-  let f (x : lp (fun _ : ι => ℝ) 2) (i : ι) := sign e i * x (flip e i)
-  have hn (x : lp (fun _ : ι => ℝ) 2) (i : ι) : ‖f x i‖ = ‖x (flip e i)‖ := by
-    simp only [f, sign, norm_mul]
-    split <;> simp
-  have hp : 0 < (2 : ENNReal).toReal := by norm_num
-  have hf (x : lp (fun _ : ι => ℝ) 2) : Memℓp (f x) 2 := by
-    rw [memℓp_gen_iff hp]
-    simp_rw [hn]
-    exact (flip e).summable_iff.mpr ((memℓp_gen_iff hp).mp (lp.memℓp x))
-  refine { toFun := fun x => ⟨f x, hf x⟩, map_add' := ?_, map_smul' := ?_, norm_map' := ?_ }
-  · intro x y
-    apply Subtype.ext
-    funext i
-    change sign e i * (x (flip e i) + y (flip e i)) = _
-    exact mul_add _ _ _
-  · intro c x
-    apply Subtype.ext
-    funext i
-    change sign e i * (c * x (flip e i)) = c * (sign e i * x (flip e i))
-    ring
-  · intro x
-    rw [lp.norm_eq_tsum_rpow hp, lp.norm_eq_tsum_rpow hp x]
-    change (∑' i, ‖f x i‖ ^ _) ^ _ = _
-    simp_rw [hn]
-    exact congrArg (fun r : ℝ => r ^ (1 / (2 : ENNReal).toReal))
-      ((flip e).tsum_eq (fun i => ‖x i‖ ^ (2 : ENNReal).toReal))
-
-private theorem rotate_apply {ι : Type} (e : ι ≃ ι × Bool)
-    (x : lp (fun _ : ι => ℝ) 2) (i : ι) :
-    rotate e x i = sign e i * x (flip e i) := rfl
-
-private theorem rotate_sq {ι : Type} (e : ι ≃ ι × Bool)
-    (x : lp (fun _ : ι => ℝ) 2) : rotate e (rotate e x) = -x := by
-  apply Subtype.ext
-  funext k
-  obtain ⟨⟨i, b⟩, rfl⟩ := e.symm.surjective k
-  change rotate e (rotate e x) (e.symm (i, b)) = -x (e.symm (i, b))
-  cases b <;> simp [rotate_apply, sign_at, flip_at]
-
-variable {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-
-private def J {ι : Type} (b : HilbertBasis ι ℝ H) (e : ι ≃ ι × Bool) : H →ₗᵢ[ℝ] H :=
-  b.repr.symm.toLinearIsometry.comp ((rotate e).comp b.repr.toLinearIsometry)
-
-private theorem J_sq {ι : Type} (b : HilbertBasis ι ℝ H) (e : ι ≃ ι × Bool) (x : H) :
-    J b e (J b e x) = -x := by
-  change b.repr.symm (rotate e (b.repr (b.repr.symm (rotate e (b.repr x))))) = -x
-  rw [b.repr.apply_symm_apply, rotate_sq, map_neg, b.repr.symm_apply_apply]
-
-private theorem J_basis {ι : Type} (b : HilbertBasis ι ℝ H) (e : ι ≃ ι × Bool)
-    (i : ι) : J b e (b (e.symm (i, false))) = b (e.symm (i, true)) := by
-  classical
-  apply b.repr.injective
-  change b.repr (b.repr.symm (rotate e (b.repr (b (e.symm (i, false)))))) = _
-  rw [b.repr.apply_symm_apply, b.repr_self, b.repr_self]
-  apply Subtype.ext
-  funext k
-  obtain ⟨⟨j, c⟩, rfl⟩ := e.symm.surjective k
-  change rotate e (lp.single 2 (e.symm (i, false)) 1) (e.symm (j, c)) =
-    lp.single (E := fun _ : ι => ℝ) 2 (e.symm (i, true)) 1 (e.symm (j, c))
-  cases c <;> by_cases hij : i = j <;>
-    simp [rotate_apply, sign_at, flip_at, lp.single_apply, hij]
-
-private theorem infinite_index {ι : Type} (b : HilbertBasis ι ℝ H)
-    (h : ¬ FiniteDimensional ℝ H) : Infinite ι := by
-  by_contra! hι
-  let : Fintype ι := Fintype.ofFinite ι
-  exact h (Module.Finite.of_basis b.toOrthonormalBasis.toBasis)
-
-private def pairIndex (ι : Type) [Infinite ι] : ι ≃ ι × Bool := by
-  have h := Cardinal.aleph0_le_mk ι
-  have h' : Cardinal.mk Bool ≤ Cardinal.mk ι := by
-    calc
-      Cardinal.mk Bool ≤ Cardinal.aleph0 := by simp
-      _ ≤ _ := h
-  exact (Cardinal.eq.mp (by
-    rw [Cardinal.mk_prod, Cardinal.lift_id, Cardinal.lift_id,
-      Cardinal.mul_eq_left h h' (by simp)])).some.symm
-
-
-variable {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-
-private def mix (T : H →ₗᵢ[ℝ] H) (a z : ℂ) : H →ₗ[ℝ] A H :=
-  a • g + z • (g.comp T.toLinearMap)
-
-private theorem mix_apply (T : H →ₗᵢ[ℝ] H) (a z : ℂ) (x : H) :
-    mix T a z x = a • g x + z • g (T x) := rfl
-
-private theorem mix_sq (T : H →ₗᵢ[ℝ] H) (hT : ∀ x, T (T x) = -x)
-    (a z : ℂ) (h : a * a + z * z = 1) (x : H) :
-    mix T a z x * mix T a z x = (inner ℝ x x) • (1 : A H) := by
-  have hx : inner ℝ x (T x) = 0 := by
-    have hh := T.inner_map_map x (T x)
-    rw [hT, inner_neg_right] at hh
-    have hs : inner ℝ (T x) x = inner ℝ x (T x) := real_inner_comm _ _
-    rw [hs] at hh
+lemma boost (J : H ≃ₗᵢ[ℝ] H) (hJ : ∀ x, J (J x) = -x) (t : ℂ)
+    (ht : (5/4 : ℂ) * (5/4) + t*t = 1) :
+    ∃ f : ComplexClifford H →ₐ[ℂ] ComplexClifford H,
+      ∀ x : H, f (genL x) = (5/4 : ℂ) • genL x + t • genL (J x) := by
+  let L : H →ₗ[ℝ] ComplexClifford H := (5/4 : ℂ) • genL + t • genL.comp J.toLinearEquiv.toLinearMap
+  have hL (x : H) : L x = (5/4 : ℂ) • genL x + t • genL (J x) := rfl
+  refine cl_lift L (fun x => ?_)
+  have hOrth : ⟪x,J x⟫ = 0 := by
+    have h := J.inner_map_map x (J x)
+    rw [hJ, inner_neg_right, real_inner_comm (J x) x] at h
+    rw [real_inner_comm (J x) x]
     linarith
-  rw [mix_apply]
+  have ha := genL_anti x (J x)
+  rw [hOrth, mul_zero, map_zero] at ha
+  rw [hL, add_mul, mul_add, mul_add]
+  simp only [smul_mul_assoc, mul_smul_comm, smul_smul, genL_sq, J.inner_map_map]
   calc
-    _ = (a*a) • (g x * g x) + (z*z) • (g (T x) * g (T x)) +
-        (a*z) • (g x * g (T x) + g (T x) * g x) := by
-      simp only [add_mul, mul_add, smul_mul_assoc, mul_smul_comm, smul_smul, smul_add]
-      rw [mul_comm z a]
-      abel
-    _ = _ := by
-      rw [g_sq, g_sq, T.inner_map_map, g_anti, hx, mul_zero, zero_smul, smul_zero,
-        add_zero, smul_comm (a*a) (inner ℝ x x), smul_comm (z*z) (inner ℝ x x),
-        ← smul_add, ← add_smul, h, one_smul]
+    _ = ((5/4 : ℂ) * (5/4) + t*t) • algebraMap ℝ (ComplexClifford H) ⟪x,x⟫ +
+        ((5/4 : ℂ) * t) • (genL x * genL (J x) + genL (J x) * genL x) := by module
+    _ = _ := by rw [ha, ht, smul_zero, add_zero, one_smul]
 
-private def morph (T : H →ₗᵢ[ℝ] H) (hT : ∀ x, T (T x) = -x)
-    (a z : ℂ) (h : a * a + z * z = 1) : A H →ₐ[ℂ] A H :=
-  extend (mix T a z) (mix_sq T hT a z h)
-
-private theorem morph_g (T : H →ₗᵢ[ℝ] H) (hT) (a z : ℂ) (h) (x : H) :
-    morph T hT a z h (g x) = a • g x + z • g (T x) :=
-  extend_g _ _ _
-
-private theorem morph_inv (T : H →ₗᵢ[ℝ] H) (hT : ∀ x, T (T x) = -x)
-    (a z w : ℂ) (h : a * a + z * z = 1) (hw : a * a + w * w = 1)
-    (hz : w = -z) :
-    (morph T hT a z h).comp (morph T hT a w hw) = AlgHom.id ℂ (A H) := by
-  apply hom_ext_g
+lemma boost_inv (J : H ≃ₗᵢ[ℝ] H) (hJ : ∀ x, J (J x) = -x) (t : ℂ)
+    (ht : (5/4 : ℂ) * (5/4) + t*t = 1)
+    (f g : ComplexClifford H →ₐ[ℂ] ComplexClifford H)
+    (hf : ∀ x : H, f (genL x) = (5/4 : ℂ) • genL x + t • genL (J x))
+    (hg : ∀ x : H, g (genL x) = (5/4 : ℂ) • genL x + (-t) • genL (J x)) :
+    f.comp g = AlgHom.id ℂ _ := by
+  apply cl_ext
   intro x
-  simp only [AlgHom.comp_apply, AlgHom.id_apply, morph_g, map_add, map_smul,
-    smul_add, smul_smul, hT, map_neg, smul_neg]
+  simp only [AlgHom.comp_apply, AlgHom.id_apply, hg, map_add, map_smul, hf, hJ, map_neg]
   calc
-    _ = (a*a - w*z) • g x + (a*z + w*a) • g (T x) := by module
-    _ = _ := by
-      rw [hz, neg_mul, sub_neg_eq_add, h, one_smul, neg_mul, mul_comm z a,
-        add_neg_cancel, zero_smul, add_zero]
+    _ = ((5/4 : ℂ) * (5/4) + t*t) • genL x := by module
+    _ = _ := by rw [ht, one_smul]
 
-private theorem scale_coefficients :
-    (5/4 : ℂ) * (5/4) + ((3/4 : ℂ) * Complex.I) * ((3/4 : ℂ) * Complex.I) = 1 := by
-  rw [mul_mul_mul_comm, Complex.I_mul_I]
-  norm_num
+lemma boostEquiv (J : H ≃ₗᵢ[ℝ] H) (hJ : ∀ x, J (J x) = -x) :
+    ∃ f : ComplexClifford H ≃ₐ[ℂ] ComplexClifford H,
+      ∀ x : H, f (genL x) = (5/4 : ℂ) • genL x + ((3/4 : ℂ) * Complex.I) • genL (J x) := by
+  let t : ℂ := (3/4) * Complex.I
+  have ht : (5/4 : ℂ) * (5/4) + t*t = 1 := by
+    dsimp [t]
+    calc
+      _ = (25/16 : ℂ) + (9/16) * Complex.I^2 := by ring
+      _ = _ := by rw [Complex.I_sq]; norm_num
+  have hnt : (5/4 : ℂ) * (5/4) + (-t)*(-t) = 1 := by simpa only [neg_mul_neg] using ht
+  obtain ⟨f,hf⟩ := boost J hJ t ht
+  obtain ⟨g,hg⟩ := boost J hJ (-t) hnt
+  refine ⟨AlgEquiv.ofAlgHom f g (boost_inv J hJ t ht f g hf hg) (boost_inv J hJ (-t) hnt g f hg ?_), hf⟩
+  simpa only [neg_neg] using hf
 
-private def scaleAut (T : H →ₗᵢ[ℝ] H) (hT : ∀ x, T (T x) = -x) :
-    A H ≃ₐ[ℂ] A H := by
-  let a : ℂ := 5/4
-  let z : ℂ := (3/4) * Complex.I
-  have h : a*a + z*z = 1 := scale_coefficients
-  have h' : a*a + (-z)*(-z) = 1 := by simpa only [neg_mul_neg] using h
-  exact AlgEquiv.ofAlgHom (morph T hT a z h) (morph T hT a (-z) h')
-    (morph_inv T hT a z (-z) h h' rfl)
-    (morph_inv T hT a (-z) z h' h (neg_neg z).symm)
-
-private theorem scaleAut_g (T : H →ₗᵢ[ℝ] H) (hT) (x : H) :
-    scaleAut T hT (g x) = (5/4 : ℂ) • g x + ((3/4 : ℂ) * Complex.I) • g (T x) := by
-  unfold scaleAut
-  exact morph_g T hT _ _ scale_coefficients x
-
-private def plus (x y : H) : A H := g x + Complex.I • g y
-private def minus (x y : H) : A H := g x - Complex.I • g y
-
-private theorem scaleAut_plus (T : H →ₗᵢ[ℝ] H) (hT : ∀ x, T (T x) = -x)
-    (x y : H) (hxy : T x = y) :
-    scaleAut T hT (plus x y) = (2 : ℂ) • plus x y := by
-  have hy : T y = -x := hxy ▸ hT x
-  simp only [plus, map_add, map_smul, scaleAut_g, hxy, hy, map_neg, smul_neg,
-    smul_add, smul_smul]
-  rw [mul_left_comm Complex.I, Complex.I_mul_I]
-  module
-
-
-variable {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-
-private theorem pair_anti (x y v w : H) (a b : ℂ) :
-    (g x + a • g y) * (g v + b • g w) + (g v + b • g w) * (g x + a • g y) =
-      (2 * inner ℝ x v) • (1 : A H) +
-      b • ((2 * inner ℝ x w) • (1 : A H)) +
-      a • ((2 * inner ℝ y v) • (1 : A H)) +
-      (a*b) • ((2 * inner ℝ y w) • (1 : A H)) := by
-  simp only [← g_anti, add_mul, mul_add, smul_mul_assoc, mul_smul_comm, smul_smul, smul_add]
-  rw [mul_comm b a]
-  abel
-
-private def word (u : ℕ → A H) : ℕ → A H
-  | 0 => 1
-  | n+1 => u n * word u n
-
-private theorem move_across (u : ℕ → A H) (v : A H) (n : ℕ)
-    (h : ∀ j < n, v * u j = -(u j * v)) :
-    ∃ c : ℂ, v * word u n = c • (word u n * v) := by
+lemma pairedProducts [CompleteSpace H] (b : HilbertBasis (Bool × ℕ) ℝ H)
+    (J : H ≃ₗᵢ[ℝ] H) (hJ : ∀ x, J (J x) = -x) (hj : ∀ n, J (b (false,n)) = b (true,n))
+    (f : ComplexClifford H ≃ₐ[ℂ] ComplexClifford H)
+    (hf : ∀ x : H, f (genL x) = (5/4 : ℂ) • genL x + ((3/4 : ℂ) * Complex.I) • genL (J x)) :
+    ∀ n : ℕ, ∃ z : ComplexClifford H, z ≠ 0 ∧ f z = (2 : ℂ)^n • z := by
+  let a (i : ℕ) := genL (b (false,i))
+  let d (i : ℕ) := genL (b (true,i))
+  let p (i : ℕ) := a i + Complex.I • d i
+  have hfd (i : ℕ) : J (b (true,i)) = -b (false,i) := by rw [← hj i, hJ]
+  have hp (i : ℕ) : f (p i) = (2 : ℂ) • p i := by
+    simp only [p, a, d, map_add, map_smul, hf, hj, hfd, map_neg]
+    have hI : Complex.I * ((3/4 : ℂ) * Complex.I) = -(3/4 : ℂ) := by
+      rw [mul_left_comm, ← sq, Complex.I_sq, mul_neg_one]
+    calc
+      _ = ((5/4 : ℂ) - Complex.I * ((3/4 : ℂ) * Complex.I)) • a i +
+          (((3/4 : ℂ) * Complex.I) + Complex.I * (5/4)) • d i := by module
+      _ = _ := by rw [hI]; module
+  have ha (i j : ℕ) : a i * p j + p j * a i = a i * a j + a j * a i := by
+    have h := genL_anti (b (false,i)) (b (true,j))
+    have hne : (false,i) ≠ (true,j) := by simp
+    rw [b.orthonormal.2 hne, mul_zero, map_zero] at h
+    change a i * d j + d j * a i = 0 at h
+    simp only [p, mul_add, add_mul, mul_smul_comm, smul_mul_assoc]
+    calc
+      _ = (a i * a j + a j * a i) + Complex.I • (a i * d j + d j * a i) := by module
+      _ = _ := by rw [h, smul_zero, add_zero]
+  have hoff (i j : ℕ) (hne : i ≠ j) : a i * p j = -(p j * a i) := by
+    rw [← add_eq_zero_iff_eq_neg, ha]
+    have h := genL_anti (b (false,i)) (b (false,j))
+    rw [b.orthonormal.2 (by simpa using hne), mul_zero, map_zero] at h
+    exact h
+  have hdiag (i : ℕ) : a i * p i + p i * a i = (2 : ComplexClifford H) := by
+    rw [ha]
+    have h := genL_anti (b (false,i)) (b (false,i))
+    rw [real_inner_self_eq_norm_sq, b.orthonormal.1, one_pow, mul_one, map_ofNat] at h
+    exact h
+  let z : ℕ → ComplexClifford H := Nat.rec 1 (fun i u => p i * u)
+  have hz (n : ℕ) : z (n+1) = p n * z n := rfl
+  have hc (n i : ℕ) (hni : n ≤ i) : ∃ y, a i * z n = z n * y := by
+    induction n with
+    | zero => exact ⟨a i, by simp [z]⟩
+    | succ n ih =>
+      obtain ⟨y,hy⟩ := ih (by omega)
+      refine ⟨-y, ?_⟩
+      rw [hz, ← mul_assoc, hoff i n (by omega)]
+      calc
+        _ = -((p n * a i) * z n) := neg_mul (p n * a i) (z n)
+        _ = -(p n * (z n * y)) := by rw [mul_assoc, hy]
+        _ = _ := by rw [← mul_assoc]; exact (mul_neg (p n * z n) y).symm
+  intro n
+  refine ⟨z n, ?_⟩
   induction n with
-  | zero => exact ⟨1, by simp [word]⟩
+  | zero => exact ⟨one_ne_zero, by simp [z]⟩
   | succ n ih =>
-    obtain ⟨c, hc⟩ := ih (fun j hj => h j (Nat.lt_succ_of_lt hj))
-    refine ⟨-c, ?_⟩
-    change v * (u n * word u n) = (-c) • ((u n * word u n) * v)
-    rw [← mul_assoc v, h n (Nat.lt_succ_self n)]
-    have hn : -(u n * v) * word u n = -((u n * v) * word u n) :=
-      neg_mul (u n * v) (word u n)
-    rw [hn, mul_assoc (u n) v, hc, mul_smul_comm, ← mul_assoc, neg_smul]
+    rw [hz]
+    refine ⟨?_, ?_⟩
+    · intro h0
+      obtain ⟨y,hy⟩ := hc n n le_rfl
+      have h0' : p n * (a n * z n) = 0 := by rw [hy, ← mul_assoc, h0, zero_mul]
+      have hh := congrArg (fun w => w * z n) (hdiag n)
+      simp only [add_mul, mul_assoc, h0, h0', mul_zero, add_zero] at hh
+      have ht : (2 : ℂ) • z n = 0 := calc
+        _ = (algebraMap ℂ (ComplexClifford H) 2) * z n := Algebra.smul_def (2 : ℂ) (z n)
+        _ = 0 := by rw [map_ofNat]; exact hh.symm
+      exact ih.1 ((smul_eq_zero.mp ht).resolve_left (by norm_num))
+    · rw [map_mul, hp, ih.2, smul_mul_assoc, mul_smul_comm, smul_smul, pow_succ']
 
-private theorem word_nonzero [Nontrivial (A H)] (u v : ℕ → A H)
-    (h : ∀ i j, v i * u j + u j * v i = if i = j then (4 : ℝ) • (1 : A H) else 0)
-    (n : ℕ) : word u n ≠ 0 := by
-  induction n with
-  | zero => exact one_ne_zero
-  | succ n ih =>
-    intro he
-    change u n * word u n = 0 at he
-    obtain ⟨c, hc⟩ := move_across u (v n) n (fun j hj =>
-      eq_neg_of_add_eq_zero_left (by simpa [Nat.ne_of_gt hj] using h n j))
-    have hz : (v n * u n + u n * v n) * word u n = 0 := by
-      rw [add_mul, mul_assoc, mul_assoc, he, mul_zero, hc, mul_smul_comm,
-        ← mul_assoc, he, zero_mul, smul_zero, zero_add]
-    rw [h, if_pos rfl, smul_mul_assoc, one_mul] at hz
-    exact (smul_ne_zero (by norm_num : (4 : ℝ) ≠ 0) ih) hz
+end OMA
 
-private theorem word_eigen (α : A H ≃ₐ[ℂ] A H) (u : ℕ → A H)
-    (hu : ∀ n, α (u n) = (2 : ℂ) • u n) (n : ℕ) :
-    α (word u n) = (2 : ℂ)^n • word u n := by
-  induction n with
-  | zero => simp [word]
-  | succ n ih =>
-    simp only [word, map_mul, hu, ih, smul_mul_assoc, mul_smul_comm, smul_smul, pow_succ]
-
-private theorem tensor_nontrivial : Nontrivial (A H) := by
-  have h : Function.Injective (Algebra.TensorProduct.includeRight :
-      CliffordAlgebra (Q H) →ₐ[ℝ] A H) :=
-    Algebra.TensorProduct.includeRight_injective (algebraMap ℝ ℂ).injective
-  exact h.nontrivial
-
-end
-end OMA.CliffordProof
-
-open OMA.CliffordProof in
 theorem OMA.solution : type_of% @OMA.S_mo_429811.main := by
-  classical
-  intro H _ _ _ _ hH K _ _ _ ρ hρ _
-  let : Nontrivial (A H) := tensor_nontrivial
-  obtain ⟨ι, b, _⟩ := exists_hilbertBasis (𝕜 := ℝ) (E := H)
-  let : Infinite ι := infinite_index b hH
-  let e := pairIndex ι
-  let s := Infinite.natEmbedding ι
-  let f (i : ℕ) (c : Bool) := b (e.symm (s i, c))
-  have hf (i j : ℕ) (c d : Bool) :
-      inner ℝ (f i c) (f j d) = if i = j ∧ c = d then 1 else 0 := by
-    rw [orthonormal_iff_ite.mp b.orthonormal]
-    simp [Prod.mk.injEq, s.injective.eq_iff]
-  let α := scaleAut (J b e) (J_sq b e)
-  let u (i : ℕ) := plus (f i false) (f i true)
-  let v (i : ℕ) := minus (f i false) (f i true)
-  have he (i : ℕ) : α (u i) = (2 : ℂ) • u i :=
-    scaleAut_plus (J b e) (J_sq b e) _ _ (J_basis b e (s i))
-  have ha (i j : ℕ) :
-      v i * u j + u j * v i = if i = j then (4 : ℝ) • (1 : A H) else 0 := by
-    simp only [u, v, plus, minus, sub_eq_add_neg, ← neg_smul, pair_anti, hf]
-    have hi : -Complex.I * Complex.I = 1 := by rw [neg_mul, Complex.I_mul_I, neg_neg]
-    rw [hi]
-    by_cases hij : i = j <;> norm_num [hij, ← add_smul]
-  refine ⟨α, ?_⟩
-  intro C
-  obtain ⟨n, hn⟩ := pow_unbounded_of_one_lt C (by norm_num : (1 : ℝ) < 2)
-  have hp : 0 < ‖ρ (word u n)‖ :=
-    norm_pos_iff.mpr (fun hz => word_nonzero u v ha n (hρ (by simpa using hz)))
-  refine ⟨word u n, ?_⟩
-  rw [word_eigen α u he, map_smul, norm_smul, norm_pow, Complex.norm_ofNat]
-  exact mul_lt_mul_of_pos_right hn hp
+  intro H _ _ _ _ hi K _ _ _ ρ hρ _
+  obtain ⟨b⟩ := OMA.pairedBasis H hi
+  obtain ⟨J, hJ, hj⟩ := OMA.pairedRotation b
+  obtain ⟨α, hα⟩ := OMA.boostEquiv J hJ
+  refine ⟨α, fun C => ?_⟩
+  obtain ⟨n, hn⟩ := exists_nat_gt C
+  have hbound (m : ℕ) : (m : ℝ) + 1 ≤ (2 : ℝ)^m := by
+    induction m with
+    | zero => norm_num
+    | succ m hm =>
+      rw [Nat.cast_succ, pow_succ]
+      linarith [show (0 : ℝ) ≤ (m : ℝ) from Nat.cast_nonneg m]
+  have hn' : (n : ℝ) < (2 : ℝ)^n := by linarith [hbound n]
+  obtain ⟨z, hz, he⟩ := OMA.pairedProducts b J hJ hj α hα n
+  refine ⟨z, ?_⟩
+  have hpos : 0 < ‖ρ z‖ := norm_pos_iff.mpr (fun h => hz (hρ (h.trans ρ.map_zero.symm)))
+  rw [he, map_smul, norm_smul, norm_pow]
+  have hnorm : ‖(2 : ℂ)‖ = (2 : ℝ) := by norm_num
+  rw [hnorm]
+  exact mul_lt_mul_of_pos_right (hn.trans hn') hpos

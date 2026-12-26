@@ -1,12 +1,11 @@
 import OMAStatements.S_oeis_a289260
-import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.Ring
 
 -- Original proof by @eliayousf.
 
 namespace OMA.S_oeis_a289260
 
 open PowerSeries
-open scoped PowerSeries
 
 noncomputable def Z1 : ℤ⟦X⟧ := 1 + X + X ^ 5 + X ^ 6
 
@@ -28,21 +27,10 @@ theorem Z6 (n : ℕ) :
   simp only [pow_add] at h h'
   linear_combination h + h'
 theorem Z7 : Z1 * denominator = (1 - X) * Z2 := by
-  have hexpand : (1 - X) * Z2 =
-      (1 : ℤ⟦X⟧) - X - X + X ^ 2 - X ^ 3 - X ^ 3 + X ^ 4 + X ^ 4 := by
-    unfold Z2
-    ring
-  rw [hexpand]
-  apply PowerSeries.ext
-  intro n
-  simp only [Z1, add_mul, one_mul, map_add, map_sub, Z4,
-    coeff_X_pow_mul', denominator, coeff_mk, coeff_one, coeff_X, coeff_X_pow]
-  by_cases hn : n < 6
-  · interval_cases n <;> norm_num [signedFloor]
-  · obtain ⟨k, rfl⟩ : ∃ k : ℕ, n = k + 6 := ⟨n - 6, by omega⟩
-    simp (disch := omega) only [if_pos, if_neg, Nat.add_sub_assoc, Nat.reduceSub,
-      Nat.add_zero, zero_sub, neg_zero, zero_add]
-    exact Z6 k
+  ext (_|_|_|_|_|_|k) <;>
+    simp [Z1,Z2,add_mul,sub_mul,mul_sub,pow_succ,mul_assoc,
+      coeff_succ_X_mul,coeff_X,denominator]
+  all_goals first | exact Z6 _ | norm_num [signedFloor]
 theorem Z8 : Z2 * Z3 = Z1 := by
   have hinverse : denominator * generatingSeries = 1 := by
     unfold generatingSeries
@@ -78,5 +66,5 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a289260.main := by
   apply strictMono_nat_of_lt_succ
   intro n
   have h := Z10 (n + 1)
-  simp only [Z3, sub_mul, one_mul, map_sub, Z4, Nat.add_sub_cancel] at h
-  exact sub_pos.mp h
+  simp [Z3,sub_mul,coeff_succ_X_mul] at h
+  exact h

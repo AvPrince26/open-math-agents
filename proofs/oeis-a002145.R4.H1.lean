@@ -11,57 +11,21 @@ Every `e ≡ 2 (mod 4)` in the range is a sum of two primes `≡ 1 (mod 4)`, one
 
 namespace A002145R4H1
 
-def go (n : ℕ) : ℕ → ℕ → Bool
-  | _, 0 => true
-  | d, f+1 => if n < d*d then true else if n % d = 0 then false else go n (d+1) f
+def sp (p : ℕ) : Bool :=
+  decide (2 ≤ p ∧ p ≤ 2400) && (List.range 50).all (fun d => decide (d < 2 ∨ p ≤ d ∨ p % d ≠ 0))
 
-lemma go_spec (n : ℕ) : ∀ f d, 1 ≤ d → n < (d+f)*(d+f) →
-    (go n d f = true ↔ ∀ m, d ≤ m → m*m ≤ n → ¬ m ∣ n) := by
-  intro f
-  induction f with
-  | zero =>
-    intro d hd h
-    simp only [Nat.add_zero] at h
-    simp only [go, true_iff]
-    intro m hm hmm
-    have : d*d ≤ m*m := Nat.mul_le_mul hm hm
-    omega
-  | succ f ih =>
-    intro d hd h
-    simp only [go]
-    by_cases h1 : n < d*d
-    · simp only [h1, if_true, true_iff]
-      intro m hm hmm
-      have : d*d ≤ m*m := Nat.mul_le_mul hm hm
-      omega
-    · simp only [h1, if_false]
-      by_cases h2 : n % d = 0
-      · simp only [h2, if_true]
-        simp only [Bool.false_eq_true, false_iff, not_forall, not_not]
-        exact ⟨d, le_rfl, by omega, Nat.dvd_of_mod_eq_zero h2⟩
-      · simp only [h2, if_false]
-        rw [ih (d+1) (by omega) (by rw [show d+1+f = d+(f+1) by omega]; exact h)]
-        constructor
-        · intro H m hm hmm
-          rcases Nat.eq_or_lt_of_le hm with e | e
-          · subst e; intro hd'; exact h2 (Nat.mod_eq_zero_of_dvd hd')
-          · exact H m e hmm
-        · intro H m hm hmm
-          exact H m (by omega) hmm
-
-def ptest (n : ℕ) : Bool := 2 ≤ n && go n 2 n
-
-lemma ptest_iff (n : ℕ) : ptest n = true ↔ n.Prime := by
-  rw [Nat.prime_def_le_sqrt, ptest, Bool.and_eq_true, decide_eq_true_iff,
-    go_spec n n 2 (by norm_num) (by nlinarith)]
-  constructor
-  · rintro ⟨h1, h2⟩
-    exact ⟨h1, fun m hm hs => h2 m hm (Nat.le_sqrt.mp hs)⟩
-  · rintro ⟨h1, h2⟩
-    exact ⟨h1, fun m hm hs => h2 m hm (Nat.le_sqrt.mpr hs)⟩
+lemma sp_sound {p : ℕ} (h : sp p = true) : p.Prime := by
+  simp only [sp, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  refine Nat.prime_def_le_sqrt.mpr ⟨h.1.1, ?_⟩
+  intro d hd hsq hdiv
+  have hchk := h.2 d (List.mem_range.mpr (by have := Nat.sqrt_lt.mpr (by omega : p < 50 * 50); omega))
+  have hdlt : d < p := by
+    have : d ^ 2 ≤ p := Nat.le_sqrt'.mp hsq
+    nlinarith
+  rcases hchk with h1 | h2 | h3 <;> omega
 
 def ok (e : ℕ) : Bool :=
-  (List.range 200).any fun r => decide (r ≤ e) && ptest r && ptest (e - r) &&
+  (List.range 200).any fun r => decide (r ≤ e) && sp r && sp (e - r) &&
     r % 4 == 1 && (e - r) % 4 == 1
 
 def allok : Bool := (List.range 2401).all fun e => decide (e < 66) || e % 4 != 2 || ok e
@@ -77,7 +41,7 @@ lemma ok_sound (e : ℕ) (h : ok e = true) :
     beq_iff_eq] at h
   obtain ⟨r, -, ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩⟩ := h
   exact ⟨r, Finset.mem_range.mpr (by omega), e - r, Finset.mem_range.mpr (by omega),
-    (ptest_iff _).mp h2, (ptest_iff _).mp h3, h4, h5, by omega⟩
+    sp_sound h2, sp_sound h3, h4, h5, by omega⟩
 
 end A002145R4H1
 
