@@ -97,7 +97,7 @@ test("rendering: the published author with their pull request, then the first au
   assert.doesNotMatch(html, /point|credit/i);
 });
 
-test("the switch: NEXT_PUBLIC_FIRST_AUTHOR, off by default; the page shows the mention only with it on", async () => {
+test("the switch: NEXT_PUBLIC_FIRST_AUTHOR, off without the deploy's line; the page shows the mention only with it on", async () => {
   const prev = process.env.NEXT_PUBLIC_FIRST_AUTHOR;
   try {
     delete process.env.NEXT_PUBLIC_FIRST_AUTHOR;
@@ -114,7 +114,8 @@ test("the switch: NEXT_PUBLIC_FIRST_AUTHOR, off by default; the page shows the m
   assert.match(page, /const firstAuthor = p && p\.kind !== "unformalized" && FIRST_AUTHOR_ENABLED \? await soft\(firstAuthorOf\(p\.id\), null, [\d_]+\) : null;/);
   assert.match(page, /\{firstAuthor && <FirstAuthor m=\{firstAuthor\} \/>\}/);
   assert.equal(page.match(/firstAuthorOf\(/g).length, 1);
-  assert.doesNotMatch(read(".github/workflows/deploy-cloudflare.yml"), /NEXT_PUBLIC_FIRST_AUTHOR/, "not turned on by the deploy");
+  // (on since 26 Dec 2026, the owner's go: one line of the deploy's env; without that line it is off again)
+  assert.equal(read(".github/workflows/deploy-cloudflare.yml").match(/^  NEXT_PUBLIC_FIRST_AUTHOR: "1"$/gm)?.length, 1, "turned on by the deploy");
 });
 
 test("one list: the mention and the compensation read the same file, and nothing else reads it", () => {
