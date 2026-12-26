@@ -54,9 +54,9 @@ theorem row_ok {a low : Nat} {f : Nat → Bool} {xs : List Nat}
     {b : Nat} (hb : b ∈ xs) (hl : low ≤ a+b) : f (a+b) = true := by
   induction xs with
   | nil => simp at hb
-  | cons c cs ih =>
+  | cons chainVals cs ih =>
     obtain ⟨ht, hs'⟩ := List.pairwise_cons.mp hs
-    have hbc : b ≤ c := by
+    have hbc : b ≤ chainVals := by
       rcases List.mem_cons.mp hb with rfl | hb
       · exact Nat.le_refl _
       · exact Nat.le_of_lt (ht _ hb)
@@ -70,9 +70,9 @@ theorem pairs_ok {low : Nat} {f : Nat → Bool} {xs : List Nat}
     {a b : Nat} (ha : a ∈ xs) (hb : b ∈ xs) (hl : low ≤ a+b) : f (a+b) = true := by
   induction xs with
   | nil => simp at ha
-  | cons c cs ih =>
+  | cons chainVals cs ih =>
     obtain ⟨ht, hs'⟩ := List.pairwise_cons.mp hs
-    have top : ∀ z ∈ c :: cs, z ≤ c := by
+    have top : ∀ z ∈ chainVals :: cs, z ≤ chainVals := by
       intro z hz
       rcases List.mem_cons.mp hz with rfl | hz
       · exact Nat.le_refl _
@@ -138,11 +138,11 @@ theorem reachable (root : audit 10 1 [1] = true) (x : Nat) (xs : List Nat) (r : 
     rw [e]
     exact hnext
 
-theorem excluded (root : audit 10 1 [1] = true) {c : List Nat} {n k : Nat}
-    (hc : IsAdditionChain c) (hl : c.getLast? = some n)
-    (hs : c.length = k+1) (hk : k ≤ 10) : bad (10-k) n = false := by
+theorem excluded (root : audit 10 1 [1] = true) {chainVals : List Nat} {n k : Nat}
+    (hc : IsAdditionChain chainVals) (hl : chainVals.getLast? = some n)
+    (hs : chainVals.length = k+1) (hk : k ≤ 10) : bad (10-k) n = false := by
   obtain ⟨xs, eq⟩ := List.getLast?_eq_some_iff.mp hl
-  subst c
+  subst chainVals
   simp only [List.length_append, List.length_cons, List.length_nil] at hs
   have hc' : IsAdditionChain (n :: xs.reverse).reverse := by simpa using hc
   have h := reachable root n xs.reverse (10-k) (by rw [List.length_reverse]; omega) hc'
@@ -440,20 +440,20 @@ def links (pool : List Nat) : List Nat → Bool
     (decide (x < y) && decide (y - x ∈ pool)) && links pool (y :: zs)
   | _ => true
 
-def certify (n : Nat) (c : List Nat) : Bool :=
-  (((decide (c.head? = some 1) && decide (c.getLast? = some n)) &&
-      decide (c.length ≤ 12)) && links c c) &&
-    (List.range (c.length - 1)).all (fun k => bad (10-k) n)
+def certify (n : Nat) (chainVals : List Nat) : Bool :=
+  (((decide (chainVals.head? = some 1) && decide (chainVals.getLast? = some n)) &&
+      decide (chainVals.length ≤ 12)) && links chainVals chainVals) &&
+    (List.range (chainVals.length - 1)).all (fun k => bad (10-k) n)
 
 def tableOK (i : Nat) : List (List Nat) → Bool
   | [] => true
-  | c :: cs => certify (i+i+1) c && tableOK (i+1) cs
+  | chainVals :: cs => certify (i+i+1) chainVals && tableOK (i+1) cs
 
-theorem links_sound {pool c : List Nat} (h : links pool c = true) :
-    c.Pairwise (· < ·) ∧
-    (∀ z ∈ c, c.head? ≠ some z → ∃ a ∈ c, ∃ b ∈ pool, z = a + b) ∧
-    (∀ (i : Nat) (hi : i + 1 < c.length), ∃ j ∈ pool, c[i+1] = c[i] + j) := by
-  induction c with
+theorem links_sound {pool chainVals : List Nat} (h : links pool chainVals = true) :
+    chainVals.Pairwise (· < ·) ∧
+    (∀ z ∈ chainVals, chainVals.head? ≠ some z → ∃ a ∈ chainVals, ∃ b ∈ pool, z = a + b) ∧
+    (∀ (i : Nat) (hi : i + 1 < chainVals.length), ∃ j ∈ pool, chainVals[i+1] = chainVals[i] + j) := by
+  induction chainVals with
   | nil => simp
   | cons x xs ih =>
     cases xs with
@@ -489,22 +489,23 @@ theorem links_sound {pool c : List Nat} (h : links pool c = true) :
 
 theorem certificate_at {cs : List (List Nat)} {i j : Nat}
     (h : tableOK i cs = true) (hle : i ≤ j) (hlt : j < i + cs.length) :
-    ∃ c, certify (j+j+1) c = true := by
+    ∃ chainVals, certify (j+j+1) chainVals = true := by
   induction cs generalizing i with
   | nil => simp at hlt; omega
-  | cons c cs ih =>
+  | cons chainVals cs ih =>
     rw [tableOK, Bool.and_eq_true] at h
     by_cases he : i = j
     · subst j
-      exact ⟨c, h.1⟩
+      exact ⟨chainVals, h.1⟩
     rw [List.length_cons] at hlt
     exact ih h.2 (by omega) (by omega)
 
-theorem shortest (root : audit 10 1 [1] = true) {n : Nat} {c : List Nat}
-    (h : certify n c = true) :
-    IsAdditionChain c ∧ c.getLast? = some n ∧
-    (∀ (i : Nat) (hi : i + 1 < c.length), ∃ j ∈ c, c[i+1] = c[i] + j) ∧
-    (∀ d : List Nat, IsAdditionChain d → d.getLast? = some n → c.length ≤ d.length) := by
+set_option maxHeartbeats 600000 in
+theorem shortest (root : audit 10 1 [1] = true) {n : Nat} {chainVals : List Nat}
+    (h : certify n chainVals = true) :
+    IsAdditionChain chainVals ∧ chainVals.getLast? = some n ∧
+    (∀ (i : Nat) (hi : i + 1 < chainVals.length), ∃ j ∈ chainVals, chainVals[i+1] = chainVals[i] + j) ∧
+    (∀ d : List Nat, IsAdditionChain d → d.getLast? = some n → chainVals.length ≤ d.length) := by
   simp only [certify, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨hhead, hend⟩, hlen⟩, hlinks⟩, hm⟩ := h
   obtain ⟨hp, hs, hi⟩ := links_sound hlinks
@@ -516,12 +517,12 @@ theorem shortest (root : audit 10 1 [1] = true) {n : Nat} {c : List Nat}
       cases d with
       | nil => simp at hdlast
       | cons => simp
-    by_cases hle : c.length ≤ d.length
+    by_cases hle : chainVals.length ≤ d.length
     · exact hle
     have hb := List.all_eq_true.mp hm (d.length - 1) (List.mem_range.mpr (by omega))
     have no := excluded root hd hdlast (k := d.length - 1) (by omega) (by omega)
     rw [no] at hb
-    contradiction
+    cases hb
 
 def witnesses : List (List Nat) := [
   [1],
@@ -682,29 +683,30 @@ theorem tableChecked : tableOK 0 witnesses = true ∧ witnesses.length = 150 := 
 
 theorem best (root : audit 10 1 [1] = true) {n : Nat} (hn : n ≤ 300)
     (ho : ∃ t, n = t+t+1) :
-    ∃ c : List Nat, IsAdditionChain c ∧ c.getLast? = some n ∧
-    (∀ (i : Nat) (hi : i + 1 < c.length), ∃ j ∈ c, c[i+1] = c[i] + j) ∧
-    (∀ d : List Nat, IsAdditionChain d → d.getLast? = some n → c.length ≤ d.length) := by
+    ∃ chainVals : List Nat, IsAdditionChain chainVals ∧ chainVals.getLast? = some n ∧
+    (∀ (i : Nat) (hi : i + 1 < chainVals.length), ∃ j ∈ chainVals, chainVals[i+1] = chainVals[i] + j) ∧
+    (∀ d : List Nat, IsAdditionChain d → d.getLast? = some n → chainVals.length ≤ d.length) := by
   obtain ⟨i, rfl⟩ := ho
   obtain ⟨hok, hlen⟩ := tableChecked
-  obtain ⟨c, hc⟩ := certificate_at (j := i) hok (Nat.zero_le _) (by omega)
-  exact ⟨c, shortest root hc⟩
+  obtain ⟨chainVals, hc⟩ := certificate_at (j := i) hok (Nat.zero_le _) (by omega)
+  exact ⟨chainVals, shortest root hc⟩
 
 -- Use the entries of the star chain as consecutive anchors. The
 -- differences telescope by @pRizz's lemma in the parent reduction.
-theorem schedule {n : Nat} {c : List Nat} (hc : IsAdditionChain c)
-    (hl : c.getLast? = some n) (hlen : c.length = additionChainLength n + 1)
-    (hs : ∀ (i : Nat) (hi : i + 1 < c.length), ∃ j ∈ c, c[i+1] = c[i] + j) :
+set_option maxHeartbeats 700000 in
+theorem schedule {n : Nat} {chainVals : List Nat} (hc : IsAdditionChain chainVals)
+    (hl : chainVals.getLast? = some n) (hlen : chainVals.length = additionChainLength n + 1)
+    (hs : ∀ (i : Nat) (hi : i + 1 < chainVals.length), ∃ j ∈ chainVals, chainVals[i+1] = chainVals[i] + j) :
     ∃ (E : Finset Nat) (r : Nat) (a t : Nat → Nat),
       1 ∈ E ∧ n ∈ E ∧ E.card = additionChainLength n + 1 ∧
       (∀ i < r, 0 < a i ∧ a i ∈ E) ∧
       (∀ e ∈ E, 1 < e → ∃ i < r, ∃ b ∈ E, 0 < b ∧ b ≤ t i ∧ e = a i + b) ∧
       (∑ i ∈ Finset.range r, t i) ≤ n - 1 := by
-  let r := c.length - 1
-  let a := fun i : Nat => c[i]?.getD 0
-  have hr : r + 1 = c.length := by unfold r; omega
-  have nth (i : Nat) (hi : i < c.length) : a i = c[i] := by
-    have e : c[i]? = some c[i] := List.getElem?_eq_some_iff.mpr ⟨hi, rfl⟩
+  let r := chainVals.length - 1
+  let a := fun i : Nat => chainVals[i]?.getD 0
+  have hr : r + 1 = chainVals.length := by unfold r; omega
+  have nth (i : Nat) (hi : i < chainVals.length) : a i = chainVals[i] := by
+    have e : chainVals[i]? = some chainVals[i] := List.getElem?_eq_some_iff.mpr ⟨hi, rfl⟩
     exact congrArg (fun o : Option Nat => o.getD 0) e
   have first : a 0 = 1 := by
     have h := hc.1
@@ -713,11 +715,11 @@ theorem schedule {n : Nat} {c : List Nat} (hc : IsAdditionChain c)
   have last : a r = n := by
     rw [List.getLast?_eq_getElem?] at hl
     exact congrArg (fun o : Option Nat => o.getD 0) hl
-  have at_mem (i : Nat) (hi : i ≤ r) : a i ∈ c := by
-    have h : i < c.length := by omega
+  have at_mem (i : Nat) (hi : i ≤ r) : a i ∈ chainVals := by
+    have h : i < chainVals.length := by omega
     rw [nth i h]
     exact List.getElem_mem h
-  have move (i : Nat) (hi : i < r) : ∃ b ∈ c, a (i+1) = a i + b := by
+  have move (i : Nat) (hi : i < r) : ∃ b ∈ chainVals, a (i+1) = a i + b := by
     obtain ⟨b, hb, e⟩ := hs i (by omega)
     refine ⟨b, hb, ?_⟩
     rw [nth (i+1) (by omega), nth i (by omega)]
@@ -726,7 +728,7 @@ theorem schedule {n : Nat} {c : List Nat} (hc : IsAdditionChain c)
     intro i hi
     obtain ⟨b, _, e⟩ := move i hi
     omega
-  refine ⟨c.toFinset, r, a, fun i => a (i+1) - a i, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨chainVals.toFinset, r, a, fun i => a (i+1) - a i, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have h := at_mem 0 (Nat.zero_le _)
     rw [first] at h
     exact List.mem_toFinset.mpr h
@@ -754,15 +756,15 @@ end OddSchedule
 theorem OMA.solution : OMA.R_ScholzConjecture_scholz_conjecture_R1_H2_R2_H1_R1.H1 := by
   intro n _ hn ho hno
   obtain ⟨t, ht⟩ := ho
-  obtain ⟨c, hc, hl, hs, hmin⟩ := OddSchedule.best OddSchedule.checked hn ⟨t, by omega⟩
-  have hcpos : c.length = (c.length - 1) + 1 := by
-    cases c with
+  obtain ⟨chainVals, hc, hl, hs, hmin⟩ := OddSchedule.best OddSchedule.checked hn ⟨t, by omega⟩
+  have hcpos : chainVals.length = (chainVals.length - 1) + 1 := by
+    cases chainVals with
     | nil => simp at hl
     | cons => simp
-  have hu := additionChainLength_le c hc hl hcpos
+  have hu := additionChainLength_le chainVals hc hl hcpos
   have hopt : ∃ d : List Nat, IsAdditionChain d ∧ d.getLast? = some n ∧
       d.length = additionChainLength n + 1 :=
-    Nat.sInf_mem (additionChainSteps_nonempty c hc hl hcpos)
+    Nat.sInf_mem (additionChainSteps_nonempty chainVals hc hl hcpos)
   obtain ⟨d, hd, he, hdlen⟩ := hopt
   have hlower := hmin d hd he
   exact False.elim (hno (OddSchedule.schedule hc hl (by omega) hs))
