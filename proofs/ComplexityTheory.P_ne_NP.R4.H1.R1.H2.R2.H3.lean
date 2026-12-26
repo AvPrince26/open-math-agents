@@ -1,6 +1,7 @@
 import OMAReductions.R_ComplexityTheory_P_ne_NP_R4_H1_R1_H2_R2
 
 -- Proof of ComplexityTheory.P_ne_NP.R4.H1.R1.H2.R2.H3 (shortened)
+-- Credit: @jacobtop-tcg
 -- Credit: @aasper03
 
 theorem OMA.solution : OMA.R_ComplexityTheory_P_ne_NP_R4_H1_R1_H2_R2.H3 := by
