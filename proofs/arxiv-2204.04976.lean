@@ -1,48 +1,32 @@
 import OMAStatements.S_arxiv_2204_04976
-import Mathlib
-
-private lemma parAux {m a : ℕ} (h : m.Coprime a) : ¬ (m % 2 = 0 ∧ a % 2 = 0) := by
-  rintro ⟨hm, ha⟩
-  have hd := Nat.dvd_gcd (Nat.dvd_of_mod_eq_zero hm) (Nat.dvd_of_mod_eq_zero ha)
-  rw [h.gcd_eq_one] at hd
-  omega
 
 theorem OMA.solution : type_of% @OMA.S_arxiv_2204_04976.main := by
-  intro c m n a b hc hm hn hma hnb hmn he
-  have he' : c*m*n = m*b+n*a+2 := by zify; linarith
-  have hp := congrArg (fun x : ℕ => x % 2) he'
-  rw [Nat.mul_mod (c*m) n, Nat.mul_mod c m, Nat.add_mod (m*b+n*a) 2, Nat.add_mod (m*b) (n*a), Nat.mul_mod m b, Nat.mul_mod n a] at hp
-  have pa := parAux hma
-  have pb := parAux hnb
-  have hev : Even (m+n) := by
-    rw [even_iff_two_dvd]
-    by_contra h
-    rcases Nat.mod_two_eq_zero_or_one m with h1|h1 <;> rcases Nat.mod_two_eq_zero_or_one n with h2|h2 <;> rcases Nat.mod_two_eq_zero_or_one a with h3|h3 <;> rcases Nat.mod_two_eq_zero_or_one b with h4|h4 <;> simp [h1,h2,h3,h4] at hp <;> omega
-  refine ⟨hev, ?_, ?_, ?_⟩
-  · rintro rfl rfl
-    simp at he'
-    omega
-  · rintro rfl h
-    have : a = 1 := by omega
-    subst a
-    simp at he'
-    have hc' : c = 2 := by
-      by_contra hh
-      rcases lt_or_gt_of_ne hh with h1|h1
-      · have : c = 1 := by omega
-        rw [this, one_mul] at he'
-        omega
-      · have hh' := Nat.mul_le_mul_right n (show 3 ≤ c by omega)
-        omega
-    subst c
-    refine ⟨rfl, n/2, ?_⟩
-    rcases hev with ⟨k,hk⟩
-    omega
-  · intro hm1
-    have hc' : c = 1 := by
-      by_contra hh
-      have hcc : 2 ≤ c := by omega
-      have hma' : a+1 ≤ m := by omega
-      have hnb' : b+1 ≤ n := by omega
-      nlinarith [Nat.mul_le_mul_right n (Nat.mul_le_mul_right m hcc), Nat.mul_le_mul_left m hnb', Nat.mul_le_mul_left n hma']
-    exact hc'
+  intro c m₁ m₂ a₁ a₂ hc h₁ h₂ g₁ g₂ hm hδ
+  have o : ∀ m a : ℕ, m.Coprime a → m = a + 2 → Odd m := by
+    rintro m a g rfl
+    exact (Nat.coprime_two_left.1 (Nat.coprime_self_add_left.1 g)).add_even even_two
+  rcases h₁ with ⟨rfl, rfl⟩ | ⟨hm1, ha1, ha1'⟩ <;> rcases h₂ with ⟨rfl, rfl⟩ | ⟨hm2, ha2, ha2'⟩
+  · exact ⟨⟨1, by omega⟩, fun _ _ => by simp at hδ; omega, fun _ h => by omega, fun h => by omega⟩
+  · obtain rfl : c = 2 := by
+      rcases c with _ | _ | _ | d
+      · omega
+      · simp at hδ; omega
+      · rfl
+      · push_cast at hδ; nlinarith
+    obtain ⟨k, hk⟩ := o _ _ g₂ (by simp at hδ; omega)
+    exact ⟨⟨k + 1, by omega⟩, fun _ h => by omega, fun _ _ => ⟨rfl, k, by omega, by omega, by omega⟩, fun h => by omega⟩
+  · omega
+  · obtain rfl : c = 1 := by
+      rcases c with _ | _ | d
+      · omega
+      · rfl
+      · push_cast at hδ
+        nlinarith [Nat.mul_le_mul_left m₁ ha2', Nat.mul_le_mul_left m₂ ha1', Nat.mul_le_mul hm1 hm2]
+    have d : ∀ m a : ℕ, m.Coprime a → ¬(Even m ∧ Even a) := fun m a g h => by
+      have := Nat.dvd_gcd (even_iff_two_dvd.1 h.1) (even_iff_two_dvd.1 h.2)
+      rw [g] at this; omega
+    have := d _ _ g₁
+    have := d _ _ g₂
+    have e : Even ((m₁:ℤ) * m₂ - m₁ * a₂ - m₂ * a₁) := by simp at hδ; rw [hδ]; decide
+    simp [parity_simps] at e
+    exact ⟨by rw [Nat.even_add]; tauto, fun h => by omega, fun h => by omega, fun _ => rfl⟩
