@@ -28,20 +28,14 @@ private lemma six (s : Finset α) (hs : s.card = 3) :
   have eq : ((univ : Finset (T α)).filter fun t => pts t = {x,y,z}) =
       {(x,y,z), (x,z,y), (y,x,z), (y,z,x), (z,x,y), (z,y,x)} := by
     ext ⟨a,b,c⟩
-    rw [mem_filter]
-    simp only [mem_univ, true_and, pts, mem_insert, mem_singleton, Prod.mk.injEq]
+    simp [pts,Finset.ext_iff]
     constructor
     · intro e
-      have he := fun u => (Finset.ext_iff.mp e u)
-      simp only [mem_insert, mem_singleton] at he
-      have := he x
-      have := he y
-      have := he z
+      have := e x
+      have := e y
+      have := e z
       grind
-    · intro e
-      ext u
-      simp only [mem_insert, mem_singleton]
-      grind
+    · grind
   rw [eq]
   simp [h, h.symm, k, k.symm, l, l.symm]
 
@@ -137,20 +131,18 @@ private lemma characterize {f : α → ℚ} (hf : Function.Injective f) (S : Fin
     refine ⟨card_eq_three.mpr ⟨_,_,_,hxy,hxz,hne,rfl⟩, collinear_insert_of_mem_affineSpan_pair ?_⟩
     rw [mem_affineSpan_pair_iff_exists_lineMap_eq]
     refine ⟨(r : ℝ), funext fun j => ?_⟩
-    simp only [AffineMap.lineMap_apply, vadd_eq_add, vsub_eq_sub, Pi.add_apply, Pi.smul_apply,
-      Pi.sub_apply, smul_eq_mul, realPt]
+    simp [AffineMap.lineMap_apply,realPt]
     exact eq_sub_iff_add_eq.mp (by exact_mod_cast h j :
       (f (x j) : ℝ) - ↑(f (y j)) = ↑r * (↑(f (z j)) - ↑(f (y j)))).symm
   · rintro ⟨hcard, h⟩
-    have hxy : x ≠ y := fun e => by subst y; simp [card_insert_eq_ite] at hcard; split at hcard <;> omega
-    have hxz : x ≠ z := fun e => by subst z; simp [card_insert_eq_ite] at hcard; split at hcard <;> omega
-    have hyz : y ≠ z := fun e => by subst z; simp [card_insert_eq_ite] at hcard; split at hcard <;> omega
+    obtain ⟨hxy,hxz,hyz⟩ : x ≠ y ∧ x ≠ z ∧ y ≠ z := by
+      simp [card_insert_eq_ite] at hcard
+      grind
     obtain ⟨r,hr⟩ := mem_affineSpan_pair_iff_exists_lineMap_eq.mp
       (h.mem_affineSpan_of_mem_of_ne (by simp) (by simp) (by simp) ((real_inj hf).ne hyz) (p₃ := realPt f x))
     have eq (j : Fin n) : (f (x j) : ℝ) - ↑(f (y j)) = r * (↑(f (z j)) - ↑(f (y j))) := by
       have hv := congrFun hr j
-      simp only [AffineMap.lineMap_apply, vadd_eq_add, vsub_eq_sub, Pi.add_apply, Pi.smul_apply,
-        Pi.sub_apply, smul_eq_mul, realPt] at hv
+      simp [AffineMap.lineMap_apply,realPt] at hv
       exact (eq_sub_iff_add_eq.mpr hv).symm
     obtain ⟨i, hi⟩ := Function.ne_iff.mp hyz
     let q := (f (x i) - f (y i)) / (f (z i) - f (y i))
@@ -246,7 +238,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a178298.main := by
     simp [realPt, OMA.GridTriples.val, toReal]
   have h := count5 n
   rw [he] at h
-  have g : 6 * (a n : ℤ) + 15 * 5 ^ n = 3 * 13 ^ n + 6 * 9 ^ n + 6 * 7 ^ n := by
-    change 6 * a n + 15 * 5 ^ n = _ at h
-    exact_mod_cast h
-  linarith only [g]
+  change 6 * a n + 15 * 5 ^ n = _ at h
+  zify at h
+  linarith only [h]

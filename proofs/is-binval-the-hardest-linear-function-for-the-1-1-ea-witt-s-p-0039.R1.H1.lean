@@ -1,3 +1,4 @@
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/5dfc339dcea0c21f1dbbb7929338923da412da9b/proofs/mo-161481.lean#L432-L474 (via LTS Wiki)
 import OMAReductions.R_is_binval_the_hardest_linear_function_for_the_1_1_ea_witt_s_p_0039_R1
 
 -- Credit: @longvvy

@@ -22,11 +22,11 @@ private instance : SmallCategory P where
   Hom := H
   id := fun | a | b => false
   comp := @cp
-  id_comp := by intro X Y f; cases X <;> cases Y <;> cases f <;> first | rfl | rename_i i; cases i <;> rfl
-  comp_id := by intro X Y f; cases X <;> cases Y <;> cases f <;> first | rfl | rename_i i; cases i <;> rfl
-  assoc := by intro X Y Z W f g h; cases X <;> cases Y <;> cases Z <;> cases W <;> cases f <;> cases g <;> cases h <;> first | rfl | rename_i i; cases i <;> rfl
+  id_comp := by rintro (_|_) (_|_) f <;> cases f <;> simp [cp] <;> rfl
+  comp_id := by rintro (_|_) (_|_) f <;> cases f <;> simp [cp] <;> rfl
+  assoc := by rintro (_|_) (_|_) (_|_) (_|_) f g h <;> cases f <;> cases g <;> cases h <;> simp [cp] <;> rfl
 
-theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a071536.main) := fun ext => by
+theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a071536.main) := λ ext ↦ by
   obtain ⟨m, as, ag⟩ := ext P
   let u : Arr P := ⟨a, b, .inl false⟩; let v : Arr P := ⟨a, b, .inr false⟩
   let s : Arr P := ⟨a, a, true⟩; let t : Arr P := ⟨b, b, true⟩
