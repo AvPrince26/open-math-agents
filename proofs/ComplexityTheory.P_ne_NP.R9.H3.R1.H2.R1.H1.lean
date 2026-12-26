@@ -11,62 +11,34 @@ We prove both polynomial-time closure properties required by
    decider for `L` with Boolean negation).
 2. `IsPolyTime L → ∃ M, IsPolyTime M ∧ ∀ x w, M (delimit x ++ w) = !L x` (lifting a `FinTM2`
    decider for `L` behind a streaming undelimiter that parses `bitEncode (delimit x ++ w)` in
-   3-bit blocks, writes `bitEncode x` onto `M.tm.k₀`, simulates `M`, and negates the output bit).
+   3-bit blocks, writes `bitEncode x` onto `M.tm.k₀` and simulates `M`, which computes
+   `L ∘ undel`; the negation then comes from part 1).
 -/
 
 namespace OMA.PneNPR9H3R1H2R1H1
 
 open Computability Turing ComplexityTheory BitstringEncoding
 
-private lemma bitEncode_list_nil :
-    (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode ([] : List Bool) = [] := rfl
+private lemma bitEncode_list_nil : bitEncode ([] : List Bool) = [] := rfl
 
 private lemma bitEncode_list_cons (b : Bool) (t : List Bool) :
-    (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode (b :: t) =
-    true :: b :: false ::
-      (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode t := rfl
+    bitEncode (b :: t) = true :: b :: false :: bitEncode t := rfl
 
 private lemma poly_eval_mono (p : Polynomial ℕ) {a b : ℕ} (h : a ≤ b) : p.eval a ≤ p.eval b := by
-  induction p using Polynomial.induction_on' with
-  | add p₁ p₂ h₁ h₂ => simp only [Polynomial.eval_add]; exact Nat.add_le_add h₁ h₂
-  | monomial n c =>
-    simp only [Polynomial.eval_monomial]
-    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left h n)
+  induction p using Polynomial.induction_on' <;>
+    simp only [Polynomial.eval_add, Polynomial.eval_monomial] <;> gcongr
 
-/- Part 1: Complementation closure `IsPolyTime L → IsPolyTime Lᶜ` -/
+/- Part 1: complementation closure, by composing the output alphabet with `Equiv.boolNot` -/
 
-private def boolNotEquiv : Bool ≃ Bool where
-  toFun := (!·)
-  invFun := (!·)
-  left_inv := Bool.not_not
-  right_inv := Bool.not_not
+private lemma isPolyTime_compl {L : DecisionProblem} : IsPolyTime L → IsPolyTime Lᶜ := by
+  rintro ⟨M⟩
+  refine ⟨{ M with
+    outputAlphabet := M.outputAlphabet.trans Equiv.boolNot
+    outputsFun := fun q => ?_ }⟩
+  convert M.outputsFun q using 1
+  simp [Equiv.boolNot, BitstringEncoding.toEncoding]
 
-private noncomputable def complComputable {L : DecisionProblem}
-    (M : TM2ComputableInPolyTime
-      (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode
-      (BitstringEncoding.toEncoding : Encoding Bool Bool).encode L) :
-    TM2ComputableInPolyTime
-      (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode
-      (BitstringEncoding.toEncoding : Encoding Bool Bool).encode Lᶜ where
-  tm := M.tm
-  inputAlphabet := M.inputAlphabet
-  outputAlphabet := M.outputAlphabet.trans boolNotEquiv
-  time := M.time
-  outputsFun x := by
-    let hm := M.outputsFun x
-    have hEq :
-        List.map (M.outputAlphabet.trans boolNotEquiv).invFun
-          ((BitstringEncoding.toEncoding : Encoding Bool Bool).encode (Lᶜ x)) =
-        List.map M.outputAlphabet.invFun
-          ((BitstringEncoding.toEncoding : Encoding Bool Bool).encode (L x)) := by
-      change [M.outputAlphabet.invFun (!(!L x))] = [M.outputAlphabet.invFun (L x)]
-      simp
-    exact
-      { steps := hm.steps
-        evals_in_steps := by rw [hEq]; exact hm.evals_in_steps
-        steps_le_m := hm.steps_le_m }
-
-/- Part 2: Delimited projection + negation `M (delimit x ++ w) = !L x` -/
+/- Part 2: delimited projection `M (delimit x ++ w) = L x`, negated by part 1 -/
 
 private def undel : List Bool → List Bool
   | true :: b :: rest => b :: undel rest
@@ -90,32 +62,14 @@ private lemma undel_len_le : ∀ z : List Bool, (undel z).length ≤ z.length :=
     have ih := undel_len_le rest
     omega
 
-private lemma bitEncode_list_len (xs : List Bool) :
-    ((BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode xs).length =
-    3 * xs.length := by
+private lemma bitEncode_list_len (xs : List Bool) : (bitEncode xs).length = 3 * xs.length := by
   induction xs with
   | nil => rfl
   | cons b t ih => simp [bitEncode_list_cons, ih]; omega
 
-private inductive UPK | inp | tmp | out deriving DecidableEq
+private inductive ULab | undel | drain | revToK0 deriving DecidableEq
 
-private instance : Fintype UPK :=
-  Fintype.ofEquiv (Fin 3)
-    { toFun := fun i => match i.1 with | 0 => .inp | 1 => .tmp | _ => .out
-      invFun := fun | .inp => 0 | .tmp => 1 | .out => 2
-      left_inv := fun ⟨i, hi⟩ => by interval_cases i <;> rfl
-      right_inv := fun k => by cases k <;> rfl }
-
-private inductive ULab | undel | readBit | drain | revToK0 | finish deriving DecidableEq
-
-private instance : Fintype ULab :=
-  Fintype.ofEquiv (Fin 5)
-    { toFun := fun i => match i.1 with
-        | 0 => .undel | 1 => .readBit | 2 => .drain | 3 => .revToK0 | _ => .finish
-      invFun := fun
-        | .undel => 0 | .readBit => 1 | .drain => 2 | .revToK0 => 3 | .finish => 4
-      left_inv := fun ⟨i, hi⟩ => by interval_cases i <;> rfl
-      right_inv := fun l => by cases l <;> rfl }
+private instance : Fintype ULab := .ofList [.undel, .drain, .revToK0] fun l => by cases l <;> simp
 
 section UndelNeg
 
@@ -128,9 +82,8 @@ local instance : DecidableEq M.tm.K := M.tm.kDecidableEq
 local instance : Fintype M.tm.K := M.tm.kFin
 local instance : Fintype M.tm.Λ := M.tm.ΛFin
 local instance : Fintype M.tm.σ := M.tm.σFin
-local instance : Fintype (M.tm.Γ M.tm.k₀) := M.tm.Γk₀Fin
 
-private abbrev UK := UPK ⊕ M.tm.K
+private abbrev UK := Bool ⊕ M.tm.K
 private abbrev UΓ : UK M → Type
   | .inl _ => Bool
   | .inr k => M.tm.Γ k
@@ -141,11 +94,10 @@ private def uOpt : Uσ M → Option Bool
   | .inl o => o
   | .inr _ => none
 
-private def mkUStk (inp tmp out : List Bool) (sM : ∀ k : M.tm.K, List (M.tm.Γ k)) :
+private def mkUStk (inp tmp : List Bool) (sM : ∀ k : M.tm.K, List (M.tm.Γ k)) :
     ∀ k : UK M, List (UΓ M k)
-  | .inl .inp => inp
-  | .inl .tmp => tmp
-  | .inl .out => out
+  | .inl true => inp
+  | .inl false => tmp
   | .inr k => sM k
 
 private def empUM : ∀ k : M.tm.K, List (M.tm.Γ k) := fun _ => []
@@ -158,28 +110,18 @@ private lemma mkUK0_nil : mkUK0 M [] = empUM M := by
   · subst h; rfl
   · rfl
 
-private lemma uupd_inp (inp tmp out inp' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
-    Function.update (mkUStk M inp tmp out sM) (.inl .inp) inp' = mkUStk M inp' tmp out sM := by
-  funext j; rcases j with j | j
-  · cases j <;> simp [Function.update, mkUStk]
-  · simp [Function.update, mkUStk]
+private lemma uupd_inp (inp tmp inp' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
+    Function.update (mkUStk M inp tmp sM) (.inl true) inp' = mkUStk M inp' tmp sM := by
+  funext j; rcases j with (_ | _) | j <;> simp [Function.update, mkUStk]
 
-private lemma uupd_tmp (inp tmp out tmp' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
-    Function.update (mkUStk M inp tmp out sM) (.inl .tmp) tmp' = mkUStk M inp tmp' out sM := by
-  funext j; rcases j with j | j
-  · cases j <;> simp [Function.update, mkUStk]
-  · simp [Function.update, mkUStk]
+private lemma uupd_tmp (inp tmp tmp' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
+    Function.update (mkUStk M inp tmp sM) (.inl false) tmp' = mkUStk M inp tmp' sM := by
+  funext j; rcases j with (_ | _) | j <;> simp [Function.update, mkUStk]
 
-private lemma uupd_out (inp tmp out out' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
-    Function.update (mkUStk M inp tmp out sM) (.inl .out) out' = mkUStk M inp tmp out' sM := by
-  funext j; rcases j with j | j
-  · cases j <;> simp [Function.update, mkUStk]
-  · simp [Function.update, mkUStk]
-
-private lemma uupd_inr (inp tmp out : List Bool) (sM : ∀ k, List (M.tm.Γ k))
+private lemma uupd_inr (inp tmp : List Bool) (sM : ∀ k, List (M.tm.Γ k))
     (k : M.tm.K) (v : List (M.tm.Γ k)) :
-    Function.update (mkUStk M inp tmp out sM) (.inr k) v =
-      mkUStk M inp tmp out (Function.update sM k v) := by
+    Function.update (mkUStk M inp tmp sM) (.inr k) v =
+      mkUStk M inp tmp (Function.update sM k v) := by
   funext j; rcases j with j | j
   · cases j <;> simp [Function.update, mkUStk]
   · simp only [Function.update, mkUStk, Sum.inr.injEq]; split_ifs with h
@@ -201,50 +143,43 @@ private def liftUStmt : TM2.Stmt M.tm.Γ M.tm.Λ M.tm.σ → TM2.Stmt (UΓ M) (U
     .branch (fun | .inr s => g s | .inl _ => false) (liftUStmt q₁) (liftUStmt q₂)
   | .goto g =>
     .goto (fun | .inr s => .inr (g s) | .inl _ => .inr M.tm.main)
-  | .halt =>
-    .load (fun _ => .inl none) (.goto (fun _ => .inl .finish))
+  | .halt => .load (fun _ => .inl none) .halt
 
 private def undelProg : UΛ M → TM2.Stmt (UΓ M) (UΛ M) (Uσ M)
   | .inl .undel =>
-    .pop (.inl .inp) (fun _ o => .inl o)
+    .pop (.inl true) (fun _ o => .inl o)
       (.branch (fun v => (uOpt M v).isSome)
-        (.pop (.inl .inp) (fun _ o => .inl o)
-          (.pop (.inl .inp) (fun v _ => v)
+        (.pop (.inl true) (fun _ o => .inl o)
+          (.pop (.inl true) (fun v _ => v)
             (.branch (fun v => (uOpt M v).getD false)
-              (.load (fun _ => .inl none) (.goto fun _ => .inl .readBit))
+              (.pop (.inl true) (fun _ o => .inl o)
+                (.branch (fun v => (uOpt M v).isSome)
+                  (.pop (.inl true) (fun _ o => .inl o)
+                    (.pop (.inl true) (fun v _ => v)
+                      (.push (.inl false) (fun _ => true)
+                        (.push (.inl false) (fun v => (uOpt M v).getD false)
+                          (.push (.inl false) (fun _ => false)
+                            (.load (fun _ => .inl none) (.goto fun _ => .inl .undel)))))))
+                  (.load (fun _ => .inl none) (.goto fun _ => .inl .revToK0))))
               (.load (fun _ => .inl none) (.goto fun _ => .inl .drain)))))
         (.load (fun _ => .inl none) (.goto fun _ => .inl .revToK0)))
-  | .inl .readBit =>
-    .pop (.inl .inp) (fun _ o => .inl o)
-      (.branch (fun v => (uOpt M v).isSome)
-        (.pop (.inl .inp) (fun _ o => .inl o)
-          (.pop (.inl .inp) (fun v _ => v)
-            (.push (.inl .tmp) (fun _ => true)
-              (.push (.inl .tmp) (fun v => (uOpt M v).getD false)
-                (.push (.inl .tmp) (fun _ => false)
-                  (.load (fun _ => .inl none) (.goto fun _ => .inl .undel)))))))
-        (.load (fun _ => .inl none) (.goto fun _ => .inl .revToK0)))
   | .inl .drain =>
-    .pop (.inl .inp) (fun _ o => .inl o)
+    .pop (.inl true) (fun _ o => .inl o)
       (.branch (fun v => (uOpt M v).isSome)
         (.load (fun _ => .inl none) (.goto fun _ => .inl .drain))
         (.load (fun _ => .inl none) (.goto fun _ => .inl .revToK0)))
   | .inl .revToK0 =>
-    .pop (.inl .tmp) (fun _ o => .inl o)
+    .pop (.inl false) (fun _ o => .inl o)
       (.branch (fun v => (uOpt M v).isSome)
         (.push (.inr M.tm.k₀) (fun v => M.inputAlphabet.invFun ((uOpt M v).getD false))
           (.load (fun _ => .inl none) (.goto fun _ => .inl .revToK0)))
         (.load (fun _ => .inr M.tm.initialState) (.goto fun _ => .inr M.tm.main)))
-  | .inl .finish =>
-    .pop (.inr M.tm.k₁) (fun _ o => .inl (o.map fun c => !(M.outputAlphabet.toFun c)))
-      (.push (.inl .out) (fun v => (uOpt M v).getD false)
-        (.load (fun _ => .inl none) .halt))
   | .inr l => liftUStmt M (M.tm.m l)
 
 private noncomputable abbrev undelTM : FinTM2 where
   K := UK M
-  k₀ := .inl .inp
-  k₁ := .inl .out
+  k₀ := .inl true
+  k₁ := .inr M.tm.k₁
   Γ := UΓ M
   Λ := UΛ M
   main := .inl .undel
@@ -268,8 +203,8 @@ private lemma uIter_trans {n₁ n₂ : ℕ} {c₁ c₂ c₃ : UCfg M}
 
 private lemma run_uDrain (acc : List Bool) :
     ∀ ys : List Bool,
-      uIter M (ys.length + 1) ⟨some (.inl .drain), .inl none, mkUStk M ys acc [] (empUM M)⟩ =
-      some ⟨some (.inl .revToK0), .inl none, mkUStk M [] acc [] (empUM M)⟩ := by
+      uIter M (ys.length + 1) ⟨some (.inl .drain), .inl none, mkUStk M ys acc (empUM M)⟩ =
+      some ⟨some (.inl .revToK0), .inl none, mkUStk M [] acc (empUM M)⟩ := by
   intro ys; induction ys with
   | nil =>
     rw [show ([] : List Bool).length + 1 = 1 from rfl]
@@ -278,52 +213,44 @@ private lemma run_uDrain (acc : List Bool) :
   | cons b t ih =>
     rw [List.length_cons]
     have hst : TM2.step (undelProg M)
-        ⟨some (.inl .drain), .inl none, mkUStk M (b :: t) acc [] (empUM M)⟩ =
-      some ⟨some (.inl .drain), .inl none, mkUStk M t acc [] (empUM M)⟩ := by
+        ⟨some (.inl .drain), .inl none, mkUStk M (b :: t) acc (empUM M)⟩ =
+      some ⟨some (.inl .drain), .inl none, mkUStk M t acc (empUM M)⟩ := by
       simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp]
     rw [uIter_succ M (t.length + 1) _ _ hst]; exact ih
 
 private lemma run_uUndel :
     ∀ (z acc : List Bool),
       ∃ t ≤ 3 * z.length + 2,
-        uIter M t ⟨some (.inl .undel), .inl none, mkUStk M (bitEncode z) acc [] (empUM M)⟩ =
+        uIter M t ⟨some (.inl .undel), .inl none, mkUStk M (bitEncode z) acc (empUM M)⟩ =
         some ⟨some (.inl .revToK0), .inl none,
-          mkUStk M [] ((bitEncode (undel z)).reverse ++ acc) [] (empUM M)⟩ := by
+          mkUStk M [] ((bitEncode (undel z)).reverse ++ acc) (empUM M)⟩ := by
   intro z
   match z with
   | [] =>
     intro acc
     refine ⟨1, by omega, ?_⟩
     refine uIter_succ M 0 _ _ ?_
-    simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp, undel, bitEncode, bitEncode_list_nil]
+    simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp, undel, bitEncode_list_nil]
   | [false] =>
     intro acc
     have s1 : uIter M 1
-        ⟨some (.inl .undel), .inl none, mkUStk M [true, false, false] acc [] (empUM M)⟩ =
-      some ⟨some (.inl .drain), .inl none, mkUStk M [] acc [] (empUM M)⟩ := by
+        ⟨some (.inl .undel), .inl none, mkUStk M [true, false, false] acc (empUM M)⟩ =
+      some ⟨some (.inl .drain), .inl none, mkUStk M [] acc (empUM M)⟩ := by
       refine uIter_succ M 0 _ _ ?_
       simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp]
     have s2 := run_uDrain M acc []
     refine ⟨1 + 1, by simp, uIter_trans M s1 s2⟩
   | [true] =>
     intro acc
-    have s1 : uIter M 1
-        ⟨some (.inl .undel), .inl none, mkUStk M [true, true, false] acc [] (empUM M)⟩ =
-      some ⟨some (.inl .readBit), .inl none, mkUStk M [] acc [] (empUM M)⟩ := by
-      refine uIter_succ M 0 _ _ ?_
-      simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp]
-    have s2 : uIter M 1
-        ⟨some (.inl .readBit), .inl none, mkUStk M [] acc [] (empUM M)⟩ =
-      some ⟨some (.inl .revToK0), .inl none, mkUStk M [] acc [] (empUM M)⟩ := by
-      refine uIter_succ M 0 _ _ ?_
-      simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp]
-    refine ⟨1 + 1, by simp, uIter_trans M s1 s2⟩
+    refine ⟨1, by simp, uIter_succ M 0 _ _ ?_⟩
+    simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp, undel, bitEncode_list_cons,
+      bitEncode_list_nil]
   | false :: c :: rest =>
     intro acc
     have s1 : uIter M 1
         ⟨some (.inl .undel), .inl none,
-          mkUStk M (true :: false :: false :: bitEncode (c :: rest)) acc [] (empUM M)⟩ =
-      some ⟨some (.inl .drain), .inl none, mkUStk M (bitEncode (c :: rest)) acc [] (empUM M)⟩ := by
+          mkUStk M (true :: false :: false :: bitEncode (c :: rest)) acc (empUM M)⟩ =
+      some ⟨some (.inl .drain), .inl none, mkUStk M (bitEncode (c :: rest)) acc (empUM M)⟩ := by
       refine uIter_succ M 0 _ _ ?_
       simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp]
     have s2 := run_uDrain M acc (bitEncode (c :: rest))
@@ -334,32 +261,25 @@ private lemma run_uUndel :
     intro acc
     have s1 : uIter M 1
         ⟨some (.inl .undel), .inl none,
-          mkUStk M (true :: true :: false :: true :: b :: false :: bitEncode rest) acc [] (empUM M)⟩ =
-      some ⟨some (.inl .readBit), .inl none,
-          mkUStk M (true :: b :: false :: bitEncode rest) acc [] (empUM M)⟩ := by
-      refine uIter_succ M 0 _ _ ?_
-      simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp]
-    have s2 : uIter M 1
-        ⟨some (.inl .readBit), .inl none,
-          mkUStk M (true :: b :: false :: bitEncode rest) acc [] (empUM M)⟩ =
+          mkUStk M (true :: true :: false :: true :: b :: false :: bitEncode rest) acc (empUM M)⟩ =
       some ⟨some (.inl .undel), .inl none,
-          mkUStk M (bitEncode rest) (false :: b :: true :: acc) [] (empUM M)⟩ := by
+          mkUStk M (bitEncode rest) (false :: b :: true :: acc) (empUM M)⟩ := by
       refine uIter_succ M 0 _ _ ?_
       simp [TM2.step, undelProg, TM2.stepAux, mkUStk, uOpt, uupd_inp, uupd_tmp]
     obtain ⟨t, ht_le, ht_run⟩ := run_uUndel rest (false :: b :: true :: acc)
-    refine ⟨1 + 1 + t, by simp only [List.length_cons]; omega, ?_⟩
+    refine ⟨1 + t, by simp only [List.length_cons]; omega, ?_⟩
     have hrev : (bitEncode (undel (true :: b :: rest))).reverse ++ acc =
         (bitEncode (undel rest)).reverse ++ (false :: b :: true :: acc) := by
-      simp [undel, bitEncode, bitEncode_list_cons, List.reverse_cons, List.append_assoc]
-    rw [hrev, bitEncode, bitEncode_list_cons, bitEncode_list_cons]
-    exact uIter_trans M (uIter_trans M s1 s2) ht_run
+      simp [undel, bitEncode_list_cons, List.reverse_cons, List.append_assoc]
+    rw [hrev, bitEncode_list_cons, bitEncode_list_cons]
+    exact uIter_trans M s1 ht_run
 
 private lemma run_uRevToK0 :
     ∀ (xs acc : List Bool),
       uIter M (xs.length + 1)
-        ⟨some (.inl .revToK0), .inl none, mkUStk M [] xs [] (mkUK0 M (acc.map M.inputAlphabet.invFun))⟩ =
+        ⟨some (.inl .revToK0), .inl none, mkUStk M [] xs (mkUK0 M (acc.map M.inputAlphabet.invFun))⟩ =
       some ⟨some (.inr M.tm.main), .inr M.tm.initialState,
-        mkUStk M [] [] [] (mkUK0 M ((xs.reverse ++ acc).map M.inputAlphabet.invFun))⟩ := by
+        mkUStk M [] [] (mkUK0 M ((xs.reverse ++ acc).map M.inputAlphabet.invFun))⟩ := by
   intro xs; induction xs with
   | nil =>
     intro acc
@@ -375,8 +295,8 @@ private lemma run_uRevToK0 :
       · subst h; simp [Function.update, mkUK0]
       · simp [Function.update, mkUK0, h]
     have hst : TM2.step (undelProg M)
-        ⟨some (.inl .revToK0), .inl none, mkUStk M [] (b :: t) [] (mkUK0 M (acc.map M.inputAlphabet.invFun))⟩ =
-      some ⟨some (.inl .revToK0), .inl none, mkUStk M [] t [] (mkUK0 M ((b :: acc).map M.inputAlphabet.invFun))⟩ := by
+        ⟨some (.inl .revToK0), .inl none, mkUStk M [] (b :: t) (mkUK0 M (acc.map M.inputAlphabet.invFun))⟩ =
+      some ⟨some (.inl .revToK0), .inl none, mkUStk M [] t (mkUK0 M ((b :: acc).map M.inputAlphabet.invFun))⟩ := by
       simp only [TM2.step, undelProg, TM2.stepAux, mkUStk, List.head?_cons, List.tail_cons,
         uOpt, Option.isSome_some, cond_true, Option.getD_some, uupd_tmp, uupd_inr, hupd]
     rw [uIter_succ M (t.length + 1) _ _ hst, ih (b :: acc)]
@@ -384,12 +304,12 @@ private lemma run_uRevToK0 :
 
 private def liftUCfg (c : M.tm.Cfg) : UCfg M :=
   match c.l with
-  | some l => ⟨some (.inr l), .inr c.var, mkUStk M [] [] [] c.stk⟩
-  | none => ⟨some (.inl .finish), .inl none, mkUStk M [] [] [] c.stk⟩
+  | some l => ⟨some (.inr l), .inr c.var, mkUStk M [] [] c.stk⟩
+  | none => ⟨none, .inl none, mkUStk M [] [] c.stk⟩
 
 private lemma stepAux_liftU (q : TM2.Stmt M.tm.Γ M.tm.Λ M.tm.σ) :
     ∀ (v : M.tm.σ) (S : ∀ k, List (M.tm.Γ k)),
-      TM2.stepAux (liftUStmt M q) (.inr v) (mkUStk M [] [] [] S) =
+      TM2.stepAux (liftUStmt M q) (.inr v) (mkUStk M [] [] S) =
       liftUCfg M (TM2.stepAux q v S) := by
   induction q with
   | push k g q ih => intro v S; simp only [liftUStmt, TM2.stepAux, mkUStk, uupd_inr]; exact ih v _
@@ -429,24 +349,20 @@ private lemma run_uM :
         exact congrArg some (stepAux_liftU M (M.tm.m l) v S)
       rw [uIter_succ M t _ _ hst]; exact ih _ c₂ h
 
-private lemma step_uFinish (b : Bool) :
-    uIter M 1 (liftUCfg M (haltList M.tm (List.map M.outputAlphabet.invFun [b]))) =
-    some (haltList (undelTM M) (List.map (Equiv.refl Bool).invFun [!b])) := by
-  refine uIter_succ M 0 _ _ ?_
-  simp only [liftUCfg, haltList, TM2.step, undelProg, TM2.stepAux, mkUStk, dite_true,
-    List.map_cons, List.map_nil, uOpt, uupd_inr, uupd_out]
-  congr 2; funext j; rcases j with j | j
+private lemma lift_halt (s : List (M.tm.Γ M.tm.k₁)) :
+    liftUCfg M (haltList M.tm s) = haltList (undelTM M) s := by
+  dsimp only [liftUCfg, haltList]; congr 1; funext j; rcases j with j | j
   · cases j <;> simp [mkUStk]
   · by_cases h : j = M.tm.k₁
-    · subst h; simp [mkUStk, Function.update]
-    · simp [mkUStk, Function.update, h]
+    · subst h; simp [mkUStk]
+    · simp [mkUStk, h]
 
 private lemma undelNeg_exists_steps (z : List Bool) :
     ∃ t ≤ (Polynomial.C 2 * Polynomial.X + Polynomial.C 4 + M.time).eval (bitEncode z).length,
       uIter M t (initList (undelTM M) (List.map (Equiv.refl Bool).invFun (bitEncode z))) =
-      some (haltList (undelTM M) (List.map (Equiv.refl Bool).invFun [!L (undel z)])) := by
+      some (haltList (undelTM M) (List.map M.outputAlphabet.invFun [L (undel z)])) := by
   have hInit : initList (undelTM M) (List.map (Equiv.refl Bool).invFun (bitEncode z)) =
-      ⟨some (.inl .undel), .inl none, mkUStk M (bitEncode z) [] [] (empUM M)⟩ := by
+      ⟨some (.inl .undel), .inl none, mkUStk M (bitEncode z) [] (empUM M)⟩ := by
     dsimp only [initList, undelTM]; congr 1; funext j; rcases j with j | j
     · cases j <;> simp [mkUStk]
     · simp [mkUStk, empUM]
@@ -458,7 +374,7 @@ private lemma undelNeg_exists_steps (z : List Bool) :
   let hm := M.outputsFun (undel z)
   have hMInit : liftUCfg M (initList M.tm (List.map M.inputAlphabet.invFun (bitEncode (undel z)))) =
       ⟨some (.inr M.tm.main), .inr M.tm.initialState,
-        mkUStk M [] [] [] (mkUK0 M ((bitEncode (undel z)).map M.inputAlphabet.invFun))⟩ := by
+        mkUStk M [] [] (mkUK0 M ((bitEncode (undel z)).map M.inputAlphabet.invFun))⟩ := by
     dsimp only [liftUCfg, initList]; congr 1; funext j; rcases j with j | j
     · cases j <;> rfl
     · dsimp only [mkUStk, mkUK0]; split_ifs with h
@@ -466,18 +382,15 @@ private lemma undelNeg_exists_steps (z : List Bool) :
       · rfl
   have s3 := run_uM M hm.steps _ _ hm.evals_in_steps
   dsimp only [bitEncode] at hMInit
-  rw [hMInit] at s3
-  have s4 := step_uFinish M (L (undel z))
-  have cAll := uIter_trans M (uIter_trans M (uIter_trans M s1 s2) s3) s4
+  rw [hMInit, lift_halt] at s3
+  have cAll := uIter_trans M (uIter_trans M s1 s2) s3
   rw [← hInit] at cAll
-  have hlenZ : (bitEncode z).length = 3 * z.length := bitEncode_list_len z
-  have hlenU : (bitEncode (undel z)).length = 3 * (undel z).length := bitEncode_list_len (undel z)
-  have hU_le_Z : (bitEncode (undel z)).length ≤ (bitEncode z).length := by
-    have := undel_len_le z; omega
-  have hMono : M.time.eval (bitEncode (undel z)).length ≤ M.time.eval (bitEncode z).length :=
-    poly_eval_mono M.time hU_le_Z
-  have hm_le : hm.steps ≤ M.time.eval (bitEncode (undel z)).length := hm.steps_le_m
-  refine ⟨t₁ + ((bitEncode (undel z)).length + 1) + hm.steps + 1, ?_, cAll⟩
+  have := bitEncode_list_len z
+  have := bitEncode_list_len (undel z)
+  have := undel_len_le z
+  have := poly_eval_mono M.time (show (bitEncode (undel z)).length ≤ (bitEncode z).length by omega)
+  have : hm.steps ≤ M.time.eval (bitEncode (undel z)).length := hm.steps_le_m
+  refine ⟨t₁ + ((bitEncode (undel z)).length + 1) + hm.steps, ?_, cAll⟩
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
   omega
 
@@ -485,10 +398,10 @@ private noncomputable def undelNegComputable :
     TM2ComputableInPolyTime
       (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode
       (BitstringEncoding.toEncoding : Encoding Bool Bool).encode
-      (fun z : List Bool => !L (undel z)) where
+      (fun z : List Bool => L (undel z)) where
   tm := undelTM M
   inputAlphabet := Equiv.refl Bool
-  outputAlphabet := Equiv.refl Bool
+  outputAlphabet := M.outputAlphabet
   time := Polynomial.C 2 * Polynomial.X + Polynomial.C 4 + M.time
   outputsFun z :=
     { steps := (undelNeg_exists_steps M z).choose
@@ -500,10 +413,6 @@ end UndelNeg
 end OMA.PneNPR9H3R1H2R1H1
 
 theorem OMA.solution : OMA.R_ComplexityTheory_P_ne_NP_R9_H3_R1_H2_R1.H1 := by
-  refine ⟨?_, ?_⟩
-  · intro L ⟨M⟩
-    exact ⟨OMA.PneNPR9H3R1H2R1H1.complComputable M⟩
-  · intro L ⟨M⟩
-    exact ⟨fun z => !L (OMA.PneNPR9H3R1H2R1H1.undel z),
-           ⟨OMA.PneNPR9H3R1H2R1H1.undelNegComputable M⟩,
-           fun x w => by dsimp only; rw [OMA.PneNPR9H3R1H2R1H1.undel_delimit_append]⟩
+  exact ⟨fun _ => OMA.PneNPR9H3R1H2R1H1.isPolyTime_compl, fun L ⟨M⟩ =>
+    ⟨_, OMA.PneNPR9H3R1H2R1H1.isPolyTime_compl ⟨OMA.PneNPR9H3R1H2R1H1.undelNegComputable M⟩,
+      fun x w => by simp [OMA.PneNPR9H3R1H2R1H1.undel_delimit_append]⟩⟩
