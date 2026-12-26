@@ -3,15 +3,17 @@ open scoped BigOperators
 noncomputable section
 namespace FV
 abbrev Zhr:=List (List ℕ × ℚ)
-noncomputable def eval (v:ℕ → ℝ) (p:Zhr):ℝ:=
+def eval (v:ℕ → ℝ) (p:Zhr):ℝ:=
  (p.map fun t=>(t.2:ℝ)*(t.1.map v).prod).sum
 @[simp] lemma eval_nil (v:ℕ → ℝ):eval v []=0:=rfl
 @[simp] lemma eval_cons (v:ℕ → ℝ) (a:List ℕ × ℚ) (p:Zhr) :
    eval v (a::p)=(a.2:ℝ)*(a.1.map v).prod+eval v p:=rfl
 @[simp] lemma eval_append (v:ℕ → ℝ) (p q:Zhr) :
    eval v (p++q)=eval v p+eval v q:=by simp [eval]
-noncomputable def encode (xs:List ℕ):ℕ:=xs.foldr (fun i n=>i+1+64*n) 0
-noncomputable def merge:ℕ → Zhr → Zhr → Zhr
+def encode:List ℕ→ℕ
+ | []=>0
+ | a::p=>a+1+64*encode p
+def merge:ℕ → Zhr → Zhr → Zhr
  | 0,p,q=>p++q
  | _+1,[],q=>q
  | _+1,p,[]=>p
@@ -38,10 +40,10 @@ abbrev eval_merge (v:ℕ → ℝ) (fuel:ℕ) (p q:Zhr) :
            ring
          · simp only [merge,heq,hlt,if_false,eval_cons,ih]
            ring
-noncomputable def add (p q:Zhr):Zhr:=merge (p.length+q.length) p q
+def add (p q:Zhr):Zhr:=merge (p.length+q.length) p q
 abbrev eval_add (v:ℕ → ℝ) (p q:Zhr) :
    eval v (add p q)=eval v p+eval v q:=eval_merge v _ p q
-noncomputable def scale (c:ℚ) (p:Zhr):Zhr:=p.map fun t=>(t.1,c*t.2)
+def scale (c:ℚ) (p:Zhr):Zhr:=p.map fun t=>(t.1,c*t.2)
 abbrev eval_scale (v:ℕ → ℝ) (c:ℚ) (p:Zhr) :
    eval v (scale c p)=(c:ℝ)*eval v p:=by
  induction p with
@@ -50,13 +52,13 @@ abbrev eval_scale (v:ℕ → ℝ) (c:ℚ) (p:Zhr) :
    simp only [scale] at ih
    simp only [scale,List.map_cons,eval_cons,ih,Rat.cast_mul]
    ring
-noncomputable def subCode (p q:Zhr):Zhr:=add p (scale (-1) q)
+def subCode (p q:Zhr):Zhr:=add p (scale (-1) q)
 abbrev Z3n (v:ℕ → ℝ) (p q:Zhr) :
    eval v (subCode p q)=eval v p-eval v q:=by
  rw [subCode,eval_add,eval_scale]
  norm_num
  ring
-noncomputable def trim:Zhr → Zhr
+def trim:Zhr → Zhr
  | []=> []
  | a::p=>if a.2=0 then trim p else a::trim p
 abbrev eval_trim (v:ℕ → ℝ) (p:Zhr):eval v (trim p)=eval v p:=by
@@ -75,7 +77,7 @@ abbrev eval_fold (v:ℕ → ℝ) (ps:List Zhr) (acc:Zhr) :
    ring
 end FV
 namespace FV
-noncomputable def pairCodes:List Zhr → List Zhr
+def pairCodes:List Zhr → List Zhr
  | []=> []
  | [p]=> [p]
  | p::q::ps=>add p q::pairCodes ps
@@ -86,7 +88,7 @@ abbrev Z3d (v:ℕ → ℝ) : ∀ ps:List Zhr,
  | p::q::ps=>by
    simp only [pairCodes,List.map_cons,List.sum_cons,eval_add,Z3d v ps]
    ring
-noncomputable def treeSum:ℕ → List Zhr → Zhr
+def treeSum:ℕ → List Zhr → Zhr
  | 0,ps=>ps.foldl add []
  | _+1,[]=> []
  | _+1,[p]=>p
@@ -103,13 +105,13 @@ abbrev Z3q (v:ℕ → ℝ) (fuel:ℕ) (ps:List Zhr) :
      | nil=>simp [treeSum]
      | cons q ps=>
        rw [treeSum,ih,Z3d]
-noncomputable def Zj (ps:List Zhr):Zhr:=trim (treeSum ps.length ps)
+def Zj (ps:List Zhr):Zhr:=trim (treeSum ps.length ps)
 abbrev Z2x (v:ℕ → ℝ) (ps:List Zhr) :
    eval v (Zj ps)=(ps.map (eval v)).sum:=by
  rw [Zj,eval_trim,Z3q]
 end FV
 namespace FV
-noncomputable def monomMerge:ℕ → List ℕ → List ℕ → List ℕ
+def monomMerge:ℕ → List ℕ → List ℕ → List ℕ
  | 0,a,b=>a++b
  | _+1,[],b=>b
  | _+1,a,[]=>a
@@ -132,11 +134,25 @@ abbrev Zcc (v:ℕ → ℝ) (fuel:ℕ) (a b:List ℕ) :
          ring
        · simp only [monomMerge,h,if_false,List.map_cons,List.prod_cons,ih]
          ring
-noncomputable def monomMul (a b:List ℕ):List ℕ:=monomMerge (a.length+b.length) a b
+def monomMul (a b:List ℕ):List ℕ:=
+ match a,b with
+ | [],_=>b
+ | _,[]=>a
+ | [i],[j]=>if i≤j then [i,j] else [j,i]
+ | [i],[j,k]=>if i≤j then [i,j,k] else if i≤k then [j,i,k] else [j,k,i]
+ | [i,j],[k]=>if k ≤ i then [k,i,j] else if k ≤ j then [i,k,j] else [i,j,k]
+ | _,_=>monomMerge (a.length+b.length) a b
 abbrev Zcd (v:ℕ → ℝ) (a b:List ℕ) :
-   ((monomMul a b).map v).prod=(a.map v).prod*(b.map v).prod:=
- Zcc v _ a b
-noncomputable def rowProducts (a:List ℕ × ℚ) (q:Zhr):List Zhr:=
+   ((monomMul a b).map v).prod=(a.map v).prod*(b.map v).prod:=by
+ unfold monomMul
+ split
+ · simp
+ · simp
+ · split <;> simp <;> ring
+ · split_ifs <;> simp <;> ring
+ · split_ifs <;> simp <;> ring
+ · exact Zcc v _ _ _
+def rowProducts (a:List ℕ × ℚ) (q:Zhr):List Zhr:=
  q.map fun b=> [(monomMul a.1 b.1,a.2*b.2)]
 abbrev Z3l (v:ℕ → ℝ) (a:List ℕ × ℚ) (q:Zhr) :
    ((rowProducts a q).map (eval v)).sum=
@@ -150,7 +166,7 @@ abbrev Z3l (v:ℕ → ℝ) (a:List ℕ × ℚ) (q:Zhr) :
    rw [ih]
    simp only [eval_cons,eval_nil,add_zero,Rat.cast_mul,Zcd]
    ring
-noncomputable def rawProducts:Zhr → Zhr → List Zhr
+def rawProducts:Zhr → Zhr → List Zhr
  | [],_=> []
  | a::p,q=>rowProducts a q++rawProducts p q
 abbrev Z3g (v:ℕ → ℝ) (p q:Zhr) :
@@ -160,47 +176,26 @@ abbrev Z3g (v:ℕ → ℝ) (p q:Zhr) :
  | cons a p ih=>
    simp only [rawProducts,List.map_append,List.sum_append,Z3l,ih,eval_cons]
    ring
-noncomputable def mul (p q:Zhr):Zhr:=Zj (rawProducts p q)
+def mul (p q:Zhr):Zhr:=
+ match p,q with
+ | [],_ => []
+ | _,[] => []
+ | [([],a)],_ => trim (scale a q)
+ | _,[([],b)] => trim (scale b p)
+ | _,_ => Zj (rawProducts p q)
 abbrev eval_mul (v:ℕ → ℝ) (p q:Zhr) :
    eval v (mul p q)=eval v p*eval v q:=by
- rw [mul,Z2x,Z3g]
+ have h : eval v (Zj (rawProducts p q))=eval v p*eval v q:=by rw [Z2x,Z3g]
+ unfold mul
+ split <;> try simp only [eval_trim,eval_scale,eval_cons,eval_nil,List.map_nil,List.prod_nil,
+   mul_one,add_zero,zero_mul,mul_zero]
+ all_goals first | rfl | exact h | ring
 end FV
 namespace FV
-noncomputable def gramCode {n r:ℕ} (R:Fin n → Fin r → ℤ) (M:Fin n → Fin n → Zhr):Zhr:=
- Zj ((List.ofFn fun i:Fin n=>List.ofFn fun j:Fin n=>
-   if (∑ k,R i k*R j k:ℤ)=0 then [] else
-     scale ((∑ k,R i k*R j k:ℤ):ℚ) (M i j)).flatten)
-abbrev Z37 {n r:ℕ} (v:ℕ → ℝ)
-   (R:Fin n → Fin r → ℤ) (M:Fin n → Fin n → Zhr) :
-   eval v (gramCode R M)=
-     ∑ i,∑ j,(∑ k,(R i k:ℝ)*(R j k:ℝ))*eval v (M i j):=by
- have hskip (a:ℤ) (p:Zhr) :
-     eval v (if a=0 then [] else scale (a:ℚ) p)=(a:ℝ)*eval v p:=by
-   by_cases h:a=0 <;> simp [h,eval_scale]
- simp only [gramCode,Z2x,List.map_flatten,List.sum_flatten,
-   List.map_ofFn,List.sum_ofFn,Function.comp_apply,hskip]
- push_cast <;> rfl
-abbrev Z4o {n r:ℕ} (v:ℕ → ℝ)
-   (R:Fin n → Fin r → ℤ) (M:Fin n → Fin n → Zhr)
-   (hM : ∀ a:Fin n → ℝ,0 ≤ ∑ i,∑ j,a i*a j*eval v (M i j)) :
-   0 ≤ eval v (gramCode R M):=by
- rw [Z37]
- simp_rw [Finset.sum_mul]
- have heq:(∑ i:Fin n,∑ j:Fin n,∑ k:Fin r,
-     (R i k:ℝ)*(R j k:ℝ)*eval v (M i j)) =
-     ∑ k:Fin r,∑ i:Fin n,∑ j:Fin n,
-     (R i k:ℝ)*(R j k:ℝ)*eval v (M i j):=by
-   calc
-     _ = ∑ i:Fin n,∑ k:Fin r,∑ j:Fin n,
-         (R i k:ℝ)*(R j k:ℝ)*eval v (M i j):=
-       Finset.sum_congr rfl (fun i _=>Finset.sum_comm)
-     _ = _:=Finset.sum_comm
- rw [heq]
- exact Finset.sum_nonneg (fun k _=>hM (fun i=>(R i k:ℝ)))
 end FV
 namespace FR
 set_option maxHeartbeats 1000000 in
-noncomputable def energy {n:ℕ} (s:ℝ) (x:Fin n → ℝ):ℝ:=
+def energy {n:ℕ} (s:ℝ) (x:Fin n → ℝ):ℝ:=
  (s+∑ i,x i)^2+∑ i,(1-(x i)^2)
 set_option maxHeartbeats 1000000 in
 abbrev Z9x (n:ℕ) : ∀ (s:ℝ) (x:Fin n → ℝ),
@@ -306,13 +301,13 @@ structure Data (n:ℕ) where
 namespace Data
 variable {n:ℕ} (c:Data n)
 set_option maxHeartbeats 1000000 in
-noncomputable def K:ℝ:= ∑ i,(c.y i)^2
+def K:ℝ:= ∑ i,(c.y i)^2
 set_option maxHeartbeats 1000000 in
-noncomputable def X:ℝ:= ∑ i,c.x i
+def X:ℝ:= ∑ i,c.x i
 set_option maxHeartbeats 1000000 in
-noncomputable def Y:ℝ:= ∑ i,c.y i
+def Y:ℝ:= ∑ i,c.y i
 set_option maxHeartbeats 1000000 in
-noncomputable def u (i:Fin n):ℝ:=c.sigma i-c.x i
+def u (i:Fin n):ℝ:=c.sigma i-c.x i
 set_option maxHeartbeats 1000000 in
 abbrev Z2:0 ≤ c.K:=Finset.sum_nonneg (fun i _=>sq_nonneg _)
 set_option maxHeartbeats 1000000 in
@@ -518,7 +513,7 @@ namespace FQ
 namespace Data
 variable {n:ℕ}
 set_option maxHeartbeats 1000000 in
-noncomputable def moment (c:Data n) (a b d:ℕ):ℝ:=
+def moment (c:Data n) (a b d:ℕ):ℝ:=
  ∑ i,(c.x i)^a*(c.y i)^b*(c.u i)^d
 set_option maxHeartbeats 1000000 in
 abbrev Z6a (c:Data n) (a b d:ℕ) :
@@ -559,8 +554,8 @@ set_option maxHeartbeats 1000000 in
 abbrev Z68 (c:Data n):c.moment 0 0 1=1-c.moment 1 0 0:=by
  simpa only [moment,pow_one,pow_zero,one_mul,mul_one,X] using c.sum_u
 set_option maxHeartbeats 1000000 in
-set_option maxRecDepth 100000 in
-noncomputable def raw (c:Data n):ℕ → ℝ
+set_option maxRecDepth 50000 in
+def raw (c:Data n):ℕ → ℝ
  | 0=>c.moment 0 2 0
  | 1=>1-c.moment 1 0 0
  | 2=>c.moment 0 1 0
@@ -599,7 +594,7 @@ set_option maxHeartbeats 1000000 in
 abbrev raw_Y (c:Data n):c.raw 2=c.Y:=by
  simp only [raw,moment,pow_zero,pow_one,one_mul,mul_one,Y]
 set_option maxHeartbeats 1000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev raw_bound (c:Data n) (i:ℕ) (hi:i<29) (hY:i ≠ 2) :
    |c.raw i| ≤ c.K:=by
  have hm (a b:ℕ) (hb:2 ≤ b) : |c.moment a b 0| ≤ c.K:=by
@@ -646,15 +641,15 @@ end FQ
 namespace FP
 open FV FQ
 set_option maxHeartbeats 1000000 in
-noncomputable def varCode (i:ℕ):Zhr:= [([i],1)]
+def varCode (i:ℕ):Zhr:= [([i],1)]
 set_option maxHeartbeats 1000000 in
-noncomputable def constCode (q:ℚ):Zhr:= [([],q)]
+def constCode (q:ℚ):Zhr:= [([],q)]
 @[simp] lemma eval_var (v:ℕ → ℝ) (i:ℕ):eval v (varCode i)=v i:=by
  simp [varCode,eval]
 @[simp] lemma eval_const (v:ℕ → ℝ) (q:ℚ):eval v (constCode q)=(q:ℝ):=by
  simp [constCode,eval]
 set_option maxHeartbeats 1000000 in
-noncomputable def baseCode (a b d:ℕ):Zhr:=
+def baseCode (a b d:ℕ):Zhr:=
  match a,d with
  | 0,0=>match b with
    | 0=>varCode 29
@@ -682,7 +677,7 @@ noncomputable def baseCode (a b d:ℕ):Zhr:=
  | 1,1=>varCode (22+b)
  | _,_=> []
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev eval_base {n:ℕ} (c:Data n) (a b d:ℕ)
    (ha:a ≤ 1) (hd:d ≤ 1) (ht:a+b+d ≤ 8) :
    eval c.raw (baseCode a b d)=c.moment a b d:=by
@@ -701,7 +696,7 @@ abbrev eval_base {n:ℕ} (c:Data n) (a b d:ℕ)
    first | omega | (simp [baseCode,eval_add,eval_scale,raw,h4,h6,h8,
      moment_zero,Z67,Z68] <;> ring)
 set_option maxHeartbeats 1000000 in
-noncomputable def Zf4:ℕ → ℕ → ℕ → ℕ → Zhr
+def Zf4:ℕ → ℕ → ℕ → ℕ → Zhr
  | 0,a,b,d=>baseCode a b d
  | fuel+1,a,b,d=>
      if 2 ≤ d then
@@ -712,7 +707,7 @@ noncomputable def Zf4:ℕ → ℕ → ℕ → ℕ → Zhr
          (scale (-1) (Zf4 fuel (a-2) (b+2) d))
      else baseCode a b d
 set_option maxHeartbeats 1000000 in
-noncomputable def reduceCode (a b d:ℕ):Zhr:=Zf4 (a+2*d+1) a b d
+def reduceCode (a b d:ℕ):Zhr:=Zf4 (a+2*d+1) a b d
 set_option maxHeartbeats 1000000 in
 abbrev Zf5 {n:ℕ} (c:Data n) (fuel a b d:ℕ)
    (hw:a+2*d<fuel) (ht:a+b+d ≤ 8) :
@@ -741,14 +736,14 @@ abbrev Zf5 {n:ℕ} (c:Data n) (fuel a b d:ℕ)
      linarith
    · exact eval_base c a b d (by omega) (by omega) ht
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev eval_reduce {n:ℕ} (c:Data n) (a b d:ℕ) (ht:a+b+d ≤ 8) :
    eval c.raw (reduceCode a b d)=c.moment a b d:=by
  exact Zf5 c (a+2*d+1) a b d (by omega) ht
 end FP
 namespace FV
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z1u (v:ℕ → ℝ) {K:ℝ}
    (hK:0 ≤ K) (hK1:K ≤ 3/2)
    (hY : |v 2| ≤ 1) (hY2:(v 2)^2 ≤ K)
@@ -831,7 +826,7 @@ abbrev Z1u (v:ℕ → ℝ) {K:ℝ}
                (mul_le_mul (hwide b (by simp)) (hwide d (by simp)) (abs_nonneg _) (by norm_num))
                (mul_nonneg (abs_nonneg _) (abs_nonneg _)) hK
            _ = (9/4:ℝ) * K:=by ring
-noncomputable def Z1h (p:Zhr):ℚ:=(p.map fun a=> |a.2|).sum
+def Z1h (p:Zhr):ℚ:=(p.map fun a=> |a.2|).sum
 abbrev Z9r (v:ℕ → ℝ) {K:ℝ}
    (hK:0 ≤ K) (hK1:K ≤ 3/2)
    (hY : |v 2| ≤ 1) (hY2:(v 2)^2 ≤ K)
@@ -868,18 +863,18 @@ structure Zht where
  b:ℕ
  d:ℕ
 deriving DecidableEq,Repr
-noncomputable def Zht.degree (e:Zht):ℕ:=e.a+e.b+e.d
-noncomputable def Zht.add (e f:Zht):Zht:= ⟨e.a+f.a,e.b+f.b,e.d+f.d⟩
-noncomputable def Zht.value {n:ℕ} (c:Data n) (i:Fin n) (e:Zht):ℝ:=
+def Zht.degree (e:Zht):ℕ:=e.a+e.b+e.d
+def Zht.add (e f:Zht):Zht:= ⟨e.a+f.a,e.b+f.b,e.d+f.d⟩
+def Zht.value {n:ℕ} (c:Data n) (i:Fin n) (e:Zht):ℝ:=
  (c.x i)^e.a*(c.y i)^e.b*(c.u i)^e.d
 abbrev Zht.value_add {n:ℕ} (c:Data n) (i:Fin n) (e f:Zht) :
    (e.add f).value c i=e.value c i*f.value c i:=by
  simp only [Zht.add,Zht.value,pow_add]
  ring
 abbrev Zhu:=List (ℚ × Zht)
-noncomputable def pointValue {n:ℕ} (c:Data n) (i:Fin n) (w:Zhu):ℝ:=
+def pointValue {n:ℕ} (c:Data n) (i:Fin n) (w:Zhu):ℝ:=
  (w.map fun a=>(a.1:ℝ)*a.2.value c i).sum
-noncomputable def shift (w:Zhu) (e:Zht):Zhu:=
+def shift (w:Zhu) (e:Zht):Zhu:=
  w.map fun a=>(a.1,a.2.add e)
 abbrev Z7h {n:ℕ} (c:Data n) (i:Fin n) (w:Zhu) (e:Zht) :
    pointValue c i (shift w e)=pointValue c i w*e.value c i:=by
@@ -891,7 +886,7 @@ abbrev Z7h {n:ℕ} (c:Data n) (i:Fin n) (w:Zhu) (e:Zht) :
    simp only [Zht.value_add]
    rw [ih]
    ring
-noncomputable def pointScale (q:ℚ) (w:Zhu):Zhu:=w.map fun a=>(q*a.1,a.2)
+def pointScale (q:ℚ) (w:Zhu):Zhu:=w.map fun a=>(q*a.1,a.2)
 abbrev Z7g {n:ℕ} (c:Data n) (i:Fin n) (q:ℚ) (w:Zhu) :
    pointValue c i (pointScale q w)=(q:ℝ)*pointValue c i w:=by
  induction w with
@@ -900,7 +895,7 @@ abbrev Z7g {n:ℕ} (c:Data n) (i:Fin n) (q:ℚ) (w:Zhu) :
    simp only [pointScale,List.map_cons,pointValue,List.sum_cons,Rat.cast_mul] at ih ⊢
    rw [ih]
    ring
-noncomputable def pointMul (p q:Zhu):Zhu:=
+def pointMul (p q:Zhu):Zhu:=
  p.flatMap fun a=>pointScale a.1 (shift q a.2)
 abbrev Z7f {n:ℕ} (c:Data n) (i:Fin n) (p q:Zhu) :
    pointValue c i (pointMul p q)=pointValue c i p*pointValue c i q:=by
@@ -914,7 +909,7 @@ abbrev Z7f {n:ℕ} (c:Data n) (i:Fin n) (p q:Zhu) :
    rw [ih]
    simp only [pointValue,List.map_cons,List.sum_cons]
    ring
-noncomputable def integral (w:Zhu):Zhr:=
+def integral (w:Zhu):Zhr:=
  Zj (w.map fun a=>scale a.1 (reduceCode a.2.a a.2.b a.2.d))
 abbrev eval_integral {n:ℕ} (c:Data n) (w:Zhu)
    (hw : ∀ a ∈ w,a.2.degree ≤ 8) :
@@ -936,7 +931,7 @@ abbrev Z38 {n:ℕ} (c:Data n) (w:Zhu) (e:Zht)
    eval c.raw (integral (shift w e))=∑ i,pointValue c i w*e.value c i:=by
  rw [eval_integral c _ hw]
  exact Finset.sum_congr rfl (fun i _=>Z7h c i w e)
-noncomputable def gramMatrix {r:ℕ} (w:Zhu) (f:Fin r → Zht) :
+def gramMatrix {r:ℕ} (w:Zhu) (f:Fin r → Zht) :
    Fin r → Fin r → Zhr:=fun i j=>integral (shift w ((f i).add (f j)))
 abbrev Z8x {ι κ:Type*} [Fintype ι] [Fintype κ]
    (w:ι → ℝ) (f:κ → ι → ℝ) (a:κ → ℝ) :
@@ -967,7 +962,7 @@ abbrev Z4p {n r:ℕ} (c:Data n) (w:Zhu)
  simp_rw [he]
  rw [Z8x]
  exact Finset.sum_nonneg (fun i _=>mul_nonneg (hw i) (sq_nonneg _))
-noncomputable def Zb0:Fin 13 → Zhu
+def Zb0:Fin 13 → Zhu
  | ⟨0,_⟩ => [(1,⟨0,0,0⟩)]
  | ⟨1,_⟩ => [(1,⟨2,0,0⟩)]
  | ⟨2,_⟩ => [(1,⟨0,0,0⟩),(1,⟨1,0,0⟩)]
@@ -1002,7 +997,6 @@ abbrev Zb1 {n:ℕ} (c:Data n) (j:Fin 13) (i:Fin n) :
 end FU
 namespace FV
 abbrev Bounded (b:ℕ) (p:Zhr):Prop:= ∀ a ∈ p,∀ i ∈ a.1,i<b
-abbrev bounded_nil (b:ℕ):Bounded b []:=by simp [Bounded]
 abbrev Zr (b:ℕ) (a:List ℕ × ℚ) (p:Zhr) :
    Bounded b (a::p) ↔ (∀ i ∈ a.1,i<b) ∧ Bounded b p:=by simp [Bounded]
 abbrev Zp {b:ℕ} {p q:Zhr} (hp:Bounded b p) (hq:Bounded b q) :
@@ -1084,7 +1078,7 @@ namespace Fg
 open FV FP FQ FU
 abbrev Z5 (r:ℕ):=Fin r → Zht
 abbrev Zhs (r:ℕ):=List (Zhr × Z5 r)
-noncomputable def Z89:List Zhr → Zhr
+def Z89:List Zhr → Zhr
  | []=>constCode 1
  | p::ps=>mul p (Z89 ps)
 abbrev Z3f (v:ℕ → ℝ) (ps:List Zhr) :
@@ -1092,12 +1086,12 @@ abbrev Z3f (v:ℕ → ℝ) (ps:List Zhr) :
  induction ps with
  | nil=>simp [Z89]
  | cons p ps ih=>simp only [Z89,eval_mul,ih,List.map_cons,List.prod_cons]
-noncomputable def Z6d {n r:ℕ} (c:Data n) (x:Fin r → Fin n)
+def Z6d {n r:ℕ} (c:Data n) (x:Fin r → Fin n)
    (e:Z5 r):ℝ:= ∏ j,(e j).value c (x j)
-noncomputable def value {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
+def value {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
    (x:Fin r → Fin n) (p:Zhs r):ℝ:=
  (p.map fun a=>eval v a.1*Z6d c x a.2).sum
-noncomputable def Z6c {r:ℕ} (e:Z5 r):Zhr:=
+def Z6c {r:ℕ} (e:Z5 r):Zhr:=
  Z89 (List.ofFn fun j=>reduceCode (e j).a (e j).b (e j).d)
 abbrev Z3b {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
    (hv : ∀ i,i<30 → v i=c.raw i) (e:Z5 r)
@@ -1110,7 +1104,7 @@ abbrev Z3b {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
  simp only [Z6c,Z3f,List.map_ofFn,List.prod_ofFn,
    Function.comp_apply,hmoment]
  exact Fintype.prod_sum (fun j i=>(e j).value c i)
-noncomputable def integral {r:ℕ} (p:Zhs r):Zhr:=
+def integral {r:ℕ} (p:Zhs r):Zhr:=
  Zj (p.map fun a=>mul a.1 (Z6c a.2))
 abbrev eval_integral {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
    (hv : ∀ i,i<30 → v i=c.raw i) (p:Zhs r)
@@ -1127,13 +1121,13 @@ abbrev eval_integral {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
    simp only [List.map_cons,List.sum_cons,eval_mul]
    rw [Z3b c v hv a.2 ha,ht]
    simp only [value,List.map_cons,List.sum_cons,Finset.sum_add_distrib,←Finset.mul_sum]
-noncomputable def Z26 (j:ℕ) (e:Zht):List ℕ:=
+def Z26 (j:ℕ) (e:Zht):List ℕ:=
  List.replicate e.a (31+3*j)++List.replicate e.b (32+3*j)++List.replicate e.d (33+3*j)
-noncomputable def Z27 {r:ℕ} (e:Z5 r):List ℕ:=
+def Z27 {r:ℕ} (e:Z5 r):List ℕ:=
  (List.ofFn fun j=>Z26 j.val (e j)).flatten
-noncomputable def encode {r:ℕ} (p:Zhs r):Zhr:=
+def encode {r:ℕ} (p:Zhs r):Zhr:=
  Zj (p.map fun a=>mul a.1 [(Z27 a.2,1)])
-noncomputable def environment {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
+def environment {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
    (x:Fin r → Fin n) (i:ℕ):ℝ:=
  if i<31 then v i else
    if hj:(i-31)/3<r then
@@ -1198,35 +1192,8 @@ abbrev Z5d {n r:ℕ} (c:Data n) (v:ℕ → ℝ)
  intro x hx
  rw [←hcheck,eval_encode c v x p hcoefficients]
 end Fg
-namespace FV
-open FP
-noncomputable def bind (ρ:ℕ → Zhr) (p:Zhr):Zhr:=
- Zj (p.map fun a=>scale a.2 (Fg.Z89 (a.1.map ρ)))
-abbrev eval_bind (v:ℕ → ℝ) (ρ:ℕ → Zhr) (p:Zhr) :
-   eval v (bind ρ p)=eval (fun i=>eval v (ρ i)) p:=by
- rw [bind,Z2x]
- simp only [List.map_map,Function.comp_apply]
- change (p.map (fun a=>eval v (scale a.2 (Fg.Z89 (a.1.map ρ))))).sum=
-   (p.map (fun a=>(a.2:ℝ)*(a.1.map (fun i=>eval v (ρ i))).prod)).sum
- congr 1
- apply List.map_congr_left
- intro a ha
- rw [eval_scale,Fg.Z3f]
- simp only [List.map_map,Function.comp_apply]
- rfl
-noncomputable def bindAt (i:ℕ) (replacement:Zhr) (p:Zhr):Zhr:=
- bind (fun j=>if j=i then replacement else varCode j) p
-abbrev eval_bindAt (v:ℕ → ℝ) (i:ℕ) (replacement p:Zhr) :
-   eval v (bindAt i replacement p)=eval (Function.update v i (eval v replacement)) p:=by
- rw [bindAt,eval_bind]
- congr 1
- funext j
- by_cases hj:j=i
- · subst j;simp
- · simp [hj]
-end FV
 namespace FQ
-noncomputable def Z6z {n:ℕ} (c:Data n) (inverse:ℝ):ℕ → ℝ:=
+def Z6z {n:ℕ} (c:Data n) (inverse:ℝ):ℕ → ℝ:=
  Function.update c.raw 30 inverse
 abbrev Z72 {n:ℕ} (c:Data n) (inverse:ℝ) (i:ℕ) (hi:i<30) :
    Z6z c inverse i=c.raw i:=by
@@ -1239,20 +1206,10 @@ abbrev Z73 {n:ℕ} (c:Data n) (hn:0 < n) :
    Z6z c (1/(n:ℝ)) 29*Z6z c (1/(n:ℝ)) 30=1:=by
  rw [Z70,Z71]
  exact mul_one_div_cancel (by exact_mod_cast hn.ne':(n:ℝ) ≠ 0)
-abbrev Z36 (c:Data 7) (p:FV.Zhr) :
-   FV.eval c.raw (FV.bindAt 29 (FP.constCode 7) p)=
-     FV.eval c.raw p:=by
- rw [FV.eval_bindAt,FP.eval_const]
- have he:Function.update c.raw 29 ((7:ℚ):ℝ)=c.raw:=by
-   funext i
-   by_cases hi:i=29
-   · subst i;simp [raw]
-   · simp [hi]
- rw [he]
 end FQ
 namespace FK
 open FV FP
-noncomputable def powerCode (p:Zhr):ℕ → Zhr
+def powerCode (p:Zhr):ℕ → Zhr
  | 0=>constCode 1
  | k+1=>mul (powerCode p k) p
 abbrev Z3e (v:ℕ → ℝ) (p:Zhr) (k:ℕ) :
@@ -1260,10 +1217,10 @@ abbrev Z3e (v:ℕ → ℝ) (p:Zhr) (k:ℕ) :
  induction k with
  | zero=>simp [powerCode]
  | succ k ih=>rw [powerCode,eval_mul,ih,pow_succ]
-noncomputable def risingCode (d:Zhr):ℕ → Zhr
+def risingCode (d:Zhr):ℕ → Zhr
  | 0=>constCode 1
  | k+1=>scale (1/(k+1:ℚ)) (mul (risingCode d k) (add d (constCode k)))
-noncomputable def risingValue (d:ℝ):ℕ → ℝ
+def risingValue (d:ℝ):ℕ → ℝ
  | 0=>1
  | k+1=>(1/(k+1:ℝ))*(risingValue d k*(d+k))
 abbrev Z3k (v:ℕ → ℝ) (d:Zhr) (k:ℕ) :
@@ -1274,112 +1231,123 @@ abbrev Z3k (v:ℕ → ℝ) (d:Zhr) (k:ℕ) :
    rw [risingCode,eval_scale,eval_mul,eval_add,eval_const,ih,risingValue]
    push_cast
    ring
-noncomputable def Zn (d t:Zhr) (order:ℕ):Zhr:=
+def Zn (d t:Zhr) (order:ℕ):Zhr:=
  mul t (Zj ((List.range (order+1)).map fun (j:ℕ)=>
    mul (risingCode d j) (powerCode (subCode (constCode 1) t) j)))
-noncomputable def logFiveCode (t:Zhr):Zhr:=
+def logFiveCode (t:Zhr):Zhr:=
  mul t (Zj ((List.range 5).map fun (j:ℕ)=>
    scale (1/((j:ℚ)+1)) (powerCode (subCode (constCode 1) t) (j+1))))
-noncomputable def Z14 {r:ℕ} (i j:Fin r):Zhr:=
+def Z14 {r:ℕ} (i j:Fin r):Zhr:=
  scale (1/2) (Zj [constCode 1,
    mul (varCode (31+3*i.val)) (varCode (31+3*j.val)),
    mul (varCode (32+3*i.val)) (varCode (32+3*j.val))])
 end FK
 namespace FD
-noncomputable def wordBytes:ℕ → ℕ → List ℕ
- | 0,_=> []
- | k+1,w=>w%256 :: wordBytes k (w/256)
-noncomputable def Zgz:ℕ → ℕ → List ℕ → List ℕ
- | _,_,[]=> []
- | value,place,b::bs=>
-     let v:=value+(b%128)*place
-     if b<128 then v::Zgz 0 1 bs
-     else Zgz v (128*place) bs
-noncomputable def decodeWords (ws:Array ℕ):List ℕ:=
- Zgz 0 1 (ws.toList.flatMap (wordBytes 128))
-noncomputable def signed (a:ℕ):ℤ:=if a%2=0 then (a/2:ℕ) else -((a/2:ℕ):ℤ)-1
+def signed (a:ℕ):ℤ:=if a%2=0 then (a/2:ℕ) else -((a/2:ℕ):ℤ)-1
 end FD
 namespace Fh
 open FV FU FP Fg FK
-noncomputable def qSeven:Zhs 2:= [([([],(1104996844982809217/2048000000000000000))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(492303774337355249/1024000000000000000))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(-28817242548569981/1024000000000000000))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(13369878569661581/1024000000000000000))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([],(-18166470131029/2048000000000000))],![⟨0,4,0⟩,⟨0,4,0⟩]),([([],(5649772210750019/1024000000000000000))],![⟨0,5,0⟩,⟨0,5,0⟩]),([([],(-2516344551018419/1024000000000000000))],![⟨0,6,0⟩,⟨0,6,0⟩]),([([],(676574882233151/1024000000000000000))],![⟨0,7,0⟩,⟨0,7,0⟩]),([([],(-163200652603417/2048000000000000000))],![⟨0,8,0⟩,⟨0,8,0⟩]),([([],(492303774337355249/1024000000000000000))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(-28817242548569981/512000000000000000))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(40109635708984743/1024000000000000000))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([],(-18166470131029/512000000000000))],![⟨1,3,0⟩,⟨1,3,0⟩]),([([],(5649772210750019/204800000000000000))],![⟨1,4,0⟩,⟨1,4,0⟩]),([([],(-7549033653055257/512000000000000000))],![⟨1,5,0⟩,⟨1,5,0⟩]),([([],(4736024175632057/1024000000000000000))],![⟨1,6,0⟩,⟨1,6,0⟩]),([([],(-163200652603417/256000000000000000))],![⟨1,7,0⟩,⟨1,7,0⟩]),([([],(-28817242548569981/1024000000000000000))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([],(40109635708984743/1024000000000000000))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([],(-54499410393087/1024000000000000))],![⟨2,2,0⟩,⟨2,2,0⟩]),([([],(5649772210750019/102400000000000000))],![⟨2,3,0⟩,⟨2,3,0⟩]),([([],(-7549033653055257/204800000000000000))],![⟨2,4,0⟩,⟨2,4,0⟩]),([([],(14208072526896171/1024000000000000000))],![⟨2,5,0⟩,⟨2,5,0⟩]),([([],(-1142404568223919/512000000000000000))],![⟨2,6,0⟩,⟨2,6,0⟩]),([([],(13369878569661581/1024000000000000000))],![⟨3,0,0⟩,⟨3,0,0⟩]),([([],(-18166470131029/512000000000000))],![⟨3,1,0⟩,⟨3,1,0⟩]),([([],(5649772210750019/102400000000000000))],![⟨3,2,0⟩,⟨3,2,0⟩]),([([],(-2516344551018419/51200000000000000))],![⟨3,3,0⟩,⟨3,3,0⟩]),([([],(4736024175632057/204800000000000000))],![⟨3,4,0⟩,⟨3,4,0⟩]),([([],(-1142404568223919/256000000000000000))],![⟨3,5,0⟩,⟨3,5,0⟩]),([([],(-18166470131029/2048000000000000))],![⟨4,0,0⟩,⟨4,0,0⟩]),([([],(5649772210750019/204800000000000000))],![⟨4,1,0⟩,⟨4,1,0⟩]),([([],(-7549033653055257/204800000000000000))],![⟨4,2,0⟩,⟨4,2,0⟩]),([([],(4736024175632057/204800000000000000))],![⟨4,3,0⟩,⟨4,3,0⟩]),([([],(-1142404568223919/204800000000000000))],![⟨4,4,0⟩,⟨4,4,0⟩]),([([],(5649772210750019/1024000000000000000))],![⟨5,0,0⟩,⟨5,0,0⟩]),([([],(-7549033653055257/512000000000000000))],![⟨5,1,0⟩,⟨5,1,0⟩]),([([],(14208072526896171/1024000000000000000))],![⟨5,2,0⟩,⟨5,2,0⟩]),([([],(-1142404568223919/256000000000000000))],![⟨5,3,0⟩,⟨5,3,0⟩]),([([],(-2516344551018419/1024000000000000000))],![⟨6,0,0⟩,⟨6,0,0⟩]),([([],(4736024175632057/1024000000000000000))],![⟨6,1,0⟩,⟨6,1,0⟩]),([([],(-1142404568223919/512000000000000000))],![⟨6,2,0⟩,⟨6,2,0⟩]),([([],(676574882233151/1024000000000000000))],![⟨7,0,0⟩,⟨7,0,0⟩]),([([],(-163200652603417/256000000000000000))],![⟨7,1,0⟩,⟨7,1,0⟩]),([([],(-163200652603417/2048000000000000000))],![⟨8,0,0⟩,⟨8,0,0⟩])]
+def qSeven:Zhs 2:= [([([],(1104996844982809217/2048000000000000000))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(492303774337355249/1024000000000000000))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(-28817242548569981/1024000000000000000))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(13369878569661581/1024000000000000000))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([],(-18166470131029/2048000000000000))],![⟨0,4,0⟩,⟨0,4,0⟩]),([([],(5649772210750019/1024000000000000000))],![⟨0,5,0⟩,⟨0,5,0⟩]),([([],(-2516344551018419/1024000000000000000))],![⟨0,6,0⟩,⟨0,6,0⟩]),([([],(676574882233151/1024000000000000000))],![⟨0,7,0⟩,⟨0,7,0⟩]),([([],(-163200652603417/2048000000000000000))],![⟨0,8,0⟩,⟨0,8,0⟩]),([([],(492303774337355249/1024000000000000000))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(-28817242548569981/512000000000000000))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(40109635708984743/1024000000000000000))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([],(-18166470131029/512000000000000))],![⟨1,3,0⟩,⟨1,3,0⟩]),([([],(5649772210750019/204800000000000000))],![⟨1,4,0⟩,⟨1,4,0⟩]),([([],(-7549033653055257/512000000000000000))],![⟨1,5,0⟩,⟨1,5,0⟩]),([([],(4736024175632057/1024000000000000000))],![⟨1,6,0⟩,⟨1,6,0⟩]),([([],(-163200652603417/256000000000000000))],![⟨1,7,0⟩,⟨1,7,0⟩]),([([],(-28817242548569981/1024000000000000000))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([],(40109635708984743/1024000000000000000))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([],(-54499410393087/1024000000000000))],![⟨2,2,0⟩,⟨2,2,0⟩]),([([],(5649772210750019/102400000000000000))],![⟨2,3,0⟩,⟨2,3,0⟩]),([([],(-7549033653055257/204800000000000000))],![⟨2,4,0⟩,⟨2,4,0⟩]),([([],(14208072526896171/1024000000000000000))],![⟨2,5,0⟩,⟨2,5,0⟩]),([([],(-1142404568223919/512000000000000000))],![⟨2,6,0⟩,⟨2,6,0⟩]),([([],(13369878569661581/1024000000000000000))],![⟨3,0,0⟩,⟨3,0,0⟩]),([([],(-18166470131029/512000000000000))],![⟨3,1,0⟩,⟨3,1,0⟩]),([([],(5649772210750019/102400000000000000))],![⟨3,2,0⟩,⟨3,2,0⟩]),([([],(-2516344551018419/51200000000000000))],![⟨3,3,0⟩,⟨3,3,0⟩]),([([],(4736024175632057/204800000000000000))],![⟨3,4,0⟩,⟨3,4,0⟩]),([([],(-1142404568223919/256000000000000000))],![⟨3,5,0⟩,⟨3,5,0⟩]),([([],(-18166470131029/2048000000000000))],![⟨4,0,0⟩,⟨4,0,0⟩]),([([],(5649772210750019/204800000000000000))],![⟨4,1,0⟩,⟨4,1,0⟩]),([([],(-7549033653055257/204800000000000000))],![⟨4,2,0⟩,⟨4,2,0⟩]),([([],(4736024175632057/204800000000000000))],![⟨4,3,0⟩,⟨4,3,0⟩]),([([],(-1142404568223919/204800000000000000))],![⟨4,4,0⟩,⟨4,4,0⟩]),([([],(5649772210750019/1024000000000000000))],![⟨5,0,0⟩,⟨5,0,0⟩]),([([],(-7549033653055257/512000000000000000))],![⟨5,1,0⟩,⟨5,1,0⟩]),([([],(14208072526896171/1024000000000000000))],![⟨5,2,0⟩,⟨5,2,0⟩]),([([],(-1142404568223919/256000000000000000))],![⟨5,3,0⟩,⟨5,3,0⟩]),([([],(-2516344551018419/1024000000000000000))],![⟨6,0,0⟩,⟨6,0,0⟩]),([([],(4736024175632057/1024000000000000000))],![⟨6,1,0⟩,⟨6,1,0⟩]),([([],(-1142404568223919/512000000000000000))],![⟨6,2,0⟩,⟨6,2,0⟩]),([([],(676574882233151/1024000000000000000))],![⟨7,0,0⟩,⟨7,0,0⟩]),([([],(-163200652603417/256000000000000000))],![⟨7,1,0⟩,⟨7,1,0⟩]),([([],(-163200652603417/2048000000000000000))],![⟨8,0,0⟩,⟨8,0,0⟩])]
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8h : ∀ a ∈ qSeven,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8g : ∀ a ∈ qSeven,Bounded 31 a.1:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8k : ∀ a ∈ qSeven,∀ j,(a.2 j).d=0:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8i:Fg.encode qSeven=Zn (constCode (11/100)) (Z14 (0:Fin 2) 1) 7:=by
  decide +kernel
-noncomputable def logFive:Zhs 2:= [([([],(661/1920))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(-269/1920))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(-9/32))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(23/192))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([],(-23/384))],![⟨0,4,0⟩,⟨0,4,0⟩]),([([],(13/640))],![⟨0,5,0⟩,⟨0,5,0⟩]),([([],(-1/320))],![⟨0,6,0⟩,⟨0,6,0⟩]),([([],(-269/1920))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(-9/16))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(23/64))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([],(-23/96))],![⟨1,3,0⟩,⟨1,3,0⟩]),([([],(13/128))],![⟨1,4,0⟩,⟨1,4,0⟩]),([([],(-3/160))],![⟨1,5,0⟩,⟨1,5,0⟩]),([([],(-9/32))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([],(23/64))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([],(-23/64))],![⟨2,2,0⟩,⟨2,2,0⟩]),([([],(13/64))],![⟨2,3,0⟩,⟨2,3,0⟩]),([([],(-3/64))],![⟨2,4,0⟩,⟨2,4,0⟩]),([([],(23/192))],![⟨3,0,0⟩,⟨3,0,0⟩]),([([],(-23/96))],![⟨3,1,0⟩,⟨3,1,0⟩]),([([],(13/64))],![⟨3,2,0⟩,⟨3,2,0⟩]),([([],(-1/16))],![⟨3,3,0⟩,⟨3,3,0⟩]),([([],(-23/384))],![⟨4,0,0⟩,⟨4,0,0⟩]),([([],(13/128))],![⟨4,1,0⟩,⟨4,1,0⟩]),([([],(-3/64))],![⟨4,2,0⟩,⟨4,2,0⟩]),([([],(13/640))],![⟨5,0,0⟩,⟨5,0,0⟩]),([([],(-3/160))],![⟨5,1,0⟩,⟨5,1,0⟩]),([([],(-1/320))],![⟨6,0,0⟩,⟨6,0,0⟩])]
+def logFive:Zhs 2:= [([([],(661/1920))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(-269/1920))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(-9/32))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(23/192))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([],(-23/384))],![⟨0,4,0⟩,⟨0,4,0⟩]),([([],(13/640))],![⟨0,5,0⟩,⟨0,5,0⟩]),([([],(-1/320))],![⟨0,6,0⟩,⟨0,6,0⟩]),([([],(-269/1920))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(-9/16))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(23/64))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([],(-23/96))],![⟨1,3,0⟩,⟨1,3,0⟩]),([([],(13/128))],![⟨1,4,0⟩,⟨1,4,0⟩]),([([],(-3/160))],![⟨1,5,0⟩,⟨1,5,0⟩]),([([],(-9/32))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([],(23/64))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([],(-23/64))],![⟨2,2,0⟩,⟨2,2,0⟩]),([([],(13/64))],![⟨2,3,0⟩,⟨2,3,0⟩]),([([],(-3/64))],![⟨2,4,0⟩,⟨2,4,0⟩]),([([],(23/192))],![⟨3,0,0⟩,⟨3,0,0⟩]),([([],(-23/96))],![⟨3,1,0⟩,⟨3,1,0⟩]),([([],(13/64))],![⟨3,2,0⟩,⟨3,2,0⟩]),([([],(-1/16))],![⟨3,3,0⟩,⟨3,3,0⟩]),([([],(-23/384))],![⟨4,0,0⟩,⟨4,0,0⟩]),([([],(13/128))],![⟨4,1,0⟩,⟨4,1,0⟩]),([([],(-3/64))],![⟨4,2,0⟩,⟨4,2,0⟩]),([([],(13/640))],![⟨5,0,0⟩,⟨5,0,0⟩]),([([],(-3/160))],![⟨5,1,0⟩,⟨5,1,0⟩]),([([],(-1/320))],![⟨6,0,0⟩,⟨6,0,0⟩])]
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5u : ∀ a ∈ logFive,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5t : ∀ a ∈ logFive,Bounded 31 a.1:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5x : ∀ a ∈ logFive,∀ j,(a.2 j).d=0:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5v:Fg.encode logFive=logFiveCode (Z14 (0:Fin 2) 1):=by
  decide +kernel
-noncomputable def jTwo:Zhs 2:= [([([],(1/8))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(-1/8))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(-1/8))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(1/8))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([],(-1/8))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(-1/4))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(3/8))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([],(-1/8))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([],(3/8))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([],(1/8))],![⟨3,0,0⟩,⟨3,0,0⟩])]
+def jTwo:Zhs 2:= [([([],(1/8))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(-1/8))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(-1/8))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(1/8))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([],(-1/8))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(-1/4))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(3/8))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([],(-1/8))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([],(3/8))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([],(1/8))],![⟨3,0,0⟩,⟨3,0,0⟩])]
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev jTwo_degree : ∀ a ∈ jTwo,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5g : ∀ a ∈ jTwo,Bounded 31 a.1:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5j : ∀ a ∈ jTwo,∀ j,(a.2 j).d=0:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5h:Fg.encode jTwo=mul (Z14 (0:Fin 2) 1) (powerCode (subCode (constCode 1) (Z14 (0:Fin 2) 1)) 2):=by
  decide +kernel
-noncomputable def qFive:Zhs 2:= [([([],(1/2)),([30],(661/2880)),([30,30],(11/216)),([30,30,30],(35/5184)),([30,30,30,30],(1/1944)),([30,30,30,30,30],(1/58320))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(1/2)),([30],(-269/2880)),([30,30],(-149/1728)),([30,30,30],(-1/54)),([30,30,30,30],(-7/3888)),([30,30,30,30,30],(-1/14580))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([30],(-3/16)),([30,30],(-1/1728)),([30,30,30],(59/5184)),([30,30,30,30],(7/3888)),([30,30,30,30,30],(1/11664))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([30],(23/288)),([30,30],(59/864)),([30,30,30],(7/648)),([30,30,30,30],(1/1944))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([30],(-23/576)),([30,30],(-41/864)),([30,30,30],(-29/1728)),([30,30,30,30],(-1/486)),([30,30,30,30,30],(-1/11664))],![⟨0,4,0⟩,⟨0,4,0⟩]),([([30],(13/960)),([30,30],(31/1728)),([30,30,30],(5/648)),([30,30,30,30],(5/3888)),([30,30,30,30,30],(1/14580))],![⟨0,5,0⟩,⟨0,5,0⟩]),([([30],(-1/480)),([30,30],(-5/1728)),([30,30,30],(-7/5184)),([30,30,30,30],(-1/3888)),([30,30,30,30,30],(-1/58320))],![⟨0,6,0⟩,⟨0,6,0⟩]),([([],(1/2)),([30],(-269/2880)),([30,30],(-149/1728)),([30,30,30],(-1/54)),([30,30,30,30],(-7/3888)),([30,30,30,30,30],(-1/14580))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([30],(-3/8)),([30,30],(-1/864)),([30,30,30],(59/2592)),([30,30,30,30],(7/1944)),([30,30,30,30,30],(1/5832))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([30],(23/96)),([30,30],(59/288)),([30,30,30],(7/216)),([30,30,30,30],(1/648))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([30],(-23/144)),([30,30],(-41/216)),([30,30,30],(-29/432)),([30,30,30,30],(-2/243)),([30,30,30,30,30],(-1/2916))],![⟨1,3,0⟩,⟨1,3,0⟩]),([([30],(13/192)),([30,30],(155/1728)),([30,30,30],(25/648)),([30,30,30,30],(25/3888)),([30,30,30,30,30],(1/2916))],![⟨1,4,0⟩,⟨1,4,0⟩]),([([30],(-1/80)),([30,30],(-5/288)),([30,30,30],(-7/864)),([30,30,30,30],(-1/648)),([30,30,30,30,30],(-1/9720))],![⟨1,5,0⟩,⟨1,5,0⟩]),([([30],(-3/16)),([30,30],(-1/1728)),([30,30,30],(59/5184)),([30,30,30,30],(7/3888)),([30,30,30,30,30],(1/11664))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([30],(23/96)),([30,30],(59/288)),([30,30,30],(7/216)),([30,30,30,30],(1/648))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([30],(-23/96)),([30,30],(-41/144)),([30,30,30],(-29/288)),([30,30,30,30],(-1/81)),([30,30,30,30,30],(-1/1944))],![⟨2,2,0⟩,⟨2,2,0⟩]),([([30],(13/96)),([30,30],(155/864)),([30,30,30],(25/324)),([30,30,30,30],(25/1944)),([30,30,30,30,30],(1/1458))],![⟨2,3,0⟩,⟨2,3,0⟩]),([([30],(-1/32)),([30,30],(-25/576)),([30,30,30],(-35/1728)),([30,30,30,30],(-5/1296)),([30,30,30,30,30],(-1/3888))],![⟨2,4,0⟩,⟨2,4,0⟩]),([([30],(23/288)),([30,30],(59/864)),([30,30,30],(7/648)),([30,30,30,30],(1/1944))],![⟨3,0,0⟩,⟨3,0,0⟩]),([([30],(-23/144)),([30,30],(-41/216)),([30,30,30],(-29/432)),([30,30,30,30],(-2/243)),([30,30,30,30,30],(-1/2916))],![⟨3,1,0⟩,⟨3,1,0⟩]),([([30],(13/96)),([30,30],(155/864)),([30,30,30],(25/324)),([30,30,30,30],(25/1944)),([30,30,30,30,30],(1/1458))],![⟨3,2,0⟩,⟨3,2,0⟩]),([([30],(-1/24)),([30,30],(-25/432)),([30,30,30],(-35/1296)),([30,30,30,30],(-5/972)),([30,30,30,30,30],(-1/2916))],![⟨3,3,0⟩,⟨3,3,0⟩]),([([30],(-23/576)),([30,30],(-41/864)),([30,30,30],(-29/1728)),([30,30,30,30],(-1/486)),([30,30,30,30,30],(-1/11664))],![⟨4,0,0⟩,⟨4,0,0⟩]),([([30],(13/192)),([30,30],(155/1728)),([30,30,30],(25/648)),([30,30,30,30],(25/3888)),([30,30,30,30,30],(1/2916))],![⟨4,1,0⟩,⟨4,1,0⟩]),([([30],(-1/32)),([30,30],(-25/576)),([30,30,30],(-35/1728)),([30,30,30,30],(-5/1296)),([30,30,30,30,30],(-1/3888))],![⟨4,2,0⟩,⟨4,2,0⟩]),([([30],(13/960)),([30,30],(31/1728)),([30,30,30],(5/648)),([30,30,30,30],(5/3888)),([30,30,30,30,30],(1/14580))],![⟨5,0,0⟩,⟨5,0,0⟩]),([([30],(-1/80)),([30,30],(-5/288)),([30,30,30],(-7/864)),([30,30,30,30],(-1/648)),([30,30,30,30,30],(-1/9720))],![⟨5,1,0⟩,⟨5,1,0⟩]),([([30],(-1/480)),([30,30],(-5/1728)),([30,30,30],(-7/5184)),([30,30,30,30],(-1/3888)),([30,30,30,30,30],(-1/58320))],![⟨6,0,0⟩,⟨6,0,0⟩])]
+def qFive:Zhs 2:= [([([],(1/2)),([30],(661/2880)),([30,30],(11/216)),([30,30,30],(35/5184)),([30,30,30,30],(1/1944)),([30,30,30,30,30],(1/58320))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(1/2)),([30],(-269/2880)),([30,30],(-149/1728)),([30,30,30],(-1/54)),([30,30,30,30],(-7/3888)),([30,30,30,30,30],(-1/14580))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([30],(-3/16)),([30,30],(-1/1728)),([30,30,30],(59/5184)),([30,30,30,30],(7/3888)),([30,30,30,30,30],(1/11664))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([30],(23/288)),([30,30],(59/864)),([30,30,30],(7/648)),([30,30,30,30],(1/1944))],![⟨0,3,0⟩,⟨0,3,0⟩]),([([30],(-23/576)),([30,30],(-41/864)),([30,30,30],(-29/1728)),([30,30,30,30],(-1/486)),([30,30,30,30,30],(-1/11664))],![⟨0,4,0⟩,⟨0,4,0⟩]),([([30],(13/960)),([30,30],(31/1728)),([30,30,30],(5/648)),([30,30,30,30],(5/3888)),([30,30,30,30,30],(1/14580))],![⟨0,5,0⟩,⟨0,5,0⟩]),([([30],(-1/480)),([30,30],(-5/1728)),([30,30,30],(-7/5184)),([30,30,30,30],(-1/3888)),([30,30,30,30,30],(-1/58320))],![⟨0,6,0⟩,⟨0,6,0⟩]),([([],(1/2)),([30],(-269/2880)),([30,30],(-149/1728)),([30,30,30],(-1/54)),([30,30,30,30],(-7/3888)),([30,30,30,30,30],(-1/14580))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([30],(-3/8)),([30,30],(-1/864)),([30,30,30],(59/2592)),([30,30,30,30],(7/1944)),([30,30,30,30,30],(1/5832))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([30],(23/96)),([30,30],(59/288)),([30,30,30],(7/216)),([30,30,30,30],(1/648))],![⟨1,2,0⟩,⟨1,2,0⟩]),([([30],(-23/144)),([30,30],(-41/216)),([30,30,30],(-29/432)),([30,30,30,30],(-2/243)),([30,30,30,30,30],(-1/2916))],![⟨1,3,0⟩,⟨1,3,0⟩]),([([30],(13/192)),([30,30],(155/1728)),([30,30,30],(25/648)),([30,30,30,30],(25/3888)),([30,30,30,30,30],(1/2916))],![⟨1,4,0⟩,⟨1,4,0⟩]),([([30],(-1/80)),([30,30],(-5/288)),([30,30,30],(-7/864)),([30,30,30,30],(-1/648)),([30,30,30,30,30],(-1/9720))],![⟨1,5,0⟩,⟨1,5,0⟩]),([([30],(-3/16)),([30,30],(-1/1728)),([30,30,30],(59/5184)),([30,30,30,30],(7/3888)),([30,30,30,30,30],(1/11664))],![⟨2,0,0⟩,⟨2,0,0⟩]),([([30],(23/96)),([30,30],(59/288)),([30,30,30],(7/216)),([30,30,30,30],(1/648))],![⟨2,1,0⟩,⟨2,1,0⟩]),([([30],(-23/96)),([30,30],(-41/144)),([30,30,30],(-29/288)),([30,30,30,30],(-1/81)),([30,30,30,30,30],(-1/1944))],![⟨2,2,0⟩,⟨2,2,0⟩]),([([30],(13/96)),([30,30],(155/864)),([30,30,30],(25/324)),([30,30,30,30],(25/1944)),([30,30,30,30,30],(1/1458))],![⟨2,3,0⟩,⟨2,3,0⟩]),([([30],(-1/32)),([30,30],(-25/576)),([30,30,30],(-35/1728)),([30,30,30,30],(-5/1296)),([30,30,30,30,30],(-1/3888))],![⟨2,4,0⟩,⟨2,4,0⟩]),([([30],(23/288)),([30,30],(59/864)),([30,30,30],(7/648)),([30,30,30,30],(1/1944))],![⟨3,0,0⟩,⟨3,0,0⟩]),([([30],(-23/144)),([30,30],(-41/216)),([30,30,30],(-29/432)),([30,30,30,30],(-2/243)),([30,30,30,30,30],(-1/2916))],![⟨3,1,0⟩,⟨3,1,0⟩]),([([30],(13/96)),([30,30],(155/864)),([30,30,30],(25/324)),([30,30,30,30],(25/1944)),([30,30,30,30,30],(1/1458))],![⟨3,2,0⟩,⟨3,2,0⟩]),([([30],(-1/24)),([30,30],(-25/432)),([30,30,30],(-35/1296)),([30,30,30,30],(-5/972)),([30,30,30,30,30],(-1/2916))],![⟨3,3,0⟩,⟨3,3,0⟩]),([([30],(-23/576)),([30,30],(-41/864)),([30,30,30],(-29/1728)),([30,30,30,30],(-1/486)),([30,30,30,30,30],(-1/11664))],![⟨4,0,0⟩,⟨4,0,0⟩]),([([30],(13/192)),([30,30],(155/1728)),([30,30,30],(25/648)),([30,30,30,30],(25/3888)),([30,30,30,30,30],(1/2916))],![⟨4,1,0⟩,⟨4,1,0⟩]),([([30],(-1/32)),([30,30],(-25/576)),([30,30,30],(-35/1728)),([30,30,30,30],(-5/1296)),([30,30,30,30,30],(-1/3888))],![⟨4,2,0⟩,⟨4,2,0⟩]),([([30],(13/960)),([30,30],(31/1728)),([30,30,30],(5/648)),([30,30,30,30],(5/3888)),([30,30,30,30,30],(1/14580))],![⟨5,0,0⟩,⟨5,0,0⟩]),([([30],(-1/80)),([30,30],(-5/288)),([30,30,30],(-7/864)),([30,30,30,30],(-1/648)),([30,30,30,30,30],(-1/9720))],![⟨5,1,0⟩,⟨5,1,0⟩]),([([30],(-1/480)),([30,30],(-5/1728)),([30,30,30],(-7/5184)),([30,30,30,30],(-1/3888)),([30,30,30,30,30],(-1/58320))],![⟨6,0,0⟩,⟨6,0,0⟩])]
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8c : ∀ a ∈ qFive,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8b : ∀ a ∈ qFive,Bounded 31 a.1:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8d:Fg.encode qFive=Zn (scale (2/3) (varCode 30)) (Z14 (0:Fin 2) 1) 5:=by
  decide +kernel
-noncomputable def weight:Zhs 2:= [([([],(1/4))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(-1/2))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(1/4))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(-1/2))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(1/2))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(1/4))],![⟨2,0,0⟩,⟨2,0,0⟩])]
+def weight:Zhs 2:= [([([],(1/4))],![⟨0,0,0⟩,⟨0,0,0⟩]),([([],(-1/2))],![⟨0,1,0⟩,⟨0,1,0⟩]),([([],(1/4))],![⟨0,2,0⟩,⟨0,2,0⟩]),([([],(-1/2))],![⟨1,0,0⟩,⟨1,0,0⟩]),([([],(1/2))],![⟨1,1,0⟩,⟨1,1,0⟩]),([([],(1/4))],![⟨2,0,0⟩,⟨2,0,0⟩])]
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Zcj : ∀ a ∈ weight,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Zci : ∀ a ∈ weight,Bounded 31 a.1:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Zck:Fg.encode weight=powerCode (subCode (constCode 1) (Z14 (0:Fin 2) 1)) 2:=by
  decide +kernel
-noncomputable def liftTwo (i j:Fin 3) (p:Zhs 2):Zhs 3:=
+def liftTwo (i j:Fin 3) (p:Zhs 2):Zhs 3:=
  p.map fun a=>(a.1,fun k=>if k=i then a.2 0 else if k=j then a.2 1 else ⟨0,0,0⟩)
-noncomputable def tensorProduct {r:ℕ} (p q:Zhs r):Zhs r:=
+def tensorProduct {r:ℕ} (p q:Zhs r):Zhs r:=
  p.flatMap fun a=>q.map fun b=>(FV.mul a.1 b.1,fun j=>(a.2 j).add (b.2 j))
 set_option maxHeartbeats 2000000 in
-set_option maxRecDepth 100000 in
-noncomputable def Zcn:Zhs 2:=tensorProduct weight qFive
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zcq : ∀ a ∈ Zcn,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
-noncomputable def Zcu:Zhs 3:=
+set_option maxRecDepth 50000 in
+def Zcn:Zhs 2:=tensorProduct weight qFive
+def Zcu:Zhs 3:=
  tensorProduct (liftTwo 0 1 weight) ((liftTwo 0 2 qFive)++(liftTwo 1 2 qFive))
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zcx : ∀ a ∈ Zcu,∀ j,(a.2 j).degree ≤ 8:=by decide +kernel
+abbrev smallQ : ∀ a ∈ qFive,∀ j,(a.2 j).degree ≤ 6:=by decide +kernel
+abbrev smallW : ∀ a ∈ weight,∀ j,(a.2 j).degree ≤ 2:=by decide +kernel
+abbrev liftBound {p:Zhs 2} {d:ℕ} (hp:∀ a∈p,∀ j,(a.2 j).degree≤d)
+    (i j:Fin 3):∀ a∈liftTwo i j p,∀ k,(a.2 k).degree≤d:=by
+  intro a ha k
+  obtain ⟨b,hb,rfl⟩:=List.mem_map.mp ha
+  simp only
+  split_ifs
+  · exact hp b hb _
+  · exact hp b hb _
+  · simp [Zht.degree]
+abbrev tensorBound {r:ℕ} {p q:Zhs r}
+    (hp:∀ a∈p,∀ j,(a.2 j).degree≤2) (hq:∀ a∈q,∀ j,(a.2 j).degree≤6):
+    ∀ a∈tensorProduct p q,∀ j,(a.2 j).degree≤8:=by
+  intro a ha j
+  obtain ⟨b,hb,ha'⟩:=List.mem_flatMap.mp ha
+  obtain ⟨d,hd,rfl⟩:=List.mem_map.mp ha'
+  have h1:=hp b hb j
+  have h2:=hq d hd j
+  simp only [Zht.degree,Zht.add] at h1 h2 ⊢
+  omega
+abbrev Zcq : ∀ a ∈ Zcn,∀ j,(a.2 j).degree ≤ 8:=tensorBound smallW smallQ
+abbrev Zcx : ∀ a ∈ Zcu,∀ j,(a.2 j).degree ≤ 8:=by
+  apply tensorBound (liftBound smallW _ _)
+  intro a ha
+  rcases List.mem_append.mp ha with h|h
+  · exact liftBound smallQ 0 2 a h
+  · exact liftBound smallQ 1 2 a h
 end Fh
 namespace Fh
 open FV FQ FU Fg
@@ -1475,48 +1443,61 @@ abbrev Zhi {r:ℕ} (v:ℕ → ℝ) (q:ℚ)
 end Fh
 namespace FX
 open FV FP Fg FK
-noncomputable def qSevenRaw:Zhr:=Fg.integral Fh.qSeven
-abbrev Z8j:Fg.integral Fh.qSeven=qSevenRaw:=by delta qSevenRaw <;> rfl
-noncomputable def logFiveRaw:Zhr:=Fg.integral Fh.logFive
-abbrev Z5w:Fg.integral Fh.logFive=logFiveRaw:=by delta logFiveRaw <;> rfl
-noncomputable def jTwoRaw:Zhr:=Fg.integral Fh.jTwo
-abbrev Z5i:Fg.integral Fh.jTwo=jTwoRaw:=by delta jTwoRaw <;> rfl
-noncomputable def weightRaw:Zhr:=Fg.integral Fh.weight
-abbrev Zcl:Fg.integral Fh.weight=weightRaw:=by delta weightRaw <;> rfl
-noncomputable def Zd6:ℕ → ℕ → List ℕ
+def qSevenRaw:=Fg.integral Fh.qSeven
+abbrev Z8j:Fg.integral Fh.qSeven=qSevenRaw:=rfl
+def logFiveRaw:=Fg.integral Fh.logFive
+abbrev Z5w:Fg.integral Fh.logFive=logFiveRaw:=rfl
+def jTwoRaw:=Fg.integral Fh.jTwo
+abbrev Z5i:Fg.integral Fh.jTwo=jTwoRaw:=rfl
+def weightRaw:=Fg.integral Fh.weight
+abbrev Zcl:Fg.integral Fh.weight=weightRaw:=rfl
+def Zd6:ℕ → ℕ → List ℕ
  | 0,_=> []
  | n+1,k=>k%32 :: Zd6 n (k/32)
-noncomputable def Zd7 (keys ds:Array ℕ):ℕ → ℕ → List ℕ → Zhr
- | 0,_,_=> []
- | n+1,prev,a::b::xs=>
-     let q:=((prev:ℤ)+FD.signed a).toNat
-     let k:=keys.getD (q/6) 0
-     (Zd6 (k%4) (k/4) ++ List.replicate (q%6) 30,
-       (FD.signed b:ℚ)/((ds.getD (q%6) 1:ℕ):ℚ)) :: Zd7 keys ds n q xs
- | _,_,_=> []
-noncomputable def Zd8:Array ℕ:= #[0,1,5,13,21,25,29,45,49,117,2,130,134,266,386,390,398,522,530,642,646,654,662,770,774,782,790,794,898,918,922,926,1034,1042,1058,1162,1170,1186,1190,1314,1318,1322,1410,1414,1422,1430,1434,1454,1538,1542,1550,1558,1562,1582,1586,1674,1682,1698,1702,1718,1802,1810,1826,1830,1846,1850,3714,3718,3726,3734,3738,3742,3758,3762,3830,3,4227,8451,12419,12675,16643,16899,20483,20615,20747,20871,21003,21123,24579,24711,24843,24967,25099,25219,25347,28675,29315,29443,33031,33163,33287,33795,37127,37259,37383,37891,38019,41987,42115,45187,45443,45703,45831,46091,46219,46467,49283,49539,49799,49927,50187,50315,50563,53507,53763,53899,54027,54279,54407,54915,57603,57859,57995,58123,58375,58503,59011,118787,118919,119051,119175,119183,119307,119315,119427,119447,119555,119575,119579,119683,119703,119707,119843,119971,119975,120099,120103,120199,120207,120239,120327,120335,120367,120459,120467,120503,120587,120595,120631,122499,122519,122523,122527,122615]
-noncomputable def Zh0 (d k:ℕ):ℕ → ℕ → List ℕ → Zhr
- | 0,_,_=> []
- | n+1,prev,a::b::xs=>
-     let q:=((prev:ℤ)+FD.signed a).toNat
-     let key:=Zd8.getD q 0
-     (Zd6 (key%4) (key/4)++List.replicate k 30,
-       (FD.signed b:ℚ)/(d:ℚ))::Zh0 d k n q xs
- | _,_,_=> []
-noncomputable def Zh1:ℕ → Array ℕ
+def Zd8 (i:ℕ):ℕ:=(0x3bdefde9fef4df7a5fbd07d737eb89f5c2fad6fd693eb45f58bfac1fd607ead7f563fab0fd527ea91f529fa947d423e9cdf4e5fa707d31be98bf4c0fa52fd283e909f482fa31fd187e885f421fa006e6837243b901dc616e28b7101b840dad06d4876a03b4c2da516d2036881b160d8916c40b6183b0a1d8306c0835ac1ad22d6816b3075943ac60d6106a4835201a520d2806920748c5a441d0806820740c5a041ce6067283380198c0cc506620b30c39842cc10e600329419482ca30e510b28439400c8406410318c18c20c42061083000183bd81d640eae074f03a681d2c0e8e074303a080e740736039301c880e24070a035b01a980d4406920345018c80c5c061a030b018380c0c060202d7016680b2c058e02c3016080a540526029101298094404920245010880824040a01cf00e68072c0382018d00c58061c0306018100a58051c02860141008480414018e00c3006080214008600410000800ea00310016800740032001500068001400020000 >>> (17*i))%131072
+abbrev Raw:=List (List ℕ × ℤ)
+def Zh0 (d k width size:ℕ):ℕ→ℕ→Raw
+ | 0,_=>[]
+ | n+1,w=>
+   let key:=Zd8 (w%2^width)
+   let v:=w >>> width
+   (Zd6 (key%4) (key/4)++List.replicate k 30,
+    FD.signed (v%2^size)*d)::Zh0 d k width size n (v >>> size)
+def Zh2:ℕ → Array ℕ
+ | 0=>#[0xab7a963a8ba26505342807,0x14aab694ea4136a013a9472e900325c0325802e5439a4c396490de407323c86a388662d4aa2413a2013604731f002d8402d800317c39574399610e14872d448654086934c81b,0xb0adafd48f6a07d4aeba4054b82a58132aa49351c900641d91f2a8e94c5ac2247d103d81763e0258412c00a5f51aea916004a4eb5194a84a934981b,0x11ab62ea53ea14295be903a5c3a583656ba4eb649da41c23f023afe2d1a2542213e05c1f035843580397eb576b961d549bd46fd430134881b,0x4ad3d4a6a154a3a414b8a5832b0937c93a4091ee8e6c5922551098123e05842c025f7aec161aa43516a83934581b,0xab4ea5ea2294a5ca58656a4e64aa42239e2ca26221e0458458097e576962549d421344817,0]
+ | 1=>#[0x518a28a714c288d0d0740b412404380a,0x10deb50e2ab2a2a46168861a7d58e781227011e68e6264e5e621be4159234866308662b29e24619e8615cd591b811db0121a8e5da4e61950e14958d3c86938869310e12c869110d10c864390cc2c8642486804c821,0x6b402aa01aa535a24da7ec39e0f2703b9aa42668f9800e42c48d4a631298a01625367a4d5cec46e0edb03c6aa3da690650094ac34f4a9392a4c0092d2a449510d290e94c2d29094a804a821,0x1dab475aa586a58fa26427d4f9e15270539aae266b7983b241508d2fe30bf8a58a25907a63dcd506e14db0546aadda6b8651d5494f4f30138c04c1d52cc0446010cbf0e5fc2cbf0930004a821,0x3ab46d529a96344ca7c5cf0c9c17350265fcc1c90191a36306c52a8964f4c5cc6370b6c18d4fda60328d52169e39387260d4b1c88710c6871b0b1a1238047821,0x2ab49aa76a67a2a27cc9c2e6a8999e614901e3078a7a2687a9dccb6c31aa769a194952213884c252c844410c70e3c2c7092004681d,0]
+ | 2=>#[0,0x9b504ea74e52dce9115464da22750a727e2f3c2d9d2e4cade60252e11944549a2646c51f9d8e5546a2a3115162e8a27441360d3703747c44bd939e89aea9b738c370b9b4b6d2b86508b08497912ba8a57b0a8e7941529e894e44a68b5305c9089442da18b4a9141c5c0b17048b4049834,0x9aea09b29d3629681e90b128c9ae889b2853627e0be783ae74a426547e6025a5c25650f624cf5e45fd23e12e3911234b1230b122c3b2289b2209ae0d35e06821f0b0dec9b1e89add535dce0c1b83b1b4a3da5481942558425978f5d74f615dfcd461314110d3cb0d38b0d343ad303b120b0d1075d0c3aca8b10387602c3b0243ac04c834,0xc7ea0c829d90296abe905428cc7e88c82859027e73e781be74ae2655be6034a5c346510524d04e457023cfbe3900234542305422c1c228c8220c7e0d8fe06ac1f053decc81e8c7dd58fdce741b81c1b4adda55c194345843497904d750515d6fd44fc140ffd3c53d3853d341bd301c12053d1037d0c1bca8540383802c1c0241bc04c834,0xc75064a76452cde90194663a23250b227e5f3c039d204c9fe603d2e1d94304997e44f91e238e3646832301916048a324418e0d8f03387c05bd991e8c6eac7739837011b47ed280650eb087978beba60573da889140d69e0b4e05a680d3008900b4403a180ca8181c080b020480c049834,0xfa8429e0a5be90fa2428609fbe788993e606971650c932e4508f42350883e0df81c1f107a3dd5f73c1b876941945611978b5d315cf513d3c6820,0]
+ | 3=>#[0,0x3c6b4032b0456acbbaa8b5aa4616a0c329c6169924a976d6918628c136882728413a803aa7caf6784de744e2705fe6cade6956264a7e603025c32e5805e5462e50dba4c8b248b1e4576e424923de76387523461a3061a2c13a28b562461a20c2e0c61a09246076d9f185dec139e826dd4135d03a5ccaf9b84e1b44ddb0601acae1a955da4a81942fd84331800317c63178db57445560b215cbb94a48d45e794074d3c6153861534135303c92c135244e1206151026d0c138c04dca8618382702c1382413404c84f,0x2b6b402ab032eac87aa882aa44d6a09b29c4d698e8a96b96913628c0f6881f2840fa802ea7c8b6783de74412704fe6c90e691d2648be602825c2a65804e5452650b024c66248866450ee41d123d836385d2344da304da2c0fa28826244da209ae0c4da08e8606b99f135dec0f9e81edd40f5d02e5cc8b9b83e1b440db0501ac911a91cda48c19427d842a9800297c52978afd7432d608695c87949d0d45839405cd3c4d5384d5340f5302b92c0f5243e1204d5101ed0c0f8c03dca84d8381f02c0f8240f404c84f,0x2eeb403ab0396ac942a88d2a463ea0c829c63e992c29783e919028c13e8828284142803c27cb3e784fe745b2706fe6ccae698f264c3e603825c3b65806e5473650e8a4c73248a064527e425823df3e3878234642306422c142288ce2464220c7e0c642092be07841f18fdec141e827dd413dd03bdccb41b8501b45adb0701accb1a98eda4c419437d843b9800397c73978e857439560a095c9414a57d45f414077d3c63d3863d3413d302f12c13d245012063d1027d0c140c04fca8640382802c1402413c04c84f,0x11ad015605eac755436a918d41929c634c96a5e0d23228c134414a1055007a7cb33c279d1a4e0fe6ce734e49937cc0825c432c039520ca1f24c6124499139c84b23df31c3c8d19460ca2c15143589194418e0c65049581e13e31dec14f4137504ba075ccb4dc286d19b6101ace8d4e369383287d8444c0025f212f1ed742eb04a571d294ad45f4a03b4f18a70c5341298124b04a48a12062881343051809ca8641c140b050482404984f,0xbad0156046ac515424a913d41429c4f4c78a5b3d22828c0f4410a104500627c8f3c1f9d1a4e0fe6ce734e49937cc0825c432c039520ca1da4c49243d9127c83c23d8f1c308d14460a22c11142389144413e0c51047781b43e27dec10f40f7503ba05dcc90dc206d19b6101ace8d4e369383287d8444c0025f212f1d57422b03e5714293bd4590a02f4f13a709d340e980c4b03a4881204e880f43041807ca8501c100b040481c04984f,0]
+ | 5=>#[0x52a1b0cc14002705,0x17183fa2a954227076c2ee0619b9382f3a75809aac2fd30c02549f4417e6c300d00c1740f2c0164e0a89437915ba204d03c9a06a948a04e0e4ce0cc719,0x13185c4516108f83b9aee09b373e0bd73ac07aac4fa628095b5a213e6c501a0285d79960124ebd12a5e45c5102d03cb40d15e281f072ce0cb719,0x1b18654508d09403bc7ee0c837500bddfac09eac6fa638095f5a21be6c701a0385da19601a4ec8128de4588102203c880d08a28280721e0cb719,0x318522824250778ee0c9ba82f775812ac7d320256b443e6c80d0217532c024e78937914e20303c606818a0a0e2e0c8719,0x3183a2814240773ee0a1ba02f5f580eac7d3202553443e6c80d02173b2c024de0927913820203c406808a080e1e0c8719,0]
+ | 6=>#[0xee81402,0x604123f801b0f402de2c83b90370214dc301b0bfb504864940bd09d6137a63a84ab72889bcd89c1a04e2e902588689ca31262722c5040c717,0x14104efc0168f404bc868ef52b8184dc503627ed41e326d8bd83ac3de99742571288f79b1f0681f1752258951375c48b3912d040b717,0x1c1054fc01f8f406bca08efc8b81b0dc703637ed42a327d8bdafac4fe99e02561e893f9b28068281739e58601373048879122040b717,0x10415f8048f405e4a3bcd702cdc81b1fb50c64d8bd5d627a6784a9a893cd941a0a2e4a58389ad12172230408717,0x10415f8048f405e3e3b9d7020dc81b1fb50c64a8bcfd61fa6604a6e88fcd901a082e2e58209a0120f2220408717,0]
+ | 7=>#[0x52a1282503,0x27082c2f00619ec153b86f704e0d8e9da827325ba5e4ceb02fd48c0280474e93e990a12b13a20bf3e1807805ce8061c40f36018683c8ba949652a264d048c71a,0xf8419af009b3daf4ee97b83e0d973b507cc9c52f2ceb04fa9280a01da76d69984252ce884f9f14078099d01471799b01468571715e5858132d048b71a,0x14041c7f00c83db20ee37b8500d9dfb50a0c9882f21eb06fa9380a029a77d699b02521e886f9f1c0780d9d01c71a19b01c685e1708a58231322048b71a,0x50838f00c9ecf3b6f70a0d9dda85324e5e2eb07d4a0280b4ed6996128ba21f3e40780ce811c5336046848b819604263048871a,0x40833f00a1ebc3b4f7080d97da8432385e1eb07d4a0280b4ea69901287a21f3e40780ce811c3b36046830b809602262048871a,0]
+ | 8=>#[0xca9088c22a022003706,0x9b184d114181045ff00390f408ef0dc0ede5ee08e0dc180d847ed41b0c8018c4b20bd206b0212ac4de98c3095052884de6c7506809c5cb72584ce4dde04a0ee4528c40c503cc5034016202141cc4e0cd720,0xf630b4450a0824ff005f1e81dbc54c776b6e0d11b850361df6a168c80298a1a2f6a558182ac7bd326c25579443de6cba0d01f173892c2ce4df7092eb913ae202d03c5a06804880c20e2ce0cc720,0x13e3088450e0826ff00851e829bc68c77a96e0ed1b8703629f6a1f8c80398a822f791581aeac9fd33202558f444fe6cf00d0281730f2c21e4e17092bf91398202203c4406806880d80e21e0cc720,0x131831144104ff0098f416f198eef6e0c8dc40d8bed448c804c528bd9ab02aac9e9990953a889e6cf068145c9a582e4db8490e44b440303c303402202c1c2e0c9720,0xf1821144104ff0098f416f168ee66e098dc40d8bed448c804c4f8bd3ab01eac7e994094ee887e6cc068105c6e581e4d4848be448040203c20340220201c1e0c9720,0]
+ | 9=>#[0x2971a1342504,0x4e10510f007ecf409af17a4ee3a2e056cdc4e0d8c2ed430cc9054bd0deb017ea4480a01ae9cb1e992089528a8817e7c3007808e7493e6c85068c4e59044484ce444d040d71b,0xf8416c78064cf40f5e4313bba17034cdc7c1b26bb513664af4bd4bd604fa91e0501669d0cd3353253ad4413e7c500f01d9d36b366106859cb27912167222d040c71b,0x140418bf80820f413de4a83bb3f702c0dca01b31fb519064b20bd1bd606fa92a0501f69d40d33c925397441be7c700f0299d3eb366c06843cb2101210f2222040c71b,0xa1062f0104f412f22cee6ae044dca0d98ed464c93cbcdeb03ea4c0a0469d26999c94b2883e7c80781674d66cb0682e58cc482e443040971b,0x2041df80d0f41de6c3be77030dd01b4fb52864f0bd3d60fa96050469ded34f253f443e7d00f059d533680683cb24120f222040871b,0]
+ | 10=>#[0x14a709126451083d0d4310a60d82400370c,0xc8e084c618a2284e104af7803cf3d0615e2164ee061704fb3709c1b110ed43f664027312f497a3a2b02b55605fa90c014038e9c6df4c798253bbd1017e7c2403c06b9d002ce0b1e6c90434085172514b0c4e4d3022469f912088804d03c2681a026880ad8384ce0ce728,0x151c183182d1143e10516f00c1cf426af1884eec62e0cccdc3e0d8d8ed464cc807cc50c4bd742b034aac13ea4500a02f69ca96996b894fb68813e7c3c07816674012708666cd4c681845c75a582ce4d82448ffe449e4402d03c2d03407a2034c1c2ce0cd728,0x1d1c1af18221145010567f00fa0f431ef1ca0eeebee0c00dc500d917ed4820c80a0c52a0bd67eb02beac1bea4700a04269cd1699a98950b6881be7c540781f67401a70a066cf24681b05c72e5821e4d62048d1e44840402203c2203409e202c01c21e0cd728,0x28e0ac606228a10567807d3d0c5e36ceea5705137141b22ed4826405314597a6ab021560fa920140969ccb4cbe2536d103e7c603c119d004e1266cce340b17164b02e4d26244f9119880303c181a0488088382e0ca728,0x28e07c60422881051f80643d09de2b0ee07703c37101b1bed46864043136179ceb017560fa920140969cb34c9a2528d103e7c603c119d004e0f66c9e3408170fcb01e4cd824379112080203c101a0388060381e0ca728,0]
+ | 13=>#[0xc5d341802,0x2e98215466278e0bfc2830210031047207e50bbe81c5ec300f217f7832fb933a1c47e0ce04e667cdb1899d88ddeb81925a9342b1f9d51128a030f4d0269189a080d819,0x269830a8c59e384fe142821005209701f9dfdf416dec501e44fde147dca701c4c919c0f99a86d8c59d8962d705016b039592c5501f9401e9340f48c5a080c819,0x36983628c43e386fe143821007209e81fa29df41e5ec701e46fde1afdcae61c50519c1419a5fd8c43d89ced706796add958ea5500a9401e93413c8c44080c819,0x6982d46178e1fc2882100905007e77be83dec80f23f786fb9541c508ce0a6679b185d89d6b8345a8f2b145500ca00a4d0491860809819,0x69821460f8e1fc2882100904e07e5bbe835ec80f23f785fb9421c4d8ce086657b183d8986b82a5a652b0d5500ca0064d0391840809819,0]
+ | 14=>#[0x2899414e8382804,0x5ca83fa48a532052a8927044185e0c30d04617818ed3e21bdec9c0f43a775026ba0e9dcd784dc2686d0bfb60601ac300d4987692143285fd84180c00185f0602f20dd74018aeb4652437a89341404ce9e5294b02718099ca8d822,0x26542e2482be402c224f822135e0c4da0935e070a9f14bdecf81e8b9dd40f5d0b9dcdd49b85a1b44fdb0501ac501a9c4da4c21944fd84281800517c281797ed740295c839494bd44b414059d3c2bd2c0f8c059ca8c822,0x365432a481164011a25402218fe0c642098fe072c1f11bded401e8efdd413dd0efdcd9c1b8441b46fdb0701ac701aa0ada4d81946fd84381800717c38179a8d740395c521491bd448814043d3c1152c140c043ca8c822,0xca8524807200489504431e0c6504c781b73e1bded40f4777504ba1ddcd4cdc186d1fb6101ac80d4e3692c328fd8440c0045f102f2ad7404ae1a5237a88c1402e9e034b051805ca89822,0xca83a4803200289404427e0c51049f818c3e13ded00f45f7503ba17dccf0dc106d1fb6101ac80d4b36920328fd8440c0045f102f1ed7404ae105227a8881401e9e014b041803ca89822,0]
+ | 15=>#[0xe2893210cc2cc248044806,0x32802ee74f02306021c5fe18782012a1fc601dc2fdd805dd0a81c14e1bc0a5b513da04f998bb19111d88b3d6c10564d21545a94dfdd394a53002d242f120efd105fcfc600f877ce929ce45fcd0300cc060c0a7cb94dcb40a8a9140904f48cbac8512080b406421060d1c54b4c51fe03a9502c104145a8114a404c831,0x2a80839d5021d3f8658203407f501dc9f7604dd20070e81bc1f6dd6da0fa664519227628cd6c335948954b05300538af4c0252484484fcfd403e57ceb3f394fcd0a033050c1ff2ee7cb4202ad7090f92344c8628208d0646818484555f1400839600b0cc14b0042bc04a82f,0xea010f3a7021cdfc3180806b0fe701dc6fbb01b744c0e0ea1bc12b6c2b68278cc05d9087b12c35b082b21d55423298764e08a980352444241bf3f3807c5fce9ab9c9bf341c066070c12f973a72d04c550b0909d918182122040b1064420c07615116281d43846058410508c0811404b82f,0x2a0173b021dfc32080a0ff01dcfbb037480e141bc1b6fb684ccc3190bb1535b0eb235542298e4e069805246243f3f807c7cea79cbf34406610c1f974f2d0855f0912918b213041506480c0e150e283438405870508080c04782f,0xa803cec0877f0d21fe03b9f7606e881c1c37816da6d071984320f6276b615644aa8253149c05300a488487e7f00fa39cbf34406610c0f97372d04555090d9187212040f06460c0a1506282438205850504080404782d,0]
+ | 17=>#[0x2d03ed00d5a03000c605754d1a42cfcecff263984e409,0x2694417403e1c038c00361bfae558a8098a09781c00718008941d89173f8d52904f50d,0x3a83eeb0383a836e7a2c66d6804de04f21c013d821c943eb503a7cd76c45040c,0x3a43c0c8fbccba38c8fb4c602c039280cf208639c0109802d1418110c900c66084f50d,0x1571fc0923f786c48e248fda189c2c05be501f6881e77ce0037980d5b2809a842490060ca985250d,0xc73c0a3ef09638a3ed0782c05ca0632098e70009819a501d10a40303c84d50d,0x27f01fbc18e1fb410b01281881f9c16502108030184950c]
+ | 18=>#[0xc41501,0x603c05ff402fe0d7fb38e3416a5e08bb2feb3cd02596fc4e50a,0x2effc0b0740c7e7801b72cf487064318c01a178e1ac9d7d50f7a29e73972e4a2fc4e50e,0x69ff81707401bf1da06d8dde869c6413860271dd47058365d441fd000ecf569c99e044f50e,0x13fff026074007f89901b450fd084c640c6300f3f72e7eb0162540d1e806013800791fa045050e,0x75ff81d074003f16e06d4d1e84ec640f060255dcc7a580d254077d011b4e40dc916044f50e,0x7ff840ed01b8ff43c6418c07f74fac0a5407a0413ede4e044a50d]
+ | 19=>#[0,0x2901b064fac180a017f9c77f995889692788e607,0xfa7b583ab034bac7a3a8480a4a5fa02809e2109acdd94cf0904a38e00e888c385410804807ce60f,0x56fedc93560598ac491d41e029297f407a09e1e04dbc8e528512074f8e7be4419de12ac1007807cf60f,0x2bded7ae560410ac1d6d4150291e7f406109d6484d2a3e51909204a38d89e44012210cc1005407cf60f,0x257ed8d6d604c8ac1c1d41e0292c7f409209db804d686e51d112059f8dbfa44059e10b41007807cf60f,0x37b5dab020ac15a840a4bfa0509d909a77945490238d748807842080407ca60f]
+ | 20=>#[0,0xcef86663b8533c16b4dc26fea0ea3200cd89728bcf608,0x3dbc7db7d859fe86fbf314a38019fb931fd93106a11ff4048198713c801a6204cb04e07787dfb8f60f,0x50ef2303fb083fe84dff9d3d6e098ef71ebfd91f835077fd00f033134fc80227101ecc181bef0bffb9060f,0x402f1667fb047fe8281f98416e0630f7143fd8c5835053fd00a8330e3fc8021710144c0ef7ef071fb9060f,0x592f1bb3fb03bfe8257f99ceae0740f71a3fd904835077fd00f033134fc80317101a4c11ebef077fb9060f,0x55e30fec23f30db8187b8bfd8f06a0ff4041988fc802e203303df781fb8b60e]
+ | 21=>#[0,0x78283bf3acf9a784c19e0104f4a706,0x1b9c5613b154bdbd4087d4d0fb52639b460be5030cb3cf8fce20cf347becc263f05ca04008fefc2403e2ab6f4f710,0x242aac1b3553856a04214c648a4ffed165ea81dab3c43d9c164cd083e61ebf07350801dfbf0f01f2f8ef4e710,0x11315602c35457ed401a54c201523bff44a175018bf3c0e6ce038334068cc287f062d0400a7efc2a03e43bef4f710,0x10c2ac068d51336a00794c1a4a47e8d126ea80bf33c0959c068cd00ee61a3f06db0801dfbf0f01f2d4ef4e710,0xcaac04d50d6a0054c12a463d11da808f3c059c04cd006617f06a0801fbf101f29ef4a710]
+ | 22=>#[0,0,0x7e19c6333464652ecc9f378dabf10bfe10c0c00317c602f47bdd6efb859f6c64ad020d9017b08395cc711,0x6499c4e3333a65114c94378ce3f109fe10a0c00297c502f34ddd58bb84676c502d019d9013b05fd5cc711,0x8299c63333a665017c92ff8c87f10dfe10e0c00397c702f3c1dd73bb85876c67ad020d901bb06a55cc711,0x1099cc3362650cc9e78cbf11fe120c0097d02f65ddebb8a76cd2d03d903b0ad5c8711,0xd99c9334a6508c95f8c7f11fe120c0097d02f4dddc3b8776caad02d903b07d5c8711]
+ | 23=>#[0,0,0x603b85ff63a7ea0cbd185f9b2ff2ce8e2541c14e37fb56e28cda2ffb060359206ab07d289fa0c710,0x503b84ff62e7ea0a3d135f9a8ff29c0e2401c0e837d1d6e186da27fb050358f06a853d26b7a0c710,0x703b86ff63bfea0d7d18ff9b5ff2b98e24c1c0ea37d186e13ada37fb070359506a9ebd2857a0c710,0x81dc3fd8efd41bd18fcdbfcaa1c481c0a1be3db83db47fb081acc1aa47a4f7a09710,0x81dc3fd8bfd417d13fcd7fca11c441c071bdb1b82db47fb081acc1a9e7a4a7a09710]
+ | 24=>#[0,0,0x1382203010e17f860bfc2830210c2f0619e82443c0878200950fe7207e50bbedfc9f14cef64e07a0c03c85fde0d811,0xf82202810e13f8609fc28282109af0614a82363c0858200680fe5c07e3bfbec409f0d82f63e07a0a03c84fde0d811,0x1402203810e1bf860dfc2838210c7f061ac8245fc08602006b0fe7a07e453becbc1f0cf2f65007a0e03c86fde0d811,0x2822040870fe183f8508210c7830da09178108200507f401f8ef7d8d9f0b17b281e840790fde0a811,0x1011040871fc30fe1441089f83164137e0490fee07e5bbeee1f10af6807a203c8fde09810]
+ | 26=>#[0x167f15a03ed00d006182ba568d1167e3c7304d508,0x248e0713186d9a2973d420e9f802490f41365e17c43b7ead7063a8dc3a7da857c320132625070bd3c95607a3ab04805008fe9c35fd3174c2543f74409007808fce80479c0b3f364350681d70b987196475126f6904a627c8a5f81033601e39c034b9e450098880f480e001c180044281d884335f06112405072a,0xf47053f18558450c61085cfc01d10f41eebc4b90eef4eb84548dc5cfb51170c807b313ff0bdc6aac146eac1e028077e9c59fa6487895913a20780780ef9d00ee704af9b32e8682be17471a5878893a2904a78f915d60408700f21c0343178a01ea2051c07001e1814f0510721086f83004a04f72a,0x1547060b185254504ed0877fc02580f4281bc6180ef887b84a40dc77fb51680c80a2315280be027ac143eac2a0280a7e9c7dfa65b0895c97a20a807814f9d014e7068f9b3cd868330174eb25856f93a0204a0ff914fe0406600f19803413a8a028620510070042182010512ba1065f8300c204f72a,0xf47034718276450169084afc01770f4194bc3cf0ee228b829b8dc4afb50e10c8069313390bd2ecac0a4eac1e028077e9c59fa638b894f3ba20780780ef9d00ee704af9b2328681c217279a5826693573048fef912760402d00f0b40340598a01a2202940700361813b0509e2102cf83005a04f72a,0xa382b183a8a03421fe0140f42b78d03be5dc220dc7f6a30320318ac0bdf7581fab101407e9cbf4cda2563d1080781f3a039c27cd9f868302e78960dc9c60497f22781010078803405140588100380218220a1e840fc180204a72a,0]
+ | _=>#[]
+def Zh1:ℕ → Array ℕ
  | 0=>#[8,11520,6912,20736,15552,233280]
  | 1=>#[8,11520,6912,20736,15552,233280]
  | 2=>#[1,1152,6912,20736,15552,46656]
  | 3=>#[1,11520,6912,20736,15552,233280]
- | 4=>#[8,11520,6912,20736,15552,233280]
  | 5=>#[8,5760,3456,10368,7776,116640]
  | 6=>#[4,2880,1728,5184,3888,58320]
  | 7=>#[8,5760,3456,10368,7776,116640]
  | 8=>#[4,2880,1728,5184,3888,58320]
  | 9=>#[4,2880,1728,5184,3888,58320]
  | 10=>#[8,5760,3456,10368,7776,116640]
- | 11=>#[4,5760,3456,10368,7776,116640]
- | 12=>#[8,5760,3456,10368,7776,116640]
  | 13=>#[4,5760,3456,10368,7776,116640]
  | 14=>#[8,11520,6912,20736,15552,233280]
  | 15=>#[4,5760,3456,10368,7776,116640]
@@ -1528,150 +1509,480 @@ noncomputable def Zh1:ℕ → Array ℕ
  | 22=>#[1,1,2880,1728,5184,3888,58320]
  | 23=>#[1,1,2880,1728,5184,3888,58320]
  | 24=>#[1,1,2880,1728,5184,3888,58320]
- | 25=>#[2,1440,864,2592,1944,29160]
  | 26=>#[5760,17280,10368,31104,116640,116640]
  | _=>#[]
-noncomputable def Zh2:ℕ → Array (Array ℕ)
- | 0=>#[#[0x2080336010602040272020601019a0f07,0x3cc360b020b020c0401e50a01e60c08b80203cb02049906049a019a1c0a],#[0,0xaaa0814d3024d064e0203cb1a0c020c020b0401e60201e50408b70203cc02049a060499040aaa024e0e4d02822d11],#[0,0,0xa020a02090401a40201a304010201ec0202aa0602a90401b0023e0e3d0a01ec36090209020a0401a30a01a40c020201eb0202a90602aa019a3916],#[0,0,0x1b00802df023d063e0201eb02c80e05,0xd020d020e0401ad0a01ae0c75026f0201bf0601c0019a1709],#[0,0,0,0x18b024f0650026f1a0e020e020d0401ae0201ad047602700201c00601bf044602500e4f0a7001f82811],#[0,0,0,0x4602da0301,0x4020e060d0404020a0e090a04360102010202040f0a100c0d0203020d060e019a2110],#[0,0,0,0,0x408070209060a02031a02020202010410020f040e02a0170b,0x10201020204090a0a0c0904070608019a1108],#[0,0,0,0,0,0x20803020706081c0202020201040a0209040a04080607040202080e0702821f0f]]
- | 1=>#[#[0x2040278010401100102036a0206040402100102140a,0x3860e03850a0ae4044704480207970807982608b8060ae302049a04049a0208b80e049a0208b46a04990608b304049910049a023412,0x2a91002aa020602],#[0,0x8b70608b80219a80e0385060386020ae3044804470207980207971010ef060ae40204990404990219a702922c0f,0x2aa0204d46a02a90604d3160c04,0x1bf1001c0020602],#[0,0,0x30605c40202a90402a902051e02b60e02b50a05c4043b043c02058f08059026020605c30202aa0402aa020201962e11],#[0,0,0x1060202060e02b50602b60205c3043c043b02059002058f02b01a0a,0x540205b70805b826750602cf0201c00401c002750e01c00203806a01bf0602ff16210c,0xd100e020402],#[0,0,0,0x750202e10e038f0603900202cf045404530205b80205b71001ec0602d00201bf0401bf0202e21e03900e038f0a02d0045301d83312],#[0,0,0,0x7602da0301,0xc020d040d022a1e320e310a0c040b040c023f0840260d060b020e040e020d0e0e021c6a0d061b162814,0x71008020402],#[0,0,0,0,0xe060d02290e310632020b040c040b0240023f101c02a0170b,0x2826090808040802090e0802106a07060f161209],#[0,0,0,0,0,0xa0609021d0e270628060c040b02280227101408070407021e1e280e270e0b040c022701d22512]]
- | 2=>#[#[0,0x2f4020189024e0a4d04019b0a0298022e085b0801b8081106120201890c018a0c02e102039e0201a9020189020189022d082e080189025b322d38018a065c042e102d02441b,0x1ec1001eb020602],#[0,0x4d024e04019c0202f302018a024d024e04019c020297022d085c0201b70212061102018a0401890402e202039d0201aa02018a02018a022e044e0a4d04019b02824119,0x1ec0805c30203d73201eb3805c40603d8161206,0x70106f020402],#[0,0,0x1960601950207d80407d7040ff40210cb0208c40205c40205c40201ec0404ec0a04eb0409d70a14880205c30204ec0a04eb0409d70a10b00201ec08058f080aa00801950601960207d70c07d80c0ff30210cc0208c30205c30205c30201eb01986120],#[0,0,0x4eb0204ec0409d80214870205c40204eb0204ec0409d80210af0201eb080590020a9f02b0250c,0x5b7080af00801d10601d20208930c08940c0bbf0207f00207ff0202cf0202cf026f08700802cf0201df326f3802d00601e0163312,0x41003020402],#[0,0,0,0x69f0206a0040cc00215af0202d002069f0206a0040cc00213cf026f0805b8020aef0201d20601d1020894040893040bc00207ef0208800202d00202d002700406a00a069f040cbf0a15b00202cf0206a00a069f040cbf0a13d0027001da5e20],#[0,0,0,0,0x7c0223026c020c020c020404640a630401c70a02b8020b02640a630401c70a02b00204083f080180081d061e025f0c600c7b0224026b020b020b02030804080b02073203380c0608164922],#[0,0,0,0,0x6302640401c80202b7020c026302640401c80202af02030840027f021e061d0260045f02a22510,0x1008050606020b0c0c0c0f040f019e0f07],#[0,0,0,0,0,0xf02100420022f040f02100420022f0a08020f02060605020c040b041004100a100a0f041f0a3004100a0f041f0a300a0701d23319]]
- | 3=>#[#[0,0x1bb6020c97024e0a019b024d0201e90a05be0202b80202b70203800205b8020ad70805a00801bf0201cc020c02038c0206ed0a02950205c80a05ee0212a3020f9e0203d3020385020385024d0201f2044d0202b808038502019b264e0c02b738038606019c044e104d026a26,0x3e103d020402],#[0,0x1f1020c0202950205ee0205d602038502068c020385020992021bb5020c98024d02019c024e0201ea0205bd0202b70202b80202ff0205b7020ad802059f0201c00201cb021702038b0206ee0204ac0205c7020bdb0212a4020f9d0203d4020386020386024e0205d50203860a068b02038602099102827729,0x3d0201f80802b5027b263e0c01f73802b6067c161408,0x50104f020402],#[0,0,0x1a00201a902130202c90205c00203980204990208bb020ec4020c8d0202f40202b60202b6023e0204890202b60a04eb0202b60207a10a15e60209d7023e0a7b023d0201b90a04ae0201f80202830202c00204c40208f30804b008019f0201aa020a0202ca0205bf0a01cb02049a0a049e020ec3020c8e0202f30202b50202b5023d0201ae0196872f],#[0,0,0x1ad020a0201cb02049e02048a0202b50204ec0202b50207a20215e50209d8023d027c023e0201ba0204ad0201f70202840202bf0204c30208f40204af02b03f16,0x3c00206ac020cbb0806900801df0201ee020e0203ce0207a10a01e50205820a04d00212df020fd00203df02038f02038f024f0201bc044f0202c008038f02019f26500c02bf3803900601a0164d1b,0xa1009020402],#[0,0,0,0xe0201e50204d00204b402038f0206a002038f0209b0021c8f020cc0024f0201a002500201f00205cf0202bf0202ec0203bf0206ab020cbc02068f0201e00201ed021b0203cd0207a20203cc02058102099f0212e0020fcf0203e002039002039002500204b30203900a069f0203900209af0a1c90020cbf02500a019f024f0201ef0a05d00202c00202eb01d88d31],#[0,0,0,0x1bb02da0401,0x2ac0201f9023c02320232020a023502320a6302320201950a03c20201c7020a0a130209021d0a5a02280233024002740201e30870081f022202020242027b0a17024a0a3a0202ab0201fa023b02310231020902120409022808310213260a0c273832061416662f,0x81007020402],#[0,0,0,0,0x1102020217023a02360231026402310201960203c10201c802090214020a021e025902270234023f02730201e4026f0220022102030241027c02300249027302a0411e,0x70081f02220202024202750a11023e0a280201ef0201c8022f022702270207020c040702200827020f26080c1f38280610163218],#[0,0,0,0,0,0xb020202110228022402270250022702780202e70201a002070210020802180247021f0234023f02730201e4026f022002210203024102760224023d024f0201f00201c70230022802280208022302280a4f022802770a02e802019f02080a0f020702170a4802200233024002740201e301d27335]]
- | 4=>#[#[0x20803360104020202020202027202040102010201100102036a02060404021001022211,0x3c8a0216fb0209e00a07a7024d0211870a26920206840202ff020380020680021987081ae80802ff0201c002180204c00213b70a2f0210ac0a16de0231c3022bb0021bdb0209cf0209cf040aaa044d0206840809cf284e0c06833809d01c5e21],#[0,0xc020295020ea6020aaa0209df020c980203850215f8023c890216fc0209df0207a8024e0211880226910206830203800202ff0205ff021988021ae70203800201bf02230204bf0213b80202c60210ab0225830231c4022baf021bdc0209d00209d00414d30209e00a0c970203860215f702827327,0x3d0203e40805cf283e0c03e33805d01c1006],#[0,0,0x2c002019f021d0203df020ebc0201f4020bf10208c10220a4021aaf0210fc0205d00205d00402df0207e00a09d70202b60211b70a2bda020f9b0207e00a05e7023d020dc70a1aa20203e40202bf0202c00205800213930813e00802bf0201a002140203e0020ebb0a27020bf20a04a20220a3021ab00210fb0205cf0205cf0401b00196842d],#[0,0,0xa0201cb0204a00201b00207df0209d80202b50211b8022bd9020f9c0207df0205e8023e020dc8021aa10203e30202c00202bf0204ff0213940213df02b03e15,0x3c00207800217ab0816b80803bf0201e0021c0205a00210e30a37020d960a02e4021f8f021680020eaf02049f02049f0446044f0203b008049f28500c03af3804a01c4318],#[0,0,0,0xe0201e50203da02460209ff020cc002038f0216c00232af020f900209ff0207c002500211c0021bef0203af0203c00203bf0206ff0217ac0216b70203c00201df022902059f0210e402029e020d950206bd021f900215ff020eb00204a00204a004018b020a800a0cbf0203900216bf0a32b0020f8f020a800a07bf024f0211bf0a1bf00203b00203bf01d88c30],#[0,0,0,0,0x3ac02028f0201b40230023004070201a00a01c702320202e70a05fe0201d30201a00a7702090202970a0396022c023f02400201800202e30802b0083f0220020402600201eb0a070201aa0a1e0203ab0202900201b3022f022f04040409022c082f280a0c2b38301c692b],#[0,0,0,0,0x20217022c020402019f0201c802310202e80205fd0201d402019f0278020a020298020395022b0240023f027f0202e40202af0240021f0205025f0201ec02200201a9024902a0471d,0x1e8083f0220020402600201bb0a07027a0a140202bf0201c0027f021f021f040204070220081f28080c1f38201c2e15],#[0,0,0,0,0,0x20211021e0202027f0201a002270202a00204d70201a0027f026002080201e00202b7021f0240023f027f0202b40201e70240021f0205025f0201bc021a027902310202c00201bf0201800220022004030201800a019f022802029f0a04d802019f0201800a5f02070201df0a02b80220023f02400201800202b301d27d33]]
- | 5=>#[#[0x27a02020214030402000a05,0x38006099f0e01bf0201c0061802088f060b0210aa0210ef020bba0204e80404e8060aa9064e0804e7062a0f],#[0,0xb0201fe060aaa0e04f0060c970203861004f00607a7024d0a01bf4c1c0a,0x78a0202e80402e80601af063e0802e7061106],#[0,0,0x2b61003f00605e7023d0a019f0202c00606eb0e019f0201a006140205f30609020afa020aaf22270e],#[0,0,0x90201b80601b00e03f00609d7700e05,0x1df0201e0061c0206c3060d020b900208ef0206900202900402900645065008028f06230d],#[0,0,0,0xd0201ca06460e0580060cbf0203901005800607bf024f0a01df0203c00607eb44210c,0x3060a0817060603],#[0,0,0,0,0x50067702090a1f0240066b0e1f022006040253060102019e026f024e021804181a2110],#[0,0,0,0,0x1021406040e500601c702326e0d06,0x1f02200604023b06010278024f02380210041006010608080f061a0d],#[0,0,0,0,0,0x1020e06020e4006019f02281040065f02070a1f0240065344190c]]
- | 6=>#[#[0x10601140402,0x7a8060bb90e04ef0202b8064e02098106049a0212c6020ca7020ca8201d0a],#[0,0x1c00204bf0601d8020b020b9006128302028a0201c00202ff06480609a00608a70c04ef4c250d,0x2e8200301],#[0,0,0x1c20201a00202bf063c0606ec0606870c03ef0205e80607890e03ef0201f8063e0205910602aa0207ae0202e7222e10],#[0,0,0x1a00203df0601b402090208b4060da5701106,0x4ff0202c006500203cf0601c002079802028f020290201708],#[0,0,0,0x1e002059f0601fc020d020a84060f910201d80201e00203bf06540607ec0606df0c04ff0207c006068f442b0f],#[0,0,0,0,0x3f060c066c06570c4f0278064d0e4f0228060a0225060e025a02170218201e0f],#[0,0,0,0,0x20025f062402010201940601cd021602206c1208,0x3f02200608021706080240020f0210201008],#[0,0,0,0,0,0x20025f06240201027c06019d02100220023f060c0654063f0c3f02600637441f0f]]
- | 7=>#[#[0x204020c02140603,0x8a8060ca70601bf0201c00217020c02088f020c0601f2020aa9060aaa0204e824210c],#[0,0x4f0020c970603860410aa0610ef0404f00207a7064e060bba0604e70601bf020380024702099f4c280e],#[0,0,0x3f00205e7063e06078a0602e706019f0202c0023b0206eb0206880602e706019f0201a00213020a0205f3020a0601ae0201af0601b00202e8243a15],#[0,0,0x3f00209d70602b6040afa060aaf700f05,0x1df0201e0021b020e0206c3020e0601bc0245064602029024190a],#[0,0,0,0x580020cbf060390040b900608ef0405800207bf065006069006028f0601df0203c002530207eb0206e006028f442e10],#[0,0,0,0,0x77060a064e0617061f0240020b026b02580617061f022002030202025302020612020306040218242814],#[0,0,0,0,0x500201c7063204019e066f04506c0e06,0x30202023b0202060c020106020210241008],#[0,0,0,0,0,0x4002019f06280478064f0440025f06080638060f061f0240020b02530240060f061f02203c2512]]
- | 8=>#[#[0x110046c01040110040401000c06,0xc980610a90e04ef0207a8064e020bb90604e7021df00220f70212c6020ca8040ca80a0b02028a080ca7062b0f],#[0,0x4d0204e80801c00205ff0603c80247020de0061eaf0208f00201c00204bf0601d8020c040b900612830202890a04ef4c3011,0x7ae0202e80402e80a090201c20802e7061106],#[0,0,0x6c40201a00203df0601b4020a0408b4060da50201c10a03ef0209d8060af90e03ef0205e8063e0207890602e7020fdc020bd7223412],#[0,0,0x3d0202e80801a00204ff0602fc023b020acc0616db701608,0x4ff0207c0065002068f06028f0210dc020aff0207980202900402900a0d0201d808028f06250d],#[0,0,0,0x4f0202900801e00206ff0604940253020d8c061acb0207b40201e002059f0601fc020e040a84060f910201d70a04ff020cc0060b8f443613,0x102160817060603],#[0,0,0,0,0x5f062402020401940601cd02150a4f0201c806019d0e4f0278060a024d06170201dc020187025a021804181a2c13],#[0,0,0,0,0x902180820027f064c020b0201cc0602fb026402206c160a,0x3f026006080237060f0201a4025f0240021004100a010210080f061b0d],#[0,0,0,0,0,0x702100820027f064c020b0201b40602b3024c0220025f06240202047c06019d020f0a3f0201a00677442a13]]
- | 9=>#[#[0x20203020206021a0804,0x12840612c50601bf020380024704099f0208a8080ca70810a20204e70204e820200b],#[0,0x4f00211870607f6024d0217d20623d10205b60204f0020c970603860610aa0610ef0601bf0204c00201d7020b8f4c2f10,0x2e8200301],#[0,0,0x3a60203f00209d70602b6060afa060aaf06019f0203e00201b30208b3020da60607ad06019f0202c0023b0406eb0206880802e70809f20202e7223b14],#[0,0,0x3f0020dc70606a6023d0210e20617a1701106,0x1df0203c002530407eb0206e008028f0808a002028f020290201a09],#[0,0,0,0x5800211bf060890024f0212d00616bf0202e0020580020cbf060390060b900608ef0601df0205a00201fb020a83020f92060797443512],#[0,0,0,0,0x1c7063206019e066f061f026002230201930201ce0659061f0240020b046b02580817086602170218202a13],#[0,0,0,0,0x5002029706018202090202960602b5022202506c1408,0xb04530240080f0848020f0210200e07],#[0,0,0,0,0,0x400201df066802070201d80601e70218024002019f06280678064f061f02600223027b02019e063f061f02403c2d14]]
- | 10=>#[#[0x2100360020203020202040402020204020e030203040200180c,0x1eb0061def0601bf0204c00201d7020b020b8f02128406028a0212c5060ca7022682021abf0210a20204e80404e80a4d0205b60804e7063713],#[0,0xc020289020ca80804f00215f7060f9e0203850221b20640e10213f60204f00211870607f6024e0417d20623d10205b50401bf0206800203c7020ddf4c3d15,0x9f20202e80402e80a3d0203a60802e7061106],#[0,0,0xce60203f0020dc70606a6023e0410e20617a10203a504019f0205800202fb020acb0216dc060fdb06019f0203e00201b302090208b3020da60601c20207ad0602e7021892020fff224919],#[0,0,0xa0201c10202e80803f00211b7060c8e0202b50218c2062cb1701a09,0x1df0205a00201fb020d020a83020f920601d802079706028f021690020d8f0208a00202900402900a4f0202e008028f063111],#[0,0,0,0xe0201d70202900805800216bf060fd002038f021cd0062edf020c800205800211bf06089002500412d00616bf0202df0401df020780020493020d8b021acc0610db444317,0x902220817060603],#[0,0,0,0,0x297060182020a0402960602b50221041f020180024b0201cb0202fc0601db061f0260022302010201930201ce0616025906170202a602019f0266021804181a401a],#[0,0,0,0,0x20215021808500202e70601fa02310203b60605a50201a202506c1b0b,0x230201027b02019e0610023f060f0201d8026f0248021004100a070218080f06200f],#[0,0,0,0,0,0x2020f0210084002029f0601c802270202d8060487027802400201df066802080401d80601e70217041f020180024b0201b30202b40601a3061f02603c3d19]]
- | 11=>#[#[0x26004020502040202040206010e01061008,0x74e00601908b0605ff020c800202ff043adf0237e00606cc0266c70603a50201bcc402018fbf0263880222a00422a0060aa90465020a9808229f063b13],#[0,0xc0203b10217f6060aaa0219c002599f062cd00205c9020197d0060285f50237dc0219c0023fdf06139002660471b006018699020a970405ff0212800207bf02429f4c4316,0x2af8020ba0040ba00601af04510206e8080b9f061407],#[0,0,0x25f40214c002339f060fb00252045090065bad0206e70404ff020f8002069f0232ff0258f0064c930604ff020a800202bf042cdf022aa00604fc022cd90602bd0267ec023cff224718],#[0,0,0xa0202c70209f00601b00214c00247df0623f00204bd026ef00601b781701e0a,0x6ff020e800203bf0435ff0232c00605f00226810602f70263d80234bf0225a00208c00408c00645046b0206e00808bf063111],#[0,0,0,0xe0203850207fa0646021b80025ebf062fa00205f3020180a00601c4cb0226e8021b800243bf0614a0026c0457e0065dd30206df0406ff0215800208df023edf026b90064bc7444718,0x3040d0258085f060804],#[0,0,0,0,0x8df0602d0020e0409f00609f10257047f02038002019f0207bf020cb00607eb067f020280023f04069f0205e006540203c90629020a940204ff0203c8026004601a4219],#[0,0,0,0,0x2022b025c06040203c0020c9f0606900261020f900615dd02048c0203c06c1f0c,0x3f0404ff0204c006400202bd061f0207b80203bf0202c0024004400601040b0240083f06240f],#[0,0,0,0,0,0x20221023e0602020380020abf0605a00253020ca00610eb0203880203800207bf0602a0020c0407e00607b3023f047f02038002019f02069f0209f00605e7067f0202803c451a]]
- | 12=>#[#[0x244020202018e037402120b05,0x1802088f020b0210aa0210ef020bba0204e80204e8040aa901824e0804e70188200b],#[0,0xb0201fe020aaa0804f0020c970203860804f00207a7024d0601bf02038002099f0801bf0201c002a6290e,0x3e0802e701880602],#[0,0,0x5e7023d06019f0202c00206eb08019f0201a002140205f30209020afa020aaf02078a0202e80202e80401af02922e10],#[0,0,0x90201b80201b00803f00209d70202b60803f002be1507,0x6c3020d020b900208ef020690020290020290044501825008028f01881d0a],#[0,0,0,0xd0201ca0246080580020cbf0203900805800207bf024f0601df0203c00207eb0801df0201e0021c02a42a0f,0x1701880301],#[0,0,0,0,0x9061f0240026b081f022002040253020102019e026f024e02180218040301820a01902310],#[0,0,0,0,0x10214020408500201c702320850027702bc1208,0x78024f0238021002100401018208080f01881208],#[0,0,0,0,0,0x1020e0202084002019f02280840025f0207061f02400253081f02200204023b020102a02411]]
- | 13=>#[#[0x17c01019a0502,0x19e81407f0024e061f9b0204e70c0def0403920824e8040fe708119406068f544d0604e840250d],#[0,0xb06028a2a0ca71202ff0201c00418080ea002149704710403800202ff0c0cdf01e4220c,0x7e067a543d0602e8400904],#[0,0,0x14080bc0020eff045b0402c00202bf0c0a9f0213c01406a4023e06149b0202e70c0b8b0402c008188e0409b101a82e10],#[0,0,0x90601c22a02e71202bf0201a002880f05,0x500612ff02028f0c0ebb04039e0816f60407a9082a067a544f060290401d0b],#[0,0,0,0xd0601d82a028f1203bf0201e0041c080fa00211a704790403c00203bf0c0dbf02179814089401ce280e,0x90618400402],#[0,0,0,0,0x1ef040f0440023f0c01df0202d0140184020a0601f302170c01eb043408029e04510806060a019a2810],#[0,0,0,0,0x106162a17123f0220040408028001fc1007,0xf0c01c3042a0801ca04350806060654070610401409],#[0,0,0,0,0,0x106102a0f123f022004040801e00201b7040d0440023f0c01bf020288146c02080601af01c62610]]
- | 14=>#[#[0x2720204010180021c0904,0x3800203800213870808a80802ff0201c002180201c00210b70c0c0a16c60210ef0209d00204e7080aa9364e0c04e7543011],#[0,0xb0601fe040aa90e0aaa0209e00a0c97020386020c970a23da0210ef0209e00a07a7024d0207a70a17c20204e80202ff01d83211,0x5d00202e70801af363e0c02e7540e05],#[0,0,0x9d70a18aa020aaf0207e00a05e7023d0205e70a0ed20202e80202bf0202c00202c0020e930806880802bf0201a002140201a0020bfb0c0a0a048e020aaf01a24016],#[0,0,0x90601b80401af0e01b00207e00a09d70202b602841507,0x10ab0806e00803bf0201e0021c0201e0020da30c0e0a02c80208ef0204a002028f084536500c028f54290f],#[0,0,0,0xd0601ca04450e46020a800a0cbf020390020cbf0a19b00208ef020a800a07bf024f0207bf0a0cf00202900203bf0203c00203c001d43613,0xa0c17540402],#[0,0,0,0,0x1a00a77020902770a01a60218023f024002400201e30858083f0220020402200201ab0c020a1a026f02300217080301963116],#[0,0,0,0,0x1061404030e040201a00a01c702320201c70a02ee026f01f6190a,0x2002040220027b0c020a10024f0220020f080136080c0f54180c],#[0,0,0,0,0,0x1060e04010e020201800a019f022802019f0a0298024f0201800a5f0207025f0a780210023f024002400201b30840083f01c23316]]
- | 15=>#[#[0x37c021208700304031002020c06,0x7bf0a02ff0203800803df0209a70a02ff0201c0061804059f020ab7062a0c08d00202bd0405eb0208c80e05d00201840606c70205d30c0ff80614d40c410202ea060aa9024518],#[0,0xc0601bb2207c00a03800202ff0c03e00209a81003800201bf04170805a0020ab804290a08cf0402be0405ec0408c70e05cf04410806c80402ea0a0ff7040aa9060b0201bc01904719,0x20602e00c330201b00601af020d05],#[0,0,0x4a70e04b304330802a20401b00a010401af06090201841202bf0202c00802df0206bf0a02bf0201a006140403ff02079f06200c06dc0201f90402930204a80e04b402680602a10202df284b1b,0x4102460645020603],#[0,0,0xa0601832c02c00202bf0c02e00206c01002c002019f04130804800207a0041f0a06db0401fa04029401c82b0f,0x1e0061c0404df0207a706260c08ac0202bb04180202900e05c4020184067602018b0c7506018c16280f],#[0,0,0,0x3c00203bf0c03800206d81003c00201df041b0804e00207a804250a08ab0402bc041704028f0e05c30441087504460a760445060d0201881203bf0203c00802ff0206d70a03bf68481b,0x702040603020603],#[0,0,0,0xe06018702ba0602,0x40a0e04030601020c123f0240081f024f0a3f02200604043f024f06040c7c0225040b02180e540210060e02070c0d0608163219,0x502020601020603],#[0,0,0,0,0x2060b2c40023f0c2002501040021f04030840025004030a7b0426040c04170e530407080d01aa2713,0x20c54021b040702100e3c020c060a02030c09060416160b],#[0,0,0,0,0,0x206072c40023f0e481040021f04030820023804010a53041c0408040f0e3b0405080904020a0a040106010208123f02400a470a3f02200604041f02375a3e1f]]
- | 17=>#[#[0x16c0045a80022d800c0c0202dd021a9a0216bf0259ff0231e6021a09,0x54d2020301],#[0,0x5d8002018780023080040186ff020195b10402b10225f0020e02110207b1025cff06220b],#[0,0x19aa8200401,0x2f3e80233b50402b70227c8024f0210f2021fad021d9f0401bbb1021c09],#[0,0,0x1da00202f5c0021da01a0a03,0x7204039e0221c70221025a0206820232a00419c1021508],#[0,0,0,0x1e98702329f0232f402329f0431c0161005,0x1f3df026f021adb0209d40202a4c00432d3021306],#[0,0,0,0,0xadcbf0202a4bf026ca40202a4bf0462b8020bbe041fb4101807,0x3a020aa00479020703],#[0,0,0,0,0,0x31e7020a9f0202ac020a9f0401f0022e0401c60209c702010201cd0a1c0a,0x3020201],#[0,0,0,0,0,0,0x2bf023f020c023f04080202040c023f040b0204024006170b]]
- | 18=>#[#[0x1220201,0x1bf022f020dbf021cb80605d402418b062ff50266c00265df221a09],#[0,0x3803c0301,0x21e00206980201d00247860227af0221f70229f3024bcb0228df221b09],#[0,0,0x17bf0202e00201c70278800239b3340f05,0xdcb0210bf021d0201d5d30267c0220f05],#[0,0,0,0x1abf0205e002370276c00263bb021ab80204f00209e30251e02c1a09,0x7ec0220301],#[0,0,0,0,0x1998002018a8f022198020698020f9f025cfe0205c40206c70206800202808724210a],#[0,0,0,0,0x27ff0209c0021f380803,0x9ab0231f40203a40201ef0204b60201909b0245c0221607],#[0,0,0,0,0,0x1dbf0207a00207025bc00253a30213d80203e0301407,0x200207b70203c0220803],#[0,0,0,0,0,0,0x1ff02400405800204bf02780218023f0202be0214020728180a]]
- | 19=>#[#[0,0x5281020ccf0603800202ff020eff022b880652a7441507,0x11c30228900209803e0903],#[0,0,0x6cb020fa30209800214df0205800244900259dd0219f00209a302408e441e0a],#[0,0,0x1fa70230ba580602,0x187c00201dea30228a8020ecf02019efc020cf7022ae0020f803e1b08],#[0,0,0,0x2bbf0201c99a020b980212a3020f800229bf020fa04e1607,0x62bc0248020ce0020ac03e0b04],#[0,0,0,0,0x7af20208900207ad020ac0021ebf020c900259900201958f0219840209a3461f0a],#[0,0,0,0,0x15f75a0301,0x12a0026e800201b49b021d88020b9f026ff40202e7020ba0020f803e1c09],#[0,0,0,0,0,0x12df02018db60209c8020783020f80022cbf501306,0x2f40207022002403e0904],#[0,0,0,0,0,0,0x370203da0220021502400201bf02500203900204f702540223461a0b]]
- | 20=>#[#[0,0x39d02339806018599022db40409df0607a80266042ea85e1808,0x4e83020fdf5c0602],#[0,0,0x1bf702018aa80201cf02269f024ca00208ff0204c0020e9302340202b2601e0a],#[0,0,0x1f6027ddb020b9f740903,0xeff0207c00226cf0201890203ec0201c0ef0217ff5c1607],#[0,0,0,0xa8e0202988f0210bf0226ff0203a7d6024cbb023dbf02018fe06a1b08,0x2c40277df020e9f5c0903],#[0,0,0,0,0x8ff021487020288960231c30228bf0262e0020abf0205a0021cbf020185621f0a],#[0,0,0,0,0x8820201b39f760702,0x182a0020eff0207c00226cf0201c50203a402018faf020eff5c1a08],#[0,0,0,0,0,0xb920201ddcf0207bf0212df0202b9ea023a830234bf6c1707,0xc0203ef021f5c0703],#[0,0,0,0,0,0,0x2a02068f04470208b60201c30201bf0203e0023f022002018f0205621c0b]]
- | 21=>#[#[0,0x3e00403df0205cf0201f018670601827a1106,0x72c00208ff020980022adb7a0c04],#[0,0,0x13d8022fb70208be0243f60263cd020182fc0230e5023e9f0220e7021efd16269f0182230b],#[0,0,0x6eb801ac0401,0x32fa021dd50208bd0205c902048f161edf0266d00207bf0207c0022fc77a1e0a],#[0,0,0,0x48aa0206e6021c95020490020cc8023ffd01a21306,0x28bf02018ba0020abf020ac00243df7a1005],#[0,0,0,0,0x2e10215fd0201d2020882023bff0228ae0218df0203cd0203c10201d101981f0a],#[0,0,0,0,0x44e201ac0401,0x13ba020bf90201950201d1023b161a9f025bb00207bf0207c0022da77a1d0a],#[0,0,0,0,0,0x21c20201d10209cd023c0203a4021fd101a21206,0x1bf0205a0023f02400202cf7a0d05],#[0,0,0,0,0,0,0x1ca02090235020202120201c7027602470205020902010198190b]]
- | 22=>#[#[0,0,0x1c002180203800211f7020def0205cf0203920241021702089c01ae1c0a],#[0,0,0x7f002038c0211c80205ec021f9b020daf0202ff01c21607,0x2c0023302130205fe01ae0b04],#[0,0,0,0x29402149b02078f0202bf0201a002140202c0020d9b020b8b0204b301b61e0a],#[0,0,0,0x6a40202b8020cf401ca0a03,0x3c0020f83020ebb0205c302039e0241021b0206d201ae1708],#[0,0,0,0,0x89402038c020ecc02170212ff02049f0203bf0201e0021c01be1a09,0x3025601ae0502],#[0,0,0,0,0,0x2f023f0220020402400201cb0201eb02530234020701b2170a],#[0,0,0,0,0,0x18402300201c4020c0201f301c60e05,0x1c3023b022a02050203023e01ae0e06],#[0,0,0,0,0,0,0x6c022402019402080201af021f023f02200204024002019b01ba1a0b]]
- | 23=>#[#[0,0,0x19e80205a0020ab8021eea02058c0202ff0203800204c00216870208cf01d01f0a],#[0,0,0x3800201bf0207a70265020c97020cdf01e41206,0x2c00203e00210d30206db01d00d04],#[0,0,0,0x5e702510209d7020a9f0213c00204800207a00214ba0203860202bf01d81e0a],#[0,0,0,0x2c002019f01ec0702,0x7a80214b00202ba0203bf0203c00205a00213eb0208ab01d01908],#[0,0,0,0,0x3c00201df0207bf026b020cbf020dbf0217980204e001e01808,0x2a3027b01d00602],#[0,0,0,0,0,0x1c70201df0202d00240025002029e021e023f0240026001d4190a],#[0,0,0,0,0,0x40021f0277020d01e80904,0x16023f024002600201f3025301d00e06],#[0,0,0,0,0,0,0x40021f025f020b02019f0201bf020288022002380201d801dc190a]]
- | 24=>#[#[0,0,0x11870203e00209a8020ea0021497022ff20214e70209e00203800202ff01f01f0a],#[0,0,0x9e00203800202ff0202ff0201c0020c9702039e02841607,0xdc10207e00202c00202bf01f00d04],#[0,0,0,0x2bf0201a00209d70202ca020dc70202e00206c0020bc0020eff02228201f81f0a],#[0,0,0,0x7e00202c00202bf028c0a03,0x6d8020fa00211a70225f0020cf9020a800203c00203bf01f01908],#[0,0,0,0,0xa800203c00203bf0203bf0201e0020cbf0203ac0211bf02038002801c09,0x3f01f00301],#[0,0,0,0,0,0x1c70236020297022002500202800201ef0204b60201b10201a0024001f21e0b],#[0,0,0,0,0,0x1a00240023f023f022002880c05,0x3b80201850201800240023f01f00e05],#[0,0,0,0,0,0,0x1800240023f023f022002019f022c0201df04480201e00201b701fa1c0b]]
- | 25=>#[#[0x27a02020214030402000a05,0x1802088f060b0210aa0210ef020bba0204e80404e8060aa9064e0804e7061e0b],#[0,0xb0201fe060aaa0e04f0060c970203861004f00607a7024d0a01bf02038006099f0e01bf0201c034280e,0x3e0802e7060502],#[0,0,0x5e7023d0a019f0202c00606eb0e019f0201a006140205f30609020afa020aaf02078a0202e80402e80601af142d10],#[0,0,0x90201b80601b00e03f00609d70202b61003f05e1407,0x6c3060d020b900208ef0206900202900402900645065008028f061b0a],#[0,0,0,0xd0201ca06460e0580060cbf0203901005800607bf024f0a01df0203c00607eb0e01df0201e0061c2e290f,0x17060201],#[0,0,0,0,0x90a1f0240066b0e1f022006040253060102019e026f024e021804180603060a0e2110],#[0,0,0,0,0x1021406040e500601c7023210500677581108,0x78024f02380210041006010608080f061008],#[0,0,0,0,0,0x1020e06020e4006019f02281040065f02070a1f024006530e1f02200604023b0601262311]]
- | 26=>#[#[0x16bf0416c0042d800e0c0202dd021a9a0216bf0431e6021708,0x18f0216bf0243a8060edc0261e306018ed10201f6c80202b19f020197f00266e00439e0065cf90402b1021ec8020e02110207b10266df041192023b13],#[0,0x240207890236e6065cfa041d9f0624c80209d9025f880601fdad0263d4041d9f0615f80202b20450b806019ea5021ec70609800208ff021aff025d98060187f70809800204bf3a4717,0x59e0210b90221df0425020b04],#[0,0,0x11b80201f6043ff80671d50214b70607c00207bf0216bf0248bc0664a70807c00203df02770212df0232f4060afc02478d061e910201a2c802019e9f025db00221e00421e0060caf0401f50214b8020f0c511b],#[0,0,0x1e02059f0215b0060cb004179f061d880207dd024bc80601bd9d0245a404179f6a210b,0x3cec060ce0024ed90615df0201a090020183ff024ff00219c00419c00604f50402c30214a002210208820212dd0219bf0461023311],#[0,0,0,0x2a0206850214ca0604f6041dff0625c0020a830261c00601e28f024aa0041dff0616c00202c40452c0060180cf02149f060ac0020abf021fbf025b840672af080ac002059f0201a7021a9f364c19,0xb9f042d020502],#[0,0,0,0,0x33c8064bd9020aa70607c00207bf0216bf0238dc063cf70807c00203df02770212df0223940607840227cd0609cd025798023fdf0227b0020ba0040ba00601b30401d1020aa8021b0204f60209f1084f1b],#[0,0,0,0,0x1e0203a30209ec0601b40412df0617b80206a9023cf8060188d10229dc0412df060e880201d262270d,0x370204b00202ff0201f0024004400605040b024002010222023d023f0401021f0e],#[0,0,0,0,0,0x20215023a0606047f0601a0022b0203a0060797020290047f0660020c0402e00603f7023f0640023f0201bf0203b406038f0840021f020702019f0201fc06300201f12c441c]]
- | _=>#[]
-noncomputable def Zh3 (t:Fin 27) (b k:Fin 8):Zhr:=
- let word:=((Zh2 t.val).getD b.val #[]).getD k.val 0
- Zh0 ((Zh1 t.val).getD k.val 1) k.val (word%256) 0
-   (FD.Zgz 0 1 (FD.wordBytes ((word/256)%256) (word/65536)))
-noncomputable def Zh4 (t:Fin 27) (b:Fin 8):Zhr:=Zj (List.ofFn (Zh3 t b))
-noncomputable def Zh5 (t:Fin 27):Zhr:=(List.ofFn (Zh4 t)).flatten
-noncomputable def Zh6 (t:Fin 27) (k:Fin 8):Zhr:=(List.ofFn (fun b=>Zh3 t b k)).flatten
-noncomputable def Zfs (t:Fin 12) (i:Fin 8):Zhr:=Zh4 ⟨t.val,by omega⟩ i
-noncomputable def qFiveRaw:Zhr:=Zh5 25
-noncomputable def Zdz:Zhr:=Zh5 5
-noncomputable def Ze0:Zhr:=Zh5 6
-noncomputable def Ze1:Zhr:=Zh5 7
-noncomputable def Ze2:Zhr:=Zh5 8
-noncomputable def Ze3:Zhr:=Zh5 9
-noncomputable def Ze4:Zhr:=Zh5 10
-noncomputable def Zdd:Zhr:=Zh5 12
-noncomputable def Zde:Zhr:=Zh5 13
-noncomputable def Zdf:Zhr:=Zh5 14
-noncomputable def Zdg:Zhr:=Zh5 15
-noncomputable def Zdh:Zhr:=Zh5 16
-noncomputable def Zdi:Zhr:=Zh5 4
-noncomputable def Zff:Zhr:=Zh5 0
-noncomputable def Zfg:Zhr:=Zh5 1
-noncomputable def Zfh:Zhr:=Zh5 2
-noncomputable def Zfi:Zhr:=Zh5 3
-noncomputable def Zdt (j:ℕ):Zhs 2:=
+def rawH (t:Fin 27) (k:Fin 8):Raw:=
+ let word:=(Zh2 t.val).getD k.val 0
+ Zh0 (933120/((Zh1 t.val).getD k.val 1)) k.val (word/256%16) (word/4096%64)
+   (word%256) (word >>> 18)
+def hPoly (r:Raw):Zhr:=r.map fun a=>(a.1,(a.2:ℚ)/933120)
+def Zh6 (t:Fin 27) (k:Fin 8):Zhr:=hPoly (rawH t k)
+def rawH5 (t:Fin 27):Raw:=(List.ofFn (rawH t)).flatten
+def Zh5 (t:Fin 27):Zhr:=hPoly (rawH5 t)
+def Zdz:=Zh5 5
+def qFiveRaw:=scale 4 Zdz
+def Ze0:=Zh5 6
+def Ze1:=Zh5 7
+def Ze2:=Zh5 8
+def Ze3:=Zh5 9
+def Ze4:=Zh5 10
+def Zdd:=mul (varCode 29) Zdz
+def Zde:=Zh5 13
+def Zdf:=Zh5 14
+def Zdg:=Zh5 15
+def Zdh:Zhr:=[]
+def Zff:=Zh5 0
+def Zfg:=Zh5 1
+def Zfh:=Zh5 2
+def Zfi:=Zh5 3
+def Zdt (j:ℕ):Zhs 2:=
  Fh.tensorProduct ((Fh.weight.drop j).take 1) Fh.qFive
-noncomputable def Zdw (j:ℕ) (side:Bool):Zhs 3:=
+def Zdw (j:ℕ) (side:Bool):Zhs 3:=
  Fh.tensorProduct
    (((Fh.liftTwo 0 1 Fh.weight).drop j).take 1)
    (if side then Fh.liftTwo 0 2 Fh.qFive
      else Fh.liftTwo 1 2 Fh.qFive)
-noncomputable def Zfc (side:Bool) (j:ℕ):Zhs 3:=
+def Zfc (side:Bool) (j:ℕ):Zhs 3:=
  Fh.tensorProduct
    (((Fh.liftTwo 0 1 Fh.weight).drop 5).take 1)
    (Fh.liftTwo (if side then 0 else 1) 2
      ((Fh.qFive.drop (7*j)).take 7))
+def valR (v:ℕ→ℝ) (p:Raw):ℝ:=(p.map fun t=>(t.2:ℝ)*(t.1.map v).prod).sum
+abbrev hVal (v:ℕ→ℝ) (r:Raw):valR v r=933120*eval v (hPoly r):=by
+ induction r with
+ | nil=>simp [valR,hPoly]
+ | cons a r ih=>
+   simp only [hPoly,valR,List.map_cons,List.sum_cons,eval_cons,Rat.cast_div,Rat.cast_ofNat,Rat.cast_intCast] at ih ⊢
+   rw [ih]
+   ring
+def rawScale (n:ℤ) (r:Raw):Raw:=r.map fun x=>(x.1,n*x.2)
+abbrev rawScaleVal (v:ℕ→ℝ) (n:ℤ) (r:Raw):valR v (rawScale n r)=n*valR v r:=by
+ induction r with
+ | nil=>simp [rawScale,valR]
+ | cons a r ih=>simp [rawScale,valR] at ih ⊢;rw [ih];ring
+def terms (p:Zhr) (d:ℕ):Raw:=p.map fun t=>(t.1,t.2.num*((d/t.2.den:ℕ):ℤ))
+def fits (p:Zhr) (d:ℕ):Bool:=p.all fun t=>d%t.2.den==0
+abbrev termVal (v:ℕ→ℝ) (p:Zhr) (d:ℕ) (h:fits p d=true):valR v (terms p d)=d*eval v p:=by
+ induction p with
+ | nil=>simp [valR,terms]
+ | cons t p ih=>
+   simp only [fits,List.all_cons,Bool.and_eq_true,beq_iff_eq] at h
+   have h1:=Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero h.1)
+   have hd:(t.2.den:ℝ)*(↑(d/t.2.den:ℕ):ℝ)=d:=by exact_mod_cast h1
+   have he:(t.2.num:ℝ)=(t.2:ℝ)*t.2.den:=by
+     rw [Rat.cast_def,div_mul_cancel₀]
+     exact_mod_cast t.2.den_nz
+   change (↑(t.2.num*((d/t.2.den:ℕ):ℤ)):ℝ)*(t.1.map v).prod+valR v (terms p d)=_
+   rw [eval_cons,ih h.2,Int.cast_mul,Int.cast_natCast,he, mul_assoc (t.2:ℝ),hd]
+   ring
+def rawMul (p q:Raw):Raw:=p.flatMap fun a=>q.map fun b=>(monomMul a.1 b.1,a.2*b.2)
+abbrev rawVal (v:ℕ→ℝ) (p q:Raw):valR v (rawMul p q)=valR v p*valR v q:=by
+ induction p with
+ | nil=>simp [rawMul,valR]
+ | cons a p ih=>
+   simp only [rawMul,valR,List.flatMap_cons,List.map_append,List.sum_append,List.map_cons,List.sum_cons] at ih ⊢
+   rw [ih,add_mul]
+   congr 1
+   clear ih
+   induction q with
+   | nil=>simp
+   | cons b q ihq=>
+     simp only [List.map_cons,List.sum_cons,Int.cast_mul,Zcd]
+     rw [ihq]
+     ring
+def rawSum (p:List Raw):Raw:=p.flatten
+abbrev sumVal (v:ℕ→ℝ) (p:List Raw):valR v (rawSum p)=(p.map (valR v)).sum:=by
+ simp only [valR,rawSum,List.map_flatten,List.sum_flatten,List.map_map,Function.comp_def]
+ rfl
+def rawProd:List Raw→Raw
+ | []=>[([],1)]
+ | [a]=>a
+ | a::b::p=>rawMul a (rawProd (b::p))
+abbrev prodVal (v:ℕ→ℝ) (p:List Raw):valR v (rawProd p)=(p.map (valR v)).prod:=by
+ induction p with
+ | nil=>simp [valR,rawProd]
+ | cons a p ih=>
+   cases p with
+   | nil=>simp [rawProd]
+   | cons b p=>simp only [rawProd,rawVal,ih,List.map_cons,List.prod_cons]
+def rawMoment (e:FU.Zht):Zhr:=reduceCode e.a e.b e.d
+def dataM:ℕ→Raw
+ | 0=>[([29],1)]
+ | 1=>[([2],1)]
+ | 2=>[([0],1)]
+ | 3=>[([4],1)]
+ | 4=>[([0],1),([5],-1)]
+ | 5=>[([13],1)]
+ | 6=>[([0],1),([5],-1),([6],-1)]
+ | 7=>[([14],1)]
+ | 8=>[([0],1),([5],-1),([6],-1),([7],-1)]
+ | 9=>[([],1),([1],-1)]
+ | 10=>[]
+ | 11=>[([3],1)]
+ | 12=>[([8],1)]
+ | 13=>[([11],1)]
+ | 14=>[([9],1)]
+ | 15=>[([12],1)]
+ | 16=>[([10],1)]
+ | 18=>[([0],-1),([29],1)]
+ | 19=>[([2],1),([4],-1)]
+ | 20=>[([5],1)]
+ | 21=>[([4],1),([13],-1)]
+ | 22=>[([6],1)]
+ | 23=>[([13],1),([14],-1)]
+ | 24=>[([7],1)]
+ | 27=>[([],1),([1],-1),([3],-1)]
+ | 28=>[([8],-1)]
+ | 29=>[([3],1),([11],-1)]
+ | 30=>[([8],1),([9],-1)]
+ | 31=>[([11],1),([12],-1)]
+ | 32=>[([9],1),([10],-1)]
+ | 36=>[([0],-1),([5],-1),([29],1)]
+ | 37=>[([2],1),([4],-2),([13],1)]
+ | 38=>[([5],1),([6],-1)]
+ | 39=>[([4],1),([13],-2),([14],1)]
+ | 40=>[([6],1),([7],-1)]
+ | 45=>[([],1),([1],-1),([3],-2),([11],1)]
+ | 46=>[([8],-2),([9],1)]
+ | 47=>[([3],1),([11],-2),([12],1)]
+ | 48=>[([8],1),([9],-2),([10],1)]
+ | 54=>[([0],-1),([5],-2),([6],1),([29],1)]
+ | 55=>[([2],1),([4],-3),([13],3),([14],-1)]
+ | 56=>[([5],1),([6],-2),([7],1)]
+ | 63=>[([],1),([1],-1),([3],-3),([11],3),([12],-1)]
+ | 64=>[([8],-3),([9],3),([10],-1)]
+ | 72=>[([0],-1),([5],-3),([6],3),([7],-1),([29],1)]
+ | _=>[]
+def cached (e:FU.Zht):Raw:=
+ if e.d=0 ∧ e.a+e.b≤8 then dataM (e.a*9+e.b) else terms (rawMoment e) 1
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev momentCheck (a b:Fin 9) (h:a.val+b.val≤8):
+ dataM (a.val*9+b.val) = (terms (reduceCode a.val b.val 0) 1).filter (fun t=>t.2!=0):=
+ (show ∀ a b:Fin 9,a.val+b.val≤8→ dataM (a.val*9+b.val) = (terms (reduceCode a.val b.val 0) 1).filter (fun t=>t.2!=0) by decide +kernel) a b h
+abbrev filterVal (v:ℕ→ℝ) (p:Raw):valR v (p.filter (fun t=>t.2!=0))=valR v p:=by
+ induction p with
+ | nil=>rfl
+ | cons a p ih=>
+   by_cases h:a.2=0 <;> simp [valR,h] at ih ⊢ <;> rw [ih]
+abbrev cachedVal (v:ℕ→ℝ) (e:FU.Zht):valR v (cached e)=valR v (terms (rawMoment e) 1):=by
+ unfold cached
+ split
+ · next h=>
+   rw [momentCheck ⟨e.a,by omega⟩ ⟨e.b,by omega⟩ h.2,filterVal]
+   simp only [rawMoment,h.1]
+ · rfl
+def recordD (d:ℕ) {r:ℕ} (a:Zhr × Z5 r):Raw:=
+ rawMul (terms a.1 d) (rawProd (List.ofFn fun i=>cached (a.2 i)))
+def validD (d:ℕ) {r:ℕ} (a:Zhr × Z5 r):Bool:=
+ fits a.1 d && (List.ofFn fun i=>let e:=a.2 i;e.d==0 && e.a+e.b≤8).all id
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev fitMoment (a b:Fin 9) (h:a.val+b.val≤8):fits (reduceCode a.val b.val 0) 1=true:=
+ (show ∀ a b:Fin 9,a.val+b.val≤8→fits (reduceCode a.val b.val 0) 1=true by decide +kernel) a b h
+abbrev fitCached (e:FU.Zht) (h:(e.d==0 && decide (e.a+e.b≤8))=true):fits (rawMoment e) 1=true:=by
+ simp only [Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
+ rw [rawMoment,h.1]
+ exact fitMoment ⟨e.a,by omega⟩ ⟨e.b,by omega⟩ h.2
+abbrev recordDVal (v:ℕ→ℝ) (d:ℕ) {r:ℕ} (a:Zhr × Z5 r) (ha:validD d a=true):
+ valR v (recordD d a)=d*eval v (mul a.1 (Z6c a.2)):=by
+ simp only [validD,Bool.and_eq_true,List.all_eq_true,List.mem_ofFn,id_eq] at ha
+ rw [recordD,rawVal,termVal v _ _ ha.1,prodVal,eval_mul,Z6c,Z3f,
+   List.map_ofFn,List.map_ofFn,List.prod_ofFn,List.prod_ofFn,mul_assoc]
+ congr 1
+ apply congrArg (fun x=>eval v a.1*x)
+ apply Finset.prod_congr rfl
+ intro i _
+ simp only [Function.comp_apply]
+ rw [cachedVal,termVal v _ _ (fitCached _ (ha.2 _ ⟨i,rfl⟩)),Nat.cast_one,one_mul]
+ rfl
+def rawAllD (d:ℕ) {r:ℕ} (p:Zhs r):Raw:=rawSum (p.map (recordD d))
+abbrev allDVal (v:ℕ→ℝ) (d:ℕ) {r:ℕ} (p:Zhs r) (h:p.all (validD d)=true):
+ valR v (rawAllD d p)=d*eval v (integral p):=by
+ induction p with
+ | nil=>simp [rawAllD,rawSum,valR,integral,Z2x]
+ | cons a p ih=>
+   simp only [List.all_cons,Bool.and_eq_true] at h
+   simp only [rawAllD,sumVal,integral,Z2x,List.map_cons,List.sum_cons,recordDVal v d a h.1,mul_add]
+   rw [rawAllD,sumVal,integral,Z2x] at ih
+   rw [ih h.2]
+abbrev Keyed:=List ((ℕ × List ℕ) × ℤ)
+def keyVal (v:ℕ→ℝ) (p:Keyed):ℝ:=(p.map fun t=>(t.2:ℝ)*(t.1.2.map v).prod).sum
+abbrev keySumVal (v:ℕ→ℝ) (p:List Keyed):keyVal v p.flatten=(p.map (keyVal v)).sum:=by
+ simp only [keyVal,List.map_flatten,List.sum_flatten,List.map_map,Function.comp_def]
+ rfl
+def mergeR:ℕ→Keyed→Keyed→Keyed
+ | 0,p,q=>p++q
+ | _,[],q=>q
+ | _,p,[]=>p
+ | n+1,a::p,b::q=>
+    if a.1.1 < b.1.1 then a::mergeR n p (b::q)
+    else if a.1.1=b.1.1 ∧ a.1.2=b.1.2 then (a.1,a.2+b.2)::mergeR n p q
+    else b::mergeR n (a::p) q
+abbrev mergeVal (v:ℕ→ℝ) (n:ℕ) (p q:Keyed):keyVal v (mergeR n p q)=keyVal v p+keyVal v q:=by
+ induction n generalizing p q with
+ | zero=>simp [mergeR,keyVal]
+ | succ n ih=>
+   cases p with
+   | nil=>simp [mergeR,keyVal]
+   | cons a p=>
+     cases q with
+     | nil=>simp [mergeR,keyVal]
+     | cons b q=>
+       simp only [mergeR]
+       simp only [keyVal,List.map_cons,List.sum_cons] at ih ⊢
+       split
+       · simp [ih];ring
+       · split
+         · next h=>simp [ih,h.2];ring
+         · simp [ih];ring
+def pairR:List Keyed→List Keyed
+ | a::b::t=>mergeR 1000000 a b::pairR t
+ | t=>t
+abbrev pairVal (v:ℕ→ℝ) :∀ p,(List.map (keyVal v) (pairR p)).sum=(p.map (keyVal v)).sum
+ | []=>rfl
+ | [_]=>rfl
+ | a::b::p=>by simp only [pairR,List.map_cons,List.sum_cons,mergeVal,pairVal v p,add_assoc]
+def treeR:ℕ→List Keyed→Keyed
+ | 0,t=>t.flatten
+ | _,[]=>[]
+ | _,[a]=>a
+ | n+1,a::b::t=>treeR n (pairR (a::b::t))
+abbrev treeVal (v:ℕ→ℝ) (n:ℕ) (p:List Keyed):keyVal v (treeR n p)=(p.map (keyVal v)).sum:=by
+ induction n generalizing p with
+ | zero=>exact keySumVal v p
+ | succ n ih=>
+   match p with
+   | []=>rfl
+   | [a]=>simp [treeR]
+   | a::b::p=>rw [treeR,ih,pairVal]
+def unkey (p:Keyed):Raw:=p.map fun t=>(t.1.2,t.2)
+abbrev unkeyVal (v:ℕ→ℝ) (p:Keyed):valR v (unkey p)=keyVal v p:=by
+ simp [keyVal,unkey,valR,Function.comp_def]
+def topKey (a:List ℕ × ℤ):Keyed:=[((FV.encode a.1,a.1),a.2)]
+def joinR (p:Raw):Raw:=unkey (treeR 40 (p.map topKey))
+abbrev joinVal (v:ℕ→ℝ) (p:Raw):valR v (joinR p)=valR v p:=by
+ rw [joinR,unkeyVal,treeVal]
+ simp only [topKey,keyVal,valR,List.map_map,Function.comp_def,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero]
+def liftMoments (e:Z5 2) (p:Zhs 2):Zhs 2:=
+ p.map fun a=>(a.1,fun j=>(e j).add (a.2 j))
+abbrev momentScale (v:ℕ→ℝ) (m:ℤ) (e:Z5 2) (p:Zhs 2):
+ eval v (integral (Fh.tensorProduct [([([],((m:ℚ)/4))],e)] p))=
+ ((m:ℝ)/4)*eval v (integral (liftMoments e p)):=by
+ simp only [Fh.tensorProduct,List.flatMap_cons,List.flatMap_nil,List.append_nil,
+   integral,liftMoments,Z2x,List.map_map,Function.comp_def,eval_mul,
+   eval_cons,eval_nil,List.map_nil,List.prod_nil,mul_one,add_zero,Rat.cast_div,
+   Rat.cast_intCast,Rat.cast_ofNat,mul_assoc]
+ exact (List.sum_map_mul_left p (fun a=>eval v a.1*eval v (Z6c (fun j=>(e j).add (a.2 j)))) _)
+def keyRows (ps:List Raw):Raw:=unkey (treeR 40 (ps.map fun p=>p.map fun x=>((FV.encode x.1,x.1),x.2)))
+abbrev keyRowsVal (v:ℕ→ℝ) (ps:List Raw):valR v (keyRows ps)=valR v ps.flatten:=by
+ rw [keyRows,unkeyVal,treeVal,←rawSum,sumVal]
+ simp only [keyVal,List.map_map,Function.comp_def]
+ rfl
+def pairsRaw (p q:Raw):List Raw:=p.map fun a=>q.map fun b=>(monomMul a.1 b.1,a.2*b.2)
+abbrev pairsVal (v:ℕ→ℝ) (p q:Raw):valR v (pairsRaw p q).flatten=valR v p*valR v q:=by
+ rw [←rawVal,rawMul,List.flatMap_def]
+ rfl
+def partRows (a:Zhr × Z5 2):List Raw:=
+ (terms a.1 233280).flatMap fun t=>
+ (pairsRaw (cached (a.2 0)) (cached (a.2 1))).map (rawMul [t])
+abbrev partRowsVal (v:ℕ→ℝ) (a:Zhr × Z5 2):
+ valR v (partRows a).flatten=valR v (recordD 233280 a):=by
+ unfold partRows recordD
+ rw [rawVal,prodVal]
+ simp only [List.ofFn_succ,List.ofFn_zero,List.map_cons,List.map_nil,List.prod_cons,List.prod_nil,mul_one]
+ generalize terms a.1 233280=p
+ induction p with
+ | nil=>simp [valR]
+ | cons x p ih=>
+   simp only [List.flatMap_cons,List.flatten_append,show ∀r t,valR v (r++t)=valR v r+valR v t from fun r t=>by simp [valR],ih]
+   rw [show ∀ ps:List Raw,valR v ps.flatten=(ps.map (valR v)).sum from sumVal v,List.map_map]
+   simp only [Function.comp_def,rawVal]
+   have hw:=pairsVal v (cached (a.2 0)) (cached (a.2 1))
+   rw [←rawSum,sumVal] at hw
+   rw [List.sum_map_mul_left,hw]
+   change _=valR v (x::p)*(valR v (cached (a.2 0))*valR v (cached (a.2 1)))
+   simp only [valR,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero,show (Fin.succ (0:Fin 1))=(1:Fin 2) from rfl]
+   ring
+def partsAll (p:Zhs 2):Raw:=keyRows (p.flatMap partRows)
+abbrev partsVal (v:ℕ→ℝ) (p:Zhs 2):
+ valR v (partsAll p)=valR v (rawAllD 233280 p):=by
+ rw [partsAll,keyRowsVal]
+ induction p with
+ | nil=>rfl
+ | cons x p ih=>
+   simp only [List.flatMap_cons,List.flatten_append,rawAllD,rawSum,List.map_cons,List.flatten_cons,show ∀r t,valR v (r++t)=valR v r+valR v t from fun r t=>by simp [valR],partRowsVal]
+   exact congrArg (_+·) ih
+def weightSum (m:ℤ) (e:Z5 2) (p:Zhs 2):Raw:=
+ (partsAll (liftMoments e p)).map fun t=>(t.1,m*t.2)
+abbrev weightVal (v:ℕ→ℝ) (m:ℤ) (e:Z5 2) (p:Zhs 2)
+ (h:(liftMoments e p).all (validD 233280)=true):
+ valR v (weightSum m e p)=933120*eval v (integral (Fh.tensorProduct [([([],((m:ℚ)/4))],e)] p)):=by
+ have hv (t:Raw):valR v (t.map fun x=>(x.1,m*x.2))=m*valR v t:=by
+   induction t with
+   | nil=>simp [valR]
+   | cons x t ih=>simp [valR] at ih ⊢;rw [ih];ring
+ rw [weightSum,hv,partsVal,allDVal v _ _ h,momentScale]
+ norm_num
+ ring
+def compareR (a:Raw) (q:Fin 27):Raw:=
+ keyRows (a::(List.ofFn (rawH q)).map (rawScale (-1)))
+abbrev compareVal (v:ℕ→ℝ) (a:Raw) (q:Fin 27):valR v (compareR a q)=valR v a-valR v (rawH5 q):=by
+ rw [compareR,keyRowsVal,List.flatten_cons,show ∀r t,valR v (r++t)=valR v r+valR v t from fun r t=>by simp [valR],rawH5,show ∀ps:List Raw,valR v ps.flatten=(ps.map (valR v)).sum from sumVal v,show ∀ps:List Raw,valR v ps.flatten=(ps.map (valR v)).sum from sumVal v]
+ rw [List.map_map]
+ simp only [Function.comp_def,rawScaleVal,Int.cast_neg,Int.cast_one]
+ rw [List.sum_map_mul_left]
+ ring
+def equalRaw (a:Raw) (q:Fin 27):Bool:=
+ (compareR a q).all fun x=>x.2==0
+abbrev equalRawVal (v:ℕ→ℝ) (a:Raw) (q:Fin 27) (h:equalRaw a q=true):
+ valR v a=933120*eval v (Zh5 q):=by
+ simp only [equalRaw] at h
+ have hz:valR v (compareR a q)=0:=by
+   unfold valR
+   apply List.sum_eq_zero
+   intro x hx
+   obtain ⟨y,hy,rfl⟩:=List.mem_map.mp hx
+   exact by rw [beq_iff_eq.mp (List.all_eq_true.mp h y hy)];simp
+ rw [compareVal,hVal v (rawH5 q)] at hz
+ unfold Zh5
+ norm_num at hz
+ linarith
+def checkTwo (m:ℤ) (e:Z5 2) (p:Zhs 2) (q:Fin 27):Bool:=
+ (liftMoments e p).all (validD 233280) && equalRaw (weightSum m e p) q
+abbrev checkTwoVal (v:ℕ→ℝ) (m:ℤ) (e:Z5 2) (p:Zhs 2) (q:Fin 27) (h:checkTwo m e p q=true):
+ eval v (integral (Fh.tensorProduct [([([],((m:ℚ)/4))],e)] p))=eval v (Zh5 q):=by
+ simp only [checkTwo,Bool.and_eq_true] at h
+ have hz:=equalRawVal v _ _ h.2
+ rw [weightVal v _ _ _ h.1] at hz
+ linarith
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Ze5:integral (Zdt 0)=Zdz:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Ze5 (v:ℕ→ℝ):eval v (integral (Zdt 0))=eval v Zdz:=
+ checkTwoVal v (1) ![⟨0,0,0⟩,⟨0,0,0⟩] _ 5 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Ze6:integral (Zdt 1)=Ze0:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Ze6 (v:ℕ→ℝ):eval v (integral (Zdt 1))=eval v Ze0:=by
+ have h:=checkTwoVal v (-2) ![⟨0,1,0⟩,⟨0,1,0⟩] Fh.qFive 6 (by decide +kernel)
+ rw [show ((-2:ℤ):ℚ)/4=(-1/2:ℚ) by norm_num] at h
+ exact h
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Ze7:integral (Zdt 2)=Ze1:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Ze7 (v:ℕ→ℝ):eval v (integral (Zdt 2))=eval v Ze1:=
+ checkTwoVal v (1) ![⟨0,2,0⟩,⟨0,2,0⟩] _ 7 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Ze8:integral (Zdt 3)=Ze2:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Ze8 (v:ℕ→ℝ):eval v (integral (Zdt 3))=eval v Ze2:=by
+ have h:=checkTwoVal v (-2) ![⟨1,0,0⟩,⟨1,0,0⟩] Fh.qFive 8 (by decide +kernel)
+ rw [show ((-2:ℤ):ℚ)/4=(-1/2:ℚ) by norm_num] at h
+ exact h
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Ze9:integral (Zdt 4)=Ze3:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Ze9 (v:ℕ→ℝ):eval v (integral (Zdt 4))=eval v Ze3:=by
+ have h:=checkTwoVal v (2) ![⟨1,1,0⟩,⟨1,1,0⟩] Fh.qFive 9 (by decide +kernel)
+ rw [show ((2:ℤ):ℚ)/4=(1/2:ℚ) by norm_num] at h
+ exact h
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zea:integral (Zdt 5)=Ze4:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zea (v:ℕ→ℝ):eval v (integral (Zdt 5))=eval v Ze4:=
+ checkTwoVal v (1) ![⟨2,0,0⟩,⟨2,0,0⟩] _ 10 (by decide +kernel)
+def mom (e:FU.Zht):Zhr:=reduceCode e.a e.b e.d
+abbrev factor (v:ℕ→ℝ) (w:Zhr × Z5 2) (p:Zhs 2):
+    eval v (integral (Fh.tensorProduct (Fh.liftTwo 0 1 [w]) (Fh.liftTwo 0 2 p))) =
+    eval v (mom (w.2 1)) * eval v (integral (Fh.tensorProduct [(w.1,![w.2 0,⟨0,0,0⟩])] p)):=by
+  simp only [Fh.liftTwo,List.map_cons,List.map_nil,Fh.tensorProduct,
+    List.flatMap_cons,List.flatMap_nil,List.append_nil,integral,Z2x,
+    List.map_map,Function.comp_def,eval_mul]
+  rw [← List.sum_map_mul_left]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro b _
+  simp only [Z6c,Z3f,List.map_ofFn,List.prod_ofFn,Function.comp_apply,
+    Fin.prod_univ_succ,Fin.prod_univ_zero]
+  simp [show (0:Fin 3) ≠ 2 by decide,show (2:Fin 3) ≠ 0 by decide,
+    show (2:Fin 3) ≠ 1 by decide,show (1:Fin 3) ≠ 0 by decide,
+    show (1:Fin 3) ≠ 2 by decide,show (0:Fin 3) ≠ 1 by decide,
+    FU.Zht.add,mom]
+  ring
+abbrev Zdj (v:ℕ → ℝ) : eval v (integral (Zdw 0 true))=eval v Zdd:=by
+  let w:Zhr × Z5 2:=([([],(1/4))],![⟨0,0,0⟩,⟨0,0,0⟩])
+  change eval v (integral (Fh.tensorProduct (Fh.liftTwo 0 1 [w]) (Fh.liftTwo 0 2 Fh.qFive)))=_
+  rw [factor]
+  have h:mom (w.2 1)=varCode 29:=by rfl
+  rw [h,eval_var]
+  change v 29 * eval v (integral (Zdt 0))=_
+  rw [Ze5,Zdd,eval_mul,eval_var]
+def checkThree (m:ℤ) (e:FU.Zht) (p:Zhs 2) (q:Fin 27):Bool:=
+ let u:=![e,⟨0,0,0⟩]
+ (liftMoments u p).all (validD 233280) && (e.d==0 && e.a+e.b≤8) &&
+ equalRaw (keyRows (pairsRaw (cached e) (weightSum m u p))) q
+abbrev checkThreeVal (v:ℕ→ℝ) (m:ℤ) (e:FU.Zht) (p:Zhs 2) (q:Fin 27)
+ (h:checkThree m e p q=true):
+ eval v (integral (Fh.tensorProduct (Fh.liftTwo 0 1 [([([],((m:ℚ)/4))],![e,e])]) (Fh.liftTwo 0 2 p)))=eval v (Zh5 q):=by
+ rw [factor]
+ simp only [checkThree,Bool.and_eq_true] at h
+ have hz:=equalRawVal v _ _ h.2
+ rw [keyRowsVal,pairsVal,cachedVal,termVal v _ _ (fitCached e (by simp only [Bool.and_eq_true];exact ⟨h.1.2.1,h.1.2.2⟩)),weightVal v _ _ _ h.1.1] at hz
+ norm_num at hz
+ change eval v (rawMoment e)*eval v (integral (Fh.tensorProduct [([([],((m:ℚ)/4))],![e,⟨0,0,0⟩])] p))=eval v (Zh5 q)
+ linarith
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zdj:integral (Zdw 0 true)=Zdd:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zdk (v:ℕ→ℝ):eval v (integral (Zdw 1 true))=eval v Zde:=by
+ have h:=checkThreeVal v (-2) ⟨0,1,0⟩ Fh.qFive 13 (by decide +kernel)
+ rw [show ((-2:ℤ):ℚ)/4=(-1/2:ℚ) by norm_num] at h
+ exact h
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zdk:integral (Zdw 1 true)=Zde:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zdl (v:ℕ→ℝ):eval v (integral (Zdw 2 true))=eval v Zdf:=
+ checkThreeVal v (1) ⟨0,2,0⟩ _ 14 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zdl:integral (Zdw 2 true)=Zdf:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zdm (v:ℕ→ℝ):eval v (integral (Zdw 3 true))=eval v Zdg:=by
+ have h:=checkThreeVal v (-2) ⟨1,0,0⟩ Fh.qFive 15 (by decide +kernel)
+ rw [show ((-2:ℤ):ℚ)/4=(-1/2:ℚ) by norm_num] at h
+ exact h
+abbrev Zdn (v:ℕ→ℝ):eval v (integral (Zdw 4 true))=eval v Zdh:=by
+  let w:Zhr × Z5 2:=([([],(1/2))],![⟨1,1,0⟩,⟨1,1,0⟩])
+  change eval v (integral (Fh.tensorProduct (Fh.liftTwo 0 1 [w]) (Fh.liftTwo 0 2 Fh.qFive)))=_
+  rw [factor]
+  have h:mom (w.2 1)=[]:=by rfl
+  rw [h,eval_nil,zero_mul,Zdh,eval_nil]
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zdm:integral (Zdw 3 true)=Zdg:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zfj (v:ℕ→ℝ):eval v (integral (Zfc true 0))=eval v Zff:=
+ checkThreeVal v 1 ⟨2,0,0⟩ _ 0 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zdn:integral (Zdw 4 true)=Zdh:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zfl (v:ℕ→ℝ):eval v (integral (Zfc true 1))=eval v Zfg:=
+ checkThreeVal v 1 ⟨2,0,0⟩ _ 1 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zf7:integral (Zdw 0 false)=Zdd:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zfn (v:ℕ→ℝ):eval v (integral (Zfc true 2))=eval v Zfh:=
+ checkThreeVal v 1 ⟨2,0,0⟩ _ 2 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zf8:integral (Zdw 1 false)=Zde:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zf9:integral (Zdw 2 false)=Zdf:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfa:integral (Zdw 3 false)=Zdg:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfb:integral (Zdw 4 false)=Zdh:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfj:integral (Zfc true 0)=Zff:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfl:integral (Zfc true 1)=Zfg:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfn:integral (Zfc true 2)=Zfh:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfp:integral (Zfc true 3)=Zfi:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfk:integral (Zfc false 0)=Zff:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfm:integral (Zfc false 1)=Zfg:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfo:integral (Zfc false 2)=Zfh:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfq:integral (Zfc false 3)=Zfi:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
+abbrev Zfp (v:ℕ→ℝ):eval v (integral (Zfc true 3))=eval v Zfi:=
+ checkThreeVal v 1 ⟨2,0,0⟩ _ 3 (by decide +kernel)
+abbrev splitFour {α:Type*} (p:List α) (h:p.length=28):
+ p=(p.drop (7*0)).take 7++(p.drop (7*1)).take 7++
+    (p.drop (7*2)).take 7++(p.drop (7*3)).take 7:=by
+ have eq:(p.drop 21).take 7=p.drop 21:=List.take_of_length_le (by rw [List.length_drop,h])
+ simp only [Nat.mul_zero,Nat.mul_one,List.drop_zero,show 7*2=14 from rfl,show 7*3=21 from rfl,eq,List.append_assoc]
+ rw [show p.drop 21=(p.drop 14).drop 7 by rw [List.drop_drop]]
+ rw [List.take_append_drop]
+ rw [show p.drop 14=(p.drop 7).drop 7 by rw [List.drop_drop]]
+ rw [List.take_append_drop,List.take_append_drop]
 abbrev Zfd (side:Bool):Zdw 5 side=
- Zfc side 0 ++ Zfc side 1 ++ Zfc side 2 ++ Zfc side 3:=by cases side <;> decide +kernel
+ Zfc side 0 ++ Zfc side 1 ++ Zfc side 2 ++ Zfc side 3:=by
+ have h:=splitFour Fh.qFive rfl
+ unfold Zdw Zfc
+ cases side <;> simp only [if_true,Bool.false_eq_true,if_false]
+ all_goals
+   conv_lhs => rw [h]
+   have hp:((Fh.liftTwo 0 1 Fh.weight).drop 5).take 1=[([([],(1/4))],fun i:Fin 3=>if i=0 then ⟨2,0,0⟩ else if i=1 then ⟨2,0,0⟩ else ⟨0,0,0⟩)]:=by rfl
+   rw [hp]
+   simp only [Fh.liftTwo,List.map_append,Fh.tensorProduct,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
 abbrev Zfu (v:ℕ → ℝ) (ps:List Zhr) :
    eval v ps.flatten=(ps.map (eval v)).sum:=by
  induction ps with
@@ -1679,131 +1990,47 @@ abbrev Zfu (v:ℕ → ℝ) (ps:List Zhr) :
  | cons a ps ih=>
    change eval v (a++ps.flatten)=eval v a+(ps.map (eval v)).sum
    rw [eval_append,ih]
-abbrev Zfv (v:ℕ → ℝ) (f:Fin 8 → Zhr) :
-   eval v (List.ofFn f).flatten=∑ i,eval v (f i):=by
- rw [Zfu]
- simp only [List.map_ofFn,List.sum_ofFn,Function.comp_apply]
-abbrev Zfw {n:ℕ} (v:ℕ → ℝ) (f:Fin n → Fin 8 → Zhr) (g:Fin 8 → Zhr)
-   (hc : ∀ i:Fin 8,trim (Zj
-     ((List.ofFn (fun j=>f j i))++[scale (-1) (g i)]))=[]) :
-   eval v (Zj (List.ofFn (fun j=>(List.ofFn (f j)).flatten)))=
-     eval v (List.ofFn g).flatten:=by
- have h (i:Fin 8):(∑ j,eval v (f j i))=eval v (g i):=by
-   have he:=congrArg (eval v) (hc i)
-   simp only [eval_trim,Z2x,List.map_append,List.sum_append,
-     List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,eval_scale,eval_nil,
-     Rat.cast_neg,Rat.cast_one,neg_one_mul,add_zero,List.map_ofFn,List.sum_ofFn,Function.comp_apply] at he
-   linarith only [he]
- rw [Z2x]
- simp only [List.map_ofFn,List.sum_ofFn,Function.comp_apply,Zfv]
- rw [Finset.sum_comm]
- exact Finset.sum_congr rfl (fun i hi=>h i)
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfx:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (0:Fin 8)))++
-   [scale (-1) (Zfs 4 (0:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfy:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (1:Fin 8)))++
-   [scale (-1) (Zfs 4 (1:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zfz:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (2:Fin 8)))++
-   [scale (-1) (Zfs 4 (2:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg0:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (3:Fin 8)))++
-   [scale (-1) (Zfs 4 (3:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg1:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (4:Fin 8)))++
-   [scale (-1) (Zfs 4 (4:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg2:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (5:Fin 8)))++
-   [scale (-1) (Zfs 4 (5:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg3:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (6:Fin 8)))++
-   [scale (-1) (Zfs 4 (6:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg4:trim (Zj
- ((List.ofFn (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩ (7:Fin 8)))++
-   [scale (-1) (Zfs 4 (7:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg5:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (0:Fin 8)))++
-   [scale (-1) (Zfs 11 (0:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg6:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (1:Fin 8)))++
-   [scale (-1) (Zfs 11 (1:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg7:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (2:Fin 8)))++
-   [scale (-1) (Zfs 11 (2:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg8:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (3:Fin 8)))++
-   [scale (-1) (Zfs 11 (3:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zg9:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (4:Fin 8)))++
-   [scale (-1) (Zfs 11 (4:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zga:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (5:Fin 8)))++
-   [scale (-1) (Zfs 11 (5:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgb:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (6:Fin 8)))++
-   [scale (-1) (Zfs 11 (6:Fin 8))]))=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgc:trim (Zj
- ((List.ofFn (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩ (7:Fin 8)))++
-   [scale (-1) (Zfs 11 (7:Fin 8))]))=[]:=by decide +kernel
-abbrev Zfe (v:ℕ → ℝ) :
-   eval v (Zj [Zff,Zfg,Zfh,Zfi])=eval v Zdi:=by
- have h:=Zfw v (fun j:Fin 4=>Zfs ⟨j.val,by omega⟩) (Zfs 4) (by
-   intro i
-   fin_cases i
-   · exact Zfx
-   · exact Zfy
-   · exact Zfz
-   · exact Zg0
-   · exact Zg1
-   · exact Zg2
-   · exact Zg3
-   · exact Zg4
-)
- simp only [Z2x,List.map_ofFn,List.sum_ofFn,Function.comp_apply,
-   Fin.sum_univ_succ,Fin.sum_univ_zero,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,
-   add_zero] at h ⊢
- exact h
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+def Zdi:=[Zff,Zfg,Zfh,Zfi].flatten
+abbrev splitSix {r:ℕ} (p q:Zhs r)
+    (h:p.length=6) :
+    Fh.tensorProduct p q=
+      Fh.tensorProduct ((p.drop 0).take 1) q++
+      Fh.tensorProduct ((p.drop 1).take 1) q++
+      Fh.tensorProduct ((p.drop 2).take 1) q++
+      Fh.tensorProduct ((p.drop 3).take 1) q++
+      Fh.tensorProduct ((p.drop 4).take 1) q++
+      Fh.tensorProduct ((p.drop 5).take 1) q:=by
+  have he:p=(p.drop 0).take 1++(p.drop 1).take 1++(p.drop 2).take 1++
+    (p.drop 3).take 1++(p.drop 4).take 1++(p.drop 5).take 1:=by
+    cases p with
+    | nil=>simp at h
+    | cons a p=>
+      cases p with
+      | nil=>simp at h
+      | cons b p=>
+        cases p with
+        | nil=>simp at h
+        | cons c p=>
+          cases p with
+          | nil=>simp at h
+          | cons d p=>
+            cases p with
+            | nil=>simp at h
+            | cons e p=>
+              cases p with
+              | nil=>simp at h
+              | cons f p=>
+                have hp:p=[]:=List.length_eq_zero_iff.mp (by simp only [List.length_cons] at h;omega)
+                subst p
+                rfl
+  conv_lhs => rw [he]
+  simp only [Fh.tensorProduct,List.flatMap_append]
 abbrev Zdx:Fh.Zcn=
- Zdt 0 ++ Zdt 1 ++ Zdt 2 ++ Zdt 3 ++ Zdt 4 ++ Zdt 5:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+ Zdt 0 ++ Zdt 1 ++ Zdt 2 ++ Zdt 3 ++ Zdt 4 ++ Zdt 5:=splitSix _ _ rfl
 abbrev Zdb:Fh.Zcu=
- Zdw 0 true ++ Zdw 0 false ++ Zdw 1 true ++ Zdw 1 false ++ Zdw 2 true ++ Zdw 2 false ++ Zdw 3 true ++ Zdw 3 false ++ Zdw 4 true ++ Zdw 4 false ++ Zdw 5 true ++ Zdw 5 false:=by decide +kernel
+ Zdw 0 true ++ Zdw 0 false ++ Zdw 1 true ++ Zdw 1 false ++ Zdw 2 true ++ Zdw 2 false ++ Zdw 3 true ++ Zdw 3 false ++ Zdw 4 true ++ Zdw 4 false ++ Zdw 5 true ++ Zdw 5 false:=by
+  rw [Fh.Zcu,splitSix _ _ (by rfl)]
+  simp only [Zdw,if_true,Bool.false_eq_true,if_false,Fh.tensorProduct,List.flatMap_cons,List.flatMap_nil,List.map_append,List.append_assoc,List.append_nil,Fh.liftTwo,Fh.weight,List.map_cons,List.map_nil,List.take_succ_cons,List.take_zero,List.drop_succ_cons,List.drop_zero]
 abbrev Zdc {r:ℕ} (v:ℕ → ℝ) (a b:Zhs r) :
    eval v (integral (a++b))=eval v (integral a)+eval v (integral b):=by
  simp only [integral,List.map_append,Z2x,List.sum_append]
@@ -1811,100 +2038,136 @@ abbrev Zdo (v:ℕ → ℝ) :
    eval v (integral (Zdw 5 true))=eval v Zdi:=by
  rw [Zfd]
  simp only [Zdc,Zfj,Zfl,Zfn,Zfp]
- rw [←Zfe,Z2x]
+ rw [Zdi,Zfu]
  simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero]
  ring
-abbrev Zdy (v:ℕ → ℝ) :
-   eval v (integral (Zdw 5 false))=eval v Zdi:=by
- rw [Zfd]
- simp only [Zdc,Zfk,Zfm,Zfo,Zfq]
- rw [←Zfe,Z2x]
- simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero]
- ring
-noncomputable def Zdu:Zhr:=Zh5 11
-abbrev Zf3 (v:ℕ → ℝ) :
-   eval v (Zj [Zdz,Ze0,Ze1,Ze2,Ze3,Ze4])=eval v Zdu:=by
- have h:=Zfw v (fun j:Fin 6=>Zfs ⟨5+j.val,by omega⟩) (Zfs 11) (by
-   intro i
-   fin_cases i
-   · exact Zg5
-   · exact Zg6
-   · exact Zg7
-   · exact Zg8
-   · exact Zg9
-   · exact Zga
-   · exact Zgb
-   · exact Zgc
-)
- simp only [Z2x,List.map_ofFn,List.sum_ofFn,Function.comp_apply,
-   Fin.sum_univ_succ,Fin.sum_univ_zero,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,
-   add_zero] at h ⊢
- exact h
-noncomputable def Zco:Zhr:=Zdu
+abbrev swapIntegral (v:ℕ → ℝ) (p q:Zhs 2)
+    (h : ∀ a ∈ p, a.2 0 = a.2 1) :
+    eval v (integral (Fh.tensorProduct (Fh.liftTwo 0 1 p) (Fh.liftTwo 1 2 q))) =
+    eval v (integral (Fh.tensorProduct (Fh.liftTwo 0 1 p) (Fh.liftTwo 0 2 q))) := by
+  induction p with
+  | nil => simp [Fh.liftTwo,Fh.tensorProduct,integral,Z2x]
+  | cons a p ih =>
+    have ha := h a (by simp)
+    have hp := ih (fun b hb=>h b (List.mem_cons_of_mem _ hb))
+    simp only [Fh.liftTwo,List.map_cons,Fh.tensorProduct,List.flatMap_cons] at hp ⊢
+    rw [Zdc,Zdc,hp]
+    simp only [integral,Z2x,List.map_map,Function.comp_def,eval_mul]
+    apply congrArg (fun x => x + _)
+    apply congrArg List.sum
+    apply List.map_congr_left
+    intro b _
+    simp only [Z6c,Z3f,List.map_ofFn,List.prod_ofFn,Function.comp_apply,
+      Fin.prod_univ_succ,Fin.prod_univ_zero,Fin.val_zero,Fin.val_succ,
+      Matrix.cons_val_zero, Matrix.cons_val_one]
+    simp [ha,show (0:Fin 3) ≠ 2 by decide,show (2:Fin 3) ≠ 0 by decide,show (2:Fin 3) ≠ 1 by decide,show (1:Fin 3) ≠ 0 by decide,show (1:Fin 3) ≠ 2 by decide,show (0:Fin 3) ≠ 1 by decide]
+    ring
+    simp
+abbrev Zswap (v:ℕ → ℝ) (j:ℕ) :
+    eval v (integral (Zdw j false)) = eval v (integral (Zdw j true)) := by
+  simp only [Zdw,Bool.false_eq_true,if_false,if_true]
+  rw [show ((Fh.liftTwo 0 1 Fh.weight).drop j).take 1 = Fh.liftTwo 0 1 ((Fh.weight.drop j).take 1) by simp [Fh.liftTwo,List.map_drop,List.map_take]]
+  apply swapIntegral
+  intro a ha
+  have hm := List.mem_of_mem_drop (List.mem_of_mem_take ha)
+  exact (show ∀ a ∈ Fh.weight, a.2 0 = a.2 1 by decide +kernel) a hm
+def Zdu:=[Zdz,Ze0,Ze1,Ze2,Ze3,Ze4].flatten
+def Zco:=Zdu
 abbrev Zcs (v:ℕ → ℝ) :
    eval v (integral Fh.Zcn)=eval v Zco:=by
  rw [Zdx]
  simp only [Zdc,Ze5,Ze6,Ze7,Ze8,Ze9,Zea]
- rw [Zco,←Zf3,Z2x]
+ rw [Zco,Zdu,Zfu]
  simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero,add_assoc]
-noncomputable def Zgd:List Zhr:= [scale 2 Zdd,scale 2 Zde,scale 2 Zdf,scale 2 Zdg,scale 2 Zdh,scale 2 Zdi]
-noncomputable def Zcv:Zhr:=Zj Zgd
+def Zgd:List Zhr:= [scale 2 Zdd,scale 2 Zde,scale 2 Zdf,scale 2 Zdg,scale 2 Zdh,scale 2 Zdi]
+def Zcv:=Zgd.flatten
 abbrev Zcz (v:ℕ → ℝ) :
    eval v (integral Fh.Zcu)=eval v Zcv:=by
  rw [Zdb]
- simp only [Zdc,Zdj,Zdk,Zdl,Zdm,Zdn,Zdo,Zf7,Zf8,Zf9,Zfa,Zfb,Zdy]
- rw [Zcv,Zgd,Z2x]
+ simp only [Zdc,Zswap,Zdj,Zdk,Zdl,Zdm,Zdn,Zdo]
+ rw [Zcv,Zgd,Zfu]
  simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero,eval_scale,Rat.cast_ofNat]
  ring
-noncomputable def energy7:Zhr:= [([0],(566977914879664519/1024000000000000000)),([1],-1),([3],(-1668696727366317/32000000000000000)),([5],(201050152050390489/1024000000000000000)),([6],(-38656037418929623/1024000000000000000)),([7],(1142404568223919/1024000000000000000)),([11],(7499508649853/500000000000000)),([12],(-676574882233151/512000000000000000)),([0,0],(-80996844982809217/1024000000000000000)),([1,1],(1/2)),([2,2],(17668696727366317/32000000000000000)),([1,3],(1668696727366317/32000000000000000)),([3,3],(477729911550441/3200000000000000)),([2,4],(-6925964396461319/32000000000000000)),([4,4],(72319254764998923/256000000000000000)),([0,5],(-669886300905459/128000000000000000)),([5,5],(-126093583943949303/1024000000000000000)),([0,6],(669886300905459/64000000000000000)),([5,6],(2842745856225253/32000000000000000)),([6,6],(-300594650882867/3200000000000000)),([5,7],(-163200652603417/32000000000000000)),([6,7],(163200652603417/8000000000000000)),([7,7],(-163200652603417/16000000000000000)),([8,8],(-48457470633886281/256000000000000000)),([8,9],(23884371418025943/128000000000000000)),([9,9],(-273115851226977/2560000000000000)),([8,10],(-163200652603417/12800000000000000)),([9,10],(489601957810251/16000000000000000)),([10,10],(-163200652603417/16000000000000000)),([1,11],(-7499508649853/500000000000000)),([3,11],(-102302585522890929/512000000000000000)),([11,11],(11062371268615227/64000000000000000)),([1,12],(676574882233151/512000000000000000)),([3,12],(2029724646699453/64000000000000000)),([11,12],(-676574882233151/6400000000000000)),([12,12],(676574882233151/16000000000000000)),([2,13],(21228466790323133/256000000000000000)),([4,13],(-202979903552009463/512000000000000000)),([13,13],(15121820562014133/64000000000000000)),([2,14],(-4736024175632057/512000000000000000)),([4,14],(4736024175632057/64000000000000000)),([13,14],(-4736024175632057/32000000000000000)),([14,14],(676574882233151/16000000000000000))]
-noncomputable def entropy:Zhr:= [([3],(-77/240)),([11],(13/320)),([0,0],(-661/960)),([2,2],(77/240)),([1,3],(77/240)),([3,3],(733/960)),([2,4],(-9/8)),([4,4],(209/192)),([0,5],(-1/160)),([5,5],(-13/24)),([0,6],(1/80)),([5,6],(1/10)),([6,6],(-1/10)),([8,8],(-37/60)),([8,9],(1/5)),([9,9],(-1/10)),([1,11],(-13/320)),([3,11],(-39/80)),([11,11],(13/40)),([2,13],(13/64)),([4,13],(-13/16)),([13,13],(13/40)),([0,29],(661/960)),([5,29],(127/960)),([6,29],(-1/160))]
-noncomputable def j2:Zhr:= [([3],(-1/4)),([0,0],(-1/4)),([2,2],(1/4)),([1,3],(1/4)),([3,3],(1/2)),([2,4],(-3/4)),([4,4],(1/2)),([0,29],(1/4))]
-noncomputable def Zek:Array ℕ:= #[1,2,20483,24579,28675,130,4227,12419,45187,49283,8451,16643,53507,57603,386,12675,45443,49539,16899,53763,57859,642,21123,25219,29315,770,25347,29443,898,33795,37891,41987,38019,42115,1410,46467,50563,1538,54915,59011,3714,5,134,20615,24711,33031,37127,390,20871,24967,33287,37383,646,45703,49799,774,45831,49927,54279,58375,54407,58503,1414,1542,266,20747,24843,33163,37259,522,21003,25099,53899,57995,54027,58123,1034,46091,50187,1162,46219,50315,1674,1802,13,398,654,782,1422,1550,530,1042,1170,1682,1810,21,662,790,918,1430,1558,3734,25,794,922,1434,1562,3738,29,926,3742,1058,1186,1314,1698,1826,1190,1318,1702,1830,1322,45,1454,1582,49,1586,1718,1846,1850]
-noncomputable def Zel:Array ℕ:= #[24794911296000,17280,10368,31104,116640,116640]
-noncomputable def coef0:Zhr:=
- Zd7 Zek Zel 10 0
-   (FD.decodeWords #[0x2e8e88fc2c9ff028802e8e88fc2ca8001cb0ba1e7dfe7df80028805d1d09f859480069701c0b7c481b0482becd3d4fdb75403a499a18180a8018402e8e88fc2c9ff04840ba3a0be8aa7ff03ec069d8dda8fe6d800])
-noncomputable def coef1:Zhr:=
- Zd7 Zek Zel 46 0
-   (FD.decodeWords #[0x83e6f280bf01bf0fa39cc2e9d003c802f282bdd1d480038c0daec2f8fe8004d70ba6c7f7cebf80028805d1d09f85948003bc0daec2f8fdff300ee4ee8ab5830bc31ea597df832403dff2e489e0019c01c1e8f5cfac482beeb7ddf3fb5403a3bbced6c7a4018402f282bdd1d3ff04840ba3a0be8aa7ff03ec06a5be92e1ce9c00,0x5c30de0b4f2f4f0039818adc681c8eb02b803dff2e489df05937284bba280307284bba1ff2304ba96a8a9ff300ce4f08885b00c18b8eaba8cef547284bba2804839829dd0ff06c80ea0c7b49f07830481948ad8ff4808b8faa78fd006e001d780b589b806d313aaa8eba38707840e9dcba5afe306bb1eb898be9f8001fc0387,0xdaec2f8fe80300daec2f8fdff231485e4b5bcff3006d7a1bcbf800bab02f2cec0cebf038c03cfa290e29001847af8e7f2d304830f99dc939c90038c27c7a294e4fb01840dbdfbc6abf803eb02f2cec0cebf03980295faf0baf002b81ea597df84])
-noncomputable def coef2:Zhr:=
- Zd7 Zek Zel 125 0
-   (FD.decodeWords #[0xb6b7c9bdff01bf1ec6b985d3a003c802fba2aac69980038c1ba39481c68004d70babadce9ada80028805d1d09f85948003bc1a97a0a89f9f301dd3afd799af0bc33d84f7f8a72407c79c91b1a0019c01c38ba587e8482bed85fc9f875403a2d88aefaad8018402fba2aac698ff04840ba3a0be8aa7ff03ec06adcbb4f9b4a800,0x959f02ff30a9baddf6af01f013dfacef9f01b42d98c38d80038b0a91bba8803c01d6eb81fe804870be9ed2ff06c81db1df89df078307bedeb4d1ff4810d1cad8ee90781380df9b80038003be80b1e002e803aef5fb87b006d326acd0c39bd778169699dfbf0398138ea194df02f41cd2e39eead706bb3cc5e889eb9001fc03a5,0xa2ff01cc0a91bba7ff480588ddd4800184049bfcfaa5c002b83d84f7f8a802b802d8d1e0d007fb1ae8f8cde6c001cc11dec7e5ff4823a28bd8bf018430a4c2f2dac702b807c79c91b19f02d0119afe859f08870a91bba8802401ccd9c6d6803001deb88ebbff2308a7cfc6e6ff3018e4d7e4beb001f01d929ac380019c0aba81,0x97f98faf541bf0c6d7e0e02f36fad7caef601ba39481c5ff2328b0c395eebf300d8bd0948fd00bb72b8a9c89ff0c04e4a2b298ff600a91bba7ff300a91bba88001fc06eeb5e8b9c0018401f3dcc7e5b704831da5ecadf5c0600cd5ea91ff301fbbc5b9bf01fc4df2e0eaf9b701841afa8ceaeef004832b8a9c89ff18058facce,0xacefa001cb69bddd9c9f02882d98c38cff01d80a91bba7ff240588ddd48001f0518bdac002870a91bba880243ccddffcbf04bf2ef0e2a8ff02881380df9aff01cb0acea48bf0028801df8098ef03ec518bdabf01e31be2c194a004bf7cb0fabdc00288169699dfc001cb35b6dba5bf028809c790cab003ec4cbfe5cff001bf70,0xfc0a91bba880240588ddd3ff03bc18dac8c9bf6002d8d1e0cf02b72996f8fabf049b2b8a9c89ff24579bcbd5c001fc11dec7e6802423a28bd8c003bc6894e4eab060119afe85a002ab0a91bba7ff180a91bba8800b0f9a98fc80184ac5e1c3bf01fb1d929ac2ff01cb1acdebd98002880aba8195a001cc3babc8c7c001fb13df,0x20f8e0e28002870a91bba880180a91bba7ff01bf0a91bba7ff180588ddd48004fc2996f8fabf540af6e9f99002ab39d3a9abbf02870cd5ea9280181fbbc5b9c001bf3092f9de8018449aecbabf04fc01a1e88e95f05446a993bdbf029f20f8e0e280049b0a91bba880240a91bba7ff01])
-noncomputable def coef3:Zhr:=
- Zd7 Zek Zel 125 0
-   (FD.decodeWords #[0xf7f5b3b6ff01bf2de3cbe898d803c80384c6aec7fea0038c29df9d8a9b9c04d70bb097bbf495a0028805d1d09f85948003bc26b8f2f5f79f302ccbc1e9f68d0bc35c94bb84b1240bb58c87e0e8019c01c49de0efde482be8bc83d3ad5403a1eee9d4f2ea01840384c6aec7fe9f04840ba3a0be8aa7ff03ec06b5b4ebc49e9600,0x2ff47c5b9addba301f03c9fc9a79701b4018af5c78be0038b1fcac7cf803c02acaaadedc04801a5fabade9f06c82db7f7d1b707830aafbcd2c8bf4818c28dadb9e4783b8af3ebf803800aeae89b9002e80586fedbe8a406d33980c4d1d68f7843cad8f1ab03983acffbaadf02f42b9fca98dc8906bb5a9893e5fdfc01fc03c3,0x1cc1fcac7ceff480fe5a3e7c00184068f83c5d6a002b85c94bb84b202b808b0b2e8fc07fb278ac099f38001cc378bfa89ff486d99e1f8ff018447d598accec902b80bb58c87e0e702d03587fcc5e308871fcac7cf8024028cdfe69ec03002c482a3c8df230bbddf97cbbf3023ee85ec88fc01f05aca99eae8019c20c0b8d1af,0x2bce87b7ccf42f01a9c294c39b6029df9d8a9b9b233d818bf9a4b330139cb9bafbd00bb7018686ad8fbf0c05c4f4ec8c9f601fcac7ceff301fcac7cf8001fc09d682ddc880018402e9c6858a8d04832a8ebc9b9d806027a6d6a2bf3061b988dbbf01fc72e1aac2928d018428aeb6a7868c0483018686ad8fbf1806cafb999bdf,0xf5c78bdf01d81fcac7ceff240fe5a3e7c001f001fcd4bcf802871fcac7cf802401bc83a2c6a704bf0191ecd7958702883b8af3ebf701cb218181fad0028805b5b48dc703ec01fcd4bcf701e3568effafb404bf0380bb88c1f4028843cad8f1ac01cb01a4d89ba88b02881da7fdd5b003ec01e7baf597e001bf02dac8fca8ab54,0xb0b2e8fb02b701808adef0cf049b018686ad8fbf24028ee68c8dc001fc378bfa8a80246d99e1f98003bc02c28af7ee8c603587fcc5e402ab1fcac7ceff181fcac7cf800b2fafebb6c01801e7b9e582f701fb5aca99eae701cb52e2e9c798028820c0b8d1b001cc01b889f9ccb801fb3c9fc9a79801cb02c5f7d6ffc70288018a,0xcf80181fcac7ceff01bf1fcac7ceff180fe5a3e7c004fc01808adef0cf5421ffac998c02ab01b3a8d1d0ef028727a6d6a2c01861b988dbc001bf0195ebd0f7801801d3d5c7b9bf04fc03f5b3c9befc5401d9a7a7d2eb029f66bbe5c0c0049b1fcac7cf80241fcac7ceff01fc1fcac7cf80240fe5a3e7bf03bc4cecec90af6008,0x66bbe5c0c002871fcac7])
-noncomputable def coef4:Zhr:=
- Zd7 Zek Zel 125 0
-   (FD.decodeWords #[0xbfd5d595ff01bf3cf49debf7e003c8038ded98aceb80038c38e48bcca8e004d70bb5848fb0d880028805d1d09f85948003bc329292aaf59f303bcda195dadf0bc37bc7f6fcb7240fa8cac2d9e0019c01c59fb3f3c8482be0d8b8c1cf5403a0ffffb9c6b00184038ded98aceaff04840ba3a0be8aa7ff03ec06bcf9dfd9b6d000,0xff5dffcdbda0cf01f07ac1d0e8df01b4029ccfd7b780038b41cbebc0803c02f0a5b5aa804801d8f8d0b4ff06c83eb7d1c59f07830cc9c0e795ff4820829a98b4b0787ab7c8a0c0038016baa688e002e806deb19c95d006d34b9fa4e4a997780189a2eb859f039877edc5d2df02f43a83ffc3d7a706bb779dc289f6f001fc03e2,0xcbebbfff4820e5f5e080018407ebefe3dfc002b87bc7f6fcb802b811b0a18eb007fb32b58aaccac001cc7286c585ff4801e1b09a8cbf01845eaeeec7929702b80fa8cac2d9df02d06d85a1adbf088741cbebc0802402aed9c9ea803003a1bea5f9ff230df1a0c6faff302deeb5bbf29001f001bbd4a89bc0019c43aef29a9f02,0x802f02dcc18181cf6038e48bcca8df2351f8b1f4e7df3019898995bad00bb702968491e5ff0c0583b5adeaff6041cbebbfff3041cbebc08001fc0bfe8dc881c0018403dbc88ed5a7048335bca687f9c06051a0cfa5ff3001c992eda9bf01fc0195efe8bfe3a7018435d4c9b7c8d0048302968491e5ff180799b9bfd0ff01cc41,0xcbebbfff2420e5f5e08001f0048cdedc80028741cbebc080240384e795c4ff04bf02aeb984abbf02887ab7c8a0bf01cb44b7fba9f002880b9d9384af03ec048cdedbff01e301b280cff2c004bf06988ac2a9e002880189a2eb85a001cb02d2aea7f29f02883bf6e2e9b003ec03d2f4e9bcf001bf05c9cfc4a58f543ccfa9a7e5,0xefbf049b02968491e5ff2404b0b7ceb5c001fc7286c586802401e1b09a8cc003bc0597ebbacb90606d85a1adc002ab41cbebbfff1841cbebc0800b62b1e1a0801803deffb9acff01fb01bbd4a89bbf01cb01abd0b8f0c0028843aef29aa001cc02fccdd88d8001fb7ac1d0e8e001cb059fa4dadcdf0288029ccfd7b6ff01d841,0xbfff1820e5f5e08004fc0289c6afefbf5446beaad7f002ab02f3e2c382bf028751a0cfa6801801c992eda9c001bf02b6ea87c6801803b5e8c0b2bf04fc088bcdfdcdd05403bfccdfec9f029f01d4b8a6a680049b41cbebc0802441cbebbfff01fc41cbebc0802420e5f5dfff03bc019faa9cdcbf6011b0a18eaf02b70289c6af,0x1d4b8a6a680028741cbebc0801841cbebbfff01bf41cbeb])
-noncomputable def coef5:Zhr:=
- Zd7 Zek Zel 125 0
-   (FD.decodeWords #[0xccc997bf01bf4bf1c98ad0e003c8039795acc8c2c0038c48b390d4ffe804d70bb9f28da485c0028805d1d09f85948003bc3da1d2e7ff9f304ad8c9fbc5cf0bc3019b92b5fa8f2413a0d78ccaf0019c01c68fa59df0482bd5dad7bcaf5403a08be0fabaa00184039795acc8c2bf04840ba3a0be8aa7ff03ec06c499b8f692a000,0xa9f701f001cfc684f3ef01b403e5ecc1fdc0038b71c0e4e2803c03a0aaa1a980480288f5c385bf06c850b5bdadcf07830e82adf69bff48278981e292b87801d3b0f79dd0038026e3c1d88002e808b49c908dd006d35d81e0e2debf7801e8a190b787039801cc92dfa6df02f448ffffbffacf06bb0193c395bcf7d801fc048184,0xb180018409af8599c8d002b8019b92b5fa9002b81e83eaa59807fb3cd7da87a69001cc01c4dba8ddff480383c4fbebbf0184749fef81f1b702b813a0d78ccaef02d001bad8d6d8f7088771c0e4e2802402aee9bcc7803003f5baecf2bf230fb692edd7ff3036d287ead2c801f002c3f6d898f0019c74aac587ff02ff73c9f8e5,0x48b390d4ffe7236797abe9ebb7301ed0e9b3ffd00bb703e0bda4d2ff0c038dc386bbff6071c0e4e1ff3071c0e4e28001fc0dde94d8a4f0018404c8eda8e29704833f96caf3d8f060018bfaf6acff3002d9f7d9edbf01fc01b6f8f3aff88f018442e5e4cca4c0048303e0bda4d2ff1806ee80ab8eff01cc71c0e4e1ff4838e0b2,0x1f0078c86a690028771c0e4e28024059deeb286af04bf048ac888c4af028801d3b0f79dcf01cb769cf78eb0028813b1e0ebff03ec078c86a68f01e302b2c6ffead804bf0acfd1f9bfb8028801e8a190b78801cb04c399a1acc702886689afd3b003ec0690f992c39001bf09c8a5de90d7544efcf9e1f9982f04d4fb93dcb760,0xf4edc001fc01c4dba8de80240383c4fbebc003bc08f3fea0ed986001bad8d6d8f802ab71c0e4e1ff1871c0e4e2800b01aaa19793801806b9f7bccd8f01fb02c3f6d898ef01cb02a8c1c2e790028874aac5888001cc058fd6a5ba9001fb01cfc684f3f001cb08fff68ff78f028803e5ecc1fdbf01d871c0e4e1ff2438e0b2b180,0x9f5479e2faa1b802ab058299efe5df0287018bfaf6ad801802d9f7d9edc001bf04999dd784801805f2c1bbdcbf04fc0df69890d2f854068093d98f87029f02eefcbff180049b71c0e4e2802471c0e4e1ff01fc71c0e4e2802438e0b2b0ff03bc02939daff4df601e83eaa59702b703cadbcfed9f049b03e0bda4d2ff2407c6af,0x2eefcbff180028771c0e4e2801871c0e4e1ff01bf71c0e4e1ff1838e0b2b18004fc03cadbcfed])
-noncomputable def coef6:Zhr:=
- Zd7 Zek Zel 125 0
-   (FD.decodeWords #[0x8aceadff01bf5ad4b6c4ff8003c803a0bda5bb9680038c58cde190bbc004d70bbedfefeeaf80028805d1d09f85948003bc47e6859cf3ff3059edb888c5ff0bc301bae5eef1ff24179ca8d09f80019c01c6ecb88e80482bc7c39da2ff54039f92a3a1ee80018403a0bda5bb95ff04840ba3a0be8aa7ff03ec06cb939cf8e78000,0xbf01f002bcacfad0ff01b405ea9f8da880038b01b0e0b1f0803c03b9f0fcd8804802b5a8d7a3ff06c863b69c86ff07830ecef4c7ffff482dcd8a93c2c07802c8b38b9b8003803ca0ee8c8002e80a87c5edb58006d36ea0b6dcd8ff7802e1c58bffbf039802b8eed8c7ff02f45893c387edff06bb01aef5a79b82c001fc049fbd,0xd4e8a4838002b801bae5eef28002b82ed9bbdcc007fb45e0b19fa38001cc02b1a6beefff4804d7ced9ebff0184018995bf968fbf02b8179ca8d09eff02d0029fcfed99bf088701b0e0b1f08024028990cae8803004beb9a28bff230fffd4f9efff303e83fd9cfdc001f003f792b0f180019c01b4e2caa3ff02ff018895d3a4fc,0x7cdef495fbbf3023f382ceba800bb705eb97bbc7ff0c309aa4f0806001b0e0b1efff3001b0e0b1f08001fc0eed8cdea180018405b0b7b6cfbf0483478389fbdd806001d8f6a5f7ff300497abd3abff01fc01d5d58791d7ff01844fdaf0eed380048305eb97bbc7ff1805bafd96d7ff01cc01b0e0b1efff4858b098f88001840a,0xb0e0b1f08024088ebe849cff04bf06acbb8894ff028802c8b38b9aff01cb01b7e49ccb8002881e90b785ff03ec0b86838eff01e303db86f5d2c004bf10b48cfd84c0028802e1c58bffc001cb06fc90bd9abf0288019cb7aca48003ec09a3dbf59f8001bf0ee285dbd9bf5462dff18698c02f07988ee3b1bf6058cde190bbbf23,0xced9ec8003bc0de1ccd5ccc060029fcfed99c002ab01b0e0b1efff1801b0e0b1f0800b028990cae880180a81c2c8e6ff01fb03f792b0f0ff01cb03ccfbb0cf80028801b4e2caa48001cc07f8b1fdff8001fb02bcacfad18001cb0df2d9ecf6ff028805ea9f8da7ff01d801b0e0b1efff2458b098f88001f00b86838f80028701,0x1d8f6a5f880180497abd3ac8001bf06c3c7d4c08018099285e3c3ff04fc15c7ed86c6c05409a29ff4a6bf029f04bab789d880049b01b0e0b1f0802401b0e0b1efff01fc01b0e0b1f0802458b098f7ff03bc03abe9a7a1ff602ed9bbdcbf02b705c984ec8dff049b05eb97bbc7ff240bdbb9b4ec8001fc02b1a6bef0802404d7,0x4bab789d880028701b0e0b1f0801801b0e0b1efff01bf01b0e0b1efff1858b098f88004fc05c984ec8dff5401bda79e92c002ab07e6a0b0f9ff0287])
-noncomputable def coefficients:Array Zhr:= #[coef0,coef1,coef2,coef3,coef4,coef5,coef6]
+def energy7:Zhr:= [([0],(566977914879664519/1024000000000000000)),([1],-1),([3],(-1668696727366317/32000000000000000)),([5],(201050152050390489/1024000000000000000)),([6],(-38656037418929623/1024000000000000000)),([7],(1142404568223919/1024000000000000000)),([11],(7499508649853/500000000000000)),([12],(-676574882233151/512000000000000000)),([0,0],(-80996844982809217/1024000000000000000)),([1,1],(1/2)),([2,2],(17668696727366317/32000000000000000)),([1,3],(1668696727366317/32000000000000000)),([3,3],(477729911550441/3200000000000000)),([2,4],(-6925964396461319/32000000000000000)),([4,4],(72319254764998923/256000000000000000)),([0,5],(-669886300905459/128000000000000000)),([5,5],(-126093583943949303/1024000000000000000)),([0,6],(669886300905459/64000000000000000)),([5,6],(2842745856225253/32000000000000000)),([6,6],(-300594650882867/3200000000000000)),([5,7],(-163200652603417/32000000000000000)),([6,7],(163200652603417/8000000000000000)),([7,7],(-163200652603417/16000000000000000)),([8,8],(-48457470633886281/256000000000000000)),([8,9],(23884371418025943/128000000000000000)),([9,9],(-273115851226977/2560000000000000)),([8,10],(-163200652603417/12800000000000000)),([9,10],(489601957810251/16000000000000000)),([10,10],(-163200652603417/16000000000000000)),([1,11],(-7499508649853/500000000000000)),([3,11],(-102302585522890929/512000000000000000)),([11,11],(11062371268615227/64000000000000000)),([1,12],(676574882233151/512000000000000000)),([3,12],(2029724646699453/64000000000000000)),([11,12],(-676574882233151/6400000000000000)),([12,12],(676574882233151/16000000000000000)),([2,13],(21228466790323133/256000000000000000)),([4,13],(-202979903552009463/512000000000000000)),([13,13],(15121820562014133/64000000000000000)),([2,14],(-4736024175632057/512000000000000000)),([4,14],(4736024175632057/64000000000000000)),([13,14],(-4736024175632057/32000000000000000)),([14,14],(676574882233151/16000000000000000))]
+def entropy:Zhr:= [([3],(-77/240)),([11],(13/320)),([0,0],(-661/960)),([2,2],(77/240)),([1,3],(77/240)),([3,3],(733/960)),([2,4],(-9/8)),([4,4],(209/192)),([0,5],(-1/160)),([5,5],(-13/24)),([0,6],(1/80)),([5,6],(1/10)),([6,6],(-1/10)),([8,8],(-37/60)),([8,9],(1/5)),([9,9],(-1/10)),([1,11],(-13/320)),([3,11],(-39/80)),([11,11],(13/40)),([2,13],(13/64)),([4,13],(-13/16)),([13,13],(13/40)),([0,29],(661/960)),([5,29],(127/960)),([6,29],(-1/160))]
+def j2:Zhr:= [([3],(-1/4)),([0,0],(-1/4)),([2,2],(1/4)),([1,3],(1/4)),([3,3],(1/2)),([2,4],(-3/4)),([4,4],(1/2)),([0,29],(1/4))]
+def Zek (i:ℕ):ℕ:=(0x73a073606b606320031062e05ae002d052a072606a6052604a6072206a2052204a204220e9e039e001d0e9a061a059a039a031a00190e9606160596039603160296001507120692049204120212060e058e030e028e018e000d070a068ac48bb48b048ac40bb40b040ae30bd30be28bd28b620b520b020a918b818b610b510b010a06060586e487d487e407d407c307b3070306c287b2870286920782076187518701869107810760875087008600050e82e683d6830602c583b5830582a4839483a4039403840303827303630303027283628352830282e203d2034203c183b18331830182e103d10341032103c083b08330831083008270036003500300020001 >>> (16*i))%65536
+def Zel:Array ℕ:= #[24794911296000,17280,10368,31104,116640,116640]
+def readCoef (size:ℕ):ℕ→ℕ→Zhr
+ | 0,_=>[]
+ | n+1,w=>
+     let i:=w%1024
+     let k:=Zek (i/6)
+     let z:=w >>> 10
+     (Zd6 (k%4) (k/4) ++ List.replicate (i%6) 30,
+       (FD.signed (z%2^size):ℚ)/((Zel.getD (i%6) 1:ℕ):ℚ))::readCoef size n (z >>> size)
+def coef0:Zhr:=readCoef 46 10 0x2d1a07c293fd9e2d1a07c294011ab439efe7be01805a340f852800fc00301bc402c288057b29d4fade643486508100a23a2d1a07c293fdf8b4681f0a4ffcf663a36d0fcd6000
+def coef1:Zhr:=readCoef 46 46 0x1aba178fc004201aba178fbfc2a0281723579fc3c00d5d0bc7e0024005ca7409cfefa0073d110c44234001ebc67e54df201e66e133842f404f1d114c9ee2e01af7dc657e1ec005ca7409cfee200457d7075c21600079297be117a01b81a72e9c2dc030b630191ae100077f964137d74001c823b4402be001c823b43fea6008e8b2853feb8019938080ac2a0030e353a19be9a001c823b440270000e411da1fe4c00039047687ca800804a0ab1fe6a010e3d271f42460035c03512e096026a946b461e4001c765a55f8c7e03ce0c3e3e021c30e0f37200fd9e01e8ce42d341fe2e409ed1a8011a01aba178fc0054b4d1fbce7e01805a340f852800fc01aba178fbfc1e01d9370a6a0c0600079297be0ee80077f9641382d6003074759eb288057b9bdde7ee64346ee7568e923a2e409ed1a7fdf8b4681f0a4ffcf664af89619c7000
+def coef2:Zhr:=readCoef 46 125 0x83c60c400ea000288bb50016e000288bb4ffd62000288bb4ffdc20001445da801b6000a4b78f4fc780002bb69f2404e000e69a956fce400032aea2401680007ddc573015c000c0979bc01bc00110d6c74fdb00028740e2bc072001194937afc4800083c60c400d8000288bb5001e6000288bb4ffdd4000288bb5001560001445da7fd4400062d4892fc660000ac51c13c36000a4b78f4fcd2000ac51c13fde00015cdcbab01ce00046f47cc01500008d10bb1013e001a0a64d4c06000044d7e0a8030000288bb4ffcc6000288bb5000ba0003cd18f800c00012a2e186fcb40007491a85fd320006a6ebb2019800029d012a8114000ed5c88f00ae0004efacde812c001a5edd387d92000b4c4319fd0e000288bb4ffca20001445da800900000288bb50018000288bb50009c000f26dff8fc8a000bb86251fdaa0004c05f35fd260002a72417c18c00006f8031bd080000288bb4fc120006f141288084001f187a7b01a400058b19bf0120000d5b5b4afd860002639094c10200131fe59fc00c001c0bf91ebc6c037c2357c18042000dbd5795bc5a0368ca018bfc2a050c2195dcfc3c01a2e8141f4024000ac51c13ff000099113231fefa000288bb4ffeca000288bb5002b200db9ae8730234003cee47caddf203a9762deb02f400032aea23fec40007ddc572feac09bcb06af2de2e035e866addc1ec000ac51c13feee00a3d64e45fee2000288bb4ffe7c0001445da802580086fe7a4b0216000f4277f0a17a0000ac51c140de035a3c4dcd02dc00046f47cbfe760008d10bb0fe5206092172b51e1000f1ce11627d7400044d7e0a7ccc000288bb5002d000332cc6ac02be00379c0e77fea60109e7c6cdfeb803192be47cc2a00007491a86022800029d012a7dda060a5d5decbe9a0004efacde7e22000b4c431a01c8000288bb50028e0035b581fc0270001c1f1ea5fe4c000758df137ca800efaf34a3fe6a02146558dc42460004c05f36020a0000df0063814a006bbafb0ec09604cb2843375e4000058b19befe040004c721297d380394b19ed55c7e07917409d6421c34ad9bc97bfd9e03d19c85a681fe2f68954632011a0368ca018c0054b56b671ab401805a340f852800fc0345d0283e7c1e03b4d7d732bc06000f4277f09ee800f1ce116282d60030c5a50fa288057b42fc3e1e643456056f55623a2f68954631fdf8b4681f0a4ffcf665b2da7968a000
+def coef3:Zhr:=readCoef 46 125 0x199de58100ea0007e5479e016e0007e5479dfd620007e5479dfdc20003f2a3cf01b60020055ee13c7800087fac32304e002cd451a1bce40009d35645016800185c88b7015c002575d0ee01bc0034eac772fdb0007d59c97df072003653a7a5ac4800199de58100d80007e5479e01e60007e5479dfdd40007e5479e01560003f2a3cefd440013366c20bc6600021832d1ec360020055ee13cd20021832d1efde00043b30c1b01ce000dc5fa140150001b4ce1f2013e00508577dc3060000d43fc8b90300007e5479dfcc60007e5479e00ba000bd7eb6d00c00039dce505dcb40016a519d59d320014b1698e619800082038a2c114002e04f998e0ae000f0fc94e612c00517bd6ff1d920022bac7177d0e0007e5479dfca20003f2a3cf009000007e5479e0180007e5479e009c002f01a28c9c8a002476572a1daa000ec573d7dd2600084081f5418c00015ab41b1d0800007e5479dc120015877f5ed08400601d8883d1a40010e558e2b12000292c1b502d86000753fdaac1020039dd752f800c0056a47c50ac6c057383b799d042002a6114866c5a0537ce8a366c2a07a045f948cc3c02671cbaf740240021832d1eff0000b13a6c187efa0007e5479dfeca0007e5479e02b20135815d900234005a63051435f205439e1b3a02f40009d35644fec400185c88b6feac0e58554224362e050b9b270c31ec0021832d1efeee00d2bd99377ee20007e5479dfe7c0003f2a3cf025800c3c1c5ac821600170a3b08c97a00021832d1f0de04e2a019e602dc000dc5fa13fe76001b4ce1f1fe5208f54c2c9d2610016d4607c19d74000d43fc8b8ccc0007e5479e02d000432fe63d02be00510123917ea6016f6f9796feb8047b82ec11f2a00016a519d5a22800082038a2bdda08f15cadb68e9a000f0fc94e5e220022bac71781c80007e5479e028e004b152ddb027000297d3abc7e4c000b5bf7a2dca8014bde5290fe6a031086ad739246000ec573d7e20a0002b56836414a00a1bf5bd0909607202251ac3e400010e558e2ae04000ea7fb557d380567e518b8247e0b4609e5fbf21c387dfab36dfd9e05b8e5e83161fe30919747fc811a0537ce8a367054b605ddf42a81805a340f852800fc04ce3975ee7c1e0592e0e9ec340600170a3b08c6e8016d4607c1a2d600310ee0df7a88057a1e03a6b664343bb4d4e5aa3a30919747fc7df8b4681f0a4ffcf666ad35c43c5800
+def coef4:Zhr:=readCoef 46 125 0x351c264c00ea001065eb80016e001065eb7ffd62001065eb7ffdc2000832f5c001b60042632fdefc7800119f2aafc04e005cf14304fce40014504f4c01680032496d53015c004db5078c01bc006d744064fdb00102e6fd9b4072006fe65fd87c4800351c264c00d8001065eb8001e6001065eb7ffdd4001065eb800156000832f5bffd440027d51cb8fc66000458211cbc360042632fdefcd200458211cbfde0008c1bce6b01ce001c83450c01500038581a19013e00a5f5ba964060001b42a15b0030001065eb7ffcc6001065eb8000ba001898e14000c00077bfb959fcb4002eea2836fd32002ae838e101980010d772348114005f26d81a00ae001ea0d0d1812c00a7d25ab97d92004727d76dfd0e001065eb7ffca2000832f5c000900001065eb80018001065eb80009c0061339589fc8a004b9c8456fdaa001e9bc840fd2600111bfb53c18c0002ce9308bd080001065eb7fc12002c804fe5008400c605425381a40022516b0a812000549727e47d86000efb62d2c1020074ba6979c00c00b267c44a3c6c0793d4a7ca004200572081033c5a071905cc517c2a0a3e18f4cf7c3c0322449575402400458211cbff0000a0daadd5fefa001065eb7ffeca001065eb8002b2017f86c80302340076e40eaa9df206af1307f302f40014504f4bfec40032496d52feac12bbf43fc69e2e06b524b79141ec00458211cbfeee00e65cbfa1fee2001065eb7ffe7c000832f5c0025800faf7e3bf0216001ee3f6f8e17a000458211cc0de064d452c9502dc001c83450bfe760038581a18fe520bcbb747245e1001ea2542b37d74001b42a15afccc001065eb8002d0004bacc9d402be00685f25f3fea601bc5046f5feb805bb9abbe442a0002eea283702280010d772347dda0bbfe6bd413e9a001ea0d0d17e22004727d76e01c8001065eb80028e005c12b554027000363c5069fe4c000f9bd18a7ca8019260672bfe6a04008d1868c246001e9bc841020a00059d2611814a00d7989c2b40960967d264525e400022516b0a7e04001df6c5a57d380740ffc3ae9c7e0ee76109edc21c3c4fead52bfd9e079d0eebef81fe31bb4c2cd6011a071905cc518054b6a107b0b001805a340f852800fc0644892aea7c1e07735095b57c06001ee3f6f8dee801ea2542b382d600314fb3e7228805782c38833e64341fffb98cc23a31bb4c2cd5fdf8b4681f0a4ffcf6679e6fd96d4000
+def coef5:Zhr:=readCoef 46 125 0x5bbe3fe200ea001c6064c4016e001c6064c3fd62001c6064c3fdc2000e30326201b60072adcfda7c78001e717a42e04e00a08cefcb7ce40022fd765a016800567bd9db015c00864ed70801bc00bca0bbb8fdb001bd8c10a5e07200c009d91e1c48005bbe3fe200d8001c6064c401e6001c6064c3fdd4001c6064c40156000e303261fd440044ceafe97c66000781ea4a5c360072adcfda7cd200781ea4a5fde000f197f4db01ce00312da8bc01500060e27bd7013e011cff20da6060002eac56b1e030001c6064c3fcc6001c6064c400ba002a90972600c000ce7bbc9a3cb40050fb5831bd32004a20c2ce4198001d154510011400a3eb257440ae0033e304e7c12c011ffb0fee3d9200797641fafd0e001c6064c3fca2000e30326200900001c6064c4018001c6064c4009c00a777320cbc8a0082a40888bdaa0034d8773b3d26001d8e771cc18c0004d8e0d7fd080001c6064c3c12004ca37fd560840153e8f97ee1a4003a10906e21200090cca1591d86001984afa6c10200c43c9286400c013212de215c6c09df3ce1f2604200953d93b8dc5a090cc854ff9c2a0ce5d5e9d6dc3c03d434b3ff402400781ea4a5ff000063618677fefa001c6064c3feca001c6064c402b201b78a5849c234009236a8c45df207e5a573b1c2f40022fd7659fec400567bd9dafeac16de39aff03e2e0859724c4901ec00781ea4a5feee00db802b1dfee2001c6064c3fe7c000e3032620258012bc2999142160026c935f4417a000781ea4a60de0795ed074c42dc00312da8bbfe760060e27bd6fe520e87f781e2de1002682b8c95bd74002eac56b1dccc001c6064c402d0004bb4bc8e02be007d5d6ce4fea601ed896daffeb806d483eaa522a00050fb5831c228001d15450ffdda0e727c6553de9a0033e304e7be2200797641fb01c8001c6064c4028e0068152152027000423ac30afe4c00141abd5b3ca801c096f637fe6a04e240e224e2460034d8773b420a0009b1c1b0014a010d0e101b40960ba07062bcfe40003a10906e1e040033095f4d7d38091fffbff53c7e1270cabcef621c402126492efd9e097c648aa181fe32e5564885011a090cc854ffa054b73c86a40b01805a340f852800fc07a86967fe7c1e095624fb8b3c060026c935f43ee802682b8c95c2d6003187a53bc28805756d5778be643402f07a74823a32e5564884fdf8b4681f0a4ffcf668865c76248000
+def coef6:Zhr:=readCoef 46 125 0x8e9b89b000ea002c3031e0016e002c3031dffd62002c3031dffdc200161818f001b600b2426c1bfc78002f539e25004e00f99030f3fce400363b25f001680085d5d358015c00d0e3d48001bc012482e387fdb002b1f6868d007201288ff44cfc48008e9b89b000d8002c3031e001e6002c3031dffdd4002c3031e0015600161818effd44006af4a743fc66000bacbbb8fc3600b2426c1bfcd200bacbbb8ffde00176dcb4d801ce004c533ee001500095e759d8013e01b866559900600047e7ed330030002c3031dffcc6002c3031e000ba0042484ad000c001406148cdfcb4007dc930e1fd3200733db09e0198002d314a48011400fe18fdfe00ae004f167aa2012c01bcacecedfd9200ba8f8d4ffd0e002c3031dffca200161818f000900002c3031e0018002c3031e0009c01039f0439fc8a00cb1d8829fdaa0052198b35fd26002df21c96018c000788370bfd080002c3031dfc120076c375a50084020d067d0901a40058628bff012000df083d34fd8600271bac4801020128edf53e000c01d882dbb2fc6c0c57f88631004200e6076362fc5a0b13709076fc2a0f97ba15f6fc3c047cc14e74002400bacbbb8fff00000c0d24e002fa002c3031dffeca002c3031e002b201db465e42023400ac1bb69efdf208e0c4fbba02f400363b25effec40085d5d357feac1ab54391affe2e09f6b86ea601ec00bacbbb8ffeee00aebe96affee2002c3031dffe7c00161818f0025801553424060216002eb2eee4017a000bacbbb900de08b8189f4602dc004c533edffe760095e759d7fe5211255f961efe1002e714503dfd740047e7ed32fccc002c3031e002d00042484ad002be008f9ca217fea601ffea79dffeb807c0fe9cfb02a0007dc930e20228002d314a47fdda110569a4f8fe9a004f167aa1fe2200ba8f8d5001c8002c3031e0028e006e787cb00270004d545747fe4c0018db1c0dfca801d3ba47fffe6a05b345138502460052198b36020a000f106e18014a0141e2ed6a00960dc81b5cb1fe400058628bfefe04004e37588ffd380b04e187dbfc7e15dd539b05021c43ef454e5bfd9e0b551b44fe01fe340f52bb2c011a0b137090770054b7d7f7ee5e01805a340f852800fc08f9829ce7fc1e0b3b5c088bfc06002eb2eee3fee802e714503e02d60031b6381c02880571e19d45fe6433e491a1dc023a340f52bb2bfdf8b4681f0a4ffcf66964ce78ce0000
+def coefficients:Array Zhr:= #[coef0,coef1,coef2,coef3,coef4,coef5,coef6]
+def sevD:ℕ:=2048000000000000000
+def fixSeven (p:Raw):Raw:=p.map fun x=>(x.1.filter (·!=29),x.2*7^(x.1.count 29))
+abbrev fixVal (v:ℕ→ℝ) (h:v 29=7) (p:Raw):valR v (fixSeven p)=valR v p:=by
+ have hv (m:List ℕ):((m.filter (·!=29)).map v).prod*(7:ℝ)^(m.count 29)=(m.map v).prod:=by
+   induction m with
+   | nil=>simp
+   | cons i m ih=>
+     by_cases hi:i=29
+     · subst i;simp [h,pow_succ,←ih];ring
+     · simp [hi,←ih];ring
+ induction p with
+ | nil=>rfl
+ | cons a p ih=>
+   simp only [fixSeven,valR,List.map_cons,List.sum_cons,Int.cast_mul,Int.cast_pow,Int.cast_ofNat] at ih ⊢
+   rw [ih,←hv a.1]
+   ring
+def sevenRaw:Raw:=fixSeven (rawAllD sevD Fh.qSeven)++
+ [([],-25*(sevD:ℤ))]++(terms energy7 sevD).map fun x=>(x.1,-x.2)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z2c:Zj [subCode (bindAt 29 (constCode 7) qSevenRaw) (constCode 25)]=energy7:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev sevenRawOk:Fh.qSeven.all (validD sevD)=true ∧ fits energy7 sevD=true ∧
+ (joinR sevenRaw).all (fun a=>a.2==0)=true:=by decide +kernel
+abbrev Z2c (v:ℕ→ℝ) (hv:v 29=7):eval v energy7=eval v qSevenRaw-25:=by
+ have hz:valR v (joinR sevenRaw)=0:=by
+   unfold valR
+   apply List.sum_eq_zero
+   intro t ht
+   obtain ⟨z,hz,rfl⟩:=List.mem_map.mp ht
+   exact by rw [beq_iff_eq.mp (List.all_eq_true.mp sevenRawOk.2.2 z hz)];simp
+ have hn (t:Raw):valR v (t.map fun x=>(x.1,-x.2))= -valR v t:=by
+   induction t with
+   | nil=>simp [valR]
+   | cons x t ih=>simp [valR] at ih ⊢;rw [ih];ring
+ have ha (p q:Raw):valR v (p++q)=valR v p+valR v q:=by simp [valR]
+ rw [joinVal,sevenRaw,ha,ha,fixVal v hv,allDVal v _ _ sevenRawOk.1,hn,termVal v _ _ sevenRawOk.2.1] at hz
+ simp only [valR,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,List.prod_nil,Int.cast_mul,
+   Int.cast_neg,Int.cast_ofNat,Int.cast_natCast,mul_one,add_zero] at hz
+ change eval v energy7=eval v (integral Fh.qSeven)-25
+ norm_num [sevD] at hz
+ linarith
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z2n:logFiveRaw=entropy:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z5e:jTwoRaw=j2:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z1j : ∀ i:Fin 7,Bounded 29 (coefficients.getD i.val []):=by decide +kernel
-noncomputable def Zk:Zhr:=
+def Zk:Zhr:=
  add (Zj ((List.range 7).map fun i=>
    mul (scale (Nat.choose 6 i:ℚ)
      (mul (powerCode (scale 9 (varCode 30)) i)
        (powerCode (subCode (constCode 1) (scale 9 (varCode 30))) (6-i))))
      (coefficients.getD i [])))
    (scale (1/1000) (add (varCode 0) (powerCode (varCode 2) 2)))
-noncomputable def Zed (m:List ℕ):Fin 8:=
+def Zed (m:List ℕ):Fin 8:=
  if FV.encode m<261 then 0 else if FV.encode m<520 then 1 else if FV.encode m<775 then 2 else if FV.encode m<964 then 3 else if FV.encode m<24900 then 4 else if FV.encode m<41220 then 5 else if FV.encode m<53699 then 6 else 7
-noncomputable def Zee (side:Fin 8) (p:Zhr):Zhr:=
+def Zee (side:Fin 8) (p:Zhr):Zhr:=
  p.filter (fun a=>decide (Zed a.1=side))
 abbrev Zef (v:ℕ → ℝ) (p:Zhr) :
    eval v p=∑ i:Fin 8,eval v (Zee i p):=by
@@ -1922,15 +2185,79 @@ abbrev Zef (v:ℕ → ℝ) (p:Zhr) :
        rw [Finset.sum_add_distrib]
        simp
      _ = _:=Finset.sum_congr rfl (fun i hi=>(h i).symm)
-noncomputable def Zeh (side:Fin 8):Zhr:=
- add (Zj ((List.range 7).map fun i=>
-   mul (scale (Nat.choose 6 i:ℚ)
-     (mul (powerCode (scale 9 (varCode 30)) i)
-       (powerCode (subCode (constCode 1) (scale 9 (varCode 30))) (6-i))))
-     (Zee side (coefficients.getD i []))))
-   (Zee side (scale (1/1000) (add (varCode 0) (powerCode (varCode 2) 2))))
+def bernD:ℕ:=24794911296000
+def weightP (i:ℕ):Zhr:=
+ scale (Nat.choose 6 i:ℚ)
+   (mul (powerCode (scale 9 (varCode 30)) i)
+     (powerCode (subCode (constCode 1) (scale 9 (varCode 30))) (6-i)))
+def bernRest:=scale (1/1000) (add (varCode 0) (powerCode (varCode 2) 2))
+def bernParts (side:Fin 8):List (Zhr × Zhr):=
+ (List.range 7).map fun i=>(weightP i,Zee side (coefficients.getD i []))
+def Zeh (side:Fin 8):Zhr:=
+ add (Zj ((bernParts side).map fun t=>mul t.1 t.2)) (Zee side bernRest)
+def bernRows (a:List (Zhr × Zhr)):List Raw:=
+ a.flatMap fun t=>pairsRaw (terms t.2 bernD) (terms t.1 1)
+abbrev bernRowsVal (v:ℕ→ℝ) (a:List (Zhr × Zhr)):
+ valR v (bernRows a).flatten=valR v (rawSum (a.map fun t=>rawMul (terms t.1 1) (terms t.2 bernD))):=by
+ induction a with
+ | nil=>rfl
+ | cons t ts ih=>
+   simp only [bernRows,List.flatMap_cons,List.flatten_append,rawSum,List.map_cons,List.flatten_cons,
+     show ∀p q,valR v (p++q)=valR v p+valR v q from fun p q=>by simp [valR],rawVal,pairsVal]
+   rw [mul_comm (valR v (terms t.2 bernD))]
+   exact congrArg (_+·) ih
+def bernRaw (a:List (Zhr × Zhr)) (b:Zhr) (p:Fin 27):Raw:=
+ keyRows (bernRows a++[terms b bernD]++(List.ofFn (rawH p)).map (rawScale (-26572050)))
+abbrev bernRawVal (v:ℕ→ℝ) (a:List (Zhr × Zhr)) (b:Zhr) (p:Fin 27):
+ valR v (bernRaw a b p)=valR v (rawSum (a.map fun t=>rawMul (terms t.1 1) (terms t.2 bernD)))+
+   valR v (terms b bernD)+(-26572050:ℝ)*valR v (rawH5 p):=by
+ rw [bernRaw,keyRowsVal,List.flatten_append,List.flatten_append,List.flatten_singleton,
+     show ∀p q,valR v (p++q)=valR v p+valR v q from fun p q=>by simp [valR],
+     show ∀p q,valR v (p++q)=valR v p+valR v q from fun p q=>by simp [valR],
+     bernRowsVal,rawH5,show ∀ps:List Raw,valR v ps.flatten=(ps.map (valR v)).sum from sumVal v,
+     show ∀ps:List Raw,valR v ps.flatten=(ps.map (valR v)).sum from sumVal v,
+     List.map_map]
+ simp only [Function.comp_def,rawScaleVal,Int.cast_neg,Int.cast_ofNat]
+ rw [List.sum_map_mul_left]
+def bernCheck (side:Fin 8) (p:Fin 27):Bool:=
+ let a:=bernParts side
+ let b:=Zee side bernRest
+ a.all (fun t=>fits t.1 1 && fits t.2 bernD) && fits b bernD &&
+ (bernRaw a b p).all fun t=>t.2==0
+abbrev bernVal (v:ℕ→ℝ) (side:Fin 8) (p:Fin 27) (h:bernCheck side p=true):
+ eval v (Zj [Zeh side])=eval v (Zh5 p):=by
+ simp only [bernCheck,Bool.and_eq_true] at h
+ let a:=bernParts side
+ let b:=Zee side bernRest
+ have hz:valR v (bernRaw a b p)=0:=by
+   unfold valR
+   apply List.sum_eq_zero
+   intro t ht
+   obtain ⟨z,hz,rfl⟩:=List.mem_map.mp ht
+   exact by rw [beq_iff_eq.mp (List.all_eq_true.mp h.2 z hz)];simp
+ have hv (t u:Raw):valR v (t++u)=valR v t+valR v u:=by simp [valR]
+ have ha (ts:List (Zhr × Zhr)) (ht:ts.all (fun t=>fits t.1 1 && fits t.2 bernD)=true):
+   valR v (rawSum (ts.map fun t=>rawMul (terms t.1 1) (terms t.2 bernD)))=
+    (bernD:ℝ)*eval v (Zj (ts.map fun t=>mul t.1 t.2)):=by
+   induction ts with
+   | nil=>simp [rawSum,valR,Z2x]
+   | cons t ts ih=>
+     simp only [List.all_cons,Bool.and_eq_true] at ht
+     simp only [rawSum,List.map_cons,List.flatten_cons,hv,rawVal,
+       termVal v _ _ ht.1.1,termVal v _ _ ht.1.2,Z2x,List.sum_cons,eval_mul]
+     simp only [rawSum,Z2x] at ih
+     rw [ih ht.2]
+     ring
+ rw [bernRawVal,ha a h.1.1,termVal v b _ h.1.2,hVal v (rawH5 p)] at hz
+ unfold Zh5
+ simp only [Z2x,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero,Zeh,eval_add]
+ rw [Z2x] at hz
+ simp only [List.map_map]
+ dsimp only [a,b] at hz
+ norm_num [bernD] at hz
+ linarith
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Zem (f:Fin 8 → ℝ) :
    (∑ i:Fin 8,f i)=f 0+(f 1+(f 2+(f 3+(f 4+(f 5+(f 6+f 7)))))):=by
  have h1:(((0:Fin 7)).succ:Fin 8)=(1:Fin 8):=by decide +kernel
@@ -1947,72 +2274,72 @@ abbrev Zeg (v:ℕ → ℝ) :
  have hc (i:ℕ):=Zef v (coefficients.getD i [])
  have hs:=Zef v (scale (1/1000) (add (varCode 0) (powerCode (varCode 2) 2)))
  simp only [Zem] at hc hs ⊢
- simp only [Zk,Zeh,eval_add,Z2x,
+ simp only [Zk,Zeh,bernParts,weightP,bernRest,eval_add,Z2x,
    List.map_map,Function.comp_def,eval_mul]
  simp_rw [hc,hs,mul_add]
  simp only [List.sum_map_add,mul_zero,add_zero]
  ring
-noncomputable def Zen:Zhr:=Zh5 17
-noncomputable def Zeo:Zhr:=Zh5 18
-noncomputable def Zep:Zhr:=Zh5 19
-noncomputable def Zeq:Zhr:=Zh5 20
-noncomputable def Zer:Zhr:=Zh5 21
-noncomputable def Zes:Zhr:=Zh5 22
-noncomputable def Zet:Zhr:=Zh5 23
-noncomputable def Zeu:Zhr:=Zh5 24
+def Zen:Zhr:=Zh5 17
+def Zeo:Zhr:=Zh5 18
+def Zep:Zhr:=Zh5 19
+def Zeq:Zhr:=Zh5 20
+def Zer:Zhr:=Zh5 21
+def Zes:Zhr:=Zh5 22
+def Zet:Zhr:=Zh5 23
+def Zeu:Zhr:=Zh5 24
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zev:Zj [Zeh (0:Fin 8)]=Zen:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zev (v:ℕ→ℝ):eval v (Zj [Zeh (0:Fin 8)])=eval v Zen:=bernVal v _ 17 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zew:Zj [Zeh (1:Fin 8)]=Zeo:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zew (v:ℕ→ℝ):eval v (Zj [Zeh (1:Fin 8)])=eval v Zeo:=bernVal v _ 18 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zex:Zj [Zeh (2:Fin 8)]=Zep:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zex (v:ℕ→ℝ):eval v (Zj [Zeh (2:Fin 8)])=eval v Zep:=bernVal v _ 19 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zey:Zj [Zeh (3:Fin 8)]=Zeq:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zey (v:ℕ→ℝ):eval v (Zj [Zeh (3:Fin 8)])=eval v Zeq:=bernVal v _ 20 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zez:Zj [Zeh (4:Fin 8)]=Zer:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zez (v:ℕ→ℝ):eval v (Zj [Zeh (4:Fin 8)])=eval v Zer:=bernVal v _ 21 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zf0:Zj [Zeh (5:Fin 8)]=Zes:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zf0 (v:ℕ→ℝ):eval v (Zj [Zeh (5:Fin 8)])=eval v Zes:=bernVal v _ 22 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zf1:Zj [Zeh (6:Fin 8)]=Zet:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zf1 (v:ℕ→ℝ):eval v (Zj [Zeh (6:Fin 8)])=eval v Zet:=bernVal v _ 23 (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zf2:Zj [Zeh (7:Fin 8)]=Zeu:=by decide +kernel
-noncomputable def Zge:List Zhr:= [Zen,Zeo,Zep,Zeq,Zer,Zes,Zet,Zeu]
-noncomputable def bernstein:Zhr:=Zj Zge
+set_option maxRecDepth 50000 in
+abbrev Zf2 (v:ℕ→ℝ):eval v (Zj [Zeh (7:Fin 8)])=eval v Zeu:=bernVal v _ 24 (by decide +kernel)
+def Zge:List Zhr:= [Zen,Zeo,Zep,Zeq,Zer,Zes,Zet,Zeu]
+def bernstein:Zhr:=Zj Zge
 abbrev Zl (v:ℕ → ℝ):eval v bernstein=eval v Zk:=by
- have h0:=congrArg (eval v) Zev
- have h1:=congrArg (eval v) Zew
- have h2:=congrArg (eval v) Zex
- have h3:=congrArg (eval v) Zey
- have h4:=congrArg (eval v) Zez
- have h5:=congrArg (eval v) Zf0
- have h6:=congrArg (eval v) Zf1
- have h7:=congrArg (eval v) Zf2
+ have h0:=Zev v
+ have h1:=Zew v
+ have h2:=Zex v
+ have h3:=Zey v
+ have h4:=Zez v
+ have h5:=Zf0 v
+ have h6:=Zf1 v
+ have h7:=Zf2 v
  simp only [Z2x,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero] at h0 h1 h2 h3 h4 h5 h6 h7
  simp only [bernstein,Zge,Z2x,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero]
  rw [←h0,←h1,←h2,←h3,←h4,←h5,←h6,←h7]
  simpa only [Zem,add_zero] using (Zeg v).symm
-noncomputable def dualCode:Zhr:=
+def dualCode:Zhr:=
  Zj [mul (varCode 30)
    (Zj [Zcv,scale (-1) Zco,
      scale (-1) (mul (varCode 29) weightRaw)]),
    qFiveRaw,scale (-1) (varCode 29),
    scale (-1/2) (powerCode (subCode (varCode 29) (constCode 1)) 2)]
-noncomputable def dual:Zhr:=dualCode
+def dual:Zhr:=dualCode
 abbrev Z23:dualCode=dual:=by delta dual <;> rfl
 set_option maxHeartbeats 2000000 in
-set_option maxRecDepth 100000 in
-noncomputable def quotient:Zhr:=Zh5 26
-noncomputable def Zax:Zhr:=subCode (mul (varCode 29) (varCode 30)) (constCode 1)
-noncomputable def Zgf (m:List ℕ):Fin 8:= ⟨m.count 30%8,Nat.mod_lt _ (by decide)⟩
-noncomputable def Zgg (i:Fin 8) (p:Zhr):Zhr:=p.filter (fun a=>decide (Zgf a.1=i))
+set_option maxRecDepth 50000 in
+def quotient:Zhr:=Zh5 26
+def Zax:Zhr:=subCode (mul (varCode 29) (varCode 30)) (constCode 1)
+def Zgf (m:List ℕ):Fin 8:= ⟨m.count 30%8,Nat.mod_lt _ (by decide)⟩
+def Zgg (i:Fin 8) (p:Zhr):Zhr:=p.filter (fun a=>decide (Zgf a.1=i))
 abbrev Zgh (v:ℕ → ℝ) (p:Zhr) :
    eval v p=∑ i:Fin 8,eval v (Zgg i p):=by
  induction p with
@@ -2027,21 +2354,10 @@ abbrev Zgh (v:ℕ → ℝ) (p:Zhr) :
        rw [Finset.sum_add_distrib]
        simp
      _ = _:=Finset.sum_congr rfl (fun i hi=>(h i).symm)
-noncomputable def Zgk (i:Fin 8):Fin 8:= ⟨(i.val+7)%8,Nat.mod_lt _ (by decide)⟩
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+def Zgk (i:Fin 8):Fin 8:=i-1
 abbrev Zgl (f:Fin 8 → ℝ):(∑ i,f (Zgk i))=∑ i,f i:=by
- have h0:Zgk (0:Fin 8)=(7:Fin 8):=by decide +kernel
- have h1:Zgk (1:Fin 8)=(0:Fin 8):=by decide +kernel
- have h2:Zgk (2:Fin 8)=(1:Fin 8):=by decide +kernel
- have h3:Zgk (3:Fin 8)=(2:Fin 8):=by decide +kernel
- have h4:Zgk (4:Fin 8)=(3:Fin 8):=by decide +kernel
- have h5:Zgk (5:Fin 8)=(4:Fin 8):=by decide +kernel
- have h6:Zgk (6:Fin 8)=(5:Fin 8):=by decide +kernel
- have h7:Zgk (7:Fin 8)=(6:Fin 8):=by decide +kernel
- simp only [Zem,h0,h1,h2,h3,h4,h5,h6,h7]
- ring
-noncomputable def Zgm (p n:ℝ) (A B W Q U V R T:Fin 8 → ℝ) (i:Fin 8):ℝ:=
+ exact Equiv.sum_comp (Equiv.subRight (1:Fin 8)) f
+def Zgm (p n:ℝ) (A B W Q U V R T:Fin 8 → ℝ) (i:Fin 8):ℝ:=
  p*(A (Zgk i)-B (Zgk i)-n*W (Zgk i))+Q i-U i-(1/2)*V i-R i-
    ((n*p)*T (Zgk i)-T i)
 abbrev Zgn (p n:ℝ) (A B W Q U V R T:Fin 8 → ℝ) :
@@ -2052,57 +2368,13 @@ abbrev Zgn (p n:ℝ) (A B W Q U V R T:Fin 8 → ℝ) :
    ←Finset.mul_sum,Zgl]
 abbrev Zh7 (v:ℕ → ℝ) (t:Fin 27) :
    eval v (Zh5 t)=∑ k,eval v (Zh6 t k):=by
- simp only [Zh5,Zh6,Zfu,List.map_ofFn,List.sum_ofFn,
-   Function.comp_apply,Zh4,Z2x]
- exact Finset.sum_comm
-noncomputable def Zhf (i:Fin 8):Zhr:=
- trim (Zj [Zh6 25 i,scale (-4) (Zh6 5 i)])
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhj:Zhf (0:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhk:Zhf (1:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhl:Zhf (2:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhm:Zhf (3:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhn:Zhf (4:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zho:Zhf (5:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhp:Zhf (6:Fin 8)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zhq:Zhf (7:Fin 8)=[]:=by decide +kernel
-abbrev Zhg (i:Fin 8):Zhf i=[]:=by
- fin_cases i
- · exact Zhj
- · exact Zhk
- · exact Zhl
- · exact Zhm
- · exact Zhn
- · exact Zho
- · exact Zhp
- · exact Zhq
+ rw [Zh5,hPoly,rawH5,List.map_flatten,Zfu]
+ simp only [List.map_ofFn,List.sum_ofFn,Function.comp_apply,Zh6,hPoly]
 abbrev Zhh (v:ℕ → ℝ):eval v qFiveRaw=4*eval v Zdz:=by
- have h (i:Fin 8):eval v (Zh6 25 i)=4*eval v (Zh6 5 i):=by
-   have he:=congrArg (eval v) (Zhg i)
-   simp only [Zhf,eval_trim,Z2x,List.map_cons,List.map_nil,
-     List.sum_cons,List.sum_nil,eval_scale,eval_nil,add_zero] at he
-   norm_num only [Rat.cast_neg,Rat.cast_ofNat] at he
-   linarith only [he]
- rw [qFiveRaw,Zdz,Zh7,Zh7]
- simp_rw [h]
- exact (Finset.mul_sum _ _ _).symm
+ rw [qFiveRaw,eval_scale]
+ norm_num
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8e (v:ℕ → ℝ) :
    eval v (Fg.integral Fh.qFive)=eval v qFiveRaw:=by
  have hw:(Fh.weight.drop 0).take 1=
@@ -2117,25 +2389,33 @@ abbrev Z8e (v:ℕ → ℝ) :
  rw [Zhh]
  norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat] at h
  linarith only [h]
-noncomputable def Zh8 (k:Fin 8) (ts:List (Fin 27)):Zhr:=Zj (ts.map (fun t=>Zh6 t k))
-noncomputable def Zh9 (ts:List (Fin 27)):Zhr:=Zj (ts.map Zh5)
+def Zh8 (k:Fin 8) (ts:List (Fin 27)):Zhr:=(ts.map (fun t=>Zh6 t k)).flatten
+def Zh9 (ts:List (Fin 27)):Zhr:=Zj (ts.map Zh5)
 abbrev Zha (v:ℕ → ℝ) (ts:List (Fin 27)) :
    (∑ k,eval v (Zh8 k ts))=eval v (Zh9 ts):=by
- simp only [Zh8,Zh9,Z2x,List.map_map,Function.comp_def]
+ simp only [Zh8,Zh9,Zfu,Z2x,List.map_map,Function.comp_def]
  induction ts with
  | nil=>simp
  | cons t ts ih=>
    simp only [List.map_cons,List.sum_cons]
    rw [Finset.sum_add_distrib,←Zh7,ih]
-noncomputable def Zhb (k:Fin 8):Zhr:=scale 2 (Zh8 k [12,13,14,15,16,4])
-noncomputable def Zhc (k:Fin 8):Zhr:=Zh8 k [17,18,19,20,21,22,23,24]
+def liftVar (k:ℕ) (p:Zhr):Zhr:=p.map fun t=>(monomMul [k] t.1,t.2)
+abbrev liftVarVal (v:ℕ→ℝ) (k:ℕ) (p:Zhr):eval v (liftVar k p)=v k * eval v p:=by
+ induction p with
+ | nil=>simp [liftVar]
+ | cons a p ih=>
+   simp only [liftVar,List.map_cons,eval_cons,Zcd,List.prod_cons,List.map_nil,List.prod_nil]
+   rw [show eval v (List.map (fun t=>(monomMul [k] t.1,t.2)) p)=_ from ih]
+   ring
+def Zhb (k:Fin 8):Zhr:=scale 2 (liftVar 29 (Zh6 5 k)++Zh8 k [13,14,15,0,1,2,3])
+def Zhc (k:Fin 8):Zhr:=Zh8 k [17,18,19,20,21,22,23,24]
 abbrev Zhd (v:ℕ → ℝ) :
    (∑ k,eval v (Zhb k))=eval v Zcv:=by
- simp only [Zhb,eval_scale,Rat.cast_ofNat,←Finset.mul_sum]
- rw [Zha]
- simp only [Zh9,Zcv,Zgd,Z2x,
+ simp only [Zhb,eval_scale,Rat.cast_ofNat,eval_append,liftVarVal,←Finset.mul_sum]
+ rw [Finset.sum_add_distrib,←Finset.mul_sum,←Zh7,Zha]
+ simp only [Zh9,Zcv,Zgd,Z2x,Zfu,
    List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,eval_scale,Rat.cast_ofNat,add_zero,
-   Zdd,Zde,Zdf,Zdg,Zdh,Zdi]
+   Zdd,Zde,Zdf,Zdg,Zdh,Zdi,Zdz,Zff,Zfg,Zfh,Zfi,eval_mul,eval_var,eval_nil]
  ring
 abbrev Zhe (v:ℕ → ℝ) :
    (∑ k,eval v (Zhc k))=eval v bernstein:=by
@@ -2143,39 +2423,88 @@ abbrev Zhe (v:ℕ → ℝ) :
    Zen,Zeo,Zep,Zeq,Zer,
    Zes,Zet,Zeu] using
      (Zha v [17,18,19,20,21,22,23,24])
-noncomputable def Zgo (i:Fin 8):Zhr:=Zj [
- mul (varCode 30) (Zj [Zhb (Zgk i),
-   scale (-1) (Zh6 11 (Zgk i)),
-   scale (-1) (mul (varCode 29) (Zgg (Zgk i) weightRaw))]),
- Zh6 25 i,scale (-1) (Zgg i (varCode 29)),
+def Zgo (i:Fin 8):Zhr:=[
+ liftVar 30 [Zhb (Zgk i),
+   scale (-1) (Zh8 (Zgk i) [5,6,7,8,9,10]),
+   scale (-1) (liftVar 29 (Zgg (Zgk i) weightRaw))].flatten,
+ scale 4 (Zh6 5 i),scale (-1) (Zgg i (varCode 29)),
  scale (-1/2) (Zgg i (powerCode (subCode (varCode 29) (constCode 1)) 2)),
  scale (-1) (Zhc i),
- scale (-1) (subCode (mul (mul (varCode 29) (varCode 30)) (Zh6 26 (Zgk i))) (Zh6 26 i))]
+ scale (-1) (liftVar 29 (liftVar 30 (Zh6 26 (Zgk i)))++scale (-1) (Zh6 26 i))].flatten
+def shiftR (k:ℕ) (r:Raw):Raw:=r.map fun x=>(monomMul [k] x.1,x.2)
+abbrev shiftVal (v:ℕ→ℝ) (k:ℕ) (r:Raw):valR v (shiftR k r)=v k*valR v r:=by
+ induction r with
+ | nil=>simp [valR,shiftR]
+ | cons a r ih=>
+   simp only [valR,shiftR,List.map_cons,List.sum_cons,Zcd,List.map_nil,List.prod_nil,List.prod_cons] at ih ⊢
+   rw [ih];ring
+def rawH8 (k:Fin 8) (ts:List (Fin 27)):Raw:=keyRows (ts.map (fun t=>rawH t k))
+abbrev rawH8Val (v:ℕ→ℝ) (k:Fin 8) (ts:List (Fin 27)):valR v (rawH8 k ts)=933120*eval v (Zh8 k ts):=by
+ rw [rawH8,keyRowsVal,←rawSum,sumVal,Zh8,Zfu]
+ simp only [List.map_map,Function.comp_def,Zh6,hVal]
+ exact (List.sum_map_mul_left ts (fun t=>eval v (hPoly (rawH t k))) _)
+abbrev rawHVal (v:ℕ→ℝ) (t:Fin 27) (k:Fin 8):valR v (rawH t k)=933120*eval v (hPoly (rawH t k)):=hVal v _
+def smallGo (i:Fin 8):Zhr:=
+ liftVar 30 (scale (-1) (liftVar 29 (Zgg (Zgk i) weightRaw)))++
+ scale (-1) (Zgg i (varCode 29))++
+ scale (-1/2) (Zgg i (powerCode (subCode (varCode 29) (constCode 1)) 2))
+def goRaw (i:Fin 8):Raw:=
+ let j:=Zgk i
+ keyRows [shiftR 30 (rawScale 2 (shiftR 29 (rawH 5 j))),
+ shiftR 30 (rawScale 2 (rawH8 j [13,14,15,0,1,2,3])),
+ shiftR 30 (rawScale (-1) (rawH8 j [5,6,7,8,9,10])),
+ rawScale 4 (rawH 5 i),
+ rawScale (-1) (rawH8 i [17,18,19,20,21,22,23,24]),
+ rawScale (-1) (shiftR 29 (shiftR 30 (rawH 26 j))),
+ rawH 26 i,joinR (terms (smallGo i) 933120)]
+abbrev pairSum (v:ℕ→ℝ) (a b:Raw):valR v (a++b)=valR v a+valR v b:=by simp [valR]
+abbrev goRawVal (v:ℕ→ℝ) (i:Fin 8) (h:fits (smallGo i) 933120=true):
+ valR v (goRaw i)=933120*eval v (Zgo i):=by
+ unfold goRaw
+ dsimp only
+ rw [keyRowsVal]
+ simp only [List.flatten_cons,List.flatten_nil,List.append_nil,joinVal,pairSum,rawScaleVal,shiftVal,rawH8Val,rawHVal,termVal v _ _ h]
+ simp only [Zgo,smallGo,Zhb,Zhc,Zh6,Zfu,List.map_cons,List.sum_cons,List.map_nil,List.sum_nil,add_zero,
+   eval_append,eval_scale,liftVarVal,Rat.cast_ofNat,Rat.cast_neg,Rat.cast_one,Int.cast_ofNat,Int.cast_neg,Int.cast_one]
+ ring
+def goCheck (i:Fin 8):Bool:=
+ fits (smallGo i) 933120 && (goRaw i).all fun t=>t.2==0
+abbrev goVal (v:ℕ→ℝ) (i:Fin 8) (h:goCheck i=true):eval v (Zgo i)=0:=by
+ simp only [goCheck,Bool.and_eq_true] at h
+ have hz:valR v (goRaw i)=0:=by
+   unfold valR
+   apply List.sum_eq_zero
+   intro t ht
+   obtain ⟨z,hz,rfl⟩:=List.mem_map.mp ht
+   exact by rw [beq_iff_eq.mp (List.all_eq_true.mp h.2 z hz)];simp
+ rw [goRawVal v i h.1] at hz
+ linarith
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgr:Zgo (0:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgr:goCheck (0:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgs:Zgo (1:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgs:goCheck (1:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgt:Zgo (2:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgt:goCheck (2:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgu:Zgo (3:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgu:goCheck (3:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgv:Zgo (4:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgv:goCheck (4:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgw:Zgo (5:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgw:goCheck (5:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgx:Zgo (6:Fin 8)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Zgx:goCheck (6:Fin 8)=true:=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zgy:Zgo (7:Fin 8)=[]:=by decide +kernel
-abbrev Zgp (i:Fin 8):Zgo i=[]:=by
+set_option maxRecDepth 50000 in
+abbrev Zgy:goCheck (7:Fin 8)=true:=by decide +kernel
+abbrev Zgp (v:ℕ→ℝ) (i:Fin 8):eval v (Zgo i)=0:=by
+ apply goVal
  fin_cases i
  · exact Zgr
  · exact Zgs
@@ -2188,15 +2517,15 @@ abbrev Zgp (i:Fin 8):Zgo i=[]:=by
 abbrev Zgq (v:ℕ → ℝ) :
    (∑ i,eval v (Zgo i))=eval v dual-eval v bernstein-eval v (mul Zax quotient):=by
  let A:=fun i=>eval v (Zhb i)
- let B:=fun i=>eval v (Zh6 11 i)
+ let B:=fun i=>eval v (Zh8 i [5,6,7,8,9,10])
  let W:=fun i=>eval v (Zgg i weightRaw)
- let Q:=fun i=>eval v (Zh6 25 i)
+ let Q:=fun i=>eval v (scale 4 (Zh6 5 i))
  let U:=fun i=>eval v (Zgg i (varCode 29))
  let V:=fun i=>eval v (Zgg i (powerCode (subCode (varCode 29) (constCode 1)) 2))
  let R:=fun i=>eval v (Zhc i)
  let T:=fun i=>eval v (Zh6 26 i)
  have h (i:Fin 8):eval v (Zgo i)=Zgm (v 30) (v 29) A B W Q U V R T i:=by
-   simp only [Zgo,Zgm,A,B,W,Q,U,V,R,T,Z2x,
+   simp only [Zgo,Zgm,A,B,W,Q,U,V,R,T,Zfu,liftVarVal,eval_append,
      List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,eval_mul,eval_scale,eval_var,
      Z3n,Rat.cast_neg,Rat.cast_one,neg_one_mul,add_zero]
    norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat]
@@ -2204,16 +2533,17 @@ abbrev Zgq (v:ℕ → ℝ) :
  simp_rw [h]
  rw [Zgn]
  dsimp only [A,B,W,Q,U,V,R,T]
- rw [Zhd,Zhe,←Zh7,←Zh7,←Zh7,
+ simp only [eval_scale,←Finset.mul_sum]
+ rw [Zhd,Zhe,Zha,←Zh7,←Zh7,
    ←Zgh,←Zgh,←Zgh]
- simp only [dual,dualCode,Zcv,bernstein,Zco,Zdu,qFiveRaw,quotient,Zax,Z2x,
+ simp only [dual,dualCode,Zcv,bernstein,Zco,Zdu,qFiveRaw,quotient,Zax,Z2x,Zfu,Zh9,Zdz,Ze0,Ze1,Ze2,Ze3,Ze4,
    List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,eval_mul,eval_scale,eval_var,
    Z3n,eval_const,Rat.cast_neg,Rat.cast_one,neg_one_mul,add_zero]
  norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat]
  ring
 abbrev Z8m (v:ℕ → ℝ):eval v dual=eval v bernstein+eval v (mul Zax quotient):=by
  have h:=Zgq v
- simp only [Zgp,eval_nil,Finset.sum_const_zero] at h
+ simp only [Zgp,Finset.sum_const_zero] at h
  linarith only [h]
 abbrev eval_dual (v:ℕ → ℝ) (hv:v 29*v 30=1):eval v dual=eval v bernstein:=by
  have h:=Z8m v
@@ -2223,7 +2553,7 @@ abbrev eval_dual (v:ℕ → ℝ) (hv:v 29*v 30=1):eval v dual=eval v bernstein:=
  simpa only [eval_mul,hc,zero_mul,add_zero] using h
 end FX
 namespace Fd
-noncomputable def sign (x:ℝ):ℝ:=if 0 ≤ x then 1 else -1
+def sign (x:ℝ):ℝ:=if 0 ≤ x then 1 else -1
 abbrev sign_cases (x:ℝ):sign x = -1 ∨ sign x = 1:=by
  unfold sign
  split <;> simp
@@ -2328,15 +2658,15 @@ abbrev Zw {f t q:ℝ} {m:ℕ} (ht:0 ≤ t) (hq0:0 ≤ q)
    1-f^2 = t^m*q:=hid
    _ ≤ t^m*1:=mul_le_mul_of_nonneg_left hq1 (pow_nonneg ht m)
    _ = t^m:=mul_one _
-noncomputable def S1 (t:ℝ):ℝ:=1+t/2
-noncomputable def Q1 (t:ℝ):ℝ:=3/4+t/4
-noncomputable def R1 (_t:ℝ):ℝ:=1/4
-noncomputable def S2 (t:ℝ):ℝ:=1+t/2+3*t^2/8
-noncomputable def Q2 (t:ℝ):ℝ:=5/8+15*t/64+9*t^2/64
-noncomputable def R2 (t:ℝ):ℝ:=3/8+9*t/64
-noncomputable def S3 (t:ℝ):ℝ:=1+t/2+3*t^2/8+5*t^3/16
-noncomputable def Q3 (t:ℝ):ℝ:=35/64+7*t/32+35*t^2/256+25*t^3/256
-noncomputable def R3 (t:ℝ):ℝ:=29/64+15*t/64+25*t^2/256
+def S1 (t:ℝ):ℝ:=1+t/2
+def Q1 (t:ℝ):ℝ:=3/4+t/4
+def R1 (_t:ℝ):ℝ:=1/4
+def S2 (t:ℝ):ℝ:=1+t/2+3*t^2/8
+def Q2 (t:ℝ):ℝ:=5/8+15*t/64+9*t^2/64
+def R2 (t:ℝ):ℝ:=3/8+9*t/64
+def S3 (t:ℝ):ℝ:=1+t/2+3*t^2/8+5*t^3/16
+def Q3 (t:ℝ):ℝ:=35/64+7*t/32+35*t^2/256+25*t^3/256
+def R3 (t:ℝ):ℝ:=29/64+15*t/64+25*t^2/256
 abbrev Zam {x y:ℝ} (hc:x^2+y^2=1) :
    -1 ≤ x*S1 (y^2) ∧ x*S1 (y^2) ≤ 1 ∧
      1-(x*S1 (y^2))^2 ≤ y^4:=by
@@ -2492,7 +2822,7 @@ end FH
 namespace FQ
 namespace Data
 variable {n:ℕ} (c:Data n)
-noncomputable def rootFour (t:ℝ):ℝ:=
+def rootFour (t:ℝ):ℝ:=
  t*(1+(1-t)/2+3*(1-t)^2/8+5*(1-t)^3/16)
 abbrev rootFour_le {x:ℝ} (hx0:0 ≤ x) (hx1:x ≤ 1):rootFour (x^2) ≤ x:=by
  have hpoly:0 ≤ x*(1-x)^4*(5*x^3+20*x^2+29*x+16)/16:=by positivity
@@ -2646,7 +2976,7 @@ abbrev cauchy_Z:(c.raw 4)^2 ≤ (3/2:ℝ)*(c.K-c.raw 5):=by
    rw [←c.sum_y_four]
    exact Finset.sum_nonneg (fun i _=>by positivity)
  exact h.trans (mul_le_mul_of_nonneg_right c.minor hv0)
-noncomputable def Z5m:ℝ:=
+def Z5m:ℝ:=
  (c.X^2-1)/2+c.Y^2-c.K/4-(c.X*c.raw 3+c.Y*c.raw 4)/4+
  (4627/5760:ℝ)*c.K+(559/1920:ℝ)*c.raw 5-(35/1152:ℝ)*c.raw 6+c.raw 7/960
 abbrev Z5o :
@@ -2702,11 +3032,11 @@ abbrev Z6t :
 end FQ.Data
 namespace Fa
 open FV FP FQ
-noncomputable def difference (p q:Zhr):Zhr:=subCode p q
-noncomputable def square (p:Zhr):Zhr:=mul p p
-noncomputable def xCode:Zhr:=difference (constCode 1) (varCode 1)
-noncomputable def firstCode:Zhr:=difference (difference (constCode 1) (square xCode)) (square (varCode 2))
-noncomputable def l1Code:Zhr:=Zj [varCode 0,scale (-1) (varCode 1),
+def difference (p q:Zhr):Zhr:=subCode p q
+def square (p:Zhr):Zhr:=mul p p
+def xCode:Zhr:=difference (constCode 1) (varCode 1)
+def firstCode:Zhr:=difference (difference (constCode 1) (square xCode)) (square (varCode 2))
+def l1Code:Zhr:=Zj [varCode 0,scale (-1) (varCode 1),
  scale (-1/2) (varCode 5),scale (-3/8) (varCode 6),scale (-5/16) (varCode 7)]
 @[simp] lemma Z34 (v:ℕ → ℝ) (p q:Zhr) :
    eval v (difference p q)=eval v p-eval v q:=by
@@ -2716,7 +3046,7 @@ noncomputable def l1Code:Zhr:=Zj [varCode 0,scale (-1) (varCode 1),
 @[simp] lemma eval_x {n:ℕ} (c:Data n):eval c.raw xCode=c.X:=by
  simp only [xCode,Z34,eval_const,eval_var,raw,moment,pow_one,pow_zero,mul_one,X]
  norm_num
-noncomputable def linearCode (κ:ℚ) (j:Fin 20):Zhr:=
+def linearCode (κ:ℚ) (j:Fin 20):Zhr:=
  match j.val with
  | 0=>varCode 1
  | 1=>varCode 0
@@ -2776,21 +3106,21 @@ abbrev Z5r {n:ℕ} (c:Data n) (κ:ℚ) (hκ:c.K ≤ (κ:ℝ))
  fin_cases j <;>
    norm_num [linearCode,Z34,eval_add,eval_scale,eval_const,eval_var,eval_x] <;>
    linarith
-noncomputable def signedIndex (i:Fin 28):ℕ:=if i.val<2 then i.val else i.val+1
+def signedIndex (i:Fin 28):ℕ:=if i.val<2 then i.val else i.val+1
 abbrev Zat (i:Fin 28):signedIndex i<29:=by
  unfold signedIndex
  split_ifs <;> omega
 abbrev Zau (i:Fin 28):signedIndex i ≠ 2:=by
  unfold signedIndex
  split_ifs <;> omega
-noncomputable def Z8p (i:Fin 28) (negative:Bool):Zhr:=
+def Z8p (i:Fin 28) (negative:Bool):Zhr:=
  add (varCode 0) (scale (if negative then -1 else 1) (varCode (signedIndex i)))
 abbrev Z8r {n:ℕ} (c:Data n) (i:Fin 28) (negative:Bool) :
    0 ≤ eval c.raw (Z8p i negative):=by
  have h:=abs_le.mp (c.raw_bound (signedIndex i) (Zat i) (Zau i))
  rw [Z8p,eval_add,eval_scale,eval_var,eval_var,c.raw_K]
  cases negative <;> norm_num <;> linarith
-noncomputable def Zo (i:Fin 28) (imaginary negative:Bool):Zhr:=
+def Zo (i:Fin 28) (imaginary negative:Bool):Zhr:=
  add (varCode 0) (scale (if negative then -1 else 1)
    (mul (if imaginary then varCode 2 else xCode) (varCode (signedIndex i))))
 abbrev Zt {n:ℕ} (c:Data n) (i:Fin 28)
@@ -2825,7 +3155,7 @@ inductive Nonnegative (α:Type*) where
  | scale (numerator denominator:ℕ) (a:Nonnegative α)
  | square (p:Zhr)
 deriving Repr
-noncomputable def Nonnegative.polynomial {α:Type*} (atom:α → Zhr):Nonnegative α → Zhr
+def Nonnegative.polynomial {α:Type*} (atom:α → Zhr):Nonnegative α → Zhr
  | .leaf a=>atom a
  | .mul a b=>FV.mul (a.polynomial atom) (b.polynomial atom)
  | .scale n d a=>FV.scale ((n:ℚ)/(d:ℚ)) (a.polynomial atom)
@@ -2847,10 +3177,10 @@ abbrev Nonnegative.sound {α:Type*} (v:ℕ → ℝ) (atom:α → Zhr)
 end F7
 namespace Fc
 open FV FQ FP Fa FU
-noncomputable def sumCode (ps:List Zhr):Zhr:=Zj ps
+def sumCode (ps:List Zhr):Zhr:=Zj ps
 @[simp] lemma Z3o (v:ℕ → ℝ) (ps:List Zhr) :
    eval v (sumCode ps)=(ps.map (eval v)).sum:=Z2x v ps
-noncomputable def leadingCode:Zhr:=sumCode [
+def leadingCode:Zhr:=sumCode [
  scale (1/2) (subCode (square xCode) (constCode 1)),square (varCode 2),
  scale (-1/4) (varCode 0),scale (-1/4) (mul xCode (varCode 3)),
  scale (-1/4) (mul (varCode 2) (varCode 4)),scale (4627/5760) (varCode 0),
@@ -2862,11 +3192,11 @@ abbrev Z39 {n:ℕ} (c:Data n):eval c.raw leadingCode=c.Z5m:=by
  unfold Data.Z5m
  norm_num
  ring
-noncomputable def refinedCode:Zhr:=subCode leadingCode (sumCode [scale (127/5760) (varCode 0),
+def refinedCode:Zhr:=subCode leadingCode (sumCode [scale (127/5760) (varCode 0),
  scale (1/4) (square (varCode 2)),scale (49/1920) (varCode 5),
  scale (1/1152) (varCode 6),scale (1/960) (varCode 7)])
-noncomputable def lambda:Fin 7 → ℚ:= ![-1/2,-1/4,0,1/8,1/4,1/2,1]
-noncomputable def oddCubeCode (j:Fin 7):Zhr:=sumCode [varCode 0,square xCode,constCode (-1),
+def lambda:Fin 7 → ℚ:= ![-1/2,-1/4,0,1/8,1/4,1/2,1]
+def oddCubeCode (j:Fin 7):Zhr:=sumCode [varCode 0,square xCode,constCode (-1),
  scale (-2*lambda j) (mul xCode (varCode 3)),scale (2*lambda j) (varCode 5),
  scale ((lambda j)^2) (subCode (square (varCode 3)) (varCode 6))]
 abbrev Z6n {n:ℕ} (c:Data n) (j:Fin 7) :
@@ -2880,16 +3210,16 @@ abbrev Z6n {n:ℕ} (c:Data n) (j:Fin 7) :
    eval_var,c.raw_K,c.raw_Y,Rat.cast_neg,Rat.cast_mul,Rat.cast_pow,Rat.cast_ofNat,
    Rat.cast_one,add_zero]
  ring
-noncomputable def signPart:Fin 3 → Zhr
+def signPart:Fin 3 → Zhr
  | ⟨0,_⟩ =>sumCode [xCode,scale (1/2) (varCode 3)]
  | ⟨1,_⟩ =>sumCode [xCode,scale (1/2) (varCode 3),scale (3/8) (varCode 11)]
  | ⟨2,_⟩ =>sumCode [xCode,scale (1/2) (varCode 3),scale (3/8) (varCode 11),
      scale (5/16) (varCode 12)]
-noncomputable def Zaq:Fin 3 → Zhr
+def Zaq:Fin 3 → Zhr
  | ⟨0,_⟩ =>subCode (varCode 0) (varCode 5)
  | ⟨1,_⟩ =>subCode (subCode (varCode 0) (varCode 5)) (varCode 6)
  | ⟨2,_⟩ =>subCode (subCode (subCode (varCode 0) (varCode 5)) (varCode 6)) (varCode 7)
-noncomputable def oddSignCode (j:Fin 3):Zhr:=sumCode [square (signPart j),Zaq j,constCode (-1)]
+def oddSignCode (j:Fin 3):Zhr:=sumCode [square (signPart j),Zaq j,constCode (-1)]
 abbrev Z6o {n:ℕ} (c:Data n) (j:Fin 3) :
    0 ≤ eval c.raw (oddSignCode j):=by
  have h1:=c.Z6s
@@ -2898,11 +3228,11 @@ abbrev Z6o {n:ℕ} (c:Data n) (j:Fin 3) :
  fin_cases j <;>
    norm_num [oddSignCode,signPart,Zaq,Z3o,Z3n,
      eval_square,eval_x,eval_var,eval_const,eval_scale,c.raw_K] <;> nlinarith
-noncomputable def thirdCode:Zhr:=sumCode [
+def thirdCode:Zhr:=sumCode [
  square (subCode xCode (scale 4 (varCode 3))),
  square (subCode (scale 3 (varCode 2)) (scale 4 (varCode 4))),
  scale (-1) (square xCode),scale (-1) (square (varCode 2)),scale 9 (varCode 0)]
-noncomputable def fifthCode:Zhr:=sumCode [
+def fifthCode:Zhr:=sumCode [
  square (sumCode [xCode,scale (-12) (varCode 3),scale 16 (varCode 11)]),
  square (sumCode [scale 5 (varCode 2),scale (-20) (varCode 4),scale 16 (varCode 13)]),
  scale (-1) (square xCode),scale (-1) (square (varCode 2)),scale 57 (varCode 0)]
@@ -2919,15 +3249,15 @@ abbrev Z46 {n:ℕ} (c:Data n):0 ≤ eval c.raw fifthCode:=by
  norm_num [fifthCode,Z3o,Z3n,eval_square,eval_x,eval_var,
    eval_const,eval_scale,c.raw_K,c.raw_Y]
  nlinarith
-noncomputable def Zf:Fin 4 → Fin 13:= ![6,10,11,12]
-noncomputable def massCode (j:Fin 4):Zhr:=integral (Zb0 (Zf j))
-noncomputable def secondCode (j:Fin 4):Zhr:=integral
+def Zf:Fin 4 → Fin 13:= ![6,10,11,12]
+def massCode (j:Fin 4):Zhr:=integral (Zb0 (Zf j))
+def secondCode (j:Fin 4):Zhr:=integral
  (pointMul (Zb0 (Zf j)) (Zb0 (Zf j)))
-noncomputable def Zbb (j:Fin 4):Zhr:=integral
+def Zbb (j:Fin 4):Zhr:=integral
  (pointMul (pointMul (Zb0 (Zf j)) (Zb0 (Zf j)))
    (Zb0 (Zf j)))
-noncomputable def Zd (j:Fin 4):Zhr:=subCode (square (massCode j)) (secondCode j)
-noncomputable def newtonCode (j:Fin 4):Zhr:=sumCode [mul (square (massCode j)) (massCode j),
+def Zd (j:Fin 4):Zhr:=subCode (square (massCode j)) (secondCode j)
+def newtonCode (j:Fin 4):Zhr:=sumCode [mul (square (massCode j)) (massCode j),
  scale (-3) (mul (massCode j) (secondCode j)),scale 2 (Zbb j)]
 abbrev Zg (j:Fin 4) :
    (∀ a ∈ Zb0 (Zf j),a.2.degree ≤ 8) ∧
@@ -2975,7 +3305,7 @@ inductive Atom where
  | newton (j:Fin 4)
  | nonpositiveEnergy | zero
 deriving DecidableEq,Repr
-noncomputable def Atom.polynomial (κ:ℚ) (energy:Zhr):Atom → Zhr
+def Atom.polynomial (κ:ℚ) (energy:Zhr):Atom → Zhr
  | .linear j=>linearCode κ j
  | .rawBound j s=>Z8p j s
  | .boundedProduct j b s=>Zo j b s
@@ -3033,17 +3363,37 @@ abbrev Z43 {n:ℕ} (c:Data n) (κ:ℚ) (energy:Zhr)
 end Fc
 namespace FY
 open FV
-noncomputable def oddVariable:ℕ → Bool
+def oddVariable:ℕ → Bool
  | 2 | 4 | 8 | 9 | 10 | 13 | 14 | 15 | 17 | 19 | 21 | 23 | 25 | 27=>true
  | _=>false
-noncomputable def reflected (v:ℕ → ℝ) (i:ℕ):ℝ:=
+def reflected (v:ℕ → ℝ) (i:ℕ):ℝ:=
  if oddVariable i then -v i else v i
-noncomputable def Zap:List ℕ → ℚ
+def Zap:List ℕ → ℚ
  | []=>1
  | i::m=>(if oddVariable i then -1 else 1)*Zap m
-noncomputable def reflectCode (p:Zhr):Zhr:=p.map fun a=>(a.1,a.2*Zap a.1)
-noncomputable def evenCode (p:Zhr):Zhr:=
- Zj [scale (1/2) p,scale (1/2) (reflectCode p)]
+def oddMask (i:ℕ):Bool:=(178972436 >>> i)%2==1
+def parity:List ℕ→Bool
+ | []=>true
+ | i::m=>if oddMask i then !(parity m) else parity m
+abbrev sameMask (i:ℕ):oddMask i=oddVariable i:=by
+ by_cases h:i<30
+ · exact (show ∀ j:Fin 30,oddMask j.val=oddVariable j.val by decide +kernel) ⟨i,h⟩
+ obtain ⟨j,hj⟩:=Nat.exists_eq_add_of_le (by omega:30 ≤ i)
+ rw [hj]
+ unfold oddMask
+ rw [Nat.shiftRight_add]
+ change ((0 >>> j)%2==1) = _
+ rw [Nat.add_comm 30 j]
+ simp only [Nat.zero_shiftRight,Nat.zero_mod,oddVariable]
+ rfl
+abbrev parityOk (m:List ℕ):parity m=true ↔ Zap m=1:=by
+ have h:Zap m=if parity m then 1 else -1:=by
+   induction m with
+   | nil=>rfl
+   | cons i m ih=>cases ho:oddVariable i <;> cases hp:parity m <;> simp [parity,sameMask,Zap,ho,hp,ih]
+ rw [h]
+ cases hp:parity m <;> norm_num
+def evenCode (p:Zhr):Zhr:=p.filter (fun a=>parity a.1)
 abbrev Z91 (v:ℕ → ℝ) (m:List ℕ) :
    ((m.map (reflected v)).prod)=(Zap m:ℝ)*(m.map v).prod:=by
  induction m with
@@ -3053,26 +3403,25 @@ abbrev Z91 (v:ℕ → ℝ) (m:List ℕ) :
    rw [ih]
    cases hi:oddVariable i <;> simp only [reflected,hi,Bool.false_eq_true,
      if_false,if_true,Rat.cast_one,Rat.cast_neg,one_mul,neg_mul] <;> ring
-abbrev Z3j (v:ℕ → ℝ) (p:Zhr) :
-   eval v (reflectCode p)=eval (reflected v) p:=by
- induction p with
- | nil=>rfl
- | cons a p ih=>
-   simp only [reflectCode,List.map_cons,eval_cons] at ih ⊢
-   rw [ih,Z91]
-   push_cast
-   ring
 abbrev eval_even (v:ℕ → ℝ) (p:Zhr) :
    eval v (evenCode p)=(eval v p+eval (reflected v) p)/2:=by
- rw [evenCode,Z2x]
- simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,add_zero,
-   eval_scale,Z3j]
- norm_num
- ring
+ induction p with
+ | nil=>simp [evenCode]
+ | cons a p ih=>
+   have hsign : Zap a.1 = 1 ∨ Zap a.1 = -1 := by
+     generalize a.1 = m
+     induction m with
+     | nil=>exact Or.inl rfl
+     | cons j m ih=>
+       rcases ih with h|h <;> cases ho:oddVariable j <;> simp [Zap,ho,h]
+   unfold evenCode at ih ⊢
+   rw [List.filter_cons,eval_cons,eval_cons,Z91]
+   simp only [parityOk]
+   rcases hsign with h|h <;> norm_num [h,eval_cons,ih] <;> ring
 end FY
 namespace FQ
 variable {n:ℕ}
-noncomputable def Data.reflection (c:Data n):Data n:= {
+def Data.reflection (c:Data n):Data n:= {
  x:=c.x
  y:=fun i=> -c.y i
  sigma:=c.sigma
@@ -3095,7 +3444,7 @@ abbrev moment_reflection (c:Data n) (a b d:ℕ) :
  rw [show (-c.y i)^b=(-1:ℝ)^b*(c.y i)^b from neg_pow _ _]
  ring
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z8s (c:Data n) (i:ℕ) :
    c.reflection.raw i=FY.reflected c.raw i:=by
  by_cases hi:i<30
@@ -3115,20 +3464,12 @@ abbrev Z35 (c:Data n) (p:FV.Zhr) :
  rw [he]
 end FQ
 namespace FL
-noncomputable def Positive {κ:Type*} [Fintype κ] (M:κ → κ → ℝ):Prop:=
+def Positive {κ:Type*} [Fintype κ] (M:κ → κ → ℝ):Prop:=
  ∀ a:κ → ℝ,0 ≤ ∑ i,∑ j,a i*a j*M i j
 abbrev Z7r {κ:Type*} [Fintype κ] {M N:κ → κ → ℝ}
    (hM:Positive M) (h : ∀ i j,M i j=N i j):Positive N:=by
  intro a
  simpa only [h] using hM a
-abbrev Z7x {κ:Type*} [Fintype κ] {M:κ → κ → ℝ} (hM:Positive M)
-   {c:ℝ} (hc:0 ≤ c):Positive (fun i j=>c*M i j):=by
- intro a
- have he:(∑ i,∑ j,a i*a j*(c*M i j))=c*(∑ i,∑ j,a i*a j*M i j):=by
-   simp_rw [Finset.mul_sum]
-   exact Finset.sum_congr rfl (fun i _=>Finset.sum_congr rfl (fun j _=>by ring))
- rw [he]
- exact mul_nonneg hc (hM a)
 abbrev Z7v {ι κ:Type*} [Fintype ι] [Fintype κ]
    (w:ι → ℝ) (f:κ → ι → ℝ) (hw : ∀ i,0 ≤ w i) :
    Positive (fun a b=> ∑ i,w i*f a i*f b i):=by
@@ -3318,7 +3659,7 @@ inductive Weight where
  | mul (a b:Weight)
  | scale (numerator denominator:ℕ) (a:Weight)
 deriving DecidableEq,Repr
-noncomputable def Weight.polynomial:Weight → Zhu
+def Weight.polynomial:Weight → Zhu
  | .standard j=>Zb0 j
  | .mul a b=>pointMul a.polynomial b.polynomial
  | .scale a b w=>pointScale ((a:ℚ)/(b:ℚ)) w.polynomial
@@ -3333,19 +3674,105 @@ abbrev Weight.sound {n:ℕ} (c:Data n) (w:Weight) (i:Fin n) :
    rw [Weight.polynomial,Z7g]
    exact mul_nonneg (by positivity) hw
 abbrev Degrees (w:Zhu):Prop:= ∀ a ∈ w,a.2.degree ≤ 8
-noncomputable def Zal (w:Zhu) (e:Zht):Zhr:=integral (shift w e)
+def shortWord:ℕ→ℕ
+ | 0=>0x203e7fa20677e99fe1000000000000000001feb81a9fa900000000001fed81b1fa47f8a0200000000000000000020287f1e026000000000000007fbe06e7e960230000000000000080fa0277f19fe100000000000000000202b7f2a02900000000000000000202d7f3202400000000000000000000080a9fc90000000000000080b1fc47f8a0200000000000000000000007fa202700000000000000000202f7f3a0250000000000000000000007f9e02600000000000000000202e7f1602300000000000000000203e7f99fe10000000000000000000007fae02a0000000000000000000007fb602c0000000000000000000007faa0290000000000000000000007fb20240000000000000000000000001fe9000000000000000001fe47f8a02000000000000000000000000020280000000000000000000007fbe02e00000000000000000000000020270000000000000000000007fba02500000000000000000000000020260000000000000000000007f9602300000000000000000000080f9fe1000000000000000000000000202b000000000000000000000000202d000000000000000000000000202a000000000000000000000000202c0000000000000000000000002029000000000000000000000000202400000000000000000000000000000000000000000000000007f8a020000000000000007fa1fe77f9a021000000000000000000000000202f000000000000000001fe77f9a021000000000000000000000000202e0000000000000000000007f9a021000000000000000000000000202500000000000000000000000020210000000000000000000000002023000000000000000000000000203e
+ | 1=>0x7ff607b7ee6037000000000000007fda0747eca030000000000000007fd60737ec602200000000000000000203d7f6e03900000000000000000203c7f6a03800000000000000000203b7f660370000000000000000020367f520320000000000000000020357f4e0310000000000000000020347f4a0300000000000000000020337f460220000000000000000000007ff603b0000000000000000000007ff203a0000000000000000000007fee0390000000000000000000007fea0380000000000000000000007fe60370000000000000000000007fda0340000000000000000000007fd60330000000000000000000007fd20320000000000000000000007fce0310000000000000000000007fca0300000000000000000000007fc6022000000000000000000000000203d000000000000000000000000203c000000000000000000000000203b000000000000000000000000203a00000000000000000000000020390000000000000000000000002038000000000000000000000000203700000000000000000000000020360000000000000000000000002035000000000000000000000000203400000000000000000000000020330000000000000000000000002032000000000000000000000000203100000000000000000000000020300000000000000000000000002022
+ | 2=>0x205d7d6e0d97f5e0287f1e02600020567d520d27f4202b7f2a02900020557d4e0d180b5fcc8091fc200000000001fdd826dfd97fa202700000007f7209a7f6202f7f3a02500000000001fdb8265fd77f9e02600000000001fd68251fd27fae02a00000000001fd5824dfd17fb602c00000000001fd48249fd07faa02900000000001fd38245fec8091fc200000000000000000205d7f6e028000000000000008171fda7fbe02e00000000000000000205b7f66027000000000000008169fd87fba0250000000000000000020597f5e0260000000000000000020567f5202b0000000000000000020557f4e02d0000000000000000020547f4a02a0000000000000000020537f4602c0000000000000000020527f420290000000000000000020518091fc200000000001fdd7fa1fe77f9a0210000000000000000000007f7202f000000000000007f6dfe77f9a0210000000000000000000007f6a02e000000000000000001fd97f9a0210000000000000000000007f620250000000000000000000007f5e021
+ | 3=>0x1fbd856deb9825dfc8821dfc60001fb68551eb28241fcb8229fc90001fb5854deb17f3608c7f120820000000000207d7cee0998121fc7000000081f1f3a8261fcf8239fc50000000000207b7ce6097811dfc6000000000020767cd2092812dfca000000000020757cce0918135fcc000000000020747cca0908129fc9000000000020737cc604c7f12082000000000000000001fbd826dfc8000000000000007ef209a813dfce000000000000000001fbb8265fc7000000000000007eea0988139fc5000000000000000001fb9825dfc6000000000000000001fb68251fcb000000000000000001fb5824dfcd000000000000000001fb48249fca000000000000000001fb38245fcc000000000000000001fb28241fc9000000000000000001fb17f12082
+ | 4=>0x209d786e2997c5e0687c9e086000209678522927c4206b7caa0890002095784e29181b5f2c8211f0200000000001f9d866df197ea208700000007e7219a7c6206f7cba08500000000001f9b8665f177e9e08600000000001f968651f127eae08a00000000001f95864df117eb608c00000000001f948649f107eaa08900000000001f938645fac8211f0200000008275f1b81a1fe77f9a021000000000000008271f1a7ebe08e0000000000209b7c660677f9a021000000000000008269f187eba085000000000000008265f17819a021
+ | 5=>0x1f7d8cedb99885df88861df060001f768cd1b928841f8b8629f090001f758ccdb917e3618c7c12202000000000020bd766e2198221f07000000082f1d9a8861f8f8639f05000000000020bb7666217821df06000000000020b67652212822df0a000000000020b5764e2118235f0c000000000020b4764a2108229f09000000000020b3764608c7c12202
+ | 6=>0x20dd6d6e819705e0a8761e20600020d66d5281270420ab762a20900020d56d4e81182b5d8c8811c020001f5d906dc197da21e77f9a02100000007d7241a70620af763a20500000007d6e419705df67879a021
+ | 7=>0x1f3d9c6d219a05df48901dc060001f369c51212a041f4b9029c090001f359c4d2117d3640c7012802
+ | 8=>0x847561be06501783a19e79f9a021
+ | _=>0
+def shortRow:ℕ→ℕ→Zhr
+ | 0,_=>[]
+ | n+1,w=>
+   if w=0 then [] else
+    let i:=w%32
+    let c:=((w/32%512:ℕ):ℤ)-256
+    (if i=0 then [] else [i-1],(c:ℚ))::shortRow n (w/16384)
+def shortMom (a b d:ℕ):Zhr:=
+ let k:=a*(9-d)-a*(a-1)/2+b
+ shortRow 8 ((shortWord d >>> (112*k))%2^112)
+def shortCheck (d:ℕ):Prop:=∀ a b:Fin 9,a.val+b.val+d≤8→
+ shortMom a.val b.val d=(FP.reduceCode a.val b.val d).filter (fun t=>t.2!=0)
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short0:shortCheck 0:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short1:shortCheck 1:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short2:shortCheck 2:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short3:shortCheck 3:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short4:shortCheck 4:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short5:shortCheck 5:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short6:shortCheck 6:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short7:shortCheck 7:=by unfold shortCheck;decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 50000 in
+abbrev short8:shortCheck 8:=by unfold shortCheck;decide +kernel
+abbrev shortAll (d:Fin 9):shortCheck d.val:=by
+ fin_cases d
+ · exact short0
+ · exact short1
+ · exact short2
+ · exact short3
+ · exact short4
+ · exact short5
+ · exact short6
+ · exact short7
+ · exact short8
+abbrev shortVal (v:ℕ→ℝ) (a b d:ℕ) (h:a+b+d≤8):
+ eval v (shortMom a b d)=eval v (FP.reduceCode a b d):=by
+ rw [shortAll ⟨d,by omega⟩ ⟨a,by omega⟩ ⟨b,by omega⟩ h]
+ generalize FP.reduceCode a b d=p
+ induction p with
+ | nil=>rfl
+ | cons x p ih=>by_cases hx:x.2=0 <;> simp [hx,ih]
+def swiftScale (c:ℚ) (p:Zhr):Zhr:=if c==1 then p else scale c p
+abbrev swiftEval (v:ℕ→ℝ) (c:ℚ) (p:Zhr):eval v (swiftScale c p)=c*eval v p:=by
+ unfold swiftScale
+ split
+ · next h=>rw [beq_iff_eq.mp h];simp
+ · exact eval_scale _ _ _
+def quickIntegral (w:Zhu):Zhr:=(w.map fun t=>swiftScale t.1 (shortMom t.2.a t.2.b t.2.d)).flatten
+abbrev quickVal (v:ℕ→ℝ) (w:Zhu) (h:Degrees w):eval v (quickIntegral w)=eval v (integral w):=by
+ rw [quickIntegral,integral,FX.Zfu,Z2x]
+ apply congrArg List.sum
+ simp only [List.map_map,Function.comp_apply]
+ apply List.map_congr_left
+ intro a ha
+ simp only [Function.comp_apply]
+ rw [swiftEval,eval_scale,shortVal v _ _ _ (h _ ha)]
+def Zal (w:Zhu) (e:Zht):Zhr:=quickIntegral (shift w e)
 abbrev Z3m {n:ℕ} (c:Data n) (w:Zhu) (e:Zht)
    (h:Degrees (shift w e)) :
    eval c.raw (Zal w e)=∑ i,pointValue c i w*e.value c i:=
- Z38 c w e h
-noncomputable def pointMatrix {r:ℕ} (w:Weight) (f:Fin r → Zht):Fin r → Fin r → Zhr:=
+ (quickVal c.raw _ h).trans (Z38 c w e h)
+def pointMatrix {r:ℕ} (w:Weight) (f:Fin r → Zht):Fin r → Fin r → Zhr:=
  fun i j=>Zal w.polynomial ((f i).add (f j))
 abbrev Z7j {n r:ℕ} (c:Data n) (w:Weight) (f:Fin r → Zht)
    (h : ∀ i j,Degrees (shift w.polynomial ((f i).add (f j)))) :
    FL.Positive (fun i j=>eval c.raw (pointMatrix w f i j)):=
- Z4p c w.polynomial f (fun i=>w.sound c i) h
-noncomputable def Z1s {r:ℕ} (w:Weight) (f:Fin r → Zht):Fin r → Fin r → Zhr:=
- fun i j=>subCode (mul (integral w.polynomial) (pointMatrix w f i j))
+ by
+   apply FL.Z7r (Z4p c w.polynomial f (fun i=>w.sound c i) h)
+   intro i j
+   exact (quickVal c.raw _ (h i j)).symm
+def Z1s {r:ℕ} (w:Weight) (f:Fin r → Zht):Fin r → Fin r → Zhr:=
+ fun i j=>subCode (mul (quickIntegral w.polynomial) (pointMatrix w f i j))
    (mul (Zal w.polynomial (f i)) (Zal w.polynomial (f j)))
 abbrev Z1t {n r:ℕ} (c:Data n) (w:Weight) (f:Fin r → Zht)
    (hm:Degrees w.polynomial)
@@ -3357,13 +3784,13 @@ abbrev Z1t {n r:ℕ} (c:Data n) (w:Weight) (f:Fin r → Zht)
  apply FL.Z7r hp
  intro i j
  rw [Z1s,Z3n,eval_mul,eval_mul,
-   eval_integral c _ hm,Z3m c _ _ (hf i),Z3m c _ _ (hf j),
+   quickVal c.raw _ hm,eval_integral c _ hm,Z3m c _ _ (hf i),Z3m c _ _ (hf j),
    pointMatrix,Z3m c _ _ (hff i j)]
  have he:(∑ k,pointValue c k w.polynomial*((f i).add (f j)).value c k)=
      ∑ k,pointValue c k w.polynomial*(f i).value c k*(f j).value c k:=by
    exact Finset.sum_congr rfl (fun k _=>by rw [Zht.value_add];ring)
  rw [he]
-noncomputable def pairMatrix {r:ℕ} (w:Weight) (f g:Fin r → Zht):Fin r → Fin r → Zhr:=
+def pairMatrix {r:ℕ} (w:Weight) (f g:Fin r → Zht):Fin r → Fin r → Zhr:=
  fun i j=>subCode (mul (pointMatrix w f i j) (pointMatrix w g i j))
    (Zal (pointMul w.polynomial w.polynomial)
      (((f i).add (g i)).add ((f j).add (g j))))
@@ -3384,12 +3811,12 @@ abbrev Z6y {n r:ℕ} (c:Data n) (w:Weight) (f g:Fin r → Zht)
  congr 1
  · congr 1 <;> apply Finset.sum_congr rfl <;> intro k hk <;> ring
  · exact Finset.sum_congr rfl (fun k _=>by ring)
-noncomputable def Z57 (w:Weight) (f g h:Zht):Zhr:=
+def Z57 (w:Weight) (f g h:Zht):Zhr:=
  Zal (w.polynomial)
    ((f.add g).add h)
-noncomputable def Z56 (w:Weight) (f g:Zht):Zhr:=
+def Z56 (w:Weight) (f g:Zht):Zhr:=
  Zal (w.polynomial) (f.add g)
-noncomputable def Z58 {r:ℕ} (w:Weight) (f g h:Fin r → Zht):Fin r → Fin r → Zhr:=
+def Z58 {r:ℕ} (w:Weight) (f g h:Fin r → Zht):Fin r → Fin r → Zhr:=
  fun i j=>Fc.sumCode [
    mul (mul (pointMatrix w f i j) (pointMatrix w g i j)) (pointMatrix w h i j),
    scale (-1) (mul (Z56 w ((f i).add (f j)) ((g i).add (g j)))
@@ -3453,43 +3880,7 @@ abbrev Z59 {n r:ℕ} (c:Data n) (w:Weight) (f g h:Fin r → Zht)
    Rat.cast_ofNat]
  rw [hone f hf,hone g hg,hone h hh,htwo f g hfg,htwo f h hfh,htwo g h hgh,hthree]
  ring
-noncomputable def outerMatrix {r:ℕ} (p:Zhr) (f:Fin r → Zhr):Fin r → Fin r → Zhr:=
- fun i j=>mul p (mul (f i) (f j))
-abbrev Z6x {n r:ℕ} (c:Data n) (p:Zhr) (f:Fin r → Zhr)
-   (hp:0 ≤ eval c.raw p) :
-   FL.Positive (fun i j=>eval c.raw (outerMatrix p f i j)):=by
- have h:=FL.Z7v (fun _:Fin 1=>eval c.raw p)
-   (fun (i:Fin r) (_:Fin 1)=>eval c.raw (f i)) (fun _=>hp)
- apply FL.Z7r h
- intro i j
- simp only [Fin.sum_univ_one,outerMatrix,eval_mul]
- ring
-noncomputable def localize {r:ℕ} (p:Zhr) (M:Fin r → Fin r → Zhr):Fin r → Fin r → Zhr:=
- fun i j=>mul p (M i j)
-abbrev Z5s {n r:ℕ} (c:Data n) (p:Zhr) (M:Fin r → Fin r → Zhr)
-   (hp:0 ≤ eval c.raw p) (hM:FL.Positive (fun i j=>eval c.raw (M i j))) :
-   FL.Positive (fun i j=>eval c.raw (localize p M i j)):=by
- simp only [localize,eval_mul]
- exact FL.Z7x hM hp
-noncomputable def Z1w {r:ℕ} (f:Fin r → Zhr) (M:Fin r → Fin r → Zhr) :
-   Fin r → Fin r → Zhr:=fun i j=>mul (mul (f i) (f j)) (M i j)
-abbrev Z1x {n r:ℕ} (c:Data n) (f:Fin r → Zhr)
-   (M:Fin r → Fin r → Zhr)
-   (hM:FL.Positive (fun i j=>eval c.raw (M i j))) :
-   FL.Positive (fun i j=>eval c.raw (Z1w f M i j)):=by
- intro a
- have hp:=hM (fun i=>a i*eval c.raw (f i))
- convert hp using 1
- apply Finset.sum_congr rfl
- intro i hi
- apply Finset.sum_congr rfl
- intro j hj
- simp only [Z1w,eval_mul]
- ring
-end FM
-namespace FM
-open FU FQ
-noncomputable def Z5a:Fin 3 → Weight
+def Z5a:Fin 3 → Weight
  | ⟨0,_⟩ => .standard 0
  | ⟨1,_⟩ => .scale 1 2 (.standard 7)
  | ⟨2,_⟩ => .scale 1 2 (.standard 8)
@@ -3501,45 +3892,6 @@ abbrev Z5b {n:ℕ} (c:Data n) (j:Fin 3) (i:Fin n) :
      pointValue,Zht.value,u,hs] <;>
    first | (left;ring1) | (right;ring1)
 end FM
-namespace FL
-abbrev Zbp {ι κ:Type*} [Fintype ι] [Fintype κ]
-   (M:ι → ι → ℝ) (C:κ → ι → ℝ) (a:κ → ℝ) :
-   (∑ i,∑ j,a i*a j*(∑ k,∑ l,C i k*C j l*M k l))=
-     ∑ k,∑ l,(∑ i,a i*C i k)*(∑ j,a j*C j l)*M k l:=by
- simp_rw [Finset.mul_sum,Finset.sum_mul]
- calc
-   _ = ∑ i,∑ k,∑ j,∑ l,a i*a j*(C i k*C j l*M k l):=
-     Finset.sum_congr rfl (fun i _=>Finset.sum_comm)
-   _ = ∑ k,∑ i,∑ j,∑ l,a i*a j*(C i k*C j l*M k l):=Finset.sum_comm
-   _ = ∑ k,∑ l,∑ i,∑ j,a i*a j*(C i k*C j l*M k l):=by
-     apply Finset.sum_congr rfl
-     intro k hk
-     calc
-       _ = ∑ i,∑ l,∑ j,a i*a j*(C i k*C j l*M k l):=
-         Finset.sum_congr rfl (fun i _=>Finset.sum_comm)
-       _ = _:=Finset.sum_comm
-   _ = _:=by
-     apply Finset.sum_congr rfl
-     intro k hk
-     apply Finset.sum_congr rfl
-     intro l hl
-     rw [Finset.sum_comm]
-     exact Finset.sum_congr rfl (fun i _=>Finset.sum_congr rfl (fun j _=>by ring))
-abbrev Z7y {ι κ:Type*} [Fintype ι] [Fintype κ]
-   (M:ι → ι → ℝ) (hM:Positive M) (C:κ → ι → ℝ) :
-   Positive (fun i j=> ∑ k,∑ l,C i k*C j l*M k l):=by
- intro a
- rw [Zbp]
- exact hM (fun k=> ∑ i,a i*C i k)
-abbrev Z7w {ι κ:Type*} [Fintype ι] [Fintype κ]
-   (M:ι → ι → ℝ) (hM:Positive M) (f:κ → ι) :
-   Positive (fun i j=>M (f i) (f j)):=by
- classical
- have h:=Z7y M hM (fun i k=>if k=f i then (1:ℝ) else 0)
- apply Z7r h
- intro i j
- simp
-end FL
 namespace FN
 open FV FQ
 abbrev Z42 {n:ℕ} (c:Data n) (κ:ℚ) (energy:Zhr)
@@ -3561,7 +3913,7 @@ structure Descriptor where
  denominator:ℕ
  expression:F7.Nonnegative Fc.Atom
 deriving Repr
-noncomputable def Descriptor.polynomial (κ:ℚ) (energy:Zhr) (d:Descriptor):Zhr:=
+def Descriptor.polynomial (κ:ℚ) (energy:Zhr) (d:Descriptor):Zhr:=
  scale ((d.numerator:ℚ)/(d.denominator:ℚ))
    (FY.evenCode (d.expression.polynomial (Fc.Atom.polynomial κ energy)))
 abbrev Descriptor.sound {n:ℕ} (c:Data n) (κ:ℚ) (energy:Zhr)
@@ -3573,565 +3925,1189 @@ abbrev Descriptor.sound {n:ℕ} (c:Data n) (κ:ℚ) (energy:Zhr)
    (FN.Z42 c κ energy hκ hE hER d.expression)
 end Fb
 namespace FD
-open FV FU FM FQ
+open FV FU FM FQ FP
 abbrev NN:=F7.Nonnegative Fc.Atom
-noncomputable def nnCode (κ:ℚ) (e:NN):Zhr:=
+def nnCode (κ:ℚ) (e:NN):Zhr:=
  e.polynomial (Fc.Atom.polynomial κ [])
 abbrev Z6i {n:ℕ} (c:Data n) (κ:ℚ)
    (hκ:c.K ≤ (κ:ℝ)) (e:NN):0 ≤ eval c.raw (nnCode κ e):=
  Fc.Z43 c κ [] hκ (by simp) e
+open FX
+def rankRow (r:ℤ) (a:List ℕ × ℤ) (p:Raw):Keyed:=
+ let w:=r*a.2
+ let m:=monomMul a.1 a.1
+ ((encode m,m),w*a.2)::p.map fun b=>
+   let n:=monomMul a.1 b.1
+   ((encode n,n),2*w*b.2)
+def rankRaw (r:ℤ):Raw→List Keyed
+ | []=>[]
+ | a::p=> rankRow r a p::rankRaw r p
+abbrev rankVal (v:ℕ→ℝ) (r:ℤ) (p:Raw):keyVal v (rankRaw r p).flatten=(r:ℝ)*(valR v p*valR v p):=by
+ induction p with
+ | nil=>simp [rankRaw,keyVal,valR]
+ | cons a p ih=>
+   have hv:keyVal v (rankRow r a p)=
+     (r:ℝ)*((a.2:ℝ)*(a.1.map v).prod)*((a.2:ℝ)*(a.1.map v).prod+2*valR v p):=by
+     clear ih
+     induction p with
+     | nil=>simp only [rankRow,keyVal,List.map_nil,List.sum_nil,List.map_cons,List.sum_cons,Int.cast_mul,Zcd,valR];ring
+     | cons b p ih=>
+       simp only [rankRow,keyVal,List.map_cons,List.sum_cons,Zcd,Int.cast_mul,Int.cast_ofNat] at ih ⊢
+       simp only [valR,List.map_cons,List.sum_cons] at ih ⊢
+       linarith only [ih]
+   rw [rankRaw,List.flatten_cons,show ∀ a b,keyVal v (a++b)=keyVal v a+keyVal v b from fun a b=>by simp [keyVal],hv,ih]
+   simp only [valR,List.map_cons,List.sum_cons]
+   ring
+def toCode (p:Raw):Zhr:=p.map fun x=>(x.1,(x.2:ℚ))
+abbrev toCodeVal (v:ℕ→ℝ) (p:Raw):eval v (toCode p)=valR v p:=by
+ induction p with
+ | nil=>rfl
+ | cons a p ih=>simp only [toCode,List.map_cons,eval_cons,Rat.cast_intCast,valR,List.sum_cons] at ih ⊢;rw [ih]
+abbrev Rows (n:ℕ):=List (ℤ × (Fin n→Raw))
+def forms {n:ℕ} (v:ℕ→ℝ) (m:(Fin n→Raw)→Zhr) (xs:Rows n):ℝ:=
+ (xs.map fun x=>(x.1:ℝ)*eval v (m x.2)).sum
+def rawRows (p q:Raw):Raw:=keyRows (pairsRaw p q)
+abbrev rawRowsVal (v:ℕ→ℝ) (p q:Raw):valR v (rawRows p q)=valR v p*valR v q:=by
+ rw [rawRows,keyRowsVal,pairsVal]
+def outerRaw (e:Zhr) (p:List (ℤ×Raw)):Option Raw:=
+ if fits e 16 then
+   some (rawRows (terms e 16) (unkey (treeR 40 (p.flatMap fun x=>rankRaw x.1 x.2))))
+ else none
+abbrev outerVal (v:ℕ→ℝ) (e:Zhr) (p:List (ℤ×Raw)) (r:Raw) (h:outerRaw e p=some r):
+ valR v r=16*(p.map fun x=>(x.1:ℝ)*(eval v e*(valR v x.2*valR v x.2))).sum:=by
+ unfold outerRaw at h
+ split at h
+ · next hh=>
+   cases h
+   rw [rawRowsVal,termVal v _ _ hh,unkeyVal,treeVal]
+   clear hh
+   induction p with
+   | nil=>simp
+   | cons x p ih=>
+     simp only [List.map_cons,List.sum_cons,List.flatMap_cons]
+     rw [List.map_append,List.sum_append,←keySumVal,rankVal]
+     rw [mul_add,ih]
+     norm_num
+     ring
+ · contradiction
 structure Matrix (κ:ℚ) where
  size:ℕ
- code:Fin size → Fin size → Zhr
+ code:(Fin size → Raw) → Zhr
  positive : ∀ {n:ℕ} (c:Data n),c.K ≤ (κ:ℝ) →
-   FL.Positive (fun i j=>eval c.raw (code i j))
-noncomputable def Matrix.zero (κ:ℚ):Matrix κ:=
- ⟨0,fun _ _=> [],by intro n c hκ a; simp⟩
-noncomputable def exponentAt (f:Array Zht) (i:Fin f.size):Zht:=
+   ∀ a,0 ≤ eval c.raw (code a)
+ quick:Rows size→Option Raw
+ sound:∀ v a r,quick a=some r→valR v r=16*forms v code a
+def Matrix.zero (κ:ℚ):Matrix κ:=
+ ⟨0,fun _=> [],by intro n c hκ a; simp,fun _=>some [],by intro v a r h;cases h;simp [valR,forms]⟩
+def flatMul (p q:Zhr):Zhr:=p.flatMap fun a=>q.map fun b=>(monomMul a.1 b.1,a.2*b.2)
+abbrev flatMulVal (v:ℕ→ℝ) (p q:Zhr):eval v (flatMul p q)=eval v p*eval v q:=by
+ induction p with
+ | nil=>simp [flatMul]
+ | cons a p ih=>
+   simp only [flatMul,List.flatMap_cons,eval_append,eval_cons,add_mul] at ih ⊢
+   rw [ih]
+   congr 1
+   clear ih
+   induction q with
+   | nil=>simp
+   | cons b q ih=>simp only [List.map_cons,eval_cons,Zcd,Rat.cast_mul,ih];ring
+def qmul (p q t:Zhr):Zhr:=
+ match p,q with
+ | [],_ => []
+ | _,[] => []
+ | [([],a)],[([],b)]=>scale (a*b) t
+ | _,_=>flatMul (flatMul p q) t
+abbrev qmulVal (v:ℕ→ℝ) (p q t:Zhr):eval v (qmul p q t)=eval v p*eval v q*eval v t:=by
+ unfold qmul
+ split <;> simp only [eval_nil,eval_cons,List.map_nil,List.prod_nil,add_zero,mul_one,zero_mul,mul_zero,flatMulVal,eval_scale,Rat.cast_mul]
+def quadratic {r:ℕ} (M:Fin r→Fin r→Zhr) (a:Fin r→Zhr):Zhr:=
+ ((List.ofFn fun i=>List.ofFn fun j=>
+    qmul (a i) (a j) (M i j)).flatten).flatten
+abbrev quadraticVal (v:ℕ→ℝ) {r:ℕ} (M:Fin r→Fin r→Zhr) (a:Fin r→Zhr):
+ eval v (quadratic M a)=∑ i,∑ j,eval v (a i)*eval v (a j)*eval v (M i j):=by
+ have h (i j:Fin r):eval v (qmul (a i) (a j) (M i j))=
+     eval v (a i)*eval v (a j)*eval v (M i j):=by
+   exact qmulVal _ _ _ _
+ simp only [quadratic,FX.Zfu,List.map_flatten,List.sum_flatten,List.map_ofFn,List.sum_ofFn,
+   Function.comp_apply,h]
+def exponentAt (f:Array Zht) (i:Fin f.size):Zht:=
  f.getD i.val ⟨0,0,0⟩
-noncomputable def codeAt (f:Array Zhr) (i:Fin f.size):Zhr:=f.getD i.val []
-noncomputable def Matrix.outer (κ:ℚ) (e:NN) (f:Array Zhr):Matrix κ:=
- ⟨f.size,outerMatrix (nnCode κ e) (codeAt f),by
-   intro n c hκ
-   exact Z6x c _ _ (Z6i c κ hκ e)⟩
-noncomputable def Matrix.point (κ:ℚ) (w:Weight) (f:Array Zht):Matrix κ:=
- if h : ∀ i j:Fin f.size,
-     Degrees (shift w.polynomial ((exponentAt f i).add (exponentAt f j))) then
-   ⟨f.size,pointMatrix w (exponentAt f),by
-     intro n c hκ
-     exact Z7j c w _ h⟩
- else Matrix.zero κ
-noncomputable def Matrix.covariance (κ:ℚ) (w:Weight) (f:Array Zht):Matrix κ:=
- if h:Degrees w.polynomial ∧
+def rawLeg (p:Raw) (m:List ℕ):Raw:=
+ match p with
+ | []=>[]
+ | [([],z)]=>[(m,z)]
+ | _=>p.map fun x=>(monomMul x.1 m,x.2)
+def Matrix.outer (κ:ℚ) (e:NN) (f:Array (List ℕ)):Matrix κ:=
+ let leg:=fun a:Fin f.size→Raw=>(List.ofFn fun i=>rawLeg (a i) (f.getD i.val [])).flatten
+ ⟨f.size,fun a=>flatMul (nnCode κ e) (flatMul (toCode (leg a)) (toCode (leg a))),by
+   intro n c hκ a
+   dsimp only
+   rw [flatMulVal,flatMulVal]
+   exact mul_nonneg (Z6i c κ hκ e) (mul_self_nonneg _),
+   fun xs=>outerRaw (nnCode κ e) (xs.map fun x=>(x.1,leg x.2)),by
+     intro v xs r h
+     rw [outerVal v _ _ _ h]
+     simp only [forms,List.map_map,Function.comp_apply,flatMulVal,toCodeVal]⟩
+abbrev isPoint (w:Weight) (f:Array Zht):Prop:=
+  ∀ i j:Fin f.size,
+     Degrees (shift w.polynomial ((exponentAt f i).add (exponentAt f j)))
+def dotRaw (v w:Raw) (r:ℤ):Raw:=
+ match v,w with
+ | [],_=>[]
+ | _,[]=>[]
+ | [([],a)],[([],b)]=>[([],r*a*b)]
+ | _,_=>rawScale r (rawMul v w)
+def fastDot (a b:Raw) (r:ℤ) (z:Raw):Raw:=
+ match a,b with
+ | [],_=>z
+ | _,[]=>z
+ | [([],u)],[([],v)]=>match z with
+   | [([],w)]=>[([],r*u*v+w)]
+   | _=>([],r*u*v)::z
+ | _,_=>dotRaw a b r++z
+def dotList {n:ℕ} (i j:Fin n):Rows n→Raw
+ | []=>[]
+ | (r,f)::xs=>fastDot (f i) (f j) r (dotList i j xs)
+abbrev dotVal (v:ℕ→ℝ) (a b:Raw) (r:ℤ):
+ valR v (dotRaw a b r)=(r:ℝ)*(valR v a*valR v b):=by
+ unfold dotRaw
+ split
+ · simp [valR]
+ · simp [valR]
+ · simp [valR];ring
+ · rw [rawScaleVal,rawVal]
+abbrev fastDotVal (v:ℕ→ℝ) (a b:Raw) (r:ℤ) (z:Raw):
+ valR v (fastDot a b r z)=(r:ℝ)*(valR v a*valR v b)+valR v z:=by
+ unfold fastDot
+ split
+ · simp [valR]
+ · simp [valR]
+ · split
+   · simp [valR];ring
+   · simp [valR];ring
+ · rw [show ∀ x y,valR v (x++y)=valR v x+valR v y from fun x y=>by simp [valR],dotVal]
+abbrev dotListVal (v:ℕ→ℝ) {n:ℕ} (i j:Fin n) (xs:Rows n):
+ valR v (dotList i j xs)=(xs.map fun x=>(x.1:ℝ)*(valR v (x.2 i)*valR v (x.2 j))).sum:=by
+ induction xs with
+ | nil=>rfl
+ | cons a xs ih=>
+   rw [dotList,fastDotVal,ih]
+   rfl
+def mulFast (q p:Raw):Raw:=match p with
+ | []=>[]
+ | [([],z)]=>if z=0 then [] else rawScale z q
+ | _=>rawRows q p
+abbrev mulFastVal (v:ℕ→ℝ) (q p:Raw):valR v (mulFast q p)=valR v q*valR v p:=by
+ unfold mulFast
+ split
+ · simp [valR]
+ · split
+   · next h=>simp [h,valR]
+   · rw [rawScaleVal]; simp [valR]; ring
+ · exact rawRowsVal _ _ _
+
+def active {n:ℕ} (xs:Rows n) (i:Fin n):Bool:=xs.any fun x=>!(x.2 i).isEmpty
+def dotSparse {n:ℕ} (xs:Rows n) (i j:Fin n):Raw:=
+ if active xs i && active xs j then dotList i j xs else []
+abbrev dotSparseVal (v:ℕ→ℝ) {n:ℕ} (xs:Rows n) (i j:Fin n):
+ valR v (dotSparse xs i j)=valR v (dotList i j xs):=by
+ unfold dotSparse
+ split
+ · rfl
+ · next h=>
+   have hz:∀ x ∈ xs,(x.2 i)=[] ∨ (x.2 j)=[]:=by
+     intro x hx
+     by_contra hn
+     have h1:active xs i=true:=List.any_eq_true.mpr ⟨x,hx,by simp [List.isEmpty_iff,show x.2 i≠[] from fun e=>hn (.inl e)]⟩
+     have h2:active xs j=true:=List.any_eq_true.mpr ⟨x,hx,by simp [List.isEmpty_iff,show x.2 j≠[] from fun e=>hn (.inr e)]⟩
+     simp [h1,h2] at h
+   rw [dotListVal]
+   simp only [valR,List.map_nil,List.sum_nil]
+   symm
+   apply List.sum_eq_zero
+   intro a ha
+   obtain ⟨x,hx,rfl⟩:=List.mem_map.mp ha
+   rcases hz x hx with he|he <;> simp [he]
+def rowR:ℕ→ℕ→Raw
+ | 0,_=>[]
+ | n+1,w=>
+    if w=0 then [] else
+    let i:=w%32
+    let c:=((w/32%512:ℕ):ℤ)-256
+    (if i=0 then [] else [i-1],c)::rowR n (w/16384)
+def momentR (a b d:ℕ):Raw:=
+ let k:=a*(9-d)-a*(a-1)/2+b
+ rowR 8 ((shortWord d >>> (112*k))%2^112)
+abbrev rowVal (v:ℕ→ℝ) (n w:ℕ):
+ valR v (rowR n w)=eval v (shortRow n w):=by
+ induction n generalizing w with
+ | zero=>rfl
+ | succ n ih=>
+   rw [rowR,shortRow]
+   split
+   · rfl
+   · simp only [valR,List.map_cons,List.sum_cons,eval_cons,Rat.cast_intCast] at ih ⊢
+     rw [ih]
+abbrev trimRVal (v:ℕ→ℝ) (p:Raw):valR v (p.filter fun x=>x.2!=0)=valR v p:=by
+ induction p with
+ | nil=>rfl
+ | cons a p ih=>by_cases h:a.2=0 <;> simp [valR,h] at ih ⊢ <;> rw [ih]
+
+def shrinkMom (w:Zhu) (p:Raw):Raw:=
+ if w.length≤1 then p else (joinR p).filter fun x=>x.2!=0
+def intMom (w:Zhu) (e:Zht) (factor:ℕ):Raw:=
+ shrinkMom w (w.flatMap fun t=>
+   let a:=t.2.add e
+   rawScale (t.1.num*((factor/t.1.den:ℕ):ℤ)) (momentR a.a a.b a.d))
+abbrev integralMomVal (v:ℕ→ℝ) (w:Zhu) (e:Zht) (k:ℕ)
+ (h:∀ t∈w,k%t.1.den=0):
+ valR v (intMom w e k)=k*eval v (Zal w e):=by
+ have h0 (p:Raw):valR v (shrinkMom w p)=valR v p:=by
+   unfold shrinkMom
+   split
+   · rfl
+   · rw [trimRVal,joinVal]
+ rw [intMom,h0]
+ clear h0
+ unfold Zal quickIntegral shift
+ induction w with
+ | nil=>simp [valR]
+ | cons t w ih=>
+   simp only [List.flatMap_cons,List.map_cons,List.flatten_cons,eval_append,mul_add]
+   rw [FX.pairSum,rawScaleVal,ih (fun a ha=>h a (by simp [ha])),swiftEval,eval_scale]
+   have hd:((k/t.1.den:ℕ):ℝ)*t.1.den=k:=by exact_mod_cast Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero (h t (by simp)))
+   have hn:(t.1.den:ℝ)≠0:=by exact_mod_cast t.1.den_nz
+   unfold momentR shortMom
+   rw [rowVal,Int.cast_mul,Int.cast_natCast,Rat.cast_def,←hd]
+   field_simp
+   <;> ring
+def pairMom {n:ℕ} (w:Weight) (f g:Fin n→Zht) (i j:Fin n):Raw:=
+ let a:=(f i).add (f j)
+ let b:=(g i).add (g j)
+ rawMul (intMom w.polynomial a 4) (intMom w.polynomial b 4)++
+ rawScale (-1) (intMom (pointMul w.polynomial w.polynomial) (a.add b) 16)
+abbrev pairMomVal (v:ℕ→ℝ) {n:ℕ} (w:Weight) (f g:Fin n→Zht) (i j:Fin n)
+ (h:∀ t∈w.polynomial,4%t.1.den=0)
+ (hh:∀ t∈pointMul w.polynomial w.polynomial,16%t.1.den=0):
+ valR v (pairMom w f g i j)=16*eval v (pairMatrix w f g i j):=by
+ rw [pairMom,FX.pairSum,rawVal,rawScaleVal,integralMomVal v _ _ _ h,integralMomVal v _ _ _ h,integralMomVal v _ _ _ hh]
+ rw [pairMatrix,Z3n,eval_mul,pointMatrix,pointMatrix]
+ have he:((f i).add (f j)).add ((g i).add (g j))=((f i).add (g i)).add ((f j).add (g j)):=by
+   simp only [FU.Zht.add]
+   congr 1 <;> omega
+ rw [he]
+ norm_num
+ ring
+def selected {n:ℕ} (xs:Rows n):List (Fin n):=(List.ofFn id).filter (active xs)
+abbrev selectedSum {n:ℕ} (xs:Rows n) (g:Fin n→ℝ) (h:∀ i,active xs i=false → g i=0):
+ ((selected xs).map g).sum=∑ i,g i:=by
+ rw [selected,←List.sum_ofFn]
+ change _=(List.ofFn (g ∘ id)).sum
+ rw [←List.map_ofFn]
+ induction (List.ofFn (n:=n) id) with
+ | nil=>rfl
+ | cons i l ih=>cases e:active xs i <;> simp [e,ih,h]
+def pointRawBatch {n:ℕ} (m:Fin n→Fin n→Raw) (xs:List (ℤ×(Fin n→Raw))):Option Raw:=
+ let inds:=selected xs
+ some (keyRows ((inds.map fun i=>(inds.map fun j=>
+   if i.val>j.val then [] else
+   let f:=dotList i j xs
+   let r:=mulFast (m i j) f
+   if i.val=j.val then r else rawScale 2 r))).flatten)
+abbrev pointRawBatchVal (v:ℕ→ℝ) {n:ℕ} (m:Fin n→Fin n→Zhr)
+ (r:Fin n→Fin n→Raw) (hr:∀ i j,valR v (r i j)=16*eval v (m i j))
+ (hs:∀ i j,eval v (m i j)=eval v (m j i)) (xs:List (ℤ × (Fin n→Raw))) (q:Raw)
+ (h:pointRawBatch r xs=some q):
+ valR v q=16*(xs.map fun x=>(x.1:ℝ)*eval v (quadratic m (fun i=>toCode (x.2 i)))).sum:=by
+ unfold pointRawBatch at h
+ cases h
+ let y:=fun (i j:Fin n)=>
+    if i.val>j.val then [] else
+    let f:=dotList i j xs
+    let r:=mulFast (r i j) f
+    if i.val=j.val then r else rawScale 2 r
+ let f:=fun i j=>xs.map fun x=>(x.1:ℝ)*(valR v (x.2 i)*valR v (x.2 j)*eval v (m i j))
+ have ht (i j:Fin n):valR v (mulFast (r i j) (dotList i j xs))=16*(f i j).sum:=by
+   have heq:valR v (mulFast (r i j) (dotList i j xs))=valR v (dotList i j xs)*(16*eval v (m i j)):=by
+     rw [mulFastVal,hr,mul_comm]
+   rw [heq,dotListVal]
+   dsimp [f]
+   clear heq
+   induction xs with
+   | nil=>simp
+   | cons a xs ih=>
+     simp only [List.map_cons,List.sum_cons] at ih ⊢
+     linarith only [ih]
+ have hval (i j:Fin n):valR v (y i j)+valR v (y j i)=32*(f i j).sum:=by
+   have hs' : f j i=f i j:=by
+     simp only [f,hs j i]
+     apply List.map_congr_left
+     intro x _
+     rw [mul_comm (valR v (x.2 j)) (valR v (x.2 i))]
+   simp only [y]
+   split_ifs <;> try omega
+   all_goals simp only [rawScaleVal,ht,hs',show valR v []=0 from rfl,Int.cast_ofNat]
+   all_goals first | omega | ring
+ have hsum (t:List Raw):valR v t.flatten=(t.map (valR v)).sum:=sumVal v t
+ have hz (i j:Fin n) (h:active xs i=false ∨ active xs j=false):valR v (y i j)=0:=by
+   have ht':dotSparse xs i j=[]:=by rcases h with h|h <;> simp [dotSparse,h]
+   have h0:valR v (dotList i j xs)=0:=by rw [←dotSparseVal,ht'];rfl
+   simp only [y]
+   split_ifs <;> simp only [mulFastVal,rawScaleVal,h0,mul_zero,show valR v []=0 from rfl]
+ change valR v (keyRows ((selected xs).map (fun i=>(selected xs).map (y i))).flatten)=_
+ rw [keyRowsVal]
+ simp only [List.flatten_flatten]
+ rw [hsum]
+ simp only [List.map_map]
+ change ((selected xs).map fun i=>valR v ((selected xs).map (y i)).flatten).sum=_
+ have hseq (i:Fin n):valR v ((selected xs).map (y i)).flatten=∑ j,valR v (y i j):=by
+   rw [hsum,List.map_map]
+   exact selectedSum xs (fun j=>valR v (y i j)) (fun j h=>hz _ j (.inr h))
+ rw [selectedSum xs _ (fun i hi=>by rw [hseq]; exact Finset.sum_eq_zero fun j _=>hz i j (.inl hi))]
+ simp only [hseq]
+ have hv:=Finset.sum_congr (rfl:Finset.univ=Finset.univ) fun i _=>
+   Finset.sum_congr (rfl:Finset.univ=Finset.univ) fun j _=>hval i j
+ simp only [Finset.sum_add_distrib,←Finset.mul_sum] at hv
+ rw [Finset.sum_comm (f:=fun i j=>valR v (y j i))] at hv
+ have heq:∑ i,∑ j,(f i j).sum=(xs.map fun x=>(x.1:ℝ)*eval v (quadratic m (fun i=>toCode (x.2 i)))).sum:=by
+   clear hv ht hval hz hseq y
+   induction xs with
+   | nil=>simp [f]
+   | cons a xs ih=>
+     simp only [f,List.map_cons,List.sum_cons,Finset.sum_add_distrib,quadraticVal,toCodeVal,Finset.mul_sum] at ih ⊢
+     exact congrArg (_+·) ih
+ rw [←heq]
+ linarith only [hv]
+def covMom {n:ℕ} (w:Weight) (f:Fin n→Zht) (i j:Fin n):Raw:=
+ let a:=f i
+ let b:=f j
+ rawMul (intMom w.polynomial ⟨0,0,0⟩ 4) (intMom w.polynomial (a.add b) 4)++
+ rawScale (-1) (rawMul (intMom w.polynomial a 4) (intMom w.polynomial b 4))
+abbrev covMomVal (v:ℕ→ℝ) {n:ℕ} (w:Weight) (f:Fin n→Zht) (i j:Fin n)
+ (h:∀ t∈w.polynomial,4%t.1.den=0):
+ valR v (covMom w f i j)=16*eval v (Z1s w f i j):=by
+ rw [covMom,FX.pairSum,rawVal,rawScaleVal,rawVal]
+ simp only [integralMomVal v _ _ _ h,Z1s,Z3n,eval_mul,pointMatrix,Zal]
+ have hz:shift w.polynomial ⟨0,0,0⟩=w.polynomial:=by
+   simp only [shift]
+   conv => rhs; rw [←List.map_id w.polynomial]
+   apply List.map_congr_left
+   intro a _
+   simp [FU.Zht.add]
+ rw [hz]
+ norm_num
+ ring
+def pointMom {n:ℕ} (w:Weight) (f:Fin n→Zht) (i j:Fin n):Raw:=
+ intMom w.polynomial ((f i).add (f j)) 16
+abbrev pointMomVal (v:ℕ→ℝ) {n:ℕ} (w:Weight) (f:Fin n→Zht) (i j:Fin n)
+ (h:∀ t∈w.polynomial,16%t.1.den=0):
+ valR v (pointMom w f i j)=16*eval v (pointMatrix w f i j):=by
+ rw [pointMom,pointMatrix,integralMomVal v _ _ _ h];norm_num
+def Matrix.point (κ:ℚ) (w:Weight) (f:Array Zht)
+   (h:isPoint w f:=by
+    set_option maxHeartbeats 0 in
+     set_option maxRecDepth 50000 in
+      decide +kernel)
+   (h1:∀ t∈w.polynomial,16%t.1.den=0:=by decide +kernel):Matrix κ:=
+   ⟨f.size,fun a=>quadratic (pointMatrix w (exponentAt f)) (fun i=>toCode (a i)),by
+     intro n c hκ a
+     rw [quadraticVal]
+     exact Z7j c w _ h _,pointRawBatch (pointMom w (exponentAt f)),by
+     intro v a r hr
+     apply pointRawBatchVal v _ _ (fun i j=>pointMomVal v w (exponentAt f) i j h1) _ _ _ hr
+     intro i j
+     simp only [pointMatrix,FU.Zht.add,Nat.add_comm]⟩
+abbrev isCovariance (w:Weight) (f:Array Zht):Prop:=
+ Degrees w.polynomial ∧
      (∀ i:Fin f.size,Degrees (shift w.polynomial (exponentAt f i))) ∧
      (∀ i j:Fin f.size,
-       Degrees (shift w.polynomial ((exponentAt f i).add (exponentAt f j)))) then
-   ⟨f.size,Z1s w (exponentAt f),by
-     intro n c hκ
-     exact Z1t c w _ h.1 h.2.1 h.2.2⟩
- else Matrix.zero κ
-noncomputable def Matrix.pair (κ:ℚ) (w:Weight) (f g:Array Zht):Matrix κ:=
+       Degrees (shift w.polynomial ((exponentAt f i).add (exponentAt f j))))
+def Matrix.covariance (κ:ℚ) (w:Weight) (f:Array Zht)
+   (h:isCovariance w f:=by
+    set_option maxHeartbeats 0 in
+     set_option maxRecDepth 50000 in
+      decide +kernel)
+   (h1:∀ t∈w.polynomial,4%t.1.den=0:=by decide +kernel):Matrix κ:=
+   ⟨f.size,fun a=>quadratic (Z1s w (exponentAt f)) (fun i=>toCode (a i)),by
+     intro n c hκ a
+     rw [quadraticVal]
+     exact Z1t c w _ h.1 h.2.1 h.2.2 _,pointRawBatch (covMom w (exponentAt f)),by
+     intro v a r hr
+     apply pointRawBatchVal v _ _ (fun i j=>covMomVal v w (exponentAt f) i j h1) _ _ _ hr
+     intro i j
+     simp only [Z1s,Z3n,eval_mul,pointMatrix,FU.Zht.add,Nat.add_comm]
+     ring⟩
+abbrev isPair (w:Weight) (f g:Array Zht):Prop:=
  let r:=f.size
  let F:Fin r → Zht:=fun i=>f.getD i.val ⟨0,0,0⟩
  let G:Fin r → Zht:=fun i=>g.getD i.val ⟨0,0,0⟩
- if h:(∀ i j,Degrees (shift w.polynomial ((F i).add (F j)))) ∧
+ (∀ i j,Degrees (shift w.polynomial ((F i).add (F j)))) ∧
      (∀ i j,Degrees (shift w.polynomial ((G i).add (G j)))) ∧
      (∀ i j,Degrees (shift (pointMul w.polynomial w.polynomial)
-       (((F i).add (G i)).add ((F j).add (G j))))) then
-   ⟨r,pairMatrix w F G,by
-     intro n c hκ
-     exact Z6y c w F G h.1 h.2.1 h.2.2⟩
- else Matrix.zero κ
-noncomputable def Matrix.triple (κ:ℚ) (j:Fin 3) (f g h:Array Zht):Matrix κ:=
+       (((F i).add (G i)).add ((F j).add (G j)))))
+def Matrix.pair (κ:ℚ) (w:Weight) (f g:Array Zht)
+   (h:isPair w f g:=by
+    set_option maxHeartbeats 0 in
+     set_option maxRecDepth 50000 in
+      decide +kernel)
+   (h1:∀ t∈w.polynomial,4%t.1.den=0:=by decide +kernel)
+   (h2:∀ t∈pointMul w.polynomial w.polynomial,16%t.1.den=0:=by decide +kernel):Matrix κ:=
+ let r:=f.size
+ let F:Fin r → Zht:=fun i=>f.getD i.val ⟨0,0,0⟩
+ let G:Fin r → Zht:=fun i=>g.getD i.val ⟨0,0,0⟩
+ ⟨r,fun a=>quadratic (pairMatrix w F G) (fun i=>toCode (a i)),by
+     intro n c hκ a
+     rw [quadraticVal]
+     exact Z6y c w F G h.1 h.2.1 h.2.2 _,pointRawBatch (pairMom w F G),by
+     intro v a r hr
+     apply pointRawBatchVal v _ _ (fun i j=>pairMomVal v w F G i j h1 h2) _ _ _ hr
+     intro i j
+     simp only [pairMatrix,pointMatrix,FU.Zht.add,Nat.add_comm]⟩
+abbrev isTriple (j:Fin 3) (f g h:Array Zht):Prop:=
  let r:=f.size
  let F:Fin r → Zht:=fun i=>f.getD i.val ⟨0,0,0⟩
  let G:Fin r → Zht:=fun i=>g.getD i.val ⟨0,0,0⟩
  let H:Fin r → Zht:=fun i=>h.getD i.val ⟨0,0,0⟩
  let w:=Z5a j
- if hc:(∀ v ∈ [F,G,H],∀ i k,
+ (∀ v ∈ [F,G,H],∀ i k,
      Degrees (shift w.polynomial ((v i).add (v k)))) ∧
      (∀ v ∈ [F,G,H],∀ z ∈ [F,G,H],∀ i k,
        Degrees (shift w.polynomial (((v i).add (v k)).add ((z i).add (z k))))) ∧
      (∀ i k,Degrees (shift w.polynomial
-       ((((F i).add (F k)).add ((G i).add (G k))).add ((H i).add (H k))))) then
-   ⟨r,Z58 w F G H,by
-     intro n c hκ
+       ((((F i).add (F k)).add ((G i).add (G k))).add ((H i).add (H k)))))
+def triMom {n:ℕ} (w:Weight) (f g h:Fin n→Zht) (i j:Fin n):Raw:=
+ let a:=(f i).add (f j)
+ let b:=(g i).add (g j)
+ let c:=(h i).add (h j)
+ let z:=intMom w.polynomial
+ rawScale 2 (rawMul (rawMul (z a 2) (z b 2)) (z c 2))++
+ rawScale (-1) (rawMul (z (a.add b) 4) (z c 4))++
+ rawScale (-1) (rawMul (z (a.add c) 4) (z b 4))++
+ rawScale (-1) (rawMul (z (b.add c) 4) (z a 4))++
+ rawScale 2 (z ((a.add b).add c) 16)
+abbrev triMomVal (v:ℕ→ℝ) {n:ℕ} (w:Weight) (f g h:Fin n→Zht) (i j:Fin n)
+ (ha:∀ t∈w.polynomial,2%t.1.den=0)
+ (hb:∀ t∈w.polynomial,4%t.1.den=0)
+ (hc:∀ t∈w.polynomial,16%t.1.den=0):
+ valR v (triMom w f g h i j)=16*eval v (Z58 w f g h i j):=by
+ simp only [triMom,FX.pairSum,rawScaleVal,rawVal,integralMomVal v _ _ _ ha,integralMomVal v _ _ _ hb,
+   integralMomVal v _ _ _ hc,Z58,Fc.sumCode,Z2x,eval_mul,eval_scale,pointMatrix,Z56,Z57,
+   List.map_cons,List.map_nil,List.sum_cons,List.sum_nil]
+ norm_num
+ ring
+def Matrix.triple (κ:ℚ) (j:Fin 3) (f g h:Array Zht)
+   (hc:isTriple j f g h:=by
+    set_option maxHeartbeats 0 in
+     set_option maxRecDepth 50000 in
+      decide +kernel)
+   (h1:∀ t∈(Z5a j).polynomial,2%t.1.den=0:=by decide +kernel)
+   (h2:∀ t∈(Z5a j).polynomial,4%t.1.den=0:=by decide +kernel)
+   (h3:∀ t∈(Z5a j).polynomial,16%t.1.den=0:=by decide +kernel):Matrix κ:=
+ let r:=f.size
+ let F:Fin r → Zht:=fun i=>f.getD i.val ⟨0,0,0⟩
+ let G:Fin r → Zht:=fun i=>g.getD i.val ⟨0,0,0⟩
+ let H:Fin r → Zht:=fun i=>h.getD i.val ⟨0,0,0⟩
+ let w:=Z5a j
+ ⟨r,fun a=>quadratic (Z58 w F G H) (fun i=>toCode (a i)),by
+     intro n c hκ a
+     rw [quadraticVal]
      exact Z59 c w F G H (Z5b c j)
-       hc.1 hc.2.1 hc.2.2⟩
- else Matrix.zero κ
-noncomputable def Matrix.localize (κ:ℚ) (e:NN) (M:Matrix κ):Matrix κ:=
- ⟨M.size,FM.localize (nnCode κ e) M.code,by
-   intro n c hκ
-   exact Z5s c _ _ (Z6i c κ hκ e) (M.positive c hκ)⟩
-noncomputable def Matrix.pullback (κ:ℚ) (M:Matrix κ) (indices:Array ℕ):Matrix κ:=
- if h:0 < M.size then
-   let f:Fin indices.size → Fin M.size:=fun i=>
-     ⟨indices.getD i.val 0 % M.size,Nat.mod_lt _ h⟩
-   ⟨indices.size,fun i j=>M.code (f i) (f j),by
-     intro n c hκ
-     exact FL.Z7w _ (M.positive c hκ) f⟩
- else Matrix.zero κ
-noncomputable def Matrix.diagonal (κ:ℚ) (M:Matrix κ) (f:Array Zhr):Matrix κ:=
- let F:Fin M.size → Zhr:=fun i=>f.getD i.val []
- ⟨M.size,Z1w F M.code,by
-   intro n c hκ
-   exact Z1x c F M.code (M.positive c hκ)⟩
-noncomputable def Matrix.gram (M:Matrix κ) (r:Array ℤ):Zhr:=
+       hc.1 hc.2.1 hc.2.2 _,pointRawBatch (triMom w F G H),by
+     intro v a r hr
+     apply pointRawBatchVal v _ _ (fun i j=>triMomVal v w F G H i j h1 h2 h3) _ _ _ hr
+     intro i j
+     simp only [Z58,pointMatrix,FU.Zht.add,Nat.add_comm]⟩
+def divR (q:Raw):Raw:=q.map fun x=>(x.1,x.2/8)
+abbrev divRVal (v:ℕ→ℝ) (q:Raw) (h:q.all (fun x=>x.2%8==0)=true):
+ 8*valR v (divR q)=valR v q:=by
+ induction q with
+ | nil=>simp [valR,divR]
+ | cons x q ih=>
+   simp only [List.all_cons,Bool.and_eq_true,beq_iff_eq] at h
+   simp only [valR,divR,List.map_cons,List.sum_cons,mul_add] at ih ⊢
+   rw [ih h.2]
+   have he:((x.2/8:ℤ):ℝ)*8=(x.2:ℝ):=by exact_mod_cast Int.ediv_mul_cancel (Int.dvd_of_emod_eq_zero h.1)
+   rw [←he]
+   ring
+def localRaw (e:Zhr) (q:Raw):Option Raw:=
+ if fits e 1 then some (rawRows (terms e 1) q)
+ else if fits e 8 && q.all (fun x=>x.2%8==0) then some (rawRows (terms e 8) (divR q)) else none
+abbrev localRawVal (v:ℕ→ℝ) (e:Zhr) (q r:Raw) (h:localRaw e q=some r):valR v r=eval v e*valR v q:=by
+ unfold localRaw at h
+ split at h
+ · next hb=>cases h;rw [rawRowsVal,termVal v _ _ hb];norm_num
+ · split at h
+   · next hh=>
+     cases h
+     simp only [Bool.and_eq_true] at hh
+     rw [rawRowsVal,termVal v _ _ hh.1,←divRVal v _ hh.2]
+     norm_num
+     ring
+   · contradiction
+def Matrix.localize (κ:ℚ) (e:NN) (M:Matrix κ):Matrix κ:=
+ ⟨M.size,fun a=>flatMul (nnCode κ e) (M.code a),by
+   intro n c hκ a
+   rw [flatMulVal]
+   exact mul_nonneg (Z6i c κ hκ e) (M.positive c hκ a),fun a=>
+     (M.quick a).bind (localRaw (nnCode κ e)),by
+   intro v a r h
+   cases hm:M.quick a with
+   | none=>simp [hm] at h
+   | some q=>
+     simp only [hm,Option.bind_some] at h
+     rw [localRawVal v _ _ _ h,M.sound _ _ _ hm]
+     simp only [forms,flatMulVal]
+     clear h hm
+     induction a with
+     | nil=>simp
+     | cons x a ih=>
+       simp only [List.map_cons,List.sum_cons,mul_add] at ih ⊢
+       rw [ih]
+       ring⟩
+def directionValue (r:ℕ×ℕ) (i:ℕ):Raw:=
+ let k:=r.1
+ let w:=(r.2 >>> (k*i))%2^k
+ if w=0 then [] else [([],signed w)]
+def Matrix.gram (M:Matrix κ) (r:ℕ×ℕ):Zhr:=
  FY.evenCode
-   (gramCode (fun (i:Fin M.size) (_:Fin 1)=>r.getD i.val 0) M.code)
+   (M.code (fun i=>directionValue r i.val))
 abbrev Matrix.Z4r {n:ℕ} (c:Data n) (κ:ℚ)
-   (hκ:c.K ≤ (κ:ℝ)) (M:Matrix κ) (r:Array ℤ) :
+   (hκ:c.K ≤ (κ:ℝ)) (M:Matrix κ) (r:ℕ×ℕ) :
    0 ≤ eval c.raw (M.gram r):=by
  rw [Matrix.gram,Z35]
- have h1:=Z4o c.raw
-   (fun (i:Fin M.size) (_:Fin 1)=>r.getD i.val 0) M.code (M.positive c hκ)
+ have h1:=M.positive c hκ (fun i=>directionValue r i.val)
  have hrκ:c.reflection.K ≤ (κ:ℝ):=by rw [Z92]; exact hκ
- have h2:=Z4o c.reflection.raw
-   (fun (i:Fin M.size) (_:Fin 1)=>r.getD i.val 0) M.code (M.positive c.reflection hrκ)
+ have h2:=M.positive c.reflection hrκ (fun i=>directionValue r i.val)
  positivity
-structure Direction where
- family:ℕ
- vector:Array ℤ
+abbrev Entry:=ℕ×ℕ×(ℕ×ℕ)
 inductive Term where
  | scalar (numerator exponent template:ℕ)
- | gram (numerator denominator exponent direction:ℕ)
-noncomputable def Zd5:Fb.Descriptor:= ⟨0,1,.square []⟩
-noncomputable def Term.polynomial (κ:ℚ) (energy:Zhr) (templates:Array Fb.Descriptor)
-   (families:Array (Matrix κ)) (directions:Array Direction):Term → Zhr
- | .scalar a e t=>scale ((a:ℚ)/2^e)
-     ((templates.getD t Zd5).polynomial κ energy)
- | .gram a b e g=>
-     let d:=directions.getD g ⟨0,#[]⟩
-     scale ((a:ℚ)/((b:ℚ)*2^e))
-       ((families.getD d.family (Matrix.zero κ)).gram d.vector)
+ | gram (family:ℕ) (xs:List Entry)
+def gramPoly (M:Matrix κ) (x:Entry):Zhr:=scale ((x.1:ℚ)/x.2.1) (M.gram x.2.2)
+def Term.polynomial (κ:ℚ) (energy:Zhr) (templates:ℕ→Fb.Descriptor)
+   (families:ℕ→ Matrix κ):Term → Zhr
+ | .scalar a e t=>scale ((a:ℚ)/2^e) ((templates t).polynomial κ energy)
+ | .gram f xs=>(xs.map (gramPoly (families f))).flatten
 abbrev Term.sound {n:ℕ} (c:Data n) (κ:ℚ) (energy:Zhr)
-   (templates:Array Fb.Descriptor) (families:Array (Matrix κ))
-   (directions:Array Direction) (hκ:c.K ≤ (κ:ℝ))
+   (templates:ℕ→Fb.Descriptor) (families:ℕ→ Matrix κ)
+   (hκ:c.K ≤ (κ:ℝ))
    (hE:eval c.raw energy ≤ 0) (hER:eval c.reflection.raw energy ≤ 0) (t:Term) :
-   0 ≤ eval c.raw (t.polynomial κ energy templates families directions):=by
+   0 ≤ eval c.raw (t.polynomial κ energy templates families):=by
  cases t with
  | scalar a e t=>
    rw [Term.polynomial,eval_scale]
-   exact mul_nonneg (by positivity) ((templates.getD t Zd5).sound c κ energy hκ hE hER)
- | gram a b e g=>
-   rw [Term.polynomial,eval_scale]
-   exact mul_nonneg (by positivity) (Matrix.Z4r c κ hκ _ _)
-noncomputable def sumTerms (κ:ℚ) (energy:Zhr) (templates:Array Fb.Descriptor)
-   (families:Array (Matrix κ)) (directions:Array Direction) (ts:List Term):Zhr:=
- Zj (ts.map (Term.polynomial κ energy templates families directions))
+   exact mul_nonneg (by positivity) ((templates t).sound c κ energy hκ hE hER)
+ | gram f xs=>
+   rw [Term.polynomial,FX.Zfu]
+   induction xs with
+   | nil=>simp
+   | cons x xs ih=>
+     rw [List.map_cons,List.map_cons,List.sum_cons,gramPoly,eval_scale]
+     exact add_nonneg (mul_nonneg (by positivity) (Matrix.Z4r c κ hκ _ _)) ih
+open FX
+def den:ℕ:=1744786769896095344492544000000000000000
+def fromRaw (p:Raw):Zhr:=p.filterMap fun t=>
+ if t.2=0 then none else some (t.1,(t.2:ℚ)/(den:ℚ))
+abbrev fromVal (v:ℕ→ℝ) (p:Raw):eval v (fromRaw p)=valR v p/den:=by
+ induction p with
+ | nil=>simp [valR,fromRaw]
+ | cons a p ih=>
+   by_cases h:a.2=0
+   · simp [fromRaw,valR,h] at ih ⊢
+     exact ih
+   · simp [fromRaw,valR,h] at ih ⊢
+     rw [ih]
+     ring
+def weight (x:Entry):ℤ:=(x.1:ℤ)*(den/(16*x.2.1):ℕ)
+def rows (M:Matrix κ) (xs:List Entry):Rows M.size:=
+ xs.map fun x=>(weight x,fun i=>directionValue x.2.2 i.val)
+def good (x:Entry):Bool:=decide (0<x.2.1 ∧ den%(16*x.2.1)=0)
+def gramRaw (M:Matrix κ) (xs:List Entry):Option Raw:=
+ if xs.all good then (M.quick (rows M xs)).map fun q=>q.filter fun t=>FY.parity t.1 else none
+abbrev valEven (v:ℕ→ℝ) (p:Raw):valR v (p.filter fun t=>FY.parity t.1)=
+  (valR v p+valR (FY.reflected v) p)/2:=by
+  induction p with
+  | nil=>simp [valR]
+  | cons t p ih=>
+    simp only [valR,List.filter_cons,List.map_cons,List.sum_cons,FY.Z91] at ih ⊢
+    cases ht:FY.parity t.1
+    · have hx:FY.Zap t.1 = -1:=by
+        have hx':FY.Zap t.1=1∨FY.Zap t.1= -1:=by
+          clear ih ht
+          induction t.1 with
+          | nil=>exact .inl rfl
+          | cons i m ih=>cases ho:FY.oddVariable i <;> rcases ih with e|e <;> simp [FY.Zap,ho,e]
+        exact hx'.resolve_left (fun he=>by have:= (FY.parityOk t.1).mpr he;rw [ht] at this;contradiction)
+      simp only [Bool.false_eq_true,if_false,hx,Rat.cast_neg,Rat.cast_one]
+      rw [ih];ring
+    · simp only [if_true,(FY.parityOk t.1).mp ht,Rat.cast_one,List.map_cons,List.sum_cons]
+      rw [ih];ring
+abbrev gramRawVal (v:ℕ→ℝ) (M:Matrix κ) (xs:List Entry) (z:Raw) (h:gramRaw M xs=some z):
+ valR v z=den*eval v (xs.map (gramPoly M)).flatten:=by
+ unfold gramRaw at h
+ split at h
+ · next hb=>
+   cases hq:M.quick (rows M xs) with
+   | none=>simp [hq] at h
+   | some q=>
+     simp only [hq,Option.map_some,Option.some.injEq] at h
+     rw [←h]
+     rw [valEven,M.sound v _ _ hq,M.sound (FY.reflected v) _ _ hq,FX.Zfu]
+     clear h hq
+     induction xs with
+     | nil=>simp [forms,rows]
+     | cons x xs ih=>
+       simp only [List.all_cons,Bool.and_eq_true,good,decide_eq_true_eq] at hb
+       simp only [forms,rows,List.map_cons,List.sum_cons,gramPoly,eval_scale,Matrix.gram,FY.eval_even,
+         weight,Int.cast_mul,Int.cast_natCast,Rat.cast_div,Rat.cast_natCast] at ih ⊢
+       rw [mul_add,mul_add,add_add_add_comm,add_div,ih hb.2]
+       have hd:((den/(16*x.2.1):ℕ):ℝ)*(16*x.2.1:ℝ)=den:=by exact_mod_cast Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hb.1.2)
+       have hx:(x.2.1:ℝ)≠0:=by exact_mod_cast Nat.ne_of_gt hb.1.1
+       rw [←hd]
+       field_simp
+       <;> ring
+ · contradiction
+def atomD : Fc.Atom → ℕ
+ | .nonpositiveEnergy=>1024000000000000000
+ | .knownLeading | .refinedLeading=>5760
+ | .oddSign _ | .oddCube _ | .l1=>256
+ | .linear _ | .atomicSquare _ | .newton _ | .mass _=>8
+ | _=>1
+def scalarRaw (κ:ℚ) (energy:Zhr):NN→Option (ℕ×Raw)
+ | .leaf a=>
+   let p:=a.polynomial κ energy
+   let d:=atomD a
+   if fits p d then some (d,terms p d) else none
+ | .mul a b=>match scalarRaw κ energy a,scalarRaw κ energy b with
+   | some (d,r),some (e,s)=>some (d*e,rawMul r s)
+   | _,_=>none
+ | .square p=>if fits p 1 then some (1,rawMul (terms p 1) (terms p 1)) else none
+ | _=>none
+abbrev scalarVal (v:ℕ→ℝ) (κ:ℚ) (energy:Zhr) (t:NN) (d:ℕ) (r:Raw)
+ (h:scalarRaw κ energy t=some (d,r)):
+ valR v r=d*eval v (t.polynomial (Fc.Atom.polynomial κ energy)):=by
+ induction t generalizing d r with
+ | leaf a=>
+   rw [scalarRaw] at h
+   split at h
+   · next hh=>cases h;exact termVal v _ _ hh
+   · contradiction
+ | mul a b ih ja=>
+   rw [scalarRaw] at h
+   split at h
+   · next da x db y ha hb=>
+     cases h
+     rw [rawVal,ih _ _ ha,ja _ _ hb,F7.Nonnegative.polynomial,eval_mul,Nat.cast_mul]
+     ring
+   · contradiction
+ | square p=>
+   rw [scalarRaw] at h
+   split at h
+   · next hh=>cases h;rw [rawVal,termVal v _ _ hh,F7.Nonnegative.polynomial,eval_mul];norm_num
+   · contradiction
+ | scale => simp [scalarRaw] at h
+def packScalar (κ:ℚ) (energy:Zhr) (a e:ℕ) (t:Fb.Descriptor):Option Raw:=
+ match scalarRaw κ energy t.expression with
+ | none=>none
+ | some (d,r)=>
+   let b:=d*t.denominator*2^e
+   if 0<b ∧ den%b=0 then some (joinR (rawScale (a*t.numerator*(den/b):ℕ) (r.filter fun x=>FY.parity x.1))) else none
+abbrev packScalarVal (v:ℕ→ℝ) (κ:ℚ) (energy:Zhr) (a e:ℕ) (t:Fb.Descriptor) (r:Raw)
+ (h:packScalar κ energy a e t=some r):
+ valR v r=den*eval v (scale ((a:ℚ)/2^e) (t.polynomial κ energy)):=by
+ unfold packScalar at h
+ split at h
+ · contradiction
+ · next d p hp=>
+   dsimp only at h
+   split at h
+   · next hh=>
+     cases h
+     have hv:valR v (p.filter fun x=>FY.parity x.1)=d*eval v (FY.evenCode (t.expression.polynomial (Fc.Atom.polynomial κ energy))):=by
+       rw [valEven,scalarVal v κ energy _ _ _ hp,scalarVal (FY.reflected v) κ energy _ _ _ hp,FY.eval_even]
+       ring
+     rw [joinVal,rawScaleVal,hv,Fb.Descriptor.polynomial,eval_scale,eval_scale]
+     simp only [Int.cast_mul,Int.cast_natCast,Nat.cast_mul,Rat.cast_div,Rat.cast_pow,Rat.cast_ofNat,Rat.cast_natCast]
+     have hb:((den/(d*t.denominator*2^e):ℕ):ℝ)*(d*t.denominator*2^e)=den:=by
+       exact_mod_cast Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hh.2)
+     have hd:0<d:=by
+       rcases Nat.eq_zero_or_pos d with he|he
+       · rw [he] at hh; simp at hh
+       · exact he
+     have hn:0<t.denominator:=by
+       rcases Nat.eq_zero_or_pos t.denominator with he|he
+       · rw [he] at hh; simp at hh
+       · exact he
+     rw [←hb]
+     field_simp
+   · contradiction
+def packTerm (κ:ℚ) (energy:Zhr) (templates:ℕ→Fb.Descriptor)
+   (families:ℕ→Matrix κ):Term→Option Raw
+ | .scalar a e t=>packScalar κ energy a e (templates t)
+ | .gram f xs=>gramRaw (families f) xs
+abbrev packTermVal (v:ℕ→ℝ) (κ:ℚ) (energy:Zhr) (templates:ℕ→Fb.Descriptor)
+   (families:ℕ→Matrix κ) (t:Term) (r:Raw)
+   (h:packTerm κ energy templates families t=some r):
+   valR v r=den*eval v (t.polynomial κ energy templates families):=by
+ cases t with
+ | scalar a e t=>
+   exact packScalarVal v κ energy a e (templates t) r h
+ | gram f xs=>exact gramRawVal v (families f) xs r h
+def accum (κ:ℚ) (energy:Zhr) (templates:ℕ→Fb.Descriptor)
+   (families:ℕ→Matrix κ) (ts:List Term):Raw:=
+ let ps:=ts.map (packTerm κ energy templates families)
+ if ps.all Option.isSome then keyRows (ps.filterMap id)
+ else []
+abbrev sumTermsVal (v:ℕ→ℝ) (κ:ℚ) (energy:Zhr) (templates:ℕ→Fb.Descriptor)
+   (families:ℕ→Matrix κ) (ts:List Term):
+   eval v (fromRaw (accum κ energy templates families ts))=
+    if (ts.map (packTerm κ energy templates families)).all Option.isSome then
+    (ts.map fun t=>eval v (t.polynomial κ energy templates families)).sum else 0:=by
+ let f:=packTerm κ energy templates families
+ let g:=fun t=>eval v (Term.polynomial κ energy templates families t)
+ unfold accum
+ dsimp only
+ split
+ · next h=>
+   have hv:(List.map (valR v) ((ts.map f).filterMap id)).sum=
+     (den:ℝ)*(ts.map g).sum:=by
+     change (ts.map f).all Option.isSome=true at h
+     induction ts with
+     | nil=>simp
+     | cons t ts ih=>
+       simp only [List.map_cons,List.all_cons,Bool.and_eq_true] at h
+       cases he:f t with
+       | none=>simp [he] at h
+       | some r=>
+         simp only [List.map_cons,he,List.filterMap_cons,id_eq,List.map_cons,List.sum_cons,mul_add]
+         rw [packTermVal v κ energy templates families t r he]
+         exact congrArg (_+·) (ih h.2)
+   rw [fromVal,keyRowsVal,←rawSum,sumVal,hv]
+   exact mul_div_cancel_left₀ _ (by norm_num [den])
+ · rfl
 abbrev Zb6 {n:ℕ} (c:Data n) (κ:ℚ) (energy:Zhr)
-   (templates:Array Fb.Descriptor) (families:Array (Matrix κ))
-   (directions:Array Direction) (hκ:c.K ≤ (κ:ℝ))
+   (templates:ℕ→Fb.Descriptor) (families:ℕ→ Matrix κ)
+   (hκ:c.K ≤ (κ:ℝ))
    (hE:eval c.raw energy ≤ 0) (hER:eval c.reflection.raw energy ≤ 0) (ts:List Term) :
-   0 ≤ eval c.raw (sumTerms κ energy templates families directions ts):=by
- rw [sumTerms,Z2x]
- have hall : ∀ t ∈ ts,0 ≤ eval c.raw (t.polynomial κ energy templates families directions):=
-   fun t _=>t.sound c κ energy templates families directions hκ hE hER
- revert hall
- induction ts with
- | nil=>intro hall; simp
- | cons t ts ih=>
-   intro hall
-   have ht:=hall t (by simp)
-   have hs:=ih (fun q hq=>hall q (by simp [hq]))
-   simpa only [List.map_cons,List.sum_cons] using add_nonneg ht hs
+   0 ≤ eval c.raw (fromRaw (accum κ energy templates families ts)):=by
+ rw [sumTermsVal]
+ split
+ · next h=>
+   clear h
+   have hall : ∀ t ∈ ts,0 ≤ eval c.raw (t.polynomial κ energy templates families):=
+     fun t _=>t.sound c κ energy templates families hκ hE hER
+   revert hall
+   induction ts with
+   | nil=>intro hall; simp
+   | cons t ts ih=>
+     intro hall
+     have ht:=hall t (by simp)
+     have hs:=ih (fun q hq=>hall q (by simp [hq]))
+     simpa only [List.map_cons,List.sum_cons] using add_nonneg ht hs
+ · exact le_rfl
 end FD
 namespace FF
-open FD FV FU
-noncomputable def a0:Array Zhr:= #[[([0],1)],[([1],1)],[([2],1)],[([3],1)],[([4],1)],[([5],1)],[([6],1)],[([7],1)],[([8],1)],[([9],1)],[([10],1)],[([11],1)],[([12],1)],[([13],1)],[([14],1)]]
-noncomputable def a1:Array Zhr:= #[[([],1)],[([0],1)],[([1],1)],[([2],1)],[([3],1)],[([4],1)],[([5],1)],[([6],1)],[([7],1)],[([8],1)],[([9],1)],[([10],1)],[([11],1)],[([12],1)],[([13],1)],[([14],1)]]
-noncomputable def a2:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩,⟨1,3,0⟩,⟨0,4,0⟩]
-noncomputable def a3:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩]
-noncomputable def a4:Array Zht:= #[⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩]
-noncomputable def a5:Array Zht:= #[⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩]
-noncomputable def a6:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,1⟩,⟨1,1,1⟩,⟨0,2,1⟩]
-noncomputable def a7:Array Zhr:= #[[([0],1)],[([1],1)],[([2],1)],[([3],1)],[([4],1)],[([5],1)],[([6],1)],[([7],1)],[([8],1)],[([9],1)],[([10],1)],[([11],1)],[([12],1)],[([13],1)],[([14],1)],[([15],1)],[([16],1)],[([17],1)],[([18],1)],[([19],1)],[([20],1)],[([21],1)],[([22],1)],[([23],1)],[([24],1)],[([25],1)],[([26],1)],[([27],1)],[([28],1)]]
-noncomputable def a8:Array Zht:= #[⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩]
-noncomputable def a9:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩]
-noncomputable def a10:Array Zht:= #[⟨0,0,0⟩,⟨0,0,0⟩,⟨0,0,0⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨1,0,0⟩,⟨1,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩]
-noncomputable def a11:Array Zht:= #[⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩]
-noncomputable def a12:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,1⟩]
-noncomputable def a13:Array ℕ:=Array.ofFn (fun i:Fin 42=>i.val%6)
-noncomputable def a14:Array Zhr:= #[[([],1)],[([],1)],[([],1)],[([],1)],[([],1)],[([],1)],[([1],1)],[([1],1)],[([1],1)],[([1],1)],[([1],1)],[([1],1)],[([2],1)],[([2],1)],[([2],1)],[([2],1)],[([2],1)],[([2],1)],[([3],1)],[([3],1)],[([3],1)],[([3],1)],[([3],1)],[([3],1)],[([4],1)],[([4],1)],[([4],1)],[([4],1)],[([4],1)],[([4],1)],[([11],1)],[([11],1)],[([11],1)],[([11],1)],[([11],1)],[([11],1)],[([13],1)],[([13],1)],[([13],1)],[([13],1)],[([13],1)],[([13],1)]]
-noncomputable def a15:Array Zhr:= #[[([],1)],[([1],1)],[([2],1)],[([3],1)],[([4],1)],[([11],1)],[([13],1)]]
-noncomputable def a16:Array Zht:= #[⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩]
-noncomputable def a17:Array Zht:= #[⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩]
-noncomputable def a18:Array Zht:= #[⟨0,1,0⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,0,1⟩]
-noncomputable def m0 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 19)) a0
-noncomputable def m1 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 0)) a1
-noncomputable def m2 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 1)) a1
-noncomputable def m3 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 18)) a0
-noncomputable def m4 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 3)) a1
-noncomputable def m5 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 4)) a1
-noncomputable def m6 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 5)) a1
-noncomputable def m7 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 6)) a1
-noncomputable def m8 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 7)) a1
-noncomputable def m9 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 8)) a1
-noncomputable def m10 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 9)) a1
-noncomputable def m11 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 10)) a1
-noncomputable def m12 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 11)) a1
-noncomputable def m13 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 12)) a0
-noncomputable def m14 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 13)) a0
-noncomputable def m15 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 2 true)) a1
-noncomputable def m16 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 2 false)) a1
-noncomputable def m17 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 3 true)) a1
-noncomputable def m18 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 3 false)) a1
-noncomputable def m19 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 7 true)) a1
-noncomputable def m20 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 7 false)) a1
-noncomputable def m21 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 8 true)) a1
-noncomputable def m22 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 8 false)) a1
-noncomputable def m23 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 9 true)) a1
-noncomputable def m24 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 9 false)) a1
-noncomputable def m25 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 10 true)) a1
-noncomputable def m26 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 10 false)) a1
-noncomputable def m27 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 11 true)) a1
-noncomputable def m28 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 11 false)) a1
-noncomputable def m29 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 12 true)) a1
-noncomputable def m30 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 12 false)) a1
-noncomputable def m31 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 13 true)) a1
-noncomputable def m32 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 13 false)) a1
-noncomputable def m33 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 0) a2)
-noncomputable def m34 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 0) a2)
-noncomputable def m35 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 0) a2)
-noncomputable def m36 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 0) a2)
-noncomputable def m37 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 0) a2)
-noncomputable def m38 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 0) a2)
-noncomputable def m39 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 0) a2)
-noncomputable def m40 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 1) a3)
-noncomputable def m41 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 1) a3)
-noncomputable def m42 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 1) a3)
-noncomputable def m43 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 1) a3)
-noncomputable def m44 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 1) a3)
-noncomputable def m45 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 1) a3)
-noncomputable def m46 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 1) a3)
-noncomputable def m47 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 2) a3)
-noncomputable def m48 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 2) a3)
-noncomputable def m49 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 2) a3)
-noncomputable def m50 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 2) a3)
-noncomputable def m51 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 2) a3)
-noncomputable def m52 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 2) a3)
-noncomputable def m53 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 2) a3)
-noncomputable def m54 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 3) a3)
-noncomputable def m55 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 3) a3)
-noncomputable def m56 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 3) a3)
-noncomputable def m57 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 3) a3)
-noncomputable def m58 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 3) a3)
-noncomputable def m59 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 3) a3)
-noncomputable def m60 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 3) a3)
-noncomputable def m61 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 4) a3)
-noncomputable def m62 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 4) a3)
-noncomputable def m63 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 4) a3)
-noncomputable def m64 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 4) a3)
-noncomputable def m65 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 4) a3)
-noncomputable def m66 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 4) a3)
-noncomputable def m67 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 4) a3)
-noncomputable def m68 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 5) a3)
-noncomputable def m69 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 5) a3)
-noncomputable def m70 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 5) a3)
-noncomputable def m71 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 5) a3)
-noncomputable def m72 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 5) a3)
-noncomputable def m73 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 5) a3)
-noncomputable def m74 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 5) a3)
-noncomputable def m75 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.point κ (.standard 6) a4)
-noncomputable def m76 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.point κ (.standard 6) a4)
-noncomputable def m77 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.point κ (.standard 6) a4)
-noncomputable def m78 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 18)) (Matrix.point κ (.standard 6) a4)
-noncomputable def m79 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([0],1)]) (Matrix.point κ (.standard 6) a4)
-noncomputable def m80 (κ:ℚ):Matrix κ:=Matrix.localize κ (.square [([1],1)]) (Matrix.point κ (.standard 6) a4)
-noncomputable def m81 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.boundedProduct 0 false true)) (Matrix.point κ (.standard 6) a4)
-noncomputable def m82 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.standard 6) a4)
-noncomputable def m83 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.standard 6) a4)
-noncomputable def m84 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.standard 6) a4)
-noncomputable def m85 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.mul (.standard 6) (.standard 6)) a5)
-noncomputable def m86 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.mul (.standard 6) (.standard 6)) a5)
-noncomputable def m87 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.mul (.standard 6) (.standard 6)) a5)
-noncomputable def m88 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.mul (.standard 1) (.standard 6)) a5)
-noncomputable def m89 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.mul (.standard 1) (.standard 6)) a5)
-noncomputable def m90 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.mul (.standard 1) (.standard 6)) a5)
-noncomputable def m91 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.mul (.standard 6) (.standard 2)) a5)
-noncomputable def m92 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.mul (.standard 6) (.standard 2)) a5)
-noncomputable def m93 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.mul (.standard 6) (.standard 2)) a5)
-noncomputable def m94 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.mul (.standard 6) (.standard 3)) a5)
-noncomputable def m95 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.mul (.standard 6) (.standard 3)) a5)
-noncomputable def m96 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.mul (.standard 6) (.standard 3)) a5)
-noncomputable def m97 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.mul (.standard 6) (.standard 4)) a5)
-noncomputable def m98 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.mul (.standard 6) (.standard 4)) a5)
-noncomputable def m99 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.mul (.standard 6) (.standard 4)) a5)
-noncomputable def m100 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 19)) (Matrix.covariance κ (.mul (.standard 6) (.standard 5)) a5)
-noncomputable def m101 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (Matrix.covariance κ (.mul (.standard 6) (.standard 5)) a5)
-noncomputable def m102 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (Matrix.covariance κ (.mul (.standard 6) (.standard 5)) a5)
-noncomputable def m103 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.l1)) a1
-noncomputable def m104 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 0) a6
-noncomputable def m105 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 7) a6
-noncomputable def m106 (κ:ℚ):Matrix κ:=Matrix.covariance κ (.standard 7) a6
-noncomputable def m107 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 8) a6
-noncomputable def m108 (κ:ℚ):Matrix κ:=Matrix.covariance κ (.standard 8) a6
-noncomputable def m109 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 9) a6
-noncomputable def m110 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 10) a6
-noncomputable def m111 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 2) a6
-noncomputable def m112 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 3) a6
-noncomputable def m113 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 6) a6
-noncomputable def m114 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 19)) a7
-noncomputable def m115 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 0) a8 a9
-noncomputable def m116 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 10) a10 a11
-noncomputable def m117 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 11) a10 a11
-noncomputable def m118 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 12) a10 a11
-noncomputable def m119 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (m106 κ)
-noncomputable def m120 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (m106 κ)
-noncomputable def m121 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 2)) (m106 κ)
-noncomputable def m122 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (m108 κ)
-noncomputable def m123 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (m108 κ)
-noncomputable def m124 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 2)) (m108 κ)
-noncomputable def m125 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (m115 κ)
-noncomputable def m126 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (m115 κ)
-noncomputable def m127 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 2)) (m115 κ)
-noncomputable def m128 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (m116 κ)
-noncomputable def m129 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (m116 κ)
-noncomputable def m130 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 2)) (m116 κ)
-noncomputable def m131 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (m117 κ)
-noncomputable def m132 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (m117 κ)
-noncomputable def m133 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 2)) (m117 κ)
-noncomputable def m134 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 1)) (m118 κ)
-noncomputable def m135 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 0)) (m118 κ)
-noncomputable def m136 (κ:ℚ):Matrix κ:=Matrix.localize κ (.leaf (.linear 2)) (m118 κ)
-noncomputable def m137 (κ:ℚ):Matrix κ:=FD.Matrix.diagonal κ (Matrix.pullback κ (Matrix.point κ (.standard 0) a12) a13) a14
-noncomputable def m138 (κ:ℚ):Matrix κ:=FD.Matrix.diagonal κ (Matrix.pullback κ (Matrix.point κ (.standard 7) a12) a13) a14
-noncomputable def m139 (κ:ℚ):Matrix κ:=FD.Matrix.diagonal κ (Matrix.pullback κ (Matrix.point κ (.standard 8) a12) a13) a14
-noncomputable def m140 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 19)) a15
-noncomputable def m141 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 0)) a15
-noncomputable def m142 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 1)) a15
-noncomputable def m143 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 2)) a15
-noncomputable def m144 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 3)) a15
-noncomputable def m145 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 4)) a15
-noncomputable def m146 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 5)) a15
-noncomputable def m147 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 6)) a15
-noncomputable def m148 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 11)) a15
-noncomputable def m149 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 17)) a15
-noncomputable def m150 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 14)) a15
-noncomputable def m151 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 15)) a15
-noncomputable def m152 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 16)) a15
-noncomputable def m153 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 14 false)) a15
-noncomputable def m154 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 14 true)) a15
-noncomputable def m155 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 15 false)) a15
-noncomputable def m156 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 15 true)) a15
-noncomputable def m157 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 16 false)) a15
-noncomputable def m158 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 16 true)) a15
-noncomputable def m159 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 17 false)) a15
-noncomputable def m160 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 17 true)) a15
-noncomputable def m161 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 18 false)) a15
-noncomputable def m162 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 18 true)) a15
-noncomputable def m163 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 19 false)) a15
-noncomputable def m164 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 19 true)) a15
-noncomputable def m165 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 20 false)) a15
-noncomputable def m166 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 20 true)) a15
-noncomputable def m167 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 21 false)) a15
-noncomputable def m168 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 21 true)) a15
-noncomputable def m169 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 22 false)) a15
-noncomputable def m170 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 22 true)) a15
-noncomputable def m171 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 23 false)) a15
-noncomputable def m172 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 23 true)) a15
-noncomputable def m173 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 24 false)) a15
-noncomputable def m174 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 24 true)) a15
-noncomputable def m175 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 25 false)) a15
-noncomputable def m176 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 25 true)) a15
-noncomputable def m177 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 26 false)) a15
-noncomputable def m178 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 26 true)) a15
-noncomputable def m179 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 27 false)) a15
-noncomputable def m180 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.rawBound 27 true)) a15
-noncomputable def m181 (κ:ℚ):Matrix κ:=Matrix.triple κ 0 a16 a17 a18
-noncomputable def m182 (κ:ℚ):Matrix κ:=Matrix.triple κ 1 a16 a17 a18
-noncomputable def m183 (κ:ℚ):Matrix κ:=Matrix.triple κ 2 a16 a17 a18
-noncomputable def families (κ:ℚ):Array (Matrix κ):= #[m0 κ,m1 κ,m2 κ,m3 κ,m4 κ,m5 κ,m6 κ,m7 κ,m8 κ,m9 κ,m10 κ,m11 κ,m12 κ,m13 κ,m14 κ,m15 κ,m16 κ,m17 κ,m18 κ,m19 κ,m20 κ,m21 κ,m22 κ,m23 κ,m24 κ,m25 κ,m26 κ,m27 κ,m28 κ,m29 κ,m30 κ,m31 κ,m32 κ,m33 κ,m34 κ,m35 κ,m36 κ,m37 κ,m38 κ,m39 κ,m40 κ,m41 κ,m42 κ,m43 κ,m44 κ,m45 κ,m46 κ,m47 κ,m48 κ,m49 κ,m50 κ,m51 κ,m52 κ,m53 κ,m54 κ,m55 κ,m56 κ,m57 κ,m58 κ,m59 κ,m60 κ,m61 κ,m62 κ,m63 κ,m64 κ,m65 κ,m66 κ,m67 κ,m68 κ,m69 κ,m70 κ,m71 κ,m72 κ,m73 κ,m74 κ,m75 κ,m76 κ,m77 κ,m78 κ,m79 κ,m80 κ,m81 κ,m82 κ,m83 κ,m84 κ,m85 κ,m86 κ,m87 κ,m88 κ,m89 κ,m90 κ,m91 κ,m92 κ,m93 κ,m94 κ,m95 κ,m96 κ,m97 κ,m98 κ,m99 κ,m100 κ,m101 κ,m102 κ,m103 κ,m104 κ,m105 κ,m106 κ,m107 κ,m108 κ,m109 κ,m110 κ,m111 κ,m112 κ,m113 κ,m114 κ,m115 κ,m116 κ,m117 κ,m118 κ,m119 κ,m120 κ,m121 κ,m122 κ,m123 κ,m124 κ,m125 κ,m126 κ,m127 κ,m128 κ,m129 κ,m130 κ,m131 κ,m132 κ,m133 κ,m134 κ,m135 κ,m136 κ,m137 κ,m138 κ,m139 κ,m140 κ,m141 κ,m142 κ,m143 κ,m144 κ,m145 κ,m146 κ,m147 κ,m148 κ,m149 κ,m141 κ,m150 κ,m151 κ,m152 κ,m153 κ,m154 κ,m155 κ,m156 κ,m157 κ,m158 κ,m159 κ,m160 κ,m161 κ,m162 κ,m163 κ,m164 κ,m165 κ,m166 κ,m167 κ,m168 κ,m169 κ,m170 κ,m171 κ,m172 κ,m173 κ,m174 κ,m175 κ,m176 κ,m177 κ,m178 κ,m179 κ,m180 κ,m181 κ,m182 κ,m183 κ]
+open FD FV FU FP
+def a0:Array (List ℕ):= #[[0],[1],[2],[3],[4],[5],[6],[7],[8],[9],[10],[11],[12],[13],[14]]
+def a1:Array (List ℕ):= #[[],[0],[1],[2],[3],[4],[5],[6],[7],[8],[9],[10],[11],[12],[13],[14]]
+def a2:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩,⟨1,3,0⟩,⟨0,4,0⟩]
+def a3:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩]
+def a4:Array Zht:= #[⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩]
+def a5:Array Zht:= #[⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩]
+def a6:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨1,2,0⟩,⟨0,3,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,1⟩,⟨1,1,1⟩,⟨0,2,1⟩]
+def a7:Array (List ℕ):= #[[0],[1],[2],[3],[4],[5],[6],[7],[8],[9],[10],[11],[12],[13],[14],[15],[16],[17],[18],[19],[20],[21],[22],[23],[24],[25],[26],[27],[28]]
+def a8:Array Zht:= #[⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩,⟨1,0,1⟩]
+def a9:Array Zht:= #[⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩,⟨0,1,0⟩,⟨1,1,0⟩,⟨0,2,0⟩,⟨0,0,1⟩,⟨1,0,1⟩]
+def a10:Array Zht:= #[⟨0,0,0⟩,⟨0,0,0⟩,⟨0,0,0⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨1,0,0⟩,⟨1,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩]
+def a11:Array Zht:= #[⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,0⟩,⟨1,0,0⟩,⟨0,1,0⟩,⟨0,0,1⟩]
+def a15:Array (List ℕ):= #[[],[1],[2],[3],[4],[11],[13]]
+def a16:Array Zht:= #[⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,0,1⟩]
+def a17:Array Zht:= #[⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,0,1⟩]
+def a18:Array Zht:= #[⟨0,1,0⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,0,1⟩,⟨0,1,0⟩,⟨0,0,1⟩]
+def linFamily (κ:ℚ) (i:ℕ):Matrix κ:=
+ let w:=(if i<33 then (0xadedacecabebaaeaa9e9a8e8a7e7a3e3a2e20d0c8b8a8988878685848312818013 >>> (8*i)) else (0x7b3b7a3a79397838773776367535743473337232713170306f2f6e2e100f0e110b0605040302010013 >>> (8*(i-140))))%256
+ let a:Fc.Atom:=if w/32%2=0 then .linear ⟨w%32%20,by omega⟩ else .rawBound ⟨w%32%28,by omega⟩ (w/64%2==1)
+ Matrix.outer κ (.leaf a) (if i≥140 then a15 else if w≥128 then a1 else a0)
+def m103 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.l1)) a1
+def m104 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 0) a6
+def m105 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 7) a6
+def m106 (κ:ℚ):Matrix κ:=Matrix.covariance κ (.standard 7) a6
+def m107 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 8) a6
+def m108 (κ:ℚ):Matrix κ:=Matrix.covariance κ (.standard 8) a6
+def m109 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 9) a6
+def m110 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 10) a6
+def m111 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 2) a6
+def m112 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 3) a6
+def m113 (κ:ℚ):Matrix κ:=Matrix.point κ (.standard 6) a6
+def m114 (κ:ℚ):Matrix κ:=Matrix.outer κ (.leaf (.linear 19)) a7
+def m115 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 0) a8 a9
+def m116 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 10) a10 a11
+def m117 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 11) a10 a11
+def m118 (κ:ℚ):Matrix κ:=Matrix.pair κ (.standard 12) a10 a11
+def m181 (κ:ℚ):Matrix κ:=Matrix.triple κ 0 a16 a17 a18
+def m182 (κ:ℚ):Matrix κ:=Matrix.triple κ 1 a16 a17 a18
+def m183 (κ:ℚ):Matrix κ:=Matrix.triple κ 2 a16 a17 a18
+def local33 (κ:ℚ) (i:ℕ):Matrix κ:=
+ let w:Array NN:=#[(.leaf (.linear 19)),(.leaf (.linear 1)),(.leaf (.linear 0)),(.leaf (.linear 18)),(.square [([0],1)]),(.square [([1],1)]),(.leaf (.boundedProduct 0 false true))]
+ let m:Array (Matrix κ):=#[(Matrix.point κ (.standard 0) a2),(Matrix.point κ (.standard 1) a3),(Matrix.point κ (.standard 2) a3),(Matrix.point κ (.standard 3) a3),(Matrix.point κ (.standard 4) a3),(Matrix.point κ (.standard 5) a3),(Matrix.point κ (.standard 6) a4)]
+ Matrix.localize κ (w.getD (i%7) (.square [])) (m.getD (i/7) (FD.Matrix.zero κ))
+def local82 (κ:ℚ) (i:ℕ):Matrix κ:=
+ let w:Array NN:=#[(.leaf (.linear 19)),(.leaf (.linear 1)),(.leaf (.linear 0))]
+ let m:Array (Matrix κ):=#[(Matrix.covariance κ (.standard 6) a4),(Matrix.covariance κ (.mul (.standard 6) (.standard 6)) a5),(Matrix.covariance κ (.mul (.standard 1) (.standard 6)) a5),(Matrix.covariance κ (.mul (.standard 6) (.standard 2)) a5),(Matrix.covariance κ (.mul (.standard 6) (.standard 3)) a5),(Matrix.covariance κ (.mul (.standard 6) (.standard 4)) a5),(Matrix.covariance κ (.mul (.standard 6) (.standard 5)) a5)]
+ Matrix.localize κ (w.getD (i%3) (.square [])) (m.getD (i/3) (FD.Matrix.zero κ))
+def local119 (κ:ℚ) (i:ℕ):Matrix κ:=
+ let w:Array NN:=#[(.leaf (.linear 1)),(.leaf (.linear 0)),(.leaf (.linear 2))]
+ let m:Array (Matrix κ):=#[(m106 κ),(m108 κ),(m115 κ),(m116 κ),(m117 κ),(m118 κ)]
+ Matrix.localize κ (w.getD (i%3) (.square [])) (m.getD (i/3) (FD.Matrix.zero κ))
+def families (κ:ℚ) (i:ℕ):Matrix κ:=
+ if i<33 then linFamily κ i else
+ if i<82 then local33 κ (i-33) else
+ if i<103 then local82 κ (i-82) else
+ if i<119 then (#[m103 κ,m104 κ,m105 κ,m106 κ,m107 κ,m108 κ,m109 κ,m110 κ,m111 κ,m112 κ,m113 κ,m114 κ,m115 κ,m116 κ,m117 κ,m118 κ]).getD (i-103) (FD.Matrix.zero κ) else
+ if i<137 then local119 κ (i-119) else
+ if i<140 then FD.Matrix.zero κ else
+ if i<150 then linFamily κ i else
+ if i=150 then FD.Matrix.zero κ else
+ if i<182 then linFamily κ (i-1) else
+ (#[m181 κ,m182 κ,m183 κ]).getD (i-182) (FD.Matrix.zero κ)
 end FF
 namespace FD
-noncomputable def readTerm:List ℕ → Term × List ℕ
- | tag::a::e::xs=>
-     if tag%2=0 then (.scalar a (tag/2) e,xs)
-     else match xs with
-       | f::ys=>(.gram a (tag/2) e f,ys)
-       | []=>(.scalar 0 0 0,[])
- | _=>(.scalar 0 0 0,[])
-noncomputable def readTerms:ℕ → List ℕ → List Term
- | 0,_=> []
- | n+1,xs=>let t:=readTerm xs; t.1::readTerms n t.2
-noncomputable def decodeTerms (ws:Array ℕ):List Term:=
- match decodeWords ws with
- | n::xs=>readTerms n xs
- | []=> []
-noncomputable def Z8t:List ℕ → Direction × List ℕ
- | f::k::xs=>(⟨f,((xs.take k).map signed).toArray⟩,xs.drop k)
- | _=>(⟨0,#[]⟩,[])
-noncomputable def Z8u:ℕ → List ℕ → List Direction
- | 0,_=> []
- | n+1,xs=>let d:=Z8t xs; d.1::Z8u n d.2
-noncomputable def Z1v (ws:Array ℕ):Array Direction:=
- match decodeWords ws with
- | n::xs=>(Z8u n xs).toArray
- | []=> #[]
 end FD
 namespace FE
-open FD Fb
-noncomputable def t0:NN:=(.leaf (.atomicSquare 2))
-noncomputable def t1:NN:=(.leaf (.atomicSquare 3))
-noncomputable def t2:NN:=(.leaf (.boundedProduct 10 false false))
-noncomputable def t3:NN:=(.leaf (.boundedProduct 10 false true))
-noncomputable def t4:NN:=(.leaf (.boundedProduct 11 false false))
-noncomputable def t5:NN:=(.leaf (.boundedProduct 11 false true))
-noncomputable def t6:NN:=(.leaf (.boundedProduct 12 false true))
-noncomputable def t7:NN:=(.leaf (.boundedProduct 12 true false))
-noncomputable def t8:NN:=(.leaf (.boundedProduct 12 true true))
-noncomputable def t9:NN:=(.leaf (.boundedProduct 13 true false))
-noncomputable def t10:NN:=(.leaf (.boundedProduct 13 true true))
-noncomputable def t11:NN:=(.leaf (.boundedProduct 2 false false))
-noncomputable def t12:NN:=(.leaf (.boundedProduct 2 false true))
-noncomputable def t13:NN:=(.leaf (.boundedProduct 3 false true))
-noncomputable def t14:NN:=(.leaf (.boundedProduct 3 true false))
-noncomputable def t15:NN:=(.leaf (.boundedProduct 3 true true))
-noncomputable def t16:NN:=(.leaf (.boundedProduct 7 false true))
-noncomputable def t17:NN:=(.leaf (.boundedProduct 7 true false))
-noncomputable def t18:NN:=(.leaf (.boundedProduct 7 true true))
-noncomputable def t19:NN:=(.leaf (.boundedProduct 8 false true))
-noncomputable def t20:NN:=(.leaf (.boundedProduct 8 true false))
-noncomputable def t21:NN:=(.leaf (.boundedProduct 8 true true))
-noncomputable def t22:NN:=(.leaf (.boundedProduct 9 false true))
-noncomputable def t23:NN:=(.leaf (.boundedProduct 9 true false))
-noncomputable def t24:NN:=(.leaf (.boundedProduct 9 true true))
-noncomputable def t25:NN:=(.leaf (.fifth))
-noncomputable def t26:NN:=(.leaf (.linear 0))
-noncomputable def t27:NN:=(.leaf (.linear 1))
-noncomputable def t28:NN:=(.leaf (.linear 10))
-noncomputable def t29:NN:=(.leaf (.linear 11))
-noncomputable def t30:NN:=(.leaf (.linear 14))
-noncomputable def t31:NN:=(.leaf (.linear 15))
-noncomputable def t32:NN:=(.leaf (.linear 16))
-noncomputable def t33:NN:=(.leaf (.linear 18))
-noncomputable def t34:NN:=(.leaf (.linear 2))
-noncomputable def t35:NN:=(.leaf (.linear 3))
-noncomputable def t36:NN:=(.leaf (.linear 4))
-noncomputable def t37:NN:=(.leaf (.linear 5))
-noncomputable def t38:NN:=(.leaf (.linear 6))
-noncomputable def t39:NN:=(.leaf (.linear 7))
-noncomputable def t40:NN:=(.leaf (.linear 8))
-noncomputable def t41:NN:=(.leaf (.linear 9))
-noncomputable def t42:NN:=(.leaf (.nonpositiveEnergy))
-noncomputable def t43:NN:=(.leaf (.oddCube 0))
-noncomputable def t44:NN:=(.leaf (.oddCube 1))
-noncomputable def t45:NN:=(.leaf (.oddCube 4))
-noncomputable def t46:NN:=(.leaf (.oddCube 5))
-noncomputable def t47:NN:=(.leaf (.oddSign 0))
-noncomputable def t48:NN:=(.leaf (.oddSign 1))
-noncomputable def t49:NN:=(.leaf (.oddSign 2))
-noncomputable def t50:NN:=(.leaf (.rawBound 10 false))
-noncomputable def t51:NN:=(.leaf (.rawBound 10 true))
-noncomputable def t52:NN:=(.leaf (.rawBound 11 false))
-noncomputable def t53:NN:=(.leaf (.rawBound 11 true))
-noncomputable def t54:NN:=(.leaf (.rawBound 13 false))
-noncomputable def t55:NN:=(.leaf (.rawBound 13 true))
-noncomputable def t56:NN:=(.leaf (.rawBound 14 true))
-noncomputable def t57:NN:=(.leaf (.rawBound 15 false))
-noncomputable def t58:NN:=(.leaf (.rawBound 15 true))
-noncomputable def t59:NN:=(.leaf (.rawBound 16 false))
-noncomputable def t60:NN:=(.leaf (.rawBound 17 false))
-noncomputable def t61:NN:=(.leaf (.rawBound 17 true))
-noncomputable def t62:NN:=(.leaf (.rawBound 19 true))
-noncomputable def t63:NN:=(.leaf (.rawBound 2 false))
-noncomputable def t64:NN:=(.leaf (.rawBound 2 true))
-noncomputable def t65:NN:=(.leaf (.rawBound 21 true))
-noncomputable def t66:NN:=(.leaf (.rawBound 23 false))
-noncomputable def t67:NN:=(.leaf (.rawBound 23 true))
-noncomputable def t68:NN:=(.leaf (.rawBound 24 false))
-noncomputable def t69:NN:=(.leaf (.rawBound 25 false))
-noncomputable def t70:NN:=(.leaf (.rawBound 25 true))
-noncomputable def t71:NN:=(.leaf (.rawBound 27 false))
-noncomputable def t72:NN:=(.leaf (.rawBound 27 true))
-noncomputable def t73:NN:=(.leaf (.rawBound 9 false))
-noncomputable def t74:NN:=(.leaf (.refinedLeading))
-noncomputable def t75:NN:=(.leaf (.third))
-noncomputable def templates:Array Descriptor:= #[⟨1,1,(.mul t35 t37)⟩,⟨1,1,(.mul t36 t37)⟩,⟨1,1,(.mul (.mul t26 t35) t37)⟩,⟨1,1,(.mul (.mul t26 t36) t36)⟩,⟨1,1,(.mul (.mul t27 t35) t29)⟩,⟨1,1,(.mul (.mul t27 t36) t37)⟩,⟨4,1,(.mul (.mul t33 t33) t37)⟩,⟨2,1,(.mul (.mul t33 t35) t37)⟩,⟨2,1,(.mul (.mul t33 t29) t29)⟩,⟨1,1,(.mul (.mul t35 t35) t37)⟩,⟨1,1,(.mul (.mul t35 t35) t38)⟩,⟨1,1,(.mul (.mul t35 t36) t36)⟩,⟨1,1,(.mul (.mul t35 t36) t38)⟩,⟨1,1,(.mul (.mul t36 t37) t38)⟩,⟨4,1,t43⟩,⟨64,1,(.leaf (.oddCube 3))⟩,⟨32,1,(.mul t45 t33)⟩,⟨8,1,(.mul t46 t33)⟩,⟨1,1,(.leaf (.oddCube 6))⟩,⟨64,1,t48⟩,⟨128,1,(.mul t48 t33)⟩,⟨256,1,t49⟩,⟨256,1,(.mul t49 t38)⟩,⟨32,1,(.mul (.leaf (.l1)) t33)⟩,⟨16,1,(.mul (.leaf (.l1)) t35)⟩,⟨5760,1,(.leaf (.knownLeading))⟩,⟨128,1,(.mul t74 t33)⟩,⟨64,1,(.mul t74 t35)⟩,⟨64,1,(.mul t74 t51)⟩,⟨64,1,(.mul t74 t52)⟩,⟨1,1,(.mul t75 t41)⟩,⟨1,1,(.mul t75 t28)⟩,⟨1,1,(.mul t75 t51)⟩,⟨2,1,(.mul t25 t33)⟩,⟨1,1,(.mul t25 t37)⟩,⟨1,1,(.mul t25 t39)⟩,⟨1,1,(.mul t25 t41)⟩,⟨1,1,(.mul t25 t52)⟩,⟨1,1,(.mul t11 t41)⟩,⟨1,1,(.mul t11 t28)⟩,⟨1,1,(.mul t15 t41)⟩,⟨1,1,(.mul t13 (.leaf (.rawBound 8 true)))⟩,⟨1,1,(.mul t13 t73)⟩,⟨1,1,(.mul t14 t28)⟩,⟨1,1,(.mul t18 t26)⟩,⟨2,1,(.mul t18 t33)⟩,⟨1,1,(.mul t18 t40)⟩,⟨1,1,(.mul t18 t41)⟩,⟨1,1,(.mul t18 t63)⟩,⟨1,1,(.mul t18 t50)⟩,⟨1,1,(.mul t18 t52)⟩,⟨1,1,(.mul t17 t28)⟩,⟨1,1,(.mul t21 t40)⟩,⟨1,1,(.mul t21 t41)⟩,⟨1,1,(.mul t21 t64)⟩,⟨1,1,(.mul t19 (.leaf (.rawBound 9 true)))⟩,⟨1,1,(.mul t21 t52)⟩,⟨1,1,(.mul t20 t29)⟩,⟨1,1,(.mul t20 t51)⟩,⟨1,1,(.mul t20 t53)⟩,⟨1,1,(.mul t24 t28)⟩,⟨1,1,(.mul t24 t29)⟩,⟨1,1,(.mul t22 t73)⟩,⟨1,1,(.mul t22 (.leaf (.rawBound 12 false)))⟩,⟨1,1,(.mul t23 t41)⟩,⟨1,1,(.mul t23 t51)⟩,⟨1,1,(.mul t23 t53)⟩,⟨1,1,(.mul t3 t41)⟩,⟨1,1,(.mul t3 t28)⟩,⟨1,1,(.mul t4 t41)⟩,⟨1,1,(.mul t4 t28)⟩,⟨1,1,(.mul t8 t28)⟩,⟨1,1,(.mul t6 t54)⟩,⟨2,1,(.mul t7 t33)⟩,⟨1,1,(.mul t7 t40)⟩,⟨2,1,(.mul t9 t33)⟩,⟨1,1,(.mul t9 t41)⟩,⟨1,1,(.mul t9 t28)⟩,⟨1,1,(.mul t9 t64)⟩,⟨1,1,(.mul t9 t53)⟩,⟨8,1,(.mul t29 t34)⟩,⟨1,1,(.mul t30 t37)⟩,⟨2,1,(.mul t32 t38)⟩,⟨1,1,(.mul t57 t36)⟩,⟨2,1,(.mul t57 t32)⟩,⟨8,1,(.mul t58 t34)⟩,⟨1,1,(.mul t58 t37)⟩,⟨8,1,(.mul t65 t34)⟩,⟨2,1,(.mul t65 t32)⟩,⟨1,1,(.mul t66 t36)⟩,⟨1,1,(.mul t66 t37)⟩,⟨1,1,(.mul t67 t30)⟩,⟨2,1,(.mul t67 t32)⟩,⟨1,1,(.mul t68 t59)⟩,⟨1,1,(.mul t68 (.leaf (.rawBound 22 true)))⟩,⟨1,1,(.mul t71 t29)⟩,⟨8,1,(.mul t72 t34)⟩,⟨8,1,(.mul (.mul t29 t34) t27)⟩,⟨1,1,(.mul (.mul t30 t29) t27)⟩,⟨2,1,(.mul (.mul t31 t30) t27)⟩,⟨2,1,(.mul (.mul t31 t30) t26)⟩,⟨2,1,(.mul (.mul t32 t38) t27)⟩,⟨2,1,(.mul (.mul t32 t38) t26)⟩,⟨2,1,(.mul (.mul t32 t29) t26)⟩,⟨4,1,(.mul (.mul t32 t31) t27)⟩,⟨8,1,(.mul (.mul t57 t34) t27)⟩,⟨8,1,(.mul (.mul t58 t34) t26)⟩,⟨1,1,(.mul (.mul t58 t35) t27)⟩,⟨1,1,(.mul (.mul t58 t35) t26)⟩,⟨1,1,(.mul (.mul t59 t56) t26)⟩,⟨8,1,(.mul (.mul t66 t34) t27)⟩,⟨8,1,(.mul (.mul t66 t34) t26)⟩,⟨1,1,(.mul (.mul t67 t35) t26)⟩,⟨1,1,(.mul (.mul t67 t30) t26)⟩,⟨2,1,(.mul (.mul t67 t32) t27)⟩,⟨4,1,(.mul t1 t27)⟩,⟨4,1,(.mul t1 t26)⟩,⟨1024000000000000000,1,(.mul t42 t37)⟩,⟨1024000000000000000,1,(.mul t42 t38)⟩,⟨1024000000000000000,1,(.mul t42 t57)⟩,⟨1024000000000000000,1,(.mul t42 t58)⟩,⟨1,1,(.mul (.mul t26 t26) t37)⟩,⟨2,1,(.mul (.mul t26 t34) t36)⟩,⟨1,1,(.mul (.mul t35 t36) t37)⟩,⟨1,1,(.mul (.mul t36 t36) t36)⟩,⟨1,1,(.mul (.mul t36 t37) t37)⟩,⟨1,1,(.mul (.mul t36 t37) t29)⟩,⟨1,1,(.mul (.mul t36 t38) t38)⟩,⟨1,1,(.mul (.mul t37 t37) t37)⟩,⟨1,1,(.mul (.mul t37 t29) t29)⟩,⟨1,1,(.mul (.mul t38 t29) t29)⟩,⟨4,1,(.mul t43 t35)⟩,⟨16,1,t44⟩,⟨32,1,(.mul t44 t34)⟩,⟨128,1,(.mul (.leaf (.oddCube 3)) t34)⟩,⟨2,1,(.mul (.leaf (.oddCube 6)) t34)⟩,⟨4,1,(.mul t47 t26)⟩,⟨1,1,(.mul (.leaf (.first)) t28)⟩,⟨64,1,(.mul t74 t37)⟩,⟨1,1,(.mul t75 t52)⟩,⟨1,1,(.mul t25 t28)⟩,⟨1,1,(.mul t12 t36)⟩,⟨1,1,(.mul t12 t37)⟩,⟨1,1,(.mul t14 t53)⟩,⟨1,1,(.mul t18 t28)⟩,⟨1,1,(.mul t16 t54)⟩,⟨1,1,(.mul t21 t28)⟩,⟨1,1,(.mul t24 t50)⟩,⟨1,1,(.mul t24 t53)⟩,⟨1,1,(.mul t23 t40)⟩,⟨1,1,(.mul t3 t37)⟩,⟨1,1,(.mul t5 t36)⟩,⟨1,1,(.mul t5 t37)⟩,⟨1,1,(.mul t7 t28)⟩,⟨1,1,(.mul t10 t37)⟩,⟨1,1,(.mul t10 t29)⟩,⟨1,1,(.mul t10 t64)⟩,⟨1,1,(.mul t9 t40)⟩,⟨1,1,(.mul t9 t51)⟩,⟨2,1,(.mul t31 t37)⟩,⟨2,1,(.mul t32 t36)⟩,⟨4,1,(.mul t32 t31)⟩,⟨1,1,(.mul t61 t37)⟩,⟨2,1,(.mul t61 t31)⟩,⟨1,1,(.mul t61 t60)⟩,⟨1,1,(.mul t67 t36)⟩,⟨1,1,(.mul t67 t61)⟩,⟨1,1,(.mul t68 (.leaf (.rawBound 14 false)))⟩,⟨1,1,(.mul (.leaf (.rawBound 24 true)) t68)⟩,⟨4,1,t1⟩,⟨2,1,(.mul (.mul t31 t38) t26)⟩,⟨2,1,(.mul (.mul t32 t26) t26)⟩,⟨2,1,(.mul (.mul t32 t35) t27)⟩,⟨2,1,(.mul (.mul t32 t35) t26)⟩,⟨2,1,(.mul (.mul t32 t29) t27)⟩,⟨4,1,(.mul (.mul t32 t31) t26)⟩,⟨2,1,(.mul (.mul t57 t32) t26)⟩,⟨2,1,(.mul (.mul t58 t32) t27)⟩,⟨2,1,(.mul (.mul t65 t32) t27)⟩,⟨2,1,(.mul (.mul t67 t32) t26)⟩,⟨1,1,(.mul (.mul t67 t58) t27)⟩,⟨1,1,(.mul (.mul t67 t67) t26)⟩,⟨1,1,(.mul t26 t36)⟩,⟨1,1,(.mul t35 t36)⟩,⟨2,1,(.mul (.mul t26 t26) t34)⟩,⟨2,1,(.mul (.mul t26 t34) t38)⟩,⟨1,1,(.mul (.mul t26 t37) t38)⟩,⟨2,1,(.mul (.mul t27 t34) t37)⟩,⟨1,1,(.mul (.mul t27 t35) t36)⟩,⟨1,1,(.mul (.mul t27 t36) t36)⟩,⟨2,1,(.mul (.mul t34 t35) t37)⟩,⟨2,1,(.mul (.mul t34 t35) t29)⟩,⟨2,1,(.mul (.mul t34 t36) t37)⟩,⟨2,1,(.mul (.mul t34 t37) t29)⟩,⟨1,1,(.mul (.mul t35 t37) t29)⟩,⟨1,1,(.mul (.mul t36 t36) t38)⟩,⟨4,1,(.mul t43 t27)⟩,⟨4,1,(.mul t43 t38)⟩,⟨16,1,(.mul t44 t35)⟩,⟨1,1,(.mul (.leaf (.oddCube 2)) t35)⟩,⟨128,1,(.mul t48 t34)⟩,⟨64,1,(.mul t74 t36)⟩,⟨1,1,(.mul t12 t28)⟩,⟨1,1,(.mul (.leaf (.boundedProduct 2 true true)) t28)⟩,⟨1,1,(.mul t15 t28)⟩,⟨1,1,(.mul t17 t36)⟩,⟨1,1,(.mul t20 t36)⟩,⟨1,1,(.mul t20 t28)⟩,⟨1,1,(.mul t23 t36)⟩,⟨1,1,(.mul t2 t36)⟩,⟨1,1,(.mul t4 t36)⟩,⟨1,1,(.mul t8 t36)⟩,⟨1,1,(.mul t8 t53)⟩,⟨1,1,(.mul t10 t28)⟩,⟨1,1,(.mul t9 t36)⟩,⟨1,1,(.mul t30 t36)⟩,⟨1,1,(.mul t57 t37)⟩,⟨1,1,(.mul t58 t36)⟩,⟨1,1,(.mul t61 t36)⟩,⟨2,1,(.mul t61 t32)⟩,⟨1,1,(.mul t62 t29)⟩,⟨1,1,(.mul t66 t61)⟩,⟨1,1,(.mul t67 t37)⟩,⟨4,1,t0⟩,⟨1,1,(.mul (.mul (.leaf (.linear 17)) t36) t26)⟩,⟨4,1,(.mul (.mul t31 t34) t26)⟩,⟨2,1,(.mul (.mul t57 t32) t27)⟩,⟨1,1,(.mul (.mul t66 t58) t26)⟩,⟨4,1,(.mul t0 t27)⟩,⟨4,1,(.mul t0 t26)⟩,⟨2,1,(.mul t34 t37)⟩,⟨1,1,(.mul (.mul t26 t26) t36)⟩,⟨1,1,(.mul (.mul t26 t26) t38)⟩,⟨1,1,(.mul (.mul t26 t35) t36)⟩,⟨1,1,(.mul (.mul t26 t37) t29)⟩,⟨2,1,(.mul (.mul t27 t34) t36)⟩,⟨2,1,(.mul (.mul t34 t35) t35)⟩,⟨1,1,(.mul (.mul t35 t35) t29)⟩,⟨32,1,(.mul t45 t34)⟩,⟨4,1,t47⟩,⟨4,1,(.mul t47 t27)⟩,⟨64,1,(.mul t74 t53)⟩,⟨1,1,(.mul t75 t53)⟩,⟨1,1,(.mul t25 t53)⟩,⟨1,1,(.mul t15 t36)⟩,⟨1,1,(.mul t18 t53)⟩,⟨1,1,(.mul t21 t36)⟩,⟨1,1,(.mul t24 t35)⟩,⟨1,1,(.mul t24 t36)⟩,⟨1,1,(.mul t24 t63)⟩,⟨1,1,(.mul t2 t28)⟩,⟨2,1,(.mul t32 t35)⟩,⟨1,1,(.mul t61 t29)⟩,⟨1,1,(.mul t61 t30)⟩,⟨1,1,(.mul t61 t58)⟩,⟨1,1,(.mul (.leaf (.rawBound 21 false)) t36)⟩,⟨2,1,(.mul (.mul t65 t32) t26)⟩,⟨1,1,(.mul (.mul t26 t26) t26)⟩,⟨1,1,(.mul (.mul t26 t36) t37)⟩,⟨2,1,(.mul (.mul t34 t29) t29)⟩,⟨16,1,(.mul t45 t35)⟩,⟨8,1,(.mul t46 t34)⟩,⟨4,1,(.mul t46 t35)⟩,⟨4,1,(.mul t47 t35)⟩,⟨64,1,(.mul t48 t38)⟩,⟨64,1,(.mul t74 t28)⟩,⟨64,1,(.mul t74 t29)⟩,⟨64,1,(.mul t74 t63)⟩,⟨1,1,(.mul t75 t26)⟩,⟨1,1,(.mul t75 t37)⟩,⟨2,1,(.mul t25 t34)⟩,⟨1,1,(.mul t15 t52)⟩,⟨1,1,(.mul t16 t73)⟩,⟨1,1,(.mul t16 t55)⟩,⟨1,1,(.mul t19 t54)⟩,⟨1,1,(.mul t24 t52)⟩,⟨1,1,(.mul t3 t36)⟩,⟨1,1,(.mul (.leaf (.boundedProduct 11 true true)) t73)⟩,⟨1,1,(.mul t4 t51)⟩,⟨1,1,(.mul t8 t52)⟩,⟨1,1,(.mul t10 t27)⟩,⟨1,1,(.mul t10 t35)⟩,⟨1,1,(.mul t10 t40)⟩,⟨1,1,(.mul t10 t63)⟩,⟨1,1,(.mul t10 t50)⟩,⟨1,1,(.mul t10 t52)⟩,⟨1,1,(.mul t58 t58)⟩,⟨2,1,(.mul (.mul t32 t26) t27)⟩,⟨2,1,(.mul (.mul t58 t31) t27)⟩,⟨1,1,(.mul (.mul t61 t26) t26)⟩,⟨1,1,(.mul (.mul t66 t30) t27)⟩,⟨2,1,(.mul (.mul t66 t32) t26)⟩,⟨1,1,(.mul (.mul t67 t66) t26)⟩,⟨1,1,(.mul (.mul t69 t26) t26)⟩,⟨1,1,t36⟩,⟨1,1,t37⟩,⟨2,1,(.mul (.mul t26 t34) t37)⟩,⟨1,1,(.mul (.mul t35 t36) t29)⟩,⟨1,1,(.mul (.mul t35 t37) t38)⟩,⟨11520,1,(.mul (.leaf (.knownLeading)) t34)⟩,⟨128,1,(.mul t74 t34)⟩,⟨1,1,(.mul t25 t35)⟩,⟨1,1,(.mul t25 t63)⟩,⟨1,1,(.mul t25 t51)⟩,⟨1,1,(.mul t12 t53)⟩,⟨1,1,(.mul t15 t38)⟩,⟨1,1,(.mul t24 t26)⟩,⟨1,1,(.mul t22 t55)⟩,⟨1,1,t10⟩,⟨1,1,(.mul t10 t41)⟩,⟨1,1,(.mul t10 t51)⟩,⟨1,1,(.mul t10 t53)⟩,⟨1,1,(.mul t61 t35)⟩,⟨4,1,(.mul (.mul t32 t34) t27)⟩,⟨1,1,(.mul (.mul t59 t59) t26)⟩,⟨1,1,(.mul (.mul (.leaf (.rawBound 22 false)) (.leaf (.rawBound 16 true))) t26)⟩,⟨2,1,(.mul (.mul t67 t31) t27)⟩,⟨2,1,(.mul (.mul t34 t35) t36)⟩,⟨2,1,(.mul (.mul t34 t35) t38)⟩,⟨1,1,(.mul (.mul t35 t35) t35)⟩,⟨1,1,(.leaf (.oddCube 2))⟩,⟨64,1,(.mul t74 t50)⟩,⟨1,1,(.mul t75 t39)⟩,⟨1,1,(.mul t75 t50)⟩,⟨1,1,(.mul t25 t40)⟩,⟨1,1,(.mul t15 t37)⟩,⟨1,1,(.mul t18 t36)⟩,⟨1,1,(.mul t18 t37)⟩,⟨1,1,(.mul t20 t37)⟩,⟨1,1,(.mul t24 t40)⟩,⟨1,1,(.mul t22 t54)⟩,⟨1,1,(.mul t23 t37)⟩,⟨1,1,(.mul t7 t37)⟩,⟨1,1,(.mul t10 t26)⟩,⟨2,1,(.mul t10 t34)⟩,⟨2,1,(.mul t32 t29)⟩,⟨2,1,(.mul t58 t32)⟩,⟨2,1,(.mul t60 t32)⟩,⟨1,1,(.mul t68 t56)⟩,⟨2,1,(.mul (.mul t58 t34) t27)⟩,⟨1,1,(.mul (.mul t66 t30) t26)⟩,⟨2,1,(.mul (.mul t67 t31) t26)⟩,⟨2,1,(.mul (.mul t34 t36) t38)⟩,⟨4,1,(.mul t43 t26)⟩,⟨64,1,(.mul t48 t35)⟩,⟨256,1,(.mul t49 t27)⟩,⟨256,1,(.mul t49 t35)⟩,⟨64,1,(.mul t74 t39)⟩,⟨1,1,(.mul t14 t41)⟩,⟨1,1,(.mul t17 t41)⟩,⟨1,1,(.mul t17 t53)⟩,⟨2,1,(.mul t23 t34)⟩,⟨1,1,(.mul t23 t29)⟩,⟨1,1,(.mul t6 t55)⟩,⟨1,1,(.mul t7 t36)⟩,⟨1,1,(.mul (.leaf (.boundedProduct 13 false true)) t54)⟩,⟨1,1,(.mul t9 t37)⟩,⟨2,1,(.mul (.leaf (.rawBound 19 false)) t32)⟩,⟨1,1,(.mul t62 t61)⟩,⟨1,1,(.mul t66 t62)⟩,⟨1,1,(.mul t69 t61)⟩,⟨2,1,(.mul t70 t32)⟩,⟨1,1,(.mul t70 t58)⟩,⟨2,1,(.mul t71 t32)⟩,⟨1,1,(.mul t71 t67)⟩,⟨1,1,(.mul t71 t70)⟩,⟨1,1,(.mul t72 t58)⟩,⟨1,1,(.mul t72 t66)⟩,⟨1,1,(.mul t72 t71)⟩]
-noncomputable def selections:Array (ℕ × Array ℕ):= #[(0,#[0,1,3,5,6,7,11,12]),(0,#[2,4,8,9,10,13,14]),(1,#[0,1,2,4,6,7,8,12,13]),(1,#[3,5,9,10,11,14,15]),(2,#[0,1,2,4,6,7,8,12,13]),(2,#[3,5,9,10,11,14,15]),(3,#[0,1,3,5,6,7,11,12]),(3,#[2,4,8,9,10,13,14]),(4,#[0,1,2,4,6,7,8,12,13]),(4,#[3,5,9,10,11,14,15]),(5,#[0,1,2,4,6,7,8,12,13]),(5,#[3,5,9,10,11,14,15]),(6,#[0,1,2,4,6,7,8,12,13]),(6,#[3,5,9,10,11,14,15]),(7,#[0,1,2,4,6,7,8,12,13]),(7,#[3,5,9,10,11,14,15]),(8,#[0,1,2,4,6,7,8,12,13]),(8,#[3,5,9,10,11,14,15]),(9,#[0,1,2,4,6,7,8,12,13]),(9,#[3,5,9,10,11,14,15]),(10,#[0,1,2,4,6,7,8,12,13]),(10,#[3,5,9,10,11,14,15]),(11,#[0,1,2,4,6,7,8,12,13]),(11,#[3,5,9,10,11,14,15]),(12,#[0,1,2,4,6,7,8,12,13]),(12,#[3,5,9,10,11,14,15]),(13,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]),(14,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]),(15,#[0,1,2,4,6,7,8,12,13]),(15,#[3,5,9,10,11,14,15]),(16,#[0,1,2,4,6,7,8,12,13]),(16,#[3,5,9,10,11,14,15]),(17,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(18,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(19,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(20,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(21,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(22,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(23,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(24,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(25,#[0,1,2,4,6,7,8,12,13]),(25,#[3,5,9,10,11,14,15]),(26,#[0,1,2,4,6,7,8,12,13]),(26,#[3,5,9,10,11,14,15]),(27,#[0,1,2,4,6,7,8,12,13]),(27,#[3,5,9,10,11,14,15]),(28,#[0,1,2,4,6,7,8,12,13]),(28,#[3,5,9,10,11,14,15]),(29,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(30,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(31,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(32,#[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]),(33,#[0,1,4,5]),(33,#[2,3,6]),(34,#[0,1,4,5]),(34,#[2,3,6]),(35,#[0,1,4,5]),(35,#[2,3,6]),(36,#[0,1,4,5]),(36,#[2,3,6]),(37,#[0,1,4,5]),(37,#[2,3,6]),(38,#[0,1,4,5]),(38,#[2,3,6]),(39,#[0,1,4,5]),(39,#[2,3,6]),(40,#[0,1,4]),(40,#[2,3]),(41,#[0,1,4]),(41,#[2,3]),(42,#[0,1,4]),(42,#[2,3]),(43,#[0,1,4]),(43,#[2,3]),(44,#[0,1,4]),(44,#[2,3]),(45,#[0,1,4]),(45,#[2,3]),(46,#[0,1,4]),(46,#[2,3]),(47,#[0,1,4]),(47,#[2,3]),(48,#[0,1,4]),(48,#[2,3]),(49,#[0,1,4]),(49,#[2,3]),(50,#[0,1,4]),(50,#[2,3]),(51,#[0,1,4]),(51,#[2,3]),(52,#[0,1,4]),(52,#[2,3]),(53,#[0,1,4]),(53,#[2,3]),(54,#[0,1,4]),(54,#[2,3]),(55,#[0,1,4]),(55,#[2,3]),(56,#[0,1,4]),(56,#[2,3]),(57,#[0,1,4]),(57,#[2,3]),(58,#[0,1,4]),(58,#[2,3]),(59,#[0,1,4]),(59,#[2,3]),(60,#[0,1,4]),(60,#[2,3]),(61,#[0,1,2,3,4]),(62,#[0,1,2,3,4]),(63,#[0,1,2,3,4]),(64,#[0,1,2,3,4]),(65,#[0,1,2,3,4]),(66,#[0,1,2,3,4]),(67,#[0,1,2,3,4]),(68,#[0,1,2,3,4]),(69,#[0,1,2,3,4]),(70,#[0,1,2,3,4]),(71,#[0,1,2,3,4]),(72,#[0,1,2,3,4]),(73,#[0,1,2,3,4]),(74,#[0,1,2,3,4]),(75,#[0,1,4,5]),(75,#[2,3,6]),(76,#[0,1,4,5]),(76,#[2,3,6]),(77,#[0,1,4,5]),(77,#[2,3,6]),(78,#[0,1,4,5]),(78,#[2,3,6]),(79,#[0,1,4,5]),(79,#[2,3,6]),(80,#[0,1,4,5]),(80,#[2,3,6]),(81,#[0,1,4,5]),(81,#[2,3,6]),(82,#[1,4,5]),(82,#[2,3,6]),(83,#[1,4,5]),(83,#[2,3,6]),(84,#[1,4,5]),(84,#[2,3,6]),(85,#[1,4]),(85,#[2,3]),(86,#[1,4]),(86,#[2,3]),(87,#[1,4]),(87,#[2,3]),(88,#[1,4]),(88,#[2,3]),(89,#[1,4]),(89,#[2,3]),(90,#[1,4]),(90,#[2,3]),(91,#[1,4]),(91,#[2,3]),(92,#[1,4]),(92,#[2,3]),(93,#[1,4]),(93,#[2,3]),(94,#[1,4]),(94,#[2,3]),(95,#[1,4]),(95,#[2,3]),(96,#[1,4]),(96,#[2,3]),(97,#[1,2,3,4]),(98,#[1,2,3,4]),(99,#[1,2,3,4]),(100,#[1,2,3,4]),(101,#[1,2,3,4]),(102,#[1,2,3,4]),(103,#[0,1,2,4,6,7,8,12,13]),(103,#[3,5,9,10,11,14,15]),(104,#[0,1,4,7,8]),(104,#[2,3,5,6,9]),(105,#[0,1,4,7,8]),(105,#[2,3,5,6,9]),(106,#[0,1,4,7,8]),(106,#[2,3,5,6,9]),(107,#[0,1,4,7,8]),(107,#[2,3,5,6,9]),(108,#[0,1,4,7,8]),(108,#[2,3,5,6,9]),(109,#[0,1,4,7,8]),(109,#[2,3,5,6,9]),(110,#[0,1,4,7,8]),(110,#[2,3,5,6,9]),(111,#[0,1,4,7,8]),(111,#[2,3,5,6,9]),(112,#[0,1,4,7,8]),(112,#[2,3,5,6,9]),(113,#[0,1,4,7,8]),(113,#[2,3,5,6,9]),(114,#[0,1,3,5,6,7,11,12,16,18,20,22,24,26,28]),(114,#[2,4,8,9,10,13,14,15,17,19,21,23,25,27]),(115,#[0,1,5,6,12,13,14,17,18,19,22,23,24]),(115,#[2,3,4,7,8,9,10,11,15,16,20,21]),(116,#[0,1,3,4,5,7,10,12,13,15]),(116,#[2,6,8,9,11,14]),(117,#[0,1,3,4,5,7,10,12,13,15]),(117,#[2,6,8,9,11,14]),(118,#[0,1,3,4,5,7,10,12,13,15]),(118,#[2,6,8,9,11,14]),(119,#[0,1,4,7,8]),(119,#[2,3,5,6,9]),(120,#[0,1,4,7,8]),(120,#[2,3,5,6,9]),(121,#[0,1,4,7,8]),(121,#[2,3,5,6,9]),(122,#[0,1,4,7,8]),(122,#[2,3,5,6,9]),(123,#[0,1,4,7,8]),(123,#[2,3,5,6,9]),(124,#[0,1,4,7,8]),(124,#[2,3,5,6,9]),(125,#[0,1,5,6,12,13,14,17,18,19,22,23,24]),(125,#[2,3,4,7,8,9,10,11,15,16,20,21]),(126,#[0,1,5,6,12,13,14,17,18,19,22,23,24]),(126,#[2,3,4,7,8,9,10,11,15,16,20,21]),(127,#[0,1,5,6,12,13,14,17,18,19,22,23,24]),(127,#[2,3,4,7,8,9,10,11,15,16,20,21]),(128,#[0,1,3,4,5,7,10,12,13,15]),(128,#[2,6,8,9,11,14]),(129,#[0,1,3,4,5,7,10,12,13,15]),(129,#[2,6,8,9,11,14]),(130,#[0,1,3,4,5,7,10,12,13,15]),(130,#[2,6,8,9,11,14]),(131,#[0,1,3,4,5,7,10,12,13,15]),(131,#[2,6,8,9,11,14]),(132,#[0,1,3,4,5,7,10,12,13,15]),(132,#[2,6,8,9,11,14]),(133,#[0,1,3,4,5,7,10,12,13,15]),(133,#[2,6,8,9,11,14]),(134,#[0,1,3,4,5,7,10,12,13,15]),(134,#[2,6,8,9,11,14]),(135,#[0,1,3,4,5,7,10,12,13,15]),(135,#[2,6,8,9,11,14]),(136,#[0,1,3,4,5,7,10,12,13,15]),(136,#[2,6,8,9,11,14]),(137,#[0,1,5,6,7,11,14,15,16,18,19,23,26,27,28,30,31,35,38,39,40]),(137,#[2,3,4,8,9,10,12,13,17,20,21,22,24,25,29,32,33,34,36,37,41]),(138,#[0,1,5,6,7,11,14,15,16,18,19,23,26,27,28,30,31,35,38,39,40]),(138,#[2,3,4,8,9,10,12,13,17,20,21,22,24,25,29,32,33,34,36,37,41]),(139,#[0,1,5,6,7,11,14,15,16,18,19,23,26,27,28,30,31,35,38,39,40]),(139,#[2,3,4,8,9,10,12,13,17,20,21,22,24,25,29,32,33,34,36,37,41]),(140,#[1,3,5]),(140,#[2,4,6]),(141,#[0,1,3,5]),(141,#[2,4,6]),(142,#[0,1,3,5]),(142,#[2,4,6]),(143,#[1,3,5]),(143,#[2,4,6]),(144,#[0,1,3,5]),(144,#[2,4,6]),(145,#[0,1,3,5]),(145,#[2,4,6]),(146,#[0,1,3,5]),(146,#[2,4,6]),(147,#[0,1,3,5]),(147,#[2,4,6]),(148,#[0,1,3,5]),(148,#[2,4,6]),(149,#[1,3,5]),(149,#[2,4,6]),(150,#[0,1,3,5]),(150,#[2,4,6]),(151,#[0,1,3,5]),(151,#[2,4,6]),(152,#[0,1,3,5]),(152,#[2,4,6]),(153,#[0,1,3,5]),(153,#[2,4,6]),(154,#[0,1,2,3,4,5,6]),(155,#[0,1,2,3,4,5,6]),(156,#[0,1,3,5]),(156,#[2,4,6]),(157,#[0,1,3,5]),(157,#[2,4,6]),(158,#[0,1,2,3,4,5,6]),(159,#[0,1,2,3,4,5,6]),(160,#[0,1,3,5]),(160,#[2,4,6]),(161,#[0,1,3,5]),(161,#[2,4,6]),(162,#[0,1,2,3,4,5,6]),(163,#[0,1,2,3,4,5,6]),(164,#[0,1,3,5]),(164,#[2,4,6]),(165,#[0,1,3,5]),(165,#[2,4,6]),(166,#[0,1,2,3,4,5,6]),(167,#[0,1,2,3,4,5,6]),(168,#[0,1,3,5]),(168,#[2,4,6]),(169,#[0,1,3,5]),(169,#[2,4,6]),(170,#[0,1,2,3,4,5,6]),(171,#[0,1,2,3,4,5,6]),(172,#[0,1,3,5]),(172,#[2,4,6]),(173,#[0,1,3,5]),(173,#[2,4,6]),(174,#[0,1,2,3,4,5,6]),(175,#[0,1,2,3,4,5,6]),(176,#[0,1,3,5]),(176,#[2,4,6]),(177,#[0,1,3,5]),(177,#[2,4,6]),(178,#[0,1,2,3,4,5,6]),(179,#[0,1,2,3,4,5,6]),(180,#[0,1,3,5]),(180,#[2,4,6]),(181,#[0,1,3,5]),(181,#[2,4,6]),(182,#[0,3,5,6]),(182,#[1,2,4,7]),(183,#[0,3,5,6]),(183,#[1,2,4,7]),(184,#[0,3,5,6]),(184,#[1,2,4,7])]
-noncomputable def Zag (κ:ℚ):Array (Matrix κ):=FF.families κ
-noncomputable def Zc7 (κ:ℚ):Array (Matrix κ):=selections.map fun s=>
- FD.Matrix.pullback κ ((FF.families κ).getD s.1 (FD.Matrix.zero κ)) s.2
-noncomputable def sevenTerms:List Term:=decodeTerms #[0xdf40190385c74a1805cfd4381714bb883c163ff642150ca6b9421401dbd9421303cebd3e121abcda321117f4f63a104b97803e0f029fcced3e0e0292a3f3360d1c9e300c1489300b1af6300a05af3009529230081bc2dc3607019cae34060bbbc738050abb3004508d3003238e30020187d030010ebda6300002b4a79a3004e9,0x3a4f303909a030380182303703e4303604303502df303403ba30330294303208bb303136303008d6302f01a0302e0381302d0185f9342c36f1302b04de302a09f030290281302801823027598a302652f6302509df44240eca442307cb442203c14421029fb4462003ed3a1f4a3a1e1b3a1d06a83c1c08fc3c1b0e933c1a06ed,0x19930596830580b8ef7325715ed9638566930550cd9b638543ca3325305f93052098ffe325125305002e9f7c0384f06f9304e03d7304d04eb304c03fa304b5e344a029f30491a81344805f130470992304647c2304537bd30440cd0304308ab304201ee304101e430400296303f06f1303e078e303d089b303c06303b018e30,0x770486aa01a8762e8f01a87515e201a87405abfb347311bafa34721c8732710387307002b3306f2ac0386e03c4386d0c306c02a5306b11d3306a289a386901928f386804b0a13467758f3266039f32650297be326401bad8326302bceb326203cfa830610398de386017a0385f02b3305e02305d08305c5f97325b02ccde305a,0x8c03132120da03122120f803112136cc03102908c6030f2905c4030e2106db030d2902b1b4eb030c2801cb8590030b3101bcfdeb030a291db9d9030921019fddc8030829018bffc60307212f91d003062901b4a7ba0305212e858903043106b3bc0303291cb0ed030229258bb00301210ec7ca030030068da103780486aa01a8,0x2d31019c032c303d032b211f032a2901e00329201cba0328291ad603272008aa0326210c9903252972032420630323210380032221068e0321293303202901fb87031f297af6031e2202b2e9031d313a9a031c2a10f8031b2910f3031a2123a7031929038ebd0318290cc703172915fb0316200bf7e303152001db840314280f,0x472909f60346317d0345282c900344201b8603432011870342292903412119b50340210189033f2101a2033e2909ec82033d291283033c2132bf033b2925cf033a2908a703392107f10338210ab0033720028603362102940335200a0334290c9c03333109f0033221458803312020a303302901e3032f2103ff032e290dc103,0x2906b803602101d7035f210193035e2803e7035d28018dfb035c290e9d035b29068b035a28098403592112035821029d035730260356291f860355221ea2035429039d035329019ee603522201cbe1035121018603502803ec034f2901f0034e2176034d29039f034c2928034b200c83034a2104e703492103d003482101bd03,0x7a29680379295b0378281bb803772801f203762016db03752903a68203742105f6d403732101acd7037221348003712037eb037030249f036f201ae6036e2167f2036d3037a7036c2122dc036b290db3036a2107b8d703692978e90368293d9b03672817e6036629068c0365210af10364281be903632105bb03622101a20361,0x912909c6030190217a03018f206603018e286bd003018d3149a803018c2931cc03018b2105b603018a290583030189217a0301882852c20301872032dc0301862106a80301852914940301842114ca030183217b0301822102ee0301812132e00301803111037f2129d7037e2901e9ab037d2106f7037c291485037b291cb603,0x148bdf0301a6282ec80301a529068f0301a4211cfd0301a3291dbb0301a22114a20301a1290efd0301a031118e03019f2103c903019e313003019d28299a03019c280cad03019b294103019a2105880301992973030198280bbd0301972911bc0301962803d1030195200bf10301942101a60301932901da0301922901880301,0x301bd2a06a70301bc21430301bb21050301ba2901e10301b9285d0301b8290c0301b7200cda0301b62819c10301b5200b860301b42115d10301b32102930301b22901d30301b129130301b02919fe0301af210e0301ae2909c70301ad210bf80301ac316b0301ab2901950301aa201c0301a9300cc50301a830098f0301a731,0x1d32105be0301d22101850301d13004cb0301d02018a10301cf292aaf0301ce2119e20301cd2907870301cc280dee0301cb2905a60301ca21350301c9294e0301c82901eb0301c720740301c62001988d0301c52903af0301c42908b10301c32102880301c229020301c1214e0301c02911b20301bf2102b7c30301be290dae,0x1e7211292ff0301e62648fec20301e520158d0301e42116b8b50301e32121c60301e222198b9e0301e12108e8840301e02842ab0301df280a840301de2802c9be0301dd2225d6830301dc2855c20301db2844d8c90301da2829ab0301d92008bc0301d8295dd80301d72003e60301d62102d90301d52101980301d42104d603,0x301f92036d40301f82704e28eed0301f7191af4800301f6260186d4ea0301f52003efd40301f41c01940301f32714ad0301f22002fa0301f12802c6d0b40301f02702fed5860301ef1e029ca70301ee25019ef4b10301ed2926bab60301ec212cd1ac0301eb2956c9b10301ea2805c8a00301e9200ba3970301e82711d1e503,0xd003028d212fb103028c2005ec03028b296f03028a1f04ea0302892a19ef0302882126b8030287212ffac9030286220ba2c4030285220184850302842811c1030283223b9e030282210a860302812604ad0302801e418efc0301ff2a0284ef0301fe1c02989a0301fd2204cbc00301fc1f09a80301fb290189e00301fa2834ed,0x8dae0302a029018cc903029f3101e69803029e2908e1e703029d2104a103029c310198c903029b2921f003029a2103a38b030299210a800302982a2eb9a6030297224396c00302962103f190030295245cdeb60302942e41f8b20302932d118be9030292260bbfe40302912e4e8bc60302902b05bcf803028f304f03028e2919,0x19fba0302b22902f0df0302b12203c7930302b03106c6d40302af290290e0f70302ae2109bda70302ad3001b5f3f80302ac2827fffa0302ab200ae4980302aa311f84af0302a92975c4ac0302a82119f5950302a72902949d0302a6294bbd0302a52902a7cc0302a4311ee5ab0302a329059d9e0302a2280fecca0302a12001,0x958d0302c62630bd0302c52b36af0302c42a3ad20302c32616d20302c22e090302c12c60bf0302c0242cca0302bf2a02920302be220bbbf00302bd2c13d7bb0302bc221898ef0302bb2c10b7d20302ba2231d4dd0302b92333f5f40302b82316f8a80302b723189df80302b62505d00302b5250eb9d70302b42b34cf0302b323,0x295dd0302db2d26b20302da2a26f80302d92318b10302d82b0c930302d724740302d62204a90302d52302920302d42c01e10302d32c0bcb0302d22301a10302d1272b0302d02b02db0302cf23019ff00302ce2456b10302cd2320860302cc2429850302cb2205f90302ca2b01e9fe0302c92a22eb0302c8253ca40302c72202,0xf01815a50302ef2b238a0302ee2410bb0302ed2708d2810302ec200192cc0302eb2417800302ea263bc50302e92904d5810302e8224f8e0302e72c27d00302e62b0acd0302e52b08fe0302e42702d7e30302e3267ff20302e222018e8c0302e124018ba30302e02403c10302df232b8e0302de2b13a20302dd230efd0302dc2d,0x220fee0303852b08cd0303842205d60303832a01ab0303822203e20303812902a40303802b08bb0302ff29028e0302fe2306fd0302fd29250302fc221e0302fb2a04990302fa2205b80302f92a0eaa0302f8210afc0302f723038f0302f62a03a60302f5210bb70302f42207be0302f31f3ca70302f225030302f12c17b60302,0x3039b230bb403039a2c04e40303992304ea0303982401da0303972301f10303962b3b0303952b05d20303942303ab0303932c03d30303922404860303912b01f00303902303d603038f231003038e2c059b03038d2130f403038c2a01999803038b220bdd03038a22168e0303892a27f20303882a0bc90303872208c9030386,0xb12931d60303b02928b00303af21018bdb0303ae2204ca0303ad230ab80303ac2b099d0303ab2b1ea80303aa2a0aa60303a92b08850303a82405830303a72c09930303a62403f40303a52209c70303a42a03d20303a32c04cc0303a22207cd0303a123420303a024038c03039f2c4703039e2305ad03039d226c03039c220ae2,0x3c62902c6e80303c51e04cc0303c4290db20303c3215d0303c2227fb90303c12902a9820303c0241e8e0303bf2106810303be2110ef0303bd1f019dc50303bc280cd50303bb1f110303ba2114ee0303b92109cb0303b82902d80303b7210a0303b62117ad0303b51f02880303b42961870303b32101a1bf0303b2281bc40303,0x303dc2907eb0303db21580303da1f06af0303d9246e0303d81d028a0303d72104ca0303d6201ff90303d5292a0303d4291cf30303d3260dea0303d2212c9d0303d11f5b0303d0200b850303cf1d28d60303ce2910f00303cd1f03890303cc2912b90303cb290bb10303ca21550303c92718a90303c829398d0303c72948d903,0x3ef2402ef0303ee210ac7d10303ed210ac7d10303ec281b820303eb2019c90303ea294eb90303e92137ee0303e82878f70303e71d02b40303e62903ff0303e52e78cd0303e42107b40303e3295f0303e22828c00303e121018bfb0303e0293ff90303df2101abcb0303de280f9d0303dd1f6eb0]
-noncomputable def Zbu:List Term:=decodeTerms #[0x30252c44018c19ee44018b03ad3a1f01ac3a018a0384dc3c018908afcd32018827d0c73601871d9c9136018603a6c58b42018554cdba3e018401ffe09b3a01830fe68a360e579691360182058dd732018101edb232018001ad97307f01a5e8327e02a7b7307d01cddd307c08ae90307b03eeac307a0586f834790787d03004f7,0x305665a23001a140f7da34521295b33201a006a3f432019f56a4324f6830019e3d30019d1430019c1030019b03c130019a01a5300199508030019808df300197358c30019604ca30019501ce300194213001930b303d02a0303c4230019203a13001915130019004c930018f4f302b6799302a018130018e26dd30018d1c85b2,0x6958403734785a03401b505bd903201b402cac03001b30afaa13201b201e2983201b107908a3201b004d5a13201af12fe9834681f9e933401ae06badc3201ad04a2c83201ac1d8dd13201ab02dcec3201aa09878a3201a97ee9ae3401a802305e013001a7033001a614bf3001a502bbce3001a4068e3001a3279f3201a21289,0xd9030482322cf1d20304812a26ffff0304802a50f5910303ff21019dfd0303fe2a58f7850303fd224a9bda0303fc2202b2800303fb29049e0303fa2102ade50303f92820cfca0303f820798fd40303f72102b5ef0303f62103970303f52803990303f42124ebb90303f32902d8fb0303f22117f30303f1200481ccc30303f028,0x304962838030495280c810304942116b99c030493210ba2f0030492210499fa0304912907b60304902103c1d403048f31039d03048e2905df03048d2008ac03048c2904d5a003048b2105eb9d03048a291cb70304892803bfbb0304882161af030487210296030486290fd580030485290299e60304842152bf0304832901eb,0x4aa294caafc0304a9210e94ef0304a8280b80cd0304a722039e0304a61e01a4ad0304a5293adb0304a42003a80304a32914eccc0304a22105e9b90304a1215db30304a0291003049f290be2c103049e290196ed03049d212303049c210395fd03049b2901acaf03049a3003e2a20304992815890304982901f5030497270187,0x4be2901950304bd2805fef80304bc2a03ca810304bb2903c7c90304ba2101c8a60304b93004bacc0304b82901ed0304b729018c0304b62919ebd70304b521079cbe0304b42203d8ca0304b3284ce50304b22102e80304b12901b4a50304b02147c80304af2901cef80304ae2129830304ad2814ac0304ac286e0304ab303a03,0xe80304d2294cd70304d12118b10304d031060304cf302be30304ce2101ab0304cd21350304cc2911ee0304cb293287f60304ca2101dda50304c92869950304c83104e30304c7210c870304c6293282930304c520049a880304c4210ab40304c3290d940304c22862eff60304c12914f2eb0304c02103a7c10304bf290587a603,0xca48d0304e62002e60304e531640304e43101880304e3294a0304e221300304e13101b90304e02801e0ee0304df2873cf0304de2106910304dd2907930304dc2901dd900304db2901940304da282685e20304d92001a2b10304d8291ce6900304d72101fb840304d62013fdff0304d53073a90304d42801a0f50304d32003a4,0x44ae0304fc2013e60304fb2106e80304fa21028e0304f928610304f820580304f72065d40304f631039b0304f52902dc0304f42906c40304f33107f60304f22101960304f120030304f02101970304ef21620304ee204eb90304ed29070304ec2902f50304eb290aeaba0304ea20018fb10304e921140304e82103b90304e720,0x5902612c9d203058f2616888403058e2720e9e103058d2a43e0b103058c2b568de003058b213af503058a21109d8d03058929029ca7030588293eaa870305872a1bbf8d030586305f8d0305852805ef0305842904c90305832902e803058220720305813104a0e3030580213bbe0304ff280191b80304fe2801d4fd0304fd20,0xa1ab0305a22153cd0305a11d04f2c00305a02102d1ad03059f212bf003059e1802e8e103059d292bdbe803059c1f01d6b9ad03059b1e4bf69a03059a1c2eba0305991809b596030598290cc9ba0305972668a1df030596190f88ca0305952101acc29f0305942703f9cd030593210dbafc030592280ccfc0030591213f8ff703,0x221aa5e40305b42314bab50305b32c01c6acfb0305b224019c860305b12448e0e50305b02502ee86e30305af22019488d50305ae2004a1980305ad2917c7ee0305ac211ecbb00305ab3101ee850305aa2903f8f80305a920048a0305a82108afd10305a722038a8f0305a6294cf70305a5211ebe870305a4210d8d0305a32904,0xc82302cbc90305c72902b09bce0305c62103bb980305c52914d4d20305c42102b2b90305c3314b0305c2271085b40305c12101b3aa0305c0310c0305bf20020305be284fa2860305bd203ce6850305bc2943b6cb0305bb2109a1b70305ba290d98ad0305b9290395dc0305b82001f0ba0305b721158b0305b62a36e4c40305b5,0xe10305da2517b09c0305d92c15a30305d8230ab0b30305d72518cecb0305d6260bfabf0305d52405cecf0305d42901ed8b0305d32b04abfb0305d2244f95970305d1240daad50305d02308c1d40305cf2c6dabfe0305ce2425d5ff0305cd2c02e09b0305cc2b06d9b20305cb2e57a4d50305ca2b2bb2fb0305c9241ab5d10305,0xed2407a8f80305ec2621ade10305eb2b05e7a70305ea24639c0305e92626bd9f0305e82507eba40305e7230692e90305e62443ce9b0305e5220eb19c0305e4230cd0970305e32275a10305e22605badf0305e12b14e1dc0305e0250b9fc30305df2b03b99a0305de2b09aac40305dd2447e9c90305dc2b228ad40305db2b08c1,0xb60305ff1c048eca0305fe241bffeb0305fd2223eb8d0305fc2314a0c40305fb2a0195b80305fa2b05f1890305f92b09d79c0305f8271e85b20305f72109bc9a0305f62a70be0305f5200beca90305f42b09a3a10305f32807b1f30305f22604e4df0305f12b09ef920305f02206b9880305ef2423fca90305ee2209bf860305,0xdd0306922a01999b0306912205edb1030690214f9703068f2002e19203068e2a02a7b703068d2b23dd03068c2912deef03068b210cb8eb03068a2312edd40306892b06bac90306882101ef860306872a24bc030686220183a90306852b01c2940306842a5b940306832933f40306822205b4d80306812706b88f03068029068c,0x6a62a23a80306a52c73e30306a42c1df1930306a32b06f3ef0306a22a01c1db0306a12227b80306a02b42a603069f23019cdf03069e231abd03069d2c7add03069c2b0989ec03069b2319868c03069a2b09a6c80306992a0793b20306982319f8030697247df50306962b17fb0306952a44a30306942b12bbba030693230791,0x91ac0306b82003fbed0306b7300c960306b62903c6c9a60306b52902a2a00306b42605cbb20306b32a1480910306b22c27a4bf0306b12c09ddda0306b02b01d0850306af2b01f1a40306ae2301b6e30306ad2b39e20306ac2a30e1810306ab2315eaee0306aa2a04beef0306a92c018dca0306a82b04a2b90306a72a01a8b303,0xaaca80306cb2606a99c0306ca2002c0e70306c9205eef0306c82856800306c72903e2f30306c61f7b9e0306c5213ff4e80306c42908e6bb0306c328019a930306c22102a7f10306c12e0af3de0306c02002e9900306bf2909d50306be2006858b0306bd1e3baf0306bc2002fb0306bb21238bb90306ba2801f28b0306b92903,0xe0315a0306df2151880306de2a07dc0306dd2241c70306dc2a318e0306db31150306da2101ff0306d9210690b90306d82901820306d72106ba0306d62007a10306d52803d80306d42178d9ae0306d32102faf30306d22021fa9b0306d12607fdb10306d01e0397d80306cf27448c0306ce1e09e3e00306cd200ba9a10306cc26,0xea0306f521460306f42004980306f32101d70306f22901a80306f1290295fd0306f0293c860306ef2009f00306ee2918ae0306ed3001c90306ec21570306eb2104f50306ea292b0306e92938f30306e828018daa0306e72101e5c50306e62808b10306e53043f70306e429330306e3282cb50306e2292d930306e120018c0306,0x210aec03078a207f03078929039f0307882102940307872004d3fd030786210ea403078530010307842001ded20307832706f3030782210f9403078121148c0307802903840306ff29048c0306fe217fa40306fd2901de0306fc21050306fb21680306fa2903908a0306f92901d6dc0306f83002b20306f721118b0306f63109,0x2904f20307a031029d03079f200703079e2904da03079d2811c203079c2008f303079b205d03079a29048f0307992904800307982912c40307972912c00307962169030795311a0307942902cbb50307932001ca030792290c0307912101a703079021019e03078f214a03078e2008d603078d2951ab03078c2101fc8803078b,0x2830307b5292eaf0307b41f139c0307b32846840307b21f11d00307b11e03ee990307b01f09a6cc0307af281af0c40307ae2910980307ad231fc50307ac1f0886e60307ab1e178ad30307aa2125fc0307a92807beec0307a8200d0307a72001900307a62101880307a529230307a4211f8e0307a32177d30307a2212b0307a1,0x8c38e0307c92b2cb40307c82b04acc00307c7232cfd0307c62b4c940307c52345ab0307c43207dba80307c3273a92e20307c2220587f10307c12b38c60307c0310dc49c0307bf2912be0307be31018a0307bd203ef20307bc21040307bb2104e6d40307ba2802949c0307b92a04c6f80307b82915a80307b72902ad0307b629,0xf60307dc2201b1870307db221e960307da220bf6af0307d9213de60307d82b01d38e0307d7230188900307d62a28dc0307d52201daa00307d4210bfbaf0307d32402c2cd0307d22d16e5a90307d12706c1bb0307d0240aa9e20307cf241786eb0307ce240ac08c0307cd240a8bc90307cc2506b7a90307cb2a04d3850307ca2c,0x307f02401b4fc0307ef2b0cced30307ee2401dfb50307ed2246d60307ec2301b8f50307eb233dd00307ea2a1fde0307e92b028fa50307e824028fa20307e72c608c0307e62322cc0307e523288a0307e42403d6dd0307e32c03abad0307e22b20c50307e12303f20307e02a078ed80307df2a50e00307de2b77aa0307dd2b11,0x842903d6db030883290d990308821f2bb00308812044dd030880210296900307ff211b9c0307fe2101c0ae0307fd200194960307fc1e02a5880307fb2101898c0307fa2002f5980307f927029c8c0307f8210c98e10307f71f5cb90307f6290ca30307f52812ce980307f42b798e0307f3227eb30307f22421dc0307f12b14af,0x211e0308992003a4030898201c0308972103d0030896283703089520210308942101a80308932901bc030892290e0308912008030890280303088f2101a903088e183a03088d183a03088c2047dc03088b270199b203088a2805b0b003088921019a8403088821028cca0308872804a68d0308862901f7c70308851f258d0308,0x89c2312ad03089b210803089a]
-noncomputable def Zbw:List Term:=decodeTerms #[0xc44195fd360e37ccd4367e03c8833001c368d03001c204a4a3300c04aea0307b2aad300902effb3001c120a7d43401c004cdf33401bf03b9af3401be07dbb83401bd039b943001bc06b3893001bb1bb5c73401ba01a2973003079bf53001b902db92347a2c98a33401b841a6340112b88d3001b726f1c23001b662dae13004f5,0x803001941b303e05aa303c04a03001cf653001ce15863001cd06b283300190018eb13001cc289d3001cb03e3813001ca03bbfa30018d109cc8302502cd44243db544222f92441e26d23a018a0387ea3c01c930a73c1801e6ae3801c876f5af42018829e49d36018606a883924201c702d6b13201c65a9ccd3a01c502b2fa3601,0xa932ace63401df13c0863401a803305d063001a7013001de2ddd3001dd1f305926af3001dc01eecb3001a4033001db563201da03c73001d901f7f53001d811833001a118f8bc34019f60f43201d70ad3983001d612963001d506bc3001d46b304717943001d3699130462cb73001d270f43001d1059d81304402a6c63001d009,0x7d7cc0308a2305db4a70308a12024a40308a02812cc03089f2033ef0303f12002a2b3e903089e2901ca95c703089d20129f9d037408a4bc3401e510f3b93401e41f898b3401e302e1883001b00ba3e13201e206e4cd3201af1bd9a4346811c5833401ad3cd93201ac0ab8d83201ab0693e93201e14591b63601e00bea833201,0x8b03018bf0308af3107880308ae2903fd0308ad2016a50304942106b690030492210189db0308ac290183f00308ab29018ea00308aa2008cc03048c2903e1f00308a92165bc0308a8204ecf0308a73105c80304882101fae00308a62001b28c0308a5222dc8ba0308a42207eaa50308a32203c6850303fd22799bbe0303fb29,0xbb0308c02105950308bf290bee0304b62908bdb70308be2901c0fd0308bd2a01b2c10308bc290193b10308bb21489c0308ba2943b00308b9310edc0308b82102a30304ac2802dd0308b72834930304a52914f70304a42003bd0308b6290dce0308b52143e10308b42804a90308b33102b00308b23101aef10308b128019f9503,0x1bf0308cb2901ed0308ca30580308c929059b0304df2802acbe0308c83003d90308c73164d90308c62004c6f70304da2801b9c20308c53101fd8e0304d320779d0308c42101b30304cf30068bb50308c33103970304cc29639a0304c72150c80308c231299bcf0304c22812c4ab0308c12011d4d80304ba214dd70304b82903,0xdf2801c8a90308de200dabbf0308dd3009e30308dc2004840308db293eab0308da3003fbce0308d929290308d821130304f82003cb0308d72020fd0308d62129ac0308d5210adc0308d42917970308d33104dc0308d2210ef80308d1217be70308d0300f0304ec2920fd0308cf3003b8e90308ce3124d30308cd21020308cc31,0xa10308e92103cfec0305a82102d8ee0305a42108aed80308e81e01ecd10308e72174fd0308e6233691fc0305a11d02c7eb03059f210296c70308e51912ddc803059d2901a48df503059c1f11cff903059b1e0db1c30308e42158a50308e32722fe9f0308e2210baf9a0305922812f2970308e1292be1e40308e02021bdd90308,0x2c2aafbf0305ce240a9cb20305cd2c1a818b0305ca2b51e3990308f031018889b10305c42107cba60305c33101c6f30305c22709f8b90308ef2101b50305bd205b8ab90305ba2916bd0308ee2102f5cd0308ed2101f4d20305b22421ac0305b1245de6e50305b02501a194a70308ec2353e9900308eb2801fd870308ea200193,0x8fb2508bfb90308fa2302c0d70305ed2407aaf00308f92501aa880308f82303e0b00305ea2405a8a10308f72e0ef0880308f62c1ce9e50305e5220781f20305e4230a828e0308f52c14b8b70308f4230ba7810308f32312869c0308f22b099ae90305dd2411a3d70305dc2b0cde910305d32b2185da0308f1241fd7950305cf,0x169fa8030986280f8403098532019e900306892b0bc5fc03098429229e0306872a019fdb0309832a01dd800306812712f6ab0305ff1c01cae40305fc2306a8d6030982250d999a0309811f14c2ff030980221a87f10305f82718b58a0308ff2003a2900308fe2b0d9abe0305f52007f0a50308fd2b0d838a0308fc220680c303,0x922404d0870306ae2301b695030991230195a90309903359d50306aa2a0ce603098f23018cd203098e2306a903098d24728d03098c2c3de30306a32b05e18b03098b2b01f9f303098a2242f80309892a0194ae03069d2c01c9fb03069c2b0883ce030988232add0306992a0a97a50306972403fccd0309872302928a0306942b,0x98c503099d2005f7f003099c2102ab9003099b2c24a0dd03099a28578d0309993001f3990309981905cec70306c5212ed1d50306c32804f4cc030997280ce8f80306bd1e79de0306bb2111ceb60309961e10ed960309951f4bd9030994280386ee0306b62904cfb89d0309932502d1f00306b32a10dd8e0306b22c0582ce0309,0x309ab2914b8ea0309aa311bb2e80309a92201ddf00309a8210aa8f00306d82938f40309a72026830309a62828940309a52801c39d0309a42008d99f0306d421018aac830309a320119be30309a220119be30309a12101d4ea0306cf276dd70309a02705a19303099f2003eb850306ce1e26ed9a03099e261e96f80306cc2621,0xb60309b5317b0306f52106830309b4210188ac0309b33009fd0306ef2017de0306ee2903a80306ed3006a70306ea291ceb0306e92906eaef0309b22106a2fb0309b1205a8e0306e72116d80309b020018b0309af2908b60306e031069c0309ae2166be0309ad210c93dd0309ac29019399d00306df210292ff0306de2a0199ea,0x309c63102e29f0309c5311a970309c4313fa0030782213ae20309c32905f7960309c22946840309c1214aac0309c02910ef03078029069a0309bf2805f90309be2901ce0309bd2905ee810309bc2903c7a90309bb2102e0e10309ba2a05f6850309b92107aa0309b8290ad20309b7210781bc0306fa2903e4820309b62101d1,0x309d72002fdf80309d62806fd0309d5300ed10309d42002d10309d32916dc03078e2004b303078d290ba8b40309d22903e4f40309d12106aa980309d03102bfb50309cf2103bbbf0309ce2941830309cd2802a50309cc290a8f0309cb31058bf0030785302aba0309ca29200309c9212cb39d0309c82150d20309c72805c8cf,0x1e0307a62101830307a52902b60309e52930f80307a42102b2dc0309e42001cfa10307a3216f820307a129080309e328400309e22105c80309e13001fac40309e021410309df2103a803079b2002ff0309de3105f3030799293a980309dd204aeb0309dc29278b0309db210cc40309da200380e70309d93013d80309d82911ac,0xf80309f62932b10309f52902a0bd0309f4210787ad0309f32605948b0307af2821bca90309f22106c5bb0309f12905d7900307ad2301968b0309f03044ffeb0309ef1f01abf48c0309ee2513e5900309ed2020cae60309ec1f19a9e20309eb2212eeac0309ea212388ac0309e9295cdd0309e83005a10309e7300b9e0309e628,0x84e0030a862b11d7bd030a853043d2840307c031178db3030a84210482a6030a83310291cd030a822966f70307bc2101030a81290692c60307bb210389eb030a802004b8d10309ff2c02a192de0309fe2935c1990309fd2121890309fc2010f30309fb310ac00309fa213086e00309f9220bd9dd0309f82102fe0309f72102dd,0x962c0ab2e7030a952c07ffd2030a942209fabc0307ca2c0280fd030a9323029ba70307c92b01faeb030a922d09c0c8030a912a01d7bc030a902b0d80d9030a8f2360ae030a8e2309bc8e030a8d2610c5ce030a8c2b04d08a0307c32735c589030a8b2a0485fe030a8a2d21d88d030a89230782d5030a882313ddb8030a872409,0x3223b90307d52201c88f030aa62905e0b9030aa51c04b2d8030aa42404edbf030aa32708b8a7030aa22039ae030aa1241095ec030aa0234ee6030a9f2403d7b9030a9e2205d4ff0307d32406faff030a9d220497e9030a9c2b04c1cb030a9b2f29a9c9030a9a240cfbaa030a992a03af9a030a982c3ae695030a972b40b2030a,0x307ec2302f8b1030ab52356d3030ab42c029cae0307e62331ca030ab3332bb60307e5236fe9030ab22301978b030ab12b0d8599030ab0230398c4030aaf2c0b80c1030aae2b308c030aad2b01928a030aac231ac8030aab2904c8d70307df2a02adc80307dd2b79e9030aaa2a3dee98030aa92a3690030aa82201a8f5030aa7,0xc42104c484030ac32175c00307f82105bcde030ac227028be0030ac12905f7de030ac02902b3fb030abf201fd7b7030abe28438a89030abd293aa4e1030abc230982f1030abb2c09dafd030aba2407bdf2030ab92c0190e60307f02457a8030ab8231aefc7030ab7330dce880307ee2402f5c60307ed2224fa030ab62b01a0ab,0x2113b3030acf2134d103088e18018e03088d18018e030ace1a038ab3030acd2102cc9c030acc210183e1030acb293cc7030aca2105ed8503088b2757830308872819f5f2030ac9211def030ac8210181c60308812047cc030ac72758c4030ac62903bef40307fc1e05b8820307fb2103fe82030ac5217c9a0307fa200ce1030a,0xae530048c030ae42972d5030ae32137030ae22950030ae1290682030ae02914bd030adf311afc030ade2003c5030add2912fb030adc2002a2030adb31188c030ada3105e9030ad92109d2030ad8291d030ad72973e8030ad62056b7030ad5210599030ad42102f1f9030ad3210491e6030ad22018eec7030ad12906fc030ad0,0x30afa2001a8030af920269a030af8300bf6030af72119030af63101a2030af52101c0030af4313784030af32102a794030af22943f5030af12909f3030af02130dd030aef20718f030aee3133b5030aed291b8f030aec2913ce030aeb280cd1030aea2128d9030ae9202a92dc030ae8301fee030ae7312cda030ae63101ee03,0xb902202c3030b8f2172030b8e3105ed030b8d310281030b8c2101ea92030b8b3101e3030b8a215d8f030b89200393030b882002b9030b87300790030b86207b030b85302ab0030b8421288c030b832008c4030b822079030b812873bb030b802001a687030aff290eed030afe280487030afd3011030afc3101da030afb210f,0xba42301a384030ba32303c6f2030ba22932a8030ba12103a1ba030ba02901d6030b9f2808030b9e2106a6030b9d2601ffd2030b9c3114cab4030b9b21028995030b9a2878030b99280181eb030b982001aff1030b973101e1c4030b962001a3a6030b95200ddc030b94201c97030b932008e6030b92300182030b91280af703,0x9a1030bb72b06d49d030bb62309e49a030bb52201ce84030bb42b02fe84030bb33201a9e8030bb22b09cd030bb12b0197c4030bb02207f188030baf220c89030bae3101f6db030bad2377e7030bac21488f030bab220699ee030baa221e88030ba92164cc030ba82b0bd29a030ba72371eb030ba62364f4030ba52b039cd403,0xbbc3101b2b3030bbb3056ea030bba2029bd030bb92b4cbf030bb82a]
-noncomputable def Zbv:List Term:=decodeTerms #[0x15b0bd53c015b0bd43d011f0bd33d011f0bd23d011f0bd13d011f0bd03d011f0bcf3d011f0bce3d011f0bcd3d011f0bcc3d011f0bcb3d011f0bca3d011f0bc93d011f0bc83f01070bc73f01070bc63f01070bc53f01070bc43f01070bc33f01070bc23d011f0bc13d011f0bc03d011f0bbf3d011f0bbe3d011f0bbd3d011f30,0xbec3e01130beb3e01130bea3e01130be93e01130be83e01130be73e01130be63f01070be53f01070be43f01070be33f01070be23f01070be13f01070be03f01070bdf3f01070bde3f01070bdd3f01070bdc3f01070bdb3f01070bda3c015b0bd93c015b0bd83c015b0bd73c015b0bd63c]
-noncomputable def Zby:List Term:=decodeTerms #[0xcf2873a7c04beca3001c2078dfd300c049d8c307b01e7a43001ed05c1300901eac53001c11dd0843401bf1292d43401ec0782bc3401eb0ad5b53401ea36d73001ba0695e430031390b13001e91587963001b92addb1347a43c5eb3401e80393eb3001e70194ec300110bccb300003f3c73001e611ed843401b62f9bf93004f3,0x1f701cf3001cf16d93001f61dd43001cd04d8f13001f50883300190019efa302b31cd3001f432e83001ca01859b3001f30de7442402a8b8442201ae984401f25e3a01f108c73c01c93df13c181183e03801c84ee4b542018816a3843601f0129ef23601ef01aeb9813601ee04bcc7a83e0186019ebc834201c70dc7ee3201c6,0x813001dc0291dc3001a4033001fe02a43001db3f3201fd103001fc01e8c83001da03853001d901c58d3001a10ad6cd3401fb09e8e532019f7c8e3201d706c6813001d61ba03001d50af330019936f93001d36ea8304622b33001d201eba93001fa0ad8cb30440dfe9d30019438303e08f23001f90ce6303c0ba83001f807a430,0x9f2005baaf0303f12002c7c4b3030bed2922c303089e2901b691db0301e51db8c43401e418b4e03401e30493973002801090ba3201b00ba29f3201e20582d93201af40a2346811a9ae3401ad0195ab3201ac038aa83201ab0ae0c93201e125f4a83601df14aac93401a807305d063001a7023001a53b963001dd123001ff08f4,0xe50308ab2903f791030bf42818030bf32102b199030bf22819a60308a9211cf70308a8206bec0304882102fcfa030487212dfc0308a62003b6800304812a2bd1e10303ff21018393030bf1293eb0030bf02a0cf48d0303fd2243e192030bef2a01f4ab0303fb290df790030bee3101cd9e0303f52802c6cd0308a0281e880308,0x4ba2139b10304b62908fb94030bff3267960308bc2906e1030bfe314dae0308ba290186dc0304b12902abdf0304ac280386030bfd280f9e0308b62932820308b5217ed6030bfc2902a6c7030bfb2150e1030bfa2074ea030bf93102e6030bf82010030bf7210e8e0308ad202a88030bf62904fbfa0304922159c3030bf53004,0x2004a3030c872010d50304de212bbc0304dd2901a8bf0304dc2904aac30308c62008b4ec030c862173a6030c853004d9e00304d62004ce9c0304d32003d99b0304d22903900308c421049a030c842805b7ba030c83280280030c823113e4030c81216cd20304cb291280ab030c802929e90308c23116b9ef0304bd2805ddf003,0x6af0308db290190be0304ff2801dfc0030c90304aec0304fa2104d30304f82003e20308d7206ad30308d4290eb0030c8f290ef80304ee201bd00308d22101eaec0308d12134c40304ed2904e7030c8e212dfc030c8d200af4030c8c29149a0304e72065ce030c8b2810860304e620168a030c8a2902be030c892123dc030c88,0xb4ec030c93210294a50305a821029def0305a42104d7ba0308e81e53fb0308e62327fcdd03059f2103adef0308e51909d6ac03059c1f01a883e703059b1e11f2ba0308e3271da3b60308e22103a6d20305932104f0dd030592280ae6de0308e12930b2ca0308e0201fdc98030c9220039e0305852834ca030c91313303058220,0x30c96294f940305d32b06ddba0305d22409d8970305ce240183850305cd2c17e7dd030c952364dab10308f0312ce7870305c42102efce0305c33101dfc90305c22704c3ec0305c12101fca9030c9429090305bd207c8ea60305b52231c1df0305b1247483f50305b02537b4990308ec2318e6860308eb2804c3930305ad2905,0x2c6c50305f5200193920305f32803cdce0308fd2b0acc9f0308fc2209edfb0305ee2203fff0030c992c18c2ee0308f92508bfab0305ea240582fd030c982e21a90308f62c09f2b4030c972a01f0ff0305e4230487d50308f52c01b0e90308f42302cfec0308f22b02fab40305dd2406c2a90305dc2b0a80ff0305d92c04e09e,0x306a02b059403069e2301dc9e0309892a01af87030c9e2c209e03069c2b05d7c30306982301af0306952a34840306942b05d2880306922a01f4fd0306892b01d1b2030686224fce0306852b2b8c030c9d221595030c9c21088d030c9b270aa8a30305ff1c01e8db030982250790820305fa2b0aa2be0308ff2041ce030c9a22,0xc4290382a80306c32805dab70306be204c9e0306bc2079be0306ba2801cdc70306b62901da9aa6030ca2291d9efd0306b32a06ddb30306b22c02b8800306b12c70f4030ca1236aae0306ae2331af030ca02b43c8030c9f2b55880306a82b079e0306a72a1da903098e2301efbc03098d24678e03098c2c348b0306a32b0198f4,0xaee20309a4200dd6e60306d421029785a3030ca8201987d30309a3200ca9a6030ca7201987d30309a2200ca9a60306d01e04ecb60309a02704a7a103099f2004c9030ca62e349e03099e2601b7b203099d2001d0d1030ca52101fae90306cb2601e8aa030ca42831bf030ca3210c9ecd0309981901fff70306c52116feba0306,0xaf291edc0309b020538a030cae213cf90309af290edc030cad2002b10309ae2101c8830309ad212983ec030cac311587b60309ac2948e8ec030cab310fd5920306de2a0afdd2030caa2104df0306da2105c1030ca92a12d4df0309ab2929e5a00309aa310ceae80309a92201e1e00306d82901de8f0309a5286be50306d62001,0xbc210499a90309b6210189d5030cbb215cee030cba2925030cb92102c4b10309b42104aeaf0306f4200d92030cb8310bff030cb72103f3030cb62059990306ef200299fb030cb52177c8030cb42002b9030cb32904f10306eb210ed1030cb22f089e030cb1310a9fbc0309b22106c8f4030cb02901ade30309b12003e3a7030c,0xdf030783270187ef0309c3290beafc0309c2292683030cc42101ded3030cc32901fae4030cc23174b803078029088f0309bf2803a60309bd29028e82030cc1210587cd0309bc290582f00309bb2104c3fb0309ba2a04dce7030cc02013cc0306fe2156b8030cbf210de8030cbe212883030cbd2901e7d10309b72107d288030c,0x912106c1030ccb297a9c030cca2119e0030cc93117f503078f212dc303078d290bbece03078c21028abe0309d12108efe70309cf210792c303078b211893030cc8200992030cc7210ca90307892901c5ca0309cb3104f0c6030cc629018b90030cc5297c9b0309c92140cee10309c82101e2d80309c7280f90aa0309c63101b6,0x990309e420029aca0307a321039da4030cd32149030cd22130cc030cd120019803079f2001de0309e2212ee9030cd02801d0d5030ccf300c8d03079b20028b03079a2938c2030cce2103e20307992919d7030ccd300187d90309dc2904850309db2113c60309da2008c38f030ccc2008e80309d8290cbd0309d72002fdbe0307,0xcfef0307af2858c0b3030cd92104de0309f22112dcb80309f129118aac030cd81f51b00307ad2301c3c30309f03059ffbe0309ef1f0191e1e7030cd72229ef030cd62114c10309ed200ee5af0307ab1e08998c0309eb2219f9b20309ea210ebeb30309e9290395f80307a72031aa030cd5282cd3030cd42105e70309e52906b0,0x2829dc40309fe2950f8f8030ce021028ed00307b72911c50309fc2003ac0309fa2124e5cf0309f92207af800307b629028e83030cdf2836fb030cde2776cb0309f6290bebf5030cdd220699da0307b41f0182bb030cdc1e7bf3030cdb2312af0309f529169b820307b21f3f8c0309f4210dca950309f32605d8d4030cda2145,0x307c3273480cc030a8b2a06d7ca030ce52523ccda030a892317b08f030a882329c9e2030a872410dfb8030a862b0f9e9e030ce42c04f2f0030a853053ebb5030ce32825cf980307c03136eeef030a842115b8a2030a83310188fe0307bc2124030a8129059bc60307bb210ae4f9030a80200894c2030ce22216bd92030ce124,0xe92c11e4f7030a9c2b6f98030a9b2f10e2d3030a9a242a8b0307d02405d184030a982c32968d030a962c0eb0c1030a952c43c1030a94220bcecc0307ca2c0ecd8c030ce82d06bee6030ce72b01c0f5030a922d06f497030a8f23028fd7030a8e2313c1a5030ce62b02d6f1030a8d2616a7d0030a8c2b02f7960307c52301ef94,0x2bf1030aaa2a31f8aa030cef290cf4a90307d92101e3930307d82b04a4a4030cee2907d5ed030ced210fe5030cec3206c5db030ceb2a75a70307d52202a1ae0307d4210dbda8030aa51c07f2da030aa42412e7c6030aa3272ed184030cea2306f992030aa0230fba98030a9f2409ffc7030a9e2202d4b70307d32408cea0030c,0xa4b9030cf92202d2ac030ab42c02fa900307e72c02e3cf030cf82c2eff030ab22301e4e0030cf7232e9e9f030cf62b0299cc030aaf2c0288dd0307e4240285e4030cf5241eae030aae2b76e10307e22b14ad0307e02a13a5cb030aab2908bf8f030cf42903cb8a030cf32201b0a4030cf22302d2bc030cf12302a5fd030cf02a,0xb6d9030d8121378dc3030d802b0b9de4030abb2c13e4a5030aba2405d0b7030cff2301cac60307f32201e4e6030cfe2b0181db030ab92c53b50307f12b13de0307f024019e8c030ab8234599ed030cfd2b0ac1c60307ed220198c1030cfc2301e1bf030ab62b01c097030cfb2b34b0030ab52328b5030cfa2b2d900307e92b0b,0x3088728088c9f030ac92102c4ca030d892714e6030d882905f0ae030ac8214cba030d87312ec20307fc1e0297a80307fb210281eb030d862901c9a0030ac42102c3a3030ac3216ae70307f821098194030ac22705e1c9030d852a0298b3030d842105f0c4030d832105a283030d82200191e6030abf200186a7030abe2802c1,0x20199e030d982911e7030d9729018999030d96300ba9030d95280a9c030d942901cb8b030d93200ac1030d923029f8030d912104fe030d902120d9030d8f2126ad030d8e3060e9030d8d3009ad030d8c2820b4030d8b3101f9d803088e1802c203088d1802c2030ace1a03bc93030acd2160c7030acb293986030d8a2101fccf,0x30dad21519e030dac3108a5030dab212898030daa2005ecd9030da929279c030da82813a4030da72803e8030da62001ae030da521019dd7030da420168b9f030da32110b4030da2280399da030da12163cd030da02105c2030d9f280195030d9e21039bad030d9d2002ad030d9c2806f4030d9b280a84030d9a3112c6030d99,0xe1030dc23104cae8030dc121189c030dc02802ab030dbf2108b0f8030dbe2103a7030dbd2031ff030dbc2020030dbb282498030dba2114ea030db920019b030db82839cf030db7283bef030db62005ca030db5300292030db4202be1030db33002b9030db2290a90030db1290af0030db03005cc030daf211dec030dae2907b8,0xd72a29cf030dd62a03b1ec030dd52b12db030dd429019fb5030dd3220780030dd22a4c85030dd12b02eea4030dd02304c798030dcf2301ad87030dce210d030dcd2801ae030dcc280891030dcb287ef5030dca2002be93030dc9293fb8030dc832059b030dc7310fad030dc6280fd5030dc5213a9d030dc4201d98030dc3210c,0xddd282596030ddc2005d4a9030ddb3014a9030dda3002cddc030dd9234b9f030dd82a30f1030d]
-noncomputable def Zbx:List Term:=decodeTerms #[0x15b0df63c015b0df53d011f0df43d011f0df33d011f0df23d011f0df13d011f0df03d011f0def3d011f0dee3d011f0ded3d011f0dec3d011f0deb3d011f0dea3d011f0de93f01070de83f01070de73f01070de63f01070de53f01070de43f01070de33d011f0de23d011f0de13d011f0de03d011f0ddf3d011f0dde3d011f30,0xe8d3e01130e8c3e01130e8b3e01130e8a3e01130e893e01130e883e01130e873f01070e863f01070e853f01070e843f01070e833f01070e823f01070e813f01070e803f01070dff3f01070dfe3f01070dfd3f01070dfc3f01070dfb3c015b0dfa3c015b0df93c015b0df83c015b0df73c]
-noncomputable def Zc0:List Term:=decodeTerms #[0xd8b9f536028603f5f53602851586883a028405928b3a01ee05e882ff3e0184199e983a01c204bd85300c01d6e1307b02e5cb30028309c4b03601c00380f53401be0692dd3401bb1483ce3401eb0a879d3402820180a0300302c2e3307a1083843401e807b2a030028106a2c1300110c9983001e60fbbb33401b61d89b43004fd,0x29018c03001905db0302b01d3bc30028f17302a1587302704ba9a30018d05edfe30250c98442401b984442240d444028e07a5dc461e4d923a028d34b23a028c01f8af3a01f133b83c028b09ae9a3c028a04d7c03e028903e0b83c181297f43802880480983e01c81982d542130384a83e028701de9b36018810f38c3601ef01,0x7830019b10833001d50aa430029a04dd30029908a0300298078230019902ae9b3048278e30029701c53047039b8b3001d302f9b23002960180af304602cb3001d26dab30029502ed304401d08930029401facc3001d006b830029304c4303e0ddf303c02f33001cf0fec30029205f63001cd03fbe13002912c9e3001f5028730,0xa7ed3201ab44f932029f0488c53201df1b92e83401a803305e01305d013001a56be03001dd04fb3001ff05f4b43001a40f3001fe51d83001db019e3201fd01fb3001fc0a94ec3001da10f030029e04c98c3201d9058699305402a7c23201a10a98813401fb0e84bd32019f0187af3201d70999c230029d048430029c4930029b,0xfd227f8b910303fb2901a781030e8e2108960303f52802ced20303f12001b189a0030bed2948c303089e292986af0301e505ed893401e40ecdc53402a501ed3002a403fc3001e30481853002a30ff13202a202b0d630028008a7a23202a104aea93002a057b03201b005ade73201e202c3f932681691d73401ad2ee23201ac04,0x1859c030e912102bde4030bfa2001afcb0304982907ea030bf7210fda030bf62901d2fd030493211ea9030e902111ef030e8f2117a70308ab2903fcf5030bf32101d9ab030bf22841960308a92114c40308a82002858d0308a73101dbd7030488214a830304872112ca0308a6205e910304812a329a8b030bf02a05f4a70303,0x4bd2803fedd030e982108820304bb297587030e972109fb0304b62903e2930308bd2a31e80308bc290285c30304b3282885030e962020bd0308ba2901b7fe0304b129479b0304ae2107ec0304ac280f86030e952007e90308b7280187f50304a5294883030e94303eb70308b62957f6030e932903d40308b5213697030e9222,0xc8c2926f80304e72003fdf3030c8b2836cc0304e62007970304e32903a90308ca300485030c872032a50304de2152a90304dd2958940308c6200398eb030c862108c90304da2803aced0304d6200796a6030e99210be7030c842802c6a40304cd2110fc0304cc295e850304cb2917f2ad0304c9280796ba0304c6292ec5d503,0x1e0cb7a20308e02011bfa0030c922001e09e0308dd3003ee0308dc201494030ea03010ce030e9f2909e00308db297e8a0304ff280892d5030e9e290b990304fa2102d1030e9d2004890304f82007b20308d7203b870304f5290583030e9c3102a4030c8f290fa60308d2213e9a030e9b2003df030e9a2932d6030c8d2074ec03,0x30ea52903dafa030ea421158f030ea32506c9ea0308e81e048bf60305a11d01bae90305a02104a88903059f21028caf03059e1801b1d603059c1f0191f1cd0305982901a8a3030ea2210389970305972645d09c0305961908dbe10305952101c2a80308e221049ba6030593210b83030592280c98bf0308e1291c8d80030ea1,0xc962901dfc00305d1240fe9b30305d0231cf1030eaa241ae687030c95234ba1da0305c7294abdba0305c62109bfb00305c42105ff8e0305c22705d28a0305c12104e1cf030ea931040305bd200187af910305b2245dc39f0305b12452f9a8030ea8300380b2030ea72903b20305ad290b8b9d030c932101e68b030ea6302aed,0xc9a220182f0030ead2a0194ad0305f32869f10308fd2b03ac94030eac2a04ecf40305f0225e840305ee22038edf030c992c0fdbfa0308f92503d4890305eb2b02fbae0308f823039ddf0305ea2401f9b20308f62c24dd0308f52c52cf030eab2d168edd0308f32301dfc60305dd2404b2c90305dc2b05ba980305db2b319603,0x306a1220194ed03069e2301e6e50309892a01a9f7030c9e2c6dfa03069c2b01a7be0306982301a2e60306952a10b503068f2028ce030eb02b63a703068e2a01cbc903068b2103d5ee030eaf2b01e0b0030c9d2201ffbe0306842a63bd030c9c2152bd030c9b2706d0c40305ff1c01baea0309822506f68f030eae250bba9e03,0x93f50306c52111d1b90306c328018fb00306c22105daf0030eb522048ad00306bc2004bd0306b62901d3e38d030ca2291af79e030993251b85030eb42208b5a80306b22c0187da030eb32329dd0306ae234fbb0309912301aec2030eb22369f50306ac2a0581030eb122188803098e2301b78003098d24028cf603098c2c67d2,0x306d42101a9b085030ebc3116acf5030ca8201fb8d2030ebb2601ffde0309a3200683d3030ca7201fb8d2030eba2108b9030eb93005fbeb0309a220028eba0309a02703848e030eb82104fdaa030ca62e1ae2a303099e2607a5ff03099d203d9e030eb72966cd03099a28038893030eb62940ab030ca32105ead10309981902,0x95030cae2102aa860309af292680030ec1281bb40306e4293ee30306e1204ad8030ec02902cd0309ae2101d6d80309ad2125fdcd030cac3121dfa60309ac2901bbd6e5030ebf290ad2830306de2a09ccd30306da210199e20309ab290a9985030ebe3102e9e60306d82934f80309a528028ec6030ebd2937d70309a42006b4c2,0xc829019b030ec72909a1030cba2920bb0306f52106c2030cb92101caff030ec62977a4030ec521019399030ec43009b40309b33032f00306ef2062e0030ec3292ff1030cb420059c0306eb2137f50306ea2932a70306e929039efd0309b22101daa1030cb02976dc0306e82802f297030caf2970960309b0202fb6030ec22905,0x30ece2903ede8030ecd216ac1030ecc2121d5ee0309c2293799030cc3292ca50307812111a80309bf280bf1030ecb2103ad0309bd2901a1b90309bc2978be0309bb2102bca20309ba2a7d910309b92139f3030eca290199df030cbf2167cc0306fc210b870306fb212d030ec9214fcd0309b72101e4c3030cbc21028da6030e,0xccb296bc503078f210fc3030ed3214303078d2901ccaa03078c210f9cf00309d1210a8984030ed22901a3fb0309cf21058ece0309ce294bd80309cd280d87030cc820078e030789296da7030ed13128e80307872021d7f10309cb3103a5e6030785300ce8030ed02101b2a7030ecf2906a4030cc52949deab0309c82104e88c,0x2101a0030eda3105960307a12954df030cd12001fc03079f2005cb0309e22102a984030cd0280191e7030ed92936d00309df216f8103079d2801c803079a293fbb030ed8210488030ed73102ee9d030ed628018db4030798297fd9030ed52103c90309db212ff90309da2002b3dd030ccc2048ec030ed421740309d7201cc303,0xef1f76edf7030cd72208a6c8030cd62109caa40309ed2012af8d030ee2261bf1f70309eb2227e5c8030ee1200294fe0309ea2116e3aa030ee03103f3a60307a72059a6030edf29018281030cd5281dd9030ede290abb030edd2902e3030edc210ec70309e52908b0d6030edb2821c50309e42002a8980307a32101ffbc030cd3,0x2223978b030ce12459f5f70309fe293dd7e10309fa2104efa00309f92202a890030ee51f0df0d6030ee41d05e987030cdc1e01b2b80309f5291695b80307b21f15e30307b11e078fbc0307b01f05f799030cda2137d9e5030ee32e66d286030cd92137910309f22101b9ad0309f1295ae4030cd81f3bb20307ad230195e10309,0x18b9e030ee92302b092030a892321cf88030a88232e80f0030ee82b09fd8e030a87241e94cb030ee72309c297030ce42c03ce80030a85300182d6030ce3280191b6910307c0312e9b92030a8421149b86030a833108af030ee621010307bc210d030a81291ceabf0307bb2105aae40307ba280495d2030a802003add6030ce2,0xf0240194d4030a962c0be9970307cc2509e8e1030a952c05d5860307cb2a09eeb90307ca2c07e3e9030eef2508aca2030ce72b01f69e030eee2508addc030a8f2301cd87030eed2b14afde030ce62b03abfb030a8d260c829c030eec2303eff7030eeb2a018fda0307c62b02cbfe030eea2b02c1920307c32721f1a0030a8b2a,0xe20307d62a47f00307d52202afa60307d42108cab1030ef32204daa5030aa42417e8b7030ef22a0289aa030cea2304bdce030aa02313c7fe030a9f240bb982030a9e2201ff930307d3240ec7c9030ef12412abd6030a9c2b03b39e0307d12717bedf030a9a240298b60307d024109789030a982c1debad0307cf2407dbee030e,0xef83203b595030cf62b02adf30307e42404e78e030aae2b01a5880307e02a15e1f8030ef72103bdf4030ef6230dfbeb030cf42906959a030cf2230582a0030cf12301d5dd030cf02a04dc030aaa2a3696940307d921148fdc030ef52303c982030cee290894fc030cec32068c9c030aa92a06ce030ceb2a018bfa030ef42211,0xc9c1030cff2320d7030efc2a02dafc030efb2301a1a0030efa2308e9030ab92c02838b030ab823399aa2030cfd2b0ac6d9030ef92c54f20307ed220788030ab62b33ba030cfb2b5ad3030cfa2b7fca0307e92b1192d4030cf92202f0910307e82403abe10307e72c0287f2030cf82c0aee030ab22302c5c9030cf7232e97b603,0xcdeb030ac82101f486030f852817ff0307ff2120f5030f842002d2ea030f832829f8030f82293c99030f812802c2d0030d862902e080030ac42104add3030ac321028b8a030f80290cf5e8030d842111bd030eff29019f97030d82204881030efe293ff9d7030abe2802c7f8ef030d812131beb7030abb2c05b9f1030efd2c02,0x3c7030f902006dc030f8f2101a693030f8e3163fa030f8d2826f703088e183af803088d183af8030ace1a029999030f8c210bb1030f8b20069c030f8a204b030acd21288d030f893101a8aa030acc2133fc030f882803fc8f030aca2101a2c9030d8a2101b3a3030f87214a8a030f862003afe9030887281c8188030ac92105,0xa6312ae0030fa52037030fa421039c030fa32903a8030fa2210485030fa1290ed1030fa0210ad9030f9f310bb5030f9e2010e4030f9d2001cb82030f9c285ee8030f9b200bba030f9a212c8e030f992032e0030f982008d2030f9721348d030f962014f9030f9529069f030f942803fc030f93220583030f922112b9030f9120,0x2cef030fbb213de9030fba2259e7030fb9220789030fb82904030fb71e55c8030fb6294e030fb5311cf7030fb4291099030fb3211dbd030fb2217b030fb12814c2030fb03101f282030faf2154c2030fae2010ff030fad3134e3030fac21368b030fab2003b9030faa293aaa030fa92159ec030fa83141f9030fa72002fb030f,0xfc62f01a2030fc5312fd5030fc42b0ef9030fc32b11a4030fc22b7495030fc12b5793030fc02a45aa030fbf2a04b4030fbe2a11b7030fbd2b11c3030fbc23]
-noncomputable def Zbz:List Term:=decodeTerms #[0x15b0fdf3c015b0fde3d011f0fdd3d011f0fdc3d011f0fdb3d011f0fda3d011f0fd93d011f0fd83d011f0fd73d011f0fd63d011f0fd53d011f0fd43d011f0fd33d011f0fd23f01070fd13f01070fd03f01070fcf3f01070fce3f01070fcd3f01070fcc3d011f0fcb3d011f0fca3d011f0fc93d011f0fc83d011f0fc73d011f30,0xff63e01130ff53e01130ff43e01130ff33e01130ff23e01130ff13e01130ff03f01070fef3f01070fee3f01070fed3f01070fec3f01070feb3f01070fea3f01070fe93f01070fe83f01070fe73f01070fe63f01070fe53f01070fe43c015b0fe33c015b0fe23c015b0fe13c015b0fe03c]
-noncomputable def Zc2:List Term:=decodeTerms #[0x3a01c20381a13002aa068a3002a935d5300c0198b8307b01c4d4300a09d130028307d2ce3601c001ade13401be099dd13401bb09cecc3401eb07c3c23401ba0181873002820af0300302faba3002a802fb81347a19ebd1347967b2300281228a300112d4ea3001e60a81e43401b6069ce93002a703b9aa3002a6058da33004f0,0x18d25853001f3104402af15e24402ae01d6a04424168f4402ad02f1f944028e1d90e0461e7ea13a028d59f43a028c05c8ee3a01f149b83c028b07a89e3c028a10a6b93e01c928893c02ac01979aed4002ab13ebd74e181e9ebd38028805b0e63e018817a4fd3601ef24b79936028566b9c03a01ee03b49ab83e018402a7b6e8,0xd8930029657e9304627a53001d24ff5304401d1ed3002940184b0304110b53001d01ecd3002b302b630019401f4303e08bd303c0fb33002b208ac303a1ffa3001cf08a23001ce01d9983002920482303309a530029146d430029032ec302b62d230028f17da302a0ec43002b102cab93001f454ef302703dbda3002b07cb430,0x3001dd07d630580297a63201ff0ebbcf3001a40d3001fe5ac63001fd02b63001fc088cba3001da0dd73002b8133001d90489f1305423913201a105feb13401fb0d91e332019f7f8b3202b7019c30029c14e83002b616b030029b0dd630019b20c83001d505d83002b51aed30029a06993002b45eae304832c83001d40cad3047,0xbe3002bc1fbf3201e302b7f93002a301e9d23202a23b923002bb2490300280029bac3202a104b9e63002ba19f63002a00189a53201b00391ba3201e20296863201af0586e134680f90fb3401ad02afbd3201ac03e29f3202b904cdef3601ab0191dc3201e025af3201df18e8ae3401a811305e07305d083001a7033001a57293,0x6e5030bf32130c40308a92112d40308a8200295b8030ffa29448e030487210ffb030ff93071f30304812a2c85cf0303ff2173da030ff82a06a1030bf02a06d69a0303fd2256bbd7030bee31019f9e030ff72956980308a12002f8b30303f12001b0e5d3030bed292e8703089e291cc0fd0301e5758e3401e408f2cd3402a420,0x308bc290287dc030ffd29348d0308ba2901fbaa0304b129538f0304af29339b0304ac2809ca030e952002c20304a5291dfc030ffc3115e10304a12159cb030e9222019e030e912153f503049a3001d3ce030ffb2115bb030497270a9f030bf72113820304942149f20304922110df030e8f21019a0308ab2902c8db030bf428,0x31082290bd6031081211db90308c6200194d80304da2805d9af0304d6200be5e2030c842803ed0310802003a00304cd2104a20304cc2907ec0304cb291794ae030fff2002c50304c92803fbac0304c62926b9e50304ba210182b9030ffe2008d2030e97210dfd0308c02106870308bf29058d0304b6290294a20308bd2a23e9,0x10862803a20308d72020a60304f5290ab2031085214891030e9c314d030c8f29039b0310842101ce0308d22143a50308d12128800308d0305e030c8e2161030e9a296aa2030c8d200182990304ea2042b50308ce310cc80304e7200388f50304e62021e2031083214e030c892107ee0304e22173030c882007c9030c872011ed,0x305ac2107eca4030c932101a7ad030ea52902f3030ea32502bccb0308e81e04dce40305a02101e1b103059e18098bb903059c1f6bbaad030597263edfb6030596190181890308e22104c0c10305922808c7c0030ea11e0d87960308e0200b8ede0308dc200ee7031087210e9f030582207f0308db295a820304ff2807a0f703,0x5ea240299880308f62c37ed0305e02515b5a10305dd2475bc0305db2b38bf030c962903cfe20305d12411d2f10310882304feaa0305cd2c0fe1ac0305ca2b078488030c952337869e0305c72947d1bf0305c42105e1b20305c22707bac10305bd207f8b970305b2241df1c20305b1243acb85030ea83002f5dd030ea7290a8b,0x69c2b03dbf00306982304dcf30306952a23f20306922a0395fd03068b2103ebd3030c9b271889b50305ff1c06e3d00305fc2302aea00309822507b5af030eae2508ead00308ff202cf30305f62a03cae7030ead2a09d1f80305f3281ece0308fd2b038ddc030eac2a540305ee2204c9bd0305eb2b0486cf0308f8230395d303,0x6c5210fa9b80306c3280197be0306c22102c1a60306bc2038eb030994281682030eb4220c868c030eb3232dae0306ae233cf803099123409c030c9f2b01a5dc030eb122199e03098e2375bd03098d2401be9503108a247bf10306a22a1a840306a12201efa203069e2301f6b50310892a6bf30309892a62f0030c9e2c7f9f03,0x188fa03108d2902bfab0309a42007ba830306d4217dbe8d03108c291bfaa1030ca82004face030ca72004face0309a1217c9d03108b2103abbb0309a027048df4030eb82105cc9d030ca62e23b7fe03099e260fbb9c0306cc2601aae503099c2160e4030eb72901b7a503099a2805a3cc030ca3210380c90309981901f58803,0xba0310922001c6af0309af2917fb030ec12807940306e1205fa9030ec0297f0310912904cc0309ae2130b50309ad211eb4f7030cac310ddaaf0309ac2901b6b9fa030ebf2909c9c60306de2a03c7c00306da2123bd0310902215fba303108f21078a8e0309aa310494030ebe3102c2be0306d8292ee103108e2061f70309a528,0x880306f52106cf030cb921019b8a030ec629019db00310972a27bb0306f22905ef030ec52101c99e030cb6204af80310962013870306ef2014b80310952115d5030ec32945ea0306eb2102f00306ea290ccc0306e92903dbf50309b22101a1b903109421018da10306e82802b1c7030caf295d9a031093303be8030ec22901f4,0x96b8030ecc211487a4030cc4214f8a030cc3295dc7030781211ea90309bf2805860309be2902880309bd2901bea90309bc2901fb9903109a2901f2b60309ba2a569b0309b921458b0306fe2101d6f50306fc2105c20310992914a80309b72101a4c2030cbc2102d18f030ec82946c50310982034f8030ec72901d0030cba2908,0x109f2905ff03078d2905e6ea03078c2104fabe0309d12104f0b4030ed229039dcc0309cf2146cb0309ce2934d80309cd281b8303109e2907c8030cc721019003109d2101d1ef030ed13104bf0307872022b8f203109c2903d195030785306ed3030ed0214a85030cc52955d5b10309c821038691030ece2906e1c003109b2901,0xa221370307a1291b85030cd2215bdc030cd120330309e32802a70309e2210380940310a42001f8b20309e02138b2030ed92906d70309df2169e60309de3141da030ed73103f9e5030ed62801eac00310a3212fa80310a2212a840309db211cf60310a12804c8c0030ccc2072e9030ed42101930309d72018a60310a02116f403,0x10a72332960307ad2301ba940309ef1f5885a4030cd72201f0d80310a62907bfd60309ed200acffe0309ec1f14bcc7030ee22625b8f10307aa2126d80309eb2231dc81030ee12002aaa80309ea2113b0d5030ee03144980309e92903d3ec0310a5286bd5030edf290186d6030cd5285c910307a42106a7d30307a3212eab0307,0x1aec0309fd212ec20310ae29150310ad2102e40310ac290da2ce0309f92202c7e80310ab2067e70310aa212af3030ee51f0e81fe030ee41d0ac7e20310a91f03fca80307b3283980030cdc1e0196a60309f52917e9c70307b21f42f60310a82704a4ee030cda2154f6b30307af286d8dfb0309f2210285c90309f12901ba8103,0xb7030a88232ad1fd030ee82b0ad69e030a87241abccb030ee7230581c80310b024028cfd030a85301f85bc030ce3285bb4c10307c0314ac790030a842119b4eb030a83310289fe0310af300f0307bc212c030a8129179caa0307bb2105bbfa0307ba28078584030ce22219a2d50309ff2c0182eacf0309fe292dc7dc0307b829,0x310b32b68a00307cc2505ef86030a942208c6c90307ca2c069c9a030eef2506bf8a030ce72b01d3ac030eee2503bdd20310b22b55d6030eed2b19d48c030ce62b04f588030a8d2610eda7030eec2302fdf7030eeb2a16a80307c62b3bc0030eea2b04a0950307c32726e684030a8b2a02fbd1030a89231df5fe0310b12b0490,0xa51c69f0030aa4241fe9be030ef22a03cada030cea2305c6f3030aa12405db9e030aa0230cd5f3030a9f240984dc030a9e220489bc0307d32404cbb4030ef12413c39c0310b52572e20310b42308b8800307d1270be4d9030a9a243a9f0307d02406fea5030a982c0f83ea0307cf240bf491030ef02414cd95030a962c05c9e0,0xe2030aab2905b994030ef6230580e2030cf4290586e2030cf22306a3fc030cf12353cd0310b6221fe1030cf02a51ec030aaa2a2287f80307d92114cf86030ef523028e93030cee290adfca030cec3205faf1030aa92a39d2030ceb2a63ba030ef42256bd0307d723668f0307d5226cfd0307d421059394030ef32201aaa5030a,0x10b82305f0fa030ef92c0de00307ed2274e6030cfc231895030ab62b3dae0307ec234c91030cfa2b61f70307e92b0f9890030cf92202849f0307e82401e9bb0307e72c01ddf7030cf82c4fe4030ab22303878e030cf72321f6d9030ef83202fcf8030cf62b02c6e2030aae2b79b30310b72349fd030aac2327b40307e02a15eb,0x290ac3c70310be1f33960310bd2202d9e10310bc22139c970310bb290286ff0310ba2821c1030d8421028be4030d83210ab0b3030d822035f5030efe29018affa00310b921049df2030abe280380a2dd030d81212dd39b030abb2c09c1aa030cfe2b01a7d4030efa230ab70307f2246988030ab823298192030cfd2b01e5f303,0xaca2101cab9030d8a2102b7e20310c21e73ec030f8721019df7030887281dcd8e030ac92106b3a80308821f59b4030ac82101b2a7030880216ed90307ff2161cd0310c121028296030f842006c4f3030f832803e8fe030f812806c7b80307fb213bdd030d8629298f0310c021269e030ac42101aed90310bf29019f88030f80,0x2904f60310d028640310cf2953e10310ce200385d80310cd2904dcb90310cc3115ee0310cb2813f60310ca2801d40310c9292ea30310c82919c90310c721048a0310c62120e30310c5211d0310c421519f0310c32016af03088e183f8c03088d183f8c030ace1a01c59c030acd2102cea5030f893102aae3030f8828068bda03,0x10e72909f20310e63107b30310e52902b40310e4214af40310e321700310e220059a0310e12103e10310e0283b0310df2127df0310de2021ff0310dd21130310dc2003f50310db3011990310da2134a30310d9210cea0310d82815980310d729059c0310d621010310d521550310d42109f50310d32904b30310d2297d0310d1,0x10ef2a01d2a00310ee237ecb0310ed2375f20310ec2302d40310eb2b09da0310ea230daf0310e92126dd0310e82912a103]
-noncomputable def Zc1:List Term:=decodeTerms #[0x15b11883c015b11873d011f11863d011f11853d011f11843d011f11833d011f11823d011f11813d011f11803d011f10ff3d011f10fe3d011f10fd3d011f10fc3d011f10fb3f010710fa3f010710f93f010710f83f010710f73f010710f63f010710f53d011f10f43d011f10f33d011f10f23d011f10f13d011f10f03d011f30,0x119f3e0113119e3e0113119d3e0113119c3e0113119b3e0113119a3e011311993f010711983f010711973f010711963f010711953f010711943f010711933f010711923f010711913f010711903f0107118f3f0107118e3f0107118d3c015b118c3c015b118b3c015b118a3c015b11893c]
-noncomputable def Zc4:List Term:=decodeTerms #[0x36028501dbf1a83a01ee01b0c4ed3e02c031f3ea32018402ea86a83a01c2048eef3002aa29b13001ed0184b73002bf50983002be0391b33401be06d7b73402bd0292d43401eb06a1d634028263b9300302a19c3002a839a5347a0eada434796cef300110c3a8300015fddd3001e604d4ae3402a704fea93002a601c6a33004fa,0xc43002c72c943002c628f330028f14853002b12ad13002c571b43001f455a63002b0478330018e01bb903001f302f44402ae01c6884402c41abb44028e29b0964601f25a3a02c371ba3a02c25fc53a028d7f863a028c6cff3a01f17bd63c02c118803c028a088ebf3e02ac01e68de240181dfd96380287018e9736018813f2ff,0xbf3002b51aec30029a08a03002ce58983402cd06d43002b45fd83002cc4ae0304721c330029654d1304612b93001d234de3044018ca630029401c69b304120f13002cb08853001d005b53002ca03b830019404b630019301f2303e05eb3002c91ac73002b211b13002c803ae3001ce01a1c630029270f230029178823002901a,0xb90a969f3601e00484893201df0cf1973401a811305e1b305d073002d20b3001a575863001dd048f305a02da3001a41e3001a31c3201fc02dbec3001a2453002d1333202d012d53201d90291dc3001d8093001a107a5d73402cf0896e53201fb04f0fc32019f70e53201d70dccb7304d02e63002b702f530029c2bc330019c01,0x30ff72976f80308a120019f810308a02808bf0303f120499dcb030bed292f9203089e2911a2d10301b41d943002d54cf33202bc1b8a3201e302d8c83002a30be03202d401cbd83002bb67e03002a179ff3002ba02f83002d3019ded3401b003c79c3201e21daa3201af07b1c634680abbd43401ad01eb953201ac03bfbe3202,0x932112f60311a4210fc90311a32801b0fe030e902109f9030e8f21109c0311a22103cd0308ab2901cfb10308aa2011bb030bf32101808503048d2020df03048b21019aff0304892802a6910304872120ec0304812a24b8d90303ff2104d3b80311a121259a030ff82a01cfed030bf02a09989c0303fd2239d1870311a02160f7,0xe8030e972102d40304b62901c4b40308bc292fe2030e96206c82030ffd2927e50308ba29019db00304b1291b800311a63018eb0304ac2806b00304a529388f030e943006c80304a42012940304a32901aeb70304a12101f9030e93292fd60311a53001bd030bfa2001a7e50304982909d4030bf72107b50304942101df940304,0x18a0311ab2809a40304de2176fe0311aa201997031081210da80311a92907e3030c86210d960304da2801ed900304d6200a879b030e992115f6030c842802e3eb0304cc294dcf0304cb2909e9d7030c802918bd030fff200ad00304c9280185a80311a82119820304c6291bcc920311a72110e80304ba216ff6030ffe20018c,0x20028df80308dd3013a40308dc202ebb031087210b850305822009e2030580214cb70304ff28088fb10304f92806810304f82009910304f5290ea5031085212bd50304f221380304ef2105e60304ee2010df0308d221128b0308d03002a5030c8e2119d20311ac284de30304e72003c486030c8b2807c40304e53107030c8921,0x20040305bd2073a4fe0305bc2902f1c40305b22413d6c00305b1243699dc030ea83002bcd20305ac2101d1b3030c932101e6820308e92120820311ae28430308e81e02d0f60305a02101bcac03059e1803fce803059c1f60e782030597264283aa0308e22103ca9c0305922802b793030ea11e0e86da0308e02007999b0311ad,0x2202c4b20308f92501f8e90305eb2b04fbce0308f8230298840305ea247ad70305e02517cc920305dc2b5dca0305da2503dab90305d92c65c30305d82301ffc90305d22402a6bf0305d12413afd90310882312a9b00305cd2c08e7ba030c95233ee8ce0308f03135bab80305c42104cabd0305c22703a0fa0311b0213a0311af,0x960306a02b32a003069e230281d20310892a35b80309892a4d96030c9e2c0f9203069823049fec0306912206bb0311b22201a0bb0306862219940311b12120c30305ff1c028cd40305fc230389960309822506b3ec030eae250dac930308ff2003d3030c9a2203a9c3030ead2a09eee80305f32861c50308fd2b03d2b10305ee,0xca32103e7880309981901a89d0306c52106be820306c32801e0850306bd1e17b60306b92903ed8f0309942807e7030eb4220186bb0311b4240293c70306b12c15d2030eb3233fba0309912336bf0306ac2a059d820306a82b03cf0306a72a1cca0311b32b438103098d2401aae703098c2c3bbf0306a42c11af0306a22a02f7,0xbe03108d29039d900309a42006edbc0306d421018eb9ee03108c291eb7c2030ca82010cffc030ca72010cffc0306d01e01acad03108b2103a3b30309a02704bee8030eb82105d9b4030ca62e1de6e703099e260187ff0306cd200bfede0306cc2608fa0311b52901a6fe030eb72903d3a103099a2802e1b9030eb62902a3b103,0xaf2912940306e4290e870306e22902b4960311b8211f940310912902ce0309ad2113af810311b72101c6030cac312fc3c60309ac290189c0e40306df210a8ccc0306de2a02f69d0311b62207c5030ca92a29a4b703108f2109fccf0309aa3103a6a5030ebe3101f1ef0306d8292fa503108e2034ed0309a52817fb030ebd2907,0x30cb92131fa0309b42126a00306f4200df20310972a78da0311ba2949b9030ec52101d8ae030ec43002ca920309b3301fdc0311b9287bb803109521238d030ec32935f5030cb42003a40306ec2103880306eb210eb10306e92903d3990309b22101aede030cb02901a6b00309b12060e20309b02023a0031092200190bd0309,0x5ed60307802901e90309be2911fa0309bd2902e2db0309bc2902d7a30309bb210280a80309ba2a01a1c70309b9211bab0306fe2102a6eb0311bd316c900309b829440306fb211cf7030cbd2954c10309b7210285db030cbc210297cb0309b62172c1030ec8290ee80311bc2807a2031098200af1030cba2902820311bb2909b9,0x2101efe703078b21018df90309cd2822ac030cc82001fb0307892902d5ba0311c0210691030787202bb69103109c2903fe890311bf2001bfe0030cc62901bbf1030cc52960ddc10311be282bc103078420229c0309c82101d4c5030ece2907d78503109b2902e0eb030ecc210bfbee0309c2290190ab030cc4212efe030cc329,0xc52901cb030ed73104e29e0309dd2001e29e0310a32140ca0310a22158840309da2005adeb030ccc2001b1e0030ed42105b80311c4280aa00309d42001aa030ccb290ca50311c32906e4030cca2108ce0311c22809890311c120398f03078f2108fe030ed32111a503078c210d94900309d1210b98d6030ed22902d4bf0309cf,0x90030cd5285b850309e62804f6030edd2908b0030edc2104960311ca2901e40309e52905ac950307a421029fa50309e42063e50307a32160c6030eda3107ad0311c9290a920307a12901dda90311c82914c70309e22103e48c030cd02801f6d90309e02103a80309df2133ce0311c728118a03079a290183d00311c6217a0311,0xf10307af2862acca0309f22102e5e30309f12902b8cb0307ad2328db0309ef1f5bc79e030cd7220291860310a62909fed70309ed200adac50311cb2103f4bc0309ec1f14c083030ee2262d8bf50307aa2152970309eb223384f0030ee1200387b90309ea211995e20309e92904fbfb0307a82032aa0310a52834ad030edf2906,0xb40307bb210696fb0307ba2805cfb6030ce22217baaa0309ff2c79b8da0309fe2920e1f70309fd216ecc0311cf210dd20310ac291de1c90307b62915b2030cdf2817c00311ce210184e1030ee51f0eecb60311cd1a05b298030ee41d03ddb40311cc2911ccfa0309f5291e84f70307b21f36c80307b11e019986030cda216efa,0xbd030eec2302dbcf030eea2b07edf60307c32724d4bd030a8b2a04e8c9030a89231bc3bc030a882329d2fd030ee82b0595f2030a87240efccc030ee7230392eb0310b02401dfe2030a853022cf030ce32801bfee890307c03158d7c5030a84211ed5a1030a833103eb840311d1290c8a0311d0280f0307bc2108030a81290b8b,0x307d1271a9dc1030a9a240383b60307d02403e7a10307cf241cef84030ef02414fefe030a962c06a1d80311d22b51b30307cc2503d6aa030a952c02f0d3030a942208aec70307ca2c049180030eef250781b6030a932351bc030eee25029ee7030a912a20e3030a8f237cb4030eed2b19c390030ce62b0389ae030a8d260e9f,0x320995ca030aa92a5990030ceb2a01daf50311d42a05d90307d7230386bc0307d52201c0ab0307d421059095030ef32205d0c2030aa51c0482ab0311d32c1bbdef030aa42401b59a030ef22a0390e5030cea2306deae030aa12406e7dd030aa02305b897030a9f2406f389030a9e2208dc97030ef1240e99e6030a9c2b089bbd,0x11d62203a1fe030cf62b03c499030aae2b2982030aad2b438a0307e22b12b70307e02a1eca85030ef72106d7d3030ef6230985ea030cf42904d69c030cf32201e0df030cf2230582a3030cf1236fd40310b62262920311d52268f5030aaa2a2ebfe90307d9210dd1b2030ef52302fca8030cee290ab087030ced2166c5030cec,0x1a5fd030efc2a5cb3030cfe2b1ac3030efa2307a50307f22475e20311d92316d6030ab8231ed1d2030cfd2b7d9f0310b82305a9a6030ef92c029fd50307ed2263e0030cfc2301b3c10311d823018087030cfa2b01e60307e92b09d6ac030cf9220282e80307e8240181a50311d72436f3030ab22302a6bd030cf72324b3f903,0xbf2966800311dc210ec8f7030f802908d1e80311db2968fc0311da2905fda80310bd2203baea0310bc220eaec10310bb2902a3c50310ba2801948a030d84210596a1030eff2913daca030d822001c991030efe2901c08dfd0310b9210f8690030abe2802e0be8f030d812138b8ff030d802b08cc8c030abb2c06bef1030efd2c,0x88b270691840310c21e1aed030f872105b3870311de280381da030887281dfbfc030ac92105fce50308821f01a99a030ac82101d0d3030f852838ee0307ff215b9e0310c12101fef3030f842005feb1030f832808b793030f81280bb1b70307fb2164d2030d86290bef0311dd3052eb0310c021019a82030ac42102d4f60310,0x2902810311e9211dde0311e8270ff90311e72137dc0311e62001a78c0311e5213cc00311e4200a990311e3291dd90311e22903ee0311e129019b0311e02837830311df3005bf03088e185e03088d185e030ace1a02cda8030acd2101a59903088c2072ef030acc2125c7030f882805c092030aca2103d7fd030d8a2101cbee03,0x3cbc0311ff2326c60311fe31130311fd1f15fd0311fc292fb00311fb2901e30311fa2905a30311f9210af00311f82901d90311f72010ba0311f62102da0311f520150311f42002fe0311f33107910311f2200d930311f131049f0311f02109b10311ef2107ea0311ee2104a50311ed200f0311ec2904b80311eb2003990311ea,0x1282230e890312812423850312802a]
-noncomputable def Zc3:List Term:=decodeTerms #[0x15b129b3c015b129a3d011f12993d011f12983d011f12973d011f12963d011f12953d011f12943d011f12933d011f12923d011f12913d011f12903d011f128f3d011f128e3f0107128d3f0107128c3f0107128b3f0107128a3f010712893f010712883d011f12873d011f12863d011f12853d011f12843d011f12833d011f30,0x12b23e011312b13e011312b03e011312af3e011312ae3e011312ad3e011312ac3f010712ab3f010712aa3f010712a93f010712a83f010712a73f010712a63f010712a53f010712a43f010712a33f010712a23f010712a13f010712a03c015b129f3c015b129e3c015b129d3c015b129c3c]
-noncomputable def Zc6:List Term:=decodeTerms #[0xa03c181ff9843802da464202d90cd34202d803d4ca3e028501d5d3c33a01ee03b7b4873e02c010f0bb3201840381aead3a02d71dd8f03601c405d3ea36018104c3f53202aa419a307b2fa93002bf019acd30028306d2b43602d6058ba33402be03e98e3405019b96300282638a3002a80296db34010c8ce53000268f9e30059c,0x29402c7b5304117e73002e006803002cb10fb3001d026ba3002df33fa34019403a5303e04e53002c810903001ce0182dd30029264b23002de07a03002dd16a13002914cf63002c703f43002c67edf3002dc74e530028f15c23002c57ec23001f45fd130250acd44018c188044028e249ee746028d32d63a01f12e933c02db0f,0x3201fd01bc3001a2013001da0dce3002d002a39f3201d941dd3001d82a3001a10b869d3402cf06b1b83201a00bfbcb32019f6c853202e4109d3002e315953002b705f530029c02bf30029b0fc730019b01d13002b505be30029a15ea3002ce01c6863402b404a13002e274de3002e15aac3046048a30019814c630019650e230,0xb8f3202d303bbda3401af06ed8e346808fadb3401ac02e1ca3202b906a5c5366424c13201a90ae9e23401df0acdb83402f0013002ef013002ee013002ed013002ec013002eb013202ea013002e9023202e8013001a803305e1b3001a7313001a5618d3002e7033001dd05ac305a3b3002e6013002e5033201a40e3001db01cc,0xb5201afb0304862905fc8d0304852901c4cb0308a5220abdb50303ff2103a696030ff82a01c4a10308a322079cd80303fd2214e5c70303fb2903859f0303f72101a1ba0312b4310ad00308a12021ec0312b32034a703089e2904bdfa037305c9f03402a5013001b409bc3001e369803002a3023202d40293a6306d10f83002a0,0x9db0312bc200cd20312bb2142940312ba20169a0304a52925ce0304a4200ec90304a32902cb8f0304a121039103049d2107f5030bfa20049a030ffb2108a60312b9210cf1030bf8201392030bf7213db80304942102ada90308ac292dd10311a32852f00312b8201d9f03048b2101a8d50312b7280184a70312b62106dd0312,0xbf3006e4b30304d32050f1030e992101f6030c823154d00304cb290efee60304c9284bfc0312be2930f90311a8211ce00304c6290e8ce30312bd2902cb8b0311a7211dd40304ba213d9e030ffe20019ebb0304b829088d0308c02123e30304b62902a3cc030e962040a5030ffd2925cb0308ba2912d40308b93123ac0304ac28,0x4f52913e20310852102930312c32103d20312c228300304f02108ca0308d331058c0304ee2007fb030c8e214be60304e9210f930304e72001d99d030c8b2814ed0310832103b60304e32904d20304e2210de40308c92902ce0304e028588c0304de2169f80308c6204d8c0312c12869990312c02115b80304da2801b49e0312,0x312cd2101c6fd030ea42101c3f30312cc23148ac00312cb2506db0312ca202ef00305a0215a8803059c1f61dbdc0312c92a4cff0305972657ab88030ea11e03b8f50312c81f1797840305852863f70305842938c0030583293fb10312c72102a20312c6281d800312c5205e850312c4305d830304f82005a00304f631049903,0x890305da25078ade0312d42404bcf60305d1241084c10312d32b18b6c8030c952336d3c40308f0310ca9cc0312d2315af90305c4217dbb0305bd206be5be0312d1310fa30305ba290ec90312d028090312cf30020305b2240ca70305b12413fab60312ce303cf6030c93210182bc0305aa29129f0308e9210ed70305a7224c9d,0x30c9b270798e80305fe2401a4fc0305fc2302b0940305fa2b06dda20308fe2b4aba030c9a2202abf10305f52004eede0308fd2b04d5c50305ee2204baff0312d62409b40308f92501d8f80305eb2b02f0c90312d52b0391ce0305e9260283910308f62c0292ef0308f52c0493810308f42320e20305e02511a6be0305dc2b78,0xb9f30306ae234fd30306ac2a42d40306a82b07ae0306a72a069c03098e234b9503098d24369303098c2c2ef40312d9241fb303069f2331f603069e2301bfac0310892a12ba0309892a438a0309882301c0b00306982303b280030986281fe60312d82903c3d503068b2103afa30312d722309e0311b12149fe0306802901b8f8,0x312e330010312e221020312e121020312e0310203099d200193f60312df21779c030ca4280cf903099a282cbd0312de285ec40312dd2902cde1030ca3211284030998190299b10312dc254eb70312db2904f6e90306c3280287dd0312da280fde0306bd1e0df70306b92949ef0306b82001b8960306b32a04c5bc0311b42401,0xe003108d2906eaf00309a4200190d10312ec317a96930312eb290bbfd203108c2920ad860312ea29079feb0312e930020312e828010312e71e02030ca8200188e0030ebb2601950309a320028e030ca7200188e0030eba2106030eb93003a80312e6200498a70312e52101f3e0030ca62e2fb2ee03099e26188ab80312e42001,0x312f228158d0306e22901a4fb0312f13105c50309ae2101cb0309ad210de3e0030cac316dc0b2030cab311ca2930306de2a07eea00312f029539c0311b6227ad8030ca92a40f1a10309ab291387990309aa310699e4030ebe3154de0306d72130e20312ef3007e30312ee305dd603108e2046880309a5280387d30312ed215b,0x2a2ec70312f42153ed0306f32103e00306f22902dd030ec52101f7f7030ec4300c870311b92802baed0306ef206e96031095214ed3030cb32922ff0306eb210d900306ea2909ae0306e92903d78d0309b22102ade7030cb02945ac0310942140f00309b1200183bb0309b0201d88030ec229128f030cad2009fe0312f32115dc,0x2df0312f92006cc0309be2927cd0309bd2903dff80309bc2902becc0309bb2101afb60309ba2a02aa9b030cc0200fca0306fe2102e6f50311bd3119fa030cbd290295ce0312f82901d297030cbc21208f0309b62153fe0312f73114ba0312f62067920306f5210af8030cb92101adce030ec6290193a70312f53002fa031097,0x12fc203ac60307892902c0860309cc2926fa0311c0212fa4030787202583b703109c2901d3d70307853001a2de030ed021019f9c0312fb2102e5030cc52967a5f00311be2801b9c80312fa302ba4cf0309c6310ba3dc0309c53101c2c80307832719ba030ecc2105a1f20309c2290498b30309c1210bf0030781213103078029,0x910307942903f5a10313823003ca03079121048a0311c32913bd030cca211b9a0307902101c30313812120b80313802150bb0312ff3059dd0312fe2901e90312fd2803bb03109f29028203078c2112b2890309d12110d0f7030ed22903ee8d0309cf2101b2c70309ce2901fb9503078b2101c50309cd2847f103109e290ad103,0x4ed0307a12901e5890311c82916b20313872805a50313863104b099030cd02801ba9e0310a42045b203079e2961d7030ccf304d8303079a297aeb0311c62108b9030cce2101b90307992905aeea030ed62801f9e00309dc292bd30313852108dd031384317cca0309da2009e382030ccc2001cec1030796210fc70313832902,0x2a7e90309ec1f27eef80307ab1e36faae0309eb2243d6ac030ee12002d28003138d211eb30309ea210f8bb1030ee03104dfa20307a8200293f40309e83001ae9303138c21019acf030cd52802a7d703138b203bb6030edc210e8d03138a3115c60309e52906a6f303138930028fdd0307a32101c3e30311c929029c03138820,0x9a030cde27019dbe030ee51f11c08b0311cd1a06a5f80311cc2927979a0309f52903a8f503138e21229aa80309f32605afe60307b11e7aaf030cda2101a09e82030ee32e018080a40309f2216db50309f12968ef030cd81f7e8a0309ef1f5fa5c10309ee254bb1030cd72207a19e030cd62106ac810309ed200585840311cb21,0xaf3002031395201de2a0030a81291798f5031394215ac10313932903f2fa03139229029ae90307bb2103f989031391301cd30307ba2805b0c80313902901030ce22215cff8030ce1240180ad8103138f21148786030ce02104b9d50307b72901e7e80309fc2010dd0311cf2101f10310ad21118f0310ac2914cdc20310aa214d,0x90030eea2b0badda0307c32715a1ee0307c22204e5d5030a892315cba5030a88232ed19f030ee82b07a9d1030a872412a1db030ee72302d69a030ce42c04f8fc030a85305683b3030ce32801ac91860307c03101e7ec950307bf2938e090030a83310d80970307be310586bb031397313fd30311d12949e60313962123de0310,0x307d1270fcfa9030a9a2406dfc00307cf24188b99030ef0241accd6030a972b02a6980307ce2409ce860307cc250a91e4030a952c0184e60307cb2a06cfe80307ca2c14dd030a932301b7df0313982303b9a9030a922d069cd4030a912a60a0030a902b2ec20310b22b37bc030eed2b198aa0030ce62b05b091030a8c2b04c1,0x992a03ecff030ceb2a3f97030ef422188d0307d72301ea850307d52202f3fc0307d42105e5fe030ef3220287a1030aa51c05bf80030aa4241dcf90030ef22a0697eb030cea230792ef030aa12408c2bd030aa0230da497030a9f2401d1e9030a9e220282a1030a9d224acb030ef12417a6e00310b52502fdea0310b42309bdff,0x3139c235689030aad2b56b80307e22b11ad0307e02a1c9acc030aab2906c29f03139b2b0cc2f9030cf4290498ea0307df2a12b1030cf32202e3c2030cf2230493aa0307de2b25db030cf12301b5ca03139a2a70f60311d5220382f0030cf02a5cd2030aaa2a1cd1ab0307d9210bedc7030ef5230382bd030ced210acfed0313,0xe9a8030ef92c03a0a10307ed225ec60313a12b02a4e30311d82301f5bb030cfb2b33d60307e92b09b6c4030cf922038dbb0307e8240382ae0313a02402dade03139f2b52fb03139e2b2bf4030ab2231086030ab12b0fedb8030cf7231e96b303139d2a7cea0311d62201eb8c030cf62b059ef20307e32c01bd95030aae2b12d3,0x313a62102da93030efe2903b8dbea0313a5211fb1a50310b92116e0c10313a4210bd6dd030abe28029b8ecf0313a32008adf2030d81214aa1bf030d802b0bda92030abb2c05d3b7030aba2403f6e8030cff2301a3d10313a2237ad7030efc2a14b9030cfe2b17900307f224469e0307f12b11dc0307ef2b31b5980310b8230b,0x2002d8aa030f832808c7b7030f82295ed3030f81280789c50311dd3001d5f50310c02102df88030ac42101c38f0313ab2917c3a3030f80290afed80313aa290191e00313a92111c5d10310bd2207f9cb0310bc2208bbb50313a821269df90313a7260189f40310ba2801e9f3030ac12904af8a030eff2914a6e6030d82205fba,0xa58f03088c2001849d0313b0215cfa030f8828058c8603088b2705fbd70310c21e02c8d80313af292ca7030f872105c08f030f862011bcae0308882153f7030887281fe6f60308842904abc70313ae2002030d892719dd0308812050be030880210186cb0313ad312ccd0307ff2172870310c12103c2a50313ac2968da030f84,0x2001f00313c12805c80313c02104bf0313bf290dac0313be212e0313bd2917f40313bc3002cc0313bb2027e50313ba210ac90313b93111c40313b82106dd0313b721018c0313b62102990313b5200a8703088e1801f403088d1801f4030ace1a639b0313b421020313b329020313b229010313b12f07030f8b2004030acd2102,0x13cd20010313cc282ce30313cb2907d50313ca21039d0313c9290feb0313c82801a10313c731059c0313c62002d30313c529038f0313c42104bb0313c331029e0313c2]
-noncomputable def Zc5:List Term:=decodeTerms #[0x15b13e63c015b13e53d011f13e43d011f13e33d011f13e23d011f13e13d011f13e03d011f13df3d011f13de3d011f13dd3d011f13dc3d011f13db3d011f13da3d011f13d93f010713d83f010713d73f010713d63f010713d53f010713d43f010713d33d011f13d23d011f13d13d011f13d03d011f13cf3d011f13ce3d011f30,0x13fd3e011313fc3e011313fb3e011313fa3e011313f93e011313f83e011313f73f010713f63f010713f53f010713f43f010713f33f010713f23f010713f13f010713f03f010713ef3f010713ee3f010713ed3f010713ec3f010713eb3c015b13ea3c015b13e93c015b13e83c015b13e73c]
-noncomputable def directions:Array Direction:=Z1v #[0x504802500018f0002f301d80d000405000000002001000900170e0d003fff1c9600002d02f10591000000308200088a00000f0003ff01e200000117290000000380004000000f0003ff3400000003166f0002b4007f4e0d001f0400000000020500140007040d000bb606d40000271beb3fff00000002e4000800000f0013fe,0x2d900048000000f000d4a000010048001dd0000005d0001e600000f000cd03ffb0000370ab102860000002b9600408000000f005b04800000000202f1440003990002d902b00d00052000000000170400190015140d0001a603ff0000000203a7010001be0002b302ac0d000a1f000000001900000c0013120d003a6d000000,0xd20000000070400000011001a000000100108130000000603000000040020000000100115200000000003000009000302000e0103ff03bf0000002502976d0003ed00028602bb029a0e01018e019c0000001b39520001ea0001af03db04800e01021000000c161f0000000c000200000010013302c0000007029b0186000000,0x376e0d030c06000000121f0f000900070c0d0302ba03ff0000001217060001c0000b120d0302c80197000002940c190000000480001800000f0302890480000001bc7e0000000001da001600000f03010000000002000005001f08100d02101f000000000001000e000000000e023e4a00000001d63b03ff001c001227620e02,0x2f102a903f100000001900030000000100411000000247b048000000014000200000f03394100000003ff01f90294007b0001fd02d40d03010300000020141c000d00190e0d0308c707d60000673fff109500000008f4006a00000f03601c000000019b038c03ff002f00029b028a0d0303ff01eb000000706101930001b400,0x2b24040000000200048000000010040e000010030100000020000c0000000f041f06000000011a08000c000f04020e0403ff7d00006703fc038a00000001a4002600000010040e0c00001f02080000000c0002000000100407050000001f1e00000000000000000010040a0c00000001181f0013000506020e0403ff01a10000,0x2b21b09000000048000019a00000010053fff178f000011d93dc6349000000013f6004000000010051d861a9800003fff03960bc80000001ad80003e8000000100501020000031a1f000000020000000000100516019000000004800399150002aa0001b602816a0e050201000000100f000005001f08100e0401ba039b0000,0xe0002000000100603b903dd0000002c03ff02830003b30002d665540e0607c60f0000029630b1408000000002ce003e000000100601000000141a0b0009001711200d05040000000005051f000e00070a000e05028d0480000033012400000003a30003e400000010051a1f000000010008000e000005040e053902920000,0x4040e0602fe03ff0000000124029d000282002b2c020e0601da02db000001ca3a0d000000048000039e00000010060e1500000c040000000020001a0000001006041f000015070500000011000400000010061f0100000b090300000010000200000010060e0a0000041f190000000400000000001006100e00001f06040000,0xd0701bf03c200000f0f1200000002e700048000000010070c1700000200000000000a002000000010071b08000004010200000020000600000010071e1c000000010408002000050b0e0e070d0f00000003ff1e010019002b1f02a80e06029202ca0000001502fd530002fa0003ee03ff520e06020b000000021b20000c000f,0x1008081f0000000100030014000302020e081d080000020302000000200006000000100803e603b40000000f340188000480004f01c501f20e0823b61ac00000318611a1408000000012e80001b200000010080f0f000000048001e170000200750b1c0e08200d0600000007000209080100000000000c000b001f0610,0x1804d0000000400048000000010097e7700004403ff02b20000000192006800000010091f0a00000200000000001e000a000000100903ff01840000003101d6090002c00001eb5c180e0901b601aa000002e8039004800000000188000a000000100903010000000508080009001f06100e080c1b00000200000000000c0020,0x2ec000000100a01bc01ea0000003300029c0002be00029c048003cc0e0a060e000000030a1f0010000619180e0a03ff01e30000002303c4038c0001cc004101d901de0e0a031100000004800c4300210001994901b40e090103000000131b070005001705200e090920000000090600000019001200000010096001c1000005,0x9e5d00110035662c0e0a0a1000000d02a603ff000000020000000000100a018002fe000002a201e2018a00000004800001be000000100a028003ff00000000043f0001ca002e0e0a0e0a031f00000503010000001c0008000000100a070900000520120000000d0014000000100a408016950000138e04ae02c00000000e8300,0xa00360066290a0e0b0a14000018140c000000160020000000100b0b1100000b0d07000000040020000000100b01cb03ca00005f040800000003ff0001c6000000100b1a0a00000e1f11000000030002000000100b2015000001100a0000001b000a000000100b03ff71000000025604001c005a3f0e0e0b0406000000048001,0x280000005b000190000000100c200201000000000420090b4b7900000003dd01e701cb0002850003ed01e904800e0b018e6c0000007904800191007c007e03936c0e0b140c0000000c2004800001c3000201b7340e0b080100000902ae03ff00000001000c000000100b11200000000000000000000b0b018c03ff0000000201,0x40f0d2001000001030509010f0001060d0d3fff15a401d002a90ca709b710922f110518b601b914833d500f0d030600000b00040000001f0002000000100c0a12000000020006001f000c09020e0c04d50cae000009846301fd00000003e6004080000000100c201d0000000000000003000805020e0c02be03ff00006328,0x2ac003e000000100f3c2a000000070d03ff0014005651018a0e0f670f000000048001de1d000c005731100e0f04000000000e1f000000000102000e0f011379020307110a5c3a0e4d1003ff02e00f0d0107000000010006040003001f160e0d021f00020006030003011e010502000f0d01020716000000021f04010704,0x720000001010050000000c201a000500000d040d10433f0000006b1f2c001b0003ff4303e60e0f0d200000010000000000170018000000100f018e028700000c000000000044000480000000100f02ce03ff0000001c340e0042001c27100e0f03935c00006204806d00000003d00060000000100f02a92400002a03ff6a00,0x1f0c0a0d1007160000000100000000110020000000101001d003db0000121a0f00000001de00048000000010100b200000000000040013000100020e10170a00000600040000002000060000001010161a0000000304060020000b09060e10090300000001050f000100001d200e1032b419f4000034e8369140800000000cfa,0xa9019f379a393fff018d02c704b81011018e02c1131e160c0d050502019c130480090b161011190c0e03060100000101200906080502101102c202980a1603ff424828184a01f6322201e802c602c810110f0b020217100f05051f09070002010a10110c51000000061402006d0003ff01ca01a40e1005000000000200000500,0x875e101302ba0e03ff01c76e03ca01a66601f402cc028f01ac396f01a93e101302a802820f0703ff2e5212102201e80020019601c001cc101303011a1a050c0602060c01200007070610130a0a00000a0f0f200b0e060000020f0a10131f3c0d2d2805160f0e033e710603ff7e01fc101118b23fab0702038801ce02e501a902,0x3ff1d380316144c1015114a02230c351113001707570603ff018a01f0101301be03c70200121e1701020a02f41d03ff3b03321013040401fc03ff12040004061d1e01d80a0200021013101f020000000001020e000000000e131b0a020308140c060c10201106020704101301c05f03b21f4b78301e5a018a02dd03ff393c01,0x3110610170fdc0cc059059001d423af3fff12b21cac2afd3955018102a80b9709ee1017152a092b0a10000f1009005d0003ff018601f21015030001fc03ff050501060a190501d807020004101503897c6c064c1d22051d07048065602c1f10101502000d05000704010308000000061f1c101506215c663d03bd7c01b346,0x2000020102020004061d071a05050a10171f7c0f02ca1010200a018a01a84302ff03ff4473461017051604190302000107070b161f070204101710048002e33e03052401a60194019001c1247a0191220f1722a82ad50c860d9d0ac502dc05b4019903a50ed33fff0fc90799078009ee06a6101720060500060a0000060e020e,0x600000000001019098001bc0000003fff11bd03a800090009cc0394018a0e1909ca029800000013963fff02840001a1004104ba02b00e192814010b408002a01601060001eb11255f20f623881017036d0237018705250f322a5e01850703ff3a01bc1017019f04800c2c292a2c0d405003d3018f039869670192101709,0x1a751d0000001d3502a10014001303d704800e1a0406000000191f000000060002000000101a0b5b00000001a8048002ea0071000b01d1460e1a0d20000001000000000017001c0000001019139025ad000001e401804f0000000c8e004080000000101903917e00004e34010000000480005e0000001019100e000010021f00,0x1b04000000001f09040000000402000e1b3e0c00000001b403ff1a00100009260c0e1b070000000002000003001f0c0a0d1a091a0000000102000000130020000000101a0d200000000000020011000302020e1a028601e4000003ff286000000001d4001e000000101a02940192000002ac03ff03ea00000062000800000010,0x3810003d0000000101b03ce1800000024303c0003ff006657200e1b19080000040102000000200006000000101b101000001520010000000e0002000000101b028b6d0000002a3101c800310002e003ff02a00e1b1a18000000292703ff000300564f018c0e1b029601ee000002a401a103ff0000000190000e00000010,0x101c01ca03bb000014180900000001c8000480000000101c121f000000000001000e000000000e1c028401e2000003ff266400000001d2001e000000101c10080000121b20000000040000000000101c0b6f000000028603d20480007b002f01f1640e1c01050000000300020005001f011c0e1b01dd048000000f0f1000,0x105203070408165103ff15563b16101d04021f1b00070a010503001b000a0000101d541e271a2e01a913531748376e094803ff03d6101d0d346d730d02d003ff0e0102b80a4f02003908101d02020202040202061f02000200000200101d03030000000000010003001f0e0a0e1c019702f800000b110e00000002bd00048000,0xf409fa0da63fff0cf201b302842101b902ee64101f050c00030400020100000207021f0810101d019c039f030d280e0d000a0a03ac3503ff01830e58101d0a1900000200000000001a031f070006101d019202d10306220e0b00060801c629048033032c101d1c2501fc03ff0f060a040c192301de0415080a101d01be3c03da,0x5070101900a0480181b0e101f01101f000000000001010e000000000f1f1a0d05020502000002021f0403030200101f02001f1b010f0a0303020119000c0b0a101f0100010005101107091f03030004030a101f0102050503121f02021c000300010502101f0503020000201c110408010100020706101f353d03c27a03d803,0x1216052d1f00001610052b1f0000180a052803ff00006703ae0000072703ff0000018d03ae0000072603ff00004103ae000007251f0500001b1c062403ff00004d03a00000072303ff000031038e000007220a050d2f1e0512110e07406d0203ff018201f8101f030200020100000405001f08100d1f7202ad00050c060f,0x45755028000000456200a0000045603ff0e00000455028000000e00055501100000000006537f00000600055203ff00004902ee000007521f000003160000075277692003ff02c8054003ff7d2a260380053f1f07020218053f01ff32195b01ee053e1f0c051120053d1700007f4a05391f0a000004331f0000031a05311f,0x1a00056102180020000561018d000004800005602000000600055f20060000045f350000028000055f0800000200055e4104800000045e0100000800055e1f00000600055b0f020000045a03ff0a00000459048000002e0005592000000200055901ff0600000458020000000458028000000e00055820000002000558080200,0x3fff03c301f5001500068c028d03a80e675a32000002ea1843000000048000260000001067181f0000000403010004000201020e670e1f0000050202000000040008000000106703934f0000410292048000000001b20032000000106710000200000563019404804902a6000562050f0a2000056220050402000561071f0e,0x6197203ff07000003eb000001a6038c09711f090012080000076f140a00001f00000b14096e2000001f1e001b0800000a6d02a103ff000001de00001603ea096c02b701c8000003ff000003dd0296096c200a00001600001d14096c03d529000003ff000002fe02d2096a03ff38000003c7000001fe02b6096904d802d10000,0x40c00060006101972060007e300000000003fff0002b62bb618ee00005007b210f800000011800001a600001a723d000000000003ff001402dc01c60000043c01880000000188000a000018720300000000001f0002160c0000000408000000080000000018722000040000000000150000000f0b000000030014000d0008,0xd1f0000000800020000187213000700000000000600000003ff3c000000031a650002c20001814a1972050007950000000000198500308a3fff04d900001a10dc28ca00000011fc0003d200001a7239000000000001c700038003ff25000002018602c40000000190001e0000187219000b00000000001f0000000404000000,0x410000000504803300018700029b018a197204c100000000000ff0003c91239b3ce200000c01de01ee00000040800009a4000018722300000000007e0003e1029903e60000000e0e0000000480004a000018727a000000000001b50001e4795200000701e903ff000000018c0012000018720800000000000b000e0706000000,0x1a720300000000000600397403c50000034b1800000002ee0004800000187203081b00000003020000001600200000107203003000000000001c00000059048000000002039b3c0003cb0003d70380197205000a00000000001200000001a003ff000000020291070001ba0002b5028c197203002600000000000e00000024,0x140000001108000000170020000010723e00000000006f0001ec028908be000001f440801cb50000000c93001bd80000187204000000000007000e0f44000010048001e3000000610001de000018720104000000200d00000005000e00000f7201004900000000005800079d0eba38e900002f09b702fe0000002de400408000,0x90419730501ff00000600018c00000280018b00000000000000550000005600187302010000001c08000000200f011b1f00000207100000167302001d00000000007300048007f726fc00007d22fb0fe60000002e9700408000001a720100000000000700203f02b800000702977e00000002f1000480000018720203,0x80000001f0b000000110c081f110000080b0c00001673200100001f001500000216000000000000001d0000001e001873020718000007051f0000181f18000000000017080000000808197303ff028000000001e53c00000001bc37048001e601bb000001ff3b38000016730b070d000007040200000d020400000000001f09,0xff00038a750003890000007600000f750100000c00200000000002040c00041810740e00000e0003ff560003ff0000005600000f74030000000000010e0000000e1a000000000004060000000620197302000000040a0000000a2000040a0000020a2000001573040b0000000b200000000109030c0200000c1f0a0000167308,0x1e7000001ff0196097a104d00005e0000310180097a0e0a00001800001620097903ff58000003a7000001ae0286097801f905000001ff000001b401ae09771f00002000011d00020000001e00000f765c00018e01e90003ff0000018e002201ad01e90001ad039810760a00000a00061000060000001000000f750480000003,0x7d1f04000000000a000000060320000500000309040000167d01dc0480000001db0012000003ff110000000000000001a900000001aa00187d7401d100007300028d000001d2028e0000000000000003ff000000048000187d0e00000a07001f1200000a7c070000040100020600000a7c160900002000001520097c7d6a0000,0x1f115000000038d019f03ff01f2038e000003cb1601a00000167e020600000000080000000a2002000a00000608200000167d020a1800000a1f11000018110e00000000000e13000000131c197d10080000001f0b0000001108101f110000080b080000167d1f0a00002000030000090400000000000000090000000a0018,0x7e2601bc0480000001bc018e03a70000048003a702d8000000000037029c000000029c018c197e0480754700007501ed37000047372b000000000001fc01c000000001c026197e071d00000009170000001f0f080a2000001e18100000167e0d200900002013060000090617000000000001180000001808197e048003cc0000,0x101000000010a16000000161c000000000008080000000820197e01a35b00000002ed04800000005f4101a402ee6000005c03ff420000167e20130000001c05000000150a201c15000013050a0000167e090a00000007020000001f0409071f00000a02040000167e2019000000080c00000008031f070700001a0b04000016,0x14000100000c02000000000000001f0000002000187f048003f0000003ff0002e9000003ef02ea0000000000000003cd00000003ce00187f02a002b203c9000002b201f80283000003c9028301e50000000000048001c000000001c00180197f22018600000001cb0500000003ff01bb2101cc0480000001850601bc0000167f,0xa0a000000000900000f090010000e01800206080000061014000008140e0000000000080a0000000a20197f130600000002200000001f0c13021f000006200c0000167f011400000200200000131f00000000000000050000000600187f5103ff00000001f36f0000000c018b5201f40b0000048070018c0000167f130b0000,0xce000280000e018206000005001007000f0000000800000f018248004701ec0004800000470001d83201ec003202ce10018151000051000280520002800000005200000f01817a000079000480510003ff0000005200000f018120000910001a0000090002021000021c1001801d00010f002000000100100a0f000a14100180,0x1ca000001ca003602800036000000028000000f01842000001f00160900150000000a00000f018420000020001e0000000005052000051a1001830800000700060100050000000200000f01831900001a00051f00060000002000000f01821f00001f000e20000e0000002000000f018201e401cd0000000001e3000001ff01,0x601000000060c290189010102000000000000000200010100000002000000000000201805000000000000000200000000000029018901000002000e0f000d0000001000000f018812000d01002000000d0012030100030810018703ff000004800001f502890001f6000000028a00000f0186020100010000000200000a0186,0x151d0b000013000000200e00190f0200000300000008020003171400000004000a00002a0189700000004101b30003ff02b502e200007600000001f115002e0601d400001a0000004b0a0002df01d501c1000000533a01d600002a01890a010a0000150000001f06000203020000170000001d040000000000001700000000,0xc00020101000007000000060a070000000a10290189048000000002d201ab002b2501930000038c00000001ce77001d71028f000036000000100d002a028301e6000000330383019e00002a0189010c0100000800000003170009020400000400000004110002020000000b00000001190500000020122901891d000000101e,0x6010600002a01890d0000001b0e0002100600002000000018050005050000001e00000005050001090f00000004000800002a01897c4f01f20000038a00000001c26100048001ea540000290000006501a000300b2c000001c300000002d745240000002f6e29018920000b00000c000000040e0000170700001000000004,0x1cc5d03c900003c00000048040020430480000001d30000003764001d01a101ff000000543c5000002a018904010100001f0000001615000300060000180000000f160000000200000100000007010000000002022901897c0000004f5700646b46000001cb000000019a3e00532c4700005a00000003ff40000d10160000,0x6000000060a00030b05000000010c0a00002a01892c5d01a80000020000001106007b3c01eb00002e000000051d00782b0480000020000000050617000000020c2901890b000000103900048003b901ba000052000000572e0002a701c0019b00004a00000002880700254f01b50000005c227200002a018901e60000006710,0x744e2901890a09010000050000000804000b0c01000009000000080300141f0d00000300000007010800000002002901891700000026018d0001b4582c000001d1000000232200028203ff01b500006e0000005601a6003f01bf610000002101b401a600002a0189010000000207000c060200000d000000010200101f0b0000,0xc00000e00000008110005000200001d0000001518140000000502290189030000000402000404050000010000000603000806030000000000000200001f08020000000a050200002a01894e01d82b0000039d000000039e028200019402b903ff000003e900000002c8350001e702e832000061000000039902b903cc000000,0x2901894d00000001e43d00234f16000059000000029e01db003b6f5000000b0000002c210044048003810000000385019f02a000002a018902cd02b501d600007200000014018d0001fb03ff01ce000001e0000000018e028f004f0d12000003ef00000002d1038802b00000006d1029018913130e0000080000000207000f1f,0x3a29001901874e000039000000520e00081704000035000000028e02dd2900000003ff03ae2901890107060000010000000401000107040000030000000600000001000000030000001015010000001f1a29018903050800000500000006060001070e00000b00000008000001000200001000000011061f0000000608,0x201000000030000000c0607000000100829018a03d701ea01ed000036000000029301df0002f501fe77000001b10000007837002b200b000002d70000003f0397730000000480038c29018a010000000b0a000401020000030000000d1000060504000000000000010200020404000000001f0e00002a0189137556000023,0x2a018a6c610c0000029c00000002a5070004802103de0000018700000002ac01a40062026400002e00000002ef02c301be0000000101bc29018a03000000201c0002080a0000050000001e1a0004060a000000000000040400040f0b00000012050c00002a018a12070a0000130000000b1f00120b060000130000000b1f,0x200000003000009000900001a0000001f050005040000000000000000002a018a03865702ae00007e0000000195170001f319028d000001cb000000029c4e0003ff5003af000066000000019d39080000000a1229018a06000000150f00040e120000170000002008001f041b0000070000000c0400151005000000040004,0x10004000000010429018a02891201f7000002d00000002f02a000029009028600000f00000002fb038b0003ff6e039100004900000001944c2c0000001d0e29018a018c0000007d0e00048003f10e00003b0000003e02004301a45e0000090000000e060042611f00000010010e00002a018a0b0000000c00000a000a00,0x9018429018a1f0000000c1300001111000004000000080a000a03060000000000000a0a00150e0700000003080400002a018a100000001b0b00110113000011000000200e0016031400001a00000019010004030000000001020000002a018a0c0506000020000000051a000d010f000013000000071b0016031200000200,0x6000800000a000000060e00080d05000015000000091f0006070100000003060200002a018a0c020e000009000000020700141f0b00000a000000081200060701000000050a04000023018a02e203ff019d0000650000002e3700028703b401ae000002a800000002dd35007702aa01b200003b000000019301cd018e0000,0x2f7020000018c00000015750003ff03e11d000001c6000000695b05000000020429018b010100000300000001050000070700000300000006020000000000001b000000120720000000170828018a0505000011000000200e000204040000130000000c0700000305000001000000070702000000020428018a07000000030b,0x3080b00000300000000040001000100000002000000002a018b08010a00001f000000160a0005000500001a000000130500000403000000000000010201000000000229018b01001e20010000000000000100001616010000000000000000001a1c01000000161006000025018b03ca03de1300000192000000751b0002f5,0x2100000001ef0292002527020000400000003c7d00029d01e203ff000001be000000018c02c9005c600300000023553200002a018b01b8029d03d800007000000002d701e80001af028003af00000f00000002ae029b0001f1028e03ff000020000000042335000000142229018b04000000080b00100f200000010000000306,0x1800048002a401dc0000250000007851003c1e1e00004e00000001bd70470000000e3a29018b1d0000001a020001020300001f000000160a0001060900000300000004000008091400000002000200002a018b05000000050c00010001000008000000060b0003060900000f0000000f200004020200000000010200002a018b,0x2e1d00004800000003b803ff51000000401229018b6f0000006e000024542f00006900000001d0650014341f000003000000120d0003df2003ff00000001da7702d200002a018b08030c00001a0000000f09000a000a00001e00000017070000000200001f0000001a0602000000070629018b03ac0296019400001f00000008,0x52001f01c301a40000750000002b01a20008111c0000230000002a0503ff00000001d802a829018b35000000019c650043019b5800002f00000001c60195006f01f5018400000300000018130002c0048001bf00000001c901e31a00002a018b0184029c019900002b0000004370003202c0028d00005300000001e502ba0010,0x3a2000007018d03ff0002e6004f2e06018d20001e0004000007018c0504000003000000080300020306000001000000080500000000000008000000080f060000001f1a28018b01000000050800090b02000001000000090c000d11040000000000000002000a0406000000200a1600002a018b227d01a200001f00000031,0x93010003000f0c0601927a0001c5000480000007019210000f00020006019220001e0005080601921f001e0018000007019103cf0003ff0026540601911f001c000b060601901d001f00040606019010000e00020000070190048000420000000007018f0300200006000007018f01ae0001ff000480000007018d03ff0003ea,0x1ff0001f06606019903d8000480003e000007019902a500018d0003ff02dc0601991d00330003ff039e0601980400050010000007019801990003ff000384460601970e0019002000000701971e001f000400000701953c00610003ff038406019428003d00018000000701931f0020001a00000701930d0003001f180601,0x793e07019e4a006f0003ff02e406019d480075000280000007019d1d00200018000007019d10000e0002000007019d0a000d0020000007019c0700080006000007019c01aa0003870003ff038806019c0f000a00070606019c03ae0004800001c54206019c51300198019f01e203ff02d407019a1a081f0d190b0c07019a01ab,0xf031f180701aa03ff1603fe4503905f4a0701aa02000b001f180601a901a40001fd00048000000701a8040009000f0c0601a803fd0004800003a200000701a81f001600150e0601a105000f0c0401a026003b00018000000701a0070008000600000701a01f00180005040601a00a000f0020020007019e03d51204801d039e,0xfa1303ff2f240701ae090010011f03020701ae675a50029501a003ff03820701ae20021f051709080701ae019a0001ef00048000000701ad070008000600000701ad03ff000394004d2c0601ad09ca000f9100208000000701ac16001f001d180601ac03ff0001f600039f02a00601ac019e0601f70504800d0a0701aa040603,0x80d230480060501000000012006051e001a021f08060320160904081a0407031e018f19280480510607030f011f040b1b100a0802050f03ff018703d702d801081c0902050b1f1a081b000a02090202000102052006015c1603ff2211656607000e003f32000501b604000d001f180601b104000d001f180601b001a10201,0xec7504090808022019161508000808036c018703ff02a103840f5518090801bf0401963f951584408006070b000a03f901a80480060711001303b801ef0480060711001f08120006070101952e195201c903ff03d60806090201060b1f1e07061517021f1e0506070601048002ad1401a5496d4608062011020903050407061f,0x58408f60cc220ac04a4070b2c03ff025e02a001ca2c070b07080220040004070b0601cb3d02d14602cd03ff03fc2c090a0b031504131f2002080a03ff04750f02f201e4039d02e7029a090a150025550204800609100002201b0606091410060414200407092f0191028b5d02f503ed04805e08080401832d03ff03ac02d902,0x2123fff15d81590070d12430003ff3c783a070d20018a048052018002ce36070d02801301c3546a01ce6a070d01b103ff4268601e01d8070d0701da1c115001f10480070d0b1f02180b130a0a080c05061d1f15151c04080c081f091303120f08080c02d101a41204805f03b302a402d258090c0900041f1210060b40801ba0,0x713060d00082002000713356f0185018d01f902bf01c90480081208002010110d08000812110014110c20061103ff028401c6205a02e8280711019303c501b7018203af039b6b048008100301d003ff02a802db019e6c5702091020140c02041802070f13161f0e0b1b1206080e01039e028503ff01bf4e231128090e0201f9,0x190620061501480036048003bb03e40715040004201b1e0615500003ff00123e061501b801a403ff1e446a0007153fff168a06eb058613a01e9003900715036920019d204f03ff01b503a80914110818101f020614166002806d01c45749020814150004051c2003200a091406000104071006130203ff0202bc02c903920480,0xa03e304805a06170200001d200606171604aa0202da1b0bdf4080071706039703ff01c21f1110071703ff028602b901e50184741007170201840480018c03cf6201824c5009160811010e1f060407160b201f16190e040008160b048026290180572b6f0a09160907010313170d1f04091609620052039d6a04800715060006,0xef01c80972091c380007000820120703040703ff29240e1a3a0002d900074a0a0e01b1552e5a03ff03c80e1a1b0003001a1f0000031c020305040e1a060302ea00050603ff3802ed0301ba0f492a0e1a028e0e0e0d01eb038b03ff1b0d1201c719230d1c0f1a023f00242d03048007196e68019801cd1503ff02c42208181600,0x1602040c2004071f060303151f0e04071f1b018810048002f50744071f712501b70701df03ff02d474081e1f041902080a0504081e270008031d0480061d5e16ba01f63fff2fee159b028c071d0c001f180902061d37080b0b01b303ff01f801a6081c0a021f0504010102081c201b0a0f02030200081c2d4f03ff01d7048003,0x3503080007331a03ff2c2a555601b7604a1020030000000003021f020205060b06040f200902e31102b70102c154048002d0028c029a029d6202e701a246102001001f0018020c0501020a000c07040f202fd722ec40805f17fe01a1019001e05e01871fc202a5049e0eb717d302fe10201103f605068105840be34080071f12,0x1a36410221c0012000d048010171f01c5580b01b1537c0f200200020000200201010b06000b05080f2027020187000c337b4e03ff019e01e065029b02b41c0f2001000700000307041f0a0e051114020f200200020002030404031f0100020d201106db370182037906c503983fff05ce05a60ae90adc16fb0c8c0998102001,0xc800bde018103be2c01de10260b01040030133f03ff4503006601c970500f2422004200091221510b200503ff1d10080f2407020803000101000a18040e001f000a10246c02db1d01b65103ff3748152e01f4731a2b1e0410243101040028273f03ff53080102b401e50182560f2202f00d04801f5738701b127f3901830031,0x8518ac40800c9616a507a8018703a605ec058b1ee614be03d005860dc622be102630c30cc63fff08f906df300baa480ea201f116bc049f02de17d504901ca6102667280f394e02db03ff36018503b601e601dd0801a443061026011f061200011813000e101300010004102604b008f902c3178302eb15dc21813fff098c0cf5,0x72d1f041006011602072d0516041f130902072d0100051f0502090404092c03ff018a01b4592f02bc10072b1f02802002af02b801f50480072b01019b3903ff730302eb01fc5c092a010000000120062916180002062004072905160420190902072903030d000f1f0c0e08280401000016010100060203020004200c10262c,0x2000072f018204805a73018e01a838072f0507031f050c02072f0101031f03000d0806092e19853fff1cbc0dfb10fe0afe21d4029c03a6092e03ef018703c502bc03e102fc1f04803a092e03d403ff7f01a0028301aa02e902a746092e0be602d83dd71b870ef102b2408025df20092e04130e1f180a02072d0d011f07060600,0x2cc118a3fff22da11b61030100000000d14071d0b1102081f12080f3050001e004158151e01130003ff1702040f300401c9030c0001ca01fb4303ff2b01e61e018714042210300b0000000c0f031f010e02070200020f3004001f0006040e05060300010403040f30011001000205090f051a051f0208000810300900081215,0xe903a02a127003ea043fff587f041032048001a70518020d01a2077603018e10011403cc5010327602bd1201db492f2402b0038503bc02a8710e048001fd10103201d703ff1f02b6253601e901fb021001b1523901d201905610320102060003050f04000b061f000408001032551eae0f01ad051c9f289a11873bb718e5228f,0x5e02019002800202018f0201018f200202018e01ad7d028003018d15152003018b048001c501c803018a1101200301895a0280480301890280751c0301881e7e028003018803d101c77c038f0480056f01e703ff03ae03641d20024b0e1f10034802e60480024703ff01c901b90390043a3e03ff03c01c043a1704a6001a0501,0x901ac0103ff01b50a01820c01fe01db780901ac1f00040108020208040901ac120b1f100401a8071f12120401a802d8039403ff020401a716150d200401a61f1e0201a00196028002019b1f1e02019902080201981d20020197201e020197020002019603ff460201950f020201951002020194080202019302000201920480,0xa0d01c204807c03cf02f102d80501c020081b17160501c01b0e0b20020501bd02d603ff03bc038f080501b915201b1a000501b90a1d1f0c120501b91d200217060501b8010a0b1f160501b40500031f08100601ad03734f2a3401bb03ff0603b80901ac070302040b1f001c0801ac2d3ebc3fff2af12e8a23d717a021bd0fd4,0x8e0d01c2020000000006021f020309080c01c2504a000f0200351702a40c01f503ff039c0d01c2060400000000030112000f1f1a0d01c203a00287000203ff0003f70373029f7601bc02a80d01c203f531000d01b80001d7511d03af048001e77c0d01c2030700010f00200d040f0104080d01c2170900030d00002002060708,0x402001f00191d1e080c01c3053fff000009c018c90125c1000cd01bf42dc40abc0d01c301ff0000266100019500327001b62a0c01c31f0000040b001100060e16060c01c3089203ee000015d13fff05d831b0048b08b513f91dee03b40d01c31f0400000103040001020202000d01c3081400030a005a1603ff2e31019d01,0x3ce03ff01a76501ac1c03ce01a701ac03ff651c0c01c5370428040502862802860480023030039e0d01c4010a060a1f050605030609090e0d01c4072008000c1f0b00001516000c01c41c00000404003900048002bd1c500c01c30200000000000300201302040c01c302f800004a240003ff00039f03d303e6760c01c31800,0x1b01ad1b01c80a01ca0c0612200601041204140a01c80505200a200a0601c71a19051f06200601c70e018a01b830048003c80e01b80480018a3003c80c01c516191f090a1f1520091a0a200c01c502b83603ee03a703ff038c02b803ee03ff3603a7038c0c01c503ff039f029a7901a401bf0480029901a303a07a01c00c01c5,0x205141f08050802140c01d901cc04807b0901ba01da01cc7b01ba04800901da0c01d9151f0a0000051609002000060c01d9030b0f0b050d0f0d1f030000040d01d8111412141f0d120d09050202020d01d8191f1a0008200700000708000c01d801ad27642701e64a644a3f03ff707001dc0d01d81101be01ad048001be01a3,0x1da110f0e0f1f100e100a1900001a0d01da02b64b374b03cb3537357a048002b702b7019e0d01da029e019201d901924901d101d901d104800383464601c80d01da16022007190e16201902070e0c01d901e90c03ff1e03a201ab01ea048003a10b1d01ac0c01d9048002a9496d3e02e903ff4a3d02aa6e02ea0c01d91f0808,0xdc161f15001f202000000000000c01dc010207020b04070401162020140d01dc060120000d1c06200d01001c0c01db03041d04081f041e070303200c01db0101011420140101200114140c01db1e0804041f0d1d032007030e0c01db13131d190720131d071319200c01db0201824c018202d902db4c02db03ff01af2a2a380d,0x1df1817151f16200601df02080c071e20020c1e0807200c01dd080d0209041f0701030e0a200c01dd04090b1f0d0a040b0d091f0a0c01dd18071f20091e181f0907201e0c01dd018d048002b301eb019f01e5018e02b401a003ff01ec01e60c01dd1f0d1b121605201c150e11060c01dd0b1108110911081120040202020d01,0x802a02802a0601e702f502f603ff01890480018a0601e7200d12040d080512050c0a01e60605050f06100601e301a301a40480028103ff02820601e30f03001000050406000901e201dc029c018f0480029c03c802a5018f02a5740a01e2525101cd01ff01ce02800601e15d5e7a7f7901800601e101ff028001c72d01c82e06,0x1df155204806f01bb446701852001c501db48572301985d57061501f006061f1a1f1a0601ed200f0f090f08080f08080a01ec167e019101a27e01f002ed019102ed04800a01ec0102000200010102000901ea201f0619051a0601e90808050205020601e90a0a162016200601e901a201a25e02805e02800601e701d501d502,0x1301f0020928120192193f522b0c0b0003b003ff23030f03040f081501f00c110e1418060512170a03011f0b060609040000001501f003ea0a4b0480039b5203c907192b2806028e01b2103201a304393c241501f06b2302d801cb4f2701af01e06303853903874c780d028507048003df4701aa1501f02e02dc,0xbf521501f1200214113b14290201b3231f4c071013000280029b1503ff03b61501f002000201030201000b010104000001001011011f1c1501f0010101010402040412090a010303021c0d131f04081501f04d5a614e01b90185584901a3048003c730261b2202f202ba02a8038140041501f001010601000001000000060420,0x40501081f020a000501051211030b0c1501f103071e061606080d1f08080d09090a0504170601121501f10e0101070803090a02040502031f020203000303021501f101a2612c048001b01701c354377f080a02e0145f140120231b0a1501f103d3028a028012018f01bc02bb048001e901bc038603a407080e01bc6b780701,0x1c0c1501f21602aa02c002b501c903ff4e01cf01833e407e230d310001b901b92166441501f20f400b14727f264e029a5202f62f04140503ff02b301ab038d30361501f10409030807050a1408140503000408150e01161f021501f12f1f284f01ab505d197c03ff2201a60853136b02a202ab3d01c101ba1501f10101020509,0x1b46e36018601bc03ff03cc3323280201b301f103a70192533e1501f25037181102114b196514070c0d048003f22029090a040c1501f20e050813180211080906050220130c0607010200001501f21e071620130c1906130202020d010d080f070106021501f2018d7a1502f2038b194c3714776c09048001cf02b03d06390f,0x1a0706010801041501f3020204201b040500050f0e010a150d030a060605021501f301fd01b24d028f02a0102901b8018e03ff029e01e12700275c5601b202ba02b5041501f32422480e27177f7701f73811280f0b1d038f02ee23048002f1018e1501f202020400010107070f0401020100011916012017081501f250173647,0x2f703ff01b3426f3357018b03da01cb028e01b502bc01861501f30191019a0a4f381501e801975001a001811e029b01e303ff4b0645462f161501f3090a000304010e09040a0702110d1f0300030401021501f303bb02f24950272803a003ff5f383d0502da3c03947966137e2f501501f31b18030601021a1f050403001604,0x2a9028a2001e1029e03ff01dd01de004b24281501f47201de6b5703a7048001f167018701935c384a38141e492e01d70194441501f403ff03a955074c4302f302955f23274c01303101925d3301b70180381501f42d74445948115e0d5002e703aa420e332302e1019d03ff02eb02f80c1501f31c018a01a63101b801860187,0x20051110041501f41d70018d521f3101f6028904806101b04d1c180401d05e02ad01cb0186461501f403b001fc01b402e50480019902b101af018101da0199416e02c303b402c201b3018f02b501c4721501f47f19650e56650f4a5903ff03867a50038103d2029501de3a091f2c1501f401d601805601fd02e26301cf019b33,0x8102c001bd02a801d704802a734a13210e635016431b2905231e1501f50414170108090b0a02140b200402050e04080401061501f5048001bf02bf080e03029802f9621a1c011323382e16187101df6e1501f504030a062f2c37386f003d3c030c0f018001ae02ad0703f704801501f401020108030101000112110000010219,0x494006131a0c646f1941280a08116501ee02d302ce01b104801501f52005195601842d7301901b02dc02a63413321d03ff02e3019b01cd01f1241501f501f37e7609323b048002af01cf03a802c860327f4e2e295802a801f2361501f5028202b73402ce0802c64303ca03837e2e4e750389048001c63501fc221c061501f501,0xdb02ea04029003ff019216180402901c031f0a04028c01d302d52080030287200d0302040284048003da2a0302830203200302830f0500040402821f0604020402801120020302800a4704800301ff02c904804e0301ff1f0206020401fe03e13fff03c805e00401fe0f3104800301fd04806d060301fd01ff2c0e120401f80a,0x1672595001b530090201002011000606011f0b020f0e191a0700020202000402bc2e3f12000402bc01100202af2301b501ff01860402ae0203100302a90101200302a70917028003029d0917028003029b01012003029b1f04030604029a152f048003029703f403fd04800302910e100203029106181f04040290019103ff02,0x102200609408029ed0e8220c325cf23950407090302041f0a0406071002d33503ff7402dc6c070715031f08160606071c03cb54048001d001e240070706d807fa3fff0ae601c20cac02a807071f0c020404100207071f07120910010407060d03f2019d601a03ff039a0705200906021f1a060501020603032006031104806c,0x70d03ff01a002a05401b602860196070d014303ff4a03fe01c9039d33038e090c0501a51c048001d71f018b5626090c1f010b0114030202080c03ff260300012a0d160c090c03d51be9140df91ef31c9a4080070b02ca02a76701be04805b01dc070b4603ff01813b4e01ae077340090a1001b10e0288252c048007090b0010,0x4192005010e0607131f0200000202020006091204031f1c0108061101af02cd038d029902ff048001a207110104406c03d7038703ff1e03c809100303e711019b03ff02b627397a090e010700021f0c0e070d5401bc3c02d01203ab0480070d0b871b903fff06ec07d012e20ab4070d201e1002021a02070d0e1f0310161410,0x18c01c902b40480028a09160900041d201c06153202d7191e04802703e00715101d1719171f0207150c140c1c0d1f1a07150408029001db03ff02be018f01ba5009141902f004804a4a01db0a7d5009143fff19c710fe02ec0ac001820d9210e403a209141b1a11010a1e1f1d0e091402bb03ee04e13fff33e001dd0de60713,0x21f060003060902000f2001350702ac01c71b0480071f0420030d091f06071f030002030d1f100c081e012000020611020302091e018b03a104be01a6028908854080071d0501200502020302081c0d2334028001e30001cc07190f0419040c2006190205042002071207173f01a80480019301e502ed50071701ef02d13a7a,0x100030209071f00201d1410261a00200b090a06020a17130c03090a0f240706000d120000000309051f00100b061022010600010102041f000203020001000210220b420334023502f6145e0a6f018f02fd03ff58028610200400040003180206000707171f06100f200209061f010011040201000104000e2003030a070e00,0x2ad01cc0480092c02ad01a25f212301c94a03ff02a2092c3003e9643404804d216501c8092c1a200a04041c04072923cf34e53cf02dc2408033f412a00729020722254f02a303ff0903d009280303040106040502200505050407080c102603e8039e02ac5003ca4001ac0a2b4e03c801963801d2048002b210260c0e060700,0x405040f3016091806200a1402020000080402000a103007010002d40283430480072f12ea01fa03973fff219c17bf38c4072f2009010e101002072f01ed018f786a4301cb03ff038602b0092e0801bf019f2204804d1b271e092e020520010802020502092e070a0520042d030a048002cb3b01ca062d03da02ac047a0502f9,0x8e0310020301891f191e1202057203ff5a02551f13000000000b000000160109031210103305030105000e0b050904000b051f060c1032141f09040f0600000106180118020c02103201ea4d73038e6002bb03ff740001bb1501d4416101ef02b81032060001000406010c050309191f0c0e0f30030000011f14010904080109,0x560d01c203ff42029d019801f20501c023019d010e03ff01e002bc0701ad029e5e4e01806103ff02940701ad01ce03ff135002a9038f018e019f3c0901ac7f03fd1d02b501a004806e0183580901ac0f0a0201a201b9048002019f100a0201991002020196011002019604801202019403ed04800201923a4002019101100201,0x1c501ea000043140504f543408023df01b80aaa0c01c31d000002410703d90301815d048001b80c01c30614a4000020a83fff5018fa440bbd17a908c6160d01c30a0000101f000c00050b04000c01c3090f0000140e19061f070d02000d01c3110e00001f000900011907061a0d01c2048015000201b7000183000c5a01eb3a,0x5a028501c30289048001c3028502895a01c304800c01db0d010e0020021f00001516000c01da019d6370631701d97001d902b903ff64644c0d01d807200800051f0600000d0e000c01d82ad22ad1408015ad3fff15ae0601cb2929401640160601c9060e161f0e170916090c0a01c804807a4e586301f503ff4d64795701f60c,0x204180203200c01dd02011f1704130120030218140c01dd0f0220150619101f0501161a0c01dd020816080c061606011f0606200d01dc019501d92840048002a4019528048001d94002a40c01db048003c303be6901fd02cc048003be01fd03c36902cc0c01db04802102c401c84702cf03ff02c3482201c702d00c01db01c3,0x2000d080102090a1501f001f73201c4038203e8048002de1803814902df01e901d102b37501ee01d559390192381501f0060520191f1a0601ef020a090b0a0c150915200a01ee1c161406161f1614161c0a01e202a602a60404800404800601e10e1315201310061506100a01de08200007000d1f0e000901de020204031820,0x204040e1501f1061103191f14010e000810000203060907010408001501f1020001010502000007010b08010201020a1f081d201501f00100020000000000030205050004020e1e101f09041501f03e624e01887901bd2d7702e102e0039f03e93b01c40b03ff02aa0288038801805c1501f01f060d01060c160510041c1b1a,0x4a1501f1130457373c018f4001c901b502b67201a401d603ff01f6126a03616101b01501f1048002c90d19147301ae187502e9311a019c018701dd01b603d502ea0603f901981501f101f9029a01bd018903e702cd1401db270d019f03ff2568019801f659019c03903f02fe1501f1011f1318040c070205040203050808140c,0x60405010102001501f201cf567703d403ff2b2c4b1f4a01cb0181039c02e338018c7f0c4501bc761501f202bb38028301f70401f303b77002c703ff029401eb53401364273c21039e02fe1501f2031b1f0c010a07180e040102010a080308060803021501f210042f032e0b1301a5612407334b7101c301ac03851f01cf0480,0x28b048001f41501f306070100020205090f1f1c031a0b0e1f0e111200121501f303ec03ff1301f44d01a603f37802f9380f2878235202fa6f028a3f01a0601501f30809010a07020104040b08031f100f0704030803041501f3140c200b07130b09151e110c050a040f000f14070c1501f3140b080f12021310050403022019,0x21501f407020906030310091a0906060e11200e050711060c1501f40d05071520090e000e000b0c040c070504020001021501f402201d000403171700130e0805000511021001090a1501f438723b02ba01c603ff1322355220716d6c01d902c201c57b01913a581501f41c19043136043a5b2115253b4b5901a523038d03b1,0xb13111100080303001b1c031f1c1501f56302cd03b25301f802c901f45c02cf01ba7302b003ff02ac01d401880701902c0c201501f50e0411080912020b0a121805170c0c20160a1200121501f503040c493e292c530601a901a6071a1f0186029003951803ff03e81401f4200818191e03190711020908080f180c07030706,0x970405100302951f1a140302950c060d0320000007029201ff01a601ea0302910d1f0d180402900f0e0403028503e70480038203028301ff01de440301fd01e701985202895f01a9019a01a91003ff1903e501a102d401b1606c0b2801281501f5020203060e070302020d000f0b13200705010a06041501f51e0b1104010620,0xbe0e10070f1f0f0c0702b0028001b957400402ae7a01b304800302ad1b051f1a0402ac201c1b170d0b080702aa6201b304800302a703ff03ca02820302a70f0e080302a7048003d502bd01ea0402a603a204802c03029d100d0e03029d1f0a050804029c15102003029b201f070604029a0a2005170707060702980607200302,0xa75555334001ba0180440b0403ff106810260303061f02000e0203080101000a0104102601000306022005120406011d01030a0610225a01d34201d84502f903ff018c0e2a028c01cb3743051e102203ff02a6019a353f02cc2c071d0a0f001f080804071701f428048019112c08071313041f020206000703020102c0020102,0x60007035801b25703ff2c01e718070320050300090702000802205701b401934b03ff039a07001f0405070c00040700061f190b0c00021313041a1e0101030f1a0a0601041501f3031100001f1c010c12030910020d01c312152001180e00072f010002010120062d0209010f1f0e0007291f0220041402062901f615018201,0xf20060d0201dc01d203bb03b203ff01e801cb58090c03018f004803ff02920286070b05061f00040a00070b1f000700180e191512090a010001050020060901a51ed0190582408038fd0cda07091f0000050602020208081f0a2003070100011c0d200607021f021c060e0007070203ff057201dd04bd40800705010802011f,0xfd0480071302950202c2029501b8048006110a0015100b20061101ad1403ff2624060407113fff20ca18e403f00b962cf004fe071106b1408008ca039816e237971cf6070f0f000203ff01ae01a8060d02a408bd083fff07c80ef60798070d048e119e40800aa40ff029da06dc070d03ff01d202872c7002b42e070d0e020106,0x10130d080800071701ff02bb02c002b6048003da620717010b7a02951501d203ff6c4209160601c503fc03ff02d6039701ee4c020916013501a8048001be038d02db029a0c0916150003000402040420091601977d253d02b9038b01db03ff4209162909880206e0408037cb3cb807151a12180414200607150101c8003b7801,0xfc02eb05dc1ec80ebd03a605b503e43a1024020003000000010f0102001f0302020f2202058f1e118f0101c406bb0fb509ee3fff13d61bfa0cd523c726ce03c21020171220000c0000000000100102070b0210200dae08a706c32c8b3fff1caa06d2071f0e06f5018001c701cb16c13fff1ef014de091c03000201002006191f,0x18414b808cf5410262503ff6002aa052902fc02b10801ec028c02c30313063e102601cb304803ea5040800ea10ffe03b118a608f118d3028303b302c908d4102624471301b71501ae028703ff4867605e071c020e10260c9079408006c50c4911553611935e12e14704b1138d058010240dbc2bbf03d316de0a933fff078108,0x972678092e0df32dfc079e3fff26fd15eb039e072d0e20070600070b1202092c040c08092001001104092c0da70b863fff05c409e20d8201ac072b0602dd0201eb3c05cb408007290a992cf007f6408035ed128302cc07290405070305040219001f000404040e260cfb058c01ef079b09d42bcf3fff06ea10e936e01cea1bd5,0x21c0410320501f200090001e102c2018703db01c5028f14018803ff0296018c10300f0a8c0403ea0308950b8802ed03e21f02bd013fff02ef1848103001a108018c029802db048008072f14051f060a1200072f0b1f0e050806100202092e1d071b141d18012004092e05011e0e08011f1200092e2f5f02e14e04800f01,0x200601ad1f0b000800100d080801ac0a1002019e1f0a02019d122002019b02010196200602019001028002018f150f2003018d02952d0480030189200d0403018803ff56025d0100000000010000000100200000000f32408014ef6d02f41601df149a01850ed43311da01fe2502bc39c209fc10322009000200000a00080008,0x201704040c0d01da4d03ff4e007e04807d0000595a000c01da10100d020d020601c903c60000304c0107a303408027d903c409f60c01c301050000010615041f010304000d01c31a0f00001f001f000711080c120d01c21f0300000c000d05011b200d080d01c20f061d201a0501b861003f03ff018a01fe0601ad0200000e07,0x11000f01111f120b01dd0d2003000f0a0d030f20000a0c01dd130b06041f031405200c03040c01dd01ef01c42b01c403ff03c92b03c903e503a5232302d80d01dc5a2904800901e503be5a048001e5290903be0c01db0480296101d1723c048061722901d13c0c01db080408151504151f0b0202040c01da120a0d0a030d0d0d,0x3ff01bc45028701a5019b01fc1114300182535201db51093a241501f009180c1f1813040c04100a01e80605010702080601e70a0a061006100601e706061f0605000600060901e401c201c101c303ff01c404800601e302ba02ba048003ee048003ee0601e10202011f0207000100080a01e01f20170518060601df12102002,0x1f2070801181701040302070600200d120300030002001501f201e21d137f723301a701a6203e5d264103ff202e370839351c1501f114940c9d05c840801682038f18c90abe078b0ff17201942c8e02b80bf302b82503fa04cd03b301ae1501f1030421175829090b1d0f0104624804800501030a0b041501f002ce01c601be,0x1de575801dd018603e901d602941501f4181c34048003cd324f0b5b01fd01d825019202e301d14701a45a7057181501f30104020f0f1f0100010204040605000400040002021501f3019e01d93b25274d1f6101815b018501e1000c0c5701ef02c703d82804801501f3040104030c0604080c1f1c030102000b0f190a050415,0xf5078009b202af37e507b53f9c17c4408028bb139d7c12a21eae13820bac1bca06cc15801501f50605000204010100021f15090605000504021201f40e020a2009150b03070506000608000403000302021501f41f19050004031711050101040004030a05030b08041501f45703532d018e5d02f804800187019d2f01ce0186,0x3029d4d01bd108003029b4a3903ff018804029a01d83fff0dc90dba05b30aea09b4070292020102030291675a048003028501100201ff0910020301ff03ff26601e0401fe7f760c0301f90f080800040320110d1a14060407040201061210041501f50518110502070a1017110e1f0800070c0d1a0115141501f502ea038c05,0xda14ef1fe6059707f808061f0e0400091607040806040206031f09040408060d0600070a20060533331b01ab0480286e07050317186a4d4304800703012006020805040b0209021f0602040402b41f0602040402b216151f020000060702b04b01f901ff01ae0402ac1f0804020402ac0b1502800302a701032003029d112002,0x9708f709870fed6407130302201d0b090510081266088408a63fff03f107850fd2070f200f050f1d0c0c070c0902200d01070602080c1f0200000002000200090c018a02a6048001d902f501e8060b03200611061d180709010101050b1f14080808012200081e79048007070401b95f03ff050186153a080601aa3fff0e9b23,0x4501a301d928071701b4048056423a029e01820717041a048001fc02fb3301f149038209165103f3391401fd03ff1602f80816020b2004030c110408160a6802ac02ad048003af74038701ee09160f150408080b142010091601f603d5038b03a7038b03ff1807151f0e090b0800061401182004040d0007040914408029c725,0xff21200e1a01a313f12209a10ff04080349b1903cf5d0ee605a64331720f1a02c13fff02943c0e9906951d8217ca0af60bb93ed8099106c813e311e40f1a03b508ef0cf8408038fd02338007191f3c1b657d03ff01b001fa0818350183051203ff02a601ae07170900130e02200617185138048030018b0292071704800901bd,0xc080f2004071101ae5d0480120a02ac3b211602124d02102002473301a2018f01f0031403ff600b4770019f280c10203603fe4501dd019503ff60071f058f408001f202d80cd624e903dc07af02f6091e4301f201e302b2048001a710071d050101010d170920081c041f0003180a040302091c1a000002010c000d01380703,0x1f010c02020001000001000404060f26537c1b029901b301ac0480019875019175019002fc31014a1022150402160153048000103b59018a03e23201a9018c10200100000200052000000305081e04090810205008dd01bb0af101a107c12bef01ac1fc008814525a34080348f19f410d8102003000500031500100300112019,0xf03b01ab006704803101bf01f0092c04190020191416072b010202050d1f100c082a018207ec09fb1ae007cd1099408007290d4e3903ff03d84b01e807290504200300020504082802060201b2020a15062a204a018103ff310612102608b30985068802bd0d8008e60d9f04d640800aa10c950cc108d610eb10f018b8102601,0x385a2301cc613901a103ab03ff01be01da1030040004000402001f040701060b08020f30048001971901d201fa01f81c072f201400080019131304092e079305dd7a408005e301a20da808b501e8092e0d090806030b1f1814092e051601020a200d0712092e0c390194408029b307c319a6072d0404001f0600020202092c01,0x890d1f1403641f0f0f1a043a03ff02b5000d0e0d01b909020502e41901a14102a0028610330d9307ef02af0dbd621ae617c10a9112a906923c17bb0b9b3fff0dc217ec103209b301d964049f6a05a801b6019c408013df0c0789128a0ea704d307f2103201c8332913018d13422101d06001881303ff124e2010320450021901,0x31ee18f21bb71dc606a640800701ad0301010a071f031e0801ac120f1518131e1f0c0801ac200408010405020701ac0c1f010611190809040901ac03fe01cb038704800401a60195048002019a0d200201970280220201961d20020192048003ee0201923fff6e02018f100202018e0d018002018e0f0d0e03018a0f050c0301,0x13fff000016b81ffd0a01b10f1d8431cc05f603a20d01c303ff000001b401ff000b0001e8038c301a0c01c30e3c000401920001f20002aa1701ed03ff029c0d01c2200100000b00070000060d04060d01c20297048002cd0398400501b902e31701ab03b104800501b912060408051f120701ad0b0602200002000701ad33c3,0x9f02d2019f01b20a01c80199019904800282048002820601c70909132013200601c70207060c2016020620070c160c01c520130e090906200e091309060c01c5018101f601d103cb03ff01ab018201d2048001f503cc01ac0c01c50301ae000017460306ee08078104ac11ad40800d01c30100000003001d000705200c0c01c3,0x1d9033f0000240d01da01b75001e0502e01ce01e001ce5f03ff01a601a66c0d01da05048006005303ff540000018f0190000c01da200000051f060000090a000b01da17030d0a2002170d20030a020c01d92013140e1a0c20141a130e0c0c01d904807c10222a019303ff0f297b2101940c01d96a01e802d203ff01e8038701,0x1ff6e000901de2430443302fe0480244402fe303304800c01dd01aa741703d82003ff01a9181f7303d704800c01dd282103ff03894602c72704804522038a02c80c01dd0280048001ff00018503ff018600007d7e000c01dc090d020420120902200d04120c01db130010001f05140f200000060c01db03ff2c6b2c0d01d96b,0x4080b030b100901ea0910061f1011010601020a01e60909100610060601e50910061f1011010601040a01e4050501200503040104020a01e20610050c10200d050d1c0a01e26c018a1303ff018a038d141314580a01e001de02af02eb048002af01f86a02eb6a01f00a01de180c13150c1f0313031e0a01de4802800047006d,0xd0d1e1f0a091c0a1b0807011b0303030708061501f007a618fb21f43fff08ea14c8019417e207e60284730fb911871fa10220e505c601f506fd02f302d21501f014019401a501c1019401c602d901a502d904800a01ee0102000200010102000901ec01100d201009070d07140a01ec200d11000d080811080a0a01ec04030e,0x2b01a67a1501f213040f0f000f1b08131f120d050401060104011a181501f21229362f160c4c521c2d4d6d290701ab632203ff018b018903ae1501f1100115155f100f03018f2501b17e0f122f1601ae03fd7c03df04801501f001ca051c02ea03ff145d1103ae072303a573029501dd4d019101cf02df01c801e21501f0090a,0x2c41501f20602080100000709110e1b0b021e200106040008081501f202b501be75028602a31d02ca01f3544b3a1103ff03946b2f5c2c1c13081501f2048001c702b8028401db28019301fc6801bf01b502f502bb0b02c701cb48018301cd0282341501f24b6701b302971a01ff1d22040480039b6402bb51038f02a002851a,0x2b0030305f01a3028103f503c035039e01b301ea03ff01ec029302a607029e1501f30cc62bcf1f8b118b2ef33fff01db2eb82cde1ad20ffe2ad011f639a327ad0fc701e00de509e407d102941501f3060b0301201e0008080c1b11021915090205140d061501f3040102103b2b29214b1e1d000d1f2d029b01c103dd048001bb,0xc81501f5030401020500090a000201081219021f1e1101f402800599079806f871068503f504ae08a31cb20795159b01e001ec0b2eed23fc0af23fff1bca24b61501f401a61c018a0183030188018201a902ac36124703ff029301eb3a132543083a1501f4130909020807021a170d020c171f080302020102001501f45e018b,0x3f04800301f703ff03d8260301f703040201020104030005060204030f101f140b201401f52d35646e01a839018b7c0e01c2048002bd6101902d01d901ab2d02e703cd661501f50d0e000d0901010306010f0e030f141014031d1f021501f503e401b702ab40276803fe01b502c502a1029d03018237490f03c703b83703ff03,0xc1f1a0702b0141217072005040702b003ae03ff03a3039801ab03100702b01f1e020302af201d130e0402a6191f1003029c01b4028001dd7c04029a7802b109533b03ff02f4070298130d1f1c0402941f141e0302911c200603029101b70e01ff01d404028e2303c703ff03da04028202dd01f604800301ff0f0e040301fd15,0x20004060a1012090c03a6028a04800b01d101fa26070b1904800801ae02c602f53802954c090a0b0402030510050d20090a1f1e190209200607090a1f0104040e020707051a000b1f11020705060207030d1f0c0c08043702a66e03ff2802c901d407031f1800040a160207031f14030202140207010102000302bd09150605,0x40f1a5e02ad0c0284048002f201fc071703ef048003920d0c039601b407170303bc0001f703ce03fb04800715019e36ab0e1dbd40802de614da07151f0f02000415048002b003018e592b1d2408121f0000000000000102091214bd0dd12ac510953fff16fb1aae10c730b2091008a932f903ed11c2408023d4209e070d1f00,0xa601ed02aa1020042700026c250480071f021f0101111e04071f030002030d1f1008081e250bf20e0bb010d714a34080071d622281153fff1d801dc022ce071d3fff218a08f80d921bd21fb008ae071d13a6088902f81ade408016a306bc071d0201c50181048001857502ca02d10180091c1409010a020100080a200b180009,0x3b018501f303ff03aa2e02fe5d356b05018410240116021f0000010301031300020102001022020001200000000000050d020a0d204d18a601b536ce030bbd04f309d03fff0c9018ab10e9018d018b088b03cc10200301c20b03b4005b274e03ff6001c1018507073f1c102002b701e03901c51e240321019e04803803eb1201,0xccf269d0eaf01ae06f50ca82fb80acb04940ae721ba4080028311ed03a1228c102605200a0d020a0a0106081d120009030c10260e06931908a0050a9401d101a40f8107bb071cff28d03fff18b418d01024030004000600000703000d141f0c0c0f244d03a00a01d503019103ff30203102a926143d300410240202a90303e5,0x1ea03ff0e0c5b01862b06092c3fff19ea0cb0028c07b81d9003ae072b05c928c6690ebb3fff1fc309a2072b1a182002001a040729200000000201000400092806020000020703000d021f0c0c0d2602e302b303fc03bf408022018a0199058204867709ce031a9c3de40ca6102615101f060000010003010607020a010e1026,0x4000120062f07060201072004072f01e00196463fff10ac0a07a6072f05050308200800072f03bc0ef62e03d108ad1f813fff17a214d6092e0d0904020e11081120092e050001031f10010710092e020a030d1f0b02072d247e297e5501fd03ff01b401fe092c01031f0401050202082c02048002904f243954510e092c1a,0xe61da508d906b401b02dac02dc13d61583408002e313e7068929ea103202d321eb08e922960d9d0cf913b51cc101ab278f2492408005b80beb5616f8103206000100021f010503010f0d1b0e060f3040800707d101be0ab801d302e576630595250aef01aa21ec1bc02f9010300101021f000002150200060400000402103001,0x3204000a0002010420050103000502040f322007000100200e0102020804080c1c06103225f917e504049a57408016e206b83d520a8806a912e60edd328b09cc10323101fe0c7106744603ff1e4901cb3e0d1f0f2a103220051e0406030d0105110911000e1d2010320b1c17020f0003020100180f04160420103201c025e612,0xc30e03ff000003eb02b14b03e001154702de320d01c301fe2d00007601a403ff2e57071138080d01c3091f020e0401a8642a01ff6a0401a72c9026853fff14d00401a61f0202019f01f5048002019d03ff1e0201910d200203018d3fff058e026901000000040800000006001f0001040f3202000000000b03000d021f0e0c0d,0xaa03ff01c502a501b20c01db200d040507001f03080e06000c01db0820050d0208080502200d080c01db742d03c52d02b601b203c501b203ff01b91b1b7e0d01da200701090f091f0210080a0a0c01d9020c0b1f0618020b060c1f180c01d901ca000003ff03be041f005a01ae36040c01c30c00001f1c000100060a04000c01,0x201101030d030d06140f0d070604021501f1080703080c2005040404080c0303000300010201021501f102010006030908020203041e1f010100000101021401f0150412000307120505050a032016070301050102001501f00918071100120411030a2003050d06010c000a05021501f003a001c503aa02a503ff01b203a003,0x1c001873801e62901bc02de03f30195018803ff02f740019d5d7f01b6361501f205020801050400120e0d0f0302020804201d0c1b021501f10b07010007000a09091f1e0c040c070d12060703081501f106d80f93690b810e8c03ab03af03d0049f04b204fd04d626d340800ae4189a3c0b0eaf4004c81501f1191402040410,0x8050d130a07020518121501f301ba029f654e247202d548028b085d5502d401ac048001b601ad08180284029c1501f325ce22cd03820fda109d43178313be03c77907bc06c01cea3fff239512df09fc08e313920e9f04f01501f34703b703ff01a0594802fa1b02de03b22a03dc04303433018b01bf757e0a1501f301957223,0x8a03d702a07f039e03a559048003906202ac01da2501b3019801d2371806121501f501b4713f01d302ac03ff77502801b63301ea07483f7c3646221d401501f528663d591c3e15533e02d7290382003c3b45182c03ff029e01e21501f405010702030001070910030a0000001010201411021501f3030005030602061f190710,0xd41191a87df1ae0501b305ddff2391f81592f313dd840dff860501b301d7dffeff4393f7980194cc87e50cefc4f65083bc8e0501b203caa475da9679a4ba0fea9e0185c4b60501b209fbb012f2a908f6f726e5a013f2f60501b228d231cf3fff2ef804029a09be05bc11ed0a9f40800b8708880702981f0c010404029602cc01,0x1dcaca5ddfee9739eaf4d60501b719a4a507a5c11fe1c9689c18bc880501b70181c5d9d703faf7fc0185c0d1d365a1daa361a6e2aa0501b6558f8fcb6a9bf1eb158ce2a05ba3a7fc0ef8c9f00501b60b9a840ecbab19e5ae11e5b320b0e00501b643ac85f321bfadaf2f89ad8050f685c60dc9ffd20501b36ce0861589da68e7,0xe879beee14e0fc018eb7d60501cd1da3e55192dc2a8dd344a8ee2785880501cd56aae8a911f8ade168a3968b6c8ba2e25a92f5800501cc4783d8fc3186a29115fdb6e83caea9c20ba887b00501cc0388dc77afea7ab8c616a1aa018dd1940501cc609bcbbf7599b3fc4ff4f8be3af7908225a4bbbe0501b723f4f9c43a88bfa0,0x8c0501cf63ae9612c8ec5fc2fe0eddd4728bea0501cf0ad4c536eef220839921c09e16ebd80501cf019285b09901c993b20190bc9ce770ec94e672b5a8980501ce11adf44ce7985e958c1fe8b86ccfd00501ce29d1d428e3b76e9c308eee07abb60501ce29a7beaf228bb2bb24d8d8e82bf4e4de02cda6ac0501cd79d6da14f8,0x11ecf8fe589bc38218cdb29a0501d109cdd27dfcb0688ea10ca0be15ee8e0501d11ecff80bbcd4198ace05f7ac24c7a40501d13ebdd8ef1886b2b426b7a6bb01dbd7f116aadac20501d00daea0198d8e26bbae37dbe850e8f60501d004829c1fc4fd1bc2e11fe9f024f20501d03eff9def23a3ef872ef8c0944ad3eefc0bd4d1,0xc425d5b1ae0f93b8f37584fee534e8eaa40501d35fedf501afe58c67a29e17ab8a48c2ec0501d324e78f08c4812dd0c125af258cc00501d377a2eff905d7adb27cfa9dab39c4fd9133edcfe00501d21898c5c523ecd58b0bd48fc81c98c9d807d48bb40501d211bae0199fa52ada8639949152b3b80501d23fce90e706e0b99c,0x2998e38805fbb5c45bc5a099239dadc60501d508f1c99d11c3c4a40dbf87dc04ed8cd60484bcc80501d5269dc703f8c629a7d50782d12da09a0501d57d86a0931b9dcc8c0198a3ec9f2da781f31289b5e80501d416f296db1faeed8d08bcd6b214a38f9c0b8bddf40501d403dda807b29d0b8fc62392ef2ac58e0501d4409c94,0x89adafeb018cfaa0a40501d73dedb4eb3ac9bce74eb9ac8b29fdc5c813efefa40501d73baaafe137a6e3b41e93b6b0229782e01993ad840501d71acbd0f93087d7dc4ad3a8d551afdcbb21a884e20501d63a94a5ac0bddb4d22eb6f0da2a99a4eb1ebbf09a0501d662d2bd0188d2c926808c13b7d1019c8a9c0501d638a7f2d4,0xff09dc01da03fb0bb316ec0cb309e2090c535403ff053e01940c070b021f0006120c02070b018d7a2e048042053c070b03ff6c01a44246019e1407072c03ff1a03b06e01e80c07070402e903812003ff03d45d7008062d4080573de711b02dc50290070501e504800382018502a7029a20070103ccf0b73cd7f6e850a2a9bb01,0xb03fff2ae233811de009c41c09162df13906cb01c408f604a809a809c0408009165b01e404018703ff17020713330480441a01b603b901e8070f1a0f1f0b04010102080e1f0a0a030d4080058330f914fe1ab233b01acc070d0b1f040606020e070d1f0e0f02081402070d0101b903ff2e02fe01b502bd019801a0090c029f3f,0x2003000000000007000900010902102401200401000d0520010311080207020010220203be0002a20201ed4080028e0383048318e50b8001bb16950ab70fc610200120002f285d0480071f712203ff161e2e06071f03c71180028a40802eed018908ba071f01080220170004071f0203ff3c0395187a01985b3a091e6c18df3f,0xa010306f02f03a03ff02b701ad1a072d01100213140f20072b1f0200010808020800092a5102e840048003ad018f14072948270f0c02de131f10681e39140546048001be102603836403ff4735045a04720f01b4211601bd2001e210260601000403162003081b0d0e0009040010260200200708010c030b010101040d260600,0x2d01a853020280012e0c01d90300020000100210200004041a0d01c44c018c000002a202ca048002ac02816e01be0392320d01c3201f1518110c0f080801ac1f06025d1bd521b740802da5099727fa0e9f049515ea108e2dba0dac01e5308d06d214d410323819952f01be0c19981fc908cf3fff05b51cd403e0118d02c83004,0x4021501f001150e02051f060c030608010c0e030602090606001501f02009150009040815080e0a01ea090a200f1f100601e344019501cb03ff01d101a44401cb01d1019503ff01a40c01dd3103ff03e303ff02826403e3645703b72b2b038e0d01dc314e03d340018a03ff3203d401894d3f04800c01db01a701ff540201,0x6502fa02936528018f019401f4038702a501da03ff7a10018901ba01e303a02502ed02c81501f516182f384c1303bd3b03fa01bc048002c3019908019201f201985a01dc3401a81501f50193029a01886b620903ed01a802c552028501b3271a0f03e504801a2301be019c1501f3140c0c1f0c030f0909100102020805060d05,0x9c10019003da0fa94080070701a709ab02d8079e3fff14ba098a070704041f0600060207070825400e3801e303ff03d208060103200302b50103200302b303d0089520800302a91f08120804029c03ff32317004029a1c081f0000000207029203ff01b8260301fc060301191f060106030a06020104010001040202001501f5,0x1102020a050720060f0200001f060014070d050e1f04040a06070d048003e001f2181803901c070d1fff0a841282059e0bb410ac09aa070d2508b33fff099c3fea199d33d506b531ec090c0405048001fe03ca02a84003a301ba090c0303ff2501bf2502d04d2e2c090c061a05000920110208090c060e1f06070306070b2304,0x5f811c322a6071702201017030f031808161f040101000a01070209160415010220011e0715011c031f040012071501451d02b82301ed03ff0298720914120d1f14070c0607140f0a13071f1f0809040914048002cb02a947477d06071301031f0d0b130212081201ed069208a73fff369e02f910ee07110913171117200a07,0x140d0610246e04b82c07e30bf13fff2f8e04a82fe408ed07b60c9324eb168d24119c10220f0e05000d01050204080e20020b080410200e05081704080d030504000c03031920102019591703ff02f27622071d51132d1f01d50385019b0480081c030700021f120a07170a01930c02b301e02c0480071702f40a91078e4080,0xe1f07090404061220080b10061030160f0320042f08200a03050c00072f392d0804802d0a6a430e092e01af15540ee7128e0ab14080072d02030a151f0104072d09b6069401813fff0b8001db05fc03d403e2092c04030e0307200629050902037c04800383027c47717f02fe028d60018810240702000f0e0000000509021f,0x110a100501c01120131a040501b9010900001f0e140701ad048067038b01b20401a801ff7000220401a7191f09060401a6051002019f1f1a02019e1f020201951e200201930f0e0201911f131a03018c1f051803018b4b0d0621062a0c0a0480019d003701907125401032030002200310180f07170601050103081032180412,0x200601e71f1f04800e04800e0601e103db0803c00480029d5a03db03c0029d0804805a0c01db02bb0b028c0403ff6d02bc028b04800c036e0c01db351003ff2b03947f36048003930f2c01800c01d90909201020100601c703a42c03a30002e52b02e6000003ff0480000c01c40a000001040036003722018904800c01c31f04,0x3b4836018b41425204800f7f7d018d54581501f002020106030003040407030406200007070706061401f00fbe02be08c304d20dd20ae919c9088e09a106b20dcb01a640803ab12405ae05fe068605ea20018c1501f0019901aa01df01e903e803ff019e019303c201a203b978790f03b13b4947018372681501f01615091f0a,0xa0e1f1002060005050c1501f10702001f02060509010008081f0609141210190d061501f10f120b071d13020d0100091f01060a10050a1a03181501f16502a638039c048002b31801e90177028d07134a65019c7e2c4b7d021501f1130d280d04050e013126634f003e1001ea03da028c03ff019b321501f00e22261f583105,0x2d4028b481501f30301010103020100000101110b1d200b141101f264187c17080f018d018f029f01ec03b501cb2c03d40480295c320178761501f20b06071e1f01020301040b071a1504080700030c081501f23f671130281f01b4028301ef019a02ac08355203ff02a101845e02c810281501f1010005030407040b0b1408,0xc081401f401d951018702ef0480018f01e80401e20e01c301b83001ba0189634024000f121501f41c048003e30b46390381038b0a02cd01d8765f0b53028f2001f013019301a81501f40702050302010a1f15040a0e091119080a120404081501f3019c2201bc01a301bf02e301aa01832403b34b03ff4c019b4d03ce039934,0x37096f66183047028701f803fd02c001bf04801501f5131a0305080d201f00160e080809020b07030804041501f502be01d16b03e51a03ff5d4e106a01b44901f201af4101a4019a0c48014a1501f510293a38072f1f224101e43901a90e0e0002f502a05803ff01dc02a41501f4090a0b010e0006051f160a02140f0c050513,0xff01c05d1e1801cc1a07033fff21dc09b9039204b426f405fc070112200d040402ae028001e301da03029d1003a903ff028a04029c0f90269d01a50acd07cf3fff2ec807029801c8039741029b4303ff02fe07029203ff03d61e030289011b1f1e04028201131f1c0402800c200f060402801f1e020301f70f3948140f26154c,0x93088001c73fff1db6058f08dc071103ff01a20a0b3f01c61607110902ec02ce018f0402a3039e03ff01ce09101f0e0202040f05a505d602df3fff07e602ba1ccc070d14162003071204070b1f080003011e0d1f16090a1f1c0802011a040709068407be0cb20fbf3fff0b8706ba0709018101e302b33fff2805e20cc8070303,0x31606061d03ff01ae04200c01c418071d0120071a0803090400091c0504010401000001010304200000040f1a03ff01c2240943641e071903ff0101952c40100007173fff118c03de14ea19d612cf07fe36e00bbc091620060100000a03010209142c02e403e7018903ff03a97e53019209140f04800101f97103db7a071301,0x3c01801701e20a102003ff01da015f5920142d091a01c801cb384a110192102001ad4a7101fa01842b79333e01ae018e0480003b018a4a10200904071008010703040a0820000308041020031a020d1f170c071f030002030f1f1008081e1f16040c06000000081e0950050f01e9018f0480071d0219002001140a071d13011f,0x1f0a0c0f2403dc0199434a07190b293d6d01bd0392114d028f04801024020006001c1f000e0307051e0607040f2203f2069501af08fe02d03ff93fff0590580c90049f28ad13ad3087128f229e10220114021f01010000020e0d060407020410220200000200020106051f0d04060d200202ff01018d03311b2501d203ff03e2,0x10b011f020810260bbe14a1408015b901880db6199a048b1c0cef099e17aa0183038f04c308bc102603ff02ec5e01a25c090301b702145d02f809456f01ca1026191c077a11048001d11e4f029f1c390c28000a10260fc711d01e159b390bc105da408003c018d904c903b4018b07d835301026010006001405040c05000f03,0xe092c010406062010070204092c0e0a1f06050a02072b61018c347303ff630a072b041f00070b1a00072b1f080201010a0207292e61093003ff4a2a0729180a0903ff2b114807290100000100010120050003000103020f260bf810d2019e038421e05e01f80608862c11d0583d05b640801a98102601010002000006040301,0x5eb6609c45e02f7019f08a0103223040211715825163b019f0903ff42085f24103005010604020f0806200107081b010a0f3006001f0c0306062f041f020f171e06072f0f8436e46e19d009d72ee13fff04dc13f2092e081c000c03171f020a092e03ff642e032d018e18072d0614000c05111f0a14092c2002030008031204,0x40a1f0404010304000d01c37001aa04800a1201be180701ad03ff090003180334543a0901ac01e00b03ff01e20401a71d1b20035a04806502280002ca4e346301a2013e3e039a01940a103216ff3d8e07a2059a33bb12cb328f06a406e218d64c12d50ee527dc408028e6103201fc01c501da2ebb36048d02e340800583,0x8002be01942e3d5303841501f10404030208030d0605040504201b000200060201021501f002bb01ce03ff37039a038d019839029e018c03fd01c46d018a02e77c01fb3c5f4601881501f002cf02e402d00003ff02e304800000393a000c01d806120f1f0614060f06121f140c01c513170c0e0b1f140b0c180d200c01c51c07,0x8202c66c019201fe1501f301c701fe365d322b3c01b37735376d01e704800298461d280d54461501f31e001e271e0901a874029a018b44473601c001f44203ff03bd01f701fa021501f202d102e00e01c401bd0802af7d03ad0299048001e601ac2c01d8018e01870614263a1501f2334b4f79403f753502a34414237e02cb04,0xc06093ce67dc9020a3820180b6d00501b222ff902ad6bb07d7ab3ef9ce14a3920501b203ff01cd4d01920402ae080f1f0e04029a3fff0ccd058d0cd604029a19c140801cd2098f1911a302a20702980c07030600060710050c010e041f1c0409100a030e1501f5751101871d1e025603ff03a936019401ca7d01dd02db01c401,0xbb7db3c4f51084c548cadce834e8e88e0501b633c8e48224d2d581589bb98202aec8ef27819df00501b629edb08b06bbc79914bd8bc637eef4b60e81c4aa0501b361af860cbfc860c4ae0bd4f06d83f60501b302aefc27b2f0198bc10bf8b20ea7b00501b301e4c295e922d0b2f201c1f1e2f757c0f09e7a91a3900501b207c8,0xfa24d8eee40b99b9ca0501cc449375d9e27595ce1bb08a019189ec0501cc5cfed0d50185e0b7ca5fa0f5d836bf8ee426bfc1f20501b73eaceb8e2e83ce8e21f7dd984ab8dc830c8bf0f60501b70ddee1b104f2cca817b2d9810ec6c3f71ca5a5aa0501b73a9de7cf0dafdc8047cdc3d101f9daf1b501ecab95b60501b67dc3c9,0x4ae19058a0f2219eca6bffda0501ce1db5a81efbbd01c693269cce07a1920501ce0ba8fafb06c8c0db08cfe0880db09aa802879fac0501cd74caac1ce98c6d87ea15a6c80189f0f40501cd16fdeb5fc9d83ae9a53bde9e24e0b40501cd01a0e5bfa533badc01a0b284c96beed8e06ca293ba0501cc1ce6939419bfb59903a6dd,0xbb82c60501d0109ede4e9f885ebde406b38454d28a0501d013fbe81ebddb0ac1f33df1d21fb3f60501d021bfa1f71dd0dd971e81d4ae21f0998c30f7960501cf53f7e60a9f9c579fb60dc6ec61bed20501cf0fe5a12987c013c19525abcc15c6aa0501cf01a7a0d1a107a4988a019ffcb9976ac3a4c871e7bcd20501ce0dbfe2,0xd1ed9e0501d253e3f3a417d3a5883c90ce9a3bbe878f23eae2880501d20bc6e1e522bcb4eb16f5d38608daecec19e1c8800501d22ffaa5bd07b3cead10cfeade3996c1ee099c9cb00501d14ccce402b2bf62d9f813dad460a7b80501d10c87cc65e4ce3987a120d5de2cddaa0501d132e5a69313a9fce61fbba9ad079185e01a,0xd0a48b2c8ae9bf05bac5b418ead8ba13a091840501d40cbdf20887df14c5d21993eb219bca0501d42da3d98714e6d0982e9fe5b315e2dcc34386b5ce0501d326fda0d40be4d1cb10acdfe12bc5aee904c88e960501d30592ffcc1e96c8c217cc97ac0bddb0df06cab1940501d36385d68d14a4949277a9ea9f01a4f681af0190,0x13a0b9e22cfae7fe0501d62cecfbcf0af6cf8121f6accd04a58bb606d1c3ce0501d608dfa1a839a6e6fe2f81d2cc1384b5d90aa594b20501d50795cb82038eeaee1ac2af9724e6e5871dd19a860501d50ac0aea103e6ccc8028febdf04c9f5fa05f6b8a80501d575f7a1ed2fb0959c01a5a7b78974f3efe345c3daca0501d426,0x11040a040502111320090c1f080e05011202070507ebd78032b3b4dc54fc9bc9018f9ba7a50187afd0a60501d755edf49144d9d9c361ebe2af38dbeba81d9288ea0501d73ca7d98540e6e6d021cacef21d8bc1aa1f9c97dc0501d70ad2c0881ca1b6cc11cef6c301a0a0fbf50183ffc5aa0501d60df4bec1409ba1df32a6e3a0,0x2b04048002996a018f0f01c37400092a150113001306201410121106150a040f201512160104200407191a200b02020006171f0102070602060008161f0c03020a100207150bbb1cca3010fb3fff03831a07130201a00002cf028201cd048007110b000e041f050f1a0a0910032004020c1b0e070f1e04040202080c1020090c,0x2019006100403018904ff03a40d9c01a108eb0bd71e8f0780028017dd0aa23fff6707a00f9c01a610322d1d2b01e41c0480029c01d00d018201a902af095b08381032029b3001b71401d402e601c001984803e95a03ff0d01b402c816103008200607080a04072f06b029c71b8a3fff2fec13fa02d6072d05061f0204060007,0xee01f2019c03ab0f0f03980d01da14041e191f18141e1f0419180c01c509b611bc000024aa299c408025ba209d0dd417de32a806aa0d01c3030c930707f53fff11981fe60701ad02a14c03ff0212620c0701ad3fff1f069a02970fa603b405f00ffc07820901ac02ac01cd03ff028e0401a80e20000c0401a67f760201a00520,0xe000302021501f402ce0185463f01a4028f01f101c64f7575018603bf048001e2703d0101ad576c1501f1192f1b23301e304802a20193019c1343492a03ca01dd02b503ff40741501f01919200620060601e703ff01870004800001c5018801c6000901e2222e2d03ff2e7b0e2d0e700a01e002ad01ef01ee01ef03ff01f201,0xbf804b0089a0402b204050219001f120702aa03c304801e03029b03ff02aa060302970409400302830304000102000607010302000001050e15140b201401f507140b120d200207040101000504020301010001021501f50202010404011b03200c201309000a100a060e040a1501f50e08060f16050d09031110020d121f0d,0x80070f1c0d0503ff600d02c2070d56039c6b0401a90480029f3072090c5401dc03ff56754b62070b03ff02ce6f028402ae029a0007090949163a03ff01a44807073fff1bae07a07813f52ab011a706cc08061903b70183420c04802a07031f40800af724f404c733c335e92af0080001ff2e16220402b401151f1a0402b23fff,0x3a1011b05762a0303080f1a010306201b001a071901040105071f0c1008180c200604041208071701a9023403e9048003b80615030114010d1f12080814028701a602bd018103ff03ff7401a94e0914131e2503ff039e0d6e0713013718048003e701c3019b5b01fa091204061d171f021c07104702e4049212fc0cd10f9f40,0x19c04080092c4c320703ff580d301e1e092c141b07011d13200102092c11191e16201a0a0729031b011e0b1e1605011320170705030a102204450b57093b02df0a01fc3f0302a90480039f01d001861020099609cd108314a7408009cd2386071f0105011f180802071d03a803d801c43038048052071d09019f024901800480,0x9d01bf6702ab01b803ff1402ec01bd01ee10320e03071806131f08000b010e03050d1410320648023802461a0803ff3a6f1f5401b501841e10302a8a15b92fa40df0408014bc27bc05a803f601d1760f8006fe05d001ca14ec103003c90480442701b0038b0298165a092e07112006080600072d3b9625be380f925f2fa725d7,0x1f0e0a0c1614040d01c310050b100401a601040201a12080018a0201944502801a0301891f0602553fff26d10401e901ec01e7179301a922552cb603931499089723f220d41033554500490703ff02a0353b0c3e772201af2d7e103202c003ff0193340289520405235202fc27038a2a01be2010325601ce01e002a901f32502,0x1a2048014038701cf04803701a2140c01d92008000202091f000107010a0c01d9018f252502d001bd03ff01902601be2602cf04800c01d9018104800182005d03ff5e000001eb01ec000c01d81010020602060601c7160003ff2102c2028315048002c1002202840c01c507100d1b1f09080e200f1c0a0c01c5151400000700,0x408070b01071516191d030c001f12101808061501f0040b101f040a000c04020007070f000f02000301021501f001011d201d200601ed5a5a03a6048003a604800601e70101200020000601e10202071f0d0802070d021f080c01dd1d001c2011061d1c110020060c01db1f020502000d050d00030000020d01da03873701cf,0x807c038403ad03e03303ab7f02ab2001a701887a0289038401ba0187317b5c201501f401f501e01505be06955719e70f8928f108dc0df5059b05eb1d8322ef0efd4080318220ec1fcf019e1501f202010403020004060201030501000905021f07071a1501f10100040a0c09030a08161e1f010e0c0f110e1709061501f10406,0x3ba040280227304800301fd01dd01e00301d301ad252b356227028101da4701fd02c401fa02b43903d703ff281501f51a1e355801d07939201a01e30c01ef01af02cf04807d631b019854441501f5140d051d021f050402060c031009030a0a000400041501f50720170104070720170201040308030203080600061501f504,0x396807030b0d1f1e0402b4200f03020402b40d1f00080402b21b8e1fca0fa320e93fff20cb17bc0702b01b4904800302af201d0d0a0402ac05000c001f01020702aa03ff01ae637404029c0b0110001f020007029862018d048003029702d95b03ff0392040296018601cb048003029501e503ff01ef038c0402902b02c503ff,0x1f080204060802071703160408201e0712140916020b04200e060007154603fd0a03d302fc048020071501b9018a03ff140d01ac22071310151109150e2009040912121b0f0d070d101f14090e0e0a2001010800070d0e082000000802070b0f0c0200002007160a090a11ec3fff06ae1ff60f8e1ae405d00707014a1b03ff50,0x101c9332d3401c2211003c53265530a3610241f0a20030d00000a00080e0904040006102005ae1a9f04fc408038c112aa0cfe071f1f0c0b02000e04071f021f04020e06010706091e074c001d01e501a10480071d1f080401020802071d1d0e05001f040202000016000204080f1a010601200004020c0601050d0005020f1a,0x121a000c01191f1414092c21e23caa08a904d728cf408025a41cdc01e6092c1f080200000c02072b6c34df05b6408004e226fc02dc07290f06200102040007290a1f121600181e060801101604010002102603ac028503ff01b11902ab01ce3741061d7c08646102ce1026051c051205021c1302171f12050504061026290480,0x320543019e572e23180480313820721c018532161032088938ba0901fb5407f80c9c01de02f626892bc505e4408021cd2ba602801030120608000800000101080205011c1a20103006011f080308062f04843fff04fa0ba316da33b40ec2072f1f06060615010f101c092e1f020702061004072d01c203ff30516203b462072d,0x84160d01c30d0d10035a02a414020f1402b402883e048001a72c1702ed317802b6103212a203956305e604ec408004b606da18f12bae0ed17610801a821edd0fee103203ff01d00542205e019610019c2401f901ab1103b302fd5410320616000200001f0604060b030b0004021032081700180009110202020a1d100b012010,0x3cf02d002bb141901bc01a21501f20e0e0b0e0220190603070d0a09000506000200001401f2010103070405020b150a08080c1f180a08060107161501f1190b041f1d070304031304001e12070d01020912101501f006170120020d0601090900010e1201120101060a041501f004804d0000018201a203f501a003a7173301,0xe1501f301a901da305934230f01b701c53569019d01bb048002c46c3d2e784c01c41501f3029d03029f01da02a604801501a2018c02837502f901018d018d500c5a01d20101d01501f323061d3c370401a5710297705b163501d7028d5f048003a0028601dd281501f201db1f01fb02f301e4018f300836048003f70802df6f,0x2c028303c10d03b57f02ff04801a01f1028c02a41f02c61501f52c028402ad01e0029f04800f01f702880199018e02a701f601955f5c1644467701c01501f54403b103f401f10701fa4c014e03ab0480532c764b02a61802bd02f50282741501f401c701e01a01c501943160610101c401bf060480029701e801880183041e0f,0xfebf06cee9a1094a67cda8a0501b305d5922babc41da5b508b0fc0e868e0501b301e5fbfaf31fa8b99c01c6d3c1d76398ebea0182c1a5840501b209a2d671a4d47ac7aa23bb860194dfda0501b2298e962f9ae3068ccd4592a415f7be0501b203ae208002ff168e0402b436d22dfd3fff2af204029a651c48018f5601e501d8,0xb2f801b4abc80501b706cbdd8b05bad7920d86fff50bf5f9f912c1d7880501b734b684d30cea858041a089d3028ba3dcc101feb9d7c20501b67f90ddd70180d8eed101c890fc4896f1e438c1fcee0501b633e1a7c822e59fb756c6c7800b90f222da8ec60501b61fcbf7e90aa8950bdec6b02ba096840bd49e9a0501b36cc5e4,0xa9b3960501cd0bd9ab389fd234b7fb0fc18003e7d40501cd01a6e6a0c103cbc9ca01a39ad6f76ebebafa728a84c40501cc0ba6e49c0aaed8ef788bac0ec186ee0492adfe0501cc04bca4768f807acba41ec2f80194d1fa0501cc59b0bbd70188c0cb8e65dac8ae36cab8fa22e682e00501b74bc0dec12cf4e3ab2ea98ef34a8c,0x97db06fcec9005b6d0fc0501cf59bac60196f659c1c8019df85ad8be0501cf01abe0aba30a81819e01a1dfaa8569f9e7bc73fae8da0501ce73e96accfc69d9920fe9ea7ab6e60501ce22c9861ea28f04a6f62f89c610e7b60501ce0eb6d2ef01f2abe107c3ffc41488a6d205d1d3e40501cd018bc98c56c7c452ebd21dea8801,0xad88b007bf9791079393f205edf19e0501d12ab3cc028c9e36f1ca0eca9a38fde80501d13980f7f913ccc8da25b4af9f03ffe4c217ccad9c0501d00cd18c31a79c3df8a820f1da5298f60501d009aaa819e7c910bda125ab820bc3b80501d015c8ded30f98ebad12a4b29418d4a5ba038bc6e60501cf01c69b9309cce8d80496,0xa79abe0501d304c7909c0fe088ae058ca1b20f9af7970ad3e6fa0501d35fd8f68f12d0dec272a9d4d101b4cf8fa301a1feb0e20501d25dd6ce9c1ce6acba40f0a1e43beedbf51f88afbc0501d2088ab89b1d91c3f115878bd807b692e615dbb18e0501d228c4a4bd10f3eddb12e288ee2ab2bfd001ee9b920501d101a5a2d50d,0xd506dae6ed6fbbbc79b3e104f1f7d201e8ef9e0501d573a9ea9b2ff1c3e801a39bae830184d2838554e0bf9e0501d423b7cfe327a3ba9703ebeab216c9ba9610da80820501d40bf89c08a3d1149bee148df31cb1c60501d42e8ff6dd04d2bda022cbcaa506f1ef98279e87c60501d310f6ccd814abc09518d2dad3159de79504,0xac1e809dbc21acb3ee0501d70cb0f0a018ead1b20cb9e19301aaf6c8ab01928bf6fa0501d6139fac8f4690afbb32f183ac1889b9ca2e86f5f20501d6229294d706e2f0911bafa4c502aabed804b8b1bc0501d60183f58339a3f3f635df9ad202c0e49f03c4d9a20501d503e4bfc908e6b5b20bc8ab9d10caa18314aee0ce0501,0x80071102082006081404070d0901f40128048003c7660709083fff1d018e0acd0c8c03ca03f605a409080286039a67018201e404804007070503f000039e1803ff0182070304d699ec2ec2b4ce5bb7c9bb018ed097f30189f9fe8a0501d75af8dae749d6b7cb64e582a13fea90921b8ecad60501d73facd1a944b9819a238ccd,0xf0a151104092e0c1303051f1600072d17061f030300060008000c01020b020e1026732801843b0c15150601a603804e01de0503ff09019a10240615010c051f03040102100702010200102407021f02020200071f1f0001020a06020600091e020002000520061702ef03330c48224a4c048009160b22e312289e22db178e40,0x2df03ff7c02bc09020104805702a823039b03ad02d8080003151f100402ae05000501080518200709030c080e05060d081d0e121501f4173c24028f01ef03ff1d021b1234485e57044e07480720181501f304000c200000040c04120a01c60714010e04020113181b1108001f100010326d774503ff5901ca14072f1e1f070a,0x1f0b0802060006080209145c02f64701d004804102e3018b02d8091204041f010308060f060c0414021920070d20101c1204190c070c3fff04d435041305aa01d502e401b4090c010d00050f0e20070b25029f029602f5048001b66e0709010400040d1f1e07060b051f000801040706030301092002060705022a2802c6018d,0xf06080c247f600201ef02a40d10054501a15d03ff0b028001cf541022028301d0530e01e7276328347e01e004802001b1784a10200300120b0120061f27048010166602a51e3b18091e1303ff1204713101e801bc585b03f64934019d018e0f1a041c01c30480464b01c2029134091601be02c601c203b001eb03ff03960715,0x2501ac018503ff4703ec0801ac2005170c0401a8091f09160401a70f020201a02102800201963f3a02019103ff6502f603018b693f136b0601d601bb510191320401bb5903ff6c01be10320402001f0200050400092e0e0309000520030b10092c050817060020062b2d12165501dd03ff028001c4082a082017000803070718,0xa01e01d018f1e0003ff0190048000006768000c01dc01e11301e20004801403ff000002e102e2000c01da0c0001ba048000164201ba4202c80a01c61a02190015011600001f20000c01c4408003ee000005b80798189d0aa202fa02d604be0b9e01ea0d01c303ff02df02e53d130393160701ad19180c0d0e04200701ad3d27,0x3028d1f1e020302891f160003028803ff03c678030285019c01ed04800302831f10020301fc01040400030102030e03090000001712061f0e121401f403050b11020f010200201906130517120f02010a081501f202100b0a031802030f0819140d0c0c1f0d120501181501f11f201d151e160601e10608011f081702010206,0x9182b2203ff0409171c071703ff01c23e018a038202dc7f01cc01c80916019603ff0302da03e002cc1007151f0704040e06041c02090a1611040d1f030407090b011f06020400070713200701011e0607030d0a1f02040c0207010405100302ad08130005031f180702980f1e101f04090607029203b20480700302910e1002,0x1a02d203ff01c420071f03ff018a3b2101a102d82c071d287504805101eb3701cc7754091c42770801cb240480038c1301b40292000b22038d01e60f1a02090120000002010600080b0005020f1a6504801101da1601d81c22063303a16f0c03040f1a1aa23fff15ce1dc830a42e94038c071901c304803a01b75e6b147901ae,0x70b031f140d0407290480322f0a111b384a400928516604018e3501e402af019e2502cb03ff01eb7d02c47c461026131b1f0a0a1c1706050b201806100f0e10260f0e1412031e2013060702080206030610260a05041f02140a050708060810060306102203cf035c01ae08150502074c029e0480018e301501bc10221301c9,0x6020b0d17002011140410302016110a0005051e02181a0304121e14103004011f04050c062f2009070509180a090e092e03ff024f070201e42e072d132002030d06020f14092c100e05040a20060c00092c0e1f070e101a06072b010c0304200906072b07e94080059418810cbe1fbb6114a714dc092a041f000a121c060729,0xf2071a110806060c1f040900190613030b06041201f003ff363c01d27e01dd02ba0701ad01a344051b1503a35043048003d901ac4902ad02ed02a678103203ef02a205bd408002a406d71983038c10a409da22fb2fb1019713ad20990a88103203ff03a2150186495801d801f1018b018b161b6e01ba2d421032071e00020204,0xc13200013140f0613180d09020306000f101501f5020f120d000e0204011f1c04060c0710030b19100a1501f40c0d010c07020304000d0a031f120d0908010200021501f301a50b01b102b901c6732a1b0e048003db2402dd6d03c9038e02e52801018c018a1501f20b180c0711191720080602080506000504000102001501,0xa9acc3f98ca0501b31682843bc8aa19a8b30c9df2229ff60501b301e6e9fa911fa3c59c01c7c6b4f566f6e79201869aacb00501b26fe3c60197998d27b5c701b592dc1df9ce0501b20df2e630c89a3ebb822099b250e1cc0501b2192a0f01018e01913c427d02a30802ad018702f704804f01b16201cc2401a81501f50e0e1b,0x1b703ccfbf103b7adc207a1f3d1078ca5a10ad9a1940501b732d9a1cd0cda818a3fb3a2d70290b48ca70283da8b9e0501b67fb8c0f7018286f2b502ceb1c04899d68e39ed9caa0501b632e6deae219f87a35485e5d249e8ec20d59eb80501b618c88ee10180fe8606a6e9ca1feff6b007a7e7d00501b334fdfe15eed95587a4,0x4c82961be2e241fef611dfc25de1d80501cd01a8a09fb10582d7c201a39dc7f16efa8b8a73fce2cc0501cc04bfb4f803e3ba9f5bfad605eec69a028b8bfa0501cc038ec76797e264899a0ed3fe75ebe00501cc58d88db70188ed938467c6efb037b1e9e421a6a3d40501b74ff4cef52ddcab8d31efe6c14be193c20493bbb405,0xf20501cf5581c6098c8d5ca5a001e8b35399920501cf01acffe4f50addc88a01a2a29ceb6af3d9ec75d1a1f60501ce0194d8d87bd3a31985b401cbacd04fd9ae0501ce03888d4cd6ea49cedc0780b453d79e0501ce0beeccb1059ab6ef07fdbba20ed1d0e402e384b20501cd2ab0a701bfa09a018894ab61bc96378bee0501cd,0xc3da0501d102d8bbf635e5c6039ffaee7da4be03d5e0b60501d13be0d7cf128eb79229d2a0bd08c3f4a21ad2abb40501d019bea2079be4e007b5a38208a6850793beda0501d00fd89014e5f5058de52f88cc1aa2d60501d0109eff830d84c2c30dc5effe10e0acbe41adbc0501cf70f7c104fbf1d601d09ae3049cceb403abd6,0xec02a4eea406a1f6af059988c80501d35fb395bf1197acbc70cac1fd01b7d5becd01a6be92920501d261a7cafa1ed4bfd642d38ba23d81edd11eadadfc0501d204f6c7b112f8a4f90e81ddc804f4e2ee0e83c28e0501d2239af1fe1acf9ed018dbe1d721a7b58501f3bcf80501d105e2bbf90ef3e89e08a8a4c30cadffd406cb,0xdd09878ae00501d571ff87f7308eccf801a28dd4ef0188b9869558aab99e0501d420dacebb22a5bbfd01caedc215caa0ec0cdb9b920501d4368ff033f8b16a88a25ed2ef0192cba20501d422e9e2b50483cef013c3ab950ba2e8ae17c6fa880501d30894d1c00be992f911f1ec970e9daadf0688d99e0501d30188ede607bdf6,0x8e18b5b0c80bf7a6b701aed2cacb01969d9a840501d615cce4934981919d33b4ad8a19c78a9e2fba87800501d619ccd5a504d28ff714fac5ad01cad7c00387b8b80501d6069688cb3a9f9dd635c1c4de01b8afd604ddd8f80501d50ddcfccf01afded003e1d5f108cbc88e0591b4c20501d527bb81048696c40580f49b08dfcf,0x4607110e0e1b1c1f0e0b06080c1103ff4e0e1f5b01b6634e090c150a0220051b121606090c09011f02000000070720001d081502060502a9aaea2bc992d45fbdc4c3018db08281018b86d7980501d75fb0e0cb4b8abbb56596b0e945a4eb981a8bf5b40501d7408da8f34797c8d024ecdac01de2bae422aaee900501d70cbe8a,0x380901ac20030a034c0480290314797b2d6f08092a0b04041e0404807101801b01c24701c50f1b13461026030500090202200c030a000d0002020410240f02d23e300c01e803ff03e3019853018d5c190189220c102220180304081e04071d200c090404160207190f0a8a0d3fff0702a407e4071515e502bc3fff04e204ba6e,0x4011f15090b0f021501f50e0c0266570f1a3a1f0f091a03ff02ed0191525304653c2a1501f40906011f0b020c05040800001501060100010202001501f10502020a0302061108201a1b010504090b0601090c1501f004080000121420120f060c1a040d01c30507000020040f1010030904000d01c303ff0132117a1c300180,0x4805b14244d22081c069e2b8d039303e4408004f73c86071503ff01cb01881654086a01861a09143c03a10480552901d854071322456b4d7403ff03b202f77409122b71012203ff01ce01da070d1f14071012120007090d1a0b051f1203090a09081e1e0e04082006070702ab04802603029d02000106080107080116120401,0x530480072d1f1500031c06062d1c3d019e02e703ff113a072d43473013684669260480516163460185018801c4102603fe04801c2801c0384408101403fc2e5801b601fc028e102420021e1701917c2003ff58100501e92330020f22020002010908021f0602000d0102000f2204030709200312071f010200010320061d6713,0xe6220c01c304801e00002c3a01c1521816245a0e0d01c31f1515030119020701ad1f0e00040401a704020201a103ff360201a0201d0803018a4b042004804101fa02fc0287018103875c2b531b4f7a10324c038002d46101eb0a191a2b01f95403bd01d2019202c7048010300196101903ff028a01bb03c4072f0b0106750190,0x602020e12081f170f10001201f21f0b0806070d1a08051108100208080105020b04041501f13a01c7029003ff4601a40a01be3e10077b018701f90002852c0f3717161501f029028401d90480028401936f01d96f02ca0a01ec01b103ff1f0194038e0b01b220038d048001930c0c01dd02df000003ff571202f20c6b01eb01,0x101b20903ff1b140702aa17890baf1dac06a03fff01e86e0702920a121f0a04029003b604804803028d193b048003028905131c0510131006130c07121f120e08000a0200021501f50a02080700080809120402031f110d0401010300041501f40a020c090b150a07021b031f0409031c1904160f041501f30104000c081403,0x140b1f0a1e1512091c040d03200002040006000a0d0005020f1a081f0213030f0100020418060005040f1a1f070c02060a02071903ff0184460190039803867d01ba01d80916048003c4070e01a602e00a0715048002b473100f02f84a071301f515541b280480018101e4019a090a3fff1fbc02d403a905e412ba048a070363,0x102101a0807290413041f0105020d1b08121002010206102607200415060c1501010611120700060410260d0c0d01040c200c0301060c02000006102603ff01a801af626b5f1b2a081802c0028a743a175e10220808010b200f06071f03d30e03ff3e02be03cc30071f0319041c201c10071d01ff4a2f176301ae12071d0401,0x2150917040505002006050014103204806e028501a910624b490185039d0193039d01af03c61201d21030060c00200008080b0203021007080002103002011f080512062f0e200804040c02072f04010f0d1f0402072d3fff1abc0bef02b0029c30f408ca072d0106200106052b08b23fff05a902fe1fec32b80fec0729041f,0x1201d0d061501f114e240800000398120a30db410b203d41fbc3ca6228005ae0d01c30509020f0a030c0701ad01f7210c5d1102a13a4f048001eb3201a702800391721a103201e301da3103ac019a5c019801c001e903ff02890191447103c3018e1032028302e004801103af225101b1216a203750018c4301ec103203041d,0x2c5b7fc0197cdb60501b2079cab7682c86ee69c03e6f679e9bc0501b20a150c1b0911120e1f060c071a13051602140809121501f50701051c03171d1f020e11040312151e1705110c061501f46c01bf5301aa02d6048002b001dd527b018f028b3e2f0e01b4516001b20189281501f21a0b04020d071c1304191b090c050711,0xb4e5f63aebf0f20501b632b4fb82208b9ea352c099a65884ce1fb399d60501b61197f69953a39e02ffafc614eac8fe03d2d2e40501b35ef4d008ee927b9ede2598a001848cf00501b30b84b0398a9624f891098dd41492840501b301e7cd9ff91f98b39c01c8b4ecdb67f2c2f601878af6940501b201c1e19601adeac713f6ce,0x2dada10195c1b4689492278be16eb5d20501cc589de1ef018990ab8868e3e9de37f1a0c620acc1aa0501b7538f84d52eb1849134a5b59b4d9ad3cc05f4b18a0501b702a6a3e902b087fc04d7d7ad04e1bbbf0787dfaa0501b731e680d90cc0b6f43ea6b7cf0292f8e3c70286b8acd40501b67fb7c6a50183a0d6e703e990c248,0x501ce4cc3be5af9f10eb6b364f4ba09fac80501ce0a86dab405d784d2058de8b709bdbe99499c9a0501cd6ddcc019e5820192fbe63f84a601ace0e60501cd27bd91018486f455b797568cee2ecfdc0501cd01a8e0e3e105c4eeb601a39bf5ab6eede68874b2d4be0501cc01c995ae56fbcd7299e0029688d601bf8d880501cc,0xa00501d001c3cabe01e29e8b1ed3cd048af8fe02a8daf20501d00bcde2fe0ab791a008f3a98f0a89faef01c3e88e0501cf73e89e0d9ecd018ec0ca0db9de0181a1fc0501cf1fa88559a1ea1da4ab5ba5c43bfdbe0501cf01ade8e0ad0baad5f401a2be8abb6b8f948676b9e9fa0501ce2082fa5be2e67be5e03d86840198e8e8,0xbdc90b80c5e50898889e02f3f2d0088cd3960501d21ee7f5be22e7b5e21ebce3b31abda38f04aad2ae0501d1078491c30ae9b29a0586d3930ce6f0cc05e2df880501d1039f8ea640ffc403d3cc8c75bdaa0494cbd00501d13d9b94f510e8ceac2cb2c6c70bbffec61ca8ccf20501d008abed0699a2be0690f6ce24ee9d05f4b4,0xe22bb187479ff40501d4188f81db03868cf609e4c7830ba4ade20cead3fa0501d3038ae8da06edd2d90cb585f308d29bf305c7b39a0501d3178ca404fafa8401b9afec03d8d6bb03c1ca9a0501d35fa9849d10b2b3d26fdbb7ef01b8df89b901a8acd5e80501d263b0f9f21faaa19e4486d8d43debf9f91ec1d8dc0501d202e8,0xe4880501d608cbd8933b9f85d835f6d0a203a3a2de05a8b5b60501d50c9d9eff2a84d702b4aae70a92f8ee028aa6900501d50195d1ff01d19af80299a98302d4f1f903eac3fc0501d571d0db83308ed6a201a1dfb1a50189bbc58159aceee00501d41f9592bd1fc7f9af32e6f21588deac0abf9b840501d417c4f61beeeb33b3,0xecffdb018ccf9abf018bc6bde00501d762c8c18b4bbea8c5659befa548eafaac19ddc6e00501d74097e7a948f981f42686d6e81da5bc9e22f2ab8c0501d70caeb09c1895aa840be6f9e501b0d68ee90198c0e4e80501d617af8cbd4afba08b33cc93cc1abfe8f430bbb7980501d611dbf7ab02fea28b0eddd59f0183be8401fa,0x3ac03ff03093103c6283953460e1a1f050308100a061505020902051f0b1a08141f0002010206020208142001170a0e1a0e070d200e0204061002070b0171040480611601c77a00090a1f010200110b120c0e090a1f040102080c02070940802be415fd08ca0ef632f406c00703060c051f020d0207030188dce029d9be8461,0x1daa0cbd0cf009a90a04a106c607a906801030010515042001090208092e01d31903ff775c680e072d21530c64023301aa0901ec321e683703ff019c5c1022160404000e1f1d0a050706010702000f220501ab0b04e00002e87605f606dd08e207a807a93fff02e301c9028810200601b41003ff02fe01a910071d03b7004700,0x86058c05c207c20f01c21804921101c71af2108140800701ad151920000401a7401a0201a17f2a02019d122002019c088001f60201930f05050c043a0d0f2015031407010a0816060017040a1032271a6a09455d01ef381001bd5203ff053a7a0a10320500010004050201000200200200000f300709e83d3fff01850b8a0898,0xc01dd0c2007000c0e0c070c20000e0c01d9420301c8048003083401c83402aa0a01c6032f8c000009a204c2013fff0433ef3ab53ce20ee20d01c3348c2181001a3fff043f813f0eb523f50ed817bc25820d01c229347d04805d5e5149670b2d01f901e701ae280f01c2079108dd04c4018a07961af707843fff029802a27602,0x302915802f803ff4a040290048001eb411e040284010804050401060006151a0400030115091f1518001501f33f1a622c01a503ff2a3f510b2e481859310c12043e34181501f10501160b05010b0e051703170408000f00201d030a1501f01d08201312001e1f110714000c01dd02b101c1544003ff4102b253048001c23f42,0xcf2401fb01de039b039208003fff07f211e0018c0402ba3503ff1a6e0402ba0f0200020402b8010203002000000702b0091f1f160402ac1f0e0202a21c993fff078c0ff40402a203051f140402a0191f100a0402a0408032fb03fe02d40402a01b200203029b6703ff01d3019a04029603b07c03ff03010a1207029272018010,0x3081f1c170809121411050c20050e070b048001a42a0f2701b443018f70090a04eb248122e02edd408016d60de00709364003ff560c6212070701c71cc90bda4b11e712e64080070506bf06bd03b515cf408004fc0ddc0705011b0704002002070307059d1340802287019c0ace07010703ff007f5903e601b207010603ff01,0x220800040001010006200507020405020f2003100d14200902071d0e03a60207201301b80501e125079001873fff04a703f00f1a20000b03090d02071706040203ff01d601a901af0184020914218d14d427d310a93ffd3fff0ec415a709da091402000401072006133fff02b401df018804a803de048601cd0b9c0912020305,0xf603dc01f104af290005af01af08ec08e20cea10260c0007010304020b1f09040f1504100f240307000900091404050304042005020410240e03fc1403e0038712a90fbc048e3fff0b860282691dad04b905f02010220624023d5f03ff02f82202fe453c6102a501af02018a1022230503ff00240005000a1c0b080d0a342210,0x6e098e2a06fe2c08e8039c743fff079c0e8103fb0ab616d310b203d6103003040204000008060c20000f0e0506001030018c04800198335d01b20e072f408028c0640ef22333ff28f326f309da092e021d0604200301050c092c01ef0ded11bc2ec90ac01c4080072b019201f903ff284402c01607290502c73fff04eb16ca02,0x10b70201d00b921db707a80ae60f01c203ff02c9172b18110192028404051c600c01b802800f01c21501091b200501b9092002019a1d201e033f05030003001f120303000407020b010810320c030101070104010c0608011f020402103209b95003f6408008911fa02fb420f9109d30fb0bce05cb0ac503bf09f90f9c1032,0xf060b200c01db102c8900003fff0b8f02942ea801ce0dc31dcd1ce2049a0d01c31500001f05021800050d0e020c01c3020006001f040309080901c20400000a00100012010d1f120c01c24c21000101920403ff010d4702a4028d01840d01c2028f01e2000203ff02019500130397715603940d01c20200408002d9021216ff,0x10060b0b171300130b04070b10041501f20f0c4c01a401cc018f3d01947e02e203ea03ff1f01de01bc028d029d01d402f301ad561501f12401f401bb01a84503801839028d76039d02ce01e501c201ce03ff01e302a4632902f01501f17c1443266e5501cb4049346b0a048003d3022a30302e02081501f00b060f0b0f200b0f,0x18a1501f41e1f0110030a1f0817040102080106180710030a061501f37c019b1f0192732013443001b5743f03ff028c01f30183443f01843b481501f31c4b3103ff02d801a7019b78235f46176b66051c4c6a3d40021501f30f0e012c310501cd7702c7466f292d01e702977704800388028601fb0a1501f2200b14100d0209,0x7b018150070298019202a803ff019c0402902a02f303ff03ae04028c0103200302890f1f1a0302860e3302800302851510200301ff0207200301fd161f19160401f80103200301f70d0a060f05090a09001f011d09160b0606000200021501f50201a101a401b72501de0b566103ff02e4019c2a02b2028701b85d5902cf01c6,0x40800ace07110116081f0e1914070b1d1202000c2003171c090a0205101b1f0400070302050f1020040207010e191f1c0402ba01e6038d03ff038c0402b873048002b101ba0402b80cad0ec31fff1ef60402b419201a190a00000702b003b15103ff03a20402ac1f1000020402a22cfe408037cd1f8204029a019204805d038b,0x2000000000401000a0c0e1020534803ff7f018301ea24071f1f120203050802071d0286048003cf039702bb03b706071d0e200408200a021508091c45081903d10282038f02cb787e0480322f1c029701dc0f1a3fff059906c702ce07b710ef08f807151f01030203070407151a1a04020220060713378634ce0d8803e602cc,0x3003ff01f40f133502802a072d3fff24b834c515b11b8b37c80986072b0210001f05000c0101000f080d0b040810265e01bb03470903ad02a004802a018c5e01931e45233a10260214001f090804040410110c02040502102402f025ea35ea1ad036ad0b9d02db04b903b511e31cfa259502b52fba16d2408010200a061f0008,0x180d6c801939dd433bbe601b492ae0501b22e9c8237888708ec854baba014a3980501b21f100f0e0402ba03ff2b08055301931c20100901ac5c018101c847048001b001b001dc07018c01ba371b7a019b02d610320109070708041f0418091006041d100f3201b04c72019d0d01b401f379019503fe054003ff01d001eb5810,0x184b1f6ed0596949448d7e3d63bda93980501b632bbda881f96f9b751d2d3c053b4a81ec3c5900501b60184e7a413a4b00188daee1797f8019bff9c0501b312bdcb3dfd9220c3a12ff7bc1db9f00501b31cd88d1593e1179fc01ee3ec028bde0501b301e888db991f8b9cba01c8fdbedd68f3b1be0187fecdfa0501b212c78a,0x7eacb20191e2ae32b0c401b0dcf60501cc4388804484937c9555d6d611d2c20501cc57fdfbd70189a9839869d2869c38a6fedc1fd6fcfa0501b755e1c0c12eefe79336b8d3dd4e98d3f607c8ecca0501b70895dd0989ac10f2ff11e6cd19fcac0501b7319db4a30ca1a69c3dbedabf0294c2e5d50288a1bfba0501b67f9be2d7,0x77b3978e0501ce11c4b26fe6be0181aaf029a7da01998e980501ce25c1c226ea9501a8d532b3ae0bc9980501ce01dfe99461f6c813b6fe6abbcd75adc40501cd7eec2deb8b0199db866af18e6beffa0501cd12ba8341f49623c2a730ebf41eb1f00501cd01a8e4aba905fe80c601a2e6aae36ef8c1dc74f6c2a00501cc13b5fe,0xfbffac02edb8e9b0edbdcf41e9bd7b40501d027dcf20999b91ec3ba608cb056f2f60501d013e1bd5ab89446d6d62df39d2cc4f60501d07cdf8415b29e75a8d80dfbf2018adaf80501cf2ca0a128fdd52cc9f42fecc003cc9e0501cf0fdacf2893a413b8b924b5ba14daea0501cf01aeb2eba70c8197dc01a2b1d3c96bb1ffb2,0xd2d0f10fd5b2ea6fa883db01b98dc29901a9b88fb00501d265929cca1fd69dfe45bbfeca3eead08f1f94b2900501d20db0fd34a69126f5940e89ca269cc80501d21bed8182289cf98c22caad97169ab58d05d2cbf40501d146fcf605e19942e79e09f6f13d86840501d116c6e92ca7f001c98941a5ce2adee60501d13e9b88db,0x1093e20501d571d1e3eb30a1a28201a1f385ed0189d2a28d59b1808c0501d41cf0c8ed1d8fa5811edc9613c7caea09c7da9a0501d40ad4940cf7b917cbce13e8ab20dfe60501d4018abf9051aca249e1b4019289fd07caee0501d32399ec4685d350d2ab2de6c30accd80501d322bdcb21d7be17de8116f7f539b5c20501d35f,0xc0d023ace48a0501d70c9affa21881fcf20be6fdcf01b282db9b019a80deaa0501d618c39cc54cbddbc733fabf821b98eaa631a4f1a20501d65bdfbf0ee6cf4cf8ed05948409d2ce0501d60ae6ae8d3c9fddd836ba8f8e0580dfc405e5ceca0501d530919f05abe414a0a316c59819cc880501d503d0a20887b8088cab13e485,0x23979028a1af9a63cbeeb5018c90b4e1018bed9dd00501d765b5b1f94bade5bd658be7a54bd7b09219de81e80501d74088a4d94ac5ff8027999af81cdb]
+open FD Fb FP FV
+def t0:NN:=(.leaf (.atomicSquare 2))
+def t1:NN:=(.leaf (.atomicSquare 3))
+def t2:NN:=(.leaf (.boundedProduct 10 false false))
+def t3:NN:=(.leaf (.boundedProduct 10 false true))
+def t4:NN:=(.leaf (.boundedProduct 11 false false))
+def t5:NN:=(.leaf (.boundedProduct 11 false true))
+def t6:NN:=(.leaf (.boundedProduct 12 false true))
+def t7:NN:=(.leaf (.boundedProduct 12 true false))
+def t8:NN:=(.leaf (.boundedProduct 12 true true))
+def t9:NN:=(.leaf (.boundedProduct 13 true false))
+def t10:NN:=(.leaf (.boundedProduct 13 true true))
+def t11:NN:=(.leaf (.boundedProduct 2 false false))
+def t12:NN:=(.leaf (.boundedProduct 2 false true))
+def t13:NN:=(.leaf (.boundedProduct 3 false true))
+def t14:NN:=(.leaf (.boundedProduct 3 true false))
+def t15:NN:=(.leaf (.boundedProduct 3 true true))
+def t16:NN:=(.leaf (.boundedProduct 7 false true))
+def t17:NN:=(.leaf (.boundedProduct 7 true false))
+def t18:NN:=(.leaf (.boundedProduct 7 true true))
+def t19:NN:=(.leaf (.boundedProduct 8 false true))
+def t20:NN:=(.leaf (.boundedProduct 8 true false))
+def t21:NN:=(.leaf (.boundedProduct 8 true true))
+def t22:NN:=(.leaf (.boundedProduct 9 false true))
+def t23:NN:=(.leaf (.boundedProduct 9 true false))
+def t24:NN:=(.leaf (.boundedProduct 9 true true))
+def t25:NN:=(.leaf (.fifth))
+def t26:NN:=(.leaf (.linear 0))
+def t27:NN:=(.leaf (.linear 1))
+def t28:NN:=(.leaf (.linear 10))
+def t29:NN:=(.leaf (.linear 11))
+def t30:NN:=(.leaf (.linear 14))
+def t31:NN:=(.leaf (.linear 15))
+def t32:NN:=(.leaf (.linear 16))
+def t33:NN:=(.leaf (.linear 18))
+def t34:NN:=(.leaf (.linear 2))
+def t35:NN:=(.leaf (.linear 3))
+def t36:NN:=(.leaf (.linear 4))
+def t37:NN:=(.leaf (.linear 5))
+def t38:NN:=(.leaf (.linear 6))
+def t39:NN:=(.leaf (.linear 7))
+def t40:NN:=(.leaf (.linear 8))
+def t41:NN:=(.leaf (.linear 9))
+def t42:NN:=(.leaf (.nonpositiveEnergy))
+def t43:NN:=(.leaf (.oddCube 0))
+def t44:NN:=(.leaf (.oddCube 1))
+def t45:NN:=(.leaf (.oddCube 4))
+def t46:NN:=(.leaf (.oddCube 5))
+def t47:NN:=(.leaf (.oddSign 0))
+def t48:NN:=(.leaf (.oddSign 1))
+def t49:NN:=(.leaf (.oddSign 2))
+def t50:NN:=(.leaf (.rawBound 10 false))
+def t51:NN:=(.leaf (.rawBound 10 true))
+def t52:NN:=(.leaf (.rawBound 11 false))
+def t53:NN:=(.leaf (.rawBound 11 true))
+def t54:NN:=(.leaf (.rawBound 13 false))
+def t55:NN:=(.leaf (.rawBound 13 true))
+def t56:NN:=(.leaf (.rawBound 14 true))
+def t57:NN:=(.leaf (.rawBound 15 false))
+def t58:NN:=(.leaf (.rawBound 15 true))
+def t59:NN:=(.leaf (.rawBound 16 false))
+def t60:NN:=(.leaf (.rawBound 17 false))
+def t61:NN:=(.leaf (.rawBound 17 true))
+def t62:NN:=(.leaf (.rawBound 19 true))
+def t63:NN:=(.leaf (.rawBound 2 false))
+def t64:NN:=(.leaf (.rawBound 2 true))
+def t65:NN:=(.leaf (.rawBound 21 true))
+def t66:NN:=(.leaf (.rawBound 23 false))
+def t67:NN:=(.leaf (.rawBound 23 true))
+def t68:NN:=(.leaf (.rawBound 24 false))
+def t69:NN:=(.leaf (.rawBound 25 false))
+def t70:NN:=(.leaf (.rawBound 25 true))
+def t71:NN:=(.leaf (.rawBound 27 false))
+def t72:NN:=(.leaf (.rawBound 27 true))
+def t73:NN:=(.leaf (.rawBound 9 false))
+def t74:NN:=(.leaf (.refinedLeading))
+def t75:NN:=(.leaf (.third))
+def baseTemplate (i:ℕ):NN:=
+ let row:Array NN:=#[t0,t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t39,t40,t41,t42,t43,t44,t45,t46,t47,t48,t49,t50,t51,t52,t53,t54,t55,t56,t57,t58,t59,t60,t61,t62,t63,t64,t65,t66,t67,t68,t69,t70,t71,t72,t73,t74,t75,(.leaf (.boundedProduct 11 true true)),(.leaf (.boundedProduct 13 false true)),(.leaf (.boundedProduct 2 true true)),(.leaf (.first)),(.leaf (.knownLeading)),(.leaf (.l1)),(.leaf (.linear 17)),(.leaf (.oddCube 2)),(.leaf (.oddCube 3)),(.leaf (.oddCube 6)),(.leaf (.rawBound 12 false)),(.leaf (.rawBound 14 false)),(.leaf (.rawBound 16 true)),(.leaf (.rawBound 19 false)),(.leaf (.rawBound 21 false)),(.leaf (.rawBound 22 false)),(.leaf (.rawBound 22 true)),(.leaf (.rawBound 24 true)),(.leaf (.rawBound 8 true)),(.leaf (.rawBound 9 true))]
+ row.getD i (.square [])
+def pairTemplate (i:ℕ):Descriptor:=
+ let t:=i-369
+ let j:=if t<16896 then t/512 else (t-16896)/128+140
+ let w:=(if j<33 then (0xadedacecabebaaeaa9e9a8e8a7e7a3e3a2e20d0c8b8a8988878685848312818013 >>> (8*j)) else (0x7b3b7a3a79397838773776367535743473337232713170306f2f6e2e100f0e110b0605040302010013 >>> (8*(j-140))))%256
+ let a:Fc.Atom:=if w/32%2=0 then .linear ⟨w%32%20,by omega⟩ else .rawBound ⟨w%32%28,by omega⟩ (w/64%2==1)
+ let legs:=if j≥140 then FF.a15 else if w≥128 then FF.a1 else FF.a0
+ let n:=if t<16896 then 16 else 8
+ let u:=legs.getD (t/2%n) []
+ let v:=legs.getD (t/(2*n)%n) []
+ ⟨1,1,.mul (.leaf a) (.square (if u=v then [(u,1)] else [(u,1),(v,if t%2=0 then 1 else -1)]))⟩
+def templates (i:ℕ):Descriptor:=
+ let u:ℕ:=(if i<192 then (if i<96 then (if i<48 then (if i<24 then 0x8a92804eca000065001131700018b00015800225e60112e50002ab0000b093a64a09d2a404a9520274890132448078f2214c9110a6448893253807921c04a94d826486c00264a0013240 else 0xa89800524c002226200d930007478009438005f1c001510000746000543000353400151a000a0d0004c68002234201a4c0007660005530003596c01a4b600925b00452dc000a32012524) else (if i<72 then 0x7448003a14002a0a000e84000a820006c600034300015180015cb800945c001e32000e99000d8a8006854001e2a001a9600180a0008258002a2c0014960007490006a4c0033260020130 else 0x7a4000bb14003c8a0010c41007e20004d0c0025860010c21008e11804cec0023766010ba10095d0004e8440263e00119e300d850008228001d1400150a0008850805220002210201b870)) else (if i<144 then (if i<120 then 0xe95d804eaec02657600d8220070111c43104d9f8806d2440368e199c470ccdb97806d23b03891d81b46ecce237467102123679089b4e844e274226cfa01387d009c3c7c0e233c6011c93 else 0xd878004c3400251a000e9a000d660004d2d801da0000db02008eb0804755c0235aa0002d40091611e3c9c0f1e4c09932604e9d281e4c9413264a0952a504c952025466c531b36001dabb) else (if i<168 then 0x16228007d10002588001ebe00081f0804cf80020424012a1100990080682800291400208b0007858004c2c001d100013060009430004c10002930001b19000ccc8003a58003722000e930 else 0x3c9118a6488c52a53809521c04c8ce0a74c6c13a33628cd9b1009520004a6c0dc488071dc403686209c43084e217626d0ba13681091c3c844da4422712211366d089b4e804000044022de0))) else (if i<288 then (if i<240 then (if i<216 then 0x94f8004a28001d16001b090009448004a1400250600129800074a8004a54002524000e900007678003a34002596c011b170092a00048b5002758400e2c24e95281e4c900f26462992a31 else 0x1810046b94f244809122314a8ce09e4c6c12a43609cd9b04a6cd8004c8c401b02400e01236ee181c42e84da34046d2d30000009004d10003e86000f3f00085f0804af800257600133a0) else (if i<264 then 0x91810048bc80235e60122e43c7918a64a6c0d9b3606d0c210096d80076f8001f7c000f3e0009108803a0c00403200129900090c8004a58003626001290000d8d0006d30003696c00e302 else 0x386d088076ec00351600198b001005800522c002416000e0b000d448006814004a9a001284000d4c8006e50003822002511000d480004668402698000dcc001025b003d2d801d96c013b16)) else (if i<336 then (if i<312 then 0xd85800682c002a1600000b000e0b8003664002720001b0d000d0d00080680024340011cb7008e8d274c900f254809919b10001300000940d9b8c06e1c403686189c3f0c0d9b7c07103b1 else 0x790880462c401b1600130800098c0006e5c0029320013150009898004a4c00262000149a000ce60005130003396c00054048912027488c52a44627104413766e01b78f00e234240123e0) else (if i<360 then 0xfe18007cfc0021b420130a000de70004a2000380e000f180008cc0806c48002a2400150f000a25b0048ca001c650012316006d61274a8c4da08826cfc30388dd880731400217a2010bb1 else 0x24490010e48007724004790002248000864080771c00218e201f460))))
+ let w:=u >>> (25*(i%24))
+ let a:=baseTemplate (w/16%128-1)
+ let b:=w/2048%128
+ let c:=w/262144%128
+ let m:=if b=0 then a else .mul a (baseTemplate (b-1))
+ if i<369 then ⟨#[1,2,4,8,16,32,64,128,256,5760,11520,1024000000000000000].getD (w%16) 1,1,
+    if c=0 then m else .mul m (baseTemplate (c-1))⟩ else pairTemplate i
+def Zag (κ:ℚ):ℕ→Matrix κ:=FF.families κ
+def directionBlock (b:ℕ):ℕ×ℕ:=
+ (if b<17 then (if b<8 then (if b<4 then (if b<2 then (if b<1 then (0x37e24e35718d31824e2d924e2b218d250b4f21624d1cb28f1aa94d18794e13ca8f0f1a8f088b8f06198d02724d00018d,0x18510000000060a008006d007fd94a414000032068014000d13fe840000000316b0240140003acb81889528000000056fa53005e801eeff94810c000081470034064e2238f58000000033fffd02a00000000008e800003500000013aff80000000905c0c0060000161252097000004500c064000000080000060000002000002000a0fa210f800000020700000066a00000000e8d90c00000002b200400000000689400000084006e800000002e80073000000ca0ffd8000000006e298820c00000000002b2c000400000000002c0000000b8803202aa29bfe000000005a7008017c0099cb041400000200402405ce) else (0x272285260244249a4523d14522e1852219452022471e2a471bf94e16fa9011fa900d9a8e0b694e066a9004614d00028e,0x200000000b800ff83800003b9a441ffa47ce2161f305460f8012b7fc000033eb80000ff8000041d70000031800000020183ee512ebc000000160881c000000027a004000000000194dd800000280c01200000001900040000000000163780000000833a5000003d800179e23204a000060100a0f8786ec00000000781e0800000000c0800e8000000007000001000307d8a02c5b00000000a88016a000710000b34446)) else (if b<3 then (0x4cef0a46fcca3ed74936f70931550928970a22054a1bc50a139f490d6d8907cd0906d94604aa8703c90700f347000146,0x8fa798800000000000000e843f4000eca94000000176fee2ee7574ac00000000000001948940000000003a583fc32400000341cc3c1000000000040c5b35c0fd77f80000000000000042c0a34c000000000000006543691b0a6c4aaa8f1f2f51be3ac00000000000000a8cc48000000000000002da34ff077893c0b3410e96ac00000000019cab800000000011cace061821ac0bcc000000000000010bf5abd7895a0000000028760b186c9ff48000000000000036600c000000000015136b467a800000224547de2b8000000000016eff00000000008c8f854973000004ee8437f860000000000d7bffbfa193ee600000000000000094981f280000000000000019be2765006f0701ca48eb68b000000000003ca474000000000001fa8f42c46c4fb60972520000000000476ee0000000001365409f2ec40341fc134001de0040000000e100c004ca0001e440010000000001a0183f8) else (0x6916c9632d495dd4c955170a4e854a48450a401f493a35493495092c26ca25458a1eb54a16d7090ef70908c58900070a,0x1f3db1bd80cc9a000000000000013374cec000000000000006dd7e2b2ab5086ae406468e0000000000133b5c000000000037b7a2868ec40473f13e8000000001b8584000000000fe9e0049c9f7f3bbc000000000000011a3de1d77880500000002553ddf05d4a230000000000000031ae2c00000000001291b2fc2fc000001d76a7217a800000000002aa450000000000db77280199000008601e5b5d80000000000920ac0c80c926c8000000000000009078733800000000000000e1b0a66726aa0c115bd26673000000000005e2a3000000000003fa1c6c9f429a3528c6dc00000000000dc70000000000301db8756da94ef978000000000000110b64ee4b16340000000afa64bc14d4cb0000000000000079ad680000000000053c68797db80000014c1f239bd6000000000003a8f2800000000014495c54369800002228dc9c28800000000002b2ad0a48f85b84000000000000034232c2c0000000000000360b458ad12ea02383b1f1886444400000000000000afd6da000000000000001e2e53085a80ec00c45c775fa800000000001e9c46000000000001642aa36894c06e5bf00000000000000ea659fc9fd3c3e000000075dc8024a91dbe00000000000000))) else (if b<6 then (if b<5 then (0x6d0d89644f0a5c2e8a55ed0a4dc74946768940d50938170a31358a2af50a2317091b7ec91595490cd70a06454a00050a,0x31527b114a4800000000001300180000000000026de8ce0a38e13f2a800000000000000a4c631017db58800000016e2a0328cead8c000000000000008e324e8000000000000461c448d7e1ee00000004da32b1023c90000000000000131d8e00000000001f88d4a7aa00000382a36a0340000000000fa190131b3b306000000000000001308f61f000000000000000b5381e62425ae8b722d6febb68d000000000000043cacc8000000000000288c79c58bbbd03baa0764740000000000b1f180000000002325bea8a3a01c2910000000000000012d562b879371cc0000003a84fd95a68d490000000000000017f6f500000000000afca319d11e0000005d58a4885b0000000000024ce3c000000000088806da1040000004abe519000000000003ba2dfe42d75ac800000000000003e7a3aac00000000000001cc4fa459ed9f81831162c7b2a8b00000000000000ba83e400000000000000e1893607a82da117580c9f4a00000000002ab418000000000072508d266e1fce219c0000000000000036072708ecf1f80000002c1b8608c4d6468000000000000004cda400000000007df8c340e42000001881f15dc3800000000007a7f800000000002de546454e0000017bac923a40000000000) else (0x72ff0a6ade8a62b7495ad70952f7094a86ca43f54a3db50a358f492f5d8929bd0920af4a17ef0a0f7eca079f090006c9,0x3e59ac7000000000000002e0738721ef74c00000004a717018c17c3b0000000000000036f616200000000000004e53145d959020000003a343efc4a95500000000000001d1dcf3c357dc000000000000000023cd874400000000000000f9b5c5af62b2adbec392efeb389d40000000000000001009140000000000000244ab9a1a68d0399c8c809252aa0400000000000002c1b72080000000000000012e91bd3813bc29dac058000000000000033b8e6547a2e30000000df7746c70188a80000000000000c2bc30000000000031fc8c11170000005d4e1b41f60000000000025df00000000002765c19170400000bf0c8e4ec0000000000392115d24541972000000000000003078e2ee000000000000002bc0e079e88a3200f22030139c00000000000cf7080000000000010230500da845fc85559d80000000000f5d580000000007de67288c901cce0dc000000000000003cafdb4282252ec000000112b57eb8cf4812000000000000000f76b4d600000000000000ea4bccf39cac160000000a7ec5904f7ef4800000000000001daa5f840000000000000dd36368f136cc0000000445c160649ad0800000000000001a9743cb00f5ee000000000000004aa6a2a80000000000000515f71da15013174512ac2eeb4a400000000000005cdb85a00000000000002a32935bcef81a)) else (if b<7 then (0x68bec962d5495d350954c6ca4e354a47f50a3fcf4939e5493445092c764a25958a1f054a16df490f46c909158900074a,0x32ca989a6a7e6600000000000001f76a56800000000000003910b81a760a3103d7a71f1000000000005e7b9000000000000ccc254a4293f7a1e7b6c0000000000a83cc0000000003de349f67da17e87b80000000000000ed0ba5de0351700000008781918030ee580000000000000a7df30000000000028f9cae7db0000006c6d985f5200000000000fca84000000000290f0138254000025573158ca800000000029d051420e90c0a0000000000000027fe392e0000000000000035434921c73bca435fe29584800000000001610720000000000109e95affda75aa87bdbd000000000006313000000000098e4e1d092b51ebd8000000000000d2205b89f8040000003581a5041cfac0000000000001d252c000000000001cd231b43ea0000005534889e1d000000000000b7dd600000000005f9361d694a000007778f24c0d00000000000a0cafd28033757000000000000000a064124800000000000000d7bac606c444dd399899465fb5320000000000000069aefa000000000000024b1bb21665cca00884dd6ce200000000000752b38000000000006d80a9113b173f50aa0000000000000042e06f297d075b00000000367e3b2133f83c800000000000000) else (0x7496c96c26ca63b6ca5be64a53bf494c26c94685093dc70a3556ca2d368a250f491d2f091596c90d26ca06954a00054a,0x166cf73caed3c0800000000000010f6593400000000000001128b6c35187388be85400000000000001ca6cdfaf034a600000004c235b252528c800000000000001cacb040000000000000063b56e6a12f2e00000024cd943bb44d0600000000000002a02e420000000000001e6992087ebbe000000493d7d2f670a000000000000075ee87697b02a7000000000000000a54edc4800000000000000e9cf7e345876a54d4120bb05697e00000000000000aea2b4000000000000018d561d268088431ef2203df0000000000522d20000000000649eb84dca5a8ec8700000000000000299a8185c7f2b300000002b8ae438619ace000000000000009bea0a8000000000000017928cb4165fc20000002b8abb4892071600000000000000a4bfcc0000000000000f16910af30bac000000177585f34a625000000000000018c2d61a2890a12000000000000001dd4ea3e00000000000000527602be428ed3d4f1f3485e9a51000000000000000f084e3400000000000000edf071e8f562105c6c396278d3580000000000000b75a618000000000000022d6cd8ce19002ff495e800000000000003b39cb509faaf0000000e4b41dc49c38c0000000000000099332000000000000993fc567c0000009daa9813b80000000000060798000000000065c939c8742000004156f2cbaa80000000000)))) else (if b<12 then (if b<10 then (if b<9 then (0x74b70a6c968a6427895bff49541f094baeca451d4a3edd0a36b7493085892a9d49218f4a18cf0a100f0a07e749000709,0x25c0bd0400000000000001674c6ad7291dcc000000250c65e00b4572000000000000000d2ee8b00000000000002baae49a1bff500000017d7cf9941ae20000000000000068d8253066a0a0000000000000000082804d300000000000000085a3b905fce6bc27f2176bc058dd4400000000000000019043e000000000000000905b8e43883f3733c29e422ca7db80000000000000568d1c000000000000000001643922b43a33f2fbe900000000000000014a0a977a33000000015a02c10ba878d00000000000001b22e4000000000007ebe1b371a0000010289be5a1400000000000b549000000000056ae23a95a8000010c3e1c187000000000072fbf5cc7d43938000000000000006353835c000000000000006331af541414a102515671495000000000001ea3aa0000000000023761a52fda5238b2f358c00000000000c32680000000001149242bddf03ebae00000000000000003266d2e2a7c372400000011e6d3a5875f413000000000000001576f4220000000000000112cd987875e25e0000000e2deb5074908d400000000000000f13d90a0000000000000103366a08654ee40000000745c1547ce17b800000000000000154a0081c42da6000000000000000233bb430000000000000028107beb07fe2aa1bd1f41806d0df00000000000000649b1a0000000000000002681ce259eb3fe) else (0x696ec96385495de50955c68a4df64a47654a3f3f4939554933b5092b968a24b58a1e750a164f490f464909158900074a,0xe4077f29cc9168000000000000095a2f3e000000000000007ff2425e62d383288c629ce00000000000f7c2800000000001071b548c7625528673c9000000000041ea10000000000955822e1b8ac8bd4c0000000000001e635ad9246450000000c544ae862e366000000000000018c6c9800000000000133345842c5ed8000001be6c20ada87c0000000000002cba8c0000000000012ddacc190000000277c5ab0f80000000000abc0ad18501027800000000000000a1bea82800000000000000d3e73bc73f5a2d00e7a754cf8000000000069b24800000000001fa757a6d9a29219e443c000000000044dd80000000002f13190ced9cda96f00000000000000f25784f0ffc400000028213522d1a79000000000000022e48c00000000000568f114b5d200000077508a9665800000000000bb2ac000000000383f4b46fec00000f82003cf5000000000029b32082072e4ca0000000000000028cd56ee00000000000000373e75e9c85048969b21ca5d63780000000000001e05ac0000000000003a086dc8496fe047891d8780000000000007a9690000000000007a17894a3e96583bae000000000000004440963996d485c00000003694e3d1166058000000000000000)) else (if b<11 then (0x7366c96af6ca62d68a5b560a532f494b96c9463cc93dceca35ae8a2dde4a25b7491dd7091686890e16ca06464a00050a,0x4448a571b17022000000000000036bd24500000000000000254fac08e18bc041f5060000000000000728f9f6d6f9aa4000000028190f8712ca200000000000000791fc900000000000004666ac972159d0000002129083a2ec13800000000000035acdb40000000000006f76f079678400000271ef48e8de78000000000001cd4ea365fc61e80000000000000028cdae0600000000000000425206155303f3d1b79f8e746e8b800000000000001ebd4c800000000000005a4ba2c85a00097e0e211d1000000000286f7000000000141bcf8c635c3fb5d000000000000004a4f50452e5250000000371de6273c1e3000000000000010ed32c0000000000000515c02b8a56a9800000153b9ca9139a7c000000000000091c81c0000000000003f0085ca310b200000079aee5ea9e6f40000000000002fd8ec3c4a85e84000000000000003929a94400000000000000b49e3d1d0fe618aed69c70e6658e800000000000002070439000000000000001deeb7d4f885ef1029c1be9187c40000000000002a1c5d800000000000003b6259ab6d88ea22247a000000000000021cf6db4b108dc0000002a64fe803b8d920000000000000052a2aa0000000000006ad10c1df97220000007264f92ede278000000000000a99cc00000000000861edb8ca000003a51ae3ee80000000000) else (0x74170a6c464a63d7895baf4953cf094bae8a451d4a3edd0a36b7493085892a9d49218f4a18cf0a100f0a07e749000709,0x27f49dd4000000000000016dc56358efcd0400000025e1270821376d000000000000000e67be20000000000001b75b09d0f3a2000000718950d59425000000000000019594334196808a0000000000000001fb3455c00000000000000220d062781da1679fdc40ef041b9350000000000000000a73180000000000000002419ac38e769c54cb35e5c84f874600000000000001502e5a400000000000000024e8d882a9e718903b080000000000000407e0c64da650000001fdfd981d3e7a00000000000000d3efe00000000000aeeb3543a4000000a3531f989400000000002c08200000000007721532a198000018779447fb00000000007369f4447d1c5380000000000000063c669d40000000000000066ed9c9431a58c1bf1c6973234000000000009dac700000000000b5257077cce1bcb330906800000000007cec10000000000080cb2a1866025633b0000000000000002e84d272db792ec00000011d40bf389f3f850000000000000016bc5ace0000000000000126b379793282420000000ff510246c74aac00000000000000fd651520000000000000111c81348c64d5800000007801d7885633dc0000000000000018c382018d545900000000000000018e7093000000000000002abb4857242fb7a267d60f8c417bb0000000000000065c41ac000000000000003025cca5c1baf2))) else (if b<14 then (if b<13 then (0x69f6c96336095d950955768a4df60a47654a3f3f49390d893325492b564a24758a1de54a15bf490efe0909154900074a,0x1de0af3d21cdc9000000000000014d240f40000000000000221f444d5256d0197c8b9bc980000000000003b54608000000000000084c17937d68fb0414cbd4000000000051b940000000002f1131a455a07bf830000000000000684850db177fe000000218163e0415af0000000000000070ef040000000000027be358d0358c0000021c9cd1abadc8000000000002a818c0000000000091836e25400000003a19d332480000000000acff93a855d902800000000000000a244735800000000000000d5cecec75a287b4a58b0f74d1800000000000c85680000000000196b2827d95c0c40d995b5000000000012675c00000000000380694eb9ebdd3188000000000000a69b6f7faed10000003a8d0c858c2320000000000000a982700000000000bf406a20a2b00000185e163717b8000000000026022c00000000001bc58a0feec00000237e15dc3600000000000a8407d88282af0800000000000000a33b1f8800000000000000dde858a73f98a647ed3c3c6e8f8000000000000b7eab0000000000005dd18d2162fd031d1f397c4000000000064126800000000001d4ff75d78162c0d6e00000000000000446d26119e36f6000000003763a7210a6475000000000000000) else (0x74de896c6eca649e4a5cce4a54a7494d0ec946dd893e6eca364e8a2ece0a26a7491ec7091776890f06ca07364a0005ca,0x19995529290fee00000000000014f51568000000000000065578030ee1c0c5844b00000000000003a3e76b6b0625e00000000b85f584bb63c00000000000001b73e4f000000000000057dea0786af100000044b903948b484000000000000027760400000000000040c5a2280e86c00000117e7dd90e2b00000000000000e3fc3f7301d33c0000000000000014436a6f00000000000000221c862ab0a9c9e82d4e7712577f400000000000000656d8400000000000002b2906c32d9b246c3f819f86200000000000d4211000000000002f52df252d145a7135000000000000004073b8270d59500000005a2d0b978de840000000000000082946000000000000002f492f31e3b0b8000000e3aaaf984593c0000000000000446dcc000000000001def6d8926e4800000190f65f4c8890000000000000beccabf112eb1e000000000000000e12a0fd000000000000002deabe9b4cf8912c29e57a3d51fd600000000000000854c5a2000000000000007a076d13cb56fc2768ec65e12790000000000000701bb2000000000000009d316e703843a335c7f00000000000000d4f3d418b786b8000000853b50a0f379e000000000000005c4efc8000000000001dcf41e850921800000316ffa8d2e1da0000000000002b0efb00000000000035cb1b3feb70000003ea47dd5c0d800000000000)) else (if b<15 then (0x745f0a6cde0a646f895c47495467094c468a45658a3f250a36ff493085c92a9d49218f4a18cf0a100f0a07e749000709,0x531e12a800000000000002e62108b44ad4d80000004d354e605e8c450000000000000024c8f48000000000002601fe4af5d68000004c2edff0f7d50000000000000c7300b20c80dba0000000000000000f93379e00000000000000112f18e3c19c2ca8fede32583415b380000000000000007a484200000000000000121a65ec75af87264d3d82402cf2300000000000000a500ca600000000000000016024e3ecccd6897ec64000000000000014d19e17f5f18000000a6a91f874a96400000000000005ee94000000000000237127b3d780000025308210670000000000002c2300000000000e451693c1100000246d4509040000000000e79a7fc8f98667000000000000000c869b2d800000000000000cfca1768715d8a30709656ea8e0000000000004fb4e0000000000028adfe25e6b60e715f605200000000000dd98e000000000000f376f3a5e012955a8000000000000002b924aa2fbd890c00000011ac01018b0d5cc0000000000000017d86096000000000000012c53b6b94b30d200000011526b30685f56800000000000001006a8e6000000000000011cbc8a09365a8000000007713ac88956e200000000000000018f850e186ac2400000000000000017dd337000000000000002ba94a972c74d042b33213920489d0000000000000066d168a00000000000000331c51e5ee8380) else (if b<16 then (0x6a76c963b6095cf60955264a4e458a47b54a3f8f49395d893375492ba64a24c58a1de58a15bf490f45c909158900074a,0x1e9b29d50d1396000000000000016328d1c00000000000002dffe8ce2899c80857b71944f800000000000310ed3800000000000024dc76f46880c394f8e23c2c0000000000001ea7340000000000020af1f928b5cae6e2fc000000000000537228239a91e000000a13eb78c3d03800000000000073d0780000000000034f4d8e8128000000d737a050fc000000000003ea0280000000001650ea3a915800002da588efebe00000000002b74605a16aaaf400000000000000289f0a7600000000000000358f2819d9ce9f4400bd2de2cc00000000000f7970000000000001e860931a344c86fad79e200000000000e6ccc0000000000c9d1d09f522835a680000000000002d7094946e86e00000097af8c84938680000000000006db900000000000006728292f798000003f089ab306600000000000277a440000000000210374556e5c000005619b8ba7dc00000000000a8c18f082c4dcd800000000000000a337d55800000000000000ddb7308746551f324aae2b7b9a000000000001c8ce00000000000022c22b2fc6882d5a86560b400000000000682848000000000009c5e16e6b4960ee1de0000000000000044905621a31e9bc000000037e2823102c82a800000000000000) else (0x7316896aa6ca62d64a5ba5ca537f494c2e894645493e268a36564a2ed60a26af491ecf0917c6490f56ca07864a00060a,0x8dbeeac5f910b000000000000075daa7c000000000000020df040fac82089760980000000000001d9f0b635ed41100000000d1a2bc2a86ad80000000000000c3a7bf80000000000000a8257268ab380000028978dc42931000000000000012b47f800000000000d135e232a41800000aa71f3ea87f00000000000071a16c1980eac8800000000000000a1bec5280000000000000112ee2815959bb07ca927bf8fe57800000000000001966e4000000000000151179629f9b085e27637bb580000000000cd9e2000000000015b10f1cff4c0f036c00000000000006186764e48e0c0000005a45b899aa9fa0000000000000315a2d0000000000000db6959c6a1798000002291be6b1d99a00000000000001718900000000000027af410b95fb0000001d8acedc194680000000000017d4843a20c99d2000000000000001bedb7de000000000000005c5f12e6a1655d18d879e47d5213c0000000000000110358a800000000000000f75f9f27a0d8b85a1ec9b01172800000000000106041e0000000000000b9f2a10329967b3f57c0000000000000459dae279e63660000001a7a8c788aa92e00000000000001c211860000000000005696469435326000000ccdc262e2be2000000000000067c726000000000000103fc474e60c0000001d5eaa8525d0000000000000)))))) else (if b<26 then (if b<21 then (if b<19 then (if b<18 then (0x70570a6a64ca61f78959cf4951ef094b0d8a44cd0a3edcca36b7493085892a9d49218f4a18cf0a100f0a07e749000709,0x2ae181040000000000000176fce4db38a7740000002718a7d83c8d92800000000000001056e8000000000912b21cbf800008e69b9f8b0000000000189d688c188531c0000000000000001ebeb4fc000000000000002290b2d584217ee9fcde2af08c7b6d00000000000000014b1428000000000000002457c758eed1330c9dda107cb796e00000000000001469538000000000000000029b4507a1c521099d20000000000009a461116b70000002e5fc4dff380000000000093d960000000001efd2504342000017f778eb9e00000000001cb034000000000a93c373f0000007b1ec10bbc0000000007408b6647c59c7400000000000000647d7d740000000000000068e6c5f43fe9be84a38a80ad20000000000024ced40000000000033779ad092e5c70137101c000000000011b02800000000012d5a0288cc0088b9800000000000000029b2f8230ecff6c0000001193cd3f8b8cf700000000000000018a44116000000000000012df288b94def4a00000012357a5866ec6c00000000000000100be7520000000000000123c81e898356d00000000752bc3c8b92b180000000000000018b981c182aa82000000000000000179bce5000000000000002c2b0ed331032682ebc63d95ed00b0000000000000067309cc0000000000000034ff47460edb98) else (0x64cec95ee54958fd49521d8a4bdd0a459d0a3d774937458931a5092ac58a23e58a1d554a152f490efd8909154900074a,0xf8d88b67bff5000000000000000bad8e3600000000000001d6ee7478dd7689ee721265c800000000007a1ba0000000000300c615b9762785eda705000000000008d5ab00000000000b799d5913b3e5f08000000000002ac8f3aa8b00000006fbe5156bc0000000000058810800000000051f6ad927a000005fb200730f00000000001f6a78000000000504d226e1c8000048d5d296b500000000005732d69c30097b8000000000000005131a724000000000000006b63fd93bb32e38462326fccf8000000000020557000000000000294f6a64718960c29b5150000000000054550000000000c99ae2e498dfd2500000000000187b48136df8000006a7735d56c40000000000000fdb000000000000b758b99b618000006ae239af7fa0000000000024e818000000000107a164709380000186be8798f000000000002a322b520bf80460000000000000028b32ac60000000000000037788371d3b424026d7f3f2c640000000000123897000000000001930896173b43100220426000000000000f8540000000000ab5ab11a5095fefbae0000000000000044a90661a6906380000000384dfae0fd6f9e800000000000000)) else (if b<20 then (0x68a5496036ca59f50a5404ca4bdf49448e893eed09380d8a317d4a2b3d0a2317491b37091595090d26ca06954a00054a,0x16efbf1d9a78000000000133c6d00000000000294082694e2b32e1a0000000000000787eed8d9d0f1c00000005017e20b9674a000000000000030227c0000000000557914408c0000168a619982000000000007411000000000080ee10315800009e40b0278800000000071a38f59821440800000000000000a1e6176800000000000001134910d596200673848dbd1e940800000000000000f5c2c000000000000138f2b5263da3455428677720000000000bcb9c00000000009e85705fcd14fc80000000000028ac449385a0000012427e83cadc000000000008ccec00000000002305a74292b000002dcd0c54cb0000000000044f658000000000435df2f780800002ddfaf2d6100000000002fd2a1c43eab2d40000000000000037a8076c00000000000000b91b08cd4b81ec32923928fd63bf8000000000000022bbfd2800000000000001f6aa03cf946440d61f744c4400000000026ea500000000000e132a63921bda0410000000000000141cf232294b4b800000058d351a2d297d000000000000008df3b0000000000017099859cf0000004f6e2f430400000000000b46d200000000002c4fc00c91200000829672abd980000000000) else (0x47828d45118d416a4d3ef98d3c898d3a198d362a4e33e98c2f3a8f2cc98d2a994e218f4a18cf0a100f0a07e749000709,0x3800000000070300c000b4002003dca52400000601800c0082046c0000000e08647001f400a032bfe600001002b80600a1248c00000af4002c02cd8660000022c180a0103e0830000000027f400000014e00ff8000050000008428060103a0f800000000401a00000000460040000000002000000500601803879210000208000303e0000232e40000000000000002842bcd31cbdcd400000011841a618bda76800000000000000195ab1f2000000000000012d6e57b945e74a00000012ebb02466f01d00000000000000100424b2000000000000012a2ff009cc9af0000000072dc0a08d6641400000000000000186bfa21803f39000000000000000179becf000000000000002c815b373402f2a310ce4598f6dc70000000000000067e9f8200000000000000366352662938a2))) else (if b<23 then (if b<22 then (0x1a534e16624e15718514a945136a8412a1451189470fda460e2a460cc2450b32850a6945088a8606814d02728d00018d,0x16fcf00000000007ffeae370a000475c000ba085e9f5003ff0000000b505208000c003f9b67844c80f02b677c10008a00001000040b0016f801ff6300000c700078fc000040001d2641ef21ff3a000002006b5c007e100194000005d31e3000036800f07d8e1c80000000098b80200038000801531ce0000003681007009183) else (0x47b24f4441564021963ba1983831563152962ef94f28ca5624a9961cda991889971182590d995906925901e19900018a,0x5100000a4006740000cd0000000ff00000270000b40000efc2be800747c0020d00000224000011f1c10c000e2a000056000058080001f7c0000000000000000000a840007d000034daff400050d000e903000000007fc1e00000001a22acea801a10000002c1d2b000000c00181f483e00012000351200000016e2f0000001ffe38356fff00001122fe380000ab40000405000004c0b3e5000324be000038000980000000020000480000000000b2000000002b0005a000640013c46820000000000000002800000c008020050e500012800000003c00020000000001a80000000bc9018007a803ff9c30080000000000000c000064003c1fd7d8003200000000e002dc000000001b00000000a41ed8003fe00741ec300700000100f0000008000003443c004010824001e8002d1000)) else (if b<24 then (0x2d318c2b8246298a4726b98f208a561a5a56137a960ec9990cc14d0a218e07e18c06324605194704294602324700014e,0x2000000318800b0000e00005c800ae40308016800ff8000030000a040c80f80000d000259b400000004e3f0000001ff91a584fff00001b43f9180001ffe20000000de9a80000003fa97ffdebf80000e21aa9600003fe3c80000000268ae00000000c87b400270c6000003d0b07a800002401a000000040000000500000004d004002b230000010c0d07e0c040000811000000006000800000301400340699120016c0080214401820004006000610000c801ff00001e30000080005200c0) else (if b<25 then (0x3c32463b118636628f322a4f2e099627da5621aa561b7a5616ca8f14d2471052500dd1500b018f08618e03629000024c,0x26001f400802b6000700304c1000003080031200000c300000001ff000009c8000139007ffda00ff8000000f68000101c000038880000a8cfb6b0001a90a00059150000000ff82800000039b7a59ffb9800001502b7a00007fc540000000c4d20000000711dffcc4710000054d21d80001381b0000000f769c0000007ff1938f77fc00001b69f1800000c400000000810000000000448007e8000000116000005dff0000004c700000003c3b80000007f003fe0000000ae00007f80000800000100000028000006c018000004000005c00000d02000015cb100000162000ac00000003a00005c00000001000000002bad1260025803ff9a) else (0x40f9973d8956396996328a9627fb5a24da8a22595020294e1ec2451cb94d183a5015c98d0ecb9009834d050250000290,0x100000000a000f8c00000000001200001406080001c90001f0e1df00089080102600001c48000048d01c48002648c000409ec00000001a2e580000000ff956411a500000001eae61580000000400002b40000000000000000018000011400836d000000000e38211580000000004570003ffe00000022e000010029a00330200000030a0007e00000100000033e000026883204249ff00003da0008000108a0683f060349c00000e7ffd800000004b003a00000000a00000208201a02e4c00da88de000000033c4000e3e800000000000010000cc0000000000000aafff800000000038dc7694de0007f3000052e3f81a0d000000e2b3fe00000004e0036800000000c17000000606a134000000010c008000000000))))) else (if b<30 then (if b<28 then (if b<27 then (0x2f29052e89442c594e28b24d23b29021a94d1aca9612fa9911da440f698d0d614d0af18d07f19005e94d03f24700024e,0x1201e1f3000df800041400401910812d200000030220ff803a8002e9c01e23c00000190a20000000000510000600000003e0000c4001404040cf98c0000000352930000000100162cfb53000000018c93162000003985ce30000005c9a96200000e31630000000000000005d03800000000383effc3c00000200000060801c0c0696100be0000003382910000000110038080f1c664000032000001200100000c000047181a0fb18160010001ff000008eff00000000024000006e80000da00) else (0x3b61563482962f829028c25827594925798a2279902112451d028d1882501203500fa94f0b724f08a18f02725600018d,0x14e0000118000fc541f800e1c4000d80f00000002000b0000000064c800d5ff65000000100ac7f000001a40039d51002000000039c00620a054400280b1048000000000000400018006a0000000702100000008a007fc0000f90008800a82200102603420000450000004000001a02600007fcd18c588005100000000130b41f000d50018526e000688c00001a401c6000000000006600000000768c48000000213ffff63c00000000002f2000437000000000008001498000201f000002108000000038740000001e801ff00000900028080f01f0000100005440000000014c020000000042e539500200003fc042d00002000001f55801100c3c8)) else (if b<29 then (0x2e014f2a91562462562041961e3b451c094e19099017598911ab8d0fc98a0dea8609c99607298e04898e02814d000150,0x800103df0780007c00f000006fe000245f6e40003e500310380000000d0508000000ff84f10d0ff80000385084c00001d000000d6c00007c920e80000f70a000800000000008a0007e600000700340a506086000340d80000000d0000018af00c01002d803f000000000000002bba4e81238000ce18000d74aae0a80040d80d00001000006700027122a3000001668000064099858002e73e0003b60000005880300400922a600000058c0240404a630000010c0f07e08300c207c003008310061) else (0x33628f2f028e2a825023a2961f81961b9959141a9812fa440e7a5009fa5007598e063986054946031a87012247000186,0xa3000002900080101001ff0000000102000007fc87000000000080000000c52200031800110005c2d007fc000017000f60e168001c70239ff00000001343b00000000280e62353327c00002003ace50000050c0000050c00008044c67c000b103000200200000f0002ff80000000300003c838000000000000008000080007200000004009e800000000e00028000004000400000710e000003fff760000000080010c000000017e000000033c180000001ff0020800000022c80000016100d010269c003a01a57c1e051a3100046801000000021400cc007fc000008070081d))) else (if b<32 then (if b<31 then (0x30529628d2982561562062901ed2851de1461cf1851bd1861a194b16724d13a18f11494f0cca5008924f04125000028d,0x2808400000007fd89000000004651c2780045000000898a520000001d23c000001e001ff0000024200000000000000000000670000000068000280000558000fd425f80085d4000909e000000080d800000000037c004ec000000080000000120020e001a03800204e040001066b00000407c0000b40000000482c550037401ff8031030000122c0000040800000500001f80007c1b0000130f0000025ffe78000000034006e0000000092480000161d7fc0000002900048000001bf2000013a600d0000000ff80334000000001800000000015d2808c0066c006b558) else (0x41494f3e49903c694c37b99933aa8d2f2a502a7a8f257a901efb501c23471801960d839806839005a10700f28f000146,0xf0000d080007c08000010e00008500000028000000022fc0000805000008ea8000e58a000a8a10000000100a00000af87c0000000050131560010c00400243d608010000000a9c1000000011001ff000000001800000150029600000000760019400000000021a8000000e9618e000000003600400000000001202c600000008452f665200000000007a00007ffc000000000074000041500040000000005a000000900000000654a00001f00500007180000000000000000000c000001300010e8c000000000380013d9000000000001c400004f600000000010614000000000203f680000000000000225c0003f940000000000500f30009c000000002003000000001d002000000000220f81c3)) else (if b<33 then (0x38318535618f3062902de1502a3a4d253a901f234f190b4f145a8f10b24d0de18f0b615006b28f04f207048087000198,0x2a02950040000ce0c00001c08000000d5fd00000118de25800000008000017c00000001900042be000080880003400000000a7fcb80009800464e10858390000000410c00000000019a001b200000000090436000000003c11e1d900000000007aa0007ffc00000005392ac0000000ac0e7bffe0000000001474000245000000007aa8000001b4003980000000ad8003580000011720000000bfff028010c000a8ea00002460800007c06800002100012be000020280000220000000000801680000000794002c40000030005803fc00012105c00000000c004080000069e00001d007000) else (if b<34 then (0x40989a3ef89a3a7a5038214f36724635594734b94432fa07311a863001472ee1862802961d839816c2580b639a00039a,0x40000000400004000000010000417fe0000743313c0000001b80001400000004c0041ff0000300400d8800a200ffe88a0603e113c1fd06801a007f80000480039000400ec840807c00540800695054000000000200088000000050504059ff5080000000085030000003a800000000000000000010c000005000509d4000000004380011df000000000000b8000052a00000000f000000000000020021023b40000011045e0000001ff002dc000000080008000000000000000000002cdc0003ff800902c800000000103a0d8cb000000000002f500001a100000000014000288c00000000000000000409c000800004f31e4000000004316f8baa0000000000044500000150000000) else (0x1a09a00009a,0x84000000000008000400000000)))))))
+def singlePair (g:ℕ):ℕ×ℕ:=
+ let i:=g/50
+ let j:=g/2%25
+ let x:=2 <<< (2*i)
+ if i=j then (2,x) else (2,x+((if g%2=0 then 2 else 1) <<< (2*j)))
+def vector (g:ℕ):ℕ×ℕ:=
+ if 2700≤g then singlePair (g-2700) else
+ let p:=directionBlock (g/16)
+ let x:=p.1 >>> (24*(g%16))
+ let n:=x%64
+ let k:=x/64%32
+ let o:=x/2048%8192
+ let r:=(p.2 >>> o)%2^(n*k)
+ (k,r)
+def decodeWord:ℕ→ℕ→List ℕ
+ | 0,_=>[]
+ | n+1,w=>w%2^45::decodeWord n (w>>>45)
+def readEntry (w:ℕ):Entry:=
+ (w/2097152, (#[0,1,3,9,15,45].getD (w%8) 0)*2^(w/8%64),vector (w/512%4096))
+def decodeTerms (ws:List ℕ):List Term:=ws.flatMap fun w=>
+ let xs:=decodeWord (w/256%1024) (w>>>18)
+ if w%256=255 then xs.map fun t=>if t%8>0 then .scalar (t/2097152) (t/8%64) (369+t/512%4096*7+t%8-1)
+    else .scalar (t/2097152) (t/4096%512) (t/8%512)
+ else [.gram (w%256) (xs.map readEntry)]
+def sevenTerms:List Term:=decodeTerms [0xd778aab000055bc053000058dda2a400034eea54c0061735d2b70030b9ad75a80c7b4cd92fc0014c66c14800157b35caf001f2f9ae5e005e80cd5afc001e764813200a233236b400005d9195b000051c8bad80000e61216c00001b08e9f00000784755000016c22ad40000ee10d64000077084b600002b8415300000ec1ea6c0000e60f13c00001305e8b00003f82e5a800013c152980000d60a96400156b008ae00002b7fe57000001bff2ac000205fe55e00047aff0b40003ef7f45a000008bf8aa4000035fc146000002fde8700000b7ec58800000bf5abc000085fa96200000afceab0000577e65900001bbf0a9400024df755400085efae9e0008397d3550000f4be72d8000165f255e001b66f80a20000e97b45b800003bd62b8000005e816e000036f2eaf00001d76b4f000101bb0acc000795d7566000036e9cae00005d74b56000009ba0a58000b65cb54e00010eda4a60000056cf4d0000a6b652c8002b35b113e005812d88ad006abf6c059000029b5d9f00001fdaa54800003ac78a40007195175b800001a6cad8001d3534566000d7a994b40000074a5548004e3a502bc01d00d25d52000006920b500053d48859000008a43290000015215260000d2904b400004148143800006a37ad00000f51bd220002728d4910000014664d80064ca2dad401868d149580000be884ad0005153ab598008379c02a8001edcd896200035a6c2b600003d35d4e80040f9adad8007984d2544001e1a68cad00002f33749000c3b98bac40001b4c515c000ca2624b600052d3005980000997e2a40023ecbed5a0000165dcb10024b12e558800f409702c8015be4b6d3800016656eb50009e32b3550000069572d000319ca6d6e00000250ca700009526f56000002932aac000b4c8fd6200014a3ec910001491f5578000f88fa2a8000d747cd5a00214a3e2aa0009891dd4f0003528eea740002dc761440009e2394a100001b1ac52800a528d5ac4000c946a968000ac2350a10003231a65a0002438d2ab80008c4629380013c6300af0041ad177588002dc8af27c000bb45716c0003a6294a40000a11415700024d89c2640013c44dd4c00082a25a9f002c4311f5980002688f2cc012c6c471740003a2232bf0007591145a000e2d889afc00915443d7a000086216bd0002c31095f800066882a8c00145c4017a0178be1409f0003650885900089f841ab00018b4209680021ae102ab00038306f5b0006ae837ac40494cc10d5e000ee2084ab0005f303d4f81610981e2d801744c0e9440033fe068aa042785033598035ec804ab802555430610000002192b80000950a13c00006f8488c000081c2645000001a102180000a70a10400001f854640001b742a27000167a1513000e81710084031fc787034000057c2a18004001e1a0b8001a670f0580067398782a00041443614000dcfe150900207bd0c0440149dc8581c000013c2a0d0000a7a130600001a90a82c01867586010009deb43206000024a1502800008d0880403f7df854000c3ff,0x527b0058481dc728024840bb32400ed2009f6e004e10010150018880443d8003c40600,0x284090077480741b8033a40202,0x10a0402df20006ca0156101977b009988000948044c40403,0x4008064c40106,0x53e806cc40109,0x5ebb00f94800c608073c40210,0xd37011748002fb8084c4021a,0x2be5013788019c58094c4021b,0x5a5405dc2009fbe02d31000dc70159880081f80a4c4041c,0x15d6d64aa40121,0x1155d64ac40123,0x30780c4240125,0x22080cc440127,0x3f680d3c4012d,0x1dacd63ac40139,0x483d4aa84013a,0xeb180dbc4013d,0x26ca80e3a4013f,0x3d980ec440140,0xe3c4dae2840152,0x12dfb5c5480002fd632a40253,0x830fb2a4880c13e80f4a40255,0x166fd952a40156,0x115d632c40157,0x8bfb58cb100666daf75886c452d942c40358,0xe7af75080028880fca40259,0x2b1b5c4c80075dd7bae4025e,0xcdeb6b8a1001459b2b588070c6d602a40361,0x4ddb284c8006e0d62aa40262,0x7bdad954802c6bd52ac4005b5ea75620026cf58ea9000719a954c8045bbd472c40667,0x10996b2962000b3b52ca90013ebac050803bc0d462a4046b,0xc43790b900351db9360800930d96ae4036d,0xec77aa45c8102e6d822c40273,0x10f68103c40193,0x643a810d6401ac,0xc8ff0239480000c81134402ad,0x4e7a81238401b0,0x139ea8123c401b1]
+def Zbu:List Term:=decodeTerms [0x58f786ae000359bc25b0001d1dd8a900052eeead6e00002f6f4ad0022ebb6052800004d73aa4000006b59220000074a896003ebda5052000106d22a9c0004de91564000457482aa000f79a3e4a8000d8d1f2a40011168cd6200026f0549900000f83b57800000c1cacc0000060e56200000304c9f00001182656800004c092d80004ddf813e00000efe4a50000017d34e800052be02d000002dec16a001022f4cb60001d378a4a000002bb3ab0000b6552962000a9e984ae0044cb4a0578005ffa65ad400140d32d460005f695ea900054f47956801132a2ba9800046520d480006aa904b3000cbf48155800467a382a40045451bd62000d068d4af002255465578003199d82d400075cec14800012a738af0000013ac5b001b219d32d8001944e9948001fd66668a000019363570000079b12c8000054d856e0000026c2aa000001360530002819aea9800335cd71620016766b6b7000bd134b520003109a5a68003644d2d52006c2e692b600001f3464e8002f59a2ac40005b4d055600367e680b500024934049802d7d99728c000b64ba95200000a632a10000273185b00003e98a23400081cc51580031fa5faac0003ed2f85100045297ba7400018cbdd46018ec65c0aa00016d2a053800001968acc000024b415400000659eb40000092cf548000089672d0003a8cacd6a00707a55eb1000b5f2a553000094940a8c00010c7c96e0000523e4ae002a7f1f0590009b78ee2d800018475142004196392b70001d31c95280000d8d4ad4002e0c6a1320000de34c8d000daf1935480007b8c521c016aac6016c00026a300ac00e30b17759800ae08af2bc00598c5756c006232296a400086f1195d800bfd88baf4000b5c415240012fe2009e0000011155e0000008892f8014aa443d7a00cb7e1e4a6000aa90c150800000847acc0031fc2295c0003ae0f2a60006330795a8001e583a2bc00000c2216201bb1e106ac0000690655b800818814ad800051c0d14806ba8e173980000250aad4000dfa85568000009428b3000ac6e165880000150a2c00031ab85d5e001a8242a68001de061556800245f0a2b000000f84d48000001c2ca3000000e125100016c10a284000a6085940000018c2c9f000001e154c00000110aa5c0005b386d14007c7e42c89001867a1644002e0b90da180012db85508006cb643083000557616070000f930b2080040478590209bff,0x2d5a62ece1000ae7175708599168a2ba40300,0x2b048a33a40101,0x1651e8a3c640102,0x1ec71499480506c8a43640203,0xdff8a53a40105,0x527714c748004e48a5b840206,0x42d38a6cc40109,0x2ae7914f98801e1f8a73a4020f,0x2618a2eee900bc05151948007318a83840310,0x408f8a93840119,0x11a988a9cc40124,0xb9358aa3c4012b,0x6389ac75881cd148aad040239,0x16518ab4a40140,0x7cb6ca1220090575eca100a1b3ac85480d29c8abc840452,0x141fd7baa4005536b216200b48358eb10002e11596c8017428ac4840553,0x106d6ca14200188358ca100906d15b9080806b8ad3640458,0x21fd7baa40037febd96200868f58eb100216bac6548028b4dae2a40559,0xae08ae3c40161,0x17358aa1000057af4448004228aeba40363,0x13bfa9b58801d2dd4aac40614feb0d62054d2f522b10020a315fb48030418af4c40667,0x5717dc9b241e3206cb5720715137f6c1011c6bb635c80a6c28b0404056d,0xa14fc4b5880002ff20ac40009bf0696200665b7d2b100000bdd05880003edd5ac400039ef6162001e962f0f100204d166948034358b2b6400702c592620391b62c6f1001209162988000908b0b840e72,0x147db8f0c1004ed3c0050800906db32c4002146cc96203430b654b9004175e7164803a5de842e401d9073f1520150122f34101f9e1168a48017928b3c040b73,0x2e0c8b4c040174,0x5ff1e54200142f608a900bca9b66608018dedfdac400d426cc962001717ce2b900647bd0858803a8ee802e400e5b73f972007d2b7a0a900692916b8080175d8b54c40c7d,0x441b6eab9005511c6d5c80003de192440014bf0c5720029e37fca1000931b055c800245e17aa400b36efe97202b2bb6c8c100fc0db0158810c95e993040f63873fd8200ec2a2dd09001fc716d7c802e348b64440f7f,0xfa075f8b900493dc94548000008b7c640381,0x5398b83a40182,0x6b09a8b8ca4018f,0xb118b93640192,0x7b838b9b6401a9,0x4ef17e908008f78ba46402ad,0xe182c4001d7ec116200000385ea9001687c2c54804283db2ac40326beccd7201f2f3600b1000b2dd096080002ae7fae4025ff73f142002c63532a900000517b988000028bd5040d7e,0x1b83c94508034708be3e40288,0x2bea8bec8401a8,0x215ad7bac4012c,0x278ed47aa4012d,0x1e3d7bac4012e,0x2ab63650a9000445af74c805791dae2840355,0x263af754800068d63ac40256,0xc675eeb1000d4dac75080077fd63284035a,0x737af658800073d63264025b,0x17d942c4015c,0xcd63a840160,0x13717efe982009bdf7f0b1000adfb5c44813ce3d602a4046b,0x12373215200203b60ea900379db005c801a6ad7a2640475,0xa7602a10009ffad254803a7dd47a840376,0xa6399ec100271fbca5c801dc2d803040380,0xaeede5aa40183,0x92fe6428400000ef2d5200001b792b9002b8fac754809ba5d942e40584,0x895b9a58800193d9b2a40285,0x552de5a64004c56f2162004f27788b1001a6bac948800922d47a440586,0x13afebf5420065437f0b9003465a9a5c801942d47a840487,0x45cd61ae401b6,0xd96b0401b7,0x3ac260800000d602c402b8]
+def Zbw:List Term:=decodeTerms [0x37d7bc3570007dbde1acc005296ef95a00030374ea90002ebb8554800000d8a2d8000006b2d6a002e0f552b50000efa944f000024d39290000356981160097234a0a40032e3a3e5280062bd1f26400c91e8e56601175f42eb4000001a0933000006ca728c000b9e4c9680001ab2409b0007bf92058800067c8da9000001644d5600002b216b400001190b5500001ec852dc00016641d520000b320cae0000599065600000bc802dc00005e3f14600000b1ee9e00004b8ee5a800034c5ea8800008e1e5640000070f0b7000195874570001fdc3a2d000042e1a96400000f0769f00000b83b56800001c1caac0000c60e562000017070b60000078374a8003bbc1baa400004e099580000030429e00000182141800013bf92b4000e75fc544000032fe0a900002f7ef57000026bf7ab0000105f4d68000016f80ac0000cd79e58800000bce2d0000795e65380000ceea8af00079375055800005baf29c00b93dcb964000052e08ae0000ad6e95a800000b6bacc00008db496c00002ad88af00025f6c456800001b612b0000005b0934000006d82a70000056c049000013b5e28400002daa55a000d72d40b500000555e5a00000faaa2c80000c553d2a000346a80af00005d51558800008a89ac80013554196e000176a0c9d0027d74fc56000000a6badc00006532cfa00110a996b300014b4ca55800049a412880029bd20566001b468a4ac0001034335b0000179d9abc00001cecd460006ea760b600003d3a25780005e9d0ac4003b9ce71660004ee72eb60000013a7548001149d32d800208ce996600629671eb10004b938a518000009b6aa8000004da96c00002e6d0a5004efd333510000009b02ac000174d816400001a6bab6000d5d35c5900006c9a4a50000194d250400057e68ab70009bf345588001009a024c0010accdd6800161e66eab0000f333653800000990ad4000004c854200019e638b4004d8b2ea5480000798c2b4000024c616400008e62cb70000fd3154f00006798a2d400027cc5166000332626a50000033025100005c97ea7000001cbdd5a0039925dcb10019432e05900000296d2c4000014b615800001e5aeb70000912c0538026329502bc00001cb310a0000ce596b30003152b455805efa94dad40077b4a5d52000002520b700000b2795700002193bad800012ca216400003a504b400001128153000000923ab80001148c15a00082e438b500005d1ff5a8000008fd2a4000b047e1680000023d8a100000d1e7560001b08f3ac8000094799640005ea3c4a50000cd1e1568004548f0ac400000c7d15600002e3e6ad0000011f25780001e8f92d8005a7c7b96e0000823dc9b00075f1dd570009798eead4000164775660004d23b8ae00018f1d35600003e8e92b8000a6c7252e008c66380ad0019d71c05a0000188db2b00000046c15e0000be35e9b0000051a25b80003e8cf26400011c67562000d4e332ac00006f198520005628cbadc0000cc6a56c00007a352b40000011a9518000ff8d2a7800023463d620008e6314ab001589181550007808c02d4006dac5dd2800ce2e2eeb300003316d558000018b3ad800004c59d640000062b2ae0000011585980008f8aa29c00013c54d5600012e2a09300107314e5b000ac58a02d80005744dd6800011a23eab00000111e5e00018788e2e80000044657e000ca6216be00006510b4e80019b882adc000bc44153400c546200b6005cdb0e55100000c88a2c8000f244413e00417a21eb5052eb50e05d000008848a7c00002c2415e0000fa118b300006f08c588008e18452d80002141f16e0008ae0f2b4000ecb0775b800495839a8c00058c1856200008a110b2000ea1083520005c5821adc06ec440f16c00c35a052a600b11f02555800352804a7800028428e300005c216580000c3b0ab880039fd85d5e002ab642e68001201e165680044490b2b000393385dc2001c2fc2cdf001dda2175080001210a91c000326850880013cbc2acc000fc9a15658013dbd0da28001701858300001f5c3cc8000c93a154400db6390ea180004b984d8c0011af42cc40000002153f0000ddb0a83000026884c120003e6c28c1000388617600004afb0baf800001985574000690c2a030032fd6173d00000090500400947a8556e112ff,0x1a2f7a28ae905d75f1809880057a8bfb440300,0x5275190948000698c0c640201,0x3053192b8804a9d8c13e40203,0x7c8c1b640104,0x81185888000f08c23a40209,0xb4b6ca1220013035eea900769dac858800a548c34640452,0x37f7650b1002675af75480197f8ad3440358,0x5cb658b1001a0baa558800443de22840400c6a454200023e332e9000079198708011038c3ca40767,0xde5c795c800a43dfdac4016736d95720090af600a901511dafe5881988fe7e2c40030ec675f20002e233919008333168a480007e8c44c40a73,0x5163608b90140b3b6760802d0fdfdac4000df74e54200017f7a499011cb9cfc58805da48d4d040029bc6a2520065ca33ef90021a718aa48003d08c4d040b7e,0x5f8f2b1000de5c3b5c80005de1928401460ece572007ed785cc900066db35548019f6d993040286df4e5820040d7a66c100bb7fcfe60800129dd02c40010aef41620059935acb9005205acb5c8007a98c5c240f7f,0x26a2de5304004856c016200791f5f8b100acf1c9454800b328c65040581,0x7543afd60800db78c6cc40282,0x19dd18f8c8007ad8c736402ac,0xc56346f10244c31a2748005cb8c8ca40302,0x14f8c9d84010c,0x1666d8ca3c4010f,0x8cacc40119,0x5ab8cb384011a,0x78cbc440157,0x5c5ad96ae40669a6fed9203ac6b59cc1009a3db635c806e4d8cd4c4056d,0x9dec7942001d73624b10010abf6c5480090ee712c4000006b9d62000003562b10009d3adf508000148cdda40872,0x7e6db32c400b02ec0162009c735fcb100168fd085c8008558cf404057d,0x277f33d8200c80f5f8b9004861b9a5c801cc58d04e40480,0x79fd18d0ca4018c,0xbd758d23a40110,0x1768d2ba40111,0x2b78d33a4011f,0x8b5ee910005d5ac75880001e8d3c240356,0x5ce3b284c8055ebd7b2c4022a,0x3568d4aae40139,0x4b87720a900418bac858800d4cd63aa40353,0x333d642a40154,0x2758eca15200053f5ee99004821af658801a12dae2a40455,0x235eea10009d9ac74c80166bd632a40359,0x4cd7bac4015a,0x2075b2854800bb5d632a4025b,0x180dae284015c,0xd8bb28588002dfd632a4025d,0x527d63a84015e,0x4eed942c4015f,0x39d63aa40160,0xa45d7caa40161,0x8d942a40162,0x13d7b2c40163,0x158adae264016b,0x2772d67ac40171,0xcc3ccf60800074d7e2e40274,0x35b9afc50801ba6dcd2a40275,0x232ede4aa40358e6ffd7200059366e91001f5bac750805b76d942e40576,0x668b99cc9002951cc8588000a4d80aa40383,0x8f7b0750800a25de42a4003d3ebf13200ab137feb9002a09ac754805ab2d942e40684,0x9266e69620000cb5a689003819aa05c809714d462c40485,0xb9b79ca1001299bc94c8021e5d80aa40021c6bf52202625766eb9005133a9754806d28d942e40786,0x2f47bcb5480013bd80a84008af6bf5220022977fea9010a37a9a5c800723d63a840687,0xd632e401b8]
+def Zbv:List Term:=decodeTerms [0x102af6000000814fb00000040a3d800000204fec000001026f6000000812fb0066a,0x1030fd000000817fe80000040bbf400000205bfa00000102cfd000000815fe8066c,0x1036f600000081afb00000040d3d8000002067ec000001032f6000000818fb00677,0x103cf600000081dfb00000040ebd8000002073ec000001038f600000081bfb00678,0x1042f2800000820f94000004103ca00000207fe500000103ef280000081ef940679,0x1048fd000000823fe800000411bf400000208bfa000001044fd000000821fe8067a,0x104efd000000826fe8000004133f4000002097fa00000104afd000000824fe8067b,0x1054f9800000829fcc00000414be60000020a3f3000001050f9800000827fcc067c]
+def Zby:List Term:=decodeTerms [0x43ef0d3400344f77cad0007b9bb0560000e4dc2ac4000006c516c000003596b500034baa95a80083ad302cc000b369516c0215b74a0b40006cda5059000059d21a9802040e8f95a001f4347cb10167e1a39598002dcd062d00000867f1420000a33b0ad0007819205580041fc902a40005ce46d68000413200b700004b8f7530003ccc74ac80007661b96c00003b05cad00001d82a55000011c1faa400007e0e13c00024706e9500005f8265a000029c11264000c260856e0000a7038950000397e55a80001cbf02dc000005f1558000006fe6b400052f7f155000483bf7ad0000ea5fbd5200004afb8b50000157ca4980007bbcbab8000265e996800021ef28ac00016d777518000f7ba72d800009dd8d4a00120ad88b50001996c259000155b60adc000505af54800014ed7a9a0000fb6b7570000f4b1bad800021553d5a00007ea9eab00001b4fc51800009a6027c00095d2f16800039a9a2b300020d4cb5580006da64abc00012d1dd5e0002568e6aa00000145757000008a40aac0027251955c0057228a4a40000113b65600006a9da2dc00020cec16c000092760b400003b3ae5a8000319d12d800003ce8568000ebe72eb60022053855600318b9d32d8000164e9956000ece714b400903f377518000029b62cc000074db1620000166d6b70000173675b8000029a9ad80000dccf1680000ba6c6b400002b3625880002f9b0adc0000bcd855600004a6c0b6000025360558001059aeac8001ea4d716c001f0e6b6b700006134a578000899a4ab4002aa4d254400016268c9b000b81341570000c39a0a8c004294cdd54000016642a90000cd31c5a000004987aac0000ecc395c00014a616ae00001f30a53000089979ac8000244c615a0002aa628a90022d13135a8001429812c40000ccbf5280000d65dca70002772e5448008aa97028800001cb5542000026582b50000bb2cc4e800024965ad00001dca6d4e0009e65368d0013d729758800001948aa400001ca416c00002651c9600001128c558000ae945abc00002c9f91400006a4f8ac00002b2785200015893bad800060c9cd5600010e510b200001322a5b00050d91caa400000c7fd4a00000e3fc9c0000051fd548000158fcad800006c7e5680000063d89b0000071ec548000008f52d40000147a95400002a3ce9c0000271e1568000038f0a44000c447d56e0000ce3e4b30007eb1f0590003fe8f7adc0011e47b95e0012623dcab00013f1dd4b00011e8eea7400136c7716a0004b23b8b10018b51d35880085f8e4ab8001334725360071ba380ad0000131b6560000038daab00000d46d55400002e36a990000011b35b8000028d8a84000be46c16c00003a360b300003f1af598000588d129c00004468558001abe33caa00000b19c4f8001818ce2b00000d4661380003d632eae0001db1aa5600013e8d4adc0008a46993800295e34ab60003571a5590005ba8c9ad000103c6396e0013c2314ab002217180568000158b6acc0000445b1660000ca2d8b100005f16b578000028b52d800000459d2e0005222ceb500008d166590000838acab80003e455554003cae2aab10000131534d8000068a727400278c4cd5400007a282aa0000451404f00014889c2840079cc4dd6800039623eb300004b11e5900005288eaf8000dc447174000d4e232bd0004871185900021688baf400183442d6c000d26216b500000110a5e000000884af800719441d6200001a20aba00027f1005f00de5f872ac80016c44557a0000c6228990000dd11357006d8c8882dc01088443d6a0001d221ebb00985b10e5f0007ee87eac80029843e16a045b221c0aa0000330c75a000001848a840001ac2415c00004e120ac00000908e530004ff8452b80001741f9560004260f2ad0000a30775b000142839abc00e6c415d5c000cbe0deb6006f3b0655980016f821a7c0272e40f14c0013be0569d022c190295b001640812a6c04665c0255c000562127180057ed0b4000002f985160000017c24e2000048e113400050590b2b4000a898595800219942ee100102e6156f800612b0b28400022e841f600003bc2c9f0000ef2146b80002030ab5400010085532000000c2246000191e15690001dcd09be8002ed68548800008042a3c00000221e1100000450c324004a998643000853f430880032352187801daa130f21801aa438698c0009c0c2a0c00000ca1076800423f0bafc001ade85406001ed1c2c7a0005c5615738000b150a004000a3484c00120ff,0x21cb68c04c40100,0x2863211900082b1ab94802dac8d53a40301,0x6b3d1b398801e6c8d64e40203,0x13c68a93a40119,0xdd11c26c80001c8d6b44021b,0x11a8d73640135,0x27b1ac7588000888ac4a40253,0x17d075eeb1006cb9af658804b808ad3440358,0xccf650a9000009af748800cec8d7b44035d,0x21cce54800020e7fa240346e6a456200023a372e90000b71997080016d8d83640667,0x543ea2ac4002baf1f162001cff63eb100021bd3858800117e38ac40023cec4962000437a6aa900022fc6c54800cb8d87a840027afdb1420003ef9c4a104fdfb1bc90803bc98b2ba40d72,0x5b5c7954800caedfdac4002d56d9562029693600b9003fcdafe5080abb0e7e2a4004a64711e20081ae33af900098f19c988005d08c45240a73,0xde8d802e400c036bf96200031b764b1000291d0050801f658cf4040043e46fa62007e8a2d709003a2d16aa08009ac8d8cc4097d,0x11576c116200820f6ceb90057e1bfb588004abd7f2840167574e57200410ba00b90003ffbd554800544de9ac4013bef3f15200c41a37ef9001d8517a98801c998c55240c7e,0x11bfe1eae4002d0f0ed52004a0b864b10006d5c305c800004d82ac401bd4efed7200f947664c1002e03b015c801601e9cac401249f4cd72014a039fcc1000095acb44800d908c5c040d7f,0x2f56e6734402fd06bf17200cdef928a9005323b9a5c8013d28b7ca40581,0x144bb864c9000f4d1c0788002e88d93c40382,0x10b518f8880008c8c736402ac,0x4578da3a40107,0x4228dad840108,0x16e8db484010c,0x228178dbcc4010f,0x4fb78cb3a4011a,0x8dc4640163,0x2325bfb6481d03c8dd404026d,0x130dacf5080b5488ddbe40271,0x3c5de42a4012ceebf14200843b734a9004f7db365c8009de8dece40575,0x8f2a88d0ca4018c,0xd49a8e0ba40110,0x227d8e1bc4011c,0x2b48e2c8401ad,0x16b53b2854800b27d7b284022a,0x375d942a40134,0x12dad7bac4013b,0x12a07b2854800ed9d642640252,0x141d942440154,0x446db284c8004a3d7b2a40255,0x2c7b285080048fd63ac40256,0x1d5d602840157,0x14fdb5c508001e1d632a40259,0x29af750800167d63a84025a,0x37b5c408002c3d632a4025b,0x764dae2c4015c,0x5c3d942a4015e,0x57d942640160,0x125f5f2a9004305ac7588001f1d622a40361,0x34d942640162,0x5adebdd72000f8f7f4b900387fb645c805ac3dae284046b,0xa57ccf5c80002cd7e2240274,0x16c0552000b1b5fa9900d4c1bff5c800bfbd63a840476,0x3a2f99eb90042e9b9a5c8003ced953040380,0xd4c3bca608013ced63aa40283,0x8d4de5a8400025ec052200234b78899000c07bff548011c7d942e40584,0x457ec05620000f75f8a9001865c94588002d7dcd2c40485,0x8369b0658800374d80a8400801ebf532026e2f66eb90030a5a97548014a6d942a40686,0x1447796a90052a1afd4c806499dff3240050d6a8162023c637f0c1003ce1a9754800432d63a440787,0x477d6132401b6]
+def Zbx:List Term:=decodeTerms [0x105af600000082cfb0000004163d80000020afec000001056f600000082afb0066a,0x1060fd00000082ffe800000417bf40000020bbfa00000105cfd00000082dfe8066c,0x1066f6000000832fb0000004193d80000020c7ec000001062f6000000830fb00677,0x106cf6000000835fb00000041abd80000020d3ec000001068f6000000833fb00678,0x1072f2800000838f940000041c3ca0000020dfe500000106ef2800000836f940679,0x1078fd00000083bfe80000041dbf40000020ebfa000001074fd000000839fe8067a,0x107efd00000083efe80000041f3f40000020f7fa00000107afd00000083cfe8067b,0x1084f9800000841fcc00000420be6000002103f3000001080f980000083ffcc067c]
+def Zc0:List Term:=decodeTerms [0x27896a600004dc39598000e7de1a58002a36f0d5600285377ca50000f5bb05a000035dc22bc000306aa5680001e7542b3000005a9c46800003d4e2a8000036a39360000e350a8a000013a77510000d3d3026c00026e9595200464b4a8b6007e69a505a000f25d21aac0028669094c000f7747c9d003cc7a3e58803d41d1cacc0007ce7894c002d233aab10000099525b800003ca929400173648146003ab7240b100007d90559000052c802bc00024e3a56c000367178aa00196986e5b000016c172940000b60a94400022b07eb100027183b5a80006bc1c2d800073e0e16400108306ead0000398224880001fc10abc0002a608556000113038ad0007e58095a80002cbf2ab40002cdf816e000002f8aac0005c77f255800024bf8a68000395fbd5e00036afdeb40000037ee49800062bec2bc000275f4d62000006f2e6e00000177c55800061bd629800033de514a0005d6eee8b00000175355000300ba72d8000d1dd756e0003fae96b200003974652800002ba0a8800004dc6d6c000002daeab0000c36c44f8002efb622b400050daf152000256d40b50000476a05580002fb40a44001f4d3dd6e0003ae980b700039d4bc56000128a68aac00094532958000002970af0002e74b8588000a3a57aa40000dd2954c0003aa8eeb700073947359000000a2bab8001ad52096400009a8e0a9003a7f4655b000361a32aac0b25bd1496800003e76cb40000033b54a0000019da2bc0000a4ec15e0000167609b0000413a14c8003249cbad800e1fce1568000aa6758b60000413a75880092d9d32d8007a9ce956e000ad671ead00d5b13775d8000009b6a9000000cd814a00199a6b8b20015af3495a0001159a4ac80015e4d15620003ba680b60007d134056000fe199bad000271ccdd62000026640a700017d2f35100003698d2d00021b4c555c00001e628b6000001314488005e7989ad40000ecc09440031425eeab0025732e05900000196c290000114b553200002e582b500002d2c04b80016a95e2d0000004ad15600073a52ea900003d2884d00004a9412c800066ca055600015a4deb60045b92525b000027922ad400771c8255a0000123feb50000011fe558000028ff2c80004647e56e00000a3f2ac0004a71f85a0000028f3a700002a479d6600014e3cca90002cb1e15a8001658f02dc00056c7395c0003b238a9400000d1f3588000e38f72dc00164c7b966000eea3baae0009d51dd5a8000d78ea2640015b474d4a00076a380ad0010031c05a0000088db2940000246d96800000236aaa0000051b55880008c8d82d80000146c15600094e35eb300001519e558000548cf2c800029c6715e000596330b40000b3197530004df8c2ad40010645f13600010e354a40000d51a95b8000388d4ab400008c6953c0000e231eb5001c2d18a578000458c5250007a146055400232a300a500000916d598000008b62a40000145ad6e0002322ceb5000005167550002538b32c8000054555540001522aab10000a7153570001658a7acc0002cc5394a0003be2669a0008d711f5d80000088f2f00007344797400044223abe00004311c5500000088cafc0010244656a00003a2307a00028f1175a800497885af800218442d7a000002212be0000c1107590000b9883a840026944157400931a200be009ec30e55500091488aad402aa4c4416e003f0e21ebd0014d110f59001ffd8872b8001af43a5760000ba120b500000908f598000018462a800005c22d3e00054e114a60000b507e5180000e83e2bc000db41e54a0006020f0b40003cf077570002ca839acc00c76c15d5c009f56100b600010507054800034837adc00491c19536000c4a086a7000bdf0405b0169c381e2d80002840c13600102a060b201173b0295700b3a2812acc002dc40253c0012761471800000508c8c00016985244000393c2b000000d3e169000024c10b2c0000288851c400037ac28680003b5e1656800144d0aab00013b185a3e00100742edf000028a157e00010110a284004e67855f600004942a9f000092a126b80000990a354003c0a85532000d01c2847000001a1423000003508b480000568408800000042a90000079a151580011330b0600012d68721000108942b07000018e17440001a170b41400896986a0801638bc34ee007409e194200619bf0c40c00237485d8000000841cbe00007e61301800c3050b9e800015284c0211bff,0x3008c2c840109,0x18be31b79480b8908a7cc4020f,0xbb8ac4a40153,0x14c3650b10013edac0508000098d7a44035d,0x8a5d962c4000e8ed8d520090bf6c2b10058b7a915480000b8d83240567,0x42706e4d9200099f6c6b902daab1ba84801ea38e33c4046d,0x577ea2ac4002d5f1f16200105f896b1000039b1f4c800011e9c2440002471c542000353624a900045fd3558800244e362c401cae6c3d62001f6fed8a10052f31bc808092a28b2ba40d72,0x727bfb5480131cd7f2c401809c736820031122d6f900471516aa08005378d8cc4067d,0x9447608b100298fb675880137bdfdac4009ef74e56200527fa00b9000267bd354803fb1e7e2c4004d945ee5200ee762f5490007b31ce888006688c55040b7e,0x112870f5820014b7876b900154bb415c8004e4e32ae40025f70c182001c9b66cb9001af3b045c8006dcdb2aa401fc56cc9820003a3602b900127fb305c8076d0d7b30401c07f4e58200055fa00a10035ada8f588006158b6bc4107f,0xbbdbbca608017c5d803040041febf16201bab3928b1002ee316f948002858c65040681,0x47ebb0160800a018d93c40282,0x2b311d4788021718c7c8402ac,0x12d38e3d840100,0x24d8c84640101,0x1201a8d9cc40103,0x3818e43a40108,0x43f8e4ba4010c,0x4b968bbb640110,0x3bd8cb364011a,0x7598e53c4011c,0xee28d73840131,0x906d942a4026b9ebdd620000775ec710001c3ac64c80b76a8e5d640558,0x25758ddba40171,0x1e7bb045c80467bd9aae4002d2efed520037b3600990068e9afe54802111e9d30401252742582029f339f8b1002caf19d848013ac8e64040a73,0x329bcb4c802459d7ea84001f26fe142017843534b900135fac7548018748e7be40687,0x8bc4e8d0ca4018c,0x21968e83c40192,0x8678e8ca4019c,0x3018e9464019d,0x1028e9b2401a8,0xa888eabc4011b,0xad7d942a4012a,0x211d7b2c4012d,0x1be9db285480037ed642440252,0x9f4d942a40154,0x20dcb650a9001f3faf658800680d632a40355,0xdd7b2a40156,0x307d942a40157,0x156fac758800aa6d632c40259,0x91cd7baa4015b,0x253b2858800b1bd63a84025e,0x43e35f2a900355dac758800d0ed622e40361,0x373af75880036ad62ac40262,0xb0ddb645c801d37dae264026b,0x881bc9548039c8d802e40274,0x55d732162006e07790a9002487afc508037ffdcd2a40475,0xc1eebf5420120677feb90009e3b3150801f00d4d2e40476,0x2f4b99ec1007cf7bca608001c3dcd2a40380,0x119ac848800087d471c40283,0x1c36f2d420034b35f8a10002d3bff50801487d63aa40484,0x1939d9b3040185,0x24fef394200178b60cb1003df7b01548005f7d7ea8401560ecdd62006f8b662b1001f77a9754807da3d942e40886,0x1763d47aa40188]
+def Zbz:List Term:=decodeTerms [0x108af6000000844fb0000004223d800000210fec000001086f6000000842fb0066a,0x1090fd000000847fe800000423bf400000211bfa00000108cfd000000845fe8066c,0x1096f600000084afb0000004253d8000002127ec000001092f6000000848fb00677,0x109cf600000084dfb000000426bd8000002133ec000001098f600000084bfb00678,0x10a2f2800000850f94000004283ca00000213fe500000109ef280000084ef940679,0x10a8fd000000853fe800000429bf400000214bfa0000010a4fd000000851fe8067a,0x10aefd000000856fe80000042b3f4000002157fa0000010aafd000000854fe8067b,0x10b4f9800000859fcc0000042cbe6000002163f30000010b0f9800000857fcc067c]
+def Zc2:List Term:=decodeTerms [0x3872ab002d85bc3598004d7ddf2b400062eec1680003b7708b7000001b145b000020d54a90000006a656a001017528af000691a605580097fd2a2d80035f69414800065f486ae00150ba4359800703d212d80069468f95a001dbf412b6000c93920558009c7c902a400007e4295800005b20ab60002998fc5580000bc7bab800004e3b96c00000f1d2ae0000af8d354800016c5e2a80003e6295580000830e6ac0007e186a59000826c32ad00000061056a0001bb05cb500000d82a57000022c1528800006e05d6c0013b701c9d0005dd83b57800472c1dad4002fc60dd6600051f03aaa00008f7e759800011bf32c80003b5f956a000082fc0a70000197ce5b00141ebe2ab000293dfc9560006cefe2aa0000017ef5b000014bf7a30000c85e5d5c000002ef8ab00064d78f56800000ba9ac8000645d394c0000baeb8ae0005057465a000074b84a90000005b6154000002d88670003376c452800003b60a9c00007db055400001ed6eb600000d6b34d0002d5b502d400314da056200103ec38b4000c535ee5a800111ac729400043d4dd6c0000b6a14b700000750a5a0002a3a80ac40000353f1180021169eeaf0007974e953000000a6c2d000002d35d6e00043a9aab100001d4d35b80000da63ad00000053196200000a98ab50015854c25b00001ca5eaa40032ad2f1680000da9969b000a794ca5a0001cda5c2dc0011bd2d1560000029229700000948c59800159a45adc0000351f9540038a68f2b50000514785600009ca3bab8000a5d1cd4400086a8aea60002b34824d000048a402d80014151ad620002d68ca9601697f4525a0000269db2b0000004ed54a0001ce76aab00000f3b0570000579d12bc00011ce894c0006f273cb200002939d508007aa9ce2cc00163cdf1360077ae74cb60130333775d8000029b6ac800006cdad6e0000666d4a9000001367570000099b3aac00009cd99620000166caa40000453575b0000039a9a7c00e84cd4d6600020e6c0b200032935c59000bc79adadc00069cd2966000f5a692aa0009a93405b00072e99bad000817ccdd64001b2665cab0000333215880000198f2d40002ecc714800005a61eb300003130e5a80001d985298007314c29620000325e69a0001433175680008298baac000024c592e000e4a626ad0008ef2fd5d80025997baa40035a4b955200072a5c8b600072b2e05100001896dac400075cb55620000265a6b20000012c65480001e962ad40000ccb296e0001ea55eb10009032a55980009b9472d80000b49f16e00077a4ee9e0000d12574f0000009442a800006ca054c00017e4d6a90000812665180000b9242d80002449095c00001e466b60001152335980028f91fac400478c8e5620000063fcb50000131fe558000168ff2a40001047f5620000523f2af00000d1f94a00003f8fc2b00005347dd6e00000a3d8910000391eb5b8000eb8f3aac00e8647956800078e3c2b500023b1e1548000738e2ab000001c7d93200001a3e4960003971f1510004f78f82c8000bc47bd5e00006a3dc8f0000c31dd5a80006a8ee2d8000a0c7616c0019363a8a90004b31d35a000aeb8e52ac006fc47016800373e376b50000031b55a0000128daac800015c6d15e00004e366af00007b1b05b00002b8d826c000abc6bd660000a2344b70000071a24f0002148cf2c80000446713800007e3329c0000011982e0000308d4ad80007746a5560002be34cb50008bb1a65a0000008ca1ac000c3c63d5c00016a314a30005571814d0000008b628c0000245b14200001a2d69600006916a5b0000058b3ab800012459d680002222ccb200005b159570000408acad4001394555620001da2a6b700005314f518004b08a72d800139c5714c00122a296ac0013b511f5d80000288f2ec000f24479740001ba23aae00095311c5d00001588caf800c6bc461740002a622ebd0011c310b5f000106885ab40001844297800002a212b700162f10754800383882afc01f4544157400559a200b60014810ee5e0016d488aaf400ab5c4416e00252e21ebf00027910f590035658872f800442c3e13a00000a120af0000ab090568000968482d000015c23166002052114b600003507c5380001f83e290002e241dd6e000dce0e6b30000010865a80002e840a3c00328c20566005fc2100b600004f070548001d2832ab80036dc10d6e001942080b602715903c570002de8182a8007eac0a52c0295b204ab3006a010bb9000004a852480004ce42ae300004aa15918002f070b2c0000456855c40011d042eaf00137c2173400002630b2b000045384dbe00029a42afc000c8421750800350f0b3ec0001878593e000e9e428cf0000aba144680000010fbcc00045587214000095430c900b2d7e1d960022c410c8600002758611000b0d64330501392d21c77002a27f0c2100000568418400004b4232a007c54a1881800194d0ab000002108517c00026f42b0200042761501800f4790b9e80011348540213fff,0x2323190908002f38eb4c40201,0x3c0946ce62001b5a3c53100b063192b88170468a43e40403,0x2ec8a63a40106,0x2c86d1b7988102498a7cc4020f,0x21a4795d200708a2eed10004751d7988024d38a8ca40410,0x1ba18a93a40119,0x24b35eca9000a63ac6508096e28ec4640355,0x1053650a9004113ac054800a728d7b64035d,0x26c6cb16200032f6c2a1000d7b1ec948009f38d83c40467,0xcf3db936481c9a48e3424026d,0x55dd4554800545d8fac40005474e1520004538e2a90002d5b125880004ae9aa64000cf71b16200007b61e69000099ce35080061edf2284005ad6b7d420b86b23792100e68d1d99880061e8b2b040e72,0x6165b045c800e68d9aae40091aed9562005b27600a10015ffafe5880068de9d2c40067974e552007a5a3db0100065319d7c8008428ed4040a73,0xdf70c162004fff60ab9000153b6540801b60d9930401246ecc1720010db654b100b2cfd3960800c9ce802e4000a347be72003ab63dd39000f1b1dc9c8009f18edc040c7f,0x467dbca60801ae5d802e4008c2725152000b6a2df11003dbf18ca0802fde8eece40681,0x2105b928b90000b31df888002948ef4c40382,0x6051d46c801a7e8c7c8402ac,0x8fe18f04c40100,0x288f0ca40102,0x6778da3a40107,0x888f1c840109,0x1db8f23c4010a,0x260f8f3484011a,0x68f3b24011c,0x49b58f43c40124,0x61b8d73a40131,0xc231ac75880c6528f4be40239,0x1317ac75480069c8f53840253,0x143735eea9005fbdaf6548149ff8f5ca40358,0x29188ddba40171,0x189bde52e4004a0ef2152007d6b5f899002e31b9a54800fb28dece40575,0x135c0b588004ffdb52c4002d4efed6200488f5fca900065bd095c8023238e6ce4067d,0xe2d872c40001f70cd62005b67608b100001dc2f60801038db3ac4001d1ec01720005577d0a9000b21d005c800001dd0284014bcf3f15200038e37ed1000a5b17aa48000b48e74440d7e,0x81debf54200679f7f0b1001e37ac754802e8a8e7be40487,0xf48d8d0c44018c,0x10c8e83640192,0xb388e9bc401a8,0x1bf8f836401ad,0x821d94284012a,0xa68d472a4012d,0xcb7fd942a40152,0x4fad63ac40156,0x88d63ac40157,0x123d632840159,0xa3fd942a4015b,0x1a0d942a4015c,0x144b650a9004787ac754802d81d602a4035e,0x1fdd942c4015f,0x28135f29900286dac758802087d622c40361,0x56ad942a40162,0x85d942a40163,0x61cfbfa5c80af10dae2a4026b,0x13eedb0060801eefdcd2e40274,0x999d80aa401993ebf54200126b7fea9007181a9a5c80060bd4ba840576,0x5fe67ae4000dbef2942000ac3600a90023adafc5c800ab4dcd2e40580,0x260760eb1000e9db9a54801f4ad642840383,0x2063b0758800c23de2284001e96bf1220046bb7feb9003829ac754803067d942e40684,0x1359bce5480007cde5a8400f5e6c0552013ac366eb90004bda9744800820d942640686,0xb27d7eaa40188,0x59ad6130401b6]
+def Zc1:List Term:=decodeTerms [0x10baf600000085cfb00000042e3d800000216fec0000010b6f600000085afb0066a,0x10c0fd00000085ffe80000042fbf400000217bfa0000010bcfd00000085dfe8066c,0x10c6f6000000862fb0000004313d8000002187ec0000010c2f6000000860fb00677,0x10ccf6000000865fb000000432bd8000002193ec0000010c8f6000000863fb00678,0x10d2f2800000868f94000004343ca00000219fe50000010cef2800000866f940679,0x10d8fd00000086bfe800000435bf40000021abfa0000010d4fd000000869fe8067a,0x10defd00000086efe8000004373f40000021b7fa0000010dafd00000086cfe8067b,0x10e4f9800000871fcc00000438be60000021c3f30000010e0f980000086ffcc067c]
+def Zc4:List Term:=decodeTerms [0x1c3959800000e012d0001786f0d560030bf77cad000015bb05a000875dd3ac4000826e116e000f6b6c0ad000001b145b000000d65ad40003c6aa56800001355293000819a945b000353d302ac0000b695d5a00106349c9b0009cfa5654800227d2a2dc004376941480005df4a0b2000305a45578000bdd22aa800016690544005e1b486b3000d87a425700021bd1f254007e668e5560008f7466b100006fa0e560005a3ce82bc0003ae48116005773240b100048391b5b800063c852b000047e4156c0009f71f8b30000018ee4f00015fc74ad80000ee295380002e70f0b100009787356000178c3526800083e1952800000708e9400002f84759800001c2328800004610d62000003080af0000878355900001ac1aac40005b60c1580006eb05cb600005182a5b0002b9c1da9c00129e0ed5a0008b7070b60001bf8094e800000bffad0000035ff96800005eff8ac0000097f95a800000bfc2d0000005fdd3e00005afd8ab0000357ec58800002bf52b4000085fa96400003efccb200003d7e5560000a5bf0aa4000185f396a0003f6f8aac0001657f256800e27bf92cc00116dfbd6800018ef80a200005f7a25b8002f2bcf2c8005675df156000006f288d0000037594680000fbac2cc0000edd4d14000002e9eab0024f574e5b000009baea8c00016dd2d52000006e8c9b00001f74157000053ba02b8002605ca55600005ee26aa00000b6d34e0000cbb65adc003395b116a000002d82a200008b6bd550000a7b5dad800066dab96c000272d4ab50009656a05a800784b1bad8000bc58bd62000122c54b700074961c5a000017aaf2ac0000bd5715600001aaa89200007154f568000faa8aac400039d4295800001aa0a960014f14fc59801b11a7badc0000053b94c0000a69b4b70000054da54800002a6c2b000001534d6e00000a98eb400008d4c148800002a5ea040010152f148000b4e996b30006594975480003da472d800051d22d5e0000068fca200000f47c5b800967a3cab40004ed1e168003bd28eeb600006b4744f8000dfa40acc0048351956c00026a8ca9b004aaf452520000cc9daacc000454ed15e0009a6766b300006d3b1588000c99d7acc0009b4e896e0000e6744a60000c939d548014e99ce2cc0033ace5d6e00049670a9400367937c55800b109d32b800170ce99580000467148c0000013674e80000c9aaaa8000004d4d6600010e678b40000db3605900081e9adadc0049ccd6d6a000092694b40014f33495900192c9a22d801996ccdd6800002a66e72003fcf33758800003990ad0000004c816e00000661eab00006130b5b800044979aa8000284c5d3a0001da62eab00001b31657800bb7989ad40005fcc493a0007f6624b4000535302558003379812c8000ff4bf53800b7ee5eeb300072b2e5588003749702c80000c4b555200000258cb10000152c057800000965a340000ecb255e0005c255eac00059d2a555800001947aac0000149f16e00003a504a20001b9281518009b3937adc00042c9ad44000002490ad0000012475700004c922ab400000c9092c0000c646aa90000f322a5b00022d91faa40000748e4f20009a643aaa00004521c428000038fcad800006c7e5680000423f0b400001f1f7578000288f3ac800002c799540000123c4950000b11e15a8000a38f0ac400003c7d95200005e3e4a600119d1f15500004f8f72dc0029ac7755c0001323b8b500060d1d3528001eb8e522c00c07c70168000656376ad00000d1b3598000068d82b40000346c14600000a35e9b0000051a3550000048cf28c0000346755200000a338b40000a51995600001a8cc2900000c465d3e000a922f8ab00063d1a9598000388d32300007dc651340000fa31e9d00024118f50801a528c52bc003e4c5dd620000022d8b400000116c490000058b5ad80004645a9620000122ceae0000351675600003b8b32c80000f45655c0000ae2b0b40001151535b8001bd8a72b800067c581680001222baab0000a314b520005b088facc00000447978000cee23cba0003ab11d5b0003d588e2c800000c4657e002a46230aa00120910b5f000c13885af40000044297600000a212be00156d1075900000f883a0404086c415740345b6200be008b010ee5e0015ab88aaf402a4644397c001b7a1fab20011150e05500002f848ad800005c2416e00043a120ad0000c90905200005e847acc000004231160000161169f0000c707c5780012a83e2d000252c1e55a001b6a0eeb70005c30814d8014618402d800014c1c1420000060de87000101065530002f08202d8070ea40f15c00085e060b2009c1b02957001200812a8c00090c2ab4000084a127180000010ac8c000295856a800096742cb000000261671000073f0aabc002ee285cd00004fe42cac0000052106f80002730abf0001ad585d420000f7c2d4f00006d2164f80036970ab5c00056d86de200bb5dc3b2c002b93e190c000d2b10c41c0005bd85510024af3c35050024fee197700b1f430d2100000c084d8400000f426ed002031e179e80007d90980c001a3485402146ff,0x5cfb1e0908008d68c04c40200,0x7d0b19094800a3d8eb4a40201,0xb64b636731009fd3192b881e6b78a43e40303,0x2043a36f210027fb1f1948111538a7cc4030f,0x1541c7e26200a55a2eed10018df1d7988025f58a8cc40410,0x9c8a93840119,0xc1c9b28508008be8f93440252,0x4ff8d7b44015d,0x4bd962c4009706d8552011993522b10025551fb988001078f9d840567,0x11d9b93588075b08e33e4026d,0x264f5156200000395cb100011db1e50800093e9c2a4000dc71c562000043a6a8900014fc6c54801dc0d87aa400080f37d220149823790900cb3f1f4b8801b4b8b2b440c72,0xc1dd6a5c800054dedaa4000066a9d520075b239b3900234b16aa0800c0f8fac04067d,0x172de1eb04000166d056200a35f802b100106dc306080247ed82ae400ff16d957200388b5fcb1000efdb2a58804f37e9cb040064af40182000d1b9f8a10058e1a99548008908f7d0401061c7f222000cfa3b9310006b91db808009da8c5c24117f,0x91a1bca608009aed802e40037af25132000447734b900028516f88800bd38c65040681,0x1a7f6c0582002fdb928b10005991c06c8012cf8ef4c40482,0x4bab8fb56401a9,0x465b1d4788010568c7c8402ac,0x6388fbda40107,0xbb68e43c40108,0x1f71fd68800c188cb384021a,0x4218fcca4011b,0xba98fd4c4011c,0x66a68f43c40124,0xb5af8f4be40139,0xc1d3650a1003041af75481185a8f5ca40358,0x53bf8ddbc40171,0x93d7608b1001409bfb54800469d7f244005c4f4e57200ad1a3daf9003e0719d848003718e63c40773,0x99c3054800030d9b26401af56c117200b40f6cec1000c87bfb54800ef1d7f2c4005b26fa192002ba3a72b1000039ba35080028ed6d2a401ef673f15200653e37ef900086117a9c8000578e73e40e7e,0xc98d7ea84004047011a200e0bb7fcc9006615a9a5c8010948e7bc40587,0x73d9d8d0ca4018c,0x3fb58e83c40192,0x36f717d908019178e9bc402a8,0x1ec8bf40401ad,0x41bb5f58802cabd63ac40253,0x1ba2d63ac40154,0xff5f650a1000a85af6548003aad632840355,0xa3d632840156,0x44d7bac40157,0x3617650a9001683ac7548012c2d632c40359,0x2275eeb1000c6faf654800ce3d63ac4035a,0x7dad942c4015c,0x2edac74480258ed60284025e,0x15ad7b2a4015f,0x51d942440160,0x601f5f2a1002f9fac7588015ffd622a40361,0xe27654b1000f85b285480037ed62ac40362,0x33b7f4c1003063bf854803754dae284036b,0x33f33d42005a2f60cc90029bdb0054800498dcd2c40474,0x11fcde52c4000466f213200336f5f899002a27c9e64800071dcd1e40575,0x87d80a6400899ebf532000d8b7fe9900399da9a5c8005cbd63a840576,0x1e4fcc85c801da6dcd2e40280,0x276760ea9000c47b9a54801985d472840383,0xbbbd83ac400cbd6f11620014cf5f899002e75bff5c8009f1d63a840584,0xe1bd832c40038b6c054200128366ea1001f9db2a50804a1ad942e40586]
+def Zc3:List Term:=decodeTerms [0x10eaf6000000874fb00000043a3d80000021cfec0000010e6f6000000872fb0066a,0x10f0fd000000877fe80000043bbf40000021dbfa0000010ecfd000000875fe8066c,0x10f6f600000087afb00000043d3d80000021e7ec0000010f2f6000000878fb00677,0x10fcf600000087dfb00000043ebd80000021f3ec0000010f8f600000087bfb00678,0x1102f2800000880f94000004403ca0000021ffe50000010fef280000087ef940679,0x1108fd000000883fe800000441bf400000220bfa000001104fd000000881fe8067a,0x110efd000000886fe8000004433f4000002217fa00000110afd000000884fe8067b,0x1114f9800000889fcc00000444be6000002223f3000001110f9800000887fcc067c]
+def Zc6:List Term:=decodeTerms [0x37d2b2000177bc35700085cde1aac0017b6ef95a00005f71cb2000037b8453800000d8a2d8000006b2d6a0000c3552ac000065aa95180006dd3024c000006959520078f34a0b4000109a454780009fd22acc0000869015c000f1f47c9d00095ba2957000182d062d0000b667956400011f37ca900000195858800027ca828400041e53d6c0001e329eb4000aa5920518017e1c902c40016de46d4e00018f214b40001459055b00061fc7e2cc00002e22966000003106b100000388158800213c3c2a80005d61d1640003170e6ac00182186a590000d3c32ab000013e171380003eb05ca50003eb82a590001efc1dabc00081e0ed2a000597070b70002d78385a800001c112840007d5f9d48000002fceb30001f57e05780007dbe2a70000015fd1520001aefe48d0006a17f25580016bbf7adc0002cdfbd4a000002f42a900000179e55000846bce2d0000915e5d5c000016ef8ab0000017595a800845ba9ac800122dd396c0001d2ebab5000bc174b5980062eba32b4000005b3162000002d94b10009a76c45a800002b60a8c000465a954a003966b4aad00000151555000001a89aa800001d4393e000046a14940000ef5064e800003a82a180000953695200006e9aeb70000394c75a000000a629d4004a4d3056200017297ab10013334bc5a000131a5027c00063d32d4600007e994b400001d49157000038a47acc00006d2316600007e918aa00031948a5b00000ba3f24800012d1f15e003f9e8f2b5001ff54775b0001f7a39a88000c351ad6200000e7f4b500000b3b55a0002af9daacc000784ed15e000072746a200009b3a3588000ca9d0ad40000ece812e005e02738b30004fd3985a0013759be28c008024e995c00007a71e8d0001cf38f588000029b5a9c0001a4da9520000026aab1000097350558001cb99e2b00001d4d815600023a6c0b200256b35b5b8001499adad80072dcd25640099ba680b400145333752000f8b99bac4006d74cb9560002626529c0000c331e5980021898e2b00000ecc2d5c00004e614960001b53074d0001c69832c4000114bcd66000b7262eb500184b3135a80000098122c00065cc0962000126600ae0002732fd4e00006297c2c800046cbdd6a0074c25eeb300525d2e55880000796aac4000594af166000052594b400029b28e5b0002d19442c4004444a09640000ca502ae00021f26b5100003193328c0001d48c14800022245cad0000691ff5a0000498feac40000047e56c0009723f2b40002df1f85a0000558fbad800024c7852a0017563c2b10002e31c5520000818fb2a4001c947c55400047a3e0b2000fa11ef5b8001778f7ab00014cc7b96e0012ba3baaa0002431dc5700003e8ec2640056ec7515200070e3a6ad0011811ca5180171e8e02a80000fc6d956000142368b70000b11b35b8005b48d82cc0026346bd660001d233caa00022319c5980024a8cc290003ca465d5e0018422f8ab0000871a95300039c8d4acc0032b46996800697631cb70005dd18a5580369c8c02d40000545b53400012a2d6ae00003b16a530000038b3a48000f1c5994400071629cb60029d11334d0022d28972c80002a4479760012d623cba00010111d5f00036988e2a80115e4461540004da216a600007310b4a80005a8852b00018bc4257e00041620eb1008301105590088ed8802f8007d544557a000002228720000b110f530026d4887af40108444395c003cee1faba0077f10f85a80069287c2cc0005ec2456c0000021206d00001708f558002e28472d80016d42295c0000560fcaa00067d07c5a00025383cab80029441e54a0059ce0e6b30000010865a80009c840ab800114c1c1520022ce0deb60018db06b510071bc81e298001e2c0a54c00eaca173980000970aad0000fc6855c6000044c2d2000018ea1757800190d0a9a000007d84d5800003742f390003032163200009e50bb7c0000008515000000042aa700016f6175080001890b53c00048c85140000048c2a9f0000926154d801ca570c8600064e08660a000344426ee00d47021a4200172190c55c018df6861880004f8c2c8100000ae153d801667d0c40c00183f8540210bff,0x21f6321110037db1ff788001288ff3840301,0x502b5209b8806c129045c4001b9481e7200212640d2900bbbd192b880d8e28a43c40603,0x120a888003ce8a63a40206,0x5398a6c840109,0x290ec8404e5246de4200627a417290011b31f18c807ead8a7ca4050f,0x2792f650a9001115ac8588003c28f93440352,0xacfaf650802b898ec4440255,0x2df1ad32001e9367cb100000fb345080036cd962a4002abed955200487f6c2b100165db5c54802fc4d48aa4010d946e5e2000002332e90052c11fb988001438d83840c67,0x488552000002440b100000121f5880000090f2a40000275dd5200000795eb1002a8bb1e5880000beb5ac400005728d6200100f626b100000dd66588000ace9aaa4000047279620065bf61ea9000377f6c54800100e712c4000da737d520000035ceb1000001ae358801bc8d6faa4067f3c6f2320326be42771001ffd21294800aec908dc40044ec842e2001f4a3e951000db3200788024648b2b641c72,0x2acab600c1001cd1b9a5c800f438b4c040374,0xe05204002a971956200354b6ccc1000197bb258800a84e992e400043ef4962000067740a10006d31cd9480064f8b54c4097d,0x1e192c40001ff0c56200cb27608b900154dc2f5c801e78db3b04000566fed32002ff77d0c90007c7d39548006f2d6d2c403f5073f1620068ca2f73900002d17a988007a88c4d240d7e,0x176df0f5820012478dab10027bbb41608062efe00ac4004dc70c5720015b77fca9000fd5b3360800ab7d80ac40035febf942001aebad4c1002d91d3958800948de8ae4009ac6b2d72027477532b9002f331fc84800d9d8b6be4107f,0x239dd80b0401ad06bf5820003aa380e9000bab18da08007f08b83440582,0xc37900ac40199,0x9f6317d908006e79013e402a8,0x23088fb50401a9,0x32438c1001b6b203948060908f04a40300,0x2c920578800aa89023a40202,0x10888e43c40108,0x9c18f23c4010a,0xfc8db424010c,0x2009c7e26200036a41b2900002520c60816f9b8bbba40410,0x19073640119,0x3a908cb3a4011a,0x18fd4c4011c,0x56ea8f43c40124,0xa4998f4be40139,0x47aa6ca15200915f5eea900062baf64c81490c8e5d640458,0xd5758aa1002d1bac050800864907ba40362,0x2ecf6e4d8200809b5f6b900d723b635c80ac238dd404046d,0x1fdd8ddbc40171,0x1179f608b90013a1bfb58801087d7f2c4001c4f4c9720277ba3db010007ad214a08018718e64040773,0x55fde4aa4003446bf53201801b534b9000135ac75480212b8e7be40587,0x617108d0ca4018c,0x5c7990abc4018d,0x3293390b3a4018f,0x7d690bc640192,0x315590c4440193,0x458390cba40194,0x1fc90d38401aa,0x26f21b8c802efb8ea3c402ac,0x8f28bf44401ad,0xd4aac40134,0xde36bea9000169b5c448037eed63ac40353,0xce3d63a840154,0x271fb28548005a7d632c40256,0x27fd7baa40159,0x205daf65880088ad63aa4025a,0x10f7d942c4015c,0x5cdaf65c800000d631e4025d,0x2bc7650b100433fac754802133d60284035e,0x132dae2c40160,0xe7735f2a900241bac658805f75d622e40361,0x1b75eea90000fbac554800153d7a2640363,0x3ae3730b900212bbf850802419dae2a4036b,0x1bbdcd2440175,0x1791bff58800db8d4d2c40276,0xb99f794c1000373b006080000fdcd1c40380,0x3fe5de5304001dbef2562002013600b90039a5afc5c8043a1e4a2c40581,0x5566c1d6200b43f794c100026fb015080159cd472840483,0x49b60e99007eb9bca60800151de2264001e6ebf1420094ab812d10007bbbff5c8007cad63a840784,0x2a7dcd2640185,0x16fb796a90000e9bc94c8002c2d80a640048cebf5420016ff52ea100315bb2a548052edd942e40786,0x1ac260800000d4c2e402b7]
+def Zc5:List Term:=decodeTerms [0x111af600000088cfb0000004463d800000222fec000001116f600000088afb0066a,0x1120fd00000088ffe800000447bf400000223bfa00000111cfd00000088dfe8066c,0x1126f6000000892fb0000004493d8000002247ec000001122f6000000890fb00677,0x112cf6000000895fb00000044abd8000002253ec000001128f6000000893fb00678,0x1132f2800000898f940000044c3ca00000225fe500000112ef2800000896f940679,0x1138fd00000089bfe80000044dbf400000226bfa000001134fd000000899fe8067a,0x113efd00000089efe80000044f3f4000002277fa00000113afd00000089cfe8067b,0x1144f98000008a1fcc00000450be6000002283f3000001140f980000089ffcc067c]
 end FE
 namespace FD
-open FV FP FQ
-noncomputable def fixed (N:ℚ) (p:Zhr):Zhr:=bindAt 29 (constCode N) p
-noncomputable def difference (p q:Zhr):Zhr:=trim (Zj [p,scale (-1) q])
+open FV FP FQ FX
+def fixed (N:ℚ) (p:Zhr):Zhr:=
+ p.map fun a=>(a.1.filter (· != 29),a.2*N^(a.1.count 29))
+abbrev fixedEval (v:ℕ → ℝ) (N:ℚ) (p:Zhr):
+   eval v (fixed N p)=eval (Function.update v 29 (N:ℝ)) p:=by
+ have hp : ∀ m:List ℕ,
+     (N:ℝ)^m.count 29 * ((m.filter (· != 29)).map v).prod =
+       (m.map (Function.update v 29 (N:ℝ))).prod := by
+   intro m
+   induction m with
+   | nil=>simp
+   | cons i m ih=>
+     by_cases h:i=29
+     · subst i; simp [pow_succ,mul_assoc,mul_comm,ih]
+     · simp [h,Function.update_of_ne,← ih]; ring
+ induction p with
+ | nil=>rfl
+ | cons a p ih=>
+   simp only [fixed,List.map_cons,eval_cons] at ih ⊢
+   rw [ih,Rat.cast_mul,Rat.cast_pow,mul_assoc,hp]
+
+def difference (p q:Zhr):Zhr:=trim (Zj [p,scale (-1) q])
 abbrev Z34 (v:ℕ → ℝ) (p q:Zhr) :
    eval v (difference p q)=eval v p-eval v q:=by
  rw [difference,eval_trim,Z2x]
  simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,eval_scale,
    Rat.cast_neg,Rat.cast_one,neg_one_mul,add_zero]
  ring
-abbrev eval_same (v:ℕ → ℝ) (p q:Zhr) (h:difference p q=[]) :
-   eval v p=eval v q:=by
- have he:=Z34 v p q
- rw [h,eval_nil] at he
- linarith
-noncomputable def residual (target:Zhr) (parts:List Zhr):Zhr:=
- difference target (Zj parts)
-abbrev Z9s (v:ℕ → ℝ) (target:Zhr) (parts:List Zhr) :
-   eval v target=(parts.map (eval v)).sum+eval v (residual target parts):=by
- rw [residual,Z34,Z2x]
+def amount (p:ℤ×Raw):Zhr:=scale ((p.1:ℚ)/60) (fromRaw p.2)
+def residual (t:Zhr) (ps:List (ℤ×Raw)):Raw:=
+ (keyRows (rawScale 60 (joinR (terms t den))::ps.map fun x=>rawScale (-x.1) x.2)).filter fun x=>x.2!=0
+def resCode (p:Raw):Zhr:=scale (1/60) (fromRaw p)
+abbrev Z9s (v:ℕ→ℝ) (t:Zhr) (ps:List (ℤ×Raw)) (h:fits t den=true):
+ eval v t=(ps.map fun p=>eval v (amount p)).sum+eval v (resCode (residual t ps)):=by
+ unfold residual resCode
+ rw [eval_scale,fromVal,trimRVal,keyRowsVal,List.flatten_cons,show ∀p q,valR v (p++q)=valR v p+valR v q from fun p q=>by simp [valR],
+   rawScaleVal,joinVal,termVal v _ _ h]
+ rw [←List.flatMap_def]
+ have hz:valR v (ps.flatMap fun x=>rawScale (-x.1) x.2)=
+   -60*(den:ℝ)*(ps.map fun p=>eval v (amount p)).sum:=by
+   induction ps with
+   | nil=>simp [valR]
+   | cons x ps ih=>
+     simp only [List.flatMap_cons,List.map_cons,List.sum_cons]
+     rw [show ∀p q,valR v (p++q)=valR v p+valR v q from fun p q=>by simp [valR],ih,rawScaleVal,Int.cast_neg,amount,eval_scale,fromVal,Rat.cast_div,Rat.cast_intCast,Rat.cast_ofNat]
+     have hd:(den:ℝ)≠0:=by norm_num [den]
+     field_simp
+     ring
+ rw [hz]
+ norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat,Int.cast_ofNat]
+ have hd:(den:ℝ)≠0:=by norm_num [den]
+ field_simp
  ring
-abbrev Z3 (p:Zhr):Prop:= ∀ a ∈ p,
- a.1.length ≤ 3 ∧ a.1 ≠ [] ∧ a.1 ≠ [2] ∧ ∀ i ∈ a.1,i<29
-abbrev ResidualOK (p:Zhr):Prop:=
- Z3 p ∧ p.length ≤ 1200 ∧
-   Z1h p ≤ (1/3000:ℚ)
-abbrev Z9q {n:ℕ} (c:Data n) (p:Zhr) (hp:ResidualOK p) :
-   |eval c.raw p| ≤ c.K/1250:=by
+def mass (p:Raw):ℕ:=(p.map fun x=>x.2.natAbs).sum
+abbrev massVal (p:Raw):(mass p:ℚ)=(60*den:ℚ)*Z1h (resCode p):=by
+ induction p with
+ | nil=>simp [mass,Z1h,resCode,fromRaw,scale]
+ | cons a p ih=>
+   by_cases h:a.2=0
+   · simp [mass,Z1h,resCode,fromRaw,scale,h] at ih ⊢
+     exact ih
+   · simp only [mass,Z1h,resCode,fromRaw,scale,List.map_cons,List.sum_cons,Nat.cast_add,
+       List.filterMap_cons,h,if_false] at ih ⊢
+     rw [ih,show (a.2.natAbs:ℚ)=|(a.2:ℚ)| from by rw [←Int.cast_natCast,Int.natCast_natAbs,Int.cast_abs]]
+     rw [abs_mul,abs_div,abs_div]
+     norm_num only [abs_one,abs_of_nonneg (by norm_num:(0:ℚ)≤60),abs_of_nonneg (by positivity:(0:ℚ)≤den)]
+     have hd:(den:ℚ)≠0:=by norm_num [den]
+     field_simp
+abbrev ResidualOK (p:Raw):Prop:=
+ (∀ a∈p,a.1.length≤3 ∧ a.1≠[] ∧ a.1≠[2] ∧ ∀ i∈a.1,i<29) ∧ p.length≤1200 ∧ 3000*mass p ≤ 60*den
+abbrev Z9q {n:ℕ} (c:Data n) (p:Raw) (hp:ResidualOK p) :
+   |eval c.raw (resCode p)| ≤ c.K/1250:=by
  obtain ⟨hs,hl,hc⟩:=hp
  have hY : |c.raw 2| ≤ 1:=by rw [c.raw_Y];exact c.abs_Y
  have hY2:(c.raw 2)^2 ≤ c.K:=by rw [c.raw_Y];exact c.Y_square_le
- have he:=Z9r c.raw c.Z2 c.minor hY hY2 p (by
+ have he:=Z9r c.raw c.Z2 c.minor hY hY2 (resCode p) (by
    intro a ha
-   obtain ⟨hdegree,hnil,hY,hvars⟩:=hs a ha
+   obtain ⟨v,hv,ha⟩:=List.mem_map.mp ha
+   obtain ⟨w,hw,hv⟩:=List.mem_filterMap.mp hv
+   by_cases hh:w.2=0
+   · simp [hh] at hv
+   simp only [hh,if_false,Option.some.injEq] at hv
+   subst v
+   subst a
+   obtain ⟨hdegree,hnil,hY,hvars⟩:=hs w hw
    refine ⟨hdegree,hnil,hY,?_⟩
    intro i hi hne
    exact c.raw_bound i (hvars i hi) hne)
- have hmass':(Z1h p:ℝ) ≤ ((1/3000:ℚ):ℝ):=Rat.cast_le.mpr hc
- have hmass:(Z1h p:ℝ) ≤ 1/3000:=by
+ have hbound:Z1h (resCode p) ≤ (1/3000:ℚ):=by
+   have hd:(0:ℚ)<60*den:=by norm_num [den]
+   have ht:(3000:ℚ)*mass p≤60*den:=by exact_mod_cast hc
+   rw [massVal p] at ht
+   apply (mul_le_mul_iff_right₀ hd).mp
+   linarith only [ht]
+ have hmass':(Z1h (resCode p):ℝ) ≤ ((1/3000:ℚ):ℝ):=Rat.cast_le.mpr hbound
+ have hmass:(Z1h (resCode p):ℝ) ≤ 1/3000:=by
    simpa only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat] using hmass'
  have hmul:=mul_le_mul_of_nonneg_right hmass
    (mul_nonneg (by norm_num:(0:ℝ) ≤ 9/4) c.Z2)
  nlinarith [c.Z2]
-noncomputable def Z1g (p:Zhr):Zhr:=fixed 9 p
-noncomputable def classSlope (p:Zhr):Zhr:=difference (fixed 10 p) (fixed 9 p)
-noncomputable def classLeft (p:Zhr):Zhr:=scale 9 (classSlope p)
-abbrev AffineOK (p:Zhr):Prop:=
- difference p (Zj [Z1g p,
-   mul (subCode (varCode 29) (constCode 9)) (classSlope p)])=[]
-abbrev Z9 {n:ℕ} (c:Data n) (p:Zhr) (hp:0 ≤ eval c.raw p)
-   (ha:AffineOK p) (z:ℝ) (hz:0 ≤ z) (hNz:c.raw 29*z=9) :
-   0 ≤ z*eval c.raw (Z1g p)+(1-z)*eval c.raw (classLeft p):=by
- have he:=eval_same c.raw p _ ha
- simp only [Z2x,List.map_cons,List.map_nil,List.sum_cons,
-   List.sum_nil,eval_mul,Z3n,eval_var,eval_const,add_zero] at he
- norm_num only [Rat.cast_ofNat] at he
+def fixedR (N:ℕ) (p:Raw):Raw:=p.map fun x=>(x.1.filter (·!=29),x.2*(N:ℤ)^(x.1.count 29))
+abbrev fixedRVal (v:ℕ→ℝ) (N:ℕ) (p:Raw) (hN:0<N:=by decide):
+ eval v (fromRaw (fixedR N p))=eval v (fixed N (fromRaw p)):=by
+ induction p with
+ | nil=>rfl
+ | cons a p ih=>
+   by_cases h:a.2=0
+   · simp [fixedR,fromRaw,fixed,h] at ih ⊢
+     exact ih
+   · have h1:a.2*(N:ℤ)^(a.1.count 29)≠0:=mul_ne_zero h (pow_ne_zero _ (by exact_mod_cast hN.ne'))
+     simp [fixedR,fromRaw,fixed,h,h1] at ih ⊢
+     rw [ih]
+     ring
+def Z1g (p:Raw):Raw:=joinR (fixedR 9 p)
+def classLeft (p:Raw):Raw:=joinR (p.filterMap fun x=>
+ if x.1.count 29=0 then none else
+ some (x.1.filter (·!=29),9*x.2*((10:ℤ)^x.1.count 29-9^x.1.count 29)))
+
+abbrev AffineOK (p:Zhr):Prop:= ∀ a ∈ p, a.1.count 29 ≤ 1
+abbrev affineEval (v:ℕ → ℝ) (p:Zhr) (ha:AffineOK p):
+   eval v p = eval v (fixed 9 p) + (v 29 - 9) * (eval v (fixed 10 p) - eval v (fixed 9 p)) := by
+ induction p with
+ | nil=>simp [fixed]
+ | cons a p ih=>
+   have h := ha a (by simp)
+   have hp : AffineOK p := fun b hb=>ha b (List.mem_cons_of_mem _ hb)
+   have hc : ∀ m:List ℕ, (m.map v).prod =
+       v 29 ^ m.count 29 * ((m.filter (· != 29)).map v).prod := by
+     intro m
+     induction m with
+     | nil=>simp
+     | cons i m ih=>
+       by_cases he:i=29
+       · subst i; simp [pow_succ,mul_assoc,mul_comm,ih]
+       · simp [he,ih]; ring
+   simp only [fixed,List.map_cons,eval_cons,Rat.cast_mul,Rat.cast_pow,Rat.cast_ofNat]
+   unfold fixed at ih
+   rw [hc,ih hp]
+   rcases Nat.eq_zero_or_pos (a.1.count 29) with h0|h0
+   · rw [h0]; ring
+   · rw [show a.1.count 29 = 1 by omega]; ring
+abbrev Z9 {n:ℕ} (c:Data n) (p:Raw) (hp:0 ≤ eval c.raw (fromRaw p))
+   (ha:AffineOK (fromRaw p)) (z:ℝ) (hz:0 ≤ z) (hNz:c.raw 29*z=9) :
+   0 ≤ z*eval c.raw (fromRaw (Z1g p))+(1-z)*eval c.raw (fromRaw (classLeft p)):=by
+ have he:=affineEval c.raw _ ha
+ have slope:eval c.raw (fromRaw (classLeft p))=
+   9*(eval c.raw (fixed 10 (fromRaw p))-eval c.raw (fixed 9 (fromRaw p))):=by
+   rw [←fixedRVal c.raw 10 p (by decide),←fixedRVal c.raw 9 p (by decide),fromVal,fromVal,fromVal]
+   have h:valR c.raw (classLeft p)=9*(valR c.raw (fixedR 10 p)-valR c.raw (fixedR 9 p)):=by
+     rw [classLeft,joinVal]
+     clear hp ha he
+     induction p with
+     | nil=>simp [valR,classLeft,fixedR]
+     | cons a p ih=>
+       by_cases ha:a.1.count 29=0
+       · simp [classLeft,fixedR,valR,ha] at ih ⊢
+         linarith only [ih]
+       · simp [classLeft,fixedR,valR,ha] at ih ⊢
+         rw [ih]
+         ring
+   rw [h]
+   ring
+ rw [Z1g,fromVal,joinVal,←fromVal,fixedRVal c.raw 9 p (by decide),slope]
  have h:=mul_nonneg hz hp
  rw [he] at h
- rw [classLeft,eval_scale]
- norm_num only [Rat.cast_ofNat]
- nlinarith only [h,congrArg (fun a:ℝ=>a*eval c.raw (classSlope p)) hNz]
-abbrev Z4d {n:ℕ} (c:Data n) (p:Zhr)
-   (hp:0 ≤ eval c.raw p) (hf:difference p (fixed 9 p)=[]) :
-   0 ≤ eval c.raw (fixed 9 p):=by
- rw [←eval_same c.raw p (fixed 9 p) hf]
- exact hp
-abbrev Zak (c:Data 7) (target positive:Zhr)
-   (hp:0 ≤ eval c.raw positive)
-   (hr:ResidualOK (residual target [fixed 7 positive,scale (1/1000) (varCode 0)])) :
+ norm_num only [Rat.cast_ofNat] at h ⊢
+ nlinarith only [h,congrArg (fun a:ℝ=>a*(eval c.raw (fixed 10 (fromRaw p))-eval c.raw (fixed 9 (fromRaw p)))) hNz]
+abbrev joinFrom (v:ℕ→ℝ) (p:Raw):eval v (fromRaw (joinR p))=eval v (fromRaw p):=by
+ rw [fromVal,joinVal,←fromVal]
+def sevenParts (p:Raw):List (ℤ×Raw):=[(60,joinR (fixedR 7 p)),(60,terms (scale (1/1000) (varCode 0)) den)]
+abbrev Zak (c:Data 7) (target:Zhr) (positive:Raw) (htarget:fits target den=true)
+   (hp:0 ≤ eval c.raw (fromRaw positive))
+   (hr:ResidualOK (residual target (sevenParts positive))) :
    0 ≤ eval c.raw target:=by
- have hfix:eval c.raw (fixed 7 positive)=eval c.raw positive:=
-   Z36 c positive
+ have hfix:eval c.raw (fixed 7 (fromRaw positive))=eval c.raw (fromRaw positive):=by
+   rw [fixedEval]
+   have h:c.raw 29=(7:ℝ):=by simp [Data.raw]
+   rw [←h,Function.update_eq_self]
  have hb:=Z9q c _ hr
- have he:=Z9s c.raw target [fixed 7 positive,scale (1/1000) (varCode 0)]
- simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,eval_scale,
-   eval_var,add_zero] at he
- rw [hfix,c.raw_K] at he
- norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat] at he
+ have he:=Z9s c.raw target (sevenParts positive) htarget
+ have ht:=termVal c.raw (scale (1/1000) (varCode 0)) den (by decide +kernel)
+ simp only [sevenParts,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,amount,eval_scale,add_zero,
+   joinFrom,fixedRVal c.raw 7 positive (by decide),hfix,fromVal,ht,eval_var,c.raw_K] at he
+ norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat,Rat.cast_intCast,Int.cast_ofNat] at he
+ have hd:(den:ℝ)≠0:=by norm_num [den]
+ rw [mul_div_cancel_left₀ _ hd] at he
  nlinarith [c.Z2,(abs_le.mp hb).1]
 end FD
 namespace F4
-noncomputable def B6 (i:Fin 7) (u:ℝ):ℝ:=
+def B6 (i:Fin 7) (u:ℝ):ℝ:=
  (Nat.choose 6 i.val:ℝ)*u^i.val*(1-u)^(6-i.val)
-noncomputable def B5 (i:Fin 6) (u:ℝ):ℝ:=
+def B5 (i:Fin 6) (u:ℝ):ℝ:=
  (Nat.choose 5 i.val:ℝ)*u^i.val*(1-u)^(5-i.val)
 abbrev Z1 (i:Fin 7) {u:ℝ} (hu:0 ≤ u) (hu1:u ≤ 1) :
    0 ≤ B6 i u:=by
@@ -4145,7 +5121,7 @@ abbrev Z0 (i:Fin 6) {u:ℝ} (hu:0 ≤ u) (hu1:u ≤ 1) :
    (pow_nonneg (sub_nonneg.mpr hu1) _)
 abbrev sum_B6 (u:ℝ) : ∑ i:Fin 7,B6 i u=1:=by
  norm_num [Fin.sum_univ_succ,B6,Nat.choose] <;> ring
-noncomputable def carried (f:Fin 7 → ℝ) (g h:Fin 6 → ℝ) (i:Fin 7):ℝ:=
+def carried (f:Fin 7 → ℝ) (g h:Fin 6 → ℝ) (i:Fin 7):ℝ:=
  f i+Fin.cases 0 g i+
    if hi:i.val<6 then ((6-i.val:ℕ):ℝ)/(i.val+1)*h ⟨i.val,hi⟩ else 0
 set_option maxHeartbeats 1000000 in
@@ -4215,16 +5191,16 @@ abbrev glue_lower (P f:Fin 7 → ℝ) (g h:Fin 6 → ℝ) (R:Fin 7 → ℝ)
  linarith
 end F4
 namespace F5
-noncomputable def C2 (d:ℝ):=d*(d+1)/2
-noncomputable def C3 (d:ℝ):=d*(d+1)*(d+2)/6
-noncomputable def C4 (d:ℝ):=d*(d+1)*(d+2)*(d+3)/24
-noncomputable def C5 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)/120
-noncomputable def tail (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)/120
-noncomputable def series (d z:ℝ):ℝ:=
+def C2 (d:ℝ):=d*(d+1)/2
+def C3 (d:ℝ):=d*(d+1)*(d+2)/6
+def C4 (d:ℝ):=d*(d+1)*(d+2)*(d+3)/24
+def C5 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)/120
+def tail (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)/120
+def series (d z:ℝ):ℝ:=
  1+d*z+C2 d*z^2+C3 d*z^3+C4 d*z^4+C5 d*z^5
-noncomputable def seriesDeriv (d z:ℝ):ℝ:=
+def seriesDeriv (d z:ℝ):ℝ:=
  d+2*C2 d*z+3*C3 d*z^2+4*C4 d*z^3+5*C5 d*z^4
-noncomputable def lowerKernel (d t:ℝ):ℝ:=t*series d (1-t)
+def lowerKernel (d t:ℝ):ℝ:=t*series d (1-t)
 abbrev Zaf (d z:ℝ) :
    d*series d z-(1-z)*seriesDeriv d z=tail d*z^5:=by
  unfold series seriesDeriv C2 C3 C4 C5 tail
@@ -4320,18 +5296,18 @@ abbrev Z2i {K S H J E:ℝ} (hK0:0 ≤ K) (hK:K ≤ 7/8)
  nlinarith
 end F2
 namespace F6
-noncomputable def C2 (d:ℝ):=d*(d+1)/2
-noncomputable def C3 (d:ℝ):=d*(d+1)*(d+2)/6
-noncomputable def C4 (d:ℝ):=d*(d+1)*(d+2)*(d+3)/24
-noncomputable def C5 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)/120
-noncomputable def C6 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)/720
-noncomputable def C7 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)*(d+6)/5040
-noncomputable def tail (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)*(d+6)*(d+7)/5040
-noncomputable def series (d z:ℝ):ℝ:=
+def C2 (d:ℝ):=d*(d+1)/2
+def C3 (d:ℝ):=d*(d+1)*(d+2)/6
+def C4 (d:ℝ):=d*(d+1)*(d+2)*(d+3)/24
+def C5 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)/120
+def C6 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)/720
+def C7 (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)*(d+6)/5040
+def tail (d:ℝ):=d*(d+1)*(d+2)*(d+3)*(d+4)*(d+5)*(d+6)*(d+7)/5040
+def series (d z:ℝ):ℝ:=
  1+d*z+C2 d*z^2+C3 d*z^3+C4 d*z^4+C5 d*z^5+C6 d*z^6+C7 d*z^7
-noncomputable def seriesDeriv (d z:ℝ):ℝ:=
+def seriesDeriv (d z:ℝ):ℝ:=
  d+2*C2 d*z+3*C3 d*z^2+4*C4 d*z^3+5*C5 d*z^4+6*C6 d*z^5+7*C7 d*z^6
-noncomputable def lowerKernel (d t:ℝ):ℝ:=t*series d (1-t)
+def lowerKernel (d t:ℝ):ℝ:=t*series d (1-t)
 abbrev Zaf (d z:ℝ) :
    d*series d z-(1-z)*seriesDeriv d z=tail d*z^7:=by
  unfold series seriesDeriv C2 C3 C4 C5 C6 C7 tail
@@ -4426,7 +5402,7 @@ abbrev Z4e {p t:ℝ} (hp:0 < p) (hpu:p ≤ 89/50)
  exact h.trans hpow
 end F6
 namespace FW
-noncomputable def logFive (t:ℝ):ℝ:=
+def logFive (t:ℝ):ℝ:=
  t*((1-t)+(1-t)^2/2+(1-t)^3/3+(1-t)^4/4+(1-t)^5/5)
 abbrev Z48 {t:ℝ} (ht:0 < t) (ht1:t ≤ 1) :
    (1-t)+(1-t)^2/2+(1-t)^3/3+(1-t)^4/4+(1-t)^5/5 ≤ -Real.log t:=by
@@ -4573,9 +5549,9 @@ structure Circle (n:ℕ) where
  unit : ∀ i,(x i)^2+(y i)^2=1
  centered : ∑ i,x i*y i=0
 namespace Circle
-noncomputable def moment {n:ℕ} (c:Circle n) (a b:ℕ):ℝ:=
+def moment {n:ℕ} (c:Circle n) (a b:ℕ):ℝ:=
  ∑ i,(c.x i)^a*(c.y i)^b
-noncomputable def raw {n:ℕ} (c:Circle n):ℕ → ℝ
+def raw {n:ℕ} (c:Circle n):ℕ → ℝ
  | 0=>c.moment 0 2
  | 1=>1-c.moment 1 0
  | 2=>c.moment 0 1
@@ -4610,7 +5586,7 @@ abbrev y_step {n:ℕ} (c:Circle n) (b:ℕ) :
  norm_num only [zero_add] at h
  linarith
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev eval_base {n:ℕ} (c:Circle n) (a b:ℕ) (ha:a ≤ 1) (ht:a+b ≤ 8) :
    eval c.raw (baseCode a b 0)=c.moment a b:=by
  have hzero:c.moment 0 0=(n:ℝ):=by simp [moment]
@@ -4643,7 +5619,7 @@ abbrev Zf5 {n:ℕ} (c:Circle n) (fuel a b:ℕ)
    · simp only [if_neg ha]
      exact eval_base c a b (by omega) ht
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev eval_reduce {n:ℕ} (c:Circle n) (a b:ℕ) (ht:a+b ≤ 8) :
    eval c.raw (reduceCode a b 0)=c.moment a b:=by
  exact Zf5 c (a+1) a b (by omega) ht
@@ -4657,10 +5633,10 @@ export Circle (moment raw x_step y_step eval_base eval_reduce Z3h)
 end FC
 namespace FC.Circle
 variable {n:ℕ} (c:FC.Circle n)
-noncomputable def K:ℝ:=c.moment 0 2
-noncomputable def X:ℝ:=c.moment 1 0
-noncomputable def Y:ℝ:=c.moment 0 1
-noncomputable def S:ℝ:=c.X^2+c.Y^2
+def K:ℝ:=c.moment 0 2
+def X:ℝ:=c.moment 1 0
+def Y:ℝ:=c.moment 0 1
+def S:ℝ:=c.X^2+c.Y^2
 abbrev Z2:0 ≤ c.K:=by
  change 0 ≤ ∑ i,(c.x i)^0*(c.y i)^2
  exact Finset.sum_nonneg (fun i _=>by positivity)
@@ -4732,12 +5708,12 @@ abbrev Z7b {n:ℕ} (a b:Fin n → ℝ)
 end FJ
 namespace FC.Circle
 variable {n:ℕ} (c:FC.Circle n)
-noncomputable def Z4w:ℝ:=
+def Z4w:ℝ:=
  ((n:ℝ)-8*c.raw 5)^2+(-8*c.raw 8)^2
-noncomputable def harmonicSix:ℝ:=
+def harmonicSix:ℝ:=
  ((n:ℝ)-2*c.K-16*c.raw 5+32*c.raw 6)^2+(-32*c.raw 8+32*c.raw 9)^2
-noncomputable def Z4z:ℝ:=(c.X-4*c.raw 3)^2+(3*c.Y-4*c.raw 4)^2
-noncomputable def Z4t:ℝ:=
+def Z4z:ℝ:=(c.X-4*c.raw 3)^2+(3*c.Y-4*c.raw 4)^2
+def Z4t:ℝ:=
  (c.X-12*c.raw 3+16*c.raw 11)^2+(5*c.Y-20*c.raw 4+16*c.raw 13)^2
 abbrev four_point {x y:ℝ} (hc:x^2+y^2=1) :
    (1-8*x^2*y^2)^2+(4*x*y-8*x*y^3)^2=1:=by
@@ -4801,21 +5777,21 @@ abbrev Z9w {N K S B C D F H:ℝ}
 end FH
 namespace Ff
 open FV FP Fa Fc
-noncomputable def sCode:Zhr:=sumCode [square xCode,square (varCode 2)]
-noncomputable def threeCode:Zhr:=sumCode [square (subCode xCode (scale 4 (varCode 3))),
+def sCode:Zhr:=sumCode [square xCode,square (varCode 2)]
+def threeCode:Zhr:=sumCode [square (subCode xCode (scale 4 (varCode 3))),
  square (subCode (scale 3 (varCode 2)) (scale 4 (varCode 4)))]
-noncomputable def fourCode:Zhr:=sumCode [square (subCode (varCode 29) (scale 8 (varCode 5))),
+def fourCode:Zhr:=sumCode [square (subCode (varCode 29) (scale 8 (varCode 5))),
  square (scale (-8) (varCode 8))]
-noncomputable def fiveCode:Zhr:=sumCode [square (sumCode [xCode,scale (-12) (varCode 3),scale 16 (varCode 11)]),
+def fiveCode:Zhr:=sumCode [square (sumCode [xCode,scale (-12) (varCode 3),scale 16 (varCode 11)]),
  square (sumCode [scale 5 (varCode 2),scale (-20) (varCode 4),scale 16 (varCode 13)])]
-noncomputable def sixCode:Zhr:=sumCode [square (sumCode [varCode 29,scale (-2) (varCode 0),
+def sixCode:Zhr:=sumCode [square (sumCode [varCode 29,scale (-2) (varCode 0),
  scale (-16) (varCode 5),scale 32 (varCode 6)]),
  square (sumCode [scale (-32) (varCode 8),scale 32 (varCode 9)])]
-noncomputable def entropyCode:Zhr:=sumCode [scale (173/960) (square (varCode 29)),
+def entropyCode:Zhr:=sumCode [scale (173/960) (square (varCode 29)),
  scale (-577/15360) sCode,scale (-1057/6144) (square (subCode (varCode 29) (scale 2 (varCode 0)))),
  scale (223/6144) threeCode,scale (-31/3840) fourCode,
  scale (13/10240) fiveCode,scale (-1/10240) sixCode]
-noncomputable def j2Code:Zhr:=sumCode [scale (1/4) (mul (varCode 0) (subCode (varCode 29) (varCode 0))),
+def j2Code:Zhr:=sumCode [scale (1/4) (mul (varCode 0) (subCode (varCode 29) (varCode 0))),
  scale (1/32) (subCode threeCode sCode)]
 abbrev Z2n:Zj [entropyCode]=FX.entropy:=by
  decide +kernel
@@ -4871,11 +5847,11 @@ end Ff
 namespace FI
 open FV FP FU Fg
 abbrev PointMap (n:ℕ):=Fin n → Fin 3 → ℝ
-noncomputable def pointPower {n:ℕ} (f:PointMap n) (i:Fin n) (e:Zht):ℝ:=
+def pointPower {n:ℕ} (f:PointMap n) (i:Fin n) (e:Zht):ℝ:=
  (f i 0)^e.a*(f i 1)^e.b*(f i 2)^e.d
-noncomputable def monomial {n r:ℕ} (f:PointMap n) (x:Fin r → Fin n)
+def monomial {n r:ℕ} (f:PointMap n) (x:Fin r → Fin n)
    (e:Z5 r):ℝ:= ∏ j,pointPower f (x j) (e j)
-noncomputable def value {n r:ℕ} (v:ℕ → ℝ) (f:PointMap n)
+def value {n r:ℕ} (v:ℕ → ℝ) (f:PointMap n)
    (x:Fin r → Fin n) (p:Zhs r):ℝ:=
  (p.map fun a=>eval v a.1*monomial f x a.2).sum
 abbrev eval_monomial {n r:ℕ} (v:ℕ → ℝ) (f:PointMap n)
@@ -4899,7 +5875,7 @@ abbrev eval_integral {n r:ℕ} (v:ℕ → ℝ) (f:PointMap n) (p:Zhs r)
    simp only [List.map_cons,List.sum_cons,eval_mul]
    rw [eval_monomial v f a.2 (hp a (by simp)),ht]
    simp only [value,List.map_cons,List.sum_cons,Finset.sum_add_distrib,←Finset.mul_sum]
-noncomputable def environment {n r:ℕ} (f:PointMap n) (v:ℕ → ℝ)
+def environment {n r:ℕ} (f:PointMap n) (v:ℕ → ℝ)
    (x:Fin r → Fin n) (i:ℕ):ℝ:=
  if i<31 then v i else
    if hj:(i-31)/3<r then
@@ -4967,7 +5943,7 @@ abbrev Z5c {n r:ℕ} (v:ℕ → ℝ) (f:PointMap n)
 end FI
 namespace FC
 open FV FU Fg
-noncomputable def Circle.pointMap {n:ℕ} (c:Circle n):FI.PointMap n:=
+def Circle.pointMap {n:ℕ} (c:Circle n):FI.PointMap n:=
  fun i=> ![c.x i,c.y i,0]
 abbrev Z5c {n r:ℕ} (c:Circle n) (v:ℕ → ℝ)
    (hv : ∀ i,i<30 → v i=c.raw i) (p:Zhs r) (q:Zhr)
@@ -4987,12 +5963,12 @@ abbrev Z5c {n r:ℕ} (c:Circle n) (v:ℕ → ℝ)
  simpa [FI.pointPower,Circle.pointMap,hd,moment] using hm
 end FC
 namespace Fj
-noncomputable def pairEquiv (α:Type*):(Fin 2 → α) ≃ α × α where
+def pairEquiv (α:Type*):(Fin 2 → α) ≃ α × α where
  toFun f:=(f 0,f 1)
  invFun a:= ![a.1,a.2]
  left_inv f:=by funext i;fin_cases i <;> rfl
  right_inv a:=by cases a;rfl
-noncomputable def tripleEquiv (α:Type*):(Fin 3 → α) ≃ α × α × α where
+def tripleEquiv (α:Type*):(Fin 3 → α) ≃ α × α × α where
  toFun f:=(f 0,f 1,f 2)
  invFun a:= ![a.1,a.2.1,a.2.2]
  left_inv f:=by funext i;fin_cases i <;> rfl
@@ -5010,11 +5986,11 @@ abbrev sum_triple {α:Type*} [Fintype α] (f:(Fin 3 → α) → ℝ) :
 end Fj
 namespace FB
 open FC FV FU FP FK
-noncomputable def affinity {n:ℕ} (c:Circle n) (i j:Fin n):ℝ:=
+def affinity {n:ℕ} (c:Circle n) (i j:Fin n):ℝ:=
  (1+c.x i*c.x j+c.y i*c.y j)/2
-noncomputable def powerSum {n:ℕ} (c:Circle n) (p:ℝ):ℝ:=
+def powerSum {n:ℕ} (c:Circle n) (p:ℝ):ℝ:=
  ∑ i,∑ j,(affinity c i j)^(p/2)
-noncomputable def excess {n:ℕ} (c:Circle n) (p:ℝ):ℝ:=
+def excess {n:ℕ} (c:Circle n) (p:ℝ):ℝ:=
  powerSum c p-((n:ℝ)^2+1)/2
 abbrev Za {n:ℕ} (c:Circle n) (i j:Fin n) :
    0 ≤ affinity c i j ∧ affinity c i j ≤ 1:=by
@@ -5222,11 +6198,11 @@ abbrev Z3x {n:ℕ} (c:Circle n) (hn:Odd n) (hn7:7 ≤ n)
 end FA
 namespace F0
 abbrev Configuration (n:ℕ):=Fin n → Fin 2 → ℝ
-noncomputable def unit {n:ℕ} (X:Configuration n):Prop:=
+def unit {n:ℕ} (X:Configuration n):Prop:=
  ∀ i,∑ c:Fin 2,X i c^2=1
-noncomputable def dot {n:ℕ} (X:Configuration n) (i j:Fin n):ℝ:=
+def dot {n:ℕ} (X:Configuration n) (i j:Fin n):ℝ:=
  ∑ c:Fin 2,X i c*X j c
-noncomputable def potential {n:ℕ} (p:ℝ) (X:Configuration n):ℝ:=
+def potential {n:ℕ} (p:ℝ) (X:Configuration n):ℝ:=
  ∑ i,∑ j ∈ Finset.univ.erase i,|dot X i j|^p
 abbrev unit_two {n:ℕ} {X:Configuration n} (hX:unit X) (i:Fin n) :
    X i 0^2+X i 1^2=1:=by
@@ -5297,9 +6273,9 @@ abbrev Z12 {n:ℕ} {X:Configuration n} (hX:unit X) :
 end F0
 namespace F0
 abbrev Point:=Fin 2 → ℝ
-noncomputable def pointUnit (u:Point):Prop:= ∑ c,u c^2=1
-noncomputable def pointKernel (p:ℝ) (u v:Point):ℝ:= |∑ c,u c*v c|^p
-noncomputable def clusters (k:ℕ) (u v w:Point):Configuration (k+k+1):=
+def pointUnit (u:Point):Prop:= ∑ c,u c^2=1
+def pointKernel (p:ℝ) (u v:Point):ℝ:= |∑ c,u c*v c|^p
+def clusters (k:ℕ) (u v w:Point):Configuration (k+k+1):=
  Fin.cons u (Fin.append (fun _:Fin k=>v) (fun _:Fin k=>w))
 abbrev Zb8 (k:ℕ) (u v w:Point) (f:Point → ℝ) :
    (∑ i,f (clusters k u v w i))=f u+(k:ℝ)*f v+(k:ℝ)*f w:=by
@@ -5342,10 +6318,10 @@ abbrev Z82 (k:ℕ) (u v w:Point) (hu:pointUnit u)
    Z7d p v u,Z7d p w u,Z7d p w v]
  push_cast
  ring
-noncomputable def axis0:Point:= ![1,0]
-noncomputable def axis1:Point:= ![0,1]
-noncomputable def plusPoint (a b:ℝ):Point:= ![a,b]
-noncomputable def minusPoint (a b:ℝ):Point:= ![a,-b]
+def axis0:Point:= ![1,0]
+def axis1:Point:= ![0,1]
+def plusPoint (a b:ℝ):Point:= ![a,b]
+def minusPoint (a b:ℝ):Point:= ![a,-b]
 abbrev axis0_unit:pointUnit axis0:=by norm_num [pointUnit,axis0,Fin.sum_univ_two]
 abbrev axis1_unit:pointUnit axis1:=by norm_num [pointUnit,axis1,Fin.sum_univ_two]
 abbrev Z7c {a b:ℝ} (h:a^2+b^2=1):pointUnit (plusPoint a b):=by
@@ -5518,258 +6494,50 @@ abbrev certificate (m u v:ℕ):Prop:=
  m^4 * 1000000^(3*m) ≤ u^(3*m) ∧
  (2*m)^2 * 1000000^(3*m) ≤ (m-1)^2 * v^(3*m) ∧
  (m-3)*u+2*m*(m-1)*v < 2*m*m*1000000
-abbrev cert_5:certificate 5 1536003 1129949:=by
- decide +kernel
-abbrev cert_7:certificate 7 1448676 1084041:=by
- decide +kernel
-abbrev cert_9:certificate 9 1384744 1061910:=by
- decide +kernel
-abbrev cert_11:certificate 11 1337302 1048946:=by
- decide +kernel
-abbrev cert_13:certificate 13 1300921 1040448:=by
- decide +kernel
-abbrev cert_15:certificate 15 1272160 1034454:=by
- decide +kernel
-abbrev cert_17:certificate 17 1248838 1030001:=by
- decide +kernel
-abbrev cert_19:certificate 19 1229525 1026565:=by
- decide +kernel
-abbrev cert_21:certificate 21 1213251 1023834:=by
- decide +kernel
-abbrev cert_23:certificate 23 1199336 1021610:=by
- decide +kernel
-abbrev cert_25:certificate 25 1187290 1019766:=by
- decide +kernel
-abbrev cert_27:certificate 27 1176752 1018211:=by
- decide +kernel
-abbrev cert_29:certificate 29 1167446 1016883:=by
- decide +kernel
-abbrev cert_31:certificate 31 1159164 1015735:=by
- decide +kernel
-abbrev cert_33:certificate 33 1151740 1014733:=by
- decide +kernel
-abbrev cert_35:certificate 35 1145043 1013850:=by
- decide +kernel
-abbrev cert_37:certificate 37 1138969 1013068:=by
- decide +kernel
-abbrev cert_39:certificate 39 1133432 1012369:=by
- decide +kernel
-abbrev cert_41:certificate 41 1128362 1011741:=by
- decide +kernel
-abbrev cert_43:certificate 43 1123700 1011174:=by
- decide +kernel
-abbrev cert_45:certificate 45 1119397 1010659:=by
- decide +kernel
-abbrev cert_47:certificate 47 1115413 1010189:=by
- decide +kernel
-abbrev cert_49:certificate 49 1111711 1009759:=by
- decide +kernel
-abbrev cert_51:certificate 51 1108262 1009364:=by
- decide +kernel
-abbrev cert_53:certificate 53 1105041 1008999:=by
- decide +kernel
-abbrev cert_55:certificate 55 1102023 1008662:=by
- decide +kernel
-abbrev cert_57:certificate 57 1099191 1008349:=by
- decide +kernel
-abbrev cert_59:certificate 59 1096527 1008058:=by
- decide +kernel
-abbrev cert_61:certificate 61 1094016 1007787:=by
- decide +kernel
-abbrev cert_63:certificate 63 1091645 1007533:=by
- decide +kernel
-abbrev cert_65:certificate 65 1089402 1007295:=by
- decide +kernel
-abbrev cert_67:certificate 67 1087276 1007072:=by
- decide +kernel
-abbrev cert_69:certificate 69 1085259 1006862:=by
- decide +kernel
-abbrev cert_71:certificate 71 1083342 1006664:=by
- decide +kernel
-abbrev cert_73:certificate 73 1081517 1006477:=by
- decide +kernel
-abbrev cert_75:certificate 75 1079778 1006301:=by
- decide +kernel
-abbrev cert_77:certificate 77 1078119 1006134:=by
- decide +kernel
-abbrev cert_79:certificate 79 1076534 1005975:=by
- decide +kernel
-abbrev cert_81:certificate 81 1075018 1005825:=by
- decide +kernel
-abbrev cert_83:certificate 83 1073566 1005681:=by
- decide +kernel
-abbrev cert_85:certificate 85 1072175 1005545:=by
- decide +kernel
-abbrev cert_87:certificate 87 1070840 1005415:=by
- decide +kernel
-abbrev cert_89:certificate 89 1069559 1005291:=by
- decide +kernel
-abbrev cert_91:certificate 91 1068327 1005173:=by
- decide +kernel
-abbrev cert_93:certificate 93 1067142 1005060:=by
- decide +kernel
-abbrev cert_95:certificate 95 1066001 1004951:=by
- decide +kernel
-abbrev cert_97:certificate 97 1064902 1004847:=by
- decide +kernel
-abbrev cert_99:certificate 99 1063843 1004748:=by
- decide +kernel
-abbrev cert_101:certificate 101 1062820 1004652:=by
- decide +kernel
-abbrev cert_103:certificate 103 1061833 1004560:=by
- decide +kernel
-abbrev cert_105:certificate 105 1060880 1004472:=by
- decide +kernel
-abbrev cert_107:certificate 107 1059958 1004387:=by
- decide +kernel
-abbrev cert_109:certificate 109 1059066 1004306:=by
- decide +kernel
-abbrev cert_111:certificate 111 1058202 1004227:=by
- decide +kernel
-abbrev cert_113:certificate 113 1057366 1004151:=by
- decide +kernel
-abbrev cert_115:certificate 115 1056556 1004078:=by
- decide +kernel
-abbrev cert_117:certificate 117 1055770 1004007:=by
- decide +kernel
-abbrev cert_119:certificate 119 1055008 1003939:=by
- decide +kernel
-abbrev cert_121:certificate 121 1054268 1003873:=by
- decide +kernel
-abbrev cert_123:certificate 123 1053550 1003809:=by
- decide +kernel
-abbrev cert_125:certificate 125 1052852 1003747:=by
- decide +kernel
-abbrev cert_127:certificate 127 1052174 1003687:=by
- decide +kernel
-abbrev cert_129:certificate 129 1051514 1003629:=by
- decide +kernel
-abbrev cert_131:certificate 131 1050873 1003573:=by
- decide +kernel
-abbrev cert_133:certificate 133 1050248 1003519:=by
- decide +kernel
-abbrev cert_135:certificate 135 1049640 1003466:=by
- decide +kernel
-abbrev cert_137:certificate 137 1049048 1003415:=by
- decide +kernel
-abbrev cert_139:certificate 139 1048472 1003365:=by
- decide +kernel
-abbrev cert_141:certificate 141 1047910 1003317:=by
- decide +kernel
-abbrev cert_143:certificate 143 1047361 1003270:=by
- decide +kernel
-abbrev cert_145:certificate 145 1046827 1003224:=by
- decide +kernel
-abbrev cert_147:certificate 147 1046305 1003180:=by
- decide +kernel
-abbrev cert_149:certificate 149 1045796 1003137:=by
- decide +kernel
-abbrev cert_151:certificate 151 1045299 1003095:=by
- decide +kernel
-abbrev cert_153:certificate 153 1044814 1003054:=by
- decide +kernel
-abbrev cert_155:certificate 155 1044340 1003014:=by
- decide +kernel
-abbrev cert_157:certificate 157 1043876 1002975:=by
- decide +kernel
-abbrev cert_159:certificate 159 1043423 1002938:=by
- decide +kernel
-abbrev cert_161:certificate 161 1042981 1002901:=by
- decide +kernel
-abbrev cert_163:certificate 163 1042547 1002865:=by
- decide +kernel
-abbrev cert_165:certificate 165 1042124 1002830:=by
- decide +kernel
-abbrev cert_167:certificate 167 1041709 1002795:=by
- decide +kernel
-abbrev cert_169:certificate 169 1041303 1002762:=by
- decide +kernel
-abbrev cert_171:certificate 171 1040906 1002729:=by
- decide +kernel
-abbrev cert_173:certificate 173 1040517 1002698:=by
- decide +kernel
-abbrev cert_175:certificate 175 1040136 1002666:=by
- decide +kernel
-abbrev cert_177:certificate 177 1039762 1002636:=by
- decide +kernel
-abbrev cert_179:certificate 179 1039396 1002606:=by
- decide +kernel
-abbrev cert_181:certificate 181 1039038 1002577:=by
- decide +kernel
-abbrev cert_183:certificate 183 1038686 1002549:=by
- decide +kernel
-abbrev cert_185:certificate 185 1038341 1002521:=by
- decide +kernel
-abbrev cert_187:certificate 187 1038003 1002494:=by
- decide +kernel
-abbrev cert_189:certificate 189 1037672 1002467:=by
- decide +kernel
-abbrev cert_191:certificate 191 1037346 1002441:=by
- decide +kernel
-abbrev cert_193:certificate 193 1037027 1002416:=by
- decide +kernel
-abbrev cert_195:certificate 195 1036713 1002391:=by
- decide +kernel
-abbrev cert_197:certificate 197 1036405 1002366:=by
- decide +kernel
-abbrev cert_199:certificate 199 1036103 1002342:=by
- decide +kernel
-abbrev cert_201:certificate 201 1035806 1002319:=by
- decide +kernel
-abbrev cert_203:certificate 203 1035514 1002296:=by
- decide +kernel
-abbrev cert_205:certificate 205 1035228 1002273:=by
- decide +kernel
-abbrev cert_207:certificate 207 1034946 1002251:=by
- decide +kernel
-abbrev cert_209:certificate 209 1034670 1002229:=by
- decide +kernel
-abbrev cert_211:certificate 211 1034398 1002208:=by
- decide +kernel
-abbrev cert_213:certificate 213 1034131 1002187:=by
- decide +kernel
-abbrev cert_215:certificate 215 1033868 1002167:=by
- decide +kernel
-abbrev cert_217:certificate 217 1033609 1002146:=by
- decide +kernel
-abbrev cert_219:certificate 219 1033355 1002127:=by
- decide +kernel
-abbrev cert_221:certificate 221 1033105 1002107:=by
- decide +kernel
-abbrev cert_223:certificate 223 1032859 1002088:=by
- decide +kernel
-abbrev cert_225:certificate 225 1032617 1002070:=by
- decide +kernel
-abbrev cert_227:certificate 227 1032378 1002051:=by
- decide +kernel
-abbrev cert_229:certificate 229 1032144 1002033:=by
- decide +kernel
-abbrev cert_231:certificate 231 1031913 1002015:=by
- decide +kernel
-abbrev cert_233:certificate 233 1031685 1001998:=by
- decide +kernel
-abbrev cert_235:certificate 235 1031462 1001981:=by
- decide +kernel
-abbrev cert_237:certificate 237 1031241 1001964:=by
- decide +kernel
-abbrev cert_239:certificate 239 1031024 1001948:=by
- decide +kernel
-abbrev cert_241:certificate 241 1030810 1001931:=by
- decide +kernel
-abbrev cert_243:certificate 243 1030600 1001915:=by
- decide +kernel
-abbrev cert_245:certificate 245 1030392 1001900:=by
- decide +kernel
-abbrev cert_247:certificate 247 1030187 1001884:=by
- decide +kernel
-abbrev cert_249:certificate 249 1029986 1001869:=by
- decide +kernel
-abbrev cert_251:certificate 251 1029787 1001854:=by
- decide +kernel
-abbrev cert_253:certificate 253 1029591 1001839:=by
- decide +kernel
-abbrev cert_255:certificate 255 1029398 1001825:=by
- decide +kernel
+def dataWord:ℕ:=0x7a4b0bed459e92defb5d77a4bf3eda6de931afb7627a4ce3ee0ade9358fb8f87a4ddbee721e9396fba9a7a4ee3eedc1e93d8fbc497a4febef499e941cfbe057a50fbefba5e9462fbfd07a521bf02e9e94acfc1a97a5343f0a6de94f6fc3917a547bf122de9544fc5897a55bbf1a31e9596fc7937a5703f2279e95eafc9ae7a585bf2b09e9642fcbdc7a59c3f33e9e969efce1e7a5b33f3d1de96fcfd0757a5cbbf46a5e9760fd2e37a5e4bf5089e97c6fd5687a5ff3f5acde9832fd8057a61abf6579e98a2fdabe7a6373f7091e9918fdd927a6553f7c21e9994fe0857a674bf8829e9a14fe3977a695bf94b5e9a9cfe6cc7a6b8bfa1cde9b2afea257a6dd3faf7de9bbefeda47a7033fbdd1e9c5cff14e7a72bbfcccde9d02ff5247a7563fdc85e9db0ff92b7a7833fed05e9e6affd667a7b2bffe61e9f2f001d87a7e54010a1e9fff006887a81ac023e5ea0db00b7a7a853c03839ea1c7010b47a890c04db9ea2c30163c7a8d1c06481ea3cf01c1a7a917407cb1ea4ef022567a961c09669ea625028fa7a9b1c0b1d9ea771030107aa0840cf25ea8d9037a47aa6640ee8deaa5f03fc67aacbc11045eac09048867ab3ac1349deadd7051f77abb3c15be1eafd305c2f7ac38c18679eb2030674a7accbc1b4d9eb46d073677ad6ec1e789eb71b080ad7ae24421f39eba1d08f4b7aef0425cb1ebd7f09f7a7afd6c2a0f5ec1570b1807b0dd42ed3dec5bb0c5b77b20b43431decacf0dc917b36a43a499ed0bf0f69f7b506c41455ed7c7114a57b6f34495d1ee03b137aa7b948c52de1eea99161197bc2d45e34def79b192fc7bfdbc6bff1f08671d0567c4b1c7d2c1f1eed21dda7cb554933a1f3eb5283437d502cb0b55f6ee330e467e46b4da581fc0813d9b9800b9519f5a0682d5212884544d86b9227bbb77003
+def smallData (i:ℕ):ℕ × ℕ:=
+ let x:= dataWord >>> (42*i)
+ (x%2097152,x/2097152%2097152)
+def checkRange (j:ℕ):Prop:=
+ ∀ i:Fin 18,certificate (2*(18*j+i.val)+5) (smallData (18*j+i.val)).1 (smallData (18*j+i.val)).2
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check0:checkRange 0:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check1:checkRange 1:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check2:checkRange 2:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check3:checkRange 3:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check4:checkRange 4:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check5:checkRange 5:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+abbrev check6:checkRange 6:=by unfold checkRange; decide +kernel
+set_option maxHeartbeats 0 in
+abbrev ranges (j:Fin 7):checkRange j.val:=by
+   fin_cases j
+   · exact check0
+   · exact check1
+   · exact check2
+   · exact check3
+   · exact check4
+   · exact check5
+   · exact check6
+abbrev Zay (i:Fin 126):certificate (2*i.val+5) (smallData i.val).1 (smallData i.val).2:=by
+ let j:Fin 7:=⟨i.val/18,by omega⟩
+ let k:Fin 18:=⟨i.val%18,by omega⟩
+ have eq:i.val=18*j.val+k.val:=by dsimp [j,k];omega
+ have h:=ranges j
+ rw [eq]
+ exact h k
 end Fk
 namespace Fk
 abbrev Zca (m u v:ℕ) (hm:5 ≤ m) (hc:certificate m u v) :
@@ -5830,137 +6598,6 @@ abbrev Zca (m u v:ℕ) (hm:5 ≤ m) (hc:certificate m u v) :
  linarith only [hp1,hp2,hrat]
 end Fk
 namespace Fk
-noncomputable def smallData:Fin 126 → ℕ × ℕ:= ![(1536003,1129949),(1448676,1084041),(1384744,1061910),(1337302,1048946),(1300921,1040448),(1272160,1034454),(1248838,1030001),(1229525,1026565),(1213251,1023834),(1199336,1021610),(1187290,1019766),(1176752,1018211),(1167446,1016883),(1159164,1015735),(1151740,1014733),(1145043,1013850),(1138969,1013068),(1133432,1012369),(1128362,1011741),(1123700,1011174),(1119397,1010659),(1115413,1010189),(1111711,1009759),(1108262,1009364),(1105041,1008999),(1102023,1008662),(1099191,1008349),(1096527,1008058),(1094016,1007787),(1091645,1007533),(1089402,1007295),(1087276,1007072),(1085259,1006862),(1083342,1006664),(1081517,1006477),(1079778,1006301),(1078119,1006134),(1076534,1005975),(1075018,1005825),(1073566,1005681),(1072175,1005545),(1070840,1005415),(1069559,1005291),(1068327,1005173),(1067142,1005060),(1066001,1004951),(1064902,1004847),(1063843,1004748),(1062820,1004652),(1061833,1004560),(1060880,1004472),(1059958,1004387),(1059066,1004306),(1058202,1004227),(1057366,1004151),(1056556,1004078),(1055770,1004007),(1055008,1003939),(1054268,1003873),(1053550,1003809),(1052852,1003747),(1052174,1003687),(1051514,1003629),(1050873,1003573),(1050248,1003519),(1049640,1003466),(1049048,1003415),(1048472,1003365),(1047910,1003317),(1047361,1003270),(1046827,1003224),(1046305,1003180),(1045796,1003137),(1045299,1003095),(1044814,1003054),(1044340,1003014),(1043876,1002975),(1043423,1002938),(1042981,1002901),(1042547,1002865),(1042124,1002830),(1041709,1002795),(1041303,1002762),(1040906,1002729),(1040517,1002698),(1040136,1002666),(1039762,1002636),(1039396,1002606),(1039038,1002577),(1038686,1002549),(1038341,1002521),(1038003,1002494),(1037672,1002467),(1037346,1002441),(1037027,1002416),(1036713,1002391),(1036405,1002366),(1036103,1002342),(1035806,1002319),(1035514,1002296),(1035228,1002273),(1034946,1002251),(1034670,1002229),(1034398,1002208),(1034131,1002187),(1033868,1002167),(1033609,1002146),(1033355,1002127),(1033105,1002107),(1032859,1002088),(1032617,1002070),(1032378,1002051),(1032144,1002033),(1031913,1002015),(1031685,1001998),(1031462,1001981),(1031241,1001964),(1031024,1001948),(1030810,1001931),(1030600,1001915),(1030392,1001900),(1030187,1001884),(1029986,1001869),(1029787,1001854),(1029591,1001839),(1029398,1001825)]
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Zay (i:Fin 126):certificate (2*i.val+5) (smallData i).1 (smallData i).2:=by
- fin_cases i
- · exact cert_5
- · exact cert_7
- · exact cert_9
- · exact cert_11
- · exact cert_13
- · exact cert_15
- · exact cert_17
- · exact cert_19
- · exact cert_21
- · exact cert_23
- · exact cert_25
- · exact cert_27
- · exact cert_29
- · exact cert_31
- · exact cert_33
- · exact cert_35
- · exact cert_37
- · exact cert_39
- · exact cert_41
- · exact cert_43
- · exact cert_45
- · exact cert_47
- · exact cert_49
- · exact cert_51
- · exact cert_53
- · exact cert_55
- · exact cert_57
- · exact cert_59
- · exact cert_61
- · exact cert_63
- · exact cert_65
- · exact cert_67
- · exact cert_69
- · exact cert_71
- · exact cert_73
- · exact cert_75
- · exact cert_77
- · exact cert_79
- · exact cert_81
- · exact cert_83
- · exact cert_85
- · exact cert_87
- · exact cert_89
- · exact cert_91
- · exact cert_93
- · exact cert_95
- · exact cert_97
- · exact cert_99
- · exact cert_101
- · exact cert_103
- · exact cert_105
- · exact cert_107
- · exact cert_109
- · exact cert_111
- · exact cert_113
- · exact cert_115
- · exact cert_117
- · exact cert_119
- · exact cert_121
- · exact cert_123
- · exact cert_125
- · exact cert_127
- · exact cert_129
- · exact cert_131
- · exact cert_133
- · exact cert_135
- · exact cert_137
- · exact cert_139
- · exact cert_141
- · exact cert_143
- · exact cert_145
- · exact cert_147
- · exact cert_149
- · exact cert_151
- · exact cert_153
- · exact cert_155
- · exact cert_157
- · exact cert_159
- · exact cert_161
- · exact cert_163
- · exact cert_165
- · exact cert_167
- · exact cert_169
- · exact cert_171
- · exact cert_173
- · exact cert_175
- · exact cert_177
- · exact cert_179
- · exact cert_181
- · exact cert_183
- · exact cert_185
- · exact cert_187
- · exact cert_189
- · exact cert_191
- · exact cert_193
- · exact cert_195
- · exact cert_197
- · exact cert_199
- · exact cert_201
- · exact cert_203
- · exact cert_205
- · exact cert_207
- · exact cert_209
- · exact cert_211
- · exact cert_213
- · exact cert_215
- · exact cert_217
- · exact cert_219
- · exact cert_221
- · exact cert_223
- · exact cert_225
- · exact cert_227
- · exact cert_229
- · exact cert_231
- · exact cert_233
- · exact cert_235
- · exact cert_237
- · exact cert_239
- · exact cert_241
- · exact cert_243
- · exact cert_245
- · exact cert_247
- · exact cert_249
- · exact cert_251
- · exact cert_253
- · exact cert_255
 abbrev small_upper (m:ℕ) (hm:5 ≤ m) (hm256:m<256) (hOdd:Odd m) :
    ((m:ℝ)-3)/(2*(m:ℝ)^2)*(m:ℝ)^(4/(3*(m:ℝ)))+
      (1-1/(m:ℝ))*(2*(m:ℝ)/((m:ℝ)-1))^(2/(3*(m:ℝ))) < 1:=by
@@ -6061,9 +6698,9 @@ end Fn
 namespace Fi
 open Filter
 open scoped Topology
-noncomputable def pfx (good:ℕ → ℝ → Prop) (k:ℕ):Set ℝ:=
+def pfx (good:ℕ → ℝ → Prop) (k:ℕ):Set ℝ:=
  {q | ∀ p,0 < p → p < q → good k p}
-noncomputable def threshold (good:ℕ → ℝ → Prop) (k:ℕ):ℝ:=
+def threshold (good:ℕ → ℝ → Prop) (k:ℕ):ℝ:=
  sSup (pfx good k)
 abbrev Z87 (good:ℕ → ℝ → Prop) (k:ℕ):(pfx good k).Nonempty:=by
  refine ⟨0,?_⟩
@@ -6134,7 +6771,7 @@ abbrev Zbh (good:ℕ → ℝ → Prop)
  linarith
 end Fi
 namespace F0
-noncomputable def Good (k:ℕ) (p:ℝ):Prop:=
+def Good (k:ℕ) (p:ℝ):Prop:=
  ∀ X:Configuration (k+k+1),unit X → 2*(k:ℝ)^2 ≤ potential p X
 abbrev good_down (k:ℕ) (p q:ℝ) (hp:0 < p) (hpq:p ≤ q) (hq:Good k q) :
    Good k p:=by
@@ -6280,7 +6917,7 @@ abbrev Z32 (v w:ℕ → ℝ) (p:Zhr)
 end FV
 namespace FQ
 open FV
-noncomputable def Data.circleModel {n:ℕ} (c:Data n):FC.Circle n:=
+def Data.circleModel {n:ℕ} (c:Data n):FC.Circle n:=
  ⟨c.x,c.y,c.circle,c.centered⟩
 abbrev Data.Z18 {n:ℕ} (c:Data n) (i:ℕ) (hi:i<15 ∨ 29 ≤ i) :
    c.circleModel.raw i=c.raw i:=by
@@ -6329,16 +6966,7 @@ open FC FV FP
 abbrev Z2f (c:Circle 7) :
    eval c.raw FX.energy7=(∑ i,∑ j,
      F6.lowerKernel (11/100) (affinity c i j))-25:=by
- rw [←FX.Z2c,Z2x]
- simp only [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,Z3n,eval_const,add_zero]
- rw [eval_bindAt,eval_const]
- have he:Function.update c.raw 29 ((7:ℚ):ℝ)=c.raw:=by
-   funext i
-   by_cases hi:i=29
-   · subst i;simp [Circle.raw]
-   · simp [hi]
- rw [he,qSeven_sum]
- norm_num
+ rw [FX.Z2c c.raw (by simp [Circle.raw]),qSeven_sum]
 abbrev Z2e (c:Circle 7) {p:ℝ} (hp:0 < p) (hpu:p ≤ 89/50) :
    eval c.raw FX.energy7 ≤ excess c p:=by
  rw [Z2f]
@@ -6374,7 +7002,7 @@ abbrev Z4l
  linarith
 end F0
 namespace FS
-noncomputable def energy {α:Type*} (S:Finset α) (f:α → α → ℝ):ℝ:=
+def energy {α:Type*} (S:Finset α) (f:α → α → ℝ):ℝ:=
  (∑ i ∈ S,∑ j ∈ S,f i j)-(S.card:ℝ)
 abbrev Z2j {α:Type*} (S:Finset α) (f g:α → α → ℝ)
    (hfg : ∀ i j,f i j ≤ g i j):energy S f ≤ energy S g:=by
@@ -6402,7 +7030,7 @@ abbrev Z2h {α:Type*} [DecidableEq α] (S:Finset α) (f:α → α → ℝ)
  rw [Z2g (insert b S) f hdiag hsym a (by simp [hab,ha]),
    Z2g S f hdiag hsym b hb,Finset.sum_insert hb,Finset.sum_add_distrib]
  ring
-noncomputable def rest {n:ℕ} (a b:Fin n):Finset (Fin n):=(Finset.univ.erase a).erase b
+def rest {n:ℕ} (a b:Fin n):Finset (Fin n):=(Finset.univ.erase a).erase b
 abbrev Z6l {n:ℕ} (a b:Fin n):a ∉ rest a b:=by simp [rest]
 abbrev Z6m {n:ℕ} (a b:Fin n):b ∉ rest a b:=by simp [rest]
 abbrev insert_rest {n:ℕ} (a b:Fin n) (hab:a ≠ b) :
@@ -6414,7 +7042,7 @@ abbrev rest_card {n:ℕ} (a b:Fin n) (hab:a ≠ b):(rest a b).card+2=n:=by
  rw [Finset.card_insert_of_notMem (by simp [hab,Z6l a b]),
    Finset.card_insert_of_notMem (Z6m a b)] at h
  simpa using h
-noncomputable def row {n:ℕ} (f:Fin n → Fin n → ℝ) (a:Fin n):ℝ:=
+def row {n:ℕ} (f:Fin n → Fin n → ℝ) (a:Fin n):ℝ:=
  (∑ j,f a j)-1
 abbrev Z9e {n:ℕ} (f:Fin n → Fin n → ℝ)
    (hdiag : ∀ i,f i i=1) (hsym : ∀ i j,f i j=f j i)
@@ -6545,12 +7173,12 @@ abbrev Z44 {n m:ℕ} (hn:n=m+2) (p A:ℝ)
 end F0
 namespace FG
 open FV FP FQ FK Fg
-noncomputable def values {n:ℕ} (c:Data n):ℕ → ℝ:=Z6z c (1/(n:ℝ))
-noncomputable def affinity {n:ℕ} (c:Data n) (i j:Fin n):ℝ:=
+def values {n:ℕ} (c:Data n):ℕ → ℝ:=Z6z c (1/(n:ℝ))
+def affinity {n:ℕ} (c:Data n) (i j:Fin n):ℝ:=
  (1+c.x i*c.x j+c.y i*c.y j)/2
-noncomputable def q {n:ℕ} (c:Data n) (i j:Fin n):ℝ:=
+def q {n:ℕ} (c:Data n) (i j:Fin n):ℝ:=
  F5.lowerKernel (2/(3*(n:ℝ))) (affinity c i j)
-noncomputable def weight {n:ℕ} (c:Data n) (i j:Fin n):ℝ:=(1-affinity c i j)^2
+def weight {n:ℕ} (c:Data n) (i j:Fin n):ℝ:=(1-affinity c i j)^2
 abbrev values_raw {n:ℕ} (c:Data n) (i:ℕ) (hi:i<30):values c i=c.raw i:=
  Z72 c _ i hi
 abbrev Zce {n:ℕ} (c:Data n):values c 29=(n:ℝ):=Z70 c _
@@ -6780,128 +7408,285 @@ abbrev Zm {n:ℕ} (c:Data n) :
  ring
 end F8
 namespace F9
-open FV FP FQ FD FE
-noncomputable def Zah:Zhr:=sumTerms (9/8) FX.energy7 templates
- (Zag (9/8)) directions sevenTerms
-noncomputable def Zai:Zhr:=residual FX.energy7
- [fixed 7 Zah,scale (1/1000) (varCode 0)]
+open FV FP FQ FD FE FX
+abbrev Packet:=ℕ×ℕ×ℕ×ℕ
+def unpackMono (n:ℕ):List ℕ:=
+ if n<64 then if n=0 then [] else [n-1]
+ else if n<4096 then [n%64-1,n/64-1]
+ else [n%64-1,n/64%64-1,n/4096-1]
+def unpackTerms (a:ℤ) (b:ℕ):ℕ→ℕ→Raw
+ | 0,_=>[]
+ | n+1,z=>
+    (unpackMono (z%262144),a*((((z>>>18)%2^b:ℕ):ℤ)-2^(b-1)))::unpackTerms a b n (z>>>(18+b))
+def unpack (p:Packet):Raw:=unpackTerms (den/p.1:ℕ) p.2.1 p.2.2.1 p.2.2.2
+def block (k:ℚ) (e:Zhr) (xs:List Term):Raw:=
+ (joinR (accum k e templates (Zag k) xs)).filter fun t=>t.2!=0
+def factor (t:Term):Bool:=match t with | .scalar ..=>true | _=>false
+def groupA:=sevenTerms.filter factor
+def groupB:=sevenTerms.filter (fun t=>!(factor t))
+def sumA:Packet:=(4294967296,33,250,0x200046000c9c74001ac00193837ffd58003228b000aa0006450e00091000c861c00080000f3cd800002001e798ffb766003cf05fffc700079c6c05814000f3817fffb8001e696fffce8003cd2a0000e00079a4bffc0c000f343800004001e612fff7a8003cb060000c0007940c003be000f241809a2a001e182fff8700038e35fa946c0071c0c00076000e34b800408001c694fffe280038d260023d00071a2c0067f000e2c17ffbf8001c502fffe28003890608ed160070a0bd637fd00e0c17ffd82001a69afff82c0034d320070d00069a44010fd000d347802277e21a68cfff7b00034d11fff2800069a140137c8f0d3417ffe9c001a618ffeb700034c22000ac0006983bfff75dc0d3067fffcc001a608ffe4d80034c09ff3ad1206980bffffd000d2cb7fffd4001a5950000100034b25fffd80006962bfffbe000d2c37fffd6001a5150000500034a25fff370006942c00166000d2837ffffc001a4930002000034915fff8c0006921bffeda000d2087fe114001a40effca380034819ff9460006902400df0000d202801d74001a402ffa71c003471dfed0800068e33ff9b6000d1c48018e4001a384ffb7e00034705ff7fe00068c33ff847d00d184800090c01a30500680c0034605ffe3180068a2c01204000d14380022c001a209000810003440a000551806880bfccad000d0c37f9104001a104ffbb7e803420600ab50006820bffe29000c30c8033aa00186110093f40030c1e01a9042061833ff824000c304809b7c0018604fe289fb030c06000008006165c00001000c2497ffe8c0018411001610003081dfff2600061034000d2000c2047fe74c0018404ffbbc00030805ffe1800060e3bff9ba000c1c68024380018388fff300003070a0205a80060e0bffceb000c18680217ec018309005c350030609fe78a00060c0bff083000c1047f794800182050248118030406000008006061bff49c000c08280aa5e60181030000ee002cb060000b0005940c0003f000b2417ff810001628300168c002c306035608005140bfffec000a2417ffa240014283001b980028306015a30004920bffd1000091417ff2520012183001ce40020822003a60004103c00b7200082067ff77400104090061cc002080a000570004100bffc8500081c77ffa1c001038cffe92000207120043600040e13ff88e00081c17fffa8001030cffc5380020612000c000040c1400f1400081818044140010208ffcc000020409ff9400004080bffffe00080c37fe5b20010105005da00020206092304004020c001d700071c7800350000e38cffb1c0001c711fff1100038e1403fe780071c17fffa8000e30cff73c0001c6120003d00038c14029e800071818068cc000e209002300001c40a002e50003880c00fa5000708280c460000e102febfb4001c1060000080030c33fef67000618480005c000c3050067b6001860601e2320030824003ed000610280002c000c202fffff8001830e00ef380030413fcf3e00060818084a8000c082fcc0a620145061c992be02860bff6620004104801c5a0008204fa3c592010405fffff0002061bf3c6a00040827350aed808103039fe00010105e2a887601860b4a4090002081883d8e0004082facd1600041060000080002e0c25b6240003cf748872000079d00039c0000f2e000be00001e5401dc400003c97f1eaf00007871c3a3a4000e39ffea340001c5bfa0d0000038971915dc00070b08b883a000e0e0d45f7d801a6bd47caf40034c7fb80a000069100ba980000d1dfd22090001a3404083f0003447fd9204000684ff8f598000d0636da482001863f64c480003077fd1e5800060cdc77f60000c11f77050c001813fd1bcd0003017ea7e180005970355f80000b29fd64dc000164bffbdb80002c3800b180000514ffd9900000a0e0213ec000124c007a280002437e2ffb00004110412a0000081e7f61780001033ff24600002047aace9c00040301cca7000071dff30380000e33ff74000001c47ef94c00003850cf5e6c00070600cdda0000c33ffc1300001847f8f3c0000304eb105c20006061fde0d2000a2baa5426600143949f188800209081666f80040a27425ca00080d02c409e000c3bd3c4ba00010543f6790000205958348040020bffffee00001780bf4bc00001b03ba83a000031fcf4ec80000434bd96f80000782dbc6e80000cfc18d0880001011cb20000001663a5cdf40001)
+def sumB:Packet:=(35184372088832,45,267,0xffffffe00006cc32000001c0000d982400000800001b3027fffff3c00036208fffff9000006c409fffff000000d8413ffee79ec6d1938e7ffffb17b3c3270afff2964400064e0e001532d3428c8a2bffaae63000191437ffb77c000032186fffbf309a003cf3601227af7cc079e0c000e30cd800f38d7e9fb3a52781e70300011d62e003cd2e000c7afa00079a53fffc684b400f349800003639801e68b001fa3588003cd0e00215e4d7807960bfffcfa62000f2817ff1019ac081e4830000079ec203c505fb2eb0386207860c003c91d1800e38d82b5d2959dd1c702fffc4efb40038d2dffdfa26880071a54000e7ecd800e3497fee16b9e001c68afffff3a000038d0dff9822341607160c0040c883000e2818001dbd70ba1c482f712e0464a03850629c813020e87060c0027f67b800d34d8007daf87001a698ff8f22d3a8034d21fef03cfec0069a3bfdd884c0000d34680085476c001a689000d853700034d09fec8511f10069a0c0016446b000d30c801492856801a610fff5464f80034c1e0008af65c006983400032081800d304801b2d8be001a60500c53cefa0034c0600003ba58006965c00029ae4800d2ca7fffe8ba6001a5930002898060034b16000407780006961c00028457e00d28a7fffb001d801a513000c82e010034a15ffe985980006941c000077ebc00d2497ffe05a92801a48b000748640003490e00126d571006904401eebcd3800d2078035cbd43001a40d006ba32ab0034811ff21070ee0069013fe28bd76800d2018058e6f8bc01a38f012f72500003471a0064b892c0068e23fe71e076000d1c2804820259801a383008024680003461a007b74b880068c23fff74280000d1827f97fbd52801a303001cf07420034515fedfad5f00068a1bffdd3818800d1047ff7e9d18001a204fffab67d00034406033511740006861c06efc5b8000d082804481f77001a102ff54b47788034106001d82d9c0061863fcc52f62a00c3087f6c12d43001860efe56fd6bc0030c1a007dbec7a0061823f6483b93000c30281d761dd200186030005d0e8b0030821ffa7bfca2006103c0036ad4d800c2067ffcb1a1980184090062d8ba7003080a01110dd98006100c0079d8b0800c1c780191e9f2001838cff6f2e1c400307120033ed1780060e13f7e96d33800c1c1800c59820c01830cff7a0438f0030611fe8f229d40060c14061d8999c00c181803df30a6c018209021ad9dfa0030409f6dfcaa0e006080c016c5d17800c0827eab4e035001810300000667b8030105fffc6a268c05960bfffd13dd800b2817fff02643a816483001fc5ecda02c505ffa5bda6aa05860bf2a7f7cf600a281800051fbc801448300176ad310028505ff91ae7f0005060bfa9759f04189241800bc2411ec122830036bf8380c24305ff8c6fd4c0041043ff168ab160082077fd236297401040d00223c7940020811fe78d61ea0041013ffea8ad36008201800dead9e801038f0017933af002071a005b8d1220040e23fef25b14c0081c2801dc6e25001038300015f14e802061a00eb2fe400040c23ffd007bd80081827fc3a91e10010302feefae0b6802041200d015e36004081401b01d8a8008101803497fdf4010104ff44c1dc40020205edb9ff7bc004020bffc55df560071c77ff95b188400e38d009c819ac001c712001df92140038e13f803239900071c18000ab410400e30d0118795dc001c611fff8439e80038c13fac2e66200071817f2e61d3e000e208ffb9ee6c0001c409ffa36b02c003880bfe0bb58580070827e773ef0d000e1030280aaef9001c105ffffef9cb0030c3402133676c0061847fff3e9f5000c304ff3091eba8018605fc3b8414c0030823ff829b3000061027fffaa894800c202ff10cc596001820a030c3bb8c003040bf7b5a8b88006041833f61c90560a282e366dd574d8143060099d88560020823fe3a5680000410285c3a2694c008203061cba700001020a657a96d54002040be3010cda80040418eabbef2cc3061835adfbfcc20008205be1396030001020c299772a4a0010417fffff4000000d990000054000001b1200001800000036140b2dbf9b0c003cf710bb98439c0079cfff8c2ef4a000f2dffe8331676001e53fc47487076003c992f1b5127200078afec8e46ab6800f0e810a2f1563601c7400573c09420038b7fffff9cdbe0071502f99366e3e00e24dd7f4effca001c2c640feb9cd480383843046f81200069adfa16bd520000d32023fa734b0001a43fa2b133c0000347816efc6c1c00068d0e38bd4a40000d120291628520001a140385445ca00034190d2b87cd0000619000005bd90000c2209b3abe90000183c02e1dbc4400030670614b4fb800060900e1c0fe20000c0a02e462112000180c009e422ec0002cb847f706209c00594fc14034a72000b25ffffec91dd00162c008480bc02002c3649a0e6475c805155f8993a7d3a00a260000225a7540142c01339f7300002834e80f09968400492ffffff7010e00915ff85f29cfdc0121c081cbcf45000208812647f6d800040e7e02106b3800081a00dba7f120001024000033bb00002028aa633c574000402cc4e548f0000071e5c9751f260000e3401181ffe00001c4820d6d2260000384eb7039b470000705804c2dabe8000c34007db02b000018480e18a787800030527315d17c8000606e18af329e3a00a2af014c9862f001437cf9bb95a00002090a86287400000409b17b6a6ee000080e6543d258edc00c385877057c800010478130bcbf000020683fa44e6c800020c00002000000001d800006c0000000370000040000000066000008000000009c0000300000000117e2ad1bff000001b0038f12578000032073ab184100000451afd8f770000007ac8baf10c000000ced1b699ac0000011dc69b00000000013a49d0fda6000001)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
+abbrev checkA:block (9/8) FX.energy7 groupA=unpack sumA:=by decide +kernel
+set_option maxHeartbeats 50000000 in
+set_option maxRecDepth 50000 in
+abbrev checkB:block (9/8) FX.energy7 groupB=unpack sumB:=by decide +kernel
+def Zah:Raw:=keyRows [unpack sumA,unpack sumB]
+abbrev nonnegative (c:Data 7) (hκ:c.K ≤ (9/8:ℝ))
+   (hE:eval c.raw FX.energy7 ≤ 0) (hER:eval c.reflection.raw FX.energy7 ≤ 0):
+   0 ≤ eval c.raw (fromRaw Zah):=by
+ have hp (ts:List Term):0 ≤ valR c.raw (block (9/8) FX.energy7 ts):=by
+   rw [block,trimRVal,joinVal]
+   have he:=Zb6 c (9/8) FX.energy7 templates (Zag (9/8)) hκ hE hER ts
+   rw [fromVal] at he
+   have hd:(0:ℝ)<den:=by norm_num [den]
+   have hh:=mul_nonneg he hd.le
+   rwa [div_mul_cancel₀ _ hd.ne'] at hh
+ rw [Zah,fromVal,keyRowsVal,←checkA,←checkB]
+ apply div_nonneg _ (by norm_num [den])
+ simp only [List.flatten_cons,List.flatten_nil,List.append_nil,FX.pairSum]
+ exact add_nonneg (hp groupA) (hp groupB)
+def Zai:Raw:=residual FX.energy7
+ (sevenParts Zah)
+set_option maxHeartbeats 50000000 in
+set_option maxRecDepth 50000 in
 abbrev energyEven:FY.evenCode FX.energy7=FX.energy7:=by
  decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev sevenCheck:ResidualOK Zai:=by decide +kernel
 abbrev seven (c:Data 7) (hκ:c.K ≤ (9/8:ℝ))
    (hE:eval c.raw FX.energy7 ≤ 0):0 ≤ eval c.raw FX.energy7:=by
  have havg:=Z35 c FX.energy7
  rw [energyEven] at havg
  have hER:eval c.reflection.raw FX.energy7 ≤ 0:=by linarith
- have hp:=Zb6 c (9/8) FX.energy7 templates (Zag (9/8))
-   directions hκ hE hER sevenTerms
- exact Zak c FX.energy7 Zah hp sevenCheck
-noncomputable def Z9c:Fin 7 → List Term:=
+ have hp:=nonnegative c hκ hE hER
+ exact Zak c FX.energy7 Zah (by decide +kernel) hp sevenCheck
+def Z9c:Fin 7 → List Term:=
  ![Zbu,Zbw,Zby,Zc0,Zc2,Zc4,Zc6]
-noncomputable def classTerms:Fin 6 → List Term:=
+def classTerms:Fin 6 → List Term:=
  ![Zbv,Zbx,Zbz,Zc1,Zc3,Zc5]
-noncomputable def Z93 (i:Fin 7):Zhr:=sumTerms (3/2) [] templates (Zc7 (3/2)) directions (Z9c i)
-noncomputable def classActual (i:Fin 6):Zhr:=sumTerms (3/2) [] templates (Zc7 (3/2)) directions (classTerms i)
-noncomputable def regular (i:Fin 7):Zhr:=fixed 9 (Z93 i)
-noncomputable def endpoints (i:Fin 6):Zhr:=Z1g (classActual i)
-noncomputable def lefts (i:Fin 6):Zhr:=classLeft (classActual i)
-noncomputable def Zx (f:Fin 7 → Zhr) (g h:Fin 6 → Zhr):Fin 7 → List Zhr:=
- ![[f 0,scale 6 (h 0)],
-   [f 1,g 0,scale (5/2) (h 1)],
-   [f 2,g 1,scale (4/3) (h 2)],
-   [f 3,g 2,scale (3/4) (h 3)],
-   [f 4,g 3,scale (2/5) (h 4)],
-   [f 5,g 4,scale (1/6) (h 5)],
-   [f 6,g 5]]
-abbrev Z30 (v:ℕ → ℝ) (f:Fin 7 → Zhr) (g h:Fin 6 → Zhr) (i:Fin 7) :
-   ((Zx f g h i).map (eval v)).sum=
-     F4.carried (fun j=>eval v (f j)) (fun j=>eval v (g j))
-       (fun j=>eval v (h j)) i:=by
- fin_cases i <;> norm_num [Zx,F4.carried,eval_scale] <;> ring
-noncomputable def residuals (i:Fin 7):Zhr:=residual (FX.coefficients.getD i.val [])
+def partIndex (t:Term):ℕ:=match t with
+ | .scalar ..=>0
+ | .gram f _=>if f<33 ∨ (140≤f ∧ f<182) then 1 else if f<115 ∨ 137≤f then 4 else if f<128 then 2 else 3
+def piece (i:Fin 7) (k:ℕ):List Term:=(Z9c i).filter fun t=>partIndex t==k
+abbrev Packed:=ℕ×ℕ×ℕ×ℕ×ℕ
+def variableAux (a:ℤ) (b m:ℕ):ℕ→ℕ→ℕ→ℕ→Raw
+ | 0,_,_,_=>[]
+ | n+1,ms,d,z=>if ms%2=0 then variableAux a b m n (ms>>>1) (d>>>18) z
+    else
+     let k:=z%4
+     let w:=if k=3 then m else (k+1)*b
+     (unpackMono (d%262144),a*((((z>>>2)%2^w:ℕ):ℤ)-2^(w-1)))::variableAux a b m n (ms>>>1) (d>>>18) (z>>>(w+2))
+def variablePack (n d:ℕ) (p:Packed):Raw:=variableAux (den/p.1:ℕ) p.2.1 p.2.2.1 n p.2.2.2.1 d p.2.2.2.2
+def unita0 (i:Fin 7):Raw:=variablePack 492 0x74209b0826590995c265705944265105930c64c11930264609910464409908264205904160e0980c25d70975c15d10974415ce3973855ce0d730c5cc1173025c60971815c51571435c41171025c30d70825c205704154209330c4c20920c244e39138544e0d11824460511454450d11044440910c344209108144105014240308f3cd3cf20f3c73cf18f3c43cf08f3c13ce34f3883ce1cf3863ce10f3823ce04f34a3cd24f3453cd0cf3033cb20f2c73cb18f2c43cb08f2c13ca20f2873ca18f2843ca08f2813c920f2473c918f2443c908f2413c814f2033c714f1c33c614f1833c510f1423c504f1033c308f0c138e34e38c38e20e38738e18e38438e08e38138d28e34938d14e34338c28e30338b20e2c738b18e2c438b08e2c138a20e28738a18e28438a08e28138920e24738918e24438908e24138814e20338714e1c338614e18338510e14238504e10338308e0c134d34d34c34d20d34734d18d34434d08d34134c30d30834c1cd30634c10d30234c04d2cb34b28d2c934b14d2c334a28d28934a14d28334924d2453490cd2083481cd20634810d20234804d1c734718d1c434708d1c134618d18434608d18134514d14334410d10234404d0c334208d08134104c30c30c20c30730c18c30430c08c30130b2cc2ca30b24c2c530b0cc28a30a24c28530a0cc24930914c24330820c20730818c20430808c2013071cc1c630710c1c230704c18630610c18230604c1453050cc10430408c1013030cc08230204c0412cb20b2c72cb18b2c42cb08b2c12ca20b2872ca18b2842ca08b2812c920b2472c918b2442c908b2412c814b2032c714b1c32c614b1832c510b1422c504b1032c308b0c128a20a28728a18a28428a08a28128920a24728918a24428908a24128814a20328714a1c328614a18328510a14228504a10328308a0c12492092472491892442490892412481492032471491c32461491832451091422450491032430890c12082082072081882042080882012071c81c62071081c22070481862061081822060481452050c81042040881012030c80822020480411c71c71c61c71071c21c70471861c61071821c60471451c50c71041c40871011c30c70821c20470411861861841860861811851461431841061021840460c31820860811810451441450851411440c50c21430441041040841011030c40821020440410c30830c108208208108104104101d0806c201a68069001a3806420175c05d30173005c80171c05c60171005c20170405420134c04cc0132004c20130404830110804410100c03cf00f3803cb00f2803c900f0c038e00e2c038a00e24038500e0c034d00d30034800d1c034600d10034200d04030c00c20030700c18030400c08030100b2c02ca00b2402c500b0c028a00a24028500a0c02490090c02080081c02060081002020080401c70071801c40070801c10061801840060801810051401430041001020040400c300208008100104001d0006c00190005c00150004c001100034000c000200007000180004000080001 (![(134217728,8,28,0x337f3fcefd060202000000000410c20030c066cfd8007fff2bff040fffe520000000030c0643001fffeffff9ffcfec7f7c0fcba404be5e413ffbf3f8a1f,0x225015b0061bf50280b4a0a035902928060a5d827ad140a08b1026d805e40b02672a4092f2dc295005a9c9027f5b40a0834027ea100b00883ec60f658e027e6ec0b00406a80a475d029ef240be137025ee960900758062b1b827902c0a8040280816de0b1241c01f9cd02819200a075c027f36e09e702027ef980a0c9902c0100a0300a030080806020180c0604017ee06278190c0624018400667016700616817ec06140187805e501748061a01844060301a01e5016b60694816c4060408824bc0636cf828a1a8096a01ad7320a45f902a01c17502811b00a2603027c2b009f3290280a400a15f6827efc809f0980290c6809cbb88283a6009e774028651009e6bc028a05809e1de027f29c0a031902833c409f9cd027ab1008d601ca805a7ec0280cda09efec4297da009bc25828de5a0a904c8277dba09c9e90286ab20a0db982793780a0ea30286ae40a060d026d6c80a3b17027930409db7002501f36f027883b09e763027026a67825fdc40a293b82a360613bc828489809e4de82872030a06688291ad00a6067028cc8809eb95826955409eef302a0275ff82473d409c57a0283c9e0a02ac022fd9e094d6902e8c85a3a48257fac0900ad5c60b8d45428acec0a0bea8280ede09cb3e829874c0ab7f53ac007986021f26609f701ac15a0b867a02697da20c414982bee110949f80281c05d0016740614c10296c100a3b8440361006120172005fc81145720a0c27c27e6b309ee03c2b02c07c405ef01502218dc27eb9009c2014286005ee018a8b20a5459028f08e898e0c0280a3809a4c980c1d79fd264200a800a06873a87bfd89bf4462fc7e40ba5dcca95f420ad96c826990cc0ddacc80397674ba22bd6c3706e40a6c24a2a5dd698f066a5036241a80e18017dc04daffd6db2cf095aa3422567780eb531a03),(1073741824,8,31,0x5967c0c5ec60cbf761ef8ebf7cec0ef3e3d40efd8007ffc237f03efffedfefb0c26fbeff2fbfc3fffffffffffffedfefc185c4ace5f3ff97ffffbf9fff,0x7d7c008026c029f6e0091bfc02830200a0a10027454009f8c05006faa9380385c200ac3b00283283201c1336b00de6f040070265140382bd1601c0dbc500e04018100547c8027d1f0099e28027888009f5f002b54000af001c100728018100690017f12009fd08027f40009fcd0027ef000a08d00294005d80174005c001ac0064c0156004f00106006059002816400a059002e800658017000650017f6e00a48014600602f0027f30009fda002b80060adc0282c200a0bac02814b00a3f080285b980a100184006180180fa00b1c013a005e80187c8009e45802865400a1fd802836e009e9f8028242009e840028172009f988025c7a00a50019a0068c01c500508018200440017f78009fd30027e96009fda8027a00630013400490018400408019b005500112007980180b000868017f6c009fc01da006b001540062458028ad500a339c028ae000ac1ec02812261c5bf002ec00bf0030200c05d004cc008200303b0014a1f0050b3401338d0042000c0c2005408c0141660054e24013fbc004e6700137dd00523d8012f00334140127b3d850200a8d8805bd5d4128d88050200c08030400b08020100ca0033400d2002fe18013d50804fd900143280050400c0850055800ba04004fa580140b0005032e0140fc8050176013d6c4050d840143e800511f0014457005066c011b002f6f0013fb9004f5e40121002f36c01433700489380139e500532f0014edb8053ce4015346004ad60013991004dd5c01386c004d4ec013cf0004be340118dd0050328d0037f005fc018c0060b70027e005eb8c0282005a001857e009f801925d00a2ba402863c00868017ee54a01c23a804feff0153cc805865101561e0051c670141403700f2640027e29ba01c3802c40090803022401769000519a00148e60053800edf300509e201407f005a238014088ee00df9b8e0071ee00141808000deccf380785da0148ae004efa4013f29b800d95a402780061a300254f2009f573b007d0140148cd0050ded7c034321808313e028f4d00a051c02753a00a200002782700a0428580704d48cf381005e5fe9006ef78850312f4009fad344070c93a00364cb0d01c4620800deed91c06f3f8013e931d00e07768806f8af6c038d53009f8017e0063bc00282480097c90027e805d66e0283908781bf402f22778037980588900280ba009f99402808e0095001e05e2da64d002049500a0818028234789ee5c425f33609008a1c809d7900283672181bb2d8050d50000383f5dd01bc139b00d36000281b21161d99af44fd6626037c8a5801c0ce22d0ec5040281e48001c3cc0050f7f2a0384a95ec9bc342b00e12e60006c80f480385c5bd81c1bfe380f4ef69a90f3d041c48496c0e38e12e074a84b603a8613a01b73ce240e0c080283216a01c08030200c0da0600e3c10028468f09f7464006fac7b5ab887c5e41bba7c3e0ca874b40754475d03),(1073741824,8,31,0x5d67c4cdec604bb760efbeff0cec0e7beff6ff7f826effd2a7f00dfffe7fefb6ff67f6ef3fffdffffffffefffffedfefc0bfc41bd7f1f3fbffffbf8f3f,0x2a780050df4013788004c23801219d0051ee4015588004f8dc013f502600df6e400075f300145f00050200c0f89f00e05df30070200bdcb0800c4d640283d87801c09da000e040181005e5a8026834009e8400254f000a83a802a1006c401bd00774010f005a00134004a801c40060d480276006c801ae005a00174005fd5802811c00a0360027e5400a02200296005f9e8027e84009f6e8028105009b00174005f8017e86009d8015c004e001811100ac001808300a02a80292d5009e97002ae005fd98021c0071001d6005e838027ade00a04180285a100bb80185e600a16b0028092009e7080255804ea81020061670027ee6009f57802580400a2438020a00616ac02c3005fb600281c400a18f802809b00a071c027b8e809e7bc02792400a0720026d1000a2c28025ba0009fd14028100603980281005fc6802ba004a801f200602a8027f6c00a17dc0276ec009df6002613e009e9900282cd00a2980027c8c009f198028600648c0027d0063a940296c300a201202877b00859f8027ed3fb01be17004fe00c3dd004e36c01359c004f6b001508e405af9fc14fd0005043c01424f005aef4014099ce00dfb7330070bda011d2f004fd3801489c8058800c403005023bc4037f00616d0022de800a16d0029500602a80280c500b50017efb00a700188ba00a25c8028174009d1300278b8009e1400280c600a268002820060801e8005f6f8025c005a001620067c017f2b00a039002a22800a90d0028200617580263fb0091fc00245e6009ded002b8ca00a70018330009ba48028086009e5b8027e8200a097002814600a156c0280b200a625802997800a0401809e00b98017f64009fc80027cb000a36e0027e1200a1b700275ec009fb780276a6009c508028b2b00a1c8802926300a02e00289b600a2c44027d3200a3ca0027b7e00a5ba8028cbe0095ef80272e300a30e0024e96009fd0802a490782e1a64f90b0bf6623db600b1261a04700a0ee002370c00a1034027c8f00a30e0028ec200aaae002790a00a6d3002c7f400af8017b8000a045648070225c003c29400a0e48023989008aba802095a00a19b8026d62009e4e402baf280a05840282260094bf9c22c4b80a8ad8028f5d00a0dff1406fce1f8036d7200953bc02c0e1809fbbf6007022050036c4c00be07d0281a2a035c0802f4f9d40375916b41d442804fb0b0603c33c009bb6a4c0706236c037c208601bf7e3a00de998027e2200a77900285e1ac01b933004fcdb1c037d791401bf002fc00be16c049392013f8f80501ef0135d24050a6dd8037605809d8651806f3790145bfe04eeed0177003458c014297005088c3b034cf4209fb65580702df013f1b7780e039e029227009b11c027e806060185686701bf0ce100e22c22c0707a73c037a686301a141c0502c4cc03c608208ccb9a282798001be7274c9e04788006fd6fda437eec00a155228070afcfa9b79591e81c1b11080db7878406fb5cec8384f35e81c0cb4279e480b4487151bad8390cc1b81d9a12d40e72c47406e8822a03855aa201c08030200c205cc00dfa4fa006fb686b1f8a3c6721bbc7a470c7baa5c0759c2fb03),(268435456,8,29,0x9df67c7cdc7f978b7600fbeff6cec00fbefe67fef82685fe27ff04dfffe7f0c30c04ffeff7fffc7fffffffffffffedfffe0bd861ff7e3f7bbfbffbfc9bf,0x601a000c169804ed8a0139dd605151a0102c02b000b3484057a80c49d805d600b8d880490a80149304051ae30137ec2053c96014a190052bfe015811804e39a011134004cf5d815a588054af70170402ba80fcc036800bb67e04f5de010be030e00c1cf404ed8a013f2c204b400c34e0058042202f800bdc02f700bdc031f00c113204d000cca030200c08030200d98030102813ec02fb00bec027d00bfbd6050c00ba0030c00bfa08050c00e6c02f700bd0026d00cdc0301d581407560501d5814152204f56d812b8036580bfb9c04fee7013fb9c04fa00c102405023201408c8050232013ee2804fe30013ed64050962013ed64051007013ed6404f56401436340502f7013eff0057100e01c50090a030251013f55a0505ea014105c05041f013fbbc04f98f013d28405022b0140403016601600fe99014040301060120802fc92013ef34041e00c2a03011201674030219816010bcd013e06c0503f28138a038d80f1c030416c051e050c8a812f875acff00be83804804300404fefc013f84804f100c071c04fd01013f1e0042480e140316d2014127404f4548141802f042914388384ec0d013ed50051ea7014ad4dc48037c14046f06214bac0054200acd0302d4013eda204fd7a01410c2053a00f7402fd69814a6032a80caa030100c371404f99cc115c02570095c02f24c0141730050165013f4c0050165013f4c0050165013f4c004fcff013a40303ac0141e7804fe03816a203a900ea4038041ab4040a40bf4d40505a1013f4d40505a0013f4d40505a1013c63404f422014a0de057280c0510052700c049e050119013f88c05026c013f99c050200a5c02fa5f814235a04ea4c014077404eea201416a604f97d013f71604d8710140b9c050eb6013ecc004effd013bbfe0501dd0118c02fca681405a0050b05c14435004f75001423e405164c01418d004f41a015538e056617013fab80510b70148cf404e43681310080518a901375120534d98138434050748814371c04edab3926ec70539170142420058cb1414f9cc04c122013aac20516078131e04053871013a0e804f0de4139a22c5803d277d0373706607035e814603204a2d5c14f13104db0f040e19884c18da1504b300a3dfd04dcdb013f6d80524a80142f3c403ad3a40a406b0280a2809fd76027d06a09c19582201fd4c8280cc609e6b0028624c206403e7ca04e8b5c80df853024fe05c985027300606d402848e80a108f4e1c568004d2bac148aac84400f0143883850167a142fad04f1a241701094b5f0dee9c0288d6c707db8ba13cc322837eea80a83db82834040a138e0206c100a17a5426b53749ec7202c921e0a18afd71bcf9f203d884609c775301bd10340385d28e070a47d9ce5c13bc1c67a78838c38e1877752030e44cacc1b8e518839340628dc029007409f6e3027b35008124d528bf56406de228a0c69ba401dc297183),(2147483648,8,32,0xb5f67c7cde466cbf7e0ffffffbefccffbffff6aef83f833bf4ff04dfffe7fffffffffffffffffefffffffffffffffffefe0b5c65fe7fbb7fff3fbffcdbf,0x210017b5800a4aa002331c008a0300280b61400de7500276ac009fdf8e803831600b339002876c009fb8bf0037dfa7d00e02f07003c5680094c7802d42c00ae07002808e8200e05053803588e009fca0c003cfda00a0225100380a92800e0801841000887c8025d4c009f801840057f4802331c00ad220029a0067801aa005e001c2004e00180b000a036002812000b0001826800a8e88028c0063001900062001b80059801809800a025002809000a03e0028c9000b680181d400a0930028340009fd30027b4c009e460027efc009f9a0027ec8009c9e0027e5c00a0d60027c005f001a000520018d9e00a040181a400a0ac0028216009fb70029a180093804027e805fd8178005f001e40057001815c00938017eb8009f85002812400be001080062cd00291a400a2f9002d0005fa600260dc009edb00279d0009d78002ab98009eef00232d000830013f5c00b8b8e0287c800a0bca828200608017e0060801ab0060c018400610018180680970a009f9f002823c00a0230028728009fcd80218005de80027cc0009f8018ba000a20a0027c005d7a00277d8009c9c180d0c89fdc1681f2ffa2ee005fa300293c400aaf38028187009c96002989a00a034db8037e0053ac0027c0078d90025844009a1e0027f3400a6a00028ca400a020da80394a600a0f40028081e800e038ae0037e06e000e32b8027f786800d4600028d1800952a0024fb8009227a027e005fd01f0035b81e0940f0028c0063001c4005f0017f66008a801814000a0510028348009fdd0027a88009c3b8027f1c009fc80027dfc00ba001847000a2e40027800490017800490017e5400a183002840060d400281be009b0016564009ebe002888800a22a0028d7c009b1c8026c46009bca0027148009bd70026c6c00a6ce0028de400967e00280e0009f3a00282d0009faa002773000a6fc00282a400a0a4002886a009d8e0021488009115802966c00a8148029bd4009da180286fe00a48d00270e4009b8a00260000097740027ad000969f0027e38009f7400223e400991900280a1b000dd43002a2f600a9150027d4600a04f0027f4b00a69400275f400a542002a6f4009fd1010035ff600a5a8002502400b7ec002894a00a5470027af6009aa60027f7e8400e338002393200840f00280e400a1c3c027a03009aa20028d4000ad5280278a300a8ce002595c0087de0029298009c2e002808b5a00e026c400380817c00e84d002bedc009fa0958037ccc00a463c024c6a00a97500280e3e600e2ab00280877800c7ca00280ad1c00f5bb0028664009e780027ee61500cd1ec025e0060bd002553590a10f0027f4f6980e0cae3ce3679200aa93e027ec2ad80d78c8027d1db480dcaa5fe63047f809ea77a0637f30ba00dbaf36403855a3f00df8a1e40378005fbe7b0033404009cf1002819c7e00dfbac8003815b6600df001a9a400959700280d40200d3a9c020e0500a3c0174a500a297002318300a292c94038081009af80ac037c0700939c6027f7704e0e1070026abc00a090002982bb8f1e81888080d20ec02b4d4009fafe7c03a022e3c02b549008e5f0027edd00808018560f600dfbd730036aeb00a2587fc0383c3a300de74f38035e7a80a07daa0037dabc6c0df70f68038196b300df3dc2403427000a0a86a6c384f02950dec7ccc0377323728de9ed47838a39c800dee45b70384eed498e3bf152038e067268e528a0703baca5080e5ec8fd43707cf979e1001824fbe00e08018114e000da23802967c009ebfc080389ccacf4dd3e6d40314f9c200edd55fba3),(536870912,8,30,0xd7f77ffefec60edf9fe3cf3cffcffc3fdffffea40fff8233d7ffffffffffffcf3e3ffffffffffeffffffffcfffffffffff19fc79fe5fff7fbfbffffffff,0x80805fe01852d0097b60028243009e8a6028bc2009ac017f005870002888000a84a0027dbd00a082402630400888ec02a59d00a4c017dea80a18280278350099ba402af0d00a7d74028e7e00b0b6e027c49009a7cc023c8c00aa5a20276c180ae52002aef580a02018080603c4026d31809da017bf38097b60027dbd00a3538027f805fe0180805d8017d805e2017f005f801d30077c01903a00af40151005d001de005f4018a0065c018c805c001818e00a174c0281c580a2c017ee1009eac8027e50009fc017af700a3401824c009d8017f430099001808300a08500280cd00a2e018e00664017ee5009fbf2026d18409bc018900604018a006480128006023402148063c0192007a8017e8d009bc01fd006025802809200a05800228005f35c025f0050801580065e2002090057cf4027b006064c02a5a800a07600280de00a025c0280805fe018080623018cf580a0401d20052c01760068401831e009f498029f005f04402f8004bc018296009fd1002850800a0768027af8009f21c02690060957027d49409d6810280805c820027d7b0096801c98060300027f00c0a07d0028f8980a835f02700077c0181f70098401de005fdc8027a1b00b78016997009c11c0281f700a93d40275006800180d600a027c02f6006407402e800602f00298ac00ab2e00222ee009f62c026f7500a2c8a02a6005be01de00606fc0251e800aa284027f728095a580271ee009d9fc027f805fc018e005e8013a0057401fa00604017d93009ea220230006300181cc00a1e46027f0047401819b009c401818e00af6018139009d118025c80612018680604800264fa809ea3402789cc0b4401e1005fc3802a59e009b5a8025963009a80157005980150005f86c02871f00a0c24028192009f45002594700921e002426d80a052402818b80a0a2e0272e200a0a62025187809fd3c027eb9009fcb0027e7800a4401790a009f7c0027d7a009bfb0028ceb00a08ce380e2601ca005bc0180e200a041802837000a02a6027d40008dc017f400097b700289390099f300279fc00a153802b0006021c0266cf808937c026b0000ba6015f0a0093f840288fa00bce017c00009e73e0289a300af87e0294a88096d1e02b9005a5d802d8bc00bc65402950000a16ee02af0580a1cac0256b000a78e20260e5809e46c02787800a040602b735009c2e38255a780a7bb402736a80b5ea50253d080a950d0282805b4ec02603300a10015b5000a0c589a0dd86802a259009f7dcd30df500027cdf8803709b8c83865900883f2027cf4ba83c24d809b78a880ed56802a5e8009fc0181005bc54024f75009f25c02b69700a6b56027d1100ac44c029474809fc018272009f634027f7000a2064026aadc09bbba027f405ec9b028580809ba7a0287af9d837dc05c394500daa8e825f7ec0a036c027908d89f54f5282b6c0a37dc028d3ca8b3ea8029273009c620027c0500804b502930200a1421028d86c09a6cf0280c060f01846fdb83746000a1f9ca40e0f8ca80de35d7c0dd56b0282414203130e50aff3c027b5e8095fd302be6fa0900c402706d00a0ca03d4dee85800fab40027692ce037770877b885df9037c2ce3c386aff4c39126f6c38f04c3838f117cc3b54fa103a4f694036a9535f380805fe018875809d97a028080602018633809d3c602767f008d7da027b51ab9b8bfabd57722895431325fa03ba2b362b),(67108864,8,27,0x793f7cffec006bf7e01c7ffffcfc317df7ff6ae8834823b04ffef9f7fef81c71c0fdffcf9fffffffffefffffffdfcfefce9dc55fc5e3d3fbfffbbf8fbf,0x1f0398292e05f6e802842e409f4ad0283f1a09b4817a2066e017b6e409dc92a2a2605f76842842400a9f81a02031d42873e409f7a78288406407870e0a044d4283c790a267cc27eaef0a4090261017c0e6096fc181b600a058181b0608c17d60610816f18634818fc06540178c06bd8182e2c0a25817ea064098e0603af826ad06a801b28070d81576041f01e8305b68165c05a7817ee5c098a01d360638817a405c78179205670180c820a02278280c400a0652823fe060339427a14f8a80e01f281836068067a0661818119809c101809900a05bc02be80475017e204908195605fb39828410609f872027e8a00b8c817e92c0a3ba482cf005b041a01c0a024081685c06020aa6c27028080fa809fc158262c0603eb02bd406407f48e0a050150204c88271706c481e8b0628c1e7b05efd6c280dd60a406028020300401007bdd00a213d827efc508100180bbc0a02ae0284028092f81f3406091c028802409d5d44266c05f3ef02ce4066a817f405e081e0a062fa18281905d881c01a70189a064d817ebd40ab8017540602df8266406ca818d607b2017eba60a02e2c284d05ecc17d28a09e5c1834a98a8036e07250183f9e09eb5e027c0ca0b3801c4604c8013bc07180179af009e87f82786ac0a05b74282ca60a04e2027e2f10a1370827e16f09fb68027e5e009f153827c0920bc6817f62008c381809fa09fd25027ba2209e98c8290db3093181819da0a0a14427f6f40a0683422fd860416c2bdc07f4018251a09f281c263f05fc79025b406266e828084d0a0503827ea2709d75a028115609fa15c27d83a09e52582dff04e88186ca50a0ad4c2808220a09ab4281f180a045d827ab640a075f827f22e0a413602980a8091881834100a2741028a4ba09fca3c2839eb08da4109c05e3a9428164a09dd813c8860fad42954980a20b7626c9c18a28498249907418178fc009ef8183f0615ec927a8b10a02990268de709ac8e906ed598146e7dc52e432134d81f0e4c0c827edc30900a01807edfc88dd01848c80a02dec27f3090a3c8242601804d805e2a6c27bd49ca03818fd85fc77e298185f5c382c5e5609ba1b106f7b3793e880454740bf62a04fb348148e0bc50109813c5c144ce7341406a48503a3813f538047840bfb5cc51f6b890ef8338ab6146dfec4cca6f13f0c8a51903d1370c4d507c5c13a3860548c0c8d1c84d569393e0e904f46f3941e4284c92c1117d610423bdc1630370556b56f491bba0e4fc64873925c1599940ceae0c546d79b0d3813ca0a409020279428132e0a07e3c2654ab9bea6842060440848a78876f29c23)] i)
+def unita2 (i:Fin 7):Raw:=variablePack 153 0x196426590595c26570594426510591826460591026440590826420590416180986016120984816100984016090982416050981415d70975c15d10974415c60971815c40971015c20970815c105248249205240249005224248905214248505144245105118244605110244405108244205104141009040140909024140509014124908924124508914118608618118408610118208608118104514214504410210404408210204404108208208108104104101d08074101b0806c10196406570194406460191006420190406180184806100182406050175c05d10171805c40170805c10150805410130804c101248049001224048501144044601110044201104041001024040500d08034100c0803010092402450080802010070801c100618018400608018100514010400408010100208008100104001d0006c00190005c00150004c001100034000c000200007000180004000080001 (![(1099511627776,12,40,0xafbfff7dfffeffffffdfffffffffffffffffff,0x20b8d2000281dbba200a171a400028981d06171a46f0256f1d86fa44fda02ca7479710919eb034028fce9a61b7032cc278161060ee00ed82847c5c5f08f723027d358c60ee10c1826d2dcc6292a909c282cb40000baa412f802780efa0009bdf755e07374f14f10d0f93634056226c2a2140820b8f35b289526de290e35bba17ecee01e89dcb32178f371430a8570017d9e18f90a6536a1868ebbc209fa6980002b6fc82200a0054327b27e335b4009ded02c4d2be7cb4b30a1091bb0e26f5c1f2e09f1c829894bfe3109d6022178f41d0709a6dc0180245f8c0aa9d829b152f9028a9cc3e149c3b2b20a28f467e37bd0a0d0e40942e3e18b008c0e80e03460164936b779cf1e8fb6d6283b093708a3353076822749ee36893a6fe83c28850a23930ecda4b8212265ea78c09e7ab1d9c2994de9bd02dde90f1b4e38303a05ea40016bad8c1c10c553c470026a19cbe009f950bdc027b9f964009de053e88a888d5e89ca2aaf99aa4388f1640882d5b3be65166e77016f2a38b0439fabf1e5d5b0a29d961992d42b2e3009f753e400259d2cf95aa5075eb35288164000094a17d9462b8011b7788a9bc3ea002e4db88db89aa380260038c41cdb919cba03434a9883869009ca59bd4626de29cd009e336a0f626c64965d4a7a4851dc29b45a62670dfc8bfaef67743fdd74a0d762eae23171f0637319ea003b26c307488b5d2ec0028d5aaa5fb8e276c3a4ca38a3cfcf1bce6ce5c00028855d5083cd2fec578022f7d7ca499d2225200db9a96e20d74dc10a41a14f8a743734eb3fa383ed226f2a5218a3e6e2d2f2368b211d00950ea9ab6f3ad3c44ef32e8d373311265dea81024f09b7010423f9ba80000be6d715ca23c7499660be74de93e26c0c1c721cdf14f8b6126fbfad8822fde6b07872ab6eee3ea0df6010000284ff800009430cf70583),(1099511627776,12,39,0x157ffffbfffffffffffffffffffffffffffffff,0x38e6c68b850e6ae24014439c10b04c735e8d393f70002697d0ff59473411f004f62c86981723219af4506b6be8013ecea8ec4cfe9671a01373d601274f774b200142445ee2850b32b4c01373d43a834f7747e80148567176852d17470014487647105168f000013d109e4404445eb80b51992fb6005277068ec337d544a0009e70aba6026f629ca2a9ed9c5680051f3aa4e3f411c5b0004e019007953d4c4260053e74aed454238990004e96d52f45408c6b7004c3be670614ced5000051115078f9430ef7e004b4275c63d51193bb005172c2670137f14ff674e322e440144e2c412d50760dfa013806529fd4f5312d00141c7e1ee04fd908d8014dd61a870d00e78760137a2322814e9a26b4015802f1f634b79b83601430a0e6984d8077140115319f8604c86887f6f50d569c80518166d1c340055a0804b2b2ffbd54302b760058bf6983d924d08f74054bb94f0014307eac205077c17e297349586ca4b998b1c01413dac3050000afd2ff99b0c9b0f40002861070000942e3c00028044b0000a976c2e41a6d5d856cca527ec6d767205a6633d4f7f582d5d0694374ed43a770bcd50693726d128aa8716c58764c0001335d2800042a08fee9538c5629ce5227edf33035df7a7bd75a4983291852f65940014a34af524cde689d600297724b703946f55ee8ab6414c6009d5d037402820630000a0111afac2a303078509bf95ffaa07bc01407c14b31ecc8dca379e71813e4da9f6053fc2ec9013dbc15000554ff52581344322c0053e95f67014e124b48056452e87292ec95a000517a81801549f6a9000524c11a2c0f652bc97915d46d2d64c493928df3af8bc6cab50936e5d5922cc66069f0a73724798876e6f7a6013497d4ba38efb5a90688724baec21935a34714acf9a7985062a1d9300001ba2d02b7c495628ca4135d90b8e68d84d574c8a7376c071994851b48e86ea2145f90a760aa97f0831441c0000a6bbe4000067d7c380f83),(2199023255552,12,39,0x7bffc3dfffeffffffdfffffffffffffffffff,0xf953b0bfdb002ddf6a487038f4af8440b3bd03faa27980df500ab84ed3fea6d57e3aa89cb938e4326a1d01cd0a219625802979084f609cb92980126a1e25c1095dfd1f742933c9e3a880ec0fd6d2220e36538a519872bec76f839fbc131dec3f688e764001cac7450e621ad470538b6e4d8663ea292b8d3d12458a1a2efa94e0a329dc52106fd999445cf1cb84a62b000015601800004ecbb9bec1417c8e160481f669a795647ecf64513416592951eabbd984e69cc97b94f6d3e76c4d866b98d92b8d44f844dc6c427e13a4aa8e40573776bf4d41ee7f17e53d21b7fc944a03140851d5c762613781646104515580e21352427a7042fe4350011f018aae353e4578769735b3a1934fdfb136411f522c8fa4eb419bb91482b74dc18f4fd6b4d82a64cea3c09d463b50a29702f5a7998c5cef072522a760c3c8002b49e17ffc33d3186800a32dca3f3621c41a1b69e77b2137ac8f8d55ba996a35fae29e57159b45b23bebb5a578819cee954bd8e5304b353c1901513b232b04585db04916eef98bb2cbde6ef94522aa5a9bf2da45f1876299029d1368d31b2ebaa6dab3f009039f6e53000a5b96ed2246c2047e0015ecb12b984df3f3395339139d7f801c36824c0054754db27b3cefc815f5757d485d137765cdb5eeecde71c62bb398dee49bbf93c6f4715a06c1410b9a807104edd5d600147dc36a004afb48300156ddbec00500706d8013bbcdb1304f260780014a8115f22ce7c1cfb00299933a09bbafd6fa0e98f53316190a31917f34a9b99c801c4430be2caf94a9419f280e9421c2b707bbbe62ecb344330f6b0fe3ae0c2f4741d01d1011b220236c4f15271a12475ddf317653347a9b05aa351253d626cb5da9b45ad9dd8535af359cecc7299f7a9e881dc9a668f6af6a5ea77036cdfac5d9559029d13641be1138cc3),(1099511627776,12,39,0x7bffc3dfffeffffffdfffffffffffffffffff,0x2009e11ba27633904fdb8cab52919b79dc0aa7910e3a26367d6da0a2fb3b72167f5300dc49f0680c89277c57cc68a0a733202a8617f4b409f066e265a77c512c289cfd40ea6a8dfff78f49a944a8a1a52b032accaf8c2033b2a2e4a18308897d293eaef7909390a258293f0a87e83bd869e909865426d6943e74a4b07162728fd020b1ca277b3bec28447293789b086000028e03e00009ffd4c2b2a8510ee4a09bcc0fe46aa11c2d144a08848ce0257bac1db09f4e84788e9227b24b29e90a055826d68fb0c49dbb820f427b42138f8a5682ffeb68a3db841ea40178aa427fed67228a55c8940566b443b85897c6268d32905519a1099de4c8c020c2de1548aa7a30e0caafbbe53ae9fdfa148626e0479e68a1c970c5d2a3f70c330a01c4b075a8da804f509faaed0002f00960bf38bb9f8c122802708dd09ee8e0117cb8533892be07c00287b3080009c9a18000282d9b0000abb54e8002808a31c00b01b47aa826b30c2578aadfb3840296e4e50009eadb6e8029757f26008f205c6802c4d1480009830340002668a482c01b57fc5a00517da200012ab9573a00ce5a91acf29a9f58240b905f636727641bf950a9bb4a800235c395c00b49dea8002874103400a52dca000282d975600a778c9a002406a42028b7f2189d0296f0c6f008d1397a80275635720094be2d1a6298a235b80a3e379bfb25beaecb60a80e481c028d2443e00a24c8280aa68eebf1c0b557d701da672e21e50aca446e402294245200b7a42d571a5d3928ec19d28e0628046a6e2280148c8ead800f395cee002a1f6480009be694711d783aecaa3d39ad1d40009719f1720074ca8c5e00399b1e40001affeb620054781170010b1fd4400404bed8801671419e00563243a4014eaeecc000ecd6413e006e825e00014bed1000047f9c121003),(2199023255552,12,39,0x1efbfff7dffbeffffffdfffffffffffffffffff,0x22ab0000028129396009aaa0000027cc2eff60a21066000295588bc00a0948fe64229ffc88a8a12c62c602a807313a0824868530284b097e0ea0bf1cd1a2798288800993e41288283fc0f214a3a974c9c27982d4d14993e71cfc277cc2bb94a29b4d7a428aac00000a189d9828280f7afd0092ec7926522c7007d20ad68dfa922aab2c5300928644b912a359917441c4be1248052e41c36b13849c04d44b12c44721497b7eb0055c8296c814bdfdf2ac500c3c92e15a7b57fb05089579e294877890a0502ef6d499487d470a30e05c9d88226501e3a20a1a1b7b97a963d94cd89c24a923e25896590609b6d1fb40284b751e90a7322c5edaa8df2bda8a7c902c82285e29ed40b3e904c52a5a2581f5091b84b17e25c8e7e5609f83a98002634c86c8d9c731bf1f856e7d20f314b16a457c4f30fe50b1680f5707c519e035ea137d818ad7ce7cf38aac28579d70f0a546759d9f66367a7ef14ebc003089c009da8e12a84a822f000127881dd7acf475131ad463f4092744107dc82539575de5c51d06aea956e693c3f4591f950e0954ca995284cd0a9847154b404bec44a31824d16662b86aecbb2573f650ad3d97db4e120d8831489ce01b3436911315031d088af78a7f0d1a402915a87c711a4cecbea058bebebc79372a5b8d28e4c3b0ed5072bbe193b13b49dd8ead18fbc04dd5562ca18849c595367d6ccc5b99c56a7977da136aef610f0dcc8d226e22e3a98bf09a5c50b802988021bd89d63b2f602cd89ca184a922bf9082b1ab8629491cf7f9c02948f4770c9c139f58a044280e6c7b22d378a5452990c1ffdb6fd67f3041ec7da442e4c6331b9853b8bd906431ed434082c544b7b1e7b32878e14fcf5024f06a06ebb28a0012454b25b64f164a290b473790a4e4d3268e313eaa532bb890c6df08cbaccb6d6107e7d5e07185abe49538c700158be11a77af4b11206b37083c7f9353be1c036643eaf1d5803),(1099511627776,11,38,0x1efbfff7dfffeffffffdfffffffffffffffffff,0x25b2400013ab04ec02526e00005147a30009ecb2960156c9a00026abda5b84eefe305787c0b16bfca120df01c0de5a6bceace74bd7d2944b9bed7a6ae83c0047d715348a384d13f14c11596d26aec2bfc47d79c228958cb65f14e10a85c296c900004ee569d00a78d0e8011696d8be277f645fc1385e00752c39cd96dd84e684d268c72459d5a8274e7a5800b0749efc5286a963c27bc86d24f3ce7618005083a3aa1a742012510ac2f2daa9145e00002842528f603469a1bfc508bec54095112d891435ce0b511cfca9dec206f7b598517310074b7ba7bc052868c2b427bc86cbeb3755f8f004cbf83ba4ba732330946c877d4f9f369edcc2a05d46cc5155ba1f3e64f21e31a9db961d0d0e211cf1ae0d480540012e036c1e91d0cf4016a87f655f24384d88a3b034f470f885331b1f4967c2e3c1e0a91d383a13c2720be59c221d0d829f958429b3660eebef23ac00016dc401761b7bb78379c99d98033efc73c056d8cb800b813e1f013df7d4f501ab73a645a8497fde48384d1cd33bb8da57391d786fb66c963795d3dc12b86f5647b236c1336c80b87e9fa5203418be90047ba5d108b185a2761795966002431c085d137554c21743feeda4c051b08866186edd0e513070ef49b01a6df4b15ecc71fe5687f475890b84ea15661e3c0f814546414376ee13cdb8f13b4bc1c5a455e249c3f3e27133b7b7591f11d7be65c2a7457a68683897527bc03bde07608451caaa409efec88ec5e1e29ac888e1f8c37cf8dc83c9b580e6df90ddd8db98091560db810f7a91d95cf1c560e618279b48dae42fccaae3a6092414d4cd30a318e4bdaf7150e7d985d0d6e1cc214e00d6d0bad89cf9af894ebfd80e4b80133894b1601daa58deb01cf1a7f8a01b9a8903e01cd17657101b403e94e01a9f5bc7601c4d9f77501bdc5c2c901e003c32a01ec1ad3eb419d6f9a00284520cc00318afd89f83),(1099511627776,11,38,0x1efbfff7dfffeffffffdfffffffffffffffffff,0x4bfd8000270b277004a0140000a3affc001245863802aff811f44c2c45ac09e7865aca6fda0c9f017e1335afa5fc5bb8050d9ab236b23d2e5e1376de402280ecadf05138291549c2bd9081376cb833a80ed49f04ca32c892a9d57ed614bfd80002734741005570608008dc76e6cd3c9bfbe321e24d0763231119d204ecd49d09a71c31ecaf873ab0fcf4a6957a391268f7d7ba494d34385755fd600ad2974ca150a8fbc6a938e51d0483900000a1223ab700c071c49fd258766802769c41835e7026470a98f43a713a4f04882987d3553d8bb54f0093477ea4924a6df6c26cb20a95511f04380ba55df8d34d43c0a011fbbc743f23c0d155051b0e88045f1e30396206f32204f7e7190486e407c46ba0c097415df4ebdc19095e38e1db43deb4ec94993c134f83dcaa93d02bd4c3ac1f08d650968f9afc6f20705f207194d970ca6207f107dd971484648e647d0667c005e2d119374ddd105bc00e10486dd00e118a10600f2c0e8e0144a11160a1bbf5f15b11c275057ae9bdcb2fe981c3b2702ef9c9ad0e40280d83880509e1baf3c6d628ef7ba7088789e8062beef400bb11387d937f3120028489a3c0034dba991b33756e4e8d2384ddb018038ef1f83b83727f2bfa0385543fb9db7431b8bc538c7433ccf38449a7cc031a9e76c05960b5d00a1e9d29c94dcf9a07150e41a0bc0e8e141f7b9dcdcb5ebd9c4d5430d6313b2f2e7bf1c82a779001ea043756278f6670403670d16589b92e5f145a38a6774045b75ddb7000399a128fb036f2e83a2035b4332c6c35f89703da39cd9a4a9eb843403fb4b955c8ae2635fb561c813d34fab7c53a2ff8c4c7c97b4c00985392c586f6a4036b62da91bc001384444ac01db303c3e01c769b22401ba82b4ec01c5afe8ea01b771b40c01a4d8487c01c4d7b79201babc205a01d7ded91401e74319b0818f60c40028613e780032a101a7b03)] i)
+def unita3 (i:Fin 7):Raw:=variablePack 147 0x196426590595c26570594426510591826460591026440590826420590416180986016120984816100984016090982416050981415d70975c15d10974415c60971815c40971015c20970815c105248249205240249005224248905214248505144245105118244605110244405108244205104141009040140909024140509014124908924124508914118608618118408610118208608118104514214504410210404408210204404108208208108104104101b0806c10196406570194406460191006420190406180184806100182406050175c05d10171805c40170805c10150805410130804c101248049001224048501144044601110044201104041001024040500d08034100c0803010092402450070801c100618018400608018100514010400408010100208008100104001b00064001700054001300044000d000300007000180004000080001 (![(17179869184,9,31,0x7ffffffffffffffffffffffffffffffffffff,0xfed6bf268e3a4941283b99c495fe50b002ec3ec9637ed6bf128e3a48a2f7b5006c16f2043a6236012d6c2dafe8eff0d66e2002923d312848016240b513c600cf6f988a120058902d45260025b5434297705401b762f409fab3005330c8cf382507733892bfca34a48007593d7003610de801a1cd9847d62c6c426e07e313114928d8b1b860b51303f0c988a4898e0052e30085165d8026481f3e9c2c00bb0fb258f0988004c1840643828015ed897947a7965ce024751c4e6251b16370c16a2924017ee01a1381f8c4c452498e0052e30084fed6bf268e3a4945ef6a00d82de40874c46c025ad85b5fd1dfe1acdc000726cbc841d5f002805398147bdf800e31e7bc06e4ac3fc397705401c72ec9c0e5e6c0aaf109ff5c38f7e4001aa7bb000dd4dc254cee601a98c88f93537094bd309f454e7849aaaefe6fdc3730daa23125c261d4c6d288c4970996292c8a675c905583849a677300d40cf600b6a586006ed4244eb8bdf6801b7ddb000e886b20071993a0031df389562f0b849cef9c4a7d69afa2e97c2254c6447cbcf1ed4546b2839bad680ed43730dab1785c24ca20b228bdf6801b7ddb000e49e720074885e0031df389575a6be8a683ba0069e88800375370957a613e8a76bf89371f37edfb6abb1513fc14e0a792c6e06edf5006343a995c19c6268dadd921cec729448003a5d400172b38009d918c0072cd060038cdf8013b231800e717c0051373a0038a512001d959c0086a64004e5075003),(549755813888,11,36,0x7fffffffffffffffffffffffbffdffffbffff,0x1a204df33a03b69b792ff300ca67d0fa7d54a1eb450ea0489f0014a204df33703b69b78a53cbb143b34c45c004de9e4fe4936b16d96f6e40beab51f29fbf5a3bd800015e1fd143a8261c4004e5438fe49cdce00015e1fd143a8261c4004a02d881688c5400014c953e000747ffe35edcb5630002578b89d84bfcc03299f43e9f5549b960000717bb93b09be65e0003930c4fcd7ce522fd6ab9fb57066d517f0dbc915c23599211213402bf6ae0cd5a2fe1b78aa9f375e53b50ee002fd4ae000400e1ff0a943d68a1d40913e0029304f0000d9fd3df8534f3ee000584b176debac9cc001441a11cd29472380048ae11acc908909a012461bc07289bd000053f6ae0cdaa2fe1b79553e6ebca76a1dc005a204df33a03b69b794a797628766988b8009bd3c9fc926d62db2dedc817d56a5ee9f7eb59a1680026edb68000c4595be154be430000654e136dea6b1918003992a7c000f29132a4d35accb361735c986a89e8a639acc6ae1a00009fae7f6cd495a35400703cd8c009f5cfed996ba6d3002630bd8ca4e7a4c2920367a7200058204340092746000160810d002f10f4000523925c001d0176000292b46a800f045e50003a63689800fbf9500011d4f200029ba23ea54cc2b400014db936d9a3f64c64056dc9b6cc9d78d98015559b800281e6c6005a8803f908fc809d003ae614c0047ec98c809d744000177f2a00023a9e4000571a660389857e000039b726db34ebc6cc00b7a3f1dccb91fe00004fd73fb66b5d3698015f1e87ec267f80a48090af18001483344000637dfc680183f078002e54d2427cdaeecf006b52208000545be80001e3925c00073d02c000a5cae400038598e00053d02c000a45be800035f9840005d62a8000a8e497000338db48000d3c2bf0003),(68719476736,10,33,0x7ffffffffffffffffffffffffffffffffffff,0x1088f7364d684ca04fc6c09ecefb6b80546eaf005218b8805111ee6c4ad099405224b5e00e36511008d2b4f009965d483fc524db011798100155dfe0015eec34015b74d001304c0e01200b40015eec34015b74d001628898013209c0014b926e003a2af8be069a1b1004eada5804fc6c09ecefb6b8053928dc00c72a6b00bdf530008d3166c38d3c49301d3d524d960946901069f8cb918655c0167aa49b148251a40340fdf80278982002ded550021bab7c02a375780290c5c40290da4a00606cef004e9b290053776a8049a6f8805b07ae61cfd87d0041a7e32e4619570050feea80538f200054f5493658251a40481fbf004f1304005088f7364d684ca05224b5e00e36511008d2b4f009965d483fc524db012edec00143f6d00137ff7000322bd7c029759be006b472f805d01e880523e55800d492ba00b26fa575a7ed66901da4bbc00364e044c06facd110529804580ebc8c6809eb34440b24f36809b568bb01cbc4a7b0375bdb0026b50d002af06a0026b50d0029d0b20028572d18274b95e0294c022c06fafabc05a2f18200fa0795681f370d00126a660016041b5003530654027ee255027abbec027dc4aa029d35b0028f906602af231a02844e8c024a1d71406b079bb80dbc2bd009eaefb00921cb800b9b8680093533000a411f4801b25d270037ee255029d35b002c84464006b34fe604facd11059279b4055b4ce980c2d81d009c5e9c00a072c18080e072808ec695501cf44dc203a1a258406a0cd5b40d4ca71c0a9138ff01ca17138148c9a0017634d10133e42f20391934002e44178024bdbf382dc01888285b27802749b100219e76402),(549755813888,11,36,0x7ffffffffffffffffffffffffffdffffbef7f,0x102b0b77d9a69398013eb745f7e6d5af800545cc0292a3699000141585bbea5349cc005b831e6929b30580011ac5d9572652a53ccdfc5f540012e1bbabee8825400057b26a292a9f4300012e59b377257cd400057b26a292a9f4300014f81fc02a56cc2000583e84000a66cbe00032f09ec4049594a0009f5ba2fbf36ad7c002a8c480004dfe1d8001eb5c20002fc7b3410c72b05a001e3c93ff0ec131d6004dd25bb7298d30a400291e49ff86e4131d600338137cb74fa568000b4dab58011932c8002a2e6014951b4c8000b28a03c013483d80006eba3d880a8965cddd4cdc1f00079b8f34b49f472600137496edca634c29000a450df0494df310002c7927fe1d8263ac008e04df2dd3e95a000281585bbecd349cc00b7063cd253660b0002358bb2ae4ca54a799bf8bea800279092b7dd1d214000852270001146200002983690000f6a1cb2dd5422f4000783e84000a48c0a6a93ae7985db531fb6a801d2d55ad746dc4000001b42d43802a593bc0053fa14000942d4380154a31800285a1380e52c47f6001a6fc50002602f60004e15a4000980bd800176c22800292eb20005628b3000a964ef00167d0080029c3f48000f50120a003c38c24004743e4000acd3f835b367e414000d8e7efc014abf8a002473f7e0053fa14000a12eb20014fe8500024817d6770cf48e640038a79dc0052afe2800a1775400161c6120023a1f200052d32be891ad432a0006c73f7e00a7f4280015ca07e39764645c0009a16a1c0154a318002b3a63273cdc792600122418800265fcb000471e4d0001cc05ba00074d0a57189ae13f710074bac8000b2eb2000144bac8002e28b3000512eb2000b8a2cc0013b4538002c62a800054bac80008d14e000109ffa0002),(549755813888,11,36,0x7fffffffffffffffffffffffffffffffff259,0x1b7e5e87d32be88c029f6d7194cfcff42e4a9a7963053c00cac025bf2f43e495f44600a14378b0555016ac02456e3d824df74233c3cf215d88e7041849ef9fd7fd9815ecc07e2ab9a2ea804b5da3bec94761ac015ecc07e2ab9a2ea804fd327a229f9874d01481b0de9f738a113df98c670dd125a4f140053edae3299f9fe85c92eae16312351574004bd9980889f4755a0f1a557f6027b3ad6877acf28c60137aeed49263253f400a59d6b43bbe7946300460e8cc76a38b4560141fb041626f7ca3ba4e9a7963053c00cac0282e597584ae167ee91c2a24a1a2aa2e7da35cb97f500ad78012394a7b230026f5dda924c64a7e801498df485283d855005b3ad6877acf28c601183a331da8e2d15804dbf2f43e995f446014286f160aaa02d58048adc7b049bee8467879e42bb11ce680b8bdf3dc81b302237eca2c468ad7ba4bf41c93d149d2045e372d81f6a01f97b36a2aab66bab94dcd1ba6bb704997802b386d90d4bab8c0001ca5e535c06fa4c7baaa5bf5ff0154bca6b80770e7ff80a4f9a856936ca975656ddde939c13481402028c27df804d2050080a442d8c8140296461a7b8672004fa4c7baa9ee19c8015e94e97c87d5f10fbf5b8318a0026a31400056e5f3d65193a160002707eb5c0520cad200983f5ae014b7ebfe029081234552dfaff80a84091a2928e6ca64e68c52d6101bdd52b802906569004e7b041009c18c50013518a00029a2e5361cd902660003707eb5c052dfaff80a8abe8e94f575408000e52f29ae03b873ffc05480134d0b9c591ab2b6eef49ce09ff178d15505443c52479e2b080cf51adf1550502bed9ed526b300ac621c0003a1768000542ed0000a73cc200039cf308000d8c33e0003),(549755813888,11,35,0x7fffffffffffffffffffffffffffffffffdbf,0xea8c4e619af91e00145296924e72b533be586a14e7aa0c26800135462730a57c8f00055bd7167aa0df880012371b68325a4127dd3facfae2127c84776bd01730000af1479cf551054000259c375864c4b80000af1479cf55105400028391272950f9d0000adc7a0001554f472e4caa12a2013712160028a52d249ce56a677c9944b00013dba460028f30000055cf8db6d8a6aebe6e7b28d879fb07ec00012e58b1284c2d5a00015651b0f3ee83f6000069f21a9869da0e000157c8b2002213313be586a14e7aa0c2680014dd5cf00256bcc9df1be73f4402b9a2cfd75ec51a000af54470794be9800025cb16250985ab40002749e207a53a5f0000b651b0f3f60fd800024f90d4c34ed0700009d5189cc335f23c002adeb8b3d506fc400091b8db4192d2093ee9fd67d71094899c1b5e83bf000047e6a90008f9834ef9767820002a20d3095df6fdb8002b60d000056b32a8c43cff8f55b5cf5d6040b3534be1120266e000f9d4ab0012bdcd131a8326100056752ac003832610005c74a0d4c99e5b96751c73e00024d9f00005865800009367c000151c610000e3043a7552c03a700257b9a2634b00e9c00ad62440007cf99a12db5eb828004cfcd0000bc855676e6c35fc000a21960001379a8000290cb0000564c20000a0e5f098d419308002872f84c643ac764dd31feca6001b79a800026f350000479a8000097ae0a00133f340002adda713d19b822000288658000564c20000aef7be0236af781c003e752ac005064c2000afd6b68766981626ceb38e7c0005072f84c697cdece892563df000e8d7508ad70f234c522f18e7d055eed2c0035711300054438b0008472f400150a96a000d041b00016f7696002c74fb4005086580009de6a000113d110002),(1099511627776,11,36,0x7fffffffffffffffffffffffffffffffffdbf,0x1a15b48012ce1fbd5aab3f5f804c1f68800a40af13003b9efe6004a15b48008ce1fbd5973980100272a36600482945f009764635403b812a44051caf8f0090a9900017b54a30027d6a2a00468d51e009af5100017b54a30027d6a2a004f6fa5600a20f8000148b5de00073ebca7001b4887fc02487cb0005567ebf00983ed100149b10d0007c3c760008a54500011456784025738c0800e5e5e07003959f49756d741ea30035856a8080ebcbc0e003ab3e92eacc768e78014454ab002c5ec54004cc9d1c001c815e2600773dfcc00a56790801318da60006d21b1f00b9cafa2014816bba007dc218f00b25ff30012e83d46006b0ad50101b954158029c29400052f2f03801cacfa4bab63b473c00a22a55801342b6900259c3f7ab5ce6004009ca8d980120a517c025d918d500ee04a9101598e0dc028a3180004dc7430001b72b3b00073bac4c001cefeabe007235d8e801c8b5de00072fde34201cdb8753807317fde055e47aac0024d056b000de930b1ff35c145a00743b4ce009d26163fd4a14267007a6a66800a78be9cd0344bac0005ee990200862d980017ba6408029ebe50000e9d9458012f9d1c0026b828b400c7e18e0015ed13a000730d3d4801a8c27c00232a000005c5211a801c85ed5000782275cff9bee5afd039044eb9fee206dfc015d4dbc002a1da67004eb9de00096330f2003244e57200ee9f9b80137dcb5fa06cfc3400094613e00119500000299dcf2400cc47d00016089d73fe881b7f0056e0b340018214d60027a4c2c7fd285099c01d4d1d360072bb66f6818283600027ae7780059114d0009227c148036db77d000fc02ea801352cf0be0edc9c3f001d3b1038007213f3f001d2fba48006c4f042001c9693600067270fc00b58f2c8016031f00026fe708000db3a268003)] i)
+def unitcl (i:Fin 6):Raw:=variablePack 203 0x1e6c279b05e64279905e5c279705e54279505e4c279305e44279105e34278d05e30278c05e1c278705e18278605e10278405e08278205e0416590996416570995c16510994416460991816440991016420990816410586026180584826120584026100582426090581426050580c26030575c25d70574425d10571825c60571025c40570825c20570414920924814900924014890922414850921414830920c14510914414460911814440911014420910814410504024100502424090501424050500c24030492422490491422450490c22430461821860461021840460821820460411450851411430850c11040841011020840811010430c20c304208208204204104104079b01e64079701e54079301e44078d01e30078701e18078401e08078101b0806c10196406570194406460191006420190406180184806100182406050180c05d70174405c60171005c20170405420150404c20130404920124004890121404830114404460111004420110404100102404050100c034200d04030200c0402490091402430070801c10061801840060801810051401430041001020040400c300208008100104001b00064001700054001300044000d000300007000180004000080001 (![(415051741658464911360,20,64,0x7ffffffffffffffffffffffffffffffffffffffffffffffffff,0x3ea487977d95f78ad050fbbf2ef0af29114578f6b86683a11dddfe149fdc7c90430383f37fe7c2e0956b9c0c6b7b49d84f4dbbb25db027d54d00fe29fb9c8e5360a27821d4e28848818786b98e52d5cb611bfa4acefe23d2fb14a60543a9d84f4dbbb25db027d54d00fe29fb9c9ca580b703921ad1bb82ea5584639d709bc498a04a686d18b73e5f1aab758a39ef5ee3114c04d17ba90bd5cb5ad41641ae2009f7ef1cc4acc7b3d263f9c1d84aea411ed9223ffd2829086ac5a71da7e55dd165e84a5e62d693777bdeb4b043bbc2deb11fc98b0b060e925d6b44482432ca422c1e58a13c40ad89366a5fbd5cf69e66736407a703ba6ef7bd6960877784dd623f9316160c1a88b0bf84111721c2f8c1d955572eefa20dbe154f7ba955c9df4574d73bcd3c2984fccdc3f0f4109780d6e5554a4e3a3bb13dbc0e0c310add67b88c00ab3f2d2bfa59006c2ff49948ee8ff3279efa4895d39f5955ac2add67b88c00ab3f2d2bfa59006c2ff48590376f4427e7628f71b4564d989dcb06a328ba669e23a7f066fae1e582181c1f9bff3e2b04ab5ce0635bda9908f5490b742dd2506247bbc275dd8a4975ad112090cb2908b0796284f102b5996ff52c89d8627959cbfbfa146e6a411ed9223ffd2828a1b16c536b01080c55e8de821c0d3525ee51f4ffa7ff242dba34a7849cb168bfab0541ce905f4f56e75655001a1fdf8833dca3e9ff4ffe484d74694f093962d17b8ef6fc9a3c42a50a70114855c874f3a90313f6fdac71a86dfba4ff761165221b064274102a21f314acb16d8d87d89366a5fbd5cf69e66736407a703ba7d6a82c6d39e32ea4e1cde75fcb2af53b79605fd554a854a0e50c10f8a13f026ea00274b07d2e56dbd81203150fc3227739f91b795339f5aeac15073a417d3d5b9d595400687f7e20e39a593a6b7ea173364aa86bf33e52ce9b51e5515bcbb41f381309dbc4e57b947d3fe9ffc90b6e8d29e1272c5a2fe3bdbf268f10a9429c045215721d3cea40c4fdbf6b1c6a1b7ee93fdd845ddef7ad2c10eef0b7ac47f262c2c183a22c2fe10445c870be30765555cbbbe8836f8553deea557277d15d35cef34f0a613f3370fc3d04267a0dbbad42364dcdc76beb0005c8350f9c0f2e7a2273f7bce571a5bf922ab7ffb1006530b9565deea2adae992d65027dba5389ab90d265289656a928cc6d44426baa2709aeed0636dd66a7bd7a21bc62777e47ddadac28a68d82181c1f9bff3e2bbdf2a614865bc684a217fbcb7f56ca8c2076544387d2b3e93fb3f13d8447a536577ae14b117f9d2d787d06af275d9d938e38b1342b7fd9d0d36f74fcbed229fa7a67ca536d47d4598e38e2c4d0adff67436a43ab8ffc8a6535e3d76a344e29fde33e6239eac0fcded3a6629180059a629a62f82c8c11f02ee4e6b2a6863d4b3d2af77012ab3703ff60ecce9a337f6a83c7a65d52db85c12b4abe377efb3957fe3f2b6f4fcc28739262492ea96dc2e095a55b924eab909f958ffee39cf35acc5ba4573893b7ca5c0baddf6d66094197da9147bf64852ba077851c90e2318ae62a605902364852ba077851c90e67852a255ea4010b10fe01627092dd69bc3e835793aececb9839ad87c0c52f00e377efb3957fe3f2b945585d157f51516d87cec49e23c0e91329857bd986af1d8a625afd92d70f2603911f1e113b966754d78cb28e7d42a2a83574163372bc8110ed40d01b127aa6368fd7c49f0429d45f1cc81a03624f54c6d1b926320c549d799aadd696659dd573cb936053f541940ad9fbdbd3f30a1ce498924ec32f68ed12f142ea72f689d3f819587b2c8d6bc28379040d40d7edd8d21673a7d7c49f0429d45f1ce216908b95159c933731a8ac6d87d756a625afd92d70f2603911f1e113b966754d976fb07f51c0220b5c4672f31eb71c00d40d01b127aa6368f926320c549d799aadd696659dd573cb93779fed7c81767f4ecd946f33fe004e0a65d52db85c12b4abe493aae427e563ffb937db80ba49ca564e476b874ef5d50225cd06bd5505c3b72eae6aa90d1ef3559b544467dfb51acbf2e60c4c4f35309be97aebfd9332ce0accadbf0e2c9993a9e34372fedff4e80bb9c2c0c8e0f603a1fafe106fae7e5f81299a72175e740506f5335b1bff292ce9530ee741f4dcfb83f447395a126f3bd692708d25d134d8cac7cfdf99d4679acee94110e56849bcef5a49c236e731cfb28c3128be393499a357078df37257a020620d1559d3056be0004eb8aa1e0be543628989cd95ad5ba834d7d8d7),(415051741658464911360,20,64,0x7ffffffffffffffffffffffffffffffffffffffffffffffffff,0x2d65554b2f993afac6bdad8bc69a4ca8d479213690bd51a5829d47ebb8fd7c85dadd648b666ff289db6fd594a12274e354d2a7939c4b2a6e89eca84c562859d6707d90d35feba78229a486dea7fe5bb925c026c83ae7ea4806f23cb84fb3a354d2a7939c4b2a6e89eca84c562859ddbea8ab07d9c2e89f3341b72763d8bd7a8605d4a12913035c5a03d90103f407e33dc3cc41af7ea679910298541640156eb9179a25a8f3aa6104c581360e76e7904753ec1f98103290e6535701bc4806dd727edac87fe609f67f63a82a9e6a16bd290d81f8adc2a68a0a2a9514379c8ab733819c41d729aaabfd610cf5e69a88696b20b6347a2a4fec750553cd42ca3a521b03f15b854ba5a17c2274510ce9c1e38cc2986156a35af507508bc78c8ae79cafdc44032d28f3fa7442dd8c10900e45fa9b03986e5bc66b401ab246b9cde49d81ef0ab5134150b64cde723d0b489c82f11919372de641259818abf69cde49d81ef0ab5134150b64cde723d0b0cb4ed213d9fe9a44a8f448c5b29aaa50777f151f320ea7e6f3ad9a052ed6eb245b337facedb7eaca50913aa4b9d85cdd70fd4a78a9ede0ddf0bc0a2828aa5450de722adcce0671075ca6adfc9688ba7f1a2a3b83d70ad2ceaaa904753ec1f9810328c5be852b22e1b96ddbde394a1322afb359c78fca87026018d7ce1b1830b16ff9bb643b2b1c1d48308ee26ac0d43133a07b338f1f950e04c030cf9c36306162dff338a8a89acd4be575cd1e0fdba84653912a50c70b966d1c0c9fdfbcf498963e1c57dba88216b14e9187e52b739eaabfd610cf5e69a88696b20b6347a2a4e8ecab18f26992a31e044fa99ea8a13bebfcda8ffa77829a7f089c2f10faca0a88f6992bd7e729a79e4750757cf16369f489da64bc2014ed90ecac707520c23b89ab0350c4ce81ee26d4b67d591827b3604b37518f4029c9d1b6315f7c5af8f3807e4dd6be5671e3f2a1c0980635f386c60c2c5bfe6e2a2a26b352f95d734783f6ea1194e44a9431c2e59b470327f7ef3d26259fd8ea0aa79a85af4a43607e2b70a9a9685f089d14433a7078e330a61855a8d6bd41d422f1e322b9e72bf71100cb4a3cfe9d10b76304259912a975b4afa57d94c5d9a0d2fdc747b13bcb673fd006aaec178338cb30e03fb52a33fb67e85192a3dbac0f4ad6cd91bb4b5a313eb6fdba907907dac1bd05ba76954b9f20fcbe12dbc9779472c6c79df6c382324d24bd549d2ed6eb245b337fafad6cd88b0e4ddc9d670e5ea28ba330b886e5e24aa319fc1e48f4c5e2dab81e3b070bfedfc2efde494b057c8d7f73df8ba56caef2c88cdc8bd5d41859425065ba3556867297c3b404a95b2bbcb2233722f132e31107f0494a8d8db8f6dda10f46b6222e74ef290ba7d509392fc59e43b8353b641300758aa82ecbfdef11251c5d9f89dadb3e77476c22e2742674c122ef69b6742f2b6af265625ff960e87f640f6e273bc0007bb20003ad3a1795b57932b12b961f1af9a2eeba70e078d166357fdd0a91d9a9baa70778292faf809d984b158f6a617e4c46314d64e277b3cfb7f6ad8836a617e4c46314d64f0e92ba273a077e9b43fe00969d1a2126da582be46bfb9efc79b3465830f92daccff960e87f640f6e29715f8917db5c694d5e91b0d3fdca99dbece87c26b8d827ea92df4f768e7027fba811d6ffbb65b0c3d268c05d8bfa3c2bf3c609cc2eeef4b63d41a4bdeebf8249a3dfa5dc55dfb25826c83497bdd7f0493436d283ec01083b3bcfefd4e6dc545e7fa6173c67ec70a2650dcef0001eec8000eb552decac3cbedaa6ebbd455a6ee884337baa9fc5c3b0a3a89cd5ae1717826814fbdfa5dc55dfb25826e4dfc18412d15d9ebab795974393cc114e92df4f768e7027fba811d6ffbb65b0c3d33f15b23ef3cfdb740cc779bab58f02dd41a4bdeebf8249a36d283ec01083b3bcfefd4e6dc545e7fa8905a69492605958e2b9fec21ff196c876742f2b6af265625e587c6be68bbae9c389ace04b73a0e98fe8498622df02546240d8a0ca7b4bed5ffdc912a5f74fe85b35afd18e424db0a7be8985d9326153216fb007069d73c04c77cb5f698d45e8584076fe9f8388d14dff5e286a60444e556727297cf2fdaf659fee878a06affabac98b56ce5e4c7eb55adceb126fb3fe29d55fb96d9c33aff45c3bdcadd338f83700ba03c372496e9c1e1d0ce5b670cebfd170ef73db1ffb6c46e360ed1d74ae4d887575e5a114df4ace6e769eef8c257261346bc3ad3ea0dca023081ed37275fe9c3ab47e7),(415051741658464911360,20,65,0x7ffffffffffffffffffffffffffffffffffffffffffffffffff,0x14045260f4ba155d711a12ae94755bb4880d28610944e512bd41b37f802b2243bf65904350be154301931b38dbb37e3a0b08e37ba52581947dfd40080bf8b6793c22ee643a2ddcf08aaee02209f4767e1719e65b77cdc601b9ffc914cc99c5a541611c6f74a4b0328fbfa801017f16d3d7e3e7c83f0d5743f8f426c583681476e10b2558937cf43edc3d4cc0528dede3e22a8e3b09603f8d5c80dd3b1922589e238c674d6752a51a89ec5cdb9ccb232fc196ac10a1f288695510d4ffc79def2dd4de0be7653893125d1bc36669c94e64fadfb83aa0d90f8d8d43b707b5a0eb64a5529e3d5573ec7f945b492851de74f74668555a3f4ce3b9386ccd3929cc9f550fb83aa0d90f8d8ce02a5911a8b88b927700a26b386d1d706ed59ce5a65c61a95ca6a740e1e817d509e721c9241f0b11e773033fed7ad3cc2c163cd89ab58f3bf570661025fac83592f2b9eaeb353aa117987412f9be731ec86191a76428de4efd5c1984097eb20d64bcae7abacd4eae081e551725bf828b31f1d180590aa27692dc0b84b13569f65d080c894efd96410d42f85b80c98d9c6dd9bf2a9eec43dbc06cec9f33fafe0e98a832876e0f6b41d6c94aa53c7aaae7d8ff2b341dd108923c189064d538884c14022d582143e510d2aa1b9a2999f25a4d45bd500e1582a23c8b36cd304271557aee76ddf627baec870933e722ceb442fd60cddcf77861816317ab3359a6084e2aaf5dce6bbec4f75d90e1266e16d061291d1e05a997d9467b1214bb84eef6834889e5ea53fe4d9e2672d3aa344682ba6837c9c4268e1ace04516d24a14779d3dd19a15568fd338ee4b251f63ade5e2094482cee4cb4ae5193b94ea000cc1e29c97a3921047e897fa794f86a6632b55ba6e88e1ed6f561f0d6dcef8b5f4ac4a6c73ce459d6885fac19bb9eef0c302c62f5667dca5dc2d7d2a13526e251148001eec4f6b4697c5eb52e6ce098559fea96cd304271557aee76ddf627baec870933e16d061291d1e05a997d9467b1214bb84eef6834889e5ea53fe4d9e2672f0d99a7253993eb7ee0ea83643e36350152c88d45c45c93b8051359c368eb8376ace72d32e30d4ae5353a070f40bea84f390e4920f8589af9e07e5275d514bb944e80a0808daf139ba99921bb3dcef4734d6ab13fa34dfe0d9f02b8cd5e79ee28929e84b3ebedf91763c1212b148ec111baa9ae6ea2ee624f187016b4790425cdd850cd225ba41d0bba5993f6604677a534efd96410d42f85a111d6fbcaf4bd9cdbd04d92c699b94c3b862814e04ffaa17070f9fb886256d5a40cb524249a83342d266df84ec3ba6169772b09bf65626762ecdaced41750cd277bdbda617e72ecdd3f0f9584dfb2b133b17664c3b447357304fd05b6d38419fe4fa53f2eb7a709c474f6d990260b4596f337fb3c65ed80a130bb7b9cbf16bf68a6b9f2f0f73ac171bab2af2fce38a63d5b963aa73b1673661a10598fbced2e5d71a85393c33b7ac0e6e1b72b6762ce6cc3420b31718d805f91dfe5bf8c1c60ade224ed792c952bd0e0c38976990c1e9008d5f42bdbad179f9ac7dd2e5b86202ff8be48dda26eb45e7e6b1f74b96e98207bc299c1ec3dae165a22add177e23736fc2761dd30b4bf1a9ece42429db384f79da5cbae350a728bb36699b9a6b6246d443f94be9fb21b4e14f53bd1716c7f4dc978312159fb5b09f94f2facac0005ec9ec50b32e5555abe97d66ba7e166cd2e253b41e7c15c8451eb97b079b303d807bb016a0f3e0ae4228f5cadcd5f812edaffb981c30fc378a379bd613709a975480684baaef0cedeb039b86dcadabf0fbd403e73721cc42ec0e60c7892f39fa6e5797d8a6e136b07b21e378b1c264ec1e6cc0f601eec05c52e318297d77baab99c06373b7029e4e725e0c48567ed6c27e53cbeb2b00017b27b1c3570573edf25175cc040b0847c0e4fed079f05721147ae5dcd5f812edaffb981c30fc378a379bd61386b45199d00302b8f0a196348f36b5abddcec59cd986841663c636017e477f96fe3bee33f7447a34aa9b2af9faf8850f8a5e045efac6c1f1b4f856c245ed309cf54db84c3b5b88ca1ed9c9d92c0267f6c25239867970c818ef3b86a07395ede948008edd9ffa44833fb6f1be9396f977fc60854f4e57248c8a9bf60e47d672d228a08d41b57a342f5c60127f39873424febd9e891716e8de15a22d904cd4979f5ab7c3596e5d2e5d79afa14515578b746f0ad116c8266b45cb35be38825b2c385e80ec7a38ed26a34384ec457d5997466beefe525e1609e6481ec4f1167a5a5b1cc8ec73315075af),(415051741658464911360,21,65,0x7ffffffffffffffffffffffffffffffffffffffffffffffffff,0x104310b3269692282927c57c1c14bda7d3dc0c646b54673269ee57b32033595e14e804fab8f7d9c20a9c092ee2435e63e942d9f858a59184089ddc65a2dbf3b85acc1a38dc92cc4758298026c7bf14e41114ddff66e38588baf9fc34a1e76529dadd0b67e162964610227771968b6fcee16b418fec02d67527a0a821650cfb69e72d46c93260660850b823c8a2ae30b0f61875314113107b2fb3eb1bc63e6b56caa2fd017d4f95184070666a57c6ae45a6d1133a8dff1bbbe83592a8aa627adfb31eedcb278477161a33d527f4df3617c3ed205488115c63e69c55da056b4f7284bf40150b36260385ddfa727fe052b4c94d24693d009ad75d56b2a29fa6f9b0be1f690254408ae31f34e2aea7fa239c4721b0b412deec50616947ae8a007b0ec8e8669d951071d496a079bd1a7cf217db7e23aa453bfb1a20dde622339f0faf1aeb088283cbba3385440558e327d7ba29948f93f194a3b04902d50d84ea2f666ca2ac36f244bba3385440558e327d7ba29948f93f194642ae69f197e60e9c9e412269575a7b4fac5cccec31b2ae27fd9b02fad97a013eae3df6708347024bb890d798faa19b1e0fd3f561cb5017b7b14cf58a8ba815ad3dca12fd00542cd8980e1777e9ca1936d23456ef7f24f13f68e3cd857f4a751bfe3777d06b254ec8c560f78f377c999e5c0bff5f361f466fe0196ef998d0a3b0ffeadc69711c579a07419ca978010bfef08dde363685a4b37f00cb77ccc684d761ffd5b8d2e2389cb4434c1792e87d09d5f612b527923a84fd2439ab394f83f27fb69eb31e17d37b4f3f4d95df74934a80d71e452aa9ff814ad3253491a4f4026b5d755aca8a7be51ef75a35d5c553afe5898451f912a1e74da52cd488bb4f6abd07ee6be7c8a5e61e0ea370d6fbd2878d0c8d6399f9593831c6a0d9b44d25e681d0672a5e0042ffbc23778d8da16946253bc590eda5229daab08ef03ba7524db0f57db9cfba252807bb52f501337f00cb77ccc6851d87ff56e34b88e2a5a21a60bc9743e84eafb095a93c91d427e921cd59ca7c1f93fdb4f598f0bfa6f9b0be1f6902a4408ae31f34e2aecff447388e43616825bdd8a0c2d28f5d1400f61d91d0cd3b2a20e3a92d40f37a34f9e42fb6fc47548a2f036fb5d8d0b603262c1edc3a8bcee5bc93f1c8e39a6fe65d56541b37b5b440a7dfb5d64e19b49d352fc534250d76bc5a19098ae048894ba4eb73d74967ae19b260811fb172a469b92b2f29dba91a481a94736d4ed5f321a9cf4027d5c7bece106927c20fa5a093fa5327396fcb00c1510a77ad21e712726b95376054f721bd5eaa75cf26e05194fded0b6150a46d632d20b712eb23ef16ed23c546ade65156a85a66737ef14bdfa14f96e25d647de2dda479d705282acffba57cdd860b9d78969326a10445d91cb92f2f6293e403b05dfd2da1b7705ced87ff8e17c2a557656e1857ca893844845a20520511064f6ff8b2b74a4e7e279e2e2f09d9450fe5a4a05f1c9097911d2288938cd4439f89e78b8bc2762b540c7bac9dd86a1351394c11328e36aa28f5135b79a8c7b41caadf0794cea70e562fb09db46826254cf042c83d13ad96958bec276d1a098954f49424893c34c78d69f83ea80032c3a1a5b0a85236b19690ace3f6b4ad800a985143f9692817c7242ae676c3eab1d8461132d83cbb057c6dea5c3d93322a8545e5979de52c08e41702d5f22cdeb63c78f704c53bcaab5a722895eb2304e80e735d190c88178accdd20bac35d4698f93650dda86440bc5666e905b483549737a6fc4114e04b95a004725c490723871b668d5a14bc88e914449c66a22ca435796612bdb9708f0cd07eb7edb1a82bac2ce8c2ce8e3ab92c3bcc78533627b0d751a63e4d9437757f2790ba3fd9472ea54f947b74ca9e965e7794b023905c0b57c8b37ad8f1e3dc1745fa5d16d2eb225c4ba204108cc4136432205e2b337482e483549737a6fc4114e04b95a004725c4a726881bf2d9431c5222322591914f4764e7e279e2e2f09d95aa063dd64eec350a0e85c7b113321014f592839efa9a1ee65d2a43b719eb6de878a5135c4daac669cce565ed42ea79c435a4ffb5ca4e7d111ee1bd92b4c63419b727071da14e3ea165b575ed347f1764c1d4628c992fc141f159b7655f5c7019c4759717b5b052934d1a2d673108c4f5d47572447d1893c00390ab3b492b3524d970ca2687567850e6db7e9d593cb9a9d92409d67692566a49b2e196081154a9afb8ac3b7a017243676f8ff89b985519f7937455499431ccfdb710fafa4f57adc94e697041260214bbb160a72),(415051741658464911360,20,65,0x7ffffffffffffffffffffffffffffffffffffffffffffffffff,0x47fbea91d38800950b5a6dd3cb627c1ed92abad86fd6e0a25ca86c470d8022a87fbe6ac64b2778a878d0d342d639c367664f8cfb612f31d157a0dac2730fbc4ef2a9993c7bc36cee1b6cff97bb8d8b5dc3d8d7df662369a0385d68a96c6412c9acc9f19f6c25e63a2af41b584e61f78a40fa21694a6df728801fa2bf46a20e06daf2ecb004ecba08dbf4cee4142bc9f2dc4ef4482bc1c8dab39268a9615a121ea870c313c431040e313d384f8145f3ecebf2457c2eff45cb92a22b9abb22b4b40adbab186d5d33a9cbf77c429d043df7f63a11dfb7e317eed785c5eb6a06723c05955bf31ddedd109313d35f29791a3f474c6299168a8ca7753c429d043df7f63511dfb7e317eed784df17ce7085db9fa276eafcb73ae9b2fb70de586056c0e30562fbb4aaffc2b9c4a9678fd2b4e231d20bcdd18e7ef89f4c2ac2e40355a4a53b9ffcaecc17801937813ee8afac3034a15f01e51b32684e1f173f02c75d1d024ee7ff2bb305e0064de04fba2beb0c0d2e181a7d53cf8310813fe76a92e12462691bc9e8bf1d30ca0020427b014ff7cd58c964ef1be3434d0b58e70dab9a9a427b17eb76a3a7e6cb3d779e3a8bd6d40ce4780b2ab7e63bbdba21262b2b6e124fb779f492191b1b6386a81a2457c2eff45cb92a1e18d2ba31402ee9bc896ea989a393f9b6cdbcc97072d9cacedd3be53e61f33f3ae73e33ac7ea54ff05d02f284e98dbb516359b7992e0e5b39596ba77ca7cc3e67e74e1674937c91a2ebb59627547bb8a518c4eacb8190c10e4c540969883d62d3c6b4d78786f334280cff99d9f5f9fb7a6be52f2347e8e98c5322d15194eea5f59c37b03c0994a2862aa74f3152645df7e366cfd214034b007273d3bbcaad3b54d379cd0793e9b7433d21067e76acdee6f0e623cb27e70fe73e33ac7ea54ff05d02f284e98dbb5163dde5a287c172f8e89410c4bbb2a75d27b529272a783765d6f9313904ecb66de64b8396ce5676e9df29f30f99f9d70b3a49be48d175dacb13aa3ddc528c627565c0c86087262a04b4c41eb17c429d043df7f63a11dfb7e317eed785be2f9ce10bb73f44edd5f96e75d365f6e1bcb0c0ad81c60ac5f76955ff85738952cf1fa569c463a6bc3f186cec6e285ee6d689f1bb9023d0e734e6511ee082405cd4dd77e40db08d5371b906137df515ea263be28b1e0900cdd992cc668ae53aa456d159c2114a19d3bfa13579bf8383a37570e28e1f615bb4ee8db84b1d18db37dd3fdf35632593bc684d67b615982f2976f1a855c147a7e9a6e20a0f018451724c5c338080f58e3374ab2882162514d605e9936ee246ddff1d2dcc19c6b810b7555936a1b8c443fb51ded6f10b1bfc33d3c324e60ce35c085baaac99ca19c1d3cc95004f6b506cf81636f96e866989885a3cf5f9b23eaf890bef0465b668476de638b781b73df7556c3770ab28e23b29de3badb021dd26ba460586be094e71a89b355e71137f21fd44558c7e57a76fb2eef34c984ee6ce351366abce226ee38000b0abf05b37dbcbd287cac6c2501bd30e0adafe3641c98cbfd52f1201c07fbaab21c99b8f81ffb86890bac492883f66eaac87266e3e07feea25614605f8f4b89accf3eb6dddde4acb726ddc48dbbfe3a5f1907cef1400a7634f21fd44558c7e57a8b88abb1872721636d2c3718dc7d124a4e19a02612bdfcb5b5c98324288d611182b95d9fb59950216446c4810c08f5ff3b72d5a8a7a9d255f30a5b43bdc115cef68e8fb0ffbcb3f40329ce6a1dee08ae77b4746dc51dd58003ee3a39c3afbc919184c6d4b7052ccaeaf9ffe7e6edf65dde699309dcdad00663c32536d19cc1416c0249bc6253a160dc26a8b0c339ead1b1cf9f57a601eec3fef2cfd00ca739c5c014f1d16102da39b41ad86cc657cc07260c90a23584460ae5767ed6654085911b1602256cc1c0ee135c4fd5912f090a386d0ef704573bda3a3dc51dd58003ee3a39c3afbc919184c6d4b87536945013203c07f3c65ad0c4eb93539c6a26cd579c44df8e0002c2afc16cdf712f17ee1dd5c7552658f96269b3f7b4b9647b7dbaf51da0f195abbd764b04e59b73d48dd03f432b1f95098a52ac196baf73079147e5d88c5e7d33f05a7bc7e22523bab72fb9a794ca5a7edb1a91d8b083989ef79efda2fa5a58dc9d746beca0bbb89b6bf7d113fdf42739732f7124338e90fcae2c5632dbc452db29a84a10cc10815df3ba82db4f8c120aa2e7162b196de2296d94d5c10c6db4b24a9f1bdbd8006b9546630b69a8b75f9cd05e9a74ae38b53d38eb4bae6c911db92200e2d5b0ac8f486f4c91263),(415051741658464911360,20,65,0x7ffffffffffffffffffffffffffffffffffffffffffffffffff,0x48b94f0ec845e1f50d5bd7902177b2dcdaf11c95bd41b552570957f90627e0e87e86831be044aca87f1a5869b3fad417685b4fc5626b73b0c416c9142677424ede1a00e016e80efe1e72d4a52a05c231c442e311887afefd790fa2b9d7095a4fad0b69f8ac4d6e761882d92284cee84a11e89f367ef7d0687e7fbb69894171e6dad08089d476ddd3dc1d3b38638bad801c503a13fc243a67c392ccbe1713d7d41171382f9d515479633d324b1d7f8b953471fa54db5bbbdf42a22b369f563ed958fba6758cb1659761ef7f146849e2e871da12d23f4ff3f59f7dc6a349c23e6bdf955b824b217f9bb7d3b8ec6e7a602de44e3da94bc83d7f013f146849e2e871d512d23f4ff3f59f7cde3c1c4391713dfa76c23e93a663e85271a8f4bb1c2ba205634e458c8decd7a487290ee0268e6252246c1f0f7ec4694beb36de77b52e7d3b8a092d0cac9179b84a9e3f7fbbf35ca172404ee78c05ef5f1e47143b94e2e84ee2824b432b245e6e12a78fdfeefcd72dc892ebb30d6b969ef472d82b3439bb1b594b3ec59f20dd502218880b8a7e86831be044acdfe34b0d367f5a836047bd15765df6452b491cf7c29dea146a349c23e6bdf955b824b217f9bb7d59a3ea2905af6e34955536834f13de50fd2a6dadddefa150f25809ddf3156c8de2e6d1535817e69db66aa74b26672a2cb6e7b90ed7a70447173a1f232fa953985ee82c7e8c99e04b941acd54e964cce545935cf721daf4e088e270b6f548366c2f696cc2abc76614d03027776dc1ad8be058a02be8847316a5bef3bd98f050a153efc6e3683731dbb8ec6e7a602de44e3da94bc83d7f012ed084ed890539451454573e43b4c3ecf0230fb9d31885e2553cf8aa64633389d817e4b39b406ca9ba165656591c78feb73668b468760948273a1f232fa953985ee82c7e8c99e04b941edea34b1f3cb57c42f1a7317178b1413d98024176a69ae5b8103982f085b3553a5933395165b73dc876bd382238b85b7aa41b3617b4b66155e3b30a681813bbb6e0d6c5f02c5015f442398bf8a3424f17438ed09691fa7f9facfbede3c1c4391713dfa76c23e93a663e85271a8f4bb1c2ba205634e458c8decd7a487290ee0268e62535e64c80b1e46d12b73aef7d52fb211e6739c6d01a0f1dd3dee69e584071f2a3131b92cc1748db1efad131df8af226dda1cecd16ad8b3e2961a2be106c1d1f82449dfb4cc66aab68c65bab0c5e6342ca738b746bbd8f71d5691169fa1a0c6f8112b3427b9642242e03cdf78947433f449106ff113a7006d3f618ffe177f5b2e1295a79d9208cb73b9f68854c87165607f12923ae647ed8f4ebbd2419b4d1329e651327a237776266093b1ab547323f6c7a75de920cd023efa5971f7faa7af25a1a0fe5969d743d8e9a648086dfed9067507297ff5dfdb322c1ead1ca9732b9fb9993336eb085d71266026ed88d5e52e25a346a70953492737b2818892f3203784ebe3bae1db0793b373b3d16fa8d03b66f65031125e640671d1a11c78faee292de1f42dde2e319851eb4ce43b0a38cf44c5ee8fbc7716c435dd4bdc337a5351521c33a510ddac0ee44b752f70cde94d45487528bc106f756ac26d6465d0a2c1823d31b90e2cac0fe2524778c32ea74f002b196784ebe3bae1db07945bf1260d3eab5f0369485967f5b73ec470df6b8ddaab153d8e4c8d52b00923bcd7cb1c7f73414691b7362338c6730d7fa7ceab651b8463988f10da236ad9c51bd7ae5d887c05ee3b5aba13511b56ce28debd726e15f6a42756cffdce1ee94e94b95cb3d9b81cd9b219ce735bf766e767a2df51a076d6be3f79dfa49280e5fda62e215021c3fd1181dc9659af80df561b6c571076eee47621f017b8ed6ae84e305902ee3e202c95cdd09424b556412cb932354ac0248ef35f2c71fdcd051a46dcd8afc85607571626fae303cc52144107b3688dab67146f5eb96e15f6a42756cffdce1ee94e94b95cb3d9c3c8c9fc2b5e80ad7f0e5f8873d85ea09cdeca06224bcc80dc7468471e3ebb8a4b7d59c62ea96ef9c92a0128a8fdd29325c5083055d38a68bf8e54f9aa1399c47cdba8251c51592522fcaa0865e28b0a8cdf980bc28009898edfe987b31430a98382bdd47d3147a0106cd7fab1a05a63d4ea5c02a6bb222b0b4cb4a310c5bf45ed058b6ca3adbc124e2c2b73374f854b8d5a336e2bb5f2c5d2ff4d29a8234d99516daf1e3a8be33ff5ed91ff4715daf962e97fa694d5899c7f89e03208dbda1313d56e72bd5b69e192420d3893e174bbd816d34f110f2e6f1d353f01dadb8db03ee2d81e2e3901b)] i)
+def outerPart (i:Fin 7):Raw:=
+ if i.val=5 ∨ i.val=6 then variablePack 398 0x64c31930464c09910464409908260e09814260309738e5ce1573835cc3173045cc0971455c50d71045c40970c35c208f3cd3cf20f3c63cf10f3c23cf04f38d3ce20f3863ce10f3823ce04f34a3cd24f3453cd0cf2c83cb18f2c43cb08f2c13ca20f2863ca10f2823ca04f2483c918f2443c908f2413c814f2033c614f1833c510f1423c504f1033c308f0c138e34e38c38e20e38738e18e38438e08e38138d2ce34a38d24e34538d0ce30b38c28e30938c14e30338b20e2c638b10e2c238b04e28838a1ce28638a10e28238a04e2483891ce24638910e24238904e2053880ce1c53870ce1853860ce14438508e1413840ce0c238304d34134c04d2cb34b28d2c934b14d2c334a28d28934a14d28334924d2453490cd20134704d18134514d14334404d0c334204d04130c30c30830c1cc30630c10c30230c04c2cb30b28c2c930b14c2c330a28c28930a14c28330924c2453090cc2083081cc20630810c20230804c1c730718c1c430708c1c130618c18430608c18130514c14330410c10230404c0c330208c08130104b2c82cb18b2c42cb08b2c12ca20b2862ca10b2822ca04b2482c918b2442c908b2412c814b2032c614b1832c510b1422c504b1032c308b0c128a20a28728a18a28428a08a28128920a24728918a24428908a24128814a20328714a1c328614a18328510a14228504a10328308a0c12492092472491892442490892412481492032471491c32461491832451091422450491032430890c12082082072081882042080882012071c81c62071081c22070481862061081822060481452050c81042040881012030c80822020480411c71c71c61c71071c21c70471861c61071821c60471451c50c71041c40871011c30c70821c20470411861861841860861811851461431841061021840460c31820860811810451441450851411440c50c21430441041040841011030c40821020440410c30830c108208208108104104101930064401908060e0181406030173005c40170803cf00f3803cb00f2803c900f1403c300e38038b00e28038900e14038300d34034c00d20034700d18034400d08034100c30030800c1c030600c10030200c0402cb00b2802c900b1402c300a28028900a1402830092402450090c02080081c02060081002020080401c70071801c40070801c10061801840060801810051401430041001020040400c30020800810010400190005c000c000200007000180004000080001 (if i.val=5 then (140737488355328,13,48,0x3f1fff7dfef7bcff8ff81e79e1ffffffffffffffffffbdef3fcf3c3fcf0ff77fe77ff9dfffffffdf8fbeffffe0fffffffffd,0x2bac3f5000443e77d800280a8600001403c7fdf14007016b20f00001c026de2700007215d85f0024fb13812015f2d980000a0191780000037f43cfc00000dfe0a2a0000039dbd243c216ba0000c02c1b4f0000700eb3c500001bfad2e00000079cd2e000028005d4c0012081f80c026bf8600a00558fe005007d048102dd4c001801376c8813eb1e9d4009f40ce4000500b40f2f027e105c400140bd826000a018c830004fa2b400002801cfa30413fd9ca30009fd11be0004ff2d345f828084bfb38139c7ef98009e6a2c4c004e3a38e39027fa78987c1447e3d0800a08ce0380051af71fe0827f9546ac0140dff20000a0142e540050bd4fd8002764295ec013df2e970009bd9413c005499ccdc0026a9d8017fcfe173e1446cd8fe00a0137ec4f0003a2fae63021400294f000a0231dc4004ff66a5e0027ff9ccf0013fd6daf0009fdc2e4b785058b8d40027b9a9d000141a7f1c9109f5be85e90517310220028076a2902000dfbe71d1705036acc6c4275071480014e956fe00091ef9fe4785041f61940277596e00014015ac78009fd9e0431000380628f7c0138a063e0009cb474a0004fef1072be001bfdcc2ac0aa6a221e0004fff31750027d6b10000140d649d000a0135d08004fdf67aa002670c57b0014b656b10009fc22c080058f840000027c44add001414519500090c403e80050bca2a35227132b5e8e94453c41920a02f3bb4004daa8c0400272d14b2e19698128d400a089a43ee84f96b2263c28134d000013f2d8600009eb588000051224c00002705d615c0155bf000000bdf22a6f00500fb8000027d0d8000013824000000a03ee000004fa1b000002846bc0000157940000009f43600000511af000002fdc00000013824000000abca00000050269a0000280e26000013b76d000009f7e10e200514df0000027fbeeaf30400df712000004eddb4000027f9f1193c000cfa0000000502faef754001c6cdc80000a011228a74003804893000000e23d3c4800500fb8000027d0d80000139037a3000a02466d0440037e9d6c58d800e11af000005016f80000001c0b2e59ef8007031376c65001bfcaac78fca00b88300050465630002811cfc26093e176919908be600064da9d5000506e23519c2828b2f2e113fce0f20009c6d9f90004d758b6e3e283119b5501398f838000a01efb50004e716cf00027e185dcb013b1943c000b7721000005024b8660027741b509e140360b1bdc0070096006a7001c053d38d95887174e5291c27f6986222000d35466ac004fe57134b7721c7077bf30091400880004cf5c43c0027f6002dc9000d83f8d5e805019eff000001c0785eced400701f0985e0001be0f02dffcba3d76df0052f2738b00280853a1c9004dda86b42c054ea232000290825840014c8f57d000a018887213a037f73fdf65800dfda6373880037ddcd37e0800dfa24c00004fd126000027ad65a8c013250a97ee89ee6e400005232380000286620060014bb6800000a01c2b56a542395f63000013fdae3b000a5db4000004ff687cc73e81c04ac6dae000702f7924b4001c029540e2afc701fdac000001c05dfb0e1610678bef09d827cb4ac00014ed2fa0000aced2a80005464700000216381f85d5274b0a00009fe2d12b940037fb9b9000000e01ad22c620837ed79bfd6000df6391b1bc0037f62e8dc49acc8930000004e0beedcd428104c0844d70cb6933000047b4b19a0027fa827400000f1a47743404f4b2987002af6ed00001404597e67800702b807e20001c0ba177821f0638f0000002224c00000142ca3620a0406fb0349f75b01bff8c02c00a016afa5ac0037fbda372ebf0dff7a310004fea314f00001c15ab9c6880079e5a998002816c388e3000dfd353d0e8dab96053bf00140fd0869ec0070daff3181561bf7e2fb1ba48703f2e80fd801bd317eaa92007233b0d4b0d41bd6a78a072e0702dc11f4fb41c0021de0009fe0e1aa840037f95d9640000e015f490000037fadaae40000c48e4c0000500445c44027b75df7c013f774778009effa6010052093f868023ba3bc00016eac05bd00a48a2084005882fcf7802a9ad528c013ea559fd0000700df0f57c64c93d4c0013c93e26c14a3def2e8a94e7abd0e9429d204e7add43448013489f48246d4c50a9c17390001bfc3ea7fe000703190909c001c892eb80009f1b199f060037e6fe31d8000df501dd28e0038222e220014802cff8008fb603cc005011171100001cf0545f1009fe175471e8038200b3fe0000fa31ab25524fdb6cb0390e9c0397a360c906fe20a1209619bf2fea2686e86fea41fe081e1c0c443d691d0efe523f1b57a1c05d71260cbf6fbe3ef785611c06e1afa65ec70173ae788481bfa2cc157d186fd6825e67e81bf856deb6de0703c037ec3201b4afe373000070eb695998dc3c7910825ebfc6e7929a4f4a51e581fe80000070fcea0389421ac7cdd1d8bb070e79eac06321e43c9de800a99aff00005655f60000280dffa160000ce108c00004708460000278f800b81a00e2a1dda8ff803) else (140737488355328,14,48,0x3ffc65beff7bdf3fff7fefffffff83ffffffffffffffdef7cffffffffffffffffffffffffffffffff1ffffffffffffffff7f,0x92300dfc0025e8e9578002620000065a99a25000a5f20010000a39fe140000a00beb000009fe82a00000a03f9000000a44c05cf80097b810e98009fb05f00000a42c5955b809fef7f800009dd96000000a001800183c800060053f89a00ab6d000180664cbe0e2800300064e60001803a19ef0027fd556c000280e3efcb1427e020006061800180660005f40000180580005fed2b2c800a00289100009e3fc0017a280005fce2641000a01d6d48000a02ab70d5b0b600000181455eca002802241e00027887c5e63225c9800056a200017f8e9fb2002802c5ec00027f26104d522803782ec0027e90af4000284c60969b4298007400000665880017f0c1a800027a410fa80028201f07c80298fa54c00028ce304553c27f808006018600180198005fd0000198000004b00000198000006c0000017ffd000000280e40006006ca7c8009a3800017fe4bc79b8270dc0006030c7800009fcf38800009dccf2de000aa7ef9f00009d9fd02a908a000e4000009e9227c0000a16dd840000a0c5b168800a03ae19000097038beac48891100011eec00061863c00000a1557480000a2a03a48000963751800009f39b95d8009370b8200009f96c1c5f509f6210c8000a087f36000092797e476989ffd591ddd6a0ff5c6b000aa9560013f410005bc44001ff80000663060018cf300047a0000180ea03140e27e15e8945328146166b38281b180059a000017dff226ecd2e0000006014ec1e9309fdf32ce410a01d4840000a00eeab68009fb68ec2800a0a0d0c28009f309793800ae9663600009fa14d2e4009d000001d4000005a00000150000006000c0000009fff6d00000b50000018002a0000027ff5800000274000005400000180030000002853404200027e70ae9400276c9108400279ae68f40027afd7580002681b2ba40027f4dc6740027ae0e2d80026ca07e800026e9a8d80002cde0981400282e52c64002969a41ec002a92b0d8000270b82b3e002500000060018000000a00fad55000940fe2b10008bccc4888009ffd0000000a37450c0000b69d99c8800be385fbe800a0008001804df5d50027ffdb34000280b3ba9d3827fbc0005fec80ae8009fd94550000a08fa653370a10000017e900f1a0028055f0c000282176b387827e640005f93000180cdf3080027e6acb800027f945688dc27c9c32c00028a2e50800027a3a7811b4282420005ff63e80000a009c180000a5aeacf4c00a418bf26000a762caa43768f00000182495a000027db6a6000026030af8a00288e6d4f00025cc96d8d3829b5c000673d00017d8fa0000027dddac0000282706000002822254000027dcfb3740024b09d7200027c3a61a7692c6f95bb0002b7048c00002bca98068a9280080000002776cee80002889311800028e87916d00281a2bd980023bd7d21c61a7ff990000027ff93000002924ad000002900176000026db530000026ffe8a000028279afd80028044d1a0002db809746a525410166800262aedd80002230ab382002869cfe800027b65a6a000270c9342000280270b5400283cd5c00002746159c0a627b6e2c0a0027bd9e60400278925fc400276fcb9800028f4fd26f1e28403a09a0027120b9f400270094f8000267d9914f302d2e20006000af6c000a7131f12800b259e104000a3f50972088b7348001b9837c000029a38ae0e7828879233aa827dfcbe6a00280c40fae0024bbed9ae0027f5cf180002887089803da72a3d3be002614a7690002591e4500002841fe7e7782763e80000026eed6000002126e44ee0027c57eedb3000db622dd86949e21f68000099d36a0000098978dacbb0b518db0ef909bf7209e8009a99ad6f000967054e0000a3eaf2165809ee058e8000bb5d4400000a77a5b1e800b2fd4d96000baa4be96e209f3c066600003674da80000286517f84df80df5da6d702a0381b2f3020029e7c9d6000244cb38fbb326664000537cf800000a1c535d9c5cb37fe0145e002fba6cb140025c4ad9851da7acd7ca60028205419aa800e2710243ef94327504fa89c28212507f0000dcd2a51d26f1b32053580002967aab7d4b60de78f27a89903823b82b3e860df7fc6720009bbb56520009a5a3ec00009ff41500000a017d6000009fc07000000a006ec75aaca045bc79f889fdf7bb44009fd640f4778a1af349e6d49fcfb710c149d972d79dc8ace2c61bc989fcd521d1b0a35be32de74af972eced949f719917f5423821ef6610e1ce0042a9b73f9e2064df8009fb8d7ae7aca07ff53e60e9f8c81c0cb0a10e075d732a031b72da389ff052b49e8a16b7e536080372ce5570002eae0a3280028eb7d45f0027bd5b89be400c786c479c009f42cfdaa700381197af3ac280967f23b626f5ab3d24c282b08a3eb628560f5a57228772eb4433e61abf2a12c273799d78e2aa15bbe7b02a82a5bc8833b7df7626b5e208bbea06793002932f48d10724e42f257532b57ef5ff3825e82f3ebcd2379c9d3a4c254018f0d04282300f2afe8fd88fca4bb30b5c42c4ae22866557da678b03ef53eca8b085e6fc3c09cb632a72d096d59ca90c084f8d88fc40a12a22006f23b5a2dbb63453ee2234b873c53f905794fe0288dc7d1959dd963e5c9dca29e57e249208bb5bc3529db9539ea0e1794efda35c388d6e6bc0029078a400002a19608d40025e717e000025e717e000027767e1414000d3fb73a0000a38ff6056c003))
+ else block (3/2) [] (piece i 1)
+def base (i:Fin 7):Raw:=keyRows [outerPart i,block (3/2) [] (piece i 4)]
+def Z93 (i:Fin 7):Raw:=keyRows [unita0 i,base i,unita2 i,unita3 i]
+def groupCheck (i:Fin 7):Prop:=
+ block (3/2) [] (piece i 0)=unita0 i ∧
+ block (3/2) [] (piece i 2)=unita2 i ∧
+ block (3/2) [] (piece i 3)=unita3 i
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece0c0:block (3/2) [] (piece 0 0)=unita0 0:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece0c2:block (3/2) [] (piece 0 2)=unita2 0:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece0c3:block (3/2) [] (piece 0 3)=unita3 0:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece1c0:block (3/2) [] (piece 1 0)=unita0 1:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece1c2:block (3/2) [] (piece 1 2)=unita2 1:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece1c3:block (3/2) [] (piece 1 3)=unita3 1:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece2c0:block (3/2) [] (piece 2 0)=unita0 2:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece2c2:block (3/2) [] (piece 2 2)=unita2 2:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece2c3:block (3/2) [] (piece 2 3)=unita3 2:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece3c0:block (3/2) [] (piece 3 0)=unita0 3:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece3c2:block (3/2) [] (piece 3 2)=unita2 3:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece3c3:block (3/2) [] (piece 3 3)=unita3 3:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece4c0:block (3/2) [] (piece 4 0)=unita0 4:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece4c2:block (3/2) [] (piece 4 2)=unita2 4:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece4c3:block (3/2) [] (piece 4 3)=unita3 4:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece5c0:block (3/2) [] (piece 5 0)=unita0 5:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece5c2:block (3/2) [] (piece 5 2)=unita2 5:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece5c3:block (3/2) [] (piece 5 3)=unita3 5:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece6c0:block (3/2) [] (piece 6 0)=unita0 6:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece6c2:block (3/2) [] (piece 6 2)=unita2 6:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev piece6c3:block (3/2) [] (piece 6 3)=unita3 6:=by decide +kernel
+abbrev checkGroup (i:Fin 7):groupCheck i:=by
+ fin_cases i
+ · exact ⟨piece0c0,piece0c2,piece0c3⟩
+ · exact ⟨piece1c0,piece1c2,piece1c3⟩
+ · exact ⟨piece2c0,piece2c2,piece2c3⟩
+ · exact ⟨piece3c0,piece3c2,piece3c3⟩
+ · exact ⟨piece4c0,piece4c2,piece4c3⟩
+ · exact ⟨piece5c0,piece5c2,piece5c3⟩
+ · exact ⟨piece6c0,piece6c2,piece6c3⟩
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev outerCheck5:block (3/2) [] (piece 5 1)=outerPart 5:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev outerCheck6:block (3/2) [] (piece 6 1)=outerPart 6:=by decide +kernel
+abbrev checkOuter (i:Fin 7):block (3/2) [] (piece i 1)=outerPart i:=by
+ fin_cases i
+ · rfl
+ · rfl
+ · rfl
+ · rfl
+ · rfl
+ · exact outerCheck5
+ · exact outerCheck6
+def classActual (i:Fin 6):Raw:=unitcl i
+def regular (i:Fin 7):Raw:=Z93 i
+def endpoints (i:Fin 6):Raw:=Z1g (classActual i)
+def lefts (i:Fin 6):Raw:=classLeft (classActual i)
+def Zx (f:Fin 7→Raw) (g h:Fin 6→Raw):Fin 7→List (ℤ×Raw):=
+ ![[(60,f 0),(360,h 0)],[(60,f 1),(60,g 0),(150,h 1)],
+   [(60,f 2),(60,g 1),(80,h 2)],[(60,f 3),(60,g 2),(45,h 3)],
+   [(60,f 4),(60,g 3),(24,h 4)],[(60,f 5),(60,g 4),(10,h 5)],[(60,f 6),(60,g 5)]]
+abbrev Z30 (v:ℕ→ℝ) (f:Fin 7→Raw) (g h:Fin 6→Raw) (i:Fin 7):
+ ((Zx f g h i).map fun p=>eval v (amount p)).sum=
+ F4.carried (fun j=>eval v (fromRaw (f j))) (fun j=>eval v (fromRaw (g j)))
+   (fun j=>eval v (fromRaw (h j))) i:=by
+ fin_cases i <;> norm_num [Zx,F4.carried,amount,eval_scale] <;> ring
+def residuals (i:Fin 7):Raw:=residual (FX.coefficients.getD i.val [])
  (Zx regular endpoints lefts i)
-abbrev Z94 {n:ℕ} (c:Data n) (i:Fin 7) :
-   0 ≤ eval c.raw (Z93 i):=
- Zb6 c (3/2) [] templates (Zc7 (3/2)) directions c.minor
-   (by simp) (by simp) (Z9c i)
+abbrev Z94 {n:ℕ} (c:Data n) (i:Fin 7):
+ 0 ≤ eval c.raw (fromRaw (Z93 i)):=by
+ have hp (ts:List Term):0 ≤ valR c.raw (accum (3/2) [] templates (Zag (3/2)) ts):=by
+   have he:=Zb6 c (3/2) [] templates (Zag (3/2)) (by norm_num;exact c.minor) (by simp) (by simp) ts
+   rw [fromVal] at he
+   have hd:(0:ℝ)<den:=by norm_num [den]
+   have hh:=mul_nonneg he hd.le
+   rwa [div_mul_cancel₀ _ hd.ne'] at hh
+ obtain ⟨a,b,d⟩:=checkGroup i
+ rw [Z93,fromVal,keyRowsVal,←a,←b,←d,base,←checkOuter]
+ apply div_nonneg _ (by norm_num [den])
+ simp only [List.flatten_cons,List.flatten_nil,List.append_nil,FX.pairSum,keyRowsVal,block,trimRVal,joinVal]
+ exact add_nonneg (hp _) (add_nonneg (add_nonneg (hp _) (hp _)) (add_nonneg (hp _) (hp _)))
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev cert0:block (3/2) [] (classTerms 0)=classActual 0:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev cert1:block (3/2) [] (classTerms 1)=classActual 1:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev cert2:block (3/2) [] (classTerms 2)=classActual 2:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev cert3:block (3/2) [] (classTerms 3)=classActual 3:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev cert4:block (3/2) [] (classTerms 4)=classActual 4:=by decide +kernel
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 50000000 in
+abbrev cert5:block (3/2) [] (classTerms 5)=classActual 5:=by decide +kernel
+abbrev classCheck (i:Fin 6):block (3/2) [] (classTerms i)=classActual i:=by
+ fin_cases i
+ · exact cert0
+ · exact cert1
+ · exact cert2
+ · exact cert3
+ · exact cert4
+ · exact cert5
 abbrev Z19 {n:ℕ} (c:Data n) (i:Fin 6) :
-   0 ≤ eval c.raw (classActual i):=
- Zb6 c (3/2) [] templates (Zc7 (3/2)) directions c.minor
+   0 ≤ eval c.raw (fromRaw (classActual i)):=by
+ rw [←classCheck i,block,fromVal,trimRVal,joinVal,←fromVal]
+ exact Zb6 c (3/2) [] templates (Zag (3/2)) (by norm_num;exact c.minor)
    (by simp) (by simp) (classTerms i)
+abbrev affineRaw (p:Raw) (h:∀ a∈p,a.1.count 29 ≤ 1):AffineOK (fromRaw p):=by
+ intro a ha
+ obtain ⟨w,hw,hv⟩:=List.mem_filterMap.mp ha
+ by_cases he:w.2=0
+ · simp [he] at hv
+ · simp only [he,if_false,Option.some.injEq] at hv
+   rw [←hv]
+   exact h w hw
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z95:difference (Z93 0) (regular 0)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Z1a:AffineOK (fromRaw (classActual 0)):=affineRaw _ (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z96:difference (Z93 1) (regular 1)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Z1b:AffineOK (fromRaw (classActual 1)):=affineRaw _ (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z97:difference (Z93 2) (regular 2)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Z1c:AffineOK (fromRaw (classActual 2)):=affineRaw _ (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z98:difference (Z93 3) (regular 3)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Z1d:AffineOK (fromRaw (classActual 3)):=affineRaw _ (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z99:difference (Z93 4) (regular 4)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Z1e:AffineOK (fromRaw (classActual 4)):=affineRaw _ (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z9a:difference (Z93 5) (regular 5)=[]:=by decide +kernel
+set_option maxRecDepth 50000 in
+abbrev Z1f:AffineOK (fromRaw (classActual 5)):=affineRaw _ (by decide +kernel)
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z9b:difference (Z93 6) (regular 6)=[]:=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z1a:AffineOK (classActual 0):=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z1b:AffineOK (classActual 1):=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z1c:AffineOK (classActual 2):=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z1d:AffineOK (classActual 3):=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z1e:AffineOK (classActual 4):=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
-abbrev Z1f:AffineOK (classActual 5):=by decide +kernel
-set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9j:ResidualOK (residuals 0):=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9k:ResidualOK (residuals 1):=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9l:ResidualOK (residuals 2):=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9m:ResidualOK (residuals 3):=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9n:ResidualOK (residuals 4):=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9o:ResidualOK (residuals 5):=by decide +kernel
 set_option maxHeartbeats 50000000 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 50000 in
 abbrev Z9p:ResidualOK (residuals 6):=by decide +kernel
-abbrev regularFree (i:Fin 7):difference (Z93 i) (regular i)=[]:=by
- fin_cases i
- · exact Z95
- · exact Z96
- · exact Z97
- · exact Z98
- · exact Z99
- · exact Z9a
- · exact Z9b
-abbrev classAffine (i:Fin 6):AffineOK (classActual i):=by
+abbrev classAffine (i:Fin 6):AffineOK (fromRaw (classActual i)):=by
  fin_cases i
  · exact Z1a
  · exact Z1b
@@ -6928,21 +7713,22 @@ abbrev large {n:ℕ} (hn:9 ≤ n) (c:Data n) :
  have hNz:c.raw 29*z=9:=by
    change (n:ℝ)*(9/(n:ℝ))=9
    field_simp [hn0.ne']
- let f:Fin 7 → ℝ:=fun i=>eval c.raw (regular i)
- let g:Fin 6 → ℝ:=fun i=>eval c.raw (endpoints i)
- let h:Fin 6 → ℝ:=fun i=>eval c.raw (lefts i)
- let R:Fin 7 → ℝ:=fun i=>eval c.raw (residuals i)
+ let f:Fin 7 → ℝ:=fun i=>eval c.raw (fromRaw (regular i))
+ let g:Fin 6 → ℝ:=fun i=>eval c.raw (fromRaw (endpoints i))
+ let h:Fin 6 → ℝ:=fun i=>eval c.raw (fromRaw (lefts i))
+ let R:Fin 7 → ℝ:=fun i=>eval c.raw (resCode (residuals i))
  let P:Fin 7 → ℝ:=fun i=>eval c.raw (FX.coefficients.getD i.val [])
  have hf : ∀ i,0 ≤ f i:=fun i=>
-   Z4d c (Z93 i) (Z94 c i) (regularFree i)
+   Z94 c i
  have hgh : ∀ i,0 ≤ z*g i+(1-z)*h i:=fun i=>
    Z9 c (classActual i) (Z19 c i) (classAffine i) z hz hNz
  have hR : ∀ i,-(c.K/1250) ≤ R i:=fun i=>
    (abs_le.mp (Z9q c (residuals i) (Z9i i))).1
  have hP : ∀ i,P i=F4.carried f g h i+R i:=by
    intro i
+   have ht:(∀ j:Fin 7,fits (FX.coefficients.getD j.val []) den=true):=by decide +kernel
    have he:=Z9s c.raw (FX.coefficients.getD i.val [])
-     (Zx regular endpoints lefts i)
+     (Zx regular endpoints lefts i) (ht i)
    rw [Z30] at he
    exact he
  have hglue:=F4.glue_lower P f g h R (c.K/1250) hz hz1 hf hgh hR hP
@@ -6952,7 +7738,7 @@ abbrev large {n:ℕ} (hn:9 ≤ n) (c:Data n) :
  nlinarith only [hglue,c.Z2,sq_nonneg c.Y]
 end F9
 namespace F0
-noncomputable def Z9f (k:ℕ):Configuration (k+k+1):=
+def Z9f (k:ℕ):Configuration (k+k+1):=
  fun i c=>if c=(if i.val ≤ k then 0 else 1) then 1 else 0
 abbrev axis0_apply (c:Fin 2):axis0 c=(if c=0 then 1 else 0):=by
  fin_cases c <;> rfl
