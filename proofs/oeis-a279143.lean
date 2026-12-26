@@ -1326,6 +1326,39 @@ lemma lt_ok {d n:Nat} {f:Nat->Bool}
   (hn:n<=2^d) (hf:allLt d n f=true) {i:Nat} (hi:i< n):f i=true:=by
  have hh:=all_true hf i (Nat.div_eq_of_lt (Nat.lt_of_lt_of_le hi hn))
  simpa only [show decide (n<= i)=false from decide_eq_false (by omega),Bool.false_or] using hh
+lemma every_of_forall {g:Nat->Bool} : ∀ (d l:Nat),
+    (∀ i, l*2^d <= i -> i < (l+1)*2^d -> g i=true) -> every g d l=true := by
+  intro d
+  induction d with
+  | zero =>
+      intro l h
+      simp only [every, Nat.pow_zero, Nat.mul_one]
+      exact h l (by omega) (by omega)
+  | succ d ih =>
+      intro l h
+      simp only [every, Bool.and_eq_true]
+      constructor
+      · apply ih (l*2)
+        intro i hi1 hi2
+        apply h i
+        · rw [Nat.pow_succ]; nlinarith
+        · rw [Nat.pow_succ]; nlinarith
+      · apply ih (l*2+1)
+        intro i hi1 hi2
+        apply h i
+        · rw [Nat.pow_succ]; nlinarith
+        · rw [Nat.pow_succ]; nlinarith
+
+lemma allLt_of_forall {d n:Nat} {f:Nat->Bool}
+    (hn:n<=2^d) (h:∀ i, i<n -> f i=true) : allLt d n f=true := by
+  apply every_of_forall d 0
+  intro i hi1 hi2
+  simp only [Nat.zero_mul, Nat.zero_add, Nat.one_mul, Nat.pow_zero] at hi2
+  by_cases hin : i < n
+  · simp [h i hin]
+  · have : n <= i := Nat.le_of_not_lt hin
+    simp [this]
+
 def pairs (f:Nat->Nat->Bool):=
  f 0 0&&f 0 1&&f 1 0&&f 1 1
 def nine (f:Nat->Nat->Bool):=
