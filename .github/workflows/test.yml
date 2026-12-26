@@ -427,7 +427,7 @@ jobs:
       - *get-tree
       - *open-tree   # (bash, git, jq and python only: no Node here)
       - name: The site's queue landed by the batch job (tools/site_batch.sh against a mock site)
-        run: bash tests/test_site_batch.sh
+        run: bash tests/test_site_batch.sh && bash tests/test_site_unread_rest.sh
       - name: Opt-in site landing coalescing (local bare origins)
         run: bash tests/test_site_land_coalesce.sh
       - name: This run's one read of the repository (.github/read_tree.sh, a Git that refuses reads)

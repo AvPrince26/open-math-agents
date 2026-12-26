@@ -2681,6 +2681,11 @@ done
 #   The site holds no receipt behind it either: the next claims name it (dead_batches, tools/batch_lib.sh).
 [[ -f $BC/open-queue.paths ]] || : > "$BC/open-queue.paths"   # none: every unread batch holds every later receipt
 [[ -f $BC/open-paths.moved ]] || : > "$BC/open-paths.moved"   # (none: every unread batch as its description says)
+# (the unread ones asked of the REST API first, tools/batch_lib.sh unread_rest_paths: each read whole holds only its own
+# files' receipts; SITE_UNREAD_REST=0: as before)
+rest_newest=""; for (( i = 0; i < N; i++ )); do [[ -n ${VERDICT[$i]} || -n ${WAIT[$i]:-} || ${AT_ISO[$i]} < $rest_newest ]] || rest_newest=${AT_ISO[$i]}; done
+rest_read=$(unread_rest_paths "$BC/open-paths.missing" "$BC/open-queue.paths" "$BC/open-paths.moved" "$BC/open-queue.paths.held" "$BC/open-paths.moved.held" "$BC/open-queue" "$rest_newest") || rest_read=0
+[[ ${rest_read:-0} == 0 ]] || log "claim $CLAIM: $rest_read unread batches read over REST: each holds only its own files' receipts"
 missing_holds=0
 for kind in missing nohead; do
   [[ -s $BC/open-paths.$kind ]] || continue
@@ -2695,7 +2700,7 @@ for kind in missing nohead; do
        FILENAME == ARGV[2] { listed[$1] = 1; has[$1 SUBSEP $2] = 1; next }
        $1 != me && ($2 !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$/ || $2 <= at) && (!($3 in listed) || ($3 in mv) || (($3, p) in has)) { if (!($3 in e)) { print $3; done = 1; exit } if (old == "") old = $3 }
        END { if (!done && old != "") print old " expired" }' \
-      "$BC/open-paths.moved" "$BC/open-queue.paths" "$BC/open-$kind")
+      "$BC/open-paths.moved.held" "$BC/open-queue.paths.held" "$BC/open-$kind")
     [[ -n $m_pr ]] || continue
     hold_hours=${SITE_MISSING_HOLD_HOURS:-120}; [[ $hold_hours =~ ^[0-9]+$ ]] || hold_hours=120; hold_hours=$(( 10#$hold_hours ))
     m_old=0; [[ $m_pr != *" expired" ]] || { m_old=1; m_pr=${m_pr% expired}; }
