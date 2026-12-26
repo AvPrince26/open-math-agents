@@ -31694,6 +31694,261 @@
     "mradon1337"
    ],
    "issue": 200962
+  },
+  "mo-468110": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/468110",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-468110.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-468110.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199301"
+   ],
+   "reason": "Community review (issue 199301): The MathOverflow post quotes a published theorem of Treharne and Fokas (2007) stating that the third-order ODE admits a solution via a Volterra integral equation, and asks how to derive it and whether the kernel is separable (answered via Deconinck, Trogdon, and Vasan, SIAM Review 2014). The formalization leaves out solution existence, the ODE-to-integral derivation, and kernel separability, formalizing only the reverse differentiation check of the already-published integral equation. Source: https://mathoverflow.net/questions/468110 Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-468110.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-468110.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199301
+  },
+  "mo-363141": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/363141",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-363141.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-363141.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199335"
+   ],
+   "reason": "Community review (issue 199335): The formal statement in `statements/mo-363141.lean` formalizes M. Winter's posted MathOverflow answer while dropping its eigenvalue-matching condition. Source: https://mathoverflow.net/questions/363141 Web search confirms M. Winter's answer compares eigenvalues of `C_p` and `C_q` alongside the normalized cross-covariance `C_pq`. Because `statements/mo-363141.lean` omits eigenvalue equality of `C_p` and `C_q` (contrary to the post's `forbid scaling` requirement), even `d = 1`, `p = (1, -1)`, `q = (2, -2)` satisfies every hypothesis with `det C_pq = 1` while admitting no orthogonal `X` such that `p = X q`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-363141.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-363141.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199335
+  },
+  "mo-236941": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/236941",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-236941.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-236941.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199428"
+   ],
+   "reason": "Community review (issue 199428): The formal statement in `statements/mo-236941.lean` replaces the MathOverflow question—which asks for a general characterization of when quotient spaces `G/H` and `G/K` of a finitely generated group `G` are (coarsely) quasi-isometric, and what mechanisms beyond automorphisms give quasi-isometries—with the restricted hypothesis `h : H ≤ K` and characterizes only when the literal canonical quotient map `p := Subgroup.quotientMapOfLE h` is itself a quasi-isometry (equivalent to uniformly bounded fiber diameter `∃ D, ∀ a b, p a = p b → Reach S H D a b`). Moreover, `proofs/mo-236941.lean` ignores both the symmetry (`∀ s ∈ S, s⁻¹ ∈ S`) and generation (`Subgroup.closure (S : Set G) = ⊤`) hypotheses on `S`. Source: https://mathoverflow.net/questions/236941 Verbatim source excerpt: - \"I would like to know if there is an interesting characterization of when $G/H$ is (coarsely) quasi-isometric to $G/K$. For instance, if $f$ is an automorphism of the group $G$ such that $f(H)\\cap K$ is finite and $f(S)=S$, then $f$ induces a quasi-isometry of $G/H$ to $G/K$. Are there other types of examples?\" Formal target excerpt (`statements/mo-236941.lean`): - `theorem main : ∀ (G : Type) [Group G] (S : Fi…",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199428
+  },
+  "mo-369500": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/369500",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-369500.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-369500.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199500"
+   ],
+   "reason": "Community review (issue 199500): On https://mathoverflow.net/questions/369500 the OP asks how to deduce N_{p^2} in GL_n(F_p) from n_{p^2} in U_n and vice versa, whereas statements/mo-369500.lean proves only generic Sylow double-counting over arbitrary finite groups G without GL_n(F_p), U_n, or resolving varying incidence multiplicities. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-369500.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-369500.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199500
+  },
+  "mo-458150": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/pull/180751",
+    "https://mathoverflow.net/questions/458150",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-458150.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-458150.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199529"
+   ],
+   "reason": "Community review (issue 199529): The formal statement in https://github.com/lefttosolve2/open-math-agents/pull/180751 omits the main questions of https://mathoverflow.net/questions/458150 and cherry-picks a trivial preliminary remark: - https://mathoverflow.net/questions/458150 ('Maximal p-extension and pro-p extension') asks `Q_1` (terminology of p-extensions vs pro-p extensions and the union `L_infty` of p-Hilbert class fields), `Q_2` (existence and distinction of maximal pro-p vs maximal p-extensions), and under 'Another question' asks about the profinite topology on `X = Gal(L_infty/F_infty)`, continuity of the Iwasawa-algebra action, and non-commutative/general local-ring coefficient topologies. - The Lean statement explicitly leaves out all of `Q_1`, `Q_2`, module continuity, and generalizations, formalizing only that the `(p)`-adic, `(X)`-adic, and `(p, X)`-adic `Ideal.adicTopology` topologies on `Z_p[[T]]` are distinct (proved in 30 lines via `constantCoeff` and `coeff`). Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-458150.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-458150.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199529
+  },
+  "mo-159897": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/159897",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-159897.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-159897.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199778"
+   ],
+   "reason": "Community review (issue 199778): The formal statement in `statements/mo-159897.lean` (PR #130456) omits the homotopy `U_epsilon(E)` requested in the MathOverflow question and instead refutes the unperturbed `E` condition on `stdSimplex R (Fin 2)`. Source: https://mathoverflow.net/questions/159897 Verbatim closing question: - \"What I need for my proof is the following: Given a fixed closed and convex set $E$ as above I need to construct sets $U_\\epsilon(E)$ such that $U_\\epsilon(E)$ is closed, $U_\\epsilon(E)$ varies continuously with $\\epsilon0$, the interior of $U_\\epsilon(E)$ is open for $\\epsilon0$, $\\{(1+\\epsilon) x^\\dagger\\} = \\arg \\sup_{\\vec x\\in U_\\epsilon(E)} -\\sum_{i=1}^n x_i\\log(x^\\dagger_i)$, the boundary of $U_\\epsilon(E)$ is nowhere piece-wise linear and $\\lim_{\\epsilon\\rightarrow 0}U_\\epsilon(E)=E$. ... can I prove the existence of such a homotopy.\" The docstring of `statements/mo-159897.lean` itself states: \"The proposed homotopy is omitted.\" Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-159897.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-159897.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199778
+  },
+  "mo-296574": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/296574",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-296574.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-296574.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/199830"
+   ],
+   "reason": "Community review (issue 199830): Source `https://mathoverflow.net/questions/296574` asks whether `H^p_loc(ℍ)` convergence implies `H^q_loc(ℍ)` convergence (`q ≤ p`) and how `1` and `∞` fit with `L^p(ℝ) ≅ H^p(ℍ)` (`p 1`). PR #194185 (50 proof lines) defines `hseminorm p f a b := ⨆ y 0, eLpNorm ... (volume.restrict (Icc a b))`, proving `q ≤ p` slice-by-slice via `eLpNorm_le_eLpNorm_mul_rpow_measure_univ` on `[a, b]` and using `DifferentiableOn ℂ` solely for continuity/measurability. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-296574.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-296574.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 199830
+  },
+  "mo-254332": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/254332",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-254332.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-254332.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200235"
+   ],
+   "reason": "Community review (issue 200235): Live MO post https://mathoverflow.net/questions/254332 (`answers=0`, 4 comments) asks for asymptotic techniques for largest positive roots under a recurrence schema. Rather than fixing concrete `(f, g)` or studying asymptotic methods, `statements/mo-254332.lean` states `∀ L 0, ∃ P a g f, ...`, allowing `proofs/mo-254332.lean` to take `f _ = 1`, rescale `Q n = ∏ (1 + (i+1) X)` by `(L n)⁻¹`, and define `g n k := (a n k - a (n-1) k) / a (n-1) (k-1)` so the recurrence reduces identically to `X = Y + ((X - Y) / Z) * Z`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-254332.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-254332.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 200235
+  },
+  "mo-408532": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/408532",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-408532.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-408532.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200373"
+   ],
+   "reason": "Community review (issue 200373): Full question at https://mathoverflow.net/questions/408532 asks whether compact semitopological semigroups with zero admit nonzero 0-minimal idempotents under the ideal-square condition. By omitting any nontriviality assumption on S, the formalization permits the degenerate trivial disproof using the single-element semigroup {0}. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-408532.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-408532.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 200373
+  },
+  "mo-411997": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/411997",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-411997.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-411997.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200375"
+   ],
+   "reason": "Community review (issue 200375): The question at https://mathoverflow.net/questions/411997 asks for asymptotic formulas or upper/lower bounds as m - infinity for the number of bounded solutions to a_1 x_1 + ... + a_k x_k ≡ 0 (mod m). The formalization states no asymptotic limit or general bound, proving only an exact finite Fourier sum identity (without using k = 2, a_i != 0, or 0 c_i 1) and one trivial special case. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-411997.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-411997.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 200375
+  },
+  "mo-387310": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/387310",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-387310.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-387310.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200381"
+   ],
+   "reason": "Community review (issue 200381): Verified live MathOverflow thread https://mathoverflow.net/questions/387310 verbatim (Comment 1 cites Garofalo `arXiv:1712.03347` noting the s-harmonic Bochner question is not known). `statements/mo-387310.lean` defines `fractionalLaplacian` without a principal value (`∫ y in {x}ᶜ, (f x - f y) * K y`), forces integrability of `(g x i - g y i) * K y` by assumption (which fails Lebesgue-wise for `1/2 = s 1` when `∇²u(x) ≠ 0`), omits `s`-harmonicity `(-Δ)^s u = 0` altogether, and proves only `a^2 - b^2 = 2a(a-b) - (a-b)^2` integrated against `K` (`ring`). Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-387310.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-387310.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 200381
+  },
+  "mo-209080": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/209080",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-209080.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-209080.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200963"
+   ],
+   "reason": "Community review (issue 200963): - Source: https://mathoverflow.net/questions/209080 - MO asks for a practical method for a 1M-variable constrained nonlinear least-squares problem (addressed via convex QP relaxation in Answer 209135). - The formalization drops full-rank Z and algorithmic tractability, stating only equivalence between squared constraints and minimizing over all 2^(2(m+1)) sign vectors. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-209080.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-209080.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 200963
+  },
+  "mo-102487": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/200967"
+   ],
+   "reason": "Community review (issue 200967): Question (MO 102487, no answers): for a Hilbert space H of functions spanned by a frame {f_n} with dual frame {g_n}, the reproducing kernel is K(y,y') = Σ_n f_n(y) g_n(y'), with f(y) = ∫ f(y')K(y,y')dy'. *\"Under what conditions is this frame-based kernel a convolution kernel?\"* The formal statement replaces this with **finite** sums K = Σ_{in} a_i(x) b_i(y) of ℓ²-functions on an infinite *discrete* group. It shows such a K is a convolution kernel only if K = 0, plus a one-term example on ℤ that is not convolution. This is a degenerate reading: - The asker's kernel is an infinite frame expansion that reproduces an infinite-dimensional H, typically a space of functions on ℝ (the integral ∫…dy'). A finite truncation is a finite-rank operator and never reproduces such an H. That a finite-rank kernel cannot be translation-invariant on an infinite group (the translates of a nonzero f span an infinite-dimensional space) is immediate, and it says nothing about the question. - The actual answer goes the other way for the natural examples. In shift-invariant spaces the frame kernel *is* a convolution. For example, in the Paley–Wiener space PW_π with the sinc frame {sinc(·−n)} (an orthonormal…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "drdedge",
+    "jswiergo"
+   ],
+   "issue": 200967
+  },
+  "mo-210237": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/210237",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-210237.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-210237.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200970"
+   ],
+   "reason": "Community review (issue 200970): - Live MO 210237 (https://mathoverflow.net/questions/210237) already grants: 'Now, this two ways to introduce the elimination rules let us build the same functions (in the sense in which a function is his graph)', and asks why one insists on a unique elimination rule (answered in QC 521152 regarding definitional equality). - `statements/mo-210237.lean` merely proves `((stepPair step)^[n] (0, z)).2 = Nat.rec z step n` and `Nat.rec z (fun _ = step) n = step^[n] z`, bypassing the meta-theoretic / definitional-equality question. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-210237.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-210237.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200970
+  },
+  "mo-148548": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/148548",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-148548.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-148548.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200979"
+   ],
+   "reason": "Community review (issue 200979): - Live MO question (https://mathoverflow.net/questions/148548) asks: 'For each d = 1, I am trying to define an operation, star_d, so that f(z) star_d conj(f(conj(z))) has the form lambda^d sum_{k=d+1}^infty a_k conj(a_{k-d}) z^k. Has anybody come across this before?' (Answer 148601 discusses the Hadamard integral). - `statements/mo-148548.lean` defines no binary operator on holomorphic functions and instead invents a unary sequence `lagged d scale a` proving only `1 = radius` and `AnalyticOnNhd` on `Metric.eball 0 1`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-148548.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-148548.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200979
+  },
+  "mo-151489": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/151489",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-151489.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-151489.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200980"
+   ],
+   "reason": "Community review (issue 200980): - Live MO question (https://mathoverflow.net/questions/151489) asks purely 'What do we know about the generating function of chi(n) ... Are there some references I could take a look at?' (comments QC 388507 and QC 388530 only suggest integral transforms and an MSE pointer). - `statements/mo-151489.lean` fabricates an unrequested claim that `sum_{p prime} X^p` in `C[[X]]` satisfies `not exists P Q : Polynomial C, Q.coeff 0 != 0 /\\ Q * F = P`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-151489.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-151489.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200980
   }
  },
  "known": {
@@ -59760,6 +60015,87 @@
     "mradon1337"
    ],
    "issue": 200960
+  },
+  "mo-207547": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/pull/170286",
+    "https://mathoverflow.net/questions/207547",
+    "https://github.com/lefttosolve2/open-math-agents/issues/188013"
+   ],
+   "reason": "Community review (issue 188013): - Proof: https://github.com/lefttosolve2/open-math-agents/pull/170286 (@CydeWeys, antigravity / Gemini, proof file proofs/mo-207547.lean). Upstream commit checked: 2f83f149be (proof commit d4e0aacce3). - Statement: statements/mo-207547.lean - Source: https://mathoverflow.net/questions/207547 ## Verdict: ALREADY KNOWN. The statement faithfully formalizes the asker's observation, but the thread's only answer (2015) says \"This is well known in basic wavelet theory\" and gives the proof. ## Side-by-side | Source | Lean | |---|---| | \"for real-valued finitely supported functions φ ∈ L²(ℝ)\" | `φ : ℝ → ℝ`, `MemLp φ 2 volume`, `HasCompactSupport φ` | | \"T(x) := Σ_{n∈ℤ} \\|φ̂(x+2πn)\\|² is only a trigonometric polynomial T(x) = a₀ + a₁cos(x) + … + aₙcos(nx)\" | `∃ N a, ∀ x, HasSum (fun n : ℤ = ‖∫ φ(t) e^{−i(x+2πn)t} dt‖²) (Σ_{k≤N} a k · cos(k x))`. This holds pointwise for every x, with the convention φ̂(ξ) = ∫ φ(t) e^{−iξt} dt. Faithful, and if anything stronger than the a.e. statement the asker worried about | | \"Does anybody know why this happens?\" | the observation itself is what is formalized. That is the natural reading | ## Evidence that it was already known - Answer 208130 (user71040, 2…",
+   "reporter": "DreamingOfClouds",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 188013
+  },
+  "mo-67085": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://arxiv.org/abs/1111.4963",
+    "https://mathoverflow.net/questions/67085",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-67085.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-67085.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200050"
+   ],
+   "reason": "Community review (issue 200050): The bounded-height enumeration framework formalized in `statements/mo-67085.lean` and `proofs/mo-67085.lean` (PR #194546) addresses a question already solved in the literature by John R. Doyle and David Krumm, \"Computing algebraic numbers of bounded height\" (https://arxiv.org/abs/1111.4963 , Math. Comp. 84 (2015), 2867-2891, thanking Xander Faber). Source: https://mathoverflow.net/questions/67085 Prior art paper: https://arxiv.org/abs/1111.4963 Verbatim excerpts from https://arxiv.org/abs/1111.4963 : - Section 1: \"For any $\\alpha,\\beta\\in\\mathcal{O}_K$ with $\\beta\\neq 0$, $H_K(\\alpha/\\beta)=N(\\alpha,\\beta)^{-1}\\prod_{v\\in M_K^{\\infty}}\\max\\{|\\alpha|_v^{n_v},|\\beta|_v^{n_v}\\}$.\" (First conjunct of `main`.) - Acknowledgements & Theorem 2.1: explicitly resolves Faber's question of turning Schanuel's theorem into an algorithm via ideal class representatives, fundamental units, and bounded-norm/box pairs. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-67085.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-67085.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 200050
+  },
+  "oeis-a229046": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://oeis.org/A229046",
+    "https://doi.org/10.1016/j.dam.2019.01.035",
+    "https://arxiv.org/abs/2401.10027",
+    "https://arxiv.org/abs/2508.21318",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/oeis-a229046.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/oeis-a229046.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200111"
+   ],
+   "reason": "Community review (issue 200111): Verbatim source and prior proofs: - OEIS A229046 (https://oeis.org/A229046) records Martinez & Savage Conjecture 2.13 and Peter Bala's alternative o.g.f., plus Alois P. Heinz's formula a(n) = Sum_{k=0..floor(n/2)} k! * Stirling2(n-k+1, k+1). - Wenqin Cao, Emma Yu Jin, and Zhicong Lin, Enumeration of inversion sequences avoiding triples of relations, Discrete Applied Mathematics (2019), https://doi.org/10.1016/j.dam.2019.01.035 (author copy http://www.emmayujin.at/Pubs/CaoJinLin19.pdf), Theorem 7.1 and Proposition 7.2 (pp. 13-14), prove |{e in I_n(-,-,=) : dist(e) = n-k}| = (k-1)! * S_2(n-k+1, k), settling Martinez & Savage Conjecture 2.13 (arXiv:1609.08106). - Giulio Cerbai, Pattern-avoiding modified ascent sequences, https://arxiv.org/abs/2401.10027 (2024), Section 4.3 Proposition 4.1, notes that A105795 and A229046 lacked formal o.g.f. proofs and establishes F(t) = Sum_{i=0} t^i / ((1-i*t)*(1+t)^(i+1)), giving Bala's o.g.f. for A229046 as ((1+t)*F(t)-1)/t. See also Chern & Fu, https://arxiv.org/abs/2508.21318 . Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/oeis-a229046.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs…",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "AlfredMelson",
+    "Cameron-Lyons"
+   ],
+   "issue": 200111
+  },
+  "mo-355411": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/200964"
+   ],
+   "reason": "Community review (issue 200964): Question (MO 355411, no answers): |A(M,n)| = #{x ≤ M : p_n | x, p_k ∤ x for k n}. *\"I've been unable to find a name for A(M,n) in terms of known objects, or bounds on its order.\"* The formal statement is the inclusion–exclusion count: |A(M,p)| = Σ_{d | P(p)} μ(d)·⌊M/(p d)⌋, where P(p) is the product of the primes below p. I checked the definition (`count`: x ≠ 0, p | x, no smaller prime divides x) and the formula. Writing x = p·y, the count is #{y ≤ ⌊M/p⌋ : y has no prime factor p}, and Möbius inversion over the divisors of P(p) gives the formula. Correct and faithful. But this is the textbook Legendre sieve. In the standard notation of prime-counting algorithms (Meissel–Lehmer), |A(M,n)| = φ(⌊M/p_n⌋, n−1), the partial sieve function. Legendre's formula is φ(x,a) = Σ_{d | p_1⋯p_a} μ(d)⌊x/d⌋. See e.g. Riesel, *Prime Numbers and Computer Methods for Factorization*, ch. 1, or Lagarias–Miller–Odlyzko, \"Computing π(x): the Meissel–Lehmer method\", Math. Comp. 44 (1985). The asymptotic side the asker asks about is covered by Buchstab's function: φ(x, a) ~ x·ω(u)/log p_a with u = log x / log p_a, in the appropriate range. So the formal statement is a standard identity (it answers \"a name i…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200964
+  },
+  "mo-209995": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/209995",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-209995.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-209995.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200969"
+   ],
+   "reason": "Community review (issue 200969): - Live MO 209995 (https://mathoverflow.net/questions/209995) already notes `E[N] = sum P(A_i)` (giving the linear Markov bound `k * mu S = n * alpha`). - Verbatim Answer 210030 proves the quadratic bound via the `n x n` matrix `a_{i,j} = d`: each `x` in at least `k` events contributes `2 binom(k,2) = k(k-1)` off-diagonal pairs out of at most `2d binom(n,2) = d n(n-1)`, giving `P(N = k) = n(n-1)/(k(k-1)) alpha^2`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-209995.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-209995.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 200969
   }
  },
  "checked": {
@@ -63101,6 +63437,49 @@
     "mradon1337"
    ],
    "issue": 200959
+  },
+  "mse-2645263": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/200975"
+   ],
+   "reason": "Community review (issue 200975): Question (math.SE 2645263, 2018): conjecture that ⌊exp(p_{n²}#/p_{n²+1})⌋ is a perfect square for every n ≥ 1, based on n = 1 (1²) and n = 2 (⌊e^{210/11}⌋ = 13981²). The one answer (score 2) only argues heuristically that this is likely coincidence. It gives no computation, and the asker's edit says k₃² has about 3,340,970 digits. Statement check: p_i = `Nat.nth Nat.Prime (i−1)` (p₁ = 2), primorial(n) = ∏_{i=1}^n p_i, and `main` is the conjecture for all n ≥ 1. Faithful. Disproof (674 lines), at n = 3. p₉# = 223092870 and p₁₀ = 29, so the number is ⌊e^{223092870/29}⌋ = ⌊y²⌋ with y = e^{111546435/29}. The proof encloses 2^{5590000}·y between binary numerals lo and lo+2. It obtains this as (e^{111546435/(29·2^256)})^{2^256}, with block-wise certified squaring (`binaryBlock`, `squareBounds`, `endCheck`). From this it derives k + ½ y k + 1 for an integer k ≥ 1. Then k² + k y² (k+1)², so ⌊y²⌋ lies strictly between two consecutive squares and is not a square. I checked: - the reduction (n = 3 gives exponent 223092870/29 = 2·111546435/29, and p₁₀ = 29 via `prime_values`); - the final number-theoretic step; - that the file uses no `native_decide`, so the multi-million-bit arithmetic is che…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "CydeWeys",
+    "mradon1337"
+   ],
+   "issue": 200975
+  },
+  "mo-289985": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/200978"
+   ],
+   "reason": "Community review (issue 200978): Question (MO 289985): for rational G (n×m, full column rank on the circle), rational P (m×m, positive definite on the circle), constant A, B and Δ = A*PB + B*PA, does tr∫ G*XG·G*ΔG dθ/2π = 0 for all Hermitian X imply G*ΔG ≡ 0? The only answer is by the asker, and it settles only the special case P = p·M. Statement check: entries of G and P are rational functions restricted to e^{iθ} with denominators nonvanishing on the circle. Full column rank is `Injective (G θ).mulVec`, and P(θ) is PosDef. `pairing` is the normalised trace integral of the question, `delta` matches Δ, and the conclusion is G*ΔG = 0 for all θ. The special case is correctly not asserted. Faithful. Counterexample (131 lines, no sorry), recomputed by hand. n = m = 2, G = A = I, B = [[0,1],[−1,0]], P = diag(a,b) with a = 1 + cosθ/2 and b = 1 − cosθ/2. These are rational on the circle (1 ± (z+z⁻¹)/4) and positive definite, since a, b ∈ [½, 3/2]. - Δ = PB + BᵀP = [[0, a],[−b, 0]] + [[0, −b],[a, 0]] = [[0, cosθ],[cosθ, 0]]. - With G = I the condition reads tr∫ XΔ dθ/2π = tr(X·∫Δ dθ/2π) = 0, and ∫_{−π}^{π} cosθ dθ = 0. So it holds for every X. - But G*ΔG = Δ ≢ 0. So the answer to the main question is no, by a minimal expl…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "drdedge",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200978
+  },
+  "mo-278548": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/200983"
+   ],
+   "reason": "Community review (issue 200983): Question (MO 278548): in an r×r grid with at most r/10⁵ red vertices, is there a vertex v such that for every dyadic i = 2^k (1 ≤ k ≤ log₂ r) the annulus C_i(v) = B_i(v) ∖ B_{i/2}(v) contains at most i red vertices? The only MO answer is explicitly *\"not an answer … only an extended comment\"*. Statement check: - Grid distance is the ℓ¹ graph distance (the question allows balls or square subgrids). - The annulus is i/2 d ≤ i, intersected with the grid. - k ≥ 1 and 2^k ≤ r is the question's range. - 100000·#red ≤ r is \"at most r/10⁵\". - The conclusion is ∃ v with every annulus count ≤ 2^k. Faithful. The claim is true by an averaging/union bound, which I re-derived. For a fixed i, Σ_v #red(C_i(v)) ≤ #red·|B_i| ≤ #red·(2i²+2i+1). So the number of v whose annulus holds more than i reds is at most #red·(2i²+2i+1)/(i+1) ≤ 2·#red·(i+1). Summed over dyadic i ≤ r this gives at most about 4·#red·(2r) ≤ 8r²/10⁵ r² bad vertices, so some v is good at every scale. The Lean proof (201 lines, no sorry) certifies the claim. Its combinatorics are of this counting type. The result answers the question affirmatively (with a lot of room in the constant 10⁵). It is elementary, but MO has no answer. Confi…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200983
   }
  }
 }
