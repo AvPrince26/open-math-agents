@@ -94,20 +94,10 @@ theorem main_proof : type_of% @OMA.S_oeis_a259290.main := by
   have h1 : A259290 1 = 10 := by exact_mod_cast (by rw [A259290_eq_sum, rowCount_succ 0, rowCount_zero]; decide : (A259290 1 : ℤ) = 10)
   have h2 : A259290 2 = 26 := by exact_mod_cast (by rw [A259290_eq_sum, rowCount_succ 1, rowCount_succ 0, rowCount_zero]; decide : (A259290 2 : ℤ) = 26)
   refine ⟨?_, ?_⟩
-  · set F : PowerSeries ℤ := mk fun n => if n = 0 then 0 else (A259290 n : ℤ)
-    rw [show (1 - X - 4 * X ^ 2) * F = F - X ^ 1 * F - C 4 * (X ^ 2 * F) by
-        change _ = F - X ^ 1 * F - (4 : PowerSeries ℤ) * (X ^ 2 * F); rw [pow_one]; ring,
-      show 2 * (X : PowerSeries ℤ) * (5 + 8 * X) = C 10 * X + C 16 * X ^ 2 by
-        change _ = (10 : PowerSeries ℤ) * X + (16 : PowerSeries ℤ) * X ^ 2; ring]
-    ext n
-    simp only [map_add, map_sub, coeff_C_mul, coeff_X_pow_mul', coeff_X_pow, coeff_X]
-    by_cases hn2 : n ≤ 2
-    · interval_cases n <;> simp [F, h1, h2]
-    · simp only [F, coeff_mk, show n ≠ 0 by omega, show n ≠ 1 by omega, show n ≠ 2 by omega,
-        show 1 ≤ n by omega, show 2 ≤ n by omega, show n - 1 ≠ 0 by omega, show n - 2 ≠ 0 by omega, ↓reduceIte, mul_zero, add_zero]
-      have := A259290_rec (n - 3)
-      simp only [show n - 3 + 3 = n by omega, show n - 3 + 2 = n - 1 by omega, show n - 3 + 1 = n - 2 by omega] at this
-      linarith
+  · ext (_|_|_|m) <;>
+      simp [h1,h2,pow_succ,mul_add,sub_mul,mul_assoc,coeff_succ_X_mul,
+        coeff_X,coeff_C_mul,coeff_mul_C,-eq_intCast,← map_ofNat (C : ℤ →+* _)]
+    linear_combination A259290_rec m
   · intro n hn
     have hs : Real.sqrt 17 ^ 2 = 17 := Real.sq_sqrt (by norm_num)
     suffices h : ∀ k : ℕ, (A259290 (k + 1) : ℝ) * Real.sqrt 17 =
