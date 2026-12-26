@@ -58,6 +58,17 @@ jobs:
           echo "rented runner: $EVENT on $REF of $REPOSITORY"
       - uses: actions/checkout@v4
         with: { ref: main, path: base }
+      # The number of review slots is the number of copies of main the disk holds when the merger starts (tools/merger_loop.sh,
+      # MAXS), so space taken by preinstalled SDKs the merger never uses costs slots. GitHub-hosted runners only (thrown
+      # away after the job). Never stops the merger: a failure or 5 minutes go on to the next step with the space there is.
+      - name: Free runner disk for merger slots
+        if: ${{ runner.environment == 'github-hosted' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          df -m /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          df -m /
       - name: Verdicts and backlog, in a loop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
