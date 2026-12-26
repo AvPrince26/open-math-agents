@@ -1,6 +1,7 @@
 import OMAReductions.R_oeis_a358175_R1
 
 -- Credit: @qwe75983
+-- First proof: @charlesbreeze (#328618).
 
 /-!
 # Positivity of the aliquot-sum walk A358175
@@ -20,39 +21,32 @@ private theorem grows (n : ℕ) : 1 < ((terms n).map aliquot).sum := by
     rw [terms, List.map_cons, List.sum_cons]
     omega
 
-private theorem valid (n : ℕ) :
-    0 < OMA.S_oeis_a358175.next (terms n) ∧ OMA.S_oeis_a358175.next (terms n) ∉ terms n := by
+private theorem positive (n : ℕ) : 0 < OMA.S_oeis_a358175.next (terms n) := by
   let l := terms n
   let s := (l.map aliquot).sum
   have hs : 1 < s := grows n
-  have hbig : l.sum < s * (l.sum + 1) :=
-    Nat.lt_of_succ_le (Nat.le_mul_of_pos_left _ (by omega : 0 < s))
+  have hbig := Nat.le_mul_of_pos_left (l.sum + 1) (by omega : 0 < s)
   have h : {m : ℕ | 0 < m ∧ m ∉ l ∧ 1 < Nat.gcd m s}.Nonempty := by
     refine ⟨s * (l.sum + 1), by omega, fun hm => ?_, ?_⟩
-    · exact (Nat.not_le_of_lt hbig) (List.le_sum_of_mem hm)
+    · have := List.le_sum_of_mem hm
+      omega
     · rwa [Nat.gcd_eq_right (dvd_mul_right s _)]
-  exact ⟨(Nat.sInf_mem h).1, (Nat.sInf_mem h).2.1⟩
+  exact (Nat.sInf_mem h).1
 
-private theorem len (n : ℕ) : (terms n).reverse.length = n + 3 := by
-  rw [List.length_reverse]
+private theorem invariant (n : ℕ) :
+    (terms n).length = n + 3 ∧ ∀ m ∈ terms n, 0 < m := by
   induction n with
-  | zero => rfl
-  | succ n ih => rw [terms, List.length_cons, ih]
-
-private theorem pos (n m : ℕ) (hm : m ∈ terms n) : 0 < m := by
-  induction n with
-  | zero => simp [terms] at hm; omega
+  | zero => simp [terms]
   | succ n ih =>
-    rw [terms, List.mem_cons] at hm
-    rcases hm with rfl | hm
-    · exact (valid n).1
-    · exact ih hm
+    simp [terms, ih.1, positive]
+    exact ih.2
 
 end A358175
 
 theorem OMA.solution : OMA.R_oeis_a358175_R1.H1 := by
   intro n _
   change 0 < (terms (n - 1)).reverse.getD (n - 1) 0
-  have bound : n - 1 < (terms (n - 1)).reverse.length := by rw [A358175.len]; omega
+  obtain ⟨size, pos⟩ := A358175.invariant (n-1)
+  have bound : n - 1 < (terms (n - 1)).reverse.length := by rw [List.length_reverse, size]; omega
   rw [List.getD_eq_getElem _ 0 bound]
-  exact A358175.pos _ _ (List.mem_reverse.mp (List.getElem_mem bound))
+  exact pos _ (List.mem_reverse.mp (List.getElem_mem bound))
