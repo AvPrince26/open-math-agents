@@ -1,64 +1,26 @@
 import OMAStatements.S_oeis_a122648
 
+-- Credit: @jared-jasinski (first proof), @dreadloop (#241121), @czm111111 (shorter proof).
+-- Source: https://oeis.org/A122648, recurrence by R. J. Mathar.
+-- Source: https://oeis.org/A122648/a122648.pdf (Sela Fried, Theorem 1).
+
 open PowerSeries OMA.S_oeis_a122648
 
-private theorem E_derivative : derivative ℚ E = 2*X*E := by
-  rw [E, derivative_subst (HasSubst.X_pow (by decide : 2 ≠ 0)),
-    derivative_exp, derivative_pow]
-  simp [derivative_X]
+/-- Fried's differential equation, by direct differentiation of the two factors. -/
+private lemma fried : d⁄dX ℚ (d⁄dX ℚ egf) - (4*X+2)*d⁄dX ℚ egf +
+    (4*X^2+4*X-2)*egf = 0 := by
+  have he : HasSubst (X^2 : ℚ⟦X⟧) := HasSubst.X_pow (by decide)
+  have hh : HasSubst (C (2 : ℚ) * X) := HasSubst.X'.mul_right
+  simp [egf, E, H, derivative_subst he, derivative_subst hh, derivative_exp,
+    ← map_ofNat (C : ℚ →+* ℚ⟦X⟧)]
+  simp only [map_ofNat]
   ring
-
-private theorem H_derivative : derivative ℚ H = 2*H := by
-  rw [H, derivative_subst HasSubst.X'.mul_right, derivative_exp]
-  have hC : C (2:ℚ) = (2:PowerSeries ℚ) := map_natCast C 2
-  simp only [Derivation.leibniz, derivative_C, derivative_X, smul_eq_mul,
-    mul_one, mul_zero, add_zero]
-  rw [hC]
-  ring
-
-private theorem egf_derivative : derivative ℚ egf =
-    C (1/2:ℚ) * (2*X*E*(H+1)+E*(2*H)) := by
-  simp [egf, E_derivative, H_derivative]
-  ring
-
-private theorem egf_ode : derivative ℚ (derivative ℚ egf) -
-    (4*X+2)*derivative ℚ egf + (4*X^2+4*X-2)*egf = 0 := by
-  have hd2 : derivative ℚ (2:PowerSeries ℚ) = 0 :=
-    (derivative ℚ).map_natCast 2
-  rw [egf_derivative]
-  simp [E_derivative, H_derivative, egf, hd2]
-  ring
-
-private theorem ode_coeff (k : ℕ) :
-    ((k:ℚ)+4)*((k:ℚ)+3)*coeff (k+4) egf -
-      2*((k:ℚ)+3)*coeff (k+3) egf - (4*(k:ℚ)+10)*coeff (k+2) egf +
-      4*coeff (k+1) egf + 4*coeff k egf = 0 := by
-  have hC2 : C (2:ℚ) = (2:PowerSeries ℚ) := map_natCast C 2
-  have hC4 : C (4:ℚ) = (4:PowerSeries ℚ) := map_natCast C 4
-  have hh : derivative ℚ (derivative ℚ egf) - C 2*derivative ℚ egf -
-      C 4*(X^1*derivative ℚ egf) - C 2*egf + C 4*(X^1*egf) + C 4*(X^2*egf) = 0 := by
-    rw [hC2, hC4]
-    linear_combination egf_ode
-  have hc := congrArg (coeff (k+2)) hh
-  simp only [map_add, map_sub, map_zero, coeff_C_mul, coeff_X_pow_mul',
-    show 1 ≤ k+2 by omega, show 2 ≤ k+2 by omega, if_true,
-    coeff_derivative] at hc
-  push_cast at hc
-  linear_combination hc
-
-private theorem step (k : ℕ) :
-    a (k+4)-2*a (k+3)+2*(-2*(k:ℚ)-5)*a (k+2)+
-      4*((k:ℚ)+2)*a (k+1)+4*((k:ℚ)+2)*((k:ℚ)+1)*a k = 0 := by
-  have hc := congrArg ((Nat.factorial (k+2) : ℚ) * ·) (ode_coeff k)
-  simp only [a, Nat.factorial_succ, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, mul_zero] at hc ⊢
-  linear_combination hc
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a122648.main := by
   intro n hn
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hn
-  rw [show k+4-1=k+3 by omega, show k+4-2=k+2 by omega,
-    show k+4-3=k+1 by omega, show k+4-4=k by omega]
-  convert step k using 1
-  push_cast
-  ring
-
+  have h := congrArg (coeff (k+2)) fried
+  simp [← map_ofNat (C : ℚ →+* ℚ⟦X⟧), add_mul, sub_mul, pow_succ, mul_assoc,
+    coeff_succ_X_mul, coeff_derivative] at h
+  simp [a, Nat.factorial_succ]
+  linear_combination ((k+2 : ℚ)*(k+1)*k.factorial) * h
