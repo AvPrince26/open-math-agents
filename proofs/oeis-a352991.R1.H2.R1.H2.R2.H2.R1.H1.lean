@@ -86,7 +86,8 @@ private theorem prefixSpec (n : ℕ) (hn : n ≤ 300) :
     obtain ⟨hl, hv⟩ := ih (by omega)
     have hw : digitCount [n+1] = width (n+1) := by
       simpa [digitCount] using digitWidths ⟨n+1, by omega⟩ (by change 1 ≤ n+1; omega)
-    have one : concat [n+1] = n+1 := by simp [concat, Nat.ofDigits_digits]
+    have one : concat [n+1] = n+1 := by
+      rw [concat, List.reverse_singleton, List.flatMap_singleton, Nat.ofDigits_digits]
     rw [List.range'_1_concat, Nat.add_comm 1 n, catCount, catValue, hl, hv,
       hw, one, countD, preD, Nat.add_comm (width (n+1))]
     exact ⟨rfl, rfl⟩
