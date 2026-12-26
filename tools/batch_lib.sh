@@ -373,7 +373,9 @@ build_open_paths() {
       (( refused )) || echo "open batches map: GitHub refused a fetch of heads (HTTP 429) a short time ago: none fetched for ${cool} s more, those not here left unread" >&2
       refused=1; : > "$out.partial"; return 1
     fi
-    if git_told "$out.fetch.err" timeout "$left" git -C "$WS" fetch -q --no-tags origin "$@" 2> /dev/null; then
+    # (negotiated from main as here, ntips above: without it git offers every open batch's head here, several requests a
+    # fetch, each one GitHub can refuse: 26 Dec, one refused fetch left 54 of a claim's 141 files waiting)
+    if git_told "$out.fetch.err" timeout "$left" git -C "$WS" fetch -q --no-tags "${ntips[@]}" origin "$@" 2> /dev/null; then
       hfetched=$(( hfetched + $# )); return 0   # (a pause that another map set stays: it ends by its own time)
     fi
     fails=$(( fails + 1 ))
@@ -1860,7 +1862,8 @@ _open_blocker_has() {  # $1 the map, $2 the batch, $3 the path: 0 it has the fil
     fetched=0; [[ -f $map.recheck ]] && fetched=$(awk -F'\t' '$3 == "fetch"' "$map.recheck" | wc -l)
     if (( fetched < max )); then
       how=fetch
-      if _bop_git 120 -C "$WS" fetch -q --no-tags --refmap= origin "+refs/pull/$n/head:refs/batch/open/$n" 2>/dev/null; then
+      main_tips
+      if _bop_git 120 -C "$WS" fetch -q --no-tags --refmap= "${MAIN_TIPS[@]}" origin "+refs/pull/$n/head:refs/batch/open/$n" 2>/dev/null; then
         cur=$(_bop_git 0 -C "$WS" rev-parse -q --verify "refs/batch/open/$n^{commit}" 2>/dev/null) || cur=unknown
       else cur=unknown; fi
     else
@@ -2281,7 +2284,8 @@ _bop_whole_keep() {  # $1 kept dir, $2 the map, $3 the extra object directories 
     done < <(awk 'FILENAME == ARGV[1] { if ($2 == "commit") h[$1] = 1; next } !($1 in h)' "$out.several.here" "$out.several.t")
     if (( ${#want[@]} && ! ${refused:-0} && $(_map_cooldown "$kept") == 0 )); then
       left=$(_heads_left 60 "$end") || { : > "$out.whole"; return 0; }
-      timeout "$left" git -C "$WS" fetch -q --no-tags --refmap= origin "${want[@]}" 2> "$out.several.err" ||
+      main_tips
+      timeout "$left" git -C "$WS" fetch -q --no-tags --refmap= "${MAIN_TIPS[@]}" origin "${want[@]}" 2> "$out.several.err" ||
         { if _map_throttled "$out.several.err"; then _map_note_refused "$kept"; fi; }
     fi
     while read -r sha mb ref; do

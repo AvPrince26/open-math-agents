@@ -26,6 +26,8 @@ case " \$* " in *" ls-remote "*"refs/pull/*/head"*) [[ ! -e "$T/lsfail" ]] || { 
 *" fetch "*"refs/pull/"*)
   if [[ -e "$T/other" ]]; then printf 'oma-throttled 1 %s\n' "\$(date +%s)" > "\$(cat "$T/other")/.throttled"; rm -f "$T/other"; fi
   grep -oE 'refs/pull/[0-9]+/head:' <<< "\$*" | wc -l >> "$T/fetches"
+  [[ " \$* " == *" --negotiation-tip="* ]] || echo x >> "$T/untipped"
+  [[ " \$* " == *" --negotiation-tip="* ]] || echo x >> "$T/untipped"
   if [[ -e "$T/failfrom" ]] && (( \$(wc -l < "$T/fetches") >= \$(cat "$T/failfrom") )); then cat "$T/failwith" >&2; exit 128; fi ;;
 esac
 exec $REALGIT "\$@"
@@ -55,6 +57,12 @@ for n in $(seq 101 220); do echo "$n alice 2026-12-01T00:00:00Z"; done > "$T/q"
 map m1 "$T/k1"
 [[ $(fetches) == "50 50 20 " && $(count "$T/m1") == 120 && ! -s $T/m1.missing && ! -e $T/m1.partial && ! -e $T/k1/.throttled ]] ||
   fail "1: fetches $(fetches), $(count "$T/m1") files, missing $(count "$T/m1.missing")"
+
+# (each negotiated from main as here, --negotiation-tip: never every open batch's head offered, several requests a fetch)
+[[ ! -s $T/untipped ]] || fail "1: $(count "$T/untipped") fetches of heads not negotiated from main"
+
+# (each negotiated from main as here, --negotiation-tip: never every open batch's head offered, several requests a fetch)
+[[ ! -s $T/untipped ]] || fail "1: $(count "$T/untipped") fetches of heads not negotiated from main"
 
 # 2. Refused from the second fetch on: that one is the last; the first 50 mapped, the 70 others unread, the map partial
 echo 2 > "$T/failfrom"; echo "$r429" > "$T/failwith"
