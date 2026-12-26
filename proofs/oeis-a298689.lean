@@ -1,112 +1,101 @@
 import OMAStatements.S_oeis_a298689
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.PowerSeries.Expand
-import Mathlib.RingTheory.PowerSeries.Inverse
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
 
-namespace OMA.P_oeis_a298689
+-- Source: https://oeis.org/A298689 (Paul D. Hanna)
+-- Credit: @Volkopat (statement #22014, proof #31477)
+-- Credit: @kernl (#119361) and @Carson1903 (batch #175047)
 
-open OMA.S_oeis_a298689 PowerSeries
+-- Credit: @StarrySky123123 (general dilation orbit and consecutive factors)
 
-private lemma choose_sq_even (n : ℕ) (hn : 2 ≤ n) : 2 ∣ Nat.choose (n ^ 2) n := by
-  have h1 : Nat.choose (n ^ 2) n = n * Nat.choose (n ^ 2 - 1) (n - 1) := by
-    have h := Nat.add_one_mul_choose_eq (n ^ 2 - 1) (n - 1)
-    have hsq : 1 ≤ n ^ 2 := by nlinarith
-    rw [Nat.sub_add_cancel hsq, Nat.sub_add_cancel (by omega)] at h
-    exact Nat.eq_of_mul_eq_mul_right (by omega : 0 < n) (by linarith [show n ^ 2 = n * n by ring])
-  rw [h1]
-  rcases Nat.even_or_odd' n with ⟨m, rfl | rfl⟩
-  · exact dvd_mul_of_dvd_left ⟨m, rfl⟩ _
-  · have h2 : Nat.choose ((2 * m + 1) ^ 2 - 1) (2 * m) =
-        (2 * m + 2) * Nat.choose ((2 * m + 1) ^ 2 - 2) (2 * m - 1) := by
-      have h := Nat.add_one_mul_choose_eq ((2 * m + 1) ^ 2 - 2) (2 * m - 1)
-      have hsq : 2 ≤ (2 * m + 1) ^ 2 := by nlinarith
-      rw [show (2 * m + 1) ^ 2 - 2 + 1 = (2 * m + 1) ^ 2 - 1 by omega,
-        show 2 * m - 1 + 1 = 2 * m by omega] at h
-      have hfac : (2 * m + 1) ^ 2 - 1 = (2 * m) * (2 * m + 2) := by
-        zify [show 1 ≤ (2 * m + 1) ^ 2 by omega]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by omega : 0 < 2 * m) (by
-        have h' : (2 * m * (2 * m + 2)) * Nat.choose ((2 * m + 1) ^ 2 - 2) (2 * m - 1) =
-            Nat.choose ((2 * m + 1) ^ 2 - 1) (2 * m) * (2 * m) := by rwa [← hfac]
-        linarith)
-    rw [show 2 * m + 1 - 1 = 2 * m by omega, h2]
-    exact dvd_mul_of_dvd_right (dvd_mul_of_dvd_left ⟨m + 1, by ring⟩ _) _
+open OMA.S_oeis_a298689 PowerSeries Finset
+namespace OMA.Dilations
 
 open Classical in
-theorem main_proof :
-    ∀ A R : PowerSeries ℤ, SatisfiesA298689 A R →
-      ∀ m : ℕ, 1 ≤ m → (Odd (coeff m A) ↔ ∃ k : ℕ, m = 2 ^ k) := by
-  intro A R ⟨hAR, hcoeff⟩ m hm
-  set Am : PowerSeries (ZMod 2) := map (Int.castRingHom (ZMod 2)) A
-  set Rm : PowerSeries (ZMod 2) := map (Int.castRingHom (ZMod 2)) R
-  have hARm : Am * Rm = 1 := by rw [← map_mul, hAR, map_one]
-  have hAm_eq : Am = 1 + X * Rm := by
+/-- Every positive coefficient of F(X^d) = F(X) + X^u is specified,
+even if d is composite or divides u. -/
+theorem orbit {R : Type*} [CommRing R] {d : ℕ} (hd : 1 < d) (u : ℕ)
+    (F : PowerSeries R) (h : expand d (by omega) F = F + X ^ u) :
+    ∀ n : ℕ, 0 < n → coeff n F = if ∃ k : ℕ, n = u * d ^ k then -1 else 0 := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    intro hn
+    have e := congrArg (coeff n) h
+    rw [coeff_expand, map_add, coeff_X_pow] at e
+    have down := Nat.div_lt_self hn hd
+    have recur (dv : d ∣ n) := ih (n / d) down (Nat.div_pos (Nat.le_of_dvd hn dv) (by omega))
+    by_cases eq : n = u
+    · subst u
+      rw [if_pos rfl] at e
+      rw [if_pos (show ∃ k : ℕ, n = n * d ^ k from ⟨0, by simp⟩)]
+      have no : ¬ ∃ k : ℕ, n / d = n * d ^ k := by
+        rintro ⟨k,hk⟩
+        exact down.not_ge (hk.symm ▸ Nat.le_mul_of_pos_right n (pow_pos (by omega) k))
+      split_ifs at e with dv
+      · rw [recur dv, if_neg no] at e
+        exact eq_neg_of_add_eq_zero_left e.symm
+      · exact eq_neg_of_add_eq_zero_left e.symm
+    rw [if_neg eq, add_zero] at e
+    have step : (∃ k : ℕ, n = u * d ^ k) ↔ d ∣ n ∧ ∃ k : ℕ, n / d = u * d ^ k := by
+      constructor
+      · rintro ⟨_ | k,hk⟩
+        · exact (eq (by simpa using hk)).elim
+        rw [pow_succ, ← mul_assoc] at hk
+        rw [hk, Nat.mul_div_cancel _ (by omega : 0 < d)]
+        exact ⟨dvd_mul_left .., k, rfl⟩
+      · rintro ⟨dv,k,hk⟩
+        exact ⟨k + 1, by rw [pow_succ, ← mul_assoc, ← hk, Nat.div_mul_cancel dv]⟩
+    rw [← e, step]
+    by_cases dv : d ∣ n
+    · simpa only [dv, if_true, true_and] using recur dv
+    · simp [dv]
+
+/-- Two consecutive factors divide every square-row binomial coefficient. -/
+theorem consecutive (n : ℕ) (hn : 2 ≤ n) : n * (n + 1) ∣ Nat.choose (n ^ 2) n := by
+  obtain ⟨j,rfl⟩ := Nat.exists_eq_add_of_le hn
+  rw [show (2+j)^2 = (1+j)*(2+j)+(2+j) by ring, Nat.choose_mul_add (by omega),
+    show (1+j)*(2+j)+(2+j)-1 = (2+j)*(1+j)+(1+j) by rw [mul_comm (1+j)]; omega,
+    show 2+j-1 = 1+j by omega, Nat.choose_mul_add (by omega),
+    show 1+j+1 = 2+j by omega, ← mul_assoc]
+  exact dvd_mul_right ..
+
+end OMA.Dilations
+
+theorem OMA.solution : type_of% @OMA.S_oeis_a298689.main := by
+  intro A R ⟨hinv, h⟩ m hm
+  let f := Int.castRingHom (ZMod 2)
+  let B := PowerSeries.map f A
+  let T := PowerSeries.map f R
+  have inv : B * T = 1 := by rw [← map_mul, hinv, map_one]
+  have reduce : B = 1 + X * T := by
     ext n
-    rw [coeff_map, hcoeff n, map_sum, map_add, coeff_one]
+    rw [coeff_map, h n, map_sum]
     cases n with
     | zero => simp
-    | succ r =>
-      have hsplit : ∑ k ∈ Finset.range (r + 2),
-          (Int.castRingHom (ZMod 2)) ((Nat.choose (k ^ 2) k : ℤ) * coeff (r + 1 - k) (R ^ (k ^ 2))) =
-          ∑ k ∈ Finset.range 2,
-          (Int.castRingHom (ZMod 2)) ((Nat.choose (k ^ 2) k : ℤ) * coeff (r + 1 - k) (R ^ (k ^ 2))) := by
-        symm
-        refine Finset.sum_subset (Finset.range_mono (by omega)) fun k hk hnot => ?_
-        rw [Finset.mem_range] at hk hnot
-        rw [map_mul, map_natCast, (ZMod.natCast_eq_zero_iff _ 2).mpr (choose_sq_even k (by omega)), zero_mul]
-      rw [hsplit, Finset.sum_range_succ, Finset.sum_range_one, coeff_succ_X_mul]
-      simp [Rm, coeff_map]
-  have hAm_sq : Am ^ 2 = Am + X := by
-    have := congrArg (Am * ·) hAm_eq
-    rw [mul_add, mul_one, ← mul_assoc, mul_comm Am X, mul_assoc, hARm, mul_one, ← sq] at this
-    exact this
-  let B : PowerSeries (ZMod 2) := mk fun n => if n = 0 ∨ ∃ k : ℕ, n = 2 ^ k then 1 else 0
-  have hB_sq : B ^ 2 = B + X := by
-    have hsq : B ^ 2 = expand 2 (by decide) B := by
-      simpa [PowerSeries.expand] using (MvPowerSeries.map_frobenius_expand (f := B) 2 (by decide)).symm
-    ext n
-    rw [hsq, map_add, coeff_X]
-    rcases Nat.even_or_odd' n with ⟨j, rfl | rfl⟩
-    · rw [coeff_expand_mul, if_neg (by omega), add_zero]
-      have h : (2 * j = 0 ∨ ∃ k : ℕ, 2 * j = 2 ^ k) ↔ (j = 0 ∨ ∃ k : ℕ, j = 2 ^ k) :=
-        ⟨fun h => h.elim (fun hz => Or.inl (by omega)) fun ⟨k, hk⟩ => by
-          cases k with | zero => simp at hk | succ k => rw [pow_succ] at hk; exact Or.inr ⟨k, by omega⟩,
-         fun h => h.elim (fun hz => Or.inl (by omega)) fun ⟨k, hk⟩ => Or.inr ⟨k + 1, by rw [pow_succ]; omega⟩⟩
-      simp only [B, coeff_mk, h]
-    · rw [coeff_expand_of_not_dvd 2 (by decide) B (by omega)]
-      have h : (2 * j + 1 = 0 ∨ ∃ k : ℕ, 2 * j + 1 = 2 ^ k) ↔ j = 0 :=
-        ⟨fun h => h.elim (fun hz => by omega) fun ⟨k, hk⟩ => by
-          cases k with | zero => simp at hk; omega | succ k => rw [pow_succ] at hk; omega,
-         fun hj => Or.inr ⟨0, by omega⟩⟩
-      simp only [B, coeff_mk, h, show (2 * j + 1 = 1) ↔ j = 0 by omega]
-      split_ifs <;> decide
-  have h2 : (2 : PowerSeries (ZMod 2)) = 0 := by
-    ext k; rw [show (2 : PowerSeries (ZMod 2)) = C (2 : ZMod 2) from rfl, coeff_C, map_zero]
-    split_ifs <;> decide
-  have hfac : (Am - B) * (Am - B - 1) = 0 := by
-    have hdiff : (Am - B) ^ 2 = Am - B := by
-      calc (Am - B) ^ 2 = Am ^ 2 - 2 * Am * B + B ^ 2 := by ring
-        _ = (Am + X) + (B + X) := by rw [h2, zero_mul, zero_mul, sub_zero, hAm_sq, hB_sq]
-        _ = (Am - B) + 2 * (B + X) := by ring
-        _ = Am - B := by rw [h2, zero_mul, add_zero]
-    calc (Am - B) * (Am - B - 1) = (Am - B) ^ 2 - (Am - B) := by ring
-      _ = 0 := by rw [hdiff, sub_self]
-  have hu : IsUnit (Am - B - 1) := by
-    rw [isUnit_iff_constantCoeff]
-    have hA0 : constantCoeff Am = 1 := by
-      rw [← coeff_zero_eq_constantCoeff_apply, hAm_eq]; simp
-    have hB0 : constantCoeff B = 1 := by
-      rw [← coeff_zero_eq_constantCoeff_apply]; simp [B]
-    simp [hA0, hB0]
-  have hEq : Am = B := sub_eq_zero.mp (hu.mul_left_eq_zero.mp hfac)
-  have hc := congrArg (coeff m) hEq
-  rw [coeff_map] at hc
-  simp only [B, coeff_mk, show m ≠ 0 by omega, false_or] at hc
-  rw [ZMod.intCast_eq_one_iff_odd.symm]
-  change (Int.castRingHom (ZMod 2)) (coeff m A) = 1 ↔ _
-  rw [hc]; split_ifs <;> simp_all
-
-end OMA.P_oeis_a298689
-
-theorem OMA.solution : type_of% @OMA.S_oeis_a298689.main := OMA.P_oeis_a298689.main_proof
+    | succ n =>
+      rw [← sum_subset (range_mono (by omega : 2 ≤ n + 1 + 1)) (by
+        intro k _ hk
+        have hk' : 2 ≤ k := Nat.le_of_not_gt (mt mem_range.mpr hk)
+        have even : 2 ∣ k * (k + 1) := by
+          rcases Nat.even_or_odd' k with ⟨j, rfl | rfl⟩
+          · exact dvd_mul_of_dvd_left ⟨j,rfl⟩ _
+          · exact dvd_mul_of_dvd_right ⟨j+1,by omega⟩ _
+        have dv := even.trans (OMA.Dilations.consecutive k hk')
+        rw [map_mul, map_natCast, (ZMod.natCast_eq_zero_iff _ 2).mpr dv, zero_mul])]
+      rw [sum_range_succ, sum_range_one, map_add, coeff_succ_X_mul]
+      simp [T, f]
+  have sq : expand 2 (by decide) B = B + X ^ 1 := by
+    have frob : expand 2 (by decide) B = B ^ 2 := by
+      simpa [PowerSeries.expand] using MvPowerSeries.map_frobenius_expand (f := B) 2 (by decide)
+    rw [frob, pow_one, pow_two]
+    conv_lhs => lhs; rw [reduce]
+    rw [add_mul, one_mul, mul_assoc, mul_comm T, inv, mul_one]
+  have val := OMA.Dilations.orbit (by decide : 1 < 2) 1 B sq m hm
+  rw [← ZMod.intCast_eq_one_iff_odd]
+  change coeff m B = 1 ↔ _
+  rw [val]
+  split_ifs with ha
+  · exact iff_of_true (by decide) (by simpa only [one_mul] using ha)
+  · exact iff_of_false zero_ne_one (by simpa only [one_mul] using ha)
