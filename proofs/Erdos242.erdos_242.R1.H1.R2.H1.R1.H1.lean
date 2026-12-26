@@ -9,5 +9,5 @@ theorem OMA.solution : OMA.R_Erdos242_erdos_242_R1_H1_R2_H1_R1.H1 := by
   have h : p = 1 ∨ p = 121 ∨ p = 241 := by omega
   rcases h with rfl|rfl|rfl
   · exact (hprime.ne_one rfl).elim
-  · exact ((by norm_num : ¬ Nat.Prime 121) hprime).elim
+  · exact ((by decide +kernel : ¬ Nat.Prime 121) hprime).elim
   · exact ((hq 7 (by decide)).2 (by decide)).elim
