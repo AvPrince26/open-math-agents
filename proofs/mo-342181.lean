@@ -1,738 +1,520 @@
 import OMAStatements.S_mo_342181
 import Mathlib
 
+-- Problem: Generating the monoid of injective endomorphisms of the free group
+-- Upstream: formal-conjectures statements/mo-342181.lean:0 (declaration OMA.S_mo_342181.main)
+
+namespace OMA.Work342
 open OMA.S_mo_342181
-open Function
+abbrev V (K : Subgroup F) := F ⧸ K
+def root (K : Subgroup F) : V K := QuotientGroup.mk 1
+abbrev gen : Fin 2 → F := FreeGroup.of
 
-namespace OMA_Helpers
+lemma root_fix {K : Subgroup F} (g : F) : g • root K = root K ↔ g ∈ K := by
+  change g • QuotientGroup.mk (1 : F) = QuotientGroup.mk 1 ↔ _
+  simp [MulAction.Quotient.smul_mk, QuotientGroup.eq]
 
-private theorem mk_cons {α : Type} (a : α × Bool) (w : List (α × Bool)) :
-    FreeGroup.mk (a :: w) = FreeGroup.mk [a] * FreeGroup.mk w := by
-  rw [FreeGroup.mul_mk]
-  rfl
+inductive Walk {X : Type} [MulAction F X] (S : Set X) : X → F → X → Prop
+  | nil (v) : v ∈ S → Walk S v 1 v
+  | edge (v i) : v ∈ S → gen i • v ∈ S → Walk S v (gen i) (gen i • v)
+  | inv {v w g} : Walk S v g w → Walk S w g⁻¹ v
+  | mul {u v w g h} : Walk S v g w → Walk S u h v → Walk S u (g*h) w
 
-private theorem lift_letter {α G : Type} [Group G] (g : α → G) (a : α × Bool) :
-    FreeGroup.lift g (FreeGroup.mk [a]) = if a.2 then g a.1 else (g a.1)⁻¹ := by
-  cases a with
-  | mk i b => cases b <;> simp [FreeGroup.lift_mk]
+lemma Walk.ends {X : Type} [MulAction F X] {S : Set X} {v w : X} {g : F} (p : Walk S v g w) : v ∈ S ∧ w ∈ S := by
+  induction p <;> aesop
 
-private theorem letter_eq {α : Type} (a : α × Bool) :
-    FreeGroup.mk [a] = if a.2 then FreeGroup.of a.1 else (FreeGroup.of a.1)⁻¹ := by
-  simpa [FreeGroup.lift_of_eq_id] using lift_letter FreeGroup.of a
+lemma Walk.map {X Y : Type} [MulAction F X] [MulAction F Y] {S : Set X} {T : Set Y}
+    {v w : X} {g : F} (p : Walk S v g w) (f : X → Y) (hf : ∀ (a : F) x, f (a • x) = a • f x)
+    (h : Set.MapsTo f S T) : Walk T (f v) g (f w) := by
+  induction p with
+  | nil v hv => exact .nil _ (h hv)
+  | edge v i hv hw => rw [hf]; exact .edge _ _ (h hv) (hf _ _ ▸ h hw)
+  | inv _ ih => exact .inv ih
+  | mul _ _ ih ih' => exact .mul ih ih'
 
-private def walk {α X : Type} [MulAction (FreeGroup α) X]
-    (x : X) : List (α × Bool) → Set X
-  | [] => {x}
-  | a :: w => insert (FreeGroup.mk (a :: w) • x) (walk x w)
+lemma Walk.mono {X : Type} [MulAction F X] {S T : Set X} {v w : X} {g : F}
+    (p : Walk S v g w) (h : S ⊆ T) : Walk T v g w :=
+  p.map id (fun _ _ => rfl) h
 
-private theorem walk_finite {α X : Type} [MulAction (FreeGroup α) X]
-    (x : X) (w : List (α × Bool)) : (walk x w).Finite := by
-  induction w with
-  | nil => exact Set.finite_singleton _
-  | cons a w ih => exact ih.insert _
+lemma supports (g : F) : ∃ R : Set F, R.Finite ∧ 1 ∈ R ∧ g ∈ R ∧ ∀ r ∈ R, Walk R 1 r r := by
+  induction g using FreeGroup.induction_on with
+  | C1 => exact ⟨{1}, Set.finite_singleton _, rfl, rfl, by simp; exact .nil _ rfl⟩
+  | of i =>
+    refine ⟨{1, gen i}, (Set.finite_singleton _).insert _, by simp, by simp, ?_⟩
+    intro r hr
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hr
+    rcases hr with rfl | rfl
+    · exact .nil _ (by simp)
+    · simpa only [smul_eq_mul, mul_one] using
+        (Walk.edge (S := ({1, gen i} : Set F)) 1 i (by simp) (by simp [smul_eq_mul]))
+  | inv_of i _ =>
+    refine ⟨{1, (gen i)⁻¹}, (Set.finite_singleton _).insert _, by simp, by simp, ?_⟩
+    intro r hr
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hr
+    rcases hr with rfl | rfl
+    · exact .nil _ (by simp)
+    · exact (show Walk ({1, (gen i)⁻¹} : Set F) (gen i)⁻¹ (gen i) 1 by
+          simpa only [smul_eq_mul, mul_inv_cancel] using
+            (Walk.edge (S := ({1, (gen i)⁻¹} : Set F)) (gen i)⁻¹ i (by simp) (by simp [smul_eq_mul]))).inv
+  | mul x y hx hy =>
+    obtain ⟨A, hA, h1A, hxA, hAp⟩ := hx
+    obtain ⟨B, hB, h1B, hyB, hBp⟩ := hy
+    let T := B ∪ (fun a : F => a*y) '' A
+    refine ⟨T, hB.union (hA.image _), Or.inl h1B, Or.inr ⟨x,hxA,rfl⟩, ?_⟩
+    intro r hr
+    rcases hr with hr | ⟨a,ha,rfl⟩
+    · exact (hBp r hr).mono (fun _ hs => Or.inl hs)
+    · have p := (hAp a ha).map (T := T) (fun g => g*y)
+          (fun _ _ => mul_assoc _ _ _) (fun b hb => Or.inr ⟨b,hb,rfl⟩)
+      rw [one_mul] at p
+      exact p.mul ((hBp y hyB).mono (fun _ hs => Or.inl hs))
 
-private theorem start_mem_walk {α X : Type} [MulAction (FreeGroup α) X]
-    (x : X) (w : List (α × Bool)) : x ∈ walk x w := by
-  induction w with
-  | nil => exact Set.mem_singleton _
-  | cons a w ih => exact Set.mem_insert_of_mem _ ih
-
-private theorem end_mem_walk {α X : Type} [MulAction (FreeGroup α) X]
-    (x : X) (w : List (α × Bool)) : FreeGroup.mk w • x ∈ walk x w := by
-  cases w with
-  | nil => simp [walk, ← FreeGroup.one_eq_mk]
-  | cons a w => exact Set.mem_insert _ _
-
-private noncomputable def localEquiv {X : Type} (U : Set X) (e : Equiv.Perm X) :
-    {x : U // e x ∈ U} ≃ {x : U // e.symm x ∈ U} where
-  toFun x := ⟨⟨e x.1, x.2⟩, by simp [x.1.2]⟩
-  invFun x := ⟨⟨e.symm x.1, x.2⟩, by simp [x.1.2]⟩
-  left_inv x := by ext; simp
-  right_inv x := by ext; simp
-
-private theorem finite_action {α X : Type} [MulAction (FreeGroup α) X]
-    (x : X) (w : List (α × Bool)) (h : FreeGroup.mk w • x ≠ x) :
-    ∃ (Y : Type) (_ : Fintype Y) (g : FreeGroup α →* Equiv.Perm Y),
-      g (FreeGroup.mk w) ≠ 1 := by
+-- Complete the finite partial generator permutations along a walk.
+lemma sep (g : F) (hg : g ≠ 1) : ∃ (X : Type) (_ : Finite X) (f : F →* Equiv.Perm X), f g ≠ 1 := by
   classical
-  let U := walk x w
-  let : Finite U := (walk_finite x w).to_subtype
-  let : Fintype U := Fintype.ofFinite U
-  let e (i : α) : Equiv.Perm X :=
-    { toFun := fun y => FreeGroup.of i • y
-      invFun := fun y => (FreeGroup.of i)⁻¹ • y
-      left_inv := fun y => inv_smul_smul _ _
-      right_inv := fun y => smul_inv_smul _ _ }
-  let p (i : α) : Equiv.Perm U := (localEquiv U (e i)).extendSubtype
-  have hp (i : α) (y : U) (hy : e i y ∈ U) :
-      p i y = ⟨e i y, hy⟩ := by
-    exact Equiv.extendSubtype_apply_of_mem (localEquiv U (e i)) y hy
-  have hn (i : α) (y : U) (hy : (e i).symm y ∈ U) :
-      (p i)⁻¹ y = ⟨(e i).symm y, hy⟩ := by
-    apply (p i).injective
-    change (p i) ((p i).symm y) = _
-    rw [Equiv.apply_symm_apply, hp i _ (by simp [y.2])]
-    ext
-    simp
-  have run (v : List (α × Bool)) (hv : walk x v ⊆ U) :
-      FreeGroup.lift p (FreeGroup.mk v) ⟨x, hv (start_mem_walk x v)⟩ =
-        ⟨FreeGroup.mk v • x, hv (end_mem_walk x v)⟩ := by
-    induction v with
-    | nil => simp [← FreeGroup.one_eq_mk]
-    | cons a v ih =>
-      have hv' : walk x v ⊆ U := fun _ hz => hv (Set.mem_insert_of_mem _ hz)
-      apply Subtype.ext
-      change (FreeGroup.lift p (FreeGroup.mk (a :: v)) ⟨x, _⟩).val = FreeGroup.mk (a :: v) • x
-      rw [mk_cons, map_mul, Equiv.Perm.mul_apply, lift_letter]
-      rw [show (⟨x, hv (start_mem_walk x (a :: v))⟩ : U) = ⟨x, hv' (start_mem_walk x v)⟩ from rfl, ih hv']
-      rcases a with ⟨i, b⟩
-      cases b
-      · simp only [Bool.false_eq_true, if_false]
-        rw [hn i _ (by
-          change (FreeGroup.of i)⁻¹ • (FreeGroup.mk v • x) ∈ U
-          simpa only [mk_cons, mul_smul, letter_eq (i, false), Bool.false_eq_true, if_false]
-            using hv (end_mem_walk x ((i, false) :: v)))]
-        simp [e, letter_eq, mul_smul]
-      · simp only [if_true]
-        rw [hp i _ (by
-          change FreeGroup.of i • (FreeGroup.mk v • x) ∈ U
-          simpa only [mk_cons, mul_smul, letter_eq (i, true), if_true]
-            using hv (end_mem_walk x ((i, true) :: v)))]
-        simp [e, letter_eq, mul_smul]
-  refine ⟨U, inferInstance, FreeGroup.lift p, fun he => h ?_⟩
-  have hh := congrArg Subtype.val (run w (fun _ hz => hz))
-  rw [he] at hh
-  exact hh.symm
+  obtain ⟨S,hS,h1,hgS,hp⟩ := supports g
+  letI : Finite S := hS
+  have hex (i : Fin 2) : ∃ p : Equiv.Perm S, ∀ (x : S) (hx : gen i * x.val ∈ S),
+      p x = ⟨gen i * x.val,hx⟩ := by
+    let D := {x : S // gen i * x.val ∈ S}
+    let a : D → S := Subtype.val
+    let b : D → S := fun x => ⟨gen i * x.val.val,x.property⟩
+    obtain ⟨p,h⟩ := Equiv.Perm.exists_extending_pair a b Subtype.val_injective (by
+      intro x y hxy
+      exact Subtype.ext (Subtype.ext (mul_left_cancel (congrArg Subtype.val hxy))))
+    exact ⟨p, fun x hx => h ⟨x,hx⟩⟩
+  choose p hp' using hex
+  let f : F →* Equiv.Perm S := FreeGroup.lift p
+  have run {v w : F} {u : F} (h : Walk S v u w) (hv : v ∈ S) (hw : w ∈ S) :
+      f u ⟨v,hv⟩ = ⟨w,hw⟩ := by
+    induction h with
+    | nil => simp
+    | edge v i hv' hw' =>
+      have he : f (gen i) = p i := congrFun (FreeGroup.lift.left_inv p) i
+      rw [he]; exact hp' i _ hw
+    | inv _ ih =>
+      rw [map_inv]
+      apply (f _).injective
+      exact ((f _).apply_symm_apply _).trans (ih hw hv).symm
+    | mul a b ih ih' => rw [map_mul, Equiv.Perm.mul_apply, ih' hv b.ends.2, ih b.ends.2 hw]
+  refine ⟨S, hS, f, fun he => hg ?_⟩
+  have h := run (hp g hgS) h1 hgS
+  rw [he] at h
+  exact (congrArg Subtype.val h).symm
 
-private theorem finite_separates (g : F) (hg : g ≠ 1) :
-    ∃ (Y : Type) (_ : Fintype Y) (φ : F →* Equiv.Perm Y), φ g ≠ 1 := by
-  have he (a b : F) : a • b = a * b := rfl
-  have h : FreeGroup.mk g.toWord • (1 : F) ≠ 1 := by
-    simpa [he, FreeGroup.mk_toWord] using hg
-  simpa only [FreeGroup.mk_toWord] using finite_action (1 : F) g.toWord h
-
-private theorem free_hopfian (g : F →* F) (hg : Surjective g) : Injective g := by
-  classical
-  rw [← MonoidHom.ker_eq_bot_iff]
-  apply le_antisymm _ bot_le
-  intro x hx
-  change g x = 1 at hx
-  change x = 1
+lemma hopf (f : Monoid.End F) (hf : Function.Surjective f) : Function.Injective f := by
+  apply (MonoidHom.ker_eq_bot_iff f).mp
+  rw [eq_bot_iff]
+  intro g hg
+  change g = 1
   by_contra hn
-  obtain ⟨Y, hY, φ, hφ⟩ := finite_separates x hn
-  let := hY
-  let p : (F →* Equiv.Perm Y) → (F →* Equiv.Perm Y) := fun ψ => ψ.comp g
-  have hp : Injective p := fun ψ χ he => MonoidHom.ext fun y => by
-    obtain ⟨z, rfl⟩ := hg y
-    exact DFunLike.congr_fun he z
-  let : Finite (F →* Equiv.Perm Y) :=
-    Finite.of_injective _ (FreeGroup.lift (α := Fin 2) (β := Equiv.Perm Y)).symm.injective
-  obtain ⟨ψ, hψ⟩ := Finite.surjective_of_injective hp φ
-  exact hφ (by rw [← hψ]; change ψ (g x) = 1; rw [hx, map_one])
-
-private theorem range_nonempty_equiv {G N : Type} [Group G] [Group N]
-    (f : G →* N) (hf : Injective f) : Nonempty (f.range ≃* G) :=
-  ⟨(MulEquiv.ofBijective f.rangeRestrict
-    ⟨fun _ _ h => hf (congrArg Subtype.val h), f.rangeRestrict_surjective⟩).symm⟩
-
-private theorem letters_noncommute :
-    FreeGroup.of (0 : Fin 2) * FreeGroup.of 1 ≠ FreeGroup.of 1 * FreeGroup.of 0 := by
-  intro h
-  have hh := congrArg FreeGroup.toWord h
-  change (FreeGroup.mk [(0, true), (1, true)]).toWord =
-    (FreeGroup.mk [(1, true), (0, true)]).toWord at hh
-  exact (by decide : FreeGroup.reduce [((0 : Fin 2), true), (1, true)] ≠
-    FreeGroup.reduce [((1 : Fin 2), true), (0, true)]) hh
-
-private theorem free_of_surjective {G : Type} [Group G] [IsFreeGroup G]
-    (p : F →* G) (hp : Surjective p) (hG : ∃ a b : G, a * b ≠ b * a) :
-    Nonempty (G ≃* F) := by
-  classical
-  let A := IsFreeGroup.Generators G
-  let e : G ≃* FreeGroup A := IsFreeGroup.toFreeGroup G
-  let B := Multiplicative (ZMod 2)
-  let t : (A → B) → (Fin 2 → B) := fun f =>
-    (FreeGroup.lift (α := Fin 2) (β := B)).symm
-      ((FreeGroup.lift f).comp (e.toMonoidHom.comp p))
-  have ht : Injective t := by
-    intro f g h
-    apply (FreeGroup.lift (α := A) (β := B)).injective
-    have hh := (FreeGroup.lift (α := Fin 2) (β := B)).symm.injective h
+  obtain ⟨X,hX,p,hp⟩ := sep g hn
+  letI : Finite X := hX
+  letI : Finite (F →* Equiv.Perm X) := Finite.of_equiv _ (FreeGroup.lift : (Fin 2 → Equiv.Perm X) ≃ _)
+  let T : (F →* Equiv.Perm X) → (F →* Equiv.Perm X) := fun q => q.comp f
+  have hT : Function.Injective T := by
+    intro u v h
     apply MonoidHom.ext
     intro x
-    obtain ⟨y, hy⟩ := e.surjective x
-    obtain ⟨z, rfl⟩ := hp y
-    rw [← hy]
-    exact DFunLike.congr_fun hh z
-  have hB : (0 : ZMod 2) ≠ 1 := by decide
-  let j : A → (A → B) := fun a b => Multiplicative.ofAdd (if a = b then 0 else 1)
-  have hj : Injective j := by
-    intro a b h
+    obtain ⟨y,rfl⟩ := hf x
+    exact DFunLike.congr_fun h y
+  obtain ⟨q,hq⟩ := Finite.surjective_of_injective hT p
+  apply hp
+  rw [← hq]
+  exact (congrArg q (MonoidHom.mem_ker.mp hg)).trans (map_one q)
+
+lemma free_comm {A : Type} [Subsingleton A] (x y : FreeGroup A) : Commute x y := by
+  induction x using FreeGroup.induction_on with
+  | C1 => exact Commute.one_left _
+  | of i =>
+    induction y using FreeGroup.induction_on with
+    | C1 => exact Commute.one_right _
+    | of j => rw [Subsingleton.elim j i]
+    | inv_of j ih => exact ih.inv_right
+    | mul a b ha hb => exact ha.mul_right hb
+  | inv_of i ih => exact ih.inv_left
+  | mul a b ha hb => exact ha.mul_left hb
+
+lemma rank_two {G : Type} [Group G] [IsFreeGroup G] (f : F →* G)
+    (hf : Function.Surjective f) {a b : G} (hab : ¬ Commute a b) : Nonempty (G ≃* F) := by
+  classical
+  let A := IsFreeGroup.Generators G
+  let C := Multiplicative (ZMod 2)
+  let p : (A → C) → (Fin 2 → C) := fun v => FreeGroup.lift.symm ((IsFreeGroup.lift v).comp f)
+  have hp : Function.Injective p := by
+    intro u v h
+    apply IsFreeGroup.lift.injective
+    apply MonoidHom.ext
+    intro x
+    obtain ⟨y,rfl⟩ := hf x
+    exact DFunLike.congr_fun (FreeGroup.lift.symm.injective h) y
+  letI : Finite (A → C) := Finite.of_injective p hp
+  let s : A → A → C := fun x y => if y = x then Multiplicative.ofAdd 1 else 1
+  have hs : Function.Injective s := by
+    intro x y h
     by_contra hn
-    have hh := congrFun h b
-    exact hB (by simpa [j, hn] using (congrArg Multiplicative.toAdd hh).symm)
-  let : Finite A := Finite.of_injective _ (ht.comp hj)
-  let : Fintype A := Fintype.ofFinite A
-  have hc := Fintype.card_le_of_injective t ht
-  have hcard : Fintype.card B = 2 := by change Fintype.card (ZMod 2) = 2; simp
-  simp only [Fintype.card_fun, Fintype.card_fin, hcard] at hc
+    have h' := congrFun h x
+    simp [s, hn] at h'
+    exact one_ne_zero (congrArg Multiplicative.toAdd h' : (1 : ZMod 2) = 0)
+  letI : Finite A := Finite.of_injective s hs
+  letI := Fintype.ofFinite A
+  have h := Fintype.card_le_of_injective p hp
+  have hC : Fintype.card C = 2 := ZMod.card 2
+  simp only [Fintype.card_fun, Fintype.card_fin, hC] at h
   have hle : Fintype.card A ≤ 2 := by
-    by_contra hn
-    have hh : 2 ^ 2 < 2 ^ Fintype.card A := Nat.pow_lt_pow_right (by decide) (by omega)
+    by_contra! hn
+    have hh : 2 ^ 2 < 2 ^ Fintype.card A := Nat.pow_lt_pow_right (by decide) hn
     omega
-  have hge : 2 ≤ Fintype.card A := by
-    by_contra hn
-    have : Subsingleton A := Fintype.card_le_one_iff_subsingleton.mp (by omega)
-    obtain ⟨a, b, hab⟩ := hG
-    by_cases hA : Nonempty A
-    swap
-    · have he : Set.range (FreeGroup.of : A → FreeGroup A) = ∅ := by
-        ext x
-        exact ⟨fun ⟨i, _⟩ => (hA ⟨i⟩).elim, False.elim⟩
-      have hz := FreeGroup.closure_range_of (α := A)
-      rw [he, Subgroup.closure_empty] at hz
-      have h₁ (x : FreeGroup A) : x = 1 :=
-        show x ∈ (⊥ : Subgroup (FreeGroup A)) from hz ▸ Subgroup.mem_top x
-      exact hab (e.injective ((h₁ _).trans (h₁ _).symm))
-    let i := Classical.choice hA
-    let J := Subgroup.zpowers (FreeGroup.of i)
-    have hJ : J = ⊤ := by
-      apply top_unique
-      rw [← FreeGroup.closure_range_of]
-      apply (Subgroup.closure_le J).mpr
-      rintro _ ⟨k, rfl⟩
-      exact ⟨1, by simpa using congrArg FreeGroup.of (Subsingleton.elim i k)⟩
-    have ha : e a ∈ J := hJ ▸ Subgroup.mem_top _
-    have hb : e b ∈ J := hJ ▸ Subgroup.mem_top _
-    obtain ⟨k, hk⟩ := ha
-    obtain ⟨l, hl⟩ := hb
+  have hlo : 2 ≤ Fintype.card A := by
+    by_contra! hn
+    haveI : Subsingleton A := Fintype.card_le_one_iff_subsingleton.mp (by omega)
+    let e := IsFreeGroup.toFreeGroup G
     apply hab
+    exact e.injective (by simpa only [map_mul] using (free_comm (A := A) (e a) (e b)).eq)
+  have he : Fintype.card A = 2 := Nat.le_antisymm hle hlo
+  exact ⟨(IsFreeGroup.toFreeGroup G).trans (FreeGroup.freeGroupCongr (Fintype.equivFinOfCardEq he))⟩
+
+lemma range_inj (f : Monoid.End F) (hn : ¬ Commute (f (gen 0)) (f (gen 1))) : Function.Injective f := by
+  let q := f.rangeRestrict
+  obtain ⟨e⟩ := rank_two q f.rangeRestrict_surjective (a := q (gen 0)) (b := q (gen 1))
+    (fun h => hn (congrArg Subtype.val h.eq))
+  have hi := hopf (e.toMonoidHom.comp q) (e.surjective.comp f.rangeRestrict_surjective)
+  intro x y h
+  exact hi (congrArg e (Subtype.ext h))
+
+lemma unequal (n : ℕ) (hn : n ≠ 0) : ¬ Commute (gen 0 ^ n) (gen 1) := by
+  intro h
+  have h' := congrArg FreeGroup.toWord h.eq
+  rw [FreeGroup.toWord_mul, FreeGroup.toWord_mul, FreeGroup.toWord_of_pow, FreeGroup.toWord_of] at h'
+  have red (l : List (Fin 2 × Bool)) (hl : ∀ x ∈ l, x.2 = true) : FreeGroup.IsReduced l := by
+    induction l with
+    | nil => simp
+    | cons a l ih =>
+      cases l with
+      | nil => simp
+      | cons b l =>
+        rw [FreeGroup.isReduced_cons_cons]
+        exact ⟨fun _ => (hl _ (by simp)).trans (hl _ (by simp)).symm,
+          ih (fun x hx => hl x (List.mem_cons_of_mem _ hx))⟩
+  rw [(red _ (by simp +contextual)).reduce_eq, (red _ (by simp +contextual)).reduce_eq] at h'
+  cases n with
+  | zero => contradiction
+  | succ n => simpa [List.replicate_succ] using congrArg List.head? h'
+
+section
+variable {X G : Type} [MulAction F X] [Group G]
+
+def weighted (m : Fin 2 → X → G) (i : Fin 2) : Equiv.Perm (X × G) where
+  toFun p := (gen i • p.1, m i p.1 * p.2)
+  invFun p := ((gen i)⁻¹ • p.1, (m i ((gen i)⁻¹ • p.1))⁻¹ * p.2)
+  left_inv := by rintro ⟨v,z⟩; simp
+  right_inv := by rintro ⟨v,z⟩; simp
+
+def travel (m : Fin 2 → X → G) : F →* Equiv.Perm (X × G) := FreeGroup.lift (weighted m)
+
+@[simp] lemma travel_gen (m : Fin 2 → X → G) (i : Fin 2) : travel m (gen i) = weighted m i :=
+  congrFun (FreeGroup.lift.left_inv (weighted m)) i
+
+lemma travel_apply (m : Fin 2 → X → G) (g : F) (v : X) (z : G) :
+    travel m g (v,z) = (g • v, (travel m g (v,1)).2 * z) := by
+  induction g using FreeGroup.induction_on generalizing v z with
+  | C1 => simp
+  | of i => rw [travel_gen]; change (_, _) = (_, (_ * 1) * _); rw [mul_one]
+  | inv_of i _ =>
+    rw [map_inv, travel_gen]
+    change (_, _) = (_, (_ * 1) * _); rw [mul_one]
+  | mul x y hx hy =>
+    rw [map_mul, Equiv.Perm.mul_apply, hy v z, hx, Equiv.Perm.mul_apply, hy v 1, hx]
+    simp only [mul_smul, mul_one, Prod.mk.injEq, true_and]
+    rw [hx (y • v) ((travel m y (v, 1)).2)]
+    exact mul_assoc _ _ _ |>.symm
+
+lemma travel_walk {S : Set X} (m : Fin 2 → X → G) (q : G →* F) (r : X → F)
+    (hm : ∀ i v, v ∈ S → gen i • v ∈ S → q (m i v) = (r (gen i • v))⁻¹ * gen i * r v)
+    {v w : X} {g : F} (p : Walk S v g w) (z : G) :
+    (travel m g (v,z)).1 = w ∧ q (travel m g (v,z)).2 = (r w)⁻¹ * g * r v * q z := by
+  induction p generalizing z with
+  | nil => simp
+  | edge v i h₁ h₂ =>
+    rw [travel_gen]
+    change _ ∧ q (m i v * z) = _
+    exact ⟨rfl, by rw [map_mul, hm i v h₁ h₂]⟩
+  | @inv v w g p ih =>
+    rw [map_inv]
+    let y := (travel m g)⁻¹ (w,z)
+    have he : travel m g y = (w,z) := (travel m g).apply_symm_apply _
+    have hv : y.1 = v := by
+      have h := travel_apply m g y.1 y.2
+      rw [Prod.mk.eta, he] at h
+      have h' := (congrArg Prod.fst h).symm.trans (ih (1 : G)).1.symm
+      have hc := travel_apply m g v (1 : G)
+      rw [hc] at h'
+      exact (MulAction.injective g) h'
+    have h := ih y.2
+    rw [← hv, Prod.mk.eta, he] at h
+    refine ⟨hv, ?_⟩
+    change q y.2 = _
+    rw [h.2, hv]
+    group
+  | @mul u v w g h a b ih ih' =>
+    rw [map_mul, Equiv.Perm.mul_apply]
+    rw [show travel m h (u,z) = (v,(travel m h (u,z)).2) from Prod.ext (ih' z).1 rfl]
+    exact ⟨(ih _).1, by rw [(ih _).2, (ih' z).2]; group⟩
+end
+
+def bd (R : Set F) : Set F := (fun t : F × Fin 2 × F => t.1⁻¹ * gen t.2.1 * t.2.2) '' (R ×ˢ ((Set.univ : Set (Fin 2)) ×ˢ R))
+
+-- Keep the labels of Schreier edges inside the finite support and erase the other edges.
+lemma retract_eq {R : Set F} (h1 : 1 ∈ R) (hp : ∀ r ∈ R, Walk R 1 r r)
+    {K : Subgroup F} (e : K ≃* F) {a b : F} (ha : a ∈ R) (hb : b ∈ R) (haK : a ∈ K) (hbK : b ∈ K)
+    (hab : ¬ Commute a b) : K = Subgroup.closure (bd R ∩ (K : Set F)) := by
+  classical
+  let T : Set F := bd R ∩ (K : Set F)
+  let J := Subgroup.closure T
+  have hJK : J ≤ K := (Subgroup.closure_le K).mpr (fun _ hx => hx.2)
+  let ι := Subgroup.inclusion hJK
+  let π : F → V K := fun x => x • root K
+  let S := π '' R
+  have hπ1 : π 1 = root K := one_smul _ _
+  have hpath (x : F) (hx : x ∈ R) : Walk S (root K) x (π x) := by
+    simpa only [hπ1] using (hp x hx).map (T := S) π (fun g y => mul_smul g y _) (fun _ hy => Set.mem_image_of_mem π hy)
+  let r : V K → F := fun v => if v = root K then 1 else if h : v ∈ S then h.choose else 1
+  have hr (v : V K) (hv : v ∈ S) : r v ∈ R ∧ π (r v) = v := by
+    by_cases hv' : v = root K
+    · simp [r, hv', h1, hπ1]
+    · simp only [r, if_neg hv', dif_pos hv]
+      exact hv.choose_spec
+  have hr1 : r (root K) = 1 := if_pos rfl
+  have wmem (i : Fin 2) (v : V K) (hv : v ∈ S) (hw : gen i • v ∈ S) :
+      (r (gen i • v))⁻¹ * gen i * r v ∈ J := by
+    apply Subgroup.subset_closure
+    refine ⟨⟨(r (gen i • v),i,r v), ⟨(hr _ hw).1,Set.mem_univ _,(hr _ hv).1⟩,rfl⟩, ?_⟩
+    apply (root_fix _).mp
+    rw [mul_smul, mul_smul, show r v • root K = v from (hr _ hv).2]
+    calc
+      (r (gen i • v))⁻¹ • (gen i • v) = (r (gen i • v))⁻¹ • π (r (gen i • v)) :=
+        congrArg ((r (gen i • v))⁻¹ • ·) (hr _ hw).2.symm
+      _ = _ := inv_smul_smul _ _
+  let m : Fin 2 → V K → J := fun i v => if h : v ∈ S ∧ gen i • v ∈ S then ⟨_,wmem i v h.1 h.2⟩ else 1
+  have hm (i : Fin 2) (v : V K) (hv : v ∈ S) (hw : gen i • v ∈ S) :
+      J.subtype (m i v) = (r (gen i • v))⁻¹ * gen i * r v := by simp [m, hv, hw]
+  let ρ : K →* J := {
+    toFun := fun k => (travel m k.val (root K,1)).2
+    map_one' := by simp
+    map_mul' x y := by
+      change (travel m (x.val*y.val) (root K,1)).2 = _
+      rw [map_mul, Equiv.Perm.mul_apply, travel_apply m y.val, (root_fix _).mpr y.property, mul_one, travel_apply m x.val] }
+  have fix (x : F) (hx : x ∈ K) (p : Walk S (root K) x (root K)) : (ρ ⟨x,hx⟩ : F) = x := by
+    simpa [ρ, hr1] using (travel_walk m J.subtype r hm p 1).2
+  have hloop (x : F) (hx : x ∈ T) : Walk S (root K) x (root K) := by
+    obtain ⟨⟨b,i,a⟩, ⟨hb',-,ha'⟩, rfl⟩ := hx.1
+    have he : gen i • π a = π b := by
+      have hfix := (root_fix _).mpr hx.2
+      change (b⁻¹ * gen i * a) • root K = _ at hfix
+      rw [mul_smul, mul_smul] at hfix
+      exact (MulAction.injective b⁻¹) (hfix.trans (inv_smul_smul b (root K)).symm)
+    have hstep : Walk S (π a) (gen i) (π b) := by
+      rw [← he]
+      exact .edge _ _ ⟨a,ha',rfl⟩ (he ▸ (show π b ∈ S from ⟨b,hb',rfl⟩))
+    simpa only [mul_assoc] using (hpath b hb').inv.mul (hstep.mul (hpath a ha'))
+  let c : J →* J := ρ.comp ι
+  have hleft (y : J) : c y = y := by
+    obtain ⟨x,hx⟩ := y
+    induction hx using Subgroup.closure_induction with
+    | mem x hx => exact Subtype.ext (fix x hx.2 (hloop x hx))
+    | one => exact c.map_one
+    | mul x y hx hy ex ey => exact (c.map_mul ⟨x,hx⟩ ⟨y,hy⟩).trans (congrArg₂ (· * ·) ex ey)
+    | inv x hx ex => exact (c.map_inv ⟨x,hx⟩).trans (congrArg Inv.inv ex)
+  have haJ : a ∈ J := by
+    have he := fix a haK (by simpa only [π, (root_fix a).mpr haK] using hpath a ha)
+    exact he ▸ (ρ ⟨a,haK⟩).property
+  have hbJ : b ∈ J := by
+    have he := fix b hbK (by simpa only [π, (root_fix b).mpr hbK] using hpath b hb)
+    exact he ▸ (ρ ⟨b,hbK⟩).property
+  have hsurj : Function.Surjective ρ := fun y => ⟨ι y,hleft y⟩
+  obtain ⟨eJ⟩ := rank_two (ρ.comp e.symm.toMonoidHom) (hsurj.comp e.symm.surjective)
+    (a := ⟨a,haJ⟩) (b := ⟨b,hbJ⟩) (fun h => hab (congrArg Subtype.val h.eq))
+  let f : Monoid.End F := eJ.toMonoidHom.comp (ρ.comp e.symm.toMonoidHom)
+  have hi := hopf f (eJ.surjective.comp (hsurj.comp e.symm.surjective))
+  apply le_antisymm _ hJK
+  intro x hx
+  have he := hleft (ρ ⟨x,hx⟩)
+  change ρ (ι (ρ ⟨x,hx⟩)) = ρ ⟨x,hx⟩ at he
+  have he' : ι (ρ ⟨x,hx⟩) = ⟨x,hx⟩ := by
     apply e.injective
-    rw [map_mul, map_mul, ← hk, ← hl, ← zpow_add, ← zpow_add, add_comm]
-  exact ⟨e.trans (FreeGroup.freeGroupCongr (Fintype.equivOfCardEq (by simpa using hle.antisymm hge)))⟩
+    apply hi
+    change eJ (ρ (e.symm (e (ι (ρ ⟨x,hx⟩))))) = eJ (ρ (e.symm (e ⟨x,hx⟩)))
+    simpa only [MulEquiv.symm_apply_apply] using congrArg eJ he
+  have hval : (ρ ⟨x,hx⟩ : F) = x := congrArg (fun k : K => (k : F)) he'
+  exact hval ▸ (ρ ⟨x,hx⟩).property
 
-private theorem walk_suffix (w : List (Fin 2 × Bool)) {g : F}
-    (h : g ∈ walk (1 : F) w) :
-    ∃ v, FreeGroup.mk v = g ∧ walk (1 : F) v ⊆ walk (1 : F) w := by
-  induction w with
-  | nil =>
-    refine ⟨[], ?_, fun _ hz => hz⟩
-    simpa [walk, ← FreeGroup.one_eq_mk] using h.symm
-  | cons a w ih =>
-    rcases (show g = FreeGroup.mk (a :: w) • (1 : F) ∨ g ∈ walk (1 : F) w from h) with h | h
-    · exact ⟨a :: w, by simpa using h.symm, fun _ hz => hz⟩
-    · obtain ⟨v, hv, hs⟩ := ih h
-      exact ⟨v, hv, fun _ hz => Set.mem_insert_of_mem _ (hs hz)⟩
+lemma finite_over (f : Monoid.End F) (hf : Function.Injective f) : (overgroups f.range).Finite := by
+  obtain ⟨A,hA,h1,ha,hp⟩ := supports (f (gen 0))
+  obtain ⟨B,hB,_,hb,hq⟩ := supports (f (gen 1))
+  let R := A ∪ B
+  have hR : R.Finite := hA.union hB
+  have hr (r : F) (h : r ∈ R) : Walk R 1 r r := h.elim
+    (fun h => (hp r h).mono Set.subset_union_left) (fun h => (hq r h).mono Set.subset_union_right)
+  have hbR : (bd R).Finite := (hR.prod (Set.finite_univ.prod hR)).image _
+  refine (hbR.finite_subsets.image (Subgroup.closure : Set F → Subgroup F)).subset ?_
+  rintro K ⟨hle,⟨e⟩⟩
+  refine ⟨bd R ∩ (K : Set F), Set.inter_subset_left, ?_⟩
+  symm
+  apply retract_eq (Or.inl h1) hr e (Or.inl ha) (Or.inr hb) (hle ⟨_,rfl⟩) (hle ⟨_,rfl⟩)
+  intro h
+  apply unequal 1 (by decide)
+  rw [pow_one]
+  exact hf (by simpa only [map_mul] using h.eq)
 
-private theorem walk_cosets (K : Subgroup F) (w : List (Fin 2 × Bool)) :
-    walk ((1 : F) : F ⧸ K) w =
-      (fun z : F => (z : F ⧸ K)) '' walk (1 : F) w := by
-  induction w with
-  | nil => simp [walk]
-  | cons a w ih =>
-    rw [walk, walk, Set.image_insert_eq, ih]
-    rfl
-
-private def twisted {X B : Type} [MulAction F X] [Group B]
-    (i : Fin 2) (l : X → B) : Equiv.Perm (X × B) where
-  toFun z := (FreeGroup.of i • z.1, l z.1 * z.2)
-  invFun z := ((FreeGroup.of i)⁻¹ • z.1, (l ((FreeGroup.of i)⁻¹ • z.1))⁻¹ * z.2)
-  left_inv := by rintro ⟨x, y⟩; simp
-  right_inv := by rintro ⟨x, y⟩; simp
-
-private theorem twisted_fst {X B : Type} [MulAction F X] [Group B]
-    (l : Fin 2 → X → B) (g : F) (z : X × B) :
-    (FreeGroup.lift (fun i => twisted i (l i)) g z).1 = g • z.1 := by
-  have he : g = FreeGroup.mk g.toWord := FreeGroup.mk_toWord.symm
-  rw [he]
-  generalize g.toWord = w
-  induction w generalizing z with
-  | nil => simp [← FreeGroup.one_eq_mk]
-  | cons a w ih =>
-    rw [mk_cons, map_mul, Equiv.Perm.mul_apply, lift_letter, mul_smul]
-    rcases a with ⟨i, b⟩
-    cases b
-    · simpa [twisted, letter_eq, Equiv.Perm.inv_def] using
-        congrArg (fun x : X => (FreeGroup.of i)⁻¹ • x) (ih z)
-    · simpa [twisted, letter_eq] using congrArg (fun x : X => FreeGroup.of i • x) (ih z)
-
-private theorem twisted_right {X B : Type} [MulAction F X] [Group B]
-    (l : Fin 2 → X → B) (g : F) (z : X × B) (b : B) :
-    FreeGroup.lift (fun i => twisted i (l i)) g (z.1, z.2 * b) =
-      let u := FreeGroup.lift (fun i => twisted i (l i)) g z
-      (u.1, u.2 * b) := by
-  have he : g = FreeGroup.mk g.toWord := FreeGroup.mk_toWord.symm
-  rw [he]
-  generalize g.toWord = w
-  induction w with
-  | nil => simp [← FreeGroup.one_eq_mk, Equiv.Perm.one_apply]
-  | cons a w ih =>
-    rw [mk_cons, map_mul, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, ih, lift_letter]
-    rcases a with ⟨i, k⟩
-    cases k <;> simp [twisted, Equiv.Perm.inv_def, mul_assoc]
-
-private def readLoop {X B : Type} [MulAction F X] [Group B]
-    (K : Subgroup F) (x : X) (hK : ∀ k : K, (k : F) • x = x)
-    (l : Fin 2 → X → B) : K →* B where
-  toFun k := (FreeGroup.lift (fun i => twisted i (l i)) (k : F) (x, 1)).2
-  map_one' := by simp
-  map_mul' a b := by
-    let A := FreeGroup.lift (fun i => twisted i (l i))
-    change (A ((a : F) * b) (x, 1)).2 = (A (a : F) (x, 1)).2 * (A (b : F) (x, 1)).2
-    have he : A (b : F) (x, 1) = (x, (A (b : F) (x, 1)).2) :=
-      Prod.ext ((twisted_fst l _ _).trans (hK b)) rfl
-    rw [map_mul, Equiv.Perm.mul_apply, he]
-    simpa [A] using congrArg Prod.snd
-      (twisted_right l (a : F) (x, (1 : B)) (A (b : F) (x, 1)).2)
-
-
-private theorem finite_generating_bound (u v : List (Fin 2 × Bool)) :
-    ∃ T : Set F, T.Finite ∧
-      ∀ K : Subgroup F, Nonempty (K ≃* F) →
-        FreeGroup.mk u ∈ K → FreeGroup.mk v ∈ K →
-        FreeGroup.mk u * FreeGroup.mk v ≠ FreeGroup.mk v * FreeGroup.mk u →
-        ∃ S : Set F, S ⊆ T ∧ Subgroup.closure S = K := by
+lemma generate (f : Monoid.End F) : f ∈ Submonoid.closure generators ↔ Function.Injective f := by
   classical
-  let V := walk (1 : F) u ∪ walk (1 : F) v
-  have hV : V.Finite := (walk_finite _ _).union (walk_finite _ _)
-  have h1 : (1 : F) ∈ V := Or.inl (start_mem_walk _ _)
-  let T := (fun z : F × Fin 2 × F => z.1⁻¹ * FreeGroup.of z.2.1 * z.2.2) ''
-    (V ×ˢ (Set.univ ×ˢ V))
-  refine ⟨T, (hV.prod (Set.finite_univ.prod hV)).image _, ?_⟩
-  intro K ⟨e⟩ hu hv hnv
-  let Q := F ⧸ K
-  let q (g : F) : Q := g
-  let x₀ := q 1
-  let C := q '' V
-  have hq (a b : F) : q (a * b) = a • q b := rfl
-  have hq₁ (a : F) : q a = a • x₀ := by rw [← hq, mul_one]
-  let R (x : Q) : F :=
-    if x = x₀ then 1 else if h : x ∈ C then h.choose else x.out
-  have hR₁ : R x₀ = 1 := by simp [R]
-  have hR (x : Q) : q (R x) = x := by
-    by_cases h : x = x₀
-    · simp [R, h, x₀]
-    · by_cases hc : x ∈ C
-      · simpa [R, h, hc] using hc.choose_spec.2
-      · rw [show R x = x.out by simp [R, h, hc]]
-        exact QuotientGroup.out_eq' x
-  have hRV (x : Q) (hx : x ∈ C) : R x ∈ V := by
-    by_cases h : x = x₀
-    · simpa [R, h] using h1
-    · simpa [R, h, hx] using hx.choose_spec.1
-  have hpath (w : List (Fin 2 × Bool)) (hw : walk (1 : F) w ⊆ V) :
-      walk x₀ w ⊆ C := by
-    rw [show walk x₀ w = q '' walk (1 : F) w from walk_cosets K w]
-    exact Set.image_mono hw
-  have hrep (x : Q) (hx : x ∈ C) :
-      ∃ w, FreeGroup.mk w = R x ∧ walk x₀ w ⊆ C := by
-    rcases hRV x hx with hx | hx
-    · obtain ⟨w, hw, hs⟩ := walk_suffix u hx
-      exact ⟨w, hw, hpath w (fun _ hz => Or.inl (hs hz))⟩
-    · obtain ⟨w, hw, hs⟩ := walk_suffix v hx
-      exact ⟨w, hw, hpath w (fun _ hz => Or.inr (hs hz))⟩
-  let E (i : Fin 2) (x : Q) : K :=
-    ⟨(R (FreeGroup.of i • x))⁻¹ * FreeGroup.of i * R x, by
-      rw [mul_assoc]
-      apply QuotientGroup.eq.mp
-      change q (R (FreeGroup.of i • x)) = q (FreeGroup.of i * R x)
-      rw [hR, hq, hR]⟩
-  let S : Set K := {k | ∃ (i : Fin 2) (x : Q), x ∈ C ∧ FreeGroup.of i • x ∈ C ∧ E i x = k}
-  let J := Subgroup.closure S
-  let L (i : Fin 2) (x : Q) : J :=
-    if h : x ∈ C ∧ FreeGroup.of i • x ∈ C then
-      ⟨E i x, Subgroup.subset_closure ⟨i, x, h.1, h.2, rfl⟩⟩
-    else 1
-  let A := FreeGroup.lift (fun i => twisted i (L i))
-  have hfix (k : K) : (k : F) • x₀ = x₀ := by
-    rw [← hq₁]
-    exact QuotientGroup.eq.mpr (by simp [K.inv_mem k.2])
-  let r : K →* J := readLoop K x₀ hfix L
-  let rK : K →* K := J.subtype.comp r
-  let val (j : J) : F := ((j : K) : F)
-  have hL (i : Fin 2) (x : Q) (hx : x ∈ C) (hy : FreeGroup.of i • x ∈ C) :
-      val (L i x) = (R (FreeGroup.of i • x))⁻¹ * FreeGroup.of i * R x := by
-    simp [L, E, val, hx, hy]
-  have hrun (w : List (Fin 2 × Bool)) (hw : walk x₀ w ⊆ C) :
-      val (A (FreeGroup.mk w) (x₀, 1)).2 =
-        (R (FreeGroup.mk w • x₀))⁻¹ * FreeGroup.mk w := by
-    induction w with
-    | nil => simp [← FreeGroup.one_eq_mk, A, val, hR₁]
-    | cons a w ih =>
-      have hw' : walk x₀ w ⊆ C := fun _ hz => hw (Set.mem_insert_of_mem _ hz)
-      let x : Q := FreeGroup.mk w • x₀
-      let z : J := (A (FreeGroup.mk w) (x₀, 1)).2
-      have hz : A (FreeGroup.mk w) (x₀, 1) = (x, z) :=
-        Prod.ext (twisted_fst L _ _) rfl
-      have hzx : val z = (R x)⁻¹ * FreeGroup.mk w := ih hw'
-      have hx : x ∈ C := hw' (end_mem_walk _ _)
-      have hy : FreeGroup.mk [a] • x ∈ C := by
-        change FreeGroup.mk [a] • (FreeGroup.mk w • x₀) ∈ C
-        rw [← mul_smul, ← mk_cons]
-        exact hw (end_mem_walk x₀ (a :: w))
-      have hA (a : Fin 2 × Bool) :
-          A (FreeGroup.mk [a]) = if a.2 then twisted a.1 (L a.1) else (twisted a.1 (L a.1))⁻¹ :=
-        lift_letter _ a
-      rw [mk_cons, map_mul, Equiv.Perm.mul_apply, hz, hA, mul_smul]
-      rcases a with ⟨i, b⟩
-      cases b
-      · have hy' : (FreeGroup.of i)⁻¹ • x ∈ C := by simpa [letter_eq] using hy
-        have hxy : FreeGroup.of i • ((FreeGroup.of i)⁻¹ • x) ∈ C := by simpa using hx
-        have hraw := hL i ((FreeGroup.of i)⁻¹ • x) hy' hxy
-        rw [smul_inv_smul] at hraw
-        simp only [Bool.false_eq_true, if_false, Equiv.Perm.inv_def, twisted, letter_eq]
-        change (val (L i ((FreeGroup.of i)⁻¹ • x)))⁻¹ * val z =
-          (R ((FreeGroup.of i)⁻¹ • x))⁻¹ * ((FreeGroup.of i)⁻¹ * FreeGroup.mk w)
-        rw [hraw, hzx]
-        group
-      · have hy' : FreeGroup.of i • x ∈ C := by simpa [letter_eq] using hy
-        simp only [if_true, twisted, letter_eq]
-        change val (L i x) * val z =
-          (R (FreeGroup.of i • x))⁻¹ * (FreeGroup.of i * FreeGroup.mk w)
-        rw [hL i x hx hy', hzx]
-        group
-  have hgen (x : Q) (hx : x ∈ C) : A (R x) (x₀, 1) = (x, 1) := by
-    obtain ⟨w, hw, hsub⟩ := hrep x hx
-    have hqx : R x • x₀ = x := (hq₁ (R x)).symm.trans (hR x)
-    refine Prod.ext ((twisted_fst L _ _).trans hqx) ?_
-    have he := hrun w hsub
-    rw [hw, hqx, inv_mul_cancel] at he
-    apply Subtype.ext
-    apply Subtype.ext
-    exact he
-  have hE (i : Fin 2) (x : Q) (hx : x ∈ C) (hy : FreeGroup.of i • x ∈ C) :
-      rK (E i x) = E i x := by
-    let y := FreeGroup.of i • x
-    have hback : A (R y)⁻¹ (y, L i x) = (x₀, L i x) := by
-      apply (A (R y)).injective
-      rw [map_inv]
-      change (A (R y)) ((A (R y)).symm (y, L i x)) = _
-      rw [Equiv.apply_symm_apply]
-      have he := twisted_right L (R y) (x₀, (1 : J)) (L i x)
-      change A (R y) (x₀, 1 * L i x) =
-        ((A (R y) (x₀, 1)).1, (A (R y) (x₀, 1)).2 * L i x) at he
-      simpa [hgen y hy] using he.symm
-    have he : A (E i x : F) (x₀, 1) = (x₀, L i x) := by
-      change A ((R y)⁻¹ * FreeGroup.of i * R x) (x₀, 1) = _
-      rw [map_mul, map_mul, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, hgen x hx]
-      have hAi : A (FreeGroup.of i) = twisted i (L i) := FreeGroup.lift_apply_of
-      rw [hAi]
-      simpa [twisted, y] using hback
-    change ((A (E i x : F) (x₀, 1)).2 : K) = E i x
-    rw [he]
-    simp [L, hx, hy]
-  have hrJ : J ≤ rK.eqLocus (MonoidHom.id K) :=
-    (Subgroup.closure_le _).mpr (by rintro _ ⟨i, x, hx, hy, rfl⟩; exact hE i x hx hy)
-  have hr : Surjective r := by
-    intro j
-    refine ⟨(j : K), Subtype.ext ?_⟩
-    exact hrJ j.2
-  have hf (w : List (Fin 2 × Bool)) (hw : FreeGroup.mk w ∈ K) (hsub : walk x₀ w ⊆ C) :
-      rK ⟨FreeGroup.mk w, hw⟩ = ⟨FreeGroup.mk w, hw⟩ := by
-    apply Subtype.ext
-    have he := hrun w hsub
-    rw [hfix ⟨FreeGroup.mk w, hw⟩, hR₁, inv_one, one_mul] at he
-    exact he
-  let a : J := r ⟨FreeGroup.mk u, hu⟩
-  let b : J := r ⟨FreeGroup.mk v, hv⟩
-  have ha : val a = FreeGroup.mk u := congrArg Subtype.val
-    (hf u hu (hpath u (fun _ hz => Or.inl hz)))
-  have hb : val b = FreeGroup.mk v := congrArg Subtype.val
-    (hf v hv (hpath v (fun _ hz => Or.inr hz)))
-  obtain ⟨eJ⟩ := free_of_surjective (r.comp e.symm.toMonoidHom)
-      (hr.comp e.symm.surjective) ⟨a, b, fun h => by
-        apply hnv
-        have he := congrArg val h
-        change val a * val b = val b * val a at he
-        rwa [ha, hb] at he⟩
-  have hinj : Injective r := by
-    have hs := free_hopfian (eJ.toMonoidHom.comp (r.comp e.symm.toMonoidHom))
-      (eJ.surjective.comp (hr.comp e.symm.surjective))
-    intro a b hab
-    have he : e a = e b := hs (by simpa using congrArg eJ hab)
-    exact e.injective he
-  have hJ : J = ⊤ := by
-    apply top_unique
-    intro k _
-    have hk : rK k = k := hinj (by
-      apply Subtype.ext
-      exact hrJ (r k).2)
-    exact hk ▸ (r k).2
-  refine ⟨K.subtype '' S, ?_, ?_⟩
-  · rintro _ ⟨k, ⟨i, x, hx, hy, rfl⟩, rfl⟩
-    exact ⟨(R (FreeGroup.of i • x), i, R x), ⟨hRV _ hy, Set.mem_univ _, hRV _ hx⟩, rfl⟩
-  · rw [← MonoidHom.map_closure, show Subgroup.closure S = J from rfl, hJ]
-    rw [← MonoidHom.range_eq_map, K.range_subtype]
+  constructor
+  · intro h
+    induction h using Submonoid.closure_induction with
+    | mem x h => exact h.1
+    | one => exact Function.injective_id
+    | mul x y _ _ hx hy => exact hx.comp hy
+  · suffices h : ∀ n : ℕ, ∀ f : Monoid.End F, Function.Injective f → (overgroups f.range).ncard = n → f ∈ Submonoid.closure generators from
+      fun hf => h _ f hf rfl
+    intro n
+    induction n using Nat.strong_induction_on with
+    | h n ih =>
+      intro u hu hn
+      by_cases hs : Function.Surjective u
+      · exact Submonoid.subset_closure ⟨hu,Or.inl hs⟩
+      by_cases hp : primeImage u
+      · exact Submonoid.subset_closure ⟨hu,Or.inr hp⟩
+      have htop : u.range ≠ ⊤ := fun ht => hs (MonoidHom.range_eq_top.mp ht)
+      unfold primeImage at hp
+      push Not at hp
+      obtain ⟨K,hK,hne,hne'⟩ := hp htop
+      rcases hK with ⟨hle,⟨e⟩⟩
+      let v : Monoid.End F := K.subtype.comp e.symm.toMonoidHom
+      let w : Monoid.End F := e.toMonoidHom.comp (u.codRestrict K (fun x => hle ⟨x,rfl⟩))
+      have hv : Function.Injective v := Subtype.val_injective.comp e.symm.injective
+      have hw : Function.Injective w := e.injective.comp (fun _ _ he => hu (congrArg Subtype.val he))
+      have huv : v*w = u := by apply MonoidHom.ext; intro x; exact congrArg Subtype.val (e.symm_apply_apply _)
+      have hr : v.range = K := by
+        ext x; constructor
+        · rintro ⟨y,rfl⟩; exact (e.symm y).property
+        · intro hx; exact ⟨e ⟨x,hx⟩, congrArg Subtype.val (e.symm_apply_apply ⟨x,hx⟩)⟩
+      have hvlt : (overgroups v.range).ncard < n := by
+        rw [hr, ← hn]
+        apply Set.ncard_lt_ncard _ (finite_over u hu)
+        refine Set.ssubset_iff_subset_ne.mpr ⟨fun L hL => ⟨hle.trans hL.1,hL.2⟩, fun he => ?_⟩
+        have hself : u.range ∈ overgroups u.range := ⟨le_rfl,⟨(MulEquiv.ofBijective u.rangeRestrict
+          ⟨fun _ _ he => hu (congrArg Subtype.val he), u.rangeRestrict_surjective⟩).symm⟩⟩
+        have hb : u.range ∈ overgroups K := he ▸ hself
+        exact hne (le_antisymm hb.1 hle)
+      have hwlt : (overgroups w.range).ncard < n := by
+        rw [← hn]
+        let m : Subgroup F → Subgroup F := fun L => L.map v
+        have hmap : m '' overgroups w.range ⊆ overgroups u.range := by
+          rintro _ ⟨L,⟨hL,⟨eL⟩⟩,rfl⟩
+          refine ⟨?_,⟨(Subgroup.equivMapOfInjective L v hv).symm.trans eL⟩⟩
+          rintro x ⟨y,rfl⟩
+          rw [← huv]
+          exact ⟨w y,hL ⟨y,rfl⟩,rfl⟩
+        have hm : Function.Injective m := Subgroup.map_injective hv
+        rw [← Set.ncard_image_of_injective _ hm]
+        apply Set.ncard_lt_ncard _ (finite_over u hu)
+        refine Set.ssubset_iff_subset_ne.mpr ⟨hmap, fun he => ?_⟩
+        have hself : (⊤ : Subgroup F) ∈ overgroups u.range := ⟨le_top,⟨Subgroup.topEquiv⟩⟩
+        obtain ⟨L,-,hL⟩ := he ▸ hself
+        apply hne' (top_unique ?_)
+        rw [← hr, ← hL]
+        rintro x ⟨y,hy,rfl⟩
+        exact ⟨y,rfl⟩
+      rw [← huv]
+      exact Submonoid.mul_mem _ (ih _ hvlt v hv rfl) (ih _ hwlt w hw rfl)
 
-private theorem finite_overgroups (f : Monoid.End F) (hf : Injective f) :
-    (overgroups f.range).Finite := by
-  let u := (f (FreeGroup.of 0)).toWord
-  let v := (f (FreeGroup.of 1)).toWord
-  have hu : FreeGroup.mk u = f (FreeGroup.of 0) := FreeGroup.mk_toWord
-  have hv : FreeGroup.mk v = f (FreeGroup.of 1) := FreeGroup.mk_toWord
-  obtain ⟨T, hT, hs⟩ := finite_generating_bound u v
-  refine (hT.finite_subsets.image Subgroup.closure).subset ?_
-  intro K hK
-  obtain ⟨S, hST, hSK⟩ := hs K hK.2
-    (hK.1 ⟨FreeGroup.of 0, hu.symm⟩) (hK.1 ⟨FreeGroup.of 1, hv.symm⟩) (by
-      rw [hu, hv, ← map_mul, ← map_mul]
-      exact fun he => letters_noncommute (hf he))
-  exact ⟨S, hST, hSK⟩
+open Matrix
 
-private theorem map_equiv (g : F →* F) (hg : Injective g) (K : Subgroup F) :
-    Nonempty (K.map g ≃* K) := by
-  let f := g.comp K.subtype
-  obtain ⟨e⟩ := range_nonempty_equiv f (hg.comp K.subtype_injective)
-  have he : f.range = K.map g := by rw [MonoidHom.range_comp, K.range_subtype]
-  exact ⟨he ▸ e⟩
+def exp (i : Fin 2) : F →* Multiplicative ℤ := FreeGroup.lift (fun j => Multiplicative.ofAdd (if i = j then 1 else 0))
 
-private theorem factor (f : Monoid.End F) (hf : Injective f) :
-    f ∈ Submonoid.closure generators := by
+@[simp] lemma exp_gen (i j : Fin 2) : (exp i (gen j)).toAdd = if i = j then 1 else 0 :=
+  congrArg Multiplicative.toAdd (congrFun (FreeGroup.lift.left_inv _) j)
+
+@[simp] lemma exp_mul (i : Fin 2) (x y : F) : (exp i (x*y)).toAdd = (exp i x).toAdd + (exp i y).toAdd := by
+  rw [map_mul]; rfl
+
+@[simp] lemma exp_inv (i : Fin 2) (x : F) : (exp i x⁻¹).toAdd = -(exp i x).toAdd := by
+  rw [map_inv]; rfl
+
+@[simp] lemma exp_pow (i : Fin 2) (x : F) (n : ℕ) : (exp i (x^n)).toAdd = (n : ℤ) * (exp i x).toAdd := by
+  rw [map_pow]; change n • (exp i x).toAdd = _; exact nsmul_eq_mul _ _
+
+def mat (f : Monoid.End F) : Matrix (Fin 2) (Fin 2) ℤ := fun i j => (exp i (f (gen j))).toAdd
+
+lemma mat_action (f : Monoid.End F) (x : F) (i : Fin 2) :
+    (exp i (f x)).toAdd = ∑ j : Fin 2, mat f i j * (exp j x).toAdd := by
+  induction x using FreeGroup.induction_on with
+  | C1 => simp
+  | of k => simp [mat, mul_ite]
+  | inv_of k ih => simp only [map_inv f, exp_inv, mul_neg, Finset.sum_neg_distrib, ih]
+  | mul a b ha hb => simp only [map_mul f, exp_mul, mul_add, Finset.sum_add_distrib, ha, hb]
+
+def disc : Monoid.End F →* ℤ where
+  toFun f := (mat f).det
+  map_one' := by
+    change (mat 1).det = 1
+    have he : mat 1 = 1 := by ext i j; simp [mat, Matrix.one_apply]
+    rw [he, Matrix.det_one]
+  map_mul' f g := by
+    change (mat (f*g)).det = _
+    have he : mat (f*g) = mat f * mat g := by
+      ext i j
+      exact mat_action f (g (gen j)) i
+    rw [he, Matrix.det_mul]
+
+def powEnd (n : ℕ) : Monoid.End F := FreeGroup.lift (fun i => if i = 0 then gen 0 ^ n else gen 1)
+
+@[simp] lemma powEnd_gen (n : ℕ) (i : Fin 2) : powEnd n (gen i) = if i = 0 then gen 0 ^ n else gen 1 :=
+  congrFun (FreeGroup.lift.left_inv _) i
+
+@[simp] lemma disc_pow (n : ℕ) : disc (powEnd n) = (n : ℤ) := by
+  change (mat (powEnd n)).det = _
+  rw [Matrix.det_fin_two]
+  norm_num [mat]
+
+lemma pow_inj (n : ℕ) (hn : n ≠ 0) : Function.Injective (powEnd n) := by
+  apply range_inj
+  simpa using unequal n hn
+
+lemma nonfinite (s : Finset (Monoid.End F)) :
+    ¬ ∀ f : Monoid.End F, f ∈ Submonoid.closure (s : Set _) ↔ Function.Injective f := by
   classical
-  let m (g : Monoid.End F) := (overgroups g.range).ncard
-  suffices hh : ∀ n (g : Monoid.End F), m g = n → Injective g →
-      g ∈ Submonoid.closure generators from hh (m f) f rfl hf
-  intro n
-  induction n using Nat.strong_induction_on with
-  | h n ih =>
-    intro f hn hf
-    by_cases h : Surjective f ∨ primeImage f
-    · exact Submonoid.subset_closure ⟨hf, h⟩
-    have htop : f.range ≠ ⊤ := fun he => h (Or.inl (MonoidHom.range_eq_top.mp he))
-    have hfail : ¬ ∀ K ∈ overgroups f.range, K = f.range ∨ K = ⊤ :=
-      fun hh => h (Or.inr ⟨htop, hh⟩)
-    push Not at hfail
-    obtain ⟨K, hK, hne, hKtop⟩ := hfail
-    obtain ⟨e⟩ := hK.2
-    let g : Monoid.End F := K.subtype.comp e.symm.toMonoidHom
-    let k : Monoid.End F := e.toMonoidHom.comp (f.codRestrict K (fun x => hK.1 ⟨x, rfl⟩))
-    have hg : Injective g := K.subtype_injective.comp e.symm.injective
-    have hk : Injective k := fun x y hxy =>
-      hf (congrArg Subtype.val (e.injective hxy))
-    have hprod : g * k = f := MonoidHom.ext fun x => by
-      change ((e.symm (e ⟨f x, _⟩) : K) : F) = f x
-      rw [e.symm_apply_apply]
-    have hgr : g.range = K := by
-      apply le_antisymm
-      · rintro _ ⟨x, rfl⟩
-        exact (e.symm x).2
-      · intro x hx
-        refine ⟨e ⟨x, hx⟩, ?_⟩
-        change ((e.symm (e ⟨x, hx⟩) : K) : F) = x
-        rw [e.symm_apply_apply]
-    have hkr : k.range.map g = f.range := by
-      rw [← MonoidHom.range_comp]
-      exact congrArg MonoidHom.range hprod
-    have hfF := finite_overgroups f hf
-    have hmg : m g < n := by
-      rw [← hn]
-      apply Set.ncard_lt_ncard _ hfF
-      apply Set.ssubset_iff_subset_ne.mpr
-      refine ⟨fun P hP => ⟨hK.1.trans (hgr ▸ hP.1), hP.2⟩, ?_⟩
-      intro he
-      have hh : f.range ∈ overgroups f.range := ⟨le_rfl, range_nonempty_equiv f hf⟩
-      rw [← he] at hh
-      exact hne (le_antisymm (hgr ▸ hh.1) hK.1)
-    have hmk : m k < n := by
-      rw [← hn]
-      change (overgroups k.range).ncard < (overgroups f.range).ncard
-      rw [← Set.ncard_image_of_injective (overgroups k.range)
-        (show Injective (Subgroup.map g) from fun A B he =>
-          le_antisymm ((Subgroup.map_le_map_iff_of_injective hg).mp he.le)
-            ((Subgroup.map_le_map_iff_of_injective hg).mp he.ge))]
-      apply Set.ncard_lt_ncard _ hfF
-      apply Set.ssubset_iff_subset_ne.mpr
-      refine ⟨?_, ?_⟩
-      · rintro P ⟨Q, hQ, rfl⟩
-        refine ⟨hkr ▸ Subgroup.map_mono hQ.1, ?_⟩
-        obtain ⟨eQ⟩ := hQ.2
-        obtain ⟨eqv⟩ := map_equiv g hg Q
-        exact ⟨eqv.trans eQ⟩
-      · intro he
-        have htf : (⊤ : Subgroup F) ∈ overgroups f.range := by
-          refine ⟨le_top, ?_⟩
-          rw [← ((MonoidHom.range_eq_top (f := MonoidHom.id F)).mpr surjective_id)]
-          exact range_nonempty_equiv (MonoidHom.id F) injective_id
-        rw [← he] at htf
-        obtain ⟨Q, _, hQ⟩ := htf
-        have hle : Q.map g ≤ K := hgr ▸ Q.map_le_range g
-        rw [hQ] at hle
-        exact hKtop (top_unique hle)
-    rw [← hprod]
-    exact (Submonoid.closure generators).mul_mem
-      (ih (m g) hmg g rfl hg) (ih (m k) hmk k rfl hk)
-
-private theorem closure_injective (f : Monoid.End F) (hf : f ∈ Submonoid.closure generators) :
-    Injective f := by
-  induction hf using Submonoid.closure_induction with
-  | mem g hg => exact hg.1
-  | one => exact injective_id
-  | mul g h _ _ hg hh => exact hg.comp hh
-
-private def extra (n : ℕ) (i : Fin 2) : ℕ := if i = 0 then n else 0
-
-private def stretch (n : ℕ) : F →* F :=
-  FreeGroup.lift fun i => FreeGroup.of i ^ (extra n i + 1)
-
-private def expand (n : ℕ) : List (Fin 2 × Bool) → List (Fin 2 × Bool)
-  | [] => []
-  | a :: w => a :: (List.replicate (extra n a.1) a ++ expand n w)
-
-private theorem repeat_reduced (a : Fin 2 × Bool) (w : List (Fin 2 × Bool))
-    (h : FreeGroup.IsReduced (a :: w)) (n : ℕ) :
-    FreeGroup.IsReduced (a :: (List.replicate n a ++ w)) := by
-  induction n with
-  | zero => exact h
-  | succ n ih =>
-    exact FreeGroup.isReduced_cons_cons.mpr ⟨fun _ => rfl, ih⟩
-
-private theorem expand_tail_reduced (n : ℕ) (w : List (Fin 2 × Bool))
-    (a : Fin 2 × Bool) (h : FreeGroup.IsReduced (a :: w)) :
-    FreeGroup.IsReduced (a :: expand n w) := by
-  induction w generalizing a with
-  | nil => exact h
-  | cons b w ih =>
-    obtain ⟨hab, hw⟩ := FreeGroup.isReduced_cons_cons.mp h
-    exact FreeGroup.isReduced_cons_cons.mpr
-      ⟨hab, repeat_reduced b _ (ih b hw) _⟩
-
-private theorem expand_reduced (n : ℕ) (w : List (Fin 2 × Bool))
-    (h : FreeGroup.IsReduced w) : FreeGroup.IsReduced (expand n w) := by
-  cases w with
-  | nil => exact h
-  | cons a w => exact repeat_reduced a _ (expand_tail_reduced n w a h) _
-
-private theorem stretch_mk (n : ℕ) (w : List (Fin 2 × Bool)) :
-    stretch n (FreeGroup.mk w) = FreeGroup.mk (expand n w) := by
-  induction w with
-  | nil => simp [expand, ← FreeGroup.one_eq_mk]
-  | cons a w ih =>
-    have he : stretch n (FreeGroup.mk [a]) = FreeGroup.mk [a] ^ (extra n a.1 + 1) := by
-      unfold stretch
-      rw [lift_letter, letter_eq]
-      rcases a with ⟨i, b⟩
-      cases b <;> simp [inv_pow]
-    rw [mk_cons, map_mul, he, ih, FreeGroup.pow_mk, List.flatten_replicate_singleton,
-      FreeGroup.mul_mk]
-    rfl
-
-private theorem stretch_injective (n : ℕ) : Injective (stretch n) := by
-  rw [← MonoidHom.ker_eq_bot_iff (stretch n)]
-  apply le_antisymm _ bot_le
-  intro g hg
-  change stretch n g = 1 at hg
-  change g = 1
-  have he := stretch_mk n g.toWord
-  rw [FreeGroup.mk_toWord, hg] at he
-  have hs : expand n g.toWord = [] := by
-    rw [← (expand_reduced n _ FreeGroup.isReduced_toWord).reduce_eq,
-      ← FreeGroup.toWord_mk, ← he]
-    rfl
-  have hh : g.toWord = [] := by
-    cases hw : g.toWord with
-    | nil => rfl
-    | cons a w => simp [hw, expand] at hs
-  rw [← FreeGroup.mk_toWord (x := g), hh]
-  rfl
-
-private def exponentHom (i : Fin 2) : F →* Multiplicative ℤ :=
-  FreeGroup.lift fun j => Multiplicative.ofAdd (if i = j then 1 else 0)
-
-private def exponent (i : Fin 2) (w : F) : ℤ := (exponentHom i w).toAdd
-
-private theorem exponent_of (i j : Fin 2) :
-    exponent i (FreeGroup.of j) = if i = j then 1 else 0 := by
-  simp [exponent, exponentHom]
-
-private theorem exponent_mul (i : Fin 2) (x y : F) :
-    exponent i (x * y) = exponent i x + exponent i y := by
-  rw [exponent, map_mul]
-  rfl
-
-private theorem exponent_inv (i : Fin 2) (x : F) :
-    exponent i x⁻¹ = - exponent i x := by
-  rw [exponent, map_inv]
-  rfl
-
-private theorem exponent_pow (i : Fin 2) (x : F) (n : ℕ) :
-    exponent i (x ^ n) = exponent i x * n := by
-  simp [exponent, mul_comm]
-
-private theorem exponent_comp (f : Monoid.End F) (i : Fin 2) (x : F) :
-    exponent i (f x) =
-      exponent i (f (FreeGroup.of 0)) * exponent 0 x +
-      exponent i (f (FreeGroup.of 1)) * exponent 1 x := by
-  have hx : x = FreeGroup.mk x.toWord := FreeGroup.mk_toWord.symm
-  rw [hx]
-  generalize x.toWord = w
-  induction w with
-  | nil => simp [← FreeGroup.one_eq_mk, exponent]
-  | cons a w ih =>
-    have hletter : exponent i (f (FreeGroup.mk [a])) =
-        exponent i (f (FreeGroup.of 0)) * exponent 0 (FreeGroup.mk [a]) +
-        exponent i (f (FreeGroup.of 1)) * exponent 1 (FreeGroup.mk [a]) := by
-      rcases a with ⟨j, b⟩
-      fin_cases j <;> cases b <;>
-        simp [letter_eq, exponent_inv, exponent_of]
-    rw [mk_cons, map_mul, exponent_mul, ih, hletter, exponent_mul, exponent_mul]
-    ring
-
-private def abMatrix (f : F →* F) : Matrix (Fin 2) (Fin 2) ℤ :=
-  fun i j => exponent i (f (FreeGroup.of j))
-
-private theorem abMatrix_mul (f g : Monoid.End F) :
-    abMatrix (f * g) = abMatrix f * abMatrix g := by
-  ext i j
-  change exponent i (f (g (FreeGroup.of j))) = (abMatrix f * abMatrix g) i j
-  rw [Matrix.mul_apply, Fin.sum_univ_two, exponent_comp]
-  rfl
-
-private def magnitude (f : Monoid.End F) : ℕ := (abMatrix f).det.natAbs
-
-private theorem magnitude_mul (f g : Monoid.End F) :
-    magnitude (f * g) = magnitude f * magnitude g := by
-  simp only [magnitude, abMatrix_mul, Matrix.det_mul, Int.natAbs_mul]
-
-private theorem magnitude_one : magnitude 1 = 1 := by
-  change magnitude (MonoidHom.id F) = 1
-  norm_num [magnitude, abMatrix, Matrix.det_fin_two, exponent_of]
-
-private theorem magnitude_stretch (n : ℕ) : magnitude (stretch n) = n + 1 := by
-  simp [magnitude, abMatrix, Matrix.det_fin_two, stretch, exponent_pow, exponent_of,
-    extra, FreeGroup.lift_apply_of]
-  exact Int.natAbs_natCast (n + 1)
-
-private theorem not_finitely_generated (s : Finset (Monoid.End F)) :
-    ¬ (∀ f : Monoid.End F, f ∈ Submonoid.closure (s : Set (Monoid.End F)) ↔ Injective f) := by
-  intro hs
-  obtain ⟨p, hp, hpP⟩ := Nat.exists_infinite_primes (s.sup magnitude + 1)
-  have hc : ∀ f ∈ Submonoid.closure (s : Set (Monoid.End F)),
-      magnitude f = 0 ∨ ¬ p ∣ magnitude f := by
-    intro f hf
+  intro h
+  let B := ∏ f ∈ s, ((disc f).natAbs + 1)
+  obtain ⟨p, hpB, hp⟩ := Nat.exists_infinite_primes (B+1)
+  have hp' : Prime (p : ℤ) := Int.prime_iff_natAbs_prime.mpr (by simpa using hp)
+  have hB (f : Monoid.End F) (hf : f ∈ s) : (disc f).natAbs < p := by
+    have h1 : (disc f).natAbs + 1 ≤ B := Finset.single_le_prod' (f := fun k => (disc k).natAbs + 1)
+      (fun i hi => Nat.succ_le_succ (Nat.zero_le _)) hf
+    omega
+  have inv (f : Monoid.End F) (hf : f ∈ Submonoid.closure (s : Set _)) : disc f = 0 ∨ ¬ (p : ℤ) ∣ disc f := by
     induction hf using Submonoid.closure_induction with
-    | mem g hg =>
-      by_cases hg₀ : magnitude g = 0
-      · exact Or.inl hg₀
-      · refine Or.inr fun hd => ?_
-        have hle : magnitude g ≤ s.sup magnitude := Finset.le_sup hg
-        have hge := Nat.le_of_dvd (Nat.pos_of_ne_zero hg₀) hd
-        omega
-    | one => exact Or.inr (magnitude_one ▸ hpP.not_dvd_one)
-    | mul f g _ _ hf hg =>
-      rw [magnitude_mul]
-      rcases hf with hf | hf
-      · exact Or.inl (by simp [hf])
-      rcases hg with hg | hg
-      · exact Or.inl (by simp [hg])
-      exact Or.inr (hpP.not_dvd_mul hf hg)
-  have h := hc (stretch (p - 1)) ((hs _).mpr (stretch_injective _))
-  have he : p - 1 + 1 = p := by have := hpP.two_le; omega
-  rw [magnitude_stretch, he] at h
-  exact h.elim hpP.ne_zero (fun hn => hn dvd_rfl)
+    | mem x hx =>
+      by_cases hz : disc x = 0
+      · exact Or.inl hz
+      · refine Or.inr (fun hd => ?_)
+        have hh := Int.natAbs_dvd_natAbs.mpr hd
+        simp only [Int.natAbs_natCast] at hh
+        have hl := Nat.le_of_dvd (Int.natAbs_pos.mpr hz) hh
+        exact (not_le_of_gt (hB x hx)) hl
+    | one => exact Or.inr (by simpa using hp'.not_dvd_one)
+    | mul x y _ _ hx hy =>
+      rw [map_mul]
+      rcases hx with hx | hx <;> rcases hy with hy | hy
+      · simp [hx]
+      · simp [hx]
+      · simp [hy]
+      · exact Or.inr (fun hd => (hp'.dvd_mul.mp hd).elim hx hy)
+  have hh := inv (powEnd p) ((h _).mpr (pow_inj p hp.ne_zero))
+  rw [disc_pow] at hh
+  exact hh.elim (by exact_mod_cast hp.ne_zero) (fun hn => hn (dvd_refl _))
 
-end OMA_Helpers
+end OMA.Work342
 
 theorem OMA.solution : type_of% @OMA.S_mo_342181.main := by
-  refine ⟨OMA_Helpers.finite_overgroups, ?_, OMA_Helpers.not_finitely_generated⟩
-  intro f
-  exact ⟨OMA_Helpers.closure_injective f, OMA_Helpers.factor f⟩
+  exact ⟨OMA.Work342.finite_over, OMA.Work342.generate, OMA.Work342.nonfinite⟩
