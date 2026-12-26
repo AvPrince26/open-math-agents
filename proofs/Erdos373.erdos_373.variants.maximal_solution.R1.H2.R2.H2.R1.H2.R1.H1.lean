@@ -45,7 +45,7 @@ theorem OMA.solution : OMA.R_Erdos373_erdos_373_variants_maximal_solution_R1_H2_
   have check : peak n k ∣ n.choose k ∧
       ((max 7 (peak n k)).factorial ∣ n.choose k * k.factorial → n = 225 ∧ k = 2) := by
     rw [Nat.choose_eq_factorial_div_factorial (show k ≤ n by omega)]
-    exact sieve ⟨n, by omega⟩ hlow ⟨k, by omega⟩ hk
+    exact sieve ⟨n, by omega⟩ hlow ⟨k, show k < n / 2 + 1 by omega⟩ hk
   have hp := hprime _ (peak_prime n hn k) check.1
   have prod : n.choose k * k.factorial = b.factorial * t := by
     rw [heq, Nat.mul_right_comm, Nat.div_mul_cancel
