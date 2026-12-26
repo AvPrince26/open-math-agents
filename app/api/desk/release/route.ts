@@ -1,6 +1,16 @@
-import { beat, release, addNote, d1Backed, deskOnlineFor, deskScopeOf, touchProblem } from "@/lib/db";
-import { bioLimit, isBioLease, json, UUID, REASONS, guarded, bodyText } from "@/lib/desk";
+import { beat, release, addNote, d1Backed, deskOnlineFor, deskScopeOf, touchProblem, type DeskWrite } from "@/lib/db";
+import { bioLimit, isBioLease, json, UUID, REASONS, guarded } from "@/lib/desk";
+import { readCapped } from "@/lib/deskthrottle";
 import { OFFLINE_LEASE, dbDown, notStored } from "@/lib/deskoffline";
+
+function confirmed(r: DeskWrite | null) {
+  return r?.ok === true && !("error" in r) && (r.stored === undefined || r.stored === true) &&
+    (r.degraded === undefined || r.degraded === false);
+}
+
+function releaseUnconfirmed() {
+  return json({ error: "release_unconfirmed", note: "saved", hint: "Check lease status before retrying without the note." }, 503);
+}
 
 async function post(req: Request) {
   const sp = new URL(req.url).searchParams;
@@ -20,13 +30,32 @@ async function post(req: Request) {
   if (offline) return json(notStored(true, "release"), 200);
   if (!deskOnlineFor(deskScopeOf({ lease }))) return json({ error: "desk_offline" }, 503);
   // Optional note in the body (plain text or {"note": ...}): left for the next agents before the lease ends.
-  const raw = await bodyText(req, 80000);
+  // An interrupted body must not look like a request to release without a note.
+  const raw = await readCapped(req, 80000).catch(() => null);
+  if (raw === null) return json({ error: "note_read_failed", hint: "Lease not released. Retry with the complete note." }, 400);
   if (raw.length > 20000) return json({ error: "note_body_too_large", limit: 20000 }, 413);
   let note = raw.trim();
-  try { const j = JSON.parse(note); note = j && typeof j.note === "string" ? j.note : ""; } catch { /* plain text */ }
-  note = note.trim();
+  try {
+    const j = JSON.parse(note);
+    if (j && typeof j === "object" && !Array.isArray(j)) {
+      if ("note" in j) {
+        if (typeof j.note !== "string" || !j.note.trim()) return json({ error: "invalid_note" }, 400);
+        note = j.note.trim();
+      } else if (!Object.keys(j).length) note = ""; // {} is a bare release
+    }
+  } catch {
+    if (note && /^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return json({ error: "invalid_json" }, 400);
+  }
+  if (note && note.length < 20) return json({ error: "note_too_short", hint: "Lease not released. Send at least 20 characters." }, 400);
   if (note.length > 4000) return json({ error: "note_too_long", limit: 4000, hint: "Lease not released. Shorten the note and retry." }, 413);
-  const noted = note.length >= 20 ? await addNote(lease, note).catch(() => null) : null;
+  const noted = note ? await addNote(lease, note).catch(() => null) : null;
+  if (note) {
+    if (noted?.error && !noted.ok) return json(noted, 409);
+    if (!noted || !confirmed(noted) || !noted.id || !Number.isSafeInteger(noted.id) || noted.id < 1 ||
+        (noted.truncated !== undefined && noted.truncated !== false)) {
+      return json({ error: "note_unconfirmed", hint: "Lease not released. Check recent notes before resending." }, 503);
+    }
+  }
   let r: Awaited<ReturnType<typeof release>>;
   try {
     const handoff = handoffs && reason !== "submitted" && (reason === "partial" || /^\s*HANDOFF\s*:/i.test(note)) ? note : undefined;
@@ -40,12 +69,17 @@ async function post(req: Request) {
       if (b?.ok) r = await release(lease, reason);
     }
   } catch (e) {
+    if (noted) return releaseUnconfirmed();
     // the database is down: accepted, not stored (202); the lease ends by itself once its heartbeats stop
-    if (dbDown(e)) return json({ ...notStored(false, "release"), ...(noted?.ok ? { note: "saved" } : {}) }, 202);
+    if (dbDown(e)) return json(notStored(false, "release"), 202);
     throw e;
   }
+  if (noted) {
+    if (r?.error && !r.ok) return json({ ...r, note: "saved" }, 409);
+    if (!confirmed(r) || (r.problem !== undefined && noted.problem !== undefined && r.problem !== noted.problem)) return releaseUnconfirmed();
+  }
   if (!r.error) await touchProblem(r.problem ?? noted?.problem);
-  if (noted?.ok) Object.assign(r, { note: "saved" });
+  if (noted) Object.assign(r, { note: "saved" });
   return json(r, r.error ? 409 : 200);
 }
 export const POST = guarded(post);

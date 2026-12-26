@@ -115,7 +115,11 @@ test("note route rejects oversize text and JSON without saving a prefix", async 
     assert.equal(r.body.limit, 4000);
   }
   assert.equal((await post(lease, full.padEnd(20000) + "x")).status, 413);
-  assert.equal((await post(lease, JSON.stringify({ note: ` ${full} ` }))).status, 200);
+  const broken = await NOTE(new Request(`https://example.invalid/api/desk/note?lease=${lease}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"note":"' + full.slice(0, 100),
+  }));
+  assert.equal(broken.status, 400);
+  assert.equal((await post(lease, JSON.stringify({ note: ` ${full} ` }).padEnd(20000))).status, 200);
   const feed = await d1Api(S.db, "team_feed", { problem });
   assert.deepEqual(feed.notes.map(n => n.note), [full]);
 });

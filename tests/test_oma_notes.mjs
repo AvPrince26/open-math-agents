@@ -58,6 +58,7 @@ test("CLI note delivery and recovery with the desk decoder and plan parser", asy
     } catch { /* plain text */ }
     notes.push(note.trim());
     if (failure === "lost") return res.destroy();
+    if (failure === "malformed") return res.end('{"ok":true,');
     if (receipt) {
       if (receipt.error === "lead_taken") res.statusCode = 409;
       return res.end(JSON.stringify({ note, ...receipt }));
@@ -334,11 +335,14 @@ test("CLI note delivery and recovery with the desk decoder and plan parser", asy
   }
   for (const [listed, message] of [[undefined, /listing unconfirmed/], [false, /^Link not added/m], [true, /^Link listed/m]]) {
     writeFileSync(lease, token);
-    receipt = { ok: true, id: 11, ...(listed === undefined ? {} : { elsewhere: { listed } }) };
+    const elsewhere = listed === false ? { listed, hint: "Your note is stored, but the link was not added" } : { listed };
+    receipt = { ok: true, id: 11, ...(listed === undefined ? {} : { elsewhere }) };
     const out = await report(true);
     assert.deepEqual(requests, ["note", "release"]);
     assert.match(notes.at(-1), /^SOLVED ELSEWHERE: https:\/\/example\.org\/1\n/);
     assert.match(out, /note saved \(#11\)/);
+    assert.equal(/^Link not added for review/m.test(out), listed === false);
+    assert.equal(/^Link listed/m.test(out), listed === true);
     assert.match(out, message);
     assert.deepEqual(readdirSync(join(state, "leases")), []);
   }
@@ -374,13 +378,15 @@ test("CLI note delivery and recovery with the desk decoder and plan parser", asy
   }
 
   // A failed or uncertain note must not release the assignment or claim success.
-  for (const bad of [413, 503, "lost", 202, { ok: true, stored: false }, { ok: true }]) {
+  for (const bad of [413, 503, "lost", "malformed", 202, { ok: true, stored: false }, { ok: true },
+    { ok: true, id: 13, truncated: true }, { ok: true, id: 13, problem: "Wrong.p" }]) {
     writeFileSync(lease, token);
     receipt = typeof bad === "object" ? bad : undefined;
     failure = receipt ? undefined : bad;
     const beforeDrafts = drafts();
     const out = await report(false);
-    assert.doesNotMatch(out, /note saved|assignment released/);
+    assert.doesNotMatch(out, /note saved|assignment released|Link listed|--retry-release/);
+    assert.match(out, /input retained.*board Example\.p --recent/);
     assert.deepEqual(requests, ["note"]);
     assert.equal(readFileSync(lease, "utf8"), token);
     const expectedNote = "SOLVED ELSEWHERE: https://example.org/1\nThis exact statement was already proved or refuted there.\n";

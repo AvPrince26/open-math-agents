@@ -2516,6 +2516,7 @@ if code.startswith("4") and d.get("error") and "id" not in d:
     reason = error if isinstance(error, str) and error.isidentifier() else "HTTP " + code
     sys.exit("oma: desk refused note: " + reason)
 if (code != "200" or d.get("ok") is not True or "error" in d or
+    d.get("truncated", False) is not False or
     d.get("degraded", False) is not False or d.get("stored", True) is not True or
     type(d.get("id")) is not int or d["id"] <= 0 or d.get("problem", problem) != problem):
     sys.exit("oma: note delivery unknown: missing or inconsistent receipt (HTTP " + code + ")")
@@ -2528,7 +2529,7 @@ if kind in ("release", "solved-elsewhere"):
     if kind == "solved-elsewhere":
         e = d.get("elsewhere")
         listed = e.get("listed") if isinstance(e, dict) else None
-        if listed is False: print("Link not added. Do not repeat the report.")
+        if listed is False: print("Link not added for review. Do not repeat the report.")
         elif listed is True: print("Link listed for review.")
         else: print("Link listing unconfirmed. Do not repeat the report.")
     if b:
