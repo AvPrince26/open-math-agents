@@ -883,10 +883,12 @@ theorem schedule {n : Nat} {chainVals : List Nat} (hc : IsAdditionChain chainVal
     | succ i =>
       have hir : i < r := by omega
       obtain ⟨b, hb, he'⟩ := move i hir
-      exact ⟨i, hir, b, List.mem_toFinset.mpr hb, hc.one_le_of_mem hb, by omega, by omega⟩
+      have hbnd : b ≤ a (i+1) - a i := by omega
+      exact ⟨i, hir, b, List.mem_toFinset.mpr hb, hc.one_le_of_mem hb, hbnd, by omega⟩
   · have h := OMA.R_ScholzConjecture_scholz_conjecture_R1_H2_R2.telescoping_budget r a mono
     rw [first, last] at h
-    omega
+    have bound : (∑ i ∈ Finset.range r, (a (i+1) - a i)) ≤ n - 1 := by omega
+    exact bound
 
 end EvenSchedule
 
