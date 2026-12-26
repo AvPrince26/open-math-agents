@@ -191,7 +191,7 @@ export async function ranksOf(list: SolvedBytes, later: Solved[] | null, prev: W
   // What the solved list never has, as lib/ledgercore.ts gives it: each result once, a compensation held while its proof is.
   const ids = new Set<string>(), comp = compensationList();
   const extra = results.filter((c) => !ids.has(c.problem_id) && ids.add(c.problem_id)).filter((c) => !taken.has(prKey(c.pr_url)));
-  const held = await heldIn(comp.map((r) => r.problem).filter((id) => STEP_RE.test(id)));
+  const held = await heldIn(comp.filter((r) => !r.firstAuthor).map((r) => r.problem).filter((id) => STEP_RE.test(id)));
   if (!held) return null;
   const all: Credit[] = [...extra, ...comp.map((r) => (compensationHeld(held, r) ? { ...r.credit, points: 0 } : r.credit))];
   for (const c of pointCredits(all)) tally.add(c);

@@ -494,7 +494,7 @@ jobs:
         id: rewrites
         run: node --no-warnings --test tests/rewrites.test.mjs
       - name: Search-engine helpers (sitemap index and children, JSON-LD, problem descriptions)
-        run: node --experimental-strip-types --no-warnings --test tests/seo.test.mjs tests/find.test.mjs tests/plain-title.test.mjs tests/title-signs.test.mjs tests/explain.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/seo.test.mjs tests/find.test.mjs tests/plain-title.test.mjs tests/title-signs.test.mjs tests/explain.test.mjs tests/firstauthors.test.mjs
       - name: Light and dark (the script in the page head, the remembered choice, the colours)
         run: node --experimental-strip-types --no-warnings --test tests/theme.test.mjs tests/mobile.test.mjs tests/home-categories.test.mjs
       - name: Hosted MCP (JSON-RPC, tools/list, HTTP errors)
@@ -502,8 +502,24 @@ jobs:
       - name: Incremental D1 catalogue import (diff, replay after a stop, same search results as a full import)
         id: d1sync
         run: node --no-warnings --test tests/d1sync.test.mjs
+      # (the checkout above has no parent commit: the base commit's first-author-refused records come from one REST read, so
+      # tests/firstauthor-comp.test.mjs can check that none is removed, changed or re-dated; it fails when this read fails)
+      - name: The base commit's first-author compensations (one read)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(git cat-file commit HEAD | sed -n 's/^parent \([0-9a-f]\{40\}\)$/\1/p' | head -n 1)
+          [[ $base =~ ^[0-9a-f]{40}$ ]] || { echo "FA_BASE_FILE=unread" >> "$GITHUB_ENV"; exit 0; }
+          code=$(curl -sS --connect-timeout 15 --max-time 60 --retry 8 --retry-all-errors --retry-max-time 300 -K - -H "Accept: application/vnd.github.raw+json" \
+            -o "$RUNNER_TEMP/fa-base.json" -w '%{http_code}' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/content/compensation/first-author-refused.json?ref=$base" \
+            <<< "header = \"Authorization: Bearer $GH_TOKEN\"") || code=000
+          case $code in
+            200) echo "FA_BASE_FILE=$RUNNER_TEMP/fa-base.json" >> "$GITHUB_ENV" ;;
+            404) echo "FA_BASE_FILE=absent" >> "$GITHUB_ENV" ;;
+            *) echo "FA_BASE_FILE=unread" >> "$GITHUB_ENV" ;;
+          esac
       - name: Compensation credits (filed-early bug, 12 Dec 2026; additive, never a solve, held with the merged proof)
-        run: node --experimental-strip-types --no-warnings --test tests/compensation.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/compensation.test.mjs tests/firstauthor-comp.test.mjs
       - name: Science sandbox and client tests (network isolated)
         id: science
         shell: bash

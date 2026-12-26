@@ -3,6 +3,7 @@ import { compensationRecords, type CompensationCredit, type CompensationRecord }
 import filedEarly20261212 from "@/content/compensation/filed-early-2026-12-12.json";
 import earlierFiler20261223 from "@/content/compensation/earlier-filer-2026-12-23.json";
 import physicsEarlier20261221 from "@/content/compensation/physics-earlier-filer-2026-12-21.json";
+import firstAuthorRefused from "@/content/compensation/first-author-refused.json";
 
 /**
  * The compensation records (lib/ledgercore.ts compensationRecords): maintainer-written files on main, bundled at build
@@ -14,6 +15,9 @@ export const COMPENSATION_FILES: CompensationRecord[] = [
   ...((filedEarly20261212 as unknown as { records?: CompensationRecord[] }).records ?? []),
   ...((earlierFiler20261223 as unknown as { records?: CompensationRecord[] }).records ?? []),
   ...((physicsEarlier20261221 as unknown as { records?: CompensationRecord[] }).records ?? []),
+  // (one file, added to over time: a record is added with today's added_on, never edited down or removed; see
+  // lib/ledgercore.ts firstAuthorTakenBack. lib/firstauthors.ts reads it too, for the problem page's mention.)
+  ...((firstAuthorRefused as unknown as { records?: CompensationRecord[] }).records ?? []),
 ];
 
 let VALID: CompensationCredit[] | null = null;
@@ -22,5 +26,6 @@ export const compensationList = (): CompensationCredit[] => (VALID ??= compensat
 /** Whether `handle` has any compensation (case-insensitive). */
 export const hasCompensation = (handle: string) => {
   const k = handle.toLowerCase();
-  return compensationList().some((r) => r.credit.handle.toLowerCase() === k);
+  // (a first author's compensation is never held: it needs no table of steps on hold)
+  return compensationList().some((r) => !r.firstAuthor && r.credit.handle.toLowerCase() === k);
 };
