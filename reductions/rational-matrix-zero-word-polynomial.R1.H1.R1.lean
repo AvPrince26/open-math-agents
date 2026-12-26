@@ -507,6 +507,7 @@ theorem main : H1 → H2 → OMA.R_rational_matrix_zero_word_polynomial_R1.H1 :=
   obtain ⟨W, hWlen, hWkill⟩ := hbuild sccs (Finset.Subset.refl _)
   have hdisj : (sccs : Set (Finset (Fin d))).PairwiseDisjoint id := by
     intro C hC D hD hne
+    dsimp only [Function.onFun, id]
     rw [Finset.disjoint_left]
     intro i hiC hiD
     obtain ⟨r₁, _, rfl⟩ := Finset.mem_image.mp hC
@@ -515,7 +516,9 @@ theorem main : H1 → H2 → OMA.R_rational_matrix_zero_word_polynomial_R1.H1 :=
     have h2eq := scc_eq_of_mem A hiD
     exact hne (h1eq.symm.trans h2eq)
   have hsum : ∑ C ∈ sccs, C.card = d := by
-    rw [← Finset.card_biUnion hdisj]
+    have hcard : (sccs.biUnion id).card = ∑ C ∈ sccs, (id C).card := Finset.card_biUnion hdisj
+    have hsum_id : ∑ C ∈ sccs, C.card = ∑ C ∈ sccs, (id C).card := rfl
+    rw [hsum_id, ← hcard]
     have hcov : sccs.biUnion id = Finset.univ := by
       ext i
       simp only [Finset.mem_biUnion, id_eq, Finset.mem_univ, iff_true]
@@ -526,7 +529,7 @@ theorem main : H1 → H2 → OMA.R_rational_matrix_zero_word_polynomial_R1.H1 :=
   have hkill_all : ∀ i j : Fin d, SameSCC A i j → word A W i j = 0 := by
     intro i j hij
     have hi : i ∈ scc A i := mem_scc_self A i
-    have hj : j ∈ scc A i := by simp [scc, hij]
+    have hj : j ∈ scc A i := by simp only [scc, Finset.mem_filter, Finset.mem_univ, true_and]; exact hij
     exact hWkill (scc A i) (Finset.mem_image_of_mem _ (Finset.mem_univ i)) i hi j hj
   refine ⟨(List.replicate d W).flatten, ?_, zero_word_of_scc_killer A W hkill_all⟩
   rw [length_replicate_flatten]
