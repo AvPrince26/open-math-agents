@@ -1,361 +1,219 @@
 import OMAStatements.S_kagey_060_sign_patterns_fibonacci
-import Mathlib
 
 /-!
-Proof. Write `s₀` for the sign of the first two terms of `x :: y :: r`. A word of a subsequence
-either uses both `x` and `y` as its first two terms, and then it is `s₀` followed by a word of
-`y :: r` (or the single letter `s₀`), or its second term lies in `r`, and then it is one letter
-followed by a word of `r` (or a single letter). A word with first letter `s₀` and tail a word of
-`r` is also `s₀` followed by a word of `y :: r`. So the words of `x :: y :: r` lie in
-`{[s₀], [!s₀]} ∪ s₀ · words (y :: r) ∪ (!s₀) · words r`, which gives
-`a(x :: y :: r) ≤ 2 + a(y :: r) + a(r)` and, by induction, `a(l) + 2 ≤ F_{n+2}`.
-For the matching lower bound take a list whose every term is an extreme of the terms after it,
-alternately the minimum and the maximum, for example `-n, n-1, -(n-2), ...`. Then each of the
-four pieces above is realized, the pieces are disjoint, and the count is exactly `F_{n+2} - 2`.
+Source: https://peterkagey.com/problems/060/
+Earlier proof: https://github.com/lefttosolve2/open-math-agents/pull/368481
+
+The first proof (PR #368481) splits on the initial sign. Here the split counts
+patterns for an arbitrary set of allowed lengths. A single list achieves all
+these maxima simultaneously, in particular the maximum at each fixed length.
+A one-term subsequence contributes the empty word, which makes the recurrence
+valid as soon as the list has two entries.
 -/
 
-namespace OMA.kagey060_proof
-
+namespace SignPatterns
 open OMA.S_kagey_060_sign_patterns_fibonacci
 
-theorem sw_cons2 (x y : ℝ) (r : List ℝ) :
-    signWord (x :: y :: r) = decide (x < y) :: signWord (y :: r) := by
-  first
-  | rfl
-  | simp [signWord]
-  | rw [signWord]
+/-- Select subsequences of length k + 1 by a condition p on k. -/
+def patterns (p : ℕ → Prop) (l : List ℝ) : Set (List Bool) :=
+  {w | ∃ x t, (x :: t).Sublist l ∧ p t.length ∧ signWord (x :: t) = w}
 
-theorem sw_single (x : ℝ) : signWord [x] = [] := by
-  first
-  | rfl
-  | simp [signWord]
-  | rw [signWord]
+def single (p : ℕ → Prop) := {w : List Bool | w = [] ∧ p 0}
 
-theorem cons_inj' (b : Bool) : Function.Injective (List.cons b) :=
-  fun _ _ h => (List.cons.inj h).2
+def shift (p : ℕ → Prop) (k : ℕ) := p (k + 1)
 
-theorem words_finite (l : List ℝ) : (words l).Finite := by
-  apply (l.sublists.map signWord).finite_toSet.subset
-  rintro w ⟨s, hs, -, rfl⟩
-  exact List.mem_map.2 ⟨s, List.mem_sublists.2 hs, rfl⟩
+noncomputable def bound : ℕ → (ℕ → Prop) → ℕ
+  | 0, _ => 0
+  | 1, p => (single p).ncard
+  | n + 2, p => (single p).ncard + (bound (n + 1) (shift p) + bound n (shift p))
 
-theorem words_short (l : List ℝ) (hl : l.length ≤ 1) : words l = ∅ := by
-  ext w
-  simp only [Set.mem_empty_iff_false, iff_false]
-  rintro ⟨s, hs, hlen, -⟩
-  have := hs.length_le
-  omega
-
-theorem nil_not_mem_words (l : List ℝ) : ([] : List Bool) ∉ words l := by
-  rintro ⟨s, -, hlen, hw⟩
-  rcases s with _ | ⟨a, _ | ⟨b, t⟩⟩
-  · simp at hlen
-  · simp at hlen
-  · rw [sw_cons2] at hw
-    exact List.cons_ne_nil _ _ hw
-
-theorem words_mono {l₁ l₂ : List ℝ} (h : l₁.Sublist l₂) : words l₁ ⊆ words l₂ := by
-  rintro w ⟨s, hs, hlen, rfl⟩
-  exact ⟨s, hs.trans h, hlen, rfl⟩
-
-/-- The set containing the words of `x :: y :: r`, where `s₀` is the sign of `x, y`. -/
-def Cover (s₀ : Bool) (y : ℝ) (r : List ℝ) : Set (List Bool) :=
-  ({[s₀], [!s₀]} : Set (List Bool)) ∪ (List.cons s₀ '' words (y :: r)) ∪
-    (List.cons (!s₀) '' words r)
-
-theorem cover_finite (s₀ : Bool) (y : ℝ) (r : List ℝ) : (Cover s₀ y r).Finite := by
-  unfold Cover
-  refine ((Set.Finite.insert _ (Set.finite_singleton _)).union ?_).union ?_
-  · exact (words_finite _).image _
-  · exact (words_finite _).image _
-
-theorem cover_ncard (s₀ : Bool) (y : ℝ) (r : List ℝ) :
-    (Cover s₀ y r).ncard ≤ 2 + (words (y :: r)).ncard + (words r).ncard := by
-  unfold Cover
-  have h1 : (({[s₀], [!s₀]} : Set (List Bool))).ncard ≤ 2 := by
-    have := Set.ncard_insert_le ([s₀] : List Bool) ({[!s₀]} : Set (List Bool))
-    rw [Set.ncard_singleton] at this
-    omega
-  have h2 : (List.cons s₀ '' words (y :: r)).ncard = (words (y :: r)).ncard :=
-    Set.ncard_image_of_injective _ (cons_inj' s₀)
-  have h3 : (List.cons (!s₀) '' words r).ncard = (words r).ncard :=
-    Set.ncard_image_of_injective _ (cons_inj' (!s₀))
-  have h4 := Set.ncard_union_le
-    (({[s₀], [!s₀]} : Set (List Bool)) ∪ (List.cons s₀ '' words (y :: r)))
-    (List.cons (!s₀) '' words r)
-  have h5 := Set.ncard_union_le ({[s₀], [!s₀]} : Set (List Bool))
-    (List.cons s₀ '' words (y :: r))
-  omega
-
-theorem pair_mem (s₀ d : Bool) (y : ℝ) (r : List ℝ) : [d] ∈ Cover s₀ y r := by
-  unfold Cover
-  apply Set.mem_union_left
-  apply Set.mem_union_left
-  cases d <;> cases s₀ <;> simp
-
-theorem key (s₀ : Bool) (y : ℝ) (r : List ℝ) (d : Bool) (b : ℝ) (t : List ℝ)
-    (h : (b :: t).Sublist r) :
-    d :: signWord (b :: t) ∈ Cover s₀ y r := by
-  cases t with
-  | nil =>
-    rw [sw_single]
-    exact pair_mem s₀ d y r
-  | cons c t' =>
-    have hv : signWord (b :: c :: t') ∈ words r := ⟨b :: c :: t', h, by simp, rfl⟩
-    have hd : d = s₀ ∨ d = !s₀ := by
-      cases d <;> cases s₀ <;> simp
-    unfold Cover
-    rcases hd with hd | hd
-    · apply Set.mem_union_left
-      apply Set.mem_union_right
-      exact ⟨_, words_mono (List.sublist_cons_self y r) hv, by rw [hd]⟩
-    · apply Set.mem_union_right
-      exact ⟨_, hv, by rw [hd]⟩
-
-theorem words_subset_cover (x y : ℝ) (r : List ℝ) :
-    words (x :: y :: r) ⊆ Cover (decide (x < y)) y r := by
-  rintro w ⟨s, hs, hlen, rfl⟩
-  rcases s with _ | ⟨a, _ | ⟨b, t⟩⟩
-  · simp at hlen
-  · simp at hlen
-  rw [sw_cons2]
-  rcases List.sublist_cons_iff.1 hs with h1 | ⟨q, hq, h1⟩
-  · -- `x` is not used
-    have h2 : (b :: t).Sublist r := by
-      rcases List.sublist_cons_iff.1 h1 with h3 | ⟨q', hq', h3⟩
-      · exact (List.sublist_cons_self a (b :: t)).trans h3
-      · have hq'' := (List.cons.inj hq').2
-        rw [← hq''] at h3
-        exact h3
-    exact key _ y r _ b t h2
-  · have ha := (List.cons.inj hq).1
-    have hq' := (List.cons.inj hq).2
-    rw [← hq'] at h1
-    rcases List.sublist_cons_iff.1 h1 with h3 | ⟨q', hq'', h3⟩
-    · exact key _ y r _ b t h3
-    · have hb := (List.cons.inj hq'').1
-      have ht := (List.cons.inj hq'').2
-      rw [← ht] at h3
-      rw [ha, hb]
-      cases t with
-      | nil =>
-        rw [sw_single]
-        exact pair_mem _ _ y r
-      | cons c t' =>
-        unfold Cover
-        apply Set.mem_union_left
-        apply Set.mem_union_right
-        exact ⟨signWord (y :: c :: t'),
-          ⟨y :: c :: t', List.cons_sublist_cons.2 h3, by simp, rfl⟩, rfl⟩
-
-theorem words_pair (x y : ℝ) : words [x, y] ⊆ {[decide (x < y)]} := by
-  rintro w ⟨s, hs, hlen, rfl⟩
-  have hle := hs.length_le
-  have heq : s = [x, y] := hs.eq_of_length (by simp at hle ⊢; omega)
-  subst heq
-  rw [sw_cons2, sw_single]
-  exact Set.mem_singleton _
-
-theorem fib3 : Nat.fib (0 + 3) = 2 := by
-  first
-  | rfl
-  | decide
-  | norm_num
-
-theorem fib4 : Nat.fib (1 + 3) = 3 := by
-  first
-  | rfl
-  | decide
-  | norm_num
-
-theorem fib_step (L : ℕ) : Nat.fib (L + 2 + 3) = Nat.fib (L + 3) + Nat.fib (L + 1 + 3) := by
-  rw [show L + 2 + 3 = L + 3 + 2 by omega, Nat.fib_add_two (n := L + 3),
-    show L + 3 + 1 = L + 1 + 3 by omega]
-
-theorem upper : ∀ n : ℕ, ∀ l : List ℝ, l.length = n + 1 →
-    (words l).ncard + 2 ≤ Nat.fib (n + 3) := by
-  intro n
-  refine Nat.strong_induction_on n ?_
-  intro n ih l hl
-  rcases l with _ | ⟨x, _ | ⟨y, _ | ⟨z, r⟩⟩⟩
-  · simp at hl
-  · obtain rfl : n = 0 := by simp at hl; omega
-    have h0 : (words [x]).ncard = 0 := by simp [words_short [x] (by simp)]
-    have := fib3
-    omega
-  · obtain rfl : n = 1 := by simp at hl; omega
-    have := Set.ncard_le_ncard (words_pair x y) (Set.finite_singleton _)
-    rw [Set.ncard_singleton] at this
-    have := fib4
-    omega
-  · obtain rfl : n = r.length + 2 := by simp at hl; omega
-    have hc := Set.ncard_le_ncard (words_subset_cover x y (z :: r)) (cover_finite _ y (z :: r))
-    have hc2 := cover_ncard (decide (x < y)) y (z :: r)
-    have i1 := ih (r.length + 1) (by omega) (y :: z :: r) (by simp)
-    have i2 := ih r.length (by omega) (z :: r) (by simp)
-    rw [fib_step]
-    omega
-
-/-- Every term is on the side `s` of all later terms, and the sides alternate. -/
-def Good : Bool → List ℝ → Prop
+/-- Take the least and greatest remaining entry in turn, starting with the least if b is true. -/
+def alternating : Bool → List ℝ → Prop
   | _, [] => True
-  | s, x :: l => (∀ y ∈ l, decide (x < y) = s) ∧ Good (!s) l
+  | b, x :: l => (∀ y ∈ l, decide (x < y) = b) ∧ alternating (!b) l
 
-theorem lower_incl (s : Bool) (x y z : ℝ) (r' : List ℝ)
-    (hx : ∀ w ∈ y :: z :: r', decide (x < w) = s)
-    (hy : ∀ w ∈ z :: r', decide (y < w) = !s) :
-    (List.cons s '' insert [] (words (y :: z :: r'))) ∪
-      (List.cons (!s) '' insert [] (words (z :: r'))) ⊆ words (x :: y :: z :: r') := by
-  rintro w (⟨u, hu, rfl⟩ | ⟨u, hu, rfl⟩)
-  · rcases hu with hu | ⟨t, ht, hlen, rfl⟩
-    · subst hu
-      refine ⟨[x, y], ?_, by simp, ?_⟩
-      · exact List.cons_sublist_cons.2 (List.cons_sublist_cons.2 (List.nil_sublist _))
-      · rw [sw_cons2, sw_single, hx y (by simp)]
-    · rcases t with _ | ⟨a, t'⟩
-      · simp at hlen
-      refine ⟨x :: a :: t', List.cons_sublist_cons.2 ht, by simp, ?_⟩
-      rw [sw_cons2, hx a (ht.subset (by simp))]
-  · rcases hu with hu | ⟨t, ht, hlen, rfl⟩
-    · subst hu
-      refine ⟨[y, z], ?_, by simp, ?_⟩
-      · exact (List.cons_sublist_cons.2 (List.cons_sublist_cons.2 (List.nil_sublist _))).cons x
-      · rw [sw_cons2, sw_single, hy z (by simp)]
-    · rcases t with _ | ⟨a, t'⟩
-      · simp at hlen
-      refine ⟨y :: a :: t', (List.cons_sublist_cons.2 ht).cons x, by simp, ?_⟩
-      rw [sw_cons2, hy a (ht.subset (by simp))]
+variable (p : ℕ → Prop) (l : List ℝ)
 
-theorem lower_ncard (s : Bool) (l₁ l₂ : List ℝ) :
-    ((List.cons s '' insert [] (words l₁)) ∪
-      (List.cons (!s) '' insert [] (words l₂))).ncard =
-      ((words l₁).ncard + 1) + ((words l₂).ncard + 1) := by
-  have hd : Disjoint (List.cons s '' insert [] (words l₁))
-      (List.cons (!s) '' insert [] (words l₂)) := by
-    rw [Set.disjoint_left]
-    rintro w ⟨u, -, rfl⟩ ⟨v, -, hv⟩
-    have h1 := (List.cons.inj hv).1
-    cases s <;> simp at h1
-  rw [Set.ncard_union_eq hd (((words_finite _).insert _).image _)
-    (((words_finite _).insert _).image _)]
-  rw [Set.ncard_image_of_injective _ (cons_inj' s),
-    Set.ncard_image_of_injective _ (cons_inj' (!s)),
-    Set.ncard_insert_of_notMem (nil_not_mem_words _) (words_finite _),
-    Set.ncard_insert_of_notMem (nil_not_mem_words _) (words_finite _)]
+lemma finite : (patterns p l).Finite := by
+  apply (l.sublists.map signWord).finite_toSet.subset
+  rintro _ ⟨x, t, h, _, rfl⟩
+  exact List.mem_map.mpr ⟨_, List.mem_sublists.mpr h, rfl⟩
 
-theorem lower : ∀ n : ℕ, ∀ (s : Bool) (l : List ℝ), Good s l → l.length = n + 1 →
-    Nat.fib (n + 3) ≤ (words l).ncard + 2 := by
-  intro n
-  refine Nat.strong_induction_on n ?_
-  intro n ih s l hg hl
-  rcases l with _ | ⟨x, _ | ⟨y, _ | ⟨z, r⟩⟩⟩
-  · simp at hl
-  · obtain rfl : n = 0 := by simp at hl; omega
-    have := fib3
-    omega
-  · obtain rfl : n = 1 := by simp at hl; omega
-    have hm : [decide (x < y)] ∈ words [x, y] := ⟨[x, y], List.Sublist.refl _, by simp,
-      by rw [sw_cons2, sw_single]⟩
-    have hpos : 0 < (words [x, y]).ncard :=
-      (Set.ncard_pos (words_finite _)).2 ⟨_, hm⟩
-    have := fib4
-    omega
-  · obtain rfl : n = r.length + 2 := by simp at hl; omega
-    have hg1 : (∀ w ∈ y :: z :: r, decide (x < w) = s) ∧ Good (!s) (y :: z :: r) := hg
-    have hg2 : (∀ w ∈ z :: r, decide (y < w) = !s) ∧ Good (!!s) (z :: r) := hg1.2
-    have i1 := ih (r.length + 1) (by omega) (!s) (y :: z :: r) hg1.2 (by simp)
-    have i2 := ih r.length (by omega) (!!s) (z :: r) hg2.2 (by simp)
-    have hsub := lower_incl s x y z r hg1.1 hg2.1
-    have hc := Set.ncard_le_ncard hsub (words_finite _)
-    rw [lower_ncard] at hc
-    rw [fib_step]
-    omega
+/-- The two nonempty branches have incompatible initial signs. -/
+def cover (y : ℝ) (b : Bool) :=
+  single p ∪ (List.cons b '' patterns (shift p) (y :: l) ∪
+    List.cons (!b) '' patterns (shift p) l)
 
-/-- An alternating list `-n, n - 1, -(n - 2), ...` (or its negative, according to `s`). -/
-noncomputable def U : Bool → ℕ → List ℝ
-  | _, 0 => []
-  | true, n + 1 => (-((n : ℝ) + 1)) :: U false n
-  | false, n + 1 => ((n : ℝ) + 1) :: U true n
+lemma size (y : ℝ) (b : Bool) : (cover p l y b).Finite ∧
+    (cover p l y b).ncard = (single p).ncard +
+      ((patterns (shift p) (y :: l)).ncard + (patterns (shift p) l).ncard) := by
+  have hs : (single p).Finite := (Set.finite_singleton []).subset fun _ h => h.1
+  have ht := (finite (shift p) (y :: l)).image (List.cons b)
+  have hu := (finite (shift p) l).image (List.cons (!b))
+  refine ⟨hs.union (ht.union hu), ?_⟩
+  unfold cover
+  rw [Set.ncard_union_eq _ hs (ht.union hu), Set.ncard_union_eq _ ht hu,
+    Set.ncard_image_of_injective _ List.cons_injective,
+    Set.ncard_image_of_injective _ List.cons_injective]
+  all_goals cases b <;> simp [Set.disjoint_left, single]
 
-theorem U_length : ∀ (n : ℕ) (s : Bool), (U s n).length = n := by
-  intro n
-  induction n with
-  | zero => intro s; cases s <;> simp [U]
-  | succ n ih => intro s; cases s <;> simp [U, ih]
+/-- The opposite sign forces the second chosen entry to lie past both x and y. -/
+lemma upper (x y : ℝ) :
+    patterns p (x :: y :: l) ⊆ cover p l y (decide (x < y)) := by
+  rintro _ ⟨a, _ | ⟨z, t⟩, h, hp, rfl⟩
+  · exact Or.inl ⟨by simp [signWord], hp⟩
+  rw [signWord]
+  apply Or.inr
+  by_cases e : decide (a < z) = decide (x < y)
+  · exact Or.inl ⟨_, ⟨z, t, h.tail, hp, rfl⟩, by rw [e]⟩
+  have w : (z :: t).Sublist l := by
+    rcases List.sublist_cons_iff.mp h with k | ⟨s, he, k⟩
+    · exact k.tail
+    obtain ⟨rfl, rfl⟩ := List.cons.inj he
+    rcases List.sublist_cons_iff.mp k with k | ⟨s, he, _⟩
+    · exact k
+    exact (e (by rw [(List.cons.inj he).1])).elim
+  exact Or.inr ⟨_, ⟨z, t, w, hp, rfl⟩, by simp only [List.cons.injEq]; grind⟩
 
-theorem U_bound : ∀ (n : ℕ) (s : Bool), ∀ y ∈ U s n, -(n : ℝ) ≤ y ∧ y ≤ n := by
-  intro n
-  induction n with
-  | zero => intro s y hy; cases s <;> simp [U] at hy
+/-- Prepending x or y realizes every word of the cover. -/
+lemma lower (x y : ℝ) (b : Bool) (h : alternating b (x :: y :: l)) :
+    cover p l y b ⊆ patterns p (x :: y :: l) := by
+  simp only [alternating, Bool.not_not] at h
+  rintro _ (⟨rfl, hp⟩ | ⟨_, ⟨z, t, hs, hp, rfl⟩, rfl⟩ | ⟨_, ⟨z, t, hs, hp, rfl⟩, rfl⟩)
+  · exact ⟨x,[],(List.nil_sublist _).cons_cons x, hp, by simp [signWord]⟩
+  · exact ⟨x, z :: t, hs.cons_cons x, hp, by rw [signWord, h.1 z (hs.subset (by simp))]⟩
+  · exact ⟨y, z :: t,(hs.cons_cons y).cons x, hp, by rw [signWord, h.2.1 z (hs.subset (by simp))]⟩
+
+/-- The bound is attained for every length selection by the same alternating list. -/
+theorem sharp : (patterns p l).ncard ≤ bound l.length p ∧
+    ∀ b, alternating b l → (patterns p l).ncard = bound l.length p := by
+  induction l using List.twoStepInduction generalizing p with
+  | nil =>
+    have e : patterns p [] = ∅ := by ext; simp [patterns]
+    simp [e, bound]
+  | singleton x =>
+    have e : patterns p [x] = single p := by
+      ext w
+      simp [patterns, List.sublist_cons_iff, single, signWord, eq_comm, and_comm]
+    simp [e, bound]
+  | cons_cons x y l ih it =>
+    have a := it y (shift p)
+    have c := ih (shift p)
+    rw [List.length_cons] at a
+    rw [List.length_cons, List.length_cons, bound]
+    constructor
+    · have h := Set.ncard_le_ncard (upper p l x y) (size p l y _).1
+      rw [(size p l y _).2] at h
+      exact h.trans (Nat.add_le_add_left (Nat.add_le_add a.1 c.1) _)
+    · intro b h
+      have e := h
+      simp only [alternating, Bool.not_not] at e
+      have u := upper p l x y
+      rw [e.1 y (by simp)] at u
+      rw [Set.Subset.antisymm u (lower p l x y b h), (size p l y b).2,
+        a.2 (!b) (by simpa [alternating] using e.2), c.2 b e.2.2]
+
+lemma exists_alternating (n : ℕ) (b : Bool) :
+    ∃ l : List ℝ, l.length = n ∧ l.Nodup ∧ alternating b l := by
+  induction n generalizing b with
+  | zero => exact ⟨[], rfl, List.nodup_nil, trivial⟩
   | succ n ih =>
-    intro s y hy
-    have h0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-    have key : ∀ (h : ℝ) (t : List ℝ), (-((n : ℝ) + 1) ≤ h ∧ h ≤ (n : ℝ) + 1) →
-        (∀ y ∈ t, -(n : ℝ) ≤ y ∧ y ≤ n) → y ∈ h :: t →
-        -((n + 1 : ℕ) : ℝ) ≤ y ∧ y ≤ ((n + 1 : ℕ) : ℝ) := by
-      intro h t hh ht hy'
-      push_cast
-      rcases List.mem_cons.1 hy' with hy'' | hy''
-      · rw [hy'']
-        exact hh
-      · have := ht y hy''
-        constructor <;> linarith [this.1, this.2]
-    cases s
-    · have hy2 : y ∈ ((n : ℝ) + 1) :: U true n := hy
-      exact key ((n : ℝ) + 1) (U true n) ⟨by linarith, le_refl _⟩ (ih true) hy2
-    · have hy2 : y ∈ (-((n : ℝ) + 1)) :: U false n := hy
-      exact key (-((n : ℝ) + 1)) (U false n) ⟨le_refl _, by linarith⟩ (ih false) hy2
+    obtain ⟨l, hl, hd, ha⟩ := ih (!b)
+    suffices ∃ x : ℝ, x ∉ l ∧ ∀ y ∈ l, decide (x < y) = b by
+      obtain ⟨x, hx, he⟩ := this
+      exact ⟨x :: l, by simp [hl], List.nodup_cons.mpr ⟨hx, hd⟩, he, ha⟩
+    cases b
+    · obtain ⟨u, hu⟩ := l.finite_toSet.bddAbove
+      obtain ⟨x, hx⟩ := exists_gt u
+      exact ⟨x, fun h => (hu h).not_gt hx, fun y h => decide_eq_false
+        ((hu (show y ∈ l from h)).trans hx.le).not_gt⟩
+    · obtain ⟨u, hu⟩ := l.finite_toSet.bddBelow
+      obtain ⟨x, hx⟩ := exists_lt u
+      exact ⟨x, fun h => (hu h).not_gt hx, fun y h => decide_eq_true
+        (hx.trans_le (hu (show y ∈ l from h)))⟩
 
-theorem U_good : ∀ (n : ℕ) (s : Bool), Good s (U s n) := by
-  intro n
-  induction n with
-  | zero => intro s; cases s <;> exact trivial
-  | succ n ih =>
-    intro s
-    cases s
-    · show (∀ y ∈ U true n, decide ((n : ℝ) + 1 < y) = false) ∧ Good true (U true n)
-      refine ⟨fun y hy => ?_, ih true⟩
-      have hb := U_bound n true y hy
-      exact decide_eq_false (not_lt.2 (by linarith [hb.2]))
-    · show (∀ y ∈ U false n, decide (-((n : ℝ) + 1) < y) = true) ∧ Good false (U false n)
-      refine ⟨fun y hy => ?_, ih false⟩
-      have hb := U_bound n false y hy
-      exact decide_eq_true (by linarith [hb.1])
+lemma all_sizes (n : ℕ) : bound n (fun _ => True) + 1 = Nat.fib (n + 2) := by
+  have one : (single (fun _ => True)).ncard = 1 := by
+    simp [single]
+  induction n using Nat.twoStepInduction with
+  | zero => simp [bound]
+  | one => simp [bound, one]; decide
+  | more n h k =>
+    rw [bound, one, Nat.fib_add_two (n := n + 2)]
+    rw [← h, ← k]
+    simp [show shift (fun _ => True) = (fun _ => True) from rfl,
+      Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]
 
-theorem U_nodup : ∀ (n : ℕ) (s : Bool), (U s n).Nodup := by
-  intro n
-  induction n with
-  | zero => intro s; cases s <;> simp [U]
-  | succ n ih =>
-    intro s
-    cases s
-    · show (((n : ℝ) + 1) :: U true n).Nodup
-      rw [List.nodup_cons]
-      refine ⟨fun hmem => ?_, ih true⟩
-      have hb := U_bound n true _ hmem
-      linarith [hb.2]
-    · show ((-((n : ℝ) + 1)) :: U false n).Nodup
-      rw [List.nodup_cons]
-      refine ⟨fun hmem => ?_, ih false⟩
-      have hb := U_bound n false _ hmem
-      linarith [hb.1]
-
-theorem solve : ∀ n : ℕ, 2 ≤ n →
-    IsGreatest {k : ℕ | ∃ l : List ℝ, l.length = n ∧ l.Nodup ∧ (words l).ncard = k}
-      (Nat.fib (n + 2) - 2) := by
-  intro n hn
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-  have e : m + 1 + 2 = m + 3 := by omega
+lemma positive_sizes (n : ℕ) (hn : 2 ≤ n) :
+    bound n (fun i => 0 < i) = Nat.fib (n + 2) - 2 := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
+  have h := all_sizes (m + 2)
+  rw [bound] at h ⊢
+  have e : shift (fun i => 0 < i) = (fun _ => True) := by funext i; simp [shift]
   rw [e]
-  refine ⟨⟨U true (m + 1), U_length _ _, U_nodup _ _, ?_⟩, ?_⟩
-  · have h1 := upper m (U true (m + 1)) (U_length _ _)
-    have h2 := lower m true (U true (m + 1)) (U_good _ _) (U_length _ _)
-    omega
-  · rintro k ⟨l, hl, -, rfl⟩
-    have h1 := upper m l hl
-    omega
+  change (single (fun _ => True)).ncard +
+    (bound (m + 1) (fun _ => True) + bound m (fun _ => True)) + 1 = _ at h
+  simp [single] at h ⊢
+  omega
 
-end OMA.kagey060_proof
+lemma positive_words : patterns (fun i => 0 < i) l = words l := by
+  ext w
+  constructor
+  · rintro ⟨x, t, h, hp, rfl⟩
+    exact ⟨_, h, by simpa [Nat.lt_iff_add_one_le] using hp, rfl⟩
+  · rintro ⟨_ | ⟨x, t⟩, h, hp, rfl⟩
+    · simp at hp
+    exact ⟨x, t, h, by simpa [Nat.lt_iff_add_one_le] using hp, rfl⟩
 
-theorem OMA.solution : type_of% @OMA.S_kagey_060_sign_patterns_fibonacci.main :=
-  OMA.kagey060_proof.solve
+open Finset in
+/-- The maximum number of sign words on subsequences of length k + 1.
+At each sign we use up one or two places. At most n - k - 1 signs can use two. -/
+theorem one_length (n k : ℕ) :
+    bound n (fun i => i = k) = ∑ j ∈ range (n - k), k.choose j := by
+  induction n using Nat.twoStepInduction generalizing k with
+  | zero => simp [bound]
+  | one =>
+    cases k with
+    | zero => simp [bound, single]
+    | succ k => simp [bound, single]
+  | more n h t =>
+    rw [bound]
+    cases k with
+    | zero =>
+      have e : shift (fun i => i = 0) = (fun _ => False) := by funext i; simp [shift]
+      have z (m : ℕ) : bound m (fun _ => False) = 0 := by
+        induction m using Nat.twoStepInduction with
+        | zero => rfl
+        | one => simp [bound, single]
+        | more j a b =>
+          rw [bound, show shift (fun _ => False) = (fun _ => False) from rfl, a, b]
+          simp [single]
+      rw [e, z, z]
+      simp [single, sum_range_succ']
+    | succ k =>
+      have e : shift (fun i => i = k + 1) = (fun i => i = k) := by funext i; simp [shift]
+      rw [e, t, h, show n + 2 - (k + 1) = n + 1 - k by omega]
+      have q : (single (fun i => i = k + 1)).ncard = 0 := by simp [single]
+      rw [q, zero_add]
+      by_cases hk : k ≤ n
+      · rw [show n + 1 - k = n - k + 1 by omega, sum_range_succ' (f := fun i => (k + 1).choose i),
+          sum_range_succ' (f := fun i => k.choose i)]
+        simp only [Nat.choose_succ_succ', Nat.choose_zero_right, sum_add_distrib]
+        omega
+      · rw [show n + 1 - k = 0 by omega, show n - k = 0 by omega]
+        simp
+
+end SignPatterns
+
+open SignPatterns OMA.S_kagey_060_sign_patterns_fibonacci
+
+theorem OMA.solution : type_of% @OMA.S_kagey_060_sign_patterns_fibonacci.main := by
+  intro n hn
+  obtain ⟨l, hl, hd, ha⟩ := exists_alternating n true
+  rw [← positive_sizes n hn]
+  constructor
+  · refine ⟨l, hl, hd,?_⟩
+    rw [← positive_words, (sharp _ l).2 true ha, hl]
+  · rintro k ⟨r, hr, _, rfl⟩
+    rw [← positive_words, ← hr]
+    exact (sharp _ _).1
