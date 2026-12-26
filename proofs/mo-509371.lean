@@ -1,801 +1,721 @@
 import OMAStatements.S_mo_509371
+open OMA.S_mo_509371
+namespace OMA.Mo509371
 
-open OMA.S_mo_509371 LinearMap Submodule
-
-namespace Mo509371
+open Polynomial Polynomial.Chebyshev
 
 variable {B W : Type} [Group W] {M : CoxeterMatrix B}
 
-lemma length_le_list (cs : CoxeterSystem M W) {l : List W}
-    (h : ∀ t ∈ l, cs.IsReflection t) : reflLength cs l.prod ≤ l.length :=
-  Nat.sInf_le ⟨l, rfl, h, rfl⟩
+abbrev V (B : Type) := (B → ℝ) × (B → ℝ)
 
-lemma word_prod_eq (cs : CoxeterSystem M W) (l : List B) :
-    (l.map cs.simple).prod = cs.wordProd l := by
-  induction l with
-  | nil => simp [CoxeterSystem.wordProd_nil]
-  | cons i l ih => simp [CoxeterSystem.wordProd_cons, ih]
+section
+variable [Fintype B] [DecidableEq B]
 
-lemma length_word_le (cs : CoxeterSystem M W) (l : List B) :
-    reflLength cs (cs.wordProd l) ≤ l.length := by
-  rw [← word_prod_eq]
-  simpa only [List.length_map] using length_le_list cs
-    (l := l.map cs.simple) (by
-      intro t ht
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp ht
-      exact cs.isReflection_simple i)
+noncomputable def root (i : B) : V B := (Pi.single i 1, 0)
 
-lemma length_witness (cs : CoxeterSystem M W) (w : W) :
-    ∃ l : List W, l.length = reflLength cs w ∧
-      (∀ t ∈ l, cs.IsReflection t) ∧ l.prod = w := by
-  apply Nat.sInf_mem (s := {k | ∃ l : List W,
-    l.length = k ∧ (∀ t ∈ l, cs.IsReflection t) ∧ l.prod = w})
-  obtain ⟨l, _, hl⟩ := cs.exists_isReduced w
-  refine ⟨l.length, l.map cs.simple, by simp, ?_, (word_prod_eq cs l).trans hl.symm⟩
+noncomputable def coeff (M : CoxeterMatrix B) (i j : B) : ℝ :=
+  if M i j = 0 then 2 else 2 * Real.cos (Real.pi / (M i j : ℝ))
+
+lemma coeff_symm (M : CoxeterMatrix B) (i j : B) :
+    coeff M i j = coeff M j i := by
+  unfold coeff
+  rw [show M i j = M j i from M.symmetric i j]
+
+noncomputable def form (M : CoxeterMatrix B) (i : B) : Module.Dual ℝ (V B) where
+  toFun v := v.2 i - ∑ j, coeff M i j * v.1 j
+  map_add' v w := by simp [mul_add, Finset.sum_add_distrib] <;> ring
+  map_smul' a v := by
+    change a * v.2 i - (∑ j, coeff M i j * (a * v.1 j)) =
+      a * (v.2 i - ∑ j, coeff M i j * v.1 j)
+    rw [mul_sub, Finset.mul_sum]
+    congr 1
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+
+@[simp] lemma form_root (M : CoxeterMatrix B) (i j : B) :
+    form M i (root j) = -coeff M i j := by
+  change 0 - (∑ k, coeff M i k * (Pi.single j (1 : ℝ) : B → ℝ) k) = _
+  rw [Finset.sum_eq_single j]
+  · simp
+  · intro k _ h
+    simp [Pi.single_eq_of_ne h]
+  · simp
+
+lemma form_self (M : CoxeterMatrix B) (i : B) : form M i (root i) = 2 := by
+  rw [form_root]
+  simp [coeff, show M i i = 1 from M.diagonal i]
+
+noncomputable def gen (M : CoxeterMatrix B) (i : B) : V B ≃ₗ[ℝ] V B :=
+  Module.reflection (form_self M i)
+
+lemma gen_apply (M : CoxeterMatrix B) (i : B) (v : V B) :
+    gen M i v = v - form M i v • root i := by
+  rw [gen, Module.reflection_apply]
+
+lemma gen_sq (M : CoxeterMatrix B) (i : B) : gen M i * gen M i = 1 := by
+  apply LinearEquiv.ext
+  intro v
+  change (gen M i * gen M i) v = v
+  simp only [LinearEquiv.mul_apply, gen_apply, map_sub,
+    map_smul, form_self]
+  module
+
+lemma gen_relation (M : CoxeterMatrix B) (i j : B) :
+    (gen M i * gen M j) ^ M i j = 1 := by
+  by_cases hij : i = j
+  · subst j
+    rw [gen_sq, show M i i = 1 from M.diagonal i, one_pow]
+  by_cases hz : M i j = 0
+  · rw [hz, pow_zero]
+  let m := M i j
+  let θ := Real.pi / (m : ℝ)
+  let q := coeff M i j
+  have hm : 2 ≤ m := by have := M.off_diagonal i j hij; change m ≠ 1 at this
+                        change m ≠ 0 at hz
+                        omega
+  have hm0 : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
+  have ht0 : 0 < θ := div_pos Real.pi_pos hm0
+  have hmt : (m : ℝ) * θ = Real.pi := by dsimp [θ]; field_simp
+  have hq : q = 2 * Real.cos θ := if_neg hz
+  have fi : form M i (root j) = -q := form_root M i j
+  have fj : form M j (root i) = -q := by rw [form_root, ← coeff_symm M i j]
+  by_cases h2 : m = 2
+  · have hq0 : q = 0 := by simp [hq, θ, h2, Real.cos_pi_div_two]
+    have hc : gen M i * gen M j = gen M j * gen M i := by
+      apply LinearEquiv.ext
+      intro v
+      simp only [LinearEquiv.mul_apply, gen_apply, map_sub, map_smul, fi, fj, hq0,
+        neg_zero, zero_smul, sub_zero]
+      abel
+    change (gen M i * gen M j) ^ m = 1
+    rw [h2, pow_two, mul_assoc, ← mul_assoc (gen M j), ← hc, mul_assoc (gen M i),
+      gen_sq, mul_one, gen_sq]
+  have hm2 : (2 : ℝ) < m := by exact_mod_cast (show 2 < m by omega)
+  have htπ : 2 * θ < Real.pi := by nlinarith
+  have hs : 0 < Real.sin (2 * θ) := Real.sin_pos_of_pos_of_lt_pi (by positivity) htπ
+  have hdet : 4 - q * q ≠ 0 := by
+    have hsin : Real.sin θ ≠ 0 := ne_of_gt (Real.sin_pos_of_pos_of_lt_pi ht0 (by linarith))
+    rw [hq]
+    nlinarith [Real.sin_sq_add_cos_sq θ, sq_pos_of_ne_zero hsin]
+  have htrace : 2 * Real.cos (2 * θ) = q * q - 2 := by
+    rw [hq, Real.cos_two_mul]
+    ring
+  have hs0 : (S ℝ ((m : ℤ) - 1)).eval (2 * Real.cos (2 * θ)) = 0 := by
+    have h := S_two_mul_real_cos (2 * θ) ((m : ℤ) - 1)
+    push_cast at h
+    rw [sub_add_cancel, show (m : ℝ) * (2 * θ) = 2 * Real.pi by nlinarith,
+      Real.sin_two_pi] at h
+    exact (mul_eq_zero.mp h).resolve_right (ne_of_gt hs)
+  have hs1 : (S ℝ (m : ℤ)).eval (2 * Real.cos (2 * θ)) = 1 := by
+    have h := S_two_mul_real_cos (2 * θ) (m : ℤ)
+    push_cast at h
+    rw [show ((m : ℝ) + 1) * (2 * θ) = 2 * θ + 2 * Real.pi by nlinarith,
+      Real.sin_add_two_pi] at h
+    exact (mul_left_inj' (ne_of_gt hs)).mp (h.trans (one_mul _).symm)
+  let g := gen M i * gen M j
+  have hi : (g ^ m) (root i) = root i := by
+    have ht : 2 * Real.cos (2 * θ) = form M i (root j) * form M j (root i) - 2 := by
+      rw [fi, fj, htrace]; ring
+    change ((Module.reflection (form_self M i) * Module.reflection (form_self M j)) ^ m)
+      (root i) = root i
+    rw [Module.reflection_mul_reflection_pow_apply_self (form_self M i) (form_self M j)
+      m _ ht, hs0, hs1]
+    simp
+  have hj : (g ^ m) (root j) = root j := by
+    have ht : 2 * Real.cos (2 * θ) = form M j (root i) * form M i (root j) - 2 := by
+      rw [fi, fj, htrace]; ring
+    have h : ((gen M j * gen M i) ^ m) (root j) = root j := by
+      change ((Module.reflection (form_self M j) * Module.reflection (form_self M i)) ^ m)
+        (root j) = root j
+      rw [Module.reflection_mul_reflection_pow_apply_self (form_self M j) (form_self M i)
+        m _ ht, hs0, hs1]
+      simp
+    have hinv (k : B) : (gen M k)⁻¹ = gen M k := by
+      calc
+        (gen M k)⁻¹ = (gen M k)⁻¹ * (gen M k * gen M k) := by rw [gen_sq, mul_one]
+        _ = gen M k := by group
+    have h' : g⁻¹ ^ m = (g ^ m)⁻¹ := inv_pow g m
+    rw [show g⁻¹ = gen M j * gen M i by simp [g, mul_inv_rev, hinv]] at h'
+    rw [h'] at h
+    have hh := congrArg (g ^ m) h
+    simpa [← LinearEquiv.mul_apply] using hh.symm
+  apply LinearEquiv.ext
+  intro v
+  let a := (2 * form M i v + q * form M j v) / (4 - q * q)
+  let b := (q * form M i v + 2 * form M j v) / (4 - q * q)
+  let u := v - (a • root i + b • root j)
+  have hui : form M i u = 0 := by
+    simp only [u, map_sub, map_add, map_smul, form_self, fi, smul_eq_mul]
+    rw [sub_eq_zero]
+    dsimp only [a, b]
+    rw [div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div]
+    symm
+    apply (div_eq_iff hdet).mpr
+    ring
+  have huj : form M j u = 0 := by
+    simp only [u, map_sub, map_add, map_smul, form_self, fj, smul_eq_mul]
+    rw [sub_eq_zero]
+    dsimp only [a, b]
+    rw [div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div]
+    symm
+    apply (div_eq_iff hdet).mpr
+    ring
+  have hg : g u = u := by simp [g, LinearEquiv.mul_apply, gen_apply, huj, hui]
+  have hfix (n : ℕ) : (g ^ n) u = u := by
+    induction n with
+    | zero => simp
+    | succ n ih => rw [pow_succ', LinearEquiv.mul_apply, ih, hg]
+  have hv : u + (a • root i + b • root j) = v := by simp [u]
+  change (g ^ m) v = v
+  rw [← hv, map_add, map_add, map_smul, map_smul, hi, hj, hfix]
+
+noncomputable def rep (cs : CoxeterSystem M W) : W →* V B ≃ₗ[ℝ] V B :=
+  cs.lift ⟨gen M, gen_relation M⟩
+
+@[simp] lemma rep_simple (cs : CoxeterSystem M W) (i : B) :
+    rep cs (cs.simple i) = gen M i :=
+  cs.lift_apply_simple _ _
+
+end
+end OMA.Mo509371
+
+namespace OMA.Mo509371
+
+open Polynomial Polynomial.Chebyshev CoxeterSystem
+
+variable {B W : Type} [Group W] {M : CoxeterMatrix B}
+  [Fintype B] [DecidableEq B] (cs : CoxeterSystem M W)
+
+lemma alt_image (i j : B) (hij : i ≠ j) (n : ℕ) :
+    rep cs (cs.wordProd (alternatingWord i j n)) (root i) =
+      let a := (S ℝ (n : ℤ)).eval (coeff M i j)
+      let b := (S ℝ ((n : ℤ) - 1)).eval (coeff M i j)
+      if Even n then a • root i + b • root j else a • root j + b • root i := by
+  induction n with
+  | zero => simp [alternatingWord]
+  | succ n ih =>
+    let q := coeff M i j
+    have hh : (S ℝ (↑(n + 1) : ℤ)).eval q =
+        q * (S ℝ (n : ℤ)).eval q - (S ℝ ((n : ℤ) - 1)).eval q := by
+      rw [Nat.cast_add, Nat.cast_one, S_add_one]
+      simp
+    rw [alternatingWord_succ', cs.wordProd_cons, map_mul, LinearEquiv.mul_apply,
+      rep_simple, ih]
+    by_cases hn : Even n
+    · have hnn : ¬ Even (n + 1) := by simpa [Nat.even_add_one] using hn
+      simp only [hn, hnn, if_true, if_false, map_add, map_smul]
+      rw [hh]
+      rw [show (↑(n + 1) : ℤ) - 1 = n by omega]
+      simp only [gen_apply, form_self, form_root, ← coeff_symm M i j]
+      module
+    · have hnn : Even (n + 1) := by simpa [Nat.even_add_one] using hn
+      simp only [hn, hnn, if_true, if_false, map_add, map_smul]
+      rw [hh]
+      rw [show (↑(n + 1) : ℤ) - 1 = n by omega]
+      simp only [gen_apply, form_self, form_root]
+      module
+
+lemma coeff_nonneg (i j : B) (hij : i ≠ j) (n : ℤ)
+    (hn : -1 ≤ n) (hm : M i j = 0 ∨ n + 1 ≤ (M i j : ℤ)) :
+    0 ≤ (S ℝ n).eval (coeff M i j) := by
+  by_cases hz : M i j = 0
+  · rw [coeff, if_pos hz, S_eval_two]
+    have hn' : (-1 : ℝ) ≤ n := by exact_mod_cast hn
+    linarith
+  have hm' : (n : ℝ) + 1 ≤ (M i j : ℝ) := by
+    exact_mod_cast hm.resolve_left hz
+  have h2 : (2 : ℝ) ≤ M i j := by
+    have := M.off_diagonal i j hij
+    change M i j ≠ 1 at this
+    exact_mod_cast (show 2 ≤ M i j by omega)
+  let θ := Real.pi / (M i j : ℝ)
+  have ht0 : 0 < θ := by dsimp [θ]; positivity
+  have ht : (M i j : ℝ) * θ = Real.pi := by dsimp [θ]; field_simp
+  have hs : 0 < Real.sin θ := Real.sin_pos_of_pos_of_lt_pi ht0 (by nlinarith)
+  rw [coeff, if_neg hz]
+  change 0 ≤ (S ℝ n).eval (2 * Real.cos θ)
+  have he := S_two_mul_real_cos θ n
+  have hn' : (-1 : ℝ) ≤ n := by exact_mod_cast hn
+  have hu : 0 ≤ Real.sin (((n : ℝ) + 1) * θ) :=
+    Real.sin_nonneg_of_nonneg_of_le_pi (mul_nonneg (by linarith) ht0.le)
+      (by rw [← ht]; exact mul_le_mul_of_nonneg_right hm' ht0.le)
+  exact nonneg_of_mul_nonneg_left (he ▸ hu) hs
+
+lemma alt_positive (i j : B) (hij : i ≠ j) (n : ℕ)
+    (hn : M i j = 0 ∨ n < M i j) :
+    ∃ a b : ℝ, 0 ≤ a ∧ 0 ≤ b ∧
+      rep cs (cs.wordProd (alternatingWord i j n)) (root i) =
+        a • root i + b • root j := by
+  have ha := coeff_nonneg (M := M) i j hij (n : ℤ) (by omega)
+    (hn.imp_right (by intro h; omega))
+  have hb := coeff_nonneg (M := M) i j hij ((n : ℤ) - 1) (by omega)
+    (hn.imp_right (by intro h; omega))
+  rw [alt_image cs i j hij n]
+  split
+  · exact ⟨_, _, ha, hb, rfl⟩
+  · exact ⟨_, _, hb, ha, add_comm _ _⟩
+
+lemma asc_positive (w : W) (i : B) (hi : ¬ cs.IsRightDescent w i) :
+    ∀ k, 0 ≤ (rep cs w (root i)).1 k := by
+  classical
+  suffices hh : ∀ l : ℕ, ∀ w : W, cs.length w = l → ∀ i,
+      ¬ cs.IsRightDescent w i → ∀ k, 0 ≤ (rep cs w (root i)).1 k by
+    exact hh _ w rfl i hi
+  intro l
+  induction l using Nat.strong_induction_on with
+  | h l ih =>
+    intro w hw i hi
+    by_cases h1 : w = 1
+    · subst w
+      intro k
+      simp only [map_one]
+      change 0 ≤ (Pi.single i (1 : ℝ) : B → ℝ) k
+      by_cases hik : k = i
+      · subst k; simp
+      · simp [Pi.single_eq_of_ne hik]
+    obtain ⟨j, hj⟩ := cs.exists_rightDescent_of_ne_one h1
+    have hij : i ≠ j := by rintro rfl; exact hi hj
+    let A := fun n => cs.wordProd (alternatingWord i j n)
+    have haux : ∀ d : ℕ, ∀ u : W, cs.length u = d → ∀ n : ℕ,
+        0 < n → u * A n = w → d + n = l →
+        ∀ k, 0 ≤ (rep cs w (root i)).1 k := by
+      intro d
+      induction d using Nat.strong_induction_on with
+      | h d jd =>
+        intro u hu n hnp huw hdn k
+        have hred : cs.IsReduced (alternatingWord j i (n + 1)) := by
+          have hlen := cs.length_mul_le u (A n * cs.simple i)
+          rw [← mul_assoc, huw, cs.not_isRightDescent_iff.mp hi, hu] at hlen
+          have hp : cs.wordProd (alternatingWord j i (n + 1)) =
+              A n * cs.simple i := by
+            rw [alternatingWord_succ, cs.wordProd_concat]
+          have hb := cs.length_wordProd_le (alternatingWord j i (n + 1))
+          rw [hp, length_alternatingWord] at hb
+          change _ = _
+          rw [hp, length_alternatingWord]
+          omega
+        have hn : M i j = 0 ∨ n < M i j := by
+          by_cases hz : M i j = 0
+          · exact Or.inl hz
+          · right
+            have he : M j i = M i j := M.symmetric j i
+            by_contra! h
+            exact cs.not_isReduced_alternatingWord j i (he ▸ hz) (by omega) hred
+        have strip (s : B) (hs : cs.IsRightDescent u s) (he : A (n+1) = cs.simple s * A n) :
+            0 ≤ (rep cs w (root i)).1 k := by
+          let v := u * cs.simple s
+          have hv : cs.length v + 1 = d := by
+            rw [← hu]
+            exact cs.isRightDescent_iff.mp hs
+          apply jd (cs.length v) (by omega) v rfl (n+1) (by omega)
+          · rw [he, ← mul_assoc, cs.simple_mul_simple_cancel_right, huw]
+          · omega
+        have block (s : B) (he : A n = cs.simple s * A (n-1)) :
+            ¬ cs.IsRightDescent u s := by
+          intro hs
+          have hv := cs.isRightDescent_iff.mp hs
+          have hh := cs.length_mul_le (u * cs.simple s) (A (n-1))
+          have hb := cs.length_wordProd_le (alternatingWord i j (n-1))
+          rw [length_alternatingWord] at hb
+          change cs.length (A (n-1)) ≤ n-1 at hb
+          rw [mul_assoc, ← he, huw, hw] at hh
+          omega
+        have hds : ¬ cs.IsRightDescent u i ∧ ¬ cs.IsRightDescent u j ∨
+            0 ≤ (rep cs w (root i)).1 k := by
+          have hnext : A (n+1) = cs.simple (if Even n then j else i) * A n := by
+            simp only [A, alternatingWord_succ', cs.wordProd_cons]
+          have hprev : A n = cs.simple (if Even (n-1) then j else i) * A (n-1) := by
+            conv_lhs => rw [show n = n-1+1 by omega]
+            simp only [A, alternatingWord_succ', cs.wordProd_cons]
+          have hep : Even (n - 1) ↔ ¬ Even n := by
+            rw [show n = n-1+1 by omega] at *
+            simp [Nat.even_add_one]
+          by_cases h : Even n
+          · have hh : ¬ Even (n-1) := by simp [hep, h]
+            have hbi := block i (by simpa [hh] using hprev)
+            by_cases hd : cs.IsRightDescent u j
+            · exact Or.inr (strip j hd (by simpa [h] using hnext))
+            · exact Or.inl ⟨hbi, hd⟩
+          · have hh : Even (n-1) := hep.mpr h
+            have hbj := block j (by simpa [hh] using hprev)
+            by_cases hd : cs.IsRightDescent u i
+            · exact Or.inr (strip i hd (by simpa [h] using hnext))
+            · exact Or.inl ⟨hd, hbj⟩
+        rcases hds with ⟨hdi, hdj⟩ | hdone
+        · obtain ⟨a, b, ha, hb, he⟩ := alt_positive cs i j hij n hn
+          have hap := ih d (by omega) u hu i hdi k
+          have hbp := ih d (by omega) u hu j hdj k
+          rw [← huw, map_mul, LinearEquiv.mul_apply, he, map_add, map_smul, map_smul]
+          exact add_nonneg (mul_nonneg ha hap) (mul_nonneg hb hbp)
+        · exact hdone
+    have hj' := cs.isRightDescent_iff.mp hj
+    apply haux (cs.length (w * cs.simple j)) (w * cs.simple j) rfl 1 (by omega)
+    · have hA : A 1 = cs.simple j := by simp [A, alternatingWord]
+      rw [hA, cs.simple_mul_simple_cancel_right]
+    · omega
+
+lemma rep_injective : Function.Injective (rep cs) := by
+  apply (injective_iff_map_eq_one (rep cs)).mpr
+  intro w hw
+  by_contra h
+  obtain ⟨i, hi⟩ := cs.exists_rightDescent_of_ne_one h
+  have hn := (cs.isRightDescent_iff_not_isRightDescent_mul).mp hi
+  have hp := asc_positive cs (w * cs.simple i) i hn i
+  rw [map_mul, hw, one_mul, rep_simple, gen_apply, form_self] at hp
+  have hr : (root i : V B).1 i = 1 := by simp [root]
+  change 0 ≤ (root i : V B).1 i - 2 * (root i : V B).1 i at hp
+  linarith
+
+end OMA.Mo509371
+
+namespace OMA.Mo509371
+
+variable {B W : Type} [Group W] {M : CoxeterMatrix B} (cs : CoxeterSystem M W)
+
+lemma fac (w : W) : ∃ l : List W, l.length = reflLength cs w ∧
+    (∀ t ∈ l, cs.IsReflection t) ∧ l.prod = w := by
+  unfold reflLength
+  let S : Set ℕ := {k | ∃ l : List W, l.length = k ∧
+    (∀ t ∈ l, cs.IsReflection t) ∧ l.prod = w}
+  change sInf S ∈ S
+  apply Nat.sInf_mem
+  obtain ⟨l, rfl⟩ := cs.wordProd_surjective w
+  refine ⟨(l.map cs.simple).length, l.map cs.simple, rfl, ?_, rfl⟩
   intro t ht
   obtain ⟨i, _, rfl⟩ := List.mem_map.mp ht
   exact cs.isReflection_simple i
 
-lemma length_mul_le (cs : CoxeterSystem M W) (x y : W) :
-    reflLength cs (x * y) ≤ reflLength cs x + reflLength cs y := by
-  obtain ⟨l, hl, hr, hp⟩ := length_witness cs x
-  obtain ⟨m, hm, hs, hq⟩ := length_witness cs y
-  have hh := length_le_list cs (l := l ++ m) (by
+lemma len_le (l : List W) (hl : ∀ t ∈ l, cs.IsReflection t) :
+    reflLength cs l.prod ≤ l.length :=
+  Nat.sInf_le ⟨l, rfl, hl, rfl⟩
+
+lemma len_mul (u v : W) : reflLength cs (u * v) ≤ reflLength cs u + reflLength cs v := by
+  obtain ⟨l, hln, hl, hp⟩ := fac cs u
+  obtain ⟨m, hmn, hm, hq⟩ := fac cs v
+  have h := len_le cs (l ++ m) (by
     intro t ht
-    rcases List.mem_append.mp ht with h | h
-    · exact hr t h
-    · exact hs t h)
-  simpa [List.prod_append, hp, hq, hl, hm] using hh
+    rcases List.mem_append.mp ht with ht | ht
+    · exact hl t ht
+    · exact hm t ht)
+  simpa only [List.prod_append, List.length_append, hp, hq, hln, hmn] using h
 
-lemma length_reflection (cs : CoxeterSystem M W) {t : W} (ht : cs.IsReflection t) :
-    reflLength cs t = 1 := by
-  have hle : reflLength cs t ≤ 1 := Nat.sInf_le
-    ⟨[t], rfl, by simpa using ht, by simp⟩
-  obtain ⟨l, hl, _, hp⟩ := length_witness cs t
-  by_contra hn
-  have hnil : l = [] := List.length_eq_zero_iff.mp (by omega)
-  subst l
-  have he : t = 1 := hp.symm
-  have hodd := ht.odd_length
-  rw [he] at hodd
-  simp at hodd
-
-lemma prod_conj (a : W) (l : List W) :
-    (l.map (fun x => a * x * a⁻¹)).prod = a * l.prod * a⁻¹ := by
-  induction l with
-  | nil => simp
-  | cons b l ih =>
-    rw [List.map_cons, List.prod_cons, List.prod_cons, ih]
-    simp [mul_assoc]
-
--- Conjugating the earlier factors moves a chosen reflection to the front.
-lemma factor_mem (cs : CoxeterSystem M W) {l : List W}
-    (hl : l.length = reflLength cs l.prod) (hr : ∀ t ∈ l, cs.IsReflection t)
-    {t : W} (ht : t ∈ l) : absLE cs t l.prod := by
-  have htR := hr t ht
+lemma factor_mem (l : List W) (hl : ∀ t ∈ l, cs.IsReflection t)
+    (hmin : l.length = reflLength cs l.prod) (t : W) (ht : t ∈ l) :
+    t ∈ P cs l.prod := by
   obtain ⟨a, b, rfl⟩ := List.append_of_mem ht
-  have hle := length_le_list cs (l := a.map (fun z => t⁻¹ * z * (t⁻¹)⁻¹) ++ b) (by
-    intro z hz
-    rcases List.mem_append.mp hz with hz | hz
-    · obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hz
-      exact (hr r (List.mem_append_left _ hr')).conj _
-    · exact hr z (List.mem_append_right _ (List.mem_cons_of_mem _ hz)))
-  rw [List.prod_append, prod_conj] at hle
-  simp only [inv_inv, List.length_append, List.length_map] at hle
-  have he : t⁻¹ * (a ++ t :: b).prod = t⁻¹ * a.prod * t * b.prod := by
-    simp [List.prod_append, mul_assoc]
-  rw [← he] at hle
-  have hlow := length_mul_le cs t (t⁻¹ * (a ++ t :: b).prod)
-  simp only [mul_inv_cancel_left] at hlow
+  apply Subgroup.subset_closure
+  have ht' := hl t (by simp)
+  have he : t⁻¹ * (a ++ t :: b).prod =
+      ((a.map (fun v => t⁻¹ * v * t)) ++ b).prod := by
+    have hm (r : List W) :
+        (r.map (fun v => t⁻¹ * v * t)).prod = t⁻¹ * r.prod * t := by
+      induction r with
+      | nil => simp
+      | cons u r ih => simp only [List.map_cons, List.prod_cons, ih]; group
+    simp only [List.prod_append, List.prod_cons, hm]
+    group
+  have ha := len_le cs ((a.map (fun v => t⁻¹ * v * t)) ++ b) (by
+    intro v hv
+    rcases List.mem_append.mp hv with hv | hv
+    · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv
+      have hh := (hl u (List.mem_append_left _ hu)).conj t⁻¹
+      simpa only [inv_inv] using hh
+    · exact hl v (by simp [hv]))
+  have hb := len_le cs [t] (by simpa using ht')
+  have hc := len_mul cs t (t⁻¹ * (a ++ t :: b).prod)
+  simp only [List.prod_cons, List.prod_nil, mul_one, List.length_cons,
+    List.length_nil] at hb
+  simp only [mul_inv_cancel_left] at hc
+  rw [← he, List.length_append, List.length_map] at ha
+  refine ⟨ht', ?_⟩
   unfold absLE
-  rw [length_reflection cs htR] at hlow ⊢
-  simp only [List.length_append, List.length_cons] at hl
+  simp only [List.length_append, List.length_cons] at hmin
   omega
 
-lemma self_mem (cs : CoxeterSystem M W) (x : W) : x ∈ P cs x := by
-  obtain ⟨l, hl, hr, rfl⟩ := length_witness cs x
-  apply Subgroup.list_prod_mem
-  intro t ht
-  exact Subgroup.subset_closure ⟨hr t ht, factor_mem cs hl hr ht⟩
+lemma self_mem (w : W) : w ∈ P cs w := by
+  obtain ⟨l, hln, hl, rfl⟩ := fac cs w
+  exact Subgroup.list_prod_mem _ (factor_mem cs l hl hln)
 
-section Rank
+end OMA.Mo509371
 
-variable {V : Type} [AddCommGroup V] [Module ℝ V] [FiniteDimensional ℝ V]
+namespace OMA.Mo509371
 
-noncomputable def delta (ρ : W →* V ≃ₗ[ℝ] V) (w : W) : V →ₗ[ℝ] V :=
+variable {B W K E : Type} [Group W] {M : CoxeterMatrix B}
+  [Field K] [AddCommGroup E] [Module K E]
+
+def delta (ρ : W →* E ≃ₗ[K] E) (w : W) : E →ₗ[K] E :=
   (ρ w).toLinearMap - LinearMap.id
 
-noncomputable def rk (a : V →ₗ[ℝ] V) : ℕ := Module.finrank ℝ a.range
-
-lemma delta_apply (ρ : W →* V ≃ₗ[ℝ] V) (w : W) (v : V) :
+@[simp] lemma delta_apply (ρ : W →* E ≃ₗ[K] E) (w : W) (v : E) :
     delta ρ w v = ρ w v - v := rfl
 
-lemma delta_mul (ρ : W →* V ≃ₗ[ℝ] V) (u v : W) :
-    delta ρ (u * v) = delta ρ u + (ρ u).toLinearMap.comp (delta ρ v) := by
-  ext x
-  simp only [delta_apply, map_mul, LinearEquiv.mul_apply, LinearMap.add_apply, comp_apply,
-    LinearEquiv.coe_coe, map_sub]
+variable (ρ : W →* E ≃ₗ[K] E)
+
+lemma delta_mul (u w : W) (v : E) :
+    delta ρ (u * w) v = delta ρ u (ρ w v) + delta ρ w v := by
+  simp only [delta_apply, map_mul, LinearEquiv.mul_apply]
   abel
 
-lemma range_add_le (a b : V →ₗ[ℝ] V) : (a + b).range ≤ a.range ⊔ b.range := by
+lemma range_mul (u w : W) :
+    LinearMap.range (delta ρ (u * w)) ≤
+      LinearMap.range (delta ρ u) ⊔ LinearMap.range (delta ρ w) := by
   rintro _ ⟨v, rfl⟩
-  exact add_mem ((show a.range ≤ a.range ⊔ b.range from le_sup_left) (mem_range_self a v))
-    ((show b.range ≤ a.range ⊔ b.range from le_sup_right) (mem_range_self b v))
+  rw [delta_mul]
+  exact Submodule.add_mem_sup ⟨_, rfl⟩ ⟨_, rfl⟩
 
-lemma rank_add_eq (a b : V →ₗ[ℝ] V) (hab : rk a + rk b ≤ rk (a + b)) :
-    Disjoint a.range b.range ∧ (a + b).range = a.range ⊔ b.range := by
-  have h₁ := Submodule.finrank_mono (range_add_le a b)
-  have h₂ := Submodule.finrank_sup_add_finrank_inf_eq a.range b.range
-  unfold rk at hab
-  constructor
-  · rw [disjoint_iff_inf_le]
-    have h : Module.finrank ℝ ↥(a.range ⊓ b.range) = 0 := by omega
-    exact (Submodule.finrank_eq_zero.mp h).le
-  · exact Submodule.eq_of_le_of_finrank_le (range_add_le a b) (by omega)
+lemma range_conj (u t : W) :
+    LinearMap.range (delta ρ (u * t * u⁻¹)) ≤
+      (LinearMap.range (delta ρ t)).map (ρ u).toLinearMap := by
+  rintro _ ⟨v, rfl⟩
+  refine ⟨delta ρ t (ρ u⁻¹ v), ⟨_, rfl⟩, ?_⟩
+  change ρ u (ρ t (ρ u⁻¹ v) - ρ u⁻¹ v) = ρ (u * t * u⁻¹) v - v
+  simp only [map_sub, map_mul, LinearEquiv.mul_apply]
+  have h : ρ u (ρ u⁻¹ v) = v := by
+    simp
+  rw [h]
 
-lemma rank_add_le (a b : V →ₗ[ℝ] V) : rk (a + b) ≤ rk a + rk b := by
-  have h₁ := Submodule.finrank_mono (range_add_le a b)
-  have h₂ := Submodule.finrank_sup_add_finrank_inf_eq a.range b.range
-  unfold rk
+variable [FiniteDimensional K E]
+
+lemma rank_mul (u w : W) :
+    Module.finrank K (LinearMap.range (delta ρ (u * w))) ≤
+      Module.finrank K (LinearMap.range (delta ρ u)) +
+      Module.finrank K (LinearMap.range (delta ρ w)) := by
+  have h := Submodule.finrank_mono (range_mul ρ u w)
+  have he := Submodule.finrank_sup_add_finrank_inf_eq
+    (LinearMap.range (delta ρ u)) (LinearMap.range (delta ρ w))
   omega
 
-lemma rank_comp_le (a b : V →ₗ[ℝ] V) : rk (a.comp b) ≤ rk b := by
-  have h : (a.comp b).range = b.range.map a := LinearMap.range_comp b a
-  change Module.finrank ℝ ↥(a.comp b).range ≤ Module.finrank ℝ ↥b.range
-  calc
-    _ = Module.finrank ℝ ↥(b.range.map a) :=
-      congrArg (fun s : Submodule ℝ V => Module.finrank ℝ s) h
-    _ ≤ _ := Submodule.finrank_map_le a b.range
+variable (cs : CoxeterSystem M W)
 
--- The image and kernel of the first summand determine it in a rank-additive split.
-lemma eq_of_splits {a b d e : V →ₗ[ℝ] V} (hsum : a + b = d + e)
-    (hra : range a = range d) (hka : ker a = ker d)
-    (hab : Disjoint (range a) (range b)) (hde : Disjoint (range d) (range e))
-    (hcover : a.range ≤ (a + b).range) : a = d := by
-  ext v
-  obtain ⟨u, hu⟩ := hcover (mem_range_self a v)
-  have hzero {f g : V →ₗ[ℝ] V} (hd : Disjoint f.range g.range)
-      (hm : f u + g u ∈ f.range) : g u = 0 := by
-    have hg : g u ∈ f.range := by
-      have hh := sub_mem hm (mem_range_self f u)
-      convert hh using 1
-      abel
-    have hh : g u ∈ f.range ⊓ g.range := ⟨hg, mem_range_self g u⟩
-    rwa [hd.eq_bot, Submodule.mem_bot] at hh
-  have hb : b u = 0 := hzero hab (by rw [← LinearMap.add_apply, hu]; exact mem_range_self a v)
-  have he : e u = 0 := hzero hde (by rw [← LinearMap.add_apply, ← hsum, hu, ← hra]; exact mem_range_self a v)
-  have h₁ : a u = a v := by simpa [hb] using hu
-  have h₂ : d u = a v := by
-    have heq : (d + e) u = a v := by rwa [← hsum]
-    simpa [he] using heq
-  have hv : v - u ∈ ker a := by simp [h₁]
-  have hv' : v - u ∈ ker d := hka ▸ hv
-  have hd := LinearMap.mem_ker.mp hv'
-  rw [map_sub, sub_eq_zero] at hd
-  exact h₂.symm.trans hd.symm
-
-variable (ρ : W →* V ≃ₗ[ℝ] V)
-
-lemma rank_mul_le (x y : W) : rk (delta ρ (x * y)) ≤ rk (delta ρ x) + rk (delta ρ y) := by
-  rw [delta_mul]
-  exact (rank_add_le _ _).trans (Nat.add_le_add_left (rank_comp_le _ _) _)
-
-lemma rank_le_length (cs : CoxeterSystem M W)
-    (hρ : ∀ t, cs.IsReflection t → rk (delta ρ t) ≤ 1) (w : W) :
-    rk (delta ρ w) ≤ reflLength cs w := by
-  obtain ⟨l, hl, hr, rfl⟩ := length_witness cs w
-  rw [← hl]
-  clear hl
+lemma rank_bound
+    (hR : ∀ t, cs.IsReflection t → Module.finrank K (LinearMap.range (delta ρ t)) ≤ 1) (w : W) :
+    Module.finrank K (LinearMap.range (delta ρ w)) ≤ reflLength cs w := by
+  obtain ⟨l, hln, hl, rfl⟩ := fac cs w
+  rw [← hln]
+  clear hln
   induction l with
   | nil =>
-    have hzero : delta ρ 1 = 0 := by ext v; simp [delta_apply]
-    change rk (delta ρ (1 : W)) ≤ 0
-    rw [hzero]
-    simp [rk]
-  | cons t l ih =>
-    simp only [List.prod_cons, List.length_cons]
-    have h := rank_mul_le ρ t l.prod
-    have ht := hρ t (hr t (by simp))
-    have h₁ := ih (fun s hs => hr s (List.mem_cons_of_mem _ hs))
+    rw [List.prod_nil, List.length_nil, show delta ρ 1 = 0 by ext v; simp]
+    simp
+  | cons a l ih =>
+    have h := rank_mul ρ a l.prod
+    have ha := hR a (hl a (by simp))
+    have hb := ih (fun t ht => hl t (List.mem_cons_of_mem _ ht))
+    change Module.finrank K (LinearMap.range (delta ρ (a * l.prod))) ≤ l.length + 1
     omega
 
-lemma prefix_rank (cs : CoxeterSystem M W)
-    (hρ : ∀ t, cs.IsReflection t → rk (delta ρ t) ≤ 1)
-    {x w : W} (h : absLE cs x w) (hw : reflLength cs w ≤ rk (delta ρ w)) :
-    reflLength cs x = rk (delta ρ x) ∧
-    Disjoint (delta ρ x).range ((ρ x).toLinearMap.comp (delta ρ (x⁻¹ * w))).range ∧
-    (delta ρ w).range = (delta ρ x).range ⊔ ((ρ x).toLinearMap.comp (delta ρ (x⁻¹ * w))).range := by
-  have hh : delta ρ w = delta ρ x + (ρ x).toLinearMap.comp (delta ρ (x⁻¹ * w)) := by
-    rw [← delta_mul, mul_inv_cancel_left]
-  have hx := rank_le_length ρ cs hρ x
-  have hy := (rank_comp_le (ρ x).toLinearMap (delta ρ (x⁻¹ * w))).trans
-    (rank_le_length ρ cs hρ (x⁻¹ * w))
-  unfold absLE at h
-  have hsum := rank_add_le (delta ρ x) ((ρ x).toLinearMap.comp (delta ρ (x⁻¹ * w)))
-  rw [← hh] at hsum
-  obtain ⟨hdis, hrange⟩ := rank_add_eq (delta ρ x)
-    ((ρ x).toLinearMap.comp (delta ρ (x⁻¹ * w))) (by rw [← hh]; omega)
-  exact ⟨by omega, hdis, hh ▸ hrange⟩
+lemma tight_split
+    (hR : ∀ t, cs.IsReflection t → Module.finrank K (LinearMap.range (delta ρ t)) ≤ 1) (u w : W)
+    (h : reflLength cs u + reflLength cs w =
+      Module.finrank K (LinearMap.range (delta ρ (u * w)))) :
+    Disjoint (LinearMap.range (delta ρ u)) (LinearMap.range (delta ρ w)) ∧
+    LinearMap.range (delta ρ (u * w)) =
+      LinearMap.range (delta ρ u) ⊔ LinearMap.range (delta ρ w) ∧
+    Module.finrank K (LinearMap.range (delta ρ u)) = reflLength cs u ∧
+    Module.finrank K (LinearMap.range (delta ρ w)) = reflLength cs w := by
+  have hu := rank_bound ρ cs hR u
+  have hw := rank_bound ρ cs hR w
+  have he := Submodule.finrank_sup_add_finrank_inf_eq
+    (LinearMap.range (delta ρ u)) (LinearMap.range (delta ρ w))
+  have hs := Submodule.finrank_mono (range_mul ρ u w)
+  refine ⟨?_, ?_, by omega, by omega⟩
+  · rw [disjoint_iff_inf_le]
+    have hz : Module.finrank K ↥(LinearMap.range (delta ρ u) ⊓
+        LinearMap.range (delta ρ w)) = 0 := by omega
+    exact le_of_eq (Submodule.finrank_eq_zero.mp hz)
+  · exact Submodule.eq_of_le_of_finrank_le (range_mul ρ u w) (by omega)
 
-lemma prefix_range_ker (cs : CoxeterSystem M W)
-    (hρ : ∀ t, cs.IsReflection t → rk (delta ρ t) ≤ 1)
-    {t x : W} (ht : absLE cs t x) (hx : reflLength cs x ≤ rk (delta ρ x)) :
-    (delta ρ t).range ≤ (delta ρ x).range ∧ (delta ρ x).ker ≤ (delta ρ t).ker := by
-  obtain ⟨_, hd, hr⟩ := prefix_rank ρ cs hρ ht hx
-  refine ⟨hr ▸ le_sup_left, ?_⟩
-  intro v hv
-  have hh : delta ρ x = delta ρ t + (ρ t).toLinearMap.comp (delta ρ (t⁻¹ * x)) := by
-    rw [← delta_mul, mul_inv_cancel_left]
-  have hz := mem_ker.mp hv
-  rw [hh, LinearMap.add_apply] at hz
-  have hm : delta ρ t v ∈ ((ρ t).toLinearMap.comp (delta ρ (t⁻¹ * x))).range := by
-    rw [eq_neg_of_add_eq_zero_left hz]
-    exact neg_mem (mem_range_self _ v)
-  have hmem : delta ρ t v ∈ (delta ρ t).range ⊓ ((ρ t).toLinearMap.comp (delta ρ (t⁻¹ * x))).range :=
-    ⟨mem_range_self _ v, hm⟩
-  rwa [hd.eq_bot, Submodule.mem_bot] at hmem
+lemma split_fixed (u z : W)
+    (hd : Disjoint (LinearMap.range (delta ρ u)) (LinearMap.range (delta ρ z)))
+    (v : E) (hv : delta ρ (u * z) v ∈ LinearMap.range (delta ρ u)) :
+    ρ z v = v := by
+  have hh := delta_mul ρ u z v
+  have hm : delta ρ z v ∈ LinearMap.range (delta ρ u) := by
+    rw [hh] at hv
+    have hu : delta ρ u (ρ z v) ∈ LinearMap.range (delta ρ u) := ⟨_, rfl⟩
+    convert Submodule.sub_mem _ hv hu using 1 <;> abel
+  exact sub_eq_zero.mp ((Submodule.disjoint_def.mp hd) _ hm ⟨_, rfl⟩)
 
-lemma closure_range_ker (cs : CoxeterSystem M W)
-    (hρ : ∀ t, cs.IsReflection t → rk (delta ρ t) ≤ 1)
-    {x g : W} (hx : reflLength cs x ≤ rk (delta ρ x)) (hg : g ∈ P cs x) :
-    (delta ρ g).range ≤ (delta ρ x).range ∧ (delta ρ x).ker ≤ (delta ρ g).ker := by
-  unfold P at hg
-  induction hg using Subgroup.closure_induction with
-  | mem t ht => exact prefix_range_ker ρ cs hρ ht.2 hx
-  | one => simp [delta]
-  | mul u v _ _ hu hv =>
+lemma subgroup_bounds
+    (hR : ∀ t, cs.IsReflection t → Module.finrank K (LinearMap.range (delta ρ t)) ≤ 1) (x : W)
+    (hx : Module.finrank K (LinearMap.range (delta ρ x)) = reflLength cs x)
+    {w : W} (hw : w ∈ P cs x) :
+    LinearMap.range (delta ρ w) ≤ LinearMap.range (delta ρ x) ∧
+    (∀ v, ρ x v = v → ρ w v = v) := by
+  apply Subgroup.closure_induction (p := fun g _ =>
+    LinearMap.range (delta ρ g) ≤ LinearMap.range (delta ρ x) ∧
+    (∀ v, ρ x v = v → ρ g v = v)) _ _ _ _ hw
+  · intro t ht
+    obtain ⟨_, hab⟩ := ht
+    change reflLength cs t + reflLength cs (t⁻¹ * x) = reflLength cs x at hab
+    let z := t⁻¹ * x
+    have hp : t * z = x := by simp [z]
+    have hs := tight_split ρ cs hR t z (by rwa [hp, hx])
+    refine ⟨?_, ?_⟩
+    · rw [← hp, hs.2.1]
+      exact le_sup_left
+    · intro v hv
+      have hz := split_fixed ρ t z hs.1 v (by rw [hp, delta_apply, hv, sub_self]; exact zero_mem _)
+      rwa [← hp, map_mul, LinearEquiv.mul_apply, hz] at hv
+  · rw [show delta ρ 1 = 0 by ext v; simp]
+    simp
+  · intro a b _ _ ha hb
+    refine ⟨(range_mul ρ a b).trans (sup_le ha.1 hb.1), ?_⟩
+    intro v hv
+    rw [map_mul, LinearEquiv.mul_apply, hb.2 v hv, ha.2 v hv]
+  · intro g _ hg
     constructor
-    · rintro _ ⟨a, rfl⟩
-      have h₁ := hu.1 (mem_range_self (delta ρ u) (ρ v a))
-      have h₂ := hv.1 (mem_range_self (delta ρ v) a)
-      have h := add_mem h₁ h₂
-      simp only [delta_apply, map_mul, LinearEquiv.mul_apply] at h ⊢
-      convert h using 1
-      abel
-    · intro a ha
-      have h₁ := mem_ker.mp (hu.2 ha)
-      have h₂ := mem_ker.mp (hv.2 ha)
-      simp only [delta_apply, sub_eq_zero] at h₁ h₂
-      exact mem_ker.mpr (by simp [delta_apply, LinearEquiv.mul_apply, h₂, h₁])
-  | inv u _ hu =>
-    constructor
-    · rintro _ ⟨a, rfl⟩
-      have h := neg_mem (hu.1 (mem_range_self (delta ρ u) (ρ u⁻¹ a)))
-      have hu' : ρ u (ρ u⁻¹ a) = a := by
-        rw [← LinearEquiv.mul_apply, ← map_mul, mul_inv_cancel, map_one]
-        rfl
-      simpa [delta_apply, hu', neg_sub] using h
-    · intro a ha
-      have h := mem_ker.mp (hu.2 ha)
-      rw [delta_apply, sub_eq_zero] at h
-      have h' := congrArg (ρ u⁻¹) h
-      rw [← LinearEquiv.mul_apply, ← map_mul, inv_mul_cancel, map_one] at h'
-      exact mem_ker.mpr (sub_eq_zero.mpr h'.symm)
-
-lemma abstract_result (cs : CoxeterSystem M W) {c : W}
-    (hfaith : Function.Injective ρ)
-    (hρ : ∀ t, cs.IsReflection t → rk (delta ρ t) ≤ 1)
-    (hc : reflLength cs c ≤ rk (delta ρ c)) :
-    Set.InjOn (P cs) (prefixes cs c) := by
-  intro x hx y hy he
-  have hx' : absLE cs x c := hx.2
-  have hy' : absLE cs y c := hy.2
-  obtain ⟨hrx, hdx, hsx⟩ := prefix_rank ρ cs hρ hx' hc
-  obtain ⟨hry, hdy, hsy⟩ := prefix_rank ρ cs hρ hy' hc
-  obtain ⟨hxrange, hxker⟩ := closure_range_ker ρ cs hρ hrx.le (he.symm ▸ self_mem cs y)
-  obtain ⟨hyrange, hyker⟩ := closure_range_ker ρ cs hρ hry.le (he ▸ self_mem cs x)
-  have hxsum : delta ρ c = delta ρ x + (ρ x).toLinearMap.comp (delta ρ (x⁻¹ * c)) := by
-    rw [← delta_mul, mul_inv_cancel_left]
-  have hysum : delta ρ c = delta ρ y + (ρ y).toLinearMap.comp (delta ρ (y⁻¹ * c)) := by
-    rw [← delta_mul, mul_inv_cancel_left]
-  have h := eq_of_splits (hxsum.symm.trans hysum) (le_antisymm hyrange hxrange)
-    (le_antisymm hxker hyker) hdx hdy (by rw [← hxsum, hsx]; exact le_sup_left)
-  apply hfaith
-  ext v
-  have hh : delta ρ x v = delta ρ y v := DFunLike.congr_fun h v
-  change ρ x v - v = ρ y v - v at hh
-  exact sub_left_inj.mp hh
-
-end Rank
-end Mo509371
-
-open LinearMap
-open scoped BigOperators
-
-namespace Mo509371
-
-variable {B : Type} [Fintype B] [DecidableEq B]
-
--- The second coordinates keep the simple coroots independent even for a singular Gram matrix.
-abbrev Space (B : Type) := (B → ℝ) × (B → ℝ)
-
-noncomputable def root (i : B) : Space B := (Pi.single i 1, 0)
-
-noncomputable def coeff (m : ℕ) : ℝ :=
-  if m = 0 then 2 else 2 * Real.cos (Real.pi / m)
-
-noncomputable def gram (M : CoxeterMatrix B) (i j : B) : ℝ :=
-  if i = j then 2 else -coeff (M i j)
-
-noncomputable def coroot (M : CoxeterMatrix B) (i : B) : Space B →ₗ[ℝ] ℝ :=
-  (∑ j : B, gram M i j • (LinearMap.proj (R := ℝ) (φ := fun _ : B => ℝ) j).comp
-      (LinearMap.fst ℝ (B → ℝ) (B → ℝ))) +
-    (LinearMap.proj (R := ℝ) (φ := fun _ : B => ℝ) i).comp
-      (LinearMap.snd ℝ (B → ℝ) (B → ℝ))
-
-lemma coroot_apply (M : CoxeterMatrix B) (i : B) (v : Space B) :
-    coroot M i v = (∑ j : B, gram M i j * v.1 j) + v.2 i := by
-  simp [coroot, LinearMap.sum_apply, smul_eq_mul]
-
-lemma coroot_root (M : CoxeterMatrix B) (i j : B) :
-    coroot M i (root j) = gram M i j := by
-  rw [coroot_apply]
-  classical
-  simp [root, Pi.single_apply, eq_comm]
-
-noncomputable def simpleMap (M : CoxeterMatrix B) (i : B) : Space B →ₗ[ℝ] Space B :=
-  LinearMap.id - (coroot M i).smulRight (root i)
-
-lemma simpleMap_apply (M : CoxeterMatrix B) (i : B) (v : Space B) :
-    simpleMap M i v = v - coroot M i v • root i := rfl
-
-lemma simpleMap_sq (M : CoxeterMatrix B) (i : B) :
-    (simpleMap M i).comp (simpleMap M i) = LinearMap.id := by
-  apply LinearMap.ext
-  intro v
-  change simpleMap M i (simpleMap M i v) = v
-  have hh : coroot M i (v - coroot M i v • root i) = -coroot M i v := by
-    simp only [map_sub, map_smul, coroot_root, gram, ite_true, smul_eq_mul]
-    ring
-  rw [simpleMap_apply M i, simpleMap_apply M i, hh, neg_smul]
-  abel
-
-noncomputable def simpleAct (M : CoxeterMatrix B) (i : B) : Space B ≃ₗ[ℝ] Space B :=
-  LinearEquiv.ofLinearMap (simpleMap M i) (simpleMap M i) (simpleMap_sq M i) (simpleMap_sq M i)
-
-lemma simpleAct_apply (M : CoxeterMatrix B) (i : B) (v : Space B) :
-    simpleAct M i v = v - coroot M i v • root i := rfl
-
-lemma simpleAct_sq (M : CoxeterMatrix B) (i : B) :
-    simpleAct M i * simpleAct M i = 1 := by
-  ext1 v
-  exact DFunLike.congr_fun (simpleMap_sq M i) v
-
-lemma simpleAct_other (M : CoxeterMatrix B) {i j : B} (h : i ≠ j) :
-    simpleAct M i (root j) = coeff (M i j) • root i + root j := by
-  simp [simpleAct_apply, coroot_root, gram, h, sub_eq_add_neg, add_comm]
-
-lemma simpleAct_self (M : CoxeterMatrix B) (i : B) :
-    simpleAct M i (root i) = -root i := by
-  rw [simpleAct_apply, coroot_root]
-  simp only [gram, ite_true]
-  module
-
--- These coefficients describe the roots along an alternating word.
-noncomputable def p (m n : ℕ) : ℝ :=
-  if m = 0 then n else Real.sin (n * (Real.pi / m)) / Real.sin (Real.pi / m)
-
-lemma angle_pos {m : ℕ} (hm : 2 ≤ m) : 0 < Real.pi / (m : ℝ) := by
-  have : 0 < (m : ℝ) := by exact_mod_cast (show 0 < m by omega)
-  positivity
-
-lemma angle_lt {m : ℕ} (hm : 2 ≤ m) : Real.pi / (m : ℝ) < Real.pi := by
-  have h : 1 < (m : ℝ) := by exact_mod_cast (show 1 < m by omega)
-  exact (div_lt_iff₀ (lt_trans zero_lt_one h)).mpr (by nlinarith [Real.pi_pos])
-
-lemma sin_angle_pos {m : ℕ} (hm : 2 ≤ m) : 0 < Real.sin (Real.pi / (m : ℝ)) :=
-  Real.sin_pos_of_pos_of_lt_pi (angle_pos hm) (angle_lt hm)
-
-lemma p_zero (m : ℕ) : p m 0 = 0 := by simp [p]
-
-lemma p_one {m : ℕ} (hm : m = 0 ∨ 2 ≤ m) : p m 1 = 1 := by
-  rcases hm with rfl | hm
-  · simp [p]
-  have hn : m ≠ 0 := by omega
-  simp [p, hn, (sin_angle_pos hm).ne']
-
-lemma p_step (m n : ℕ) : p m (n + 2) = coeff m * p m (n + 1) - p m n := by
-  by_cases hm : m = 0
-  · simp [p, coeff, hm]; ring
-  simp only [p, coeff, if_neg hm, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat]
-  generalize hθ : Real.pi / (m : ℝ) = θ
-  have hh : ((n : ℝ) + 2) * θ = ((n : ℝ) + 1) * θ + θ := by ring
-  have hh' : (n : ℝ) * θ = ((n : ℝ) + 1) * θ - θ := by ring
-  rw [hh, hh', Real.sin_add, Real.sin_sub]
-  by_cases hs : Real.sin θ = 0
-  · simp [hs]
-  field_simp
-  ring
-
-lemma p_nonneg {m n : ℕ} (hm : m = 0 ∨ (2 ≤ m ∧ n ≤ m)) : 0 ≤ p m n := by
-  rcases hm with rfl | ⟨hm, hn⟩
-  · simp [p]
-  have hn0 : m ≠ 0 := by omega
-  rw [p, if_neg hn0]
-  have hθ : 0 < Real.pi / (m : ℝ) := angle_pos hm
-  have hbound : (n : ℝ) * (Real.pi / (m : ℝ)) ≤ Real.pi := by
-    have hc : (n : ℝ) ≤ m := by exact_mod_cast hn
-    have hm' : (m : ℝ) ≠ 0 := by exact_mod_cast hn0
-    calc
-      _ ≤ (m : ℝ) * (Real.pi / (m : ℝ)) := mul_le_mul_of_nonneg_right hc hθ.le
-      _ = Real.pi := by field_simp
-  exact div_nonneg (Real.sin_nonneg_of_nonneg_of_le_pi (by positivity) hbound) (sin_angle_pos hm).le
-
-lemma p_period {m : ℕ} (hm : 2 ≤ m) : p m (2 * m) = 0 ∧ p m (2 * m + 1) = 1 := by
-  have hm0 : m ≠ 0 := by omega
-  have hmc : (m : ℝ) ≠ 0 := by exact_mod_cast hm0
-  have he : (2 * (m : ℝ)) * (Real.pi / m) = 2 * Real.pi := by field_simp
-  have he' : (2 * (m : ℝ) + 1) * (Real.pi / m) = Real.pi / m + 2 * Real.pi := by
-    rw [add_mul, he, one_mul, add_comm]
-  simp [p, hm0, he, he', Real.sin_add_two_pi, Real.sin_two_pi, (sin_angle_pos hm).ne']
-
-noncomputable def altAct (M : CoxeterMatrix B) (i j : B) (n : ℕ) : Space B ≃ₗ[ℝ] Space B :=
-  ((CoxeterSystem.alternatingWord i j n).map (simpleAct M)).prod
-
-lemma altAct_root (M : CoxeterMatrix B) {i j : B} (hij : i ≠ j) (n : ℕ) :
-    altAct M i j n (root i) =
-      p (M i j) (n + 1) • root (if Even n then i else j) +
-      p (M i j) n • root (if Even n then j else i) := by
-  have hm : M i j = 0 ∨ 2 ≤ M i j := by
-    have h := M.off_diagonal i j hij
-    omega
-  have hsym : M j i = M i j := M.symmetric j i
-  induction n with
-  | zero => simp [altAct, CoxeterSystem.alternatingWord, p_zero, p_one hm]
-  | succ n ih =>
-    rw [altAct, CoxeterSystem.alternatingWord_succ', List.map_cons, List.prod_cons,
-      LinearEquiv.mul_apply, ← altAct, ih]
-    have hpar : Even (n + 1) ↔ ¬Even n := Nat.even_add_one
-    rw [p_step]
-    by_cases hn : Even n
-    · have hnext : ¬ Even (n + 1) := fun h => (hpar.mp h) hn
-      simp only [if_pos hn, if_neg hnext, map_add, map_smul,
-        simpleAct_other M hij.symm, simpleAct_self, hsym]
-      module
-    · have hnext : Even (n + 1) := hpar.mpr hn
-      simp only [if_neg hn, if_pos hnext, map_add, map_smul,
-        simpleAct_other M hij, simpleAct_self]
-      module
-
-lemma altAct_even (M : CoxeterMatrix B) (i j : B) (m : ℕ) :
-    altAct M i j (2 * m) = (simpleAct M i * simpleAct M j) ^ m := by
-  induction m with
-  | zero => simp [altAct, CoxeterSystem.alternatingWord]
-  | succ m ih =>
-    have h : 2 * (m + 1) = (2 * m + 1) + 1 := by omega
-    rw [h, altAct, CoxeterSystem.alternatingWord_succ,
-      CoxeterSystem.alternatingWord_succ]
-    simp only [List.concat_eq_append, List.map_append, List.prod_append, List.map_cons,
-      List.map_nil, List.prod_cons, List.prod_nil, mul_one, pow_succ, mul_assoc]
-    rw [← altAct, ih]
-
-lemma liftable (M : CoxeterMatrix B) : M.IsLiftable (simpleAct M) := by
-  intro i j
-  by_cases hij : i = j
-  · subst j
-    rw [M.diagonal, pow_one, simpleAct_sq]
-  by_cases hm : M i j = 0
-  · rw [hm, pow_zero]
-  let m := M i j
-  have hm₂ : 2 ≤ m := by
-    have hh := M.off_diagonal i j hij
-    change m ≠ 0 at hm
-    change m ≠ 1 at hh
-    omega
-  let a := coeff m
-  let g := (simpleAct M i * simpleAct M j) ^ m
-  let g' := (simpleAct M j * simpleAct M i) ^ m
-  have hsym : M j i = m := M.symmetric j i
-  have hgi : g (root i) = root i := by
-    dsimp only [g]
-    rw [← altAct_even M i j m, altAct_root M hij, show M i j = m by rfl]
-    have he : Even (2 * m) := ⟨m, by omega⟩
-    simp [he, (p_period hm₂).1, (p_period hm₂).2]
-  have hg'j : g' (root j) = root j := by
-    dsimp only [g']
-    rw [← altAct_even M j i m, altAct_root M (Ne.symm hij), hsym]
-    have he : Even (2 * m) := ⟨m, by omega⟩
-    simp [he, (p_period hm₂).1, (p_period hm₂).2]
-  have hgcomm : g * simpleAct M i = simpleAct M i * g' := by
-    change (simpleAct M i * simpleAct M j) ^ m * simpleAct M i =
-      simpleAct M i * (simpleAct M j * simpleAct M i) ^ m
-    exact (show SemiconjBy (simpleAct M i)
-      (simpleAct M j * simpleAct M i) (simpleAct M i * simpleAct M j) by
-        exact (mul_assoc _ _ _).symm).pow_right m |>.symm
-  have hgj : g (root j) = root j := by
-    have hh := DFunLike.congr_fun hgcomm (root j)
-    simp only [LinearEquiv.mul_apply, hg'j, simpleAct_other M hij, map_add, map_smul, hgi] at hh
-    exact add_left_cancel hh
-  have ha : 4 - a * a ≠ 0 := by
-    have hh : a = 2 * Real.cos (Real.pi / (m : ℝ)) := by
-      unfold a coeff
-      rw [if_neg hm]
-    rw [hh]
-    have hs := sin_angle_pos hm₂
-    have ht := Real.sin_sq_add_cos_sq (Real.pi / (m : ℝ))
-    nlinarith [sq_pos_of_pos hs]
-  have ha' : 4 - a ^ 2 ≠ 0 := by simpa [pow_two] using ha
-  change g = 1
-  ext1 v
-  let x := (2 * coroot M i v + a * coroot M j v) / (4 - a * a)
-  let y := (a * coroot M i v + 2 * coroot M j v) / (4 - a * a)
-  let r := v - x • root i - y • root j
-  have hi : coroot M i r = 0 := by
-    simp only [r, map_sub, map_smul, coroot_root, gram, if_neg hij, smul_eq_mul]
-    change coroot M i v - x * 2 - y * -a = 0
-    dsimp [x, y]
-    field_simp [ha, ha']
-    ring
-  have hj : coroot M j r = 0 := by
-    simp only [r, map_sub, map_smul, coroot_root, gram, if_neg (Ne.symm hij),
-      smul_eq_mul, hsym]
-    change coroot M j v - x * -a - y * 2 = 0
-    dsimp [x, y]
-    field_simp [ha, ha']
-    ring
-  have hr : g r = r := by
-    have hf : (simpleAct M i * simpleAct M j) r = r := by
-      simp [LinearEquiv.mul_apply, simpleAct_apply, hi, hj]
-    have hp : ∀ n : ℕ, ((simpleAct M i * simpleAct M j) ^ n) r = r := by
-      intro n
-      induction n with
-      | zero => rfl
-      | succ k ih => rw [pow_succ, LinearEquiv.mul_apply, hf, ih]
-    exact hp m
-  have hv : v = r + x • root i + y • root j := by dsimp [r]; abel
-  change g v = v
-  calc
-    g v = g (r + x • root i + y • root j) := congrArg g hv
-    _ = r + x • root i + y • root j := by simp only [map_add, map_smul, hr, hgi, hgj]
-    _ = v := hv.symm
-
-variable {W : Type} [Group W] {M : CoxeterMatrix B}
-
-noncomputable def rep (cs : CoxeterSystem M W) : W →* Space B ≃ₗ[ℝ] Space B :=
-  cs.lift ⟨simpleAct M, liftable M⟩
-
-lemma rep_simple (cs : CoxeterSystem M W) (i : B) : rep cs (cs.simple i) = simpleAct M i :=
-  cs.lift_apply_simple (liftable M) i
-
-lemma rep_alt (cs : CoxeterSystem M W) (i j : B) (n : ℕ) :
-    rep cs (cs.wordProd (CoxeterSystem.alternatingWord i j n)) = altAct M i j n := by
-  unfold altAct
-  generalize CoxeterSystem.alternatingWord i j n = l
-  induction l with
-  | nil => simp [CoxeterSystem.wordProd_nil]
-  | cons k l ih => simp [CoxeterSystem.wordProd_cons, rep_simple, ih]
-
-
--- Peel off a longest alternating suffix while preserving the length sum.
-lemma alternating_suffix (cs : CoxeterSystem M W) {w : W} {i j : B}
-    (hij : i ≠ j) (hi : ¬ cs.IsRightDescent w i) (hj : cs.IsRightDescent w j) :
-    ∃ u n, w = u * cs.wordProd (CoxeterSystem.alternatingWord i j n) ∧
-      cs.length u + n = cs.length w ∧ 0 < n ∧
-      (M i j = 0 ∨ n < M i j) ∧
-      ¬ cs.IsRightDescent u i ∧ ¬ cs.IsRightDescent u j := by
-  classical
-  let m := M i j
-  have hm₁ : m ≠ 1 := M.off_diagonal i j hij
-  let good (k : ℕ) := ∃ u n, cs.length u = k ∧ w = u * cs.wordProd (CoxeterSystem.alternatingWord i j n) ∧
-    k + n = cs.length w ∧ (m = 0 ∨ n ≤ m)
-  have hj' := (cs.isRightDescent_iff.mp hj)
-  have hgood : good (cs.length (w * cs.simple j)) := by
-    refine ⟨w * cs.simple j, 1, rfl, ?_, hj', ?_⟩
-    · simp [CoxeterSystem.wordProd_cons, CoxeterSystem.alternatingWord,
-        CoxeterSystem.wordProd_nil, mul_assoc]
-    · omega
-  have hex : ∃ k, good k := ⟨_, hgood⟩
-  obtain ⟨u, n, hlen, hw, hsum, hn⟩ := Nat.find_spec hex
-  have hmin := Nat.find_min' hex hgood
-  have hnpos : 0 < n := by omega
-  have hlt : m = 0 ∨ n < m := by
-    by_cases hz : m = 0
-    · exact Or.inl hz
-    refine Or.inr (lt_of_le_of_ne (hn.resolve_left hz) ?_)
-    intro he
-    have hb : cs.wordProd (CoxeterSystem.alternatingWord i j n) = cs.wordProd (CoxeterSystem.alternatingWord j i n) := by
+    · rintro _ ⟨v, rfl⟩
+      have hh := delta_mul ρ g g⁻¹ v
+      rw [mul_inv_cancel] at hh
+      have he : delta ρ g⁻¹ v = -(delta ρ g (ρ g⁻¹ v)) :=
+        eq_neg_of_add_eq_zero_right (by simpa [add_comm] using hh.symm)
       rw [he]
-      have hsym : M j i = m := M.symmetric j i
-      simpa only [CoxeterSystem.braidWord, hsym] using cs.wordProd_braidWord_eq i j
-    obtain ⟨r, hr⟩ := Nat.exists_eq_succ_of_ne_zero (show n ≠ 0 by omega)
-    have hw' : w = (u * cs.wordProd (CoxeterSystem.alternatingWord i j r)) * cs.simple i := by
-      rw [hw, hb, hr, CoxeterSystem.alternatingWord_succ]
-      simp [List.concat_eq_append, CoxeterSystem.wordProd_append, CoxeterSystem.wordProd_cons,
-        CoxeterSystem.wordProd_nil, mul_assoc]
-    have hwi : w * cs.simple i = u * cs.wordProd (CoxeterSystem.alternatingWord i j r) := by
-      rw [hw']
-      simp [mul_assoc]
-    have hbound := (cs.length_mul_le u (cs.wordProd (CoxeterSystem.alternatingWord i j r))).trans
-      (Nat.add_le_add_left (by simpa using cs.length_wordProd_le (CoxeterSystem.alternatingWord i j r)) _)
-    have hnot := cs.length_mul_simple w i
-    rw [hwi] at hnot
-    have hdes : cs.IsRightDescent w i := by
-      apply cs.isRightDescent_iff.mpr
-      rw [hwi]
-      omega
-    exact hi hdes
-  let k := if Even n then j else i
-  have hk : ¬ cs.IsRightDescent u k := by
-    intro hd
-    have hd' := cs.isRightDescent_iff.mp hd
-    have hgood' : good (cs.length (u * cs.simple k)) := by
-      refine ⟨u * cs.simple k, n + 1, rfl, ?_, by omega, ?_⟩
-      · rw [CoxeterSystem.alternatingWord_succ', CoxeterSystem.wordProd_cons, ← show k =
-          (if Even n then j else i) from rfl, hw]
-        simp [mul_assoc]
-      · omega
-    have hh := Nat.find_min' hex hgood'
-    omega
-  obtain ⟨r, hr⟩ := Nat.exists_eq_succ_of_ne_zero (show n ≠ 0 by omega)
-  let k' := if Even r then j else i
-  have hk' : ¬ cs.IsRightDescent u k' := by
-    intro hd
-    have hd' := cs.isRightDescent_iff.mp hd
-    have hbound := cs.length_mul_le (u * cs.simple k') (cs.wordProd (CoxeterSystem.alternatingWord i j r))
-    have halt : cs.length (cs.wordProd (CoxeterSystem.alternatingWord i j r)) ≤ r := by
-      simpa using cs.length_wordProd_le (CoxeterSystem.alternatingWord i j r)
-    have hw' : w = (u * cs.simple k') * cs.wordProd (CoxeterSystem.alternatingWord i j r) := by
-      rw [hw, hr, CoxeterSystem.alternatingWord_succ', CoxeterSystem.wordProd_cons]
-      exact (mul_assoc _ _ _).symm
-    rw [← hw'] at hbound
-    omega
-  refine ⟨u, n, hw, by omega, hnpos, hlt, ?_, ?_⟩
-  · by_cases h : Even r
-    · have hh : ¬ Even n := by rw [hr, Nat.even_add_one]; exact not_not_intro h
-      simpa [k, hh] using hk
-    · simpa [k', h] using hk'
-  · by_cases h : Even r
-    · simpa [k', h] using hk'
-    · have hh : Even n := by rw [hr, Nat.even_add_one]; exact h
-      simpa [k, hh] using hk
+      exact Submodule.neg_mem _ (hg.1 ⟨_, rfl⟩)
+    · intro v hv
+      have hh := congrArg (ρ g⁻¹) (hg.2 v hv)
+      simpa [← LinearEquiv.mul_apply, ← map_mul] using hh.symm
 
-lemma positive_root (cs : CoxeterSystem M W) (w : W) (i : B)
-    (hi : ¬ cs.IsRightDescent w i) (k : B) : 0 ≤ (rep cs w (root i)).1 k := by
-  classical
-  generalize he : cs.length w = l
-  induction l using Nat.strong_induction_on generalizing w i with
-  | h l ih =>
-    by_cases hw : w = 1
-    · subst w
-      rw [map_one]
-      change 0 ≤ (root i).1 k
-      simp only [root, Pi.single_apply]
-      split <;> norm_num
-    obtain ⟨j, hj⟩ := cs.exists_rightDescent_of_ne_one hw
-    have hij : i ≠ j := by
-      rintro rfl
-      exact hi hj
-    obtain ⟨u, n, hwu, hlen, hn, hm, hui, huj⟩ := alternating_suffix cs hij hi hj
-    have hlu : cs.length u < l := by omega
-    have hil := ih (cs.length u) hlu u i hui rfl
-    have hjl := ih (cs.length u) hlu u j huj rfl
-    have hp : 0 ≤ p (M i j) (n + 1) := p_nonneg (by
-      rcases hm with heq | hlt
-      · exact Or.inl heq
-      · exact Or.inr ⟨by omega, by omega⟩)
-    have hq : 0 ≤ p (M i j) n := p_nonneg (by
-      rcases hm with heq | hlt
-      · exact Or.inl heq
-      · exact Or.inr ⟨by omega, hlt.le⟩)
-    rw [hwu, map_mul, LinearEquiv.mul_apply, rep_alt, altAct_root M hij]
-    by_cases hn' : Even n
-    · simp only [if_pos hn', map_add, map_smul, Prod.fst_add,
-        Pi.add_apply]
-      exact add_nonneg (mul_nonneg hp hil) (mul_nonneg hq hjl)
-    · simp only [if_neg hn', map_add, map_smul, Prod.fst_add,
-        Pi.add_apply]
-      exact add_nonneg (mul_nonneg hp hjl) (mul_nonneg hq hil)
+lemma injOn_of_rep
+    (hR : ∀ t, cs.IsReflection t → Module.finrank K (LinearMap.range (delta ρ t)) ≤ 1) (c : W)
+    (hc : Module.finrank K (LinearMap.range (delta ρ c)) = reflLength cs c)
+    (faithful : Function.Injective ρ) :
+    Set.InjOn (P cs) (prefixes cs c) := by
+  intro x hx y hy hp
+  let z := x⁻¹ * c
+  let w := y⁻¹ * c
+  have hxz : x * z = c := by simp [z]
+  have hyw : y * w = c := by simp [w]
+  have hsx := tight_split ρ cs hR x z (by
+    rw [hxz, hc]
+    exact hx.2)
+  have hsy := tight_split ρ cs hR y w (by
+    rw [hyw, hc]
+    exact hy.2)
+  have hx' : x ∈ P cs y := hp ▸ self_mem cs x
+  have hy' : y ∈ P cs x := hp.symm ▸ self_mem cs y
+  have hxy := subgroup_bounds ρ cs hR y hsy.2.2.1 hx'
+  have hyx := subgroup_bounds ρ cs hR x hsx.2.2.1 hy'
+  apply faithful
+  apply LinearEquiv.ext
+  intro v
+  have hr : delta ρ x v ∈ LinearMap.range (delta ρ c) := by
+    rw [← hxz, hsx.2.1]
+    exact Submodule.mem_sup_left ⟨v, rfl⟩
+  obtain ⟨b, hb⟩ := hr
+  have hbz := split_fixed ρ x z hsx.1 b (by rw [hxz, hb]; exact ⟨v, rfl⟩)
+  have hbw := split_fixed ρ y w hsy.1 b (by rw [hyw, hb]; exact hxy.1 ⟨v, rfl⟩)
+  have hbx : ρ x b = ρ c b := by rw [← hxz, map_mul, LinearEquiv.mul_apply, hbz]
+  have hby : ρ y b = ρ c b := by rw [← hyw, map_mul, LinearEquiv.mul_apply, hbw]
+  have he : delta ρ x b = delta ρ x v := by rw [delta_apply, hbx, ← delta_apply, hb]
+  have hax : ρ x (v - b) = v - b := by
+    apply sub_eq_zero.mp
+    rw [← delta_apply, map_sub, he, sub_self]
+  have hay := hyx.2 (v - b) hax
+  have hv : v - b + b = v := sub_add_cancel v b
+  conv_lhs => rw [← hv, map_add, hax, hbx]
+  conv_rhs => rw [← hv, map_add, hay, hby]
 
-lemma faithful (cs : CoxeterSystem M W) : Function.Injective (rep cs) := by
-  have hker : ∀ w : W, rep cs w = 1 → w = 1 := by
-    intro w h
-    by_contra hn
-    obtain ⟨i, hi⟩ := cs.exists_rightDescent_of_ne_one hn
-    have hu : ¬ cs.IsRightDescent (w * cs.simple i) i := by
-      intro hd
-      have hh := cs.isRightDescent_iff.mp hd
-      have hh' := cs.isRightDescent_iff.mp hi
-      simp [mul_assoc] at hh
-      omega
-    have hp := positive_root cs (w * cs.simple i) i hu i
-    rw [map_mul, h, one_mul, rep_simple, simpleAct_self] at hp
-    norm_num [root] at hp
-  intro g h he
-  have hh : rep cs (g⁻¹ * h) = 1 := by rw [map_mul, map_inv, he, inv_mul_cancel]
-  exact inv_mul_eq_one.mp (hker _ hh)
+end OMA.Mo509371
+namespace OMA.Mo509371
 
-lemma rep_snd (cs : CoxeterSystem M W) (w : W) (v : Space B) :
-    (rep cs w v).2 = v.2 := by
-  obtain ⟨l, rfl⟩ := cs.wordProd_surjective w
-  induction l with
-  | nil => simp [CoxeterSystem.wordProd_nil]
-  | cons i l ih =>
-    simp [CoxeterSystem.wordProd_cons, LinearEquiv.mul_apply, rep_simple, simpleAct_apply, root, ih]
+variable {B W : Type} [Group W] {M : CoxeterMatrix B}
+  [Fintype B] [DecidableEq B] (cs : CoxeterSystem M W)
 
-lemma word_coord (cs : CoxeterSystem M W) {l : List B} {i : B} (hi : i ∉ l) (v : Space B) :
-    (rep cs (cs.wordProd l) v).1 i = v.1 i := by
-  induction l with
-  | nil => simp [CoxeterSystem.wordProd_nil]
-  | cons j l ih =>
-    have hn : i ≠ j := fun h => hi (h ▸ List.mem_cons_self)
-    have ht : i ∉ l := fun h => hi (List.mem_cons_of_mem _ h)
-    simp [CoxeterSystem.wordProd_cons, LinearEquiv.mul_apply, rep_simple, simpleAct_apply,
-      root, hn, ih ht]
+lemma simple_rank (i : B) :
+    Module.finrank ℝ (LinearMap.range (delta (rep cs) (cs.simple i))) ≤ 1 := by
+  have hh : LinearMap.range (delta (rep cs) (cs.simple i)) ≤
+      ℝ ∙ root i := by
+    rintro _ ⟨v, rfl⟩
+    rw [delta_apply, rep_simple, gen_apply, sub_sub_cancel_left]
+    exact Submodule.neg_mem _ (Submodule.smul_mem _ _ (Submodule.mem_span_singleton_self _))
+  have h : (root i : V B) ≠ 0 := by
+    intro hz
+    have hh := congrArg (fun v : V B => v.1 i) hz
+    simpa [root] using hh
+  exact (Submodule.finrank_mono hh).trans (by rw [finrank_span_singleton h])
 
-lemma word_fix (cs : CoxeterSystem M W) {l : List B} (hn : l.Nodup) {v : Space B}
-    (hv : rep cs (cs.wordProd l) v = v) :
-    ∀ i ∈ l, coroot M i v = 0 := by
+lemma reflection_rank (t : W) (ht : cs.IsReflection t) :
+    Module.finrank ℝ (LinearMap.range (delta (rep cs) t)) ≤ 1 := by
+  obtain ⟨u, i, rfl⟩ := ht
+  exact (Submodule.finrank_mono (range_conj (rep cs) u (cs.simple i))).trans
+    ((Submodule.finrank_map_le _ _).trans (simple_rank cs i))
+
+lemma root_off (i k : B) (h : k ≠ i) : (root i : V B).1 k = 0 :=
+  Pi.single_eq_of_ne h _
+
+lemma coord_fixed (l : List B) (k : B) (hk : k ∉ l) (v : V B) :
+    (rep cs (cs.wordProd l) v).1 k = v.1 k := by
   induction l with
   | nil => simp
   | cons i l ih =>
-    have hnod := List.nodup_cons.mp hn
-    have ht : rep cs (cs.wordProd l) v = v := by
-      apply Prod.ext
-      · funext j
-        by_cases h : j = i
-        · subst j
-          exact word_coord cs hnod.1 v
-        · have hh := congrArg (fun z : Space B => z.1 j) hv
-          simpa [CoxeterSystem.wordProd_cons, LinearEquiv.mul_apply, rep_simple,
-            simpleAct_apply, root, Pi.single_apply, h, Ne.symm h] using hh
-      · exact rep_snd cs _ _
-    have hs : simpleAct M i v = v := by
-      simpa [CoxeterSystem.wordProd_cons, LinearEquiv.mul_apply, rep_simple, ht] using hv
-    have hzero : coroot M i v = 0 := by
-      have hh := congrArg (fun z : Space B => z.1 i) hs
-      simp [simpleAct_apply, root] at hh
-      linarith
-    intro j hj
-    rcases List.mem_cons.mp hj with rfl | hj
-    · exact hzero
-    · exact ih hnod.2 ht _ hj
+    have hki : k ≠ i := fun h => hk (by simp [h])
+    have hkl : k ∉ l := fun h => hk (List.mem_cons_of_mem _ h)
+    rw [cs.wordProd_cons, map_mul, LinearEquiv.mul_apply, rep_simple, gen_apply]
+    change (rep cs (cs.wordProd l) v).1 k -
+      form M i (rep cs (cs.wordProd l) v) * (root i : V B).1 k = v.1 k
+    rw [root_off i k hki, mul_zero, sub_zero, ih hkl]
 
+lemma word_fixed (l : List B) (hl : l.Nodup) (v : V B)
+    (hv : rep cs (cs.wordProd l) v = v) :
+    ∀ i ∈ l, form M i v = 0 := by
+  induction l with
+  | nil => simp
+  | cons j l ih =>
+    have hn := List.nodup_cons.mp hl
+    let u := rep cs (cs.wordProd l) v
+    rw [cs.wordProd_cons, map_mul, LinearEquiv.mul_apply, rep_simple, gen_apply] at hv
+    change u - form M j u • root j = v at hv
+    have hh := congrArg (fun z : V B => z.1 j) hv
+    change u.1 j - form M j u * (root j : V B).1 j = v.1 j at hh
+    have hj : (root j : V B).1 j = 1 := by simp [root]
+    have hcoord : u.1 j = v.1 j := coord_fixed cs l j hn.1 v
+    rw [hcoord, hj, mul_one] at hh
+    have hz : form M j u = 0 := by linarith
+    have he : u = v := by simpa [hz] using hv
+    intro i hi
+    rcases List.mem_cons.mp hi with rfl | hi
+    · rwa [he] at hz
+    · exact ih hn.2 he i hi
 
-lemma reflection_rank (cs : CoxeterSystem M W) (t : W) (ht : cs.IsReflection t) :
-    rk (delta (rep cs) t) ≤ 1 := by
-  obtain ⟨w, i, rfl⟩ := ht
-  let L : ℝ →ₗ[ℝ] Space B := (LinearMap.id : ℝ →ₗ[ℝ] ℝ).smulRight (rep cs w (root i))
-  have hr : (delta (rep cs) (w * cs.simple i * w⁻¹)).range ≤ L.range := by
-    rintro _ ⟨v, rfl⟩
-    refine ⟨-coroot M i (rep cs w⁻¹ v), ?_⟩
-    simp [L, delta_apply, LinearEquiv.mul_apply, rep_simple, simpleAct_apply]
-  have h₁ := Submodule.finrank_mono hr
-  have h₂ := LinearMap.finrank_range_le L
-  simp only [Module.finrank_self] at h₂
-  exact h₁.trans h₂
-
--- The displacement of a Coxeter element is injective on the second coordinate space.
-lemma coxeter_rank (cs : CoxeterSystem M W) {c : W} (hc : IsCoxeterElement cs c) :
-    reflLength cs c ≤ rk (delta (rep cs) c) := by
-  obtain ⟨l, hnod, hcover, rfl⟩ := hc
-  let I := LinearMap.inr ℝ (B → ℝ) (B → ℝ)
+lemma coxeter_rank (l : List B) (hl : l.Nodup) (hall : ∀ i, i ∈ l) :
+    Module.finrank ℝ (LinearMap.range (delta (rep cs) (cs.wordProd l))) =
+      reflLength cs (cs.wordProd l) := by
   let d := delta (rep cs) (cs.wordProd l)
-  have hz : ∀ z : B → ℝ, (d.comp I) z = 0 → z = 0 := by
-    intro z h
-    have hh : rep cs (cs.wordProd l) (0, z) = (0, z) := sub_eq_zero.mp h
-    funext i
-    have hi := word_fix cs hnod hh i (hcover i)
-    simpa [coroot_apply] using hi
-  have hinj : Function.Injective (d.comp I) := by
-    intro x y he
-    have hh : (d.comp I) (x - y) = 0 := by rw [map_sub, he, sub_self]
-    exact sub_eq_zero.mp (hz _ hh)
-  have hd : Module.finrank ℝ ↥(d.comp I).range = Fintype.card B := by
-    rw [LinearMap.finrank_range_of_inj hinj]
-    simp
-  have hbound := Submodule.finrank_mono (LinearMap.range_comp_le_range I d)
-  rw [hd] at hbound
-  have he : l.toFinset = Finset.univ := by
+  let f : (B → ℝ) →ₗ[ℝ] LinearMap.range d :=
+    d.rangeRestrict.comp (LinearMap.inr ℝ (B → ℝ) (B → ℝ))
+  have hf : Function.Injective f := by
+    apply (LinearMap.ker_eq_bot).mp
+    rw [Submodule.eq_bot_iff]
+    intro a ha
+    have hh := congrArg Subtype.val (LinearMap.mem_ker.mp ha)
+    change delta (rep cs) (cs.wordProd l) (0, a) = 0 at hh
+    have hv : rep cs (cs.wordProd l) (0, a) = (0, a) := sub_eq_zero.mp hh
     ext i
-    simp [hcover i]
+    simpa [form] using word_fixed cs l hl (0, a) hv i (hall i)
+  have hlo : Fintype.card B ≤ Module.finrank ℝ (LinearMap.range d) := by
+    simpa [Module.finrank_pi_fintype] using LinearMap.finrank_le_finrank_of_injective hf
   have hlen : l.length = Fintype.card B := by
-    rw [← List.toFinset_card_of_nodup hnod, he, Finset.card_univ]
-  exact (length_word_le cs l).trans (hlen.symm ▸ hbound)
+    have hset : l.toFinset = Finset.univ := Finset.eq_univ_of_forall (by simp [hall])
+    rw [← List.toFinset_card_of_nodup hl, hset, Finset.card_univ]
+  rw [← hlen] at hlo
+  have hupper : reflLength cs (cs.wordProd l) ≤ l.length := by
+    have hh := len_le cs (l.map cs.simple) (by
+      intro t ht
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp ht
+      exact cs.isReflection_simple i)
+    change reflLength cs (l.map cs.simple).prod ≤ l.length
+    simpa only [List.length_map] using hh
+  exact le_antisymm (rank_bound (rep cs) cs (reflection_rank cs) _) (hupper.trans hlo)
 
-end Mo509371
+end OMA.Mo509371
+
+open OMA.Mo509371
 
 theorem OMA.solution : type_of% @OMA.S_mo_509371.main := by
-  intro B _ M W _ cs c hc
   classical
-  exact Mo509371.abstract_result (Mo509371.rep cs) cs (Mo509371.faithful cs)
-    (Mo509371.reflection_rank cs) (Mo509371.coxeter_rank cs hc)
+  intro B _ M W _ cs c hc
+  obtain ⟨l, hl, hall, rfl⟩ := hc
+  exact injOn_of_rep (rep cs) cs (reflection_rank cs) _ (coxeter_rank cs l hl hall)
+    (rep_injective cs)
