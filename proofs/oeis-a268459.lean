@@ -1,9 +1,5 @@
 import OMAStatements.S_oeis_a268459
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Tauto
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
@@ -39,13 +35,15 @@ lemma A (n : ℕ) : a (n+1) = (n+1:ℤ)^5+5*(n+1)^4+7*(n+1)^3+(n+1)^2+2*(n+1) :=
   simp (disch := (intros; omega)) [sum_range_succ, G]
   ring
 
+set_option maxHeartbeats 650000 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a268459.main := by
   have z : a 0 = 0 := if_pos rfl
-  refine ⟨?_, fun n h => ?_⟩
-  · rw [show (1 - X : ℤ⟦X⟧)^6 = 1 - C 6 * X^1 + C 15 * X^2 - C 20 * X^3 + C 15 * X^4 - C 6 * X^5 + X^6 by simp; ring,
-      show (4 * X * (4 + 20 * X + 9 * X ^ 2 - 4 * X ^ 3 + X ^ 4) : ℤ⟦X⟧) =
-        C 16 * X^1 + C 80 * X^2 + C 36 * X^3 - C 16 * X^4 + C 4 * X^5 by simp; ring]
-    ext n
-    simp only [sub_mul, add_mul, one_mul, mul_assoc, map_add, map_sub, coeff_C_mul, coeff_X_pow_mul', coeff_mk, coeff_X_pow]
-    rcases n with _ | _ | _ | _ | _ | _ | _ | m <;> simp [z, A] <;> ring
-  · rcases n with _ | _ | _ | _ | _ | _ | _ | n <;> first | omega | simp [A]; ring
+  constructor
+  · rw [mul_comm _ (PowerSeries.mk _),show ((1-X)^6 : ℤ⟦X⟧) = 1 - 6*X + 15*X^2 - 20*X^3 + 15*X^4 - 6*X^5 + X^6 by ring]
+    ext (_|_|_|_|_|_|_|m) <;>
+      simp [pow_succ,mul_add,mul_sub,← mul_assoc,coeff_succ_mul_X,coeff_X,coeff_mul_C,-eq_intCast,← map_ofNat C] <;>
+      simp [z,A]
+    ring
+  · rintro (_|_|_|_|_|_|_|m) hn <;> try omega
+    simp [Nat.add_assoc,A]
+    ring
