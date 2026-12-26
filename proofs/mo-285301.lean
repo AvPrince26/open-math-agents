@@ -1,247 +1,237 @@
 import OMAStatements.S_mo_285301
-import Mathlib
 
-open OMA.S_mo_285301
-open scoped BigOperators
+/-!
+Graph regularization for the independent-set question at
+https://mathoverflow.net/questions/285301. The registered construction and desk
+argument are by edjez. For the source problem on subcubic graphs, see Lozin,
+Monnot and Ries, *On the maximum independent set problem in subclasses of
+subcubic graphs* (https://doi.org/10.1016/j.jda.2014.08.005).
 
-private theorem cellLoop (t : ℕ) (c : Cell t) : c ∉ inside t c := by
-  cases c <;> simp [inside]
+In target degree d = t+3, each subdivided complete bipartite cell contributes
+exactly d independent vertices. One maximum set avoids the socket, so it
+can be chosen independently of the vertices in the original graph copies.
+-/
 
-private theorem cellSym (t : ℕ) (b c : Cell t) : b ∈ inside t c ↔ c ∈ inside t b := by
-  cases b <;> cases c <;> simp [inside]
+open Finset OMA.S_mo_285301
 
-private theorem cellTri (t : ℕ) {b c e : Cell t} (hb : b ∈ inside t c)
-    (he : e ∈ inside t c) : e ∉ inside t b := by
-  cases b <;> cases c <;> cases e <;> simp_all [inside]
+namespace Regularization
 
-private theorem sameLayer {n t : ℕ} {G : Fin n → Finset (Fin n)}
-    (i j : Fin (t+1)) (v u : Fin n) :
-    Sum.inl (j,u) ∈ neighbors t G (.inl (i,v)) ↔ j = i ∧ u ∈ G v := by
-  simp [neighbors, Finset.mem_image, Prod.mk.injEq, eq_comm (a := i), and_comm, and_left_comm]
+private lemma left_inj (t : ℕ) : Function.Injective (@Cell.left t) := by
+  intro i j h
+  simpa using h
 
-private theorem toCell {n t : ℕ} {G : Fin n → Finset (Fin n)}
-    (i : Fin (t+1)) (v : Fin n) (h : Hole t G) (c : Cell t) :
-    Sum.inr (h,c) ∈ neighbors t G (.inl (i,v)) ↔ h.1 = v ∧ c = Cell.socket := by
-  rcases h with ⟨u,j⟩
-  by_cases huv : u = v
-  · subst u
-    simp [neighbors, Finset.mem_image, eq_comm (a := Cell.socket)]
-  · simp [neighbors, Finset.mem_image, huv, Ne.symm huv]
+private lemma right_inj (t : ℕ) : Function.Injective (@Cell.right t) := by
+  intro i j h
+  simpa using h
 
-private theorem toBase {n t : ℕ} {G : Fin n → Finset (Fin n)}
-    (i : Fin (t+1)) (v : Fin n) (h : Hole t G) (c : Cell t) :
-    Sum.inl (i,v) ∈ neighbors t G (.inr (h,c)) ↔ h.1 = v ∧ c = Cell.socket := by
-  by_cases hc : c = Cell.socket <;> simp [neighbors, hc, Finset.mem_image]
+private def atomsL (t : ℕ) := Finset.univ.image (@Cell.left t)
+private def atomsR (t : ℕ) := Finset.univ.image (@Cell.right t)
+private def side (t : ℕ) := insert Cell.leftTip (atomsL t)
 
-private theorem sameCell {n t : ℕ} {G : Fin n → Finset (Fin n)}
-    (h k : Hole t G) (b c : Cell t) :
-    Sum.inr (k,b) ∈ neighbors t G (.inr (h,c)) ↔ k = h ∧ b ∈ inside t c := by
-  simp [neighbors, Finset.mem_image, eq_comm (a := h), and_comm, and_left_comm]
+@[simp] private lemma atomsL_card (t : ℕ) : (atomsL t).card = t + 2 := by
+  simp [atomsL, card_image_of_injective _ (left_inj t)]
+@[simp] private lemma atomsR_card (t : ℕ) : (atomsR t).card = t + 2 := by
+  simp [atomsR, card_image_of_injective _ (right_inj t)]
 
-private def lefts (t : ℕ) : Finset (Cell t) := Finset.univ.image Cell.left
+private lemma side_card (t : ℕ) : (side t).card = t+3 := by
+  have h : Cell.leftTip ∉ atomsL t := by simp [atomsL]
+  simp [side, h]
 
-private def rights (t : ℕ) : Finset (Cell t) := Finset.univ.image Cell.right
-
-private noncomputable def pack {I A : Type} [Fintype I] (f : I → Finset A) : Finset (I × A) := by
-  classical
-  exact Finset.univ.biUnion (fun i => (f i).image (fun x => (i,x)))
-
-private theorem socketNeighbor (t : ℕ) (b : Cell t) (hb : b ∈ inside t (.socket : Cell t)) :
-    b ≠ Cell.socket := by
-  intro h
-  subst b
-  exact cellLoop t _ hb
-
-private theorem leftCard (t : ℕ) : (lefts t).card = t+2 := by
-  rw [lefts, Finset.card_image_of_injective _ (by intro x y h; cases h; rfl)]
-  simp
-
-private theorem rightCard (t : ℕ) : (rights t).card = t+2 := by
-  rw [rights, Finset.card_image_of_injective _ (by intro x y h; cases h; rfl)]
-  simp
-
-private def bestCell (t : ℕ) : Finset (Cell t) := insert Cell.leftTip (lefts t)
-
-private theorem memPack {I A : Type} [Fintype I] (f : I → Finset A) (i : I) (x : A) :
-    (i,x) ∈ pack f ↔ x ∈ f i := by
-  classical
-  simp [pack, Finset.mem_image, Prod.mk.injEq]
-
-private theorem cellSize (t : ℕ) : Fintype.card (Cell t) = 2*(t+3)+1 := by
-  have h : (Finset.univ : Finset (Cell t)) =
-      insert Cell.socket (insert Cell.leftTip (insert Cell.rightTip ((lefts t) ∪ (rights t)))) := by
-    ext x
-    cases x <;> simp [lefts, rights]
-  rw [← Finset.card_univ, h]
-  rw [Finset.card_insert_of_notMem, Finset.card_insert_of_notMem, Finset.card_insert_of_notMem,
-      Finset.card_union_of_disjoint, leftCard, rightCard]
-  · omega
-  · simp [Finset.disjoint_left, lefts, rights]
-  · simp [lefts, rights]
-  · simp [lefts, rights]
-  · simp [lefts, rights]
-
-private theorem bestCard (t : ℕ) : (bestCell t).card = t+3 := by
-  rw [bestCell, Finset.card_insert_of_notMem, leftCard]
-  simp [lefts]
-
-private theorem bestInd (t : ℕ) : Independent (inside t) (bestCell t) := by
+private lemma side_free (t : ℕ) : Independent (inside t) (side t) := by
   intro x hx y hy
-  cases x <;> cases y <;> simp_all [bestCell, lefts, inside]
+  cases x <;> cases y <;> simp_all [side, atomsL, inside]
 
-private theorem cellBound (t : ℕ) (s : Finset (Cell t)) (hi : Independent (inside t) s) :
+set_option maxHeartbeats 1000000 in
+private lemma inside_simple (t : ℕ) : SimpleTriangleFree (inside t) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro x
+    cases x <;> simp [inside]
+  · intro x y
+    cases x <;> cases y <;> simp [inside]
+  · intro x y h z hz
+    cases x <;> cases y <;> cases z <;> simp_all [inside]
+
+private lemma inside_card (t : ℕ) (c : Cell t) :
+    (inside t c).card = if c = .socket then 2 else t+3 := by
+  cases c <;> simp [inside, card_image_of_injective _ (left_inj t),
+    card_image_of_injective _ (right_inj t)]
+
+-- A selected ordinary vertex forbids the opposite side. The socket excludes
+-- both tips, so at most one extra vertex can be selected on that side.
+private lemma cell_bound (t : ℕ) (s : Finset (Cell t)) (hs : Independent (inside t) s) :
     s.card ≤ t+3 := by
   classical
-  have countL (c : Cell t) : (insert c (lefts t)).card ≤ t+3 := by
-    calc
-      _ ≤ (lefts t).card + 1 := Finset.card_insert_le _ _
-      _ = _ := by rw [leftCard]
-  have countR (c : Cell t) : (insert c (rights t)).card ≤ t+3 := by
-    calc
-      _ ≤ (rights t).card + 1 := Finset.card_insert_le _ _
-      _ = _ := by rw [rightCard]
-  by_cases hl : ∃ i, Cell.left i ∈ s
-  · obtain ⟨i,hi'⟩ := hl
-    let c : Cell t := if Cell.socket ∈ s then Cell.socket else Cell.leftTip
-    refine (Finset.card_le_card (show s ⊆ insert c (lefts t) from ?_)).trans (countL c)
-    intro x hx
-    have hn := hi _ hi' x hx
-    cases x with
-    | left j => simp [lefts]
-    | right j => simp [inside] at hn
-    | rightTip => simp [inside] at hn
-    | leftTip =>
-      by_cases hs : Cell.socket ∈ s
-      · exact False.elim (hi _ hs _ hx (by simp [inside]))
-      · simp [c, hs]
-    | socket => simp [c, hx]
-  · by_cases hr : ∃ i, Cell.right i ∈ s
-    · obtain ⟨i,hi'⟩ := hr
-      let c : Cell t := if Cell.socket ∈ s then Cell.socket else Cell.rightTip
-      refine (Finset.card_le_card (show s ⊆ insert c (rights t) from ?_)).trans (countR c)
+  by_cases hleft : ∃ i, Cell.left i ∈ s
+  · obtain ⟨i, hi⟩ := hleft
+    by_cases hsocket : Cell.socket ∈ s
+    · have sub : s ⊆ insert Cell.socket (atomsL t) := by
+        intro x hx
+        have h₁ := hs (.left i) hi x hx
+        have h₂ := hs .socket hsocket x hx
+        cases x <;> simp_all [atomsL, inside]
+      simpa [atomsL, card_image_of_injective _ (left_inj t)] using card_le_card sub
+    · apply (card_le_card (t := side t) ?_).trans (side_card t).le
       intro x hx
-      have hn := hi _ hi' x hx
-      cases x with
-      | right j => simp [rights]
-      | left j => simp [inside] at hn
-      | leftTip => simp [inside] at hn
-      | rightTip =>
-        by_cases hs : Cell.socket ∈ s
-        · exact False.elim (hi _ hs _ hx (by simp [inside]))
-        · simp [c, hs]
-      | socket => simp [c, hx]
-    · calc
-        s.card ≤ ({Cell.leftTip, Cell.rightTip, Cell.socket} : Finset (Cell t)).card := by
-          apply Finset.card_le_card
-          intro x hx
-          cases x with
-          | left i => exact False.elim (hl ⟨i,hx⟩)
-          | right i => exact False.elim (hr ⟨i,hx⟩)
-          | _ => simp
-        _ ≤ t+3 := by
-          rw [Finset.card_insert_of_notMem, Finset.card_insert_of_notMem, Finset.card_singleton]
-          · omega
-          · simp
-          · simp
+      have hh := hs (.left i) hi x hx
+      cases x <;> simp_all [side, atomsL, inside]
+  · by_cases hright : ∃ i, Cell.right i ∈ s
+    · obtain ⟨i, hi⟩ := hright
+      let extra : Cell t := if Cell.socket ∈ s then .socket else .rightTip
+      have sub : s ⊆ insert extra (atomsR t) := by
+        intro x hx
+        have hh := hs (.right i) hi x hx
+        by_cases hsocket : Cell.socket ∈ s
+        · have h₂ := hs .socket hsocket x hx
+          cases x <;> simp_all [extra, atomsR, inside]
+        · cases x <;> simp_all [extra, atomsR, inside]
+      exact (card_le_card sub).trans ((card_insert_le _ _).trans (by simp))
+    · have sub : s ⊆ ({Cell.leftTip, Cell.rightTip, Cell.socket} : Finset (Cell t)) := by
+        intro x hx
+        cases x <;> simp_all
+      have h := card_le_card sub
+      simp at h
+      omega
 
-private theorem cardPack {I A : Type} [Fintype I] (f : I → Finset A) :
-    (pack f).card = ∑ i, (f i).card := by
+
+variable {n t : ℕ} {G : Fin n → Finset (Fin n)}
+
+@[simp] private lemma mem_ll (i j : Fin (t+1)) (v u : Fin n) :
+    Sum.inl (j,u) ∈ neighbors t G (.inl (i,v)) ↔ i = j ∧ u ∈ G v := by
+  simp [neighbors, Finset.mem_image, and_comm, and_left_comm]
+
+@[simp] private lemma mem_lr (i : Fin (t+1)) (v : Fin n) (h : Hole t G) (c : Cell t) :
+    Sum.inr (h,c) ∈ neighbors t G (.inl (i,v)) ↔ h.1 = v ∧ c = .socket := by
+  rcases h with ⟨w,j⟩
+  rw [neighbors, Finset.inr_mem_disjSum, Finset.mem_image]
+  constructor
+  · rintro ⟨q, _, e⟩
+    cases e
+    exact ⟨rfl,rfl⟩
+  · rintro ⟨rfl,rfl⟩
+    exact ⟨j, mem_univ _,rfl⟩
+
+@[simp] private lemma mem_rl (h : Hole t G) (c : Cell t) (i : Fin (t+1)) (v : Fin n) :
+    Sum.inl (i,v) ∈ neighbors t G (.inr (h,c)) ↔ h.1 = v ∧ c = .socket := by
+  by_cases hc : c = .socket <;> simp [neighbors, hc, Finset.mem_image]
+
+@[simp] private lemma mem_rr (h k : Hole t G) (c d : Cell t) :
+    Sum.inr (k,d) ∈ neighbors t G (.inr (h,c)) ↔ h = k ∧ d ∈ inside t c := by
+  simp [neighbors, Finset.mem_image, and_comm, and_left_comm]
+
+private lemma output_simple (hg : SimpleTriangleFree G) : SimpleTriangleFree (neighbors t G) := by
+  obtain ⟨hg₀,hgs,hgt⟩ := hg
+  obtain ⟨hc₀,hcs,hct⟩ := inside_simple t
+  refine ⟨?_, ?_, ?_⟩
+  · rintro (⟨i,v⟩ | ⟨h,c⟩) <;> simp [hg₀,hc₀]
+  · rintro (⟨i,v⟩ | ⟨h,c⟩) (⟨j,u⟩ | ⟨l,d⟩) <;> simp only [mem_ll,mem_lr,mem_rl,mem_rr]
+    · exact and_congr eq_comm (hgs v u)
+    · exact and_congr eq_comm (hcs c d)
+  · rintro (⟨i,v⟩ | ⟨h,c⟩) (⟨j,u⟩ | ⟨l,d⟩) hy (⟨k,w⟩ | ⟨q,e⟩) hz hz'
+    all_goals simp only [mem_ll,mem_lr,mem_rl,mem_rr] at hy hz hz'
+    all_goals grind
+
+private lemma degree (hg : ∀ v, (G v).card ≤ 3) (x : Output t G) :
+    (neighbors t G x).card = t+3 := by
+  rcases x with ⟨i,v⟩ | ⟨h,c⟩
+  · have hi : Function.Injective (fun u : Fin n => (i,u)) := by intro a b h; simpa using h
+    have hj : Function.Injective (fun j : Fin (t+3 - (G v).card) =>
+        ((⟨v,j⟩ : Hole t G), (Cell.socket : Cell t))) := by
+      intro a b h
+      simpa using h
+    simp [neighbors, card_image_of_injective _ hi, card_image_of_injective _ hj]
+    have := hg v
+    omega
+  · have hi : Function.Injective (fun i : Fin (t+1) => (i,h.1)) := by intro a b e; simpa using e
+    have hc : Function.Injective (fun c' : Cell t => (h,c')) := by intro a b e; simpa using e
+    by_cases hh : c = .socket <;>
+      simp [neighbors, hh, card_image_of_injective _ hi, card_image_of_injective _ hc, inside_card]
+
+private def cellEquiv (t : ℕ) : Cell t ≃ (Fin (t+2) ⊕ Fin (t+2) ⊕ Unit ⊕ Unit ⊕ Unit) where
+  toFun
+    | .left i => .inl i
+    | .right j => .inr (.inl j)
+    | .leftTip => .inr (.inr (.inl ()))
+    | .rightTip => .inr (.inr (.inr (.inl ())))
+    | .socket => .inr (.inr (.inr (.inr ())))
+  invFun
+    | .inl i => .left i
+    | .inr (.inl j) => .right j
+    | .inr (.inr (.inl ())) => .leftTip
+    | .inr (.inr (.inr (.inl ()))) => .rightTip
+    | .inr (.inr (.inr (.inr ()))) => .socket
+  left_inv c := by cases c <;> rfl
+  right_inv a := by rcases a with i | j | u | v | w <;> rfl
+
+private lemma vertex_count (t : ℕ) (G : Fin n → Finset (Fin n)) :
+    Fintype.card (Output t G) = (t+1)*n + Fintype.card (Hole t G)*(2*(t+3)+1) := by
+  have hcell : Fintype.card (Cell t) = 2*(t+3)+1 := by
+    rw [Fintype.card_congr (cellEquiv t)]
+    simp
+    omega
+  simp [Output, hcell]
+
+private def slice {α β : Type*} [Fintype β] [DecidableEq α] [DecidableEq β]
+    (s : Finset (α × β)) (i : α) := Finset.univ.filter fun b => (i,b) ∈ s
+
+-- Bound a family of pairs by summing the maximum size of each fiber.
+private lemma slice_bound {α β : Type*} [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
+    (s : Finset (α × β)) (d : ℕ) (hb : ∀ i, (slice s i).card ≤ d) :
+    s.card ≤ Fintype.card α * d := by
   classical
-  unfold pack
-  rw [Finset.card_biUnion]
-  · apply Finset.sum_congr rfl
-    intro i hi
-    exact Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).2)
-  · intro i hi j hj hij
-    change Disjoint (Finset.image (fun x => (i,x)) (f i)) (Finset.image (fun x => (j,x)) (f j))
-    rw [Finset.disjoint_left]
-    rintro ⟨k,x⟩ hx hy
-    simp only [Finset.mem_image, Prod.mk.injEq] at hx hy
-    obtain ⟨a,ha,hik,_⟩ := hx
-    obtain ⟨b,hb,hjk,_⟩ := hy
-    exact hij (hik.trans hjk.symm)
+  have h := Finset.card_le_mul_card_image_of_maps_to (s := s) (f := Prod.fst)
+    (fun p _ => Finset.mem_univ p.1) d (fun i _ => by
+      have sub : (s.filter fun p => p.1 = i) ⊆ (slice s i).image (fun b => (i,b)) := by
+        rintro ⟨a,b⟩ h
+        obtain ⟨hs, hi⟩ := Finset.mem_filter.mp h
+        change a = i at hi
+        subst a
+        apply Finset.mem_image.mpr
+        exact ⟨b, by simpa [slice] using hs, rfl⟩
+      exact (card_le_card sub).trans (Finset.card_image_le.trans (hb i)))
+  simpa [mul_comm] using h
 
-private theorem outInd {n t a : ℕ} {G : Fin n → Finset (Fin n)}
-    (ha : IsIndependenceNumber G a) :
+private lemma no_socket (t : ℕ) : Cell.socket ∉ side t := by simp [side, atomsL]
+
+private lemma optimum {a : ℕ} (ha : IsIndependenceNumber G a) :
     IsIndependenceNumber (neighbors t G) ((t+1)*a + Fintype.card (Hole t G)*(t+3)) := by
   classical
-  obtain ⟨⟨s,hs,hcard⟩,hmax⟩ := ha
   constructor
-  · refine ⟨(pack (fun _ : Fin (t+1) => s)).disjSum (pack (fun _ : Hole t G => bestCell t)), ?_, ?_⟩
-    · rintro (⟨i,v⟩ | ⟨h,c⟩) hx (⟨j,u⟩ | ⟨k,b⟩) hy hn <;>
-        simp only [Finset.inl_mem_disjSum, Finset.inr_mem_disjSum, memPack] at hx hy <;>
-        simp only [sameLayer, sameCell, toCell, toBase] at hn
-      · exact hs v hx u hy hn.2
-      · simp_all [SimpleTriangleFree, Independent, IsIndependenceNumber, inside, Hole, Output, neighbors, lefts, rights, pack, bestCell, hcard]
-      · simp_all [SimpleTriangleFree, Independent, IsIndependenceNumber, inside, Hole, Output, neighbors, lefts, rights, pack, bestCell, hcard]
-      · exact bestInd t c hx b hy hn.2
-    · simp [Finset.card_disjSum, cardPack, hcard, bestCard]
-  · intro S hS
-    let f (i : Fin (t+1)) := Finset.univ.filter (fun v => Sum.inl (i,v) ∈ S)
-    let g (h : Hole t G) := Finset.univ.filter (fun c => Sum.inr (h,c) ∈ S)
-    have hf (i) : Independent G (f i) := by
-      intro x hx y hy hxy
-      exact hS _ (Finset.mem_filter.mp hx).2 _ (Finset.mem_filter.mp hy).2 ((sameLayer i i x y).2 ⟨rfl,hxy⟩)
-    have hg (h) : Independent (inside t) (g h) := by
-      intro x hx y hy hxy
-      exact hS _ (Finset.mem_filter.mp hx).2 _ (Finset.mem_filter.mp hy).2 ((sameCell h h y x).2 ⟨rfl,hxy⟩)
-    have he : S = (pack f).disjSum (pack g) := by
-      ext x
-      rcases x with ⟨i,v⟩ | ⟨h,c⟩ <;> simp [memPack, f, g]
-    rw [he, Finset.card_disjSum, cardPack, cardPack]
-    apply Nat.add_le_add
-    · calc
-        _ ≤ ∑ _i : Fin (t+1), a := Finset.sum_le_sum (fun i _ => hmax _ (hf i))
-        _ = _ := by simp
-    · calc
-        _ ≤ ∑ _h : Hole t G, (t+3) := Finset.sum_le_sum (fun h _ => cellBound t _ (hg h))
-        _ = _ := by simp
+  · obtain ⟨A,hA,hsz⟩ := ha.1
+    let s : Finset (Output t G) :=
+      (Finset.univ ×ˢ A).disjSum (Finset.univ ×ˢ side t)
+    refine ⟨s, ?_, ?_⟩
+    · rintro (⟨i,v⟩ | ⟨h,c⟩) hx (⟨j,u⟩ | ⟨q,d⟩) hy hedge
+      all_goals simp only [s, inl_mem_disjSum, inr_mem_disjSum, mem_product,
+        mem_univ, true_and] at hx hy
+      · exact hA v hx u hy ((mem_ll i j v u).mp hedge).2
+      · exact no_socket t (((mem_lr i v q d).mp hedge).2 ▸ hy)
+      · exact no_socket t (((mem_rl h c j u).mp hedge).2 ▸ hx)
+      · exact side_free t c hx d hy ((mem_rr h q c d).mp hedge).2
+    · simp [s,hsz,side_card]
+  · intro s hs
+    have hl : s.toLeft.card ≤ (t+1)*a := by
+      apply (by simpa using slice_bound (α := Fin (t+1)) s.toLeft a : _)
+      intro i
+      apply ha.2
+      intro v hv u hu hedge
+      have hx : Sum.inl (i,v) ∈ s := by simpa [slice] using hv
+      have hy : Sum.inl (i,u) ∈ s := by simpa [slice] using hu
+      exact hs _ hx _ hy ((mem_ll i i v u).mpr ⟨rfl,hedge⟩)
+    have hr : s.toRight.card ≤ Fintype.card (Hole t G)*(t+3) := by
+      apply slice_bound
+      intro h
+      apply cell_bound
+      intro c hc d hd hedge
+      have hx : Sum.inr (h,c) ∈ s := by simpa [slice] using hc
+      have hy : Sum.inr (h,d) ∈ s := by simpa [slice] using hd
+      exact hs _ hx _ hy ((mem_rr h h c d).mpr ⟨rfl,hedge⟩)
+    calc
+      s.card = s.toLeft.card + s.toRight.card := by rw [← card_disjSum, toLeft_disjSum_toRight]
+      _ ≤ _ := add_le_add hl hr
 
-private theorem cellDegree (t : ℕ) (c : Cell t) :
-    (inside t c).card = if c = Cell.socket then 2 else t+3 := by
-  have hL : (Finset.univ.image (Cell.left : Fin (t+2) → Cell t)).card = t+2 := leftCard t
-  have hR : (Finset.univ.image (Cell.right : Fin (t+2) → Cell t)).card = t+2 := rightCard t
-  cases c <;> simp [inside, Finset.card_insert_of_notMem, hL, hR]
+end Regularization
 
-private theorem outDegree {n t : ℕ} {G : Fin n → Finset (Fin n)}
-    (hd : ∀ v, (G v).card ≤ 3) (x : Output t G) : ((neighbors t G) x).card = t+3 := by
-  rcases x with ⟨i,v⟩ | ⟨h,c⟩
-  · simp only [neighbors, Finset.card_disjSum]
-    rw [Finset.card_image_of_injective _ (by intro x y h; exact (Prod.mk.inj h).2),
-        Finset.card_image_of_injective _ (by intro x y h; cases h; rfl)]
-    simp only [Finset.card_univ, Fintype.card_fin]
-    have := hd v
-    omega
-  · simp only [neighbors, Finset.card_disjSum]
-    rw [Finset.card_image_of_injective _ (by intro x y h; exact (Prod.mk.inj h).2), cellDegree]
-    split
-    · rw [Finset.card_image_of_injective _ (by intro x y h; exact (Prod.mk.inj h).1)]
-      simp [Nat.add_assoc]
-    · simp
-
-private theorem simpleOut {n t : ℕ} {G : Fin n → Finset (Fin n)}
-    (hs : SimpleTriangleFree G) : SimpleTriangleFree (neighbors t G) := by
-  refine ⟨?_, ?_, ?_⟩
-  · rintro (⟨i,v⟩ | ⟨h,c⟩)
-    · simpa only [sameLayer, true_and] using hs.1 v
-    · simpa only [sameCell, true_and] using cellLoop t c
-  · rintro (⟨i,v⟩ | ⟨h,c⟩) (⟨j,u⟩ | ⟨k,b⟩)
-    · simp only [sameLayer, hs.2.1 v u, eq_comm (a := j)]
-    · rw [toCell, toBase]
-    · rw [toBase, toCell]
-    · simp only [sameCell, cellSym t b c, eq_comm (a := k)]
-  · rintro (⟨i,v⟩ | ⟨h,c⟩) (⟨j,u⟩ | ⟨k,b⟩) hy (⟨l,w⟩ | ⟨m,e⟩) hz hn <;>
-      simp only [sameLayer, sameCell, toCell, toBase] at hy hz hn
-    · exact hs.2.2 v u hy.2 w hz.2 hn.2
-    · exact hs.1 v ((hn.1.symm.trans hz.1) ▸ hy.2)
-    · simp_all [SimpleTriangleFree, Independent, IsIndependenceNumber, inside, Hole, Output, neighbors, lefts, rights, pack, bestCell]
-    · exact cellLoop t Cell.socket (by simpa only [hy.2, hz.2] using hn.2)
-    · simp_all [SimpleTriangleFree, Independent, IsIndependenceNumber, inside, Hole, Output, neighbors, lefts, rights, pack, bestCell]
-    · exact cellLoop t Cell.socket (by simpa only [hy.2, hn.2] using hz.2)
-    · exact cellLoop t Cell.socket (by simpa only [hz.2, hn.2] using hy.2)
-    · exact cellTri t hy.2 hz.2 hn.2
-
+open Regularization in
 theorem OMA.solution : type_of% @OMA.S_mo_285301.main := by
-  intro n t a G hs hd ha
-  refine ⟨simpleOut hs, outDegree hd, ?_, outInd ha⟩
-  simp [Output, Fintype.card_sum, Fintype.card_prod, cellSize]
+  intro n t a G hG hdeg hopt
+  exact ⟨output_simple hG, degree hdeg, vertex_count t G, optimum hopt⟩

@@ -6,7 +6,7 @@ The Gamma derivative at one and integration by parts at cutoff 256 give an expli
 approximation to the Euler–Mascheroni constant. Taylor bounds for the exponential then give
 rational enclosures of `e` and `exp (-γ)`.
 
-Multiplying by the enclosure of `e` advances the enclosure of `y n = 2 * exp (n - γ)`.
+Exact products of the rational endpoints enclose `y n = 2 * exp (n - γ)` without intermediate rounding.
 For each `n` from 2 through 200 the resulting interval gives
 `m ^ 2 + 1 ≤ (y n) ^ 2 < (m + 1) ^ 2` for an integer `m`.
 -/
@@ -377,12 +377,7 @@ private theorem expNegGamma_bounds :
     exact_mod_cast expNegGamma_check.1
   have hu : (expApprox pHi scale : ℝ) + 81 ≤ ((expNegGammaLower : ℝ) + 1) * 10 ^ 15 := by
     exact_mod_cast expNegGamma_check.2
-  have hLoCast : (pLo : ℝ) / ((scale : ℤ) : ℝ) = -(((gammaLower : ℝ) + 1) / scale) := by
-    simp only [pLo, Int.cast_neg, Int.cast_add, Int.cast_one, Int.cast_natCast, neg_div]
-  have hHiCast : (pHi : ℝ) / ((scale : ℤ) : ℝ) = -((gammaLower : ℝ) / scale) := by
-    simp only [pHi, Int.cast_neg, Int.cast_natCast, neg_div]
-  rw [hLoCast] at hlo
-  rw [hHiCast] at hhi
+  simp only [pLo, pHi, Int.cast_neg, Int.cast_add, Int.cast_one, Int.cast_natCast, neg_div] at hlo hhi
   have hle := mul_le_mul_of_nonneg_left
     (Real.exp_le_exp.mpr (neg_le_neg gamma_bounds.2)) workScale_pos.le
   have hge := mul_le_mul_of_nonneg_left
@@ -395,77 +390,31 @@ private theorem expNegGamma_bounds :
 private noncomputable def twiceExp (n : ℕ) : ℝ :=
   2 * exp ((n : ℝ) - Real.eulerMascheroniConstant)
 
-private theorem twiceExp_nonneg (n : ℕ) : 0 ≤ twiceExp n := by
-  unfold twiceExp
-  positivity
-
-private theorem twiceExp_succ (n : ℕ) : twiceExp (n + 1) = twiceExp n * exp 1 := by
-  unfold twiceExp
-  rw [Nat.cast_succ, show (n : ℝ) + 1 - Real.eulerMascheroniConstant =
-    ((n : ℝ) - Real.eulerMascheroniConstant) + 1 by ring, Real.exp_add, mul_assoc]
-
-private def lowerStep (a : ℕ) : ℕ := a * expOneLower / scale
-private def upperStep (b : ℕ) : ℕ := b * (expOneLower + 1) / scale + 1
-
-/-- Multiply an interval by the enclosure of `e`, rounding its endpoints outwards. -/
-private theorem step_bounds (n a b : ℕ)
-    (h : (a : ℝ) ≤ (scale : ℝ) * twiceExp n ∧ (scale : ℝ) * twiceExp n ≤ (b : ℝ)) :
-    (lowerStep a : ℝ) ≤ (scale : ℝ) * twiceExp (n + 1) ∧
-      (scale : ℝ) * twiceExp (n + 1) ≤ (upperStep b : ℝ) := by
-  have hlo : (lowerStep a : ℝ) * (scale : ℝ) ≤ (a : ℝ) * (expOneLower : ℝ) := by
-    exact_mod_cast Nat.div_mul_le_self (a * expOneLower) scale
-  have hhi : (b : ℝ) * ((expOneLower : ℝ) + 1) ≤ (upperStep b : ℝ) * (scale : ℝ) := by
-    have hs : 0 < scale := by exact_mod_cast scale_pos
-    have hnat := (Nat.div_lt_iff_lt_mul hs).mp (Nat.lt_succ_self (b * (expOneLower + 1) / scale))
-    exact_mod_cast hnat.le
-  rw [twiceExp_succ]
-  constructor
-  · apply (mul_le_mul_iff_left₀ scale_pos).mp
-    calc
-      (lowerStep a : ℝ) * (scale : ℝ) ≤ (a : ℝ) * (expOneLower : ℝ) := hlo
-      _ ≤ ((scale : ℝ) * twiceExp n) * ((scale : ℝ) * exp 1) :=
-        mul_le_mul h.1 expOne_bounds.1 (by positivity)
-          (mul_nonneg scale_pos.le (twiceExp_nonneg n))
-      _ = _ := by ring
-  · apply (mul_le_mul_iff_left₀ scale_pos).mp
-    calc
-      (scale : ℝ) * (twiceExp n * exp 1) * (scale : ℝ) =
-          ((scale : ℝ) * twiceExp n) * ((scale : ℝ) * exp 1) := by ring
-      _ ≤ (b : ℝ) * ((expOneLower : ℝ) + 1) :=
-        mul_le_mul h.2 expOne_bounds.2 (by positivity) (by positivity)
-      _ ≤ (upperStep b : ℝ) * (scale : ℝ) := hhi
-
-private def lowerZero : ℕ := 2 * expNegGammaLower
-private def upperZero : ℕ := 2 * (expNegGammaLower + 1)
-
-private theorem zero_bounds :
-    (lowerZero : ℝ) ≤ (scale : ℝ) * twiceExp 0 ∧
-      (scale : ℝ) * twiceExp 0 ≤ (upperZero : ℝ) := by
-  simp only [twiceExp, lowerZero, upperZero, Nat.cast_zero, zero_sub, Nat.cast_mul,
-    Nat.cast_ofNat, Nat.cast_add, Nat.cast_one]
-  constructor <;> linarith only [expNegGamma_bounds.1, expNegGamma_bounds.2]
+private def lower (n : ℕ) := 2 * expNegGammaLower * expOneLower ^ n
+private def upper (n : ℕ) := 2 * (expNegGammaLower + 1) * (expOneLower + 1) ^ n
+private def denom (n : ℕ) := scale ^ (n + 1)
 
 /-- The squared interval is above (m ^ 2 + 1) and below ((m + 1) ^ 2). -/
-private def separates (a b : ℕ) : Bool :=
-  let m := a / scale
-  decide ((m ^ 2 + 1) * scale ^ 2 ≤ a ^ 2 ∧ b < (m + 1) * scale)
+private def separates (a b d : ℕ) : Bool :=
+  let m := a / d
+  decide ((m ^ 2 + 1) * d ^ 2 ≤ a ^ 2 ∧ b < (m + 1) * d)
 
-private theorem separates_sound (y : ℝ) (hy : 0 ≤ y) {a b : ℕ}
-    (h : (a : ℝ) ≤ (scale : ℝ) * y ∧ (scale : ℝ) * y ≤ (b : ℝ))
-    (ht : separates a b = true) (k : ℕ) : ⌊y ^ 2⌋₊ ≠ k ^ 2 := by
-  let m := a / scale
-  have ht' : (m ^ 2 + 1) * scale ^ 2 ≤ a ^ 2 ∧ b < (m + 1) * scale := of_decide_eq_true ht
-  have hL : ((m : ℝ) ^ 2 + 1) * (scale : ℝ) ^ 2 ≤ (a : ℝ) ^ 2 := by exact_mod_cast ht'.1
-  have hU : (b : ℝ) < ((m : ℝ) + 1) * (scale : ℝ) := by exact_mod_cast ht'.2
+private theorem separates_sound (y : ℝ) (hy : 0 ≤ y) {a b d : ℕ} (hd : 0 < (d : ℝ))
+    (h : (a : ℝ) ≤ (d : ℝ) * y ∧ (d : ℝ) * y ≤ (b : ℝ))
+    (ht : separates a b d = true) (k : ℕ) : ⌊y ^ 2⌋₊ ≠ k ^ 2 := by
+  let m := a / d
+  have ht' : (m ^ 2 + 1) * d ^ 2 ≤ a ^ 2 ∧ b < (m + 1) * d := of_decide_eq_true ht
+  have hL : ((m : ℝ) ^ 2 + 1) * (d : ℝ) ^ 2 ≤ (a : ℝ) ^ 2 := by exact_mod_cast ht'.1
+  have hU : (b : ℝ) < ((m : ℝ) + 1) * (d : ℝ) := by exact_mod_cast ht'.2
   have hlo := hL.trans (pow_le_pow_left₀ (by positivity : 0 ≤ (a : ℝ)) h.1 2)
-  rw [mul_pow, mul_comm ((scale : ℝ) ^ 2)] at hlo
+  rw [mul_pow, mul_comm ((d : ℝ) ^ 2)] at hlo
   have hfloorLo : m ^ 2 + 1 ≤ ⌊y ^ 2⌋₊ := by
     apply Nat.le_floor
     push_cast
-    exact (mul_le_mul_iff_left₀ (pow_pos scale_pos 2)).mp hlo
+    exact (mul_le_mul_iff_left₀ (pow_pos hd 2)).mp hlo
   have hylt : y < (m : ℝ) + 1 := by
-    apply (mul_lt_mul_iff_right₀ scale_pos).mp
-    rw [mul_comm (scale : ℝ) ((m : ℝ) + 1)]
+    apply (mul_lt_mul_iff_right₀ hd).mp
+    rw [mul_comm (d : ℝ) ((m : ℝ) + 1)]
     exact h.2.trans_lt hU
   have hfloorHi : ⌊y ^ 2⌋₊ < (m + 1) ^ 2 := by
     apply (Nat.floor_lt (sq_nonneg y)).2
@@ -479,38 +428,28 @@ private theorem separates_sound (y : ℝ) (hy : 0 ≤ y) {a b : ℕ}
   · have hk' : m + 1 ≤ k := by omega
     exact (not_lt_of_ge (Nat.pow_le_pow_left hk' 2)) hfloorHi
 
-private def checkRange (a b : ℕ) : ℕ → Bool
-  | 0 => true
-  | count + 1 => separates a b && checkRange (lowerStep a) (upperStep b) count
-
-private theorem checkRange_sound (count n a b : ℕ) (hc : checkRange a b count = true)
-    (h : (a : ℝ) ≤ (scale : ℝ) * twiceExp n ∧ (scale : ℝ) * twiceExp n ≤ (b : ℝ))
-    (i : ℕ) (hi : i < count) (k : ℕ) : ⌊(twiceExp (n + i)) ^ 2⌋₊ ≠ k ^ 2 := by
-  induction count generalizing n a b i with
-  | zero => omega
-  | succ count ih =>
-    have hchecks : separates a b = true ∧ checkRange (lowerStep a) (upperStep b) count = true := by
-      simpa [checkRange] using hc
-    cases i with
-    | zero =>
-      simpa only [Nat.add_zero] using separates_sound _ (twiceExp_nonneg n) h hchecks.1 k
-    | succ i =>
-      simpa only [Nat.add_succ, Nat.succ_add] using
-        ih (n + 1) (lowerStep a) (upperStep b) hchecks.2 (step_bounds n a b h)
-          i (by omega)
-
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 0 in
 private theorem range_check :
-    checkRange (lowerStep (lowerStep lowerZero)) (upperStep (upperStep upperZero)) 199 = true := by
+    (List.range' 2 199).all (fun n => separates (lower n) (upper n) (denom n)) = true := by
   decide +kernel
 
-/-- For levels 2 through 200 the floor of the squared exponential is between consecutive squares. -/
+/-- The common denominator is positive and the same on both sides of the enclosure. -/
 private theorem no_square (n : ℕ) (hn : 2 ≤ n) (hN : n ≤ 200) (k : ℕ) :
     ⌊(twiceExp n) ^ 2⌋₊ ≠ k ^ 2 := by
-  have hb := step_bounds 1 _ _ (step_bounds 0 _ _ zero_bounds)
-  have hc := checkRange_sound 199 2 _ _ range_check hb (n - 2) (by omega) k
-  rwa [show 2 + (n - 2) = n by omega] at hc
+  have ht := List.all_eq_true.mp range_check n (List.mem_range'_1.mpr ⟨hn, by omega⟩)
+  refine separates_sound (twiceExp n) (by unfold twiceExp; positivity)
+    (d := denom n) (by rw [denom, Nat.cast_pow]; exact pow_pos scale_pos _) ?_ ht k
+  unfold lower upper denom twiceExp
+  push_cast
+  rw [sub_eq_add_neg, Real.exp_add,
+    show exp (n : ℝ) = exp 1 ^ n by rw [← Real.exp_nat_mul, mul_one],
+    show (scale : ℝ) ^ (n + 1) * (2 * (exp 1 ^ n * exp (-eulerMascheroniConstant))) =
+      2 * ((scale : ℝ) * exp (-eulerMascheroniConstant)) * ((scale : ℝ) * exp 1) ^ n by
+        rw [mul_pow, pow_succ]; ring]
+  constructor
+  · gcongr <;> first | exact expNegGamma_bounds.1 | exact expOne_bounds.1
+  · gcongr <;> first | exact expNegGamma_bounds.2 | exact expOne_bounds.2
 
 end A339061
 

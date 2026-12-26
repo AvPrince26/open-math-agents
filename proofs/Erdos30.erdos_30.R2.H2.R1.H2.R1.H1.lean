@@ -10,12 +10,8 @@ theorem h1 : OMA.R_Erdos30_erdos_30_R2_H2_R1_H2_R1.H1 := by
   intro A hA h2
   classical
   have hne : A.Nonempty := Finset.card_pos.mp (by omega)
-  have hx : A.min' hne ∈ A := A.min'_mem hne
-  have hy : A.max' hne ∈ A := A.max'_mem hne
-  have hxa : ∀ a ∈ A, A.min' hne ≤ a := fun a ha => A.min'_le a ha
-  have hay : ∀ a ∈ A, a ≤ A.max' hne := fun a ha => A.le_max' a ha
-  set x := A.min' hne
-  set y := A.max' hne
+  obtain ⟨x, hx, hxa⟩ := A.exists_min_image (fun a => a) hne
+  obtain ⟨y, hy, hay⟩ := A.exists_max_image (fun a => a) hne
   have hxy : x ≤ y := hxa y hy
   refine ⟨x, hx, y, hy, hxy, ?_, ?_⟩
   · have hinj : Set.InjOn (fun z : ℕ × ℕ => (z.1 : ℤ) - z.2) (A.offDiag : Set (ℕ × ℕ)) := by
@@ -26,23 +22,18 @@ theorem h1 : OMA.R_Erdos30_erdos_30_R2_H2_R1_H2_R1.H1 := by
       rcases hA a hab.1 c hcd.1 d hcd.2.1 b hab.2.1 h' with ⟨e1, e2⟩ | ⟨e1, _⟩
       · rw [e1, e2]
       · exact absurd e1 hab.2.2
-    have hsub : A.offDiag.image (fun z : ℕ × ℕ => (z.1 : ℤ) - z.2) ⊆
-        (Finset.Icc (-((y : ℤ) - x)) ((y : ℤ) - x)).erase 0 := by
-      intro z hz
-      obtain ⟨⟨a, b⟩, hab, rfl⟩ := Finset.mem_image.mp hz
-      simp only [Finset.mem_offDiag] at hab
-      have h1 := hxa a hab.1
-      have h2 := hay a hab.1
-      have h3 := hxa b hab.2.1
-      have h4 := hay b hab.2.1
-      have h5 := hab.2.2
-      simp only [Finset.mem_erase, Finset.mem_Icc]
-      refine ⟨?_, ?_, ?_⟩ <;> omega
-    have hcard := Finset.card_le_card hsub
+    have hcard := Finset.card_le_card_of_injOn (fun z : ℕ × ℕ => (z.1 : ℤ) - z.2)
+      (t := (Finset.Icc (-((y : ℤ) - x)) ((y : ℤ) - x)).erase 0) (fun ⟨a, b⟩ hab => by
+      simp only [Finset.coe_offDiag, Set.mem_offDiag, Finset.mem_coe, Finset.mem_erase, Finset.mem_Icc] at hab ⊢
+      have := hxa a hab.1
+      have := hay a hab.1
+      have := hxa b hab.2.1
+      have := hay b hab.2.1
+      omega) hinj
     have h0 : (0 : ℤ) ∈ Finset.Icc (-((y : ℤ) - x)) ((y : ℤ) - x) := by
       simp only [Finset.mem_Icc]
       omega
-    rw [Finset.card_image_of_injOn hinj, Finset.offDiag_card, Finset.card_erase_of_mem h0,
+    rw [Finset.offDiag_card, Finset.card_erase_of_mem h0,
       Int.card_Icc] at hcard
     have e : ((((y : ℤ) - x) + 1 - -((y : ℤ) - x))).toNat = 2 * (y - x) + 1 := by omega
     rw [e] at hcard

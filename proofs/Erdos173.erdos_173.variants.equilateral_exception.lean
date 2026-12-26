@@ -33,9 +33,7 @@ theorem compare_floor (a b : ℝ) (hpar : Even ⌊a / hh⌋ ↔ Even ⌊b / hh�
   have hy' := Int.lt_floor_add_one y
   split_ifs with h
   · rw [h] at hx hx'
-    have h₁ : x - y < 1 := by linarith
-    have h₂ : -1 < x - y := by linarith
-    nlinarith
+    nlinarith [(by linarith : x - y < 1), (by linarith : -1 < x - y)]
   · simp only [Int.even_iff] at hpar
     rcases (show ⌊x⌋ + 2 ≤ ⌊y⌋ ∨ ⌊y⌋ + 2 ≤ ⌊x⌋ by omega) with hc | hc
     · have h' : (⌊x⌋ : ℝ) + 2 ≤ ⌊y⌋ := by exact_mod_cast hc
@@ -66,20 +64,8 @@ theorem vertical (p q r : ℝ²) (h1 : dist p q = 1) (h2 : dist q r = 1) (h3 : d
   have e1 := (dist_eq_one_iff p q).1 h1
   have e2 := (dist_eq_one_iff q r).1 h2
   have e3 := (dist_eq_one_iff p r).1 h3
-  set ax := p 0 - q 0 with hax
-  set bx := q 0 - r 0 with hbx
-  set a := p 1 - q 1 with ha
-  set b := q 1 - r 1 with hb
-  have hx : p 0 - r 0 = ax + bx := by rw [hax, hbx]; ring
-  have hy : p 1 - r 1 = a + b := by rw [ha, hb]; ring
-  rw [hx, hy] at e3
-  rw [hy]
-  have h4 : ax * bx = -1 / 2 - a * b := by nlinarith
-  have hx₂ : ax ^ 2 = 1 - a ^ 2 := by linarith
-  have hy₂ : bx ^ 2 = 1 - b ^ 2 := by linarith
-  have h5 := congrArg₂ (· * ·) hx₂ hy₂
-  rw [← mul_pow, h4] at h5
-  linear_combination 2 * h5
+  linear_combination (1 / 2 + (p 1 - q 1) * (q 1 - r 1) - (p 0 - q 0) * (q 0 - r 0)) * (e3 - e1 - e2) +
+    2 * (q 0 - r 0) ^ 2 * e1 + 2 * (1 - (p 1 - q 1) ^ 2) * e2
 
 /-- The colouring. -/
 noncomputable def col (p : ℝ²) : Fin 2 := if Even ⌊p 1 / hh⌋ then 0 else 1

@@ -1,3 +1,4 @@
+-- Credit: @amp2600
 -- Credit: @longvvy
 import OMAReductions.R_oeis_a182580_R1_H1_R1
 

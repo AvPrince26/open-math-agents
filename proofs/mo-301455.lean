@@ -1,291 +1,243 @@
 import OMAStatements.S_mo_301455
-
+import Mathlib
 -- Credit: @mk1over137-source
--- One section for all classes, fixed on the original functions.
--- The additional dual graphs have a different rank. Hence extending the
--- coding along the Riesz pairing creates no unintended identifications.
+-- ID: mo-301455
+-- UTC: 2026-12-25T12:52:00Z
+-- SHA: d543c8eb6d2325ff48fdb3015d5413d174db0516
+-- Model: GPT-6
 
-noncomputable section
-open MeasureTheory Filter
-
-namespace OMA.S_mo_301455
-
-theorem reps {X : Type} [MeasurableSpace X] {μ : Measure X} {V : Type}
-    [AddCommGroup V] [Module ℝ V] (f : V →ₗ[ℝ] (X → ℝ)) (j : V →ₗ[ℝ] (X →ₘ[μ] ℝ))
-    (hj : Function.Injective j) (hf : ∀ v, f v =ᵐ[μ] (j v : X → ℝ)) :
-    ∃ s : (X →ₘ[μ] ℝ) →ₗ[ℝ] (X → ℝ), (∀ a, s a =ᵐ[μ] (a : X → ℝ)) ∧ ∀ v, s (j v) = f v := by
-  let b := Module.Basis.ofVectorSpace ℝ (X →ₘ[μ] ℝ)
-  let q : (X →ₘ[μ] ℝ) →ₗ[ℝ] (X → ℝ) := b.constr ℝ (fun i => (b i : X → ℝ))
-  have hq (a : X →ₘ[μ] ℝ) : q a =ᵐ[μ] (a : X → ℝ) := by
-    induction b.mem_span a using Submodule.span_induction with
-    | mem m hm =>
-      obtain ⟨i, rfl⟩ := hm
-      rw [show q (b i) = (b i : X → ℝ) from b.constr_basis ℝ _ i]
-    | zero =>
-      rw [map_zero]
-      exact AEEqFun.coeFn_zero.symm
-    | add x y _ _ hx hy =>
-      rw [map_add]
-      exact (hx.add hy).trans (AEEqFun.coeFn_add x y).symm
-    | smul t x _ hx =>
-      rw [map_smul]
-      filter_upwards [hx, AEEqFun.coeFn_smul t x] with u hu htu
-      simp only [htu, Pi.smul_apply, hu]
-  obtain ⟨g, hg⟩ := j.exists_leftInverse_of_injective (LinearMap.ker_eq_bot.mpr hj)
-  refine ⟨q + (f - q.comp j).comp g, ?_, ?_⟩
-  · intro a
-    change q a + (f (g a) - q (j (g a))) =ᵐ[μ] (a : X → ℝ)
-    filter_upwards [hq a, hf (g a), hq (j (g a))] with u hu hv hw
-    simp only [Pi.add_apply, Pi.sub_apply, hu, hv, hw, sub_self, add_zero]
-  · intro v
-    have gv : g (j v) = v := DFunLike.congr_fun hg v
-    change q (j v) + (f (g (j v)) - q (j (g (j v)))) = f v
-    rw [gv, add_sub_cancel]
-
-theorem stages {S V H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-    [AddCommGroup V] [Module ℝ V] (e : V → S) (he : Function.Injective e)
-    (j : V →ₗ[ℝ] H) (U : Ultrafilter (Finset S))
-    (hU : (U : Filter (Finset S)) ≤ atTop) :
-    (∀ l, FiniteDimensional ℝ (stage e j l)) ∧
-    (∀ x, inside U (stage e j) (Germ.const x) ↔ x ∈ Set.range j) ∧
-    (∀ x, inside U (stage e j) x → x ∈ Set.range (Germ.map j)) := by
+open MeasureTheory Filter OMA.S_mo_301455
+set_option maxHeartbeats 6000000 in
+theorem OMA.solution : type_of% @OMA.S_mo_301455.main := by
   classical
-  have hsub (l : Finset S) : stage e j l ≤ LinearMap.range j := by
-    apply Submodule.span_le.mpr
-    rintro _ ⟨v, _, rfl⟩
-    exact ⟨v, rfl⟩
-  refine ⟨?_, ?_, ?_⟩
-  · intro l
-    exact FiniteDimensional.span_of_finite ℝ ((l.finite_toSet.preimage he.injOn).image j)
+  intro X m μ V av mv tv tx f j hf hd ha
+  constructor
+  swap
+  · rintro ⟨s, d, _, hs, _⟩ a b h
+    apply hf
+    rw [← hs, ← hs, h]
+  intro hj
+  let R : Submodule ℝ ((X →ₘ[μ] ℝ) × (X → ℝ)) :=
+    { carrier := {p | p.2 =ᵐ[μ] (p.1 : X → ℝ)}
+      zero_mem' := AEEqFun.coeFn_zero.symm
+      add_mem' := by
+        intro a b h k
+        change a.2 =ᵐ[μ] (a.1 : X → ℝ) at h
+        change b.2 =ᵐ[μ] (b.1 : X → ℝ) at k
+        exact (EventuallyEq.add h k).trans (AEEqFun.coeFn_add a.1 b.1).symm
+      smul_mem' := by
+        intro c a h
+        apply EventuallyEq.trans _ (AEEqFun.coeFn_smul c a.1).symm
+        exact (show a.2 =ᵐ[μ] (a.1 : X → ℝ) from h).mono fun x hx => congrArg (c • ·) hx }
+  let q := (LinearMap.fst ℝ (X →ₘ[μ] ℝ) (X → ℝ)).comp R.subtype
+  obtain ⟨r, hr⟩ := q.exists_rightInverse_of_surjective (LinearMap.range_eq_top.mpr
+    (fun a => ⟨⟨(a, (a : X → ℝ)), show (a : X → ℝ) =ᵐ[μ] (a : X → ℝ) from EventuallyEq.rfl⟩, rfl⟩))
+  let b := (LinearMap.snd ℝ (X →ₘ[μ] ℝ) (X → ℝ)).comp (R.subtype.comp r)
+  have hb (a) : b a =ᵐ[μ] (a : X → ℝ) := by
+    have e : (r a).val.1 = a := LinearMap.congr_fun hr a
+    exact (show b a =ᵐ[μ] ((r a).val.1 : X → ℝ) from (r a).property).trans
+      (by rw [e])
+  let J : V →ₗ[ℝ] (X →ₘ[μ] ℝ) := { toFun := fun v => (j v).val, map_add' := by intros; rw [map_add]; rfl, map_smul' := by intros; rw [map_smul]; rfl }
+  obtain ⟨k, hk⟩ := J.exists_leftInverse_of_injective (LinearMap.ker_eq_bot.mpr
+    (fun _ _ h => hj (Subtype.ext h)))
+  let s := b + (f - b.comp J).comp k
+  have hs (a) : s a =ᵐ[μ] (a : X → ℝ) := by
+    filter_upwards [hb a, ha (k a), hb (J (k a))] with x h u v
+    change b a x + (f (k a) x - b (J (k a)) x) = _
+    rw [h, u, v, show (j (k a) : X → ℝ) = (J (k a) : X → ℝ) from rfl, sub_self, add_zero]
+  have hv (v) : s (j v).val = f v := by
+    change b (J v) + (f (k (J v)) - b (J (k (J v)))) = _
+    rw [show k (J v) = v from LinearMap.congr_fun hk v]
+    abel
+  have gp (g h : X → ℝ) (e : graph g = graph h) : g = h := by
+    funext x
+    have hx : Sum.inl (x, g x) ∈ graph h := e ▸ (show Sum.inl (x, g x) ∈ graph g from ⟨x, rfl⟩)
+    obtain ⟨y, hy⟩ := hx
+    simp only [Sum.inl.injEq, Prod.mk.injEq] at hy
+    exact hy.2.symm.trans (congrArg h hy.1)
+  have pc : Function.Injective (@pointCode X) := by
+    intro g h e
+    exact gp g h (eq_of_heq (Sigma.mk.inj e).2)
+  have sc : Function.Injective (classCode s) := by
+    intro a b' e
+    have he : s a = s b' := pc e
+    exact AEEqFun.ext ((hs a).symm.trans (he.symm ▸ hs b' : s a =ᵐ[μ] (b' : X → ℝ)))
+  have hc : Function.Injective (hilbertCode s) := fun _ _ e => Subtype.ext (sc e)
+  have hp : Function.Injective (pairing j) := by
+    intro x y e
+    apply (InnerProductSpace.toDual ℝ (Lp ℝ 2 μ)).injective
+    apply ContinuousLinearMap.ext
+    exact congrFun (hd.equalizer (InnerProductSpace.toDual ℝ _ x).continuous
+      (InnerProductSpace.toDual ℝ _ y).continuous (funext fun v => DFunLike.congr_fun e v))
+  have dg : Function.Injective (dualGraph f) := by
+    intro T S e
+    have he : Set.range (fun v => insert (Sum.inr (T v)) (graph (f v))) =
+        Set.range (fun v => insert (Sum.inr (S v)) (graph (f v))) :=
+      eq_of_heq (Sigma.mk.inj e).2
+    apply ContinuousLinearMap.ext
+    intro v
+    obtain ⟨w, hw⟩ := (show insert (Sum.inr (T v)) (graph (f v)) ∈
+        Set.range (fun u => insert (Sum.inr (S u)) (graph (f u))) from he ▸ ⟨v, rfl⟩)
+    have hfw : f w = f v := by
+      funext x
+      have h : Sum.inl (x, f w x) ∈ insert (Sum.inr (T v)) (graph (f v)) := by
+        rw [← hw]
+        exact Set.mem_insert_of_mem _ ⟨x, rfl⟩
+      simp [graph] at h
+      exact h.symm
+    have ew := hf hfw
+    subst w
+    have h : Sum.inr (S v) ∈ insert (Sum.inr (T v)) (graph (f v)) := by
+      rw [← hw]
+      exact Set.mem_insert _ _
+    simp [graph] at h
+    exact h.symm
+  let d := Function.extend (pairing j) (hilbertCode s) (dualGraph f)
+  have de (h) : d (pairing j h) = hilbertCode s h := hp.extend_apply _ _ _
+  have dn (T) (h : T ∉ Set.range (pairing j)) : d T = dualGraph f T :=
+    Function.extend_apply' _ _ _ h
+  have di : Function.Injective d := by
+    intro T S e
+    by_cases ht : T ∈ Set.range (pairing j) <;> by_cases hu : S ∈ Set.range (pairing j)
+    · obtain ⟨x, rfl⟩ := ht
+      obtain ⟨y, rfl⟩ := hu
+      rw [de, de] at e
+      exact congrArg _ (hc e)
+    · obtain ⟨x, rfl⟩ := ht
+      rw [de, dn _ hu] at e
+      exact absurd (congrArg Sigma.fst e) (by change (1 : ℕ) ≠ 2; decide)
+    · obtain ⟨x, rfl⟩ := hu
+      rw [de, dn _ ht] at e
+      exact absurd (congrArg Sigma.fst e) (by change (2 : ℕ) ≠ 1; decide)
+    · rw [dn _ ht, dn _ hu] at e
+      exact dg e
+  refine ⟨s, d, hs, hv, sc, hc, di, fun v => congrArg pointCode (hv v), de, dn, ?_,
+    ⟨Ultrafilter.of atTop, Ultrafilter.of_le _⟩, ?_⟩
+  · intro h
+    exact ⟨fun ⟨a, ha', e⟩ => (show h.val ∈ localClasses μ from sc e ▸ ha'),
+      fun h' => ⟨h.val, h', rfl⟩⟩
+  intro U hu
+  let I := Finset (UniverseOf X)
+  let F := U.toFilter
+  let H := ↥(Lp ℝ 2 μ)
+  have gi {A B : Type} {g : A → B} (hg : Function.Injective g) :
+      Function.Injective (Germ.map (l := F) g) := by
+    intro x y
+    refine Germ.inductionOn₂ x y ?_
+    intro a b e
+    rw [Germ.map_coe, Germ.map_coe, Germ.coe_eq] at e
+    exact Germ.coe_eq.mpr (e.mono fun _ h => hg h)
+  refine ⟨gi hc, gi di, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x y
+    refine Germ.inductionOn₂ x y ?_
+    intro a b e
+    apply Germ.coe_eq.mpr
+    by_cases ne : Nonempty X
+    · have pick (i : I) : ∃ t : X, s (a i).val t = s (b i).val t → a i = b i := by
+        by_cases he : s (a i).val = s (b i).val
+        · exact ⟨ne.some, fun _ => hc (congrArg pointCode he)⟩
+        · obtain ⟨t, ht⟩ := Function.ne_iff.mp he
+          exact ⟨t, fun h => (ht h).elim⟩
+      choose t ht using pick
+      have et := congrFun e (t : Germ F X)
+      unfold evalStar at et
+      rw [Germ.map₂_coe, Germ.map₂_coe, Germ.coe_eq] at et
+      exact et.mono fun i h => ht i h
+    · exact Eventually.of_forall fun i => hc (congrArg pointCode
+        (show s (a i).val = s (b i).val from funext fun t => (ne ⟨t⟩).elim))
+  · intro a
+    refine Germ.inductionOn a ?_
+    intro b
+    funext x
+    refine Germ.inductionOn x ?_
+    intro t
+    unfold evalStar
+    rw [Germ.map_coe, Germ.map₂_coe, Germ.map₂_coe, Germ.coe_eq]
+    exact Eventually.of_forall fun i => congrFun (hv (b i)) (t i)
   · intro x
+    refine Germ.inductionOn x ?_
+    intro a
+    rw [Germ.map_coe, Germ.map_coe, Germ.map_coe, Germ.coe_eq]
+    exact Eventually.of_forall fun i => de (a i)
+  · ext x
     constructor
-    · rintro ⟨a, ha, hw⟩
-      have heq : a =ᶠ[(U : Filter (Finset S))] fun _ => x := Germ.coe_eq.mp ha
-      obtain ⟨l, hl, hxl⟩ := (hw.and heq).exists
-      change a l = x at hxl
-      rw [← hxl]
-      exact hsub l hl
+    · rintro ⟨a, rfl, ha'⟩
+      exact ⟨⟨a, rfl, ha'.mono fun _ h => h.1⟩, ⟨a, rfl, ha'.mono fun _ h => h.2⟩⟩
+    · rintro ⟨⟨a, rfl, ha'⟩, ⟨b, e, hb'⟩⟩
+      refine ⟨a, rfl, ?_⟩
+      filter_upwards [ha', hb', Germ.coe_eq.mp e] with i h k' he
+      exact ⟨h, he ▸ k'⟩
+  let E := fun v => pointCode (f v)
+  let W := stage E j
+  have fd (l : I) : FiniteDimensional ℝ (W l) :=
+    FiniteDimensional.span_of_finite ℝ (((l.finite_toSet).preimage
+      (show Set.InjOn E _ from (pc.comp hf).injOn)).image j)
+  have wr (i : I) : W i ≤ LinearMap.range j.toLinearMap :=
+    Submodule.span_le.mpr (by rintro _ ⟨v, _, rfl⟩; exact ⟨v, rfl⟩)
+  refine ⟨fd, ?_, ?_, ?_⟩
+  · intro h
+    constructor
+    · rintro ⟨a, e, ha'⟩
+      change (a : Germ F H) = ((fun _ : I => h) : Germ F H) at e
+      obtain ⟨i, hi, he⟩ := (ha'.and (Germ.coe_eq.mp e)).exists
+      exact he ▸ (show a i ∈ Set.range j from wr i hi)
     · rintro ⟨v, rfl⟩
       refine ⟨fun _ => j v, rfl, ?_⟩
-      filter_upwards [(eventually_ge_atTop ({e v} : Finset S)).filter_mono hU] with l hl
-      exact Submodule.subset_span ⟨v, hl (Finset.mem_singleton_self _), rfl⟩
-  · rintro _ ⟨a, rfl, hw⟩
-    refine ⟨((Function.invFun j ∘ a) : Germ (U : Filter (Finset S)) V), ?_⟩
+      filter_upwards [(eventually_ge_atTop ({E v} : I)).filter_mono hu] with i hi
+      exact Submodule.subset_span ⟨v, hi (Finset.mem_singleton_self _), rfl⟩
+  · rintro _ ⟨a, rfl, ha'⟩
+    refine ⟨((fun i => Function.invFun j (a i)) : I → V), ?_⟩
     rw [Germ.map_coe, Germ.coe_eq]
-    filter_upwards [hw] with l hl
-    exact Function.invFun_eq (hsub l hl)
-
-theorem project {I H : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-    (U : Filter I) (W : I → Submodule ℝ H) (fin : ∀ i, FiniteDimensional ℝ (W i)) :
-    ∃ P : (Germ U H) →ₗ[ℝ] (Germ U H), ∀ x y,
-      P x = y ↔ inside U W y ∧ ∀ z, inside U W z →
-        Germ.map₂ (inner ℝ) y z = Germ.map₂ (inner ℝ) x z := by
-  -- Project on each finite stage before passing to the quotient.
-  let Q : (I → H) → I → H := fun a i => (W i).starProjection (a i)
-  have mem (a : I → H) (i : I) : Q a i ∈ W i :=
-    (W i).starProjection_apply_mem _
-  have test (a : I → H) (i : I) (v : H) (hv : v ∈ W i) :
-      inner ℝ (Q a i) v = inner ℝ (a i) v := by
-    apply Eq.symm
-    rw [← sub_eq_zero, ← inner_sub_left]
-    exact Submodule.starProjection_inner_eq_zero _ _ hv
-  let P : Germ U H →ₗ[ℝ] Germ U H := {
-    toFun := Germ.map' Q (fun _ _ h => h.mono fun i hi =>
-      congrArg (W i).starProjection hi)
-    map_add' := by
-      intro x y
-      refine Germ.inductionOn₂ x y ?_
-      intro a b
-      change ((Q (a + b) : I → H) : Germ U H) = ((Q a + Q b : I → H) : Germ U H)
-      exact congrArg _ (funext fun i => map_add (W i).starProjection (a i) (b i))
-    map_smul' := by
-      intro c x
-      refine Germ.inductionOn x ?_
-      intro a
-      change ((Q (c • a) : I → H) : Germ U H) = ((c • Q a : I → H) : Germ U H)
-      exact congrArg _ (funext fun i => map_smul (W i).starProjection c (a i))
-  }
-  refine ⟨P, ?_⟩
-  intro x
-  refine Germ.inductionOn x ?_
-  intro a y
-  constructor
-  · rintro rfl
-    refine ⟨⟨Q a, rfl, Eventually.of_forall (mem a)⟩, ?_⟩
-    rintro _ ⟨b, rfl, hb⟩
-    change Germ.map₂ (inner ℝ) (Q a : Germ U H) b = _
-    rw [Germ.map₂_coe, Germ.map₂_coe, Germ.coe_eq]
-    exact hb.mono fun i hi => test a i _ hi
-  · rintro ⟨⟨b, rfl, hb⟩, hy⟩
-    -- Use the difference itself as the test germ to prove uniqueness.
-    let z := Q a - b
-    have hz : ∀ᶠ i in U, z i ∈ W i :=
-      hb.mono fun i hi => (W i).sub_mem (mem a i) hi
-    specialize hy (z : Germ U H) ⟨z, rfl, hz⟩
-    rw [Germ.map₂_coe, Germ.map₂_coe, Germ.coe_eq] at hy
-    change (Q a : Germ U H) = b
-    apply Germ.coe_eq.mpr
-    filter_upwards [hy, hz] with i hi hzi
-    have heq : inner ℝ (Q a i) (z i) = inner ℝ (b i) (z i) :=
-      (test a i _ hzi).trans hi.symm
-    apply sub_eq_zero.mp
-    apply inner_self_eq_zero (𝕜 := ℝ) |>.mp
-    rw [inner_sub_left]
-    exact sub_eq_zero.mpr heq
-
-theorem point_inj {X : Type} : Function.Injective (pointCode (X := X)) := by
-  intro f g h
-  have eq : graph f = graph g := eq_of_heq (Sigma.mk.inj h).2
-  funext x
-  have hx : Sum.inl (x, f x) ∈ graph g := eq ▸ Set.mem_range_self x
-  obtain ⟨y, hy⟩ := hx
-  obtain ⟨rfl, he⟩ := Prod.mk.inj (Sum.inl.inj hy)
-  exact he.symm
-
-theorem tags {X : Type} {f g : X → ℝ} {a b : ℝ}
-    (h : insert (Sum.inr a) (graph f) = insert (Sum.inr b) (graph g)) :
-    f = g ∧ a = b := by
-  have hh (z : (X × ℝ) ⊕ ℝ) (hz : z ∈ insert (Sum.inr a) (graph f)) :
-      z ∈ insert (Sum.inr b) (graph g) := h ▸ hz
-  constructor
-  · funext x
-    rcases Set.mem_insert_iff.mp (hh (Sum.inl (x, f x))
-        (Set.mem_insert_of_mem _ (Set.mem_range_self x))) with hc | ⟨y, hy⟩
-    · cases hc
-    · obtain ⟨rfl, he⟩ := Prod.mk.inj (Sum.inl.inj hy)
-      exact he.symm
-  · rcases Set.mem_insert_iff.mp (hh _ (Set.mem_insert _ _)) with he | ⟨_, he⟩
-    · exact Sum.inr.inj he
-    · cases he
-
-theorem dual_inj {X V : Type} [AddCommGroup V] [Module ℝ V] [TopologicalSpace V]
-    (f : V →ₗ[ℝ] (X → ℝ)) (hf : Function.Injective f) : Function.Injective (dualGraph f) := by
-  intro T S h
-  let t (B : V →L[ℝ] ℝ) (v : V) := insert (Sum.inr (B v)) (graph (f v))
-  have eq : Set.range (t T) = Set.range (t S) := eq_of_heq (Sigma.mk.inj h).2
-  ext v
-  have hv : t T v ∈ Set.range (t S) := eq ▸ Set.mem_range_self v
-  obtain ⟨w, hw⟩ := hv
-  obtain ⟨h1,h2⟩ := tags hw
-  obtain rfl := hf h1
-  exact h2.symm
-
-theorem germ_inj {I A B : Type} (U : Filter I) {g : A → B} (hg : Function.Injective g) :
-    Function.Injective (Germ.map (l := U) g) := by
-  intro x y
-  induction x using Germ.inductionOn with | _ a =>
-  induction y using Germ.inductionOn with | _ b =>
-  rw [Germ.map_coe, Germ.map_coe, Germ.coe_eq, Germ.coe_eq]
-  exact fun h => h.mono fun _ hi => hg hi
-
-theorem star_inter {I A : Type} (U : Filter I) (B C : Set A) :
-    starSet U (B ∩ C) = starSet U B ∩ starSet U C := by
-  ext x
-  constructor
-  · rintro ⟨a, rfl, ha⟩
-    exact ⟨⟨a, rfl, ha.mono fun _ h => h.1⟩, ⟨a, rfl, ha.mono fun _ h => h.2⟩⟩
-  · rintro ⟨⟨a, rfl, ha⟩, ⟨b, hb, hc⟩⟩
-    refine ⟨a, rfl, ?_⟩
-    filter_upwards [ha, Germ.coe_eq.mp hb, hc] with i hi he hk
-    exact ⟨hi, he ▸ hk⟩
-
-theorem pair_inj {X : Type} [MeasurableSpace X] {μ : Measure X} {V : Type}
-    [AddCommGroup V] [Module ℝ V] [TopologicalSpace V]
-    (j : V →L[ℝ] Lp ℝ 2 μ) (hd : DenseRange j) : Function.Injective (pairing j) := by
-  intro x y h
-  let R := InnerProductSpace.toDual ℝ (Lp ℝ 2 μ)
-  apply R.injective
-  have eq : (⇑(R x)) ∘ j = (⇑(R y)) ∘ j := by
-    funext v
-    exact DFunLike.congr_fun h v
-  exact DFunLike.coe_injective (hd.equalizer (R x).continuous (R y).continuous eq)
-
--- Different functions can be separated by a point chosen at each index.
-theorem internal_inj {I A X : Type} (U : Filter I) (g : A → X → ℝ)
-    (hg : Function.Injective g) :
-    Function.Injective (fun a : Germ U A => Germ.map₂ g a) := by
-  classical
-  intro x y
-  induction x using Germ.inductionOn with | _ a =>
-  induction y using Germ.inductionOn with | _ b =>
-  intro he
-  apply Germ.coe_eq.mpr
-  by_cases hX : Nonempty X
-  · have sep (i : I) : ∃ u, g (a i) u = g (b i) u → a i = b i := by
-      by_contra! hn
-      exact (hn hX.some).2 (hg (funext fun u => (hn u).1))
-    choose u hu using sep
-    have h := congrFun he (u : Germ U X)
-    change ((fun i => g (a i) (u i)) : Germ U ℝ) = ((fun i => g (b i) (u i)) : Germ U ℝ) at h
-    exact (Germ.coe_eq.mp h).mono fun i hi => hu i hi
-  · exact Eventually.of_forall fun _ => hg (funext fun u => (hX ⟨u⟩).elim)
-
-end OMA.S_mo_301455
-
-open OMA.S_mo_301455
-
-theorem OMA.solution : type_of% @OMA.S_mo_301455.main := by
-  intro X mx μ V av mv tv tx f j hf hd hae
-  constructor
-  · intro hj
-    let q : V →ₗ[ℝ] (X →ₘ[μ] ℝ) :=
-      { toFun := fun v => (j v).val
-        map_add' := by intros; rw [map_add]; rfl
-        map_smul' := by intros; rw [map_smul]; rfl }
-    have hq : Function.Injective q := fun _ _ e => hj (Subtype.ext e)
-    obtain ⟨s, hs, fixV⟩ := reps f q hq hae
-    have hc : Function.Injective (classCode s) := by
-      intro a b h
-      have he : s a = s b := point_inj h
-      exact AEEqFun.ext ((hs a).symm.trans (he.symm ▸ hs b))
-    have hh : Function.Injective (hilbertCode s) := fun _ _ h => Subtype.ext (hc h)
-    let d := Function.extend (pairing j) (hilbertCode s) (dualGraph f)
-    have agree (h) : d (pairing j h) = hilbertCode s h :=
-      (pair_inj j hd).extend_apply _ _ h
-    have other (T) (ht : T ∉ Set.range (pairing j)) : d T = dualGraph f T :=
-      Function.extend_apply' _ _ T ht
-    have hd' : Function.Injective d := by
-      intro T S h
-      by_cases ht : T ∈ Set.range (pairing j)
-      · obtain ⟨a, rfl⟩ := ht
-        rw [agree] at h
-        by_cases hu : S ∈ Set.range (pairing j)
-        · obtain ⟨b, rfl⟩ := hu
-          rw [agree] at h
-          exact congrArg (pairing j) (hh h)
-        · rw [other S hu] at h
-          exact absurd (congrArg Sigma.fst h) (show (1 : ℕ) ≠ 2 by decide)
-      · rw [other T ht] at h
-        by_cases hu : S ∈ Set.range (pairing j)
-        · obtain ⟨b, rfl⟩ := hu
-          rw [agree] at h
-          exact absurd (congrArg Sigma.fst h) (show (2 : ℕ) ≠ 1 by decide)
-        · rw [other S hu] at h
-          exact dual_inj f hf h
-    refine ⟨s, d, hs, fixV, hc, hh, hd', fun v => congrArg pointCode (fixV v),
-      agree, other, ?_, ⟨Ultrafilter.of atTop, Ultrafilter.of_le atTop⟩, ?_⟩
-    · intro h
-      constructor
-      · rintro ⟨a, ha, he⟩
-        have ea : a = h.val := hc he
-        subst a
-        exact ha
-      · exact fun hloc => ⟨h.val, hloc, rfl⟩
-    · intro U hU
-      refine ⟨germ_inj _ hh, germ_inj _ hd', ?_, ?_, ?_, star_inter _ _ _, ?_⟩
-      · exact internal_inj U.toFilter (fun h : Lp ℝ 2 μ => s h.val)
-          (fun _ _ he => hh (congrArg pointCode he))
-      · intro a
-        induction a using Germ.inductionOn with | _ b =>
-        funext x
-        induction x using Germ.inductionOn with | _ c =>
+    exact ha'.mono fun i hi => Function.invFun_eq (show a i ∈ Set.range j from wr i hi)
+  let : ∀ i : I, FiniteDimensional ℝ (W i) := fd
+  let p := fun i => (W i).starProjection
+  let P : Germ F H →ₗ[ℝ] Germ F H :=
+    { toFun := Germ.map' (fun a i => p i (a i)) (by
+        intro a b h
+        exact h.mono fun i hi => congrArg (p i) hi)
+      map_add' := by
+        intro x y
+        refine Germ.inductionOn₂ x y ?_
+        intro a b
+        change ((fun i => p i (a i + b i)) : Germ F H) = ((fun i => p i (a i) + p i (b i)) : Germ F H)
         apply Germ.coe_eq.mpr
-        exact Eventually.of_forall fun i => congrFun (fixV (b i)) (c i)
-      · intro x
-        rw [Germ.map_map, show d ∘ pairing j = hilbertCode s from funext agree]
-      · obtain ⟨fin, std, lift⟩ :=
-          stages (fun v => pointCode (f v)) (point_inj.comp hf) j.toLinearMap U hU
-        exact ⟨fin, std, lift, project U.toFilter _ fin⟩
-  · rintro ⟨s, _, _, fixV, _⟩ v w he
-    apply hf
-    rw [← fixV v, ← fixV w, he]
+        exact Eventually.of_forall fun i => map_add (p i) (a i) (b i)
+      map_smul' := by
+        intro c x
+        refine Germ.inductionOn x ?_
+        intro a
+        change ((fun i => p i (c • a i)) : Germ F H) = ((fun i => c • p i (a i)) : Germ F H)
+        apply Germ.coe_eq.mpr
+        exact Eventually.of_forall fun i => map_smul (p i) c (a i) }
+  refine ⟨P, ?_⟩
+  intro x y
+  refine Germ.inductionOn₂ x y ?_
+  intro a b
+  let c := fun i => p i (a i)
+  change (c : Germ F H) = (b : Germ F H) ↔ _
+  have orth (i : I) (z : H) (hz : z ∈ W i) : inner ℝ (c i) z = inner ℝ (a i) z := by
+    have h := (W i).starProjection_inner_eq_zero (a i) z hz
+    rw [inner_sub_left, sub_eq_zero] at h
+    exact h.symm
+  have cm (i) : c i ∈ W i := (W i).starProjection_apply_mem _
+  constructor
+  · intro e
+    rw [← e]
+    refine ⟨⟨c, rfl, Eventually.of_forall cm⟩, ?_⟩
+    rintro _ ⟨z, rfl, hz⟩
+    rw [Germ.map₂_coe, Germ.map₂_coe, Germ.coe_eq]
+    exact hz.mono fun i hi => orth i _ hi
+  · rintro ⟨⟨b', eb, hb'⟩, he⟩
+    have hm : ∀ᶠ i in F, b i ∈ W i := by
+      filter_upwards [Germ.coe_eq.mp eb, hb'] with i e h
+      exact e ▸ h
+    have hz : ∀ᶠ i in F, (c - b) i ∈ W i :=
+      hm.mono fun i hi => (W i).sub_mem (cm i) hi
+    have h := he _ ⟨c - b, rfl, hz⟩
+    rw [Germ.map₂_coe, Germ.map₂_coe, Germ.coe_eq] at h
+    apply Germ.coe_eq.mpr
+    filter_upwards [hz, h] with i hi eq
+    apply sub_eq_zero.mp
+    apply (inner_self_eq_zero (𝕜 := ℝ)).mp
+    rw [inner_sub_left]
+    exact sub_eq_zero.mpr ((orth i _ hi).trans eq.symm)

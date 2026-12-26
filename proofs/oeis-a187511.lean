@@ -292,83 +292,6 @@ theorem quadratic {α : Type*} (walks : Finset α) (width height : α → ℕ) (
 
 end TourMoments
 
-namespace OMA.TourSeries
-
-open PowerSeries
-
-/-- The coefficient of the series shifted by a power of the variable. -/
-def shift (a : ℕ → ℤ) (k n : ℕ) : ℤ :=
-  if k ≤ n then a (n - k) else 0
-
-/-- The third backward difference, with zero values at negative indices. -/
-def thirdDifference (a : ℕ → ℤ) (n : ℕ) : ℤ :=
-  a n - 3 * shift a 1 n + 3 * shift a 2 n - shift a 3 n
-
-theorem coeff_denominator (a : ℕ → ℤ) (n : ℕ) :
-    coeff n (mk a * (1 - X)^3) = thirdDifference a n := by
-  have expanded :
-      mk a * (1 - X)^3 =
-        mk a - C (3 : ℤ) * (mk a * X ^ 1) + C (3 : ℤ) * (mk a * X ^ 2) -
-          mk a * X ^ 3 := by
-    norm_num
-    ring
-  rw [expanded]
-  simp only [map_sub, map_add, coeff_C_mul, coeff_mul_X_pow', coeff_mk,
-    thirdDifference, shift]
-
-/-- A quadratic sequence has zero third backward difference once all four terms are in its quadratic range. -/
-theorem thirdDifference_zero_of_quadratic
-    (a : ℕ → ℤ) (cutoff : ℕ) (A B C : ℤ)
-    (quadratic : ∀ n : ℕ, cutoff ≤ n → a n = A * (n : ℤ)^2 + B * n + C)
-    (n : ℕ) (large : cutoff + 3 ≤ n) : thirdDifference a n = 0 := by
-  simp only [thirdDifference, shift, if_pos (by omega : 1 ≤ n), if_pos (by omega : 2 ≤ n),
-    if_pos (by omega : 3 ≤ n), quadratic _ (by omega : cutoff ≤ n), quadratic (n-1) (by omega),
-    quadratic (n-2) (by omega), quadratic (n-3) (by omega)]
-  push_cast [show 3 ≤ n by omega, show 2 ≤ n by omega, show 1 ≤ n by omega]
-  ring
-
-theorem recurrence_of_thirdDifference_zero (a : ℕ → ℤ) (n : ℕ)
-    (large : 3 ≤ n) (vanishes : thirdDifference a n = 0) :
-    a n = 3 * a (n-1) - 3 * a (n-2) + a (n-3) := by
-  simp only [thirdDifference, shift, if_pos (by omega : 1 ≤ n), if_pos (by omega : 2 ≤ n),
-    if_pos large] at vanishes
-  omega
-
-theorem recurrence_of_quadratic
-    (a : ℕ → ℤ) (cutoff : ℕ) (A B C : ℤ)
-    (quadratic : ∀ n : ℕ, cutoff ≤ n → a n = A * (n : ℤ)^2 + B * n + C)
-    (n : ℕ) (large : cutoff + 3 ≤ n) :
-    a n = 3 * a (n-1) - 3 * a (n-2) + a (n-3) :=
-  recurrence_of_thirdDifference_zero a n (by omega)
-    (thirdDifference_zero_of_quadratic a cutoff A B C quadratic n large)
-
-/-- A finite coefficient comparison suffices when both series have zero coefficients in the tail. -/
-theorem eq_of_prefix
-    (a : ℕ → ℤ) (cutoff length : ℕ) (A B C : ℤ) (p : PowerSeries ℤ)
-    (quadratic : ∀ n : ℕ, cutoff ≤ n → a n = A * (n : ℤ)^2 + B * n + C)
-    (length_ge : cutoff + 3 ≤ length)
-    (checked : ∀ i : Fin length, thirdDifference a i = coeff i.val p)
-    (tail : ∀ n : ℕ, length ≤ n → coeff n p = 0) :
-    mk a * (1 - X)^3 = p := by
-  refine PowerSeries.ext fun n => ?_
-  rw [coeff_denominator]
-  by_cases inside : n < length
-  · exact checked ⟨n, inside⟩
-  · rw [tail n (by omega)]
-    exact thirdDifference_zero_of_quadratic a cutoff A B C quadratic n (by omega)
-
-theorem eq_polynomial_of_prefix
-    (a : ℕ → ℤ) (cutoff length : ℕ) (A B C : ℤ) (p : Polynomial ℤ)
-    (quadratic : ∀ n : ℕ, cutoff ≤ n → a n = A * (n : ℤ)^2 + B * n + C)
-    (length_ge : cutoff + 3 ≤ length) (degree_lt : p.natDegree < length)
-    (checked : ∀ i : Fin length, thirdDifference a i = p.coeff i.val) :
-    mk a * (1 - X)^3 = (p : PowerSeries ℤ) := by
-  refine eq_of_prefix a cutoff length A B C _ quadratic length_ge (fun i => ?_) fun n hn => ?_ <;>
-    rw [Polynomial.coeff_coe]
-  exacts [checked i, Polynomial.coeff_eq_zero_of_natDegree_lt (degree_lt.trans_le hn)]
-
-end OMA.TourSeries
-
 namespace OMA.TourExample187511
 
 open OMA.TourCount
@@ -418,51 +341,21 @@ private theorem values (i : ℕ) (hi : i < 8) : (a i : ℤ) = table i := by
   change TourMoments.placements allWords wide tall i = table i at checked
   rw [placements_eq, checked]
 
-private noncomputable def polynomial : Polynomial ℤ :=
-  Polynomial.X ^ 3 * (36 + 164 * Polynomial.X + 64 * Polynomial.X ^ 2 - 11 * Polynomial.X ^ 3 - 7 * Polynomial.X ^ 4)
-
-private def targetCoefficient (n : ℕ) : ℤ :=
-  (if n = 3 then 36 else 0) + (if n = 4 then 164 else 0) + (if n = 5 then 64 else 0) - (if n = 6 then 11 else 0) - (if n = 7 then 7 else 0)
-
-private theorem polynomial_coefficient (n : ℕ) :
-    polynomial.coeff n = targetCoefficient n := by
-  have expanded : polynomial =
-      Polynomial.C 36 * Polynomial.X^3 + Polynomial.C 164 * Polynomial.X^4 + Polynomial.C 64 * Polynomial.X^5 - Polynomial.C 11 * Polynomial.X^6 - Polynomial.C 7 * Polynomial.X^7 := by
-    unfold polynomial
-    norm_num <;> ring
-  rw [expanded]
-  simp only [targetCoefficient, Polynomial.coeff_add, Polynomial.coeff_sub,
-    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero]
-
-private theorem table_coefficients : ∀ i : Fin 8,
-    OMA.TourSeries.thirdDifference (fun n => (table n : ℤ)) i = targetCoefficient i.val := by
-  decide +kernel
-
-private theorem coefficients (i : Fin 8) :
-    OMA.TourSeries.thirdDifference (fun n => (a n : ℤ)) i = polynomial.coeff i.val := by
-  rw [polynomial_coefficient, ← table_coefficients i]
-  have bound := i.isLt
-  simp only [OMA.TourSeries.thirdDifference, OMA.TourSeries.shift]
-  rw [values i.val bound, values (i.val-1) (by omega),
-    values (i.val-2) (by omega), values (i.val-3) (by omega)]
-
-
+open PowerSeries in
+set_option maxHeartbeats 1800000 in
 theorem main : type_of% @OMA.S_oeis_a187511.main := by
   refine ⟨?_, ?_, ?_⟩
   · intro n hn
     simpa only [sub_eq_add_neg, neg_mul] using tail n (by omega)
-  · have h := OMA.TourSeries.eq_polynomial_of_prefix (fun n => (a n : ℤ)) 5 8 123 (-600) 697
-      polynomial tail (by decide) (by unfold polynomial; compute_degree <;> decide) coefficients
-    have numeral (n : ℕ) [n.AtLeastTwo] :
-        ((OfNat.ofNat n : Polynomial ℤ) : PowerSeries ℤ) = (OfNat.ofNat n : PowerSeries ℤ) :=
-      map_ofNat (Polynomial.coeToPowerSeries.ringHom : Polynomial ℤ →+* PowerSeries ℤ) n
-    change _ = PowerSeries.X ^ 3 * (36 + 164 * PowerSeries.X + 64 * PowerSeries.X ^ 2 - 11 * PowerSeries.X ^ 3 - 7 * PowerSeries.X ^ 4)
-    exact h.trans (by
-      unfold polynomial
-      simp only [Polynomial.coe_mul, Polynomial.coe_pow, Polynomial.coe_X, Polynomial.coe_sub,
-        Polynomial.coe_add, Polynomial.coe_one, Polynomial.coe_zero, Polynomial.coe_neg, numeral])
+  · have v := values
+    have t := tail
+    generalize a = f at v t ⊢
+    ext (_|_|_|_|_|_|_|_|n) <;>
+      simp (disch := omega) [v,table,t,pow_succ,mul_sub,sub_mul,add_mul,mul_add,← mul_assoc,
+        coeff_succ_mul_X,coeff_X,coeff_mul_C,← map_ofNat (C : ℤ →+* _),-eq_intCast] <;> first | decide | ring
   · intro n hn
-    exact OMA.TourSeries.recurrence_of_quadratic (fun n => (a n : ℤ)) 5 123 (-600) 697 tail n (by omega)
+    simp (disch := omega) [tail, Nat.cast_sub]
+    ring
 
 end OMA.TourExample187511
 
