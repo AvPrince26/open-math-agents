@@ -14,18 +14,17 @@ private lemma law_surv_eq_tail {n : ℕ} (f : (Fin n → Bool) → ℝ) (p : ℝ
   | 0, s => by
       simp only [surv, Nat.add_zero, tail, sum_filter]
       refine sum_congr rfl fun z _ => ?_
-      split_ifs <;> simp
+      by_cases hz : z = fun _ => true <;> simp [hz]
   | t + 1, s => by
       have ih := law_surv_eq_tail f p t (s + 1)
       rw [show s + (t + 1) = s + 1 + t by omega, ← ih]
       simp only [surv, law, mul_sum, sum_mul]
-      rw [sum_comm]
+      conv_rhs => rw [sum_comm]
       refine sum_congr rfl fun x _ => ?_
-      rw [sum_comm]
+      conv_rhs => rw [sum_comm]
       refine sum_congr rfl fun y _ => ?_
-      simp only [mul_assoc]
-      congr 1
-      split_ifs <;> simp
+      by_cases hxy : f x ≤ f y <;>
+        simp [hxy, mul_assoc]
 
 private lemma tail_eq_sum_surv {n : ℕ} (f : (Fin n → Bool) → ℝ) (p : ℝ) (t : ℕ) :
     tail f p t = (1 / (2 : ℝ) ^ n) * ∑ x, surv f p t x := by
@@ -62,6 +61,7 @@ private lemma surv_comp_perm {n : ℕ} (w : Fin n → ℝ) (σ : Equiv.Perm (Fin
       rw [← Equiv.sum_comp e]
       refine sum_congr rfl fun y _ => ?_
       rw [he y, mutProb_comp_perm, linear_comp_perm, linear_comp_perm]
+      congr 1
       split_ifs
       · exact surv_comp_perm w σ p t y
       · exact surv_comp_perm w σ p t x
@@ -82,9 +82,9 @@ private lemma case_n1 (w : Fin 1 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
       ∀ s, surv f 1 s = surv (binVal (n := 1)) 1 s := by
     intro f hf
     intro s
-    cases s with
+    induction s with
     | zero => rfl
-    | succ s =>
+    | succ s ih =>
         funext x
         have hx : x = (fun _ => true) ∨ x = (fun _ => false) := by
           by_cases h : x 0 = true
@@ -97,14 +97,15 @@ private lemma case_n1 (w : Fin 1 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
         · refine sum_congr rfl fun y _ => ?_
           by_cases hy : y 0 = true
           · have : y = fun _ => true := by funext i; fin_cases i; exact hy
-            subst y; simp
-          · simp [hy]
+            subst y; simp [ih]
+          · have : y = fun _ => false := by funext i; fin_cases i; simpa using hy
+            subst y; simp [not_le.mpr hf, not_le.mpr hbv, ih]
         · refine sum_congr rfl fun y _ => ?_
           by_cases hy : y 0 = true
           · have : y = fun _ => true := by funext i; fin_cases i; exact hy
-            subst y
-            simp [hf.le, hbv.le]
-          · simp [hy]
+            subst y; simp [hf.le, hbv.le, ih]
+          · have : y = fun _ => false := by funext i; fin_cases i; simpa using hy
+            subst y; simp [ih]
   rw [tail_eq_sum_surv, tail_eq_sum_surv]
   have hlt : linear w (fun _ => false) < linear w (fun _ => true) := by
     simp [linear, hw 0]
@@ -139,7 +140,8 @@ private lemma case_n2 (w : Fin 2 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
             · subst hy; simp
             · have : ¬ f (fun _ => true) ≤ f y := not_le.mpr (hlt y hy)
               simp [this]
-          simp [this]
+          simp_rw [this]
+          simp
         · have : ∀ y : Fin 2 → Bool,
               (if (if f x ≤ f y then y else x) = fun _ => true
                then (0 : ℝ) else (3 / 4 : ℝ) ^ s) =
@@ -168,7 +170,7 @@ private lemma case_n2 (w : Fin 2 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
   have hbv_le : ∀ x : Fin 2 → Bool, binVal (n := 2) x ≤ binVal (n := 2) (fun _ => true) := by
     intro x; unfold binVal linear
     refine sum_le_sum fun i _ => ?_
-    cases x i <;> simp [by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (i : ℕ)]
+    cases x i <;> simp [(by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (i : ℕ))]
   have hbv_lt : ∀ x : Fin 2 → Bool, x ≠ (fun _ => true) →
       binVal (n := 2) x < binVal (n := 2) (fun _ => true) := by
     intro x hx
@@ -176,8 +178,8 @@ private lemma case_n2 (w : Fin 2 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
     have hex : ∃ i : Fin 2, x i = false := by
       by_contra h; push Not at h; apply hx; funext i; simpa using h i
     obtain ⟨i, hi⟩ := hex
-    refine sum_lt_sum (fun j _ => by cases x j <;> simp [by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (j : ℕ)])
-      ⟨i, mem_univ i, by simp [hi, by positivity : (0 : ℝ) < (2 : ℝ) ^ (i : ℕ)]⟩
+    refine sum_lt_sum (fun j _ => by cases x j <;> simp [(by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (j : ℕ))])
+      ⟨i, mem_univ i, by simp [hi, (by positivity : (0 : ℝ) < (2 : ℝ) ^ (i : ℕ))]⟩
   rw [tail_eq_sum_surv, tail_eq_sum_surv]
   norm_num [hsurv (linear w) hlin_le hlin_lt t, hsurv (binVal (n := 2)) hbv_le hbv_lt t]
 
@@ -264,8 +266,8 @@ private lemma surv_bv3_props (t : ℕ) :
               by simp [bs_ne_all_true false true true (by decide)],
               by simp [bs_ne_all_true true false false (by decide),
                        bs_ne_all_true false true false (by decide)],
-              by simp [bs_ne_all_true true true false (by decide)]; norm_num,
-              by simp [bs_ne_all_true false false true (by decide)]; norm_num,
+              by simp [bs_ne_all_true true true false (by decide)],
+              by simp [bs_ne_all_true false false true (by decide)],
               by simp [bs_ne_all_true true true false (by decide),
                        bs_ne_all_true false false true (by decide)]⟩
   | succ t ih =>
