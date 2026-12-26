@@ -1,105 +1,81 @@
 import OMAReductions.R_minimum_wiener_cubic_diameter_plus_one_R1
 
+-- Step minimum-wiener-cubic-diameter-plus-one.R1.H1
 -- Credit: @zebramaster
--- Finite case of Question 7.1, arXiv:2612.04745.
--- Neighbors contribute one, all other distinct vertices at least two.
--- K₃,₃, the eight-vertex Möbius ladder, and the Petersen graph attain this bound.
+-- Credit: @drdedge
+-- Source: https://arxiv.org/abs/2612.04745, Question 7.1 at degree three.
 
-namespace WienerSmall
-open OMA.S_minimum_wiener_cubic_diameter_plus_one
-open SimpleGraph Finset
-open scoped Classical
+open OMA.S_minimum_wiener_cubic_diameter_plus_one SimpleGraph Finset
 
-private def good {n : ℕ} (s : Fin n → Finset (Fin n)) : Prop :=
-  (∀ i, (s i).card = 3 ∧ i ∉ s i) ∧
-  (∀ i j, j ∈ s i → i ∈ s j) ∧
-  ∀ i j, i = j ∨ j ∈ s i ∨ ∃ k, k ∈ s i ∧ j ∈ s k
-
-private lemma row {n : ℕ} (G : SimpleGraph (Fin n)) (hc : ConnCubic G) (i : Fin n) :
-    (∑ j, (G.dist i j + (if G.Adj i j then 1 else 0) + (if j = i then 2 else 0))) =
-      (∑ j, G.dist i j) + 3 + 2 := by
+/-- Adding one to each neighbour's distance charges every other vertex
+at least two, with equality throughout in a graph of diameter two. -/
+private lemma diameter_two_min {n : ℕ} {G H : SimpleGraph (Fin n)}
+    (hG : ConnCubic G) (hH : ConnCubic H) (h : ∀ i j, G.dist i j ≤ 2) :
+    wiener G ≤ wiener H := by
   classical
-  have he : (univ.filter (G.Adj i)).card = 3 := by
-    have ht : univ.filter (G.Adj i) = G.neighborFinset i := by ext; simp
-    rw [ht, card_neighborFinset_eq_degree]
-    exact hc.2 i
-  simp only [sum_add_distrib, sum_boole, he]
-  simp
+  refine Nat.div_le_div_right (sum_le_sum fun i _ => ?_)
+  have row (K : SimpleGraph (Fin n)) (hK : ConnCubic K) :
+      (∑ j, K.dist i j) + 3 =
+        ∑ j, (K.dist i j + if K.dist i j = 1 then 1 else 0) := by
+    rw [sum_add_distrib, sum_boole, Nat.cast_id, ← hK.2 i, ← card_neighborFinset_eq_degree]
+    congr 2
+    ext j
+    simp only [mem_filter, mem_univ, true_and, mem_neighborFinset, dist_eq_one_iff_adj]
+  apply Nat.le_of_add_le_add_right (b := 3)
+  rw [row G hG, row H hH]
+  apply sum_le_sum
+  intro j _
+  by_cases hij : i = j
+  · simp [hij]
+  have := hH.1.pos_dist_of_ne hij
+  specialize h i j
+  split <;> split <;> omega
 
-private lemma realize {n : ℕ} [NeZero n] [Nontrivial (Fin n)]
-    (s : Fin n → Finset (Fin n)) (hs : good s) :
+/-- Certify a small graph by its neighbour sets and two-step routes. -/
+private lemma realize {n : ℕ} [Nontrivial (Fin n)] (A : Fin n → Finset (Fin n))
+    (valid : (∀ i, i ∉ A i ∧ #(A i) = 3) ∧ (∀ i j, j ∈ A i → i ∈ A j) ∧
+      ∀ i j, i = j ∨ j ∈ A i ∨ ∃ k ∈ A i, j ∈ A k) :
     ∃ G : SimpleGraph (Fin n), ConnCubic G ∧
-      (∀ H : SimpleGraph (Fin n), ConnCubic H → wiener G ≤ wiener H) ∧ G.diam ≤ D n + 1 := by
+      (∀ H : SimpleGraph (Fin n), ConnCubic H → wiener G ≤ wiener H) ∧
+      G.diam ≤ D n + 1 := by
   classical
-  let G : SimpleGraph (Fin n) :=
-    { Adj := fun i j => j ∈ s i
-      symm := ⟨fun i j h => hs.2.1 i j h⟩
-      loopless := ⟨fun i => (hs.1 i).2⟩ }
-  have hd : G.ediam ≤ 2 := by
-    apply ediam_le_of_edist_le
-    intro i j
-    rcases hs.2.2 i j with e | h | ⟨k, h, h'⟩
-    · subst j; simp
-    · have ha : G.Adj i j := h
-      rw [edist_eq_one_iff_adj.mpr ha]
-      norm_num
-    · have ha : G.Adj i k := h
-      have hb : G.Adj k j := h'
-      apply le_trans (G.edist_triangle (v := k))
-      rw [edist_eq_one_iff_adj.mpr ha, edist_eq_one_iff_adj.mpr hb]
-      norm_num
-  have hfin : G.ediam ≠ ⊤ := ne_of_lt (hd.trans_lt (ENat.natCast_lt_top 2))
-  have hg : ConnCubic G := by
-    refine ⟨connected_of_ediam_ne_top hfin, fun i => ?_⟩
-    rw [← card_neighborFinset_eq_degree]
-    refine Eq.trans (congrArg Finset.card ?_) (hs.1 i).1
+  obtain ⟨hs, hr, hp⟩ := valid
+  let G : SimpleGraph (Fin n) := ⟨fun i j => j ∈ A i, ⟨hr⟩, ⟨fun i => (hs i).1⟩⟩
+  have route (i j : Fin n) : ∃ p : G.Walk i j, p.length ≤ 2 := by
+    rcases hp i j with rfl | e | ⟨k, e, f⟩
+    · exact ⟨.nil, Nat.zero_le _⟩
+    · exact ⟨.cons e .nil, Nat.le_succ 1⟩
+    · exact ⟨.cons e (.cons f .nil), le_rfl⟩
+  have hG : ConnCubic G := by
+    refine ⟨⟨fun i j => ⟨(route i j).choose⟩⟩, fun i => ?_⟩
+    rw [← card_neighborFinset_eq_degree, ← (hs i).2]
+    congr 1
     ext j
     rw [mem_neighborFinset]
-  have h2 : G.diam ≤ 2 := by
-    simpa [SimpleGraph.diam] using ENat.toNat_le_toNat hd (by simp)
-  refine ⟨G, hg, ?_, ?_⟩
-  · intro H hh
-    apply Nat.div_le_div_right
-    apply sum_le_sum
-    intro i _
-    suffices he : (∑ j, G.dist i j) + 3 + 2 ≤ (∑ j, H.dist i j) + 3 + 2 by omega
-    rw [← row G hg i, ← row H hh i]
-    apply sum_le_sum
-    intro j _
-    by_cases he : j = i
-    · subst j; simp
-    have hG : G.dist i j ≤ 2 := (dist_le_diam hfin).trans h2
-    have hH : H.dist i j ≠ 0 := fun h => he (hh.1.dist_eq_zero_iff.mp h).symm
-    have lo : 2 ≤ H.dist i j + (if H.Adj i j then 1 else 0) := by
-      split
-      · omega
-      · rename_i hn
-        have : H.dist i j ≠ 1 := mt dist_eq_one_iff_adj.mp hn
-        omega
-    apply Nat.add_le_add_right
-    apply le_trans _ lo
-    split
-    · rename_i ha
-      rw [dist_eq_one_iff_adj.mpr ha]
-    · omega
-  · have hD : 1 ≤ D n := by
-      apply le_csInf (show {d | ∃ H : SimpleGraph (Fin n), ConnCubic H ∧ H.diam = d}.Nonempty
-        from ⟨G.diam, G, hg, rfl⟩)
-      rintro _ ⟨H, hh, rfl⟩
-      exact Nat.one_le_iff_ne_zero.mpr
-        (diam_ne_zero_of_ediam_ne_top (connected_iff_ediam_ne_top.mp hh.1))
-    omega
-end WienerSmall
-
-open WienerSmall
+  have bound (i j : Fin n) : G.dist i j ≤ 2 := by
+    obtain ⟨p, h⟩ := route i j
+    exact (dist_le p).trans h
+  refine ⟨G, hG, fun _ hH => diameter_two_min hG hH bound, ?_⟩
+  obtain ⟨i, j, hd⟩ := G.exists_dist_eq_diam
+  have hD : ∃ H : SimpleGraph (Fin n), ConnCubic H ∧ H.diam = D n :=
+    Nat.sInf_mem (s := {d | ∃ H : SimpleGraph (Fin n), ConnCubic H ∧ H.diam = d})
+      ⟨G.diam, G, hG, rfl⟩
+  obtain ⟨H, hH, he⟩ := hD
+  have pos := H.diam_ne_zero_of_ediam_ne_top (connected_iff_ediam_ne_top.mp hH.1)
+  rw [← hd, ← he]
+  exact (bound i j).trans (Nat.succ_le_succ (Nat.pos_of_ne_zero pos))
 
 theorem OMA.solution : OMA.R_minimum_wiener_cubic_diameter_plus_one_R1.H1 := by
-  intro n hn hlo hhi
-  have h : n = 6 ∨ n = 8 ∨ n = 10 := by obtain ⟨k,hk⟩ := hn; omega
-  rcases h with rfl | rfl | rfl
-  · exact realize ![{3,4,5}, {3,4,5}, {3,4,5}, {0,1,2}, {0,1,2}, {0,1,2}] (by
-      unfold good; decide +kernel)
-  · exact realize ![{1,4,7}, {0,2,5}, {1,3,6}, {2,4,7},
-      {0,3,5}, {1,4,6}, {2,5,7}, {0,3,6}] (by unfold good; decide +kernel)
-  · exact realize ![{1,4,5}, {0,2,6}, {1,3,7}, {2,4,8}, {0,3,9},
-      {0,7,8}, {1,8,9}, {2,5,9}, {3,5,6}, {4,6,7}] (by unfold good; decide +kernel)
+  intro n he lo hi
+  obtain ⟨k, hk⟩ := he
+  have : n = 6 ∨ n = 8 ∨ n = 10 := by omega
+  rcases this with rfl | rfl | rfl
+  · -- Complete bipartite graph K₃,₃
+    exact realize ![{1, 3, 5}, {0, 2, 4}, {1, 3, 5}, {0, 2, 4}, {1, 3, 5}, {0, 2, 4}]
+      (by decide +kernel)
+  · -- Eight-cycle with opposite vertices joined
+    exact realize ![{1, 4, 7}, {0, 2, 5}, {1, 3, 6}, {2, 4, 7},
+        {0, 3, 5}, {1, 4, 6}, {2, 5, 7}, {0, 3, 6}] (by decide +kernel)
+  · -- Petersen graph, with spokes i ↔ i + 5
+    exact realize ![{1, 4, 5}, {0, 2, 6}, {1, 3, 7}, {2, 4, 8}, {0, 3, 9},
+        {0, 7, 8}, {1, 8, 9}, {2, 5, 9}, {3, 5, 6}, {4, 6, 7}] (by decide +kernel)
