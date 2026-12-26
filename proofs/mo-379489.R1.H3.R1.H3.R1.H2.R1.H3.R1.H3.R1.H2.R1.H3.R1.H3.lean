@@ -13,36 +13,22 @@ theorem OMA.solution : OMA.R_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3
   intro hbound
   rcases T.eq_empty_or_nonempty with rfl | ⟨p, hp⟩
   · exact ⟨∅, by simp⟩
-  let N := T.filter (R p)
-  let U := T \ N
-  have hNT : N ⊆ T := Finset.filter_subset _ _
-  have hpN : p ∈ N := Finset.mem_filter.mpr ⟨hp, hrefl p⟩
-  have hpU : p ∉ U := fun h => (Finset.mem_sdiff.mp h).2 hpN
-  have hUT : U ⊆ T := Finset.sdiff_subset
-  have hlt : U ⊂ T := Finset.ssubset_iff_subset_ne.mpr ⟨hUT, fun h => hpU (h.symm ▸ hp)⟩
-  obtain ⟨S, hS, hsize, hind⟩ := ih U hlt (by
-    intro q hq
-    refine (Nat.cast_le.mpr (Finset.card_le_card ?_)).trans (hbound q (hUT hq))
-    intro x hx
-    obtain ⟨hx, hr⟩ := Finset.mem_filter.mp hx
-    exact Finset.mem_filter.mpr ⟨hUT hx, hr⟩)
-  have hpS : p ∉ S := fun h => hpU (hS h)
-  refine ⟨insert p S, Finset.insert_subset_iff.mpr ⟨hp, hS.trans hUT⟩, ?_, ?_⟩
-  · have heq : (U.card : ℝ) + (N.card : ℝ) = (T.card : ℝ) := by
-      exact_mod_cast Finset.card_sdiff_add_card_eq_card hNT
-    rw [Finset.card_insert_of_notMem hpS, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  let U := T.filter fun q => ¬ R p q
+  have hlt : U ⊂ T := Finset.filter_ssubset.mpr ⟨p, hp, not_not.mpr (hrefl p)⟩
+  obtain ⟨S, hS, hsize, hind⟩ := ih U hlt fun q hq =>
+    (Nat.cast_le.mpr (Finset.card_le_card (Finset.filter_subset_filter _ hlt.1))).trans
+      (hbound q (hlt.1 hq))
+  have hnot (q) (hq : q ∈ S) := (Finset.mem_filter.mp (hS hq)).2
+  refine ⟨insert p S, Finset.insert_subset_iff.mpr ⟨hp, hS.trans hlt.1⟩, ?_, ?_⟩
+  · have heq : ((T.filter (R p)).card : ℝ) + U.card = T.card := by
+      exact_mod_cast Finset.card_filter_add_card_filter_not (s := T) (R p)
+    rw [Finset.card_insert_of_notMem (fun h => hnot p h (hrefl p))]
+    push_cast
     linarith [hbound p hp]
-  · have hnot : ∀ q ∈ S, ¬ R p q := by
-      intro q hq hr
-      have hqU := hS hq
-      exact (Finset.mem_sdiff.mp hqU).2 (Finset.mem_filter.mpr ⟨hUT hqU, hr⟩)
-    intro q hq r hr hne
-    rcases Finset.mem_insert.mp hq with heq | hqS
-    · subst q
-      rcases Finset.mem_insert.mp hr with heq | hrS
-      · exact (hne heq.symm).elim
-      · exact hnot r hrS
-    · rcases Finset.mem_insert.mp hr with heq | hrS
-      · subst r
-        exact fun h => hnot q hqS (hsym h)
-      · exact hind q hqS r hrS hne
+  · intro q hq r hr hne
+    rcases Finset.mem_insert.mp hq with rfl | hqS <;>
+      rcases Finset.mem_insert.mp hr with rfl | hrS
+    · exact (hne rfl).elim
+    · exact hnot _ hrS
+    · exact fun h => hnot _ hqS (hsym h)
+    · exact hind _ hqS _ hrS hne
