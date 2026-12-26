@@ -1,9 +1,6 @@
 import FormalConjectures.ErdosProblems.«91»
 open Finset EuclideanGeometry Erdos91
 
-private lemma dsq (p q : ℝ²) : dist p q ^ 2 = (p 0 - q 0) ^ 2 + (p 1 - q 1) ^ 2 := by
-  simp [EuclideanSpace.dist_sq_eq, Fin.sum_univ_two, Real.dist_eq]
-
 private lemma sl (A : Finset ℝ²) (hA : A.card = 7) : 3 ≤ distinctDistances A := by
   classical
   by_contra! hle
@@ -25,42 +22,43 @@ private lemma sl (A : Finset ℝ²) (hA : A.card = 7) : 3 ≤ distinctDistances 
   obtain ⟨c, hc, i₀, hi₀⟩ := Fintype.not_linearIndependent_iff.1
     fun hl : LinearIndependent ℝ (fun i : A => v i.1) => by
       have := hl.fintype_card_le_finrank; simp [hA] at this
-  have hv k : ∑ i : A, c i * v i.1 k = 0 := by simpa [Finset.sum_apply] using congrFun hc k
   let K (i j : A) := (dist i.1 j.1 ^ 2 - r ^ 2) * (dist i.1 j.1 ^ 2 - u ^ 2)
-  have hK (i j : A) : K i j = (∑ k, w i.1 k * v j.1 k) + ∑ k, w j.1 k * v i.1 k := by
-    simp [K, dsq, q, s, w, v, Fin.sum_univ_succ]; ring
-  have hS (i : A) : ∑ j : A, c j * ∑ k, w i.1 k * v j.1 k = 0 := by
-    simp_rw [mul_sum]; rw [sum_comm]; simp_rw [mul_left_comm (c _), ← mul_sum, hv]; simp
-  have h0 : ∑ i : A, ∑ j : A, c i * c j * ∑ k, w i.1 k * v j.1 k = 0 := by
+  have hK i j : K i j = w i.1 ⬝ᵥ v j.1 + w j.1 ⬝ᵥ v i.1 := by
+    simp [K, EuclideanSpace.dist_sq_eq, Real.dist_eq, q, s, w, v,
+      dotProduct, Fin.sum_univ_succ]; ring
+  have hS (i : A) : ∑ j : A, c j * (w i.1 ⬝ᵥ v j.1) = 0 := by
+    simpa [dotProduct_sum] using congrArg (dotProduct (w i.1)) hc
+  have h0 : ∑ i : A, ∑ j : A, c i * c j * (w i.1 ⬝ᵥ v j.1) = 0 := by
     simp_rw [mul_assoc, ← mul_sum, hS]; simp
   have hz : ∑ i : A, ∑ j : A, c i * c j * K i j = 0 := by
     simp_rw [hK, mul_add, sum_add_distrib]
     rw [h0, zero_add, sum_comm, ← h0]
     exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
-  have hd (i j : A) : K i j = if i = j then r ^ 2 * u ^ 2 else 0 := by
+  have hd i j : K i j = if i = j then r ^ 2 * u ^ 2 else 0 := by
     split_ifs with e
     · subst e; simp [K]
     · rcases hru _ (mem_image.2 ⟨(i.1, j.1), mem_offDiag.2 ⟨i.2, j.2, mt Subtype.ext e⟩, rfl⟩) with h | h <;>
         simp [K, h]
   have hpos : 0 < ∑ i : A, c i ^ 2 * (r ^ 2 * u ^ 2) :=
     sum_pos' (fun _ _ => by positivity) ⟨i₀, mem_univ _, by positivity⟩
-  have heq : ∑ i : A, ∑ j : A, c i * c j * K i j = ∑ i : A, c i ^ 2 * (r ^ 2 * u ^ 2) := by
-    simp [hd, mul_ite, sq, mul_assoc]
-  linarith
+  -- Only the diagonal survives in the quadratic form.
+  exact hpos.ne' (by simpa [hd, mul_ite, sq, mul_assoc] using hz)
 
 private def xy : Fin 7 → ℤ × ℤ
   | 0 => (2, 1) | 1 => (4, 1) | 2 => (3, 2) | 3 => (1, 2) | 4 => (0, 1) | 5 => (1, 0) | 6 => (3, 0)
 
 theorem OMA.solution : type_of% @Erdos91.erdos_91.test.wheelSeven_optimal := by
   let sq4 (i j : Fin 7) : ℤ := ((xy i).1 - (xy j).1) ^ 2 + 3 * ((xy i).2 - (xy j).2) ^ 2
-  have hu : (univ : Finset (Fin 7)) = {0, 1, 2, 3, 4, 5, 6} := by decide
   have hcases : ∀ i j : Fin 7, i ≠ j → sq4 i j ∈ ({4, 12, 16} : Finset ℤ) := by decide
   classical
   let pt (i : Fin 7) : ℝ² := !₂[(xy i).1 / (2 : ℝ), ((xy i).2 : ℝ) * Real.sqrt 3 / 2]
   have sqd (i j : Fin 7) : (sq4 i j : ℝ) / 4 = dist (pt i) (pt j) ^ 2 := by
-    simp [dsq, pt, sq4]; ring_nf; norm_num; ring
+    simp [EuclideanSpace.dist_sq_eq, Fin.sum_univ_two, Real.dist_eq, pt, sq4]
+    ring_nf; norm_num; ring
   have we : wheelSeven = univ.image pt := by
-    rw [hu]; simp only [image_insert, image_singleton]; norm_num [wheelSeven, pt, xy, mul_comm (2 : ℝ)]
+    rw [show (univ : Finset (Fin 7)) = {0, 1, 2, 3, 4, 5, 6} by decide]
+    simp only [image_insert, image_singleton]
+    norm_num [wheelSeven, pt, xy, mul_comm (2 : ℝ)]
   have hc : wheelSeven.card = 7 := by
     rw [we, card_image_of_injective _ fun i j e => by_contra fun h => by
       have h0 := sqd i j; norm_num [e] at h0; exact absurd (h0 ▸ hcases i j h) (by simp)]
