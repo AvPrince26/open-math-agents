@@ -232,6 +232,8 @@ CATCHUP_RETRY = 60      # seconds before a catch-up that did not settle is tried
 CATCHUP_PASSES = 6      # passes before a catch-up gives up (nothing proven, nothing written)
 PASS_PAUSE = 60         # seconds between passes when a pass took several requests (a burst of updates moves on)
 CATCHUP_REQUESTS = 400  # listing and node requests one catch-up may spend
+BOOTSTRAP_REQUESTS = REQUESTS   # the first catch-up's bound: no sweep page runs before it commits, so the run's own
+                        # budget and end time stop it (26 Dec: listing 22,565 PRs alone takes about 230 requests)
 CHUNK = 100             # PRs per catch-up write (one transaction each; the last raises through_at)
 NODE_BATCH = 10         # PRs per node read (each with its first 100 files)
 BLOB_BATCH = 50         # paths per merge-commit blob read
@@ -1145,7 +1147,7 @@ def record(db, main, rows, through_at=None, sweep=None, owner=None):
         write(db, RECORD_SQL % literal(json.dumps(page)), owner)
 
 
-def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=CATCHUP_REQUESTS, sleep=None,
+def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=None, sleep=None,
              owner=None):
     """Every PR into main updated, and every PR merged, since the store's watermark. Returns (claim, [PR numbers])
     once written, None when nothing could be proven (no complete sweep yet, no settled pass within the passes or
@@ -1175,6 +1177,8 @@ def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=
     floor = ingest.timestamp(state.get('caught_up_through') or state['through_at'])
     open_lower = floor_s(floor - timedelta(seconds=MARGIN))
     bootstrap = int(state.get('caught_up_sweep') or 0) < max(1, int(state.get('from_sweep') or 1))
+    if requests is None:
+        requests = BOOTSTRAP_REQUESTS if bootstrap else CATCHUP_REQUESTS
     merged_lower = floor_s(floor - timedelta(seconds=MARGIN + MERGE_LOOKBACK)) if bootstrap else open_lower
     lower, found, spent, claim = merged_lower, {}, 0, None
     for attempt in range(CATCHUP_PASSES):

@@ -945,6 +945,20 @@ class ListingModeTest(unittest.TestCase):
         self.assertEqual(claims, [None] * (len(claims) - 1) + [ledger.iso_ms(got[0])])   # the claim goes last
         self.assertEqual(self.store.state['caught_up_sweep'], 1)
 
+    def test_only_the_bootstrap_catch_up_has_the_runs_whole_request_budget(self):
+        # 26 Dec: 22,565 PRs to list: 400 requests a catch-up left too few for the reads by number
+        for n in range(1, 451):
+            self.gh.add(n, T0 - timedelta(hours=2), [(f'proofs/p{n}.lean', 'ADDED')],
+                        updated=T0 - timedelta(minutes=30))
+        self.assertEqual(ledger.BOOTSTRAP_REQUESTS, ledger.REQUESTS)
+        with patch.object(ledger, 'CATCHUP_REQUESTS', 20):
+            self.store.state.update(complete_sweep=1, caught_up_sweep=1, through_at=z(T0 - timedelta(hours=1)))
+            self.assertIsNone(self.catch_up())   # a later catch-up: the small bound
+            self.assertEqual(self.store.catchups, [])
+            self.store.state.update(caught_up_sweep=0)
+            self.assertIsNotNone(self.catch_up())   # the bootstrap: past it, to the end
+        self.assertEqual(self.store.state['caught_up_sweep'], 1)
+
     def test_a_steady_catch_up_over_its_bound_writes_nothing(self):
         # after the bootstrap a delta names what this catch-up read: all of it or nothing, as before
         self.store.state.update(complete_sweep=1, caught_up_sweep=1, through_at=z(T0 - timedelta(hours=1)))
