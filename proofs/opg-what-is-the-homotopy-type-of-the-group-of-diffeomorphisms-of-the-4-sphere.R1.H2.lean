@@ -1,97 +1,82 @@
 import OMAReductions.R_opg_what_is_the_homotopy_type_of_the_group_of_diffeomorphisms_of_the_4_sphere_R1
-import Mathlib
 
-/-!
-# Joint smooth family continuity of composed disk diffeomorphisms
-
-Composing two boundary-relative diffeomorphisms along independent interval
-parameters yields a boundary-relative diffeomorphism whose spatial derivatives
-of every order vary continuously on the product parameter space times the unit
-4-disk, by the multilinear Faa di Bruno formula for formal Taylor series.
--/
-
-open scoped ContDiff
 open OMA.S_opg_what_is_the_homotopy_type_of_the_group_of_diffeomorphisms_of_the_4_sphere
+open scoped ContDiff
 
-namespace OMA.H2Proof
+namespace OMA.DiffeoCompH2
 
-private lemma mapsTo_disk (d : RelativeDiffeomorphism) (x : Disk) :
-    d.equiv (x : Space) ∈ Metric.closedBall (0 : Space) 1 := by
-  rw [Metric.mem_closedBall, dist_zero_right]
-  have hx : ‖(x : Space)‖ ≤ 1 := mem_closedBall_zero_iff.mp x.property
-  by_contra! hgt
-  obtain ⟨r, -, hr1, hfix⟩ := d.fixesCollar
-  have hfixed : d.equiv (d.equiv (x : Space)) = d.equiv (x : Space) :=
-    hfix (d.equiv (x : Space)) (by linarith)
-  have heq : d.equiv (x : Space) = (x : Space) := d.equiv.injective hfixed
-  rw [heq] at hgt
+/-- Pointwise composition `a ∘ b` of two relative diffeomorphisms. -/
+noncomputable def compD (a b : RelativeDiffeomorphism) : RelativeDiffeomorphism where
+  equiv := b.equiv.trans a.equiv
+  smooth := by
+    rw [Equiv.coe_trans]
+    exact a.smooth.comp b.smooth
+  smoothInverse := by
+    have h : ⇑(b.equiv.trans a.equiv).symm = ⇑b.equiv.symm ∘ ⇑a.equiv.symm :=
+      funext fun x => Equiv.symm_trans_apply _ _ x
+    rw [h]
+    exact b.smoothInverse.comp a.smoothInverse
+  fixesCollar := by
+    obtain ⟨r₁, h₁, h₁', ha⟩ := a.fixesCollar
+    obtain ⟨r₂, h₂, h₂', hb⟩ := b.fixesCollar
+    refine ⟨max r₁ r₂, lt_max_of_lt_left h₁, max_lt h₁' h₂', fun x hx => ?_⟩
+    rw [Equiv.trans_apply, hb x (le_trans (le_max_right _ _) hx),
+      ha x (le_trans (le_max_left _ _) hx)]
+
+/-- A relative diffeomorphism maps the closed unit ball into itself. -/
+lemma mapsBall (b : RelativeDiffeomorphism) (y : Space) (hy : ‖y‖ ≤ 1) :
+    ‖b.equiv y‖ ≤ 1 := by
+  obtain ⟨r, _, hr1, hb⟩ := b.fixesCollar
+  by_contra h
+  push Not at h
+  have h2 : b.equiv (b.equiv y) = b.equiv y := hb _ (by linarith)
+  have h3 := b.equiv.injective h2
+  rw [h3] at h
   linarith
 
-private def compDiffeo (d₁ d₂ : RelativeDiffeomorphism) : RelativeDiffeomorphism where
-  equiv := d₂.equiv.trans d₁.equiv
-  smooth := d₁.smooth.comp d₂.smooth
-  smoothInverse := d₂.smoothInverse.comp d₁.smoothInverse
-  fixesCollar := by
-    obtain ⟨r₁, hr₁0, hr₁1, hfix₁⟩ := d₁.fixesCollar
-    obtain ⟨r₂, hr₂0, hr₂1, hfix₂⟩ := d₂.fixesCollar
-    refine ⟨max r₁ r₂, lt_max_of_lt_left hr₁0, max_lt hr₁1 hr₂1, ?_⟩
-    intro x hx
-    change d₁.equiv (d₂.equiv x) = x
-    rw [hfix₂ x (le_trans (le_max_right r₁ r₂) hx), hfix₁ x (le_trans (le_max_left r₁ r₂) hx)]
+lemma cont0 {X : Type} [TopologicalSpace X] {F : X → RelativeDiffeomorphism}
+    (h : IsContinuousFamily F) :
+    Continuous (fun p : X × Disk => (F p.1).equiv (p.2 : Space)) := by
+  have := (continuous_eval_const (fun _ : Fin 0 => (0 : Space))).comp (h 0)
+  refine this.congr fun p => ?_
+  simp [iteratedFDeriv_zero_apply]
 
-private lemma continuous_eval_disk {X : Type} [TopologicalSpace X]
-    {q : X → RelativeDiffeomorphism} (hq : IsContinuousFamily q) :
-    Continuous (fun p : X × Disk =>
-      (⟨(q p.1).equiv (p.2 : Space), mapsTo_disk (q p.1) p.2⟩ : Disk)) := by
-  refine Continuous.subtype_mk ?_ _
-  have h0 : Continuous (fun p : X × Disk =>
-      (continuousMultilinearCurryFin0 ℝ Space Space)
-        (iteratedFDeriv ℝ 0 ((q p.1).equiv : Space → Space) (p.2 : Space))) :=
-    (continuousMultilinearCurryFin0 ℝ Space Space).continuous.comp (hq 0)
-  refine h0.congr ?_
-  intro p
-  simp [iteratedFDeriv_zero_eq_comp]
-
-end OMA.H2Proof
-
-theorem OMA.solution : OMA.R_opg_what_is_the_homotopy_type_of_the_group_of_diffeomorphisms_of_the_4_sphere_R1.H2 := by
+theorem main : OMA.R_opg_what_is_the_homotopy_type_of_the_group_of_diffeomorphisms_of_the_4_sphere_R1.H2 := by
   intro p q hp hq
-  let H : Interval × Interval → RelativeDiffeomorphism :=
-    fun st => OMA.H2Proof.compDiffeo (p st.1) (q st.2)
-  refine ⟨H, ?_, fun _ _ _ => rfl⟩
-  have hqDisk : Continuous (fun tx : Interval × Disk =>
-      (⟨(q tx.1).equiv (tx.2 : Space), OMA.H2Proof.mapsTo_disk (q tx.1) tx.2⟩ : Disk)) :=
-    OMA.H2Proof.continuous_eval_disk hq
+  refine ⟨fun st => compD (p st.1) (q st.2), ?_, fun s t x => rfl⟩
   intro k
-  have hcont : Continuous (fun w : (Interval × Interval) × Disk =>
-      ∑ c : OrderedFinpartition k,
-        (c.compAlongOrderedFinpartitionL ℝ Space Space Space)
-          (iteratedFDeriv ℝ c.length ((p w.1.1).equiv : Space → Space)
-            ((q w.1.2).equiv (w.2 : Space)))
-          (fun m => iteratedFDeriv ℝ (c.partSize m)
-            ((q w.1.2).equiv : Space → Space) (w.2 : Space))) := by
-    refine continuous_finsetSum Finset.univ fun c _ => ?_
-    let B := c.compAlongOrderedFinpartitionL ℝ Space Space Space
-    have h1 : Continuous (fun w : (Interval × Interval) × Disk =>
-        iteratedFDeriv ℝ c.length ((p w.1.1).equiv : Space → Space)
-          ((q w.1.2).equiv (w.2 : Space))) := by
-      have hmap : Continuous (fun w : (Interval × Interval) × Disk =>
-          (w.1.1, (⟨(q w.1.2).equiv (w.2 : Space),
-            OMA.H2Proof.mapsTo_disk (q w.1.2) w.2⟩ : Disk))) :=
-        (continuous_fst.comp continuous_fst).prodMk
-          (hqDisk.comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd))
-      exact (hp c.length).comp hmap
-    have h2 : Continuous (fun w : (Interval × Interval) × Disk =>
-        fun m : Fin c.length => iteratedFDeriv ℝ (c.partSize m)
-          ((q w.1.2).equiv : Space → Space) (w.2 : Space)) :=
-      continuous_pi fun m =>
-        (hq (c.partSize m)).comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd)
-    exact B.continuous_uncurry_of_multilinear.comp (h1.prodMk h2)
-  refine hcont.congr ?_
-  intro w
-  have hcomp : ((H w.1).equiv : Space → Space) =
-      ((p w.1.1).equiv : Space → Space) ∘ ((q w.1.2).equiv : Space → Space) := rfl
-  have hle : (k : ℕ∞ω) ≤ (∞ : ℕ∞ω) := by
-    exact_mod_cast (le_top : (k : ℕ∞) ≤ ⊤)
-  rw [hcomp, iteratedFDeriv_comp (p w.1.1).smooth.contDiffAt (q w.1.2).smooth.contDiffAt hle]
-  rfl
+  have hi : ((k : ℕ) : WithTop ℕ∞) ≤ ∞ := by exact_mod_cast le_top
+  have key : ∀ z : (Interval × Interval) × Disk,
+      iteratedFDeriv ℝ k ((compD (p z.1.1) (q z.1.2)).equiv : Space → Space) (z.2 : Space) =
+        ∑ c : OrderedFinpartition k, c.compAlongOrderedFinpartitionL ℝ Space Space Space
+          (iteratedFDeriv ℝ c.length ((p z.1.1).equiv : Space → Space)
+            ((q z.1.2).equiv (z.2 : Space)))
+          (fun i => iteratedFDeriv ℝ (c.partSize i) ((q z.1.2).equiv : Space → Space)
+            (z.2 : Space)) := by
+    intro z
+    change iteratedFDeriv ℝ k (((p z.1.1).equiv : Space → Space) ∘
+      ((q z.1.2).equiv : Space → Space)) _ = _
+    rw [iteratedFDeriv_comp (p z.1.1).smooth.contDiffAt (q z.1.2).smooth.contDiffAt hi]
+    rfl
+  refine Continuous.congr ?_ (fun z => (key z).symm)
+  refine continuous_finsetSum _ (fun c _ => ?_)
+  let B := c.compAlongOrderedFinpartitionL ℝ Space Space Space
+  have hball : ∀ z : (Interval × Interval) × Disk,
+      (q z.1.2).equiv (z.2 : Space) ∈ Metric.closedBall (0 : Space) 1 := by
+    intro z
+    rw [mem_closedBall_zero_iff]
+    exact mapsBall _ _ (mem_closedBall_zero_iff.mp z.2.2)
+  have hq0 : Continuous (fun z : (Interval × Interval) × Disk => (q z.1.2).equiv (z.2 : Space)) :=
+    (cont0 hq).comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd)
+  have hmaps : Continuous (fun z : (Interval × Interval) × Disk =>
+      ((z.1.1 : Interval), (⟨(q z.1.2).equiv (z.2 : Space), hball z⟩ : Disk))) :=
+    (continuous_fst.comp continuous_fst).prodMk (hq0.subtype_mk _)
+  refine B.continuous_uncurry_of_multilinear.comp (Continuous.prodMk ?_ ?_)
+  · exact (hp c.length).comp hmaps
+  · refine continuous_pi fun i => ?_
+    exact (hq (c.partSize i)).comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd)
+
+end OMA.DiffeoCompH2
+
+theorem OMA.solution : OMA.R_opg_what_is_the_homotopy_type_of_the_group_of_diffeomorphisms_of_the_4_sphere_R1.H2 :=
+  OMA.DiffeoCompH2.main

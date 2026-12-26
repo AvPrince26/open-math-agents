@@ -51,7 +51,7 @@ gm_ticks_merge() {
   return 0
 }
 # (one line: tests/test_merger_gm_ticks.sh runs this trap line on its own)
-trap 'VERDICT_RC=$?; if (( VERDICT_RC )) && declare -F intake_keep_turn >/dev/null; then intake_keep_turn || :; fi; if declare -F prepath_disarm >/dev/null; then prepath_disarm --exit; fi; gm_ticks_merge || :; tick end; echo "Tphases=${TL# }"' EXIT
+trap 'VERDICT_RC=$?; if (( VERDICT_RC || ${EPOCHSECONDS:-0} - ${T0:-0} >= 1190 )) && declare -F intake_keep_turn >/dev/null; then intake_keep_turn || :; fi; if declare -F prepath_disarm >/dev/null; then prepath_disarm --exit; fi; gm_ticks_merge || :; tick end; echo "Tphases=${TL# }"' EXIT
 rm -f gm_ticks 2>/dev/null || :   # (left by a run stopped before its EXIT trap read it)
 # Comments and labels go through REST: the GraphQL budget of GITHUB_TOKEN (about 1,000 points an hour for the whole
 # repository) is kept for the merge itself.
@@ -403,14 +403,38 @@ pr_current
 # order) keeps its file turn (pull request and path, as save_writer_turn below writes it) while the row waits for its
 # retry (tools/merger_order.sh finish_ordered_review drops the lease at once, and the turn only once the row
 # settles), so a younger review of the same path waits for it (merger_turn.py writer) instead of merging first.
-# Nothing here while the switch is off (INTAKE stays 0).
+# 23 Dec: every review does so, not only one that took a record: in 23 cases an older review ended on a refused GitHub read
+# or an unconfirmed push, left no turn, and a younger pull request merged its file. One that failed before its file was
+# known takes it from the batch checker's accepted verdict (its problem is the file's name); one stopped by the worker's
+# time limit (the EXIT trap then sees the exit status 0) counts as failed; a pull request that is closed or merged holds
+# nothing. tools/merger_turn.py holding_turns ends the hold 45 minutes after the first save. Off: "off" in
+# .github/merger-keep-turn on main (read from the runner's base): as before, only with an intake record.
+keep_turn_on() {
+  local ctl=""
+  read -r ctl 2>/dev/null < "${GITHUB_WORKSPACE:-.}/base/.github/merger-keep-turn" || :
+  [[ ${ctl,,} != off* ]]
+}
 intake_keep_turn() {
-  (( ${INTAKE:-0} )) || return 0
-  if [[ -n ${FPATH:-} && -n ${OMA_WRITER_TURN:-} && $PR =~ ^[1-9][0-9]{0,8}$ ]] && [[ ${VERDICT:-} == accepted ||
-       $(cat -- "${OMA_ORDER_TICKET:-/nonexistent}.path" 2>/dev/null) == "$FPATH" ]]; then
-    mkdir -p -- "${OMA_WRITER_TURN%/*}" && printf '%s\t%s\n' "$PR" "$FPATH" > "$OMA_WRITER_TURN.tmp" &&
+  local file=${FPATH:-} said=${VERDICT:-}
+  [[ ${TURN_KEPT:-0} == 0 && ${OMA_LATE_CREDIT_ONLY:-0} != 1 ]] || return 0
+  if keep_turn_on; then
+    if jq -e '.state | type == "string" and . != "open"' pr.json > /dev/null 2>&1; then
+      file=""
+      [[ -z ${OMA_WRITER_TURN:-} || ${OMA_DEDICATED_WRITER_STORE:-} == 1 ]] || rm -f -- "$OMA_WRITER_TURN"
+    elif [[ -z $file && ${VERDICT_MODE:-} == batch ]]; then
+      file=$(jq -rse 'select(length == 1) | .[0] | select(.verdict == "accepted") | .kind as $k | .problem | strings |
+        select(test("^[A-Za-z0-9_.\u0027-]{1,200}$")) |
+        (if $k == "statement" then "statements" elif test("[.]R[0-9]+$") then "reductions" else "proofs" end) + "/" + . + ".lean"' \
+        artifact/verdict.json 2>/dev/null) && said=accepted || file=""
+    fi
+  elif (( ! ${INTAKE:-0} )); then return 0
+  fi
+  if [[ -n $file && -n ${OMA_WRITER_TURN:-} && $PR =~ ^[1-9][0-9]{0,8}$ ]] && [[ $said == accepted ||
+       $(cat -- "${OMA_ORDER_TICKET:-/nonexistent}.path" 2>/dev/null) == "$file" ]]; then
+    mkdir -p -- "${OMA_WRITER_TURN%/*}" && printf '%s\t%s\n' "$PR" "$file" > "$OMA_WRITER_TURN.tmp" &&
       mv -- "$OMA_WRITER_TURN.tmp" "$OMA_WRITER_TURN" || true
   fi
+  (( ${INTAKE:-0} )) || return 0
   # A lint on the dispatcher's main whose live re-check (lint_live_retry, below) could not read or check out live main
   # decided nothing: the record is dropped too, and the retry takes today's path.
   if (( ${INTAKE_LINT:-0} && ! ${lint_main_live:-0} )) && [[ " $TL" == *" lintlive="* ]]; then intake_drop || :; fi
@@ -919,9 +943,33 @@ def refresh_map(found):
         n, path = line.split("\t")
         if path.startswith(("proofs/", "reductions/")):
             held.setdefault(path, []).append(int(n))
-    # the few heads the batch jobs could not read, once for all slots (oldest first, 40 at most, 40 seconds)
+    heads = {p: list(ns) for p, ns in held.items()}   # (the heads alone, before the REST reads below)
+    # open-batches-seen.json (beside the lists, not among them: one shared copy of each, test_one_file_batch.py): for each batch and file of a head the map read, the start of the first map that showed it, kept while every
+    # later map that read that batch still shows it (a file dropped and sent again starts again); a batch gone from the
+    # maps is forgotten. Its heads were read at that time or before, so the batch had the file then
+    try:
+        with open(f"{d}-seen.json") as file:
+            old_seen = json.load(file)
+    except (OSError, ValueError):
+        old_seen = {}
+    now_pairs = {f"{n}\t{p}" for p, ns in heads.items() for n in ns}
+    new_seen = {k: (old_seen[k] if isinstance(old_seen.get(k), int) else at) for k in now_pairs}
+    try:
+        with open(f"{d}/{newest()}.json") as file:
+            still = set(json.load(file)["by"])
+    except (OSError, ValueError, KeyError):
+        still = set()
+    for k, v in old_seen.items():   # (a batch this map did not read keeps what it had, while the list shows it open)
+        n = int(k.split("\t")[0])
+        if k not in new_seen and n not in known and n not in dead and str(n) in still and isinstance(v, int):
+            new_seen[k] = v
+    # the few heads the batch jobs could not read, once for all slots (oldest first, 40 at most, 40 seconds); not for a
+    # single pull request (BATCH_ONLY), which uses the heads alone: a one-file batch that comes within the 10 minutes
+    # then finds those batches not known and is asked again (rc 2), as when these reads time out
     with open(f"{d}/{newest()}.json") as file:
         rest = sorted(int(n) for n in json.load(file)["by"] if int(n) not in known and int(n) not in dead)
+    if os.environ.get("BATCH_ONLY") == "1":
+        rest = []
     stop = time.monotonic() + 40
     for n in rest[:40]:
         if time.monotonic() > stop:
@@ -934,7 +982,10 @@ def refresh_map(found):
             known.add(n)
             for path in names:
                 held.setdefault(path, []).append(n)
-    keep("map-", at, {"known": sorted(known), "dead": sorted(dead), "held": held})
+    keep("map-", at, {"known": sorted(known), "dead": sorted(dead), "held": held, "heads": heads})
+    with open(f"{d}-seen.tmp", "w") as out:
+        json.dump(new_seen, out)
+    os.replace(f"{d}-seen.tmp", f"{d}-seen.json")
 
 def refresh():
     found, maps = {}, {}
@@ -990,24 +1041,42 @@ try:
                 if not newest() or not newest("map-"):
                     os.utime(d + "/read", (time.time() - 540,) * 2)   # (nothing to go on: read again in a minute)
                     raise
+        # (BATCH_ONLY, a single pull request: .github/merger-batch-yield below: it is held only on what is known for sure,
+        # so lists begun before it was opened still serve (rc 0 instead of 2 when they show nothing); over three hours old
+        # they decide nothing, as before)
+        only = os.environ.get("BATCH_ONLY") == "1"
         at = newest()
         if at < time.time() - 10800:
             left("the list of open batches is too old for it", 2)
-        if not opened < at:
+        if not opened < at and not only:
             left("no list of open batches begun after it yet", 2)
         with open(f"{d}/{at}.json") as file:
             listed = json.load(file)
         at = newest("map-")
         if at < time.time() - 10800:
             left("the batch jobs' file map is too old for it", 2)
-        if not opened < at - 600:   # (its heads can come from a tag up to 10 minutes older: BATCH_HEADS_SHARE_SECONDS)
+        if not opened < at - 600 and not only:   # (its heads can come from a tag up to 10 minutes older: BATCH_HEADS_SHARE_SECONDS)
             left("no file map begun after it yet", 2)
         with open(f"{d}/map-{at}.json") as file:
             whole = json.load(file)
+        seen = {}
+        if only and os.path.exists(f"{d}-seen.json"):
+            with open(f"{d}-seen.json") as file:
+                seen = json.load(file)
 except Exception as error:
     left(f"the list of open batches could not be read: {type(error).__name__}", 2)
 known, dead = set(whole["known"]), set(whole["dead"])
 others = {int(n) for n, who in listed["by"].items() if int(n) < pr and who != me} - dead   # (dead: it cannot land)
+if only:
+    # (a single pull request, review 26 Dec: held only behind an older open batch of another author whose HEAD has the
+    # file, as the batch jobs' map of heads shows it (not its description, the list's paths), and has had it without a
+    # break since before this pull request was opened (open-batches-seen.json: the first map that showed it, refresh_map). Anything
+    # else, or not known, goes on: no REST read of unread batches, no question to the site)
+    for n in sorted(others):
+        first = seen.get(f"{n}\t{path}")
+        if n in whole.get("heads", {}).get(path, []) and isinstance(first, int) and first <= opened:
+            left(f"filing order: the older batch #{n} of another author has this file")
+    raise SystemExit(0)
 older = sorted(others.intersection(listed["held"].get(path, []) + whole["held"].get(path, [])))
 if older:
     left(f"filing order: the older batch #{older[0]} of another author has this file")
@@ -1217,6 +1286,8 @@ if [[ $VERDICT == accepted ]]; then publish_order_path "$FPATH"; fi
 # file turn: this one leaves now, before main and the lint are read. Its row and its file turn stay, and the dispatcher
 # queues it again as soon as the file is free (15 minutes at most). Nothing is decided. Off: "off" in
 # .github/merger-same-file on main (read from the runner's base), or MERGER_SAME_FILE=0.
+# With "on" in .github/merger-oldest-first the same holds for an older open pull request of another author whose check has
+# not ended (merger_turn.py waits_for_older: the published list of open pull requests, on this disk; bounded).
 same_file_hold() {
   local ctl=""
   [[ $VERDICT == accepted && ${OMA_ORDER_MODE:-} == use && ${MERGER_SAME_FILE:-1} == 1 && $PR =~ ^[1-9][0-9]{0,8}$ &&
@@ -1226,11 +1297,12 @@ same_file_hold() {
        ( -e $GITHUB_WORKSPACE/writer-has-claims || -e $GITHUB_WORKSPACE/writer-block-main ) ]] || return 1
   read -r ctl 2>/dev/null < "${GITHUB_WORKSPACE:-.}/base/.github/merger-same-file" || :
   [[ ${ctl,,} != off* ]] || return 1
-  python3 -I base/tools/merger_turn.py same "$OMA_ORDER_TICKET" "$FPATH" "$OMA_WRITER_TURN" "$OMA_ORDER_ROW" "$PR"
+  python3 -I base/tools/merger_turn.py same "$OMA_ORDER_TICKET" "$FPATH" "$OMA_WRITER_TURN" "$OMA_ORDER_ROW" "$PR" \
+    "$(jq -r '.user.login // empty' pr.json 2>/dev/null)"
 }
 if same_file_hold; then
   tick samefile; tick orderstop   # (orderstop: merger_loop.sh note_review_failure counts no failure)
-  INTAKE=0   # (its file turn is saved: intake_keep_turn has nothing to add)
+  INTAKE=0 TURN_KEPT=1   # (its file turn is saved: intake_keep_turn has nothing to add)
   echo "same file: an older review of $FPATH goes first, this row waits without a slot"
   exit 1
 fi
@@ -1441,6 +1513,90 @@ sys.exit(1)' "$now" "$opened" "$sha" "$PREREQ" < "$GITHUB_WORKSPACE/publications
   fi
   return 0
 }
+# Step before its parent (.github/merger-step-wait "own", 26 Dec; absent or anything else: off, as before): a step
+# opened while its reduction was not on main is filed early (#146024) unless its own author had already opened the pull
+# request that brings that reduction (the owner's smallest safe version: nobody else's race is won by waiting). Such a
+# step waits instead: while that pull request is open, the row is held (order_hold.flag, one waiting comment; the
+# merger asks again once the reduction is on its main, or after 30 minutes, tools/merger_loop.sh step_hold_save); once
+# the reduction has landed from it, its check, which failed for want of the reduction, is run again once, and its pass
+# is not filed early. Any doubt (a read that fails, an odd answer): no wait, the rule as before.
+step_wait_on() {  # (main's switch, the workspace's base: as every merger switch; exactly "own")
+  local w="" rest=""; { read -r w rest < "${GITHUB_WORKSPACE:-.}/base/.github/merger-step-wait"; } 2>/dev/null || :
+  [[ $w == own && -z $rest ]]
+}
+step_own_parent() {  # prints "open <n>" or "landed <n>": the author's own pull request bringing $PREREQ, opened first
+  local author created parent r history n first cands num at
+  [[ $PID =~ ^(.+\.R[0-9]{1,2})\.H[1-4]$ ]] || return 1
+  parent=${BASH_REMATCH[1]}
+  PREREQ=$(prerequisite_of)
+  [[ $PREREQ =~ ^reductions/[A-Za-z0-9_.\'-]+\.lean$ ]] || return 1
+  author=$(jq -r '.user.login // empty' pr.json); created=$(jq -r '.created_at // empty' pr.json)
+  [[ $author =~ ^[A-Za-z0-9-]{1,39}(\[bot\])?$ && $created =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || return 1
+  r=$(prerequisite_reached) || return 1
+  if [[ $r == absent ]]; then
+    # (the author's open pull requests naming the parent in their title, search API, each one checked: opened no later
+    # than this step and adding the reduction file itself)
+    cands=$(timeout 20 gh api -X GET search/issues -f q="repo:$REPO is:pr is:open base:main author:$author \"$parent\" in:title" \
+              -f sort=created -f order=asc -f per_page=10 --jq '.items[] | "\(.number) \(.created_at)"' 2>/dev/null) || return 1
+    while read -r num at; do
+      [[ $num =~ ^[1-9][0-9]{0,8}$ && $num != "$PR" && $at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || continue
+      [[ $at > $created ]] && continue
+      # (the match is made in jq: no pipe for a SIGPIPE to break under pipefail)
+      r=$(timeout 20 gh api "repos/$REPO/pulls/$num/files?per_page=100" \
+            --jq "[.[] | select(.status != \"removed\") | .filename] | index(\"$PREREQ\") != null" 2>/dev/null) || continue
+      if [[ $r == true ]]; then echo "open $num"; return 0; fi
+    done <<< "$cands"
+    return 1
+  fi
+  # (on main: the pull request that brought the reduction's first commit, merged, by the same author, opened first)
+  history=$(timeout 20 gh api "repos/$REPO/commits?sha=main&path=$PREREQ&per_page=100" \
+    --jq 'if type == "array" and length > 0 and length < 100 then last.sha else empty end' 2>/dev/null) || return 1
+  [[ $history =~ ^[0-9a-f]{40}$ ]] || return 1
+  r=$(timeout 20 gh api "repos/$REPO/commits/$history/pulls?per_page=100" \
+    --jq 'length as $n | [.[] | select(.merged_at != null and .base.ref == "main")] |
+          if $n < 100 and length == 1 then .[0] | "\(.number) \(.user.login // "-") \(.created_at)" else empty end' 2>/dev/null) || return 1
+  read -r num n at <<< "$r"
+  [[ $num =~ ^[1-9][0-9]{0,8}$ && ${n,,} == "${author,,}" && $at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || return 1
+  [[ $at > $created ]] && return 1
+  echo "landed $num"
+}
+step_wait() {  # $1 = step_own_parent's answer: holds or asks for the check again, and ends the run; returns if it cannot
+  # (called after the order path is published and the watchdog disarmed: its reads and posts hold no file turn)
+  local num=${1#* }
+  PREREQ=$(prerequisite_of)   # (step_own_parent ran in a subshell)
+  if [[ $1 == landed\ * ]]; then
+    intake_live   # (closed, merged or pushed since the intake's snapshot: this run ends there)
+    if ! [[ $RUN_ID =~ ^[0-9]+$ ]]; then
+      # a batch checker's row (its rejection made while the reduction was missing): no verdict and no settlement, the
+      # check-proof run's own verdict decides
+      tick stepwaitbatch
+      touch proof-fault.flag
+      echo "step wait: \`$PREREQ\` landed from the author's own #$num; this batch result is left unjudged"
+      exit 0
+    fi
+    # (twice at most: a third attempt that still lacks it is not asked again, and the rule applies as before)
+    [[ ${RUN_ATTEMPT:-1} =~ ^[1-9][0-9]?$ ]] && (( ${RUN_ATTEMPT:-1} < 3 )) || return 0
+    tick stepwaitrerun
+    if { [[ -n ${GH_TOKEN_BASE:-} && -n ${GH_BIN:-} ]] &&
+           GH_TOKEN="$GH_TOKEN_BASE" timeout 90 "$GH_BIN" api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun" >/dev/null 2>&1; } ||
+       timeout 90 gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun" >/dev/null 2>&1; then
+      touch rerun.flag   # (the merger watches this run again: its next attempt is a new row, as after a fault)
+      echo "step wait: \`$PREREQ\` landed from the author's own #$num; check-proof run $RUN_ID asked again, no verdict on this attempt"
+      exit 0
+    fi
+    touch order_hold.flag
+    echo "held: step waits for its check again ($PREREQ landed from #$num; the re-run was refused)"
+    exit 0
+  fi
+  intake_live   # (closed, merged or pushed since the intake's snapshot: this run ends there, no comment, no hold)
+  tick stepwait
+  declare -F site_receipt_comment_once >/dev/null || source "$(dirname "${BASH_SOURCE[0]}")/site_receipt.sh" 2>/dev/null || :
+  declare -F site_receipt_comment_once >/dev/null && site_receipt_comment_once "$PR" "Waiting: this step's reduction \`$PREREQ\` is not on main yet; it is in your own pull request #$num, opened before this one. This pull request is neither merged nor rejected: once #$num lands, its check runs again and it gets its verdict in its place. If #$num is closed without landing, this one is rejected as filed early. Nothing to do for now; this is said once." stepwait || :
+  printf '%s\n' "$PREREQ" > stepwait.path
+  touch order_hold.flag
+  echo "held: step waits for its reduction $PREREQ in the author's own open #$num"
+  exit 0
+}
 if filed_early_exempt; then
   echo "labelled $PREFILED_EXEMPT_LABEL (reopened): judged as opened at $FILED_EARLY_REOPEN_AT"
 fi
@@ -1451,6 +1607,8 @@ elif [[ $VERDICT == rejected ]] &&
      [[ $REASON == *"has no Lean statement yet: send statements/"* || $REASON == *"a step needs its reduction merged first: wait for reductions/"* ]] &&
      ! grandfathered && filed_before_prerequisite rejected; then
   PREFILED=1
+  # (a step whose author opened its parent first: decided below, once the order path is published)
+  if [[ $REASON == *"a step needs its reduction merged first: wait for reductions/"* ]] && step_wait_on; then STEP_WAIT=ask; fi
 fi
 if [[ $PREFILED == 1 ]]; then
   VERDICT=rejected
@@ -1458,6 +1616,10 @@ if [[ $PREFILED == 1 ]]; then
 fi
 if [[ $VERDICT != accepted ]]; then publish_order_path none; fi
 prepath_disarm   # every path is published by now (or the order is off): nothing later can hold the turn
+# Step before its parent (.github/merger-step-wait, above): the wait, or the check again, instead of filed early
+if [[ ${STEP_WAIT:-} == ask ]] && SW=$(step_own_parent); then
+  step_wait "$SW"   # (ends the run, or returns when it cannot ask again: filed early as before)
+fi
 # The merger runs this script from work_<slot>. Its shared base is refreshed from main;
 # changing the rollout limit there takes effect without restarting the dispatcher.
 trusted_lint() {
@@ -1636,6 +1798,15 @@ main_lacks_physics() {
   sub=$(GIT_NO_LAZY_FETCH=1 git -C base ls-tree --name-only "$1:content/physics" 2>/dev/null) || return 1
   ! grep -qx problems <<< "$sub"
 }
+# The live main's commit from GitHub's API (one GraphQL query, no Git request): the read the dispatcher's refresh trusts.
+# Prints it, or fails (.github/merger-api-refs not on, a low budget, any doubt).
+live_main_api() {
+  local root=${GITHUB_WORKSPACE:-} ctl="" row
+  [[ -n $root && ! -e $root/budget_low ]] && { read -r ctl < "$root/base/.github/merger-api-refs"; } 2>/dev/null &&
+    [[ ${ctl,,} == on ]] && row=$(python3 -I base/tools/verify_writer_head.py --api-refs refs/heads/main 2>/dev/null) &&
+    [[ $row =~ ^([0-9a-f]{40})$'\t'refs/heads/main$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
 lint_keep_turn() {  # like save_writer_turn below: a retried review keeps its place in the file's filing order
   [[ -n ${OMA_WRITER_TURN:-} && $PR =~ ^[1-9][0-9]{0,8}$ && -n $FPATH ]] || return 0
   mkdir -p -- "${OMA_WRITER_TURN%/*}" && printf '%s\t%s\n' "$PR" "$FPATH" > "$OMA_WRITER_TURN.tmp" &&
@@ -1725,7 +1896,7 @@ missing_header_lines() {  # the header lines of $1 that $2 lacks, for the author
 lint_live_retry() {
   (( ! (lint_main_live && lint_base_ready) )) || return 1
   tick lintlive
-  local keep="" ok=0 fetched=0 t end=$(( SECONDS + ${LINT_LIVE_FETCH_TIMEOUT:-120} ))
+  local keep="" ok=0 fetched=0 t here="" end=$(( SECONDS + ${LINT_LIVE_FETCH_TIMEOUT:-120} ))
   if [[ -f base/$FPATH ]]; then
     cp -- "base/$FPATH" lint-file.tmp || { lint_keep_turn; echo "lint: could not keep a copy of $FPATH: no verdict, retried later" >&2; exit 1; }
     keep=1
@@ -1733,11 +1904,19 @@ lint_live_retry() {
   # (a refusal by GitHub comes back within a second: asked up to four times inside the same limit. 22 Dec 13:18-13:21Z:
   # one refusal each ended 21 of 31 lost reviews)
   for (( t = 1; ; t++ )); do
+    # Allow one API read (8 s timeout) and one local copy if they fit in the remaining time.
+    if (( t == 1 && end - SECONDS > 8 )) && here=$(live_main_api); then
+      if git --no-lazy-fetch -C base cat-file -e "$here^{commit}" 2>/dev/null ||
+         { (( end - SECONDS > ${MERGER_LOCAL_LOCK_WAIT:-10} + $(local_copy_seconds) )) && local_lint_try "$here"; }; then
+        tick lintlivelocal; t=0; break
+      fi
+    fi
+    here=""
     if timeout -k 5 "$(( end - SECONDS > 1 ? end - SECONDS : 1 ))" git -C base fetch -q --no-tags --depth 1 origin main 2>/dev/null; then t=0; break; fi
     (( t < 4 && end - SECONDS > t * ${LINT_LIVE_PAUSE:-4} + 10 )) || break
     sleep "$(( t * ${LINT_LIVE_PAUSE:-4} ))"
   done
-  if (( t == 0 )) && lint_main=$(git -C base rev-parse --verify 'FETCH_HEAD^{commit}'); then
+  if (( t == 0 )) && lint_main=$(git -C base rev-parse --verify "${here:-FETCH_HEAD}^{commit}"); then
     fetched=1; review_live_main=$lint_main
     if git -C base checkout -q "$lint_main" -- statements reductions data 2>/dev/null; then
       ok=1
@@ -1974,7 +2153,8 @@ if [ "$VERDICT" = "accepted" ]; then
     # Shortest-proof rule, re-checked here with trusted code: the proof on main right now against the checked one.
     incumbent=$lint_main
     if [ "$GITREF" = 1 ]; then incumbent=$(<mergebase.txt); fi
-    [[ $incumbent =~ ^[0-9a-f]{40}$ && ! -d old.lean ]] || exit 1
+    [[ $incumbent =~ ^[0-9a-f]{40}$ && ! -d old.lean ]] ||
+      { echo "replacement: no main was read to compare with: no verdict, retried later" >&2; exit 1; }
     if [ "$GITREF" = 1 ] && git -C base show "$incumbent:$FPATH" > old.lean.part 2>/dev/null; then
       mv -f old.lean.part old.lean
     elif (( INTAKE_LINT )) && "${LINT_GIT[@]}" -C base show "$incumbent:$FPATH" > old.lean.part 2>/dev/null; then
@@ -2002,7 +2182,8 @@ tick lintprep
     # No complete main tree was checked out (every main read failed, or its checkout failed), so the pass above was on
     # the slot's own or a partial tree: it counts only after the same live re-check (a failure rejects; live main unreadable: no verdict, retried later with its file turn kept).
     VERDICT=rejected; REASON="lint (trusted re-check): $(python3 -I -c 'import json,os;print("; ".join(json.load(open(os.environ.get("RELINT","/tmp/relint.json")))["errors"]))')"
-  elif { [[ $MODE == new ]] || (( AS_REPLACE )); } && ! grandfathered && filed_before_prerequisite accepted; then
+  elif { [[ $MODE == new ]] || (( AS_REPLACE )); } && ! grandfathered && filed_before_prerequisite accepted &&
+       ! { step_wait_on && SW=$(step_own_parent) && [[ $SW == landed\ * ]] && tick stepwaitpass; }; then
     # Opened before its statement or reduction was merged, pushed again after (#143154): checked here, at its merge turn.
     PREFILED=1; VERDICT=rejected
     REASON="filed before its prerequisite \`$PREREQ\` statement/reduction was merged; open a new pull request once it is on main"
@@ -2057,6 +2238,48 @@ case "$VERDICT" in
         touch order_hold.flag; echo "$SITE_HOLD"; exit 0
       fi
     fi
+    # Filing order against older open "[batch]" pull requests (#220974; switch .github/merger-batch-yield on main, its
+    # first line "on [minutes]" or "shadow"; anything else or no file: off). The one-file-batch road above already asks
+    # one_file_batch_order; a single pull request did not, so a single opened after another author's batch could land the
+    # batch's file first (26 Dec: #231247 over open batch #216508). The same lists, no Git read (BATCH_ONLY): held, not
+    # rejected, only behind an older open batch of another author whose head has had this file since before this pull
+    # request was opened (review, 26 Dec); asked again with a growing wait (merger_loop.sh batch_hold_save); once that
+    # batch lands the file is on main as usual, if it is rejected or closed this pull request goes on. Anything not known
+    # goes on. The longest wait: "on <minutes>" (30-1440; 360 without), counted from this head's first hold
+    # (batchhold/<head>); after it, it goes on. "shadow": the same check, logged (tick batchyieldshadow), nothing held.
+    BATCH_YIELD="" BATCH_YIELD_MAX=""
+    { read -r BATCH_YIELD BATCH_YIELD_MAX _ < "${GITHUB_WORKSPACE:-.}/base/.github/merger-batch-yield"; } 2>/dev/null || :
+    if [[ -z $ONE_FILE_BATCH && ( $FPATH == proofs/* || $FPATH == reductions/* ) && ( $BATCH_YIELD == on || $BATCH_YIELD == shadow ) ]]; then
+      tick "batchyield$BATCH_YIELD"
+      [[ $BATCH_YIELD_MAX =~ ^[1-9][0-9]{1,3}$ ]] && (( 10#$BATCH_YIELD_MAX >= 30 && 10#$BATCH_YIELD_MAX <= 1440 )) &&
+        BATCH_YIELD_MAX=$(( 10#$BATCH_YIELD_MAX * 60 )) || BATCH_YIELD_MAX=21600
+      BATCH_FIRST=""
+      { read -r _ _ _ BATCH_FIRST < "${GITHUB_WORKSPACE:-.}/batchhold/$HEAD_SHA"; } 2>/dev/null || :
+      BATCH_OLDER="" BATCH_RC=0
+      BATCH_OLDER=$(BATCH_ONLY=1 one_file_batch_order 2>/dev/null) || BATCH_RC=$?
+      if (( BATCH_RC == 1 )) && [[ $BATCH_OLDER =~ ^filing\ order:\ the\ older\ batch\ \#([1-9][0-9]{0,8})\ of\ another\ author\ has\ this\ file$ ]]; then
+        BATCH_BY=${BASH_REMATCH[1]}
+        if [[ $BATCH_YIELD == shadow ]]; then
+          tick batchyieldwould
+          echo "batch yield (shadow): would hold behind the older batch #$BATCH_BY of another author with $FPATH; goes on"
+        elif [[ $BATCH_FIRST =~ ^[1-9][0-9]{9}$ ]] && (( $(date -u +%s) - BATCH_FIRST >= BATCH_YIELD_MAX )); then
+          tick batchyieldmax
+          echo "batch yield: held behind the older batch #$BATCH_BY since $(date -u -d "@$BATCH_FIRST" +%FT%TZ), the longest wait ($(( BATCH_YIELD_MAX / 60 )) min): goes on"
+        else
+          BATCH_HOLD="held: older batch #$BATCH_BY of another author has $FPATH (filing order)"
+          intake_live   # (closed, merged or pushed since the intake's snapshot: this run ends there, no comment, no hold)
+          declare -F site_receipt_comment_once >/dev/null || source "$(dirname "${BASH_SOURCE[0]}")/site_receipt.sh" 2>/dev/null || :
+          declare -F site_receipt_comment_once >/dev/null && site_receipt_comment_once "$PR" "Waiting: the older pull request #$BATCH_BY of another author, a batch, has had \`$FPATH\` since before this one was opened. It goes first: once it lands, this file is on main and this pull request cannot merge; if it is rejected or closed, this pull request is merged in its turn. It waits $(( BATCH_YIELD_MAX / 60 )) minutes at most. Nothing to do for now; this is said once." batchyield || :
+          if [[ -n ${OMA_ORDER_TICKET:-} ]]; then
+            { printf 'none\n' > "$OMA_ORDER_TICKET.path.tmp" && mv -- "$OMA_ORDER_TICKET.path.tmp" "$OMA_ORDER_TICKET.path"; } || true
+          fi
+          touch order_hold.flag; echo "$BATCH_HOLD"; exit 0
+        fi
+      elif (( BATCH_RC != 0 )); then
+        tick batchyieldunknown
+        echo "filing order against older batches not known (${BATCH_OLDER:-no answer}): goes on"
+      fi
+    fi
     # A review that leaves without a decision after its path is known keeps its file turn (tools/merger_turn.py
     # writer), so no younger review of the same path passes it before its retry settles (finish_ordered_review).
     save_writer_turn() {
@@ -2102,6 +2325,23 @@ case "$VERDICT" in
         { printf 'none\n' > "$OMA_ORDER_TICKET.path.tmp" && mv -- "$OMA_ORDER_TICKET.path.tmp" "$OMA_ORDER_TICKET.path"; } || true
     }
     (( EARLY_ON_MAIN )) || early_on_landed earlylanded || :
+    # A recent tree may list a file that has since been removed. If neither local check settled it, verify
+    # the exact path at the live commit and require its history so we can recognize this PR's own landing.
+    early_ctl=""; read -r early_ctl 2>/dev/null < "${GITHUB_WORKSPACE:-.}/base/.github/merger-post-order-on-main" || :
+    if (( ! EARLY_ON_MAIN )) && [[ -z ${LANDED_ASKED:-} && ${MODE:-} == new && -n ${lint_main:-} && ${lint_main_live:-0} == 0 && -z ${WRITER_ADMISSION:-} &&
+          ${MERGER_EARLY_ON_MAIN:-1} == 1 && ${early_ctl,,} != off* && ! -e ${GITHUB_WORKSPACE:-.}/budget_low ]] &&
+       ! [[ ${OMA_DEDICATED_WRITER_STORE:-} == 1 && -n ${GITHUB_WORKSPACE:-} &&
+            ( -e $GITHUB_WORKSPACE/writer-has-claims || -e $GITHUB_WORKSPACE/writer-block-main ) ]] &&
+       [[ $(GIT_NO_LAZY_FETCH=1 "${LINT_GIT[@]:-git}" -C base ls-tree --name-only "$lint_main" -- "$FPATH" 2>/dev/null) == "$FPATH" ]] &&
+       early_live=$(live_main_api) &&
+       early_enc=$(jq -rn --arg p "$FPATH" '$p | split("/") | map(@uri) | join("/")') &&
+       early_path=$(timeout -k 1 20 bash -c 'gh "$@"' _ api "repos/$REPO/contents/$early_enc?ref=$early_live" --jq '.type + " " + .path' 2>/dev/null) &&
+       [[ $early_path == "file $FPATH" ]] && main_graph "$early_live" 2>/dev/null; then   # (the graph: finds its own landing, below)
+      EARLY_ON_MAIN=1; lint_main=$early_live; tick earlyliveonmain
+      if [[ -n ${OMA_ORDER_TICKET:-} ]]; then
+        { printf 'none\n' > "$OMA_ORDER_TICKET.path.tmp" && mv -- "$OMA_ORDER_TICKET.path.tmp" "$OMA_ORDER_TICKET.path"; } || true
+      fi
+    fi
     if (( ! ${EARLY_ON_MAIN:-0} )) && [[ -n ${OMA_ORDER_TICKET:-} && ${OMA_ORDER_MODE:-off} != off ]]; then
       tick orderstart
       if ORDER_RESULT=$(python3 -I base/tools/merger_turn.py "$OMA_ORDER_MODE" "$OMA_ORDER_TICKET" "$FPATH"); then
@@ -2521,6 +2761,19 @@ case "$VERDICT" in
       echo "REJECTED without a comment (gate): the check and the site show it"
     fi ;;
   *)
+    if [[ -f "${OMA_RETRY_ROOT:-${GITHUB_WORKSPACE:-.}}/base/.github/merger-retry" ]]; then
+      if [[ ${VERDICT_MODE:-} == batch ]] && ! jq -e '.retry | type == "object"' artifact/verdict.json >/dev/null 2>&1; then
+        touch proof-fault.flag
+        echo "FAULT from unmanaged batch left unjudged"
+        exit 0
+      fi
+      # One budget for both the sweep and this handler. A gate wait is just
+      # pending work; only GitHub run_attempt (or a batch result) counts a run.
+      PR="$PR" FPATH="$FPATH" REASON="$REASON" python3 -I base/tools/merger_retry.py fault
+      touch proof-fault.flag   # FAULT never creates the head's settlement marker
+      echo "FAULT recorded in merger-state (retry queue)"
+      exit 0
+    fi
     # A fault is ours (a download that failed, a runner problem): re-run the same check, up to 3 attempts.
     if [ "${RUN_ATTEMPT:-1}" -lt 3 ] && request_rerun; then
       touch rerun.flag

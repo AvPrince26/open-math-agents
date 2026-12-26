@@ -447,8 +447,11 @@ shared_tip_via_api() {
 # pushed on top of it within these seconds: 12 Dec 17:40:15Z, 37 members of a
 # landed group sent back to review). That main is fetched into a ref of its own
 # (bounded); not readable in time: not proven, as before.
+# main_passed=1 (the caller's): main is past MAIN without the tip. The push named MAIN as main's old value, so it can no
+# longer land either: the only failed push that may be built again at once.
 shared_push_landed() {
   local delay unread=0 probe
+  main_passed=0
   for delay in 0 4 8; do
     if (( delay == 8 && unread == 2 )); then
       # Two Git probes failed entirely. Overlap one independent read with the
@@ -469,16 +472,32 @@ shared_push_landed() {
     if [[ ${MERGER_LANDED_ANCESTOR:-1} == 1 && $last_observed_main =~ ^[0-9a-f]{40}$ ]]; then
       landed_in_main; case $? in
         0) return 0 ;;
-        1) return 1 ;;   # (a main past MAIN without the tip: not landed; no more probes under the main lock)
+        1) main_passed=1; return 1 ;;   # (a main past MAIN without the tip: not landed; no more probes under the main lock)
       esac
     fi
   done
   return 1
 }
+# The same answer from one API read of two fixed commits, MAIN and the main just observed: every commit between them must
+# be listed (GitHub lists 250 at most). Anything else is 2, and Git is asked. 24 Dec 01:48Z: 69 s of reads after a failed
+# push left 44 finished reviews undecided.
+landed_by_api() {  # 0 landed, 1 not, 2 not known; as landed_in_main
+  local row
+  [[ ${GH_HOST:-github.com} == github.com && ${REPO:-} =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ &&
+     "$MAIN $TIP $last_observed_main" =~ ^[0-9a-f]{40}\ [0-9a-f]{40}\ [0-9a-f]{40}$ ]] || return 2
+  row=$(timeout -k 1 8 bash -c 'declare -F gh >/dev/null && gh "$@"' _ api "repos/$REPO/compare/$MAIN...$last_observed_main" --jq "
+    select(.status == \"ahead\" and .behind_by == 0 and .base_commit.sha == \"$MAIN\" and .total_commits == (.commits | length))
+    | [.commits[].sha] | select(index(\"$last_observed_main\")) | if index(\"$TIP\") then \"landed\" else \"passed\" end" \
+    7>&- 8>&- 9>&- </dev/null 2>/dev/null) || return 2
+  case $row in landed) return 0 ;; passed) return 1 ;; *) return 2 ;; esac
+}
 # The tip in main's last 200 first-parent commits: commits only (no trees, no blobs), into a bare repo of its own (never
 # the slot's shallow checkout, which a fetch could deepen toward the root), removed after. Bounded (30 s).
 landed_in_main() {  # 0 landed, 1 not (a main past MAIN without the tip in its last 200), 2 not known now
   local d fp url hk hv rc=2
+  if declare -F landed_by_api >/dev/null; then
+    landed_by_api; case $? in 0) return 0 ;; 1) return 1 ;; esac
+  fi
   url=$($G remote get-url origin 2>/dev/null) || return 2
   # (the checkout's own auth header, as actions/checkout set it: exported in a subshell, never in an argument)
   read -r hk hv < <($G config --local --get-regexp '^http\..*\.extraheader$' 2>/dev/null | tail -1) || :
@@ -584,19 +603,20 @@ remember_credit_intent() {
 # OMA_CATALOGUE_PIN (tools/verdict_one.sh): the root problem's catalogue files as the lint read them, "path=blob" ("-":
 # absent), or "unknown". A file lands only on a main where they are the same: a contract changed or removed on main
 # after the lint (content/physics/problems/<root>.json, content/proposals/<root>.json) is reviewed again (exit 3).
-catalogue_pin_ok() {  # $1 the main the commit is built on
+catalogue_pin_ok() {  # $1 the main the commit is built on, then the push's git options (as land_stop_on)
   local pair f b o
   [[ -n ${OMA_CATALOGUE_PIN:-} ]] || return 0
   [[ $OMA_CATALOGUE_PIN != unknown ]] || return 1
   for pair in $OMA_CATALOGUE_PIN; do
     f=${pair%=*}; b=${pair#*=}
-    o=$(GIT_NO_LAZY_FETCH=1 $G ls-tree "$1" -- "$f" 2>/dev/null) || return 1
+    o=$(env GIT_NO_LAZY_FETCH=1 ${push_env[@]+"${push_env[@]}"} $G "${@:2}" ls-tree "$1" -- "$f" 2>/dev/null) || return 1
     if [[ -z $o ]]; then o=-; else o=${o#* blob }; o=${o%%$'\t'*}; fi
     [[ $o == "$b" ]] || return 1
   done
 }
-# A file of a physics problem (its catalogue file on the lint's main) lands alone, never in a group or by the
-# writer hand-off, so that one check (merge_alone) sees the main it lands on. They are few (the Lean contract).
+# A file of a physics problem (its catalogue file on the lint's main) lands only where that check sees the main it lands
+# on: alone (merge_alone), or under the paced writer in a group whose leader makes it (pin_requests). Never by the writer
+# hand-off or a journaled group. 24 Dec: alone, each met the writer cooldown or one refused head read, and none landed.
 catalogue_pin_physics() {
   [[ ${OMA_CATALOGUE_PIN:-} == unknown || " ${OMA_CATALOGUE_PIN:-} " =~ \ content/physics/problems/[^=\ ]+=[0-9a-f]{40}\  ]]
 }
@@ -713,16 +733,20 @@ if [[ $MODE == new ]] &&
   live_seen=$(live_main_now) || live_seen=""
   if [[ -n $live_seen ]] && { [[ $live_seen == "$checked_main" ]] || known_landed "$live_seen"; }; then fail "already on main" 2; fi
 fi
+pinned=0
 if catalogue_pin_physics; then
   [[ -z $pooled_blob ]] || fail "a physics problem's file is not pooled" 3
   (( ! alternate_head )) || fail "a physics problem's file needs its own head" 3
-  merge_alone
+  [[ ${OMA_WRITER_SPACING:-} == 1 && $OMA_CATALOGUE_PIN != unknown && ! -e ${GITHUB_WORKSPACE:-.}/base/.github/merger-writer-handoff &&
+     ! -e ${GITHUB_WORKSPACE:-.}/base/.github/merger-writer-receipts ]] || merge_alone
+  pinned=1
 fi
 Q=/tmp/oma-merge-spool; mkdir -p "$Q/req" "$Q/res"
 RID="$GM_T0NS.$PR.$$"
 # Older leaders skip dotfiles. Only a leader that knows how to recheck this
 # kind of request may publish it during a rolling upgrade.
 (( ! alternate_head )) || RID=".$RID.alt"
+(( ! pinned )) || RID=".$RID.pin"
 # The leader takes this head from this slot's own repository (a local fetch, a fraction of a second) instead of
 # fetching it from GitHub again: the ref below points at it, and the request gives the repository's path.
 if [[ -n $pooled_blob ]]; then
@@ -749,13 +773,14 @@ if [[ -n ${GITHUB_WORKSPACE:-} && -r "$GITHUB_WORKSPACE/base/.github/merger-writ
     begin_writer_handoff "$GITHUB_WORKSPACE" "$PWD/writer-waiting" "$LIMIT" || :
   fi
 fi
-trap 'rm -f -- "$Q/req/.$RID" "$Q/req/$RID" "$Q/req/.rq.$RID" "$Q/req/.t0.$RID" "$Q/res/.alone.$RID" "$PWD/writer-waiting" "$Q/req/.hd.$RID"; (( ! ${THIN:-0} )) || thin_forget' EXIT
+trap 'rm -f -- "$Q/req/.$RID" "$Q/req/$RID" "$Q/req/.rq.$RID" "$Q/req/.t0.$RID" "$Q/res/.alone.$RID" "$PWD/writer-waiting" "$Q/req/.hd.$RID" "$Q/req/.pin.$RID"; (( ! ${THIN:-0} )) || thin_forget' EXIT
 # Intake: this request's head is left to the leader's live read (HEAD_DEFERRED); the leader tells it apart (DEFER
 # "head", confirm_paced_refs) when that read does not show the head. Without the marker results are written as today.
 (( ! HEAD_DEFERRED )) || : > "$Q/req/.hd.$RID" || :
 # When this worker's whole verdict started (tools/verdict_one.sh, under merger_loop.sh's 1200 s timeout): a leader
 # keeps an unbuilt request for the next paced group only if that still fits (alone_can_wait). None: never kept so.
 [[ ! ${OMA_VERDICT_T0:-} =~ ^[1-9][0-9]{9}$ ]] || printf '%s\n' "$OMA_VERDICT_T0" > "$Q/req/.t0.$RID" || :
+(( ! pinned )) || printf '%s\n' "$OMA_CATALOGUE_PIN" > "$Q/req/.pin.$RID" || fail "cannot publish the merge request" 3
 REQUEST_SOURCE=$MYREPO
 [[ -z $pooled_blob ]] || REQUEST_SOURCE=-
 publisher_owns_main && fail "publisher owns main" 3
@@ -1555,6 +1580,18 @@ log_race_retry() {
     "$(date -u +%H:%M:%S)" "$1" "$slot" "${#REQS[@]}" >> "$log" || :
 }
 
+# A failed shared push, by known words only (never GitHub's own text): $1 exit code, $2 where main was seen.
+log_push_failure() {
+  local log="${GITHUB_WORKSPACE:-}/merger_out.txt" kind=other
+  case "$1:$OUT" in
+    *"$REFS_FAIL"*) kind=commit-refs ;; *"HTTP 50"[0-9]*) kind=http-5xx ;; 124:*|137:*|*"timed out"*) kind=timeout ;;
+    *"RPC failed"*|*"hung up"*|*"disconnect"*) kind=connection ;; *"[remote rejected]"*) kind=remote-rejected ;;
+  esac
+  echo "group push failed: rc=$1 kind=$kind main=$2 requests=${#REQS[@]}" >&2
+  [[ -n ${GITHUB_WORKSPACE:-} && -f $log ]] || return 0
+  printf '%s group push failed: rc=%s kind=%s main=%s requests=%d\n' "$(date -u +%H:%M:%S)" "$1" "$kind" "$2" "${#REQS[@]}" >> "$log" || :
+}
+
 log_throttle_retry() {
   local log="${GITHUB_WORKSPACE:-}/merger_out.txt" slot="${PWD##*/work_}"
   [[ -n ${GITHUB_WORKSPACE:-} && -f $log ]] || return 0
@@ -1703,7 +1740,7 @@ read_group() {
   # Sort all formats by the original request timestamp. All other dotfiles
   # are temporary files or retry markers and have never been admitted.
   for r in $(ls -A "$Q/req" 2>/dev/null | awk '/^[^.]/ {print $0, $0}
-      /^\.[0-9]+\.[0-9]+\.[0-9]+\.(alt|pool-[0-9a-f]+)$/ {print substr($0,2), $0}' |
+      /^\.[0-9]+\.[0-9]+\.[0-9]+\.(alt|pin|pool-[0-9a-f]+)$/ {print substr($0,2), $0}' |
       LC_ALL=C sort | head -n "$MAXCHAIN" | cut -d' ' -f2); do
     if ! IFS=$'\t' read -r pr head file change pid rest < "$Q/req/$r" 2>/dev/null || ! kill -0 "$pid" 2>/dev/null; then
       [[ $action != prune ]] || rm -f "$Q/req/$r"
@@ -1975,7 +2012,7 @@ lead() {
   local pooled_count=0 TRY REQS R P H F M PID B64 SRC MAIN TIP C TREE CHANGES RES OUT HEADS INDEX_TIP BUILDER N=0 IDX="$PWD/gm_index_lead"
   local stage="$PWD/gm-filtered.git" transfer_note="" complete_objects=0 individual kept reason push_refused
   local handoff_request gap last wait_s refs_retries=0 push_started=0 push_clean=0
-  local refreshed=0 recheck=0 race_retries=0 observed last_observed_main shared_rc reused=0 ordinary_turn=0 early_turn=0 prior_wait
+  local refreshed=0 recheck=0 race_retries=0 observed last_observed_main main_passed=0 shared_rc reused=0 ordinary_turn=0 early_turn=0 prior_wait
   local paced=${shared_paced:-0} verified_main mode minimum prefix_tried=0 thin_none=0 throttle_retries=0 held=0
   local -a group_refs alt_prs
   local leader_slot="${PWD##*/work_}" publish_status
@@ -2087,6 +2124,8 @@ lead() {
       transfer_note+=" alt=${#alt_prs[@]}"
     fi
     T2=$(date +%s.%N)
+    # (a physics problem's file whose catalogue file is not on MAIN as its lint read it: sent back, the rest built again)
+    if [[ $TIP != "$MAIN" ]] && pin_requests; then continue; fi
     # (the land audit's stop on MAIN: its checking server's accepts held, the rest of the chain built again without them)
     if [[ $TIP != "$MAIN" ]] && land_hold_requests; then continue; fi
     # (and what was proved since its review, on this main or earlier in this chain: sent back, the rest built again)
@@ -2223,13 +2262,22 @@ lead() {
               if shared_push_landed; then
                 transfer_note=" shared-refs-confirmed"
               elif [[ $last_observed_main == "$MAIN" ]]; then
+                log_push_failure "$shared_rc" unmoved
                 retry_shared_group transport-base-confirmed
                 return 0
+              elif (( main_passed )); then
+                # Another writer's push took main's turn: this chain is not there and cannot land any more. The window goes
+                # back, and the requests that still have the time (each kept once) are built again on the live main.
+                log_push_failure "$shared_rc" moved
+                writer_clock_restore || :
+                retry_shared_group transport-main-moved
+                return 0
               else
+                log_push_failure "$shared_rc" unknown
                 finish_group DEFER
                 return 0
               fi ;;
-            *) finish_group DEFER; return 0 ;;
+            *) log_push_failure "$shared_rc" unread; finish_group DEFER; return 0 ;;
           esac
         fi
       else
@@ -2320,6 +2368,19 @@ lead() {
     log_individual_fallback "${#REQS[@]}" attempts-exhausted
     finish_group ALONE
   fi
+}
+
+pin_requests() {  # 0: a .pin request of this chain (gm_results OK) is not proven to have its catalogue files on MAIN
+  local R S X OMA_CATALOGUE_PIN sent=0
+  while IFS=$'\t' read -r R S X; do
+    [[ $S == OK && $R == *.pin ]] || continue
+    # (its worker gone, its pin with it: not proven either, its commit leaves the chain)
+    OMA_CATALOGUE_PIN=""; { read -r OMA_CATALOGUE_PIN < "$Q/req/.pin.$R"; } 2>/dev/null || :
+    [[ -z $OMA_CATALOGUE_PIN ]] || ! catalogue_pin_ok "$MAIN" "${push_context[@]}" || continue
+    printf 'DEFER\tpin\n' > "$Q/res/.$R" && mv "$Q/res/.$R" "$Q/res/$R"; rm -f "$Q/req/$R"; sent=1
+    echo "group: $R sent back, its problem's catalogue file is not the checked one on main ${MAIN:0:12}" >&2
+  done < gm_results
+  (( sent ))
 }
 
 land_hold_requests() {  # 0: a request of this chain (gm_results OK) lands a checking server's accept and MAIN has the stop
@@ -2422,6 +2483,7 @@ for (( ROUND=1; ROUND<=12; ROUND++ )); do
       JOURNALED) : > writer-receipt.flag; echo "$X"; exit 0 ;;
       RULE) fail "$X" 2 ;;
       DEFER) if [[ $X == head ]] && (( HEAD_DEFERRED )); then HEAD_UNCONFIRMED=1; fi
+             [[ $X != pin ]] || fail "its problem's catalogue file changed on main since the lint, or could not be read: reviewed again" 3
              if [[ $X == proved:- ]]; then fail "$AHEAD_UNREAD" 3; fi
              if [[ $X == proved:* ]]; then fail "$AHEAD_SAID proofs/${X#proved:}.lean is on main" 3; fi
              fail "durable group publication not confirmed" 3 ;;

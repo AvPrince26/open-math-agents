@@ -1,1251 +1,769 @@
 import OMAStatements.S_mo_229004
+import Mathlib.AlgebraicTopology.FundamentalGroupoid.Basic
 
 open scoped unitInterval
+open Topology
 
-namespace OMA.S_mo_229004
+open OMA.S_mo_229004
 
-/-! ## Helper Lemmas on `PointedMap`, `PointedHomotopic`, and `WedgeSum` -/
+namespace OMA.P_mo_229004
 
-private lemma pointedMap_ext {X Y : PointedSpace} {f g : PointedMap X Y}
+noncomputable section
+
+abbrev lp (Z : PointedSpace) (γ : Path Z.pt Z.pt) : Path Z.pt Z.pt := γ
+
+/-! ## Basic API -/
+
+theorem pm_ext {X Y : PointedSpace} {f g : PointedMap X Y}
     (h : ∀ x, f.toFun x = g.toFun x) : f = g := by
-  cases f; cases g; congr 1; exact ContinuousMap.ext h
+  obtain ⟨f, hf⟩ := f
+  obtain ⟨g, hg⟩ := g
+  have : f = g := ContinuousMap.ext h
+  subst this
+  rfl
 
-private lemma pointedMap_comp_id {X Y : PointedSpace} (f : PointedMap X Y) :
-    f.comp (PointedMap.id X) = f := pointedMap_ext fun _ => rfl
+theorem mkPH {X Y : PointedSpace} {f g : PointedMap X Y}
+    (H : ContinuousMap.HomotopyRel f.toFun g.toFun {X.pt}) : PointedHomotopic f g :=
+  Nonempty.intro H
 
-private lemma pointedMap_id_comp {X Y : PointedSpace} (f : PointedMap X Y) :
-    (PointedMap.id Y).comp f = f := pointedMap_ext fun _ => rfl
+theorem ph_refl {X Y : PointedSpace} (f : PointedMap X Y) : PointedHomotopic f f :=
+  ContinuousMap.HomotopicRel.refl f.toFun
 
-private lemma pointedMap_comp_assoc {W X Y Z : PointedSpace}
-    (h : PointedMap Y Z) (g : PointedMap X Y) (f : PointedMap W X) :
-    (h.comp g).comp f = h.comp (g.comp f) := pointedMap_ext fun _ => rfl
+theorem ph_symm {X Y : PointedSpace} {f g : PointedMap X Y} (h : PointedHomotopic f g) :
+    PointedHomotopic g f :=
+  ContinuousMap.HomotopicRel.symm h
 
-private lemma pointedMap_const_comp {X Y Z : PointedSpace} (f : PointedMap X Y) :
-    (PointedMap.const Y Z).comp f = PointedMap.const X Z := pointedMap_ext fun _ => rfl
+theorem ph_trans {X Y : PointedSpace} {f g k : PointedMap X Y} (h₁ : PointedHomotopic f g)
+    (h₂ : PointedHomotopic g k) : PointedHomotopic f k :=
+  ContinuousMap.HomotopicRel.trans h₁ h₂
 
-private lemma pointedMap_comp_const {X Y Z : PointedSpace} (g : PointedMap Y Z) :
-    g.comp (PointedMap.const X Y) = PointedMap.const X Z :=
-  pointedMap_ext fun _ => g.map_pt
+theorem cls_eq {X Y : PointedSpace} {f g : PointedMap X Y} (h : PointedHomotopic f g) :
+    pointedClass f = pointedClass g :=
+  Quotient.sound h
 
-private lemma pointedHomotopic_comp_left {X Y Z : PointedSpace}
-    (h : PointedMap Y Z) {f g : PointedMap X Y} (H : PointedHomotopic f g) :
-    PointedHomotopic (h.comp f) (h.comp g) :=
-  H.elim fun F =>
-    ⟨{ toFun := fun p => h.toFun (F p)
-       continuous_toFun := h.toFun.continuous.comp F.continuous
-       map_zero_left := fun x => congrArg h.toFun (F.map_zero_left x)
-       map_one_left := fun x => congrArg h.toFun (F.map_one_left x)
-       prop' := fun t x hx => congrArg h.toFun (F.prop' t x hx) }⟩
-
-private lemma pointedHomotopic_comp_right {X Y Z : PointedSpace}
-    {g₁ g₂ : PointedMap Y Z} (H : PointedHomotopic g₁ g₂) (f : PointedMap X Y) :
-    PointedHomotopic (g₁.comp f) (g₂.comp f) :=
-  H.elim fun F =>
-    ⟨{ toFun := fun p => F (p.1, f.toFun p.2)
-       continuous_toFun := F.continuous.comp (continuous_fst.prodMk (f.toFun.continuous.comp continuous_snd))
-       map_zero_left := fun x => F.map_zero_left (f.toFun x)
-       map_one_left := fun x => F.map_one_left (f.toFun x)
-       prop' := fun t x hx => by
-         have hx' : f.toFun x ∈ ({Y.pt} : Set Y.carrier) := by
-           rw [Set.mem_singleton_iff] at hx ⊢
-           rw [hx, f.map_pt]
-         exact F.prop' t (f.toFun x) hx' }⟩
-
-private lemma pointedHomotopic_comp {X Y Z : PointedSpace}
-    {g₁ g₂ : PointedMap Y Z} {f₁ f₂ : PointedMap X Y}
-    (Hg : PointedHomotopic g₁ g₂) (Hf : PointedHomotopic f₁ f₂) :
-    PointedHomotopic (g₁.comp f₁) (g₂.comp f₂) :=
-  (pointedHomotopic_comp_left g₁ Hf).trans (pointedHomotopic_comp_right Hg f₂)
-
-private lemma wedgeCod_comp_inl {X Y Z : PointedSpace} (f : PointedMap X Z) (g : PointedMap Y Z) :
-    (wedgeCod f g).comp (wedgeInl X Y) = f := pointedMap_ext fun _ => rfl
-
-private lemma wedgeCod_comp_inr {X Y Z : PointedSpace} (f : PointedMap X Z) (g : PointedMap Y Z) :
-    (wedgeCod f g).comp (wedgeInr X Y) = g := pointedMap_ext fun _ => rfl
-
-private lemma comp_wedgeCod {X Y Z W : PointedSpace}
-    (h : PointedMap Z W) (f : PointedMap X Z) (g : PointedMap Y Z) :
-    h.comp (wedgeCod f g) = wedgeCod (h.comp f) (h.comp g) :=
-  pointedMap_ext fun q => Quotient.inductionOn q fun s => by cases s <;> rfl
-
-private lemma wedgeCod_homotopic {X Y Z : PointedSpace}
-    {f₁ f₂ : PointedMap X Z} {g₁ g₂ : PointedMap Y Z}
-    (Hf : PointedHomotopic f₁ f₂) (Hg : PointedHomotopic g₁ g₂) :
-    PointedHomotopic (wedgeCod f₁ g₁) (wedgeCod f₂ g₂) := by
-  refine Hf.elim fun F => Hg.elim fun G => ?_
-  have hrel : ∀ (t : I) (a b : X.carrier ⊕ Y.carrier), wedgeRel X Y a b →
-      Sum.elim (fun x => F (t, x)) (fun y => G (t, y)) a =
-      Sum.elim (fun x => F (t, x)) (fun y => G (t, y)) b := by
-    intro t a b hab
-    rcases hab with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · rfl
-    · have h1 : F (t, X.pt) = Z.pt := (F.prop' t X.pt rfl).trans f₁.map_pt
-      have h2 : G (t, Y.pt) = Z.pt := (G.prop' t Y.pt rfl).trans g₁.map_pt
-      exact h1.trans h2.symm
-    · have h1 : F (t, X.pt) = Z.pt := (F.prop' t X.pt rfl).trans f₁.map_pt
-      have h2 : G (t, Y.pt) = Z.pt := (G.prop' t Y.pt rfl).trans g₁.map_pt
-      exact h2.trans h1.symm
-  -- Use IsQuotientMap on I × (X ⊕ Y) → I × (X ∨ Y) via compact I
-  have hcont : Continuous (fun p : I × (WedgeSum X Y).carrier =>
-      Quotient.lift (Sum.elim (fun x => F (p.1, x)) (fun y => G (p.1, y))) (hrel p.1) p.2) := by
-    let φ : (X.carrier ⊕ Y.carrier) → C(I, Z.carrier) :=
-      Sum.elim
-        (fun x => ⟨fun t => F (t, x), F.continuous.comp (continuous_id.prodMk continuous_const)⟩)
-        (fun y => ⟨fun t => G (t, y), G.continuous.comp (continuous_id.prodMk continuous_const)⟩)
-    have hφ_cont : Continuous φ :=
-      Continuous.sumElim
-        (ContinuousMap.continuous_of_continuous_uncurry _
-          (F.continuous.comp (continuous_snd.prodMk continuous_fst)))
-        (ContinuousMap.continuous_of_continuous_uncurry _
-          (G.continuous.comp (continuous_snd.prodMk continuous_fst)))
-    have hφ_lift : Continuous (@Quotient.lift _ _ (wedgeSetoid X Y) φ (fun a b hab => ContinuousMap.ext fun t => by
-        cases a <;> cases b <;> exact hrel t _ _ hab)) :=
-      continuous_quot_lift _ hφ_cont
-    have heq : (fun p : I × (WedgeSum X Y).carrier =>
-        @Quotient.lift _ _ (wedgeSetoid X Y) (Sum.elim (fun x => F (p.1, x)) (fun y => G (p.1, y))) (hrel p.1) p.2) =
-        fun p => (@Quotient.lift _ _ (wedgeSetoid X Y) φ (fun a b hab => ContinuousMap.ext fun t => by
-          cases a <;> cases b <;> exact hrel t _ _ hab) p.2) p.1 := by
-      funext ⟨t, q⟩
-      refine Quotient.inductionOn q fun s => by cases s <;> rfl
-    rw [heq]
-    exact continuous_eval.comp ((hφ_lift.comp continuous_snd).prodMk continuous_fst)
-  exact ⟨{
-    toFun := fun p => Quotient.lift (Sum.elim (fun x => F (p.1, x)) (fun y => G (p.1, y))) (hrel p.1) p.2
-    continuous_toFun := hcont
-    map_zero_left := fun q => Quotient.inductionOn q fun s => by
-      cases s with
-      | inl x => exact F.map_zero_left x
-      | inr y => exact G.map_zero_left y
-    map_one_left := fun q => Quotient.inductionOn q fun s => by
-      cases s with
-      | inl x => exact F.map_one_left x
-      | inr y => exact G.map_one_left y
-    prop' := fun t q hq => by
-      rw [Set.mem_singleton_iff] at hq
-      subst hq
-      exact F.prop' t X.pt rfl
-  }⟩
-
-/-! ## Part 1: Reduced Suspension–Loop Adjunction `Σ ⊣ Ω` -/
-
-private lemma suspAdj_left_inv {Y Z : PointedSpace} (f : PointedMap (ReducedSusp Y) Z) :
-    suspAdjFrom (suspAdjTo f) = f :=
-  pointedMap_ext fun q => Quotient.inductionOn q fun _ => rfl
-
-private lemma suspAdj_right_inv {Y Z : PointedSpace} (g : PointedMap Y (LoopSpacePt Z)) :
-    suspAdjTo (suspAdjFrom g) = g :=
-  pointedMap_ext fun _ => Path.ext (funext fun _ => rfl)
-
-private lemma suspAdjTo_homotopic {Y Z : PointedSpace}
-    {f₁ f₂ : PointedMap (ReducedSusp Y) Z} (H : PointedHomotopic f₁ f₂) :
-    PointedHomotopic (suspAdjTo f₁) (suspAdjTo f₂) :=
-  H.elim fun F =>
-    ⟨{ toFun := fun p =>
-        ({ toContinuousMap :=
-            ⟨fun s => F (p.1, suspMk Y s p.2),
-             F.continuous.comp (continuous_const.prodMk
-               (continuous_quotient_mk'.comp (continuous_id.prodMk continuous_const)))⟩
-           source' := by
-             change F (p.1, suspMk Y 0 p.2) = Z.pt
-             have h0 : suspMk Y 0 p.2 = (ReducedSusp Y).pt :=
-               Quotient.sound (Or.inr ⟨Or.inl rfl, Or.inl rfl⟩)
-             rw [h0]
-             exact (F.prop' p.1 (ReducedSusp Y).pt rfl).trans f₁.map_pt
-           target' := by
-             change F (p.1, suspMk Y 1 p.2) = Z.pt
-             have h1 : suspMk Y 1 p.2 = (ReducedSusp Y).pt :=
-               Quotient.sound (Or.inr ⟨Or.inr (Or.inl rfl), Or.inl rfl⟩)
-             rw [h1]
-             exact (F.prop' p.1 (ReducedSusp Y).pt rfl).trans f₁.map_pt } : Path Z.pt Z.pt)
-       continuous_toFun := by
-         change Continuous (fun p : I × Y.carrier => ({ toContinuousMap := _, source' := _, target' := _ } : Path Z.pt Z.pt))
-         rw [continuous_induced_rng]
-         exact ContinuousMap.continuous_of_continuous_uncurry _
-           (F.continuous.comp ((continuous_fst.comp continuous_fst).prodMk
-             (continuous_quotient_mk'.comp (continuous_snd.prodMk (continuous_snd.comp continuous_fst)))))
-       map_zero_left := fun y => Path.ext (funext fun s => F.map_zero_left (suspMk Y s y))
-       map_one_left := fun y => Path.ext (funext fun s => F.map_one_left (suspMk Y s y))
-       prop' := fun t y hy => by
-         rw [Set.mem_singleton_iff] at hy
-         subst hy
-         refine Path.ext (funext fun s => ?_)
-         have hy' : suspMk Y s Y.pt = (ReducedSusp Y).pt :=
-           Quotient.sound (Or.inr ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩)
-         change F (t, suspMk Y s Y.pt) = f₁.toFun (suspMk Y s Y.pt)
-         rw [hy']
-         exact F.prop' t (ReducedSusp Y).pt rfl }⟩
-
-private lemma suspAdjFrom_homotopic {Y Z : PointedSpace}
-    {g₁ g₂ : PointedMap Y (LoopSpacePt Z)} (H : PointedHomotopic g₁ g₂) :
-    PointedHomotopic (suspAdjFrom g₁) (suspAdjFrom g₂) := by
-  refine H.elim fun G => ?_
-  have hbase : ∀ (t : I) (r : I × Y.carrier), SuspBase Y r → loopEval (G (t, r.2)) r.1 = Z.pt := by
-    intro t r hr
-    rcases hr with h0 | h1 | hy
-    · rw [h0]; exact (G (t, r.2)).source
-    · rw [h1]; exact (G (t, r.2)).target
-    · rw [hy]
-      have hG : G (t, Y.pt) = g₁.toFun Y.pt := G.prop' t Y.pt rfl
-      rw [hG, g₁.map_pt]; rfl
-  have hrel : ∀ (t : I) (p q : I × Y.carrier), suspRel Y p q →
-      loopEval (G (t, p.2)) p.1 = loopEval (G (t, q.2)) q.1 := by
-    intro t p q hpq
-    rcases hpq with rfl | ⟨hp, hq⟩
-    · rfl
-    · exact (hbase t p hp).trans (hbase t q hq).symm
-  have hcont : Continuous (fun p : I × (ReducedSusp Y).carrier =>
-      Quotient.lift (fun r : I × Y.carrier => loopEval (G (p.1, r.2)) r.1) (hrel p.1) p.2) := by
-    let φ : I × Y.carrier → C(I, Z.carrier) :=
-      fun r => ⟨fun t => loopEval (G (t, r.2)) r.1,
-        continuous_eval.comp
-          ((continuous_induced_dom.comp (G.continuous.comp (continuous_id.prodMk continuous_const))).prodMk
-            continuous_const)⟩
-    have hφ_cont : Continuous φ :=
-      ContinuousMap.continuous_of_continuous_uncurry _
-        (continuous_eval.comp
-          ((continuous_induced_dom.comp
-            (G.continuous.comp (continuous_snd.prodMk (continuous_snd.comp continuous_fst)))).prodMk
-            (continuous_fst.comp continuous_fst)))
-    have hφ_lift : Continuous (@Quotient.lift _ _ (suspSetoid Y) φ (fun p q hpq => ContinuousMap.ext fun t => hrel t p q hpq)) :=
-      continuous_quot_lift _ hφ_cont
-    have heq : (fun p : I × (ReducedSusp Y).carrier =>
-        @Quotient.lift _ _ (suspSetoid Y) (fun r : I × Y.carrier => loopEval (G (p.1, r.2)) r.1) (hrel p.1) p.2) =
-        fun p => (@Quotient.lift _ _ (suspSetoid Y) φ (fun a b hab => ContinuousMap.ext fun t => hrel t a b hab) p.2) p.1 := by
-      funext ⟨t, q⟩
-      exact Quotient.inductionOn q fun _ => rfl
-    rw [heq]
-    exact continuous_eval.comp ((hφ_lift.comp continuous_snd).prodMk continuous_fst)
-  exact ⟨{
-    toFun := fun p => Quotient.lift (fun r : I × Y.carrier => loopEval (G (p.1, r.2)) r.1) (hrel p.1) p.2
-    continuous_toFun := hcont
-    map_zero_left := fun q => Quotient.inductionOn q fun r => by
-      have hG : G (0, r.2) = g₁.toFun r.2 := G.map_zero_left r.2
-      change loopEval (G (0, r.2)) r.1 = loopEval (g₁.toFun r.2) r.1
-      rw [hG]
-    map_one_left := fun q => Quotient.inductionOn q fun r => by
-      have hG : G (1, r.2) = g₂.toFun r.2 := G.map_one_left r.2
-      change loopEval (G (1, r.2)) r.1 = loopEval (g₂.toFun r.2) r.1
-      rw [hG]
-    prop' := fun t q hq => by
-      rw [Set.mem_singleton_iff] at hq
-      subst hq
-      have hG : G (t, Y.pt) = g₁.toFun Y.pt := G.prop' t Y.pt rfl
-      change loopEval (G (t, Y.pt)) 0 = loopEval (g₁.toFun Y.pt) 0
-      rw [hG]
-  }⟩
-
-private def suspAdjEquiv (Y Z : PointedSpace) :
-    PointedHomotopyClasses (ReducedSusp Y) Z ≃ PointedHomotopyClasses Y (LoopSpacePt Z) where
-  toFun := Quotient.lift (fun f => pointedClass (suspAdjTo f)) fun _ _ h =>
-    Quotient.sound (suspAdjTo_homotopic h)
-  invFun := Quotient.lift (fun g => pointedClass (suspAdjFrom g)) fun _ _ h =>
-    Quotient.sound (suspAdjFrom_homotopic h)
-  left_inv := fun q => Quotient.inductionOn q fun f => by
-    change pointedClass (suspAdjFrom (suspAdjTo f)) = pointedClass f
-    rw [suspAdj_left_inv]
-  right_inv := fun q => Quotient.inductionOn q fun g => by
-    change pointedClass (suspAdjTo (suspAdjFrom g)) = pointedClass g
-    rw [suspAdj_right_inv]
-
-private lemma susp_triangle_left (Y : PointedSpace) :
-    (suspCounit (ReducedSusp Y)).comp (suspMap (suspUnit Y)) = PointedMap.id (ReducedSusp Y) :=
-  pointedMap_ext fun q => Quotient.inductionOn q fun _ => rfl
-
-private lemma susp_triangle_right (X : PointedSpace) :
-    (loopMap (suspCounit X)).comp (suspUnit (LoopSpacePt X)) = PointedMap.id (LoopSpacePt X) :=
-  pointedMap_ext fun _ => Path.ext (funext fun _ => rfl)
-
-/-! ## Part 3: Yoneda Detection for Co-H-Spaces and Homotopy Co-Groups -/
-
-private lemma postCompClass_id {X Z : PointedSpace} (a : PointedHomotopyClasses X Z) :
-    postCompClass (PointedMap.id Z) a = a :=
-  Quotient.inductionOn a fun f => by
-    change pointedClass ((PointedMap.id Z).comp f) = pointedClass f
-    rw [pointedMap_id_comp]
-
-private lemma postCompClass_comp {X Z W V : PointedSpace}
-    (k : PointedMap W V) (h : PointedMap Z W) (a : PointedHomotopyClasses X Z) :
-    postCompClass (k.comp h) a = postCompClass k (postCompClass h a) :=
-  Quotient.inductionOn a fun f => by
-    change pointedClass ((k.comp h).comp f) = pointedClass (k.comp (h.comp f))
-    rw [pointedMap_comp_assoc]
-
-private lemma postCompClass_const {X Z W : PointedSpace} (h : PointedMap Z W) :
-    postCompClass h (constClass X Z) = constClass X W := by
-  change pointedClass (h.comp (PointedMap.const X Z)) = pointedClass (PointedMap.const X W)
-  rw [pointedMap_comp_const]
-
-private lemma pointedClass_exact {X Y : PointedSpace} {f g : PointedMap X Y}
+theorem cls_exact {X Y : PointedSpace} {f g : PointedMap X Y}
     (h : pointedClass f = pointedClass g) : PointedHomotopic f g :=
   Quotient.exact h
 
-private lemma coHSpace_iff_naturalUnitalMagma (X : PointedSpace) :
-    Nonempty (CoHSpace X) ↔ Nonempty (NaturalUnitalMagma X) := by
-  constructor
-  · rintro ⟨C⟩
-    refine ⟨{
-      mul := fun Z => Quotient.lift₂ (fun f g => pointedClass ((wedgeCod f g).comp C.comul))
-        (fun _ _ _ _ hf hg => Quotient.sound
-          (pointedHomotopic_comp_right (wedgeCod_homotopic hf hg) C.comul))
-      one_mul := fun Z a => Quotient.inductionOn a fun f => by
-        change pointedClass ((wedgeCod (PointedMap.const X Z) f).comp C.comul) = pointedClass f
-        have h1 : wedgeCod (PointedMap.const X Z) f = f.comp (wedgeProj₂ X X) := by
-          rw [wedgeProj₂, comp_wedgeCod, pointedMap_comp_const, pointedMap_comp_id]
-        rw [h1, pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left f C.counit_right).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-      mul_one := fun Z a => Quotient.inductionOn a fun f => by
-        change pointedClass ((wedgeCod f (PointedMap.const X Z)).comp C.comul) = pointedClass f
-        have h1 : wedgeCod f (PointedMap.const X Z) = f.comp (wedgeProj₁ X X) := by
-          rw [wedgeProj₁, comp_wedgeCod, pointedMap_comp_id, pointedMap_comp_const]
-        rw [h1, pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left f C.counit_left).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-      natural := fun h a b => Quotient.inductionOn₂ a b fun f g => by
-        change pointedClass (h.comp ((wedgeCod f g).comp C.comul)) =
-          pointedClass ((wedgeCod (h.comp f) (h.comp g)).comp C.comul)
-        rw [← pointedMap_comp_assoc, comp_wedgeCod]
-    }⟩
-  · rintro ⟨M⟩
-    rcases Quotient.exists_rep (M.mul (WedgeSum X X) (pointedClass (wedgeInl X X)) (pointedClass (wedgeInr X X)))
-      with ⟨μ, hμ⟩
-    change pointedClass μ = _ at hμ
-    have hleft : PointedHomotopic ((wedgeProj₁ X X).comp μ) (PointedMap.id X) := by
-      apply pointedClass_exact
-      change postCompClass (wedgeProj₁ X X) (pointedClass μ) = pointedClass (PointedMap.id X)
-      rw [hμ, M.natural]
-      change M.mul X (pointedClass ((wedgeProj₁ X X).comp (wedgeInl X X)))
-        (pointedClass ((wedgeProj₁ X X).comp (wedgeInr X X))) = pointedClass (PointedMap.id X)
-      rw [wedgeProj₁, wedgeCod_comp_inl, wedgeCod_comp_inr]
-      exact M.mul_one X (pointedClass (PointedMap.id X))
-    have hright : PointedHomotopic ((wedgeProj₂ X X).comp μ) (PointedMap.id X) := by
-      apply pointedClass_exact
-      change postCompClass (wedgeProj₂ X X) (pointedClass μ) = pointedClass (PointedMap.id X)
-      rw [hμ, M.natural]
-      change M.mul X (pointedClass ((wedgeProj₂ X X).comp (wedgeInl X X)))
-        (pointedClass ((wedgeProj₂ X X).comp (wedgeInr X X))) = pointedClass (PointedMap.id X)
-      rw [wedgeProj₂, wedgeCod_comp_inl, wedgeCod_comp_inr]
-      exact M.one_mul X (pointedClass (PointedMap.id X))
-    exact ⟨⟨μ, hleft, hright⟩⟩
+theorem hpt {X Z : PointedSpace} {f g : PointedMap X Z}
+    (F : ContinuousMap.HomotopyRel f.toFun g.toFun {X.pt}) (t : I) : F (t, X.pt) = Z.pt :=
+  (F.eq_fst t (Set.mem_singleton _)).trans f.map_pt
 
-private lemma homotopyCoGroup_iff_naturalGroupStructure (X : PointedSpace) :
-    Nonempty (HomotopyCoGroup X) ↔ Nonempty (NaturalGroupStructure X) := by
-  constructor
-  · rintro ⟨G⟩
-    refine ⟨{
-      mul := fun Z => Quotient.lift₂ (fun f g => pointedClass ((wedgeCod f g).comp G.comul))
-        (fun _ _ _ _ hf hg => Quotient.sound
-          (pointedHomotopic_comp_right (wedgeCod_homotopic hf hg) G.comul))
-      one_mul := fun Z a => Quotient.inductionOn a fun f => by
-        change pointedClass ((wedgeCod (PointedMap.const X Z) f).comp G.comul) = pointedClass f
-        have h1 : wedgeCod (PointedMap.const X Z) f = f.comp (wedgeProj₂ X X) := by
-          rw [wedgeProj₂, comp_wedgeCod, pointedMap_comp_const, pointedMap_comp_id]
-        rw [h1, pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left f G.counit_right).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-      mul_one := fun Z a => Quotient.inductionOn a fun f => by
-        change pointedClass ((wedgeCod f (PointedMap.const X Z)).comp G.comul) = pointedClass f
-        have h1 : wedgeCod f (PointedMap.const X Z) = f.comp (wedgeProj₁ X X) := by
-          rw [wedgeProj₁, comp_wedgeCod, pointedMap_comp_id, pointedMap_comp_const]
-        rw [h1, pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left f G.counit_left).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-      natural := fun h a b => Quotient.inductionOn₂ a b fun f g => by
-        change pointedClass (h.comp ((wedgeCod f g).comp G.comul)) =
-          pointedClass ((wedgeCod (h.comp f) (h.comp g)).comp G.comul)
-        rw [← pointedMap_comp_assoc, comp_wedgeCod]
-      mul_assoc := fun Z a b c => Quotient.inductionOn₃ a b c fun f g h => by
-        change pointedClass ((wedgeCod ((wedgeCod f g).comp G.comul) h).comp G.comul) =
-          pointedClass ((wedgeCod f ((wedgeCod g h).comp G.comul)).comp G.comul)
-        have hL : (wedgeCod ((wedgeCod f g).comp G.comul) h).comp G.comul =
-            (wedgeCod f (wedgeCod g h)).comp
-              ((wedgeAssoc X X X).comp ((wedgeMap G.comul (PointedMap.id X)).comp G.comul)) := by
-          rw [← pointedMap_comp_assoc, ← pointedMap_comp_assoc]
-          congr 1
-          apply pointedMap_ext
-          intro q
-          refine Quotient.inductionOn q fun s => ?_
-          cases s with
-          | inl x =>
-            change (wedgeCod f g).toFun (G.comul.toFun x) =
-              (wedgeCod f (wedgeCod g h)).toFun ((wedgeAssoc X X X).toFun (wedgeInl (WedgeSum X X) X |>.toFun (G.comul.toFun x)))
-            generalize G.comul.toFun x = q'
-            exact Quotient.inductionOn q' fun s' => by cases s' <;> rfl
-          | inr x => rfl
-        have hR : (wedgeCod f ((wedgeCod g h).comp G.comul)).comp G.comul =
-            (wedgeCod f (wedgeCod g h)).comp ((wedgeMap (PointedMap.id X) G.comul).comp G.comul) := by
-          rw [← pointedMap_comp_assoc]
-          congr 1
-          apply pointedMap_ext
-          intro q
-          refine Quotient.inductionOn q fun s => ?_
-          cases s with
-          | inl x => rfl
-          | inr x => rfl
-        rw [hL, hR]
-        exact Quotient.sound (pointedHomotopic_comp_left _ G.coassoc)
-      inv := fun Z => Quotient.lift (fun f => pointedClass (f.comp G.coinv))
-        (fun _ _ hf => Quotient.sound (pointedHomotopic_comp_right hf G.coinv))
-      inv_mul_cancel := fun Z a => Quotient.inductionOn a fun f => by
-        change pointedClass ((wedgeCod (f.comp G.coinv) f).comp G.comul) = constClass X Z
-        have h1 : (wedgeCod (f.comp G.coinv) f).comp G.comul =
-            f.comp ((wedgeFold X).comp ((wedgeMap G.coinv (PointedMap.id X)).comp G.comul)) := by
-          rw [← pointedMap_comp_assoc, ← pointedMap_comp_assoc]
-          congr 1
-          apply pointedMap_ext
-          intro q
-          exact Quotient.inductionOn q fun s => by cases s <;> rfl
-        rw [h1]
-        exact Quotient.sound ((pointedHomotopic_comp_left f G.coinv_left).trans
-          (by rw [pointedMap_comp_const]; exact ContinuousMap.HomotopicRel.refl _))
-      mul_inv_cancel := fun Z a => Quotient.inductionOn a fun f => by
-        change pointedClass ((wedgeCod f (f.comp G.coinv)).comp G.comul) = constClass X Z
-        have h1 : (wedgeCod f (f.comp G.coinv)).comp G.comul =
-            f.comp ((wedgeFold X).comp ((wedgeMap (PointedMap.id X) G.coinv).comp G.comul)) := by
-          rw [← pointedMap_comp_assoc, ← pointedMap_comp_assoc]
-          congr 1
-          apply pointedMap_ext
-          intro q
-          exact Quotient.inductionOn q fun s => by cases s <;> rfl
-        rw [h1]
-        exact Quotient.sound ((pointedHomotopic_comp_left f G.coinv_right).trans
-          (by rw [pointedMap_comp_const]; exact ContinuousMap.HomotopicRel.refl _))
-    }⟩
-  · rintro ⟨G⟩
-    rcases Quotient.exists_rep (G.mul (WedgeSum X X) (pointedClass (wedgeInl X X)) (pointedClass (wedgeInr X X)))
-      with ⟨μ, hμ⟩
-    rcases Quotient.exists_rep (G.inv X (pointedClass (PointedMap.id X))) with ⟨ι, hι⟩
-    change pointedClass μ = _ at hμ
-    change pointedClass ι = _ at hι
-    have hleft : PointedHomotopic ((wedgeProj₁ X X).comp μ) (PointedMap.id X) := by
-      apply pointedClass_exact
-      change postCompClass (wedgeProj₁ X X) (pointedClass μ) = pointedClass (PointedMap.id X)
-      rw [hμ, G.natural]
-      change G.mul X (pointedClass ((wedgeProj₁ X X).comp (wedgeInl X X)))
-        (pointedClass ((wedgeProj₁ X X).comp (wedgeInr X X))) = pointedClass (PointedMap.id X)
-      rw [wedgeProj₁, wedgeCod_comp_inl, wedgeCod_comp_inr]
-      exact G.mul_one X (pointedClass (PointedMap.id X))
-    have hright : PointedHomotopic ((wedgeProj₂ X X).comp μ) (PointedMap.id X) := by
-      apply pointedClass_exact
-      change postCompClass (wedgeProj₂ X X) (pointedClass μ) = pointedClass (PointedMap.id X)
-      rw [hμ, G.natural]
-      change G.mul X (pointedClass ((wedgeProj₂ X X).comp (wedgeInl X X)))
-        (pointedClass ((wedgeProj₂ X X).comp (wedgeInr X X))) = pointedClass (PointedMap.id X)
-      rw [wedgeProj₂, wedgeCod_comp_inl, wedgeCod_comp_inr]
-      exact G.one_mul X (pointedClass (PointedMap.id X))
-    have hcoassoc : PointedHomotopic
-        ((wedgeAssoc X X X).comp ((wedgeMap μ (PointedMap.id X)).comp μ))
-        ((wedgeMap (PointedMap.id X) μ).comp μ) := by
-      apply pointedClass_exact
-      let W := WedgeSum X (WedgeSum X X)
-      let i₁ : PointedMap X W := wedgeInl X (WedgeSum X X)
-      let i₂ : PointedMap X W := (wedgeInr X (WedgeSum X X)).comp (wedgeInl X X)
-      let i₃ : PointedMap X W := (wedgeInr X (WedgeSum X X)).comp (wedgeInr X X)
-      have hL : pointedClass ((wedgeAssoc X X X).comp ((wedgeMap μ (PointedMap.id X)).comp μ)) =
-          G.mul W (G.mul W (pointedClass i₁) (pointedClass i₂)) (pointedClass i₃) := by
-        change postCompClass ((wedgeAssoc X X X).comp (wedgeMap μ (PointedMap.id X))) (pointedClass μ) = _
-        rw [hμ, G.natural]
-        congr 1
-        · change postCompClass (wedgeCod i₁ i₂) (pointedClass μ) = _
-          rw [hμ, G.natural]
-          change G.mul W (pointedClass ((wedgeCod i₁ i₂).comp (wedgeInl X X)))
-            (pointedClass ((wedgeCod i₁ i₂).comp (wedgeInr X X))) = _
-          rw [wedgeCod_comp_inl, wedgeCod_comp_inr]
-      have hR : pointedClass ((wedgeMap (PointedMap.id X) μ).comp μ) =
-          G.mul W (pointedClass i₁) (G.mul W (pointedClass i₂) (pointedClass i₃)) := by
-        change postCompClass (wedgeMap (PointedMap.id X) μ) (pointedClass μ) = _
-        rw [hμ, G.natural]
-        congr 1
-        · change postCompClass (wedgeInr X (WedgeSum X X)) (pointedClass μ) = _
-          rw [hμ, G.natural]
-          rfl
-      rw [hL, hR, G.mul_assoc]
-    have hcoinv_left : PointedHomotopic
-        ((wedgeFold X).comp ((wedgeMap ι (PointedMap.id X)).comp μ))
-        (PointedMap.const X X) := by
-      apply pointedClass_exact
-      change postCompClass ((wedgeFold X).comp (wedgeMap ι (PointedMap.id X))) (pointedClass μ) =
-        constClass X X
-      rw [hμ, G.natural]
-      have h1 : postCompClass ((wedgeFold X).comp (wedgeMap ι (PointedMap.id X))) (pointedClass (wedgeInl X X)) =
-          pointedClass ι := by
-        change pointedClass (((wedgeFold X).comp (wedgeMap ι (PointedMap.id X))).comp (wedgeInl X X)) = _
-        congr 1
-      have h2 : postCompClass ((wedgeFold X).comp (wedgeMap ι (PointedMap.id X))) (pointedClass (wedgeInr X X)) =
-          pointedClass (PointedMap.id X) := by
-        change pointedClass (((wedgeFold X).comp (wedgeMap ι (PointedMap.id X))).comp (wedgeInr X X)) = _
-        congr 1
-      rw [h1, h2, hι]
-      exact G.inv_mul_cancel X (pointedClass (PointedMap.id X))
-    have hcoinv_right : PointedHomotopic
-        ((wedgeFold X).comp ((wedgeMap (PointedMap.id X) ι).comp μ))
-        (PointedMap.const X X) := by
-      apply pointedClass_exact
-      change postCompClass ((wedgeFold X).comp (wedgeMap (PointedMap.id X) ι)) (pointedClass μ) =
-        constClass X X
-      rw [hμ, G.natural]
-      have h1 : postCompClass ((wedgeFold X).comp (wedgeMap (PointedMap.id X) ι)) (pointedClass (wedgeInl X X)) =
-          pointedClass (PointedMap.id X) := by
-        change pointedClass (((wedgeFold X).comp (wedgeMap (PointedMap.id X) ι)).comp (wedgeInl X X)) = _
-        congr 1
-      have h2 : postCompClass ((wedgeFold X).comp (wedgeMap (PointedMap.id X) ι)) (pointedClass (wedgeInr X X)) =
-          pointedClass ι := by
-        change pointedClass (((wedgeFold X).comp (wedgeMap (PointedMap.id X) ι)).comp (wedgeInr X X)) = _
-        congr 1
-      rw [h1, h2, hι]
-      exact G.mul_inv_cancel X (pointedClass (PointedMap.id X))
-    exact ⟨{ comul := μ, counit_left := hleft, counit_right := hright,
-             coassoc := hcoassoc, coinv := ι,
-             coinv_left := hcoinv_left, coinv_right := hcoinv_right }⟩
+theorem ph_post {X Z W : PointedSpace} (h : PointedMap Z W) {f g : PointedMap X Z}
+    (hf : PointedHomotopic f g) : PointedHomotopic (h.comp f) (h.comp g) := by
+  obtain ⟨H⟩ := hf
+  exact mkPH
+    { toFun := fun p => h.toFun (H p)
+      continuous_toFun := h.toFun.continuous.comp H.continuous
+      map_zero_left := fun x => congrArg h.toFun (H.map_zero_left x)
+      map_one_left := fun x => congrArg h.toFun (H.map_one_left x)
+      prop' := fun t x hx => congrArg h.toFun (H.prop' t x hx) }
 
-/-! ## Part 2: Every Space Pointed Homotopy Equivalent to `Σ Y` is a Homotopy Co-Group -/
+theorem ph_pre {X X' Z : PointedSpace} (p : PointedMap X X') {f g : PointedMap X' Z}
+    (hf : PointedHomotopic f g) : PointedHomotopic (f.comp p) (g.comp p) := by
+  obtain ⟨H⟩ := hf
+  exact mkPH
+    { toFun := fun q => H (q.1, p.toFun q.2)
+      continuous_toFun :=
+        H.continuous.comp (continuous_fst.prodMk (p.toFun.continuous.comp continuous_snd))
+      map_zero_left := fun x => H.apply_zero (p.toFun x)
+      map_one_left := fun x => H.apply_one (p.toFun x)
+      prop' := fun t x hx => by
+        rw [Set.mem_singleton_iff] at hx
+        subst hx
+        exact H.eq_fst t (Set.mem_singleton_iff.2 p.map_pt) }
 
-private def asPath {Z : PointedSpace} (γ : (LoopSpacePt Z).carrier) : Path Z.pt Z.pt := γ
+theorem comp_const {X Z W : PointedSpace} (h : PointedMap Z W) :
+    h.comp (PointedMap.const X Z) = PointedMap.const X W :=
+  pm_ext fun _ => h.map_pt
 
-private lemma pointedClass_eq {X Y : PointedSpace} {f g : PointedMap X Y}
-    (h : PointedHomotopic f g) : pointedClass f = pointedClass g :=
-  Quotient.sound h
+/-! ## Wedge API -/
 
-private noncomputable def loopMul {Y Z : PointedSpace} (f g : PointedMap Y (LoopSpacePt Z)) :
-    PointedMap Y (LoopSpacePt Z) where
-  toFun :=
-    ⟨fun y => (asPath (f.toFun y)).trans (asPath (g.toFun y)), by
-      change Continuous (fun y : Y.carrier => (asPath (f.toFun y)).trans (asPath (g.toFun y)))
-      rw [continuous_induced_rng]
-      refine ContinuousMap.continuous_of_continuous_uncurry _ ?_
-      let F1 : Y.carrier × I → Z.carrier := fun p =>
-        loopEval (f.toFun p.1) (Set.projIcc 0 1 zero_le_one (2 * (p.2 : ℝ)))
-      let F2 : Y.carrier × I → Z.carrier := fun p =>
-        loopEval (g.toFun p.1) (Set.projIcc 0 1 zero_le_one (2 * (p.2 : ℝ) - 1))
-      have hF1 : Continuous F1 :=
-        continuous_eval.comp
-          ((continuous_induced_dom.comp (f.toFun.continuous.comp continuous_fst)).prodMk
-            ((continuous_projIcc (h := zero_le_one)).comp (continuous_const.mul (continuous_subtype_val.comp continuous_snd))))
-      have hF2 : Continuous F2 :=
-        continuous_eval.comp
-          ((continuous_induced_dom.comp (g.toFun.continuous.comp continuous_fst)).prodMk
-            ((continuous_projIcc (h := zero_le_one)).comp ((continuous_const.mul (continuous_subtype_val.comp continuous_snd)).sub continuous_const)))
-      have heq : (fun p : Y.carrier × I => ((asPath (f.toFun p.1)).trans (asPath (g.toFun p.1))) p.2) =
-          fun p => if (p.2 : ℝ) ≤ 1 / 2 then F1 p else F2 p := by
-        funext ⟨y, t⟩
-        simp only [Path.trans_apply, F1, F2]
-        split_ifs with h
-        · exact congrArg (asPath (f.toFun y)) (Set.projIcc_of_mem zero_le_one ⟨by linarith [t.2.1], by linarith⟩).symm
-        · exact congrArg (asPath (g.toFun y)) (Set.projIcc_of_mem zero_le_one ⟨by linarith, by linarith [t.2.2]⟩).symm
-      change Continuous (fun p : Y.carrier × I => ((asPath (f.toFun p.1)).trans (asPath (g.toFun p.1))) p.2)
-      rw [heq]
-      refine Continuous.if_le hF1 hF2 (continuous_subtype_val.comp continuous_snd) continuous_const ?_
-      intro ⟨y, t⟩ ht
-      simp only [F1, F2]
-      have h1 : Set.projIcc 0 1 zero_le_one (2 * (t : ℝ)) = 1 := by
-        apply Subtype.ext; rw [ht]; norm_num
-      have h2 : Set.projIcc 0 1 zero_le_one (2 * (t : ℝ) - 1) = 0 := by
-        apply Subtype.ext; rw [ht]; norm_num
-      rw [h1, h2]
-      exact (asPath (f.toFun y)).target.trans (asPath (g.toFun y)).source.symm⟩
-  map_pt := Path.ext (funext fun t => by
-    change ((asPath (f.toFun Y.pt)).trans (asPath (g.toFun Y.pt))) t = Z.pt
-    rw [Path.trans_apply]
-    split_ifs <;> simp [asPath, f.map_pt, g.map_pt] <;> rfl)
+theorem comp_cod {X Y Z W : PointedSpace} (h : PointedMap Z W) (f : PointedMap X Z)
+    (g : PointedMap Y Z) : h.comp (wedgeCod f g) = wedgeCod (h.comp f) (h.comp g) :=
+  pm_ext fun q => by rcases q with ⟨s | s⟩ <;> rfl
 
-private def loopInv {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
-    PointedMap Y (LoopSpacePt Z) where
-  toFun :=
-    ⟨fun y => (asPath (f.toFun y)).symm, by
-      change Continuous (fun y : Y.carrier => (asPath (f.toFun y)).symm)
-      rw [continuous_induced_rng]
-      refine ContinuousMap.continuous_of_continuous_uncurry _ ?_
-      have hsymm : Continuous (fun t : I => unitInterval.symm t) :=
-        Continuous.subtype_mk (continuous_const.sub continuous_subtype_val) _
-      exact continuous_eval.comp
-        ((continuous_induced_dom.comp (f.toFun.continuous.comp continuous_fst)).prodMk
-          (hsymm.comp continuous_snd))⟩
-  map_pt := Path.ext (funext fun t => by
-    change (asPath (f.toFun Y.pt)).symm t = Z.pt
-    rw [Path.symm_apply]
-    change loopEval (f.toFun Y.pt) _ = Z.pt
-    rw [f.map_pt]; rfl)
+theorem cod_const_left {X Z : PointedSpace} (g : PointedMap X Z) :
+    wedgeCod (PointedMap.const X Z) g = g.comp (wedgeProj₂ X X) :=
+  pm_ext fun q => by
+    rcases q with ⟨s | s⟩
+    · exact g.map_pt.symm
+    · rfl
 
-private lemma loopMul_homotopic {Y Z : PointedSpace}
-    {f₁ f₂ g₁ g₂ : PointedMap Y (LoopSpacePt Z)}
-    (Hf : PointedHomotopic f₁ f₂) (Hg : PointedHomotopic g₁ g₂) :
-    PointedHomotopic (loopMul f₁ g₁) (loopMul f₂ g₂) := by
-  refine Hf.elim fun F => Hg.elim fun G => ?_
-  refine ⟨{
-    toFun := fun p => (asPath (F p)).trans (asPath (G p))
-    continuous_toFun := by
-      change Continuous (fun p : I × Y.carrier => (asPath (F p)).trans (asPath (G p)))
-      rw [continuous_induced_rng]
-      refine ContinuousMap.continuous_of_continuous_uncurry _ ?_
-      let F1 : (I × Y.carrier) × I → Z.carrier := fun p =>
-        loopEval (F p.1) (Set.projIcc 0 1 zero_le_one (2 * (p.2 : ℝ)))
-      let F2 : (I × Y.carrier) × I → Z.carrier := fun p =>
-        loopEval (G p.1) (Set.projIcc 0 1 zero_le_one (2 * (p.2 : ℝ) - 1))
-      have hFcont : Continuous (fun p : I × Y.carrier => (asPath (F p)).toContinuousMap) :=
-        continuous_induced_dom.comp F.continuous
-      have hGcont : Continuous (fun p : I × Y.carrier => (asPath (G p)).toContinuousMap) :=
-        continuous_induced_dom.comp G.continuous
-      have hF1 : Continuous F1 :=
-        continuous_eval.comp
-          ((hFcont.comp continuous_fst).prodMk
-            ((continuous_projIcc (h := zero_le_one)).comp (continuous_const.mul (continuous_subtype_val.comp continuous_snd))))
-      have hF2 : Continuous F2 :=
-        continuous_eval.comp
-          ((hGcont.comp continuous_fst).prodMk
-            ((continuous_projIcc (h := zero_le_one)).comp ((continuous_const.mul (continuous_subtype_val.comp continuous_snd)).sub continuous_const)))
-      have heq : (fun p : (I × Y.carrier) × I => ((asPath (F p.1)).trans (asPath (G p.1))) p.2) =
-          fun p => if (p.2 : ℝ) ≤ 1 / 2 then F1 p else F2 p := by
-        funext ⟨p, t⟩
-        simp only [Path.trans_apply, F1, F2]
-        split_ifs with h
-        · exact congrArg (asPath (F p)) (Set.projIcc_of_mem zero_le_one ⟨by linarith [t.2.1], by linarith⟩).symm
-        · exact congrArg (asPath (G p)) (Set.projIcc_of_mem zero_le_one ⟨by linarith, by linarith [t.2.2]⟩).symm
-      change Continuous (fun p : (I × Y.carrier) × I => ((asPath (F p.1)).trans (asPath (G p.1))) p.2)
-      rw [heq]
-      refine Continuous.if_le hF1 hF2 (continuous_subtype_val.comp continuous_snd) continuous_const ?_
-      intro ⟨p, t⟩ ht
-      simp only [F1, F2]
-      have h1 : Set.projIcc 0 1 zero_le_one (2 * (t : ℝ)) = 1 := by apply Subtype.ext; rw [ht]; norm_num
-      have h2 : Set.projIcc 0 1 zero_le_one (2 * (t : ℝ) - 1) = 0 := by apply Subtype.ext; rw [ht]; norm_num
-      rw [h1, h2]
-      exact (asPath (F p)).target.trans (asPath (G p)).source.symm
-    map_zero_left := fun y => by
-      have hF : F (0, y) = f₁.toFun y := F.map_zero_left y
-      have hG : G (0, y) = g₁.toFun y := G.map_zero_left y
-      change (asPath (F (0, y))).trans (asPath (G (0, y))) = (asPath (f₁.toFun y)).trans (asPath (g₁.toFun y))
-      rw [hF, hG]
-    map_one_left := fun y => by
-      have hF : F (1, y) = f₂.toFun y := F.map_one_left y
-      have hG : G (1, y) = g₂.toFun y := G.map_one_left y
-      change (asPath (F (1, y))).trans (asPath (G (1, y))) = (asPath (f₂.toFun y)).trans (asPath (g₂.toFun y))
-      rw [hF, hG]
-    prop' := fun t y hy => by
-      rw [Set.mem_singleton_iff] at hy; subst hy
-      have hF : F (t, Y.pt) = f₁.toFun Y.pt := F.prop' t Y.pt rfl
-      have hG : G (t, Y.pt) = g₁.toFun Y.pt := G.prop' t Y.pt rfl
-      change (asPath (F (t, Y.pt))).trans (asPath (G (t, Y.pt))) = (asPath (f₁.toFun Y.pt)).trans (asPath (g₁.toFun Y.pt))
-      rw [hF, hG]
-  }⟩
+theorem cod_const_right {X Z : PointedSpace} (f : PointedMap X Z) :
+    wedgeCod f (PointedMap.const X Z) = f.comp (wedgeProj₁ X X) :=
+  pm_ext fun q => by
+    rcases q with ⟨s | s⟩
+    · rfl
+    · exact f.map_pt.symm
 
-private lemma loopInv_homotopic {Y Z : PointedSpace}
-    {f₁ f₂ : PointedMap Y (LoopSpacePt Z)} (Hf : PointedHomotopic f₁ f₂) :
-    PointedHomotopic (loopInv f₁) (loopInv f₂) :=
-  Hf.elim fun F =>
-    ⟨{ toFun := fun p => (asPath (F p)).symm
-       continuous_toFun := by
-         change Continuous (fun p : I × Y.carrier => (asPath (F p)).symm)
-         rw [continuous_induced_rng]
-         have hsymm : Continuous (fun t : I => unitInterval.symm t) :=
-           Continuous.subtype_mk (continuous_const.sub continuous_subtype_val) _
-         exact ContinuousMap.continuous_of_continuous_uncurry _
-           (continuous_eval.comp
-             ((continuous_induced_dom.comp (F.continuous.comp continuous_fst)).prodMk
-               (hsymm.comp continuous_snd)))
-       map_zero_left := fun y => congrArg Path.symm (F.map_zero_left y)
-       map_one_left := fun y => congrArg Path.symm (F.map_one_left y)
-       prop' := fun t y hy => congrArg Path.symm (F.prop' t y hy) }⟩
+theorem ph_cod {X Y Z : PointedSpace} {f f' : PointedMap X Z} {g g' : PointedMap Y Z}
+    (hf : PointedHomotopic f f') (hg : PointedHomotopic g g') :
+    PointedHomotopic (wedgeCod f g) (wedgeCod f' g') := by
+  obtain ⟨F⟩ := hf
+  obtain ⟨G⟩ := hg
+  let E : I → X.carrier ⊕ Y.carrier → Z.carrier := fun t s =>
+    Sum.elim (fun x => F (t, x)) (fun y => G (t, y)) s
+  have hE : ∀ t (a b : X.carrier ⊕ Y.carrier), wedgeRel X Y a b → E t a = E t b := by
+    intro t a b h
+    rcases h with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · rfl
+    · exact (hpt F t).trans (hpt G t).symm
+    · exact (hpt G t).trans (hpt F t).symm
+  let K : I × (WedgeSum X Y).carrier → Z.carrier := fun p =>
+    Quotient.lift (s := wedgeSetoid X Y) (E p.1) (hE p.1) p.2
+  have hK : Continuous K := by
+    apply isQuotientMap_quotient_mk'.continuous_lift_prod_right
+    have h2 : Continuous (Sum.elim (fun q : I × X.carrier => F q) (fun q : I × Y.carrier => G q) ∘
+        (Homeomorph.prodSumDistrib : I × (X.carrier ⊕ Y.carrier) ≃ₜ _)) :=
+      (F.continuous.sumElim G.continuous).comp (Homeomorph.continuous _)
+    refine h2.congr ?_
+    rintro ⟨t, s | s⟩ <;> rfl
+  exact mkPH
+    { toFun := K
+      continuous_toFun := hK
+      map_zero_left := fun q => by
+        rcases q with ⟨s | s⟩
+        · exact F.apply_zero s
+        · exact G.apply_zero s
+      map_one_left := fun q => by
+        rcases q with ⟨s | s⟩
+        · exact F.apply_one s
+        · exact G.apply_one s
+      prop' := fun t q hq => by
+        rw [Set.mem_singleton_iff] at hq
+        subst hq
+        exact (hpt F t).trans f.map_pt.symm }
 
-private lemma loop_one_mul {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
-    PointedHomotopic (loopMul (PointedMap.const Y (LoopSpacePt Z)) f) f := by
-  -- Reparametrization τ(s, t) = projI ((2*t - (1 - s)) / (1 + s))
-  let τ : I × I → I := fun p =>
-    Set.projIcc 0 1 zero_le_one ((2 * (p.2 : ℝ) - (1 - (p.1 : ℝ))) / (1 + (p.1 : ℝ)))
-  have hτ_cont : Continuous τ :=
-    continuous_projIcc.comp
-      (((continuous_const.mul (continuous_subtype_val.comp continuous_snd)).sub
-        (continuous_const.sub (continuous_subtype_val.comp continuous_fst))).div
-        (continuous_const.add (continuous_subtype_val.comp continuous_fst))
-        (fun p => by linarith [p.1.2.1]))
-  refine ⟨{
-    toFun := fun p =>
-      ({ toContinuousMap :=
-          ⟨fun t => loopEval (f.toFun p.2) (τ (p.1, t)),
-           continuous_eval.comp
-             ((continuous_induced_dom.comp (f.toFun.continuous.comp continuous_const)).prodMk
-               (hτ_cont.comp (continuous_const.prodMk continuous_id)))⟩
-         source' := by
-           have h0 : τ (p.1, 0) = 0 := by
-             apply Subtype.ext
-             dsimp only [τ]
-             have h0c : ((0 : I) : ℝ) = 0 := rfl
-             rw [h0c, Set.projIcc_of_le_left]
-             have h1 : (0 : ℝ) ≤ p.1 := p.1.2.1
-             have h2 : (p.1 : ℝ) ≤ 1 := p.1.2.2
-             exact div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)
-           change loopEval (f.toFun p.2) (τ (p.1, 0)) = Z.pt
-           rw [h0]; exact (f.toFun p.2).source
-         target' := by
-           have h1 : τ (p.1, 1) = 1 := by
-             apply Subtype.ext
-             dsimp only [τ]
-             have h1c : ((1 : I) : ℝ) = 1 := rfl
-             have hd : (1 : ℝ) + (p.1 : ℝ) ≠ 0 := by linarith [p.1.2.1]
-             have heq : (2 * (1 : ℝ) - (1 - (p.1 : ℝ))) / (1 + (p.1 : ℝ)) = 1 := by
-               field_simp [hd]; ring
-             rw [h1c, heq, Set.projIcc_right]
-           change loopEval (f.toFun p.2) (τ (p.1, 1)) = Z.pt
-           rw [h1]; exact (f.toFun p.2).target } : Path Z.pt Z.pt)
-    continuous_toFun := by
-      change Continuous (fun p : I × Y.carrier => ({ toContinuousMap := _, source' := _, target' := _ } : Path Z.pt Z.pt))
-      rw [continuous_induced_rng]
-      exact ContinuousMap.continuous_of_continuous_uncurry _
-        (continuous_eval.comp
-          ((continuous_induced_dom.comp (f.toFun.continuous.comp (continuous_snd.comp continuous_fst))).prodMk
-            (hτ_cont.comp ((continuous_fst.comp continuous_fst).prodMk continuous_snd))))
-    map_zero_left := fun y => Path.ext (funext fun t => by
-      change loopEval (f.toFun y) (τ (0, t)) = ((Path.refl Z.pt).trans (asPath (f.toFun y))) t
-      rw [Path.trans_apply]
-      split_ifs with h
-      · have h0 : τ (0, t) = 0 := by
-          apply Subtype.ext; dsimp only [τ]
-          have h0c : ((0 : I) : ℝ) = 0 := rfl
-          rw [h0c, Set.projIcc_of_le_left]
-          linarith
-        rw [h0]; exact (asPath (f.toFun y)).source
-      · congr 1; apply Subtype.ext; dsimp only [τ]
-        have h0c : ((0 : I) : ℝ) = 0 := rfl
-        have heq : (2 * (t : ℝ) - (1 - 0)) / (1 + 0) = 2 * (t : ℝ) - 1 := by ring
-        rw [h0c, heq, Set.projIcc_of_mem zero_le_one ⟨by linarith, by linarith [t.2.2]⟩])
-    map_one_left := fun y => Path.ext (funext fun t => by
-      change loopEval (f.toFun y) (τ (1, t)) = loopEval (f.toFun y) t
-      congr 1; apply Subtype.ext; dsimp only [τ]
-      have h1c : ((1 : I) : ℝ) = 1 := rfl
-      have heq : (2 * (t : ℝ) - (1 - 1)) / (1 + 1) = t := by ring
-      rw [h1c, heq, Set.projIcc_of_mem zero_le_one t.2])
-    prop' := fun s y hy => by
-      rw [Set.mem_singleton_iff] at hy; subst hy
-      refine Path.ext (funext fun t => ?_)
-      change loopEval (f.toFun Y.pt) (τ (s, t)) = ((Path.refl Z.pt).trans (asPath (f.toFun Y.pt))) t
-      rw [Path.trans_apply]
-      split_ifs <;> simp [asPath, f.map_pt] <;> rfl
-  }⟩
+/-! ## Pre-composition on classes -/
 
-private lemma loop_mul_one {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
-    PointedHomotopic (loopMul f (PointedMap.const Y (LoopSpacePt Z))) f := by
-  let τ : I × I → I := fun p =>
-    Set.projIcc 0 1 zero_le_one (2 * (p.2 : ℝ) / (1 + (p.1 : ℝ)))
-  have hτ_cont : Continuous τ :=
-    continuous_projIcc.comp
-      ((continuous_const.mul (continuous_subtype_val.comp continuous_snd)).div
-        (continuous_const.add (continuous_subtype_val.comp continuous_fst))
-        (fun p => by linarith [p.1.2.1]))
-  refine ⟨{
-    toFun := fun p =>
-      ({ toContinuousMap :=
-          ⟨fun t => loopEval (f.toFun p.2) (τ (p.1, t)),
-           continuous_eval.comp
-             ((continuous_induced_dom.comp (f.toFun.continuous.comp continuous_const)).prodMk
-               (hτ_cont.comp (continuous_const.prodMk continuous_id)))⟩
-         source' := by
-           have h0 : τ (p.1, 0) = 0 := by
-             apply Subtype.ext; dsimp only [τ]; norm_num
-           change loopEval (f.toFun p.2) (τ (p.1, 0)) = Z.pt
-           rw [h0]; exact (f.toFun p.2).source
-         target' := by
-           have h1 : τ (p.1, 1) = 1 := by
-             apply Subtype.ext; dsimp only [τ]
-             have h1c : ((1 : I) : ℝ) = 1 := rfl
-             rw [h1c, Set.projIcc_of_right_le]
-             have hle : (1 : ℝ) + (p.1 : ℝ) ≤ 2 := by linarith [p.1.2.2]
-             have hpos : (0 : ℝ) < 1 + (p.1 : ℝ) := by linarith [p.1.2.1]
-             rw [le_div_iff₀ hpos]; linarith
-           change loopEval (f.toFun p.2) (τ (p.1, 1)) = Z.pt
-           rw [h1]; exact (f.toFun p.2).target } : Path Z.pt Z.pt)
-    continuous_toFun := by
-      change Continuous (fun p : I × Y.carrier => ({ toContinuousMap := _, source' := _, target' := _ } : Path Z.pt Z.pt))
-      rw [continuous_induced_rng]
-      exact ContinuousMap.continuous_of_continuous_uncurry _
-        (continuous_eval.comp
-          ((continuous_induced_dom.comp (f.toFun.continuous.comp (continuous_snd.comp continuous_fst))).prodMk
-            (hτ_cont.comp ((continuous_fst.comp continuous_fst).prodMk continuous_snd))))
-    map_zero_left := fun y => Path.ext (funext fun t => by
-      change loopEval (f.toFun y) (τ (0, t)) = ((asPath (f.toFun y)).trans (Path.refl Z.pt)) t
-      rw [Path.trans_apply]
-      split_ifs with h
-      · congr 1; apply Subtype.ext; dsimp only [τ]
-        have h0c : ((0 : I) : ℝ) = 0 := rfl
-        have heq : 2 * (t : ℝ) / (1 + 0) = 2 * (t : ℝ) := by ring
-        rw [h0c, heq, Set.projIcc_of_mem zero_le_one ⟨by linarith [t.2.1], by linarith⟩]
-      · have h1 : τ (0, t) = 1 := by
-          apply Subtype.ext; dsimp only [τ]
-          have h0c : ((0 : I) : ℝ) = 0 := rfl
-          rw [h0c, Set.projIcc_of_right_le zero_le_one (by linarith)]
-          rfl
-        rw [h1]; exact (asPath (f.toFun y)).target)
-    map_one_left := fun y => Path.ext (funext fun t => by
-      change loopEval (f.toFun y) (τ (1, t)) = loopEval (f.toFun y) t
-      congr 1; apply Subtype.ext; dsimp only [τ]
-      have h1c : ((1 : I) : ℝ) = 1 := rfl
-      have heq : 2 * (t : ℝ) / (1 + 1) = t := by ring
-      rw [h1c, heq, Set.projIcc_of_mem zero_le_one t.2])
-    prop' := fun s y hy => by
-      rw [Set.mem_singleton_iff] at hy; subst hy
-      refine Path.ext (funext fun t => ?_)
-      change loopEval (f.toFun Y.pt) (τ (s, t)) = ((asPath (f.toFun Y.pt)).trans (Path.refl Z.pt)) t
-      rw [Path.trans_apply]
-      split_ifs <;> simp [asPath, f.map_pt] <;> rfl
-  }⟩
+def preCls {X X' Z : PointedSpace} (p : PointedMap X X') :
+    PointedHomotopyClasses X' Z → PointedHomotopyClasses X Z :=
+  Quotient.lift (fun k => pointedClass (k.comp p)) (fun _ _ h => cls_eq (ph_pre p h))
 
-private lemma loop_mul_assoc {Y Z : PointedSpace}
-    (f g h : PointedMap Y (LoopSpacePt Z)) :
-    PointedHomotopic (loopMul (loopMul f g) h) (loopMul f (loopMul g h)) := by
-  -- Reparametrization τ(s, t) mapping [0, (1+s)/4] → [0, 1/4], [(1+s)/4, (2+s)/4] → [1/4, 1/2], [(2+s)/4, 1] → [1/2, 1]
-  let τ : I × I → I := fun p =>
-    let s : ℝ := p.1
-    let t : ℝ := p.2
-    Set.projIcc 0 1 zero_le_one
-      (if t ≤ (1 + s) / 4 then t / (1 + s)
-       else if t ≤ (2 + s) / 4 then t - s / 4
-       else (2 * t - s) / (2 - s))
-  have hτ_cont : Continuous τ := by
-    refine continuous_projIcc.comp ?_
-    have hc1 : Continuous (fun p : I × I => (p.2 : ℝ) / (1 + (p.1 : ℝ))) :=
-      (continuous_subtype_val.comp continuous_snd).div
-        (continuous_const.add (continuous_subtype_val.comp continuous_fst))
-        (fun p => by linarith [p.1.2.1])
-    have hc2 : Continuous (fun p : I × I => (p.2 : ℝ) - (p.1 : ℝ) / 4) :=
-      (continuous_subtype_val.comp continuous_snd).sub
-        ((continuous_subtype_val.comp continuous_fst).div_const 4)
-    have hc3 : Continuous (fun p : I × I => (2 * (p.2 : ℝ) - (p.1 : ℝ)) / (2 - (p.1 : ℝ))) :=
-      ((continuous_const.mul (continuous_subtype_val.comp continuous_snd)).sub
-        (continuous_subtype_val.comp continuous_fst)).div
-        (continuous_const.sub (continuous_subtype_val.comp continuous_fst))
-        (fun p => by linarith [p.1.2.2])
-    have hc23 : Continuous (fun p : I × I =>
-        if (p.2 : ℝ) ≤ (2 + (p.1 : ℝ)) / 4 then (p.2 : ℝ) - (p.1 : ℝ) / 4
-        else (2 * (p.2 : ℝ) - (p.1 : ℝ)) / (2 - (p.1 : ℝ))) := by
-      refine Continuous.if_le hc2 hc3 (continuous_subtype_val.comp continuous_snd)
-        ((continuous_const.add (continuous_subtype_val.comp continuous_fst)).div_const 4) ?_
-      intro p hp
-      have hd : (2 : ℝ) - (p.1 : ℝ) ≠ 0 := by linarith [p.1.2.2]
-      rw [hp]; field_simp [hd]; ring
-    refine Continuous.if_le hc1 hc23 (continuous_subtype_val.comp continuous_snd)
-      ((continuous_const.add (continuous_subtype_val.comp continuous_fst)).div_const 4) ?_
-    intro p hp
-    have hle : (p.2 : ℝ) ≤ (2 + (p.1 : ℝ)) / 4 := by linarith
-    rw [if_pos hle, hp]
-    have hd : (1 : ℝ) + (p.1 : ℝ) ≠ 0 := by linarith [p.1.2.1]
-    field_simp [hd]; ring
-  let lhs : PointedMap Y (LoopSpacePt Z) := loopMul (loopMul f g) h
-  refine ⟨{
-    toFun := fun p =>
-      ({ toContinuousMap :=
-          ⟨fun t => loopEval (lhs.toFun p.2) (τ (p.1, t)),
-           continuous_eval.comp
-             ((continuous_induced_dom.comp (lhs.toFun.continuous.comp continuous_const)).prodMk
-               (hτ_cont.comp (continuous_const.prodMk continuous_id)))⟩
-         source' := by
-           have h0 : τ (p.1, 0) = 0 := by
-             apply Subtype.ext; dsimp only [τ]
-             have h0c : ((0 : I) : ℝ) = 0 := rfl
-             have hle : (0 : ℝ) ≤ (1 + (p.1 : ℝ)) / 4 := by linarith [p.1.2.1]
-             rw [h0c, if_pos hle, zero_div, Set.projIcc_left]
-           change loopEval (lhs.toFun p.2) (τ (p.1, 0)) = Z.pt
-           rw [h0]; exact (lhs.toFun p.2).source
-         target' := by
-           have h1 : τ (p.1, 1) = 1 := by
-             apply Subtype.ext; dsimp only [τ]
-             have h1c : ((1 : I) : ℝ) = 1 := rfl
-             have hgt1 : ¬ ((1 : ℝ) ≤ (1 + (p.1 : ℝ)) / 4) := by linarith [p.1.2.2]
-             have hgt2 : ¬ ((1 : ℝ) ≤ (2 + (p.1 : ℝ)) / 4) := by linarith [p.1.2.2]
-             have hd : (2 : ℝ) - (p.1 : ℝ) ≠ 0 := by linarith [p.1.2.2]
-             have heq : (2 * (1 : ℝ) - (p.1 : ℝ)) / (2 - (p.1 : ℝ)) = 1 := by field_simp [hd]
-             rw [h1c, if_neg hgt1, if_neg hgt2, heq, Set.projIcc_right]
-           change loopEval (lhs.toFun p.2) (τ (p.1, 1)) = Z.pt
-           rw [h1]; exact (lhs.toFun p.2).target } : Path Z.pt Z.pt)
-    continuous_toFun := by
-      change Continuous (fun p : I × Y.carrier => ({ toContinuousMap := _, source' := _, target' := _ } : Path Z.pt Z.pt))
-      rw [continuous_induced_rng]
-      exact ContinuousMap.continuous_of_continuous_uncurry _
-        (continuous_eval.comp
-          ((continuous_induced_dom.comp (lhs.toFun.continuous.comp (continuous_snd.comp continuous_fst))).prodMk
-            (hτ_cont.comp ((continuous_fst.comp continuous_fst).prodMk continuous_snd))))
-    map_zero_left := fun y => Path.ext (funext fun t => by
-      change loopEval (lhs.toFun y) (τ (0, t)) = loopEval (lhs.toFun y) t
-      congr 1; apply Subtype.ext; dsimp only [τ]
-      have h0 : ((0 : I) : ℝ) = 0 := rfl
-      rw [h0]
-      have heq : (if (t : ℝ) ≤ (1 + 0) / 4 then (t : ℝ) / (1 + 0)
-        else if (t : ℝ) ≤ (2 + 0) / 4 then (t : ℝ) - 0 / 4
-        else (2 * (t : ℝ) - 0) / (2 - 0)) = t := by
-        split_ifs <;> ring
-      rw [heq, Set.projIcc_of_mem zero_le_one t.2])
-    map_one_left := fun y => Path.ext (funext fun t => by
-      change loopEval (lhs.toFun y) (τ (1, t)) =
-        ((asPath (f.toFun y)).trans ((asPath (g.toFun y)).trans (asPath (h.toFun y)))) t
-      have h1coe : ((1 : I) : ℝ) = 1 := rfl
-      by_cases h1 : (t : ℝ) ≤ 1 / 2
-      · have hτ : (τ (1, t) : ℝ) = (t : ℝ) / 2 := by
-          dsimp only [τ]; rw [h1coe]
-          have hle : (t : ℝ) ≤ (1 + 1) / 4 := by linarith
-          rw [if_pos hle]
-          have heq : (t : ℝ) / (1 + 1) = (t : ℝ) / 2 := by ring
-          rw [heq, Set.projIcc_of_mem zero_le_one ⟨by linarith [t.2.1], by linarith⟩]
-        change (((asPath (f.toFun y)).trans (asPath (g.toFun y))).trans (asPath (h.toFun y))) (τ (1, t)) = _
-        rw [Path.trans_apply, Path.trans_apply, dif_pos h1]
-        have hle1 : (τ (1, t) : ℝ) ≤ 1 / 2 := by rw [hτ]; linarith
-        have hle2 : 2 * (τ (1, t) : ℝ) ≤ 1 / 2 := by rw [hτ]; linarith
-        rw [dif_pos hle1, Path.trans_apply, dif_pos hle2]
-        congr 1; apply Subtype.ext; change 2 * (2 * (τ (1, t) : ℝ)) = 2 * (t : ℝ); rw [hτ]; ring
-      · by_cases h2 : (t : ℝ) ≤ 3 / 4
-        · have hτ : (τ (1, t) : ℝ) = (t : ℝ) - 1 / 4 := by
-            dsimp only [τ]; rw [h1coe]
-            have hgt : ¬ ((t : ℝ) ≤ (1 + 1) / 4) := by linarith
-            have hle : (t : ℝ) ≤ (2 + 1) / 4 := by linarith
-            rw [if_neg hgt, if_pos hle]
-            rw [Set.projIcc_of_mem zero_le_one ⟨by linarith, by linarith⟩]
-          change (((asPath (f.toFun y)).trans (asPath (g.toFun y))).trans (asPath (h.toFun y))) (τ (1, t)) = _
-          rw [Path.trans_apply, Path.trans_apply, dif_neg h1]
-          have hle1 : (τ (1, t) : ℝ) ≤ 1 / 2 := by rw [hτ]; linarith
-          have hgt2 : ¬ (2 * (τ (1, t) : ℝ) ≤ 1 / 2) := by rw [hτ]; linarith
-          have hle3 : 2 * (t : ℝ) - 1 ≤ 1 / 2 := by linarith
-          rw [dif_pos hle1, Path.trans_apply, dif_neg hgt2, Path.trans_apply, dif_pos hle3]
-          congr 1; apply Subtype.ext; change 2 * (2 * (τ (1, t) : ℝ)) - 1 = 2 * (2 * (t : ℝ) - 1); rw [hτ]; ring
-        · have hτ : (τ (1, t) : ℝ) = 2 * (t : ℝ) - 1 := by
-            dsimp only [τ]; rw [h1coe]
-            have hgt1 : ¬ ((t : ℝ) ≤ (1 + 1) / 4) := by linarith
-            have hgt2 : ¬ ((t : ℝ) ≤ (2 + 1) / 4) := by linarith
-            rw [if_neg hgt1, if_neg hgt2]
-            have heq : (2 * (t : ℝ) - 1) / (2 - 1) = 2 * (t : ℝ) - 1 := by ring
-            rw [heq, Set.projIcc_of_mem zero_le_one ⟨by linarith, by linarith [t.2.2]⟩]
-          change (((asPath (f.toFun y)).trans (asPath (g.toFun y))).trans (asPath (h.toFun y))) (τ (1, t)) = _
-          rw [Path.trans_apply, Path.trans_apply, dif_neg h1]
-          have hgt1 : ¬ ((τ (1, t) : ℝ) ≤ 1 / 2) := by rw [hτ]; linarith
-          have hgt3 : ¬ (2 * (t : ℝ) - 1 ≤ 1 / 2) := by linarith
-          rw [dif_neg hgt1, Path.trans_apply, dif_neg hgt3]
-          congr 1; apply Subtype.ext; change 2 * (τ (1, t) : ℝ) - 1 = 2 * (2 * (t : ℝ) - 1) - 1; rw [hτ])
-    prop' := fun s y hy => by
-      rw [Set.mem_singleton_iff] at hy; subst hy
-      refine Path.ext (funext fun t => ?_)
-      change loopEval (lhs.toFun Y.pt) (τ (s, t)) = loopEval (lhs.toFun Y.pt) t
-      rw [lhs.map_pt]; rfl
-  }⟩
+theorem preCls_const {X X' Z : PointedSpace} (p : PointedMap X X') :
+    preCls p (constClass X' Z) = constClass X Z :=
+  congrArg pointedClass (pm_ext fun _ => rfl)
 
-private lemma loop_mul_inv_cancel {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
-    PointedHomotopic (loopMul f (loopInv f)) (PointedMap.const Y (LoopSpacePt Z)) := by
-  let τ : I × I → I := fun p =>
-    Set.projIcc 0 1 zero_le_one (if (p.2 : ℝ) ≤ 1 / 2 then (1 - (p.1 : ℝ)) * (2 * (p.2 : ℝ))
-      else (1 - (p.1 : ℝ)) * (2 - 2 * (p.2 : ℝ)))
-  have hτ_cont : Continuous τ := by
-    refine continuous_projIcc.comp ?_
-    refine Continuous.if_le
-      ((continuous_const.sub (continuous_subtype_val.comp continuous_fst)).mul
-        (continuous_const.mul (continuous_subtype_val.comp continuous_snd)))
-      ((continuous_const.sub (continuous_subtype_val.comp continuous_fst)).mul
-        (continuous_const.sub (continuous_const.mul (continuous_subtype_val.comp continuous_snd))))
-      (continuous_subtype_val.comp continuous_snd) continuous_const ?_
-    intro p hp; rw [hp]; ring
-  refine ⟨{
-    toFun := fun p =>
-      ({ toContinuousMap :=
-          ⟨fun t => loopEval (f.toFun p.2) (τ (p.1, t)),
-           continuous_eval.comp
-             ((continuous_induced_dom.comp (f.toFun.continuous.comp continuous_const)).prodMk
-               (hτ_cont.comp (continuous_const.prodMk continuous_id)))⟩
-         source' := by
-           have h0 : τ (p.1, 0) = 0 := by apply Subtype.ext; dsimp only [τ]; norm_num
-           change loopEval (f.toFun p.2) (τ (p.1, 0)) = Z.pt
-           rw [h0]; exact (f.toFun p.2).source
-         target' := by
-           have h1 : τ (p.1, 1) = 0 := by apply Subtype.ext; dsimp only [τ]; norm_num
-           change loopEval (f.toFun p.2) (τ (p.1, 1)) = Z.pt
-           rw [h1]; exact (f.toFun p.2).source } : Path Z.pt Z.pt)
-    continuous_toFun := by
-      change Continuous (fun p : I × Y.carrier => ({ toContinuousMap := _, source' := _, target' := _ } : Path Z.pt Z.pt))
-      rw [continuous_induced_rng]
-      exact ContinuousMap.continuous_of_continuous_uncurry _
-        (continuous_eval.comp
-          ((continuous_induced_dom.comp (f.toFun.continuous.comp (continuous_snd.comp continuous_fst))).prodMk
-            (hτ_cont.comp ((continuous_fst.comp continuous_fst).prodMk continuous_snd))))
-    map_zero_left := fun y => Path.ext (funext fun t => by
-      change loopEval (f.toFun y) (τ (0, t)) = ((asPath (f.toFun y)).trans (asPath (f.toFun y)).symm) t
-      rw [Path.trans_apply]
-      split_ifs with h
-      · congr 1; apply Subtype.ext; dsimp only [τ]
-        rw [if_pos h]
-        have heq : (1 - (0 : ℝ)) * (2 * (t : ℝ)) = 2 * (t : ℝ) := by ring
-        change (Set.projIcc 0 1 zero_le_one ((1 - (0 : ℝ)) * (2 * (t : ℝ))) : ℝ) = 2 * (t : ℝ)
-        rw [heq, Set.projIcc_of_mem]
-        exact ⟨by linarith [t.2.1], by linarith⟩
-      · rw [Path.symm_apply]
-        congr 1; apply Subtype.ext; dsimp only [τ]
-        rw [if_neg h]
-        have heq : (1 - (0 : ℝ)) * (2 - 2 * (t : ℝ)) = 1 - (2 * (t : ℝ) - 1) := by ring
-        change (Set.projIcc 0 1 zero_le_one ((1 - (0 : ℝ)) * (2 - 2 * (t : ℝ))) : ℝ) = 1 - (2 * (t : ℝ) - 1)
-        rw [heq, Set.projIcc_of_mem]
-        exact ⟨by linarith [t.2.2], by linarith⟩)
-    map_one_left := fun y => Path.ext (funext fun t => by
-      have h0 : τ (1, t) = 0 := by
-        apply Subtype.ext; dsimp only [τ]; split_ifs <;> norm_num
-      change loopEval (f.toFun y) (τ (1, t)) = Z.pt
-      rw [h0]; exact (f.toFun y).source)
-    prop' := fun s y hy => by
-      rw [Set.mem_singleton_iff] at hy; subst hy
-      refine Path.ext (funext fun t => ?_)
-      change loopEval (f.toFun Y.pt) (τ (s, t)) = ((asPath (f.toFun Y.pt)).trans (asPath (f.toFun Y.pt)).symm) t
-      rw [Path.trans_apply]
-      split_ifs <;> simp [asPath, f.map_pt] <;> rfl
-  }⟩
+theorem preCls_post {X X' Z W : PointedSpace} (p : PointedMap X X') (h : PointedMap Z W)
+    (a : PointedHomotopyClasses X' Z) :
+    postCompClass h (preCls p a) = preCls p (postCompClass h a) :=
+  Quotient.inductionOn a fun _ => rfl
 
-private lemma loop_inv_mul_cancel {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
-    PointedHomotopic (loopMul (loopInv f) f) (PointedMap.const Y (LoopSpacePt Z)) := by
-  have h1 : loopMul (loopInv f) f = loopMul (loopInv f) (loopInv (loopInv f)) :=
-    pointedMap_ext fun y => by
-      change (asPath (f.toFun y)).symm.trans (asPath (f.toFun y)) =
-        (asPath (f.toFun y)).symm.trans (asPath (f.toFun y)).symm.symm
-      rw [Path.symm_symm]
-  rw [h1]
-  exact loop_mul_inv_cancel (loopInv f)
+theorem preCls_retract {X W Z : PointedSpace} {r : PointedMap W X} {s : PointedMap X W}
+    (hs : PointedHomotopic (r.comp s) (PointedMap.id X)) (a : PointedHomotopyClasses X Z) :
+    preCls s (preCls r a) = a :=
+  Quotient.inductionOn a fun k => cls_eq (ph_post k hs)
 
-private noncomputable def reducedSuspNaturalGroup (Y : PointedSpace) : NaturalGroupStructure (ReducedSusp Y) where
-  mul := fun Z a b =>
-    (suspAdjEquiv Y Z).symm
-      (Quotient.lift₂ (fun f g => pointedClass (loopMul f g))
-        (fun _ _ _ _ hf hg => pointedClass_eq (loopMul_homotopic hf hg))
-        (suspAdjEquiv Y Z a) (suspAdjEquiv Y Z b))
-  one_mul := fun Z a => Quotient.inductionOn a fun f => by
-    have hconst : suspAdjEquiv Y Z (constClass (ReducedSusp Y) Z) = constClass Y (LoopSpacePt Z) := by
-      change pointedClass (suspAdjTo (PointedMap.const (ReducedSusp Y) Z)) = pointedClass (PointedMap.const Y (LoopSpacePt Z))
-      exact congrArg pointedClass (pointedMap_ext fun _ => Path.ext (funext fun _ => rfl))
-    rw [hconst]
-    have h := pointedClass_eq (loop_one_mul (suspAdjTo f))
-    change (suspAdjEquiv Y Z).symm (pointedClass (loopMul (PointedMap.const Y (LoopSpacePt Z)) (suspAdjTo f))) = _
-    rw [h]
-    exact (suspAdjEquiv Y Z).symm_apply_apply (pointedClass f)
-  mul_one := fun Z a => Quotient.inductionOn a fun f => by
-    have hconst : suspAdjEquiv Y Z (constClass (ReducedSusp Y) Z) = constClass Y (LoopSpacePt Z) := by
-      change pointedClass (suspAdjTo (PointedMap.const (ReducedSusp Y) Z)) = pointedClass (PointedMap.const Y (LoopSpacePt Z))
-      exact congrArg pointedClass (pointedMap_ext fun _ => Path.ext (funext fun _ => rfl))
-    rw [hconst]
-    have h := pointedClass_eq (loop_mul_one (suspAdjTo f))
-    change (suspAdjEquiv Y Z).symm (pointedClass (loopMul (suspAdjTo f) (PointedMap.const Y (LoopSpacePt Z)))) = _
-    rw [h]
-    exact (suspAdjEquiv Y Z).symm_apply_apply (pointedClass f)
-  natural := fun h a b => Quotient.inductionOn₂ a b fun f g => by
-    change pointedClass (h.comp (suspAdjFrom (loopMul (suspAdjTo f) (suspAdjTo g)))) =
-      pointedClass (suspAdjFrom (loopMul (suspAdjTo (h.comp f)) (suspAdjTo (h.comp g))))
-    congr 1
-    apply pointedMap_ext
-    intro q
-    refine Quotient.inductionOn q fun ⟨t, y⟩ => ?_
-    change h.toFun (((asPath ((suspAdjTo f).toFun y)).trans (asPath ((suspAdjTo g).toFun y))) t) =
-      (((asPath ((suspAdjTo (h.comp f)).toFun y)).trans (asPath ((suspAdjTo (h.comp g)).toFun y)))) t
-    rw [Path.trans_apply, Path.trans_apply]
-    split_ifs <;> rfl
-  mul_assoc := fun Z a b c => Quotient.inductionOn₃ a b c fun f g h => by
-    have h1 : suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopMul (suspAdjTo f) (suspAdjTo g)))) =
-        pointedClass (loopMul (suspAdjTo f) (suspAdjTo g)) := (suspAdjEquiv Y Z).apply_symm_apply _
-    have h2 : suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopMul (suspAdjTo g) (suspAdjTo h)))) =
-        pointedClass (loopMul (suspAdjTo g) (suspAdjTo h)) := (suspAdjEquiv Y Z).apply_symm_apply _
-    change (suspAdjEquiv Y Z).symm
-        (Quotient.lift₂ _ _ (suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopMul (suspAdjTo f) (suspAdjTo g)))))
-          (pointedClass (suspAdjTo h))) =
-      (suspAdjEquiv Y Z).symm
-        (Quotient.lift₂ _ _ (pointedClass (suspAdjTo f))
-          (suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopMul (suspAdjTo g) (suspAdjTo h))))))
-    rw [h1, h2]
-    exact congrArg (suspAdjEquiv Y Z).symm (pointedClass_eq (loop_mul_assoc (suspAdjTo f) (suspAdjTo g) (suspAdjTo h)))
-  inv := fun Z a =>
-    (suspAdjEquiv Y Z).symm
-      (Quotient.lift (fun f => pointedClass (loopInv f))
-        (fun _ _ hf => pointedClass_eq (loopInv_homotopic hf))
-        (suspAdjEquiv Y Z a))
-  inv_mul_cancel := fun Z a => Quotient.inductionOn a fun f => by
-    have h1 : suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopInv (suspAdjTo f)))) =
-        pointedClass (loopInv (suspAdjTo f)) := (suspAdjEquiv Y Z).apply_symm_apply _
-    change (suspAdjEquiv Y Z).symm
-      (Quotient.lift₂ _ _ (suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopInv (suspAdjTo f)))))
-        (pointedClass (suspAdjTo f))) = constClass (ReducedSusp Y) Z
-    rw [h1]
-    change (suspAdjEquiv Y Z).symm (pointedClass (loopMul (loopInv (suspAdjTo f)) (suspAdjTo f))) = _
-    rw [pointedClass_eq (loop_inv_mul_cancel (suspAdjTo f))]
-    change pointedClass (suspAdjFrom (PointedMap.const Y (LoopSpacePt Z))) = constClass (ReducedSusp Y) Z
-    congr 1; exact pointedMap_ext fun q => Quotient.inductionOn q fun _ => rfl
-  mul_inv_cancel := fun Z a => Quotient.inductionOn a fun f => by
-    have h1 : suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopInv (suspAdjTo f)))) =
-        pointedClass (loopInv (suspAdjTo f)) := (suspAdjEquiv Y Z).apply_symm_apply _
-    change (suspAdjEquiv Y Z).symm
-      (Quotient.lift₂ _ _ (pointedClass (suspAdjTo f))
-        (suspAdjEquiv Y Z ((suspAdjEquiv Y Z).symm (pointedClass (loopInv (suspAdjTo f)))))) = constClass (ReducedSusp Y) Z
-    rw [h1]
-    change (suspAdjEquiv Y Z).symm (pointedClass (loopMul (suspAdjTo f) (loopInv (suspAdjTo f)))) = _
-    rw [pointedClass_eq (loop_mul_inv_cancel (suspAdjTo f))]
-    change pointedClass (suspAdjFrom (PointedMap.const Y (LoopSpacePt Z))) = constClass (ReducedSusp Y) Z
-    congr 1; exact pointedMap_ext fun q => Quotient.inductionOn q fun _ => rfl
+def preEquiv {X X' : PointedSpace} (E : PointedHomotopyEquiv X X') (Z : PointedSpace) :
+    PointedHomotopyClasses X Z ≃ PointedHomotopyClasses X' Z where
+  toFun := preCls E.invFun
+  invFun := preCls E.toFun
+  left_inv a := preCls_retract E.left_inv a
+  right_inv a := preCls_retract E.right_inv a
 
-private def preCompClass {X Y Z : PointedSpace} (f : PointedMap X Y) :
-    PointedHomotopyClasses Y Z → PointedHomotopyClasses X Z :=
-  Quotient.lift (fun g => pointedClass (g.comp f)) fun _ _ hg =>
-    Quotient.sound (pointedHomotopic_comp_right hg f)
+/-! ## Transport of natural group structures -/
 
-private def transportNaturalGroup {X Y : PointedSpace}
-    (e : PointedHomotopyEquiv X Y) (G : NaturalGroupStructure Y) :
+def transportNG {X : PointedSpace} (G : PointedSpace → Type)
+    (post : ∀ {Z W : PointedSpace}, PointedMap Z W → G Z → G W)
+    (e : ∀ Z, PointedHomotopyClasses X Z ≃ G Z)
+    (he : ∀ {Z W : PointedSpace} (h : PointedMap Z W) (a : PointedHomotopyClasses X Z),
+      e W (postCompClass h a) = post h (e Z a))
+    (one : ∀ Z, G Z) (hone : ∀ Z, e Z (constClass X Z) = one Z)
+    (m : ∀ Z, G Z → G Z → G Z) (iv : ∀ Z, G Z → G Z)
+    (h1m : ∀ Z a, m Z (one Z) a = a) (hm1 : ∀ Z a, m Z a (one Z) = a)
+    (hnat : ∀ {Z W : PointedSpace} (h : PointedMap Z W) (a b : G Z),
+      post h (m Z a b) = m W (post h a) (post h b))
+    (hassoc : ∀ Z a b c, m Z (m Z a b) c = m Z a (m Z b c))
+    (hiv1 : ∀ Z a, m Z (iv Z a) a = one Z) (hiv2 : ∀ Z a, m Z a (iv Z a) = one Z) :
     NaturalGroupStructure X where
-  mul := fun Z a b => preCompClass e.toFun (G.mul Z (preCompClass e.invFun a) (preCompClass e.invFun b))
-  one_mul := fun Z a => Quotient.inductionOn a fun f => by
-    have hc : preCompClass e.invFun (constClass X Z) = constClass Y Z := by
-      change pointedClass ((PointedMap.const X Z).comp e.invFun) = constClass Y Z
-      rw [pointedMap_const_comp]; rfl
-    rw [hc, G.one_mul]
-    change pointedClass ((f.comp e.invFun).comp e.toFun) = pointedClass f
-    rw [pointedMap_comp_assoc]
-    exact Quotient.sound ((pointedHomotopic_comp_left f e.left_inv).trans
-      (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-  mul_one := fun Z a => Quotient.inductionOn a fun f => by
-    have hc : preCompClass e.invFun (constClass X Z) = constClass Y Z := by
-      change pointedClass ((PointedMap.const X Z).comp e.invFun) = constClass Y Z
-      rw [pointedMap_const_comp]; rfl
-    rw [hc, G.mul_one]
-    change pointedClass ((f.comp e.invFun).comp e.toFun) = pointedClass f
-    rw [pointedMap_comp_assoc]
-    exact Quotient.sound ((pointedHomotopic_comp_left f e.left_inv).trans
-      (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-  natural := fun {Z W} h a b => by
-    have hcomm : ∀ {A B : PointedSpace} (k : PointedMap A B) (u : PointedHomotopyClasses B Z),
-        postCompClass h (preCompClass k u) = preCompClass k (postCompClass h u) :=
-      fun k u => Quotient.inductionOn u fun g => by
-        change pointedClass (h.comp (g.comp k)) = pointedClass ((h.comp g).comp k)
-        rw [pointedMap_comp_assoc]
-    rw [hcomm, G.natural, hcomm, hcomm]
-  mul_assoc := fun Z a b c => by
-    have hrt : ∀ u : PointedHomotopyClasses Y Z,
-        preCompClass e.invFun (preCompClass e.toFun u) = u :=
-      fun u => Quotient.inductionOn u fun g => by
-        change pointedClass ((g.comp e.toFun).comp e.invFun) = pointedClass g
-        rw [pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left g e.right_inv).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-    rw [hrt, hrt, G.mul_assoc]
-  inv := fun Z a => preCompClass e.toFun (G.inv Z (preCompClass e.invFun a))
-  inv_mul_cancel := fun Z a => by
-    have hrt : ∀ u : PointedHomotopyClasses Y Z,
-        preCompClass e.invFun (preCompClass e.toFun u) = u :=
-      fun u => Quotient.inductionOn u fun g => by
-        change pointedClass ((g.comp e.toFun).comp e.invFun) = pointedClass g
-        rw [pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left g e.right_inv).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-    rw [hrt, G.inv_mul_cancel]
-    change pointedClass ((PointedMap.const Y Z).comp e.toFun) = constClass X Z
-    rw [pointedMap_const_comp]; rfl
-  mul_inv_cancel := fun Z a => by
-    have hrt : ∀ u : PointedHomotopyClasses Y Z,
-        preCompClass e.invFun (preCompClass e.toFun u) = u :=
-      fun u => Quotient.inductionOn u fun g => by
-        change pointedClass ((g.comp e.toFun).comp e.invFun) = pointedClass g
-        rw [pointedMap_comp_assoc]
-        exact Quotient.sound ((pointedHomotopic_comp_left g e.right_inv).trans
-          (by rw [pointedMap_comp_id]; exact ContinuousMap.HomotopicRel.refl _))
-    rw [hrt, G.mul_inv_cancel]
-    change pointedClass ((PointedMap.const Y Z).comp e.toFun) = constClass X Z
-    rw [pointedMap_const_comp]; rfl
+  mul Z a b := (e Z).symm (m Z (e Z a) (e Z b))
+  one_mul Z a := by simp only [hone, h1m, Equiv.symm_apply_apply]
+  mul_one Z a := by simp only [hone, hm1, Equiv.symm_apply_apply]
+  natural {Z W} h a b := by
+    apply (e W).injective
+    simp only [he, Equiv.apply_symm_apply, hnat]
+  mul_assoc Z a b c := by simp only [Equiv.apply_symm_apply, hassoc]
+  inv Z a := (e Z).symm (iv Z (e Z a))
+  inv_mul_cancel Z a := by
+    simp only [Equiv.apply_symm_apply, hiv1, ← hone, Equiv.symm_apply_apply]
+  mul_inv_cancel Z a := by
+    simp only [Equiv.apply_symm_apply, hiv2, ← hone, Equiv.symm_apply_apply]
 
-private lemma homotopyCoGroup_of_equiv_susp (X Y : PointedSpace)
-    (he : Nonempty (PointedHomotopyEquiv X (ReducedSusp Y))) :
-    Nonempty (HomotopyCoGroup X) := by
-  rcases he with ⟨e⟩
-  exact (homotopyCoGroup_iff_naturalGroupStructure X).mpr
-    ⟨transportNaturalGroup e (reducedSuspNaturalGroup Y)⟩
+def transportRep {X X' : PointedSpace} (E : PointedHomotopyEquiv X X')
+    (N : NaturalGroupStructure X') : NaturalGroupStructure X :=
+  transportNG (X := X) (fun Z => PointedHomotopyClasses X' Z) (fun h a => postCompClass h a)
+    (fun Z => preEquiv E Z) (fun h a => (preCls_post E.invFun h a).symm)
+    (fun Z => constClass X' Z) (fun Z => preCls_const E.invFun)
+    N.mul N.inv N.one_mul N.mul_one (fun h a b => N.natural h a b) N.mul_assoc
+    N.inv_mul_cancel N.mul_inv_cancel
 
-/-! ## Part 4: Diagonal Factorization & Reduced Cup-Product Vanishing -/
+def retractMagma {X W : PointedSpace} (N : NaturalUnitalMagma W) (r : PointedMap W X)
+    (s : PointedMap X W) (hs : PointedHomotopic (r.comp s) (PointedMap.id X)) :
+    NaturalUnitalMagma X where
+  mul Z a b := preCls s (N.mul Z (preCls r a) (preCls r b))
+  one_mul Z a := by simp only [preCls_const, N.one_mul, preCls_retract hs]
+  mul_one Z a := by simp only [preCls_const, N.mul_one, preCls_retract hs]
+  natural h a b := by simp only [preCls_post, N.natural]
 
-private lemma diag_factor_and_cup_vanish (X : PointedSpace) (C : CoHSpace X) :
-    PointedHomotopic ((wedgeIncl X X).comp C.comul) (diagMap X) ∧
-    ∀ (R : ReducedCohomologyCupData) (a b : R.H X), R.cup a b = R.zero X := by
-  have hdiag : PointedHomotopic ((wedgeIncl X X).comp C.comul) (diagMap X) := by
-    refine C.counit_left.elim fun H1 => C.counit_right.elim fun H2 => ?_
-    refine ⟨{
-      toFun := fun p => (H1 p, H2 p)
+/-! ## Loop multiplication -/
+
+theorem evalc {A : Type} [TopologicalSpace A] {Z : PointedSpace} {F : A → Path Z.pt Z.pt}
+    {T : A → I} (hF : Continuous F) (hT : Continuous T) : Continuous fun a => F a (T a) :=
+  hF.eval hT
+
+def pmul {Y Z : PointedSpace} (f g : PointedMap Y (LoopSpacePt Z)) :
+    PointedMap Y (LoopSpacePt Z) where
+  toFun := ⟨fun y => ((lp Z (f.toFun y)).trans (lp Z (g.toFun y)) :
+      Path Z.pt Z.pt),
+    Continuous.path_trans (f := fun y => (lp Z (f.toFun y)))
+      (g := fun y => (lp Z (g.toFun y))) f.toFun.continuous g.toFun.continuous⟩
+  map_pt := by
+    show (lp Z (f.toFun Y.pt)).trans (lp Z (g.toFun Y.pt)) = Path.refl Z.pt
+    rw [f.map_pt, g.map_pt]
+    exact Path.refl_trans_refl
+
+def psymm {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
+    PointedMap Y (LoopSpacePt Z) where
+  toFun := ⟨fun y => (lp Z ((lp Z (f.toFun y)).symm)),
+    Path.continuous_symm.comp (f := fun y => (lp Z (f.toFun y))) f.toFun.continuous⟩
+  map_pt := by
+    show (lp Z (f.toFun Y.pt)).symm = Path.refl Z.pt
+    rw [f.map_pt]
+    rfl
+
+theorem ph_pmul {Y Z : PointedSpace} {f f' g g' : PointedMap Y (LoopSpacePt Z)}
+    (hf : PointedHomotopic f f') (hg : PointedHomotopic g g') :
+    PointedHomotopic (pmul f g) (pmul f' g') := by
+  obtain ⟨F⟩ := hf
+  obtain ⟨G⟩ := hg
+  exact mkPH
+    { toFun := fun p => (lp Z ((lp Z (F p)).trans (lp Z (G p))))
+      continuous_toFun := Continuous.path_trans (f := fun p => (lp Z (F p)))
+        (g := fun p => (lp Z (G p))) F.continuous G.continuous
+      map_zero_left := fun y => by
+        show (lp Z (F (0, y))).trans (lp Z (G (0, y))) = _
+        rw [F.apply_zero, G.apply_zero]
+        rfl
+      map_one_left := fun y => by
+        show (lp Z (F (1, y))).trans (lp Z (G (1, y))) = _
+        rw [F.apply_one, G.apply_one]
+        rfl
+      prop' := fun t y hy => by
+        rw [Set.mem_singleton_iff] at hy
+        subst hy
+        show (lp Z (F (t, Y.pt))).trans (lp Z (G (t, Y.pt))) = _
+        rw [hpt F t, hpt G t, (pmul f g).map_pt]
+        exact Path.refl_trans_refl }
+
+theorem ph_psymm {Y Z : PointedSpace} {f f' : PointedMap Y (LoopSpacePt Z)}
+    (hf : PointedHomotopic f f') : PointedHomotopic (psymm f) (psymm f') := by
+  obtain ⟨F⟩ := hf
+  exact mkPH
+    { toFun := fun p => (lp Z ((lp Z (F p)).symm))
+      continuous_toFun :=
+        Path.continuous_symm.comp (f := fun p => (lp Z (F p))) F.continuous
+      map_zero_left := fun y => by
+        show (lp Z (F (0, y))).symm = _
+        rw [F.apply_zero]
+        rfl
+      map_one_left := fun y => by
+        show (lp Z (F (1, y))).symm = _
+        rw [F.apply_one]
+        rfl
+      prop' := fun t y hy => by
+        rw [Set.mem_singleton_iff] at hy
+        subst hy
+        show (lp Z (F (t, Y.pt))).symm = _
+        rw [hpt F t, (psymm f).map_pt]
+        rfl }
+
+theorem famEval {Y Z : PointedSpace} (F A B : PointedMap Y (LoopSpacePt Z))
+    (ψ : I × I → I) (hψ : Continuous ψ)
+    (e0 : ∀ y s, (lp Z (F.toFun y)) (ψ (s, 0)) = Z.pt)
+    (e1 : ∀ y s, (lp Z (F.toFun y)) (ψ (s, 1)) = Z.pt)
+    (hA : ∀ y t, (lp Z (A.toFun y)) t = (lp Z (F.toFun y)) (ψ (0, t)))
+    (hB : ∀ y t, (lp Z (B.toFun y)) t = (lp Z (F.toFun y)) (ψ (1, t))) :
+    PointedHomotopic A B := by
+  let P : I × Y.carrier → Path Z.pt Z.pt := fun p =>
+    { toFun := fun t => (lp Z (F.toFun p.2)) (ψ (p.1, t))
+      continuous_toFun := (lp Z (F.toFun p.2)).continuous.comp
+        (hψ.comp (continuous_const.prodMk continuous_id))
+      source' := e0 p.2 p.1
+      target' := e1 p.2 p.1 }
+  have hP : Continuous P := by
+    rw [continuous_induced_rng]
+    refine ContinuousMap.continuous_of_continuous_uncurry _ ?_
+    exact evalc (Z := Z) (F := fun q : (I × Y.carrier) × I => (lp Z (F.toFun q.1.2)))
+      (T := fun q : (I × Y.carrier) × I => ψ (q.1.1, q.2))
+      (F.toFun.continuous.comp (continuous_snd.comp continuous_fst))
+      (hψ.comp ((continuous_fst.comp continuous_fst).prodMk continuous_snd))
+  exact mkPH
+    { toFun := P
+      continuous_toFun := hP
+      map_zero_left := fun y => Path.ext (funext fun t => (hA y t).symm)
+      map_one_left := fun y => Path.ext (funext fun t => (hB y t).symm)
+      prop' := fun s y hy => by
+        rw [Set.mem_singleton_iff] at hy
+        subst hy
+        refine Path.ext (funext fun t => ?_)
+        show (lp Z (F.toFun Y.pt)) (ψ (s, t)) = (lp Z (A.toFun Y.pt)) t
+        rw [F.map_pt, A.map_pt]
+        rfl }
+
+def cvx (φ : I → I) (p : I × I) : I :=
+  ⟨(σ p.1 : ℝ) * p.2 + p.1 * φ p.2,
+    show (σ p.1 : ℝ) • (p.2 : ℝ) + (p.1 : ℝ) • (φ p.2 : ℝ) ∈ I from
+      convex_Icc _ _ p.2.2 (φ p.2).2 (by unit_interval) (by unit_interval) (by simp)⟩
+
+theorem cvx_cont {φ : I → I} (hφ : Continuous φ) : Continuous (cvx φ) :=
+  Continuous.subtype_mk (by fun_prop) _
+
+theorem famReparam {Y Z : PointedSpace} (A B : PointedMap Y (LoopSpacePt Z)) (φ : I → I)
+    (hφ : Continuous φ) (h0 : φ 0 = 0) (h1 : φ 1 = 1)
+    (h : ∀ y t, (lp Z (B.toFun y)) t = (lp Z (A.toFun y)) (φ t)) :
+    PointedHomotopic A B := by
+  refine famEval A A B (cvx φ) (cvx_cont hφ) ?_ ?_ ?_ ?_
+  · intro y s
+    have : cvx φ (s, 0) = 0 := Subtype.ext (by simp [cvx, h0])
+    rw [this]
+    exact (lp Z (A.toFun y)).source
+  · intro y s
+    have : cvx φ (s, 1) = 1 := Subtype.ext (by simp [cvx, h1])
+    rw [this]
+    exact (lp Z (A.toFun y)).target
+  · intro y t
+    have : cvx φ (0, t) = t := Subtype.ext (by simp [cvx])
+    rw [this]
+  · intro y t
+    have : cvx φ (1, t) = φ t := Subtype.ext (by simp [cvx])
+    rw [this, h]
+
+def tau (t : I) : I :=
+  ⟨Path.Homotopy.transReflReparamAux t, Path.Homotopy.transReflReparamAux_mem_I t⟩
+
+theorem tau_cont : Continuous tau :=
+  Continuous.subtype_mk Path.Homotopy.continuous_transReflReparamAux _
+
+theorem tau0 : tau 0 = 0 := Subtype.ext Path.Homotopy.transReflReparamAux_zero
+theorem tau1 : tau 1 = 1 := Subtype.ext Path.Homotopy.transReflReparamAux_one
+
+def alph (t : I) : I :=
+  ⟨Path.Homotopy.transAssocReparamAux t, Path.Homotopy.transAssocReparamAux_mem_I t⟩
+
+theorem alph_cont : Continuous alph :=
+  Continuous.subtype_mk Path.Homotopy.continuous_transAssocReparamAux _
+
+theorem law_mul_one {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
+    PointedHomotopic (pmul f (PointedMap.const Y (LoopSpacePt Z))) f := by
+  refine ph_symm (famReparam f _ tau tau_cont tau0 tau1 ?_)
+  intro y t
+  show ((lp Z (f.toFun y)).trans (Path.refl Z.pt)) t = _
+  rw [Path.Homotopy.trans_refl_reparam]
+  rfl
+
+theorem refl_trans_eq {Z : PointedSpace} (γ : Path Z.pt Z.pt) :
+    (Path.refl Z.pt).trans γ = (γ.symm.trans (Path.refl Z.pt)).symm := by
+  rw [Path.trans_symm, Path.symm_symm, Path.refl_symm]
+
+theorem law_one_mul {Y Z : PointedSpace} (f : PointedMap Y (LoopSpacePt Z)) :
+    PointedHomotopic (pmul (PointedMap.const Y (LoopSpacePt Z)) f) f := by
+  refine ph_symm (famReparam f _ (fun t => σ (tau (σ t)))
+    (unitInterval.continuous_symm.comp (tau_cont.comp unitInterval.continuous_symm)) ?_ ?_ ?_)
+  · simp only [unitInterval.symm_zero, tau1, unitInterval.symm_one]
+  · simp only [unitInterval.symm_one, tau0, unitInterval.symm_zero]
+  intro y t
+  show ((Path.refl Z.pt).trans (lp Z (f.toFun y))) t = _
+  rw [refl_trans_eq, Path.Homotopy.trans_refl_reparam]
+  rfl
+
+theorem law_assoc {Y Z : PointedSpace} (f g h : PointedMap Y (LoopSpacePt Z)) :
+    PointedHomotopic (pmul (pmul f g) h) (pmul f (pmul g h)) := by
+  refine ph_symm (famReparam _ _ alph alph_cont
+    (Subtype.ext Path.Homotopy.transAssocReparamAux_zero)
+    (Subtype.ext Path.Homotopy.transAssocReparamAux_one) ?_)
+  intro y t
+  show (((lp Z (f.toFun y)).trans (lp Z (g.toFun y))).trans
+    (lp Z (h.toFun y))) t = _
+  rw [Path.Homotopy.trans_assoc_reparam]
+  rfl
+
+def rts (p : I × I) : I :=
+  ⟨Path.Homotopy.reflTransSymmAux (σ p.1, p.2), Path.Homotopy.reflTransSymmAux_mem_I _⟩
+
+theorem rts_cont : Continuous rts :=
+  Continuous.subtype_mk (Path.Homotopy.continuous_reflTransSymmAux.comp
+    ((unitInterval.continuous_symm.comp continuous_fst).prodMk continuous_snd)) _
+
+theorem law_inv {Y Z : PointedSpace} (F A : PointedMap Y (LoopSpacePt Z))
+    (hA : ∀ y, (lp Z (A.toFun y)) =
+      (lp Z (F.toFun y)).trans (lp Z (F.toFun y)).symm) :
+    PointedHomotopic A (PointedMap.const Y (LoopSpacePt Z)) := by
+  refine famEval F A _ rts rts_cont ?_ ?_ ?_ ?_
+  · intro y s
+    have : rts (s, 0) = 0 := Subtype.ext (by simp [rts, Path.Homotopy.reflTransSymmAux])
+    rw [this]
+    exact (lp Z (F.toFun y)).source
+  · intro y s
+    have : rts (s, 1) = 0 := Subtype.ext (by norm_num [rts, Path.Homotopy.reflTransSymmAux])
+    rw [this]
+    exact (lp Z (F.toFun y)).source
+  · intro y t
+    rw [hA y]
+    have h1 := (Path.Homotopy.reflTransSymm (lp Z (F.toFun y))).apply_one t
+    refine h1.symm.trans ?_
+    exact congrArg (fun u => (lp Z (F.toFun y)) u) (Subtype.ext (by simp [rts]))
+  · intro y t
+    have : rts (1, t) = 0 := Subtype.ext (by simp [rts, Path.Homotopy.reflTransSymmAux])
+    rw [this]
+    exact (lp Z (F.toFun y)).source.symm
+
+def lmul {Y Z : PointedSpace} :
+    PointedHomotopyClasses Y (LoopSpacePt Z) → PointedHomotopyClasses Y (LoopSpacePt Z) →
+      PointedHomotopyClasses Y (LoopSpacePt Z) :=
+  Quotient.map₂ pmul (fun _ _ hf _ _ hg => ph_pmul hf hg)
+
+def linv {Y Z : PointedSpace} :
+    PointedHomotopyClasses Y (LoopSpacePt Z) → PointedHomotopyClasses Y (LoopSpacePt Z) :=
+  Quotient.map psymm (fun _ _ h => ph_psymm h)
+
+theorem loop_nat {Y Z W : PointedSpace} (h : PointedMap Z W)
+    (f g : PointedMap Y (LoopSpacePt Z)) :
+    (loopMap h).comp (pmul f g) = pmul ((loopMap h).comp f) ((loopMap h).comp g) := by
+  refine pm_ext fun y => Path.ext (funext fun t => ?_)
+  have e1 := Path.trans_apply (lp Z (f.toFun y)) (lp Z (g.toFun y)) t
+  have e2 := Path.trans_apply (lp W ((loopMap h).toFun (f.toFun y)))
+    (lp W ((loopMap h).toFun (g.toFun y))) t
+  refine (congrArg h.toFun e1).trans (Eq.trans ?_ e2.symm)
+  split_ifs <;> rfl
+
+/-! ## Adjunction on classes -/
+
+theorem adj1 {Y Z : PointedSpace} (f : PointedMap (ReducedSusp Y) Z) :
+    suspAdjFrom (suspAdjTo f) = f :=
+  pm_ext fun q => by rcases q with ⟨⟨t, y⟩⟩; rfl
+
+theorem adj2 {Y Z : PointedSpace} (g : PointedMap Y (LoopSpacePt Z)) :
+    suspAdjTo (suspAdjFrom g) = g :=
+  pm_ext fun y => Path.ext (funext fun t => rfl)
+
+theorem susp_base {Y : PointedSpace} {t : I} {y : Y.carrier} (h : SuspBase Y (t, y)) :
+    suspMk Y t y = (ReducedSusp Y).pt :=
+  Quotient.sound (Or.inr ⟨h, Or.inl rfl⟩)
+
+theorem ph_adjTo {Y Z : PointedSpace} {f f' : PointedMap (ReducedSusp Y) Z}
+    (hf : PointedHomotopic f f') : PointedHomotopic (suspAdjTo f) (suspAdjTo f') := by
+  obtain ⟨H⟩ := hf
+  let P : I × Y.carrier → Path Z.pt Z.pt := fun p =>
+    { toFun := fun t => H (p.1, suspMk Y t p.2)
+      continuous_toFun := H.continuous.comp (continuous_const.prodMk
+        (continuous_quotient_mk'.comp (continuous_id.prodMk continuous_const)))
+      source' := by
+        show H (p.1, suspMk Y 0 p.2) = Z.pt
+        rw [susp_base (Or.inl rfl)]
+        exact hpt H p.1
+      target' := by
+        show H (p.1, suspMk Y 1 p.2) = Z.pt
+        rw [susp_base (Or.inr (Or.inl rfl))]
+        exact hpt H p.1 }
+  have hP : Continuous P := by
+    rw [continuous_induced_rng]
+    refine ContinuousMap.continuous_of_continuous_uncurry _ ?_
+    exact H.continuous.comp ((continuous_fst.comp continuous_fst).prodMk
+      (continuous_quotient_mk'.comp (continuous_snd.prodMk (continuous_snd.comp continuous_fst))))
+  exact mkPH
+    { toFun := P
+      continuous_toFun := hP
+      map_zero_left := fun y => Path.ext (funext fun t => H.apply_zero _)
+      map_one_left := fun y => Path.ext (funext fun t => H.apply_one _)
+      prop' := fun s y hy => by
+        rw [Set.mem_singleton_iff] at hy
+        subst hy
+        refine Path.ext (funext fun t => ?_)
+        show H (s, suspMk Y t Y.pt) = f.toFun (suspMk Y t Y.pt)
+        rw [susp_base (Or.inr (Or.inr rfl)), hpt H s, f.map_pt] }
+
+theorem ph_adjFrom {Y Z : PointedSpace} {g g' : PointedMap Y (LoopSpacePt Z)}
+    (hg : PointedHomotopic g g') : PointedHomotopic (suspAdjFrom g) (suspAdjFrom g') := by
+  obtain ⟨G⟩ := hg
+  have hval : ∀ (s : I) (r : I × Y.carrier), SuspBase Y r →
+      (lp Z (G (s, r.2))) r.1 = Z.pt := by
+    intro s r hr
+    rcases hr with h0 | h1 | hy
+    · rw [h0]; exact (lp Z (G (s, r.2))).source
+    · rw [h1]; exact (lp Z (G (s, r.2))).target
+    · rw [hy, hpt G s]; rfl
+  let K : I × (ReducedSusp Y).carrier → Z.carrier := fun p =>
+    Quotient.lift (s := suspSetoid Y) (fun q : I × Y.carrier => (lp Z (G (p.1, q.2))) q.1)
+      (fun a b h => by
+        rcases h with rfl | ⟨ha, hb⟩
+        · rfl
+        · exact (hval p.1 a ha).trans (hval p.1 b hb).symm) p.2
+  have hK : Continuous K := by
+    apply isQuotientMap_quotient_mk'.continuous_lift_prod_right
+    exact evalc (Z := Z) (F := fun p : I × (I × Y.carrier) => (lp Z (G (p.1, p.2.2))))
+      (T := fun p : I × (I × Y.carrier) => p.2.1)
+      (G.continuous.comp (continuous_fst.prodMk (continuous_snd.comp continuous_snd)))
+      (continuous_fst.comp continuous_snd)
+  exact mkPH
+    { toFun := K
+      continuous_toFun := hK
+      map_zero_left := fun q => by
+        rcases q with ⟨⟨t, y⟩⟩
+        exact congrArg (fun γ : Path Z.pt Z.pt => γ t) (G.apply_zero y)
+      map_one_left := fun q => by
+        rcases q with ⟨⟨t, y⟩⟩
+        exact congrArg (fun γ : Path Z.pt Z.pt => γ t) (G.apply_one y)
+      prop' := fun s q hq => by
+        rw [Set.mem_singleton_iff] at hq
+        subst hq
+        exact (lp Z (G (s, Y.pt))).source.trans
+          ((lp Z (g.toFun Y.pt)).source).symm }
+
+def adjE (Y Z : PointedSpace) :
+    PointedHomotopyClasses (ReducedSusp Y) Z ≃ PointedHomotopyClasses Y (LoopSpacePt Z) where
+  toFun := Quotient.map suspAdjTo (fun _ _ h => ph_adjTo h)
+  invFun := Quotient.map suspAdjFrom (fun _ _ h => ph_adjFrom h)
+  left_inv q := Quotient.inductionOn q fun f => congrArg pointedClass (adj1 f)
+  right_inv q := Quotient.inductionOn q fun g => congrArg pointedClass (adj2 g)
+
+def NSusp (Y : PointedSpace) : NaturalGroupStructure (ReducedSusp Y) :=
+  transportNG (X := ReducedSusp Y) (fun Z => PointedHomotopyClasses Y (LoopSpacePt Z))
+    (fun h a => postCompClass (loopMap h) a) (fun Z => adjE Y Z)
+    (fun h a => Quotient.inductionOn a fun f =>
+      congrArg pointedClass (pm_ext fun y => Path.ext (funext fun t => rfl)))
+    (fun Z => constClass Y (LoopSpacePt Z))
+    (fun Z => congrArg pointedClass (pm_ext fun y => Path.ext (funext fun t => rfl)))
+    (fun Z => lmul) (fun Z => linv)
+    (fun Z a => Quotient.inductionOn a fun f => cls_eq (law_one_mul f))
+    (fun Z a => Quotient.inductionOn a fun f => cls_eq (law_mul_one f))
+    (fun h a b => Quotient.inductionOn₂ a b fun f g => congrArg pointedClass (loop_nat h f g))
+    (fun Z a b c => Quotient.inductionOn₃ a b c fun f g h => cls_eq (law_assoc f g h))
+    (fun Z a => Quotient.inductionOn a fun f => cls_eq (law_inv (psymm f) _ fun y => by
+      show _ = (((lp Z (f.toFun y)).symm).trans ((lp Z (f.toFun y)).symm.symm))
+      rw [Path.symm_symm]
+      rfl))
+    (fun Z a => Quotient.inductionOn a fun f => cls_eq (law_inv f _ fun y => rfl))
+
+/-! ## Yoneda directions -/
+
+def coHMagma {X : PointedSpace} (C : CoHSpace X) : NaturalUnitalMagma X where
+  mul Z := Quotient.map₂ (fun f g => (wedgeCod f g).comp C.comul)
+    (fun _ _ hf _ _ hg => ph_pre C.comul (ph_cod hf hg))
+  one_mul Z a := Quotient.inductionOn a fun g => by
+    show pointedClass ((wedgeCod (PointedMap.const X Z) g).comp C.comul) = pointedClass g
+    rw [cod_const_left]
+    exact cls_eq (ph_post g C.counit_right)
+  mul_one Z a := Quotient.inductionOn a fun f => by
+    show pointedClass ((wedgeCod f (PointedMap.const X Z)).comp C.comul) = pointedClass f
+    rw [cod_const_right]
+    exact cls_eq (ph_post f C.counit_left)
+  natural h a b := Quotient.inductionOn₂ a b fun f g => by
+    show pointedClass (h.comp ((wedgeCod f g).comp C.comul)) =
+      pointedClass ((wedgeCod (h.comp f) (h.comp g)).comp C.comul)
+    rw [← comp_cod]
+    rfl
+
+theorem lemA {X Z : PointedSpace} (comul : PointedMap X (WedgeSum X X))
+    (f g h : PointedMap X Z) :
+    wedgeCod ((wedgeCod f g).comp comul) h =
+      (wedgeCod f (wedgeCod g h)).comp ((wedgeAssoc X X X).comp (wedgeMap comul (PointedMap.id X))) :=
+  pm_ext fun w => by
+    rcases w with ⟨w | w⟩
+    · show (wedgeCod f g).toFun (comul.toFun w) =
+        (wedgeCod f (wedgeCod g h)).toFun ((wedgeCod (wedgeInl X (WedgeSum X X))
+          ((wedgeInr X (WedgeSum X X)).comp (wedgeInl X X))).toFun (comul.toFun w))
+      generalize comul.toFun w = u
+      rcases u with ⟨u | u⟩ <;> rfl
+    · rfl
+
+theorem lemB {X Z : PointedSpace} (comul : PointedMap X (WedgeSum X X))
+    (f g h : PointedMap X Z) :
+    wedgeCod f ((wedgeCod g h).comp comul) =
+      (wedgeCod f (wedgeCod g h)).comp (wedgeMap (PointedMap.id X) comul) :=
+  pm_ext fun w => by rcases w with ⟨w | w⟩ <;> rfl
+
+theorem lemInv {X Z : PointedSpace} (f : PointedMap X Z) (c : PointedMap X X) :
+    wedgeCod (f.comp c) f = f.comp ((wedgeFold X).comp (wedgeMap c (PointedMap.id X))) :=
+  pm_ext fun w => by rcases w with ⟨w | w⟩ <;> rfl
+
+theorem lemInv' {X Z : PointedSpace} (f : PointedMap X Z) (c : PointedMap X X) :
+    wedgeCod f (f.comp c) = f.comp ((wedgeFold X).comp (wedgeMap (PointedMap.id X) c)) :=
+  pm_ext fun w => by rcases w with ⟨w | w⟩ <;> rfl
+
+def coGroupNG {X : PointedSpace} (C : HomotopyCoGroup X) : NaturalGroupStructure X where
+  toNaturalUnitalMagma := coHMagma C.toCoHSpace
+  mul_assoc Z a b c := Quotient.inductionOn₃ a b c fun f g h => by
+    show pointedClass ((wedgeCod ((wedgeCod f g).comp C.comul) h).comp C.comul) =
+      pointedClass ((wedgeCod f ((wedgeCod g h).comp C.comul)).comp C.comul)
+    rw [lemA, lemB]
+    exact cls_eq (ph_post (wedgeCod f (wedgeCod g h)) C.coassoc)
+  inv Z := Quotient.map (fun f => f.comp C.coinv) (fun _ _ h => ph_pre C.coinv h)
+  inv_mul_cancel Z a := Quotient.inductionOn a fun f => by
+    show pointedClass ((wedgeCod (f.comp C.coinv) f).comp C.comul) = pointedClass _
+    rw [lemInv]
+    exact (cls_eq (ph_post f C.coinv_left)).trans (congrArg pointedClass (comp_const f))
+  mul_inv_cancel Z a := Quotient.inductionOn a fun f => by
+    show pointedClass ((wedgeCod f (f.comp C.coinv)).comp C.comul) = pointedClass _
+    rw [lemInv']
+    exact (cls_eq (ph_post f C.coinv_right)).trans (congrArg pointedClass (comp_const f))
+
+def comulOf {X : PointedSpace} (N : NaturalUnitalMagma X) : PointedMap X (WedgeSum X X) :=
+  Quotient.out (s := pointedHomotopicSetoid X (WedgeSum X X))
+    (N.mul (WedgeSum X X) (pointedClass (wedgeInl X X)) (pointedClass (wedgeInr X X)))
+
+theorem mul_eq {X Z : PointedSpace} (N : NaturalUnitalMagma X) (f g : PointedMap X Z) :
+    N.mul Z (pointedClass f) (pointedClass g) = pointedClass ((wedgeCod f g).comp (comulOf N)) := by
+  have h1 : pointedClass ((wedgeCod f g).comp (comulOf N)) =
+      postCompClass (wedgeCod f g) (pointedClass (comulOf N)) := rfl
+  have h2 : pointedClass (comulOf N) =
+      N.mul (WedgeSum X X) (pointedClass (wedgeInl X X)) (pointedClass (wedgeInr X X)) :=
+    Quotient.out_eq _
+  rw [h1, h2, N.natural]
+  rfl
+
+def magmaCoH {X : PointedSpace} (N : NaturalUnitalMagma X) : CoHSpace X where
+  comul := comulOf N
+  counit_left := cls_exact ((mul_eq N (PointedMap.id X) (PointedMap.const X X)).symm.trans
+    (N.mul_one X _))
+  counit_right := cls_exact ((mul_eq N (PointedMap.const X X) (PointedMap.id X)).symm.trans
+    (N.one_mul X _))
+
+def i1 (X : PointedSpace) : PointedMap X (WedgeSum X (WedgeSum X X)) := wedgeInl X (WedgeSum X X)
+def i2 (X : PointedSpace) : PointedMap X (WedgeSum X (WedgeSum X X)) :=
+  (wedgeInr X (WedgeSum X X)).comp (wedgeInl X X)
+def i3 (X : PointedSpace) : PointedMap X (WedgeSum X (WedgeSum X X)) :=
+  (wedgeInr X (WedgeSum X X)).comp (wedgeInr X X)
+
+theorem cod_id3 (X : PointedSpace) :
+    wedgeCod (i1 X) (wedgeCod (i2 X) (i3 X)) = PointedMap.id _ :=
+  pm_ext fun w => by
+    rcases w with ⟨w | w⟩
+    · rfl
+    · rcases w with ⟨w | w⟩ <;> rfl
+
+def coinvOf {X : PointedSpace} (N : NaturalGroupStructure X) : PointedMap X X :=
+  Quotient.out (s := pointedHomotopicSetoid X X) (N.inv X (pointedClass (PointedMap.id X)))
+
+def groupCoG {X : PointedSpace} (N : NaturalGroupStructure X) : HomotopyCoGroup X where
+  toCoHSpace := magmaCoH N.toNaturalUnitalMagma
+  coassoc := by
+    apply cls_exact
+    change pointedClass ((wedgeAssoc X X X).comp ((wedgeMap (comulOf N.toNaturalUnitalMagma)
+      (PointedMap.id X)).comp (comulOf N.toNaturalUnitalMagma))) =
+      pointedClass ((wedgeMap (PointedMap.id X) (comulOf N.toNaturalUnitalMagma)).comp
+        (comulOf N.toNaturalUnitalMagma))
+    have hL := lemA (comulOf N.toNaturalUnitalMagma) (i1 X) (i2 X) (i3 X)
+    have hR := lemB (comulOf N.toNaturalUnitalMagma) (i1 X) (i2 X) (i3 X)
+    rw [cod_id3] at hL hR
+    have eL : (wedgeAssoc X X X).comp ((wedgeMap (comulOf N.toNaturalUnitalMagma)
+        (PointedMap.id X)).comp (comulOf N.toNaturalUnitalMagma)) =
+        (wedgeCod ((wedgeCod (i1 X) (i2 X)).comp (comulOf N.toNaturalUnitalMagma)) (i3 X)).comp
+          (comulOf N.toNaturalUnitalMagma) := by
+      rw [hL]; rfl
+    have eR : (wedgeMap (PointedMap.id X) (comulOf N.toNaturalUnitalMagma)).comp
+        (comulOf N.toNaturalUnitalMagma) =
+        (wedgeCod (i1 X) ((wedgeCod (i2 X) (i3 X)).comp (comulOf N.toNaturalUnitalMagma))).comp
+          (comulOf N.toNaturalUnitalMagma) := by
+      rw [hR]; rfl
+    rw [eL, eR, ← mul_eq, ← mul_eq, ← mul_eq, ← mul_eq]
+    exact N.mul_assoc _ _ _ _
+  coinv := coinvOf N
+  coinv_left := by
+    apply cls_exact
+    have e : (wedgeFold X).comp ((wedgeMap (coinvOf N) (PointedMap.id X)).comp
+          (comulOf N.toNaturalUnitalMagma)) =
+        (wedgeCod (coinvOf N) (PointedMap.id X)).comp
+          (comulOf N.toNaturalUnitalMagma) := by
+      have : (wedgeFold X).comp (wedgeMap (coinvOf N) (PointedMap.id X)) =
+          wedgeCod (coinvOf N) (PointedMap.id X) :=
+        pm_ext fun w => by rcases w with ⟨w | w⟩ <;> rfl
+      rw [← this]; rfl
+    change pointedClass ((wedgeFold X).comp ((wedgeMap (coinvOf N) (PointedMap.id X)).comp
+      (comulOf N.toNaturalUnitalMagma))) = constClass X X
+    rw [e, ← mul_eq]
+    have hq : pointedClass (coinvOf N) = N.inv X (pointedClass (PointedMap.id X)) :=
+      Quotient.out_eq _
+    rw [hq]
+    exact N.inv_mul_cancel X _
+  coinv_right := by
+    apply cls_exact
+    have e : (wedgeFold X).comp ((wedgeMap (PointedMap.id X) (coinvOf N)).comp
+          (comulOf N.toNaturalUnitalMagma)) =
+        (wedgeCod (PointedMap.id X) (coinvOf N)).comp
+          (comulOf N.toNaturalUnitalMagma) := by
+      have : (wedgeFold X).comp (wedgeMap (PointedMap.id X) (coinvOf N)) =
+          wedgeCod (PointedMap.id X) (coinvOf N) :=
+        pm_ext fun w => by rcases w with ⟨w | w⟩ <;> rfl
+      rw [← this]; rfl
+    change pointedClass ((wedgeFold X).comp ((wedgeMap (PointedMap.id X) (coinvOf N)).comp
+      (comulOf N.toNaturalUnitalMagma))) = constClass X X
+    rw [e, ← mul_eq]
+    have hq : pointedClass (coinvOf N) = N.inv X (pointedClass (PointedMap.id X)) :=
+      Quotient.out_eq _
+    rw [hq]
+    exact N.mul_inv_cancel X _
+
+/-! ## Diagonal -/
+
+theorem diag_fact {X : PointedSpace} (C : CoHSpace X) :
+    PointedHomotopic ((wedgeIncl X X).comp C.comul) (diagMap X) := by
+  obtain ⟨H1⟩ := C.counit_left
+  obtain ⟨H2⟩ := C.counit_right
+  have hincl : ∀ w, (wedgeIncl X X).toFun w =
+      ((wedgeProj₁ X X).toFun w, (wedgeProj₂ X X).toFun w) := by
+    intro w; rcases w with ⟨w | w⟩ <;> rfl
+  exact mkPH
+    { toFun := fun p => (H1 p, H2 p)
       continuous_toFun := H1.continuous.prodMk H2.continuous
       map_zero_left := fun x => by
-        have h1 : H1 (0, x) = (wedgeProj₁ X X).toFun (C.comul.toFun x) := H1.map_zero_left x
-        have h2 : H2 (0, x) = (wedgeProj₂ X X).toFun (C.comul.toFun x) := H2.map_zero_left x
-        change (H1 (0, x), H2 (0, x)) = (wedgeIncl X X).toFun (C.comul.toFun x)
-        rw [h1, h2]
-        generalize C.comul.toFun x = q
-        exact Quotient.inductionOn q fun s => by cases s <;> rfl
-      map_one_left := fun x => Prod.ext (H1.map_one_left x) (H2.map_one_left x)
+        show (H1 (0, x), H2 (0, x)) = (wedgeIncl X X).toFun (C.comul.toFun x)
+        rw [H1.apply_zero, H2.apply_zero, hincl]
+        rfl
+      map_one_left := fun x => by
+        show (H1 (1, x), H2 (1, x)) = (x, x)
+        rw [H1.apply_one, H2.apply_one]
+        rfl
       prop' := fun t x hx => by
-        rw [Set.mem_singleton_iff] at hx; subst hx
-        have h1 : H1 (t, X.pt) = X.pt := (H1.prop' t X.pt rfl).trans ((wedgeProj₁ X X).comp C.comul).map_pt
-        have h2 : H2 (t, X.pt) = X.pt := (H2.prop' t X.pt rfl).trans ((wedgeProj₂ X X).comp C.comul).map_pt
-        have hpt := ((wedgeIncl X X).comp C.comul).map_pt
-        exact Prod.ext (h1.trans (congrArg Prod.fst hpt).symm) (h2.trans (congrArg Prod.snd hpt).symm)
-    }⟩
-  refine ⟨hdiag, fun R a b => ?_⟩
-  rw [R.cup_eq_diag, ← R.map_homotopic hdiag, R.map_comp, R.wedge_vanish, R.map_zero]
+        rw [Set.mem_singleton_iff] at hx
+        subst hx
+        show (H1 (t, X.pt), H2 (t, X.pt)) = (wedgeIncl X X).toFun (C.comul.toFun X.pt)
+        rw [hpt H1, hpt H2, C.comul.map_pt]
+        rfl }
 
-/-! ## Part 5: Ganea's Counit-Section Criterion -/
+end
 
-private lemma ganea_section_of_equiv_susp (X Y : PointedSpace)
-    (he : Nonempty (PointedHomotopyEquiv X (ReducedSusp Y))) :
-    ∃ s : PointedMap X (ReducedSusp (LoopSpacePt X)),
-      PointedHomotopic ((suspCounit X).comp s) (PointedMap.id X) := by
-  rcases he with ⟨e⟩
-  let s : PointedMap X (ReducedSusp (LoopSpacePt X)) :=
-    (suspMap (loopMap e.invFun)).comp ((suspMap (suspUnit Y)).comp e.toFun)
-  refine ⟨s, ?_⟩
-  have hnat : (suspCounit X).comp (suspMap (loopMap e.invFun)) =
-      e.invFun.comp (suspCounit (ReducedSusp Y)) :=
-    pointedMap_ext fun q => Quotient.inductionOn q fun _ => rfl
-  have hcomp : (suspCounit X).comp s = e.invFun.comp e.toFun := by
-    dsimp only [s]
-    rw [← pointedMap_comp_assoc, hnat, pointedMap_comp_assoc,
-        ← pointedMap_comp_assoc (suspCounit (ReducedSusp Y)), susp_triangle_left,
-        pointedMap_id_comp]
-  rw [hcomp]
-  exact e.left_inv
+end OMA.P_mo_229004
 
-private lemma coHSpace_of_ganea_section (X : PointedSpace)
-    (hs : ∃ s : PointedMap X (ReducedSusp (LoopSpacePt X)),
-      PointedHomotopic ((suspCounit X).comp s) (PointedMap.id X)) :
-    Nonempty (CoHSpace X) := by
-  rcases hs with ⟨s, hsec⟩
-  have hG : Nonempty (HomotopyCoGroup (ReducedSusp (LoopSpacePt X))) :=
-    (homotopyCoGroup_iff_naturalGroupStructure _).mpr ⟨reducedSuspNaturalGroup (LoopSpacePt X)⟩
-  rcases hG with ⟨G⟩
-  let μ : PointedMap X (WedgeSum X X) :=
-    (wedgeMap (suspCounit X) (suspCounit X)).comp (G.comul.comp s)
-  have h1 : (wedgeProj₁ X X).comp (wedgeMap (suspCounit X) (suspCounit X)) =
-      (suspCounit X).comp (wedgeProj₁ _ _) :=
-    pointedMap_ext fun q => Quotient.inductionOn q fun r => by
-      cases r with
-      | inl a => rfl
-      | inr b => exact (suspCounit X).map_pt.symm
-  have h2 : (wedgeProj₂ X X).comp (wedgeMap (suspCounit X) (suspCounit X)) =
-      (suspCounit X).comp (wedgeProj₂ _ _) :=
-    pointedMap_ext fun q => Quotient.inductionOn q fun r => by
-      cases r with
-      | inl a => exact (suspCounit X).map_pt.symm
-      | inr b => rfl
-  have hleft : PointedHomotopic ((wedgeProj₁ X X).comp μ) (PointedMap.id X) := by
-    dsimp only [μ]
-    rw [← pointedMap_comp_assoc, h1, pointedMap_comp_assoc, ← pointedMap_comp_assoc (wedgeProj₁ _ _)]
-    have hstep : PointedHomotopic ((suspCounit X).comp (((wedgeProj₁ _ _).comp G.comul).comp s))
-        ((suspCounit X).comp ((PointedMap.id _).comp s)) :=
-      pointedHomotopic_comp_left (suspCounit X) (pointedHomotopic_comp_right G.counit_left s)
-    rw [pointedMap_id_comp] at hstep
-    exact hstep.trans hsec
-  have hright : PointedHomotopic ((wedgeProj₂ X X).comp μ) (PointedMap.id X) := by
-    dsimp only [μ]
-    rw [← pointedMap_comp_assoc, h2, pointedMap_comp_assoc, ← pointedMap_comp_assoc (wedgeProj₂ _ _)]
-    have hstep : PointedHomotopic ((suspCounit X).comp (((wedgeProj₂ _ _).comp G.comul).comp s))
-        ((suspCounit X).comp ((PointedMap.id _).comp s)) :=
-      pointedHomotopic_comp_left (suspCounit X) (pointedHomotopic_comp_right G.counit_right s)
-    rw [pointedMap_id_comp] at hstep
-    exact hstep.trans hsec
-  exact ⟨⟨μ, hleft, hright⟩⟩
-
-end OMA.S_mo_229004
-
-theorem OMA.solution : type_of% @OMA.S_mo_229004.main :=
-  ⟨fun Y Z => ⟨OMA.S_mo_229004.suspAdj_left_inv, OMA.S_mo_229004.suspAdj_right_inv,
-      ⟨OMA.S_mo_229004.suspAdjEquiv Y Z, fun _ => rfl⟩⟩,
-   OMA.S_mo_229004.susp_triangle_left,
-   OMA.S_mo_229004.susp_triangle_right,
-   OMA.S_mo_229004.homotopyCoGroup_of_equiv_susp,
-   fun X => ⟨OMA.S_mo_229004.coHSpace_iff_naturalUnitalMagma X,
-      OMA.S_mo_229004.homotopyCoGroup_iff_naturalGroupStructure X⟩,
-   OMA.S_mo_229004.diag_factor_and_cup_vanish,
-   OMA.S_mo_229004.ganea_section_of_equiv_susp,
-   OMA.S_mo_229004.coHSpace_of_ganea_section⟩
+open OMA.P_mo_229004 in
+theorem OMA.solution : type_of% @OMA.S_mo_229004.main := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro Y Z
+    exact ⟨adj1, adj2, ⟨adjE Y Z, fun f => rfl⟩⟩
+  · intro Y
+    exact pm_ext fun q => by rcases q with ⟨⟨t, y⟩⟩; rfl
+  · intro X
+    exact pm_ext fun γ => Path.ext (funext fun t => rfl)
+  · rintro X Y ⟨E⟩
+    exact ⟨groupCoG (transportRep E (NSusp Y))⟩
+  · intro X
+    exact ⟨⟨fun ⟨C⟩ => ⟨coHMagma C⟩, fun ⟨N⟩ => ⟨magmaCoH N⟩⟩,
+      ⟨fun ⟨C⟩ => ⟨coGroupNG C⟩, fun ⟨N⟩ => ⟨groupCoG N⟩⟩⟩
+  · intro X C
+    refine ⟨diag_fact C, fun R a b => ?_⟩
+    rw [R.cup_eq_diag, ← R.map_homotopic (diag_fact C), R.map_comp, R.wedge_vanish, R.map_zero]
+  · rintro X Y ⟨E⟩
+    refine ⟨(suspMap (loopMap E.invFun)).comp ((suspMap (suspUnit Y)).comp E.toFun), ?_⟩
+    have : (suspCounit X).comp ((suspMap (loopMap E.invFun)).comp
+        ((suspMap (suspUnit Y)).comp E.toFun)) = E.invFun.comp E.toFun := by
+      refine pm_ext fun x => ?_
+      show (suspCounit X).toFun ((suspMap (loopMap E.invFun)).toFun
+        ((suspMap (suspUnit Y)).toFun (E.toFun.toFun x))) = E.invFun.toFun (E.toFun.toFun x)
+      generalize E.toFun.toFun x = q
+      rcases q with ⟨⟨t, y⟩⟩
+      rfl
+    rw [this]
+    exact E.left_inv
+  · rintro X ⟨s, hs⟩
+    exact ⟨magmaCoH (retractMagma (NSusp (LoopSpacePt X)).toNaturalUnitalMagma
+      (suspCounit X) s hs)⟩

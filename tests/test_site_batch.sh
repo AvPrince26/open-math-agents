@@ -152,6 +152,8 @@ setup; echo 99 > "$fx/mainrefused"; : > "$fx/mainfetches"; echo "7 proofs/s2.lea
 ! PATH="$fx/mainbin:$PATH" SITE_MAIN_RETRY_SECONDS=0 run || fail "2a: main never read, and the run went on"
 [[ $(grep -c . "$fx/mainfetches") == 3 ]] && grep -q "cannot fetch main" "$fx/err" && ! grep -q '"action": "claim"' "$MOCK_SITE/requests.log" 2>/dev/null ||
   fail "2a: $(grep -c . "$fx/mainfetches") tries, want 3, nothing claimed: $(tail -3 "$fx/err")"
+# (each try negotiated from main as here, --negotiation-tip: never every open batch's head offered, several requests a try)
+[[ $(grep -c -- '--negotiation-tip=' "$fx/mainfetches") == 3 ]] || fail "2a: a claim's fetch of main not negotiated from main: $(head -1 "$fx/mainfetches")"
 
 # 3. Filing order: an earlier open pull request from another author, or an earlier open batch, goes first.
 setup
@@ -317,6 +319,7 @@ claim <<'EOF'
 24 statements/x2.lean frank x2
 EOF
 MISSING_BATCHES="62 64" run || fail "missing batches: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 1 of 2 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 1 of 2 summary"
 [[ $(reported 23) == "defer an open batch from another author opened before this file was received (#62) could not be read yet"* ]] ||
   fail "a receipt went ahead of an earlier open batch the map could not read: $(reported 23)"
 jq -e 'select(.seq == 23 and (.retryAt | length > 0) and (has("keep") | not))' "$MOCK_SITE/reports.log" > /dev/null || fail "missing batches: the wait has no retry time, or a keep"
@@ -326,16 +329,19 @@ AT="${tie}.400Z" claim <<'EOF'
 25 statements/x3.lean gina x3
 EOF
 MISSING_BATCHES="66" run || fail "missing batch, a tie: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 1 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 1 of 1 summary"
 [[ $(reported 25) == "defer an open batch from another author opened before this file was received (#66)"* ]] || fail "missing batch, a tie: $(reported 25)"
 # no head on GitHub: logged, and the receipt goes ahead
 echo "26 statements/x4.lean gina x4" | claim
 NOHEAD_BATCHES="62 64" run || fail "no-head batches: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 0 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 0 of 1 summary"
 [[ $(reported 26) == landed* ]] || fail "a batch with no head held a receipt back: $(reported 26)"
 grep -qx '[0-9:]* not held: 26 statements/x4.lean goes ahead of batch #62 (head missing or unrelated to main: it cannot land)' "$fx/err" || fail "no-head batches: not logged: $(grep -i hold "$fx/err")"
 ! grep -q 'not held: [0-9]* [^ ]* goes ahead of batch #64' "$fx/err" || fail "no-head batches: a batch opened after the receipt logged"
 # SITE_MISSING_HOLD=0: a .missing batch is only logged too
 echo "27 statements/x5.lean gina x5" | claim
 MISSING_BATCHES="62" SITE_MISSING_HOLD=0 run || fail "missing batches, no hold: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 0 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 0 of 1 summary"
 [[ $(reported 27) == landed* ]] || fail "SITE_MISSING_HOLD=0 held a receipt: $(reported 27)"
 grep -qx '[0-9:]* would hold: 27 statements/x5.lean behind batch #62 (not read in time)' "$fx/err" || fail "missing batches, no hold: not logged: $(grep -i hold "$fx/err")"
 # a held receipt that has waited longer than SITE_MISSING_HOLD_HOURS: no longer held (an error is logged)
@@ -343,6 +349,7 @@ AT=$(ago 7200) claim <<'EOF'
 28 statements/x6.lean gina x6
 EOF
 MISSING_BATCHES="62" SITE_MISSING_HOLD_HOURS=1 run || fail "missing batch, bound: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 0 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 0 of 1 summary"
 [[ $(reported 28) == landed* ]] || fail "an unread batch held a receipt past SITE_MISSING_HOLD_HOURS: $(reported 28)"
 grep -q 'error: receipt 28 (statements/x6.lean) has waited over 1 h; batch #62 is still not read' "$fx/err" || fail "missing batch, bound: no error logged"
 # a partial map (heads left unfetched by the time budget): an unread batch is only logged, as the loop does for batches
@@ -350,6 +357,7 @@ AT=$(ago 600) claim <<'EOF'
 32 statements/x10.lean gina x10
 EOF
 PARTIAL_MAP=1 MISSING_BATCHES="62" SITE_MISSING_HOLD_HOURS=1 run || fail "missing batch, partial map: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 1 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 1 of 1 summary"
 [[ $(reported 32) == "defer an open batch from another author opened before this file was received (#62)"* ]] || fail "a partial map let the bound release a receipt: $(reported 32)"
 # (22 Dec, round 2) past the bound, the map partial: held behind one unread for less than a day, though another has been
 # unread for longer (.expired); released once every one that may hold it has; not before the bound
@@ -367,6 +375,7 @@ AT=$(ago 7200) claim <<'EOF'
 134 statements/x134.lean gina x134
 EOF
 PARTIAL_MAP=1 MISSING_BATCHES="62" EXPIRED_BATCHES="62" SITE_MISSING_HOLD_HOURS=1 run || fail "partial map, expired: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 0 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 0 of 1 summary"
 [[ $(reported 134) == landed* ]] || fail "a partial map holds a receipt for ever: $(reported 134)"
 grep -q 'error: receipt 134 (statements/x134.lean) has waited over 1 h; batch #62 is still not read' "$fx/err" || fail "partial map, expired: no error logged"
 # an unread batch whose description lists its files holds only the receipts of those files (the map still partial)
@@ -376,12 +385,14 @@ AT=$(ago 600) claim <<'EOF'
 34 statements/x12.lean gina x12
 EOF
 PARTIAL_MAP=1 MISSING_BATCHES="62" run || fail "missing batch with listed files: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 1 of 2 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 1 of 2 summary"
 [[ $(reported 33) == landed* ]] || fail "an unread batch held a receipt of a file it does not list: $(reported 33)"
 [[ $(reported 34) == "defer an open batch from another author opened before this file was received (#62)"* ]] || fail "an unread batch did not hold a receipt of a file it lists: $(reported 34)"
 jq 'del(.items[0].body)' "$fx/search.json" > "$fx/search.t" && mv -f "$fx/search.t" "$fx/search.json"
 # a claim whose every file waits before any check: exit 6 (the loop claims again)
 echo "98 statements/x12.lean gina x12" | claim
 MISSING_BATCHES="62" run || fail "all waiting: $(tail -5 "$fx/err")"
+[[ $(grep -c 'claim c[0-9]*: 1 of 1 receipts deferred by unread batches in the map$' "$fx/err") == 1 ]] || fail "unread batch metric: expected one 1 of 1 summary"
 (( RC == 6 )) || fail "a claim with nothing checked did not exit 6: $RC"
 # an opening time that cannot be read counts as earlier
 jq '.items[0].created_at = "not a time"' "$fx/search.json" > "$fx/search.t" && mv -f "$fx/search.t" "$fx/search.json"
@@ -578,7 +589,7 @@ claim <<'EOF'
 46 statements/g1.lean gina g1
 EOF
 s3i=$(date +%s)
-PATH="$fx/slow:$PATH" run_stalled_heads $'list 30 124\nretry 10\n93 20 124' || fail "heads deadline: $(tail -5 "$fx/err")"
+PATH="$fx/slow:$PATH" run_stalled_heads $'list 30 124\n93 30 124' || fail "heads deadline: $(tail -5 "$fx/err")"
 (( $(date +%s) - s3i <= 124 )) || fail "heads deadline: the claim took $(( $(date +%s) - s3i )) s with two 2 s stalls"
 [[ $(reported 45) == "defer an open batch from another author opened before this file was received (#93) could not be read yet"* ]] ||
   fail "heads deadline: the receipt of a file an unread batch lists went ahead: $(reported 45)"
@@ -1154,17 +1165,60 @@ done
 H
 chmod +x "$fx/origin.git/hooks/pre-receive"
 }
-innocents_ok() {  # $1 label, $2 the poison receipts (space separated): every other receipt landed, every poison one counted
-  local s
-  for s in $(jq -r '.seq' "$MOCK_SITE/reports.log" | sort -nu); do
-    if [[ " $2 " == *" $s "* ]]; then
-      jq -e --argjson s "$s" 'select(.seq == $s and .outcome == "defer" and .keep == "count")' "$MOCK_SITE/reports.log" > /dev/null || fail "$1: refused receipt $s: $(reported "$s")"
-      ! git --git-dir="$fx/origin.git" cat-file -e "main:$(jq -r --argjson s "$s" '.[] | select(.seq == $s) | .path' "$MOCK_SITE/claim.served")" 2>/dev/null || fail "$1: refused receipt $s landed"
-    else
-      [[ $(reported "$s") == landed* ]] || fail "$1: innocent receipt $s did not land: $(reported "$s")"
-    fi
-  done
-  ! jq -e 'select(.keep == "time")' "$MOCK_SITE/reports.log" > /dev/null || fail "$1: a file was kept by time: $(jq -c 'select(.keep == "time") | .seq' "$MOCK_SITE/reports.log" | tr '\n' ' ')"
+innocents_ok() {  # $1 label, $2 poison receipts, $3 last receipt. Each claim here is numbered from 1.
+  # These fixtures serve one claim of fresh paths. A later commit can inherit the right
+  # bytes and even copy a receipt, so also check which commit added each path.
+  python3 -I - "$MOCK_SITE" "$fx/origin.git" "$2" "$3" <<'PY' || fail "$1: incorrect receipt or landing"
+import json, re, subprocess, sys
+from pathlib import Path
+
+site, origin, refused, count = sys.argv[1:]
+site = Path(site)
+poison = set(map(int, refused.split()))
+claim = (site / 'claimid').read_text()
+assert re.fullmatch(r'c[0-9]+', claim)
+
+def git(*args):
+    return subprocess.check_output(['git', '--git-dir', origin, *args], text=True).splitlines()
+
+def fields(line):
+    meta, path = line.split('\t', 1)
+    return (*meta.split(), path)
+
+def ordered(rows):
+    assert all(type(row['seq']) is int for row in rows)
+    rows.sort(key=lambda row: row['seq'])
+    assert [row['seq'] for row in rows] == list(range(1, int(count) + 1))
+    return rows
+
+files = ordered(json.loads((site / 'claim.served').read_text()))
+reports = ordered([json.loads(line) for line in (site / 'reports.log').read_text().splitlines()])
+main = {path: (mode, blob) for mode, _, blob, path in map(fields, git('ls-tree', '-rt', 'main'))}
+history = set(git('rev-list', '--first-parent', 'main'))
+landings = {}
+for f, report in zip(files, reports):
+    seq, path = f['seq'], f['path']
+    assert path and re.fullmatch('[0-9a-f]{40}', f['gitBlob']), seq
+    assert report['claim'] == claim, seq
+    if seq in poison:
+        assert report['outcome'] == 'defer' and report['keep'] == 'count', seq
+        assert report.get('sha') is None and path not in main, seq
+    else:
+        assert report['outcome'] == 'landed' and report.get('keep') is None, seq
+        assert main[path] == ('100644', f['gitBlob']) and report['sha'] in history, seq
+        landings.setdefault(report['sha'], []).append(f)
+
+bot = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+for sha, group in landings.items():
+    parent, author, committer, subject, *body = git('show', '-s', '--format=%P%n%an <%ae>%n%cn <%ce>%n%B', sha)
+    assert len(parent.split()) == 1 and author == committer == bot, sha
+    assert subject == f'[site] {len(group)} files (claim {claim})', sha
+    expected = [f"Receipt: {f['seq']} {f['path']} {f['handle']} {f['entryHash']}" for f in group]
+    assert sorted(line for line in body if line.startswith('Receipt:')) == sorted(expected), sha
+    changes = git('diff-tree', '--no-commit-id', '--no-renames', '--no-abbrev', '-r', sha)
+    actual = [(status, mode, path, blob) for _, mode, _, blob, status, path in map(fields, changes)]
+    assert sorted(actual) == sorted(('A', '100644', f['path'], f['gitBlob']) for f in group), sha
+PY
   ! grep -q 'push probe' "$fx/err" || fail "$1: a probe for a decline (declines are never taken for an outage)"
 }
 sleep() { :; }; export -f sleep
@@ -1183,20 +1237,18 @@ claim <<'EOF'
 10 statements/d1.lean dave d1
 EOF
 run || fail "E1: $(tail -5 "$fx/err")"
-(( $(jq -s 'length' "$MOCK_SITE/reports.log") == 10 )) || fail "E1: not every receipt reported"
-innocents_ok E1 "1 2 3 4"
+innocents_ok E1 "1 2 3 4" 10
 # E2: a claim of 60, two refused statements first
 setup; poison_hook
 { echo "1 statements/m1.lean mallory POISON-1"; echo "2 statements/m2.lean mallory POISON-2"
   for i in $(seq 3 60); do echo "$i statements/x$i.lean u$i x$i"; done; } | claim
 run || fail "E2: $(tail -5 "$fx/err")"
-(( $(jq -s 'length' "$MOCK_SITE/reports.log") == 60 )) || fail "E2: not every receipt reported"
-innocents_ok E2 "1 2"
+innocents_ok E2 "1 2" 60
 # E3: seven refused files spread over 60 (every 8th): the push budget is not used up before every innocent file is tried
 setup; poison_hook
 { for i in $(seq 1 60); do if (( i % 8 == 0 )); then echo "$i statements/m$i.lean mallory POISON-$i"; else echo "$i statements/x$i.lean u$i x$i"; fi; done; } | claim
 run || fail "E3: $(tail -5 "$fx/err")"
-innocents_ok E3 "8 16 24 32 40 48 56"
+innocents_ok E3 "8 16 24 32 40 48 56" 60
 # E3 with seven refusing authors (one file each): whatever the budget leaves untried keeps its place with no count and
 # no clock ("mark" at most: its submission is claimed after clean ones)
 # (a rule naming no file: the split is by author, which takes more pushes)
@@ -1753,10 +1805,15 @@ git -C "$d/c" add -A && git -C "$d/c" commit -qm "s2 proof" && git -C "$d/c" pus
 printf '%s' "short" > "$d/c/proofs/s2.lean"; git -C "$d/c" commit -qam "[site]" && git -C "$d/c" push -q origin main
 c8=$(git -C "$d/c" rev-parse HEAD); rm -rf "$d"
 rm -rf "$fx/ws"; GIT_NO_LAZY_FETCH=0 git clone -q --filter=tree:0 --no-checkout "file://$fx/origin.git" "$fx/ws" 2>/dev/null
+# Git 2.43 otherwise tries to read the absent tree for submodules during the initial fetch.
+git -C "$fx/ws" config fetch.recurseSubmodules false || fail "tree-less sweep: cannot configure fixture"
 jq -n --arg c "$c8" '[{seq: 9, path: "proofs/s2.lean", landedSha: $c}]' > "$MOCK_SITE/owed.json"
 GIT_NO_LAZY_FETCH=1 run --sweep || fail "tree-less sweep: $(tail -5 "$fx/err")"
-jq -e 'select(.seq == 9 and .credit == "owed")' "$MOCK_SITE/credits.log" > /dev/null && ! jq -e 'select(.receipt == 9)' "$MOCK_SITE/verdicts.log" > /dev/null 2>&1 ||
-  fail "tree-less sweep: the credit was sent although whether it replaced a file is unknown: $(cat "$MOCK_SITE/credits.log" "$MOCK_SITE/verdicts.log" 2>/dev/null)"
+grep -qF "receipt 9: whether proofs/s2.lean replaced a file could not be read" "$fx/err" ||
+  fail "tree-less sweep: did not reach the missing-tree check: $(tail -5 "$fx/err")"
+jq -se 'length == 1 and .[0].seq == 9 and .[0].credit == "owed"' "$MOCK_SITE/credits.log" > /dev/null &&
+  [[ ! -s "$MOCK_SITE/verdicts.log" ]] ||
+  fail "tree-less sweep: expected only receipt 9 owed and no verdict: $(cat "$MOCK_SITE/credits.log" "$MOCK_SITE/verdicts.log" 2>/dev/null)"
 
 # 12. The sweep: a landing commit not on main is put back two hours (owed), not left first in line for every sweep
 # (review of landing, 5).
@@ -2002,24 +2059,36 @@ run_without_backoff() (
   sleep() {
     if [[ ${FUNCNAME[1]:-} != queue_api ]]; then command sleep "$@"; return; fi
     (( ++TEST_QUEUE_PAUSES <= 7 )) || { echo "too many queue retries" >&2; exit 1; }
+    case ${act:-} in renew|report) printf '[%s]' "$*" >> "$MOCK_SITE/$act-pauses" ;; esac
   }
   export -f sleep
   run
 )
 setup
 echo "181 statements/rr1.lean alice rr1" | claim; echo 8 > "$MOCK_SITE/renew503n"
+: > "$MOCK_SITE/renew-pauses"
 run_without_backoff || fail "renew 503 then 200: $(tail -5 "$fx/err")"
+# Two pauses after checking, then five in the lease-bound renewal before landing.
+pauses=$(<"$MOCK_SITE/renew-pauses")
+[[ $pauses == '[5][10][5][10][20][40][60]' ]] || fail "renew 503: expected pauses [5][10][5][10][20][40][60], got '$pauses'"
 [[ $(reported 181) == landed* ]] || fail "renew 503 then 200: the claim was not kept: $(reported 181): $(grep -E 'renew|lapse' "$fx/err" | tail -4)"
 grep -qE "the site's queue \(renew\): try [4-9] failed, HTTP 503: desk_unavailable: again in [0-9]+s \(tried until [0-9:]+Z" "$fx/err" &&
   ! grep -q "holds nothing any more" "$fx/err" || fail "renew 503 then 200: no retry past the 3 tries logged: $(grep -E 'renew' "$fx/err" | tail -4)"
 setup
 echo "182 statements/rr2.lean alice rr2" | claim; echo 409 > "$MOCK_SITE/renew_status"
+: > "$MOCK_SITE/renew-pauses"
 run_without_backoff || fail "renew 4xx: $(tail -5 "$fx/err")"
 [[ $(git --git-dir="$fx/origin.git" rev-parse main) == "$main0" ]] && grep -q "the claim holds nothing any more (its lease lapsed): nothing lands" "$fx/err" ||
   fail "renew 4xx: not lapsed: $(reported 182): $(grep -E 'renew|lapse' "$fx/err" | tail -3)"
-# (the renewal after each check phase keeps its 3 tries; the landing's, the last, stops at the 4xx: one request)
+# One check phase gets three tries. The landing renewal stops at its first 409.
 k=$(grep -c "the site's queue answered HTTP 409" "$fx/err"); n=$(jq -r 'select(.action == "renew") | .action' "$MOCK_SITE/requests.log" | grep -c .)
-(( k >= 1 && n == 3 * (k - 1) + 1 )) || fail "renew 4xx: the landing's renewal tried again after a 4xx ($n renewals sent, $k answered 409)"
+(( k == 2 && n == 4 )) || fail "renew 4xx: expected two refused renewals in four requests, got $k in $n"
+pauses=$(<"$MOCK_SITE/renew-pauses")
+# The same totals would also pass if only the landing retried.
+awk '/the site.s queue answered HTTP 409/ {exit (tries != 2)}
+     /\(renew\): try [12] of 3 failed, HTTP 409/ {tries++}' "$fx/err" ||
+  fail "renew 4xx: expected both retries before the first refusal"
+[[ $pauses == '[5][10]' ]] || fail "renew 4xx: expected pauses [5][10], got '$pauses'"
 setup
 echo "183 statements/rr3.lean alice rr3" | claim; echo 503 > "$MOCK_SITE/renew_status"
 t0=$(date +%s)
@@ -2030,10 +2099,13 @@ t1=$(date +%s)
 grep -qE "the site's queue answered HTTP 503, then none \(the bound of its tries" "$fx/err" && grep -qE "\(renew\): try [4-9] failed" "$fx/err" ||
   fail "renew 503 to the margin: $(grep -E 'renew|answered' "$fx/err" | tail -3)"
 (( t1 - t0 < 90 )) || fail "renew 503 to the margin: held $(( t1 - t0 ))s, past the lease's expiry less its margin (60 s)"
-# the report: 503 five times (past the 3 tries), then recorded
+# the report: 503 five times, with growing pauses capped at 60s, then recorded
 setup
 echo "184 statements/rr4.lean alice rr4" | claim; echo 5 > "$MOCK_SITE/report503"
+: > "$MOCK_SITE/report-pauses"
 run_without_backoff || fail "report 503 then 200: $(tail -5 "$fx/err")"
+pauses=$(<"$MOCK_SITE/report-pauses")
+[[ $pauses == '[5][10][20][40][60]' ]] || fail "report 503: expected pauses [5][10][20][40][60], got '$pauses'"
 [[ $(reported 184) == landed* ]] && ! grep -q "could not report the outcomes" "$fx/err" || fail "report 503 then 200: $(reported 184): $(grep -E 'report' "$fx/err" | tail -3)"
 
 # SITE_LAND_WAIT_MAX: a landing that waits (here a push gap) past its bound after the checks stops; the accepted file
@@ -2069,8 +2141,15 @@ rm -f "$MOCK_SITE/report503"
 # a renewal that answered "holds nothing" (lease.gone): the report is not held for the empty claim (3 tries, as before)
 setup
 echo "187 statements/rr5.lean alice rr5" | claim; touch "$MOCK_SITE/lapsed"; echo 20 > "$MOCK_SITE/report503"
-run_without_backoff; grep -q "the claim holds nothing any more" "$fx/err" && (( $(grep -c "(report): try" "$fx/err") <= 2 )) ||
+: > "$MOCK_SITE/report-pauses"
+run_without_backoff; rc=$?
+(( rc == 1 )) && grep -q "could not report the outcomes" "$fx/err" ||
+  fail "empty claim: expected a failed report after retries (exit $rc): $(tail -5 "$fx/err")"
+grep -q "the claim holds nothing any more" "$fx/err" && (( $(grep -c "(report): try" "$fx/err") <= 2 )) ||
   fail "empty claim: the report was held: $(grep -E 'report' "$fx/err" | tail -3)"
+pauses=$(<"$MOCK_SITE/report-pauses")
+jq -se '[.[] | select(.action == "report")] | length == 3' "$MOCK_SITE/requests.log" > /dev/null && [[ $pauses == '[5][10]' ]] ||
+  fail "empty claim: expected three reports with pauses [5][10], got '$pauses'"
 rm -f "$MOCK_SITE/report503"
 
 # The lane's overlap (tools/site_lane.sh SITE_LANE_OVERLAP=1): SITE_CHECKED_FILE written when the checks end;

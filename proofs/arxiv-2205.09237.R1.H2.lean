@@ -1,97 +1,99 @@
 import OMAReductions.R_arxiv_2205_09237_R1
+import Mathlib
 
-/-!
-# Escalante's Theorem for Clique-Helly Graphs
-
-Proves `OMA.R_arxiv_2205_09237_R1.H2`: if a finite graph `G` is clique-Helly (`IsHelly G`),
-then its clique graph `cliqueGraph G` is also clique-Helly.
-
-Following Escalante (1973):
-1. Every maximal clique `A` of `cliqueGraph G` is a pairwise-intersecting family of maximal
-   cliques of `G`, hence has a common vertex `v` in `G` by `IsHelly G`. Since the star
-   `{X : Clique G | v ∈ X.val}` is itself a clique of `cliqueGraph G` containing `A.val`,
-   maximality gives `A.val = {X | v ∈ X.val}`.
-2. Given a nonempty pairwise-intersecting family `family` of maximal cliques of `cliqueGraph G`,
-   the chosen center vertices `{v A | A ∈ family}` form a nonempty clique `S` in `G`, because
-   any two centers lie together in any `X ∈ A.val ∩ B.val`.
-3. Since `G.Vertex` is finite, `S` extends to a maximal clique `C : Clique G`, which then
-   belongs to every `A ∈ family`.
--/
-
--- Step arxiv-2205.09237.R1.H2: hypothesis H2 of reduction arxiv-2205.09237.R1
 -- Credit: @ordinarybob
 
-open OMA.S_arxiv_2205_09237 (Graph Clique cliqueGraph IsHelly)
+-- Credit: @bigdegenenergy
 
-namespace OMA.P_arxiv_2205_09237_R1_H2
+/-!
+Escalante's theorem for the clique operator, in the form of `arxiv-2205.09237.R1.H2`:
+the clique graph of a finite clique-Helly graph is clique-Helly.
 
-private lemma exists_star_eq (G : Graph) (hH : IsHelly G) (A : Clique (cliqueGraph G)) :
-    ∃ v : G.Vertex, ∀ X : Clique G, X ∈ A.val ↔ v ∈ X.val := by
-  have hpw : ∀ X ∈ A.val, ∀ Y ∈ A.val, (X.val ∩ Y.val).Nonempty := by
-    intro X hX Y hY
-    by_cases hXY : X = Y
-    · subst hXY
-      simpa using X.prop.1
-    · exact (A.prop.2.1 hX hY hXY).2
-  obtain ⟨v, hv⟩ := hH A.val A.prop.1 hpw
-  refine ⟨v, fun X => ⟨fun hX => hv X hX, fun hvX => ?_⟩⟩
-  let star : Set (Clique G) := {Y : Clique G | v ∈ Y.val}
-  have hsub : A.val ⊆ star := fun Y hY => hv Y hY
-  have hclq : (cliqueGraph G).graph.IsClique star := by
-    intro Y hY Z hZ hne
-    exact ⟨hne, v, hY, hZ⟩
-  have heq : star = A.val := A.prop.2.2 star hsub hclq
-  rw [← heq]
-  exact hvX
+Proof. Let `family` be pairwise intersecting maximal cliques of `K(G)`.
+1. Each member `A` is a set of pairwise intersecting maximal cliques of `G`, so the Helly
+   property of `G` gives a vertex `f A` that lies in every clique of `A`.
+2. Two members `A`, `B` share a clique `C` of `G`; `C` contains `f A` and `f B`, so the
+   vertices `f A` form a complete set of `G`.
+3. This complete set lies in a maximal clique `Q` of `G` (finite vertex set).
+4. `Q` meets every clique in `A` (at `f A`), so `insert Q A` is complete in `K(G)`; by
+   maximality of `A`, `Q ∈ A`. Hence `Q` is a common vertex of the family.
+-/
 
-private lemma exists_maximal_clique (G : Graph) (hfin : Finite G.Vertex)
-    {S : Set G.Vertex} (hSne : S.Nonempty) (hSclq : G.graph.IsClique S) :
-    ∃ C : Clique G, S ⊆ C.val := by
-  classical
-  cases nonempty_fintype G.Vertex
-  let M : Finset (Finset G.Vertex) :=
-    Finset.univ.filter fun T => S.toFinset ⊆ T ∧ G.graph.IsClique (T : Set G.Vertex)
-  have hSmem : S.toFinset ∈ M := by
-    simp only [M, Finset.mem_filter, Finset.mem_univ, true_and, subset_rfl, Set.coe_toFinset]
-    exact hSclq
-  obtain ⟨T₀, hT₀M, hT₀max⟩ := Finset.exists_max_image M Finset.card ⟨S.toFinset, hSmem⟩
-  have hT₀sub : S ⊆ (T₀ : Set G.Vertex) := by
-    have h1 : S.toFinset ⊆ T₀ := (Finset.mem_filter.mp hT₀M).2.1
-    intro x hx
-    exact Finset.mem_coe.mpr (h1 (Set.mem_toFinset.mpr hx))
-  have hT₀clq : G.graph.IsClique (T₀ : Set G.Vertex) := (Finset.mem_filter.mp hT₀M).2.2
-  refine ⟨⟨(T₀ : Set G.Vertex), hSne.mono hT₀sub, hT₀clq, ?_⟩, hT₀sub⟩
-  intro U hUsub hUclq
-  have hT₀U : T₀ ⊆ U.toFinset := by
-    intro x hx
-    exact Set.mem_toFinset.mpr (hUsub (Finset.mem_coe.mp hx))
-  have hUM : U.toFinset ∈ M := by
-    simp only [M, Finset.mem_filter, Finset.mem_univ, true_and, Set.coe_toFinset]
-    exact ⟨(Finset.mem_filter.mp hT₀M).2.1.trans hT₀U, hUclq⟩
-  have hcard : U.toFinset.card ≤ T₀.card := hT₀max U.toFinset hUM
-  have heq : T₀ = U.toFinset := Finset.eq_of_subset_of_card_le hT₀U hcard
-  ext x
-  constructor
-  · intro hx
-    exact Finset.mem_coe.mpr (heq ▸ Set.mem_toFinset.mpr hx)
-  · intro hx
-    exact hUsub hx
-
-end OMA.P_arxiv_2205_09237_R1_H2
+open OMA.S_arxiv_2205_09237 (Clique cliqueGraph IsHelly)
 
 theorem OMA.solution : OMA.R_arxiv_2205_09237_R1.H2 := by
-  intro G hfin hH family hne hpw
-  classical
-  let center : Clique (cliqueGraph G) → G.Vertex :=
-    fun A => Classical.choose (OMA.P_arxiv_2205_09237_R1_H2.exists_star_eq G hH A)
-  have hcenter : ∀ (A : Clique (cliqueGraph G)) (X : Clique G), X ∈ A.val ↔ center A ∈ X.val :=
-    fun A => Classical.choose_spec (OMA.P_arxiv_2205_09237_R1_H2.exists_star_eq G hH A)
-  let S : Set G.Vertex := center '' family
-  have hSne : S.Nonempty := hne.image center
-  have hSclq : G.graph.IsClique S := by
-    rintro u ⟨A, hA, rfl⟩ w ⟨B, hB, rfl⟩ hne_uw
-    obtain ⟨X, hXA, hXB⟩ := hpw A hA B hB
-    exact X.prop.2.1 ((hcenter A X).mp hXA) ((hcenter B X).mp hXB) hne_uw
-  obtain ⟨C, hSC⟩ := OMA.P_arxiv_2205_09237_R1_H2.exists_maximal_clique G hfin hSne hSclq
-  refine ⟨C, fun A hA => ?_⟩
-  exact (hcenter A C).mpr (hSC ⟨A, hA, rfl⟩)
+  intro G hfin hG family hne hpair
+  have : Finite G.Vertex := hfin
+  -- adjacency in the clique graph, with the vertex type written as `Clique G`
+  have adj_of : ∀ C D : Clique G, C ≠ D → (C.val ∩ D.val).Nonempty →
+      (cliqueGraph G).graph.Adj C D := by
+    intro C D h1 h2
+    exact (show C ≠ D ∧ (C.val ∩ D.val).Nonempty from ⟨h1, h2⟩)
+  have adj_inter : ∀ C D : Clique G, (cliqueGraph G).graph.Adj C D →
+      (C.val ∩ D.val).Nonempty := by
+    intro C D h
+    have h' : C ≠ D ∧ (C.val ∩ D.val).Nonempty := h
+    exact h'.2
+  -- Step 1: a common vertex for every maximal clique of `K(G)`
+  have h1 : ∀ A : Clique (cliqueGraph G), ∃ v : G.Vertex,
+      ∀ C : Clique G, C ∈ (A.val : Set (Clique G)) → v ∈ C.val := by
+    intro A
+    obtain ⟨hAne, hAcl, -⟩ := A.property
+    refine hG A.val hAne ?_
+    intro C hC D hD
+    by_cases hCD : C = D
+    · subst hCD
+      obtain ⟨x, hx⟩ := C.property.1
+      exact ⟨x, hx, hx⟩
+    · exact adj_inter C D (hAcl hC hD hCD)
+  choose f hf using h1
+  -- Step 2: the chosen vertices form a complete set
+  have hW : G.graph.IsClique (f '' family) := by
+    intro x hx y hy hxy
+    obtain ⟨A, hA, rfl⟩ := hx
+    obtain ⟨B, hB, rfl⟩ := hy
+    obtain ⟨C, hCA, hCB⟩ := hpair A hA B hB
+    have hCcl : G.graph.IsClique (show Clique G from C).val := (show Clique G from C).property.2.1
+    exact hCcl (hf A C hCA) (hf B C hCB) hxy
+  -- Step 3: extend to a maximal clique
+  obtain ⟨Q, hWQ, hQmax⟩ :=
+    Finite.exists_le_maximal (p := fun S : Set G.Vertex => G.graph.IsClique S) hW
+  have hWQ' : f '' family ⊆ Q := hWQ
+  obtain ⟨A0, hA0⟩ := hne
+  have hQne : Q.Nonempty := ⟨f A0, hWQ' ⟨A0, hA0, rfl⟩⟩
+  have hQcl : G.graph.IsClique Q := hQmax.prop
+  have hQtop : ∀ T : Set G.Vertex, Q ⊆ T → G.graph.IsClique T → T = Q := by
+    intro T hQT hT
+    have hTQ : T ⊆ Q := hQmax.le_of_ge hT hQT
+    exact Set.Subset.antisymm hTQ hQT
+  obtain ⟨Qc, hQc⟩ : ∃ Qc : Clique G, Qc.val = Q :=
+    ⟨(show {S : Set G.Vertex // S.Nonempty ∧ G.graph.IsClique S ∧
+        ∀ T : Set G.Vertex, S ⊆ T → G.graph.IsClique T → T = S} from
+        ⟨Q, hQne, hQcl, hQtop⟩), rfl⟩
+  -- Step 4: `Qc` lies in every member of the family
+  refine ⟨Qc, ?_⟩
+  intro A hA
+  obtain ⟨hAne, hAcl, hAmax⟩ := A.property
+  have key : ∀ C : Clique G, C ∈ (A.val : Set (Clique G)) → (C.val ∩ Qc.val).Nonempty := by
+    intro C hC
+    refine ⟨f A, hf A C hC, ?_⟩
+    rw [hQc]
+    exact hWQ' ⟨A, hA, rfl⟩
+  have hins : (cliqueGraph G).graph.IsClique (insert Qc (A.val : Set (Clique G))) := by
+    intro C hC D hD hCD
+    rcases Set.mem_insert_iff.mp hC with hC1 | hC1 <;>
+      rcases Set.mem_insert_iff.mp hD with hD1 | hD1
+    · exact absurd (hC1.trans hD1.symm) hCD
+    · obtain ⟨x, hx1, hx2⟩ := key D hD1
+      refine adj_of C D hCD ⟨x, ?_, hx1⟩
+      rw [hC1]
+      exact hx2
+    · obtain ⟨x, hx1, hx2⟩ := key C hC1
+      refine adj_of C D hCD ⟨x, hx1, ?_⟩
+      rw [hD1]
+      exact hx2
+    · exact hAcl hC1 hD1 hCD
+  have heq := hAmax (insert Qc (A.val : Set (Clique G))) (Set.subset_insert _ _) hins
+  have hmem : Qc ∈ insert Qc (A.val : Set (Clique G)) := Set.mem_insert _ _
+  rw [heq] at hmem
+  exact hmem

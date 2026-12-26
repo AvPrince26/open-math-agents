@@ -1,85 +1,79 @@
 import OMAStatements.S_mo_281308
-import Mathlib
+
 -- Credit: @pankajarm
 
-open Matrix
+open OMA.S_mo_281308 Matrix
 
-namespace OMA.X279w3b
-
-open OMA.S_mo_281308
-
-theorem trace_eq_graded {n : ℕ} {K : Type} [Field K] (w : Fin n → ℕ)
-    (F J : Matrix (Fin n) (Fin n) K) (hF : filtered w F) (hJ : filtered w J) :
-    (F * J).trace = (graded w F * graded w J).trace := by
-  simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, graded, Matrix.of_apply]
-  refine Finset.sum_congr rfl (fun a _ => Finset.sum_congr rfl (fun b _ => ?_))
-  by_cases hab : w a = w b
-  · rw [if_pos hab, if_pos hab.symm]
-  · rw [if_neg hab, zero_mul]
-    rcases lt_or_gt_of_ne hab with h | h
-    · rw [hJ b a h, mul_zero]
-    · rw [hF a b h, zero_mul]
-
-theorem trace_restrict_eq {n : ℕ} {K : Type} [Field K]
-    (V : Submodule K (Fin n → K)) (A E : Matrix (Fin n) (Fin n) K)
-    (hA : ∀ v ∈ V, A.mulVecLin v ∈ V) (hE : ∀ v, E *ᵥ v ∈ V) (hE' : ∀ v ∈ V, E *ᵥ v = v) :
-    LinearMap.trace K V (A.mulVecLin.restrict hA) = (A * E).trace := by
-  have hM : ∀ v, (A * E).mulVecLin v ∈ V := by
-    intro v
-    rw [Matrix.mulVecLin_apply, ← Matrix.mulVec_mulVec]
-    exact hA _ (hE v)
-  let T : (Fin n → K) →ₗ[K] V := LinearMap.codRestrict V (A * E).mulVecLin hM
-  have h1 : V.subtype ∘ₗ T = Matrix.toLin' (A * E) := by
-    ext v
-    simp [T, Matrix.toLin'_apply]
-  have h2 : T ∘ₗ V.subtype = A.mulVecLin.restrict hA := by
-    ext ⟨v, hv⟩
-    simp only [T, LinearMap.coe_comp, Function.comp_apply, Submodule.coe_subtype,
-      LinearMap.codRestrict_apply, LinearMap.restrict_apply, Matrix.mulVecLin_apply]
-    rw [← Matrix.mulVec_mulVec, hE' v hv]
-  rw [← h2, ← LinearMap.trace_comp_comm', h1, Matrix.trace_toLin'_eq]
-
-end OMA.X279w3b
-
-open OMA.S_mo_281308 in
 theorem OMA.solution : type_of% @OMA.S_mo_281308.main := by
-  intro K I _ _ _ _ n w F J ρ hF hJ hρ hcomm
-  have hinv : ∀ v ∈ fixedSpace ρ, (graded w F).mulVecLin v ∈ fixedSpace ρ := by
+  classical
+  intro K I _ _ _ _ n w F J ρ hF hJ hg hn
+  let A := graded w F
+  let S := fixedSpace ρ
+  let c : K := (Fintype.card I : K)⁻¹
+  let P : Matrix (Fin n) (Fin n) K := c • ∑ i, ρ i
+  have hc : c * (Fintype.card I : K) = 1 := by
+    apply inv_mul_cancel₀
+    exact Nat.cast_ne_zero.mpr (Nat.ne_of_gt Fintype.card_pos)
+  have hA : ∀ v ∈ S, A.mulVecLin v ∈ S := by
     intro v hv i
-    obtain ⟨j, hj⟩ := hcomm i
-    rw [Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, hj, ← Matrix.mulVec_mulVec, hv j]
-  have htr : ∀ i, (F * J i).trace = (graded w F * ρ i).trace := by
-    intro i
-    rw [OMA.X279w3b.trace_eq_graded w F (J i) hF (hJ i), hρ i]
-  have hcard : (Fintype.card I : K) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  let E : Matrix (Fin n) (Fin n) K := (Fintype.card I : K)⁻¹ • ∑ i, ρ i
-  have hE : ∀ v, E *ᵥ v ∈ fixedSpace ρ := by
-    intro v j
-    rw [Matrix.mulVec_mulVec]
-    congr 1
-    simp only [E, Matrix.mul_smul, Finset.mul_sum, ← map_mul]
-    congr 1
-    exact Fintype.sum_equiv (Equiv.mulLeft j) _ _ (fun _ => rfl)
-  have hE' : ∀ v ∈ fixedSpace ρ, E *ᵥ v = v := by
+    change ∀ j, ρ j *ᵥ v = v at hv
+    change ρ i *ᵥ (A *ᵥ v) = A *ᵥ v
+    obtain ⟨j, hj⟩ := hn i
+    change ρ i * A = A * ρ j at hj
+    rw [mulVec_mulVec, hj, ← mulVec_mulVec, hv j]
+  have hP : ∀ v, P.mulVecLin v ∈ S := by
+    intro v i
+    change ρ i *ᵥ (P *ᵥ v) = P *ᵥ v
+    simp only [P, smul_mulVec, sum_mulVec, mulVec_smul, mulVec_sum,
+      mulVec_mulVec, ← map_mul]
+    rw [(Group.mulLeft_bijective i).sum_comp (fun j => ρ j *ᵥ v)]
+  have hfix : ∀ v ∈ S, P *ᵥ v = v := by
     intro v hv
-    simp only [E, Matrix.smul_mulVec, Matrix.sum_mulVec, hv _, Finset.sum_const,
-      Finset.card_univ]
-    rw [← Nat.cast_smul_eq_nsmul K, smul_smul, inv_mul_cancel₀ hcard, one_smul]
-  have hss : LinearMap.trace K (fixedSpace ρ) ((graded w F).mulVecLin.restrict hinv)
-      = (Fintype.card I : K)⁻¹ * ∑ i, (F * J i).trace := by
-    rw [OMA.X279w3b.trace_restrict_eq _ _ E hinv hE hE']
-    simp only [E, Matrix.mul_smul, Matrix.trace_smul, Finset.mul_sum, Matrix.trace_sum,
-      smul_eq_mul, htr]
-  refine ⟨hinv, ?_⟩
-  intro ss
-  refine ⟨hss, htr, fun h1 => ?_⟩
-  have hgt : (graded w F).trace = F.trace := by
-    simp [Matrix.trace, graded]
-  have hall : ∀ i, (F * J i).trace = F.trace := by
-    intro i; rw [htr, h1, Matrix.mul_one, hgt]
-  have hssF : ss = F.trace := by
-    show LinearMap.trace K (fixedSpace ρ) ((graded w F).mulVecLin.restrict hinv) = F.trace
-    rw [hss]
-    simp only [hall, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    rw [← mul_assoc, inv_mul_cancel₀ hcard, one_mul]
-  exact ⟨hssF, fun i => by rw [hall, hssF]⟩
+    change ∀ j, ρ j *ᵥ v = v at hv
+    simp only [P, smul_mulVec, sum_mulVec, hv, Finset.sum_const, Finset.card_univ,
+      ← Nat.cast_smul_eq_nsmul K, smul_smul, hc, one_smul]
+  let p := P.mulVecLin.codRestrict S hP
+  let B := A.mulVecLin.restrict hA
+  have hleft : S.subtype.comp (B.comp p) = (A * P).mulVecLin := by
+    apply LinearMap.ext
+    intro v
+    change A *ᵥ (P *ᵥ v) = (A * P) *ᵥ v
+    rw [mulVec_mulVec]
+  have hright : (B.comp p).comp S.subtype = B := by
+    apply LinearMap.ext
+    intro v
+    have hv : p (v : Fin n → K) = v := Subtype.ext (hfix v v.property)
+    change B (p (v : Fin n → K)) = B v
+    rw [hv]
+  have htr : LinearMap.trace K S B = (A * P).trace := by
+    rw [← hright, LinearMap.trace_comp_comm', hleft]
+    exact (A * P).trace_toLin'_eq
+  have hdiag : ∀ i, (F * J i).trace = (A * ρ i).trace := by
+    intro i
+    rw [← hg i]
+    unfold Matrix.trace
+    apply Finset.sum_congr rfl
+    intro a _
+    simp only [Matrix.diag_apply, Matrix.mul_apply]
+    apply Finset.sum_congr rfl
+    intro b _
+    rcases lt_trichotomy (w a) (w b) with hab | hab | hab
+    · simp [A, graded, hab.ne, (hJ i) b a hab]
+    · change F a b * J i b a =
+        (if w a = w b then F a b else 0) * (if w b = w a then J i b a else 0)
+      rw [if_pos hab, if_pos hab.symm]
+    · simp [A, graded, hab.ne, hF a b hab]
+  have havg : LinearMap.trace K S B = c * ∑ i, (F * J i).trace := by
+    rw [htr]
+    simp only [P, Matrix.mul_smul, Matrix.mul_sum, Matrix.trace_smul,
+      Matrix.trace_sum, smul_eq_mul, hdiag]
+  refine ⟨hA, havg, hdiag, ?_⟩
+  intro hi
+  change LinearMap.trace K S B = F.trace ∧ ∀ i, (F * J i).trace = LinearMap.trace K S B
+  have hsame : ∀ i, (F * J i).trace = F.trace := by
+    intro i
+    rw [hdiag, hi, mul_one]
+    simp [A, graded, Matrix.trace]
+  rw [havg]
+  simp only [hsame, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc, hc, one_mul,
+    implies_true, and_self]

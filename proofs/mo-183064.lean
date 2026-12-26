@@ -1,387 +1,302 @@
 import OMAStatements.S_mo_183064
 
-open Matrix Filter NormedSpace OMA.S_mo_183064
-open scoped OMA.S_mo_183064 Matrix.Norms.Operator
+namespace OMAHelper
+open OMA.S_mo_183064 Matrix NormedSpace Filter
+open scoped Matrix.Norms.Operator
 
-namespace OMA.P_mo_183064
+lemma vm {n : ℕ} {F : Type} [Field F] (a b : SL n F) :
+    (a*b).val = a.val * b.val := rfl
 
-private theorem transpose_eq_inv (g : SL 3 ℝ)
-    (h : (g : Mat 3)ᵀ * (g : Mat 3) = 1) :
-    (g : Mat 3)ᵀ = ((g⁻¹ : SL 3 ℝ) : Mat 3) := by
-  have hinv : (g : Mat 3) * ((g⁻¹ : SL 3 ℝ) : Mat 3) = 1 :=
-    congrArg (fun x : SL 3 ℝ => (x : Mat 3)) (mul_inv_cancel g)
-  calc
-    (g : Mat 3)ᵀ = (g : Mat 3)ᵀ * ((g : Mat 3) * ((g⁻¹ : SL 3 ℝ) : Mat 3)) := by
-      rw [hinv, mul_one]
-    _ = ((g⁻¹ : SL 3 ℝ) : Mat 3) := by rw [← mul_assoc, h, one_mul]
+lemma vo {n : ℕ} {F : Type} [Field F] : (1 : SL n F).val = 1 := rfl
 
-private def rotations : Subgroup (SL 3 ℝ) where
-  carrier := {g | (g : Mat 3)ᵀ * (g : Mat 3) = 1}
+noncomputable def H : Subgroup (SL 3 ℝ) where
+  carrier := {g | g.valᵀ = (g⁻¹).val}
   one_mem' := by simp
   mul_mem' := by
     intro a b ha hb
-    change (a : Mat 3)ᵀ * (a : Mat 3) = 1 at ha
-    change (b : Mat 3)ᵀ * (b : Mat 3) = 1 at hb
-    change ((a : Mat 3) * (b : Mat 3))ᵀ * ((a : Mat 3) * (b : Mat 3)) = 1
-    rw [transpose_mul, mul_assoc, ← mul_assoc (a : Mat 3)ᵀ, ha, one_mul, hb]
+    change a.valᵀ = (a⁻¹).val at ha
+    change b.valᵀ = (b⁻¹).val at hb
+    change (a * b).valᵀ = ((a*b)⁻¹).val
+    rw [_root_.mul_inv_rev, vm, vm, transpose_mul, ha, hb]
   inv_mem' := by
     intro a ha
-    change (a : Mat 3)ᵀ * (a : Mat 3) = 1 at ha
-    change (((a⁻¹ : SL 3 ℝ) : Mat 3))ᵀ * ((a⁻¹ : SL 3 ℝ) : Mat 3) = 1
-    rw [← transpose_eq_inv a ha, transpose_transpose]
-    rw [transpose_eq_inv a ha]
-    exact congrArg (fun x : SL 3 ℝ => (x : Mat 3)) (mul_inv_cancel a)
+    change a.valᵀ = (a⁻¹).val at ha
+    change (a⁻¹).valᵀ = ((a⁻¹)⁻¹).val
+    rw [inv_inv, ← ha, transpose_transpose]
 
-private def G : Subgroup (SL 3 ℝ) :=
-  (Subgroup.connectedComponentOfOne rotations).map rotations.subtype
+noncomputable def G : Subgroup (SL 3 ℝ) :=
+  (Subgroup.connectedComponentOfOne H).map H.subtype
 
-private theorem rotations_closed : IsClosed (rotations : Set (SL 3 ℝ)) := by
-  change IsClosed {g : SL 3 ℝ | (g : Mat 3)ᵀ * (g : Mat 3) = 1}
-  exact isClosed_eq (by fun_prop) continuous_const
+lemma closedG : IsClosed (G : Set (SL 3 ℝ)) := by
+  have hc : IsClosed (H : Set (SL 3 ℝ)) := by
+    change IsClosed {g : SL 3 ℝ | g.valᵀ = (g⁻¹).val}
+    exact isClosed_eq (by fun_prop) (by fun_prop)
+  change IsClosed (Subtype.val '' (connectedComponent (1 : H)))
+  exact hc.isClosedEmbedding_subtypeVal.isClosedMap _ isClosed_connectedComponent
 
-private theorem G_closed : IsClosed (G : Set (SL 3 ℝ)) := by
-  change IsClosed ((fun g : rotations => (g : SL 3 ℝ)) '' connectedComponent (1 : rotations))
-  exact rotations_closed.isClosedEmbedding_subtypeVal.isClosedMap _ isClosed_connectedComponent
-
-private theorem G_connected : ConnectedSpace G := by
+lemma connG : ConnectedSpace G := by
   apply isConnected_iff_connectedSpace.mp
-  change IsConnected ((fun g : rotations => (g : SL 3 ℝ)) '' connectedComponent (1 : rotations))
+  change IsConnected (Subtype.val '' (connectedComponent (1 : H)))
   exact isConnected_connectedComponent.image _ continuous_subtype_val.continuousOn
 
-private theorem G_le_rotations : G ≤ rotations := by
-  rintro _ ⟨g, _, rfl⟩
-  exact g.property
+lemma transG (g : G) : ((g.val) : Mat 3)ᵀ = (g⁻¹ : G).val.val := by
+  obtain ⟨x, _, hx⟩ := g.property
+  change g.val.valᵀ = (g.val⁻¹).val
+  rw [← hx]
+  exact x.property
 
-private theorem G_transpose (g : G) : ∃ h : G,
-    ((h : SL 3 ℝ) : Mat 3) = ((g : SL 3 ℝ) : Mat 3)ᵀ := by
-  exact ⟨g⁻¹, (transpose_eq_inv _ (G_le_rotations g.property)).symm⟩
+lemma orthMem (a : SL 3 ℝ) (ha : a.valᵀ * a.val = 1) : a ∈ H := by
+  change a.valᵀ = (a⁻¹).val
+  calc
+    _ = a.valᵀ * (a.val * (a⁻¹).val) := by
+      rw [← vm, mul_inv_cancel, vo, mul_one]
+    _ = _ := by rw [← mul_assoc, ha, one_mul]
 
-private theorem in_G_of_curve (γ : ℝ → rotations) (hγ : Continuous γ)
-    (h₀ : γ 0 = 1) (t : ℝ) : (γ t : SL 3 ℝ) ∈ G := by
-  refine ⟨γ t, (isConnected_range hγ).subset_connectedComponent ?_ ⟨t, rfl⟩, rfl⟩
-  exact ⟨0, h₀⟩
+lemma curve (f : ℝ → Mat 3) (hf : Continuous f) (h0 : f 0 = 1)
+    (ho : ∀ t, (f t)ᵀ * f t = 1) (hd : ∀ t, (f t).det = 1) (t : ℝ) :
+    ∃ g : G, g.val.val = f t := by
+  let c : ℝ → H := fun s => ⟨⟨f s, hd s⟩, orthMem _ (ho s)⟩
+  have hc : Continuous c := (hf.subtype_mk hd).subtype_mk _
+  have h1 : c 0 = 1 := Subtype.ext (Subtype.ext h0)
+  have ht : c t ∈ connectedComponent (1 : H) :=
+    (isConnected_range hc).subset_connectedComponent ⟨0,h1⟩ ⟨t,rfl⟩
+  exact ⟨⟨(c t).val, c t, ht, rfl⟩, rfl⟩
 
-private abbrev L := LieAlgebra.Orthogonal.so (Fin 3) ℝ
+noncomputable def L : LieSubalgebra ℝ (Mat 3) where
+  carrier := {A | Aᵀ = -A}
+  zero_mem' := by simp
+  add_mem' := by
+    intro a b ha hb
+    change aᵀ = -a at ha
+    change bᵀ = -b at hb
+    change (a+b)ᵀ = -(a+b)
+    rw [transpose_add, ha, hb, neg_add]
+  smul_mem' := by
+    intro c a ha
+    change aᵀ = -a at ha
+    change (c • a)ᵀ = -(c • a)
+    rw [transpose_smul, ha, smul_neg]
+  lie_mem' := by
+    intro a b ha hb
+    change aᵀ = -a at ha
+    change bᵀ = -b at hb
+    change (a*b-b*a)ᵀ = -(a*b-b*a)
+    rw [transpose_sub, transpose_mul, transpose_mul, ha, hb, neg_mul_neg, neg_mul_neg, neg_sub]
 
-private theorem exp_skew_orthogonal (X : Mat 3) (hX : Xᵀ = -X) :
-    (exp X)ᵀ * exp X = 1 := by
-  rw [← exp_transpose, hX, ← Matrix.exp_add_of_commute _ _ (Commute.refl X).neg_left,
-    neg_add_cancel, exp_zero]
+lemma expMul (A : Mat 3) : exp (-A) * exp A = 1 := by
+  rw [← Matrix.exp_add_of_commute _ _ (Commute.refl A).neg_left, neg_add_cancel, exp_zero]
 
-private theorem exp_skew_det (X : Mat 3) (hX : Xᵀ = -X) : (exp X).det = 1 := by
-  let Y : Mat 3 := (1 / 2 : ℝ) • X
-  have hY : Yᵀ = -Y := by simp [Y, hX]
-  have hdet := congrArg Matrix.det (exp_skew_orthogonal Y hY)
-  rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one] at hdet
-  have hXY : Y + Y = X := by
-    dsimp [Y]
-    rw [← add_smul]
-    norm_num
-  rw [← hXY, Matrix.exp_add_of_commute _ _ (Commute.refl Y), Matrix.det_mul]
-  exact hdet
+lemma expOrth (A : Mat 3) (ha : Aᵀ = -A) (t : ℝ) :
+    (exp (t • A))ᵀ * exp (t • A) = 1 := by
+  rw [← Matrix.exp_transpose, transpose_smul, ha, smul_neg, expMul]
 
-private noncomputable def expCurve (X : Mat 3) (hX : Xᵀ = -X) (t : ℝ) : rotations := by
-  have ht : (t • X)ᵀ = -(t • X) := by simp [hX]
-  exact ⟨⟨exp (t • X), exp_skew_det _ ht⟩, exp_skew_orthogonal _ ht⟩
+lemma expDet (A : Mat 3) (ha : Aᵀ = -A) (t : ℝ) :
+    (exp (t • A)).det = 1 := by
+  have h := congrArg Matrix.det (expOrth A ha (t/2))
+  rw [det_mul, det_transpose, det_one] at h
+  have he : t • A = (t/2) • A + (t/2) • A := by rw [← add_smul, add_halves]
+  rw [he, Matrix.exp_add_of_commute _ _ (Commute.refl _), det_mul]
+  exact h
 
-private theorem G_lie : IsMatrixLieAlgebra G L := by
-  intro X
-  rw [LieAlgebra.Orthogonal.mem_so]
+lemma matrixLie : IsMatrixLieAlgebra G L := by
+  intro A
+  change Aᵀ = -A ↔ _
   constructor
-  · intro hX t
-    have hcont : Continuous (expCurve X hX) := by
-      apply Continuous.subtype_mk
-      apply Continuous.subtype_mk
-      exact continuous_iff_continuousAt.mpr fun t =>
-        (hasDerivAt_exp_smul_const X t).continuousAt
-    have hzero : expCurve X hX 0 = 1 := by
-      apply Subtype.ext
-      apply Subtype.ext
-      simp [expCurve]
-    exact ⟨⟨expCurve X hX t, in_G_of_curve _ hcont hzero t⟩, rfl⟩
-  · intro h
-    have heq : (fun t : ℝ => exp (t • Xᵀ)) = (fun t : ℝ => exp (t • (-X))) := by
+  · intro ha
+    exact curve (fun t => exp (t • A)) (by fun_prop) (by simp) (expOrth A ha) (expDet A ha)
+  · intro he
+    have eq : (fun t : ℝ => exp (t • Aᵀ)) = fun t : ℝ => exp (t • (-A)) := by
       funext t
-      obtain ⟨g, hg⟩ := h t
-      have hort : (exp (t • X))ᵀ * exp (t • X) = 1 := by
-        rw [← hg]
-        exact G_le_rotations g.property
-      have hright : exp (t • X) * exp (-(t • X)) = (1 : Mat 3) := by
-        rw [← Matrix.exp_add_of_commute _ _ (Commute.refl (t • X)).neg_right,
-          add_neg_cancel, exp_zero]
-      rw [← transpose_smul, exp_transpose, smul_neg]
-      calc
-        (exp (t • X))ᵀ = (exp (t • X))ᵀ * (exp (t • X) * exp (-(t • X))) := by
-          rw [hright, mul_one]
-        _ = _ := by rw [← mul_assoc, hort, one_mul]
-    have h₁ := hasDerivAt_exp_smul_const Xᵀ (0 : ℝ)
-    have h₂ := hasDerivAt_exp_smul_const (-X) (0 : ℝ)
-    have h₁' := h₁.congr_of_eventuallyEq
-      (Filter.Eventually.of_forall fun t => (congrFun heq t).symm)
-    simpa using h₁'.unique h₂
+      obtain ⟨g,hg⟩ := he t
+      rw [← transpose_smul, Matrix.exp_transpose, smul_neg]
+      have h : (exp (t • A))ᵀ * exp (t • A) = 1 := by
+        change g.val.val = exp (t • A) at hg
+        rw [← hg, transG]
+        change (g.val⁻¹).val * g.val.val = 1
+        rw [← vm, inv_mul_cancel, vo]
+      exact Matrix.left_inv_eq_left_inv h (expMul _)
+    have d := hasDerivAt_exp_smul_const Aᵀ (0 : ℝ)
+    have d' := d.congr_of_eventuallyEq (Filter.Eventually.of_forall (congrFun eq.symm))
+    simpa using d'.unique (hasDerivAt_exp_smul_const (-A) (0 : ℝ))
 
-private def zAxis : L :=
-  ⟨!![0, -1, 0; 1, 0, 0; 0, 0, 0], by
-    rw [LieAlgebra.Orthogonal.mem_so]
-    ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [Matrix.transpose_apply, Matrix.cons_val_two]⟩
+noncomputable def skew (a b c : ℝ) : Mat 3 :=
+  !![0,a,b; -a,0,c; -b,-c,0]
 
-private def xAxis : L :=
-  ⟨!![0, 0, 0; 0, 0, -1; 0, 1, 0], by
-    rw [LieAlgebra.Orthogonal.mem_so]
-    ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [Matrix.transpose_apply, Matrix.cons_val_two]⟩
-
-private theorem skew_form (X : Mat 3) (h : Xᵀ = -X) :
-    X = !![0, -(X 1 0), X 0 2; X 1 0, 0, -(X 2 1); -(X 0 2), X 2 1, 0] := by
-  have hentry (i j : Fin 3) : X j i = -(X i j) :=
-    congrArg (fun M : Mat 3 => M i j) h
+lemma skew_mem (a b c : ℝ) : skew a b c ∈ L := by
+  change (skew a b c)ᵀ = -skew a b c
   ext i j
-  fin_cases i <;> fin_cases j <;>
-    simp [Matrix.cons_val_two] <;> linarith [hentry 0 0, hentry 1 1, hentry 2 2, hentry 1 0,
-      hentry 0 2, hentry 2 1]
+  fin_cases i <;> fin_cases j <;> simp [skew]
 
-private theorem L_semisimple : LieAlgebra.HasTrivialRadical ℝ L := by
+lemma skew_rep (x : L) : ∃ a b c : ℝ, x.val = skew a b c := by
+  have hx : x.valᵀ = -x.val := x.property
+  have hh (i j : Fin 3) : x.val j i = -x.val i j := congrArg (fun M => M i j) hx
+  have hd (i : Fin 3) : x.val i i = 0 := by linarith [hh i i]
+  refine ⟨x.val 0 1, x.val 0 2, x.val 1 2, ?_⟩
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [skew, hd] <;> apply hh
+
+lemma radical : LieAlgebra.HasTrivialRadical ℝ L := by
   rw [LieAlgebra.hasTrivialRadical_iff_no_abelian_ideals]
   intro I hI
-  apply le_antisymm _ bot_le
+  apply eq_bot_iff.mpr
   intro x hx
-  have vanish (e : L) : ⁅x, ⁅e, x⁆⁆ = 0 := by
-    have he : ⁅e, x⁆ ∈ I := I.lie_mem hx
-    have hh : ⁅(⟨x, hx⟩ : I), (⟨⁅e, x⁆, he⟩ : I)⁆ = 0 := trivial_lie_zero I I _ _
-    exact congrArg (fun y : I => (y : L)) hh
-  let X : Mat 3 := x
-  let a := X 2 1
-  let b := X 0 2
-  let c := X 1 0
-  have hX : X = !![0, -c, b; c, 0, -a; -b, a, 0] :=
-    skew_form X ((LieAlgebra.Orthogonal.mem_so (Fin 3) ℝ X).mp x.property)
-  have hz : a ^ 2 + b ^ 2 = 0 := by
-    have h := congrArg (fun y : L => (y : Mat 3) 1 0) (vanish zAxis)
-    change (X * ((zAxis : Mat 3) * X - X * (zAxis : Mat 3)) -
-      ((zAxis : Mat 3) * X - X * (zAxis : Mat 3)) * X) 1 0 = 0 at h
-    rw [hX] at h
-    simp [zAxis] at h
-    nlinarith
-  have hx' : b ^ 2 + c ^ 2 = 0 := by
-    have h := congrArg (fun y : L => (y : Mat 3) 2 1) (vanish xAxis)
-    change (X * ((xAxis : Mat 3) * X - X * (xAxis : Mat 3)) -
-      ((xAxis : Mat 3) * X - X * (xAxis : Mat 3)) * X) 2 1 = 0 at h
-    rw [hX] at h
-    simp [xAxis, Matrix.cons_val_two] at h
-    nlinarith
-  have ha : a = 0 := by nlinarith [sq_nonneg a, sq_nonneg b]
-  have hb : b = 0 := by nlinarith [sq_nonneg a, sq_nonneg b]
-  have hc : c = 0 := by nlinarith [sq_nonneg b, sq_nonneg c]
-  have hzero : X = 0 := by
-    rw [hX, ha, hb, hc]
-    ext i j
-    fin_cases i <;> fin_cases j <;> simp [Matrix.cons_val_two]
-  exact (LieSubmodule.mem_bot x).mpr (Subtype.ext hzero)
+  have h (y : L) :
+      x.val * (y.val * x.val - x.val * y.val) -
+      (y.val * x.val - x.val * y.val) * x.val = 0 := by
+    have hh := trivial_lie_zero I I ⟨x,hx⟩ ⟨⁅y,x⁆,I.lie_mem hx⟩
+    exact congrArg (fun z : I => z.val.val) hh
+  obtain ⟨a,b,c,he⟩ := skew_rep x
+  have h1 := congrArg (fun M : Mat 3 => M 0 1) (h ⟨_, skew_mem 1 0 0⟩)
+  have h2 := congrArg (fun M : Mat 3 => M 0 2) (h ⟨_, skew_mem 0 1 0⟩)
+  simp [he, skew] at h1 h2
+  have ha : a = 0 := by nlinarith [sq_nonneg c]
+  have hb : b = 0 := by nlinarith [sq_nonneg c]
+  have hc : c = 0 := by nlinarith [sq_nonneg b]
+  suffices x = 0 by rw [this]; exact LieSubmodule.zero_mem _
+  apply Subtype.ext
+  change x.val = 0
+  rw [he, ha, hb, hc]
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [skew]
 
-private theorem zero_regular : IsRegularSymmetric (0 : L) := by
-  refine ⟨by simp, ?_⟩
-  intro Y hY
-  have hskew := (LieAlgebra.Orthogonal.mem_so (Fin 3) ℝ (Y : Mat 3)).mp Y.property
-  rw [hY] at hskew
-  have hzero : (Y : Mat 3) = 0 := by
+lemma regular : IsRegularSymmetric (0 : L) := by
+  refine ⟨transpose_zero, ?_⟩
+  intro y hy
+  have hn : y.valᵀ = -y.val := y.property
+  have h : y = 0 := by
+    apply Subtype.ext
+    change y.val = 0
     ext i j
-    have h := congrArg (fun M : Mat 3 => M i j) hskew
-    change (Y : Mat 3) i j = -((Y : Mat 3) i j) at h
-    change (Y : Mat 3) i j = 0
+    have e : y.val i j = -y.val i j := congrArg (fun M => M i j) (hy.symm.trans hn)
+    change y.val i j = 0
     linarith
-  rw [show Y = 0 from Subtype.ext hzero]
+  rw [h]
 
-private noncomputable def rotateZ (t : ℝ) : rotations := by
-  refine ⟨⟨!![Real.cos t, -Real.sin t, 0; Real.sin t, Real.cos t, 0; 0, 0, 1], ?_⟩, ?_⟩
-  · simp [Matrix.det_fin_three]
-    nlinarith [Real.sin_sq_add_cos_sq t]
-  · change (!![Real.cos t, -Real.sin t, 0; Real.sin t, Real.cos t, 0; 0, 0, 1] : Mat 3)ᵀ *
-      !![Real.cos t, -Real.sin t, 0; Real.sin t, Real.cos t, 0; 0, 0, 1] = 1
+noncomputable def rot (t : ℝ) : Mat 3 :=
+  !![Real.cos t, -Real.sin t, 0; Real.sin t, Real.cos t, 0; 0,0,1]
+
+noncomputable def turn (t : ℝ) : Mat 3 :=
+  !![1,0,0; 0,Real.cos t, -Real.sin t; 0,Real.sin t, Real.cos t]
+
+lemma rot_mem (t : ℝ) : ∃ g : G, g.val.val = rot t := by
+  apply curve rot _ _ _ _ t
+  · unfold rot
+    fun_prop
+  · ext i j
+    fin_cases i <;> fin_cases j <;> simp [rot]
+  · intro s
     ext i j
     fin_cases i <;> fin_cases j <;>
-      norm_num [Matrix.mul_apply, Fin.sum_univ_three, Matrix.cons_val_two, Matrix.transpose_apply, Matrix.one_apply] <;>
-      nlinarith [Real.sin_sq_add_cos_sq t]
+      simp [rot, Matrix.mul_apply, Fin.sum_univ_succ] <;>
+      nlinarith [Real.sin_sq_add_cos_sq s]
+  · intro s
+    simp [rot, Matrix.det_fin_three]
+    nlinarith [Real.sin_sq_add_cos_sq s]
 
-private noncomputable def rotateX (t : ℝ) : rotations := by
-  refine ⟨⟨!![1, 0, 0; 0, Real.cos t, -Real.sin t; 0, Real.sin t, Real.cos t], ?_⟩, ?_⟩
-  · simp [Matrix.det_fin_three]
-    nlinarith [Real.sin_sq_add_cos_sq t]
-  · change (!![1, 0, 0; 0, Real.cos t, -Real.sin t; 0, Real.sin t, Real.cos t] : Mat 3)ᵀ *
-      !![1, 0, 0; 0, Real.cos t, -Real.sin t; 0, Real.sin t, Real.cos t] = 1
+lemma turn_mem (t : ℝ) : ∃ g : G, g.val.val = turn t := by
+  apply curve turn _ _ _ _ t
+  · unfold turn
+    fun_prop
+  · ext i j
+    fin_cases i <;> fin_cases j <;> simp [turn]
+  · intro s
     ext i j
     fin_cases i <;> fin_cases j <;>
-      norm_num [Matrix.mul_apply, Fin.sum_univ_three, Matrix.cons_val_two, Matrix.transpose_apply, Matrix.one_apply] <;>
-      nlinarith [Real.sin_sq_add_cos_sq t]
+      simp [turn, Matrix.mul_apply, Fin.sum_univ_succ] <;>
+      nlinarith [Real.sin_sq_add_cos_sq s]
+  · intro s
+    simp [turn, Matrix.det_fin_three]
+    nlinarith [Real.sin_sq_add_cos_sq s]
 
-private noncomputable def aRot : G := by
-  refine ⟨rotateZ (Real.pi / 2), in_G_of_curve rotateZ ?_ ?_ _⟩
-  · apply Continuous.subtype_mk
-    apply Continuous.subtype_mk
-    apply continuous_matrix
-    intro i j
-    fin_cases i <;> fin_cases j <;> simp [Matrix.cons_val_two] <;> fun_prop
+lemma relations : ∃ r s : G, s*s = 1 ∧ (r*s)*(r*s) = 1 ∧
+    (r*r)*(r*r) = 1 ∧ r*r ≠ 1 := by
+  obtain ⟨r, hr⟩ := rot_mem (Real.pi/2)
+  obtain ⟨s, hs⟩ := turn_mem Real.pi
+  refine ⟨r,s,?_,?_,?_,?_⟩
   · apply Subtype.ext
     apply Subtype.ext
+    change s.val.val * s.val.val = 1
+    rw [hs]
     ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [rotateZ, Matrix.one_apply, Matrix.cons_val_two]
-
-private noncomputable def bRot : G := by
-  refine ⟨rotateX Real.pi, in_G_of_curve rotateX ?_ ?_ _⟩
-  · apply Continuous.subtype_mk
-    apply Continuous.subtype_mk
-    apply continuous_matrix
-    intro i j
-    fin_cases i <;> fin_cases j <;> simp [Matrix.cons_val_two] <;> fun_prop
+    fin_cases i <;> fin_cases j <;> norm_num [turn, Matrix.one_apply]
   · apply Subtype.ext
     apply Subtype.ext
+    change (r.val.val * s.val.val) * (r.val.val * s.val.val) = 1
+    rw [hr,hs]
     ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [rotateX, Matrix.one_apply, Matrix.cons_val_two]
+    fin_cases i <;> fin_cases j <;> norm_num [rot, turn, Matrix.one_apply]
+  · apply Subtype.ext
+    apply Subtype.ext
+    change (r.val.val * r.val.val) * (r.val.val * r.val.val) = 1
+    rw [hr]
+    ext i j
+    fin_cases i <;> fin_cases j <;> norm_num [rot, Matrix.one_apply]
+  · intro h
+    have hh := congrArg (fun x : G => x.val.val 0 0) h
+    change (r.val.val * r.val.val) 0 0 = (1 : Mat 3) 0 0 at hh
+    rw [hr] at hh
+    norm_num [rot] at hh
 
-private theorem aRot_matrix : ((aRot : SL 3 ℝ) : Mat 3) = !![0, -1, 0; 1, 0, 0; 0, 0, 1] := by
-  simp [aRot, rotateZ, Real.cos_pi_div_two, Real.sin_pi_div_two]
+lemma unip {n : ℕ} {F : Type} [Field F] [CharZero F] (u : Matrix (Fin n) (Fin n) F)
+    (hu : u.BlockTriangular id) (hd : ∀ i, u i i = 1) (h2 : u * u = 1) : u = 1 := by
+  have hdet : IsUnit (u + 1).det := by
+    rw [Matrix.det_of_isUpperTriangular (hu.add Matrix.blockTriangular_one)]
+    simp only [Matrix.add_apply, one_apply_eq, hd]
+    exact isUnit_iff_ne_zero.mpr (Finset.prod_ne_zero_iff.mpr fun i _ => by norm_num)
+  have h3 : (u - 1) * (u + 1) = 0 := by
+    rw [sub_mul, mul_add, mul_add, h2, mul_one, one_mul, one_mul]
+    abel
+  have h4 := congrArg (· * (u+1)⁻¹) h3
+  simp only [Matrix.mul_nonsing_inv_cancel_right _ _ hdet, zero_mul] at h4
+  exact sub_eq_zero.mp h4
 
-private theorem bRot_matrix : ((bRot : SL 3 ℝ) : Mat 3) = !![1, 0, 0; 0, -1, 0; 0, 0, -1] := by
-  simp [bRot, rotateX, Real.cos_pi, Real.sin_pi]
-
-private theorem rotation_relation : aRot * bRot = (aRot * aRot) * (bRot * aRot) := by
-  apply Subtype.ext
-  apply Subtype.ext
-  change ((aRot : SL 3 ℝ) : Mat 3) * ((bRot : SL 3 ℝ) : Mat 3) =
-    (((aRot : SL 3 ℝ) : Mat 3) * ((aRot : SL 3 ℝ) : Mat 3)) *
-      (((bRot : SL 3 ℝ) : Mat 3) * ((aRot : SL 3 ℝ) : Mat 3))
-  rw [aRot_matrix, bRot_matrix]
-  ext i j
-  fin_cases i <;> fin_cases j <;> norm_num [Matrix.mul_apply, Fin.sum_univ_three, Matrix.cons_val_two]
-
-private theorem rotation_square : (aRot * aRot) * (aRot * aRot) = 1 := by
-  apply Subtype.ext
-  apply Subtype.ext
-  change (((aRot : SL 3 ℝ) : Mat 3) * ((aRot : SL 3 ℝ) : Mat 3)) *
-    (((aRot : SL 3 ℝ) : Mat 3) * ((aRot : SL 3 ℝ) : Mat 3)) = 1
-  rw [aRot_matrix]
-  ext i j
-  fin_cases i <;> fin_cases j <;> norm_num [Matrix.mul_apply, Fin.sum_univ_three, Matrix.cons_val_two, Matrix.one_apply]
-
-private theorem rotation_nontrivial : aRot * aRot ≠ 1 := by
-  intro h
-  have h' := congrArg (fun g : G => ((g : SL 3 ℝ) : Mat 3) 0 0) h
-  change (((aRot : SL 3 ℝ) : Mat 3) * ((aRot : SL 3 ℝ) : Mat 3)) 0 0 =
-    (1 : Mat 3) 0 0 at h'
-  rw [aRot_matrix] at h'
-  norm_num [Matrix.mul_apply, Fin.sum_univ_three, Matrix.cons_val_two] at h'
-
-private theorem diagonal_mul {n : ℕ} {F : Type} [Field F]
-    {A B : Matrix (Fin n) (Fin n) F}
-    (ha : A.IsUpperTriangular) (hb : B.IsUpperTriangular) (i : Fin n) :
-    (A * B) i i = A i i * B i i := by
+lemma diag {n : ℕ} {F : Type} [Field F] {A B : Matrix (Fin n) (Fin n) F}
+    (ha : A.BlockTriangular id) (hb : B.BlockTriangular id) (i : Fin n) :
+    (A*B) i i = A i i * B i i := by
   rw [Matrix.mul_apply, Finset.sum_eq_single i]
-  · intro j _ hji
-    rcases lt_or_gt_of_ne hji with hlt | hgt
-    · rw [ha hlt, zero_mul]
-    · rw [hb hgt, mul_zero]
+  · intro j _ hj
+    rcases lt_or_gt_of_ne hj with h | h
+    · rw [ha (show id j < id i from h), zero_mul]
+    · rw [hb (show id i < id j from h), mul_zero]
   · simp
 
-private theorem diag_ne_zero {n : ℕ} {F : Type} [Field F]
-    (a : SL n F) (ha : a ∈ UpperTriangular n F) (i : Fin n) : a i i ≠ 0 := by
-  intro hi
-  have hd := det_of_isUpperTriangular ha
-  have had : (a : Matrix (Fin n) (Fin n) F).det = 1 := a.property
-  have hp : (∏ j : Fin n, (a : Matrix (Fin n) (Fin n) F) j j) = 0 :=
-    Finset.prod_eq_zero (Finset.mem_univ i) hi
-  exact one_ne_zero (had.symm.trans (hd.trans hp))
+lemma allP (x : G) : x ∈ MinimalParabolic G (0 : L).val := by
+  refine ⟨x, ?_⟩
+  change Tendsto (fun t : ℝ => exp (t • (0 : Mat 3)) * x.val.val * exp (-(t • (0 : Mat 3))))
+    atTop (nhds x.val.val)
+  simp
 
-private theorem triangular_obstruction {n : ℕ} {F : Type} [Field F] [CharZero F]
-    (f : G →* SL n F) (hinj : Function.Injective f)
-    (htri : ∀ g, f g ∈ UpperTriangular n F) : False := by
-  let A : Matrix (Fin n) (Fin n) F := f aRot
-  let B : Matrix (Fin n) (Fin n) F := f bRot
-  let C : Matrix (Fin n) (Fin n) F := f (aRot * aRot)
-  have ha : A.IsUpperTriangular := htri aRot
-  have hb : B.IsUpperTriangular := htri bRot
-  have hc : C.IsUpperTriangular := htri (aRot * aRot)
-  have hab : A * B = C * (B * A) := by
-    have h := congrArg f rotation_relation
-    rw [map_mul f aRot bRot, map_mul f (aRot * aRot) (bRot * aRot), map_mul f bRot aRot] at h
-    exact congrArg (fun k : SL n F => (k : Matrix (Fin n) (Fin n) F)) h
-  have hcc : C * C = 1 := by
-    have h := congrArg f rotation_square
-    rw [map_mul, map_one] at h
-    exact congrArg (fun k : SL n F => (k : Matrix (Fin n) (Fin n) F)) h
-  have hd (i : Fin n) : C i i = 1 := by
-    have h := congrArg (fun M : Matrix (Fin n) (Fin n) F => M i i) hab
-    simp only [diagonal_mul ha hb, diagonal_mul hc (hb.mul ha), diagonal_mul hb ha] at h
-    have hz : B i i * A i i ≠ 0 :=
-      mul_ne_zero (diag_ne_zero _ (htri bRot) _) (diag_ne_zero _ (htri aRot) _)
-    exact mul_right_cancel₀ hz (by simpa [mul_comm (B i i) (A i i)] using h.symm)
-  have hu : IsUnit (C + 1).det := by
-    rw [det_of_isUpperTriangular (hc.add blockTriangular_one)]
-    apply isUnit_iff_ne_zero.mpr
-    apply Finset.prod_ne_zero_iff.mpr
-    intro i _
-    simp [hd]
-  have hprod : (C - 1) * (C + 1) = 0 := by
-    rw [sub_mul, mul_add, hcc, mul_one, one_mul, add_comm]
-    exact sub_self _
-  have hC : C - 1 = 0 := by
-    rw [← Matrix.mul_nonsing_inv_cancel_right (C + 1) (C - 1) hu, hprod, zero_mul]
-  apply rotation_nontrivial
-  apply hinj
-  apply Subtype.ext
+lemma impossible {n : ℕ} {F : Type} [Field F] [CharZero F] [TopologicalSpace F]
+    (hc : Compatible (MinimalParabolic G (0 : L).val) n F) : False := by
+  obtain ⟨f, hf, he⟩ := hc
+  have ht (x : G) : (f x).val.BlockTriangular id := by
+    obtain ⟨a, ha, b, hb, hx⟩ := (he 1 x).mp ⟨x, allP x, 1, allP 1, by simp⟩
+    rw [hx, map_one, mul_one, vm]
+    exact Matrix.BlockTriangular.mul ha hb
+  obtain ⟨r,s,hs,hrs,hr,hne⟩ := relations
+  have hd (i : Fin n) : (f (r*r)).val i i = 1 := by
+    have mul (x y : G) : (f (x*y)).val i i = (f x).val i i * (f y).val i i := by
+      rw [map_mul, vm, diag (ht x) (ht y)]
+    rw [mul]
+    have h : (f (s*s)).val i i = 1 := by rw [hs, map_one, vo, one_apply_eq]
+    have h' : (f ((r*s)*(r*s))).val i i = 1 := by rw [hrs, map_one, vo, one_apply_eq]
+    rw [mul] at h
+    rw [mul, mul] at h'
+    calc
+      _ = ((f r).val i i * (f r).val i i) * ((f s).val i i * (f s).val i i) := by
+        rw [h, mul_one]
+      _ = _ := (mul_mul_mul_comm _ _ _ _).trans h'
+  have hu := unip _ (ht (r*r)) hd (by rw [← vm, ← map_mul, hr, map_one, vo])
+  apply hne
+  apply hf.injective
   rw [map_one]
-  exact sub_eq_zero.mp hC
+  exact Subtype.ext hu
 
-private theorem no_embedding {n : ℕ} {F : Type} [Field F] [CharZero F]
-    [TopologicalSpace F] : ¬ Compatible (MinimalParabolic G (0 : Mat 3)) n F := by
-  rintro ⟨f, hf, hpart⟩
-  apply triangular_obstruction f hf.injective
-  intro g
-  have hp (x : G) : x ∈ MinimalParabolic G (0 : Mat 3) := by
-    refine ⟨x, ?_⟩
-    simpa only [smul_zero, neg_zero, exp_zero, one_mul, mul_one] using (tendsto_const_nhds :
-      Tendsto (fun _ : ℝ => ((x : SL 3 ℝ) : Mat 3)) atTop (nhds ((x : SL 3 ℝ) : Mat 3)))
-  obtain ⟨a, ha, b, hb, hh⟩ := (hpart 1 g).mp ⟨g, hp g, 1, hp 1, by simp⟩
-  rw [hh, map_one, mul_one]
-  exact ha.mul hb
+end OMAHelper
 
-/-- A homomorphism preserves and reflects the cell partition exactly when it
-maps the identity cell into the identity cell and separates the double cosets
-on a set of representatives. -/
-theorem cell_criterion {A B ι : Type} [Group A] [Group B] (P : Subgroup A)
-    (Q : Subgroup B) (f : A →* B) (r : ι → A)
-    (hr : ∀ x, ∃ i, DoubleCosetRel P (r i) x) :
-    (∀ x y, DoubleCosetRel P x y ↔ DoubleCosetRel Q (f x) (f y)) ↔
-      (∀ x ∈ P, f x ∈ Q) ∧
-      ∀ i j, DoubleCosetRel Q (f (r i)) (f (r j)) → DoubleCosetRel P (r i) (r j) := by
-  constructor
-  · intro h
-    refine ⟨?_, fun i j => (h (r i) (r j)).mpr⟩
-    intro x hx
-    obtain ⟨a, ha, b, hb, hab⟩ := (h 1 x).mp ⟨x, hx, 1, P.one_mem, by simp⟩
-    rw [hab, map_one, mul_one]
-    exact Q.mul_mem ha hb
-  · rintro ⟨hP, hsep⟩
-    have hmap {x y} (h : DoubleCosetRel P x y) : DoubleCosetRel Q (f x) (f y) := by
-      obtain ⟨a, ha, b, hb, rfl⟩ := h
-      exact ⟨f a, hP a ha, f b, hP b hb, by simp⟩
-    intro x y
-    refine ⟨hmap, ?_⟩
-    intro hxy
-    obtain ⟨i, hi⟩ := hr x
-    obtain ⟨j, hj⟩ := hr y
-    have hQ₁ := (DoubleCoset.eq Q Q _ _).mpr (hmap hi)
-    have hQ₂ := (DoubleCoset.eq Q Q _ _).mpr (hmap hj)
-    have hQ₃ := (DoubleCoset.eq Q Q _ _).mpr hxy
-    have hsep' := hsep i j ((DoubleCoset.eq Q Q _ _).mp (hQ₁.trans (hQ₃.trans hQ₂.symm)))
-    have hP₁ := (DoubleCoset.eq P P _ _).mpr hi
-    have hP₂ := (DoubleCoset.eq P P _ _).mpr hj
-    have hP₃ := (DoubleCoset.eq P P _ _).mpr hsep'
-    exact (DoubleCoset.eq P P _ _).mp (hP₁.symm.trans (hP₃.trans hP₂))
-
-end OMA.P_mo_183064
-
-open OMA.P_mo_183064 in
+open OMAHelper in
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_183064.main) := by
-  intro claim
-  obtain ⟨n, hn⟩ := claim 2 G L G_closed G_connected G_transpose G_lie L_semisimple 0 zero_regular
-  exact hn.elim no_embedding no_embedding
+  intro h
+  obtain ⟨m, hm⟩ := h 2 G L closedG connG (fun g => ⟨g⁻¹, (transG g).symm⟩)
+    matrixLie radical 0 regular
+  exact hm.elim (fun hc => impossible hc) (fun hc => impossible hc)

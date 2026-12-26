@@ -1,16 +1,21 @@
 import OMAStatements.S_mo_341814
-import Mathlib
 
-theorem OMA.W3011.mo341814.real (L : OMA.S_mo_341814.LineBundleData ℂ) :
-    OMA.S_mo_341814.HasRealStructure L := by
-  refine ⟨{ aWeight := L.aWeight, bWeight := L.bWeight, transition := 1,
-            aPower := L.aPower, bPower := L.bPower, equivariant := L.equivariant }, ?_⟩
-  refine ⟨L.transition, 1, 0, 0, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [OMA.S_mo_341814.complexify]
-  · simp [OMA.S_mo_341814.complexify]
-  · simp [OMA.S_mo_341814.complexify]
-  · simp [OMA.S_mo_341814.complexify]
-  · simp [OMA.S_mo_341814.complexify]
+namespace OMA.S_mo_341814
 
-theorem OMA.solution : type_of% @OMA.S_mo_341814.main :=
-  ⟨OMA.W3011.mo341814.real, OMA.W3011.mo341814.real _⟩
+
+lemma realStructure (L : LineBundleData ℂ) : HasRealStructure L := by
+  refine ⟨⟨L.aWeight, L.bWeight, 1, L.aPower, L.bPower, L.equivariant⟩, L.transition, 1, 0, 0,
+    ?_, ?_, ?_, ?_, ?_⟩
+  · simp [complexify]
+  · simp [complexify]
+  · simp [complexify]
+  · simp [complexify]
+  · simp [complexify]
+
+theorem main_proof :
+    (∀ L : LineBundleData ℂ, HasRealStructure L) ∧ HasRealStructure hodgeLine :=
+  ⟨realStructure, realStructure _⟩
+
+end OMA.S_mo_341814
+
+theorem OMA.solution : type_of% @OMA.S_mo_341814.main := OMA.S_mo_341814.main_proof

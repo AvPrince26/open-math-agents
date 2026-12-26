@@ -1,211 +1,151 @@
 import OMAReductions.R_Erdos1052_erdos_1052_R4_H2_R1_H2_R3_H1_R1_H3_R1_H2_R1
 
 /-!
-# Distinct prime factors congruent to 1 mod 9 from 3-power exponents
-
-Proves `OMA.R_Erdos1052_erdos_1052_R4_H2_R1_H2_R3_H1_R1_H3_R1_H2_R1.H1`:
-writing `e = 3^(k+1) * t` with `t` odd, for each `1 ≤ j ≤ k` the cyclotomic factor
-`m_j = x_j^2 - x_j + 1` (where `x_j = q^(3^j * t)`) divides `1 + q^e`, satisfies
-`m_j ≥ 57`, and is never divisible by `9`. Thus `m_j` has a prime factor `p_j ≠ 3`
-for which `-(q^t : ZMod p_j)` has exact multiplicative order `3^(j+1)`. This forces
-`9 ∣ p_j - 1` (hence `p_j % 9 = 1`) and pairwise distinctness of `p_1, ..., p_k`.
+For `2 ≤ j`, put `x = q ^ 3 ^ (j - 1) = y + 1` and `N = x ^ 2 - x + 1 = (y + 1) * y + 1`.
+Then `q ^ 3 ^ j + 1 = (x + 1) * N`, `N` is odd, `9 ∤ N` and `N ≥ 57`, so `N` has a prime
+factor `p ≠ 3`, and `p ∤ x + 1` (as `(x + 1) ^ 2 + 3 = N + 3 (x + 1)`). The order of `q`
+modulo `p` divides `2 * 3 ^ j`; it does not divide `2 * 3 ^ (j - 1)` (else `x ≡ ±1`), so
+`3 ^ j` divides it. Hence `9 ∣ p - 1`, and the primes for distinct `j` are distinct.
+For `j ≤ k + 1`, `q ^ 3 ^ j + 1 ∣ q ^ e + 1` since `e / 3 ^ j` is odd.
 -/
 
-private lemma add_one_dvd_add_pow_of_odd {a m : ℕ} (hm : Odd m) : 1 + a ∣ 1 + a ^ m := by
-  obtain ⟨r, rfl⟩ := hm
-  rw [← Int.natCast_dvd_natCast]
-  push_cast
-  induction r with
-  | zero => simp
-  | succ r ih =>
-    have heq : (1 : ℤ) + (a : ℤ) ^ (2 * (r + 1) + 1) =
-        ((1 : ℤ) + (a : ℤ) ^ (2 * r + 1)) * (a : ℤ) ^ 2 +
-        ((1 : ℤ) + (a : ℤ)) * (1 - (a : ℤ)) := by ring
-    rw [heq]
-    exact dvd_add (dvd_mul_of_dvd_left ih _) (dvd_mul_right _ _)
+namespace OMA.E1052S5B
 
-private lemma not_nine_dvd_sq_sub_add_one {x : ℕ} (hx : 1 ≤ x) : ¬ 9 ∣ x ^ 2 - x + 1 := by
-  intro h9
-  have hz : ((x ^ 2 - x + 1 : ℕ) : ZMod 9) = 0 := (ZMod.natCast_eq_zero_iff _ 9).mpr h9
-  have hle : x ≤ x ^ 2 := by nlinarith
-  rw [Nat.cast_add, Nat.cast_sub hle, Nat.cast_pow, Nat.cast_one] at hz
-  have hall : ∀ y : ZMod 9, y ^ 2 - y + 1 ≠ 0 := by decide
-  exact hall (x : ZMod 9) hz
+theorem key (q j : ℕ) (hq : q.Prime) (hj : 2 ≤ j) :
+    ∃ p : ℕ, p.Prime ∧ p ∣ q ^ 3 ^ j + 1 ∧ 3 ^ j ∣ orderOf (q : ZMod p) ∧
+      orderOf (q : ZMod p) ∣ 2 * 3 ^ j := by
+  have hj3 : 3 ^ j = 3 ^ (j - 1) * 3 := by
+    rw [← pow_succ]
+    congr 1
+    omega
+  have hx8 : 8 ≤ q ^ 3 ^ (j - 1) := by
+    have h1 : 3 ≤ 3 ^ (j - 1) := by
+      calc 3 = 3 ^ 1 := by norm_num
+        _ ≤ 3 ^ (j - 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    calc 8 = 2 ^ 3 := by norm_num
+      _ ≤ 2 ^ 3 ^ (j - 1) := Nat.pow_le_pow_right (by norm_num) h1
+      _ ≤ q ^ 3 ^ (j - 1) := Nat.pow_le_pow_left hq.two_le _
+  obtain ⟨y, hy⟩ : ∃ y, q ^ 3 ^ (j - 1) = y + 1 := ⟨q ^ 3 ^ (j - 1) - 1, by omega⟩
+  have hy7 : 7 ≤ y := by omega
+  have hxj : q ^ 3 ^ j = (y + 1) ^ 3 := by rw [hj3, pow_mul, hy]
+  have hfac : q ^ 3 ^ j + 1 = (y + 2) * ((y + 1) * y + 1) := by rw [hxj]; ring
+  have hN9 : ¬ 9 ∣ (y + 1) * y + 1 := by
+    have hz : ∀ z : ZMod 9, (z + 1) * z + 1 ≠ 0 := by decide
+    intro h9
+    apply hz (y : ZMod 9)
+    have h := (ZMod.natCast_eq_zero_iff ((y + 1) * y + 1) 9).2 h9
+    push_cast at h
+    exact h
+  have hN4 : 4 ≤ (y + 1) * y + 1 := by nlinarith
+  have hNodd : ((y + 1) * y + 1) % 2 = 1 := by
+    have h : Even ((y + 1) * y) := by rw [mul_comm]; exact Nat.even_mul_succ_self y
+    exact Nat.odd_iff.1 h.add_one
+  obtain ⟨M, hMN, hM3, hM1⟩ : ∃ M, M ∣ (y + 1) * y + 1 ∧ ¬ 3 ∣ M ∧ M ≠ 1 := by
+    by_cases h3 : 3 ∣ (y + 1) * y + 1
+    · obtain ⟨M, hM⟩ := h3
+      refine ⟨M, ⟨3, by rw [hM, mul_comm]⟩, fun h => hN9 ?_, fun h => ?_⟩
+      · rw [hM]
+        exact (by norm_num : (9 : ℕ) ∣ 3 * 3).trans (Nat.mul_dvd_mul_left 3 h)
+      · rw [h] at hM
+        omega
+    · exact ⟨_, dvd_refl _, h3, by omega⟩
+  have hpr : M.minFac.Prime := Nat.minFac_prime hM1
+  have hpM : M.minFac ∣ M := Nat.minFac_dvd M
+  have hpN : M.minFac ∣ (y + 1) * y + 1 := hpM.trans hMN
+  have hp3 : M.minFac ≠ 3 := fun h => hM3 (h ▸ hpM)
+  have hpx : ¬ M.minFac ∣ y + 2 := by
+    intro h
+    have h1 : M.minFac ∣ ((y + 1) * y + 1) + 3 * (y + 2) := dvd_add hpN (dvd_mul_of_dvd_right h 3)
+    have h2 : ((y + 1) * y + 1) + 3 * (y + 2) = (y + 2) ^ 2 + 3 := by ring
+    rw [h2] at h1
+    have h3 : M.minFac ∣ 3 := (Nat.dvd_add_right (dvd_pow h two_ne_zero)).1 h1
+    exact hp3 ((Nat.prime_dvd_prime_iff_eq hpr Nat.prime_three).1 h3)
+  have hpdvd : M.minFac ∣ q ^ 3 ^ j + 1 := by
+    rw [hfac]
+    exact dvd_mul_of_dvd_right hpN _
+  refine ⟨M.minFac, hpr, hpdvd, ?_⟩
+  have := Fact.mk hpr
+  have hcast : ((q ^ 3 ^ j + 1 : ℕ) : ZMod M.minFac) = 0 :=
+    (ZMod.natCast_eq_zero_iff _ _).2 hpdvd
+  push_cast at hcast
+  have hneg : (q : ZMod M.minFac) ^ 3 ^ j = -1 := eq_neg_of_add_eq_zero_left hcast
+  have hz1 : (q : ZMod M.minFac) ^ (2 * 3 ^ j) = 1 := by
+    rw [pow_mul', hneg, neg_one_sq]
+  have hodvd : orderOf (q : ZMod M.minFac) ∣ 2 * 3 ^ j := orderOf_dvd_of_pow_eq_one hz1
+  refine ⟨?_, hodvd⟩
+  obtain ⟨a, b, ha, hb, hab⟩ := Nat.dvd_mul.1 hodvd
+  obtain ⟨i, hij, rfl⟩ := (Nat.dvd_prime_pow Nat.prime_three).1 hb
+  rcases Nat.lt_or_ge i j with hlt | hge
+  · exfalso
+    have hdv : orderOf (q : ZMod M.minFac) ∣ 2 * 3 ^ (j - 1) := by
+      rw [← hab]
+      exact Nat.mul_dvd_mul ha (Nat.pow_dvd_pow 3 (by omega))
+    have hw2 : ((y + 1 : ℕ) : ZMod M.minFac) ^ 2 = 1 := by
+      rw [← hy]
+      push_cast
+      rw [← pow_mul, mul_comm]
+      exact orderOf_dvd_iff_pow_eq_one.1 hdv
+    have hfact : (((y + 1 : ℕ) : ZMod M.minFac) - 1) * (((y + 1 : ℕ) : ZMod M.minFac) + 1) = 0 := by
+      linear_combination hw2
+    rcases mul_eq_zero.1 hfact with h1 | h1
+    · have hN0 : (((y + 1) * y + 1 : ℕ) : ZMod M.minFac) = 0 :=
+        (ZMod.natCast_eq_zero_iff _ _).2 hpN
+      push_cast at hN0 h1
+      have hy0 : (y : ZMod M.minFac) = 0 := by linear_combination h1
+      rw [hy0] at hN0
+      simp at hN0
+    · apply hpx
+      rw [← ZMod.natCast_eq_zero_iff]
+      push_cast at h1 ⊢
+      linear_combination h1
+  · rw [← hab, (show i = j by omega)]
+    exact dvd_mul_left _ _
 
-private lemma cyclotomic_cube_dvd {x : ℕ} (hx : 1 ≤ x) : x ^ 2 - x + 1 ∣ 1 + x ^ 3 := by
-  refine ⟨1 + x, ?_⟩
-  have hle : x ≤ x ^ 2 := by nlinarith
-  zify [hle]
-  ring
-
-private lemma orderOf_neg_pow_congr {q t p₁ p₂ : ℕ} (h : p₁ = p₂) :
-    orderOf (-(q ^ t : ZMod p₁)) = orderOf (-(q ^ t : ZMod p₂)) := by
-  subst h
-  rfl
+end OMA.E1052S5B
 
 theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R4_H2_R1_H2_R3_H1_R1_H3_R1_H2_R1.H1 := by
-  intro q e k hq he hdvd
-  obtain ⟨t, ht_eq⟩ := hdvd
-  have ht_odd : Odd t := by
-    rw [ht_eq] at he
-    exact (Nat.odd_mul.mp he).2
-  have ht_pos : 1 ≤ t := by
-    obtain ⟨r, hr⟩ := ht_odd
-    omega
-  have hq2 : 2 ≤ q := hq.two_le
-  have hex : ∀ j : ℕ, 1 ≤ j → j ≤ k → ∃ p : ℕ,
-      p.Prime ∧ p ∣ 1 + q ^ e ∧ p % 9 = 1 ∧ orderOf (-(q ^ t : ZMod p)) = 3 ^ (j + 1) := by
-    intro j hj1 hjk
-    let x : ℕ := q ^ (3 ^ j * t)
-    let m : ℕ := x ^ 2 - x + 1
-    have h3j : 3 ≤ 3 ^ j := by
-      calc
-        3 = 3 ^ 1 := by decide
-        _ ≤ 3 ^ j := Nat.pow_le_pow_right (by decide) hj1
-    have hx8 : 8 ≤ x := by
-      calc
-        8 = 2 ^ 3 := by decide
-        _ ≤ q ^ 3 := Nat.pow_le_pow_left hq2 3
-        _ ≤ q ^ (3 ^ j * t) := Nat.pow_le_pow_right (by omega) (by nlinarith)
-    have hx_le : x ≤ x ^ 2 := by nlinarith
-    have hm57 : 57 ≤ m := by
-      dsimp [m]
-      zify [hx_le]
-      nlinarith
-    have hnot9 : ¬ 9 ∣ m := not_nine_dvd_sq_sub_add_one (by omega)
-    let n : ℕ := if 3 ∣ m then m / 3 else m
-    have hn_dvd_m : n ∣ m := by
-      dsimp [n]
-      split_ifs with h3
-      · exact Nat.div_dvd_of_dvd h3
-      · exact dvd_refl m
-    have hn_ge2 : 2 ≤ n := by
-      dsimp [n]
-      split_ifs <;> omega
-    have hnot3_n : ¬ 3 ∣ n := by
-      dsimp [n]
-      split_ifs with h3
-      · intro h3'
-        apply hnot9
-        obtain ⟨u, hu⟩ := h3'
-        have hm_eq : m = 3 * (m / 3) := (Nat.mul_div_cancel' h3).symm
-        exact ⟨u, by omega⟩
-      · exact h3
-    let p : ℕ := n.minFac
-    have hpP : p.Prime := Nat.minFac_prime (by omega)
-    have hp_dvd_n : p ∣ n := Nat.minFac_dvd n
-    have hp_dvd_m : p ∣ m := hp_dvd_n.trans hn_dvd_m
-    have hp_ne3 : p ≠ 3 := fun h => hnot3_n (h ▸ hp_dvd_n)
-    have hm_dvd_e : m ∣ 1 + q ^ e := by
-      have h1 : m ∣ 1 + x ^ 3 := cyclotomic_cube_dvd (by omega)
-      have hexp : (3 ^ j * t) * 3 * 3 ^ (k - j) = e := by
-        rw [ht_eq]
-        have hpow : 3 ^ j * 3 * 3 ^ (k - j) = 3 ^ (k + 1) := by
-          rw [← pow_succ, ← pow_add]
-          congr 1
-          omega
-        calc
-          (3 ^ j * t) * 3 * 3 ^ (k - j) = (3 ^ j * 3 * 3 ^ (k - j)) * t := by ring
-          _ = 3 ^ (k + 1) * t := by rw [hpow]
-      have hx3_pow : (x ^ 3) ^ (3 ^ (k - j)) = q ^ e := by
-        dsimp [x]
-        rw [← pow_mul, ← pow_mul, ← mul_assoc, hexp]
-      have hodd_rem : Odd (3 ^ (k - j)) := Odd.pow (by decide : Odd 3)
-      have h2 : 1 + x ^ 3 ∣ 1 + (x ^ 3) ^ (3 ^ (k - j)) :=
-        add_one_dvd_add_pow_of_odd hodd_rem
-      rw [hx3_pow] at h2
-      exact h1.trans h2
-    have hp_dvd_e : p ∣ 1 + q ^ e := hp_dvd_m.trans hm_dvd_e
-    have : Fact p.Prime := ⟨hpP⟩
-    let w : ZMod p := -(q ^ t : ZMod p)
-    have hodd3j : Odd (3 ^ j) := Odd.pow (by decide : Odd 3)
-    have hw3j : w ^ (3 ^ j) = -(x : ZMod p) := by
-      dsimp [w, x]
-      rw [hodd3j.neg_pow, ← pow_mul, mul_comm]
-      push_cast
-      rfl
-    have hxm0 : (x : ZMod p) ^ 2 - (x : ZMod p) + 1 = 0 := by
-      have hm0 : (m : ZMod p) = 0 := (ZMod.natCast_eq_zero_iff m p).mpr hp_dvd_m
-      dsimp [m] at hm0
-      rw [Nat.cast_add, Nat.cast_sub hx_le, Nat.cast_pow, Nat.cast_one] at hm0
-      exact hm0
-    have hx3_neg1 : (x : ZMod p) ^ 3 = -1 := by
-      have hmul : ((x : ZMod p) + 1) * ((x : ZMod p) ^ 2 - (x : ZMod p) + 1) =
-          (x : ZMod p) ^ 3 + 1 := by ring
-      rw [hxm0, mul_zero] at hmul
-      linear_combination -hmul
-    have hw3j1 : w ^ (3 ^ (j + 1)) = 1 := by
-      rw [pow_succ, pow_mul, hw3j]
-      have hneg3 : (-(x : ZMod p)) ^ 3 = -((x : ZMod p) ^ 3) := by ring
-      rw [hneg3, hx3_neg1, neg_neg]
-    have hw3j_ne1 : w ^ (3 ^ j) ≠ 1 := by
-      intro h1
-      rw [hw3j] at h1
-      have hxneg1 : (x : ZMod p) = -1 := by linear_combination -h1
-      rw [hxneg1] at hxm0
-      have h3zero : (3 : ZMod p) = 0 := by linear_combination hxm0
-      have hp3 : p ∣ 3 := (ZMod.natCast_eq_zero_iff 3 p).mp h3zero
-      rcases (Nat.dvd_prime Nat.prime_three).mp hp3 with h1' | h3'
-      · exact hpP.ne_one h1'
-      · exact hp_ne3 h3'
-    have hord : orderOf w = 3 ^ (j + 1) := by
-      have hd : orderOf w ∣ 3 ^ (j + 1) := orderOf_dvd_of_pow_eq_one hw3j1
-      obtain ⟨d, hd_le, hdeq⟩ := (Nat.dvd_prime_pow Nat.prime_three).mp hd
-      have hd_eq : d = j + 1 := by
-        by_contra hne
-        have hdj : d ≤ j := by omega
-        have hpow_dvd : orderOf w ∣ 3 ^ j := by
-          rw [hdeq]
-          exact Nat.pow_dvd_pow 3 hdj
-        exact hw3j_ne1 (orderOf_dvd_iff_pow_eq_one.mp hpow_dvd)
-      rw [hdeq, hd_eq]
-    have hw_ne0 : w ≠ 0 := by
-      intro h0
-      have hpow0 : w ^ (3 ^ (j + 1)) = 0 := by
-        rw [h0]
-        exact zero_pow (Nat.pow_pos (by decide : 0 < 3)).ne'
-      rw [hpow0] at hw3j1
-      exact zero_ne_one hw3j1
-    have hflt : w ^ (p - 1) = 1 := ZMod.pow_card_sub_one_eq_one hw_ne0
-    have hord_dvd_pm1 : 3 ^ (j + 1) ∣ p - 1 := by
-      rw [← hord]
-      exact orderOf_dvd_of_pow_eq_one hflt
-    have h9_dvd_pm1 : 9 ∣ p - 1 := by
-      have h9_dvd : 9 ∣ 3 ^ (j + 1) := by
-        change 3 ^ 2 ∣ 3 ^ (j + 1)
-        exact Nat.pow_dvd_pow 3 (by omega)
-      exact h9_dvd.trans hord_dvd_pm1
-    have hp_mod9 : p % 9 = 1 := by
-      obtain ⟨c, hc⟩ := h9_dvd_pm1
-      have hp2 : 2 ≤ p := hpP.two_le
-      omega
-    exact ⟨p, hpP, hp_dvd_e, hp_mod9, hord⟩
-  let pf : ℕ → ℕ := fun j => if hj : 1 ≤ j ∧ j ≤ k then Classical.choose (hex j hj.1 hj.2) else 0
-  have hpf : ∀ j : ℕ, 1 ≤ j ∧ j ≤ k →
-      (pf j).Prime ∧ pf j ∣ 1 + q ^ e ∧ pf j % 9 = 1 ∧
-      orderOf (-(q ^ t : ZMod (pf j))) = 3 ^ (j + 1) := by
-    intro j hj
-    have hspec := Classical.choose_spec (hex j hj.1 hj.2)
-    have hdef : pf j = Classical.choose (hex j hj.1 hj.2) := dif_pos hj
-    refine ⟨hdef ▸ hspec.1, hdef ▸ hspec.2.1, hdef ▸ hspec.2.2.1, ?_⟩
-    rw [orderOf_neg_pow_congr hdef]
-    exact hspec.2.2.2
-  have hmaps : ∀ j ∈ Finset.Icc 1 k,
-      pf j ∈ (1 + q ^ e).primeFactors.filter (fun p => p % 9 = 1) := by
-    intro j hj
-    rw [Finset.mem_Icc] at hj
-    obtain ⟨hpP, hpdvd, hmod9, -⟩ := hpf j hj
-    rw [Finset.mem_filter, Nat.mem_primeFactors]
-    exact ⟨⟨hpP, hpdvd, by positivity⟩, hmod9⟩
-  have hinj : Set.InjOn pf (Finset.Icc 1 k : Set ℕ) := by
-    intro j₁ hj₁ j₂ hj₂ heq
-    rw [Finset.mem_coe, Finset.mem_Icc] at hj₁ hj₂
-    have h1 := (hpf j₁ hj₁).2.2.2
-    have h2 := (hpf j₂ hj₂).2.2.2
-    have hpow_eq : 3 ^ (j₁ + 1) = 3 ^ (j₂ + 1) := by
-      rw [← h1, ← h2]
-      exact orderOf_neg_pow_congr heq
-    have hsucc : j₁ + 1 = j₂ + 1 := Nat.pow_right_injective (by decide : 2 ≤ 3) hpow_eq
-    omega
-  have hcard := Finset.card_le_card_of_injOn pf hmaps hinj
-  simpa using hcard
+  intro q e k hq he hk
+  have hkey : ∀ j ∈ Finset.Icc 2 (k + 1), ∃ p : ℕ, p.Prime ∧ p ∣ q ^ 3 ^ j + 1 ∧
+      3 ^ j ∣ orderOf (q : ZMod p) ∧ orderOf (q : ZMod p) ∣ 2 * 3 ^ j :=
+    fun j hj => OMA.E1052S5B.key q j hq (Finset.mem_Icc.1 hj).1
+  choose! f hf using hkey
+  have hcard : (Finset.Icc 2 (k + 1)).card = k := by simp
+  calc k = (Finset.Icc 2 (k + 1)).card := hcard.symm
+    _ ≤ _ := by
+      apply Finset.card_le_card_of_injOn f
+      · intro j hj
+        have hj' : j ∈ Finset.Icc 2 (k + 1) := Finset.mem_coe.1 hj
+        apply Finset.mem_coe.2
+        obtain ⟨hp, hdvd, h3o, _⟩ := hf j hj'
+        have hjk := Finset.mem_Icc.1 hj'
+        have he0 : 1 + q ^ e ≠ 0 := by positivity
+        have hdiv : q ^ 3 ^ j + 1 ∣ 1 + q ^ e := by
+          obtain ⟨t, ht⟩ : 3 ^ j ∣ e := (Nat.pow_dvd_pow 3 hjk.2).trans hk
+          have htodd : Odd t := Odd.of_dvd_nat he ⟨3 ^ j, by rw [ht, mul_comm]⟩
+          have h := htodd.nat_add_dvd_pow_add_pow (q ^ 3 ^ j) 1
+          rwa [one_pow, ← pow_mul, ← ht, add_comm (q ^ e)] at h
+        have hpe : f j ∣ 1 + q ^ e := hdvd.trans hdiv
+        refine Finset.mem_filter.2 ⟨Nat.mem_primeFactors.2 ⟨hp, hpe, he0⟩, ?_⟩
+        have := Fact.mk hp
+        have hq0 : (q : ZMod (f j)) ≠ 0 := by
+          intro h0
+          rw [ZMod.natCast_eq_zero_iff] at h0
+          have h1 : f j ∣ q ^ 3 ^ j := dvd_pow h0 (by positivity)
+          exact hp.one_lt.ne' (Nat.dvd_one.1 ((Nat.dvd_add_right h1).1 hdvd))
+        have h9 : 9 ∣ f j - 1 :=
+          ((by norm_num : (9 : ℕ) ∣ 3 ^ 2).trans (Nat.pow_dvd_pow 3 hjk.1)).trans
+            (h3o.trans (ZMod.orderOf_dvd_card_sub_one hq0))
+        have := hp.two_le
+        omega
+      · intro j1 hj1 j2 hj2 heq
+        have hj1' : j1 ∈ Finset.Icc 2 (k + 1) := Finset.mem_coe.1 hj1
+        have hj2' : j2 ∈ Finset.Icc 2 (k + 1) := Finset.mem_coe.1 hj2
+        obtain ⟨-, -, a1, b1⟩ := hf j1 hj1'
+        obtain ⟨-, -, a2, b2⟩ := hf j2 hj2'
+        rw [heq] at a1 b1
+        have hc : ∀ i : ℕ, Nat.Coprime (3 ^ i) 2 := fun i => Nat.Coprime.pow_left i (by norm_num)
+        have l1 : 3 ^ j1 ∣ 3 ^ j2 := (hc j1).dvd_of_dvd_mul_left (a1.trans b2)
+        have l2 : 3 ^ j2 ∣ 3 ^ j1 := (hc j2).dvd_of_dvd_mul_left (a2.trans b1)
+        have e1 := (Nat.pow_dvd_pow_iff_le_right (by norm_num)).1 l1
+        have e2 := (Nat.pow_dvd_pow_iff_le_right (by norm_num)).1 l2
+        omega

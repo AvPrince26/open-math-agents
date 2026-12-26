@@ -7,140 +7,59 @@ namespace OMA.P_oeis_a399743_R1_H1_R1_H2
 
 open Finset
 
-private theorem five_mul_choose_le (n k : ℕ) (h : 6 * (k + 1) ≤ n + 1) :
-    5 * n.choose k ≤ n.choose (k + 1) := by
-  refine Nat.le_of_mul_le_mul_right (c := k + 1) ?_ (by omega)
-  calc
-    5 * n.choose k * (k + 1) = n.choose k * (5 * (k + 1)) := by ring
-    _ ≤ n.choose k * (n - k) := Nat.mul_le_mul_left _ (by omega)
-    _ = n.choose (k + 1) * (k + 1) := (Nat.choose_succ_right_eq n k).symm
-
-private theorem error_bounds (n k : ℕ) (d : ℕ → ℤ) (hk : k ≤ (n + 1) / 6)
-    (hd : ∀ i < k, (d i).natAbs ≤ 2) :
-    (-(n.choose k : ℤ) < 2 * ∑ i ∈ range k, d i * (n.choose i : ℤ)) ∧
-    (2 * ∑ i ∈ range k, d i * (n.choose i : ℤ) < (n.choose k : ℤ)) := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    obtain ⟨lo, hi⟩ := ih (by omega) (fun i h => hd i (by omega))
-    have growth : 5 * (n.choose k : ℤ) ≤ (n.choose (k + 1) : ℤ) := by
-      exact_mod_cast five_mul_choose_le n k (by omega)
-    have hdk := hd k (by omega)
-    have pos : 0 ≤ (n.choose k : ℤ) := by positivity
-    have dl := mul_le_mul_of_nonneg_right (show (-2 : ℤ) ≤ d k by omega) pos
-    have du := mul_le_mul_of_nonneg_right (show d k ≤ (2 : ℤ) by omega) pos
-    rw [sum_range_succ]
-    constructor <;> linarith
-
-private theorem leading_digit (n k : ℕ) (d : ℕ → ℤ) (hk : k ≤ (n + 1) / 6)
-    (hkn : k ≤ n) (hd : ∀ i < k, (d i).natAbs ≤ 2) :
-    (2 * (∑ i ∈ range (k + 1), d i * (n.choose i : ℤ)) + (n.choose k : ℤ)) /
-      (2 * (n.choose k : ℤ)) = d k := by
-  obtain ⟨lo, hi⟩ := error_bounds n k d hk hd
-  have hw : 0 < (n.choose k : ℤ) := by exact_mod_cast Nat.choose_pos hkn
-  apply (Int.ediv_eq_iff_of_pos (by positivity)).2
-  rw [sum_range_succ]
-  constructor <;> linarith
-
-private theorem decode_of_representation (n len : ℕ) (d : ℕ → ℤ)
-    (hcut : len ≤ (n + 1) / 6 + 1) (hlen_n : len ≤ n + 1)
-    (hd : ∀ k < len, (d k).natAbs ≤ 2) (tail : List ℤ) :
-    (List.range len).foldr (fun k (s : ℤ × List ℤ) =>
+-- Top-down decoding of a representation with digits in [-2, 2]: the greedy digit at the top index
+-- is the true digit, since twice the lower part is smaller than the top weight (first conjunct,
+-- from 5 * C(n, k) ≤ C(n, k + 1) below the cut).
+private theorem decode_of_representation (n len : ℕ) (d : ℕ → ℤ) (h : len ≤ (n + 1) / 6 + 1)
+    (hd : ∀ k < len, (d k).natAbs ≤ 2) :
+    (6 * len ≤ n + 1 → |2 * ∑ k ∈ range len, d k * n.choose k| < n.choose len) ∧
+    ∀ tail, (List.range len).foldr (fun k s =>
       let w : ℤ := n.choose k
       let q := (2 * s.1 + w) / (2 * w)
-      (s.1 - q * w, q :: s.2)) ((∑ k ∈ range len, d k * (n.choose k : ℤ)), tail) =
+      (s.1 - q * w, q :: s.2)) (∑ k ∈ range len, d k * n.choose k, tail) =
         (0, (List.range len).map d ++ tail) := by
-  induction len generalizing tail with
+  induction len with
   | zero => simp
   | succ k ih =>
-    have hq := leading_digit n k d (by omega) (by omega) (fun i hi => hd i (by omega))
-    rw [List.range_succ, List.foldr_append]
-    simp only [List.foldr_cons, List.foldr_nil, hq]
-    rw [sum_range_succ, add_sub_cancel_right]
-    rw [ih (by omega) (by omega) (fun i hi => hd i (by omega))]
-    simp
+    have ⟨hb, ih⟩ := ih (by omega) fun i h => hd i (by omega)
+    have ⟨lo, hi⟩ := abs_lt.1 (hb (by omega))
+    have hq : (2 * (∑ i ∈ range k, d i * n.choose i + d k * n.choose k) + n.choose k) /
+        (2 * n.choose k) = d k := by
+      rw [Int.ediv_eq_iff_of_pos (by omega)]
+      constructor <;> linarith
+    refine ⟨fun _ => ?_, by simp [List.range_succ, sum_range_succ, hq, ih]⟩
+    have := hd k (by omega)
+    have : 5 * n.choose k ≤ n.choose (k + 1) := by
+      nlinarith [Nat.choose_succ_right_eq n k, show 5 * (k + 1) ≤ n - k by omega]
+    rw [sum_range_succ, abs_lt]
+    rcases (by omega : d k = -2 ∨ d k = -1 ∨ d k = 0 ∨ d k = 1 ∨ d k = 2) with h | h | h | h | h <;>
+      rw [h] <;> omega
 
-private theorem decode_witness (n len : ℕ) (T : ℤ) (tail : List ℤ) :
-    ∃ (r : ℤ) (d : ℕ → ℤ),
-      (List.range len).foldr (fun k (s : ℤ × List ℤ) =>
-        let w : ℤ := n.choose k
-        let q := (2 * s.1 + w) / (2 * w)
-        (s.1 - q * w, q :: s.2)) (T, tail) = (r, (List.range len).map d ++ tail) ∧
-      r + ∑ k ∈ range len, d k * (n.choose k : ℤ) = T := by
-  induction len generalizing T tail with
-  | zero => exact ⟨T, fun _ => 0, by simp, by simp⟩
-  | succ k ih =>
-    let w : ℤ := n.choose k
-    let q := (2 * T + w) / (2 * w)
-    obtain ⟨r, d, hdec, hsum⟩ := ih (T - q * w) (q :: tail)
-    let d' (i : ℕ) := if i = k then q else d i
-    have dm : (List.range k).map d' = (List.range k).map d := by
-      apply List.map_congr_left
-      intro i hi
-      simp [d', ne_of_lt (List.mem_range.mp hi)]
-    have ds : ∑ i ∈ range k, d' i * (n.choose i : ℤ) = ∑ i ∈ range k, d i * (n.choose i : ℤ) := by
-      apply sum_congr rfl
-      intro i hi
-      simp [d', ne_of_lt (mem_range.mp hi)]
-    refine ⟨r, d', ?_, ?_⟩
-    · rw [List.range_succ, List.foldr_append]
-      simp only [List.foldr_cons, List.foldr_nil]
-      change _ = _ at hdec
-      rw [show (((T - (2 * T + (n.choose k : ℤ)) / (2 * (n.choose k : ℤ)) * (n.choose k : ℤ)),
-        ((2 * T + (n.choose k : ℤ)) / (2 * (n.choose k : ℤ))) :: tail) : ℤ × List ℤ) = (T - q * w, q :: tail) by rfl]
-      rw [hdec]
-      simp [dm, d']
-    · rw [sum_range_succ, ds]
-      simp [d', ← add_assoc, hsum, w]
-
-private theorem decode_conserves (n len : ℕ) (T : ℤ) :
-    let s := (List.range len).foldr (fun k (s : ℤ × List ℤ) =>
-      let w : ℤ := n.choose k
-      let q := (2 * s.1 + w) / (2 * w)
-      (s.1 - q * w, q :: s.2)) (T, [])
-    s.2.length = len ∧
-      s.1 + ∑ k ∈ range len, (s.2[k]?.getD 0) * (n.choose k : ℤ) = T := by
-  obtain ⟨r, d, hdec, hsum⟩ := decode_witness n len T []
-  dsimp only
-  rw [hdec]
-  simp only [List.append_nil, List.length_map, List.length_range, true_and]
-  convert hsum using 2
-  apply sum_congr rfl
-  intro k hk
-  simp [List.getElem?_eq_getElem (by simpa using mem_range.mp hk :
-    k < ((List.range len).map d).length)]
-
-private theorem decode_zero (n len : ℕ) (hl : 0 < len) (T : ℤ) :
-    ((List.range len).foldr (fun k (s : ℤ × List ℤ) =>
-      let w : ℤ := n.choose k
-      let q := (2 * s.1 + w) / (2 * w)
-      (s.1 - q * w, q :: s.2)) (T, [])).1 = 0 := by
-  cases len with
-  | zero => omega
-  | succ k =>
-    rw [List.range_succ_eq_map, List.foldr_cons]
-    simp only [Nat.choose_zero_right, Nat.cast_one, mul_one]
+-- The decoder for arbitrary weights c, by induction from the bottom index (the weights shift to
+-- c (· + 1)): it emits n digits whose weighted sum is T minus the residual, and the residual
+-- vanishes when the bottom weight is 1.
+private theorem decode_conserves (c : ℕ → ℤ) (n : ℕ) (T : ℤ) :
+    let s := (List.range n).foldr (fun k s =>
+      let q := (2 * s.1 + c k) / (2 * c k)
+      (s.1 - q * c k, q :: s.2)) (T, [])
+    s.2.length = n ∧ (c 0 = 1 → n ≠ 0 → s.1 = 0) ∧
+      ∑ k ∈ range n, s.2[k]?.getD 0 * c k = T - s.1 := by
+  induction n generalizing c with
+  | zero => simp
+  | succ n ih =>
+    have ⟨h1, _, h2⟩ := ih (c ·.succ)
+    simp [List.range_succ_eq_map, List.foldr_map, sum_range_succ'] at h1 h2 ⊢
+    refine ⟨h1, fun h => ?_, by linarith⟩
+    rw [h]
     omega
-
-theorem prove_h2 : OMA.R_oeis_a399743_R1_H1_R1.H2 := by
-  intro m
-  let cut := (2 * m + 1) / 6 + 1
-  have hpos : 0 < cut := by dsimp [cut]; omega
-  have hlen : cut ≤ 2 * m + 1 := by dsimp [cut]; omega
-  constructor
-  · intro T
-    have hz := decode_zero (2 * m) cut hpos T
-    have hc := decode_conserves (2 * m) cut T
-    refine ⟨hz, hc.1, ?_⟩
-    have hsum := hc.2
-    dsimp only at hsum
-    rw [hz, zero_add] at hsum
-    exact hsum
-  · intro d hd
-    simpa only [List.append_nil] using
-      decode_of_representation (2 * m) cut d (by rfl) hlen hd []
 
 end OMA.P_oeis_a399743_R1_H1_R1_H2
 
 theorem OMA.solution : OMA.R_oeis_a399743_R1_H1_R1.H2 :=
-  OMA.P_oeis_a399743_R1_H1_R1_H2.prove_h2
+  fun m => ⟨fun T => by
+    have := OMA.P_oeis_a399743_R1_H1_R1_H2.decode_conserves
+      ((2 * m).choose · |>.cast) ((2 * m + 1) / 6 + 1) T
+    simp_all,
+    fun d hd => by
+      simpa using
+        (OMA.P_oeis_a399743_R1_H1_R1_H2.decode_of_representation (2 * m) _ d le_rfl hd).2 []⟩

@@ -172,6 +172,7 @@ invalidate); a run that ends on an error or a signal invalidates the site first;
 ROOT/pr-ledger-reset-at holds the GraphQL rateLimit.resetAt.
 """
 import argparse
+import contextlib
 from datetime import datetime, timedelta, timezone
 import fcntl
 import json
@@ -197,7 +198,7 @@ LIST_QUERY = '''query($owner:String!,$name:String!,$cursor:String,$n:Int!,$field
   repository(owner:$owner,name:$name) { nameWithOwner
     pullRequests(states:OPEN,baseRefName:"main",first:$n,after:$cursor,orderBy:{field:$field,direction:$dir}) {
       pageInfo { hasNextPage endCursor }
-      edges { cursor node { number headRefOid baseRefName baseRefOid state createdAt updatedAt isDraft
+      edges { cursor node { number headRefOid baseRefName baseRefOid state createdAt updatedAt isDraft changedFiles
         files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path changeType } } } }
     }
   }
@@ -214,8 +215,10 @@ CATCHUP_QUERY = '''query($owner:String!,$name:String!,$cursor:String,$n:Int!) {
   }
 }'''
 NODE_FIELDS = ('number headRefOid baseRefName baseRefOid state merged mergedAt mergeCommit { oid } createdAt updatedAt '
-               'isDraft files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path changeType } }')
-PAGE_MIN, PAGE_START, PAGE_MAX = 5, 25, 50   # PRs per listing request; halved on a failed read, +5 on success
+               'isDraft changedFiles '
+               'files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path changeType } }')
+PAGE_MIN, PAGE_START, PAGE_MAX = 5, 25, 50   # PRs per listing request; halved on a failed read, a step up on success
+PAGE_RETRY = 20         # good listing requests in a row before the size that last failed may be tried again
 LIGHT_MIN, LIGHT_START, LIGHT_MAX = 25, 100, 100   # the catch-up's light listing (no files)
 READ_TRIES = 3          # attempts of one listing request (shrinking) before the page fails
 RETRY_SLEEP = (15, 30)  # seconds between attempts, and after a failed cycle
@@ -229,6 +232,8 @@ CATCHUP_RETRY = 60      # seconds before a catch-up that did not settle is tried
 CATCHUP_PASSES = 6      # passes before a catch-up gives up (nothing proven, nothing written)
 PASS_PAUSE = 60         # seconds between passes when a pass took several requests (a burst of updates moves on)
 CATCHUP_REQUESTS = 400  # listing and node requests one catch-up may spend
+BOOTSTRAP_REQUESTS = REQUESTS   # the first catch-up's bound: no sweep page runs before it commits, so the run's own
+                        # budget and end time stop it (26 Dec: listing 22,565 PRs alone takes about 230 requests)
 CHUNK = 100             # PRs per catch-up write (one transaction each; the last raises through_at)
 NODE_BATCH = 10         # PRs per node read (each with its first 100 files)
 BLOB_BATCH = 50         # paths per merge-commit blob read
@@ -593,21 +598,30 @@ def retry_delay():
 
 
 class Pager:
-    """One listing request, with an adaptive page size: a failed or timed-out read is retried smaller, 15-30 s on."""
+    """One listing request, with an adaptive page size: a failed or timed-out read is retried smaller, 15-30 s on.
+    26 Dec: a size that failed is remembered (cap): GitHub takes about 0.6 s to work out one PR's files and gives up
+    (502) after 10 s, so pages of about 17 PRs fail. Growing back into that size every few pages cost the sweep of
+    25 Dec 62 failed reads for 113 good ones. The cap is raised again, slowly: one step per PAGE_RETRY good reads.
+    A step is a ninth of the range: 5 for the sweep (5 to 50), 8 for the light catch-up (25 to 100)."""
     def __init__(self, n=PAGE_START, sleep=time.sleep, low=PAGE_MIN, high=PAGE_MAX):
         self.n, self.sleep, self.low, self.high = n, sleep, low, high
+        self.cap, self.good, self.step = high, 0, max(1, (high - low) // 9)
 
     def list(self, read, repo, root, budget, query, variables):
         for attempt in range(READ_TRIES):
             try:
                 data = read(repo, query, dict(variables, n=self.n), root, budget)
             except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                self.cap, self.good = max(self.low, min(self.cap, self.n * 3 // 4)), 0
                 self.n = max(self.low, self.n // 2)
                 if attempt + 1 == READ_TRIES:
                     raise
                 self.sleep(retry_delay())
                 continue
-            self.n = min(self.high, self.n + 5)
+            self.good += 1
+            if self.good >= PAGE_RETRY:
+                self.cap, self.good = min(self.high, self.cap + self.step), 0
+            self.n = min(self.cap, self.n + self.step)
             return data
         raise AssertionError('unreachable')
 
@@ -631,6 +645,20 @@ def github(repo, query, variables, root, budget):
     return ingest.graphql(repo, query, variables, root, budget)
 
 
+class DiffUnavailable(RuntimeError):
+    """GitHub says it cannot work out this PR's diff (REST: HTTP 422, errors: field diff, code not_available)."""
+
+
+def no_diff(answer):
+    """True when a failed REST read's body is GitHub's own 'diff not_available' error."""
+    try:
+        errors = json.loads(answer).get('errors')
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(errors, list) and any(
+        isinstance(e, dict) and (e.get('field'), e.get('code')) == ('diff', 'not_available') for e in errors)
+
+
 def rest(root, budget, path, jq=None):
     """One REST read with gh (the dispatcher's exported gh wrapper): its JSON. A failure raises (RuntimeError,
     ValueError, TimeoutExpired); a rate limit in gh's own error output is marked (the next read is Throttled)."""
@@ -644,6 +672,8 @@ def rest(root, budget, path, jq=None):
         raise
     ingest.note_github(root, run.stderr)
     if run.returncode:
+        if no_diff(run.stdout):
+            raise DiffUnavailable('GitHub cannot work out the diff')
         raise RuntimeError('GitHub REST read failed')
     return json.loads(run.stdout)
 
@@ -737,19 +767,55 @@ def read_nodes(repo, numbers, root, budget, read, sleep=time.sleep):
 
 
 def at_file_cap(repo, node, root, budget, read):
-    """True when GraphQL lists no files at all for a PR (files: null) and REST shows it at GitHub's 3,000-file cap
-    (its last page is full). 22 Dec: #166766 renames every file of the repository; each sweep page that listed it
-    failed, so no sweep ever completed. A PR below the cap, or a REST read that fails, stays a read error."""
+    """True when a PR changes more files than GitHub lists (changedFiles, its own count, over LIST_FILES), or when
+    GraphQL lists no files at all for it (files: null) and REST shows it at that cap (its last page is full).
+    22 Dec: #166766 (every file of the repository) and #191592 (17,488 files: GraphQL said 3,000 and answered files: null
+    for some of the pages) failed each sweep page that listed them. The count also refuses a list that reads to its end
+    at 3,000 of more files (all_files compares it with GraphQL's capped totalCount only). A PR at or below the cap, or
+    a REST read that fails, stays a read error, and so does a node without the count: every query must ask for it."""
+    changed = node.get('changedFiles')
+    if type(changed) is not int or changed < 0:
+        raise RuntimeError('PR without its changedFiles count')
+    if changed > LIST_FILES:
+        return True
     if 'files' not in node or node['files'] is not None:
         return False
     last = read(repo, REST_FILES, dict(number=node['number'], page=LIST_FILES // 100), root, budget)
     return isinstance(last, list) and len(last) == 100
 
 
+def without_diff(repo, node, root, budget, read, sleep):
+    """at_file_cap(), or 'diff-unavailable' when GitHub answers READ_TRIES times that it cannot work out the diff of a
+    PR it lists no files for. 26 Dec: #184590 deletes the whole repository; GitHub shows 0 changed files, files: null
+    and that error, and every sweep page that listed it failed. Its paths stay unknown: hidden (no put) while open.
+    A closed one (closed, not merged: it holds nothing) is recorded so after any READ_TRIES failed reads: the same day
+    GitHub answered #184590, by then closed, with HTTP 500 instead, and every first catch-up stopped at it. Reopened,
+    it is listed and read again (its updatedAt moves); a stop of the run (Throttled, OverBudget, Deadline) stays one."""
+    closed = node.get('state') == 'CLOSED' and node.get('files') is None and type(node.get('changedFiles')) is int
+    for attempt in range(READ_TRIES):
+        try:
+            return 'too-many-files' if at_file_cap(repo, node, root, budget, read) else None
+        except READ_ERRORS as error:
+            if closed or isinstance(error, DiffUnavailable):
+                if attempt + 1 < READ_TRIES:
+                    sleep(retry_delay())
+                continue
+            print(f"PR ledger: #{node['number']}: no file list, and the REST read failed", flush=True)
+            raise
+    if closed:
+        print(f"PR ledger: #{node['number']}: closed, and GitHub gives no file list; recorded as diff-unavailable",
+              flush=True)
+        return 'diff-unavailable'
+    print(f"ALERT PR ledger: #{node['number']}: GitHub cannot work out its diff; recorded as diff-unavailable, which "
+          'blocks every put while it is open', flush=True)
+    return 'diff-unavailable'
+
+
 def pr_row(repo, node, root, budget, read, listed_at, sleep=time.sleep):
     """The 039 page row of one PR: its ledger paths ('listing-only': no blob is read) or a PR-level reason.
     The ledger is never lenient: a PR whose files cannot be read now fails the page (retried), except a PR over
-    GitHub's 3,000-file cap, which is recorded as too-many-files (it blocks every put: ALERT). The file pages are
+    GitHub's 3,000-file cap, which is recorded as too-many-files (it blocks every put: ALERT), and one whose diff
+    GitHub cannot work out (diff-unavailable, without_diff(): the same block). The file pages are
     pinned to one head and one base commit; when either moves, the PR is read again by number (PIN_TRIES). Any
     state and base (r9: a closed, merged or retargeted PR read by number is recorded with its final list too).
     listed_at: when the listing that gave this node was requested (the filing rule of 040)."""
@@ -763,8 +829,9 @@ def pr_row(repo, node, root, budget, read, listed_at, sleep=time.sleep):
                 or type(node.get('isDraft')) is not bool):
             return dict(row, reason='invalid-pr')
         row.update(head=node['headRefOid'], draft=node['isDraft'])
-        if at_file_cap(repo, node, root, budget, read):
-            return dict(row, reason='too-many-files')   # hidden while it is open; closed, it holds nothing (r13)
+        unlisted = without_diff(repo, node, root, budget, read, sleep)
+        if unlisted:
+            return dict(row, reason=unlisted)   # hidden while it is open; closed, it holds nothing (r13)
         try:
             listed = ingest.all_files(repo, node, root, budget, read, max_files=LIST_FILES, pin_base=True)
             break
@@ -816,6 +883,41 @@ def merged_blobs(repo, merge_oid, paths, root, budget, read):
             else:
                 raise RuntimeError('merge commit blob unreadable')
     return blobs
+
+
+def why(error):
+    """A failed read for the log: its type, and the text of our own errors only (RuntimeError, ValueError), cut. A
+    subprocess's or the system's error can carry the command and its arguments: type only."""
+    text = f': {error}'[:300] if isinstance(error, (RuntimeError, ValueError)) and str(error) else ''
+    return type(error).__name__ + re.sub(r'[^ -~]', '?', text)
+
+
+@contextlib.contextmanager
+def naming(number):
+    """A read error inside names its PR in the log. 26 Dec: one PR failed every sweep page that listed it, and the log
+    said only 'step failed (RuntimeError)'."""
+    try:
+        yield
+    except READ_ERRORS as error:
+        print(f'PR ledger: #{number}: not read ({why(error)})', flush=True)
+        raise
+
+
+def record_of(repo, number, node, root, budget, read, listed_at, sleep):
+    """by_number(), with the PR's number in the log when it fails. A failed read is tried again after a pause, READ_TRIES
+    in all, from the PR's node read anew (it may have moved meanwhile). 26 Dec: one HTTP 502 on one PR ended a first
+    catch-up, which then listed 22,600 PRs again (13 min). A stop of the run (Throttled, OverBudget, Deadline) stays one."""
+    for attempt in range(READ_TRIES):
+        try:
+            with naming(number):
+                if attempt:
+                    node = read_nodes(repo, [number], root, budget, read, sleep)[number]
+                return by_number(repo, number, node, root, budget, read, listed_at, sleep)
+        except READ_ERRORS:
+            if attempt + 1 == READ_TRIES:
+                raise
+        sleep(retry_delay())
+    raise AssertionError('unreachable')
 
 
 def by_number(repo, number, node, root, budget, read, listed_at, sleep):
@@ -870,7 +972,8 @@ def sweep_page(root, repo, budget, read, db, pager, main, clock=utc_now, owner=N
         numbers.add(node['number'])
         last = created
         try:
-            row = pr_row(repo, node, root, budget, read, listed_at, pager.sleep)
+            with naming(node['number']):
+                row = pr_row(repo, node, root, budget, read, listed_at, pager.sleep)
         except ingest.OverBudget:
             truncated = True
             break
@@ -1026,6 +1129,16 @@ KNOWN_SQL = ("SELECT coalesce(json_object_agg(r.pr, coalesce(g.state = 'MERGED',
              'FROM merger_handoff.pr_ingest_pr r LEFT JOIN merger_handoff.pr_ingest_gone g '
              'ON g.pr = r.pr AND g.observed_at = r.observed_at '
              'WHERE r.pr IN (SELECT value::integer FROM json_array_elements_text(%s::json));')
+# the PRs of a catch-up's listing ({pr, state, updated_at}) whose record is whole, in the listed state and read at least
+# MARGIN after their last update: a later update moves updatedAt, so nothing changed since. An unreadable list, a PR
+# open into another branch and an operator's release never count (listed_at is empty after 040's reset)
+CURRENT_SQL = ("SELECT coalesce(json_agg(r.pr), '[]') "
+               'FROM json_to_recordset(%s::json) AS x(pr integer, state text, updated_at timestamptz) '
+               'JOIN merger_handoff.pr_ingest_pr r ON r.pr = x.pr LEFT JOIN merger_handoff.pr_ingest_gone g '
+               'ON g.pr = r.pr AND g.observed_at = r.observed_at '
+               'WHERE r.reason IS NULL AND r.head IS NOT NULL AND g.released_at IS NULL '
+               f"AND r.listed_at >= x.updated_at + interval '{MARGIN} seconds' "
+               "AND (x.state = 'OPEN' AND g.pr IS NULL OR x.state = 'CLOSED' AND g.state = 'CLOSED');")
 
 
 def ledger_state(db):
@@ -1054,7 +1167,7 @@ def record(db, main, rows, through_at=None, sweep=None, owner=None):
         write(db, RECORD_SQL % literal(json.dumps(page)), owner)
 
 
-def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=CATCHUP_REQUESTS, sleep=None,
+def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=None, sleep=None,
              owner=None):
     """Every PR into main updated, and every PR merged, since the store's watermark. Returns (claim, [PR numbers])
     once written, None when nothing could be proven (no complete sweep yet, no settled pass within the passes or
@@ -1068,6 +1181,11 @@ def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=
     stalling every pass). A PR listed by several passes is read once, by number, after the last pass: open and closed
     ones (r10, P1-7: a closed PR the store never saw is held too: it can be reopened); merged ones not recorded final
     yet. Every pass start and listing time is certified (r10, P1-3).
+    The bootstrap (the first catch-up after a sweep from from_sweep on; nothing is published before it commits) keeps
+    its progress (25 Dec: every run since 22 Dec read the same PRs again up to its request bound and wrote nothing,
+    while the backlog grew): a PR the store already read after its last update is not read again (CURRENT_SQL), and
+    what was read is written every CHUNK PRs, without a claim, as read_vanished does. The claim is still written last,
+    and only once every listed PR is read.
     owner (r14, P1-2): the Sender, told the store generations around each of its writes (Sender.wrote)."""
     sleep = sleep or pager.sleep
     state = ledger_state(db)
@@ -1079,6 +1197,8 @@ def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=
     floor = ingest.timestamp(state.get('caught_up_through') or state['through_at'])
     open_lower = floor_s(floor - timedelta(seconds=MARGIN))
     bootstrap = int(state.get('caught_up_sweep') or 0) < max(1, int(state.get('from_sweep') or 1))
+    if requests is None:
+        requests = BOOTSTRAP_REQUESTS if bootstrap else CATCHUP_REQUESTS
     merged_lower = floor_s(floor - timedelta(seconds=MARGIN + MERGE_LOOKBACK)) if bootstrap else open_lower
     lower, found, spent, claim = merged_lower, {}, 0, None
     for attempt in range(CATCHUP_PASSES):
@@ -1113,25 +1233,37 @@ def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=
     wanted = sorted(n for n, node in found.items()
                     if node['state'] == 'MERGED' and known.get(str(n)) is not True
                     or node['state'] in ('OPEN', 'CLOSED') and ingest.timestamp(node['updatedAt']) >= open_lower)
-    rows = []
+    numbers, current = wanted, set()
+    if bootstrap and wanted:
+        current = set(json.loads(db(CURRENT_SQL % literal(json.dumps(
+            [dict(pr=n, state=found[n]['state'], updated_at=found[n]['updatedAt']) for n in wanted])))))
+        wanted = [n for n in wanted if n not in current]
+    rows, merged, saved = [], 0, 0
     try:
         for i in range(0, len(wanted), NODE_BATCH):
             part = wanted[i:i + NODE_BATCH]
             if spent >= requests:
-                print('PR ledger: catch-up over its request bound: watermark kept', flush=True)
+                if bootstrap and rows:
+                    record(db, main, rows, owner=owner)
+                    saved += len(rows)
+                print('PR ledger: catch-up over its request bound: watermark kept'
+                      + (f' ({len(current) + saved} of {len(numbers)} PRs read)' if bootstrap else ''), flush=True)
                 return None
             listed_at = certified_now(db, clock)
             nodes = read_nodes(repo, part, root, budget, read, sleep)
             spent += 1
-            rows += [by_number(repo, n, nodes[n], root, budget, read, listed_at, sleep) for n in part]
+            rows += [record_of(repo, n, nodes[n], root, budget, read, listed_at, sleep) for n in part]
+            merged += sum(1 for r in rows[-len(part):] if r.get('gone', {}).get('state') == 'MERGED')
+            if bootstrap and len(rows) >= CHUNK:   # no claim: nothing is proven yet
+                record(db, main, rows, owner=owner)
+                saved, rows = saved + len(rows), []
     except ingest.OverBudget:   # r15 review (P2, f): the run's budget (or the hour's cap) is spent: the run stops,
         print('PR ledger: catch-up over budget: watermark kept', flush=True)   # exit 4 (r14 swallowed it: exit 0)
         raise
     record(db, main, rows, through_at=claim, sweep=sweep, owner=owner)
-    merged = sum(1 for r in rows if r.get('gone', {}).get('state') == 'MERGED')
-    print(f'PR ledger: catch-up: {len(rows)} PRs ({merged} merged), watermark {iso_ms(max(claim, floor))}',
-          flush=True)
-    return claim, [r['pr'] for r in rows]
+    print(f'PR ledger: catch-up: {len(wanted)} PRs ({merged} merged), watermark {iso_ms(max(claim, floor))}'
+          + (f', {len(current)} read before' if bootstrap else ''), flush=True)
+    return claim, numbers
 
 
 # --- vanished PRs: read by number, with their files, before anything is put (040 pr_ingest_gone) ---------------------
@@ -1180,7 +1312,7 @@ def read_vanished(root, repo, budget, read, db, main, clock=utc_now, sleep=None,
         return []
     listed_at = certified_now(db, clock)
     nodes = read_nodes(repo, numbers, root, budget, read, sleep)
-    rows = [by_number(repo, n, nodes.get(n), root, budget, read, listed_at, sleep) for n in numbers]
+    rows = [record_of(repo, n, nodes.get(n), root, budget, read, listed_at, sleep) for n in numbers]
     record(db, main, rows, owner=owner)
     states = {}
     for r in rows:
@@ -2325,7 +2457,7 @@ def run_cycles(root, repo, main, read, db, sender, clock, monotonic, sleep, budg
                         listing, doubt = False, 'throttled'
                     except READ_ERRORS as error:
                         failures += 1
-                        print(f'PR ledger: step failed ({type(error).__name__})', flush=True)
+                        print(f'PR ledger: step failed ({why(error)})', flush=True)
                         answers.append('failed')
                         doubt = 'step-failed'
                         if failures >= 5:

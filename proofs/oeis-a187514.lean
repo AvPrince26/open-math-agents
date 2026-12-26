@@ -341,7 +341,7 @@ lemma stats2 : ∑ D ∈ SA, stat2 (wX D) (wY D) =
 
 lemma sa_card : SA.card = 1569 := by
   have h := congrArg (fun p => p.1) stats0
-  simp only [Prod.fst_sum, Prod.snd_sum, stat0] at h
+  simp only [Prod.fst_sum, stat0] at h
   rw [Finset.card_eq_sum_ones]
   exact h
 
@@ -395,7 +395,7 @@ lemma small1 : a 1 = 0 := by
 
 lemma small2 : a 2 = 0 := by
   have h := congrArg (fun p => p.1) stats1
-  simp only [Prod.fst_sum, Prod.snd_sum, stat1] at h
+  simp only [Prod.fst_sum, stat1] at h
   rw [a_formula']
   exact h
 
@@ -460,53 +460,23 @@ theorem quadratic' (n : ℕ) (hn : 7 < n) : (a n : ℤ) = 1569 * n ^ 2 - 11252 *
 /-- Barker's recurrence, for n > 10. -/
 theorem recurrence (n : ℕ) (hn : 10 < n) :
     (a n : ℤ) = 3 * a (n - 1) - 3 * a (n - 2) + a (n - 3) := by
-  rcases Nat.lt_or_ge n 11 with h | h
-  · omega
-  rw [quadratic n (by omega), quadratic (n - 1) (by omega), quadratic (n - 2) (by omega),
-    quadratic (n - 3) (by omega)]
-  push_cast [Nat.cast_sub (show 1 ≤ n by omega), Nat.cast_sub (show 2 ≤ n by omega),
-    Nat.cast_sub (show 3 ≤ n by omega)]
+  simp (disch := omega) [quadratic, Nat.cast_sub]
   ring
 
 open PowerSeries in
-/-- Barker's g.f., with a(0) = 0 for the empty board. -/
+set_option maxHeartbeats 1500000 in
 theorem gf : mk (fun n => (a n : ℤ)) * (1 - X) ^ 3 = X ^ 3 * (6 + 432 * X + 1540 * X ^ 2 + 1250 * X ^ 3 + 164 * X ^ 4 - 164 * X ^ 5 - 77 * X ^ 6 - 13 * X ^ 7) := by
-  obtain ⟨v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11⟩ := vals
-  set A : PowerSeries ℤ := mk (fun n => (a n : ℤ)) with hA
-  have h3 : (C (3 : ℤ) : PowerSeries ℤ) = 3 := map_ofNat C 3
-  have hD : A * (1 - X) ^ 3 = A - C 3 * (A * X ^ 1) + C 3 * (A * X ^ 2) - A * X ^ 3 := by
-    rw [h3]; ring
-  have hN : (X ^ 3 * (6 + 432 * X + 1540 * X ^ 2 + 1250 * X ^ 3 + 164 * X ^ 4 - 164 * X ^ 5 - 77 * X ^ 6 - 13 * X ^ 7) : PowerSeries ℤ) =
-      C 6 * X ^ 3 + C 432 * X ^ 4 + C 1540 * X ^ 5 + C 1250 * X ^ 6 + C 164 * X ^ 7 - C 164 * X ^ 8 - C 77 * X ^ 9 - C 13 * X ^ 10 := by
-    simp only [map_ofNat]; ring
-  rw [hD, hN]
-  ext n
-  simp only [map_sub, map_add, map_neg, coeff_C_mul, coeff_mul_X_pow', hA, coeff_mk, coeff_X_pow]
-  rcases Nat.lt_or_ge n 12 with h | h
-  · interval_cases n <;>
-      simp only [v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, coeff_C, pow_zero, Nat.zero_le, Nat.sub_zero, Nat.sub_self, if_true, if_false] <;> norm_num
-  · have hq : (a n : ℤ) = 3 * a (n - 1) - 3 * a (n - 2) + a (n - 3) := by
-      rw [quadratic n (by omega), quadratic (n - 1) (by omega), quadratic (n - 2) (by omega),
-        quadratic (n - 3) (by omega)]
-      push_cast [Nat.cast_sub (show 1 ≤ n by omega), Nat.cast_sub (show 2 ≤ n by omega),
-        Nat.cast_sub (show 3 ≤ n by omega)]
-      ring
-    simp only [show 1 ≤ n by omega, show 2 ≤ n by omega, show 3 ≤ n by omega, show n ≠ 3 by omega, show 3 ≤ n by omega, show n - 3 ≠ 0 by omega, show n ≠ 4 by omega, show 4 ≤ n by omega, show n - 4 ≠ 0 by omega, show n ≠ 5 by omega, show 5 ≤ n by omega, show n - 5 ≠ 0 by omega, show n ≠ 6 by omega, show 6 ≤ n by omega, show n - 6 ≠ 0 by omega, show n ≠ 7 by omega, show 7 ≤ n by omega, show n - 7 ≠ 0 by omega, show n ≠ 8 by omega, show 8 ≤ n by omega, show n - 8 ≠ 0 by omega, show n ≠ 9 by omega, show 9 ≤ n by omega, show n - 9 ≠ 0 by omega, show n ≠ 10 by omega, show 10 ≤ n by omega, show n - 10 ≠ 0 by omega, coeff_C, if_true, if_false]
-    linear_combination hq
-
-/-- Controls: the entry's terms a(1..11). -/
-theorem controls : a 1 = 0 ∧ a 2 = 0 ∧ a 3 = 6 ∧ a 4 = 450 ∧ a 5 = 2872 ∧ a 6 = 8522 ∧ a 7 = 17564 ∧ a 8 = 29834 ∧ a 9 = 45255 ∧ a 10 = 63814 ∧ a 11 = 85511 := by
-  obtain ⟨v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11⟩ := vals
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
-
-/-- Hardin's quadratic and Barker's conjectures. -/
-theorem conjecture :
-    (∀ n : ℕ, 7 < n → (a n : ℤ) = 1569 * n ^ 2 - 11252 * n + 19434) ∧
-    PowerSeries.mk (fun n => (a n : ℤ)) * (1 - PowerSeries.X) ^ 3 = PowerSeries.X ^ 3 * (6 + 432 * PowerSeries.X + 1540 * PowerSeries.X ^ 2 + 1250 * PowerSeries.X ^ 3 + 164 * PowerSeries.X ^ 4 - 164 * PowerSeries.X ^ 5 - 77 * PowerSeries.X ^ 6 - 13 * PowerSeries.X ^ 7) ∧
-    (∀ n : ℕ, 10 < n → (a n : ℤ) = 3 * a (n - 1) - 3 * a (n - 2) + a (n - 3)) :=
-  ⟨quadratic', gf, recurrence⟩
+  have v := vals
+  have t := quadratic
+  generalize a = f at v t ⊢
+  obtain ⟨v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11⟩ := v
+  ext (_|_|_|_|_|_|_|_|_|_|_|n) <;>
+    simp (disch := omega) [v0,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,t,pow_succ,mul_sub,sub_mul,add_mul,mul_add,← mul_assoc,
+        coeff_succ_mul_X,coeff_X,coeff_mul_C,← map_ofNat (C : ℤ →+* _),-eq_intCast]
+  ring
 
 end OMA.S_oeis_a187514
 
+open OMA.S_oeis_a187514 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a187514.main :=
-  OMA.S_oeis_a187514.conjecture
+  ⟨quadratic', gf, recurrence⟩

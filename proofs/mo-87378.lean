@@ -1,536 +1,335 @@
 import OMAStatements.S_mo_87378
 import Mathlib
+
 -- Credit: @pankajarm
 
-open OMA.S_mo_87378 Finset
+open OMA.S_mo_87378
+open Finset
 
-namespace OMA.X87378
+namespace OMA.P_mo_87378
 
-theorem sumUpTo_eq (f : ℕ → ℕ) (n : ℕ) : sumUpTo f n = ∑ i ∈ range n, f i := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [sumUpTo, ih, sum_range_succ]
-
-theorem noDiv_iff (n : ℕ) : ∀ k : ℕ, noDivUpTo n k = true ↔ ∀ j, 2 ≤ j → j ≤ k → n % j ≠ 0
-  | 0 => by simp [noDivUpTo]; intro j h1 h2; omega
-  | 1 => by simp [noDivUpTo]; intro j h1 h2; omega
-  | k + 2 => by
-    rw [show noDivUpTo n (k + 2) = ((n % (k + 2) != 0) && noDivUpTo n (k + 1)) from rfl,
-      Bool.and_eq_true, noDiv_iff n (k + 1)]
-    simp only [bne_iff_ne, ne_eq]
+lemma nodiv (n k : Nat) : noDivUpTo n k = true ↔ ∀ d, 2 ≤ d → d ≤ k → ¬ d ∣ n := by
+  induction k using Nat.twoStepInduction with
+  | zero => simp [noDivUpTo]; omega
+  | one => simp [noDivUpTo]; omega
+  | more k _ ih =>
+    simp only [noDivUpTo, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, ih]
     constructor
-    · rintro ⟨h1, h2⟩ j hj1 hj2
-      rcases Nat.lt_or_ge j (k + 2) with h | h
-      · exact h2 j hj1 (by omega)
-      · have : j = k + 2 := by omega
-        subst this; exact h1
+    · rintro ⟨h, h'⟩ d hd hk
+      by_cases e : d = k + 2
+      · simpa only [e, Nat.dvd_iff_mod_eq_zero] using h
+      · exact h' d hd (by omega)
     · intro h
-      exact ⟨h (k + 2) (by omega) le_rfl, fun j hj1 hj2 => h j hj1 (by omega)⟩
+      exact ⟨fun hh => h (k + 2) (by omega) (by omega) (Nat.dvd_iff_mod_eq_zero.mpr hh), fun d hd hk => h d hd (by omega)⟩
 
-theorem isPrimeBool_iff (n : ℕ) : isPrimeBool n = true ↔ n.Prime := by
-  rw [isPrimeBool, Bool.and_eq_true, decide_eq_true_iff, noDiv_iff, Nat.prime_def_lt']
-  constructor
-  · rintro ⟨h1, h2⟩
-    exact ⟨h1, fun m hm1 hm2 hd => h2 m hm1 (by omega) (Nat.mod_eq_zero_of_dvd hd)⟩
-  · rintro ⟨h1, h2⟩
-    exact ⟨h1, fun j hj1 hj2 hj => h2 j hj1 (by omega) (Nat.dvd_of_mod_eq_zero hj)⟩
+lemma primebool (n : Nat) : isPrimeBool n = true ↔ n.Prime := by
+  rw [Nat.prime_def_lt', isPrimeBool, Bool.and_eq_true, decide_eq_true_eq, nodiv]
+  exact and_congr_right fun h => forall_congr' fun d =>
+    forall_congr' fun hd => by have : d ≤ n - 1 ↔ d < n := by omega
+                               rw [this]
 
-theorem isPrime_iff (p : ℕ) : IsPrime p ↔ p.Prime := by
-  rw [IsPrime, Nat.prime_def]
-
-theorem countPD_eq (n k : ℕ) :
-    countPrimeDivsUpTo n k = ((range (k + 1)).filter (fun p => p.Prime ∧ p ∣ n)).card := by
-  induction k with
-  | zero =>
-    rw [countPrimeDivsUpTo]; symm; rw [card_eq_zero, filter_eq_empty_iff]
-    intro x hx; simp at hx; subst hx; simp [Nat.not_prime_zero]
-  | succ k ih =>
-    rw [countPrimeDivsUpTo, ih, range_add_one (n := k + 1), filter_insert]
-    have hk : k + 1 ∉ (range (k + 1)).filter (fun p => p.Prime ∧ p ∣ n) := by simp
-    by_cases h : (k + 1).Prime ∧ k + 1 ∣ n
-    · have hb : (isPrimeBool (k + 1) && (n % (k + 1) == 0)) = true := by
-        rw [Bool.and_eq_true, isPrimeBool_iff, beq_iff_eq]
-        exact ⟨h.1, Nat.mod_eq_zero_of_dvd h.2⟩
-      rw [if_pos h, if_pos hb, card_insert_of_notMem hk]
-    · have hb : ¬ (isPrimeBool (k + 1) && (n % (k + 1) == 0)) = true := by
-        rw [Bool.and_eq_true, isPrimeBool_iff, beq_iff_eq]
-        rintro ⟨h1, h2⟩; exact h ⟨h1, Nat.dvd_of_mod_eq_zero h2⟩
-      rw [if_neg h, if_neg hb]; rfl
-
-theorem omega_eq (n : ℕ) : omega n = n.primeFactors.card := by
-  rw [omega, countPD_eq]
+lemma om (n : Nat) (hn : 0 < n) : omega n = n.primeFactors.card := by
+  have aux : ∀ k, countPrimeDivsUpTo n k = ((range (k + 1)).filter (· ∈ n.primeFactors)).card := by
+    intro k
+    induction k with
+    | zero => simp [countPrimeDivsUpTo, range_one, Nat.mem_primeFactors, Nat.not_prime_zero, filter_singleton]
+    | succ k ih =>
+      rw [countPrimeDivsUpTo, ih, @range_add_one (k + 1), filter_insert]
+      by_cases h : k + 1 ∈ n.primeFactors
+      · obtain ⟨hp, hd, _⟩ := Nat.mem_primeFactors.mp h
+        simp [h, (primebool _).mpr hp, Nat.mod_eq_zero_of_dvd hd]
+      · have hb : ¬ (isPrimeBool (k + 1) && (n % (k + 1) == 0)) = true := by
+          simpa [Nat.mem_primeFactors, hn.ne', primebool, ← Nat.dvd_iff_mod_eq_zero] using h
+        simp [h, hb]
+  rw [omega, aux]
   congr 1
   ext p
-  simp only [mem_filter, mem_range, Nat.mem_primeFactors]
-  constructor
-  · rintro ⟨h1, h2, h3⟩
-    refine ⟨h2, h3, ?_⟩
-    rintro rfl
-    have := h2.two_le; omega
-  · rintro ⟨h1, h2, h3⟩
-    exact ⟨Nat.lt_succ_of_le (Nat.le_of_dvd (Nat.pos_of_ne_zero h3) h2), h1, h2⟩
+  simp only [mem_filter, mem_range, and_iff_right_iff_imp]
+  exact fun h => Nat.lt_succ_of_le (Nat.le_of_mem_primeFactors h)
 
-theorem countCop_eq (n k : ℕ) :
-    countCoprimeUpTo n k = ((range k).filter (fun j => Nat.Coprime n j)).card := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [countCoprimeUpTo, ih, range_add_one, filter_insert]
-    have hk : k ∉ (range k).filter (fun j => Nat.Coprime n j) := by simp
-    by_cases h : Nat.Coprime n k
-    · have hb : (Nat.gcd k n == 1) = true := by
-        rw [beq_iff_eq]; exact Nat.Coprime.symm h
-      rw [if_pos h, if_pos hb, card_insert_of_notMem hk]
-    · have hb : ¬ (Nat.gcd k n == 1) = true := by
-        rw [beq_iff_eq]; intro h'; exact h (Nat.Coprime.symm h')
-      rw [if_neg h, if_neg hb]; rfl
+lemma tot (n : Nat) : totient n = n.totient := by
+  have aux : ∀ k, countCoprimeUpTo n k = ((range k).filter (n.Coprime ·)).card := by
+    intro k
+    induction k with
+    | zero => simp [countCoprimeUpTo]
+    | succ k ih =>
+      rw [countCoprimeUpTo, ih, range_add_one, filter_insert]
+      simp [Nat.Coprime, Nat.gcd_comm k n, apply_ite]
+  exact aux n
 
-theorem totient_eq (n : ℕ) : totient n = Nat.totient n := by
-  rw [totient, countCop_eq, Nat.totient]
+lemma bound (n : Nat) (hn : 1 ≤ n) : n ≤ 2 ^ omega n * totient n := by
+  rw [om n (by omega), tot]
+  have h := Nat.totient_mul_prod_primeFactors n
+  have hp : (∏ p ∈ n.primeFactors, (p - 1)) > 0 :=
+    prod_pos fun p hp => by have := (Nat.prime_of_mem_primeFactors hp).two_le; omega
+  have hq : (∏ p ∈ n.primeFactors, p) ≤ 2 ^ n.primeFactors.card * ∏ p ∈ n.primeFactors, (p - 1) := by
+    rw [← prod_const, ← prod_mul_distrib]
+    exact prod_le_prod' fun p hp => by have := (Nat.prime_of_mem_primeFactors hp).two_le; omega
+  apply Nat.le_of_mul_le_mul_right _ hp
+  rw [← h, mul_comm (2 ^ n.primeFactors.card) n.totient, mul_assoc]
+  exact Nat.mul_le_mul_left _ hq
 
-theorem two_pow_omega (n : ℕ) (_hn : 1 ≤ n) : n ≤ 2 ^ (omega n) * totient n := by
-  rw [omega_eq, totient_eq]
-  have key := Nat.totient_mul_prod_primeFactors n
-  have hpos : 0 < ∏ p ∈ n.primeFactors, (p - 1) := by
-    apply prod_pos
-    intro p hp
-    have := (Nat.prime_of_mem_primeFactors hp).two_le
-    omega
-  have hle : ∏ p ∈ n.primeFactors, p ≤ ∏ p ∈ n.primeFactors, (2 * (p - 1)) := by
-    apply prod_le_prod' 
-    intro p hp
-    have := (Nat.prime_of_mem_primeFactors hp).two_le
-    omega
-  rw [prod_mul_distrib, prod_const] at hle
-  have : n * ∏ p ∈ n.primeFactors, (p - 1) ≤
-      (2 ^ n.primeFactors.card * Nat.totient n) * ∏ p ∈ n.primeFactors, (p - 1) := by
-    rw [← key]
-    calc Nat.totient n * ∏ p ∈ n.primeFactors, p
-        ≤ Nat.totient n * (2 ^ n.primeFactors.card * ∏ p ∈ n.primeFactors, (p - 1)) :=
-          Nat.mul_le_mul_left _ hle
-      _ = _ := by ring
-  exact Nat.le_of_mul_le_mul_right this hpos
+lemma sumrange (f : Nat → Nat) (n : Nat) : sumUpTo f n = ∑ i ∈ range n, f i := by
+  induction n with
+  | zero => simp [sumUpTo]
+  | succ n ih => rw [sumUpTo, ih, sum_range_succ]
 
-theorem omega_prime (p : ℕ) (hp : p.Prime) : omega p = 1 := by
-  rw [omega_eq, hp.primeFactors, card_singleton]
+lemma sumvals (m : Nat) [NeZero m] (f : Nat → Nat) :
+    sumUpTo f m = ∑ x : ZMod m, f x.val := by
+  let e : Fin m ≃ ZMod m :=
+    ⟨fun x => x.val, fun x => ⟨x.val, x.val_lt⟩,
+      fun x => Fin.ext (ZMod.val_natCast_of_lt x.isLt), ZMod.natCast_zmod_val⟩
+  rw [sumrange, ← Fin.sum_univ_eq_sum_range]
+  exact Fintype.sum_equiv e _ _ fun x => congrArg f (ZMod.val_natCast_of_lt x.isLt).symm
 
-theorem totient_prime' (p : ℕ) (hp : p.Prime) : totient p = p - 1 := by
-  rw [totient_eq, Nat.totient_prime hp]
+lemma countZ (m : Nat) [NeZero m] (P : Nat → Nat → Nat → Nat → Bool) :
+    count4 m P = ∑ a : ZMod m, ∑ b : ZMod m, ∑ c : ZMod m, ∑ d : ZMod m,
+      if P a.val b.val c.val d.val then 1 else 0 := by
+  simp only [count4, sumvals m]
 
-theorem spFactorProd_pos (p d : ℕ) (hp : 2 ≤ p) : 1 ≤ spFactorProd p d := by
-  induction d with
-  | zero => simp [spFactorProd]
-  | succ d ih =>
-    rw [spFactorProd]
-    have : 1 ≤ p ^ (2 * (d + 1)) - 1 := by
-      have : 2 ≤ p ^ (2 * (d + 1)) :=
-        le_trans hp (Nat.le_self_pow (by omega) p)
-      omega
-    nlinarith
+lemma raw (m : Nat) [NeZero m] (a b c d : ZMod m) :
+    isGL2Raw m a.val b.val c.val d.val = true ↔ IsUnit (a * d - b * c) := by
+  simp only [isGL2Raw, beq_iff_eq, ← Nat.coprime_iff_gcd_eq_one, ← ZMod.isUnit_iff_coprime,
+    ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val]
+  have h : ((m - (b * c).val : Nat) : ZMod m) = -(b * c) := by
+    rw [← ZMod.natCast_mod (m - (b * c).val) m, ← ZMod.neg_val', ZMod.natCast_zmod_val]
+  rw [← ZMod.val_mul, h, sub_eq_add_neg]
 
-theorem spFactorProd_mono (p d : ℕ) (hp : 2 ≤ p) : spFactorProd p d ≤ spFactorProd p (d + 1) := by
-  show spFactorProd p d ≤ spFactorProd p d * (p ^ (2 * (d + 1)) - 1)
-  have : 1 ≤ p ^ (2 * (d + 1)) - 1 := by
-    have : 2 ≤ p ^ (2 * (d + 1)) :=
-      le_trans hp (Nat.le_self_pow (by omega) p)
-    omega
-  exact Nat.le_mul_of_pos_right _ this
+lemma valEq {m : Nat} [NeZero m] (a b : ZMod m) : a.val = b.val ↔ a = b :=
+  (ZMod.val_injective m).eq_iff
 
-theorem spFactorProd_ge (p d k : ℕ) (hp : 2 ≤ p) (hk : k ≤ d) : spFactorProd p k ≤ spFactorProd p d := by
-  induction d, hk using Nat.le_induction with
-  | base => exact le_rfl
-  | succ d _ ih => exact le_trans ih (spFactorProd_mono p d hp)
+lemma valZero {m : Nat} [NeZero m] (a : ZMod m) : a.val = 0 ↔ a = 0 := by
+  simpa only [ZMod.val_zero] using valEq a 0
 
-theorem part1 :
-    (∀ p : Nat, IsPrime p → omega p = 1) ∧
-     (∀ a b : Nat, 1 ≤ a → 1 ≤ b → Nat.gcd a b = 1 → omega (a * b) = omega a + omega b) ∧
-     (∀ a b : Nat, 1 ≤ a → 1 ≤ b → Nat.gcd a b = 1 → totient (a * b) = totient a * totient b) ∧
-     (∀ n : Nat, 1 ≤ n → n ≤ 2 ^ (omega n) * totient n) ∧
-     (∀ a b : Nat, 1 ≤ a → 1 ≤ b → ∃ p : Nat, IsPrime p ∧
-       b ^ (omega p) * totient p < a ^ (omega p) * (p * p)) := by
-  refine ⟨fun p hp => omega_prime p ((isPrime_iff p).1 hp), ?_, ?_, two_pow_omega, ?_⟩
-  · intro a b _ _ h
-    have h' : Nat.Coprime a b := h
-    rw [omega_eq, omega_eq, omega_eq, Nat.Coprime.primeFactors_mul h',
-      card_union_of_disjoint (Nat.Coprime.disjoint_primeFactors h')]
-  · intro a b _ _ h
-    rw [totient_eq, totient_eq, totient_eq]
-    exact Nat.totient_mul h
-  · intro a b ha hb
-    obtain ⟨p, hp1, hp2⟩ := Nat.exists_infinite_primes (b + 2)
-    refine ⟨p, (isPrime_iff p).2 hp2, ?_⟩
-    rw [omega_prime p hp2, totient_prime' p hp2, pow_one, pow_one]
-    have h1 : b * (p - 1) < p * p := by
-      have : b * (p - 1) ≤ b * p := Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-      have : b * p < p * p := Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
-      omega
-    have h2 : p * p ≤ a * (p * p) := Nat.le_mul_of_pos_left _ ha
-    omega
+lemma pick {α : Type*} [Fintype α] [DecidableEq α] (t : α) (f : α → Nat) :
+    (∑ x, if x = t then f x else 0) = f t := by simp
 
-theorem part3 :
-    (∀ n : Nat, 1 ≤ n → n * n ≤ 4 ^ (omega n) * (totient n * totient n)) ∧
-     (∀ p e : Nat, IsPrime p → 1 ≤ e → p ^ (2 * e) ≤ 4 * (p ^ (2 * e - 2) * (p * p - 1))) ∧
-     (∀ (D : Nat → Nat) (M : Nat), 1 ≤ M →
-        (∀ n : Nat, 1 ≤ n → totient n * totient n ≤ M ^ (omega n) * D n) →
-        ∀ n : Nat, 1 ≤ n → n * n ≤ (4 * M) ^ (omega n) * D n) := by
-  have sq : ∀ n : Nat, 1 ≤ n → n * n ≤ 4 ^ (omega n) * (totient n * totient n) := by
-    intro n hn
-    have h := two_pow_omega n hn
-    have : (4 : ℕ) ^ omega n = 2 ^ omega n * 2 ^ omega n := by
-      rw [← mul_pow]; norm_num
-    rw [this]
-    calc n * n ≤ (2 ^ omega n * totient n) * (2 ^ omega n * totient n) := Nat.mul_le_mul h h
-      _ = _ := by ring
-  refine ⟨sq, ?_, ?_⟩
-  · intro p e hp he
-    have h2 := ((isPrime_iff p).1 hp).two_le
-    have : p ^ (2 * e) = p ^ (2 * e - 2) * (p * p) := by
-      rw [← pow_two, ← pow_add]; congr 1; omega
-    rw [this]
-    have hq : p * p ≤ 4 * (p * p - 1) := by
-      have : 4 ≤ p * p := by nlinarith
-      omega
-    calc p ^ (2 * e - 2) * (p * p) ≤ p ^ (2 * e - 2) * (4 * (p * p - 1)) := Nat.mul_le_mul_left _ hq
-      _ = _ := by ring
-  · intro D M _ hD n hn
-    calc n * n ≤ 4 ^ (omega n) * (totient n * totient n) := sq n hn
-      _ ≤ 4 ^ (omega n) * (M ^ (omega n) * D n) := Nat.mul_le_mul_left _ (hD n hn)
-      _ = _ := by rw [mul_pow]; ring
+lemma except {α : Type*} [Fintype α] [DecidableEq α] (t : α) :
+    (∑ x, if x ≠ t then 1 else 0) = Fintype.card α - 1 := by
+  have h : (∑ x, if x ≠ t then 1 else 0 : Nat) + (∑ x, if x = t then 1 else 0) =
+      ∑ _ : α, 1 := by
+    rw [← sum_add_distrib]
+    exact sum_congr rfl fun x _ => by by_cases hx : x = t <;> simp [hx]
+  simp only [pick, sum_const, card_univ, smul_eq_mul, mul_one] at h
+  omega
 
+lemma weighted {α : Type*} [Fintype α] [DecidableEq α] (t : α) (k : Nat) :
+    (∑ x, if x ≠ t then k else 0) = (Fintype.card α - 1) * k := by
+  rw [← except t, sum_mul]
+  exact sum_congr rfl fun x _ => by by_cases h : x ≠ t <;> simp [h]
 
-theorem sum_range_zmod (m : ℕ) [NeZero m] (g : ZMod m → ℕ) :
-    ∑ a ∈ range m, g (a : ZMod m) = ∑ x : ZMod m, g x := by
-  apply Finset.sum_nbij' (fun a : ℕ => (a : ZMod m)) (fun x : ZMod m => x.val)
-  · intro a _; exact mem_univ _
-  · intro x _; simp only [mem_range]; exact ZMod.val_lt x
-  · intro a ha; simp only [mem_range] at ha; exact ZMod.val_cast_of_lt ha
-  · intro x _; exact ZMod.natCast_zmod_val x
-  · intro a _; rfl
+lemma out {α : Type*} [Fintype α] (P : Prop) [Decidable P] (f : α → Nat) :
+    (∑ x, if P then f x else 0) = if P then ∑ x, f x else 0 := by
+  split <;> simp_all
 
-theorem count4_zmod (m : ℕ) [NeZero m] (P : ℕ → ℕ → ℕ → ℕ → Bool)
-    (f : ZMod m → ZMod m → ZMod m → ZMod m → ℕ)
-    (h : ∀ a b c d, a < m → b < m → c < m → d < m →
-      (if P a b c d = true then 1 else 0) = f a b c d) :
-    count4 m P = ∑ x, ∑ y, ∑ z, ∑ w, f x y z w := by
-  unfold count4
-  simp only [sumUpTo_eq]
-  have e : ∑ a ∈ range m, ∑ b ∈ range m, ∑ c ∈ range m, ∑ d ∈ range m,
-      (if P a b c d = true then 1 else 0)
-      = ∑ a ∈ range m, ∑ b ∈ range m, ∑ c ∈ range m, ∑ d ∈ range m,
-        f (a : ZMod m) (b : ZMod m) (c : ZMod m) (d : ZMod m) := by
-    apply sum_congr rfl; intro a ha; apply sum_congr rfl; intro b hb
-    apply sum_congr rfl; intro c hc; apply sum_congr rfl; intro d hd
-    simp only [mem_range] at ha hb hc hd
-    exact h a b c d ha hb hc hd
-  rw [e]
-  have e1 : ∀ a b c : ℕ, ∑ d ∈ range m, f (a : ZMod m) (b : ZMod m) (c : ZMod m) (d : ZMod m) =
-      ∑ w, f a b c w := fun a b c => sum_range_zmod m (f a b c)
-  simp only [e1]
-  have e2 : ∀ a b : ℕ, ∑ c ∈ range m, ∑ w, f (a : ZMod m) (b : ZMod m) (c : ZMod m) w =
-      ∑ z, ∑ w, f a b z w := fun a b => sum_range_zmod m (fun z => ∑ w, f a b z w)
-  simp only [e2]
-  have e3 : ∀ a : ℕ, ∑ b ∈ range m, ∑ z, ∑ w, f (a : ZMod m) (b : ZMod m) z w =
-      ∑ y, ∑ z, ∑ w, f a y z w := fun a => sum_range_zmod m (fun y => ∑ z, ∑ w, f a y z w)
-  simp only [e3]
-  exact sum_range_zmod m (fun x => ∑ y, ∑ z, ∑ w, f x y z w)
+lemma mulBoole (P Q : Prop) [Decidable P] [Decidable Q] [Decidable (P ∧ Q)] :
+    (if P ∧ Q then 1 else 0 : Nat) = (if P then 1 else 0) * (if Q then 1 else 0) := by
+  by_cases hp : P <;> by_cases hq : Q <;> simp [hp, hq]
 
-theorem det_cast (m a b c d : ℕ) (hm : 0 < m) :
-    (((a * d + (m - (b * c) % m) % m) % m : ℕ) : ZMod m) = (a : ZMod m) * d - b * c := by
-  rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_mod, Nat.cast_sub (Nat.mod_lt _ hm).le,
-    ZMod.natCast_mod, ZMod.natCast_self]
-  push_cast; ring
+lemma splitCount (m : Nat) (hm : 1 ≤ m) : countSplitCartan m = totient m * totient m := by
+  letI : NeZero m := ⟨by omega⟩
+  classical
+  have hu : (∑ a : ZMod m, if IsUnit a then (1 : Nat) else 0) = totient m := by
+    have eq := sumvals m (fun a => if Nat.Coprime a m then 1 else 0)
+    simp only [← ZMod.isUnit_iff_coprime, ZMod.natCast_zmod_val] at eq
+    rw [← eq]
+    rw [tot, sumrange, Nat.totient, card_eq_sum_ones, sum_filter]
+    exact sum_congr rfl fun x _ => by simp [ZMod.isUnit_iff_coprime, Nat.coprime_comm]
+  rw [countSplitCartan, countZ]
+  simp only [Bool.and_eq_true, beq_iff_eq, valZero, raw]
+  simp_rw [and_assoc, ite_and, out]
+  simp_rw [pick, zero_mul, sub_zero, IsUnit.mul_iff, mulBoole, ← mul_sum, hu, ← sum_mul, hu]
 
-theorem isGL2Raw_iff (m a b c d : ℕ) (hm : 0 < m) :
-    isGL2Raw m a b c d = true ↔ IsUnit ((a : ZMod m) * d - b * c) := by
-  rw [isGL2Raw, beq_iff_eq, ← det_cast m a b c d hm, ZMod.isUnit_iff_coprime]
+section
 
-theorem cast_eq_iff (m a b : ℕ) (ha : a < m) (hb : b < m) : a = b ↔ (a : ZMod m) = b := by
-  rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+variable (p : Nat) [Fact p.Prime]
 
-theorem cast_zero_iff (m a : ℕ) (ha : a < m) : a = 0 ↔ (a : ZMod m) = 0 := by
-  have := cast_eq_iff m a 0 ha (by omega)
-  rw [Nat.cast_zero] at this; exact this
-
-theorem totient_zmod (m : ℕ) [NeZero m] :
-    totient m = ∑ x : ZMod m, if IsUnit x then 1 else 0 := by
-  rw [← sum_range_zmod m (fun x => if IsUnit x then 1 else 0), totient_eq, Nat.totient,
-    Finset.sum_boole]
-  simp only [Nat.cast_id]
-  congr 1
-  apply filter_congr
-  intro a _
-  rw [ZMod.isUnit_iff_coprime]
-  exact Nat.coprime_comm
-
-theorem card_ne_zero_zmod (p : ℕ) [Fact p.Prime] :
-    ∑ x : ZMod p, (if x ≠ 0 then 1 else 0) = p - 1 := by
-  rw [Finset.sum_boole, Finset.filter_ne', card_erase_of_mem (mem_univ _), card_univ, ZMod.card]
-  simp
-
-theorem ite_and_mul (A B : Prop) [Decidable A] [Decidable B] :
-    (if A ∧ B then 1 else 0 : ℕ) = (if A then 1 else 0) * (if B then 1 else 0) := by
-  by_cases hA : A <;> by_cases hB : B <;> simp [hA, hB]
-
-open Classical in
-theorem countSplit (m : ℕ) (hm : 1 ≤ m) : countSplitCartan m = totient m * totient m := by
-  have : NeZero m := ⟨by omega⟩
-  rw [countSplitCartan, count4_zmod m _
-    (fun x y z w => if y = 0 ∧ z = 0 ∧ IsUnit (x * w - y * z) then 1 else 0)]
-  · have hx : ∀ x : ZMod m, ∑ y, ∑ z, ∑ w,
-        (if y = 0 ∧ z = 0 ∧ IsUnit (x * w - y * z) then 1 else 0) =
-        ∑ w : ZMod m, (if IsUnit x ∧ IsUnit w then 1 else 0) := by
-      intro x
-      rw [Finset.sum_eq_single (0 : ZMod m)]
-      · rw [Finset.sum_eq_single (0 : ZMod m)]
-        · apply sum_congr rfl; intro w _
-          simp [IsUnit.mul_iff]
-        · intro z _ hz; apply sum_eq_zero; intro w _; simp [hz]
-        · simp
-      · intro y _ hy; apply sum_eq_zero; intro z _; apply sum_eq_zero; intro w _; simp [hy]
-      · simp
-    rw [sum_congr rfl (fun x _ => hx x), totient_zmod, Finset.sum_mul_sum]
-    apply sum_congr rfl; intro x _; apply sum_congr rfl; intro w _
-    exact ite_and_mul _ _
-  · intro a b c d ha hb hc hd
-    apply if_congr _ rfl rfl
-    rw [Bool.and_eq_true, Bool.and_eq_true, beq_iff_eq, beq_iff_eq, isGL2Raw_iff m a b c d (by omega),
-      cast_zero_iff m b hb, cast_zero_iff m c hc, and_assoc]
-
-open Classical in
-theorem countNormSplit (p : ℕ) (hp : p.Prime) : countNormSplitCartan p = 2 * (p - 1) * (p - 1) := by
-  have : Fact p.Prime := ⟨hp⟩
-  rw [countNormSplitCartan, count4_zmod p _
-    (fun x y z w => (if y = 0 ∧ z = 0 ∧ x * w ≠ 0 then 1 else 0) +
-      (if x = 0 ∧ w = 0 ∧ y * z ≠ 0 then 1 else 0))]
-  · simp only [Finset.sum_add_distrib]
-    have h1 : ∀ x : ZMod p, ∑ y : ZMod p, ∑ z : ZMod p, ∑ w : ZMod p,
-        (if y = 0 ∧ z = 0 ∧ x * w ≠ 0 then 1 else 0) =
-        ∑ w : ZMod p, (if x ≠ 0 ∧ w ≠ 0 then 1 else 0) := by
-      intro x
-      rw [Finset.sum_eq_single (0 : ZMod p)]
-      · rw [Finset.sum_eq_single (0 : ZMod p)]
-        · apply sum_congr rfl; intro w _
-          simp
-        · intro z _ hz; apply sum_eq_zero; intro w _; simp [hz]
-        · simp
-      · intro y _ hy; apply sum_eq_zero; intro z _; apply sum_eq_zero; intro w _; simp [hy]
-      · simp
-    have h2 : ∑ x : ZMod p, ∑ y : ZMod p, ∑ z : ZMod p, ∑ w : ZMod p,
-        (if x = 0 ∧ w = 0 ∧ y * z ≠ 0 then 1 else 0) =
-        ∑ y : ZMod p, ∑ z : ZMod p, (if y ≠ 0 ∧ z ≠ 0 then 1 else 0) := by
-      rw [Finset.sum_eq_single (0 : ZMod p)]
-      · apply sum_congr rfl; intro y _; apply sum_congr rfl; intro z _
-        rw [Finset.sum_eq_single (0 : ZMod p)]
-        · simp
-        · intro w _ hw; simp [hw]
-        · simp
-      · intro x _ hx; apply sum_eq_zero; intro y _; apply sum_eq_zero; intro z _
-        apply sum_eq_zero; intro w _; simp [hx]
-      · simp
-    have h3 : ∑ y : ZMod p, ∑ z : ZMod p, (if y ≠ 0 ∧ z ≠ 0 then 1 else 0) = (p - 1) * (p - 1) := by
-      simp only [ite_and_mul]
-      rw [← Finset.sum_mul_sum, card_ne_zero_zmod]
-    rw [sum_congr rfl (fun x _ => h1 x), h2, h3]
-    ring
-  · intro a b c d ha hb hc hd
-    have hpos : 0 < p := hp.pos
-    have e : ((b == 0 && c == 0 || a == 0 && d == 0) && isGL2Raw p a b c d) = true ↔
-        ((((b : ZMod p) = 0 ∧ (c : ZMod p) = 0) ∨ ((a : ZMod p) = 0 ∧ (d : ZMod p) = 0)) ∧
-          (a : ZMod p) * d - b * c ≠ 0) := by
-      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq]
-      rw [isGL2Raw_iff p a b c d hpos, isUnit_iff_ne_zero, cast_zero_iff p a ha, cast_zero_iff p b hb,
-        cast_zero_iff p c hc, cast_zero_iff p d hd]
-    rw [if_congr e rfl rfl]
-    generalize (a : ZMod p) = A
-    generalize (b : ZMod p) = B
-    generalize (c : ZMod p) = C
-    generalize (d : ZMod p) = D
-    by_cases hA : A = 0 <;> by_cases hB : B = 0 <;> by_cases hC : C = 0 <;> by_cases hD : D = 0 <;>
-      simp [hA, hB, hC, hD]
-
-open Classical in
-theorem countNonsplit (p u : ℕ) (hp : p.Prime) (hu : IsNonSquareMod p u) :
-    countNonsplitCartan p u = p * p - 1 := by
-  have : Fact p.Prime := ⟨hp⟩
-  have hpos : 0 < p := hp.pos
-  rw [countNonsplitCartan, count4_zmod p _
-    (fun x y z w => if w = x ∧ z = (u : ZMod p) * y ∧ x * w - y * z ≠ 0 then 1 else 0)]
-  · have hx : ∀ x y : ZMod p, ∑ z : ZMod p, ∑ w : ZMod p,
-        (if w = x ∧ z = (u : ZMod p) * y ∧ x * w - y * z ≠ 0 then 1 else 0) =
-        (if ¬ (x = 0 ∧ y = 0) then 1 else 0) := by
-      intro x y
-      rw [Finset.sum_eq_single ((u : ZMod p) * y)]
-      · rw [Finset.sum_eq_single x]
-        · apply if_congr _ rfl rfl
-          simp only [true_and]
-          constructor
-          · intro h hxy; apply h; rw [hxy.1, hxy.2]; ring
-          · intro h he
-            apply h
-            by_cases hy : y = 0
-            · subst hy
-              refine ⟨?_, rfl⟩
-              have : x * x = 0 := by rw [← he]; ring
-              exact mul_self_eq_zero.1 this
-            · exfalso
-              set t := x * y⁻¹ with ht
-              have htt : t * t = (u : ZMod p) := by
-                have h1 : x * x = (u : ZMod p) * y * y := by
-                  have := sub_eq_zero.1 he; rw [this]; ring
-                rw [ht]
-                field_simp
-                linear_combination h1
-              apply hu t.val
-              rw [← ZMod.natCast_eq_natCast_iff']
-              push_cast
-              rw [ZMod.natCast_zmod_val, htt]
-        · intro w _ hw; simp [hw]
-        · simp
-      · intro z _ hz; apply sum_eq_zero; intro w _; simp [hz]
-      · simp
-    rw [sum_congr rfl (fun x _ => sum_congr rfl (fun y _ => hx x y))]
-    rw [← Fintype.sum_prod_type' (fun x y => if ¬ (x = 0 ∧ y = 0) then 1 else 0)]
-    have : ∀ q : ZMod p × ZMod p, (if ¬ (q.1 = 0 ∧ q.2 = 0) then 1 else 0) =
-        (if q ≠ 0 then 1 else 0) := by
-      intro q
-      apply if_congr _ rfl rfl
-      rw [Ne, Prod.ext_iff]; rfl
-    rw [sum_congr rfl (fun q _ => this q), Finset.sum_boole, Finset.filter_ne',
-      card_erase_of_mem (mem_univ _), card_univ, Fintype.card_prod, ZMod.card]
-    simp
-  · intro a b c d ha hb hc hd
-    apply if_congr _ rfl rfl
-    have hm : u * b % p < p := Nat.mod_lt _ hpos
-    simp only [Bool.and_eq_true, beq_iff_eq]
-    rw [isGL2Raw_iff p a b c d hpos, isUnit_iff_ne_zero, cast_eq_iff p d a hd ha,
-      cast_eq_iff p c _ hc hm, ZMod.natCast_mod, and_assoc]
-    push_cast; exact Iff.rfl
-
-theorem sum_matrix (K : Type*) [Field K] [Fintype K] [DecidableEq K] :
-    ∑ x : K, ∑ y : K, ∑ z : K, ∑ w : K, (if x * w - y * z ≠ 0 then 1 else 0) =
-      Nat.card (GL (Fin 2) K) := by
-  let e : Matrix (Fin 2) (Fin 2) K ≃ (K × K) × (K × K) :=
-    (finTwoArrowEquiv (Fin 2 → K)).trans (Equiv.prodCongr (finTwoArrowEquiv K) (finTwoArrowEquiv K))
-  have h1 : ∑ M : Matrix (Fin 2) (Fin 2) K, (if M.det ≠ 0 then 1 else 0) =
-      ∑ q : (K × K) × (K × K), (if q.1.1 * q.2.2 - q.1.2 * q.2.1 ≠ 0 then 1 else 0) := by
-    apply Fintype.sum_equiv e
-    intro M
-    simp only [Matrix.det_fin_two]
-    rfl
-  have h2 : Nat.card (GL (Fin 2) K) = Nat.card {M : Matrix (Fin 2) (Fin 2) K // M.det ≠ 0} := by
-    apply Nat.card_congr
-    exact
-      { toFun := fun u => ⟨u.1, ((Matrix.isUnit_iff_isUnit_det u.1).1 u.isUnit).ne_zero⟩
-        invFun := fun M => ((Matrix.isUnit_iff_isUnit_det M.1).2 (Ne.isUnit M.2)).unit
-        left_inv := fun u => Units.ext (IsUnit.unit_spec _)
-        right_inv := fun M => Subtype.ext
-          (IsUnit.unit_spec ((Matrix.isUnit_iff_isUnit_det M.1).2 (Ne.isUnit M.2))) }
-  rw [h2, Nat.card_eq_fintype_card, Fintype.card_subtype, Finset.card_filter, h1]
-  simp only [Fintype.sum_prod_type]
-
-theorem countGL2_eq (p : ℕ) (hp : p.Prime) : countGL2 p = p * (p - 1) * (p * p - 1) := by
-  have : Fact p.Prime := ⟨hp⟩
-  have hpos : 0 < p := hp.pos
-  rw [countGL2, count4_zmod p _ (fun x y z w => if x * w - y * z ≠ 0 then 1 else 0)]
-  · rw [sum_matrix, Matrix.card_GL_field, ZMod.card, Fin.prod_univ_two]
-    simp only [Fin.val_zero, Fin.val_one, pow_zero, pow_one]
-    have h2 : p ^ 2 - p = p * (p - 1) := by rw [Nat.mul_sub_one, sq]
-    rw [h2, sq]; ring
-  · intro a b c d _ _ _ _
-    apply if_congr _ rfl rfl
-    rw [isGL2Raw_iff p a b c d hpos, isUnit_iff_ne_zero]
-
-theorem gsp_one (p : ℕ) : gspOrderPrime 1 p = p * (p - 1) * (p * p - 1) := by
-  show (p - 1) * p ^ (1 * 1) * (1 * (p ^ (2 * (0 + 1)) - 1)) = _
-  rw [show p ^ (2 * (0 + 1)) = p * p by ring]
+lemma glCount : countGL2 p = p * (p - 1) * (p * p - 1) := by
+  classical
+  rw [countGL2, countZ]
+  simp only [raw, isUnit_iff_ne_zero]
+  have h (a b c : ZMod p) :
+      (∑ d : ZMod p, if a * d - b * c ≠ 0 then 1 else 0) =
+      if a = 0 then (if b ≠ 0 ∧ c ≠ 0 then p else 0) else p - 1 := by
+    by_cases ha : a = 0
+    · simp only [ha, if_true, zero_mul, zero_sub, neg_ne_zero, mul_ne_zero_iff, out,
+        sum_const, card_univ, smul_eq_mul, mul_one, ZMod.card, mul_ite, mul_zero]
+    · have h' (d : ZMod p) : a * d - b * c = 0 ↔ d = (b * c) / a := by
+        rw [sub_eq_zero, eq_div_iff ha, mul_comm d a]
+      simp_rw [show ∀ d : ZMod p, a * d - b * c ≠ 0 ↔ d ≠ b * c / a from fun d => not_congr (h' d),
+        except, ZMod.card, if_neg ha]
+  simp_rw [h]
+  have hzero : (∑ b : ZMod p, ∑ c : ZMod p, if b ≠ 0 ∧ c ≠ 0 then p else 0) =
+      (p - 1) * (p - 1) * p := by
+    simp only [ite_and, out, weighted, ZMod.card, mul_assoc]
+  have hrow : (∑ b : ZMod p, ∑ c : ZMod p, (p - 1)) = p * (p * (p - 1)) := by
+    simp only [sum_const, card_univ, smul_eq_mul, ZMod.card]
+  have hmove (a : ZMod p) : (∑ b : ZMod p, ∑ c : ZMod p,
+      if a = 0 then (if b ≠ 0 ∧ c ≠ 0 then p else 0) else p - 1) =
+      if a = 0 then (p - 1) * (p - 1) * p else p * (p * (p - 1)) := by
+    by_cases ha : a = 0
+    · simpa only [if_pos ha] using hzero
+    · simpa only [if_neg ha] using hrow
+  simp_rw [hmove]
+  rw [show (∑ a : ZMod p, if a = 0 then (p - 1) * (p - 1) * p else p * (p * (p - 1))) =
+      (∑ a : ZMod p, if a = 0 then (p - 1) * (p - 1) * p else 0) +
+      (∑ a : ZMod p, if a ≠ 0 then p * (p * (p - 1)) else 0) by
+    rw [← sum_add_distrib]
+    exact sum_congr rfl fun a _ => by by_cases ha : a = 0 <;> simp [ha]]
+  rw [pick]
+  simp_rw [weighted, ZMod.card]
+  have hp := (Fact.out : p.Prime).two_le
+  have hpp : p * p - 1 = (p - 1) * (p + 1) := by
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : p ≠ 0)
+    simp [Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add]
+  rw [hpp]
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : p ≠ 0)
+  simp only [Nat.succ_sub_one]
   ring
 
-theorem part2 :
-    ((∀ (m u : Nat) (M : Mat2 m),
-        (IsGL2 m M ↔ isGL2Raw m M.a.val M.b.val M.c.val M.d.val = true) ∧
-        (IsSplitCartan m M ↔
-          ((M.b.val == 0) && (M.c.val == 0) && isGL2Raw m M.a.val M.b.val M.c.val M.d.val) = true) ∧
-        (IsNormSplitCartan m M ↔
-          ((((M.b.val == 0) && (M.c.val == 0)) || ((M.a.val == 0) && (M.d.val == 0))) &&
-            isGL2Raw m M.a.val M.b.val M.c.val M.d.val) = true) ∧
-        (IsNonsplitCartan m u M ↔
-          ((M.d.val == M.a.val) && (M.c.val == (u * M.b.val) % m) &&
-            isGL2Raw m M.a.val M.b.val M.c.val M.d.val) = true)) ∧
-     (∀ m : Nat, 1 ≤ m → countSplitCartan m = totient m * totient m) ∧
-     (∀ p : Nat, IsPrime p →
-        countNormSplitCartan p = 2 * (p - 1) * (p - 1) ∧
-        countGL2 p = p * (p - 1) * (p * p - 1) ∧
-        gspOrderPrime 1 p = countGL2 p) ∧
-     (∀ p u : Nat, IsPrime p → 3 ≤ p → IsNonSquareMod p u →
-        countNonsplitCartan p u = p * p - 1)) := by
-  refine ⟨?_, countSplit, ?_, ?_⟩
+lemma normalCount : countNormSplitCartan p = 2 * (p - 1) * (p - 1) := by
+  classical
+  rw [countNormSplitCartan, countZ]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, valZero, raw, isUnit_iff_ne_zero]
+  have h (a b c d : ZMod p) :
+      (if ((b = 0 ∧ c = 0) ∨ (a = 0 ∧ d = 0)) ∧ a * d - b * c ≠ 0 then 1 else 0 : Nat) =
+      (if b = 0 ∧ c = 0 ∧ (a ≠ 0 ∧ d ≠ 0) then 1 else 0) +
+      (if a = 0 ∧ d = 0 ∧ (b ≠ 0 ∧ c ≠ 0) then 1 else 0) := by
+    by_cases ha : a = 0 <;> by_cases hb : b = 0 <;> by_cases hc : c = 0 <;>
+      by_cases hd : d = 0 <;> simp [ha, hb, hc, hd, mul_ne_zero_iff]
+  simp_rw [h, sum_add_distrib]
+  simp only [ite_and, out, pick, weighted, ZMod.card]
+  ring
+
+lemma nonsplitCount (u : Nat) (hu : IsNonSquareMod p u) :
+    countNonsplitCartan p u = p * p - 1 := by
+  classical
+  have hn (x : ZMod p) : x * x ≠ (u : ZMod p) := by
+    intro hx
+    have he := congrArg ZMod.val hx
+    exact hu x.val (by simpa [ZMod.val_mul, ZMod.val_natCast] using he)
+  have hz (a b : ZMod p) : a * a - (u : ZMod p) * b * b = 0 ↔ a = 0 ∧ b = 0 := by
+    rw [sub_eq_zero]
+    by_cases hb : b = 0
+    · simp [hb]
+    · simp only [hb, and_false, iff_false]
+      intro he
+      apply hn (a / b)
+      field_simp
+      linear_combination he
+  rw [countNonsplitCartan, countZ]
+  simp only [Bool.and_eq_true, beq_iff_eq, raw, isUnit_iff_ne_zero, valEq]
+  have he (b c : ZMod p) : c.val = u * b.val % p ↔ c = (u : ZMod p) * b := by
+    rw [← ZMod.val_natCast p (u * b.val), Nat.cast_mul, ZMod.natCast_zmod_val, valEq]
+  simp_rw [he]
+  have h (a b c : ZMod p) :
+      (∑ d : ZMod p, if (d = a ∧ c = (u : ZMod p) * b) ∧ a * d - b * c ≠ 0 then 1 else 0) =
+      if c = (u : ZMod p) * b then (if a * a - b * c ≠ 0 then 1 else 0) else 0 := by
+    simp_rw [and_assoc, ite_and, pick]
+  have hmul (b : ZMod p) : b * ((u : ZMod p) * b) = (u : ZMod p) * b * b := by ring
+  simp_rw [h, pick]
+  simp only [Ne, hmul, hz]
+  have hsum : (∑ a : ZMod p, ∑ b : ZMod p, if ¬(a = 0 ∧ b = 0) then 1 else 0) +
+      (∑ a : ZMod p, ∑ b : ZMod p, if a = 0 ∧ b = 0 then 1 else 0) = p * p := by
+    rw [← sum_add_distrib]
+    simp_rw [← sum_add_distrib]
+    have hh (a b : ZMod p) : (if ¬(a = 0 ∧ b = 0) then 1 else 0) +
+        (if a = 0 ∧ b = 0 then 1 else 0) = (1 : Nat) := by
+      by_cases h : a = 0 ∧ b = 0 <;> simp [h]
+    simp only [hh, sum_const, card_univ, smul_eq_mul, mul_one, ZMod.card]
+  simp only [ite_and] at hsum
+  simp_rw [out, pick] at hsum
+  omega
+
+end
+
+lemma omPrime {p : Nat} (hp : p.Prime) : omega p = 1 := by
+  rw [om p hp.pos, hp.primeFactors, card_singleton]
+
+lemma squareBound (n : Nat) (hn : 1 ≤ n) : n * n ≤ 4 ^ omega n * (totient n * totient n) := by
+  have h := Nat.mul_le_mul (bound n hn) (bound n hn)
+  rw [mul_mul_mul_comm, ← mul_pow] at h
+  exact h
+
+lemma gsp1 (p : Nat) : gspOrderPrime 1 p = p * (p - 1) * (p * p - 1) := by
+  simp [gspOrderPrime, spFactorProd, pow_two, mul_comm p]
+
+lemma gspMono (p : Nat) (hp : 2 ≤ p) : Monotone (fun d => gspOrderPrime d p) := by
+  apply monotone_nat_of_le_succ
+  intro d
+  have h : 2 ≤ p ^ (2 * (d + 1)) := by
+    calc
+      2 ≤ p ^ 1 := by simpa using hp
+      _ ≤ _ := Nat.pow_le_pow_right (by omega) (by omega)
+  unfold gspOrderPrime
+  rw [spFactorProd]
+  exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by nlinarith)))
+    (Nat.le_mul_of_pos_right _ (by omega))
+
+end OMA.P_mo_87378
+
+open OMA.P_mo_87378 in
+theorem OMA.solution : type_of% @OMA.S_mo_87378.main := by
+  classical
+  refine ⟨⟨?_, ?_, ?_, bound, ?_⟩, ⟨?_, splitCount, ?_, ?_⟩, ⟨squareBound, ?_, ?_⟩, ?_, ?_⟩
+  · exact fun _ hp => omPrime (Nat.prime_def.mpr hp)
+  · intro a b ha hb hab
+    have hc : a.Coprime b := hab
+    rw [om _ (Nat.mul_pos (by omega) (by omega)), om a (by omega), om b (by omega),
+      hc.primeFactors_mul, card_union_of_disjoint hc.disjoint_primeFactors]
+  · intro a b _ _ h
+    simpa only [tot] using Nat.totient_mul (Nat.coprime_iff_gcd_eq_one.mpr h)
+  · intro a b ha hb
+    obtain ⟨p, h, hp⟩ := Nat.exists_infinite_primes (b + 1)
+    refine ⟨p, Nat.prime_def.mp hp, ?_⟩
+    rw [omPrime hp, tot, Nat.totient_prime hp, pow_one, pow_one]
+    exact (Nat.mul_lt_mul_of_lt_of_le (by omega : b < p) (by omega : p - 1 ≤ p) (by omega)).trans_le
+      (Nat.le_mul_of_pos_left _ (by omega))
   · intro m u M
-    simp [IsGL2, isGL2Raw, mat2Det, IsSplitCartan, IsNormSplitCartan, IsNonsplitCartan, and_assoc]
+    simp [IsGL2, IsSplitCartan, IsNormSplitCartan, IsNonsplitCartan, isGL2Raw, mat2Det, and_assoc]
   · intro p hp
-    have hp' := (isPrime_iff p).1 hp
-    exact ⟨countNormSplit p hp', countGL2_eq p hp', by rw [gsp_one, countGL2_eq p hp']⟩
+    letI : Fact p.Prime := ⟨Nat.prime_def.mpr hp⟩
+    exact ⟨normalCount p, glCount p, (gsp1 p).trans (glCount p).symm⟩
   · intro p u hp _ hu
-    exact countNonsplit p u ((isPrime_iff p).1 hp) hu
-
-theorem part4 :
-    ((∀ d a b : Nat, 1 ≤ d → 1 ≤ a → 1 ≤ b →
-        ∃ p : Nat, IsPrime p ∧
-          b ^ (omega p) * (2 * (p * p - 1)) < a ^ (omega p) * gspOrderPrime d p) ∧
-     (∀ d a b : Nat, 2 ≤ d → 1 ≤ a → 1 ≤ b →
-        ∃ p : Nat, IsPrime p ∧
-          b ^ (omega p) * countGL2 p < a ^ (omega p) * gspOrderPrime d p)) := by
-  constructor
+    letI : Fact p.Prime := ⟨Nat.prime_def.mpr hp⟩
+    exact nonsplitCount p u hu
+  · intro p e hp he
+    have hp2 : 2 ≤ p := hp.1
+    nth_rw 1 [show 2 * e = (2 * e - 2) + 2 by omega, pow_add]
+    rw [← mul_assoc 4, mul_comm 4, mul_assoc]
+    apply Nat.mul_le_mul_left
+    rw [pow_two]
+    have : 4 ≤ p * p := Nat.mul_le_mul hp2 hp2
+    omega
+  · intro D M _ h n hn
+    rw [mul_pow, mul_assoc]
+    exact (squareBound n hn).trans (Nat.mul_le_mul_left _ (h n hn))
   · intro d a b hd ha hb
-    obtain ⟨p, hp1, hp2⟩ := Nat.exists_infinite_primes (2 * b + 3)
-    refine ⟨p, (isPrime_iff p).2 hp2, ?_⟩
-    rw [omega_prime p hp2, pow_one, pow_one, gspOrderPrime]
-    have hS : spFactorProd p 1 ≤ spFactorProd p d := spFactorProd_ge p d 1 (by omega) hd
-    have hS1 : spFactorProd p 1 = p * p - 1 := by
-      show 1 * (p ^ (2 * (0 + 1)) - 1) = _
-      rw [show p ^ (2 * (0 + 1)) = p * p by ring, one_mul]
-    rw [hS1] at hS
-    have hq : 0 < p * p - 1 := by
-      have : 4 ≤ p * p := by nlinarith
-      omega
-    have hpow : p ≤ p ^ (d * d) := Nat.le_self_pow (by nlinarith) p
-    have h2b : 2 * b < (p - 1) * p := by
-      have : p - 1 ≤ (p - 1) * p := Nat.le_mul_of_pos_right _ (by omega)
-      omega
-    calc b * (2 * (p * p - 1)) = (2 * b) * (p * p - 1) := by ring
-      _ < ((p - 1) * p) * (p * p - 1) := Nat.mul_lt_mul_of_pos_right h2b hq
-      _ ≤ (p - 1) * p ^ (d * d) * spFactorProd p d :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ hpow) hS
-      _ ≤ a * ((p - 1) * p ^ (d * d) * spFactorProd p d) := Nat.le_mul_of_pos_left _ ha
+    obtain ⟨p, h, hp⟩ := Nat.exists_infinite_primes (2 * b + 2)
+    have hp2 := hp.two_le
+    refine ⟨p, Nat.prime_def.mp hp, ?_⟩
+    rw [omPrime hp, pow_one, pow_one]
+    have hl : b * (2 * (p * p - 1)) < gspOrderPrime 1 p := by
+      rw [gsp1, ← mul_assoc]
+      exact Nat.mul_lt_mul_of_pos_right (by have := Nat.le_mul_of_pos_right p (by omega : 0 < p - 1); omega)
+        (by have := Nat.mul_le_mul hp2 hp2; omega)
+    exact hl.trans_le ((gspMono p hp2 hd).trans (Nat.le_mul_of_pos_left _ (by omega)))
   · intro d a b hd ha hb
-    obtain ⟨p, hp1, hp2⟩ := Nat.exists_infinite_primes (b + 2)
-    refine ⟨p, (isPrime_iff p).2 hp2, ?_⟩
-    rw [omega_prime p hp2, pow_one, pow_one, gspOrderPrime, countGL2_eq p hp2]
-    have hS : spFactorProd p 2 ≤ spFactorProd p d := spFactorProd_ge p d 2 (by omega) hd
-    have hS2 : spFactorProd p 2 = (p * p - 1) * (p ^ 4 - 1) := by
-      show 1 * (p ^ (2 * (0 + 1)) - 1) * (p ^ (2 * (1 + 1)) - 1) = _
-      rw [show p ^ (2 * (0 + 1)) = p * p by ring, show 2 * (1 + 1) = 4 by rfl, one_mul]
-    rw [hS2] at hS
-    have hq : 0 < (p - 1) * (p * p - 1) := by
-      have : 4 ≤ p * p := by nlinarith
-      apply Nat.mul_pos <;> omega
-    have hpow : p ^ 4 ≤ p ^ (d * d) := Nat.pow_le_pow_right (by omega) (by nlinarith)
-    have h4 : 1 ≤ p ^ 4 - 1 := by
-      have : 2 ≤ p ^ 4 := le_trans (by omega) (Nat.le_self_pow (by norm_num) p)
-      omega
-    have hbp : b * p < p ^ 4 * (p ^ 4 - 1) := by
-      have e1 : b * p < p * p := Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
-      have e2 : p * p ≤ p ^ 4 := by
-        rw [← sq]; exact Nat.pow_le_pow_right (by omega) (by norm_num)
-      have e3 : p ^ 4 ≤ p ^ 4 * (p ^ 4 - 1) := Nat.le_mul_of_pos_right _ h4
-      omega
-    calc b * (p * (p - 1) * (p * p - 1)) = (b * p) * ((p - 1) * (p * p - 1)) := by ring
-      _ < (p ^ 4 * (p ^ 4 - 1)) * ((p - 1) * (p * p - 1)) := Nat.mul_lt_mul_of_pos_right hbp hq
-      _ = (p - 1) * p ^ 4 * ((p * p - 1) * (p ^ 4 - 1)) := by ring
-      _ ≤ (p - 1) * p ^ (d * d) * spFactorProd p d :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ hpow) hS
-      _ ≤ a * ((p - 1) * p ^ (d * d) * spFactorProd p d) := Nat.le_mul_of_pos_left _ ha
-
-end OMA.X87378
-
-theorem OMA.solution : type_of% @OMA.S_mo_87378.main :=
-  ⟨OMA.X87378.part1, OMA.X87378.part2, OMA.X87378.part3, OMA.X87378.part4⟩
+    obtain ⟨p, h, hp⟩ := Nat.exists_infinite_primes (b + 2)
+    letI : Fact p.Prime := ⟨hp⟩
+    have hp2 := hp.two_le
+    refine ⟨p, Nat.prime_def.mp hp, ?_⟩
+    rw [omPrime hp, pow_one, pow_one, glCount p]
+    have h₂ : p ≤ p ^ 4 := by
+      simpa using (Nat.pow_le_pow_right (by omega : 0 < p) (by decide : 1 ≤ 4))
+    have hl : b * (p * (p - 1) * (p * p - 1)) < gspOrderPrime 2 p := by
+      have h₄ : 0 < p ^ 3 := pow_pos hp.pos _
+      have h₅ : 0 < p * (p - 1) * (p * p - 1) := by
+        have := Nat.mul_le_mul hp2 hp2
+        exact Nat.mul_pos (Nat.mul_pos hp.pos (by omega)) (by omega)
+      have h₆ : gspOrderPrime 2 p = (p ^ 3 * (p ^ 4 - 1)) * (p * (p - 1) * (p * p - 1)) := by
+        simp [gspOrderPrime, spFactorProd, show p ^ 2 = p * p by ring]
+        ring
+      rw [h₆]
+      exact Nat.mul_lt_mul_of_pos_right (by have := Nat.le_mul_of_pos_left (p ^ 4 - 1) h₄; omega) h₅
+    exact hl.trans_le ((gspMono p hp2 hd).trans (Nat.le_mul_of_pos_left _ (by omega)))

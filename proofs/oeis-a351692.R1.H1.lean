@@ -1,216 +1,253 @@
 import OMAReductions.R_oeis_a351692_R1
-import Mathlib.Tactic.IntervalCases
 
-/-!
-The proof checks a table of the primes below 3000 and reduces prime-index lookup to
-that table. A bounded decision over `k < n` then finds the seventeen zero indices
-recorded in OEIS A351692.
--/
+-- Step oeis-a351692.R1.H1: finite kernel computation
+-- Credit: @wqty123
 
-namespace A351692Finite
+namespace OMA.A351692H1
 
 open OMA.S_oeis_a351692
 
+-- ### Primality certificates
 
-private def primesBelow (b : ℕ) : List ℕ := (List.range b).filter fun p => decide p.Prime
+/-- Trial division of `n` by `d, d + 1, ...`, for at most `fuel` divisors, succeeding once
+`d * d > n`. Running out of fuel counts as failure. -/
+def noDiv (n : ℕ) : ℕ → ℕ → Bool
+  | 0, _ => false
+  | fuel + 1, d => if n < d * d then true else (n % d != 0) && noDiv n fuel (d + 1)
 
-private theorem bounded_prime_rank {b j : ℕ} (hj : j < (primesBelow b).length) :
-    Nat.nth Nat.Prime j = (primesBelow b)[j] := by
-  let f : ℕ → Prop := fun p => p < b ∧ p.Prime
-  have hfin : (Set.ofPred f).Finite := (Set.finite_lt_nat b).subset fun _ h => h.1
-  have hset : hfin.toFinset = (primesBelow b).toFinset := by
-    ext p
-    simp [primesBelow, Set.Finite.mem_toFinset, f]
-  have hsorted : hfin.toFinset.sort = primesBelow b := by
-    rw [hset]
-    exact (List.toFinset_sort (r := (· ≤ ·)) (List.nodup_range.filter _)).mpr
-      ((List.pairwise_lt_range.filter _).imp Nat.le_of_lt)
-  have hj' : j < hfin.toFinset.card := by
-    rw [← Finset.length_sort (r := (· ≤ ·)), hsorted]
-    exact hj
-  have hnth : Nat.nth f j = (primesBelow b)[j] := by
-    rw [Nat.nth_eq_getD_sort hfin, hsorted, List.getD_eq_getElem _ _ hj]
-  have hpar := Nat.nth_mem_of_lt_card hfin hj'
-  have hprime : (Nat.nth f j).Prime := hpar.2
-  have hcount : Nat.count Nat.Prime (Nat.nth f j) = j := by
-    calc
-      _ = Nat.count f (Nat.nth f j) := by
-        simp only [Nat.count_eq_card_filter_range]
-        congr 1
-        ext p
-        simp only [Finset.mem_filter, Finset.mem_range]
-        exact ⟨fun ⟨hlt, hprime'⟩ => ⟨hlt, hlt.trans hpar.1, hprime'⟩,
-          fun ⟨hlt, _, hprime'⟩ => ⟨hlt, hprime'⟩⟩
-      _ = j := Nat.count_nth_of_lt_card_finite hfin hj'
-  have h := Nat.nth_count hprime
-  rwa [hcount, hnth] at h
-
-private def smallPrimes : List ℕ :=
-  [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47,
-    53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109]
-
-private theorem smallPrimes_eq :
-    smallPrimes = (List.range 113).filter (fun p => decide p.Prime) := by
-  decide +kernel
-
-private def quickPrime (n : ℕ) : Bool :=
-  decide (2 ≤ n) && smallPrimes.all fun q => decide (q = n ∨ n % q ≠ 0)
-
-private theorem quickPrime_eq {n : ℕ} (hn : n < 12600) : quickPrime n = decide n.Prime := by
-  rw [Bool.eq_iff_iff, decide_eq_true_iff]
-  simp only [quickPrime, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, smallPrimes_eq,
-    List.mem_filter, List.mem_range]
-  constructor
-  · rintro ⟨hn2, h⟩
-    by_contra hnot
-    have hm := Nat.minFac_sq_le_self (show 0 < n by omega) hnot
-    have hbound : n.minFac < 113 := by
-      by_contra hlarge
-      have hsq := Nat.pow_le_pow_left (show 113 ≤ n.minFac by omega) 2
+theorem noDiv_spec (n : ℕ) : ∀ fuel d : ℕ, noDiv n fuel d = true →
+    ∀ m : ℕ, d ≤ m → m * m ≤ n → ¬ m ∣ n := by
+  intro fuel
+  induction fuel with
+  | zero => intro d h; simp [noDiv] at h
+  | succ fuel ih =>
+    intro d h m hdm hmn hdiv
+    unfold noDiv at h
+    by_cases hlt : n < d * d
+    · have : d * d ≤ m * m := Nat.mul_le_mul hdm hdm
       omega
-    have hprime := Nat.minFac_prime (show n ≠ 1 by omega)
-    obtain hself | hrem := h n.minFac ⟨hbound, hprime⟩
-    · exact hnot (hself ▸ hprime)
-    · exact hrem (Nat.dvd_iff_mod_eq_zero.mp (Nat.minFac_dvd n))
-  · intro hp
-    refine ⟨hp.two_le, fun q ⟨_, hq⟩ => ?_⟩
-    by_cases hmod : n % q = 0
-    · exact Or.inl ((Nat.dvd_prime_two_le hp hq.two_le).mp (Nat.dvd_iff_mod_eq_zero.mpr hmod))
-    · exact Or.inr hmod
+    · rw [if_neg hlt] at h
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+      rcases Nat.eq_or_lt_of_le hdm with rfl | hlt'
+      · exact h.1 (Nat.mod_eq_zero_of_dvd hdiv)
+      · exact ih (d + 1) h.2 m hlt' hmn hdiv
 
+/-- A sound Boolean primality test. -/
+def isPrimeB (n : ℕ) : Bool := decide (2 ≤ n) && noDiv n n 2
 
+theorem isPrimeB_spec {n : ℕ} (h : isPrimeB n = true) : Nat.Prime n := by
+  simp only [isPrimeB, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨h2, hd⟩ := h
+  by_contra hnp
+  have hsq := Nat.minFac_sq_le_self (by omega) hnp
+  have hne : n ≠ 1 := by omega
+  have hmin := (Nat.minFac_prime hne).two_le
+  exact noDiv_spec n n 2 hd (Nat.minFac n) hmin (by nlinarith) (Nat.minFac_dvd n)
 
-private def primeData : ℕ → List ℕ
-  | 0 => [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149]
-  | 1 => [151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293]
-  | 2 => [307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449]
-  | 3 => [457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599]
-  | 4 => [601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 701, 709, 719, 727, 733, 739, 743]
-  | 5 => [751, 757, 761, 769, 773, 787, 797, 809, 811, 821, 823, 827, 829, 839, 853, 857, 859, 863, 877, 881, 883, 887]
-  | 6 => [907, 911, 919, 929, 937, 941, 947, 953, 967, 971, 977, 983, 991, 997, 1009, 1013, 1019, 1021, 1031, 1033, 1039, 1049]
-  | 7 => [1051, 1061, 1063, 1069, 1087, 1091, 1093, 1097, 1103, 1109, 1117, 1123, 1129, 1151, 1153, 1163, 1171, 1181, 1187, 1193]
-  | 8 => [1201, 1213, 1217, 1223, 1229, 1231, 1237, 1249, 1259, 1277, 1279, 1283, 1289, 1291, 1297, 1301, 1303, 1307, 1319, 1321, 1327]
-  | 9 => [1361, 1367, 1373, 1381, 1399, 1409, 1423, 1427, 1429, 1433, 1439, 1447, 1451, 1453, 1459, 1471, 1481, 1483, 1487, 1489, 1493, 1499]
-  | 10 => [1511, 1523, 1531, 1543, 1549, 1553, 1559, 1567, 1571, 1579, 1583, 1597, 1601, 1607, 1609, 1613, 1619, 1621, 1627, 1637]
-  | 11 => [1657, 1663, 1667, 1669, 1693, 1697, 1699, 1709, 1721, 1723, 1733, 1741, 1747, 1753, 1759, 1777, 1783, 1787, 1789]
-  | 12 => [1801, 1811, 1823, 1831, 1847, 1861, 1867, 1871, 1873, 1877, 1879, 1889, 1901, 1907, 1913, 1931, 1933, 1949]
-  | 13 => [1951, 1973, 1979, 1987, 1993, 1997, 1999, 2003, 2011, 2017, 2027, 2029, 2039, 2053, 2063, 2069, 2081, 2083, 2087, 2089, 2099]
-  | 14 => [2111, 2113, 2129, 2131, 2137, 2141, 2143, 2153, 2161, 2179, 2203, 2207, 2213, 2221, 2237, 2239, 2243]
-  | 15 => [2251, 2267, 2269, 2273, 2281, 2287, 2293, 2297, 2309, 2311, 2333, 2339, 2341, 2347, 2351, 2357, 2371, 2377, 2381, 2383, 2389, 2393, 2399]
-  | 16 => [2411, 2417, 2423, 2437, 2441, 2447, 2459, 2467, 2473, 2477, 2503, 2521, 2531, 2539, 2543, 2549]
-  | 17 => [2551, 2557, 2579, 2591, 2593, 2609, 2617, 2621, 2633, 2647, 2657, 2659, 2663, 2671, 2677, 2683, 2687, 2689, 2693, 2699]
-  | 18 => [2707, 2711, 2713, 2719, 2729, 2731, 2741, 2749, 2753, 2767, 2777, 2789, 2791, 2797, 2801, 2803, 2819, 2833, 2837, 2843]
-  | 19 => [2851, 2857, 2861, 2879, 2887, 2897, 2903, 2909, 2917, 2927, 2939, 2953, 2957, 2963, 2969, 2971, 2999]
-  | _ => []
+theorem noDiv_complete (n : ℕ) : ∀ fuel d : ℕ, 1 ≤ fuel → 2 ≤ d →
+    n < (d + fuel - 1) ^ 2 →
+    (∀ m : ℕ, d ≤ m → 2 ≤ m → m * m ≤ n → ¬ m ∣ n) →
+    noDiv n fuel d = true := by
+  intro fuel
+  induction fuel with
+  | zero => intro d hf; omega
+  | succ fuel ih =>
+    intro d hf hd2 hend hnd
+    unfold noDiv
+    by_cases hlt : n < d * d
+    · rw [if_pos hlt]
+    · rw [if_neg hlt]
+      have hdnot : ¬ d ∣ n := hnd d le_rfl hd2 (le_of_not_gt hlt)
+      have hmod : n % d ≠ 0 := fun hm => hdnot (Nat.dvd_of_mod_eq_zero hm)
+      have hfuel : 1 ≤ fuel := by
+        rcases fuel with _ | f
+        · simp [pow_two] at hend
+          omega
+        · omega
+      have hrec : noDiv n fuel (d + 1) = true := by
+        apply ih (d + 1) hfuel (by omega) _ _
+        · have heq : d + 1 + fuel - 1 = d + (fuel + 1) - 1 := by omega
+          rw [heq]
+          exact hend
+        · intro m hm h2 hs
+          exact hnd m (by omega) h2 hs
+      simp [bne_iff_ne, hmod, hrec]
 
-set_option maxRecDepth 15000 in
-set_option maxHeartbeats 0 in
-private theorem primeData_block (b : ℕ) (hb : b < 20) :
-    primeData b = (List.range' (b * 150) 150).filter quickPrime := by
-  interval_cases b
-  all_goals decide +kernel
+theorem isPrimeB_complete {n : ℕ} (hp : Nat.Prime n) : isPrimeB n = true := by
+  have h2 : 2 ≤ n := hp.two_le
+  simp only [isPrimeB, Bool.and_eq_true, decide_eq_true_eq]
+  refine ⟨h2, ?_⟩
+  apply noDiv_complete n n 2 (by omega) le_rfl _ _
+  · have hs : n < (n + 1) ^ 2 := by nlinarith [hp.pos]
+    have heq : 2 + n - 1 = n + 1 := by omega
+    rwa [heq]
+  · intro m hm h2m hmn hdvd
+    rcases hp.eq_one_or_self_of_dvd m hdvd with hme | hme
+    · omega
+    · subst m
+      nlinarith
 
-private theorem blocks_range (w c : ℕ) :
-    (List.range c).flatMap (fun i => List.range' (i * w) w) = List.range' 0 (c * w) := by
+theorem isPrimeB_iff {n : ℕ} : isPrimeB n = true ↔ Nat.Prime n :=
+  ⟨isPrimeB_spec, isPrimeB_complete⟩
+
+/-- `m` has a divisor in `[d, d + fuel)` strictly between `1` and `m`. -/
+def hasDiv (m : ℕ) : ℕ → ℕ → Bool
+  | 0, _ => false
+  | f + 1, d => (decide (2 ≤ d) && decide (d < m) && m % d == 0) || hasDiv m f (d + 1)
+
+theorem hasDiv_spec (m : ℕ) : ∀ f d : ℕ, hasDiv m f d = true → ¬ Nat.Prime m := by
+  intro f
+  induction f with
+  | zero => intro d h; simp [hasDiv] at h
+  | succ f ih =>
+    intro d h hp
+    simp only [hasDiv, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+    rcases h with ⟨⟨h2, hlt⟩, hmod⟩ | h
+    · rcases hp.eq_one_or_self_of_dvd d (Nat.dvd_of_mod_eq_zero hmod) with h | h <;> omega
+    · exact ih (d + 1) h hp
+
+/-- Every `m` in `[s, s + c)` is not prime. -/
+def allComp (s : ℕ) : ℕ → Bool
+  | 0 => true
+  | c + 1 => hasDiv (s + c) 64 2 && allComp s c
+
+theorem allComp_spec (s : ℕ) : ∀ c : ℕ, allComp s c = true → ∀ m, s ≤ m → m < s + c → ¬ Nat.Prime m := by
+  intro c
   induction c with
-  | zero => simp
+  | zero => intro _ m h1 h2; omega
   | succ c ih =>
-    rw [List.range_succ, List.flatMap_append, ih, Nat.succ_mul]
-    simpa using (List.range'_append_1 (s := 0) (m := c * w) (n := w))
+    intro h m h1 h2
+    simp only [allComp, Bool.and_eq_true] at h
+    rcases Nat.lt_or_ge m (s + c) with hlt | hge
+    · exact ih h.2 m h1 hlt
+    · have : m = s + c := by omega
+      subst this
+      exact hasDiv_spec _ _ _ h.1
 
-private def primeTable : List ℕ := (List.range 20).flatMap primeData
+/-- Consecutive primes: `q` is prime, `q < q'`, and nothing strictly between is prime. -/
+def chainB : List ℕ → Bool
+  | [] => true
+  | [q] => isPrimeB q
+  | q :: q' :: rest => isPrimeB q && decide (q < q') && allComp (q + 1) (q' - q - 1) &&
+      chainB (q' :: rest)
 
-private theorem primeTable_eq : primeTable = primesBelow 3000 := by
-  unfold primeTable primesBelow
-  rw [List.range_eq_range' (n := 3000)]
-  change _ = (List.range' 0 (20 * 150)).filter (fun p => decide p.Prime)
-  rw [← blocks_range 150 20, List.filter_flatMap]
-  apply List.flatMap_congr
-  intro b hb
-  have hbound := List.mem_range.mp hb
-  rw [primeData_block b hbound]
-  apply List.filter_congr
-  intro n hn
-  have hmem := List.mem_range'_1.mp hn
-  exact quickPrime_eq (by omega)
+theorem count_step {q q' : ℕ} (hq : Nat.Prime q) (hlt : q < q')
+    (hgap : ∀ m, q + 1 ≤ m → m < q' → ¬ Nat.Prime m) :
+    Nat.count Nat.Prime q' = Nat.count Nat.Prime q + 1 := by
+  have key : ∀ t, t ≤ q' - q - 1 → Nat.count Nat.Prime (q + 1 + t) = Nat.count Nat.Prime q + 1 := by
+    intro t
+    induction t with
+    | zero => intro _; rw [Nat.add_zero, Nat.count_succ, if_pos hq]
+    | succ t ih =>
+      intro ht
+      rw [← Nat.add_assoc, Nat.count_succ, if_neg (hgap _ (by omega) (by omega)), ih (by omega)]
+  have := key (q' - q - 1) le_rfl
+  rwa [show q + 1 + (q' - q - 1) = q' by omega] at this
 
-set_option maxRecDepth 60000 in
-set_option maxHeartbeats 0 in
-private theorem primeListLength : primeTable.length = 430 := by
-  decide +kernel
+theorem chainB_spec : ∀ (l : List ℕ) (q i : ℕ), chainB (q :: l) = true → Nat.count Nat.Prime q = i →
+    ∀ j < l.length + 1, Nat.Prime ((q :: l).getD j 0) ∧
+      Nat.count Nat.Prime ((q :: l).getD j 0) = i + j := by
+  intro l
+  induction l with
+  | nil =>
+    intro q i h hc j hj
+    have : j = 0 := by simp at hj; omega
+    subst this
+    exact ⟨isPrimeB_spec (by simpa [chainB] using h), by simpa using hc⟩
+  | cons q' rest ih =>
+    intro q i h hc j hj
+    simp only [chainB, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨hp, hlt⟩, hgap⟩, hrest⟩ := h
+    have hqp := isPrimeB_spec hp
+    have hc' : Nat.count Nat.Prime q' = i + 1 := by
+      rw [count_step hqp hlt (fun m h1 h2 => allComp_spec _ _ hgap m h1 (by omega)), hc]
+    rcases j with _ | j
+    · exact ⟨hqp, by simpa using hc⟩
+    · have := ih q' (i + 1) hrest hc' j (by simp at hj ⊢; omega)
+      simp only [List.getD_cons_succ]
+      rw [show i + (j + 1) = i + 1 + j by omega]
+      exact this
+
+-- ### The first 501 primes
+
+/-- The primes up to `2741`, the `399`-th prime (counting from `0`). -/
+def L : List ℕ := (List.range 2742).filter isPrimeB
+
+theorem L_chain : chainB L = true ∧ L.length = 400 ∧ L.getD 0 0 = 2 := by decide +kernel
+
+theorem nth_eq (j : ℕ) (hj : j < 400) : Nat.nth Nat.Prime j = L.getD j 0 := by
+  obtain ⟨hch, hlen, h0⟩ := L_chain
+  have hc2 : Nat.count Nat.Prime 2 = 0 := by decide
+  cases hL : L with
+  | nil => rw [hL] at hlen; simp at hlen
+  | cons q rest =>
+    rw [hL] at hch hlen h0
+    simp only [List.getD_cons_zero] at h0
+    subst h0
+    obtain ⟨hp, hc⟩ := chainB_spec rest 2 0 hch hc2 j (by simp at hlen; omega)
+    rw [Nat.zero_add] at hc
+    conv_lhs => rw [← hc]
+    exact Nat.nth_count hp
 
 
+lemma prime_eq (j : ℕ) (h1 : 1 ≤ j) (h2 : j ≤ 400) : prime j = L.getD (j - 1) 0 := by
+  unfold prime
+  exact nth_eq (j - 1) (by omega)
 
-private def tablePrime (i : ℕ) : ℕ := primeTable.getD (i - 1) 0
+def witnessB (n k : ℕ) : Bool :=
+  decide (1 ≤ k ∧ k < n) &&
+    isPrimeB (L.getD (n - 1) 0 + 2 * L.getD (n - k - 1) 0) &&
+    isPrimeB (L.getD (n - 1) 0 + 2 * L.getD (n + k - 1) 0)
 
-private theorem tablePrime_spec {i : ℕ} (hi : i ≤ 400) :
-    tablePrime i = prime i ∧ tablePrime i < 3000 := by
-  have hj : i - 1 < (primesBelow 3000).length := by
-    rw [← primeTable_eq, primeListLength]
-    omega
-  have ht : tablePrime i = (primesBelow 3000)[i - 1] := by
-    rw [tablePrime, primeTable_eq, List.getD_eq_getElem _ _ hj]
-  refine ⟨ht.trans (bounded_prime_rank hj).symm, ?_⟩
-  have hmem := List.getElem_mem (l := primesBelow 3000) (n := i - 1) hj
-  rw [ht]
-  exact List.mem_range.mp (List.mem_filter.mp hmem).1
-
-private def valid (n k : ℕ) : Bool :=
-  decide (1 ≤ k ∧ k < n) && quickPrime (tablePrime n + 2 * tablePrime (n - k)) &&
-    quickPrime (tablePrime n + 2 * tablePrime (n + k))
-
-private theorem valid_iff {n k : ℕ} (hn : n ≤ 200) : valid n k = true ↔ IsWitness n k := by
-  by_cases h : 1 ≤ k ∧ k < n
-  · have h0 := tablePrime_spec (i := n) (by omega)
-    have h1 := tablePrime_spec (i := n - k) (by omega)
-    have h2 := tablePrime_spec (i := n + k) (by omega)
-    have hp1 : tablePrime n + 2 * tablePrime (n - k) < 12600 := by omega
-    have hp2 : tablePrime n + 2 * tablePrime (n + k) < 12600 := by omega
-    rw [valid, quickPrime_eq hp1, quickPrime_eq hp2, h0.1, h1.1, h2.1]
-    simp [h.1, h.2, IsWitness]
-  · simp [valid, h, IsWitness, ← and_assoc]
-
-private def hasWitness (n : ℕ) : Bool := (List.range n).any (valid n)
-
-private theorem hasWitness_iff {n : ℕ} (hn : n ≤ 200) :
-    hasWitness n = true ↔ ∃ k, IsWitness n k := by
+lemma witnessB_iff (n k : ℕ) (hn : n ≤ 200) (hk : k < n) :
+    witnessB n k = true ↔ IsWitness n k := by
+  unfold witnessB IsWitness
+  have hn1 : 1 ≤ n := by omega
+  have hk1 : 1 ≤ n - k := by omega
+  have hnk : n - k ≤ 400 := by omega
+  have hnp : n ≤ 400 := by omega
+  have hnkp1 : 1 ≤ n + k := by omega
+  have hnkp : n + k ≤ 400 := by omega
+  rw [prime_eq n hn1 hnp, prime_eq (n - k) hk1 hnk, prime_eq (n + k) hnkp1 hnkp]
   constructor
   · intro h
-    obtain ⟨k, _, hk⟩ := List.any_eq_true.mp h
-    exact ⟨k, (valid_iff hn).mp hk⟩
-  · rintro ⟨k, hk⟩
-    exact List.any_eq_true.mpr ⟨k, List.mem_range.mpr hk.2.1, (valid_iff hn).mpr hk⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases h with ⟨⟨hb, h1b⟩, h2b⟩
+    exact ⟨hb.1, hb.2, isPrimeB_spec h1b, isPrimeB_spec h2b⟩
+  · intro h
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨⟨⟨h.1, h.2.1⟩, isPrimeB_complete h.2.2.1⟩, isPrimeB_complete h.2.2.2⟩
 
-private def listed (n : ℕ) : Bool :=
-  ([1, 5, 7, 14, 16, 17, 18, 19, 33, 34, 43, 54, 77, 78, 80, 101, 127] : List ℕ).contains n
+def anyW (n : ℕ) : Bool := (List.range n).any (witnessB n)
 
-private def zeroAt (n : ℕ) : Bool := decide (1 ≤ n) && !hasWitness n
+lemma anyW_iff (n : ℕ) (hn : n ≤ 200) : anyW n = true ↔ ∃ k, IsWitness n k := by
+  constructor
+  · intro h
+    obtain ⟨k, hkmem, hkb⟩ := List.any_eq_true.mp h
+    have hk : k < n := List.mem_range.mp hkmem
+    exact ⟨k, (witnessB_iff n k hn hk).mp hkb⟩
+  · rintro ⟨k, hw⟩
+    have hk : k < n := hw.2.1
+    exact List.any_eq_true.mpr ⟨k, List.mem_range.mpr hk, (witnessB_iff n k hn hk).mpr hw⟩
 
-private def coverage (n : ℕ) : Bool := if n ≤ 200 then zeroAt n == listed n else true
-
-set_option maxRecDepth 25000 in
-set_option maxHeartbeats 0 in
-private theorem coverage_checked (b : ℕ) (hb : b < 21) :
-    ((List.range' (b * 10) 10).all coverage) = true := by
-  interval_cases b
-  all_goals decide +kernel
-
-theorem bounded_classification : OMA.R_oeis_a351692_R1.H1 := by
+set_option maxHeartbeats 12000000 in
+lemma rows : ∀ n < 201,
+    ((1 ≤ n ∧ anyW n = false) ↔
+      n ∈ ({1, 5, 7, 14, 16, 17, 18, 19, 33, 34, 43, 54, 77, 78, 80, 101, 127} : Set ℕ)) := by
   intro n hn
-  have hmem : n ∈ List.range' (n / 10 * 10) 10 := List.mem_range'_1.mpr ⟨by omega, by omega⟩
-  have hc := List.all_eq_true.mp (coverage_checked (n / 10) (by omega)) n hmem
-  have hc' : zeroAt n = listed n := by
-    apply beq_iff_eq.mp
-    simpa only [coverage, if_pos hn] using hc
-  have hzero : zeroAt n = true ↔ 1 ≤ n ∧ ¬ ∃ k, IsWitness n k := by
-    simp only [zeroAt, Bool.and_eq_true, decide_eq_true_eq, ← hasWitness_iff hn]
-    cases hasWitness n <;> simp
-  have hl : listed n = true ↔
-      n ∈ ({1, 5, 7, 14, 16, 17, 18, 19, 33, 34, 43, 54, 77, 78, 80, 101, 127} : Set ℕ) := by
-    simp [listed]
-  rw [← hzero, ← hl, hc']
+  interval_cases n <;> decide +kernel
 
-end A351692Finite
+end OMA.A351692H1
 
 theorem OMA.solution : OMA.R_oeis_a351692_R1.H1 := by
-  exact A351692Finite.bounded_classification
+  intro n hn
+  have hnot : (¬ ∃ k, OMA.S_oeis_a351692.IsWitness n k) ↔ OMA.A351692H1.anyW n ≠ true := by
+    constructor
+    · intro hne ht
+      exact hne ((OMA.A351692H1.anyW_iff n hn).mp ht)
+    · intro ht he
+      exact ht ((OMA.A351692H1.anyW_iff n hn).mpr he)
+  have hfalse : OMA.A351692H1.anyW n ≠ true ↔ OMA.A351692H1.anyW n = false := by
+    cases OMA.A351692H1.anyW n <;> simp
+  rw [hnot, hfalse]
+  exact OMA.A351692H1.rows n (by omega)

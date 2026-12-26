@@ -244,7 +244,7 @@ wsetup; switch site-gate "$ON"; switch publisher-lanes "$ON"; echo real > "$fx/m
 cp "$here/tools/site_batch.sh" "$fx/site_batch.real"; printf '7 bob 2026-11-01T00:00:00Z\n' > "$fx/q7"; rm -f "$fx/maps"
 d=$(mktemp -d); git clone -q "file://$fx/origin.git" "$d/c"; echo a > "$d/c/statements/a.lean"; git -C "$d/c" add -A; git -C "$d/c" commit -qm a
 git -C "$d/c" push -q origin HEAD:refs/pull/7/head; rm -rf "$d"
-worker env SITE_LANE_SECONDS=4 BATCH_MAP_RETRY_SLEEP=0
+worker env SITE_LANE_SECONDS=10 BATCH_MAP_RETRY_SLEEP=0   # (two claims at least: each builds its map, 2 to 3 s on a busy machine)
 [[ $(sed -n 1p "$fx/maps" 2>/dev/null) == "statements/a.lean" && $(sed -n 2p "$fx/maps" 2>/dev/null) == "statements/a.lean statements/x1.lean" ]] ||
   fail "G12 a head pushed again between claims: the maps $(tr '\n' '|' < "$fx/maps" 2>/dev/null): $(grep -m3 'open batch' "$fx/err")"
 # G13. The decision waited for (tools/writer_admission.py wait): the gate's workers (OMA_WAIT_POLL_SECONDS,
@@ -440,7 +440,7 @@ g = J["gate"]
 assert g["uses"] == "./.github/workflows/site-gate.yml" and g["secrets"] == {"OMA_WRITER_PG_URL": "${{ secrets.OMA_WRITER_PG_URL }}"}, g
 assert g["permissions"] == {"contents": "write", "pull-requests": "read", "id-token": "write", "actions": "write"}, g["permissions"]
 start = [s for s in J["batch"]["steps"] if s.get("name") == "Start the site lanes"][0]
-assert start["env"]["GATE_WORKERS"] == "${{ vars.SITE_GATE_WORKERS || '0' }}" and "for lane in $lanes $gate; do" in start["run"] and "for l in $SITE_LANES; do" in start["run"], start
+assert start["env"]["GATE_WORKERS"] == "${{ vars.SITE_GATE_WORKERS || '0' }}" and "for lane in $lanes $gate $mirror; do" in start["run"] and "for l in $SITE_LANES; do" in start["run"], start
 s = yaml.safe_load(open(sys.argv[2]))
 assert list(s[True]) == ["workflow_call"], s[True]   # (called only: the site takes batch-pr.yml's OIDC token alone)
 S = s["jobs"]; assert set(S) == {"plan", "worker", "next"}, set(S)
@@ -477,7 +477,7 @@ assert steps["Stagger"]["env"]["N"] == "${{ strategy.job-total }}", steps["Stagg
 # a refused checkout of main is done again, twice, each time only after the one before failed; the third failure fails the job
 for j in ("plan", "worker"):
     co = [x for x in S[j]["steps"] if x.get("uses", "").startswith("actions/checkout@")]
-    assert len(co) == 3 and all(x["with"] == co[0]["with"] and x["env"]["GIT_HTTP_MAX_RETRIES"] == "4" for x in co), (j, co)
+    assert len(co) == 3 and all(x["with"] == co[0]["with"] and x["env"]["GIT_HTTP_MAX_RETRIES"] == "3" and x["env"]["GIT_HTTP_RETRY_AFTER"] == "60" for x in co), (j, co)
     assert [x.get("continue-on-error") for x in co] == [True, True, None], (j, co)
     assert [x.get("if") for x in co] == [None, "${{ steps.co1.outcome == 'failure' }}", "${{ steps.co2.outcome == 'failure' }}"], (j, co)
 uses = [x.get("uses", "") for x in wk["steps"]]

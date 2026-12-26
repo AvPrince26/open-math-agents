@@ -27,7 +27,7 @@ const STUBS = {
   "@/lib/submitcore": `export const EARLIEST_TTL = 20, deskHoldsCacheKey = async () => "k", deskHoldsView = async () => ({ holds: {} });`,
   "@/lib/acceptholds": `export const acceptHolds = async () => false;`,
   "@/lib/biology-openprs": `export const getOpenPrs = async () => new Map();`,
-  "@/lib/flags": `export const BIOLOGY_ENABLED = false, PHYSICS_ENABLED = false;`,
+  "@/lib/flags": `export const BIOLOGY_ENABLED = false, PHYSICS_ENABLED = false, CS_ENABLED = false, CHEMISTRY_ENABLED = false;`,
   "@/lib/catalog": `
     const P = (id) => ({ id, decl: id, title: id, kind: "open", source: "test", difficulty: 30, fields: [], fame: 1 });
     export const PROBLEMS = [P(${JSON.stringify(FLAGGED)}), P(${JSON.stringify(OK)})];
@@ -44,13 +44,16 @@ const STUBS = {
       getBioPending = async () => new Map(), deskOnlineFor = () => true;
     export const deskOnline = true, deskDown = () => false, hashIp = () => "h";
     export const getElsewhereReports = async () => globalThis.__deskStub.reports ?? {}, getLiveMap = async () => new Map();
+    // lib/norepeat.ts: what the handle released lately and the stale problems (null: none, the choice as before)
+    export const getNoRepeat = async (handle) => { const n = globalThis.__deskStub.norepeat; globalThis.__deskStub.norepeatAsked = [...(globalThis.__deskStub.norepeatAsked ?? []), handle];
+      return n ? { released: new Set(n.released ?? []), stale: new Set(n.stale ?? []) } : null; };
     export const getStats = async () => ({ solved: globalThis.__deskStub.solved });
     export const getSteps = async (id) => [step(${JSON.stringify(FLAGGED)}), step(${JSON.stringify(OK)})].filter((s) => !id || s.id === id);
     export const getStepRows = async () => getSteps();`,
   "@/lib/team": `export const getFeed = async () => ({ team: [], notes: [] }), boardOp = async () => null, BoardOff = class extends Error {}, claimTeam = async () => ({ lease: "00000000-0000-0000-0000-000000000001", boardOn: false }), deadEnds = async () => [];`,
   "@/lib/desk": `export const bioLimit = async () => null, json = (b, status = 200) => new Response(JSON.stringify(b), { status }), clientIp = () => "1.1.1.1", guarded = (h) => h,
     isBioLease = () => false, UUID = /^[0-9a-f-]{36}$/, bodyText = (r) => r.text(), postRequired = () => {}, postOptions = () => {};`,
-  "@/lib/points": `export const points = () => 10, quotePoints = points, utilityOf = () => 1;`,
+  "@/lib/points": `export const points = () => 10, quotePoints = points, csPoints = () => 65, utilityOf = () => 1;`,
   "@/lib/site": `export const SITE = "https://example.invalid", REPO = "example/test";`,
   "@/lib/collab": `export const teamFields = () => ({});`,
   "@/content/event.json": `export default { title: "ended", start: "2000-01-01T00:00:00Z", end: "2000-01-02T00:00:00Z", problems: [] };`,

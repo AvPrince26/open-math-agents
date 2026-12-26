@@ -29,7 +29,7 @@ jobs:
     # count was) and heads check-proof rejected (tools/batch_census.sh); then the round (.github/batch_round.py)
     if: github.repository == 'lefttosolve2/open-math-agents'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     outputs:
       count: ${{ steps.round.outputs.count }}
       shards: ${{ steps.round.outputs.shards }}
@@ -40,6 +40,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          exec 2> >(tee -a "$RUNNER_TEMP/met429" >&2)   # (counted below)
           # (the token: for this step's Git reads, in its environment only, so neither on disk nor in the artifact)
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0
           GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
@@ -52,13 +53,28 @@ jobs:
           # the two files of content/: tools/batch_census.sh active_holds. Of the 92,000 statements and reductions only
           # those the round needs are read, by .github/batch_round.py)
           git sparse-checkout set --no-cone /tools/ /data/ .github /content/open_review.json /content/community_review.json
-          for pause in 15 30 60 120 180 240 0; do
-            if git fetch -q --no-tags --depth 1 --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main &&
-               git checkout -q -f --detach refs/remotes/origin/main; then exit 0; fi
-            echo "GitHub refused the read of main: asked again in about $pause s"
-            sleep $((pause + RANDOM % 15))
+          # (a minute at least after a refusal, and up to half more at random, as tools/batch_lib.sh git_wait, which is
+          # not here yet; main once read is not read again when only its files were refused)
+          # From the second refusal on: the same from GitHub's REST archive of main, no Git read (.github/read_tree.sh part: used
+          # only when its files give the commit's own ids; the repository is then as after the fetch). Not at once: it takes
+          # five to six minutes (320 s on 23 Dec), the first wait one and a half at most.
+          archive() {
+            local main
+            main=$(timeout 60 gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) && [[ $main =~ ^[0-9a-f]{40}$ ]] &&
+              timeout 60 gh api -H "Accept: application/vnd.github.raw+json"                 "repos/$GITHUB_REPOSITORY/contents/.github/read_tree.sh?ref=$main" > "$RUNNER_TEMP/read_tree.sh" &&
+              GITHUB_SHA=$main PATTERNS=$(git sparse-checkout list) bash "$RUNNER_TEMP/read_tree.sh" part .
+          }
+          got=0
+          for pause in 60 120 240 240 0; do
+            (( got )) || { git fetch -q --no-tags --depth 1 --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main && got=1; } || :
+            if (( got )) && git checkout -q -f --detach refs/remotes/origin/main; then exit 0; fi
+            if (( pause != 60 )) && echo "GitHub refused the Git read of main twice: its REST archive instead" && archive &&
+               got=1 && git checkout -q -f --detach refs/remotes/origin/main; then exit 0; fi
+            (( pause )) || exit 1
+            pause=$((pause + RANDOM % (pause / 2 + 1)))
+            echo "GitHub refused the read of main: asked again in $pause s"
+            sleep "$pause"
           done
-          exit 1
       - name: Round switch
         id: enabled
         run: |
@@ -72,7 +88,7 @@ jobs:
           OUT: ${{ runner.temp }}/bcensus
           MAX_SHARDS: "96"
           BATCH_CENSUS_STRICT: "1"
-        run: bash tools/batch_census.sh
+        run: bash tools/batch_census.sh 2> >(tee -a "$RUNNER_TEMP/met429" >&2)
       - name: Stage the authenticated HF routing index once
         if: steps.enabled.outputs.enabled == '1' && vars.BATCH_HF_INDEX_SHA256 != ''
         env:
@@ -97,6 +113,16 @@ jobs:
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0
           GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           python3 -IB .github/batch_round.py
+      - name: Count the 429 answers
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          OUT: ${{ runner.temp }}/bcensus
+        run: |
+          # (the next census adds the jobs' numbers to these: .github/batch_counts.py)
+          mkdir -p "$OUT"
+          awk -v run="$GITHUB_RUN_ID" '/(error: |HTTP )429|rate limited/ {if (/^(gh|curl): /) r++; else g++} END {print run "\t" g+0 "\t" r+0}' "$RUNNER_TEMP/met429" > "$OUT/met.tsv" || rm -f "$OUT/met.tsv"
+          echo "- GitHub 429 answers in this census: $(awk '{print "Git " $2 ", REST " $3}' "$OUT/met.tsv" || echo unknown)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.census.outcome == 'success' && steps.round.outcome == 'success' }}
         with:
@@ -118,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.census.outputs.shards) }}   # 0 to 15 at most
+        shard: ${{ fromJSON(needs.census.outputs.shards) }}   # 0 to 31 at most
     env:
       GIT_NO_LAZY_FETCH: "1"   # everything is in bsource: a missing object is an error here, never a read from GitHub
       # Temporary hold only. This contains no keys or verdicts.
@@ -127,10 +153,10 @@ jobs:
       OMA_FC: /mnt/oma/fc
       BC: /mnt/oma/batch
       SHARD: ${{ matrix.shard }}
-      SHARDS: "16"
+      SHARDS: "32"
       LANES: "2"
       CHECK_MEM: "6G"
-      PUBLISH_EVERY: "180"   # each upload costs the merger one API call to read: 16 shards, one upload each 3 minutes at most
+      PUBLISH_EVERY: "180"   # each upload costs the merger one API call to read: 32 shards, one upload each 3 minutes at most
       PUBLISH_WAIT: "240"
     steps:
       - uses: actions/download-artifact@v4
@@ -160,13 +186,14 @@ jobs:
       - name: Pinned formal-conjectures
         id: fc
         run: |
+          exec 2> >(tee -a "$RUNNER_TEMP/met429" >&2)
           C=$(python3 -I -c 'import json;print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')
           echo "commit=$C" >> "$GITHUB_OUTPUT"
           git init -q "$OMA_FC" && cd "$OMA_FC"
           git remote add origin https://github.com/google-deepmind/formal-conjectures
-          for pause in 15 30 60 120 0; do
+          for pause in 60 120 240 0; do
             if git fetch -q --depth 1 origin "$C"; then break; fi
-            sleep $((pause + RANDOM % 15))
+            (( pause == 0 )) || sleep $((pause + RANDOM % (pause / 2 + 1)))
           done
           git checkout -q FETCH_HEAD
       - uses: actions/cache/restore@v4
@@ -198,6 +225,8 @@ jobs:
           # (a verdict on a head in recheck.tsv gets an id of its own; done.tsv is this job's answers alone: the census
           # has all the others and adds these)
           cp /mnt/oma/census/recheck.tsv "$BC/"
+          mkdir -p "$BC/pub" && : > "$BC/pub/killed"   # (this and met.tsv: for .github/batch_counts.py)
+          awk -v run="$GITHUB_RUN_ID" '/(error: |HTTP )429|rate limited/ {if (/^(gh|curl): /) r++; else g++} END {print run "\t" g+0 "\t" r+0}' "$RUNNER_TEMP/met429" > "$BC/pub/met.tsv" || rm -f "$BC/pub/met.tsv"
           # the recent verdicts are published again, each by one shard (they stay in reach of a merger that was away)
           python3 -I -c 'import json,sys
           for l in open(sys.argv[1], encoding="utf-8"):
@@ -218,13 +247,19 @@ jobs:
           BATCH_HF_MODE: ${{ vars.BATCH_HF_MODE || 'off' }}
           BATCH_HF_RECEIPT: ${{ vars.BATCH_HF_RECEIPT || '' }}
           BATCH_REMOTE: ${{ vars.BATCH_REMOTE || '0' }}
+          # OMA_PREREQ_REUSE_CHECKS=1 (repository variable; off by default): compiled prerequisites are reused between this
+          # runner's checks (docs/prereq-reuse.md). Its own variable, not the [batch] lanes' OMA_PREREQ_REUSE: these
+          # shards' managed retries and re-checks run in the same rounds, so reuse here is turned on separately
+          OMA_PREREQ_REUSE: ${{ vars.OMA_PREREQ_REUSE_CHECKS || '0' }}
+          OMA_PREREQ_AUDIT: ${{ vars.OMA_PREREQ_AUDIT || '5' }}
+          OMA_PREREQ_STORE: /mnt/oma/prereqs
           LEANFAST_URL: ${{ vars.LEANFAST_BATCHCHECK_URL || vars.LEANFAST_URL || '' }}
           LEANFAST_KEY_ID: ${{ secrets.LEANFAST_BATCHCHECK_KEY_ID }}
           LEANFAST_SECRET: ${{ secrets.LEANFAST_BATCHCHECK_SECRET }}
         run: |
           if [ "${BATCH_REMOTE:-0}" != 1 ]; then unset LEANFAST_KEY_ID LEANFAST_SECRET; fi
           export WS="$GITHUB_WORKSPACE"
-          export BATCH_DEADLINE=$(( $(date -u +%s) + 45 * 60 ))
+          export BATCH_DEADLINE=$(( $(date -u +%s) + 45 * 60 )) BATCH_ALONE_UNTIL=$(( $(date -u +%s) + 30 * 60 ))
           unset BATCH_HF_LOCAL_HOLD
           if [[ -n $BATCH_HF_INDEX_SHA256 ]] &&
              local_hold=$(timeout -k 1 5 python3 -IB tools/hf_gate.py --shard-hold); then

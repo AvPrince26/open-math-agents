@@ -1,213 +1,208 @@
 import OMAStatements.S_mo_195233
-import Mathlib
+
 -- Credit: @pankajarm
 
-namespace OMA.X310w1C
-open OMA.S_mo_195233 TrivSqZeroExt
+namespace OMA.P_mo_195233
 
-lemma prod_tsze {R ι : Type*} [CommRing R] [DecidableEq ι] (s : Finset ι)
-    (f : ι → TrivSqZeroExt R R) :
-    (∏ i ∈ s, f i).fst = ∏ i ∈ s, (f i).fst ∧
-    (∏ i ∈ s, f i).snd = ∑ r ∈ s, (∏ i ∈ s.erase r, (f i).fst) * (f r).snd := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.sum_insert ha]
-    refine ⟨by rw [fst_mul, ih.1], ?_⟩
-    rw [snd_mul, ih.1, ih.2, Finset.erase_insert ha, smul_eq_mul, op_smul_eq_mul,
-      Finset.mul_sum]
-    have : ∀ r ∈ s, (∏ i ∈ (insert a s).erase r, (f i).fst) * (f r).snd =
-        (f a).fst * ((∏ i ∈ s.erase r, (f i).fst) * (f r).snd) := by
-      intro r hr
-      have hra : r ≠ a := fun h => ha (h ▸ hr)
-      rw [Finset.erase_insert_of_ne (Ne.symm hra), Finset.prod_insert
-        (fun h => ha (Finset.mem_of_mem_erase h))]
-      ring
-    rw [Finset.sum_congr rfl this]
-    ring
+open OMA.S_mo_195233
+open scoped BigOperators
 
-lemma det_tsze {R : Type*} [CommRing R] {k : ℕ} (M : Matrix (Fin k) (Fin k) (TrivSqZeroExt R R)) :
-    TrivSqZeroExt.fst M.det = (Matrix.of fun i j => TrivSqZeroExt.fst (M i j)).det ∧
-    TrivSqZeroExt.snd M.det =
-      ∑ r, ((Matrix.of fun i j => TrivSqZeroExt.fst (M i j)).updateRow r
-        (fun j => TrivSqZeroExt.snd (M r j))).det := by
-  set A : Matrix (Fin k) (Fin k) R := Matrix.of fun i j => TrivSqZeroExt.fst (M i j) with hA
-  rw [← Matrix.det_transpose, Matrix.det_apply']
-  constructor
-  · rw [← Matrix.det_transpose A, Matrix.det_apply', fst_sum]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    rw [fst_mul, fst_intCast, (prod_tsze _ _).1]
-    rfl
-  · rw [snd_sum]
-    simp_rw [← Matrix.det_transpose (A.updateRow _ _), Matrix.det_apply']
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    rw [snd_mul, fst_intCast, snd_intCast, (prod_tsze _ _).2, smul_eq_mul, op_smul_eq_mul,
-      zero_mul, add_zero, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    simp only [Matrix.transpose_apply]
-    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ r)]
-    simp only [Matrix.updateRow_self]
-    have : ∏ x ∈ Finset.univ.erase r, A.updateRow r (fun j => TrivSqZeroExt.snd (M r j)) x (σ x) =
-        ∏ x ∈ Finset.univ.erase r, A x (σ x) := by
-      refine Finset.prod_congr rfl fun x hx => ?_
-      rw [Matrix.updateRow_ne (Finset.ne_of_mem_erase hx)]
-    rw [this]; simp only [hA, Matrix.of_apply]; ring
+private theorem fst_pair {k : ℕ} (a b : Roots k) : (jetPair a b).fst = a := rfl
 
-@[simp] lemma jp_fst {k : ℕ} (a b : Roots k) : TrivSqZeroExt.fst (jetPair (k := k) a b) = a := rfl
-@[simp] lemma jp_snd {k : ℕ} (a b : Roots k) : TrivSqZeroExt.snd (jetPair (k := k) a b) = b := rfl
+private theorem snd_pair {k : ℕ} (a b : Roots k) : (jetPair a b).snd = b := rfl
 
-lemma jp_mul {k : ℕ} (a b c d : Roots k) :
-    jetPair (k := k) a b * jetPair c d = jetPair (a * c) (a * d + b * c) := by
+private theorem mulPair {k : ℕ} (a b c d : Roots k) :
+    jetPair a b * jetPair c d = jetPair (a * c) (a * d + c * b) := by
   apply TrivSqZeroExt.ext
   · rfl
-  · show a • d + MulOpposite.op c • b = a * d + b * c
-    rw [smul_eq_mul, op_smul_eq_mul]
+  · change a * d + b * c = a * d + c * b
+    rw [mul_comm b c]
 
-lemma powA {k : ℕ} (x : Roots k) (n : ℕ) :
-    jetPair (k := k) x (-x ^ 2 / 2) ^ n = jetPair (x ^ n) (-(n : Roots k) * x ^ (n + 1) / 2) := by
-  induction n with
-  | zero => apply TrivSqZeroExt.ext <;> simp
-  | succ m ih =>
-    rw [pow_succ, ih]
+private theorem intMulPair {k : ℕ} (z : ℤ) (a b : Roots k) :
+    (z : Jet k) * jetPair a b = jetPair ((z : Roots k) * a) ((z : Roots k) * b) := by
+  change jetPair (z : Roots k) 0 * jetPair a b = _
+  rw [mulPair, mul_zero, add_zero]
+
+private theorem powerPair {k : ℕ} (x b : Roots k) (a : ℕ) :
+    jetPair x (x * b) ^ a = jetPair (x ^ a) (x ^ a * ((a : Roots k) * b)) := by
+  induction a with
+  | zero => apply TrivSqZeroExt.ext <;> simp [fst_pair, snd_pair]
+  | succ a ih =>
+    rw [pow_succ, ih, mulPair]
     apply TrivSqZeroExt.ext
-    · simp [pow_succ]
-    · simp only [jp_fst, jp_snd, snd_mul, fst_mul, smul_eq_mul, op_smul_eq_mul]
-      push_cast; ring
+    · simp [fst_pair, pow_succ]
+    · simp only [snd_pair, Nat.cast_succ, pow_succ]
+      ring
 
-lemma powB {k : ℕ} (x : Roots k) (n : ℕ) :
-    jetPair (k := k) 1 (-x) ^ n = jetPair 1 (-(n : Roots k) * x) := by
-  induction n with
-  | zero => apply TrivSqZeroExt.ext <;> simp
-  | succ m ih =>
-    rw [pow_succ, ih]
-    apply TrivSqZeroExt.ext
-    · simp
-    · simp only [jp_fst, jp_snd, snd_mul, fst_mul, smul_eq_mul, op_smul_eq_mul]
-      push_cast; ring
-
-noncomputable def amat {k : ℕ} (shape : Fin k → ℕ) : Matrix (Fin k) (Fin k) (Roots k) :=
-  Matrix.of fun i j => root j ^ rowPower shape i
-
-lemma entry {k : ℕ} (shape : Fin k → ℕ) (i j : Fin k) :
-    (jetPair (k := k) (root j) (-root j ^ 2 / 2) ^ rowPower shape i *
-      jetPair (k := k) 1 (-root j) ^ i.val *
-      jetPair (k := k) 1 (((k - 1 : ℕ) : Roots k) * root j / 2)) =
-    jetPair (root j ^ rowPower shape i)
-      ((boxWeight shape i : Roots k) * root j ^ (rowPower shape i + 1)) := by
-  rw [powA, powB, jp_mul, jp_mul]
-  have hi : i.val ≤ k - 1 := by omega
-  congr 1
-  · ring
-  · simp only [boxWeight, rowPower]
-    push_cast [Nat.cast_sub hi]
+private theorem jetEntry {k : ℕ} (shape : Fin k → ℕ) (i j : Fin k) :
+    jetPair (root j) (-(root j) ^ 2 / 2) ^ rowPower shape i *
+        jetPair 1 (-root j) ^ i.val *
+        jetPair 1 (((k - 1 : ℕ) : Roots k) * root j / 2) =
+      jetPair (root j ^ rowPower shape i)
+        (root j ^ rowPower shape i * ((boxWeight shape i : Roots k) * root j)) := by
+  have h : i.val ≤ k - 1 := by have := i.isLt; omega
+  have h₁ : -(root j) ^ 2 / 2 = root j * (-root j / 2) := by ring
+  have h₂ : jetPair 1 (-root j) = jetPair 1 (1 * (-root j)) := by simp
+  rw [h₁, h₂, powerPair, powerPair, mulPair, mulPair]
+  apply TrivSqZeroExt.ext
+  · simp [fst_pair]
+  · simp only [snd_pair, one_pow, one_mul, mul_one, rowPower, Nat.cast_add, Nat.cast_sub h,
+      boxWeight, Rat.cast_div, Rat.cast_neg, Rat.cast_add, Rat.cast_natCast, Rat.cast_ofNat]
     ring
 
-lemma groth_eq {k : ℕ} (shape : Fin k → ℕ) :
-    (grothJet shape).fst = alternant shape ∧
-    (grothJet shape).snd = ∑ r, (boxWeight shape r : Roots k) * alternant (addBox shape r) := by
-  have hm : (Matrix.of (fun i j : Fin k =>
-    let x := root j
-    jetPair (k := k) x (-x ^ 2 / 2) ^ rowPower shape i *
-      jetPair (k := k) 1 (-x) ^ i.val *
-      jetPair (k := k) 1 (((k - 1 : ℕ) : Roots k) * x / 2)) : Matrix (Fin k) (Fin k) (Jet k)) =
-      Matrix.of (fun i j => jetPair (root j ^ rowPower shape i)
-      ((boxWeight shape i : Roots k) * root j ^ (rowPower shape i + 1))) := by
-    refine Matrix.ext fun i j => ?_
-    exact entry shape i j
-  have hg : grothJet shape = Matrix.det (Matrix.of (fun i j => jetPair (root j ^ rowPower shape i)
-      ((boxWeight shape i : Roots k) * root j ^ (rowPower shape i + 1)))) := by
-    rw [grothJet, hm]
-  have hd := det_tsze (Matrix.of (fun i j => jetPair (k := k) (root j ^ rowPower shape i)
-      ((boxWeight shape i : Roots k) * root j ^ (rowPower shape i + 1))))
-  simp only [Matrix.of_apply, jp_fst, jp_snd] at hd
-  rw [hg]
-  refine ⟨hd.1, ?_⟩
-  rw [hd.2]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  have hf : (fun j : Fin k => (boxWeight shape r : Roots k) * root j ^ (rowPower shape r + 1)) =
-      (boxWeight shape r : Roots k) • (fun j : Fin k => root j ^ (rowPower shape r + 1)) := by
-    funext j; simp
-  rw [hf, Matrix.det_updateRow_smul, alternant]
-  refine congrArg _ (congrArg Matrix.det ?_)
-  refine Matrix.ext fun i j => ?_
-  by_cases h : i = r
-  · subst h
-    simp [addBox, rowPower, Matrix.updateRow_self]
-    ring_nf
-  · simp [addBox, rowPower, Matrix.updateRow_ne h, h]
+private theorem prodPair {ι : Type*} {k : ℕ} (s : Finset ι) (a b : ι → Roots k) :
+    (∏ i ∈ s, jetPair (a i) (a i * b i)) =
+      jetPair (∏ i ∈ s, a i) ((∏ i ∈ s, a i) * ∑ i ∈ s, b i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => apply TrivSqZeroExt.ext <;> simp [fst_pair, snd_pair]
+  | insert i s hi ih =>
+    simp only [Finset.prod_insert hi, Finset.sum_insert hi, ih, mulPair]
+    apply TrivSqZeroExt.ext
+    · rfl
+    · simp only [snd_pair]
+      ring
 
-lemma alt_addBox_zero {k : ℕ} (shape : Fin k → ℕ) (r : Fin k) (hr : 0 < r.val)
-    (h : shape ⟨r.val - 1, by omega⟩ = shape r) : alternant (addBox shape r) = 0 := by
-  have hne : (⟨r.val - 1, by omega⟩ : Fin k) ≠ r := by
-    intro e; have := congrArg Fin.val e; simp at this; omega
+private theorem prod_addBox {k : ℕ} (shape : Fin k → ℕ) (r : Fin k)
+    (σ : Equiv.Perm (Fin k)) :
+    (∏ i : Fin k, root (σ i) ^ rowPower (addBox shape r) i) =
+      (∏ i : Fin k, root (σ i) ^ rowPower shape i) * root (σ r) := by
+  have h (i : Fin k) :
+      root (σ i) ^ rowPower (addBox shape r) i =
+        root (σ i) ^ rowPower shape i * (if i = r then root (σ i) else 1) := by
+    by_cases hi : i = r
+    · have he : rowPower (addBox shape r) i = rowPower shape i + 1 := by
+        simp only [rowPower, addBox, if_pos hi]
+        omega
+      rw [he, pow_succ, if_pos hi]
+    · simp [rowPower, addBox, hi]
+  simp only [h, Finset.prod_mul_distrib, Finset.prod_ite_eq', Finset.mem_univ, if_true]
+
+private theorem detByRows {R : Type*} [CommRing R] {k : ℕ}
+    (M : Matrix (Fin k) (Fin k) R) :
+    M.det = ∑ σ : Equiv.Perm (Fin k), ((Equiv.Perm.sign σ : ℤ) : R) * ∏ i, M i (σ i) := by
+  rw [← Matrix.det_transpose M, Matrix.det_apply']
+  rfl
+
+private theorem jet_alternant {k : ℕ} (shape : Fin k → ℕ) :
+    grothJet shape =
+      jetPair (alternant shape)
+        (∑ r : Fin k, (boxWeight shape r : Roots k) * alternant (addBox shape r)) := by
+  classical
+  unfold grothJet alternant
+  simp only [detByRows, Matrix.of_apply, jetEntry, prodPair, intMulPair]
+  apply TrivSqZeroExt.ext
+  · simp only [TrivSqZeroExt.fst_sum, fst_pair]
+  · simp only [TrivSqZeroExt.snd_sum, snd_pair, prod_addBox, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro r _
+    apply Finset.sum_congr rfl
+    intro σ _
+    ring
+
+private theorem addBox_of_antitone_failure {k : ℕ} {shape : Fin k → ℕ}
+    (hShape : Antitone shape) {r : Fin k} (hr : ¬ Antitone (addBox shape r)) :
+    ∃ p : Fin k, p.val + 1 = r.val ∧ shape p = shape r := by
+  contrapose! hr
+  intro i j hij
+  by_cases hji : j = r
+  · subst j
+    by_cases hir : i = r
+    · subst i
+      exact le_rfl
+    · have hi : i.val < r.val := show i < r from lt_of_le_of_ne hij hir
+      let p : Fin k := ⟨r.val - 1, by have := r.isLt; omega⟩
+      have hp : p.val + 1 = r.val := by dsimp [p]; omega
+      have hip : i ≤ p := by change i.val ≤ p.val; omega
+      have hpr : p ≤ r := by change p.val ≤ r.val; omega
+      have hstrict := lt_of_le_of_ne (hShape hpr) (Ne.symm (hr p hp))
+      have hle := hShape hip
+      simp only [addBox, if_neg hir, Nat.add_zero, if_true]
+      omega
+  · simp only [addBox, if_neg hji, Nat.add_zero]
+    exact le_trans (hShape hij) (Nat.le_add_right _ _)
+
+private theorem shifted_zero {k : ℕ} {shape : Fin k → ℕ} {p r : Fin k}
+    (hp : p.val + 1 = r.val) (heq : shape p = shape r) :
+    alternant (addBox shape r) = 0 := by
+  have hne : p ≠ r := fun h => by subst p; omega
+  unfold alternant
   apply Matrix.det_zero_of_row_eq hne
   funext j
-  simp only [Matrix.of_apply, rowPower, addBox, hne, if_false, if_true, h]
-  congr 1
-  simp only [add_zero]
-  omega
+  simp only [Matrix.of_apply, rowPower, addBox, if_neg hne, Nat.add_zero, if_true]
+  have hr := r.isLt
+  have he : shape p + (k - 1 - p.val) = shape r + 1 + (k - 1 - r.val) := by omega
+  rw [he]
 
-lemma groth0_snd {k : ℕ} : (grothJet (fun _ : Fin k => 0)).snd = 0 := by
-  rw [(groth_eq _).2]
-  refine Finset.sum_eq_zero fun r _ => ?_
+private theorem empty_jet (k : ℕ) :
+    grothJet (fun _ : Fin k => 0) = jetPair (alternant (fun _ : Fin k => 0)) 0 := by
+  rw [jet_alternant]
+  congr 1
+  apply Finset.sum_eq_zero
+  intro r _
   by_cases hr : r.val = 0
   · simp [boxWeight, hr]
-  · rw [alt_addBox_zero _ r (by omega) rfl, mul_zero]
+  · have hlt := r.isLt
+    let p : Fin k := ⟨r.val - 1, by omega⟩
+    have hp : p.val + 1 = r.val := by dsimp [p]; omega
+    rw [shifted_zero hp (rfl : (fun _ : Fin k => (0 : ℕ)) p = 0), mul_zero]
 
-lemma chern_eq {k : ℕ} (shape : Fin k → ℕ) :
-    (chernJet shape).fst = schur shape ∧
-    (chernJet shape).snd = ∑ r, (boxWeight shape r : Roots k) * schur (addBox shape r) := by
-  have h0 := (groth_eq (k := k) (fun _ => 0)).1
-  constructor
-  · rw [chernJet, fst_mul, fst_inv, (groth_eq _).1, h0, schur, div_eq_mul_inv]
-  · rw [chernJet, snd_mul, snd_inv, fst_inv, groth0_snd, (groth_eq _).2, h0]
-    simp only [smul_zero, neg_zero, op_smul_eq_mul, smul_eq_mul, zero_add, Finset.sum_mul]
-    simp only [mul_zero, zero_mul, neg_zero, zero_add]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [schur, div_eq_mul_inv]; ring
+private theorem empty_alternant_ne_zero (k : ℕ) :
+    alternant (fun _ : Fin k => 0) ≠ 0 := by
+  classical
+  have hroot : Function.Injective (root (k := k)) := by
+    intro i j h
+    exact MvPolynomial.X_injective ((IsFractionRing.injective _ _) h)
+  have hm :
+      (Matrix.of fun i j : Fin k => root j ^ rowPower (fun _ => 0) i) =
+        (Matrix.transpose (Matrix.vandermonde (root (k := k)))).submatrix Fin.revPerm id := by
+    ext i j
+    simp [rowPower, Matrix.vandermonde, Fin.revPerm, Fin.val_rev, Nat.sub_sub, Nat.add_comm]
+  unfold alternant
+  rw [hm, Matrix.det_permute, Matrix.det_transpose]
+  apply mul_ne_zero _ (Matrix.det_vandermonde_ne_zero_iff.mpr hroot)
+  exact_mod_cast (Units.ne_zero (Equiv.Perm.sign (Fin.revPerm (n := k))))
 
-lemma antitone_addBox {k : ℕ} (shape : Fin k → ℕ) (ha : Antitone shape) (r : Fin k)
-    (hn : ¬ Antitone (addBox shape r)) :
-    ∃ hr : 0 < r.val, shape ⟨r.val - 1, by omega⟩ = shape r := by
-  by_contra hc
-  apply hn
-  intro a b hab
-  simp only [addBox]
-  by_cases hb : b = r
-  · subst hb
-    by_cases ha' : a = b
-    · subst ha'; simp
-    · have hlt : a.val < b.val := lt_of_le_of_ne hab (fun e => ha' (Fin.ext e))
-      have h1 : shape b ≤ shape a := ha hab
-      have h2 : shape ⟨b.val - 1, by omega⟩ ≤ shape a := ha (by simp [Fin.le_def]; omega)
-      have h3 : shape b ≤ shape ⟨b.val - 1, by omega⟩ := ha (by simp [Fin.le_def])
-      have h4 : shape ⟨b.val - 1, by omega⟩ ≠ shape b := fun e => hc ⟨by omega, e⟩
-      simp [ha']
-      omega
-  · simp only [hb, if_false, add_zero]
-    have := ha hab
-    split_ifs <;> omega
-
-theorem sol : type_of% @OMA.S_mo_195233.main := by
-  intro k n _ shape ha hfit
-  refine ⟨by rw [(chern_eq shape).1]; rfl, ?_⟩
-  rw [(chern_eq shape).2, map_sum, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [← smul_eq_mul, map_ratCast_smul (outsideRectangle k n).mkQ (Roots k) ℚ, Rat.cast_id]
-  split_ifs with hc
+private theorem chern_expansion {k : ℕ} (shape : Fin k → ℕ) :
+    chernJet shape =
+      jetPair (schur shape) (∑ r : Fin k, boxWeight shape r • schur (addBox shape r)) := by
+  unfold chernJet
+  rw [empty_jet, jet_alternant]
+  have hInv : (jetPair (alternant (fun _ : Fin k => 0)) 0)⁻¹ =
+      jetPair (alternant (fun _ : Fin k => 0))⁻¹ 0 := by
+    apply TrivSqZeroExt.ext <;> simp [fst_pair, snd_pair]
+  rw [hInv, mulPair]
+  apply TrivSqZeroExt.ext
   · rfl
-  · rw [not_and_or] at hc
-    rcases hc with hc | hc
-    · obtain ⟨hr, he⟩ := antitone_addBox shape ha r hc
-      rw [schur, alt_addBox_zero shape r hr he, zero_div, map_zero, smul_zero]
-    · by_cases hA : Antitone (addBox shape r)
-      · have hm : schur (addBox shape r) ∈ outsideRectangle k n :=
-          Submodule.subset_span ⟨addBox shape r, ⟨hA, hc⟩, rfl⟩
-        rw [Submodule.mkQ_apply, (Submodule.Quotient.mk_eq_zero _).2 hm, smul_zero]
-      · obtain ⟨hr, he⟩ := antitone_addBox shape ha r hA
-        rw [schur, alt_addBox_zero shape r hr he, zero_div, map_zero, smul_zero]
+  · simp only [snd_pair, mul_zero, zero_add, schur, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro r _
+    have hsmul (q : ℚ) (x : Roots k) : q • x = (q : Roots k) * x := by
+      simpa only [Rat.cast_id, smul_eq_mul] using ratCast_smul_eq ℚ (Roots k) q x
+    rw [hsmul]
+    field_simp [empty_alternant_ne_zero k]
+    <;> ring
 
-end OMA.X310w1C
+end OMA.P_mo_195233
 
-theorem OMA.solution : type_of% @OMA.S_mo_195233.main := OMA.X310w1C.sol
+open OMA.S_mo_195233 OMA.P_mo_195233 in
+theorem OMA.solution : type_of% @OMA.S_mo_195233.main := by
+  classical
+  intro k n _ shape hShape _
+  rw [chern_expansion, fst_pair, snd_pair]
+  refine ⟨rfl, ?_⟩
+  simp only [map_sum, map_smul, Finset.sum_filter, cycle]
+  apply Finset.sum_congr rfl
+  intro i _
+  by_cases hi : Antitone (addBox shape i)
+  · by_cases hFit : Fits n (addBox shape i)
+    · simp [hi, hFit]
+    · have hmem : schur (addBox shape i) ∈ outsideRectangle k n :=
+        Submodule.subset_span ⟨addBox shape i, ⟨hi, hFit⟩, rfl⟩
+      have hz : (outsideRectangle k n).mkQ (schur (addBox shape i)) = 0 :=
+        (Submodule.Quotient.mk_eq_zero (outsideRectangle k n)).2 hmem
+      rw [hz]
+      simp [hi, hFit]
+  · obtain ⟨p, hp, he⟩ := addBox_of_antitone_failure hShape hi
+    simp [hi, schur, shifted_zero hp he]

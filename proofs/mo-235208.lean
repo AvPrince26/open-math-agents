@@ -1,242 +1,170 @@
 import OMAStatements.S_mo_235208
-import Mathlib.Algebra.GroupWithZero.Basic
-import Mathlib.Algebra.Ring.Int.Defs
-
-namespace DiracProof
+import Mathlib
 
 open OMA.S_mo_235208
 
-section Module
+namespace OMA.P_mo_235208
+variable {K V W : Type} {R : CommRingData K} {M : ModData R V} {N : ModData R W}
 
-variable {K V W : Type} {R : CommRingData K}
-variable {M : ModData R V} {N : ModData R W}
+theorem cancel (x y z : V) (h : M.add x z = M.add y z) : x = y := by
+  have e := congrArg (fun u => M.add u (M.neg z)) h
+  simpa only [M.add_assoc, M.add_neg, M.add_comm _ M.zero, M.zero_add] using e
 
-private theorem cancelRight {x y z : V}
-    (h : M.add x z = M.add y z) : x = y := by
-  have reduce (u : V) : M.add (M.add u z) (M.neg z) = u := by
-    rw [M.add_assoc, M.add_neg, M.add_comm u M.zero, M.zero_add]
-  simpa only [reduce] using congrArg (fun u => M.add u (M.neg z)) h
+theorem mapZero (f : V → W) (h : ∀ x y, f (M.add x y) = N.add (f x) (f y)) :
+    f M.zero = N.zero :=
+  cancel (M := N) _ _ (f M.zero) ((h M.zero M.zero).symm.trans
+    ((congrArg f (M.zero_add M.zero)).trans (N.zero_add (f M.zero)).symm))
 
-private theorem eqZeroOfIdem {x : V} (h : x = M.add x x) : x = M.zero :=
-  (cancelRight (M := M) ((M.zero_add x).trans h)).symm
+theorem opZero (D : LinOp M) (lam : K) : Eigenspace D lam M.zero :=
+  (mapZero D.apply D.map_add).trans (mapZero (M.smul lam) (M.smul_add lam)).symm
 
-private theorem additiveZero (f : V → W)
-    (hf : ∀ x y, f (M.add x y) = N.add (f x) (f y)) :
-    f M.zero = N.zero := by
-  apply eqZeroOfIdem (M := N)
-  simpa only [M.zero_add] using hf M.zero M.zero
+theorem scalarZero (v : V) : M.smul R.zero v = M.zero :=
+  cancel _ _ _ ((M.add_smul R.zero R.zero v).symm.trans
+    (congrArg (fun a => M.smul a v) (R.zero_add _)) |>.trans (M.zero_add _).symm)
 
-private theorem smulZero (c : K) : M.smul c M.zero = M.zero :=
-  additiveZero (M := M) (N := M) (M.smul c) (M.smul_add c)
-
-private theorem zeroSmul (x : V) : M.smul R.zero x = M.zero := by
-  apply eqZeroOfIdem (M := M)
-  simpa only [R.zero_add] using M.add_smul R.zero R.zero x
-
-private theorem ringNegNeg (a : K) : R.neg (R.neg a) = a := by
-  calc
-    R.neg (R.neg a) = R.add (R.add a (R.neg a)) (R.neg (R.neg a)) := by
-      rw [R.add_neg, R.zero_add]
-    _ = a := by
-      rw [R.add_assoc, R.add_neg, R.add_comm a R.zero, R.zero_add]
-
-private theorem gauge (D₁ : LinOp M) (D₂ : LinOp N)
-    (U : GaugeEquiv D₁ D₂) (lam : K) :
-    (∀ v, Eigenspace D₁ lam v ↔ Eigenspace D₂ lam (U.toFun v)) ∧
-      (IsEigenvalue D₁ lam ↔ IsEigenvalue D₂ lam) := by
+theorem gauge (D : LinOp M) (E : LinOp N) (U : GaugeEquiv D E) (lam : K) :
+    (∀ v, Eigenspace D lam v ↔ Eigenspace E lam (U.toFun v)) ∧
+    (IsEigenvalue D lam ↔ IsEigenvalue E lam) := by
   have inj : Function.Injective U.toFun := fun _ _ h => by
     simpa only [U.left_inv] using congrArg U.invFun h
-  have hz := additiveZero U.toFun U.map_add
-  have he (v : V) : Eigenspace D₁ lam v ↔ Eigenspace D₂ lam (U.toFun v) := by
-    unfold Eigenspace
+  have zero := mapZero U.toFun U.map_add
+  have eig (v : V) : Eigenspace D lam v ↔ Eigenspace E lam (U.toFun v) := by
+    change D.apply v = M.smul lam v ↔ E.apply (U.toFun v) = N.smul lam (U.toFun v)
     rw [← U.intertwine, ← U.map_smul]
     exact ⟨congrArg U.toFun, fun h => inj h⟩
-  refine ⟨he, ⟨?_, ?_⟩⟩
-  · rintro ⟨v, hn, hv⟩
-    exact ⟨U.toFun v, fun h => hn (inj (h.trans hz.symm)), (he v).mp hv⟩
-  · rintro ⟨w, hn, hw⟩
-    refine ⟨U.invFun w, ?_, (he _).mpr ?_⟩
-    · intro h
-      apply hn
-      rw [← U.right_inv w, h, hz]
-    · rwa [U.right_inv]
+  refine ⟨eig, ?_⟩
+  constructor
+  · rintro ⟨v, hv, h⟩
+    exact ⟨U.toFun v, fun e => hv (inj (e.trans zero.symm)), (eig v).mp h⟩
+  · rintro ⟨w, hw, h⟩
+    rw [← U.right_inv w] at h
+    exact ⟨U.invFun w, fun e => hw ((U.right_inv w).symm.trans
+      ((congrArg U.toFun e).trans zero)), (eig _).mpr h⟩
 
-private theorem charge (D : LinOp M) (J : ChargeConj D) (lam : K) :
-    (∀ v, Eigenspace D lam v → Eigenspace D (J.σ lam) (J.toFun v)) ∧
-      (J.σ lam = lam → IsEigenvalue D lam →
-        ∃ v, v ≠ M.zero ∧ Eigenspace D lam (J.toFun v)) := by
-  have he (v : V) (hv : Eigenspace D lam v) :
-      Eigenspace D (J.σ lam) (J.toFun v) := by
-    unfold Eigenspace at hv ⊢
-    rw [← J.comm, hv, J.map_smul]
-  refine ⟨he, ?_⟩
-  rintro h ⟨v, hn, hv⟩
-  exact ⟨v, hn, h ▸ he v hv⟩
+theorem chiral (D : LinOp M) (G : ChiralityOp D) (lam : K) (v : V)
+    (h : Eigenspace D lam v) : Eigenspace D (R.neg lam) (G.toFun v) := by
+  change D.apply (G.toFun v) = M.smul (R.neg lam) (G.toFun v)
+  have e := (G.anticomm v).symm.trans ((congrArg G.toFun h).trans (G.map_smul lam v))
+  apply cancel (z := M.smul lam (G.toFun v))
+  rw [← e, M.add_neg, e, M.add_comm (M.smul (R.neg lam) _), ← M.add_smul,
+    R.add_neg, scalarZero]
 
-private theorem chiralityVector (D : LinOp M) (Γ : ChiralityOp D)
-    (lam : K) (v : V) (hv : Eigenspace D lam v) :
-    Eigenspace D (R.neg lam) (Γ.toFun v) := by
-  unfold Eigenspace at hv ⊢
-  have he := Γ.anticomm v
-  rw [hv, Γ.map_smul] at he
-  apply cancelRight (M := M) (z := M.smul lam (Γ.toFun v))
-  calc
-    M.add (D.apply (Γ.toFun v)) (M.smul lam (Γ.toFun v)) = M.zero := by
-      rw [he, M.add_neg]
-    _ = M.add (M.smul (R.neg lam) (Γ.toFun v)) (M.smul lam (Γ.toFun v)) := by
-      rw [← M.add_smul, R.add_comm (R.neg lam) lam, R.add_neg, zeroSmul]
-
-private theorem chirality (D : LinOp M) (Γ : ChiralityOp D) (lam : K) :
+theorem symmetry (D : LinOp M) (G : ChiralityOp D) (lam : K) :
     IsEigenvalue D lam ↔ IsEigenvalue D (R.neg lam) := by
   have forward (a : K) : IsEigenvalue D a → IsEigenvalue D (R.neg a) := by
-    rintro ⟨v, hn, hv⟩
-    refine ⟨Γ.toFun v, ?_, chiralityVector D Γ a v hv⟩
-    intro h
-    have hz := additiveZero Γ.toFun Γ.map_add
-    exact hn (by simpa only [Γ.left_inv] using congrArg Γ.invFun (h.trans hz.symm))
-  exact ⟨forward lam, fun h => by simpa only [ringNegNeg] using forward (R.neg lam) h⟩
+    rintro ⟨v, hv, h⟩
+    refine ⟨G.toFun v, ?_, chiral D G a v h⟩
+    intro e
+    apply hv
+    have ee := congrArg G.invFun (e.trans (mapZero G.toFun G.map_add).symm)
+    simpa only [G.left_inv] using ee
+  have hn : R.neg (R.neg lam) = lam := calc
+    _ = R.add R.zero (R.neg (R.neg lam)) := (R.zero_add _).symm
+    _ = R.add (R.add lam (R.neg lam)) (R.neg (R.neg lam)) := by rw [R.add_neg]
+    _ = lam := by rw [R.add_assoc, R.add_neg, R.add_comm lam, R.zero_add]
+  exact ⟨forward lam, fun h => hn ▸ forward (R.neg lam) h⟩
 
-private theorem shift (D : LinOp M) (c mu : K) :
-    IsEigenvalue (shiftOp D c) mu ↔ IsEigenvalue D (R.add mu (R.neg c)) := by
-  have he (v : V) : Eigenspace (shiftOp D c) mu v ↔
-      Eigenspace D (R.add mu (R.neg c)) v := by
-    change M.add (D.apply v) (M.smul c v) = M.smul mu v ↔
-      D.apply v = M.smul (R.add mu (R.neg c)) v
-    have h : M.add (M.smul (R.add mu (R.neg c)) v) (M.smul c v) =
-        M.smul mu v := by
-      rw [← M.add_smul, R.add_assoc, R.add_comm (R.neg c) c, R.add_neg,
-        R.add_comm mu R.zero, R.zero_add]
-    rw [← h]
-    exact ⟨cancelRight, congrArg (fun x => M.add x (M.smul c v))⟩
-  exact ⟨fun ⟨v, hn, hv⟩ => ⟨v, hn, (he v).mp hv⟩,
-    fun ⟨v, hn, hv⟩ => ⟨v, hn, (he v).mpr hv⟩⟩
-
-private theorem opZero (D : LinOp M) : D.apply M.zero = M.zero :=
-  additiveZero D.apply D.map_add
-
-private theorem zeroEigen (D : LinOp M) (lam : K) : Eigenspace D lam M.zero := by
-  unfold Eigenspace
-  rw [opZero, smulZero]
-
-private theorem directSum (D₁ : LinOp M) (D₂ : LinOp N) (lam : K) :
-    IsEigenvalue (dirSumOp D₁ D₂) lam ↔ IsEigenvalue D₁ lam ∨ IsEigenvalue D₂ lam := by
-  constructor
-  · rintro ⟨⟨v, w⟩, hn, he⟩
-    change (D₁.apply v, D₂.apply w) = (M.smul lam v, N.smul lam w) at he
-    by_cases hv : v = M.zero
-    · exact Or.inr ⟨w, fun hw => hn (Prod.ext hv hw), congrArg Prod.snd he⟩
-    · exact Or.inl ⟨v, hv, congrArg Prod.fst he⟩
-  · rintro (⟨v, hn, hv⟩ | ⟨w, hn, hw⟩)
-    · exact ⟨(v, N.zero), fun h => hn (congrArg Prod.fst h),
-        Prod.ext hv (zeroEigen D₂ lam)⟩
-    · exact ⟨(M.zero, w), fun h => hn (congrArg Prod.snd h),
-        Prod.ext (zeroEigen D₁ lam) hw⟩
-
-private theorem twist (r : Nat) (hr : 0 < r) (D : LinOp M) (lam : K) :
-    (IsEigenvalue (trivialTwistOp r D) lam ↔ IsEigenvalue D lam) ∧
-    (∀ v, v ≠ M.zero → Eigenspace D lam v →
-      (∀ k : Fin r, coordEmbed (M := M) k v ≠ (finPowMod r M).zero ∧
-        Eigenspace (trivialTwistOp r D) lam (coordEmbed (M := M) k v)) ∧
-      (∀ k₁ k₂ : Fin r, k₁ ≠ k₂ →
-        coordEmbed (M := M) k₁ v ≠ coordEmbed (M := M) k₂ v)) := by
+theorem sumSpec (D : LinOp M) (E : LinOp N) (lam : K) :
+    IsEigenvalue (dirSumOp D E) lam ↔ IsEigenvalue D lam ∨ IsEigenvalue E lam := by
   classical
-  have embed (v : V) (hn : v ≠ M.zero) (hv : Eigenspace D lam v) (k : Fin r) :
-      coordEmbed (M := M) k v ≠ (finPowMod r M).zero ∧
-        Eigenspace (trivialTwistOp r D) lam (coordEmbed (M := M) k v) := by
-    constructor
-    · intro h
-      apply hn
-      simpa [coordEmbed, finPowMod] using congrFun h k
-    · apply funext
-      intro i
-      change Eigenspace D lam (coordEmbed (M := M) k v i)
-      by_cases hi : i = k
-      · simpa only [coordEmbed, if_pos hi] using hv
-      · simpa only [coordEmbed, if_neg hi] using zeroEigen D lam
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · rintro ⟨f, hn, hf⟩
-    have hex : ∃ i, f i ≠ M.zero := by
-      apply Classical.byContradiction
-      intro h
-      exact hn (funext fun i => Classical.byContradiction fun hi => h ⟨i, hi⟩)
-    obtain ⟨i, hi⟩ := hex
-    exact ⟨f i, hi, congrFun hf i⟩
-  · rintro ⟨v, hn, hv⟩
-    exact ⟨_, embed v hn hv ⟨0, hr⟩⟩
-  · intro v hn hv
-    refine ⟨embed v hn hv, ?_⟩
-    intro k₁ k₂ hk h
-    apply hn
-    simpa [coordEmbed, hk] using congrFun h k₁
+  constructor
+  · rintro ⟨⟨v, w⟩, hn, h⟩
+    by_cases hv : v = M.zero
+    · exact Or.inr ⟨w, fun hw => hn (Prod.ext hv hw), congrArg Prod.snd h⟩
+    · exact Or.inl ⟨v, hv, congrArg Prod.fst h⟩
+  · rintro (⟨v, hv, h⟩ | ⟨w, hw, h⟩)
+    · exact ⟨(v, N.zero), fun e => hv (congrArg Prod.fst e), Prod.ext h (opZero E lam)⟩
+    · exact ⟨(M.zero, w), fun e => hw (congrArg Prod.snd e), Prod.ext (opZero D lam) h⟩
 
-private theorem addEigen (D B : LinOp M) (lam mu : K) (v : V)
-    (hd : Eigenspace D lam v) (hb : Eigenspace B mu v) :
-    Eigenspace (addOp D B) (R.add lam mu) v := by
-  change M.add (D.apply v) (B.apply v) = M.smul (R.add lam mu) v
-  rw [M.add_smul, ← hd, ← hb]
+theorem embed (r : Nat) (D : LinOp M) (lam : K) (v : V)
+    (hv : v ≠ M.zero) (h : Eigenspace D lam v) (k : Fin r) :
+    coordEmbed (M := M) k v ≠ (finPowMod r M).zero ∧
+      Eigenspace (trivialTwistOp r D) lam (coordEmbed (M := M) k v) := by
+  refine ⟨fun e => hv (by simpa [coordEmbed, finPowMod] using congrFun e k), ?_⟩
+  apply funext
+  intro i
+  change D.apply (coordEmbed (M := M) k v i) = M.smul lam (coordEmbed (M := M) k v i)
+  by_cases hi : i = k
+  · simpa [Eigenspace, coordEmbed, hi] using h
+  · simpa [Eigenspace, coordEmbed, hi] using opZero D lam
 
-end Module
+theorem twist (r : Nat) (hr : 0 < r) (D : LinOp M) (lam : K) :
+    IsEigenvalue (trivialTwistOp r D) lam ↔ IsEigenvalue D lam := by
+  classical
+  constructor
+  · rintro ⟨f, hf, h⟩
+    obtain ⟨i, hi⟩ : ∃ i, f i ≠ M.zero := by
+      by_contra! hh
+      exact hf (funext hh)
+    exact ⟨f i, hi, congrFun h i⟩
+  · rintro ⟨v, hv, h⟩
+    exact ⟨_, embed r D lam v hv h ⟨0, hr⟩⟩
 
-private theorem circle (s lam : Int) :
+theorem circle (s lam : Int) :
     IsEigenvalue (circleDirac s) lam ↔ ∃ n : Int, lam = 2 * n + s := by
   constructor
-  · rintro ⟨f, hn, hf⟩
-    have hex : ∃ n, f n ≠ 0 := by
-      apply Classical.byContradiction
-      intro h
-      exact hn (funext fun i => Classical.byContradiction fun hi => h ⟨i, hi⟩)
-    obtain ⟨n, hn⟩ := hex
-    have h : (2 * n + s) * f n = lam * f n := congrFun hf n
-    exact ⟨n, (mul_right_cancel₀ hn h).symm⟩
+  · rintro ⟨f, hf, h⟩
+    obtain ⟨n, hn⟩ : ∃ n, f n ≠ 0 := by
+      by_contra! hz
+      exact hf (funext hz)
+    exact ⟨n, (mul_right_cancel₀ hn (congrFun h n)).symm⟩
   · rintro ⟨n, rfl⟩
-    let f (i : Int) : Int := if i = n then 1 else 0
-    refine ⟨f, ?_, ?_⟩
-    · intro h
-      have hh : f n = 0 := congrFun h n
-      simp [f] at hh
+    refine ⟨fun i => if i = n then 1 else 0, ?_, ?_⟩
+    · intro e
+      simpa [seqMod] using congrFun e n
     · apply funext
       intro i
-      change (2 * i + s) * f i = (2 * n + s) * f i
-      by_cases hi : i = n
-      · subst i
-        rfl
-      · simp [f, hi]
+      change (2 * i + s) * (if i = n then 1 else 0) = (2 * n + s) * (if i = n then 1 else 0)
+      split <;> simp_all
 
-private theorem circleDisjoint (s lam : Int) :
+theorem disjoint (s lam : Int) :
     ¬ (IsEigenvalue (circleDirac s) lam ∧ IsEigenvalue (circleDirac (s + 1)) lam) := by
-  rintro ⟨h₁, h₂⟩
-  obtain ⟨n, hn⟩ := (circle _ _).mp h₁
-  obtain ⟨m, hm⟩ := (circle _ _).mp h₂
+  rintro ⟨h, e⟩
+  obtain ⟨n, hn⟩ := (circle s lam).mp h
+  obtain ⟨m, hm⟩ := (circle (s + 1) lam).mp e
   omega
+end OMA.P_mo_235208
 
-private theorem periodicZero : IsEigenvalue (circleDirac 0) 0 :=
-  (circle 0 0).mpr ⟨0, rfl⟩
-
-private theorem periodicNotOne : ¬ IsEigenvalue (circleDirac 0) 1 := by
-  intro h
-  obtain ⟨n, hn⟩ := (circle 0 1).mp h
-  omega
-
-private theorem fullSpectrum (lam : Int) :
-    IsEigenvalue (dirSumOp (circleDirac 0) (circleDirac 1)) lam := by
-  apply (directSum _ _ _).mpr
-  have h : lam % 2 = 0 ∨ lam % 2 = 1 := by omega
-  rcases h with h | h
-  · exact Or.inl ((circle 0 lam).mpr ⟨lam / 2, by omega⟩)
-  · exact Or.inr ((circle 1 lam).mpr ⟨lam / 2, by omega⟩)
-
-end DiracProof
-
-open OMA.S_mo_235208 DiracProof
+open OMA.P_mo_235208
 
 theorem OMA.solution : type_of% @OMA.S_mo_235208.main := by
-  refine ⟨@gauge, @charge, @chirality, @shift, @directSum, @twist, @addEigen, circle,
-    ⟨periodicZero, fun h => circleDisjoint 0 0 ⟨periodicZero, h⟩, circleDisjoint 0⟩,
-    ?_, fullSpectrum, ?_, ?_, ?_⟩
+  have evenZero := (circle 0 0).mpr ⟨0, by decide⟩
+  refine ⟨@gauge, ?_, @symmetry, ?_, @sumSpec, ?_, ?_, circle,
+    ⟨evenZero, ?_, disjoint 0⟩, ?_, ?_⟩
+  · intro K V R M D J lam
+    have eig (v : V) (h : Eigenspace D lam v) : Eigenspace D (J.σ lam) (J.toFun v) :=
+      (J.comm v).symm.trans ((congrArg J.toFun h).trans (J.map_smul lam v))
+    refine ⟨eig, ?_⟩
+    rintro e ⟨v, hv, h⟩
+    exact ⟨v, hv, e ▸ eig v h⟩
+  · intro K V R M D c mu
+    have he : R.add (R.add mu (R.neg c)) c = mu := by
+      rw [R.add_assoc, R.add_comm (R.neg c), R.add_neg, R.add_comm mu, R.zero_add]
+    have es (v : V) : M.add (M.smul (R.add mu (R.neg c)) v) (M.smul c v) = M.smul mu v := by
+      rw [← M.add_smul, he]
+    constructor
+    · rintro ⟨v, hv, h⟩
+      exact ⟨v, hv, cancel _ _ _ (h.trans (es v).symm)⟩
+    · rintro ⟨v, hv, h⟩
+      exact ⟨v, hv, (congrArg (fun x => M.add x (M.smul c v)) h).trans (es v)⟩
+  · intro K V R M r hr D lam
+    refine ⟨twist r hr D lam, fun v hv h => ⟨embed r D lam v hv h, ?_⟩⟩
+    intro i j hij e
+    exact hv (by simpa [coordEmbed, hij] using congrFun e i)
+  · intro K V R M D B lam mu v h e
+    exact (congrArg₂ M.add h e).trans (M.add_smul lam mu v).symm
+  · exact fun h => disjoint 0 0 ⟨evenZero, h⟩
   · intro s k lam
-    obtain ⟨he, hs⟩ := gauge _ _ (circleLargeGauge s k) lam
-    exact ⟨hs, he, circleDisjoint s lam⟩
-  · exact fun h => periodicNotOne ((twist 2 (by decide) (circleDirac 0) 1).1.mp h)
-  · exact (twist 2 (by decide) (circleDirac 0) 0).1.mpr periodicZero
-  · intro lam
-    exact ⟨chirality _ circleChirality lam, chiralityVector _ circleChirality lam⟩
+    have h := gauge _ _ (circleLargeGauge s k) lam
+    exact ⟨h.2, h.1, disjoint s lam⟩
+  · refine ⟨?_, ?_, (twist 2 (by decide) _ _).mpr evenZero, ?_⟩
+    · intro lam
+      apply (sumSpec _ _ lam).mpr
+      by_cases h : lam % 2 = 0
+      · exact Or.inl ((circle 0 lam).mpr ⟨lam / 2, by omega⟩)
+      · exact Or.inr ((circle 1 lam).mpr ⟨lam / 2, by omega⟩)
+    · intro h
+      obtain ⟨n, hn⟩ := (circle 0 1).mp ((twist 2 (by decide) _ _).mp h)
+      omega
+    · intro lam
+      exact ⟨symmetry _ circleChirality lam, chiral _ circleChirality lam⟩

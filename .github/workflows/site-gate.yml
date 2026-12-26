@@ -1,21 +1,22 @@
 # The site gate: N persistent site check workers that drain the site's queue (submissions received by the site) with
-# the stock Lean check, landing ONLY through the sole publisher. Each worker is a GitHub-hosted job that sets up once
+# the stock Lean check, landing through the sole publisher by default. SITE_GATE_DIRECT=1 opts into ordinary [site]
+# pushes instead, without the publisher or its decision store/admission. Each worker is a GitHub-hosted job that sets up once
 # (the Lean tree from the cache warm-lean-cache.yml keeps, the clone of main, the shared open-batch map) and then runs
 # tools/site_lane.sh with SITE_LANE_GATE=1: claim after claim of tools/site_batch.sh, unchanged (the site's claim, the
-# filing order, the one-file stock check in batch_check.sh's sandbox, the dedupe against main, the offer to the
-# publisher), until about 5 h 20 min after its start, then it stops: the last claims end before that (each claim's
+# filing order, the one-file stock check in batch_check.sh's sandbox, the dedupe against main, the landing),
+# until about 5 h 20 min after its start, then it stops: the last claims end before that (each claim's
 # deadline, SITE_DEADLINE), their files not done given back to the queue keeping their place.
 # Not a workflow of its own: a reusable one, called by batch-pr.yml's job "gate" (a run of batch-pr.yml with the input
 # lane=gate, its own concurrency group batch-pr-gate, named "batch-pr site lane gate"), because the site takes the
 # queue's OIDC token from batch-pr.yml on main only (app/api/queue/route.ts, lib/ghoidc.ts; a called workflow's token
 # names its caller's workflow_ref). Started by the batch loop's shard 0 (Start the site lanes) and by its own last job.
-# Switches (all three needed; any one off: no worker, or the workers stop):
+# Switches (all three needed unless SITE_GATE_DIRECT=1 skips the publisher switch):
 #   - the repository variable SITE_GATE_WORKERS: how many workers (default 0: off), clamped by the runner cap below;
 #   - .github/site-gate on main: "use <expiry, epoch seconds>" (absent, off, expired: off), read by the plan below and
 #     by every worker before every claim (tools/batch_lib.sh site_gate_on): deleting it stops every worker at its next
 #     claim;
 #   - .github/publisher-lanes on main "use <expiry>" (the [site] landings go to the publisher): the workers never push
-#     to main themselves (SITE_PUBLISHER_ONLY=1); without it they claim nothing.
+#     to main themselves (SITE_PUBLISHER_ONLY=1); without it they claim nothing, unless SITE_GATE_DIRECT=1.
 # The repository variable SITE_NO_LOCAL_LEAN on (no Lean on any runner): no worker. Every job GitHub-hosted.
 # The runner cap (the workers hold hosted runners for hours: they must never starve the jobs they depend on):
 #   workers = min(SITE_GATE_WORKERS, SITE_GATE_MAX (20), SITE_GATE_RUNNER_LIMIT - SITE_GATE_RESERVE), also the matrix's
@@ -27,7 +28,8 @@
 #   the site lane split (SITE_LANE_SPLIT=1: a lane's claim job, then its land and renew jobs at once). SITE_GATE_RUNNER_LIMIT is 60 since 18 Dec (Team): 6 lanes leave 35 (31 under the split) above the reserve.
 #   A worker also stops at once (it does not hold its runner) when .github/publisher-lanes is off, and within
 #   SITE_GATE_PUBLISHER_GRACE_SECONDS (600) when the publisher's admission is closed or unreadable (tools/site_lane.sh).
-#   The plan starts none while that admission is not open (or no decision store is set).
+#   The plan starts none while that admission is not open (or no decision store is set). These publisher checks are
+#   skipped only with SITE_GATE_DIRECT=1 (unset/0: unchanged); the gate switch and runner/stock-Lean guards still apply.
 name: site-gate
 on:
   workflow_call:
@@ -53,9 +55,9 @@ jobs:
         id: co1
         continue-on-error: true
         env:
-          GIT_HTTP_MAX_RETRIES: '4'
-          GIT_HTTP_RETRY_AFTER: '20'
-          GIT_HTTP_MAX_RETRY_TIME: '120'
+          GIT_HTTP_MAX_RETRIES: '3'
+          GIT_HTTP_RETRY_AFTER: '60'
+          GIT_HTTP_MAX_RETRY_TIME: '300'
         with:
           ref: main
           fetch-depth: 1
@@ -71,9 +73,9 @@ jobs:
         if: ${{ steps.co1.outcome == 'failure' }}
         continue-on-error: true
         env:
-          GIT_HTTP_MAX_RETRIES: '4'
-          GIT_HTTP_RETRY_AFTER: '20'
-          GIT_HTTP_MAX_RETRY_TIME: '120'
+          GIT_HTTP_MAX_RETRIES: '3'
+          GIT_HTTP_RETRY_AFTER: '60'
+          GIT_HTTP_MAX_RETRY_TIME: '300'
         with:
           ref: main
           fetch-depth: 1
@@ -87,9 +89,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         if: ${{ steps.co2.outcome == 'failure' }}
         env:
-          GIT_HTTP_MAX_RETRIES: '4'
-          GIT_HTTP_RETRY_AFTER: '20'
-          GIT_HTTP_MAX_RETRY_TIME: '120'
+          GIT_HTTP_MAX_RETRIES: '3'
+          GIT_HTTP_RETRY_AFTER: '60'
+          GIT_HTTP_MAX_RETRY_TIME: '300'
         with:
           ref: main
           fetch-depth: 1
@@ -104,6 +106,7 @@ jobs:
           OMA_WRITER_PG_URL: ${{ secrets.OMA_WRITER_PG_URL }}
           OMA_WRITER_PG_CA_PEM: ${{ vars.OMA_WRITER_PG_CA_PEM }}
           WORKERS: ${{ vars.SITE_GATE_WORKERS || '0' }}
+          SITE_GATE_DIRECT: ${{ vars.SITE_GATE_DIRECT || '0' }}
           NOLOCAL_VAR: ${{ vars.SITE_NO_LOCAL_LEAN || '' }}
           MIN_QUEUED: ${{ vars.SITE_GATE_MIN_QUEUED || '1' }}
           MAX: ${{ vars.SITE_GATE_MAX || '20' }}
@@ -142,9 +145,9 @@ jobs:
           elif [[ ${NOLOCAL_VAR:-0} != 0 ]]; then why="the repository variable SITE_NO_LOCAL_LEAN is on: no Lean on any runner"
           elif [[ ${OMA_NO_LOCAL_CHECKS:-0} != 0 ]]; then why="OMA_NO_LOCAL_CHECKS is set on this runner"
           elif ! use .github/site-gate; then why=".github/site-gate on main is not \"use <expiry>\""
-          elif ! use .github/publisher-lanes; then why=".github/publisher-lanes on main is not \"use <expiry>\": the gate lands only through the publisher"
-          elif [[ -z ${OMA_WRITER_PG_URL:-} ]]; then why="no decision store (the secret OMA_WRITER_PG_URL): the gate lands only through the publisher"
-          elif [[ $(adm) != open ]]; then why="the publisher's admission is not open (035 admit_until, its heartbeat; or unreadable): the gate lands only through the publisher"
+          elif [[ ${SITE_GATE_DIRECT:-0} != 1 ]] && ! use .github/publisher-lanes; then why=".github/publisher-lanes on main is not \"use <expiry>\": the gate lands only through the publisher"
+          elif [[ ${SITE_GATE_DIRECT:-0} != 1 && -z ${OMA_WRITER_PG_URL:-} ]]; then why="no decision store (the secret OMA_WRITER_PG_URL): the gate lands only through the publisher"
+          elif [[ ${SITE_GATE_DIRECT:-0} != 1 ]] && [[ $(adm) != open ]]; then why="the publisher's admission is not open (035 admit_until, its heartbeat; or unreadable): the gate lands only through the publisher"
           else
             q=$(curl -sS -m 20 "$SITE/api/queue" 2>/dev/null | jq -r '.counts.queued // empty | numbers' 2>/dev/null) || q=""
             [[ $MIN_QUEUED =~ ^[0-9]{1,9}$ ]] || MIN_QUEUED=1
@@ -162,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350   # (the claims end by 325 minutes after the job's start: Claims, below)
     permissions:
-      contents: write        # the staging tag the publisher fetches a claim's files from (tools/site_batch.sh lane_land_site); never main
+      contents: write        # the publisher's staging tag, or ordinary [site] pushes with SITE_GATE_DIRECT=1
       pull-requests: read    # the open batches, for the filing order (GitHub's search)
       id-token: write        # the site's queue and credit (lib/ghoidc.ts: batch-pr.yml's token, this workflow's caller)
     strategy:
@@ -185,6 +188,7 @@ jobs:
       SITE_ORDER_RETRY_SECONDS: "21600"
       OMA_CREDIT_BATCH: "1"
       SITE_ACCEPT_SHADOW: ${{ vars.SITE_ACCEPT_SHADOW || '0' }}   # (as batch-pr.yml's: the accept shadow, records only)
+      SITE_UNREAD_REST: ${{ vars.SITE_UNREAD_REST || '1' }}   # (as batch-pr.yml's: unread open batches asked of the REST API)
       RECHECK_ONE_IN: ${{ vars.RECHECK_ONE_IN || '0' }}   # (as batch-pr.yml's)
     steps:
       - name: The job's start
@@ -214,9 +218,9 @@ jobs:
         id: co1
         continue-on-error: true
         env:
-          GIT_HTTP_MAX_RETRIES: '4'
-          GIT_HTTP_RETRY_AFTER: '20'
-          GIT_HTTP_MAX_RETRY_TIME: '120'
+          GIT_HTTP_MAX_RETRIES: '3'
+          GIT_HTTP_RETRY_AFTER: '60'
+          GIT_HTTP_MAX_RETRY_TIME: '300'
         with:
           ref: main
           fetch-depth: 1
@@ -233,9 +237,9 @@ jobs:
         if: ${{ steps.co1.outcome == 'failure' }}
         continue-on-error: true
         env:
-          GIT_HTTP_MAX_RETRIES: '4'
-          GIT_HTTP_RETRY_AFTER: '20'
-          GIT_HTTP_MAX_RETRY_TIME: '120'
+          GIT_HTTP_MAX_RETRIES: '3'
+          GIT_HTTP_RETRY_AFTER: '60'
+          GIT_HTTP_MAX_RETRY_TIME: '300'
         with:
           ref: main
           fetch-depth: 1
@@ -250,9 +254,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         if: ${{ steps.co2.outcome == 'failure' }}
         env:
-          GIT_HTTP_MAX_RETRIES: '4'
-          GIT_HTTP_RETRY_AFTER: '20'
-          GIT_HTTP_MAX_RETRY_TIME: '120'
+          GIT_HTTP_MAX_RETRIES: '3'
+          GIT_HTTP_RETRY_AFTER: '60'
+          GIT_HTTP_MAX_RETRY_TIME: '300'
         with:
           ref: main
           fetch-depth: 1
@@ -326,9 +330,16 @@ jobs:
           OMA_WRITER_PG_CA_PEM: ${{ vars.OMA_WRITER_PG_CA_PEM }}
           # stock Lean here, the official verdict: no checking server (leanfast) at all
           SITE_REMOTE_WAVES: "0"
+          SITE_CLAIM_FILE_WAIT: ${{ vars.SITE_CLAIM_FILE_WAIT || '0' }}   # (as batch-pr.yml's site lanes)
           SITE_REMOTE_ACCEPT: check
+          SITE_GATE_DIRECT: ${{ vars.SITE_GATE_DIRECT || '0' }}
+          # The caller's env does not reach this workflow: match ordinary [site] lanes only in direct mode.
+          # Empty values keep the non-direct defaults (480 s starved gap, 600 s yield cap).
+          BATCH_STARVED_GAP: ${{ vars.SITE_GATE_DIRECT == '1' && '0' || '' }}
+          SITE_LAND_YIELD_CAP: ${{ vars.SITE_GATE_DIRECT == '1' && (vars.SITE_LAND_YIELD_CAP || '600') || '' }}
           BATCH_LIST_SHARE: ${{ vars.BATCH_LIST_SHARE || '1' }}
-          # files per claim (a soft cap: the site claims whole submissions); 100 at LANES=2 fits a claim's checks in an hour
+          # files per claim (a soft cap: the site claims whole submissions); default 100, trial 30 (docs/site-gate.md)
+          # larger values may leave files unchecked at the deadline (deferred, not lost)
           SITE_BATCH_MAX: ${{ vars.SITE_GATE_BATCH_MAX || '100' }}
           # the open batches (the list every job shares) taken again every 30 minutes, not 10: one search a worker each time
           SITE_LANE_LIST_MINUTES: "30"

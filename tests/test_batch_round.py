@@ -32,9 +32,21 @@ fi
 exec {GIT} "$@"
 """
 GH = f"""#!/bin/bash
+if [[ $2 == graphql ]]; then
+  cat >> "$HUB/../queries"; echo >> "$HUB/../queries"
+  [[ $GRAPH != 429 ]] || {{ echo "HTTP 429" >&2; exit 1; }}
+  echo "$ANSWER"; exit
+fi
 # GitHub's description of a file: repos/hub/contents/<path>?ref=<commit>
 [[ ${{NO_API:-}} != 1 ]] || {{ echo "gh: API rate limit exceeded (HTTP 403)" >&2; exit 1; }}
-file=${{2#repos/hub/contents/}} commit=${{2#*?ref=}}
+if [[ $2 == rate_limit ]]; then echo "${{SPARE:-15000}}"; exit; fi
+if [[ $4 == repos/hub/git/blobs/* ]]; then
+  echo "${{4##*/}}" >> "$ASKED.blobs"
+  {GIT} -C "$HUB" cat-file blob "${{4##*/}}"; [[ ${{WRONG:-}} != 1 ]] || echo wrong
+  exit
+fi
+if [[ -n ${{ONCE:-}} && ! -e $ASKED.once ]]; then touch "$ASKED.once"; echo "gh: secondary rate limit (HTTP 429)" >&2; exit 1; fi
+file=${{2#repos/*/contents/}} commit=${{2#*?ref=}}
 file=$(python3 -c 'import sys, urllib.parse as u; print(u.unquote(sys.argv[1]))' "${{file%?ref=*}}")
 echo "$file" >> "$ASKED"
 printf '%s\\t%s\\n' "$({GIT} -C "$HUB" cat-file -s "$commit:$file")" "$({GIT} -C "$HUB" rev-parse "$commit:$file")"
@@ -63,7 +75,7 @@ class Round(unittest.TestCase):
         git(self.hub, "config", "uploadpack.allowFilter", "true")
         git(self.hub, "config", "uploadpack.allowAnySHA1InWant", "true")
         for name in ("tools/batch_routes.py", "tools/batch_check.sh", "tools/lint.py", "tools/prooflen.py", "tools/proof_checkout.py",
-                     "tools/large_proofs.txt", ".github/batch_round.py"):
+                     "tools/large_proofs.txt", "tools/verify_writer_head.py", ".github/batch_round.py"):
             self.put(name, (ROOT / name).read_text())
         for name, text in {"data/catalog.json": "{}", "statements/Other.lean": "x", "reductions/Other.R1.lean": "x",
                            # a step's reduction, the statement it reduces, and a statement that one imports
@@ -128,7 +140,7 @@ class Round(unittest.TestCase):
         block = re.search(r"      - name: " + re.escape(name) + r"\n(.*?)(?=\n      - |\n  \w+:\n)", text, re.S)[1]
         return "\n".join(line[10:] for line in block.split("        run: |\n", 1)[1].split("\n"))
 
-    def run_round(self, refuse="", checkout_refuse="", hold="", no_api="", main_after=None):
+    def run_round(self, refuse="", checkout_refuse="", hold="", no_api="", main_after=None, **more):
         """The census job's two steps that read Git. Returns (exit status, outputs, log)."""
         shutil.rmtree(self.work, ignore_errors=True)
         self.work.mkdir()
@@ -140,7 +152,9 @@ class Round(unittest.TestCase):
         for file in (reads, output, page, diffs, self.t / "slept"):
             file.write_text("")
         env = {**ENV, "PATH": f"{self.t}/bin:{ENV['PATH']}", "GH_TOKEN": "secret-token", "READS": str(reads), "DIFFS": str(diffs),
-               "REFUSE": checkout_refuse, "GITHUB_SERVER_URL": f"file://{self.t}", "GITHUB_REPOSITORY": "hub"}
+               "REFUSE": checkout_refuse, "GITHUB_SERVER_URL": f"file://{self.t}", "GITHUB_REPOSITORY": "hub",
+               "RUNNER_TEMP": str(self.t), "GITHUB_RUN_ID": "7"}
+        (self.t / "met429").unlink(missing_ok=True)
         # (the step's own GIT_CONFIG_* replaces the fixtures' settings)
         main = self.step("Read main, once for every job of the run")
         done = subprocess.run(["bash", "-e", "-c", main], cwd=self.work, env=env, capture_output=True, text=True)
@@ -155,7 +169,7 @@ class Round(unittest.TestCase):
                    "def sleep(s):\n    open(slept, 'a').write(f'{s}\\n') if s >= 1 else real(s)\n"
                    "time.sleep = sleep\nsys.argv = sys.argv[2:]\nrunpy.run_path(sys.argv[0], run_name='__main__')")
         env.update(REFUSE=refuse, OUT=str(self.out), SOURCE=str(self.t / "source"), GITHUB_OUTPUT=str(output),
-                   BATCH_HF_HOLD=hold, GITHUB_STEP_SUMMARY=str(page), HUB=str(self.hub), ASKED=str(self.t / "asked"), NO_API=no_api)
+                   BATCH_HF_HOLD=hold, GITHUB_STEP_SUMMARY=str(page), HUB=str(self.hub), ASKED=str(self.t / "asked"), NO_API=no_api, **more)
         done = subprocess.run([sys.executable, "-IBc", starter, str(self.t / "slept"), ".github/batch_round.py"],
                               cwd=self.work, env=env, capture_output=True, text=True)
         self.reads = reads.read_text().splitlines()
@@ -197,7 +211,7 @@ class Round(unittest.TestCase):
             self.pull(number, f"proofs/P{number}.lean")
         self.census()
         self.assertEqual(self.run_round()[1]["count"], "20")   # the first round: a whole hour's number
-        self.assertEqual(sorted({int(row[0]) for row in self.rows()}), list(range(16)))
+        self.assertEqual(sorted({int(row[0]) for row in self.rows()}), list(range(20)))
         code, output, _ = self.run_round()                     # again at once: nothing, and no read either
         self.assertEqual((code, output["count"], self.reads), (0, "0", []))
         (self.out / "round-at").write_text(f"{int(time.time()) - 1800}\n")
@@ -284,6 +298,54 @@ class Round(unittest.TestCase):
         self.assertNotIn(waits[3], (self.out / "deferred.tsv").read_text())
         self.assertIn(waits[2], (self.out / "deferred.tsv").read_text())
         self.assertEqual({n for taken in order for n in taken} - {*waits}, {*range(6, 12)})     # the others go on
+
+    def test_one_handed_on_by_a_job_is_first_and_alone(self):
+        now = int(time.time())
+        for number in range(1, 13):
+            self.pull(number, f"proofs/P{number}.lean")
+        h = self.heads
+        # 7 and 9 were handed on; 9 ran out of memory once, 7 was taken three times today: neither waits for that. 8 was
+        # handed on and taken again since, 10 answered since, 11 changed since, 12 is with the merger.
+        (self.out / "alone.tsv").write_text("".join(f"{n}\t{head}\t{when}\n" for n, head, when in (
+            (11, "f" * 40, now - 50), (8, h[8], now - 50), (10, h[10], now - 50), (12, h[12], now - 50), (9, h[9], now - 40), (7, h[7], now - 30))))
+        (self.out / "memory.tsv").write_text(f"9\t{h[9]}\t1\t{now - 9000}\n")
+        tried = {7: (3, now - 60), 8: (1, now - 20), 9: (1, now - 60), 10: (1, now - 60), 12: (1, now - 60)}
+        (self.out / "tried.tsv").write_text("".join(f"{n}\t{h[n]}\t{times}\t{when}\n" for n, (times, when) in tried.items()))
+        self.census(done=[(10, h[10], now - 10, "proofs/P10.lean")], reviewed=[(12, h[12])])
+        self.limits(SHARDS=3)
+        code, output, log = self.run_round()
+        self.assertEqual((code, output["count"]), (0, "10"), log)
+        rows = [[row[0], int(row[1]), *row[5:]] for row in self.rows()]
+        self.assertEqual(rows[:3], [["0", 9, "alone"], ["1", 7, "alone"], ["2", 1]])
+        self.assertEqual([row[1] for row in rows[2:]], [1, 2, 3, 4, 5, 6, 11, 8])
+        self.assertEqual([row[0] for row in rows[2:]], ["2"] * 6 + ["0", "1"])     # a job with one alone gets fewer others
+        self.assertEqual(self.tries(), {**{n: 1 for n in range(1, 7)}, 7: 4, 8: 2, 9: 2, 10: 1, 11: 1, 12: 1})
+        # taken, so no longer handed on, whatever became of it; the row itself stays in the census for a week
+        (self.out / "round-at").write_text("0\n")
+        self.run_round()
+        self.assertFalse([row for row in self.rows() if row[5:]])
+
+    def test_more_handed_on_than_places(self):
+        now = int(time.time())
+        for number in range(1, 13):
+            self.pull(number, f"proofs/P{number}.lean")
+        self.census()
+        h = self.heads
+        (self.out / "alone.tsv").write_text("".join(f"{n}\t{h[n]}\t{now - 100 + n}\n" for n in range(5, 10)))
+        (self.out / "tried.tsv").write_text("".join(f"{n}\t{h[n]}\t1\t{now - 200}\n" for n in range(5, 10)))
+        self.change_main(pace="8\n")                                # a quarter of a round's places at most
+        self.assertEqual(self.run_round()[0], 0)
+        self.assertEqual([(int(row[1]), row[5:]) for row in self.rows()], [(5, ["alone"]), (6, ["alone"])] + [(n, []) for n in (1, 2, 3, 4, 10, 11)])
+        waits = [row for row in (self.out / "deferred.tsv").read_text().splitlines() if "to check alone, first in a round" in row]
+        self.assertEqual([row.split("\t")[0] for row in waits], ["7", "8", "9"])
+        (self.out / "round-at").write_text("0\n")
+        self.assertEqual(self.run_round()[0], 0)
+        self.assertEqual([(int(row[1]), row[5:]) for row in self.rows()][:3], [(7, ["alone"]), (8, ["alone"]), (12, [])])
+        # a place of its own even in a round of one, unless one set aside for a week is due
+        self.change_main(pace="1\n")
+        (self.out / "round-at").write_text("0\n")
+        self.assertEqual(self.run_round()[0], 0)
+        self.assertEqual([(int(row[1]), row[5:]) for row in self.rows()], [(9, ["alone"])])
 
     def test_the_lists_set_aside_can_be_read(self):
         kept = {}
@@ -427,6 +489,30 @@ class Round(unittest.TestCase):
         code, output, log = self.run_round()
         self.assertIn("1", {row[1] for row in self.rows()}, log)                             # its turn: however long
 
+    def test_retry_long_file_returns_after_week_without_resetting_attempts(self):
+        self.put('.github/merger-retry', '')
+        self.put('tools/merger_retry.py', (ROOT / 'tools/merger_retry.py').read_text())
+        git(self.hub, 'add', '-A'); git(self.hub, 'commit', '-qm', 'enable retries')
+        head = self.pull(1, 'proofs/P1.lean', text='-- long\n' * 2000)  # 2,001 lines with fixture header
+        now = int(time.time())
+        key = f'1:{head}:proofs/P1.lean'
+        row = dict(key=key, pr=1, head=head, file='proofs/P1.lean', run='91', observed=1,
+                   attempts=1, due=now - 1, queued_at=now - 300, status='batch_wait', failures=0, links=[], seen=[])
+        self.census()
+        (self.out / 'merger-retry.jsonl').write_text(json.dumps(row) + '\n')
+        code, output, log = self.run_round()
+        self.assertEqual((code, output.get('count')), (0, '0'), log)
+        self.assertIn('2,001 lines, set aside', log)
+        for age, count in ((6, '0'), (8, '1')):
+            (self.out / 'memory.tsv').write_text(f'1\t{head}\t0\t{now - age * 86400}\n')
+            (self.out / 'round-at').write_text('0\n')
+            code, output, log = self.run_round()
+            self.assertEqual((code, output.get('count')), (0, count), f'day {age}: {log}')
+        self.assertEqual(self.numbers(), [1])
+        self.assertEqual(json.loads((self.out / 'merger-retry.jsonl').read_text()), row)
+        reservation = json.loads((self.out / 'retry-batches.jsonl').read_text())
+        self.assertEqual((reservation['key'], reservation['attempt']), (key, 2))
+
     def test_refused_reads_are_asked_again(self):
         self.pull(1, "proofs/P1.lean")
         self.census()
@@ -566,6 +652,7 @@ fi
         for number in range(1, 13):
             self.pull(number, "proofs/Same.lean")
         self.change_main(pace="2\n")
+        self.limits(BACKFILL=3)
         self.census()
         code, _, log = self.run_round()
         self.assertEqual((code, self.numbers()), (0, [1]), log)
@@ -577,6 +664,7 @@ fi
         for number in range(1, 15):
             self.pull(number, f"proofs/P{number}.lean" if number in (7, 14) else "README.md")
         self.change_main(pace="2\n")
+        self.limits(BACKFILL=3)
         done = []
         for turn, expected in enumerate(([], [7], [14], [], [1])):
             if turn == 3:
@@ -615,6 +703,35 @@ fi
                 self.assertEqual(sum("--depth 2" in read for read in self.reads), 1)
                 self.assertEqual(self.tries(), {1: 1, 2: 1})
 
+    def test_only_a_verified_merge_only_recheck_enters_the_round(self):
+        head = self.pull(1, "proofs/P1.lean")
+        merge = git(self.hub, "rev-parse", "refs/pull/1/merge")
+        git(self.hub, "update-ref", "-d", "refs/pull/1/head")
+        self.pull(2, "proofs/P2.lean")
+        git(self.hub, "update-ref", "-d", "refs/pull/2/head")
+        self.pull(3, "proofs/P3.lean")
+        self.census(recheck=[(1, head, 0)])
+        answer = {"nameWithOwner": "o/r",
+                  "p1": dict(number=1, state="OPEN", isDraft=False, baseRefName="main",
+                             headRefOid=head, headRefName="branch", headRepository={"nameWithOwner": "u/r"},
+                             headRef=dict(name="branch", repository={"nameWithOwner": "u/r"}, target={"oid": head})),
+                  "m1": dict(oid=merge, parents=dict(totalCount=2, nodes=[{}, {"oid": head}]))}
+        for case in ("429", "malformed", "fork", "parent", "ok"):
+            (self.out / "round-at").write_text("0\n")
+            (self.out / "tried.tsv").write_text("")
+            reply = json.loads(json.dumps(answer))
+            if case == "fork":
+                reply["p1"]["headRef"]["target"]["oid"] = "0" * 40
+            if case == "parent":
+                reply["m1"]["parents"]["nodes"][1]["oid"] = "0" * 40
+            code, out, log = self.run_round(GITHUB_REPOSITORY="o/r", GRAPH=case,
+                                             ANSWER="[]" if case == "malformed" else json.dumps({"data": {"repository": reply}}))
+            self.assertEqual(code, 0, log)
+            self.assertEqual(self.numbers(), [1, 3] if case == "ok" else [3], log)
+            self.assertEqual((self.t / "queries").read_text().splitlines()[-1].count("pullRequest("), 1)
+        self.assertEqual(len((self.t / "queries").read_text().splitlines()), 5)
+        self.assertEqual(self.rows()[0][1:4], ["1", head, merge])
+
     def test_head_without_merge_ref_gets_a_deferred_record(self):
         head = self.pull(1, "proofs/P1.lean", merge=False)
         self.census()
@@ -622,6 +739,105 @@ fi
         self.assertEqual((code, output["count"]), (0, "0"), log)
         self.assertIn(f"1\t{head}\tno merge ref;", (self.out / "deferred.tsv").read_text())
         self.assertEqual(self.tries(), {})
+        self.assertIn("1 pull requests with no merge ref", self.summary)      # counted on the page, not named:
+        self.assertNotIn("#1:", self.summary)                                   # there are 230,000 of them
+
+    def test_a_stretch_of_stale_merge_commits_does_not_empty_the_round(self):
+        for number in range(1, 13):
+            self.pull(number, f"proofs/P{number}.lean")
+        for number in range(1, 11):     # GitHub made no merge commit for their last heads
+            git(self.hub, "update-ref", f"refs/pull/{number}/merge", "refs/pull/12/merge")
+        self.change_main(pace="2\n")
+        self.limits(NAMED=4)
+        self.census()
+        code, _, log = self.run_round()
+        self.assertEqual((code, self.numbers()), (0, [11, 12]), log)
+        self.assertIn("10 pull requests left out of this round:", self.summary)
+        self.assertEqual(self.summary.count("its merge commit is of another head"), 4)
+        self.assertIn("and 6 more", self.summary)
+
+    def test_stale_merge_commits_are_screened_in_one_small_read(self):
+        for number in range(1, 14):
+            self.pull(number, f"proofs/P{number}.lean")
+        for number in (1, 2, 3, 5, 6, 9, 13):
+            git(self.hub, "update-ref", f"refs/pull/{number}/merge", "refs/pull/12/merge")
+        self.change_main(pace="2\n")
+        path = self.hub / ".github/batch_round.py"
+        path.write_text(path.read_text().replace("if len(candidates) <= 500:", "if len(candidates) <= 5:"))
+        git(self.hub, "commit", "-qam", "screen short lists too")
+        self.census()
+        code, _, log = self.run_round()
+        self.assertEqual((code, self.numbers()), (0, [4, 7]), log)
+        self.assertEqual(sum("--filter=tree:0" in read for read in self.reads), 1)
+        self.assertEqual(sum("--depth 2" in read for read in self.reads), 1)    # no place of the round went to a stale one
+        self.assertEqual((self.out / "round-next").read_text(), "8\n")
+        # 6 good ones (3 a place) are 4, 7, 8, 10, 11, 12: every stale one before the last of them counts as tried, 13 keeps its turn
+        self.assertEqual(self.tries(), {n: 1 for n in (1, 2, 3, 4, 5, 6, 7, 9)})
+        self.assertIn("6 pull requests left out of this round:", self.summary)
+        # The small read refused: the round finds them itself, as before.
+        (self.out / "tried.tsv").write_text("")
+        (self.out / "round-at").write_text("0\n")
+        (self.out / "round-next").unlink()
+        small = next(place for place, read in enumerate(self.reads, 1) if "--filter=tree:0" in read)
+        code, _, log = self.run_round(refuse=f"{small} {small + 1}")
+        self.assertEqual((code, self.numbers()), (0, [4, 7]), log)
+        self.assertIn("merge commits not read first", log)
+
+    def test_a_stale_one_with_a_turn_of_its_own_does_not_stay_first(self):
+        now = int(time.time())
+        for number in range(1, 13):
+            self.pull(number, f"proofs/P{number}.lean")
+        h = self.heads
+        for number in (5, 6):
+            git(self.hub, "update-ref", f"refs/pull/{number}/merge", "refs/pull/12/merge")
+        self.change_main(pace="4\n")
+        path = self.hub / ".github/batch_round.py"
+        path.write_text(path.read_text().replace("if len(candidates) <= 500:", "if len(candidates) <= 5:"))
+        git(self.hub, "commit", "-qam", "screen short lists too")
+        self.census()
+        (self.out / "alone.tsv").write_text(f"5\t{h[5]}\t{now - 40}\n")          # handed on by a job
+        (self.out / "tried.tsv").write_text(f"5\t{h[5]}\t1\t{now - 60}\n")
+        (self.out / "memory.tsv").write_text(f"6\t{h[6]}\t1\t{now - 8 * 86400}\n")   # its week is over
+        code, _, log = self.run_round()
+        self.assertEqual((code, self.numbers()), (0, [1, 2, 3, 4]), log)
+        self.assertTrue(any("maintenance.auto=false" in read and "--filter=tree:0" in read for read in self.reads))
+        self.assertEqual(self.tries(), {1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 1})
+        (self.out / "round-at").write_text("0\n")
+        code, _, log = self.run_round()
+        self.assertEqual((code, self.numbers()), (0, [7, 8, 9, 10]), log)
+        self.assertEqual(self.tries()[6], 1)        # (waits a week again)
+
+    def test_a_late_refusal_keeps_the_pull_requests_already_read(self):
+        for number in range(1, 6):
+            self.pull(number, f"proofs/P{number}.lean")
+        git(self.hub, "update-ref", "refs/pull/2/merge", "refs/pull/1/merge")
+        self.change_main(pace="2\n")
+        self.census()
+        code, _, log = self.run_round()
+        self.assertEqual((code, self.numbers()), (0, [1, 3]), log)
+        merges = [place for place, read in enumerate(self.reads, 1) if "--depth 2" in read]
+        self.assertEqual(len(merges), 2)
+        # the second merge fetch, then the contents of its files (the REST API gives none), refused to the end
+        for first in (merges[1], merges[1] + 1):
+            with self.subTest(first=first):
+                (self.out / "tried.tsv").write_text("")
+                (self.out / "round-at").write_text("0\n")
+                (self.out / "round-next").unlink(missing_ok=True)
+                code, output, log = self.run_round(refuse=" ".join(map(str, range(first, 60))), SPARE="0")
+                self.assertEqual((code, output["count"], self.numbers()), (0, "1", [1]), log)
+                self.assertEqual(self.tries(), {1: 1, 2: 1})        # (3 was not read: no try, and the next in line)
+                self.assertEqual((self.out / "round-next").read_text(), "3\n")
+                self.assertIn("The round stops at 1 of 2 pull requests", self.summary)
+                self.assertLessEqual(sum(self.slept), 720)
+        (self.out / "round-at").write_text("0\n")
+        code, _, log = self.run_round()
+        self.assertEqual((code, self.numbers()), (0, [3, 4]), log)
+        (self.out / "round-at").write_text("0\n")
+        (self.out / "tried.tsv").write_text("")
+        (self.out / "round-next").unlink(missing_ok=True)
+        output = self.run_round(refuse=" ".join(map(str, range(merges[1], 60))), SPARE="0")[1]
+        self.assertEqual(self.numbers(), [1])
+        self.unpack(output)     # the jobs' checkout is whole after a stopped round
 
     def test_incomplete_census_never_makes_a_round_or_changes_history(self):
         self.pull(1, "proofs/P1.lean")
@@ -927,7 +1143,7 @@ for attempt in 1 2 3; do record "$BC/prepared" "$PR" "$MERGE" "$HEAD"; done
         self.assertIn("#2: the round's files have more than 2,500,000 bytes together", self.summary)
         self.assertEqual(self.tries(), {n: 1 for n in (1, 2, 3, 4, 5)})
         self.assertIn("1\t", (self.out / "deferred.tsv").read_text())
-        self.assertEqual((self.t / "asked").read_text().splitlines(), [f"proofs/P{n}.lean" for n in range(1, 5)])
+        self.assertEqual(sorted((self.t / "asked").read_text().splitlines()), [f"proofs/P{n}.lean" for n in range(1, 5)])
         have = git(self.work, "cat-file", "--batch-check", "--batch-all-objects")
         for number, name, there in ((1, "P1", False), (2, "P2", False), (3, "P3", True), (5, "A", False)):
             blob = git(self.hub, "rev-parse", f"refs/pull/{number}/head:proofs/{name}.lean")
@@ -1002,7 +1218,7 @@ worker
             work.mkdir()
             shutil.copy(self.out / "recheck.tsv", work)
             subprocess.run(["bash", bc / "worker.sh", "worker"], check=True, stdout=subprocess.DEVNULL, timeout=60, env={
-                **ENV, "GIT_NO_LAZY_FETCH": "1", "BC": str(work), "WS": str(job), "SHARD": str(shard), "SHARDS": "16", "LANES": "2", "BATCH_REMOTE": "1",
+                **ENV, "GIT_NO_LAZY_FETCH": "1", "BC": str(work), "WS": str(job), "SHARD": str(shard), "SHARDS": "32", "LANES": "2", "BATCH_REMOTE": "1",
                 "BATCH_DEADLINE": str(int(time.time()) + 50), "BATCH_ROUND": str(self.out / "round.tsv"),
                 "GH_TOKEN": ""})
         verdicts = {}
@@ -1015,6 +1231,102 @@ worker
         self.assertIn("already proved: proofs/Done.p.lean is on main", verdicts[2]["reason"])
         self.assertIn("must add exactly one file", verdicts[3]["reason"])
         self.assertEqual({n: v["head"] for n, v in verdicts.items()}, self.heads)
+
+    def test_the_contents_come_from_the_rest_api_when_git_is_refused_twice(self):
+        self.pull(1, "proofs/New.q.lean")
+        blobs = self.t / "asked.blobs"
+        for more, reads, asked in (({}, 4, True), ({"WRONG": "1"}, 5, True), ({"SPARE": "5000"}, 5, False), ({"SPARE": "?"}, 5, False)):
+            with self.subTest(**more):
+                blobs.write_text("")
+                self.census()
+                (self.out / "round-at").write_text("0\n")
+                (self.out / "tried.tsv").write_text("")
+                code, output, log = self.run_round(refuse="3 4", **more)     # (the listing, the merge commits, the contents)
+                self.assertEqual((code, output.get("count"), len(self.reads)), (0, "1", reads), log)
+                self.assertEqual(bool(blobs.read_text()), asked)
+        blobs.write_text("")
+        (self.out / "round-at").write_text("0\n")
+        (self.out / "tried.tsv").write_text("")
+        output = self.run_round(refuse="3 4")[1]
+        job = self.unpack(output)                                               # everything a job needs, by its own id
+        head = self.heads[1]
+        text = git(job, "--no-lazy-fetch", "show", f"{head}:proofs/New.q.lean")
+        self.assertIn("OMA.solution", text)
+
+    def test_a_refused_description_is_asked_again(self):
+        for number in range(1, 10):
+            self.pull(number, f"proofs/P{number}.lean")
+        self.census()
+        code, output, log = self.run_round(ONCE="1")
+        self.assertEqual((code, output["count"]), (0, "9"), log)
+        self.assertEqual({*(self.t / "asked").read_text().split()}, {f"proofs/P{n}.lean" for n in range(1, 10)})
+
+    def test_the_429_answers_are_counted(self):
+        self.pull(1, "proofs/P1.lean")
+        self.census()
+        page, env = self.t / "page", {**ENV, "RUNNER_TEMP": str(self.t), "GITHUB_RUN_ID": "7", "OUT": str(self.out)}
+        count = lambda: subprocess.run(["bash", "-e", "-c", self.step("Count the 429 answers")], check=True,
+                                       env={**env, "GITHUB_STEP_SUMMARY": str(page)}, stderr=subprocess.DEVNULL)
+        code, _, log = self.run_round(refuse="1 3", checkout_refuse="1", ONCE="1")
+        count()
+        self.assertEqual((code, (self.out / "met.tsv").read_text()), (0, "7\t3\t1\n"), log)
+        self.assertEqual(page.read_text(), "- GitHub 429 answers in this census: Git 3, REST 1\n")
+        (self.t / "met429").unlink()
+        count()
+        self.assertFalse((self.out / "met.tsv").exists())
+        self.assertIn("in this census: unknown\n", page.read_text())
+
+    def test_a_check_alone_does_not_start_late(self):
+        """The first round's job has no time left for it: no verdict, handed on. The next one starts with it, alone."""
+        script = (ROOT / "tools/batch_check.sh").read_text().split('\ncase "$CMD" in')[0] + """
+sandbox() { echo "$(<"$1/file") $CHECK_MEM" >> "$BC/sandboxed"
+  if [[ $(<"$1/file") == *Slow* && ${FAULTS:-} == 1 ]]; then command sleep 13; echo '{"verdict":"fault","reason":"checker produced no verdict: out of memory"}' > "$1/verdict.json"
+  elif [[ $(<"$1/file") == *Slow* ]]; then echo '{"verdict":"rejected","reason":"timeout: over 30 minutes"}' > "$1/verdict.json"
+  else echo '{"verdict":"accepted","reason":""}' > "$1/verdict.json"; fi; }
+sleep() { command sleep 0.1; }
+worker
+"""
+        self.pull(1, "proofs/Slow.lean")
+        self.pull(2, "proofs/Quick.lean")
+        self.pull(3, "proofs/Other.lean")
+        self.census()
+        self.limits(SHARDS=1)
+        output = self.run_round()[1]
+        job, now = self.unpack(output), int(time.time())
+        (self.t / "worker.sh").write_text(script)
+
+        def work(name, until, deadline=50, **more):
+            bc = self.t / name
+            bc.mkdir()
+            shutil.copy(self.out / "recheck.tsv", bc)
+            subprocess.run(["bash", self.t / "worker.sh", "worker"], check=True, stdout=subprocess.DEVNULL, timeout=80, env={
+                **ENV, "GIT_NO_LAZY_FETCH": "1", "BC": str(bc), "WS": str(job), "SHARD": "0", "SHARDS": "32", "LANES": "2",
+                "CHECK_MEM": "6G", "BATCH_DEADLINE": str(int(time.time()) + deadline), "BATCH_ALONE_UNTIL": str(int(time.time()) + until),
+                "BATCH_ROUND": str(self.out / "round.tsv"), "GH_TOKEN": "", **more})
+            lines = lambda file: file.read_text().splitlines() if file.exists() else []
+            answers = {row["pr"]: row["verdict"] for row in map(json.loads, lines(bc / "verdicts.jsonl"))}
+            return lines(bc / "sandboxed"), answers, [row.split("\t") for row in lines(bc / "pub/alone.tsv")], lines(bc / "done.tsv")
+
+        ran, answers, handed, done = work("late", 0)
+        self.assertEqual(sorted(ran), ["proofs/Other.lean 6G", "proofs/Quick.lean 6G", "proofs/Slow.lean 6G"])     # each once
+        self.assertEqual(answers, {2: "accepted", 3: "accepted"})
+        self.assertEqual([row[:2] for row in handed], [["1", self.heads[1]]])
+        self.assertTrue(now <= int(handed[0][2]) <= time.time())
+        self.assertFalse([row for row in done if row.startswith("1\t")])
+        # in time: checked alone in the same round, as before
+        ran, answers, handed, _ = work("early", 50)
+        self.assertEqual((sorted(ran)[-2:], answers[1], handed), (["proofs/Slow.lean 13G", "proofs/Slow.lean 6G"], "rejected", []))
+        # handed on: first and at once alone, with the memory of a check alone; then the others
+        rows = [row + ["alone"] * (row[1] == "1") for row in self.rows()]
+        (self.out / "round.tsv").write_text("".join("\t".join(row) + "\n" for row in rows))
+        ran, answers, handed, _ = work("next", 50)
+        self.assertEqual((ran[0], len(ran)), ("proofs/Slow.lean 13G", 3))
+        self.assertEqual((answers, handed), ({1: "rejected", 2: "accepted", 3: "accepted"}, []))
+        # no verdict from its first turn, and it is late again: not handed on a second time, nor checked on and on
+        ran, answers, handed, done = work("again", 12, FAULTS="1")
+        self.assertEqual([row for row in ran if "Slow" in row], ["proofs/Slow.lean 13G", "proofs/Slow.lean 6G"])
+        self.assertEqual((answers, handed), ({2: "accepted", 3: "accepted"}, []))
+        self.assertFalse([row for row in done if row.startswith("1\t")])
 
     def test_the_artifact_is_the_one_the_census_made(self):
         self.pull(1, "proofs/New.q.lean")
@@ -1069,6 +1381,8 @@ if 'artifacts?name=bcensus' in url:
     print('1\\t7')
 elif 'artifacts?name=bv-' in url:
     if mode == 'shard': sys.exit(1)
+    shard = url.split('name=bv-')[1].split('&')[0]
+    if (Path(os.environ['FIXTURE']) / f'bv-{shard}.zip').exists(): print(f'5{shard}\\t7')
     if mode in ('expired', 'expired-after-page', 'page-limit'):
         expired = mode == 'expired' or (mode == 'expired-after-page' and not url.endswith('page=1'))
         for i in range(10): print(f'{100 + i}\\t8\\t{str(expired).lower()}')
@@ -1080,6 +1394,8 @@ elif url.endswith('/actions/runs/7'):
 elif url.endswith('/artifacts/1/zip'):
     if mode == 'prev-zip': sys.exit(1)
     sys.stdout.buffer.write((Path(os.environ['FIXTURE']) / 'prev.zip').read_bytes())
+elif '/artifacts/5' in url:
+    sys.stdout.buffer.write((Path(os.environ['FIXTURE']) / f"bv-{url.split('/artifacts/5')[1][0]}.zip").read_bytes())
 elif url.endswith('/branches/merger-state'):
     if mode == 'checkpoint': sys.exit(1)
     print('b' * 40 + '\\t2026-12-21T23:59:00Z')
@@ -1147,6 +1463,54 @@ elif not url.startswith('search/'):
         self.assertEqual({*(self.out / "memory.tsv").read_text().splitlines()}, kept)
         choose = runpy.run_path(str(ROOT / ".github/batch_round.py"))["choose"]
         self.assertEqual(choose(self.out, {("1", a), ("2", b), ("2", a)}, {("2", b): 0}, {}, "", 400), [("2", a)])
+
+    def test_what_a_job_handed_on_is_kept_for_a_week(self):
+        a, now = "a" * 40, 1797897600
+        self.previous["alone.tsv"] = (f"3\t{a}\t{now - 100}\n2\t{a}\t{now - 300}\n3\t{a}\t{now - 200}\n3\t{a}\t{now - 100}\n"
+                                      f"4\t{a}\t{now - 700000}\n5\tshort\t{now}\n6\t{a}\n")
+        self.assertEqual(self.run_census().returncode, 0)
+        kept = [f"2\t{a}\t{now - 300}", f"3\t{a}\t{now - 200}", f"3\t{a}\t{now - 100}"]
+        self.assertEqual((self.out / "alone.tsv").read_text().splitlines(), kept)
+        del self.previous["alone.tsv"]                       # (a census of before)
+        self.assertEqual(self.run_census().returncode, 0)
+        self.assertEqual((self.out / "alone.tsv").read_text(), "")
+
+    def test_the_page_says_what_the_last_round_met_and_gave(self):
+        a, since, page = "a" * 40, 1797890000, self.t / "page"
+        self.env.update(MAX_SHARDS="3", GITHUB_STEP_SUMMARY=str(page), RUNNER_TEMP=str(self.t))
+        verdict = lambda pr, t, word="accepted": json.dumps(dict(pr=pr, head=a, t=t, verdict=word)) + "\n"
+
+        def job(number, **files):
+            with zipfile.ZipFile(self.t / f"bv-{number}.zip", "w") as archive:
+                for name, text in {"done.tsv": "", "verdicts.jsonl": "", "killed": "", "met.tsv": "9\t0\t0\n", **files}.items():
+                    archive.writestr(name, text)
+
+        def last():
+            page.write_text("")
+            result = self.run_census()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return page.read_text().split("jobs): ")[-1]
+        self.assertIn("(run unknown, 0 pull requests, 0 jobs)", last() and page.read_text())        # (a census of before)
+        self.assertEqual(page.read_text().count("unknown ("), 5)
+        self.previous.update({"tried.tsv": "", "round-at": f"{since}\n", "met.tsv": "9\t4\t2\n", "round.tsv": "".join(
+            f"{n % 3}\t{n}\t{a}\t{a}\tproofs/P{n}.lean\n" for n in range(6))})
+        # Published again from before, a fault, one twice, one of another job: no verdict of this job in this round.
+        full = {"verdicts.jsonl": verdict(3, since - 5) + verdict(3, since + 5, "fault") + verdict(3, since + 9, "rejected")
+                + verdict(3, since + 10) + verdict(77, since + 9), "killed": "6G\n13G\n", "alone.tsv": f"3\t{a}\t{since + 9}\n", "ended": ""}
+        job(0, **full)
+        job(1, **{"met.tsv": "9\t1\t0\n", "verdicts.jsonl": verdict(4, since + 5), "ended": ""})
+        job(2, ended="")
+        self.assertEqual(last(), "GitHub 429 answers: Git 5, REST 2; checks killed for memory: 2; "
+                                 "checks handed to the next round: 1; verdicts given: 2\n")
+        # Job 1 is lost after an upload; then job 2 before its first one: its newest artifact is an older round's.
+        job(1, **{"met.tsv": "9\t1\t0\n", "verdicts.jsonl": verdict(4, since + 5)})
+        lost = "1 of 3 jobs did not report)"
+        self.assertEqual(last(), f"GitHub 429 answers: Git 5, REST 2; checks killed for memory: unknown (at least 2, {lost}; "
+                                 f"checks handed to the next round: unknown (at least 1, {lost}; verdicts given: unknown (at least 2, {lost}\n")
+        job(1, ended="")
+        job(2, **{**full, "met.tsv": "8\t0\t0\n"})
+        self.assertIn("Git unknown (at least 4, 1 of 4 jobs did not report), REST unknown (at least 2, 1 of 4", last())
+        self.assertIn(f"verdicts given: unknown (at least 1, {lost}\n", page.read_text())
 
     def check_fault_receipt(self, mark, age, *, queued=False, other_head=False, strict="1"):
         head, when = "a" * 40, int(time.time())

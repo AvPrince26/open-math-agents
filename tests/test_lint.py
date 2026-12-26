@@ -74,6 +74,9 @@ lint(PF, f"import {P['module']}\nimport Mathlib.Tactic\n\nset_option maxHeartbea
 lint(PF, PROOF_HEAD + f"theorem OMA.solution : type_of% @{P['decl']} := by\n  sorry\n", False, "sorry", "attack: sorry")
 lint(PF, PROOF_HEAD + "axiom cheat : False\n" + f"theorem OMA.solution : type_of% @{P['decl']} := cheat.elim\n", False, "axiom", "attack: axiom")
 lint(PF, PROOF_HEAD + f"theorem OMA.solution : type_of% @{P['decl']} := {P['decl']}\n", False, "upstream declaration", "attack: reuse the sorried upstream theorem")
+escaped = next(p for p in CAT["problems"] if p["id"] == "Hadamard.HadamardConjecture.variants.167")
+lint(f"proofs/{escaped['id']}.lean", f"import {escaped['module']}\n\ntheorem OMA.solution : type_of% @{escaped['decl']} := {escaped['decl']}'' s\n",
+     False, "upstream declaration", "proof: apostrophes after an escaped identifier start a new token")
 lint(PF, PROOF_HEAD + f"theorem OMA.solution : type_of% @{P['decl']} := by\n  native_decide\n", False, "native_decide", "attack: native_decide")
 lint(PF, PROOF_HEAD + "#eval IO.println 1\n" + f"theorem OMA.solution : type_of% @{P['decl']} := by\n  simp\n", False, "#eval", "attack: #eval")
 lint(PF, PROOF_HEAD + "run_cmd pure ()\n" + f"theorem OMA.solution : type_of% @{P['decl']} := by\n  simp\n", False, "run_cmd", "attack: run_cmd")
@@ -290,6 +293,13 @@ os.remove(os.path.join(tmp, f"reductions/{GONE}.R1.lean"))
 # a proof of a problem first stated here, once the statement is merged
 open(os.path.join(tmp, SF), "w").write(GOOD_ST)
 lint(f"proofs/{U}.lean", f"import OMAStatements.S_{SAN(U)}\n\ntheorem OMA.solution : type_of% @{SNS}.main := by\n  intro n\n  rfl\n", True, name="proof of a statement merged here")
+prime = (f"import OMAStatements.S_{SAN(U)}\n\ntheorem {SNS}.main' : ∀ n : ℕ, {SNS}.Good n := by intro n; rfl\n"
+         f"theorem OMA.solution : type_of% @{SNS}.main := {SNS}.main'\n")
+lint(f"proofs/{U}.lean", prime, True, name="proof: primed helper is distinct from the upstream theorem")
+lint(f"proofs/{U}.lean", prime.replace(".main'\n", ".main\n"), False, "upstream declaration",
+     "proof: a primed helper does not excuse direct reuse")
+lint(f"proofs/{U}.lean", prime.replace(".main'\n", ".main/- gap -/'x'\n"), False, "upstream declaration",
+     "proof: a character after a comment does not prime the upstream name")
 out = lint(f"proofs/{U}.lean", f"import OMAStatements.S_{SAN(U)}\n\ntheorem OMA.disproof : ¬ (type_of% @{SNS}.main) := by\n  simp\n", True, name="refutation of a statement merged here")
 assert out.get("polarity") == "disproof"
 
@@ -378,6 +388,26 @@ if _main_phys.is_dir():
     _clash = sorted(_ids & (_cat | _extra))
     print(("PASS" if not _clash else "FAIL"), "physics ids do not collide with mathematics ids", _clash or "")
     failures += bool(_clash)
+
+# Computer-science problems answered by a Lean proof: data/cs_lean.json is their permanent record.
+_cs = Path(tmp, "data/cs_lean.json")
+def cs_record(**k):
+    _cs.write_text(json.dumps({"open": True, "problems": {"toy-cs-lean-problem": {}, "toy-cs-twin": {}, "BAD id": {}}, "twins": {"toy-cs-twin": {"same": "x"}}, **k}))
+def cs_lint(want, name, pid="toy-cs-lean-problem"):
+    lint(f"statements/{pid}.lean", GOOD_ST.replace(SNS, "OMA.S_" + SAN(pid)), want, None if want else "not a problem waiting for a statement", name=name)
+cs_lint(False, "computer-science statement without a record")
+cs_record(open=False)
+cs_lint(False, "computer-science statement before the section opens")
+cs_record()
+cs_lint(True, "computer-science statement (recorded, open, whatever the list says today)")
+cs_lint(False, "computer-science statement for a problem the catalogue already has", "toy-cs-twin")
+lint("proofs/toy-cs-lean-problem.lean", "import Mathlib\n\ntheorem OMA.solution : True := trivial\n", False, "has no Lean statement yet",
+     name="computer-science proof before its statement")
+_cs.write_text("{not json")
+cs_lint(False, "computer-science record that cannot be read")
+cs_record(problems=["toy-cs-lean-problem"])
+cs_lint(False, "computer-science record of the wrong shape")
+_cs.unlink()
 
 # ---- --merged / --code: what a check compiles beside the submission on a contributor's machine ------------------------
 def lint_mode(args, expect_ok, must_mention=None, name="", checked=None):

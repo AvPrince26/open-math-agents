@@ -1,110 +1,98 @@
 import OMAStatements.S_mo_414492
+import Mathlib
 
-open OMA.S_mo_414492 MvPolynomial
+open MvPolynomial
 
-namespace OMA.P_mo_414492
+namespace OMA_Helpers
+open OMA.S_mo_414492
 
-private lemma eval_products {F I : Type} [Field F] [Fintype I] {d k : ℕ}
-    (r : I → Fin (k + 1)) (z : Params d r → F) (i : I) (a b : Fin d) :
-    eval z (products r X i a b) = products r z i a b := by
-  simp [products, Matrix.mul_apply]
-
-private lemma map_eval_pencil_products {F I : Type} [Field F] [Fintype I] {d k : ℕ}
-    (r : I → Fin (k + 1)) (z : Params d r → F) :
-    MvPolynomial.map (eval z) (pencil (d := d) (products r X)) = pencil (products r z) := by
-  simp only [pencil, RingHom.map_det]
+theorem map_pencil {I : Type} [Fintype I] {d : ℕ} {R S : Type} [CommRing R] [CommRing S]
+    (g : R →+* S) (A : I → Sq d R) :
+    MvPolynomial.map g (pencil A) = pencil (fun i => (A i).map g) := by
+  unfold pencil
+  rw [RingHom.map_det]
   congr 1
   ext a b
-  simp [Matrix.of_apply, map_sum, map_mul, map_X, map_C, eval_products]
+  simp [map_sum]
 
-private lemma map_eval_discrepancy {F I : Type} [Field F] [Fintype I] {d k : ℕ}
-    (f : MvPolynomial I F) (r : I → Fin (k + 1)) (z : Params d r → F) :
+theorem key {I : Type} [Fintype I] {d k : ℕ} {F : Type} [Field F]
+    (f : MvPolynomial I F) (r : I → Fin (k+1)) (z : Params d r → F) :
     MvPolynomial.map (eval z) (discrepancy f d r) = pencil (products r z) - f := by
-  rw [discrepancy, map_sub, map_eval_pencil_products, MvPolynomial.map_map]
-  have hcomp : (eval z).comp C = RingHom.id F := by
-    ext c
-    simp
-  rw [hcomp, MvPolynomial.map_id]
+  unfold discrepancy
+  rw [map_sub, map_pencil, MvPolynomial.map_map]
+  have h1 : (eval z).comp (C : F →+* MvPolynomial (Params d r) F) = RingHom.id F := by
+    ext x; simp
+  rw [h1, MvPolynomial.map_id]
+  congr 2
+  funext i
+  unfold products
+  rw [Matrix.map_mul]
+  congr 1 <;> ext <;> simp
 
-private lemma eval_eq_zero_of_pencil_eq {F I : Type} [Field F] [Fintype I] {d k : ℕ}
-    (f : MvPolynomial I F) (r : I → Fin (k + 1)) (z : Params d r → F)
-    (h : pencil (products r z) = f) :
-    ∀ g ∈ testIdeal f d r, eval z g = 0 := by
-  intro g hg
-  rw [testIdeal] at hg
-  refine Submodule.span_induction ?_ ?_ ?_ ?_ hg
-  · rintro _ ⟨m, _, rfl⟩
-    rw [← coeff_map, map_eval_discrepancy, h, sub_self, coeff_zero]
-  · simp
-  · intro x y _ _ hx hy
-    simp [hx, hy]
-  · intro a x _ hx
-    simp [hx]
-
-private lemma pencil_eq_of_eval_eq_zero {F I : Type} [Field F] [Fintype I] {d k : ℕ}
-    (f : MvPolynomial I F) (r : I → Fin (k + 1)) (z : Params d r → F)
-    (h : ∀ g ∈ testIdeal f d r, eval z g = 0) :
-    pencil (products r z) = f := by
-  rw [← sub_eq_zero, ← map_eval_discrepancy f r z]
-  ext m
-  rw [coeff_map, coeff_zero]
-  by_cases hm : m ∈ (discrepancy f d r).support
-  · exact h _ (Ideal.subset_span ⟨m, hm, rfl⟩)
-  · simp [notMem_support_iff.mp hm]
-
-private lemma exists_factorization {F : Type} [Field F] {d : ℕ} (M : Sq d F) :
-    ∃ (B : Matrix (Fin d) (Fin M.rank) F) (C : Matrix (Fin M.rank) (Fin d) F),
-      B * C = M := by
-  let e : Module.Basis (Fin M.rank) F (LinearMap.range M.mulVecLin) :=
-    Module.finBasis F (LinearMap.range M.mulVecLin)
-  refine ⟨Matrix.of fun a j => (e j).val a,
-    Matrix.of fun j b => e.repr ⟨M.mulVec (Pi.single b 1), ⟨Pi.single b 1, rfl⟩⟩ j, ?_⟩
-  ext a b
-  have hrepr := congrArg (fun v : LinearMap.range M.mulVecLin => v.val a)
-    (e.sum_repr ⟨M.mulVec (Pi.single b 1), ⟨Pi.single b 1, rfl⟩⟩)
-  simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower, Finset.sum_apply,
-    Pi.smul_apply, smul_eq_mul] at hrepr
+theorem factor {d : ℕ} {F : Type} [Field F] (A : Matrix (Fin d) (Fin d) F) :
+    ∃ B : Matrix (Fin d) (Fin A.rank) F, ∃ C : Matrix (Fin A.rank) (Fin d) F, A = B * C := by
+  let V := LinearMap.range A.mulVecLin
+  have hV : Module.finrank F V = A.rank := rfl
+  let b := Module.finBasisOfFinrankEq F V hV
+  have hmem : ∀ c : Fin d, (fun a => A a c) ∈ V := by
+    intro c
+    refine ⟨Pi.single c 1, ?_⟩
+    ext a
+    simp [Matrix.mulVec, dotProduct, Pi.single_apply]
+  refine ⟨Matrix.of fun a j => (b j : Fin d → F) a,
+    Matrix.of fun j c => b.repr ⟨_, hmem c⟩ j, ?_⟩
+  ext a c
+  have := congrArg (fun v : V => (v : Fin d → F) a) (b.sum_repr ⟨_, hmem c⟩)
+  simp only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
+    smul_eq_mul] at this
   rw [Matrix.mul_apply]
-  calc ∑ j : Fin M.rank, (e j).val a *
-          e.repr ⟨M.mulVec (Pi.single b 1), ⟨Pi.single b 1, rfl⟩⟩ j
-      = ∑ j : Fin M.rank,
-          e.repr ⟨M.mulVec (Pi.single b 1), ⟨Pi.single b 1, rfl⟩⟩ j * (e j).val a :=
-          Finset.sum_congr rfl fun j _ => mul_comm _ _
-    _ = M.mulVec (Pi.single b 1) a := hrepr
-    _ = M a b := by simp [Matrix.mulVec_single, Matrix.col_apply]
+  simp only [Matrix.of_apply]
+  rw [← this]
+  apply Finset.sum_congr rfl
+  intro j _
+  ring
 
-end OMA.P_mo_414492
+end OMA_Helpers
 
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_414492.main := by
   intro F I _ _ _ f d k
   constructor
-  · rintro ⟨A, hrank, hpencil⟩
-    let r : I → Fin (k + 1) := fun i => ⟨(A i).rank, Nat.lt_succ_of_le (hrank i)⟩
-    have hfac : ∀ i : I, ∃ (B : Matrix (Fin d) (Fin (r i).val) F)
-        (C : Matrix (Fin (r i).val) (Fin d) F), B * C = A i :=
-      fun i => OMA.P_mo_414492.exists_factorization (A i)
-    choose B C hBC using hfac
-    let z : Params d r → F := fun p =>
-      match p.2 with
-      | .inl (a, j) => B p.1 a j
-      | .inr (j, b) => C p.1 j b
-    have hprod : products r z = A := by
+  · rintro ⟨A, hA, hf⟩
+    choose B C hBC using fun i => factor (A i)
+    let r : I → Fin (k+1) := fun i => ⟨(A i).rank, by have := hA i; omega⟩
+    let z : OMA.S_mo_414492.Params d r → F := fun p => match p with
+      | ⟨i, .inl (a, j)⟩ => B i a j
+      | ⟨i, .inr (j, b)⟩ => C i j b
+    have hprod : OMA.S_mo_414492.products r z = A := by
       funext i
-      ext a b
-      have hi := congrFun (congrFun (hBC i) a) b
-      simpa [products, z, Matrix.mul_apply] using hi
+      rw [hBC i]
+      rfl
     refine ⟨r, fun h1 => ?_⟩
-    have h0 := OMA.P_mo_414492.eval_eq_zero_of_pencil_eq f r z (by rw [hprod, hpencil]) 1 h1
-    simp at h0
-  · rintro ⟨r, hnot⟩
-    have hne : testIdeal f d r ≠ ⊤ := fun htop => hnot (htop.symm ▸ Submodule.mem_top)
-    obtain ⟨M, hMmax, hle⟩ := Ideal.exists_le_maximal (testIdeal f d r) hne
-    obtain ⟨z, hz⟩ := MvPolynomial.eq_vanishingIdeal_singleton_of_isMaximal F hMmax
-    have heval : ∀ g ∈ testIdeal f d r, eval z g = 0 := by
-      intro g hg
-      have hgM : g ∈ MvPolynomial.vanishingIdeal F {z} := hz ▸ hle hg
-      simpa [MvPolynomial.mem_vanishingIdeal_singleton_iff] using hgM
-    refine ⟨products r z, fun i => ?_, OMA.P_mo_414492.pencil_eq_of_eval_eq_zero f r z heval⟩
-    exact (Matrix.rank_mul_le_left _ _).trans
-      ((Matrix.rank_le_card_width _).trans (by
-        simpa [Fintype.card_fin] using Nat.le_of_lt_succ (r i).isLt))
+    have hle : OMA.S_mo_414492.testIdeal f d r ≤ RingHom.ker (eval z) := by
+      apply Ideal.span_le.2
+      rintro _ ⟨m, -, rfl⟩
+      simp only [SetLike.mem_coe, RingHom.mem_ker]
+      rw [← coeff_map, key, hprod, hf, sub_self, coeff_zero]
+    have := hle h1
+    rw [RingHom.mem_ker, map_one] at this
+    exact one_ne_zero this
+  · rintro ⟨r, hr⟩
+    obtain ⟨M, hM, hle⟩ := Ideal.exists_le_maximal _
+      (by rwa [Ne, Ideal.eq_top_iff_one] : OMA.S_mo_414492.testIdeal f d r ≠ ⊤)
+    obtain ⟨z, hz⟩ := eq_vanishingIdeal_singleton_of_isMaximal F hM
+    refine ⟨OMA.S_mo_414492.products r z, fun i => ?_, ?_⟩
+    · unfold OMA.S_mo_414492.products
+      refine (Matrix.rank_mul_le_left _ _).trans ((Matrix.rank_le_width _).trans ?_)
+      have := (r i).isLt
+      omega
+    · have h0 : MvPolynomial.map (eval z) (OMA.S_mo_414492.discrepancy f d r) = 0 := by
+        ext m
+        rw [coeff_map, coeff_zero]
+        by_cases hm : m ∈ (OMA.S_mo_414492.discrepancy f d r).support
+        · have := hle (Ideal.subset_span ⟨m, hm, rfl⟩)
+          rw [hz, mem_vanishingIdeal_singleton_iff] at this
+          simpa [MvPolynomial.coe_aeval_eq_eval] using this
+        · rw [notMem_support_iff.1 hm, map_zero]
+      rw [key] at h0
+      exact sub_eq_zero.1 h0

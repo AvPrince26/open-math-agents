@@ -1,47 +1,34 @@
 import OMAReductions.R_Mandelbrot_volume_frontier_multibrotSet_eq_zero_R1
-import Mathlib
 
-open MeasureTheory Mandelbrot Filter Bornology
+-- Credit: @casadipietra
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/aab9947afedf3433afc50e54e0703b5433afbeda/proofs/Mandelbrot.volume_frontier_multibrotSet_eq_zero.R1.H1.lean
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/aab9947afedf3433afc50e54e0703b5433afbeda/reductions/Mandelbrot.volume_frontier_multibrotSet_eq_zero.R2.lean (degenerate-exponent argument by @chenran818)
 
-lemma OMA.Mand.not_tendsto_of_bdd (f : ℕ → ℂ) (B : ℝ) (hB : ∀ k, ‖f k‖ ≤ B) :
-    ¬ Tendsto f atTop (cobounded ℂ) := by
-  intro h
-  have h2 := (tendsto_norm_cobounded_atTop.comp h).eventually_gt_atTop B
-  obtain ⟨k, hk⟩ := h2.exists
-  exact absurd (hB k) (not_le.2 hk)
+open MeasureTheory Mandelbrot Filter
 
 theorem OMA.solution : OMA.R_Mandelbrot_volume_frontier_multibrotSet_eq_zero_R1.H1 := by
   intro n hn
   interval_cases n
-  · have hset : multibrotSet 0 = Set.univ := by
+  · have hs : multibrotSet 0 = Set.univ := by
       ext c
-      simp only [multibrotSet, Set.mem_ofPred_eq, Set.mem_univ, iff_true]
-      apply OMA.Mand.not_tendsto_of_bdd _ ‖1 + c‖
-      intro k
-      cases k with
-      | zero => simp
-      | succ k => rw [Function.iterate_succ_apply', pow_zero]
-    rw [hset, frontier_univ, measure_empty]
-  · have hiter : ∀ c : ℂ, ∀ k : ℕ, (fun z : ℂ => z ^ 1 + c)^[k] 0 = (k : ℂ) * c := by
-      intro c k
-      induction k with
-      | zero => simp
-      | succ k ih => rw [Function.iterate_succ_apply', ih, pow_one]; push_cast; ring
-    have hset : multibrotSet 1 = {0} := by
+      simp only [multibrotSet, Set.mem_setOf_eq, Set.mem_univ, iff_true]
+      intro h
+      rw [← tendsto_norm_atTop_iff_cobounded] at h
+      obtain ⟨K, hK⟩ := eventually_atTop.mp
+        (tendsto_atTop.1 h (‖(1 : ℂ) + c‖ + 1))
+      have hh := hK (K + 1) (by omega)
+      simp [Function.iterate_succ_apply'] at hh
+      linarith
+    simp [hs]
+  · have hs : multibrotSet 1 = {0} := by
       ext c
-      simp only [multibrotSet, Set.mem_ofPred_eq, Set.mem_singleton_iff]
-      constructor
-      · intro h
-        by_contra hc
-        apply h
-        rw [← tendsto_norm_atTop_iff_cobounded]
-        simp only [hiter, norm_mul, Complex.norm_natCast]
-        exact tendsto_natCast_atTop_atTop.atTop_mul_const (norm_pos_iff.2 hc)
-      · rintro rfl
-        apply OMA.Mand.not_tendsto_of_bdd _ 0
-        intro k
-        rw [hiter]
-        simp
-    rw [hset]
-    exact measure_mono_null (frontier_subset_closure.trans (by rw [closure_singleton]))
-      (measure_singleton 0)
+      simp only [multibrotSet, Set.mem_setOf_eq, Set.mem_singleton_iff]
+      rw [← tendsto_norm_atTop_iff_cobounded]
+      simp only [pow_one, add_right_iterate, zero_add,
+        ← Nat.cast_smul_eq_nsmul ℝ, norm_smul, Real.norm_natCast]
+      by_cases hc : c = 0
+      · simp [hc, not_tendsto_const_atTop]
+      · simpa [hc] using
+          (tendsto_natCast_atTop_atTop (R := ℝ)).atTop_mul_const (norm_pos_iff.mpr hc)
+    rw [hs]
+    exact measure_mono_null frontier_subset_closure (by simp)

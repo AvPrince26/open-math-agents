@@ -1,120 +1,108 @@
 import OMAStatements.S_mo_317707
-import Mathlib
 
 open OMA.S_mo_317707 Finset
-namespace OMA_Helpers
 
-lemma collapse (v : Fin 5) (L : Set Face) (hv : ({v} : Face) ∈ L)
-    (hne : ∀ a ∈ L, a.Nonempty)
-    (pair : ∀ a : Face, a.Nonempty → v ∉ a → (a ∈ L ↔ insert v a ∈ L)) :
-    Collapses L {{v}} := by
-  induction L using (show WellFounded ((· < ·) : Set Face → Set Face → Prop) from wellFounded_lt).induction with
-  | h L ih =>
-    let S := {a ∈ L | v ∉ a}
-    have erase (b : Face) (hb : b ∈ L) (h : b ≠ {v}) : b.erase v ∈ S := by
-      have ne : (b.erase v).Nonempty := by
-        by_cases he : v ∈ b
-        · apply nonempty_iff_ne_empty.mpr
-          intro e
-          exact h (by rw [← insert_erase he, e]; rfl)
-        · rw [erase_eq_of_notMem he]
-          exact hne b hb
-      refine ⟨(pair _ ne (notMem_erase _ _)).mpr ?_, notMem_erase _ _⟩
-      by_cases he : v ∈ b
-      · rwa [insert_erase he]
-      · rw [erase_eq_of_notMem he]
-        exact (pair b (hne b hb) he).mp hb
-    by_cases hs : S.Nonempty
-    · obtain ⟨a, ⟨ha, han⟩, hm⟩ := (Set.toFinite S).exists_maximal hs
-      have han' := hne a ha
-      have hab := (pair a han' han).mp ha
-      refine Collapses.step L _ a v ha han hab ?_ ?_
-      · intro b hb hsub
-        have hn : b ≠ {v} := by
-          rintro rfl
-          obtain ⟨i, hi⟩ := han'
-          exact han ((mem_singleton.mp (hsub hi)) ▸ hi)
-        have eq : a = b.erase v := by
-          have le : a ⊆ b.erase v := by
-            intro i hi
-            exact mem_erase.mpr ⟨by rintro rfl; contradiction, hsub hi⟩
-          exact Subset.antisymm le (hm (erase b hb hn) le)
+private def cone (v : Fin 5) (L : Finset Face) : Set Face :=
+  {b | b = {v} ∨ b.erase v ∈ L}
+
+private theorem collapse (v : Fin 5) (L : Finset Face)
+    (h : ∀ a ∈ L, a.Nonempty ∧ v ∉ a) : Collapses (cone v L) {{v}} := by
+  induction L using Finset.strongInductionOn with
+  | _ L ih =>
+    by_cases ht : L.Nonempty
+    · obtain ⟨a, ha, hm⟩ := L.exists_max_image Finset.card ht
+      obtain ⟨hne,hv⟩ := h a ha
+      have he : a.erase v = a := erase_eq_of_notMem hv
+      have hi : (insert v a : Face).erase v = a := erase_insert hv
+      have split (b : Face) (hb : b.erase v = a) : b = a ∨ b = insert v a := by
+        rw [← hb]
+        by_cases hx : v ∈ b
+        · exact Or.inr (insert_erase hx).symm
+        · exact Or.inl (erase_eq_of_notMem hx).symm
+      refine Collapses.step _ _ a v (Or.inr (he.symm ▸ ha : a.erase v ∈ L)) hv
+        (Or.inr (by rw [hi]; exact ha)) ?_ ?_
+      · intro b hb hab
+        have hs : a ⊆ b.erase v := by
+          intro i hx
+          exact mem_erase.mpr ⟨fun e => hv (e ▸ hx), hab hx⟩
+        rcases hb with rfl | hb
+        · obtain ⟨i, hx⟩ := hne
+          simpa using hs hx
+        · exact split b (eq_of_subset_of_card_le hs (hm _ hb)).symm
+      · have eq : {b ∈ cone v L | b ≠ a ∧ b ≠ insert v a} = cone v (L.erase a) := by
+          ext b
+          change (b = {v} ∨ b.erase v ∈ L) ∧ _ ↔ b = {v} ∨ b.erase v ∈ L.erase a
+          rw [mem_erase]
+          constructor
+          · rintro ⟨hb, h1, h2⟩
+            exact hb.imp_right fun hh => ⟨fun heq => (split b heq).elim h1 h2, hh⟩
+          · rintro (hb | ⟨h1,h2⟩)
+            · subst b
+              have hn : ({v} : Face).erase v ≠ a := by simp [hne.ne_empty.symm]
+              exact ⟨Or.inl rfl, fun e => hn (e ▸ he), fun e => hn (e ▸ hi)⟩
+            · exact ⟨Or.inr h2, fun e => h1 (e ▸ he), fun e => h1 (e ▸ hi)⟩
         rw [eq]
-        by_cases he : v ∈ b
-        · exact Or.inr (insert_erase he).symm
-        · exact Or.inl (erase_eq_of_notMem he).symm
-      · apply ih
-        · exact ⟨fun _ h => h.1, fun h => (h ha).2.1 rfl⟩
-        · refine ⟨hv, fun e => han (e ▸ mem_singleton_self v), ?_⟩
-          intro e
-          have := congrArg (fun b : Face => b.erase v) e
-          simp [han] at this
-          exact han'.ne_empty this.symm
-        · exact fun b h => hne b h.1
-        · intro b hb hn
-          have e : insert v b = insert v a ↔ b = a := by
-            constructor
-            · intro he
-              simpa [hn, han] using congrArg (fun c : Face => c.erase v) he
-            · exact fun he => by rw [he]
-          have e₁ : b ≠ insert v a := fun h => hn (h.symm ▸ mem_insert_self _ _)
-          have e₂ : insert v b ≠ a := fun h => han (h ▸ mem_insert_self _ _)
-          simp only [Set.mem_ofPred_eq, pair b hb hn, e, e₁, e₂, ne_eq, not_false_eq_true,
-            and_true, true_and]
-    · have eq : L = {{v}} := by
+        exact ih (L.erase a) (erase_ssubset ha) (fun b hb => h b (mem_of_mem_erase hb))
+    · have eq : cone v L = {{v}} := by
         ext b
-        exact ⟨fun hb => Set.mem_singleton_iff.mpr (by
-          by_contra h
-          exact hs ⟨_, erase b hb h⟩), fun h => (Set.mem_singleton_iff.mp h).symm ▸ hv⟩
+        simp [cone, not_nonempty_iff_eq_empty.mp ht]
       rw [eq]
-      exact Collapses.refl _
-
-lemma peak_pos {n : ℕ} [NeZero n] (x : Fin n → ℝ) (hx : ∑ i, x i = 1) :
-    0 < peak x := by
-  by_contra! h
-  have hh : ∑ i, x i ≤ 0 :=
-    sum_nonpos fun i hi => (le_sup' x hi).trans h
+      exact .refl _
+    
+private theorem positive {n : ℕ} [NeZero n] (x : Fin n → ℝ)
+    (h : (∑ i, x i) = 1) : 0 < peak x := by
+  by_contra! hn
+  have hle : ∑ i, x i ≤ 0 :=
+    sum_nonpos fun i hi => (le_sup' x hi).trans hn
   linarith
 
-lemma peak_cont {n : ℕ} [NeZero n] : Continuous (peak (n := n)) :=
-  Continuous.finset_sup'_apply (f := fun i (x : Fin n → ℝ) => x i)
-    univ_nonempty (fun i _ => continuous_apply i)
-
-end OMA_Helpers
-
-open OMA_Helpers
+private theorem cont {n : ℕ} [NeZero n] : Continuous (peak (n := n)) := by
+  exact Continuous.finset_sup'_apply univ_nonempty (fun i _ => continuous_apply i)
 
 theorem OMA.solution : type_of% @OMA.S_mo_317707.main := by
   constructor
   · intro v
-    exact collapse v _ (singleton_nonempty _) (fun _ h => h)
-      (fun a ha _ => iff_of_true ha (insert_nonempty _ _))
-  intro K t _ _
-  let A := fun p : Directions K => peak p.val.1
-  let B := fun p : Directions K => peak p.val.2
-  have ha (p : Directions K) : 0 < A p := peak_pos _ p.property.2.2.1
-  have hb (p : Directions K) : 0 < B p := peak_pos _ p.property.2.2.2.1
-  have hp (p : Directions K) := add_pos (ha p) (hb p)
-  let r := fun p => B p / (A p + B p)
-  have eq (p : Directions K) (s : ℝ) :
-      r p = s ↔ s * A p = (1 - s) * B p := by
-    unfold r
-    rw [div_eq_iff (hp p).ne']
-    constructor <;> intro h <;> linarith
-  have valid (p : Directions K) : 0 < r p ∧ r p < 1 ∧
-      r p * A p = (1 - r p) * B p :=
-    ⟨div_pos (hb p) (hp p), (div_lt_one (hp p)).mpr (by linarith [ha p]),
-      (eq p _).mp rfl⟩
-  have ca : Continuous A := peak_cont.comp continuous_subtype_val.fst
-  have cb : Continuous B := peak_cont.comp continuous_subtype_val.snd
-  have cr : Continuous r := cb.div (ca.add cb) (fun p => (hp p).ne')
-  refine ⟨{
-    toFun := fun q => ⟨(q.val.1, r q.val.1), valid _⟩
-    invFun := fun q => ⟨(q.val.1, t), rfl⟩
-    left_inv := fun q => Subtype.ext (Prod.ext rfl q.property.symm)
-    right_inv := fun q => Subtype.ext (Prod.ext rfl ((eq _ _).mpr q.property.2.2))
-    continuous_toFun := ?_
-    continuous_invFun := ?_ }, fun q => rfl⟩
-  · exact (continuous_subtype_val.fst.prodMk
-      (cr.comp continuous_subtype_val.fst)).subtype_mk _
-  · exact (continuous_subtype_val.fst.prodMk continuous_const).subtype_mk _
+    let L : Finset Face := univ.filter fun a => a.Nonempty ∧ v ∉ a
+    have eq : {a : Face | a.Nonempty} = cone v L := by
+      ext a
+      change a.Nonempty ↔ a = {v} ∨ a.erase v ∈ L
+      simp only [L, mem_filter, mem_univ, true_and, notMem_erase, not_false_eq_true,
+        and_true, nonempty_iff_ne_empty, Ne, erase_eq_empty_iff]
+      have h : ({v} : Face) ≠ ∅ := by simp
+      grind
+    rw [eq]
+    exact collapse v L (fun a ha => (mem_filter.mp ha).2)
+  · intro K t _ _
+    let x : Directions K → ℝ := fun p => peak p.val.1
+    let y : Directions K → ℝ := fun p => peak p.val.2
+    have hx (p) : 0 < x p := positive _ p.property.2.2.1
+    have hy (p) : 0 < y p := positive _ p.property.2.2.2.1
+    have hd (p) := add_pos (hx p) (hy p)
+    let r (p) := y p / (x p + y p)
+    have hr (p) : r p * x p = (1 - r p) * y p := by
+      unfold r
+      have hn := (hd p).ne'
+      field_simp
+      ring
+    let f : Level K t → Frontier K := fun q =>
+      ⟨(q.val.1, r q.val.1), div_pos (hy _) (hd _),
+        (div_lt_one (hd _)).mpr (lt_add_of_pos_left _ (hx _)), hr _⟩
+    let g : Frontier K → Level K t := fun q => ⟨(q.val.1, t), rfl⟩
+    have hcx : Continuous x := cont.comp (continuous_fst.comp continuous_subtype_val)
+    have hcy : Continuous y := cont.comp (continuous_snd.comp continuous_subtype_val)
+    have hcr : Continuous r := hcy.div (hcx.add hcy) (fun p => (hd p).ne')
+    refine ⟨⟨⟨f,g,?_,?_⟩,?_,?_⟩,fun _ => rfl⟩
+    · intro q
+      exact Subtype.ext (Prod.ext rfl q.property.symm)
+    · intro q
+      refine Subtype.ext (Prod.ext rfl ?_)
+      change r q.val.1 = q.val.2
+      apply (div_eq_iff (hd _).ne').mpr
+      have he : q.val.2 * x q.val.1 = (1 - q.val.2) * y q.val.1 := q.property.2.2
+      linarith
+    · change Continuous f
+      unfold f
+      fun_prop
+    · change Continuous g
+      unfold g
+      fun_prop

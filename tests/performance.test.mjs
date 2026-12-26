@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url);
 const stubs = {
   "server-only": "",
   "next/server": "export const NextResponse = Response;",
-  "@/lib/db": "export const deskOnline = true, getStats = async () => globalThis.fixture;",
+  "@/lib/db": "export const deskOnline = true, getStatsKept = async () => globalThis.fixture, statsAsOf = () => null;",
   "@/lib/d1": "export const catalogSearch = async () => [], problemDetail = null, problemDetails = null, excerpts = null;",
 };
 registerHooks({

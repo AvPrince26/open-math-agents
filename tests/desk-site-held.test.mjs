@@ -43,7 +43,7 @@ const STUBS = {
   "@/lib/edgecache": `export const cachedJSON = async (key, ttl, f) => f();`,
   "@/lib/acceptholds": `export const acceptHolds = () => (globalThis.__deskStub.accHang ? new Promise(() => {}) : Promise.resolve(globalThis.__deskStub.acc !== false));`,
   "@/lib/biology-openprs": `export const getOpenPrs = async () => new Map();`,
-  "@/lib/flags": `export const BIOLOGY_ENABLED = false, PHYSICS_ENABLED = false;`,
+  "@/lib/flags": `export const BIOLOGY_ENABLED = false, PHYSICS_ENABLED = false, CS_ENABLED = false, CHEMISTRY_ENABLED = false;`,
   "@/lib/catalog": `
     const P = (id) => ({ id, decl: id, title: id, kind: "open", source: "test", difficulty: 30, fields: [], fame: 1 });
     export const PROBLEMS = [P(${JSON.stringify(A)}), P(${JSON.stringify(B)})];
@@ -59,6 +59,9 @@ const STUBS = {
       getBioPending = async () => new Map(), deskOnlineFor = () => true;
     export const deskOnline = true, deskDown = () => false, hashIp = () => "h";
     export const getElsewhereReports = async () => ({}), getLiveMap = async () => globalThis.__deskStub.crowd ?? new Map();
+    // lib/norepeat.ts: what the handle released lately and the stale problems (null: none, the choice as before)
+    export const getNoRepeat = async (handle) => { const n = globalThis.__deskStub.norepeat; globalThis.__deskStub.norepeatAsked = [...(globalThis.__deskStub.norepeatAsked ?? []), handle];
+      return n ? { released: new Set(n.released ?? []), stale: new Set(n.stale ?? []) } : null; };
     export const getStats = async () => { const d = globalThis.__deskStub.statsDelay; if (d) await new Promise((r) => setTimeout(r, d));
       return { solved: globalThis.__deskStub.solved }; };
     export const getSteps = async (id) => [step(${JSON.stringify(A)}), step(${JSON.stringify(B)})].concat(globalThis.__deskStub.moreSteps ?? []).filter((s) => !id || s.id === id);
@@ -70,7 +73,7 @@ const STUBS = {
       if (S.claimDelay) await new Promise((r) => setTimeout(r, S.claimDelay));
       return { lease: "00000000-0000-0000-0000-000000000001", boardOn: false, ...(held ? { held: true } : {}) }; };`,
   "@/lib/desk": `export const bioLimit = async () => null, json = (b, status = 200) => new Response(JSON.stringify(b), { status }), clientIp = () => "1.1.1.1", guarded = (h) => h;`,
-  "@/lib/points": `export const points = () => 10, quotePoints = points, utilityOf = () => 1;`,
+  "@/lib/points": `export const points = () => 10, quotePoints = points, csPoints = () => 65, utilityOf = () => 1;`,
   "@/lib/site": `export const SITE = "https://example.invalid", REPO = "example/test";`,
   "@/lib/collab": `export const teamFields = () => ({});`,
   // no event runs unless a test sets event: { problems, step: (id) => is it one of the event's steps }

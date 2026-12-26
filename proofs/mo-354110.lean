@@ -2,103 +2,94 @@ import OMAStatements.S_mo_354110
 
 open OMA.S_mo_354110
 
-private noncomputable def scaleHom {A : Type} [Ring A] [Algebra ℚ A]
-    (𝒜 : ℤ → Submodule ℚ A) [DirectSum.Decomposition 𝒜] (c : ℚ) : A →ₗ[ℚ] A :=
-  (DirectSum.toModule ℚ ℤ A (fun n => (c ^ n) • (𝒜 n).subtype)).comp
+namespace OMA.P_mo_354110
+
+variable {A : Type} [Ring A] [Algebra ℚ A]
+variable (𝒜 : ℤ → Submodule ℚ A) [DirectSum.Decomposition 𝒜]
+
+def scaleDegrees (w : ℤ → ℚ) : A →ₗ[ℚ] A :=
+  (DirectSum.toModule ℚ ℤ A (fun i ↦ w i • (𝒜 i).subtype)).comp
     (DirectSum.decomposeLinearEquiv 𝒜).toLinearMap
 
-private lemma scaleHom_apply_mem {A : Type} [Ring A] [Algebra ℚ A]
-    (𝒜 : ℤ → Submodule ℚ A) [DirectSum.Decomposition 𝒜] (c : ℚ) (n : ℤ) {x : A}
-    (hx : x ∈ 𝒜 n) :
-    scaleHom 𝒜 c x = (c ^ n) • x := by
-  simp only [scaleHom, LinearMap.comp_apply, LinearEquiv.coe_coe]
-  rw [DirectSum.decomposeLinearEquiv_apply, DirectSum.decompose_of_mem 𝒜 hx]
-  erw [DirectSum.toModule_lof]
-  rfl
+lemma scaleDegrees_apply (w : ℤ → ℚ) {n : ℤ} {x : A} (hx : x ∈ 𝒜 n) :
+    scaleDegrees 𝒜 w x = w n • x := by
+  let y : 𝒜 n := ⟨x, hx⟩
+  change scaleDegrees 𝒜 w (y : A) = w n • (y : A)
+  simp [scaleDegrees, DirectSum.toModule_lof]
 
-private lemma linearMap_eq_of_eq_on_graded {A : Type} [Ring A] [Algebra ℚ A]
-    (𝒜 : ℤ → Submodule ℚ A) [DirectSum.Decomposition 𝒜]
-    {f g : A →ₗ[ℚ] A} (h : ∀ n x, x ∈ 𝒜 n → f x = g x) : f = g := by
-  ext x
-  open Classical in
-  have hx := DirectSum.sum_support_decompose 𝒜 x
-  rw [← hx, map_sum, map_sum]
-  refine Finset.sum_congr rfl fun n _ => ?_
-  exact h n _ (DirectSum.decompose 𝒜 x n).2
+lemma scaleDegrees_preserves (w : ℤ → ℚ) (n : ℤ) (x : A) (hx : x ∈ 𝒜 n) :
+    scaleDegrees 𝒜 w x ∈ 𝒜 n := by
+  rw [scaleDegrees_apply 𝒜 w hx]
+  exact (𝒜 n).smul_mem _ hx
+
+lemma scaleDegrees_inverse (v w : ℤ → ℚ) (hv : ∀ n, v n * w n = 1) (x : A) :
+    scaleDegrees 𝒜 v (scaleDegrees 𝒜 w x) = x := by
+  induction x using DirectSum.Decomposition.inductionOn 𝒜 with
+  | zero => simp
+  | homogeneous x =>
+    rw [scaleDegrees_apply 𝒜 w x.property, map_smul,
+      scaleDegrees_apply 𝒜 v x.property, smul_smul, mul_comm, hv, one_smul]
+  | add x y hx hy => simp [map_add, hx, hy]
+
+lemma scaledDifferential {d : A →ₗ[ℚ] A} (hd : IsDifferential 𝒜 d) (a : ℚ) :
+    IsDifferential 𝒜 (a • d) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro n x hx
+    exact (𝒜 (n + 1)).smul_mem _ (hd.1 n x hx)
+  · intro x
+    simp [map_smul, hd.2.1]
+  · intro n x y hx
+    simp only [LinearMap.smul_apply, hd.2.2 n x y hx, smul_add, smul_mul_assoc,
+      mul_smul_comm]
+    rw [smul_comm a]
+
+lemma scaledEquiv {d : A →ₗ[ℚ] A} (hd : IsDifferential 𝒜 d) {a : ℚ} (ha : a ≠ 0) :
+    IsChainHomotopyEquiv 𝒜 d (a • d) := by
+  let w : ℤ → ℚ := fun n ↦ a ^ n
+  let v : ℤ → ℚ := fun n ↦ (w n)⁻¹
+  let f := scaleDegrees 𝒜 w
+  let g := scaleDegrees 𝒜 v
+  have hvw (n : ℤ) : v n * w n = 1 := inv_mul_cancel₀ (zpow_ne_zero n ha)
+  have hgf (x : A) : g (f x) = x := scaleDegrees_inverse 𝒜 v w hvw x
+  have hfg (x : A) : f (g x) = x :=
+    scaleDegrees_inverse 𝒜 w v (fun n ↦ (mul_comm _ _).trans (hvw n)) x
+  have hf (x : A) : f (d x) = (a • d) (f x) := by
+    induction x using DirectSum.Decomposition.inductionOn 𝒜 with
+    | zero => simp
+    | homogeneous x =>
+      change scaleDegrees 𝒜 w (d (x : A)) = (a • d) (scaleDegrees 𝒜 w (x : A))
+      rw [scaleDegrees_apply 𝒜 w (hd.1 _ _ x.property),
+        scaleDegrees_apply 𝒜 w x.property, LinearMap.smul_apply, map_smul, smul_smul]
+      simp only [w, zpow_add_one₀ ha, mul_comm a]
+    | add x y hx hy => simp [map_add, hx, hy]
+  refine ⟨f, g, 0, 0, scaleDegrees_preserves 𝒜 w, scaleDegrees_preserves 𝒜 v,
+    ?_, ?_, hf, ?_, ?_, ?_⟩
+  · intro n x hx
+    exact (𝒜 (n - 1)).zero_mem
+  · intro n x hx
+    exact (𝒜 (n - 1)).zero_mem
+  · intro x
+    have h := congrArg g (hf (g x))
+    rw [hgf, hfg] at h
+    exact h.symm
+  · intro x
+    simp [hgf]
+  · intro x
+    simp [hfg]
+
+end OMA.P_mo_354110
+
+open OMA.P_mo_354110
 
 theorem OMA.solution : type_of% @OMA.S_mo_354110.main := by
   intro A _ _ 𝒜 _ d hd hne
-  rcases hd with ⟨hdeg, hsq, hleib⟩
-  have hmem : ∀ c : ℚ, c ≠ 0 →
-      c • d ∈ { d' : A →ₗ[ℚ] A | IsDifferential 𝒜 d' ∧ IsChainHomotopyEquiv 𝒜 d d' } := by
-    intro c hc
-    refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
-    · intro n x hx
-      exact (𝒜 (n + 1)).smul_mem c (hdeg n x hx)
-    · intro x
-      simp [LinearMap.smul_apply, map_smul, hsq x]
-    · intro n x y hx
-      simp only [LinearMap.smul_apply, hleib n x y hx, smul_add, smul_mul_assoc,
-        mul_smul_comm, smul_comm c ((-1 : ℚ) ^ n)]
-    · refine ⟨scaleHom 𝒜 c, scaleHom 𝒜 c⁻¹, 0, 0, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · intro n x hx
-        rw [scaleHom_apply_mem 𝒜 c n hx]
-        exact (𝒜 n).smul_mem (c ^ n) hx
-      · intro n x hx
-        rw [scaleHom_apply_mem 𝒜 c⁻¹ n hx]
-        exact (𝒜 n).smul_mem (c⁻¹ ^ n) hx
-      · intro n x _
-        exact (𝒜 (n - 1)).zero_mem
-      · intro n x _
-        exact (𝒜 (n - 1)).zero_mem
-      · have heq : (scaleHom 𝒜 c).comp d = (c • d).comp (scaleHom 𝒜 c) := by
-          apply linearMap_eq_of_eq_on_graded 𝒜
-          intro n x hx
-          simp only [LinearMap.comp_apply, LinearMap.smul_apply]
-          rw [scaleHom_apply_mem 𝒜 c (n + 1) (hdeg n x hx), scaleHom_apply_mem 𝒜 c n hx,
-            map_smul, zpow_add_one₀ hc, mul_comm, mul_smul]
-        intro x
-        exact LinearMap.congr_fun heq x
-      · have heq : (scaleHom 𝒜 c⁻¹).comp (c • d) = d.comp (scaleHom 𝒜 c⁻¹) := by
-          apply linearMap_eq_of_eq_on_graded 𝒜
-          intro n x hx
-          simp only [LinearMap.comp_apply, LinearMap.smul_apply]
-          rw [map_smul, scaleHom_apply_mem 𝒜 c⁻¹ (n + 1) (hdeg n x hx),
-            scaleHom_apply_mem 𝒜 c⁻¹ n hx, map_smul, zpow_add_one₀ (inv_ne_zero hc),
-            smul_smul]
-          congr 1
-          field_simp
-        intro x
-        exact LinearMap.congr_fun heq x
-      · have heq : (scaleHom 𝒜 c⁻¹).comp (scaleHom 𝒜 c) = LinearMap.id := by
-          apply linearMap_eq_of_eq_on_graded 𝒜
-          intro n x hx
-          simp only [LinearMap.comp_apply, LinearMap.id_apply]
-          rw [scaleHom_apply_mem 𝒜 c n hx, map_smul, scaleHom_apply_mem 𝒜 c⁻¹ n hx,
-            smul_smul, ← mul_zpow, mul_inv_cancel₀ hc, one_zpow, one_smul]
-        intro x
-        have hx : scaleHom 𝒜 c⁻¹ (scaleHom 𝒜 c x) = x := LinearMap.congr_fun heq x
-        simp [hx]
-      · have heq : (scaleHom 𝒜 c).comp (scaleHom 𝒜 c⁻¹) = LinearMap.id := by
-          apply linearMap_eq_of_eq_on_graded 𝒜
-          intro n x hx
-          simp only [LinearMap.comp_apply, LinearMap.id_apply]
-          rw [scaleHom_apply_mem 𝒜 c⁻¹ n hx, map_smul, scaleHom_apply_mem 𝒜 c n hx,
-            smul_smul, ← mul_zpow, inv_mul_cancel₀ hc, one_zpow, one_smul]
-        intro x
-        have hx : scaleHom 𝒜 c (scaleHom 𝒜 c⁻¹ x) = x := LinearMap.congr_fun heq x
-        simp [hx]
-  have hinj : Function.Injective (fun n : ℕ => ((n + 1 : ℚ) • d)) := by
-    intro m n hmn
-    dsimp only at hmn
-    have hsub : (((m + 1 : ℚ) - (n + 1 : ℚ)) • d) = 0 := by
-      ext x
-      have hx := LinearMap.congr_fun hmn x
-      simp only [LinearMap.smul_apply, LinearMap.zero_apply] at hx ⊢
-      rw [sub_smul, hx, sub_self]
-    rcases smul_eq_zero.mp hsub with hc | hd0
-    · have : (m : ℚ) = (n : ℚ) := by linarith
-      exact Nat.cast_injective this
-    · exact absurd hd0 hne
-  refine Set.infinite_of_injective_forall_mem hinj fun n => ?_
-  exact hmem (n + 1 : ℚ) (by positivity)
+  let family : ℕ → A →ₗ[ℚ] A := fun n ↦ ((n : ℚ) + 1) • d
+  have hf : Function.Injective family := by
+    intro m n h
+    have he := smul_left_injective ℚ hne h
+    have hc : (m : ℚ) = (n : ℚ) := add_right_cancel he
+    exact_mod_cast hc
+  refine (Set.infinite_range_of_injective hf).mono ?_
+  rintro _ ⟨n, rfl⟩
+  have hn : (n : ℚ) + 1 ≠ 0 := by positivity
+  exact ⟨scaledDifferential 𝒜 hd _, scaledEquiv 𝒜 hd hn⟩

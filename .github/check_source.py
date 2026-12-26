@@ -58,6 +58,8 @@ FLAT = ("proofs", "statements", "reductions")  # folders without folders in them
 MOST_FILES = 300  # GitHub gives no more in one comparison
 NOT_WHOLE = (KeyError, ValueError, RuntimeError, OSError, EOFError, zipfile.BadZipFile, tarfile.TarError, zlib.error)
 SHORT = 60  # for what a check can do without
+SPLITS, SPLIT_SINCE = [4], 0.0  # failed comparisons of main asked in halves, and when the first failed (changes)
+SPLIT_PATIENCE = 12  # for a comparison that can still be split: GitHub's 500 for a pair is its answer, asked once more
 LEAN_SECONDS = 240  # for the saved copy of Lean, 3.3 GB: both tries
 PARTS, PART_BYTES = 8, 67108864  # downloaded at a time, and the size of one
 LEAN_FOLDERS = ("elan", "fc/.lake")  # what it holds
@@ -106,8 +108,10 @@ def pause(headers, body, code, tries):
     return wait + random.uniform(1, max(5, wait / 4))
 
 
-def api(path, accept=JSON, absent=False, patience=PATIENCE):
-    """GET repos/<repository>/<path>: its body, or None for a 404 where `absent` makes that an answer."""
+def api(path, accept=JSON, absent=False, patience=PATIENCE, fault_patience=None):
+    """GET repos/<repository>/<path>: its body, or None for a 404 where `absent` makes that an answer. `fault_patience`, if
+    given, takes the place of `patience` for GitHub's own failures only (5xx, no answer, no Retry-After): never for a
+    refusal or a pause GitHub asks for."""
     global remaining, limit, calls
     before = waited()
     url = f"{os.environ.get('GITHUB_API_URL', 'https://api.github.com')}/repos/{os.environ['GITHUB_REPOSITORY']}/{path}"
@@ -141,7 +145,8 @@ def api(path, accept=JSON, absent=False, patience=PATIENCE):
         wait = pause(headers, body, code, tries)
         if wait is None:
             raise Unreadable(f"GitHub answered {what} for {path.split('?')[0]}")
-        if waited() + wait > min(PATIENCE, before + patience):
+        mine = fault_patience is not None and (code >= 500 or code == 0) and not headers.get("Retry-After")
+        if waited() + wait > min(PATIENCE, before + (fault_patience if mine else patience)):
             raise Unreadable(f"GitHub refused this check's reads ({what}) for {waited() / 60:.0f} min, and asks for "
                              f"{wait / 60:.0f} more")
         log(f"{what} for {path.split('?')[0]}: asked again in {wait:.0f} s")
@@ -283,7 +288,40 @@ def changes(base, head, budget):
     if not budget:
         raise Unreadable("main has changed too much since the saved list")
     budget.pop()
-    answer = api_json(f"compare/{base}...{head}", patience=SHORT)
+    global SPLIT_SINCE
+    split_on = os.environ.get("OMA_COMPARE_SPLIT", "") != "0"
+    splittable = (split_on and SPLITS[0] > 0 and len(budget) >= 2
+                  and (not SPLIT_SINCE or time.monotonic() - SPLIT_SINCE <= 240))
+    try:
+        # (a failure of GitHub's own: 12 s while it can be split, and for the halves of one once split, so a run of
+        # splits never costs a minute a half; refusals and asked-for pauses keep SHORT)
+        answer = api_json(f"compare/{base}...{head}", patience=SHORT,
+                          fault_patience=SPLIT_PATIENCE if splittable or (split_on and SPLIT_SINCE) else None)
+    except Unreadable as error:
+        # GitHub's comparison of one pair can fail while its neighbours answer at once (26 Dec 09:35-10:20Z: HTTP 500
+        # after 7.5 s, or 422, for a saved list 4-49 min old; the next commit of main answered in 1 s). Then the same
+        # files are asked in two halves, split at a commit of main's own line between them, within the same budget.
+        # OMA_COMPARE_SPLIT=0 (repository variable): as before, the first failed comparison ends the list.
+        # Only GitHub's own failure (5xx, 422, no answer), never a refusal (403, 404, 429: asked again above, or not to be
+        # asked more); at most SPLITS[0] (4) splits a run, none begun later than 240 s after the first failure: a
+        # comparison failing everywhere costs a few more reads, never the run's time. While one can still be split, a
+        # comparison is asked with SPLIT_PATIENCE (12 s: once more after a 500), not SHORT: the halves answer sooner than
+        # the same pair asked again (26 Dec 10:20Z: that pair still failed after one split; 4 splits at 12 s cover more
+        # in half the time, LtS's simulation).
+        what = str(error)
+        refused = re.search(r"HTTP (\d{3})", what) and not re.search(r"HTTP (5\d\d|422)\b", what)
+        SPLIT_SINCE = SPLIT_SINCE or time.monotonic()
+        if (os.environ.get("OMA_COMPARE_SPLIT", "") == "0" or len(budget) < 2 or refused or SPLITS[0] <= 0
+                or time.monotonic() - SPLIT_SINCE > 240):
+            raise
+        middle, head = between(base, head)
+        if not middle:
+            raise
+        SPLITS[0] -= 1
+        log(f"{error}: asked in two halves, at {middle[:10]}")
+        first, _ = changes(base, middle, budget)
+        second, last = changes(middle, head, budget)
+        return first + second, last
     if answer["status"] not in ("ahead", "identical"):
         raise Unreadable(f"main is {answer['status']}")
     commits = answer["commits"]
@@ -298,6 +336,29 @@ def changes(base, head, budget):
         raise Unreadable("one commit of main changes too many files")
     middle = line[len(line) // 2]
     return changes(base, middle, budget)[0] + changes(middle, last["sha"], budget)[0], last
+
+
+def between(base, head):
+    """(a commit of main's first-parent line strictly between `base` and `head`, `head` as a commit id); ("", head) when
+    there is none. `head` may be "main": its commit is pinned here, so both halves end at the same commit. Not found
+    among main's last 100 commits, `base` is taken as older than all of them: the oldest of the line found is used, and
+    a wrong guess is a comparison GitHub refuses ("main is diverged"), never a wrong list."""
+    try:
+        commits = api_json(f"commits?sha={urllib.parse.quote(head, safe='')}&per_page=100", patience=SHORT)
+        known = {c["sha"]: c for c in commits}
+        at, line = commits[0]["sha"], []
+    except (Unreadable, TypeError, KeyError, IndexError, AttributeError) as error:
+        log(f"main's line of commits not read: {type(error).__name__}: {error}")
+        return "", head
+    while at in known and at != base:
+        line.append(at)
+        parents = known[at].get("parents") or []
+        if not parents:
+            break
+        at = parents[0]["sha"]
+    if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in line) or len(line) < 2:
+        return "", head
+    return (line[len(line) // 2] if at == base else line[-1]), line[0]
 
 
 def apply(files, changed):

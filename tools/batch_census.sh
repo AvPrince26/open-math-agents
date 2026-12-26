@@ -16,6 +16,8 @@
 #   tried.tsv, round-at, round-next  what earlier rounds took, when, and where the next scan resumes (carried from
 #                   the previous census; .github/batch_round.py runs next and adds this run's round.tsv)
 #   memory.tsv      heads whose check ran out of memory: how many times, when last (carried from census to census)
+#   alone.tsv       heads that a round's job had no time left to check alone, and when it handed them on, oldest first (from
+#                   the shards' artifacts and the previous census, for a week): .github/batch_round.py takes them first
 #   cursor          the last covered scan boundary
 #   rejection-gaps.tsv  unreadable intervals (status, start, end). When present, the positive history is stored
 #                   in rej-partial.tsv so workers that require a complete rej.tsv cannot use it.
@@ -27,18 +29,31 @@
 set -uo pipefail
 OUT="${OUT:?}"; MAX_SHARDS="${MAX_SHARDS:-16}"; mkdir -p "$OUT" "$OUT/tmp"
 T="$OUT/tmp"; : > "$T/done.tsv"; : > "$T/rej.tsv"; : > "$T/verdicts.jsonl"
+MET=${RUNNER_TEMP:+$RUNNER_TEMP/met429}; MET=${MET:-/dev/null}   # what GitHub refused (batch-check.yml counts the 429 answers)
 STRICT=${BATCH_CENSUS_STRICT:-0}   # opt-in round workflow only; legacy census callers retain their recovery path
 ARTIFACTS_OK=1
 rm -f "$T/checkpoint-ok" "$OUT/prev-ok" "$OUT/artifacts-ok" "$OUT/checkpoint-ok" "$OUT/rejections-ok"
 : > "$T/runs.tsv"; : > "$T/rejection-gaps.tsv"
 rm -f "$OUT/batch-defer.tsv" "$OUT/cursor" "$OUT/rej.tsv" "$OUT/rej-partial.tsv" "$OUT/rejection-gaps.tsv"
+# Workers can see the same run in many shard listings. Check it once per census, even on a refusal.
+TRUST_DIR=$(mktemp -d "$T/trust.XXXXXXXX") || exit 1
 declare -A TRUSTED=()
 trusted() {  # $1 run id: a run of batch-check.yml on main, not from a pull request
-  if [ -z "${TRUSTED[$1]:-}" ]; then
-    local OK; OK=$(timeout 30 gh api "repos/$REPO/actions/runs/$1" --jq 'select(.path == ".github/workflows/batch-check.yml" and .head_branch == "main" and (.event == "schedule" or .event == "workflow_dispatch" or .event == "push") and .repository.full_name == .head_repository.full_name) | .id' 2>/dev/null) || return 2
-    if [ "$OK" = "$1" ]; then TRUSTED[$1]=1; else TRUSTED[$1]=0; fi
+  [[ $1 =~ ^[0-9]+$ ]] || return 2
+  if [[ -z ${TRUSTED[$1]:-} ]]; then
+    local OK
+    {
+      flock -w 35 9 || return 2
+      if [[ ! -s "$TRUST_DIR/$1" ]]; then
+        if ! OK=$(timeout 30 gh api "repos/$REPO/actions/runs/$1" --jq 'select(.path == ".github/workflows/batch-check.yml" and .head_branch == "main" and (.event == "schedule" or .event == "workflow_dispatch" or .event == "push") and .repository.full_name == .head_repository.full_name) | .id' 2>>"$MET"); then
+          echo 2  # unknown, distinct from a confirmed untrusted run
+        elif [[ $OK == "$1" ]]; then echo 1; else echo 0; fi > "$TRUST_DIR/$1" || return 2
+      fi
+      read -r "TRUSTED[$1]" < "$TRUST_DIR/$1" || return 2
+    } 9>"$TRUST_DIR/$1.lock" || return 2
   fi
-  [ "${TRUSTED[$1]}" = 1 ]
+  [[ ${TRUSTED[$1]} != 2 ]] || return 2
+  [[ ${TRUSTED[$1]} == 1 ]]
 }
 # Artifact reads share one time budget (GitHub answered 502 to most calls on 30 Nov): a listing that keeps failing,
 # or one asked for after the budget, is skipped with a warning instead of failing the census, which would stop every
@@ -67,7 +82,10 @@ newest() {  # $1 artifact name, $2 directory: 0 read, 1 failed, 2 no trusted art
         continue
       fi
       rm -rf "$2"; mkdir -p "$2"
-      timeout 120 gh api "repos/$REPO/actions/artifacts/$AID/zip" > "$2/a.zip" && (cd "$2" && unzip -o -q a.zip) && { echo "$1: run $RID"; return 0; }
+      timeout 120 gh api "repos/$REPO/actions/artifacts/$AID/zip" > "$2/a.zip" && (cd "$2" && unzip -o -q a.zip) && {
+        if [[ -f .github/merger-retry ]]; then echo "$RID" > "$2/retry-source-run" || return 1; fi
+        echo "$1: run $RID"; return 0;
+      }
       [[ $STRICT != 1 ]] || return 1   # never substitute an older artifact for an unreadable newest one
     done <<< "$A"
     # Newest-first listings of retired shards can contain hundreds of expired pages.
@@ -154,18 +172,34 @@ if newest bcensus "$T/prev"; then
   if (( prev_ok )); then echo ok > "$OUT/prev-ok"; fi
 fi
 : > "$OUT/routes.tsv"
+# CENSUS_ARTIFACT_READS shard artifacts at a time (the same requests, in less time): one after another, 96 names of 1 to
+# 3 requests each could use up the budget above, always short of the same last shards, and the discovery below and
+# every shard wait for them.
+READS=${CENSUS_ARTIFACT_READS:-4}; [[ $READS =~ ^[1-9]$ ]] || READS=4
+READ_PIDS=(); rm -f "$T"/s*.read
+for (( W = 0; W < READS; W++ )); do
+  ( for (( K = W; K < MAX_SHARDS; K += READS )); do
+      status=0; newest "bv-$K" "$T/s$K" || status=$?
+      echo "$status" > "$T/s$K.read"
+    done ) &
+  READ_PIDS+=($!)
+done
+wait "${READ_PIDS[@]}"
 for K in $(seq 0 $(( MAX_SHARDS - 1 ))); do
-  if newest "bv-$K" "$T/s$K"; then
+  read -r status < "$T/s$K.read" || status=1
+  if [[ $status == 0 ]]; then
     valid_history "$T/s$K" || ARTIFACTS_OK=0
     cat "$T/s$K/done.tsv" >> "$T/done.tsv" 2>/dev/null || ARTIFACTS_OK=0
     cat "$T/s$K/verdicts.jsonl" >> "$T/verdicts.jsonl" 2>/dev/null || ARTIFACTS_OK=0
     if [[ -s "$T/s$K/routes.tsv" ]]; then cat "$T/s$K/routes.tsv" >> "$OUT/routes.tsv"; fi
   else
-    status=$?
-    (( status == 2 )) || ARTIFACTS_OK=0
+    [[ $status == 2 ]] || ARTIFACTS_OK=0
   fi
 done
 if (( ARTIFACTS_OK )); then echo ok > "$OUT/artifacts-ok"; fi
+cat "$T/prev/alone.tsv" "$T"/s*/alone.tsv 2>/dev/null |
+  awk -F'\t' -v old=$(( $(date -u +%s) - 604800 )) 'NF == 3 && $1 ~ /^[1-9][0-9]*$/ && $2 ~ /^[0-9a-f]+$/ && length($2) == 40 && $3 ~ /^[0-9]+$/ && $3 > old' |
+  sort -u | sort -s -t$'\t' -k3,3n > "$OUT/alone.tsv"
 DISCOVERY_PID=""; DISCOVERY_T0=$EPOCHSECONDS   # (the clock itself: the wait below counts real seconds)
 if (( ${CENSUS_DISCOVERY_BUDGET:-0} > 0 )); then
   OLD_DISCOVERY="$T/prev/discovery.tsv"
@@ -276,11 +310,13 @@ if [[ -s "$T/rejection-gaps.tsv" ]]; then REJECTION_FILE=rej-partial.tsv; fi
 # not come along: the merger cannot read those verdicts, so a rejection from before the move never reached its pull
 # request (956 open PRs from 02:00-03:30 alone had no comment). Rejections from runs created before REJ_FROM are not
 # skipped any more: the batch checker checks those heads again and its verdict goes out like any other. Pull requests
-# that already carry a comment (a verdict was reported) stay skipped. Search API: its own budget, ~1 call per 100.
+# that already carry a comment (a verdict was reported) stay skipped. Search API: its own budget, ~1 call per 100, and
+# asked only when a run from before REJ_FROM was listed (a first census or an old gap): nothing else uses the answer.
 REJ_FROM="${REJ_FROM:-2026-11-28T08:30:00Z}"
 : > "$T/commented.txt"
-for PAGE in $(seq 1 10); do
-  timeout 30 gh api "search/issues?q=repo:$REPO+is:pr+is:open+comments:%3E0&per_page=100&page=$PAGE" --jq '.items[].number' >> "$T/commented.txt" 2>/dev/null || break
+if LC_ALL=C awk -F'\t' -v from="$REJ_FROM" '$3 "" < from "" {old = 1; exit} END {exit !old}' "$T/runs.tsv"; then PAGES=10; else PAGES=0; fi
+for PAGE in $(seq 1 "$PAGES"); do
+  timeout 30 gh api "search/issues?q=repo:$REPO+is:pr+is:open+comments:%3E0&per_page=100&page=$PAGE" --jq '.items[].number' >> "$T/commented.txt" 2>>"$MET" || break
   [ "$(wc -l < "$T/commented.txt")" -lt $(( PAGE * 100 )) ] && break
 done
 # Run IDs are provisional. Only a PR + full head disposition can suppress a
@@ -293,23 +329,33 @@ recent_checkpoint() {
 }
 read_api_checkpoint() {
   local snap stamp
-  snap=$(timeout 30 gh api "repos/$REPO/branches/merger-state" --jq '[.commit.sha, .commit.commit.committer.date] | @tsv' 2>/dev/null) || return 1
+  snap=$(timeout 30 gh api "repos/$REPO/branches/merger-state" --jq '[.commit.sha, .commit.commit.committer.date] | @tsv' 2>>"$MET") || return 1
   IFS=$'\t' read -r STATE_SHA stamp <<< "$snap"
   [[ "$STATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { STATE_SHA=""; return 1; }
   timeout 60 gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/done.list?ref=$STATE_SHA" > "$T/done.tmp" &&
     mv "$T/done.tmp" "$T/merger-done" || return 1
+  if [[ -f .github/merger-retry ]]; then
+    local listing retry_file
+    listing=$(timeout 30 gh api "repos/$REPO/git/trees/$STATE_SHA" --jq '.tree[].path') || return 1
+    for retry_file in merger-retry.jsonl merger-retry-quarantine.jsonl; do
+      : > "$OUT/$retry_file"
+      if grep -qx "$retry_file" <<< "$listing"; then
+        timeout 60 gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/$retry_file?ref=$STATE_SHA" > "$OUT/$retry_file" || return 1
+      fi
+    done
+  fi
   CHECKPOINT_SAVED=$(date -u -d "$stamp" +%s 2>/dev/null) || CHECKPOINT_SAVED=0
   if recent_checkpoint; then
     timeout 60 gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/queue.tsv?ref=$STATE_SHA" > "$T/queue.tmp" &&
       mv "$T/queue.tmp" "$T/merger-queue" || return 1
-    timeout 3 gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/flaghold.tsv?ref=$STATE_SHA" > "$T/holds.tmp" 2>/dev/null &&
+    timeout 3 gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/flaghold.tsv?ref=$STATE_SHA" > "$T/holds.tmp" 2>>"$MET" &&
       mv "$T/holds.tmp" "$T/merger-holds" || { [[ $STRICT != 1 ]] || return 1; }
   fi
 }
 read_git_checkpoint() {
   # Read the same commit if the branch API supplied it. If the branch lookup
   # failed, the named ref in this single fetch pins both files and their age.
-  local store="$T/checkpoint.git" revision
+  local store="$T/checkpoint.git" revision retry_file
   git init -q --bare "$store" &&
     GIT_TERMINAL_PROMPT=0 timeout 30 git -C "$store" fetch -q --no-tags --depth=1 \
       "${GITHUB_SERVER_URL:-https://github.com}/$REPO.git" "${STATE_SHA:-refs/heads/merger-state}" || return 1
@@ -317,6 +363,14 @@ read_git_checkpoint() {
   [[ -z "$STATE_SHA" || "$STATE_SHA" == "$revision" ]] || return 1
   git -C "$store" cat-file blob "$revision:done.list" > "$T/done.tmp" &&
     mv "$T/done.tmp" "$T/merger-done" || return 1
+  if [[ -f .github/merger-retry ]]; then
+    for retry_file in merger-retry.jsonl merger-retry-quarantine.jsonl; do
+      : > "$OUT/$retry_file"
+      if git -C "$store" cat-file -e "$revision:$retry_file" 2>/dev/null; then
+        git -C "$store" cat-file blob "$revision:$retry_file" > "$OUT/$retry_file" || return 1
+      fi
+    done
+  fi
   CHECKPOINT_SAVED=$(git -C "$store" show -s --format=%ct "$revision") || CHECKPOINT_SAVED=0
   if recent_checkpoint; then
     git -C "$store" cat-file blob "$revision:queue.tsv" > "$T/queue.tmp" &&
@@ -623,6 +677,9 @@ for when, pr, head in sorted(over):
 with open(path, "w", encoding="utf-8") as f:
     f.writelines(f"{pr}\t{head}\t{times}\t{when}\n" for (pr, head), (times, when) in memory.items())
 seen, lines, now = {}, [], time.time()
+retry_on = os.path.isfile(".github/merger-retry")
+if retry_on:
+    from merger_retry import newer_batch_verdict
 for line in open(os.path.join(t, "verdicts.jsonl"), encoding="utf-8"):
     try:
         d = json.loads(line)
@@ -636,8 +693,11 @@ for line in open(os.path.join(t, "verdicts.jsonl"), encoding="utf-8"):
         # not one, the batch checker's stock recheck of a held accept, so the next census and the merger read that)
         i, kept = seen[k]
         try:
-            newer = (isinstance(kept, dict) and kept.get("checker") == "remote" and d.get("checker") != "remote"
-                     and int(d.get("t", 0)) >= int(kept.get("t", 0)))
+            if retry_on:
+                newer = newer_batch_verdict(d, kept)
+            else:
+                newer = (isinstance(kept, dict) and kept.get("checker") == "remote" and d.get("checker") != "remote"
+                         and int(d.get("t", 0)) >= int(kept.get("t", 0)))
         except (TypeError, ValueError):
             newer = False
         if newer:
@@ -689,6 +749,11 @@ if [[ -n "$DISCOVERY_PID" ]]; then
   mv "$T/heads.tsv" "$OUT/heads.tsv" && mv "$T/head-routes.tsv" "$OUT/head-routes.tsv" || exit 1
   echo "census: $(wc -l < "$OUT/head-routes.tsv") pull requests with no merge ref described from their heads"
 fi
+if [[ -f .github/merger-retry ]]; then
+  WS="$PWD" python3 -I tools/merger_retry.py batch-reconcile "$OUT" "$T/prev" || exit 1
+fi
+python3 -I "$(dirname "$0")/../.github/batch_counts.py" "$T" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" ||
+  echo "- The round before this one: its counts are unknown" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 rm -rf "$T"
 if [[ $STRICT == 1 ]]; then
   # Validate the derived tables too. The workflow must not upload bcensus on any failure here or in round creation.

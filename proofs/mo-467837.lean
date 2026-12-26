@@ -1,133 +1,118 @@
 import OMAStatements.S_mo_467837
 
-open OMA.S_mo_467837 CategoryTheory
-
-namespace OMA.P_mo_467837
+namespace OMA.H467837
+open OMA.S_mo_467837
 
 universe u
 
 variable {R : Type u} [Ring R]
 
-lemma unimodular_sublist {s t : List (Vec R)} (hst : s.Sublist t)
-    (ht : Unimodular t) : Unimodular s := by
-  refine ⟨ht.1.sublist hst, ?_⟩
+noncomputable def sw (n : ℕ) : Vec R →ₗ[Rᵐᵒᵖ] Vec R :=
+  (Finsupp.domLCongr (Equiv.swap n (n+1)) : Vec R ≃ₗ[Rᵐᵒᵖ] Vec R).toLinearMap
+
+lemma sw_apply (n : ℕ) (v : Vec R) (i : ℕ) : sw n v i = v (Equiv.swap n (n+1) i) := by
+  simp [sw, Finsupp.domLCongr_apply, Finsupp.equivMapDomain_apply]
+
+lemma sw_sw (n : ℕ) (v : Vec R) : sw n (sw n v) = v := by
+  ext i; simp [sw_apply]
+
+lemma sw_inj (n : ℕ) : Function.Injective (sw (R := R) n) :=
+  Function.LeftInverse.injective (sw_sw n)
+
+lemma map_sw_sw (n : ℕ) (l : List (Vec R)) : (l.map (sw n)).map (sw n) = l := by
+  simp [List.map_map, Function.comp_def, sw_sw]
+
+lemma unimod_map (n : ℕ) {s : List (Vec R)} (h : Unimodular s) : Unimodular (s.map (sw n)) := by
+  obtain ⟨hnd, hf⟩ := h
+  refine ⟨hnd.map (sw_inj n), ?_⟩
   intro v hv
-  obtain ⟨f, hfv, hf⟩ := ht.2 v (hst.subset hv)
-  exact ⟨f, hfv, fun w hw => hf w (hst.subset hw)⟩
+  obtain ⟨v0, hv0, rfl⟩ := List.mem_map.1 hv
+  obtain ⟨f, hf1, hf2⟩ := hf v0 hv0
+  refine ⟨f.comp (sw n), by simp [sw_sw, hf1], ?_⟩
+  intro w hw hne
+  obtain ⟨w0, hw0, rfl⟩ := List.mem_map.1 hw
+  simp only [LinearMap.comp_apply, sw_sw]
+  exact hf2 w0 hw0 (fun h => hne (by rw [h]))
 
-lemma family_chainClosed (X : Set (Vec R)) (tail : List (Vec R)) :
-    ChainClosed (FrameFamily X tail) := by
-  intro s hs t ht hts
-  exact ⟨ht, fun v hv => hs.2.1 v (hts.subset hv),
-    unimodular_sublist (hts.append_right tail) hs.2.2⟩
-
-lemma unimodular_map (e : Vec R ≃ₗ[Rᵐᵒᵖ] Vec R) {s : List (Vec R)}
-    (hs : Unimodular s) : Unimodular (s.map e) := by
-  refine ⟨hs.1.map e.injective, ?_⟩
-  intro y hy
-  obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hy
-  obtain ⟨f, hfv, hf⟩ := hs.2 v hv
-  refine ⟨f.comp e.symm.toLinearMap, by simpa using hfv, ?_⟩
-  intro z hz hne
-  obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hz
-  have hwv : w ≠ v := fun h => hne (congrArg e h)
-  simpa using hf w hw hwv
-
-lemma family_map (e : Vec R ≃ₗ[Rᵐᵒᵖ] Vec R) {X Y : Set (Vec R)}
-    (hXY : ∀ v ∈ X, e v ∈ Y) {s tail : List (Vec R)} (hs : s ∈ FrameFamily X tail) :
-    s.map e ∈ FrameFamily Y (tail.map e) := by
-  refine ⟨by simpa using hs.1, ?_, ?_⟩
-  · intro w hw
-    obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hw
-    exact hXY v (hs.2.1 v hv)
-  · rw [← List.map_append]
-    exact unimodular_map e hs.2.2
-
-noncomputable def frameIso (e : Vec R ≃ₗ[Rᵐᵒᵖ] Vec R) {X Y : Set (Vec R)}
-    (hXY : ∀ v, e v ∈ Y ↔ v ∈ X) (tail : List (Vec R)) :
-    FramePoset X tail ≃o FramePoset Y (tail.map e) := by
-  have hYX (v : Vec R) (hv : v ∈ Y) : e.symm v ∈ X :=
-    (hXY _).mp (by simpa using hv)
-  refine
-    { toFun := fun s => ⟨s.val.map e, family_map e (fun v hv => (hXY v).mpr hv) s.property⟩
-      invFun := fun s => ⟨s.val.map e.symm, ?_⟩
-      left_inv := ?_
-      right_inv := ?_
-      map_rel_iff' := ?_ }
-  · simpa [List.map_map, Function.comp_def] using family_map e.symm hYX s.property
-  · intro s
-    apply Subtype.ext
-    simp [List.map_map, Function.comp_def]
-  · intro s
-    apply Subtype.ext
-    simp [List.map_map, Function.comp_def]
-  · intro s t
-    change (s.val.map e).Sublist (t.val.map e) ↔ s.val.Sublist t.val
-    refine ⟨fun h => ?_, fun h => h.map e⟩
-    simpa [List.map_map, Function.comp_def] using h.map e.symm
-
-noncomputable def swapCoordinates (R : Type u) [Ring R] (n : ℕ) : Vec R ≃ₗ[Rᵐᵒᵖ] Vec R :=
-  Finsupp.domLCongr (Equiv.swap n (n + 1))
-
-lemma swapCoordinates_apply (n : ℕ) (v : Vec R) (i : ℕ) :
-    swapCoordinates R n v i = v (Equiv.swap n (n + 1) i) := by
-  change Finsupp.equivMapDomain (Equiv.swap n (n + 1)) v i = _
-  simp only [Finsupp.equivMapDomain_apply, Equiv.symm_swap]
-
-lemma swap_mem_doubleSlice (n : ℕ) (δ : Rᵐᵒᵖ) (v : Vec R) :
-    swapCoordinates R n v ∈ doubleSlice n δ ↔ v ∈ cut n δ := by
-  change (_ = δ ∧ (_ = 0 ∨ _ = 1) ∧ ∀ i, n + 1 < i → _ = 0) ↔
-    ((v (n + 1) = δ ∧ ∀ i, n + 1 < i → v i = 0) ∧ (v n = 0 ∨ v n = 1))
-  have h (i : ℕ) (hi : n + 1 < i) : Equiv.swap n (n + 1) i = i :=
+lemma mem_X_iff (n : ℕ) (δ : Rᵐᵒᵖ) (v : Vec R) : sw n v ∈ doubleSlice n δ ↔ v ∈ cut n δ := by
+  simp only [doubleSlice, cut, singleSlice, Set.mem_setOf_eq, sw_apply]
+  have h1 : Equiv.swap n (n+1) n = n+1 := Equiv.swap_apply_left _ _
+  have h2 : Equiv.swap n (n+1) (n+1) = n := Equiv.swap_apply_right _ _
+  have h3 : ∀ i, n + 1 < i → Equiv.swap n (n+1) i = i := fun i hi =>
     Equiv.swap_apply_of_ne_of_ne (by omega) (by omega)
-  simp (config := { contextual := true }) only
-    [swapCoordinates_apply, Equiv.swap_apply_left, Equiv.swap_apply_right, h]
-  tauto
-
-noncomputable def realizationHomeo {P Q : Type u} [PartialOrder P] [PartialOrder Q]
-    (e : P ≃o Q) : realization P ≃ₜ realization Q :=
-  TopCat.homeoOfIso ((nerveFunctor ⋙ SSet.toTop).mapIso
-    (Cat.isoOfEquiv (C := Cat.of P) (D := Cat.of Q) e.equivalence e.left_inv e.right_inv
-      (fun x => @Subsingleton.elim _ (Preorder.subsingleton_hom (α := P) x (e.symm (e x))) _ _)
-      (fun y => @Subsingleton.elim _ (Preorder.subsingleton_hom (α := Q) (e (e.symm y)) y) _ _)))
-
-lemma connectedThrough_of_homeo {Y Z : TopCat.{u}} (e : Y ≃ₜ Z) {d : ℤ}
-    (hZ : ConnectedThrough d Z) : ConnectedThrough d Y := by
-  refine ⟨fun hd => (hZ.1 hd).map e.symm, ?_⟩
-  intro j hj f
-  let g : C(Y, Z) := ⟨e, e.continuous⟩
-  let gInv : C(Z, Y) := ⟨e.symm, e.symm.continuous⟩
-  have h := (hZ.2 j hj (g.comp f)).comp_right gInv
-  have heq : gInv.comp (g.comp f) = f := by
-    ext x
-    exact e.symm_apply_apply (f x)
-  rwa [heq] at h
-
-lemma cut_connected (n : ℕ) (δ : Rᵐᵒᵖ) (tail : List (Vec R)) (d : ℤ)
-    (h : ConnectedThrough d
-      (realization (FramePoset (doubleSlice n δ) (tail.map (swapCoordinates R n))))) :
-    ConnectedThrough d (realization (FramePoset (cut n δ) tail)) :=
-  connectedThrough_of_homeo
-    (realizationHomeo (frameIso (swapCoordinates R n) (swap_mem_doubleSlice n δ) tail)) h
-
-end OMA.P_mo_467837
-
-open OMA.P_mo_467837 in
-theorem OMA.solution : type_of% @OMA.S_mo_467837.main := by
+  rw [h1, h2]
   constructor
-  · intro R _ n sdim δ _ d X A B ih
-    refine ⟨family_chainClosed A [], ?_, ?_⟩
-    · apply cut_connected n δ []
-      change ConnectedThrough d (realization (FramePoset B []))
-      simpa using ih [] ⟨List.nodup_nil, by simp⟩
+  · rintro ⟨a, b, c⟩
+    refine ⟨⟨a, fun i hi => ?_⟩, b⟩
+    have := c i hi; rwa [h3 i hi] at this
+  · rintro ⟨⟨a, c⟩, b⟩
+    refine ⟨a, b, fun i hi => ?_⟩
+    rw [h3 i hi]; exact c i hi
+
+noncomputable def frameIso (n : ℕ) (δ : Rᵐᵒᵖ) (tail : List (Vec R)) :
+    FramePoset (cut n δ) tail ≃o FramePoset (doubleSlice n δ) (tail.map (sw n)) where
+  toFun s := ⟨s.val.map (sw n), by
+    obtain ⟨h1, h2, h3⟩ := s.2
+    refine ⟨by simpa using h1, ?_, ?_⟩
+    · intro v hv
+      obtain ⟨v0, hv0, rfl⟩ := List.mem_map.1 hv
+      exact (mem_X_iff n δ v0).2 (h2 v0 hv0)
+    · rw [← List.map_append]; exact unimod_map n h3⟩
+  invFun t := ⟨t.val.map (sw n), by
+    obtain ⟨h1, h2, h3⟩ := t.2
+    refine ⟨by simpa using h1, ?_, ?_⟩
+    · intro v hv
+      obtain ⟨v0, hv0, rfl⟩ := List.mem_map.1 hv
+      rw [← mem_X_iff, sw_sw]; exact h2 v0 hv0
+    · have := unimod_map n h3
+      rwa [List.map_append, map_sw_sw] at this⟩
+  left_inv s := Subtype.ext (map_sw_sw n s.val)
+  right_inv t := Subtype.ext (map_sw_sw n t.val)
+  map_rel_iff' := by
+    intro s t
+    show (s.val.map (sw n)).Sublist (t.val.map (sw n)) ↔ s.val.Sublist t.val
+    constructor
+    · intro h
+      have := h.map (sw n)
+      rwa [map_sw_sw, map_sw_sw] at this
+    · intro h; exact h.map _
+
+lemma ct_transfer {P Q : Type u} [PartialOrder P] [PartialOrder Q] (e : P ≃o Q) (d : ℤ)
+    (h : ConnectedThrough d (realization Q)) : ConnectedThrough d (realization P) := by
+  let i0 : PartOrd.of Q ≅ PartOrd.of P := PartOrd.Iso.mk e.symm
+  let i : realization Q ≅ realization P :=
+    SSet.toTop.mapIso (PartOrd.nerveFunctor.mapIso i0)
+  let hm := TopCat.homeoOfIso i
+  refine ⟨fun hd => ⟨hm (h.1 hd).some⟩, fun j hj f => ?_⟩
+  let g1 : C(realization P, realization Q) := ⟨hm.symm, hm.symm.continuous⟩
+  let g2 : C(realization Q, realization P) := ⟨hm, hm.continuous⟩
+  have := (h.2 j hj (g1.comp f)).comp_right g2
+  have e2 : g2.comp (g1.comp f) = f := by
+    ext x; simp [g1, g2]
+  rwa [e2] at this
+
+end OMA.H467837
+
+open OMA.H467837 in
+theorem OMA.solution : type_of% @OMA.S_mo_467837.main := by
+  refine ⟨?_, ?_⟩
+  · intro R _ n sdim δ _ d X A B H
+    refine ⟨?_, ?_, ?_⟩
+    · intro s hs t ht hst
+      obtain ⟨h1, h2, h3, h4⟩ := hs
+      refine ⟨ht, fun v hv => h2 v (hst.subset hv), ?_, ?_⟩
+      · simp only [List.append_nil] at h3 ⊢; exact h3.sublist hst
+      · intro v hv
+        simp only [List.append_nil] at h4 hv ⊢
+        obtain ⟨f, hf1, hf2⟩ := h4 v (hst.subset hv)
+        exact ⟨f, hf1, fun w hw hne => hf2 w (hst.subset hw) hne⟩
+    · have := H [] ⟨List.nodup_nil, by simp⟩
+      simp only [List.length_nil, Nat.cast_zero, sub_zero] at this
+      exact ct_transfer (frameIso n δ []) d this
     · intro s _
-      apply cut_connected n δ s.val
-      have hs : Unimodular s.val := by
-        simpa using s.property.2.2
-      have hm := ih (s.val.map (swapCoordinates R n))
-        (unimodular_map (swapCoordinates R n) hs)
-      simpa only [List.length_map] using hm
+      have := H (s.val.map (sw n)) (unimod_map n (by simpa using s.2.2.2))
+      rw [List.length_map] at this
+      exact ct_transfer (frameIso n δ s.val) _ this
   · intro n k
-    unfold inductionSize
-    simp
-    omega
+    simp only [OMA.S_mo_467837.inductionSize]
+    constructor <;> push_cast <;> simp <;> omega

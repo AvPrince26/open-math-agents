@@ -2,96 +2,85 @@ import OMAStatements.S_mo_215162
 
 open OMA.S_mo_215162
 
-namespace OMA.P_mo_215162
+namespace OMA_Helpers
 
-theorem compact_of_full {X T : Type} [TopologicalSpace X] (D : Operations X T)
-    {n : ℕ} (s : Fin n → T) (hc : ∀ i, IsCompact (D.supp (s i)))
-    (hf : Full D s) : IsCompact (Set.univ : Set X) := by
-  let U : Set X := ⋃ i, D.supp (s i)
-  have hs : ∀ E, D.supp E ⊆ U := by
-    apply hf (fun E => D.supp E ⊆ U)
-    · intro i
-      exact Set.subset_iUnion (fun j => D.supp (s j)) i
-    · intro E i hE
-      exact (D.shiftSupp E i).trans hE
-    · intro E F hEF hF
-      exact (D.retractSupp E F hEF).trans hF
-    · intro A B C hABC hA hC
-      exact (D.triangleSupp A B C hABC).trans (Set.union_subset hA hC)
-  have hU : U = Set.univ := by
-    apply Set.eq_univ_of_forall
-    intro x
-    obtain ⟨E, hx⟩ := D.point x
-    exact hs E hx
-  rw [← hU]
-  exact isCompact_iUnion hc
+lemma finite_middle {U V W : ExtSpace} [FiniteDimensional ℂ U] [FiniteDimensional ℂ W]
+    {f : U →ₗ[ℂ] V} {g : V →ₗ[ℂ] W} (h : Function.Exact f g) :
+    FiniteDimensional ℂ V := by
+  have : Module.Finite ℂ (LinearMap.ker g) := by
+    rw [h.linearMap_ker_eq]
+    infer_instance
+  have := Module.Finite.equiv g.quotKerEquivRange.symm
+  exact Module.Finite.of_submodule_quotient (LinearMap.ker g)
 
-theorem finite_ext_of_full {X T : Type} [TopologicalSpace X] {D : Operations X T}
-    (H : ExtData D) {n : ℕ} {s : Fin n → T} (hf : Full D s) (E : T)
-    (hfin : ∀ i, FiniteDimensional ℂ (H.H (s i) E)) :
-    ∀ A, FiniteDimensional ℂ (H.H A E) := by
-  apply hf (fun A => FiniteDimensional ℂ (H.H A E)) hfin
-  · intro A i hA
-    obtain ⟨e⟩ := H.shift A E i
-    exact FiniteDimensional.of_injective e.toLinearMap e.injective
-  · intro A B hAB hB
-    obtain ⟨f, hf⟩ := H.retract A B E hAB
-    exact FiniteDimensional.of_injective f hf
-  · intro A B C hABC hA hC
-    obtain ⟨f, g, hex⟩ := H.triangle A B C E hABC
-    constructor
-    apply Submodule.fg_of_fg_map_of_fg_inf_ker g
-    · rw [Submodule.map_top]
-      exact IsNoetherian.noetherian (LinearMap.range g)
-    · rw [top_inf_eq, hex.linearMap_ker_eq]
-      exact Submodule.fg_range f
+lemma fiber_zero {V W : ExtSpace} {f : Module.End ℂ V}
+    (hf : IsUnit f) (seq : FiberSequence V W f) : Subsingleton W := by
+  obtain ⟨g, h, hfg, hgh, hhf⟩ := seq
+  obtain ⟨hi, hs⟩ := (Module.End.isUnit_iff f).mp hf
+  have hz (w : W) : w = 0 := by
+    have hw : h w = 0 := hi ((hhf.apply_apply_eq_zero w).trans (map_zero f).symm)
+    obtain ⟨v, rfl⟩ := (hgh w).mp hw
+    obtain ⟨x, rfl⟩ := hs v
+    exact hfg.apply_apply_eq_zero x
+  exact ⟨fun x y => (hz x).trans (hz y).symm⟩
 
-theorem compact_of_finite_ext {X T : Type} [TopologicalSpace X] {D : Operations X T}
-    (H : ExtData D) (E : T) (hfin : ∀ A, FiniteDimensional ℂ (H.H A E)) :
-    IsCompact (D.supp E) := by
-  classical
-  by_contra hc
-  obtain ⟨C, Z, p, hC, hp, hseq⟩ := H.curve E hc
-  obtain ⟨u, hu⟩ := hseq E
-  letI := hfin C
-  obtain ⟨a, ha⟩ := u.finite_spectrum.exists_notMem
-  have ha' : IsUnit (algebraMap ℂ (Module.End ℂ (H.H C E)) a - u) :=
-    not_not.mp (mt spectrum.mem_iff.mpr ha)
-  let f : Module.End ℂ (H.H C E) := u - a • 1
-  have hf : IsUnit f := by
-    change IsUnit (u - algebraMap ℂ (Module.End ℂ (H.H C E)) a)
-    rwa [IsUnit.sub_iff]
-  have hinj : Function.Injective f :=
-    LinearMap.ker_eq_bot.mp ((LinearMap.isUnit_iff_ker_eq_bot f).mp hf)
-  have hsurj : Function.Surjective f :=
-    LinearMap.range_eq_top.mp ((LinearMap.isUnit_iff_range_eq_top f).mp hf)
-  obtain ⟨g, h, hfg, hgh, hhf⟩ := hu a
-  haveI := H.overlap (Z a) E (p a) (hp a).2.2 (hp a).2.1 (hC (hp a).1)
-  obtain ⟨w, hw⟩ := exists_ne (0 : H.H (Z a) E)
-  have hz : h w = 0 := hinj (by
-    rw [map_zero]
-    exact (hhf (h w)).2 ⟨w, rfl⟩)
-  obtain ⟨v, rfl⟩ := (hgh w).1 hz
-  obtain ⟨b, hb⟩ := hsurj v
-  exact hw ((hfg v).2 ⟨b, hb⟩)
+variable {X T : Type} [TopologicalSpace X] {D : Operations X T}
 
-end OMA.P_mo_215162
+lemma compact_test (H : ExtData D) (E : T)
+    (fin : ∀ A, FiniteDimensional ℂ (H.H A E)) : IsCompact (D.supp E) := by
+  by_contra hn
+  obtain ⟨C, Z, p, hc, hp, hu⟩ := H.curve E hn
+  obtain ⟨u, seq⟩ := hu E
+  have := fin C
+  obtain ⟨a, ha⟩ := (Module.End.finite_spectrum u).exists_notMem
+  have unit : IsUnit (u - a • 1) := by
+    simpa only [neg_sub, Algebra.algebraMap_eq_smul_one] using
+      (spectrum.notMem_iff.mp ha).neg
+  obtain ⟨pc, pz, fz⟩ := hp a
+  have hnt := H.overlap (Z a) E (p a) fz pz (hc pc)
+  exact not_nontrivial_iff_subsingleton.mpr (fiber_zero unit (seq a)) hnt
+
+end OMA_Helpers
+
+open OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_215162.main := by
-  intro X T _ D n s
-  refine ⟨OMA.P_mo_215162.compact_of_full D s, ?_⟩
-  intro H hdiag hlater hfull
-  have hc : ∀ i, IsCompact (D.supp (s i)) := by
-    intro i
-    induction i using Fin.strong_induction_on with
-    | _ i ih =>
-      apply OMA.P_mo_215162.compact_of_finite_ext H
-      apply OMA.P_mo_215162.finite_ext_of_full H hfull
-      intro j
-      rcases lt_trichotomy j i with hj | rfl | hj
-      · exact H.proper (s j) (s i) (ih j hj)
-      · obtain ⟨e⟩ := hdiag j
-        exact FiniteDimensional.of_injective e.toLinearMap e.injective
-      · exact FiniteDimensional.of_injective (0 : H.H (s j) (s i) →ₗ[ℂ] ℂ)
-          (fun _ _ _ => (hlater i j hj).elim _ _)
-  exact ⟨hc, OMA.P_mo_215162.compact_of_full D s hc hfull⟩
+  intro X T inst D n s
+  have cover (hc : ∀ i, IsCompact (D.supp (s i))) (full : Full D s) :
+      IsCompact (Set.univ : Set X) := by
+    let S := ⋃ i, D.supp (s i)
+    have sub : ∀ E, D.supp E ⊆ S := by
+      refine full (fun E => D.supp E ⊆ S)
+        (fun i => Set.subset_iUnion (fun j => D.supp (s j)) i) ?_ ?_ ?_
+      · exact fun E i h => (D.shiftSupp E i).trans h
+      · exact fun E F r h => (D.retractSupp E F r).trans h
+      · exact fun A B C t a c => (D.triangleSupp A B C t).trans (Set.union_subset a c)
+    have eq : S = Set.univ := by
+      apply Set.eq_univ_of_forall
+      intro x
+      obtain ⟨E, h⟩ := D.point x
+      exact sub E h
+    rw [← eq]
+    exact isCompact_iUnion hc
+  refine ⟨cover, ?_⟩
+  intro H diag orth full
+  suffices hc : ∀ i, IsCompact (D.supp (s i)) from ⟨hc, cover hc full⟩
+  intro i
+  induction i using WellFoundedLT.induction with
+  | ind i ih =>
+    apply compact_test H
+    refine full (fun A => FiniteDimensional ℂ (H.H A (s i))) ?_ ?_ ?_ ?_
+    · intro j
+      rcases lt_trichotomy j i with h | rfl | h
+      · exact H.proper _ _ (ih j h)
+      · exact Module.Finite.equiv (diag j).some.symm
+      · have := orth i j h
+        infer_instance
+    · intro A k ha
+      exact Module.Finite.equiv (H.shift A (s i) k).some.symm
+    · intro A B r hb
+      obtain ⟨f, hf⟩ := H.retract A B (s i) r
+      exact FiniteDimensional.of_injective f hf
+    · intro A B C t ha hc
+      obtain ⟨f, g, h⟩ := H.triangle A B C (s i) t
+      exact finite_middle h

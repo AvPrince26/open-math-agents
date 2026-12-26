@@ -1,176 +1,118 @@
 import OMAStatements.S_mo_426660
 
-open CategoryTheory Functor
-open OMA.S_mo_426660
+open CategoryTheory CategoryTheory.Functor OMA.S_mo_426660
 
-namespace OMA.P_mo_426660
+namespace SpanExample
 
-inductive Fork where
-  | left
-  | right
-  | tip
+inductive V
+  | a | b | c
+  deriving DecidableEq
 
-instance : PartialOrder Fork where
-  le x y := x = y ∨ y = .tip
+open V
+
+instance : PartialOrder V where
+  le x y := x = y ∨ y = c
   le_refl _ := Or.inl rfl
-  le_trans _ _ _ h k := k.elim (fun e => e ▸ h) Or.inr
-  le_antisymm x y h k := by
-    rcases h with e | ht
-    · exact e
-    · rcases k with e | ht'
-      · exact e.symm
-      · exact ht'.trans ht.symm
+  le_trans := by grind
+  le_antisymm := by grind
 
-private def thinFunctor {A B : Type} [Preorder A] [Preorder B]
-    (f : A → B) (hf : Monotone f) : A ⥤ B where
-  obj := f
-  map g := homOfLE (hf (leOfHom g))
-  map_id _ := Subsingleton.elim _ _
-  map_comp _ _ := Subsingleton.elim _ _
-
-private def thinNat {A B : Type} [Preorder A] [Preorder B] {F G : A ⥤ B}
-    (h : ∀ x, F.obj x ≤ G.obj x) : F ⟶ G where
-  app x := homOfLE (h x)
-  naturality _ _ _ := Subsingleton.elim _ _
-
-private def qSource : Fork ⥤ Fin 1 := thinFunctor (fun _ => 0) (fun _ _ _ => le_rfl)
-
-private def sectionSource : Fin 1 ⥤ Fork :=
-  thinFunctor (fun _ => .tip) (fun _ _ _ => le_rfl)
-
-private def collapse : Fork → Bool
-  | .right => false
+def lower : V → Bool
+  | a => false
   | _ => true
 
-private def qTarget : Fork ⥤ Bool := thinFunctor collapse (by
-  intro x y h
-  rcases (show x = y ∨ y = .tip from h) with rfl | rfl
-  · exact le_rfl
-  · cases x <;> decide)
+def upper : Bool → V
+  | false => a
+  | true => c
 
-private def sectionTarget : Bool ⥤ Fork := thinFunctor
-  (fun b => if b then .tip else .right) (by
-    intro x y h
-    cases x <;> cases y
-    · exact le_rfl
-    · exact Or.inr rfl
-    · exact False.elim ((by decide : ¬ true ≤ false) h)
-    · exact le_rfl)
+lemma gc : GaloisConnection lower upper := by
+  intro x y
+  cases x <;> cases y <;> change (_ ≤ _ ↔ _ = _ ∨ _ = c) <;> decide
 
-private def weak {A B : Type} [Category.{0} A] [Preorder B] (q : A ⥤ B) :
-    MorphismProperty A :=
-  (MorphismProperty.isomorphisms B).inverseImage q
+lemma gs : GaloisConnection (fun _ : V => ()) (fun _ : Unit => c) := by
+  intro x y
+  exact ⟨fun _ => Or.inr rfl, fun _ => le_of_subsingleton⟩
 
-private lemma iso_obj_eq {B : Type} [PartialOrder B] {x y : B} (g : x ⟶ y)
-    [IsIso g] : x = y :=
-  le_antisymm (leOfHom g) (leOfHom (inv g))
+abbrev S := gs.monotone_l.functor
+abbrev T := gc.monotone_l.functor
 
-private lemma iso_of_obj_eq {B : Type} [PartialOrder B] {x y : B} (g : x ⟶ y)
-    (h : x = y) : IsIso g := by
-  subst y
-  rw [Subsingleton.elim g (𝟙 x)]
-  infer_instance
+def W {X Y : Type} [PartialOrder X] [PartialOrder Y] (q : X ⥤ Y) :=
+  (MorphismProperty.isomorphisms Y).inverseImage q
 
-private lemma weak_homotopical {A B : Type} [Category.{0} A] [PartialOrder B]
-    (q : A ⥤ B) : Homotopical (weak q) := by
-  refine ⟨⟨fun x => ?_⟩, ?_⟩
-  · change IsIso (q.map (𝟙 x))
-    rw [q.map_id]
-    infer_instance
-  · intro a b c d f g h hfg hgh
-    have : IsIso (q.map (f ≫ g)) := hfg
-    have : IsIso (q.map (g ≫ h)) := hgh
-    have hac := iso_obj_eq (q.map (f ≫ g))
-    have hbd := iso_obj_eq (q.map (g ≫ h))
-    have hab : q.obj a = q.obj b :=
-      le_antisymm (leOfHom (q.map f)) (by
-        rw [hac]
-        exact leOfHom (q.map g))
-    have hbc := hab.symm.trans hac
-    have hcd := hbc.symm.trans hbd
-    exact ⟨iso_of_obj_eq _ hab, iso_of_obj_eq _ hbc, iso_of_obj_eq _ hcd,
-      iso_of_obj_eq _ (hab.trans hbd)⟩
+lemma weq {X Y : Type} [PartialOrder X] [PartialOrder Y] (q : X ⥤ Y)
+    {x y : X} (f : x ⟶ y) : W q f ↔ q.obj x = q.obj y := by
+  change IsIso (q.map f) ↔ _
+  constructor
+  · intro h
+    exact le_antisymm (leOfHom (q.map f)) (leOfHom (inv (q.map f)))
+  · intro h
+    exact ⟨⟨eqToHom h.symm, Subsingleton.elim _ _, Subsingleton.elim _ _⟩⟩
 
-private lemma reflective_localization {A B : Type} [PartialOrder A] [PartialOrder B]
-    (q : A ⥤ B) (s : B ⥤ A) (unit : ∀ a, a ≤ s.obj (q.obj a))
-    (eq : ∀ b, q.obj (s.obj b) = b) : q.IsLocalization (weak q) := by
-  have : s.Full := ⟨fun {x y} f => ⟨homOfLE (by
-    simpa only [eq] using leOfHom (q.map f)), Subsingleton.elim _ _⟩⟩
-  have : s.Faithful := ⟨fun {_ _ _ _} _ => Subsingleton.elim _ _⟩
-  let adj : q ⊣ s :=
-    { unit := thinNat unit
-      counit := thinNat (fun b => le_of_eq (eq b))
-      left_triangle_components := fun _ => Subsingleton.elim _ _
-      right_triangle_components := fun _ => Subsingleton.elim _ _ }
-  exact adj.isLocalization
+lemma good {X Y : Type} [PartialOrder X] [PartialOrder Y] (q : X ⥤ Y) :
+    Homotopical (W q) := by
+  refine ⟨⟨fun x => (weq q _).2 rfl⟩, ?_⟩
+  intro x y z t f g h
+  simp only [weq]
+  have := leOfHom (q.map f)
+  have := leOfHom (q.map g)
+  have := leOfHom (q.map h)
+  grind
 
-private instance : qSource.IsLocalization (weak qSource) :=
-  reflective_localization qSource sectionSource
-    (fun _ => Or.inr rfl) (fun _ => Subsingleton.elim _ _)
+instance : gs.monotone_u.functor.Full where
+  map_surjective _ := ⟨homOfLE le_of_subsingleton, Subsingleton.elim _ _⟩
 
-private instance : qTarget.IsLocalization (weak qTarget) :=
-  reflective_localization qTarget sectionTarget
-    (by intro a; cases a <;> first | exact Or.inl rfl | exact Or.inr rfl)
-    (by intro b; cases b <;> rfl)
+instance : gc.monotone_u.functor.Full where
+  map_surjective {x y} f := by
+    refine ⟨homOfLE ((gc (upper x) y).2 (leOfHom f) |>.trans' ?_), Subsingleton.elim _ _⟩
+    cases x <;> exact le_rfl
 
-private abbrev original : Fork ⥤ Fork := 𝟭 Fork
+instance : S.IsLocalization (W S) := gs.adjunction.isLocalization_leftAdjoint'
+instance : T.IsLocalization (W T) := gc.adjunction.isLocalization_leftAdjoint'
 
-private def derived : Fin 1 ⥤ Bool :=
-  thinFunctor (fun _ => false) (fun _ _ _ => le_rfl)
+abbrev D : Unit ⥤ Bool := (Functor.const Unit).obj false
 
-private def comparison : qSource ⋙ derived ⟶ original ⋙ qTarget :=
-  thinNat (fun x => by change false ≤ collapse x; cases x <;> decide)
+def cmp : S ⋙ D ⟶ (𝟭 V) ⋙ T where
+  app x := homOfLE (show false ≤ lower x from bot_le)
+  naturality _ _ _ := Subsingleton.elim _ _
 
-private lemma total : derived.IsLeftDerivedFunctor comparison (weak qSource) := by
-  refine ⟨⟨⟨Limits.IsTerminal.ofUniqueHom (fun e => ?_) (fun e m => ?_)⟩⟩⟩
-  · refine CostructuredArrow.homMk (thinNat (fun b => ?_)) (by
-      ext a
-      exact Subsingleton.elim _ _)
-    have h := leOfHom (e.hom.app Fork.right)
-    have hb : qSource.obj Fork.right = b := Subsingleton.elim _ _
-    change e.left.obj (qSource.obj Fork.right) ≤ false at h
-    exact hb ▸ h
-  · apply CostructuredArrow.hom_ext
-    apply NatTrans.ext
-    funext a
-    exact Subsingleton.elim _ _
+lemma total : D.IsLeftDerivedFunctor cmp (W S) := by
+  refine ⟨⟨⟨Limits.IsTerminal.ofUniqueHom (fun E => ?_) ?_⟩⟩⟩
+  · apply CostructuredArrow.homMk _ (by apply Subsingleton.elim)
+    exact { app := fun _ => E.hom.app a
+            naturality := fun _ _ _ => Subsingleton.elim _ _ }
+  · intro E m
+    apply CostructuredArrow.ext
+    apply Subsingleton.elim
 
-private lemma noPointSet : ¬ ∃ (P : Fork ⥤ Fork) (ε : P ⟶ original)
-    (R : Fin 1 ⥤ Bool) (i : qSource ⋙ R ≅ P ⋙ qTarget),
-    R.IsLeftDerivedFunctor (i.hom ≫ whiskerRight ε qTarget) (weak qSource) := by
-  rintro ⟨P, ε, R, i, _⟩
-  have left : P.obj Fork.left = Fork.left := by
-    rcases (show P.obj Fork.left = Fork.left ∨ Fork.left = Fork.tip from
-      leOfHom (ε.app Fork.left)) with h | h
-    · exact h
-    · cases h
-  have right : P.obj Fork.right = Fork.right := by
-    rcases (show P.obj Fork.right = Fork.right ∨ Fork.right = Fork.tip from
-      leOfHom (ε.app Fork.right)) with h | h
-    · exact h
-    · cases h
-  have impossible := i.inv.app Fork.left ≫ i.hom.app Fork.right
-  change collapse (P.obj Fork.left) ⟶ collapse (P.obj Fork.right) at impossible
-  rw [left, right] at impossible
-  exact (by decide : ¬ true ≤ false) (leOfHom impossible)
+lemma impossible (P : V ⥤ V) (ε : P ⟶ 𝟭 V) (R : Unit ⥤ Bool)
+    (i : S ⋙ R ≅ P ⋙ T) : False := by
+  have ha : P.obj a = a := (show P.obj a = a ∨ a = c from leOfHom (ε.app a)).resolve_right (by decide)
+  have hb : P.obj b = b := (show P.obj b = b ∨ b = c from leOfHom (ε.app b)).resolve_right (by decide)
+  have h : lower (P.obj b) ≤ lower (P.obj a) :=
+    leOfHom (i.inv.app b ≫ i.hom.app a)
+  rw [ha, hb] at h
+  exact (by decide : ¬ lower b ≤ lower a) h
 
-end OMA.P_mo_426660
+end SpanExample
 
-open OMA.P_mo_426660 in
+open SpanExample
+
 theorem OMA.solution : type_of% @OMA.S_mo_426660.main := by
   exact ⟨{
-    Source := Fork
-    Target := Fork
-    HoSource := Fin 1
+    Source := V
+    Target := V
+    HoSource := Unit
     HoTarget := Bool
-    WSource := weak qSource
-    WTarget := weak qTarget
-    sourceHomotopical := weak_homotopical qSource
-    targetHomotopical := weak_homotopical qTarget
-    qSource := qSource
-    qTarget := qTarget
-    F := original
-    derived := derived
-    comparison := comparison
+    WSource := W S
+    WTarget := W T
+    sourceHomotopical := good S
+    targetHomotopical := good T
+    qSource := S
+    qTarget := T
+    F := 𝟭 V
+    derived := D
+    comparison := cmp
     total := total
-    noPointSet := noPointSet }⟩
+    noPointSet := by
+      rintro ⟨P, ε, R, i, _⟩
+      exact impossible P ε R i
+  }⟩

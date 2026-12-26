@@ -1,442 +1,325 @@
 import OMAStatements.S_mo_242657
-import Mathlib
+
 -- Credit: @pankajarm
 
-open Set TopologicalSpace
-open scoped Manifold ContDiff lp
+open Set Filter Function Metric TopologicalSpace
+open scoped Manifold ContDiff Topology BigOperators ENNReal lp
 
-namespace OMA.P242657
+namespace OMA.P_mo_242657
 
-/-! ### The non-separable Hilbert space -/
+noncomputable section
 
-lemma lp_single_far (i j : ℝ) (h : i ≠ j) :
-    1 ≤ ‖(lp.single 2 i (1 : ℝ) : lp (fun _ : ℝ => ℝ) 2) - lp.single 2 j (1 : ℝ)‖ := by
-  have := lp.norm_apply_le_norm (p := 2) (by norm_num)
-    ((lp.single 2 i (1 : ℝ) : lp (fun _ : ℝ => ℝ) 2) - lp.single 2 j (1 : ℝ)) i
-  simpa [lp.single_apply, Pi.single, Function.update, h] using this
+open OMA.S_mo_242657
 
-theorem lp_not_sc : ¬ SecondCountableTopology (lp (fun _ : ℝ => ℝ) 2) := by
-  intro hsc
-  have hc : (Set.univ : Set ℝ).Countable := by
-    refine Set.PairwiseDisjoint.countable_of_isOpen
-      (s := fun i : ℝ => Metric.ball (lp.single 2 i (1 : ℝ) : lp (fun _ : ℝ => ℝ) 2) (1 / 2))
-      ?_ (fun _ _ => Metric.isOpen_ball)
-      (fun i _ => ⟨_, Metric.mem_ball_self (by norm_num)⟩)
-    intro i _ j _ hij
-    rw [Function.onFun, Set.disjoint_left]
-    intro z hz1 hz2
-    have h1 := lp_single_far i j hij
-    have h2 : dist (lp.single 2 i (1 : ℝ) : lp (fun _ : ℝ => ℝ) 2) (lp.single 2 j 1) < 1 := by
-      calc _ ≤ dist _ z + dist z _ := dist_triangle _ _ _
-        _ < 1 / 2 + 1 / 2 := add_lt_add (by rw [dist_comm]; exact hz1) hz2
-        _ = 1 := by norm_num
-    rw [dist_eq_norm] at h2
-    linarith
-  exact Cardinal.not_countable_real hc
-
-theorem lp_not_fd : ¬ FiniteDimensional ℝ (lp (fun _ : ℝ => ℝ) 2) := by
+private theorem uncountableHilbert_not_secondCountable :
+    ¬ SecondCountableTopology UncountableHilbert := by
+  classical
   intro h
-  haveI : ProperSpace (lp (fun _ : ℝ => ℝ) 2) := FiniteDimensional.proper_real _
-  exact lp_not_sc inferInstance
+  let e (i : ℝ) : UncountableHilbert := lp.single 2 i 1
+  have hdist : ∀ i j : ℝ, i ≠ j → 1 ≤ dist (e i) (e j) := by
+    intro i j hij
+    have hnorm := lp.norm_apply_le_norm (by norm_num : (2 : ℝ≥0∞) ≠ 0) (e i - e j) i
+    rw [dist_eq_norm]
+    have hc : (e i - e j) i = 1 := by
+      change e i i - e j i = 1
+      have hi : e i i = 1 := lp.single_apply_self (E := fun _ : ℝ => ℝ) 2 i 1
+      have hj : e j i = 0 := lp.single_apply_ne (E := fun _ : ℝ => ℝ) 2 j 1 hij
+      rw [hi, hj, sub_zero]
+    simpa [hc] using hnorm
+  let U (i : ℝ) : Set UncountableHilbert := ball (e i) (1 / 2)
+  have hU : Pairwise (Disjoint on U) := by
+    intro i j hij
+    change Disjoint (U i) (U j)
+    rw [Set.disjoint_left]
+    intro x hi hj
+    change dist x (e i) < 1 / 2 at hi
+    change dist x (e j) < 1 / 2 at hj
+    have ht := dist_triangle (e i) x (e j)
+    rw [dist_comm (e i) x] at ht
+    linarith [hdist i j hij]
+  have hreals := hU.countable_of_isOpen_disjoint (fun _ => isOpen_ball)
+    (fun i => ⟨e i, mem_ball_self (by norm_num)⟩)
+  exact Cardinal.not_countable_real (countable_univ_iff.mpr hreals)
 
-/-! ### A bump function with bounded derivatives -/
+private theorem uncountableHilbert_not_finiteDimensional :
+    ¬ FiniteDimensional ℝ UncountableHilbert := by
+  intro h
+  let e : (Fin (Module.finrank ℝ UncountableHilbert) → ℝ) ≃L[ℝ] UncountableHilbert :=
+    ContinuousLinearEquiv.ofFinrankEq (Module.finrank_fin_fun ℝ)
+  exact uncountableHilbert_not_secondCountable e.symm.toHomeomorph.secondCountableTopology
 
-section bump
+section Bumps
 
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+variable {E M : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [HasContDiffBump E]
+  [TopologicalSpace M] [ChartedSpace E M] [IsManifold 𝓘(ℝ, E) ∞ M]
 
-/-- Profile. -/
-noncomputable def psiB (t : ℝ) : ℝ := expNegInvGlue (1 - t)
-
-/-- Bump on the unit ball. -/
-noncomputable def betaB (y : E) : ℝ := psiB (‖y‖ ^ 2)
-
-lemma psiB_contDiff : ContDiff ℝ ∞ psiB :=
-  expNegInvGlue.contDiff.comp (contDiff_const.sub contDiff_id)
-
-lemma betaB_contDiff : ContDiff ℝ ∞ (betaB : E → ℝ) :=
-  psiB_contDiff.comp (contDiff_norm_sq ℝ)
-
-lemma betaB_nonneg (y : E) : 0 ≤ betaB y := expNegInvGlue.nonneg _
-
-lemma betaB_pos_iff (y : E) : 0 < betaB y ↔ ‖y‖ < 1 := by
-  constructor
-  · intro h
-    by_contra hy
-    push Not at hy
-    have : 1 - ‖y‖ ^ 2 ≤ 0 := by nlinarith [norm_nonneg y]
-    have h0 := expNegInvGlue.zero_of_nonpos this
-    rw [betaB, psiB, h0] at h
-    exact lt_irrefl _ h
-  · intro h
-    apply expNegInvGlue.pos_of_pos
-    nlinarith [norm_nonneg y]
-
-lemma tsupport_betaB : tsupport (betaB : E → ℝ) ⊆ Metric.closedBall 0 1 := by
-  apply closure_minimal _ Metric.isClosed_closedBall
-  intro y hy
-  rw [Function.mem_support] at hy
-  have : 0 < betaB y := lt_of_le_of_ne (betaB_nonneg y) (Ne.symm hy)
-  rw [betaB_pos_iff] at this
-  rw [Metric.mem_closedBall, dist_zero_right]
-  exact this.le
-
-lemma norm_iteratedFDeriv_id_le (y : E) (hy : ‖y‖ ≤ 1) (j : ℕ) :
-    ‖iteratedFDeriv ℝ j (id : E → E) y‖ ≤ 1 := by
-  rcases j with _ | j
-  · rw [norm_iteratedFDeriv_zero]
-    exact hy
-  · rw [← norm_iteratedFDeriv_fderiv]
-    have : fderiv ℝ (id : E → E) = fun _ => ContinuousLinearMap.id ℝ E := by
-      funext x
-      exact fderiv_id
-    rw [this]
-    rcases j with _ | j
-    · rw [norm_iteratedFDeriv_zero]
-      exact ContinuousLinearMap.norm_id_le
-    · rw [iteratedFDeriv_const_of_ne (Nat.succ_ne_zero j)]
-      simp
-
-lemma norm_iteratedFDeriv_normsq_le (y : E) (hy : ‖y‖ ≤ 1) (i : ℕ) :
-    ‖iteratedFDeriv ℝ i (fun y : E => ‖y‖ ^ 2) y‖ ≤ 2 ^ i := by
-  have he : (fun y : E => ‖y‖ ^ 2) = fun y => innerSL ℝ (id y) (id y) := by
-    funext z
-    simp
-  rw [he]
-  refine (ContinuousLinearMap.norm_iteratedFDeriv_le_of_bilinear_of_le_one (innerSL ℝ)
-    contDiff_id contDiff_id y (n := i) (N := ∞) (by exact_mod_cast le_top) (norm_innerSL_le ℝ)).trans ?_
-  calc ∑ k ∈ Finset.range (i + 1), (i.choose k : ℝ) * ‖iteratedFDeriv ℝ k (id : E → E) y‖ *
-        ‖iteratedFDeriv ℝ (i - k) (id : E → E) y‖
-      ≤ ∑ k ∈ Finset.range (i + 1), (i.choose k : ℝ) * 1 * 1 := by
-        apply Finset.sum_le_sum
-        intro k _
-        gcongr
-        · exact norm_iteratedFDeriv_id_le y hy k
-        · exact norm_iteratedFDeriv_id_le y hy (i - k)
-    _ = 2 ^ i := by
-        simp only [mul_one]
-        exact_mod_cast Nat.sum_range_choose i
-
-lemma psiB_bound (i : ℕ) : ∃ B : ℝ, ∀ t ∈ Icc (0 : ℝ) 1, ‖iteratedFDeriv ℝ i psiB t‖ ≤ B := by
-  have hc : Continuous (iteratedFDeriv ℝ i psiB) :=
-    psiB_contDiff.continuous_iteratedFDeriv (by exact_mod_cast le_top)
-  obtain ⟨B, hB⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := 1)).exists_bound_of_continuousOn
-    hc.continuousOn
-  exact ⟨B, fun t ht => by simpa using hB t ht⟩
-
-lemma betaB_bound (k : ℕ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ y : E, ‖iteratedFDeriv ℝ k betaB y‖ ≤ C := by
-  choose B hB using psiB_bound
-  set Cψ : ℝ := ∑ i ∈ Finset.range (k + 1), |B i| with hCψ
-  refine ⟨k.factorial * Cψ * 2 ^ k, by positivity, fun y => ?_⟩
-  by_cases hy : ‖y‖ ≤ 1
-  · have hcomp : (betaB : E → ℝ) = psiB ∘ fun y : E => ‖y‖ ^ 2 := rfl
-    rw [hcomp]
-    apply norm_iteratedFDeriv_comp_le psiB_contDiff (contDiff_norm_sq ℝ)
-      (by exact_mod_cast le_top) y
-    · intro i hi
-      have ht : ‖y‖ ^ 2 ∈ Icc (0 : ℝ) 1 := ⟨by positivity, by nlinarith [norm_nonneg y]⟩
-      refine (hB i _ ht).trans ((le_abs_self _).trans ?_)
-      rw [hCψ]
-      exact Finset.single_le_sum (f := fun i => |B i|) (fun _ _ => abs_nonneg _)
-        (Finset.mem_range.mpr (Nat.lt_succ_of_le hi))
-    · intro i _ _
-      exact norm_iteratedFDeriv_normsq_le y hy i
-  · have hy' : y ∉ tsupport (betaB : E → ℝ) := by
-      intro hm
-      have := tsupport_betaB hm
-      rw [Metric.mem_closedBall, dist_zero_right] at this
-      exact hy this
-    have : iteratedFDeriv ℝ k (betaB : E → ℝ) y = 0 :=
-      Function.notMem_support.mp (fun hm => hy' (support_iteratedFDeriv_subset k hm))
-    rw [this, norm_zero]
-    positivity
-
-end bump
-
-/-! ### Smooth functions with prescribed positivity set on a separable Hilbert space -/
-
-section series
-
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-
-/-- Rescaled translated bump. -/
-noncomputable def bumpAt (d : E) (a : ℝ) (y : E) : ℝ := betaB (a • (y - d))
-
-lemma bumpAt_contDiff (d : E) (a : ℝ) : ContDiff ℝ ∞ (bumpAt d a) :=
-  betaB_contDiff.comp (contDiff_const.smul (contDiff_id.sub contDiff_const))
-
-lemma bumpAt_bound (k : ℕ) (C : ℝ) (hC0 : 0 ≤ C)
-    (hC : ∀ y : E, ‖iteratedFDeriv ℝ k betaB y‖ ≤ C) (d : E) (a : ℝ) (ha : 0 ≤ a) (y : E) :
-    ‖iteratedFDeriv ℝ k (bumpAt d a) y‖ ≤ C * a ^ k := by
-  have h1 : bumpAt d a = fun x => (betaB ∘ (a • ContinuousLinearMap.id ℝ E)) (x - d) := by
-    funext x
-    rfl
-  rw [h1, iteratedFDeriv_comp_sub, ContinuousLinearMap.iteratedFDeriv_comp_right _ betaB_contDiff _
-    (by exact_mod_cast le_top)]
-  refine (ContinuousMultilinearMap.norm_compContinuousLinearMap_le _ _).trans ?_
-  simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  have hL : ‖a • ContinuousLinearMap.id ℝ E‖ ≤ a := by
-    refine (norm_smul_le (a : ℝ) (ContinuousLinearMap.id ℝ E)).trans ?_
-    rw [Real.norm_eq_abs, abs_of_nonneg ha]
-    exact mul_le_of_le_one_right ha ContinuousLinearMap.norm_id_le
-  gcongr
-  exact hC _
-
-theorem exists_smooth_pos_iff [SeparableSpace E] (U : Set E) (hU : IsOpen U) :
-    ∃ g : E → ℝ, ContDiff ℝ ∞ g ∧ (∀ y, 0 ≤ g y) ∧ ∀ y, 0 < g y ↔ y ∈ U := by
+private theorem localBump [RegularSpace M] {c : M} {U : Set M} (hU : U ∈ 𝓝 c) :
+    ∃ f : M → ℝ, ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ f ∧
+      (∀ x, f x ∈ Icc 0 1) ∧ tsupport f ⊆ U ∧ f =ᶠ[𝓝 c] 1 := by
   classical
-  obtain ⟨u, hu⟩ := exists_dense_seq E
-  choose C hC0 hC using fun k => betaB_bound (E := E) k
-  set a : ℕ → ℝ := fun n => (n.unpair.2 : ℝ) + 1 with ha_def
-  set d : ℕ → E := fun n => u n.unpair.1 with hd_def
-  set T : ℕ → ℝ := fun n => 1 + ∑ k ∈ Finset.range (n + 1), C k with hT_def
-  set coef : ℕ → ℝ := fun n => if Metric.closedBall (d n) (1 / a n) ⊆ U then
-    (1 / 2) ^ n / (T n * a n ^ n) else 0 with hcoef_def
-  set term : ℕ → E → ℝ := fun n y => coef n • bumpAt (d n) (a n) y with hterm_def
-  set v : ℕ → ℕ → ℝ := fun k n => coef n * (C k * a n ^ k) with hv_def
-  have ha1 : ∀ n, 1 ≤ a n := fun n => by
-    simp only [ha_def]
-    linarith [(Nat.cast_nonneg n.unpair.2 : (0 : ℝ) ≤ _)]
-  have hTpos : ∀ n, 0 < T n := fun n => by
-    simp only [hT_def]
-    have := Finset.sum_nonneg (s := Finset.range (n + 1)) (fun k _ => hC0 k)
-    linarith
-  have hT : ∀ n k, k ≤ n → C k ≤ T n := fun n k hkn => by
-    simp only [hT_def]
-    have := Finset.single_le_sum (f := C) (fun k _ => hC0 k)
-      (Finset.mem_range.mpr (Nat.lt_succ_of_le hkn))
-    linarith
-  have hcoef0 : ∀ n, 0 ≤ coef n := fun n => by
-    simp only [hcoef_def]
-    split_ifs
-    · have := hTpos n
-      have := ha1 n
-      positivity
-    · exact le_rfl
-  have hbound : ∀ k n y, ‖iteratedFDeriv ℝ k (term n) y‖ ≤ v k n := by
-    intro k n y
-    have : iteratedFDeriv ℝ k (term n) y = coef n • iteratedFDeriv ℝ k (bumpAt (d n) (a n)) y :=
-      iteratedFDeriv_const_smul_apply' ((bumpAt_contDiff _ _).contDiffAt.of_le
-        (by exact_mod_cast le_top))
-    rw [this, norm_smul, Real.norm_eq_abs, abs_of_nonneg (hcoef0 n)]
-    exact mul_le_mul_of_nonneg_left
-      (bumpAt_bound k (C k) (hC0 k) (hC k) _ _ (by linarith [ha1 n]) y) (hcoef0 n)
-  have hv0 : ∀ k n, 0 ≤ v k n := fun k n =>
-    mul_nonneg (hcoef0 n) (mul_nonneg (hC0 k) (pow_nonneg (by linarith [ha1 n]) _))
-  have hvle : ∀ k n, k ≤ n → v k n ≤ (1 / 2) ^ n := by
-    intro k n hkn
-    simp only [hv_def, hcoef_def]
-    split_ifs
-    · have h1 := hTpos n
-      have h2 := ha1 n
-      rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-      apply mul_le_mul_of_nonneg_left _ (by positivity)
-      exact mul_le_mul (hT n k hkn) (pow_le_pow_right₀ h2 hkn) (by positivity) h1.le
-    · rw [zero_mul]
-      positivity
-  have hsum : ∀ k, Summable (v k) := by
-    intro k
-    rw [← summable_nat_add_iff k]
-    refine Summable.of_nonneg_of_le (fun n => hv0 k (n + k))
-      (fun n => (hvle k (n + k) (by omega)).trans ?_) summable_geometric_two
-    exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
-  have hterm0 : ∀ n y, 0 ≤ term n y := fun n y => smul_nonneg (hcoef0 n) (betaB_nonneg _)
-  have hsy : ∀ y, Summable (fun n => term n y) := fun y =>
-    Summable.of_nonneg_of_le (fun n => hterm0 n y) (fun n => by
-      have := hbound 0 n y
-      rwa [norm_iteratedFDeriv_zero, Real.norm_eq_abs, abs_of_nonneg (hterm0 n y)] at this)
-      (hsum 0)
-  refine ⟨fun y => ∑' n, term n y,
-    contDiff_tsum (fun n => (bumpAt_contDiff _ _).const_smul _) (fun k _ => hsum k)
-      (fun k n y _ => hbound k n y), fun y => tsum_nonneg (fun n => hterm0 n y), fun y => ?_⟩
-  constructor
-  · intro hpos
-    by_contra hyU
-    have hz : ∀ n, term n y = 0 := by
-      intro n
-      simp only [hterm_def, hcoef_def]
-      split_ifs with hc
-      · have hnot : ¬ ‖a n • (y - d n)‖ < 1 := by
-          intro hlt
-          apply hyU
-          apply hc
-          rw [Metric.mem_closedBall, dist_eq_norm]
-          rw [norm_smul, Real.norm_eq_abs, abs_of_pos (by linarith [ha1 n])] at hlt
-          rw [le_div_iff₀ (by linarith [ha1 n])]
-          linarith
-        have h3 := (betaB_pos_iff _).not.mpr hnot
-        have h0 : bumpAt (d n) (a n) y = 0 := le_antisymm (not_lt.mp h3) (betaB_nonneg _)
-        rw [h0, smul_zero]
-      · rw [zero_smul]
-    have : (∑' n, term n y) = 0 := by
-      rw [tsum_congr hz, tsum_zero]
-    exact lt_irrefl _ (this ▸ hpos)
-  · intro hyU
-    obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hU y hyU
-    obtain ⟨j, hj⟩ := exists_nat_one_div_lt (half_pos hε)
-    have hr : (0 : ℝ) < 1 / ((j : ℝ) + 1) := by positivity
-    obtain ⟨m, hm⟩ := (Metric.denseRange_iff.mp hu) y _ hr
-    have hpa : (Nat.pair m j).unpair = (m, j) := Nat.unpair_pair m j
-    have han : a (Nat.pair m j) = (j : ℝ) + 1 := by simp only [ha_def, hpa]
-    have hdn : d (Nat.pair m j) = u m := by simp only [hd_def, hpa]
-    have hok : Metric.closedBall (d (Nat.pair m j)) (1 / a (Nat.pair m j)) ⊆ U := by
-      rw [han, hdn]
-      intro z hz
-      apply hball
-      rw [Metric.mem_closedBall] at hz
-      rw [Metric.mem_ball]
-      calc dist z y ≤ dist z (u m) + dist (u m) y := dist_triangle _ _ _
-        _ < 1 / ((j : ℝ) + 1) + 1 / ((j : ℝ) + 1) := by
-            rw [dist_comm (u m) y]; linarith
-        _ < ε / 2 + ε / 2 := by
-            have : (1 : ℝ) / ((j : ℝ) + 1) = 1 / ((j : ℕ) + 1 : ℝ) := rfl
-            linarith
-        _ = ε := by ring
-    have hcpos : 0 < coef (Nat.pair m j) := by
-      simp only [hcoef_def, if_pos hok]
-      have := hTpos (Nat.pair m j)
-      have := ha1 (Nat.pair m j)
-      positivity
-    have hbpos : 0 < bumpAt (d (Nat.pair m j)) (a (Nat.pair m j)) y := by
-      rw [bumpAt, betaB_pos_iff, han, hdn, norm_smul, Real.norm_eq_abs,
-        abs_of_pos (by positivity), ← dist_eq_norm]
-      rw [← lt_div_iff₀' (by positivity)]
-      simpa using hm
-    have hterm : 0 < term (Nat.pair m j) y := smul_pos hcpos hbpos
-    exact lt_of_lt_of_le hterm ((hsy y).le_tsum _ (fun i _ => hterm0 i y))
+  let e := chartAt E c
+  have hc : c ∈ e.source := mem_chart_source E c
+  obtain ⟨V, ⟨hcV, hVo⟩, hV⟩ := (hasBasis_opens_closure c).mem_iff.mp
+    (inter_mem hU (e.open_source.mem_nhds hc))
+  have hVs : V ⊆ e.source := subset_closure.trans (hV.trans inter_subset_right)
+  obtain ⟨r, hr, hrV⟩ := Metric.mem_nhds_iff.mp
+    ((e.isOpen_image_of_subset_source hVo hVs).mem_nhds (mem_image_of_mem _ hcV))
+  let b : ContDiffBump (e c) := ⟨r / 2, r, half_pos hr, half_lt_self hr⟩
+  let f : M → ℝ := e.source.indicator (fun x => b (e x))
+  have hfs : support f ⊆ V := by
+    intro x hx
+    have hxe : x ∈ e.source := by
+      by_contra hn
+      exact hx (indicator_of_notMem hn _)
+    have hbx : b (e x) ≠ 0 := by
+      change f x ≠ 0 at hx
+      rwa [show f x = b (e x) from indicator_of_mem hxe (fun y => b (e y))] at hx
+    have hxball : e x ∈ ball (e c) r := by
+      rw [← b.support_eq]
+      exact hbx
+    obtain ⟨y, hyV, hyx⟩ := hrV hxball
+    exact (e.injOn (hVs hyV) hxe hyx) ▸ hyV
+  have hft : tsupport f ⊆ U ∩ e.source := (closure_mono hfs).trans hV
+  have heq (x : M) (hx : x ∈ e.source) :
+      (fun y => b (e y)) =ᶠ[𝓝 x] f := by
+    filter_upwards [e.open_source.mem_nhds hx] with y hy
+    exact (indicator_of_mem hy (fun y => b (e y))).symm
+  refine ⟨f, contMDiff_of_tsupport (fun x hx => ?_), ?_, hft.trans inter_subset_left, ?_⟩
+  · have hx' := (hft hx).2
+    apply ContMDiffAt.congr_of_eventuallyEq _ (heq x hx').symm
+    have he : ContMDiffAt 𝓘(ℝ, E) 𝓘(ℝ, E) ∞ e x := by
+      simpa only [extChartAt_coe, modelWithCornersSelf_coe, id_comp, e]
+        using (contMDiffAt_extChartAt' (I := 𝓘(ℝ, E)) (x := c) hx')
+    exact b.contDiffAt.contMDiffAt.comp x he
+  · intro x
+    by_cases hx : x ∈ e.source
+    · rw [show f x = b (e x) from indicator_of_mem hx _]
+      exact ⟨b.nonneg, b.le_one⟩
+    · rw [show f x = 0 from indicator_of_notMem hx _]
+      exact ⟨le_rfl, zero_le_one⟩
+  · have hb : b =ᶠ[𝓝 (e c)] 1 := b.eventuallyEq_one
+    exact ((heq c hc).symm.trans (hb.comp_tendsto (e.continuousAt hc).tendsto))
 
-end series
+end Bumps
 
-/-! ### Smooth partitions of unity on Hilbert manifolds -/
+section Interpolation
 
-section manifold
+variable {E M : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [HasContDiffBump E]
+  [TopologicalSpace M] [ChartedSpace E M] [IsManifold 𝓘(ℝ, E) ∞ M] [RegularSpace M]
 
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [SeparableSpace E]
-  {M : Type*} [TopologicalSpace M] [ChartedSpace E M] [IsManifold 𝓘(ℝ, E) ∞ M] [T2Space M]
-  [ParacompactSpace M]
+private theorem sum_weights (p : ℕ → ℝ) (n : ℕ) :
+    (∑ i ∈ Finset.range n, p i * ∏ j ∈ Finset.range i, (1 - p j)) =
+      1 - ∏ j ∈ Finset.range n, (1 - p j) := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Finset.sum_range_succ, ih, Finset.prod_range_succ]
+    ring
 
-theorem exists_smooth_pos_iff_M (O : Set M) (hO : IsOpen O) :
-    ∃ G : M → ℝ, ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ G ∧ (∀ z, 0 ≤ G z) ∧ ∀ z, 0 < G z ↔ z ∈ O := by
+/-- On a Lindelöf open set, a sequence of local bumps gives a smooth separator. -/
+private theorem chartSeparator {D P C : Set M} (hDl : IsLindelof D)
+    (hPo : IsOpen P) (hCc : IsClosed C) (hCP : C ⊆ P) (hPD : closure P ⊆ D) :
+    ∃ f : M → ℝ, ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ f ∧
+      (∀ x, f x ∈ Icc 0 1) ∧ tsupport f ⊆ closure P ∧ EqOn f 1 C := by
   classical
-  have hreg : ∀ x : M, ∃ W : Set M, IsOpen W ∧ x ∈ W ∧ closure W ⊆ (chartAt E x).source := by
+  let A (x : M) : Set M := if x ∈ P then P else Cᶜ
+  have hAx (x : M) : A x ∈ 𝓝 x := by
+    by_cases hx : x ∈ P
+    · simpa [A, hx] using hPo.mem_nhds hx
+    · simpa [A, hx] using hCc.isOpen_compl.mem_nhds (show x ∈ Cᶜ from fun h => hx (hCP h))
+  choose b hbsm hb01 hbsub hbone using fun x => localBump (E := E) (hAx x)
+  let W (x : M) : Set M := interior {y | b x y = 1}
+  have hWx (x : M) : x ∈ W x := mem_interior_iff_mem_nhds.mpr (hbone x)
+  have hWone {x y : M} (hy : y ∈ W x) : b x y = 1 :=
+    interior_subset (s := {z : M | b x z = 1}) hy
+  by_cases hM : Nonempty M
+  · letI := hM
+    obtain ⟨a, ha⟩ := hDl.indexed_countable_subcover W (fun _ => isOpen_interior)
+      (fun x _ => mem_iUnion_of_mem x (hWx x))
+    -- A bump equal to one on a neighborhood makes all later weights vanish there.
+    let w (n : ℕ) (x : M) : ℝ :=
+      b (a n) x * ∏ j ∈ Finset.range n, (1 - b (a j) x)
+    let g (n : ℕ) (x : M) : ℝ := if a n ∈ P then w n x else 0
+    let f (x : M) : ℝ := ∑ᶠ n, g n x
+    have hwsm (n : ℕ) : ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (w n) :=
+      (hbsm (a n)).mul
+        (contMDiff_finsetProd fun j _ => contMDiff_const.sub (hbsm (a j)))
+    have hgsm (n : ℕ) : ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (g n) := by
+      by_cases hn : a n ∈ P
+      · simpa [g, hn] using hwsm n
+      · simpa [g, hn] using (contMDiff_const (c := (0 : ℝ)) :
+          ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (fun _ : M => (0 : ℝ)))
+    have hw0 (n : ℕ) (x : M) : 0 ≤ w n x :=
+      mul_nonneg (hb01 _ _).1 (Finset.prod_nonneg fun j _ => sub_nonneg.mpr (hb01 _ _).2)
+    have hg0 (n : ℕ) (x : M) : 0 ≤ g n x := by
+      by_cases hn : a n ∈ P <;> simp [g, hn, hw0]
+    have hgw (n : ℕ) (x : M) : g n x ≤ w n x := by
+      by_cases hn : a n ∈ P <;> simp [g, hn, hw0]
+    have hgs {x : M} (hx : x ∉ P) (n : ℕ) : g n x = 0 := by
+      by_cases hn : a n ∈ P
+      · have hbx : b (a n) x = 0 := by
+          by_contra hne
+          exact hx (by simpa [A, hn] using hbsub (a n) (subset_closure hne))
+        simp [g, hn, w, hbx]
+      · simp [g, hn]
+    have hft : tsupport f ⊆ closure P := by
+      apply closure_mono
+      intro x hx
+      by_contra h
+      exact hx (by simp [f, hgs h])
+    have hsum {x : M} {k : ℕ} (hx : x ∈ W (a k)) :
+        f x = ∑ n ∈ Finset.range (k + 1), g n x := by
+      apply finsum_eq_finsetSum_of_support_subset
+      intro n hn
+      apply Finset.mem_range.mpr
+      by_contra h
+      have hk : k ∈ Finset.range n := Finset.mem_range.mpr (by omega)
+      have hp : ∏ j ∈ Finset.range n, (1 - b (a j) x) = 0 :=
+        Finset.prod_eq_zero hk (by rw [hWone hx, sub_self])
+      exact hn (by simp [g, w, hp])
+    have htotal {x : M} {k : ℕ} (hx : x ∈ W (a k)) :
+        ∑ n ∈ Finset.range (k + 1), w n x = 1 := by
+      rw [show (∑ n ∈ Finset.range (k + 1), w n x) =
+        1 - ∏ j ∈ Finset.range (k + 1), (1 - b (a j) x) from
+        sum_weights (fun n => b (a n) x) (k + 1)]
+      have hprod : ∏ j ∈ Finset.range (k + 1), (1 - b (a j) x) = 0 :=
+        Finset.prod_eq_zero (Finset.mem_range.mpr (Nat.lt_succ_self k)) (by rw [hWone hx, sub_self])
+      rw [hprod, sub_zero]
+    refine ⟨f, contMDiff_of_tsupport (fun x hx => ?_), ?_, hft, ?_⟩
+    · obtain ⟨k, hk⟩ := mem_iUnion.mp (ha (hPD (hft hx)))
+      apply ContMDiffAt.congr_of_eventuallyEq
+        (contMDiffAt_finsetSum fun n _ => (hgsm n).contMDiffAt)
+      filter_upwards [isOpen_interior.mem_nhds hk] with y hy using hsum hy
+    · intro x
+      by_cases hx : x ∈ D
+      · obtain ⟨k, hk⟩ := mem_iUnion.mp (ha hx)
+        rw [hsum hk]
+        refine ⟨Finset.sum_nonneg fun n _ => hg0 n x, ?_⟩
+        exact (Finset.sum_le_sum fun n _ => hgw n x).trans (htotal hk).le
+      · have hxP : x ∉ P := fun h => hx (hPD (subset_closure h))
+        simp [f, hgs hxP]
+    · intro x hx
+      obtain ⟨k, hk⟩ := mem_iUnion.mp (ha (hPD (subset_closure (hCP hx))))
+      have he (n : ℕ) : g n x = w n x := by
+        by_cases hn : a n ∈ P
+        · simp [g, hn]
+        · have hz : b (a n) x = 0 := by
+            by_contra hne
+            exact (show x ∈ Cᶜ by simpa [A, hn] using hbsub (a n) (subset_closure hne)) hx
+          simp [g, hn, w, hz]
+      change f x = 1
+      rw [hsum hk]
+      simpa only [he] using htotal hk
+  · letI : IsEmpty M := not_nonempty_iff.mp hM
+    exact ⟨0, contMDiff_const, isEmptyElim, fun x _ => isEmptyElim x, fun x _ => isEmptyElim x⟩
+
+end Interpolation
+
+private theorem hilbertPartitions (E M : Type*) [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [CompleteSpace E] [SeparableSpace E] [TopologicalSpace M] [ChartedSpace E M]
+    [IsManifold 𝓘(ℝ, E) ∞ M] [T2Space M] [ParacompactSpace M] :
+    HasSmoothPartitions E M := by
+  classical
+  intro ι U hUo hUc
+  let e (x : M) := chartAt E x
+  let D (x : M) := (e x).source
+  have hDo (x : M) : IsOpen (D x) := (e x).open_source
+  have hDl (x : M) : IsLindelof (D x) := by
+    have : SecondCountableTopology E := inferInstance
+    have : SecondCountableTopology (D x) := (e x).secondCountableTopology_source
+    exact isLindelof_iff_isLindelof_univ.mpr isLindelof_univ
+  choose k hk using (iUnion_eq_univ_iff.mp hUc)
+  have hcover : (⋃ x, D x ∩ U (k x)) = univ :=
+    iUnion_eq_univ_iff.mpr fun x => ⟨x, mem_chart_source E x, hk x⟩
+  obtain ⟨V, hVo, hVc, hVf, hVsub⟩ := precise_refinement
+    (fun x => D x ∩ U (k x)) (fun x => (hDo x).inter (hUo (k x))) hcover
+  obtain ⟨P, hPc, hPo, hPsub⟩ := exists_iUnion_eq_closure_subset hVo hVf.point_finite hVc
+  have hPf : LocallyFinite P := hVf.subset fun x => subset_closure.trans (hPsub x)
+  obtain ⟨C, hCc, hCo, hCsub⟩ := exists_iUnion_eq_closure_subset hPo hPf.point_finite hPc
+  choose f hfsm hf01 hfsub hfone using
+    fun x => chartSeparator (E := E) (hDl x) (hPo x) isClosed_closure (hCsub x)
+      ((hPsub x).trans ((hVsub x).trans inter_subset_left))
+  let B : BumpCovering M M univ :=
+    ⟨fun x => ⟨f x, (hfsm x).continuous⟩,
+      hVf.subset (fun x => subset_closure.trans ((hfsub x).trans (hPsub x))),
+      fun x y => (hf01 x y).1, fun x y => (hf01 x y).2, fun y _ => by
+        have hy : y ∈ ⋃ x, C x := by simp [hCc]
+        obtain ⟨x, hx⟩ := mem_iUnion.mp hy
+        exact ⟨x, ((hfone x).mono subset_closure).eventuallyEq_of_mem ((hCo x).mem_nhds hx)⟩⟩
+  have hB : B.IsSubordinate (fun x => U (k x)) :=
+    fun x => (hfsub x).trans ((hPsub x).trans ((hVsub x).trans inter_subset_right))
+  let p := B.toSmoothPartitionOfUnity hfsm
+  have hp := hB.toSmoothPartitionOfUnity hfsm
+  -- Sum the functions assigned to each member of the original cover.
+  let g (i : ι) (x : M) (y : M) : ℝ := if k x = i then p x y else 0
+  let q (i : ι) (y : M) : ℝ := ∑ᶠ x, g i x y
+  have hgsub (i : ι) (x : M) : support (g i x) ⊆ support (p x) := by
+    by_cases hx : k x = i <;> simp [g, hx]
+  have hgfin (i : ι) : LocallyFinite (fun x => support (g i x)) :=
+    p.locallyFinite.subset (hgsub i)
+  have hglabel {i : ι} {x y : M} (hy : y ∈ support (g i x)) : k x = i := by
+    by_contra hn
+    simp [g, hn] at hy
+  have hqsub (i : ι) : support (q i) ⊆ ⋃ x, support (g i x) := by
+    intro y hy
+    by_contra hn
+    have hz (x : M) : g i x y = 0 :=
+      notMem_support.mp (fun h => hn (mem_iUnion_of_mem x h))
+    exact hy (by simp [q, hz])
+  have hqfin : LocallyFinite (fun i => support (q i)) := by
+    intro y
+    obtain ⟨T, hyT, hT⟩ := p.locallyFinite y
+    refine ⟨T, hyT, (hT.image k).subset ?_⟩
+    rintro i ⟨z, hz, hzT⟩
+    obtain ⟨x, hx⟩ := mem_iUnion.mp (hqsub i hz)
+    exact ⟨x, ⟨z, hgsub i x hx, hzT⟩, hglabel hx⟩
+  have hqsm (i : ι) : ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (q i) := by
+    apply contMDiff_finsum _ (hgfin i)
     intro x
-    obtain ⟨t, ht, htc, hts⟩ := exists_mem_nhds_isClosed_subset
-      ((chartAt E x).open_source.mem_nhds (mem_chart_source E x))
-    exact ⟨interior t, isOpen_interior, mem_interior_iff_mem_nhds.mpr ht,
-      (closure_minimal interior_subset htc).trans hts⟩
-  choose W hWo hxW hWc using hreg
-  obtain ⟨V, hVo, hVcov, hVlf, hVW⟩ := precise_refinement W hWo
-    (eq_univ_of_forall fun x => mem_iUnion.mpr ⟨x, hxW x⟩)
-  have hVc : ∀ x, closure (V x) ⊆ (chartAt E x).source :=
-    fun x => (closure_mono (hVW x)).trans (hWc x)
-  have hVs : ∀ x, V x ⊆ (chartAt E x).source := fun x => subset_closure.trans (hVc x)
-  have himg : ∀ x, IsOpen ((chartAt E x) '' (V x ∩ O)) := fun x =>
-    (chartAt E x).isOpen_image_of_subset_source ((hVo x).inter hO)
-      (inter_subset_left.trans (hVs x))
-  choose g hg using fun x => exists_smooth_pos_iff (E := E) _ (himg x)
-  set F : M → M → ℝ := fun x z =>
-    if z ∈ (chartAt E x).source then g x (chartAt E x z) else 0 with hF_def
-  have hFnn : ∀ x z, 0 ≤ F x z := by
-    intro x z
-    simp only [hF_def]
-    split_ifs
-    · exact (hg x).2.1 _
-    · exact le_rfl
-  have hFpos : ∀ x z, 0 < F x z ↔ z ∈ V x ∩ O := by
-    intro x z
-    simp only [hF_def]
-    split_ifs with hz
-    · rw [(hg x).2.2]
-      constructor
-      · rintro ⟨w, hw, hwe⟩
-        have := (chartAt E x).injOn (hVs x hw.1) hz hwe
-        rw [← this]
-        exact hw
-      · intro h
-        exact ⟨z, h, rfl⟩
-    · constructor
-      · intro h
-        exact absurd h (lt_irrefl _)
-      · intro h
-        exact absurd (hVs x h.1) hz
-  have hFsupp : ∀ x, Function.support (F x) ⊆ V x := by
-    intro x z hz
-    have : 0 < F x z := lt_of_le_of_ne (hFnn x z) (Ne.symm hz)
-    exact ((hFpos x z).mp this).1
-  have hFsmooth : ∀ x, ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (F x) := by
-    intro x z
-    by_cases hz : z ∈ (chartAt E x).source
-    · have h1 : ContMDiffAt 𝓘(ℝ, E) 𝓘(ℝ) ∞ (fun z => g x (chartAt E x z)) z :=
-        ((hg x).1.contMDiff.contMDiffAt).comp z
-          ((contMDiffOn_chart).contMDiffAt ((chartAt E x).open_source.mem_nhds hz))
-      exact h1.congr_of_eventuallyEq (Filter.eventually_of_mem
-        ((chartAt E x).open_source.mem_nhds hz) fun w hw => if_pos hw)
-    · have hzc : z ∉ closure (V x) := fun h => hz (hVc x h)
-      have hev : F x =ᶠ[nhds z] fun _ => (0 : ℝ) := by
-        filter_upwards [isClosed_closure.isOpen_compl.mem_nhds hzc] with w hw
-        by_contra hne
-        exact hw (subset_closure (hFsupp x hne))
-      exact contMDiffAt_const.congr_of_eventuallyEq hev
-  have hlf : LocallyFinite fun x => Function.support (F x) := hVlf.subset hFsupp
-  refine ⟨fun z => ∑ᶠ x, F x z, contMDiff_finsum hFsmooth hlf,
-    fun z => finsum_nonneg fun x => hFnn x z, fun z => ?_⟩
-  constructor
-  · intro hpos
-    change 0 < ∑ᶠ x, F x z at hpos
-    by_contra hzO
-    have : ∀ x, F x z = 0 := by
-      intro x
-      by_contra hne
-      have := (hFpos x z).mp (lt_of_le_of_ne (hFnn x z) (Ne.symm hne))
-      exact hzO this.2
-    rw [finsum_eq_zero_of_forall_eq_zero this] at hpos
-    exact lt_irrefl _ hpos
-  · intro hzO
-    obtain ⟨x, hx⟩ := mem_iUnion.mp (hVcov.symm ▸ mem_univ z : z ∈ ⋃ x, V x)
-    exact finsum_pos (fun x => hFnn x z) ⟨x, (hFpos x z).mpr ⟨hx, hzO⟩⟩
-      (hlf.point_finite z)
+    by_cases hx : k x = i
+    · simpa [g, hx] using (p x).contMDiff
+    · simpa [g, hx] using (contMDiff_const (c := (0 : ℝ)) :
+        ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (fun _ : M => (0 : ℝ)))
+  have hq0 (i : ι) (y : M) : 0 ≤ q i y := by
+    apply finsum_nonneg
+    intro x
+    by_cases hx : k x = i <;> simp [g, hx, p.nonneg]
+  have hqsum (y : M) : ∑ᶠ i, q i y = 1 := by
+    let S := p.finsupport y
+    have hS : support (fun x => p x y) ⊆ (S : Set M) := by
+      intro x hx
+      exact (p.mem_finsupport y).mpr hx
+    have hqeq (i : ι) : q i y = ∑ x ∈ S.filter (fun x => k x = i), p x y := by
+      rw [Finset.sum_filter]
+      apply finsum_eq_finsetSum_of_support_subset
+      exact fun x hx => hS (hgsub i x hx)
+    have hS' : support (fun i => q i y) ⊆ (S.image k : Set ι) := by
+      intro i hi
+      obtain ⟨x, hx⟩ := mem_iUnion.mp (hqsub i hi)
+      exact Finset.mem_image.mpr ⟨x, hS (hgsub i x hx), hglabel hx⟩
+    rw [finsum_eq_finsetSum_of_support_subset _ hS']
+    simp_rw [hqeq]
+    rw [Finset.sum_fiberwise_of_maps_to (fun x => Finset.mem_image_of_mem k)]
+    exact p.sum_finsupport y (mem_univ y)
+  refine ⟨⟨fun i => ⟨q i, hqsm i⟩, hqfin, hq0, fun y _ => hqsum y,
+    fun y => (hqsum y).le⟩, fun i => ?_⟩
+  change closure (support (q i)) ⊆ U i
+  refine (closure_mono (hqsub i)).trans ?_
+  rw [(hgfin i).closure_iUnion]
+  refine iUnion_subset fun x => ?_
+  by_cases hx : k x = i
+  · have heq : g i x = fun y => p x y := by
+      funext y
+      simp [g, hx]
+    rw [heq, ← hx]
+    exact hp x
+  · simp [g, hx]
 
-theorem smooth_urysohn (s t : Set M) (hs : IsClosed s) (ht : IsClosed t) (hd : Disjoint s t) :
-    ∃ f : C(M, ℝ), ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ f ∧ EqOn f 0 s ∧ EqOn f 1 t ∧
-      ∀ x, f x ∈ Icc (0 : ℝ) 1 := by
-  obtain ⟨Ga, hGa, hGa0, hGap⟩ := exists_smooth_pos_iff_M (E := E) sᶜ hs.isOpen_compl
-  obtain ⟨Gb, hGb, hGb0, hGbp⟩ := exists_smooth_pos_iff_M (E := E) tᶜ ht.isOpen_compl
-  have hpos : ∀ z, 0 < Ga z + Gb z := by
-    intro z
-    by_cases hz : z ∈ s
-    · have : z ∉ t := Disjoint.notMem_of_mem_left hd hz
-      exact add_pos_of_nonneg_of_pos (hGa0 z) ((hGbp z).mpr this)
-    · exact add_pos_of_pos_of_nonneg ((hGap z).mpr hz) (hGb0 z)
-  have hsm : ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞ (fun z => Ga z / (Ga z + Gb z)) :=
-    hGa.div₀ (hGa.add hGb) (fun z => (hpos z).ne')
-  refine ⟨⟨_, hsm.continuous⟩, hsm, ?_, ?_, ?_⟩
-  · intro z hz
-    have : Ga z = 0 := le_antisymm (not_lt.mp (fun h => ((hGap z).mp h) hz)) (hGa0 z)
-    show Ga z / (Ga z + Gb z) = 0
-    rw [this, zero_div]
-  · intro z hz
-    have : Gb z = 0 := le_antisymm (not_lt.mp (fun h => ((hGbp z).mp h) hz)) (hGb0 z)
-    have hz' : z ∉ s := fun h => Disjoint.notMem_of_mem_left hd h hz
-    show Ga z / (Ga z + Gb z) = 1
-    rw [this, add_zero, div_self ((hGap z).mpr hz').ne']
-  · intro z
-    exact ⟨div_nonneg (hGa0 z) (hpos z).le,
-      div_le_one_of_le₀ (le_add_of_nonneg_right (hGb0 z)) (hpos z).le⟩
+end
 
-theorem smooth_partitions {ι : Type*} (U : ι → Set M) (hU : ∀ i, IsOpen (U i))
-    (hcov : ⋃ i, U i = univ) :
-    ∃ f : SmoothPartitionOfUnity ι 𝓘(ℝ, E) M univ, f.IsSubordinate U := by
-  rcases BumpCovering.exists_isSubordinate_of_prop (ContMDiff 𝓘(ℝ, E) 𝓘(ℝ) ∞)
-      (fun s t hs ht hd => smooth_urysohn s t hs ht hd) isClosed_univ U hU (by rw [hcov])
-    with ⟨f, hf, hfU⟩
-  exact ⟨f.toSmoothPartitionOfUnity hf, hfU.toSmoothPartitionOfUnity hf⟩
+end OMA.P_mo_242657
 
-end manifold
-
-end OMA.P242657
-
-open OMA.P242657 in
-theorem OMA.solution : type_of% @OMA.S_mo_242657.main := by
-  refine ⟨inferInstance, inferInstance, lp_not_fd, lp_not_sc, ?_⟩
-  intro E M _ _ _ _ _ _ _ _ _ ι U hU hcov
-  exact smooth_partitions U hU hcov
+open OMA.P_mo_242657 in
+theorem OMA.solution : type_of% @OMA.S_mo_242657.main :=
+  ⟨inferInstance, inferInstance, uncountableHilbert_not_finiteDimensional,
+    uncountableHilbert_not_secondCountable, hilbertPartitions⟩

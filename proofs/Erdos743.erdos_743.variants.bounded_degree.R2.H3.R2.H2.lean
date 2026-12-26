@@ -1,237 +1,143 @@
 import OMAReductions.R_Erdos743_erdos_743_variants_bounded_degree_R2_H3_R2
 
-/-!
-Proof of `OMA.R_Erdos743_erdos_743_variants_bounded_degree_R2_H3_R2.H2`
-by deterministic conditional expectations (exponential potential method).
--/
+/- Rafael Jeronimo de Lima e Silva (@rafajero) with Codex.
+   Conditional expectations for the finite selection step of @science-prince's
+   reduction #302459. The potential charges only the unused part of each budget. -/
+open Finset
+open scoped Classical
 
-open Classical in
+namespace CapacityChoice
+
+lemma initial {q L : ℕ} (h : 0 < q) (b : ℕ)
+    (hb : 2 * b ≤ L / 2 * q) :
+    Real.exp ((b : ℝ) / q) ≤ 2 ^ (L / 2) := by
+  have hq : (0 : ℝ) < q := by exact_mod_cast h
+  have hs : (2 : ℝ) * b ≤ ((L / 2 : ℕ) : ℝ) * q := by exact_mod_cast hb
+  have hh : Real.exp (1 / 2) ≤ 2 := by
+    refine (Real.exp_le_two_add_div_two_sub (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)).trans ?_
+    norm_num
+  calc
+    _ ≤ Real.exp (((L / 2 : ℕ) : ℝ) * (1 / 2)) := by
+      apply Real.exp_le_exp.mpr
+      rw [div_le_iff₀ hq]
+      linarith
+    _ ≤ _ := by
+      rw [Real.exp_nat_mul]
+      exact pow_le_pow_left₀ (Real.exp_pos _).le hh _
+
+lemma average {q : ℕ} (hq : 0 < q) (b : ℕ) (C : Fin q → Prop)
+    (hc : (univ.filter C).card ≤ b) (w : ℝ) (hw : 0 ≤ w) :
+    (∑ a : Fin q, if C a then w * 2 else w) ≤
+      (q : ℝ) * (w * Real.exp ((b : ℝ) / q)) := by
+  have hq' : (0 : ℝ) < q := by exact_mod_cast hq
+  have hcount : (((univ.filter C).card : ℕ) : ℝ) ≤ b := by exact_mod_cast hc
+  calc
+    _ = ∑ a : Fin q, ((if C a then w else 0) + w) := by
+      apply sum_congr rfl
+      intro a _
+      split <;> ring
+    _ = (((univ.filter C).card : ℝ) + q) * w := by
+      rw [sum_add_distrib, ← sum_filter]
+      simp [add_mul]
+    _ ≤ ((b : ℝ) + q) * w := mul_le_mul_of_nonneg_right (by gcongr) hw
+    _ = (q : ℝ) * (w * ((b : ℝ) / q + 1)) := by field_simp
+    _ ≤ _ := by gcongr; exact Real.add_one_le_exp _
+
+end CapacityChoice
+
 theorem OMA.solution : OMA.R_Erdos743_erdos_743_variants_bounded_degree_R2_H3_R2.H2 := by
-  intro g q L t B D p E ok hq htest hsum hstep
-  have hq_pos : (0 : ℝ) < (q : ℝ) := by exact_mod_cast hq
-  have hq_ne : (q : ℝ) ≠ 0 := ne_of_gt hq_pos
-  let factor : ℕ → Fin t → ℝ := fun k z => 1 + (p k z : ℝ) / (q : ℝ)
-  have hfactor_ge_one : ∀ k z, (1 : ℝ) ≤ factor k z := by
-    intro k z
-    dsimp only [factor]
-    have hp_nonneg : (0 : ℝ) ≤ (p k z : ℝ) / (q : ℝ) := by positivity
-    linarith
-  have hfactor_nonneg : ∀ k z, (0 : ℝ) ≤ factor k z := fun k z =>
-    le_trans zero_le_one (hfactor_ge_one k z)
-  let Phi : ℕ → (ℕ → ℕ) → ℝ := fun i f =>
-    ∑ z : Fin t,
-      (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card *
-        ∏ k ∈ Finset.Ico i g, factor k z
-  have hexp_half : Real.exp (1 / 2 : ℝ) ≤ 2 := by
-    have hsq : (Real.exp (1 / 2 : ℝ)) ^ 2 = Real.exp 1 := by
-      rw [← Real.exp_nat_mul]
-      norm_num
-    have he1 : Real.exp 1 < 4 := by
-      linarith [Real.exp_one_lt_d9]
-    have hpos : 0 ≤ Real.exp (1 / 2 : ℝ) := Real.exp_nonneg _
-    nlinarith
-  have hbase_ok : ok (Finset.range 0) (fun _ => 0) := by
-    intro i hi
-    simp at hi
-  have hbase_Phi : Phi 0 (fun _ => 0) < (2 : ℝ) ^ L := by
-    have hterm : ∀ z : Fin t,
-        (2 : ℝ) ^ ((Finset.range 0).filter fun j => E j 0 z).card *
-          ∏ k ∈ Finset.Ico 0 g, factor k z ≤ (2 : ℝ) ^ (L / 2) := by
-      intro z
-      have hcard : ((Finset.range 0).filter fun j => E j 0 z).card = 0 := by simp
-      have hIco : Finset.Ico 0 g = Finset.range g := by
-        ext k
-        simp
-      rw [hcard, pow_zero, one_mul, hIco]
-      calc
-        ∏ k ∈ Finset.range g, factor k z
-            ≤ ∏ k ∈ Finset.range g, Real.exp ((p k z : ℝ) / (q : ℝ)) := by
-              apply Finset.prod_le_prod
-              · intro k _
-                exact hfactor_nonneg k z
-              · intro k _
-                dsimp only [factor]
-                linarith [Real.add_one_le_exp ((p k z : ℝ) / (q : ℝ))]
-        _ = Real.exp (∑ k ∈ Finset.range g, (p k z : ℝ) / (q : ℝ)) := by
-              rw [← Real.exp_sum]
-        _ = Real.exp ((∑ k ∈ Finset.range g, (p k z : ℝ)) / (q : ℝ)) := by
-              rw [← Finset.sum_div]
-        _ ≤ Real.exp (((L / 2 : ℕ) : ℝ) * (1 / 2 : ℝ)) := by
-              apply Real.exp_le_exp.mpr
-              have hsum_r : 2 * (∑ k ∈ Finset.range g, (p k z : ℝ)) ≤
-                  ((L / 2 : ℕ) : ℝ) * (q : ℝ) := by
-                exact_mod_cast hsum z
-              rw [div_le_iff₀ hq_pos]
-              linarith
-        _ = (Real.exp (1 / 2 : ℝ)) ^ (L / 2) := by
-              rw [Real.exp_nat_mul]
-        _ ≤ (2 : ℝ) ^ (L / 2) := by
-              exact pow_le_pow_left₀ (Real.exp_nonneg _) hexp_half (L / 2)
-    have hsum_bound : Phi 0 (fun _ => 0) ≤ (t : ℝ) * (2 : ℝ) ^ (L / 2) := by
-      calc
-        Phi 0 (fun _ => 0)
-            ≤ ∑ _z : Fin t, (2 : ℝ) ^ (L / 2) := Finset.sum_le_sum fun z _ => hterm z
-        _ = (t : ℝ) * (2 : ℝ) ^ (L / 2) := by
-              simp [Finset.sum_const, nsmul_eq_mul]
-    have htest_r : (t : ℝ) * (2 : ℝ) ^ (L / 2) < (2 : ℝ) ^ L := by
-      exact_mod_cast htest
-    linarith
-  have hmain : ∀ n ≤ g, ∃ f, ok (Finset.range n) f ∧ Phi n f < (2 : ℝ) ^ L := by
-    intro n
-    induction n with
+  classical
+  intro g q L t B D p E ok hq hL hb step
+  let count (i : ℕ) (f : ℕ → ℕ) (z : Fin t) :=
+    ((range i).filter fun j => E j (f j) z).card
+  let budget (i : ℕ) (z : Fin t) : ℝ :=
+    ((∑ j ∈ range g, (p j z : ℝ)) - ∑ j ∈ range i, (p j z : ℝ)) / q
+  let weight (i : ℕ) (f : ℕ → ℕ) (z : Fin t) : ℝ :=
+    2 ^ count i f z * Real.exp (budget i z)
+  have inv : ∀ i ≤ g, ∃ f, ok (range i) f ∧ (∑ z, weight i f z) < 2 ^ L := by
+    intro i
+    induction i with
     | zero =>
       intro _
-      exact ⟨fun _ => 0, hbase_ok, hbase_Phi⟩
+      refine ⟨fun _ => 0, by simp [ok], ?_⟩
+      calc
+        _ ≤ ∑ _z : Fin t, (2 : ℝ) ^ (L / 2) := by
+          apply sum_le_sum
+          intro z _
+          simpa [weight, count, budget] using CapacityChoice.initial hq _ (hb z)
+        _ = (t : ℝ) * 2 ^ (L / 2) := by simp
+        _ < _ := by exact_mod_cast hL
     | succ i ih =>
-      intro hig
-      obtain ⟨f, hok, hPhi⟩ := ih (Nat.le_of_succ_le hig)
-      have hi : i < g := hig
-      have hcnt : ∀ z : Fin t, ((Finset.range i).filter fun j => E j (f j) z).card < L := by
+      intro hi
+      have hig : i < g := hi
+      obtain ⟨f, hf, hsmall⟩ := ih hig.le
+      have safe : ∀ z, count i f z < L := by
         intro z
-        have hprod_ge : (1 : ℝ) ≤ ∏ k ∈ Finset.Ico i g, factor k z :=
-          Finset.one_le_prod fun k _ => hfactor_ge_one k z
-        have hle_phi :
-            (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card *
-              ∏ k ∈ Finset.Ico i g, factor k z ≤ Phi i f := by
-          apply Finset.single_le_sum (f := fun z' : Fin t =>
-            (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z').card *
-              ∏ k ∈ Finset.Ico i g, factor k z')
-          · intro z' _
-            have hprod_nn : (0 : ℝ) ≤ ∏ k ∈ Finset.Ico i g, factor k z' :=
-              Finset.prod_nonneg fun k _ => hfactor_nonneg k z'
-            positivity
-          · exact Finset.mem_univ z
-        have hpow_lt :
-            (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card < (2 : ℝ) ^ L := by
-          have hpow_nn : (0 : ℝ) ≤
-              (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card := by positivity
-          have h1 : (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card ≤
-              (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card *
-                ∏ k ∈ Finset.Ico i g, factor k z := by
-            simpa using mul_le_mul_of_nonneg_left hprod_ge hpow_nn
-          linarith
-        by_contra hnot
-        have hle : L ≤ ((Finset.range i).filter fun j => E j (f j) z).card :=
-          Nat.le_of_not_lt hnot
-        have h2 : (2 : ℝ) ^ L ≤
-            (2 : ℝ) ^ ((Finset.range i).filter fun j => E j (f j) z).card :=
-          pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hle
-        linarith
-      obtain ⟨x, hx_ok, hx_cnt⟩ := hstep i hi f hok hcnt
-      let f' : Fin q → ℕ → ℕ := fun a j => if j = i then x a else f j
-      have hf'_ok : ∀ a : Fin q, ok (Finset.range (i + 1)) (f' a) := by
-        intro a k hk
-        have hki : k < i + 1 := Finset.mem_range.mp hk
-        by_cases hkeq : k = i
-        · subst hkeq
-          refine ⟨?_, ?_⟩
-          · simpa [f'] using (hx_ok a).1
-          · intro j hj hjk
-            have hji : j ≠ k := ne_of_lt hjk
-            simpa [f', hji] using (hx_ok a).2 j hjk
-        · have hklt : k < i := by omega
-          have hkm : k ∈ Finset.range i := Finset.mem_range.mpr hklt
-          refine ⟨?_, ?_⟩
-          · simpa [f', hkeq] using (hok k hkm).1
-          · intro j hj hjk
-            have hjlt : j < i := lt_trans hjk hklt
-            have hji : j ≠ i := ne_of_lt hjlt
-            have hjm : j ∈ Finset.range i := Finset.mem_range.mpr hjlt
-            simpa [f', hkeq, hji] using (hok k hkm).2 j hjm hjk
-      have havg : ∑ a : Fin q, Phi (i + 1) (f' a) ≤ (q : ℝ) * Phi i f := by
-        dsimp only [Phi]
-        rw [Finset.sum_comm, Finset.mul_sum]
-        apply Finset.sum_le_sum
-        intro z _
-        let c := ((Finset.range i).filter fun j => E j (f j) z).card
-        have hcard_step : ∀ a : Fin q,
-            (2 : ℝ) ^ ((Finset.range (i + 1)).filter fun j => E j (f' a j) z).card =
-              (2 : ℝ) ^ c * (if E i (x a) z then (2 : ℝ) else 1) := by
-          intro a
-          have hfilt_eq :
-              (Finset.range i).filter (fun j => E j (f' a j) z) =
-                (Finset.range i).filter (fun j => E j (f j) z) := by
-            apply Finset.filter_congr
-            intro j hj
-            have hji : j ≠ i := ne_of_lt (Finset.mem_range.mp hj)
-            simp [f', hji]
-          have hnotmem : i ∉ (Finset.range i).filter (fun j => E j (f j) z) := by
-            simp
-          rw [Finset.range_add_one, Finset.filter_insert]
-          have hfi : f' a i = x a := by simp [f']
-          rw [hfi, hfilt_eq]
-          by_cases hE : E i (x a) z
-          · simp [hE, Finset.card_insert_of_notMem hnotmem, pow_succ, c]
-          · simp [hE, c]
-        have hsum_ite :
-            ∑ a : Fin q, (if E i (x a) z then (2 : ℝ) else 1) ≤ (q : ℝ) * factor i z := by
-          have hrewrite : ∀ a : Fin q,
-              (if E i (x a) z then (2 : ℝ) else 1) =
-                (1 : ℝ) + (if E i (x a) z then (1 : ℝ) else 0) := by
-            intro a
-            split_ifs <;> norm_num
-          simp_rw [hrewrite]
-          rw [Finset.sum_add_distrib]
-          have h1 : ∑ _a : Fin q, (1 : ℝ) = (q : ℝ) := by simp
-          have h2 : ∑ a : Fin q, (if E i (x a) z then (1 : ℝ) else 0) =
-              ((Finset.univ.filter fun a : Fin q => E i (x a) z).card : ℝ) := by
-            simp [Finset.sum_boole]
-          rw [h1, h2]
-          have hcnt_r : ((Finset.univ.filter fun a : Fin q => E i (x a) z).card : ℝ) ≤
-              (p i z : ℝ) := by
-            exact_mod_cast hx_cnt z
-          have hqfac : (q : ℝ) * factor i z = (q : ℝ) + (p i z : ℝ) := by
-            dsimp only [factor]
-            field_simp [hq_ne]
-          linarith
-        have hIco_split :
-            factor i z * ∏ k ∈ Finset.Ico (i + 1) g, factor k z =
-              ∏ k ∈ Finset.Ico i g, factor k z := by
-          have hIco_eq : Finset.Ico i g = insert i (Finset.Ico (i + 1) g) := by
-            ext k
-            simp only [Finset.mem_Ico, Finset.mem_insert]
-            omega
-          have hnotmem : i ∉ Finset.Ico (i + 1) g := by simp
-          rw [hIco_eq, Finset.prod_insert hnotmem]
-        have hprod_nn : (0 : ℝ) ≤ ∏ k ∈ Finset.Ico (i + 1) g, factor k z :=
-          Finset.prod_nonneg fun k _ => hfactor_nonneg k z
-        have hC_nn : (0 : ℝ) ≤ (2 : ℝ) ^ c * ∏ k ∈ Finset.Ico (i + 1) g, factor k z := by
-          positivity
+        have hz : 0 ≤ budget i z := by
+          apply div_nonneg _ (by positivity)
+          exact sub_nonneg.mpr (sum_le_sum_of_subset_of_nonneg (range_mono hig.le)
+            (by intros; positivity))
+        by_contra! hbad
+        apply (not_le.mpr hsmall)
         calc
-          ∑ a : Fin q,
-              (2 : ℝ) ^ ((Finset.range (i + 1)).filter fun j => E j (f' a j) z).card *
-                ∏ k ∈ Finset.Ico (i + 1) g, factor k z
-              = ∑ a : Fin q,
-                  (if E i (x a) z then (2 : ℝ) else 1) *
-                    ((2 : ℝ) ^ c * ∏ k ∈ Finset.Ico (i + 1) g, factor k z) := by
-                apply Finset.sum_congr rfl
-                intro a _
-                rw [hcard_step a]
-                ring
-          _ = (∑ a : Fin q, (if E i (x a) z then (2 : ℝ) else 1)) *
-                ((2 : ℝ) ^ c * ∏ k ∈ Finset.Ico (i + 1) g, factor k z) := by
-                rw [← Finset.sum_mul]
-          _ ≤ ((q : ℝ) * factor i z) *
-                ((2 : ℝ) ^ c * ∏ k ∈ Finset.Ico (i + 1) g, factor k z) := by
-                exact mul_le_mul_of_nonneg_right hsum_ite hC_nn
-          _ = (q : ℝ) * ((2 : ℝ) ^ c *
-                (factor i z * ∏ k ∈ Finset.Ico (i + 1) g, factor k z)) := by
-                ring
-          _ = (q : ℝ) * ((2 : ℝ) ^ c * ∏ k ∈ Finset.Ico i g, factor k z) := by
-                rw [hIco_split]
-      have havg_lt : ∑ a : Fin q, Phi (i + 1) (f' a) < (q : ℝ) * (2 : ℝ) ^ L :=
-        lt_of_le_of_lt havg (mul_lt_mul_of_pos_left hPhi hq_pos)
-      have hex_a : ∃ a : Fin q, Phi (i + 1) (f' a) < (2 : ℝ) ^ L := by
-        by_contra hnot
-        have hall : ∀ a : Fin q, (2 : ℝ) ^ L ≤ Phi (i + 1) (f' a) := fun a =>
-          le_of_not_gt fun hlt => hnot ⟨a, hlt⟩
-        have hge : (q : ℝ) * (2 : ℝ) ^ L ≤ ∑ a : Fin q, Phi (i + 1) (f' a) := by
-          calc
-            (q : ℝ) * (2 : ℝ) ^ L = ∑ _a : Fin q, (2 : ℝ) ^ L := by
-              simp [Finset.sum_const, nsmul_eq_mul]
-            _ ≤ ∑ a : Fin q, Phi (i + 1) (f' a) := Finset.sum_le_sum fun a _ => hall a
-        linarith
-      obtain ⟨a, ha⟩ := hex_a
-      exact ⟨f' a, hf'_ok a, ha⟩
-  obtain ⟨f, hok, _⟩ := hmain g (le_refl g)
-  exact ⟨f, hok⟩
+          _ ≤ (2 : ℝ) ^ count i f z := pow_le_pow_right₀ (by norm_num) hbad
+          _ ≤ weight i f z := le_mul_of_one_le_right (by positivity) (Real.one_le_exp hz)
+          _ ≤ _ := single_le_sum (f := weight i f) (by intros; unfold weight; positivity)
+            (mem_univ z)
+      obtain ⟨x, hx, hp⟩ := step i hig f hf safe
+      let F (a : Fin q) := Function.update f i (x a)
+      have old (a : Fin q) (j : ℕ) (hj : j < i) : F a j = f j :=
+        Function.update_of_ne hj.ne _ _
+      have now (a : Fin q) : F a i = x a := Function.update_self _ _ _
+      have bound (z : Fin t) :
+          (∑ a : Fin q, weight (i+1) (F a) z) ≤ (q : ℝ) * weight i f z := by
+        let w : ℝ := 2 ^ count i f z * Real.exp (budget (i+1) z)
+        have shift : budget i z = budget (i+1) z + (p i z : ℝ) / q := by
+          unfold budget
+          rw [sum_range_succ (fun j => (p j z : ℝ)) i]
+          ring
+        have pay : weight i f z = w * Real.exp ((p i z : ℝ) / q) := by
+          unfold weight w
+          rw [shift, Real.exp_add, mul_assoc]
+        rw [pay]
+        refine le_trans (le_of_eq ?_) (CapacityChoice.average hq (p i z)
+          (fun a => E i (x a) z) (hp z) w (by unfold w; positivity))
+        apply sum_congr rfl
+        intro a _
+        have prev : count i (F a) z = count i f z := by
+          unfold count
+          congr 1
+          exact filter_congr fun j hj => by rw [old a j (mem_range.mp hj)]
+        have inc : count (i+1) (F a) z =
+            if E i (x a) z then count i f z + 1 else count i f z := by
+          rw [← prev]
+          unfold count
+          rw [range_add_one, filter_insert, now a]
+          split <;> simp
+        unfold weight w
+        rw [inc]
+        split <;> simp [pow_succ]
+        ring
+      have total : (∑ a : Fin q, ∑ z, weight (i+1) (F a) z) < (q : ℝ) * 2 ^ L := by
+        rw [sum_comm]
+        refine lt_of_le_of_lt (sum_le_sum fun z _ => bound z) ?_
+        rw [← mul_sum]
+        exact mul_lt_mul_of_pos_left hsmall (by exact_mod_cast hq)
+      have pick : ∃ a : Fin q, (∑ z, weight (i+1) (F a) z) < 2 ^ L := by
+        by_contra! hall
+        exact (not_le.mpr total) (by simpa using sum_le_sum (s := univ) (fun a _ => hall a))
+      obtain ⟨a, ha⟩ := pick
+      refine ⟨F a, ?_, ha⟩
+      intro j hj
+      rcases Nat.lt_succ_iff.mp (mem_range.mp hj) |>.eq_or_lt with rfl | hj'
+      · rw [now a]
+        refine ⟨(hx a).1, fun k _ hk => ?_⟩
+        rw [old a k hk]
+        exact (hx a).2 k hk
+      · rw [old a j hj']
+        obtain ⟨hmem, hpair⟩ := hf j (mem_range.mpr hj')
+        refine ⟨hmem, fun k _ hk => ?_⟩
+        rw [old a k (hk.trans hj')]
+        exact hpair k (mem_range.mpr (hk.trans hj')) hk
+  obtain ⟨f, hf, _⟩ := inv g le_rfl
+  exact ⟨f, hf⟩

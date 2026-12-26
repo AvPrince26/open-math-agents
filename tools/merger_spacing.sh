@@ -10,6 +10,23 @@
 # slot's stale copy can neither keep use on after the switch went off nor turn it on before the publisher runs. Only
 # without a dispatcher checkout (a standalone run) does this checkout's copy (base/) decide.
 merger_publisher_use() {
+  if _merger_publisher_use; then return 0; fi
+  # A dead mirror publisher cannot keep ordinary main fenced forever. Its
+  # deadline is written before transport and exceeds the maximum push kill.
+  # Do not renew it on recovery; keep the staged receipt/credit journal intact.
+  # Non-mirror publishers own their barriers without a handoff deadline.
+  if [[ ${OMA_PUBLISHER_MIRROR:-0} == 1 && -n ${GITHUB_WORKSPACE:-} ]]; then
+    local until extra now=${EPOCHSECONDS:-$(date +%s)}
+    if read -r until extra 2>/dev/null < "$GITHUB_WORKSPACE/publisher-handoff-until" &&
+       [[ $until =~ ^[1-9][0-9]{9}$ && -z $extra ]] && (( now >= until )); then
+      rm -f "$GITHUB_WORKSPACE/writer-block-main" "$GITHUB_WORKSPACE/writer-next-push" \
+        "$GITHUB_WORKSPACE/writer-has-claims" "$GITHUB_WORKSPACE/writer-publisher-ready"
+    fi
+  fi
+  return 1
+}
+
+_merger_publisher_use() {
   local dir mode expiry width extra now=${EPOCHSECONDS:-$(date +%s)}
   for dir in ${GITHUB_WORKSPACE:+"$GITHUB_WORKSPACE/base"} base; do
     [[ -f $dir/tools/merge_by_git ]] || continue
@@ -204,14 +221,17 @@ api_merge_paced() {
   date +%s > "$clock"
   if (( rc == 0 )); then printf '%s\n' "$out"; return 0; fi
   if [[ $out =~ HTTP\ (400|403|404|405|409|422) || $out == *"not accessible by integration"* ]]; then printf '%s\n' "$out"; return "$rc"; fi
+  local negatives=0
   for try in 1 2 3 4 5 6; do
     (( pause == 0 )) || sleep "$(( try * pause ))"
     state=$(timeout -k 2 20 bash -c 'gh "$@"' _ api "repos/$REPO/pulls/$PR" --jq '[.merged, .head.sha, .merge_commit_sha] | @tsv' 2>/dev/null) || continue
     if [[ $state =~ ^true$'\t'"$HEAD_SHA"$'\t'([0-9a-f]{40})$ ]]; then
       printf '{"sha":"%s","merged":true}\n' "${BASH_REMATCH[1]}"; return 0
     fi
-    # (one "not merged" can lag behind the merge: the second one counts)
-    if [[ $state == false$'\t'* ]] && (( try > 1 )); then printf '%s\n' "$out"; return "$rc"; fi
+    # A negative can lag behind a landing. Count only complete answers for this head.
+    if [[ $state =~ ^false$'\t'"$HEAD_SHA"$'\t'([0-9a-f]{40})?$ ]] && (( ++negatives == 2 )); then
+      printf '%s\n' "$out"; return "$rc"
+    fi
   done
   return 75
 }

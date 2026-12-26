@@ -88,6 +88,21 @@ test("live and feed have bounded stale windows, including crawler requests", asy
   }
 });
 
+test("/live/labs: one stored copy for each of its four orders, any other query is sent to the page itself", async () => {
+  const w = worker(new Map()), page = "https://lefttosolve.com/live/labs";
+  for (const q of ["", "?by=problems", "?by=proofs", "?by=week"]) {
+    await w.fetch(page + q);
+    assert.equal((await w.fetch(page + q)).res.headers.get("x-page-cache"), "HIT", q);
+  }
+  assert.equal(w.renders.length, 4); assert.equal(w.writes.length, 4);
+  for (const q of ["?by=open", "?by=x", "?by=week&x=1", "?by=week&by=week", "?utm_source=a"]) {
+    const { res } = await w.fetch(page + q);
+    assert.equal(res.status, 307, q); assert.equal(res.headers.get("location"), "/live/labs");
+  }
+  const rsc = { rsc: "1", accept: "text/x-component" };
+  await w.fetch(`${page}?by=x&_rsc=1`, undefined, rsc);
+  assert.equal(w.renders.length, 5); assert.equal(w.writes.length, 4);
+});
 test("physics pages are kept like biology's: a first render (no-store) is stored for the data centre", async () => {
   for (const path of ["/physics", "/physics/verify", "/physics/p/some-problem", "/biology/p/some-problem"]) {
     const w = worker(new Map(), { "x-vinext-cache": "MISS" });
@@ -100,7 +115,7 @@ test("physics pages are kept like biology's: a first render (no-store) is stored
 
 test("the physics brief sends the s-maxage without which the Worker never stores a text answer", () => {
   const route = readFileSync(new URL("../app/physics/p/[id]/agent.txt/route.ts", import.meta.url), "utf8");
-  assert.match(route, /physicsBrief\(.*"Cache-Control": "[^"]*s-maxage=300/);
+  assert.match(route, /physicsBrief\(.*"Cache-Control": read\?\.unread \? "no-store" : "[^"]*s-maxage=300/);
 });
 
 test("physics pages, navigations and text briefs expire after five minutes, even for crawlers", async () => {
@@ -124,5 +139,23 @@ test("physics pages, navigations and text briefs expire after five minutes, even
       assert.equal(again.res.headers.get("x-page-cache"), null);
       assert.equal(removed.writes.length, 0);
     }
+  }
+});
+
+test("the bots' status and queue pages are never served past their minute, to people or crawlers", async () => {
+  for (const path of ["/live/status", "/live/queue"]) {
+    for (const ua of ["Mozilla/5.0", "Googlebot/2.1"]) {
+      const stored = new Map();
+      const w = worker(stored);
+      const url = `https://lefttosolve.com${path}`;
+      await w.fetch(url, ua);
+      assert.equal((await w.fetch(url, ua)).res.headers.get("x-page-cache"), "HIT");
+      assert.deepEqual(w.writes.map((x) => x.cacheControl), ["public, max-age=60"]);
+      for (const entry of stored.values()) entry.headers["x-page-cache-fresh-until"] = String(Date.now() - 1);
+      assert.equal((await w.fetch(url, ua)).res.headers.get("x-page-cache"), null);
+      assert.equal(w.renders.length, 2);
+    }
+    // (dynamic: vinext would otherwise answer with an isolate's own copy, however old)
+    assert.match(readFileSync(new URL(`../app${path}/page.tsx`, import.meta.url), "utf8"), /export const dynamic = "force-dynamic"/);
   }
 });

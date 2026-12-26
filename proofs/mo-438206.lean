@@ -12,55 +12,28 @@ remaining axes. The invariant (1+2t)²/t recovers t up to 1/(4t).
 No conjugate of √2 other than itself can have the same invariant.
 
 The fixed-field argument reuses the author's descent proof for
-MO 406665 (https://lefttosolve.com/r/98651).
+MO 406665 (https://lefttosolve.com/r/98651), applied to the algebraic
+number √2.
 -/
 
 namespace OMA.S_mo_438206
 noncomputable section
-open Module
-open scoped Classical
 
 variable {K : Type} [CommRing K]
 
 private theorem laws (t : K) : GradedLaws t := by
-  refine ⟨?_,?_,?_,?_,?_,?_⟩
-  · intro a b
-    ext <;> simp [cup] <;> ring
-  · intro a b c
-    ext <;> simp [cup] <;> ring
-  · intro r a b
-    ext <;> simp [cup] <;> ring
-  · intro a b
-    unfold pair dot3
-    ring
-  · intro a b c
-    ext <;> simp [times,cup,pair,dot3,X,Y,U,V] <;> ring
-  · intro a b z
-    simp [times,cup,pair,dot3,dot4,X,Y,U,V]
-    ring
+  refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> intros <;> (try ext) <;>
+    simp [times,cup,pair,dot3,dot4,X,Y,U,V] <;> ring
 
-private theorem pd (K : Type) [CommRing K] : Duality K := by
-  constructor
-  · intro a h
-    have h1 := h X
-    have h2 := h Y
-    have h3 := h U
-    have h4 := h V
-    simp [dot4,X,Y,U,V] at h1 h2 h3 h4
-    ext <;> simp [h1,h2,h3,h4]
-  · intro a h
-    have h1 := h ((0,0,0),(1,0,0))
-    have h2 := h ((0,0,0),(0,1,0))
-    have h3 := h ((0,0,0),(0,0,1))
-    have h4 := h ((1,0,0),(0,0,0))
-    have h5 := h ((0,1,0),(0,0,0))
-    have h6 := h ((0,0,1),(0,0,0))
-    simp [pair,dot3] at h1 h2 h3 h4 h5 h6
-    ext <;> simp [h1,h2,h3,h4,h5,h6]
-
-private theorem qLL (t : ℝ) : q t L L = 496+40*t := by
-  simp [q,pair,dot3,cup,L]
-  ring
+private theorem pd : Duality K := by
+  constructor <;> intro a h
+  · have := h X; have := h Y; have := h U; have := h V
+    simp [dot4,X,Y,U,V] at *
+    ext <;> simp [*]
+  · have := h (cup 0 X Y); have := h (cup 0 X U); have := h (cup 0 Y U)
+    have := h (cup 0 U V); have := h (cup 0 Y V); have := h (cup 0 X V)
+    simp [pair,dot3,cup,X,Y,U,V] at *
+    ext <;> simp [*]
 
 private theorem qX (t : ℝ) (a : D ℝ) :
     q t a X = 4*a.2.1+6*a.2.2.1+(12+2*t)*a.2.2.2 := by
@@ -77,25 +50,22 @@ private theorem qshift (t : ℝ) (a b y : D ℝ) (r : ℝ) :
 private theorem qsymm (t : ℝ) (a b : D ℝ) : q t a b = q t b a :=
   (laws t).2.2.2.1 _ _
 
-private theorem volume {t : ℝ} (ht : 1 < t) : 0 < q t L L := by rw [qLL]; linarith
+private theorem volume {t : ℝ} (ht : 1 < t) : 0 < q t L L := by
+  simp [q,pair,dot3,cup,L]
+  linarith
 
 /-- On the orthogonal hyperplane of the isotropic class x the form
 is negative semidefinite, with radical exactly the line of x. -/
 private theorem hyperplane {t : ℝ} (ht : 1 < t) (h2 : t < 2)
     (a : D ℝ) (hx : q t a X = 0) (ha : 0 ≤ q t a a) :
     a = a.1 • X ∧ q t a a = 0 := by
+  have hp : 0 < 460+(2-t)*(118+t) := by nlinarith
   have h : 14 * q t a a + (14*a.2.2.1+(16+t)*a.2.2.2)^2 +
-      (460+(2-t)*(118+t))*a.2.2.2^2 = 0 := by
-    have e : 14 * q t a a + (14*a.2.2.1+(16+t)*a.2.2.2)^2 +
-        (460+(2-t)*(118+t))*a.2.2.2^2 =
-        14*(2*a.1+3*a.2.2.1+7*a.2.2.2)*q t a X := by
-      rw [qX]
-      simp [q,pair,dot3,cup,L]
-      ring
-    rw [e,hx,mul_zero]
-  have hp : 0 < 460+(2-t)*(118+t) := by
-    have := mul_pos (sub_pos.mpr h2) (show 0 < 118+t by linarith)
-    linarith
+      (460+(2-t)*(118+t))*a.2.2.2^2 = 14*(2*a.1+3*a.2.2.1+7*a.2.2.2)*q t a X := by
+    rw [qX]
+    simp [q,pair,dot3,cup,L]
+    ring
+  rw [hx,mul_zero] at h
   have hd : a.2.2.2 = 0 := by
     by_contra hn
     have := mul_pos hp (sq_pos_of_ne_zero hn)
@@ -157,13 +127,12 @@ private theorem middle {t : ℝ} (ht : 1 < t) (h2 : t < 2)
     (z : E ℝ) (h : ∀ a, pair z (cup t L a) = 0) (hz : z ≠ 0) :
     0 < pair z z := by
   obtain ⟨a,ha,he⟩ := sameTail h2 z
-  have eq : pair z z + q t a a = 0 := by
-    have h1 : pair z z + q t a a = 2*pair z (cup t L a) := by
-      unfold q pair
-      rw [ha]
-      unfold dot3
-      ring
-    rw [h1,h,mul_zero]
+  have eq : pair z z + q t a a = 2*pair z (cup t L a) := by
+    unfold q pair
+    rw [ha]
+    unfold dot3
+    ring
+  rw [h,mul_zero] at eq
   have hn : a ≠ 0 := by
     intro e
     subst a
@@ -176,19 +145,13 @@ private theorem middle {t : ℝ} (ht : 1 < t) (h2 : t < 2)
     ext <;> simp [← ha,h₁,h₂,h₃]
   linarith [negative ht h2 a he hn]
 
-private theorem polarization {t : ℝ} (ht : 1 < t) (h2 : t < 2) :
-    Lefschetz t ∧ Relations t := by
-  refine ⟨⟨(volume ht).ne',fun a h => ?_⟩, volume ht, negative ht h2, middle ht h2⟩
-  by_contra hn
-  exact (negative ht h2 a (h L) hn).ne (h a)
-
 /-- The comparison forced by a rational multiplication table. No
 restrictions are imposed on how either basis is changed. -/
 private structure Transport (t : ℂ) (σ : ℂ ≃+* ℂ) where
   f : D ℂ → D ℂ
   g : E ℂ → E ℂ
   onto : Function.Surjective f
-  inj : Function.Injective g
+  z : g 0 = 0
   add₁ : ∀ a b, f (a+b) = f a + f b
   smul₁ : ∀ r a, f (r • a) = σ r • f a
   add₂ : ∀ a b, g (a+b) = g a + g b
@@ -198,82 +161,34 @@ private structure Transport (t : ℂ) (σ : ℂ ≃+* ℂ) where
 private theorem transport {t : ℂ} (ht : RationalTable t) (σ : ℂ ≃+* ℂ) :
     Nonempty (Transport t σ) := by
   obtain ⟨e,h,c,hc⟩ := ht
-  let f := fun x => e.symm (fun i => σ (e x i))
-  let g := fun x => h.symm (fun i => σ (h x i))
-  have ef (x) (i) : e (f x) i = σ (e x i) := by simp [f]
-  have hg (x) (i) : h (g x) i = σ (h x i) := by simp [g]
-  refine ⟨⟨f,g,?_,?_,?_,?_,?_,?_,?_⟩⟩
-  · intro a
-    refine ⟨e.symm (fun i => σ.symm (e a i)),e.injective ?_⟩
-    funext i
-    rw [ef,e.apply_symm_apply,σ.apply_symm_apply]
-  · intro a b he
-    apply h.injective
-    funext i
-    apply σ.injective
-    rw [← hg,← hg,he]
-  · intro a b
-    apply e.injective
-    funext i
-    simp [ef]
-  · intro r a
-    apply e.injective
-    funext i
-    simp [ef]
-  · intro a b
-    apply h.injective
-    funext i
-    simp [hg]
-  · intro r a
-    apply h.injective
-    funext i
-    simp [hg]
-  · intro a b
-    apply h.injective
-    funext k
-    rw [hg,hc,hc]
-    simp only [map_sum,map_mul,map_ratCast,ef]
+  refine ⟨⟨fun x => e.symm (fun i => σ (e x i)),fun x => h.symm (fun i => σ (h x i)),
+    fun a => ⟨e.symm (fun i => σ.symm (e a i)),?_⟩,?_,?_,?_,?_,?_,?_⟩⟩ <;> intros <;>
+    (first | apply e.injective | apply h.injective) <;> funext i <;> simp [hc]
 
 private theorem decomp (a : D ℂ) :
     a = a.1 • X + a.2.1 • Y + a.2.2.1 • U + a.2.2.2 • V := by
   ext <;> simp [X,Y,U,V]
 
-private theorem gzero {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ) : F.g 0 = 0 := by
-  simpa using F.smul₂ 0 0
-
 private theorem pureV {t : ℂ} {a : D ℂ} (h : (cup t a a).2 = 0) (hn : a.2.2.2 ≠ 0) :
     a = (0,0,0,a.2.2.2) := by
-  have h1 := congrArg (fun b => b.2.2) h
-  have h2 := congrArg (fun b => b.2.1) h
-  have h3 := congrArg (fun b => b.1) h
-  simp [cup] at h1 h2 h3
-  have h1' : a.1 = 0 := (mul_eq_zero.mp (show a.1 * a.2.2.2 = 0 by linear_combination h1/2)).resolve_right hn
-  have h2' : a.2.1 = 0 := (mul_eq_zero.mp (show a.2.1 * a.2.2.2 = 0 by linear_combination h2/2)).resolve_right hn
-  have h3' : a.2.2.1 = 0 := (mul_eq_zero.mp (show a.2.2.1 * a.2.2.2 = 0 by linear_combination h3/2)).resolve_right hn
-  ext <;> simp [h1',h2',h3']
+  obtain ⟨a,b,c,d⟩ := a
+  simp_all [cup,mul_comm]
 
 private theorem pureLastZero {t : ℂ} {a : D ℂ}
     (h : (cup t a a).2 = 0) (he : (cup t a a).1.2.1 = 0) : a.2.2.2 = 0 := by
   by_contra hn
-  have hp := pureV h hn
-  rw [hp] at he
+  rw [pureV h hn] at he
   simp [cup,hn] at he
 
 private theorem squareZero {t : ℂ} {a : D ℂ} (h : cup t a a = 0) :
     a.2.2.2 = 0 ∧ a.2.2.1 = 0 ∧ a.1 * a.2.1 = 0 := by
   have hv := pureLastZero (a:=a) (t:=t) (by rw [h];rfl) (by rw [h];rfl)
-  have hu : a.2.2.1 = 0 := by
-    by_contra hn
-    have h1 := congrArg (fun b => b.1.2.1) h
-    have h2 := congrArg (fun b => b.1.1) h
-    simp [cup,hv] at h1 h2
-    have hx : a.1 = 0 := (mul_eq_zero.mp (show a.1 * a.2.2.1 = 0 by
-      linear_combination h1/2)).resolve_right hn
-    simp [hx,hn] at h2
-  refine ⟨hv,hu,?_⟩
-  have h1 := congrArg (fun b => b.1.1) h
-  simp [cup,hv,hu] at h1
-  linear_combination h1/2
+  obtain ⟨a,b,c,d⟩ := a
+  simp at hv
+  subst hv
+  simp [cup,mul_comm] at h ⊢
+  obtain ⟨h1,h2,h3⟩ := h
+  by_cases hc : c = 0 <;> simp_all
 
 /-- Surjectivity keeps the last generator outside the first three axes
 when these have already been preserved as a subspace. -/
@@ -281,13 +196,9 @@ private theorem outOfPlane {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ)
     (hX : (F.f X).2.2.2 = 0) (hY : (F.f Y).2.2.2 = 0)
     (hU : (F.f U).2.2.2 = 0) : (F.f V).2.2.2 ≠ 0 := by
   intro hV
-  obtain ⟨a,ha⟩ := F.onto V
-  have h (b : D ℂ) : (F.f b).2.2.2 = 0 := by
-    rw [decomp b,F.add₁,F.add₁,F.add₁,F.smul₁,F.smul₁,F.smul₁,F.smul₁]
-    simp [hX,hY,hU,hV]
-  specialize h a
-  rw [ha] at h
-  exact one_ne_zero h
+  obtain ⟨a,ha⟩ := F.onto (0,0,0,1)
+  rw [decomp a,F.add₁,F.add₁,F.add₁,F.smul₁,F.smul₁,F.smul₁,F.smul₁] at ha
+  simpa [hX,hY,hU,hV] using congrArg (·.2.2.2) ha
 
 private theorem full {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ)
     (hX : (F.f X).2.2.1 = 0) (hY : (F.f Y).2.2.1 = 0)
@@ -295,14 +206,12 @@ private theorem full {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ)
     (vU : (F.f U).2.2.2 = 0) : (F.f U).2.2.1 ≠ 0 := by
   intro hU
   have hV := outOfPlane F vX vY vU
-  obtain ⟨a,ha⟩ := F.onto U
+  obtain ⟨a,ha⟩ := F.onto (0,0,1,0)
   rw [decomp a,F.add₁,F.add₁,F.add₁,F.smul₁,F.smul₁,F.smul₁,F.smul₁] at ha
-  have h1 := congrArg (fun b => b.2.2.2) ha
-  simp [vX,vY,vU] at h1
-  have hs : σ a.2.2.2 = 0 := (mul_eq_zero.mp (show σ a.2.2.2 * (F.f V).2.2.2 = 0 from h1)).resolve_right hV
-  have h2 := congrArg (fun b => b.2.2.1) ha
-  simp [hX,hY,hU,hs] at h2
-  exact zero_ne_one h2
+  have h1 := congrArg (·.2.2.2) ha
+  have h2 := congrArg (·.2.2.1) ha
+  simp [vX,vY,vU,hV] at h1
+  simp [hX,hY,hU,h1] at h2
 
 private theorem relU {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ) :
     cup t (F.f U) (F.f U) = cup t (F.f X) (F.f Y) := by
@@ -316,15 +225,14 @@ private theorem relV {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ) :
   have h : cup t V V = (1+2*t) • cup t X Y +
       (2:ℂ) • cup t X U + (2*t) • cup t Y U := by
     ext <;> simp [cup,V,X,Y,U]
-  rw [F.prod,F.prod,F.prod,F.prod,h,F.add₂,F.add₂,F.smul₂,F.smul₂,F.smul₂]
-  have h2 : σ 2 = 2 := by rw [← one_add_one_eq_two,map_add,map_one]
-  rw [map_add,map_one,map_mul,h2]
+  rw [F.prod,F.prod,F.prod,F.prod,h,F.add₂,F.add₂,F.smul₂,F.smul₂,F.smul₂,
+    map_add,map_one,map_mul,map_ofNat]
 
 private theorem axes {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ) :
-    ∃ a b p q c d : ℂ, a*b = 0 ∧ p*q = 0 ∧ c ≠ 0 ∧ d ≠ 0 ∧
+    ∃ a b p q c d : ℂ, a*b = 0 ∧ p*q = 0 ∧ c ≠ 0 ∧
       F.f X = (a,b,0,0) ∧ F.f Y = (p,q,0,0) ∧ F.f U = (0,0,c,0) ∧ F.f V = (0,0,0,d) := by
-  have hxx : cup t (F.f X) (F.f X) = 0 := by rw [F.prod,show cup t X X = 0 by ext <;> simp [cup,X],gzero]
-  have hyy : cup t (F.f Y) (F.f Y) = 0 := by rw [F.prod,show cup t Y Y = 0 by ext <;> simp [cup,Y],gzero]
+  have hxx : cup t (F.f X) (F.f X) = 0 := by rw [F.prod,show cup t X X = 0 by ext <;> simp [cup,X],F.z]
+  have hyy : cup t (F.f Y) (F.f Y) = 0 := by rw [F.prod,show cup t Y Y = 0 by ext <;> simp [cup,Y],F.z]
   obtain ⟨vx,ux,hx⟩ := squareZero hxx
   obtain ⟨vy,uy,hy⟩ := squareZero hyy
   have vu : (F.f U).2.2.2 = 0 := by
@@ -335,55 +243,29 @@ private theorem axes {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ) :
       simp [cup,vx,vy,ux,uy]
   have hv := outOfPlane F vx vy vu
   have hu := full F ux uy vx vy vu
-  have e₁ := congrArg (fun b => b.1.2.1) (relU F)
-  have e₂ := congrArg (fun b => b.1.2.2) (relU F)
-  simp [cup,vx,vy,ux,uy,vu] at e₁ e₂
-  have u₁ : (F.f U).1 = 0 :=
-    (mul_eq_zero.mp (show (F.f U).1 * (F.f U).2.2.1 = 0 by linear_combination e₁/2)).resolve_right hu
-  have u₂ : (F.f U).2.1 = 0 :=
-    (mul_eq_zero.mp (show (F.f U).2.1 * (F.f U).2.2.1 = 0 by linear_combination e₂/2)).resolve_right hu
-  refine ⟨_,_,_,_,_,_,hx,hy,hu,hv,?_,?_,?_,pureV (t:=t) ?_ hv⟩
+  have e₁ := congrArg (·.1.2.1) (relU F)
+  have e₂ := congrArg (·.1.2.2) (relU F)
+  simp [cup,vx,vy,ux,uy,vu,mul_comm,hu] at e₁ e₂
+  refine ⟨_,_,_,_,_,_,hx,hy,hu,?_,?_,?_,pureV (t:=t) ?_ hv⟩
   · ext <;> simp [ux,vx]
   · ext <;> simp [uy,vy]
-  · ext <;> simp [u₁,u₂,vu]
+  · ext <;> simp [e₁,e₂,vu]
   · rw [relV F]
     ext <;> simp [cup,vx,vy,vu]
 
 /-- An invariant of the cup table. Scaling each axis cancels in
 (1+2t)²/t, and swapping the two square-zero axes does not affect it. -/
 private theorem invariant {t : ℂ} {σ : ℂ ≃+* ℂ} (F : Transport t σ) :
-    σ t = t ∨ 4 * t * σ t = 1 := by
-  obtain ⟨a,b,p,q,c,d,h1,h2,hc,hd,HX,HY,HU,HV⟩ := axes F
-  have h := relU F
-  have k := relV F
-  rw [HX,HY,HU] at h
-  rw [HX,HY,HU,HV] at k
-  have he : c^2 = a*q+b*p := by
-    have e := congrArg (fun x => x.1.1) h
-    simpa [cup,pow_two] using e
-  have e0 := congrArg (fun x => x.1.1) k
-  have e1 := congrArg (fun x => x.1.2.1) k
-  have e2 := congrArg (fun x => x.1.2.2) k
-  simp [cup] at e0 e1 e2
-  have ha : (1+2*t)*d^2 = (1+2*σ t)*c^2 := by
-    rw [he]
-    linear_combination e0
-  have hb : d^2 = (a+σ t*p)*c := by linear_combination e1/2
-  have hf : t*d^2 = (b+σ t*q)*c := by linear_combination e2/2
-  have hg : (a+σ t*p)*(b+σ t*q) = σ t*c^2 := by
-    rw [he]
-    linear_combination h1 + (σ t)^2*h2
-  have hr : t*d^4 = σ t*c^4 := by
-    calc
-      _ = (t*d^2)*d^2 := by ring
-      _ = ((b+σ t*q)*c)*((a+σ t*p)*c) := congrArg₂ (· * ·) hf hb
-      _ = _ := by linear_combination c^2*hg
-  have eq : ((σ t - t) * (1 - 4*t*σ t)) * c^4 = 0 := by
-    linear_combination t*((1+2*t)*d^2+(1+2*σ t)*c^2)*ha - (1+2*t)^2*hr
-  have eq' := (mul_eq_zero.mp eq).resolve_right (pow_ne_zero _ hc)
-  rcases mul_eq_zero.mp eq' with hs|hs
-  · exact Or.inl (sub_eq_zero.mp hs)
-  · exact Or.inr (sub_eq_zero.mp hs).symm
+    (σ t - t) * (1 - 4*t*σ t) = 0 := by
+  obtain ⟨a,b,p,q,c,d,h1,h2,hc,HX,HY,HU,HV⟩ := axes F
+  have he := congrArg (·.1.1) (relU F)
+  have e0 := congrArg (·.1.1) (relV F)
+  have e1 := congrArg (·.1.2.1) (relV F)
+  have e2 := congrArg (·.1.2.2) (relV F)
+  simp [cup,HX,HY,HU,HV] at he e0 e1 e2
+  refine (mul_eq_zero.mp ?_).resolve_right (pow_ne_zero 4 hc)
+  linear_combination t*((1+2*t)*d^2+(1+2*σ t)*c^2)*(e0-(1+2*σ t)*he) -
+    (1+2*t)^2*(d^2*e2/2+(b+σ t*q)*c*e1/2+c^2*(h1+σ t^2*h2-σ t*he))
 
 section
 
@@ -411,73 +293,33 @@ lemma extendSubfield (K : Type) [Field K] [Algebra K ℂ] (σ : K ≃+* K) :
   refine ⟨τ,fun x => ?_⟩
   simpa only [mapEquiv_apply,map_C,aeval_C,RingEquiv.coe_toRingHom] using hτ (C x)
 
-lemma algebraic_fixed (z : ℂ) (h : ∀ σ : ℂ ≃+* ℂ, σ z = z) : IsAlgebraic ℚ z := by
-  by_contra ht
-  have ha : AlgebraicIndepOn ℚ id ({z} : Set ℂ) :=
-    (algebraicIndependent_singleton_iff (⟨z,rfl⟩ : ({z} : Set ℂ))).mpr ht
-  obtain ⟨s,hs,hb⟩ := exists_isTranscendenceBasis_superset ha
-  let f : MvPolynomial s ℚ →ₐ[ℚ] MvPolynomial s ℚ := bind₁ fun i => -MvPolynomial.X i
-  have hff : f.comp f = AlgHom.id ℚ _ := by
-    ext i
-    simp [f]
-  let e := AlgEquiv.ofAlgHom f f hff hff
-  obtain ⟨τ,hτ⟩ := extendPolynomial hb e.toRingEquiv
-  let i : s := ⟨z,hs rfl⟩
-  have hx := hτ (MvPolynomial.X i)
-  have he : e.toRingEquiv (MvPolynomial.X i) = -MvPolynomial.X i := by
-    change f _ = _
-    simp [f]
-  rw [he,map_neg,aeval_X] at hx
-  change τ z = -z at hx
-  rw [h] at hx
-  have hz : z = 0 := by
-    apply mul_left_cancel₀ (show (2:ℂ) ≠ 0 by norm_num)
-    rw [mul_zero,two_mul]
-    exact eq_neg_iff_add_eq_zero.mp hx
-  exact ht (hz ▸ isAlgebraic_zero)
-
+/-- An algebraic number fixed by every automorphism of ℂ lies in the base field. -/
 lemma subfield_fixed {F : Type} [Field F] [CharZero F] [Algebra F ℂ] (z : ℂ)
     (hz : IsAlgebraic F z) (h : ∀ σ : ℂ ≃+* ℂ, σ z = z) : ∃ r : F, algebraMap F ℂ r = z := by
   let K := algebraicClosure F ℂ
   let x : K := ⟨z,mem_algebraicClosure_iff.mpr hz⟩
-  have hx : ∀ σ : K ≃ₐ[F] K, σ x = x := by
-    intro σ
+  have hx : ∀ σ : K ≃ₐ[F] K, σ x = x := fun σ => by
     obtain ⟨τ,hτ⟩ := extendSubfield K σ.toRingEquiv
-    apply (algebraMap K ℂ).injective
-    exact (hτ x).symm.trans (h τ)
-  let _ : IsGalois F K := isGalois_iff.mpr ⟨inferInstance,IsAlgClosure.normal _ _⟩
+    exact (algebraMap K ℂ).injective ((hτ x).symm.trans (h τ))
+  let _ := IsAlgClosure.isGalois F K
   obtain ⟨r,hr⟩ := (InfiniteGalois.mem_range_algebraMap_iff_fixed x).mpr hx
   refine ⟨r,?_⟩
   have he := congrArg (algebraMap K ℂ) hr
   rw [← IsScalarTower.algebraMap_apply F K ℂ] at he
   exact he
-
-lemma fixed_rational (z : ℂ) (h : ∀ σ : ℂ ≃+* ℂ, σ z = z) : ∃ r : ℚ, (r : ℂ) = z :=
-  subfield_fixed z (algebraic_fixed z h) h
 end
 
+/-- From (σt-t)(1-4tσt) = 0 and t² = (σt)² = 2 we get σt = t. -/
 private theorem noQ : ¬RationalTable ((Real.sqrt 2 : ℝ) : ℂ) := by
   intro ht
   let t : ℂ := Real.sqrt 2
-  have h2 : t^2 = 2 := by
-    unfold t
-    exact_mod_cast Real.sq_sqrt (show (0:ℝ) ≤ 2 by norm_num)
-  have fixed (σ : ℂ ≃+* ℂ) : σ t = t := by
-    obtain ⟨F⟩ := transport (t:=t) ht σ
-    rcases invariant F with h|h
-    · exact h
-    have he : σ 2 = 2 := by rw [← one_add_one_eq_two,map_add,map_one]
-    have hσ : σ t ^ 2 = 2 := by rw [← map_pow,h2,he]
-    have e : (4:ℂ)^2 * t^2 * (σ t)^2 = 1 := by
-      rw [← mul_pow,← mul_pow,h,one_pow]
-    rw [h2,hσ] at e
-    norm_num at e
-  obtain ⟨r,hr⟩ := fixed_rational t fixed
-  have hr' : (r:ℝ) = Real.sqrt 2 := by
-    apply Complex.ofReal_injective
-    rw [Complex.ofReal_ratCast]
-    exact hr
-  exact irrational_sqrt_two.ne_rat r hr'.symm
+  have h2 : t^2 = 2 := by unfold t; exact_mod_cast Real.sq_sqrt zero_le_two
+  obtain ⟨r,hr⟩ := subfield_fixed (F := ℚ) t (.of_pow two_pos (by rw [h2]; exact isAlgebraic_natCast 2))
+    fun σ => by
+      obtain ⟨F⟩ := transport (t:=t) ht σ
+      have hσ : σ t^2 = 2 := by rw [← map_pow,h2,map_ofNat]
+      linear_combination (-(1+4*t*σ t)*invariant F-16*(σ t-t)*σ t^2*h2-32*(σ t-t)*hσ)/63
+  exact irrational_sqrt_two ⟨r,Complex.ofReal_injective (by rw [Complex.ofReal_ratCast]; exact hr)⟩
 
 private theorem widthsPos {t : ℝ} (ht : 1 < t) (h2 : t < 2)
     {p : D ℝ} (hp : 0 ≤ p.2.2.1) (hs : 0 ≤ p.2.2.2) :
@@ -525,9 +367,8 @@ private theorem covers {t : ℝ} (ht : 1 < t) (h2 : t < 2)
     rw [he,← hy,← chartEq]
 
 private theorem facets {t : ℝ} (ht : 1 < t) (h2 : t < 2) : Facets t := by
-  refine ⟨?_,?_,fun _ hp => covers ht h2 hp,?_,?_,?_,?_,?_⟩
-  · intro p hp b he
-    exact productInjective ht h2 hp (by rw [zero_mul,he])
+  refine ⟨fun p hp b he => productInjective ht h2 hp (by rw [zero_mul,he]),?_,
+    fun _ hp => covers ht h2 hp,?_,?_,?_,?_,?_⟩
   · intro z hz
     have hr : 0 ≤ (chart t z).2.2.1 :=
       mul_nonneg hz.1.2.2.1 (add_nonneg zero_le_one
@@ -543,26 +384,18 @@ private theorem facets {t : ℝ} (ht : 1 < t) (h2 : t < 2) : Facets t := by
       apply le_trans h.le
       exact ⟨mul_le_of_le_one_left h1.le hz.2.1,mul_le_of_le_one_left h2'.le hz.2.2.1,
         mul_le_of_le_one_left h3.le hz.2.2.2.1,mul_le_of_le_one_left h4.le hz.2.2.2.2⟩
-  · ext <;> simp [cup,X]
-  · ext <;> simp [cup,Y]
-  · ext <;> simp [cup,Rtop,X,Y,U] <;> ring
-  · ext <;> simp [cup,Rtop,Stop,X,Y,U,V] <;> ring
-  · ext <;> simp [Rtop,Stop,X,Y,U,V,L] <;> ring
-
-theorem cubeObstruction :
-    ∃ t : ℝ, t = Real.sqrt 2 ∧ 1 < t ∧ t < 2 ∧
-      Facets t ∧ GradedLaws t ∧ Duality ℝ ∧ GradedLaws (t : ℂ) ∧ Duality ℂ ∧
-      Lefschetz t ∧ Relations t ∧ ¬ RationalTable (t : ℂ) := by
-  have h := Real.sq_sqrt (show (0:ℝ) ≤ 2 by norm_num)
-  have h1 : 1 < Real.sqrt 2 := by nlinarith [Real.sqrt_nonneg 2]
-  have h2 : Real.sqrt 2 < 2 := by nlinarith
-  exact ⟨_,rfl,h1,h2,facets h1 h2,laws _,pd ℝ,laws _,pd ℂ,(polarization h1 h2).1,
-    (polarization h1 h2).2,noQ⟩
+  all_goals ext <;> simp [cup,Rtop,Stop,X,Y,U,V,L] <;> ring
 
 end
 end OMA.S_mo_438206
 
+section
 open OMA.S_mo_438206
 
 theorem OMA.solution : type_of% @OMA.S_mo_438206.main := by
-  exact cubeObstruction
+  have h1 := Real.one_lt_sqrt_two
+  have h2 : √2 < 2 := by simp
+  exact ⟨_,rfl,h1,h2,facets h1 h2,laws _,pd,laws _,pd,⟨(volume h1).ne',fun a h =>
+    Not.imp_symm (negative h1 h2 a (h L)) (h a).not_lt⟩,⟨volume h1,negative h1 h2,middle h1 h2⟩,noQ⟩
+
+end

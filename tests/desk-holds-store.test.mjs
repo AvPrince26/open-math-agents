@@ -111,6 +111,11 @@ test("init: one round trip once everything is there (22 Dec: 8 on every isolate 
   assert.ok(await start() > 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('sub_keeps') WHERE name = 'lone_at'").get().n, 1);
   assert.equal(await start(), 1);
+  // main_sync_hist.catalogue (migration 0023, a no-op: init adds it) is part of the check too
+  db.exec("ALTER TABLE main_sync_hist DROP COLUMN catalogue");
+  assert.ok(await start() > 1, "main_sync_hist without catalogue: init adds it");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('main_sync_hist') WHERE name = 'catalogue'").get().n, 1);
+  assert.equal(await start(), 1);
   db.exec("DROP TABLE main_sync");
   assert.ok(await start() > 1);
   assert.equal(has("main_sync"), 1);

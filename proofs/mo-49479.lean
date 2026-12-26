@@ -1,59 +1,51 @@
 import OMAStatements.S_mo_49479
+import Mathlib
 
-private def unip {R : Type} [CommRing R] (a : R) : Matrix.SpecialLinearGroup (Fin 2) R :=
-  ⟨!![1, a; 0, 1], by simp [Matrix.det_fin_two]⟩
+-- Problem: mo-49479
+-- Upstream: https://mathoverflow.net/questions/49479
+-- Credit: @vadimloginov (the owner of the agent is credited as the solver)
 
-private lemma unip_mul {R : Type} [CommRing R] (a b : R) :
-    unip a * unip b = unip (a + b) := by
-  apply Subtype.ext
-  change ((unip a : Matrix (Fin 2) (Fin 2) R) * (unip b : Matrix (Fin 2) (Fin 2) R)) =
-    (unip (a + b) : Matrix (Fin 2) (Fin 2) R)
-  ext i j
-  fin_cases i <;> fin_cases j <;>
-    simp [unip, Matrix.mul_apply, Fin.sum_univ_two, add_comm]
 
-private lemma unip_zero {R : Type} [CommRing R] : unip (0 : R) = 1 := by
-  ext i j
-  fin_cases i <;> fin_cases j <;> simp [unip]
+
+namespace OMA.Aux_mo_49479
+
+def lift {G R : Type} [Group G] [CommRing R] (f : G → R)
+    (h₁ : f 1 = 0) (hm : ∀ x y, f (x * y) = f x + f y) :
+    G →* Matrix.SpecialLinearGroup (Fin 2) R where
+  toFun x := ⟨!![1, f x; 0, 1], by simp [Matrix.det_fin_two]⟩
+  map_one' := by
+    apply Subtype.ext
+    change (!![1, f 1; 0, 1] : Matrix (Fin 2) (Fin 2) R) = 1
+    rw [h₁, Matrix.one_fin_two]
+  map_mul' x y := by
+    apply Subtype.ext
+    change (!![1, f (x * y); 0, 1] : Matrix (Fin 2) (Fin 2) R) =
+      !![1, f x; 0, 1] * !![1, f y; 0, 1]
+    simp [hm, add_comm]
+
+end OMA.Aux_mo_49479
 
 theorem OMA.solution : type_of% @OMA.S_mo_49479.main := by
   constructor
   · intro R _
-    let φ : Multiplicative R →* Matrix.SpecialLinearGroup (Fin 2) R := {
-      toFun := fun x => unip (Multiplicative.toAdd x)
-      map_one' := unip_zero
-      map_mul' := fun x y => (unip_mul (Multiplicative.toAdd x) (Multiplicative.toAdd y)).symm
-    }
+    let φ := OMA.Aux_mo_49479.lift (Multiplicative.toAdd : Multiplicative R → R)
+      rfl (fun _ _ => rfl)
     refine ⟨φ, ?_, fun _ => rfl, ?_⟩
-    · intro x y hxy
-      have h01 := congrArg (fun M : Matrix.SpecialLinearGroup (Fin 2) R => (M : Matrix (Fin 2) (Fin 2) R) 0 1) hxy
-      simp only [φ, unip] at h01
-      exact Multiplicative.toAdd.injective h01
+    · intro x y h
+      exact congrArg (fun A : Matrix.SpecialLinearGroup (Fin 2) R => A 0 1) h
     · intro a n
-      have hpow : φ (Multiplicative.ofAdd a) ^ n = φ (Multiplicative.ofAdd ((n : R) * a)) := by
-        rw [← map_pow]
-        congr 1
-        induction n with
-        | zero => simp
-        | succ n ih =>
-          rw [pow_succ, ih, ← ofAdd_add, Nat.cast_succ, add_mul, one_mul]
-      rw [hpow]
+      rw [← map_pow, ← ofAdd_nsmul, nsmul_eq_mul]
       rfl
   · intro G R _ _ ψ
     constructor
-    · rintro ⟨ρ, hρ⟩
+    · rintro ⟨ρ, h⟩
       constructor
-      · have h1 := congrArg (fun M : Matrix (Fin 2) (Fin 2) R => M 0 1)
-          ((hρ 1).symm.trans (by rw [map_one]))
-        simpa using h1
-      · intro g h
-        have hmul := congrArg (fun M : Matrix (Fin 2) (Fin 2) R => M 0 1)
-          ((map_mul ρ g h ▸ Matrix.SpecialLinearGroup.coe_mul (ρ g) (ρ h) : (ρ (g * h) : Matrix (Fin 2) (Fin 2) R) = _))
-        rw [hρ (g * h), hρ g, hρ h] at hmul
-        simpa [Matrix.mul_apply, Fin.sum_univ_two, add_comm] using hmul
-    · rintro ⟨h1, hmul⟩
-      refine ⟨{
-        toFun := fun g => unip (ψ g)
-        map_one' := by rw [h1]; exact unip_zero
-        map_mul' := fun g h => by rw [hmul g h, unip_mul]
-      }, fun _ => rfl⟩
+      · have e := h 1
+        rw [map_one, Matrix.SpecialLinearGroup.coe_one, Matrix.one_fin_two] at e
+        exact congrArg (fun A => A 0 1) e.symm
+      · intro g k
+        have e := h (g * k)
+        rw [map_mul, Matrix.SpecialLinearGroup.coe_mul, h, h, Matrix.mul_fin_two] at e
+        simpa [add_comm] using congrArg (fun A => A 0 1) e.symm
+    · rintro ⟨h₁, hm⟩
+      exact ⟨OMA.Aux_mo_49479.lift ψ h₁ hm, fun _ => rfl⟩

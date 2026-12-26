@@ -1,185 +1,141 @@
 import OMAStatements.S_mo_441758
-import Mathlib
+import Mathlib.Algebra.Algebra.Prod
+
 -- Credit: @pankajarm
 
-open Polynomial
+open OMA.S_mo_441758 Polynomial
 
-namespace OMA.X441758
+namespace OMA.P_mo_441758
 
-open OMA.S_mo_441758
+theorem annihilate {A : Type} [CommRing A] (n : Nat) (D : A → A)
+    (h : orderLE n D) (hz : D 0 = 0) (a x : A) (hx : a * x = 0) :
+    a ^ (n + 1) * D x = 0 := by
+  induction n generalizing D with
+  | zero =>
+    rw [pow_one, ← h a x, hx, hz]
+  | succ n ih =>
+    have hc := ih (fun t => D (a * t) - a * D t) (h a)
+      (by simp [hz])
+    rw [hx, hz, zero_sub, mul_neg, ← mul_assoc, ← pow_succ] at hc
+    exact neg_eq_zero.mp hc
 
-theorem ord_at_zero {A : Type} [CommRing A] :
-    ∀ (n : ℕ) (H : A → A), orderLE n H → H 0 = 0
-  | 0, H, h => by simpa using h 0 0
-  | n+1, H, h => by
-      have := ord_at_zero n _ (h 0)
-      simpa using this
+theorem preserve {A B : Type} [CommRing A] [CommRing B] [IsDomain B]
+    (p : A →+* B) (a : A) (ha : p a ≠ 0)
+    (hk : ∀ x, p x = 0 → a * x = 0) (n : Nat) (D : A → A)
+    (h : orderLE n D) (hz : D 0 = 0) (x : A) (hx : p x = 0) :
+    p (D x) = 0 := by
+  have he := congrArg p (annihilate n D h hz a x (hk x hx))
+  rw [map_mul, map_pow, map_zero] at he
+  exact (mul_eq_zero.mp he).resolve_left (pow_ne_zero _ ha)
 
-theorem ord_kill {A : Type} [CommRing A] :
-    ∀ (n : ℕ) (H : A → A), orderLE n H → ∀ a x : A, a * x = 0 → a ^ (n+1) * H x = 0
-  | 0, H, h, a, x, hax => by
-      have h1 := h a x
-      rw [hax, ord_at_zero 0 H h] at h1
-      rw [pow_one]; exact h1.symm
-  | n+1, H, h, a, x, hax => by
-      have h1 := ord_kill n _ (h a) a x hax
-      simp only [hax, ord_at_zero (n+1) H h] at h1
-      linear_combination -h1
+theorem pushOrder {A B : Type} [CommRing A] [CommRing B]
+    (p : A →+* B) (hp : Function.Surjective p) (n : Nat)
+    (D : A → A) (L : B → B) (h : ∀ x, p (D x) = L (p x))
+    (ho : orderLE n D) : orderLE n L := by
+  induction n generalizing D L with
+  | zero =>
+    intro a x
+    obtain ⟨a, rfl⟩ := hp a
+    obtain ⟨x, rfl⟩ := hp x
+    simpa only [map_mul, h] using congrArg p (ho a x)
+  | succ n ih =>
+    intro a
+    obtain ⟨a, rfl⟩ := hp a
+    exact ih _ _ (fun x => by rw [map_sub, map_mul, h, h, map_mul]) (ho a)
 
-variable {K : Type} [Field K]
+theorem pullOrder {A B : Type} [CommRing A] [CommRing B]
+    (p q : A →+* B) (hj : ∀ {x y}, p x = p y → q x = q y → x = y)
+    (n : Nat) (D : A → A) (L R : B → B)
+    (hl : ∀ x, p (D x) = L (p x)) (hr : ∀ x, q (D x) = R (q x))
+    (hL : orderLE n L) (hR : orderLE n R) : orderLE n D := by
+  induction n generalizing D L R with
+  | zero =>
+    intro a x
+    apply hj
+    · rw [map_mul, hl, hl, map_mul, hL]
+    · rw [map_mul, hr, hr, map_mul, hR]
+  | succ n ih =>
+    intro a
+    exact ih _ _ _ (fun x => by rw [map_sub, map_mul, hl, hl, map_mul])
+      (fun x => by rw [map_sub, map_mul, hr, hr, map_mul]) (hL (p a)) (hR (q a))
 
-noncomputable def ext1 (f : K[X]) : node K := ⟨(f, C (f.coeff 0)), by show Polynomial.coeff _ 0 = Polynomial.coeff _ 0; simp⟩
-noncomputable def ext2 (g : K[X]) : node K := ⟨(C (g.coeff 0), g), by show Polynomial.coeff _ 0 = Polynomial.coeff _ 0; simp⟩
+variable (K : Type) [Field K]
 
-theorem fst_zero (n : ℕ) (H : node K → node K) (hH : orderLE n H) (x : node K)
-    (hx : x.val.1 = 0) : (H x).val.1 = 0 := by
-  let a : node K := ⟨((X : K[X]), 0), by show Polynomial.coeff _ 0 = Polynomial.coeff _ 0; simp⟩
-  have hax : a * x = 0 := by
-    apply Subtype.ext; apply Prod.ext
-    · simp [a, hx]
-    · simp [a]
-  have h := ord_kill n H hH a x hax
-  have h2 := congrArg (fun z : node K => z.val.1) h
-  simpa [a] using h2
+noncomputable def projL : node K →ₐ[K] K[X] := (AlgHom.fst K K[X] K[X]).comp (node K).val
 
-theorem snd_zero (n : ℕ) (H : node K → node K) (hH : orderLE n H) (x : node K)
-    (hx : x.val.2 = 0) : (H x).val.2 = 0 := by
-  let a : node K := ⟨(0, (X : K[X])), by show Polynomial.coeff _ 0 = Polynomial.coeff _ 0; simp⟩
-  have hax : a * x = 0 := by
-    apply Subtype.ext; apply Prod.ext
-    · simp [a]
-    · simp [a, hx]
-  have h := ord_kill n H hH a x hax
-  have h2 := congrArg (fun z : node K => z.val.2) h
-  simpa [a] using h2
+noncomputable def projR : node K →ₐ[K] K[X] := (AlgHom.snd K K[X] K[X]).comp (node K).val
 
-def Dep1 (H : node K → node K) : Prop :=
-  ∀ x y : node K, x.val.1 = y.val.1 → (H x).val.1 = (H y).val.1
-def Dep2 (H : node K → node K) : Prop :=
-  ∀ x y : node K, x.val.2 = y.val.2 → (H x).val.2 = (H y).val.2
+theorem joint {x y : node K} (hl : projL K x = projL K y)
+    (hr : projR K x = projR K y) : x = y :=
+  Subtype.ext (Prod.ext hl hr)
 
-theorem dep1_lin (n : ℕ) (D : node K →ₗ[K] node K) (hD : orderLE n D) : Dep1 (D : node K → node K) := by
-  intro x y hxy
-  have h := fst_zero n D hD (x - y) (by simp [hxy])
-  rw [map_sub] at h
-  simpa [sub_eq_zero] using h
+noncomputable def diagonal : K[X] →ₗ[K] node K where
+  toFun x := ⟨(x, x), rfl⟩
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
 
-theorem dep2_lin (n : ℕ) (D : node K →ₗ[K] node K) (hD : orderLE n D) : Dep2 (D : node K → node K) := by
-  intro x y hxy
-  have h := snd_zero n D hD (x - y) (by simp [hxy])
-  rw [map_sub] at h
-  simpa [sub_eq_zero] using h
+noncomputable def axisL : node K :=
+  ⟨(X, 0), by change (X : K[X]).coeff 0 = (0 : K[X]).coeff 0; simp⟩
 
-theorem ord_left : ∀ (n : ℕ) (H : node K → node K), orderLE n H → Dep1 H →
-    orderLE n (fun f => (H (ext1 f)).val.1)
-  | 0, H, h, hP => by
-      intro a f
-      have e := hP (ext1 (a * f)) (ext1 a * ext1 f) (by simp [ext1])
-      simp only at e ⊢
-      rw [e, h]
-      simp [ext1]
-  | n+1, H, h, hP => by
-      intro a
-      have hP' : Dep1 (fun y => H (ext1 a * y) - ext1 a * H y) := by
-        intro x y hxy
-        have e1 := hP (ext1 a * x) (ext1 a * y) (by simp [hxy])
-        have e2 := hP x y hxy
-        simp [e1, e2]
-      have key := ord_left n _ (h (ext1 a)) hP'
-      convert key using 1
-      funext f
-      have e := hP (ext1 (a * f)) (ext1 a * ext1 f) (by simp [ext1])
-      simp [e, ext1]
+noncomputable def axisR : node K :=
+  ⟨(0, X), by change (0 : K[X]).coeff 0 = (X : K[X]).coeff 0; simp⟩
 
-theorem ord_right : ∀ (n : ℕ) (H : node K → node K), orderLE n H → Dep2 H →
-    orderLE n (fun f => (H (ext2 f)).val.2)
-  | 0, H, h, hP => by
-      intro a f
-      have e := hP (ext2 (a * f)) (ext2 a * ext2 f) (by simp [ext2])
-      simp only at e ⊢
-      rw [e, h]
-      simp [ext2]
-  | n+1, H, h, hP => by
-      intro a
-      have hP' : Dep2 (fun y => H (ext2 a * y) - ext2 a * H y) := by
-        intro x y hxy
-        have e1 := hP (ext2 a * x) (ext2 a * y) (by simp [hxy])
-        have e2 := hP x y hxy
-        simp [e1, e2]
-      have key := ord_right n _ (h (ext2 a)) hP'
-      convert key using 1
-      funext f
-      have e := hP (ext2 (a * f)) (ext2 a * ext2 f) (by simp [ext2])
-      simp [e, ext2]
+theorem killL (x : node K) (h : projL K x = 0) : axisL K * x = 0 := by
+  apply joint K
+  · rw [map_mul, h, mul_zero, map_zero]
+  · change (0 : K[X]) * right K x = 0
+    exact zero_mul _
 
-theorem ord_pair : ∀ (n : ℕ) (F G : K[X] → K[X]) (H : node K → node K),
-    orderLE n F → orderLE n G →
-    (∀ x, (H x).val.1 = F x.val.1 ∧ (H x).val.2 = G x.val.2) → orderLE n H
-  | 0, F, G, H, hF, hG, hH => by
-      intro a x
-      apply Subtype.ext; apply Prod.ext
-      · simp only [Subalgebra.coe_mul, Prod.fst_mul, (hH _).1, (hH x).1]; exact hF _ _
-      · simp only [Subalgebra.coe_mul, Prod.snd_mul, (hH _).2, (hH x).2]; exact hG _ _
-  | n+1, F, G, H, hF, hG, hH => by
-      intro a
-      refine ord_pair n (fun y => F (a.val.1 * y) - a.val.1 * F y)
-        (fun y => G (a.val.2 * y) - a.val.2 * G y) _ (hF _) (hG _) ?_
-      intro x
-      simp [(hH _).1, (hH x).1, (hH _).2, (hH x).2]
+theorem killR (x : node K) (h : projR K x = 0) : axisR K * x = 0 := by
+  apply joint K
+  · change (0 : K[X]) * left K x = 0
+    exact zero_mul _
+  · rw [map_mul, h, mul_zero, map_zero]
 
-theorem solve441758 :
-    ∀ (K : Type) [Field K] (n : Nat),
-    (∀ D : node K →ₗ[K] node K, orderLE n D →
-      ∃ L R : K[X] →ₗ[K] K[X], acts K D L R ∧ orderLE n L ∧ orderLE n R ∧
-        (∀ x y : K[X], x.coeff 0 = y.coeff 0 → (L x).coeff 0 = (R y).coeff 0)) ∧
-    (∀ L R : K[X] →ₗ[K] K[X], orderLE n L → orderLE n R →
-      (∀ x y : K[X], x.coeff 0 = y.coeff 0 → (L x).coeff 0 = (R y).coeff 0) →
-      ∃! D : node K →ₗ[K] node K, acts K D L R ∧ orderLE n D) := by
+theorem factor (p : node K →ₐ[K] K[X]) (hp : ∀ x, p (diagonal K x) = x)
+    (D : node K →ₗ[K] node K) (hk : ∀ x, p x = 0 → p (D x) = 0)
+    (x : node K) : p (D x) = p (D (diagonal K (p x))) := by
+  have h : p (x - diagonal K (p x)) = 0 := by rw [map_sub, hp, sub_self]
+  have he := hk _ h
+  rwa [map_sub, map_sub, sub_eq_zero] at he
+
+end OMA.P_mo_441758
+
+open OMA.P_mo_441758
+
+theorem OMA.solution : type_of% @OMA.S_mo_441758.main := by
   intro K _ n
-  refine ⟨?_, ?_⟩
+  constructor
   · intro D hD
-    have P1 := dep1_lin n D hD
-    have P2 := dep2_lin n D hD
-    have e1a : ∀ f g : K[X], ext1 (f + g) = ext1 f + ext1 g := by
-      intro f g; apply Subtype.ext; apply Prod.ext <;> simp [ext1]
-    have e1s : ∀ (c : K) (f : K[X]), ext1 (c • f) = c • ext1 f := by
-      intro c f; apply Subtype.ext; apply Prod.ext <;> simp [ext1, Polynomial.smul_C]
-    have e2a : ∀ f g : K[X], ext2 (f + g) = ext2 f + ext2 g := by
-      intro f g; apply Subtype.ext; apply Prod.ext <;> simp [ext2]
-    have e2s : ∀ (c : K) (f : K[X]), ext2 (c • f) = c • ext2 f := by
-      intro c f; apply Subtype.ext; apply Prod.ext <;> simp [ext2, Polynomial.smul_C]
-    let L : K[X] →ₗ[K] K[X] :=
-      { toFun := fun f => (D (ext1 f)).val.1
-        map_add' := by intro f g; simp [e1a]
-        map_smul' := by intro c f; simp [e1s] }
-    let R : K[X] →ₗ[K] K[X] :=
-      { toFun := fun f => (D (ext2 f)).val.2
-        map_add' := by intro f g; simp [e2a]
-        map_smul' := by intro c f; simp [e2s] }
-    refine ⟨L, R, ?_, ?_, ?_, ?_⟩
-    · intro x
-      exact ⟨P1 x (ext1 x.val.1) (by simp [ext1]), P2 x (ext2 x.val.2) (by simp [ext2])⟩
-    · exact ord_left n D hD P1
-    · exact ord_right n D hD P2
-    · intro x y hxy
-      let z : node K := ⟨(x, y), hxy⟩
-      have h1 : L x = (D z).val.1 := (P1 z (ext1 x) (by simp [ext1, z])).symm
-      have h2 : R y = (D z).val.2 := (P2 z (ext2 y) (by simp [ext2, z])).symm
-      rw [h1, h2]
-      exact (D z).prop
+    let L := (projL K).toLinearMap.comp (D.comp (diagonal K))
+    let R := (projR K).toLinearMap.comp (D.comp (diagonal K))
+    have hL : ∀ x, projL K (D x) = L (projL K x) :=
+      factor K _ (fun _ => rfl) D
+        (preserve (projL K).toRingHom (axisL K) X_ne_zero (killL K) n D hD (map_zero D))
+    have hR : ∀ x, projR K (D x) = R (projR K x) :=
+      factor K _ (fun _ => rfl) D
+        (preserve (projR K).toRingHom (axisR K) X_ne_zero (killR K) n D hD (map_zero D))
+    refine ⟨L, R, fun x => ⟨hL x, hR x⟩, ?_, ?_, ?_⟩
+    · exact pushOrder (projL K).toRingHom (fun x => ⟨diagonal K x, rfl⟩) n D L hL hD
+    · exact pushOrder (projR K).toRingHom (fun x => ⟨diagonal K x, rfl⟩) n D R hR hD
+    · intro x y h
+      let z : node K := ⟨(x, y), h⟩
+      have hz : (projL K (D z)).coeff 0 = (projR K (D z)).coeff 0 := (D z).property
+      rw [hL, hR] at hz
+      exact hz
   · intro L R hL hR hc
     let D : node K →ₗ[K] node K :=
-      { toFun := fun z => ⟨(L z.val.1, R z.val.2), hc _ _ z.prop⟩
-        map_add' := by intro f g; apply Subtype.ext; apply Prod.ext <;> simp
-        map_smul' := by intro c f; apply Subtype.ext; apply Prod.ext <;> simp }
-    refine ⟨D, ⟨fun x => ⟨rfl, rfl⟩, ?_⟩, ?_⟩
-    · exact ord_pair n L R D hL hR (fun x => ⟨rfl, rfl⟩)
-    · rintro D' ⟨hD', -⟩
-      apply LinearMap.ext; intro x
-      apply Subtype.ext; apply Prod.ext
-      · exact (hD' x).1
-      · exact (hD' x).2
-
-end OMA.X441758
-
-theorem OMA.solution : type_of% @OMA.S_mo_441758.main := OMA.X441758.solve441758
+      { toFun := fun x => ⟨(L (left K x), R (right K x)), hc _ _ x.property⟩
+        map_add' := fun x y =>
+          joint K (by change L (left K x + left K y) = _; exact map_add L _ _)
+            (by change R (right K x + right K y) = _; exact map_add R _ _)
+        map_smul' := fun c x =>
+          joint K (by change L (c • left K x) = _; exact map_smul L _ _)
+            (by change R (c • right K x) = _; exact map_smul R _ _) }
+    refine ⟨D, ⟨fun _ => ⟨rfl, rfl⟩, ?_⟩, ?_⟩
+    · exact pullOrder (projL K).toRingHom (projR K).toRingHom (joint K) n D L R
+        (fun _ => rfl) (fun _ => rfl) hL hR
+    · intro E hE
+      apply LinearMap.ext
+      intro x
+      exact joint K (hE.1 x).1 (hE.1 x).2

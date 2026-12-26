@@ -1,460 +1,253 @@
 import OMAReductions.R_ButsonHadamardMatrix_butson_hadamard_fourth_roots_conjecture_R3
 
-/-!
-# Proof of `ButsonHadamardMatrix.butson_hadamard_fourth_roots_conjecture.R3.H2`
-
-Constructs a `BH(2m, 4)` matrix from either:
-1. An amicable `±1` quadruple `W : Fin 4 → Matrix (Fin m) (Fin m) ℤ` via Turyn's complex
-   block matrix `[[X, Y], [-Ȳ, X̄]]` with `X = ((1+I)/2) W₀ + ((1-I)/2) W₁`,
-   `Y = ((1+I)/2) W₂ + ((1-I)/2) W₃`.
-2. A normalized quaternary Legendre pair `a, b : Fin (m - 1) → ℂ` via the bordered
-   two-circulant matrix of size `2 + 2(m - 1) = 2m`.
--/
-
--- Step ButsonHadamardMatrix.butson_hadamard_fourth_roots_conjecture.R3.H2
 -- Credit: @josephabickel
 
-namespace ButsonR3H2
+open Complex
+
+namespace OMA.ButsonR3H2Proof
 
 open ButsonHadamardMatrix
 
-private lemma fourth_root_of_pm1_pair {u v : ℤ} (hu : u = 1 ∨ u = -1) (hv : v = 1 ∨ v = -1) :
-    (((1 + Complex.I) / 2) * (u : ℂ) + ((1 - Complex.I) / 2) * (v : ℂ)) ^ 4 = 1 := by
-  rcases hu with rfl | rfl <;> rcases hv with rfl | rfl <;>
-    simp only [Int.cast_one, Int.cast_neg]
-  · have h : ((1 + Complex.I) / 2) * (1 : ℂ) + ((1 - Complex.I) / 2) * (1 : ℂ) = 1 := by ring
-    rw [h]; norm_num
-  · have h : ((1 + Complex.I) / 2) * (1 : ℂ) + ((1 - Complex.I) / 2) * (-1 : ℂ) = Complex.I := by ring
-    rw [h]; exact Complex.I_pow_four
-  · have h : ((1 + Complex.I) / 2) * (-1 : ℂ) + ((1 - Complex.I) / 2) * (1 : ℂ) = -Complex.I := by ring
-    rw [h]; rw [neg_pow]; norm_num [Complex.I_pow_four]
-  · have h : ((1 + Complex.I) / 2) * (-1 : ℂ) + ((1 - Complex.I) / 2) * (-1 : ℂ) = -1 := by ring
-    rw [h]; norm_num
+lemma of_index {ι : Type} [Fintype ι] [DecidableEq ι] (n : ℕ) (hc : Fintype.card ι = n)
+    (N : Matrix ι ι ℂ) (h4 : ∀ x y, N x y ^ 4 = 1)
+    (hG : ∀ x y, (∑ z, N x z * star (N y z)) = if x = y then (n : ℂ) else 0) :
+    ∃ M, IsButsonHadamard (n := n) 4 M := by
+  let e : Fin n ≃ ι := (Fintype.equivFinOfCardEq hc).symm
+  refine ⟨N.submatrix e e, by norm_num, fun i j => h4 _ _, ?_⟩
+  ext i j
+  rw [Matrix.mul_apply]
+  simp only [Matrix.submatrix_apply, Matrix.conjTranspose_apply, Matrix.smul_apply,
+    Matrix.one_apply, smul_eq_mul]
+  rw [Equiv.sum_comp e (fun z => N (e i) z * star (N (e j) z)), hG]
+  by_cases h : i = j
+  · subst h; simp
+  · have : e i ≠ e j := e.injective.ne h
+    simp [h, this]
 
-private lemma mul_star_eq_one_of_pow_four {z : ℂ} (hz : z ^ 4 = 1) : z * star z = 1 := by
-  have hnorm : ‖z‖ ^ 4 = 1 := by
-    rw [← norm_pow, hz, norm_one]
-  have hnorm1 : ‖z‖ = 1 := by
-    have hnn : 0 ≤ ‖z‖ := norm_nonneg z
-    nlinarith [sq_nonneg (‖z‖ - 1), sq_nonneg (‖z‖ ^ 2 - 1)]
-  rw [Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq, hnorm1]
-  norm_num
+lemma sum_four {m : ℕ} (f g1 g2 h1 h2 : Fin m → ℂ) (α β γ δ : ℂ)
+    (H : ∀ j, f j = α * g1 j + β * g2 j + γ * h1 j + δ * h2 j) :
+    (∑ j, f j) = α * (∑ j, g1 j) + β * (∑ j, g2 j) + γ * (∑ j, h1 j) + δ * (∑ j, h2 j) := by
+  simp only [H, Finset.sum_add_distrib, ← Finset.mul_sum]
 
-private lemma bh_of_amicable (m : ℕ) (W : Fin 4 → Matrix (Fin m) (Fin m) ℤ)
-    (hpm : ∀ a i j, W a i j = 1 ∨ W a i j = -1)
-    (hcomm : ∀ a b i k, (∑ j, W a i j * W b k j) = ∑ j, W b i j * W a k j)
-    (hsum : ∀ i k, (∑ j : Fin m, ((W 0 i j * W 0 k j + W 1 i j * W 1 k j) +
-      (W 2 i j * W 2 k j + W 3 i j * W 3 k j))) = if i = k then 4 * (m : ℤ) else 0) :
+lemma four_root_cases {z : ℂ} (h : z = 1 ∨ z = -1 ∨ z = I ∨ z = -I) : z ^ 4 = 1 := by
+  rcases h with rfl | rfl | rfl | rfl
+  · simp
+  · norm_num
+  · exact Complex.I_pow_four
+  · rw [neg_pow, Complex.I_pow_four]; norm_num
+
+lemma quarter (u v : ℤ) (hu : u = 1 ∨ u = -1) (hv : v = 1 ∨ v = -1) :
+    let z : ℂ := ((u : ℂ) + I * v) * ((1 - I) / 2)
+    z = 1 ∨ z = -1 ∨ z = I ∨ z = -I := by
+  intro z
+  rcases hu with rfl | rfl <;> rcases hv with rfl | rfl
+  · left; apply Complex.ext <;> simp [z] <;> norm_num
+  · right; right; right; apply Complex.ext <;> simp [z] <;> norm_num
+  · right; right; left; apply Complex.ext <;> simp [z] <;> norm_num
+  · right; left; apply Complex.ext <;> simp [z] <;> norm_num
+
+theorem turyn (m : ℕ) (W : Fin 4 → Matrix (Fin m) (Fin m) ℤ)
+    (hW : ∀ a i j, W a i j = 1 ∨ W a i j = -1)
+    (hA : ∀ a b i k, (∑ j, W a i j * W b k j) = ∑ j, W b i j * W a k j)
+    (hD : ∀ i k, (∑ j : Fin m, ((W 0 i j * W 0 k j + W 1 i j * W 1 k j) +
+        (W 2 i j * W 2 k j + W 3 i j * W 3 k j))) = if i = k then 4 * (m : ℤ) else 0) :
     ∃ M, IsButsonHadamard (n := 2 * m) 4 M := by
   classical
-  let α : ℂ := (1 + Complex.I) / 2
-  let β : ℂ := (1 - Complex.I) / 2
-  have hαs : star α = β := by
-    simp only [α, β, Complex.star_def, map_div₀, map_add, map_one, Complex.conj_I, map_ofNat]
-    ring
-  have hβs : star β = α := by
-    simp only [α, β, Complex.star_def, map_div₀, map_sub, map_one, Complex.conj_I, map_ofNat]
-    ring
-  have hαβ : α * β = (1 : ℂ) / 2 := by
-    simp only [α, β]; ring_nf; rw [Complex.I_sq]; ring
-  have hα2 : α * α = Complex.I / 2 := by
-    simp only [α]; ring_nf; rw [Complex.I_sq]; ring
-  have hβ2 : β * β = -Complex.I / 2 := by
-    simp only [β]; ring_nf; rw [Complex.I_sq]; ring
-  let X : Matrix (Fin m) (Fin m) ℂ := Matrix.of fun i j => α * (W 0 i j : ℂ) + β * (W 1 i j : ℂ)
-  let Y : Matrix (Fin m) (Fin m) ℂ := Matrix.of fun i j => α * (W 2 i j : ℂ) + β * (W 3 i j : ℂ)
-  let Xb : Matrix (Fin m) (Fin m) ℂ := Matrix.of fun i j => star (X i j)
-  let Yb : Matrix (Fin m) (Fin m) ℂ := Matrix.of fun i j => star (Y i j)
-  let B : Matrix (Fin m ⊕ Fin m) (Fin m ⊕ Fin m) ℂ := Matrix.fromBlocks X Y (-Yb) Xb
-  have hB4 : ∀ u v, B u v ^ 4 = 1 := by
-    intro u v
-    cases u with
-    | inl i => cases v with
-      | inl j => exact fourth_root_of_pm1_pair (hpm 0 i j) (hpm 1 i j)
-      | inr j => exact fourth_root_of_pm1_pair (hpm 2 i j) (hpm 3 i j)
-    | inr i => cases v with
-      | inl j =>
-        change (-star (Y i j)) ^ 4 = 1
-        have hY4 : Y i j ^ 4 = 1 := fourth_root_of_pm1_pair (hpm 2 i j) (hpm 3 i j)
-        rw [neg_pow, show (-1 : ℂ) ^ 4 = 1 by norm_num, one_mul, ← star_pow, hY4, star_one]
-      | inr j =>
-        change (star (X i j)) ^ 4 = 1
-        have hX4 : X i j ^ 4 = 1 := fourth_root_of_pm1_pair (hpm 0 i j) (hpm 1 i j)
-        rw [← star_pow, hX4, star_one]
-  -- Cast integer hypotheses to ℂ
-  have hcommC : ∀ a b i k, (∑ j : Fin m, (W a i j : ℂ) * (W b k j : ℂ)) =
-      ∑ j : Fin m, (W b i j : ℂ) * (W a k j : ℂ) := fun a b i k => by
-    have h := congrArg (Int.cast (R := ℂ)) (hcomm a b i k)
-    simpa only [Int.cast_sum, Int.cast_mul] using h
-  have hsumC : ∀ i k, (∑ j : Fin m, (((W 0 i j : ℂ) * W 0 k j + W 1 i j * W 1 k j) +
-      (W 2 i j * W 2 k j + W 3 i j * W 3 k j))) = if i = k then 4 * (m : ℂ) else 0 := fun i k => by
-    have h := congrArg (Int.cast (R := ℂ)) (hsum i k)
-    by_cases hik : i = k <;>
-      simpa only [hik, ite_true, ite_false, Int.cast_sum, Int.cast_add, Int.cast_mul,
-        Int.cast_ofNat, Int.cast_natCast, Int.cast_zero] using h
-  -- Verify Gram matrix B * Bᴴ = (2m) • 1
-  have hXX_YY : ∀ i k : Fin m, (∑ j, X i j * star (X k j)) + (∑ j, Y i j * star (Y k j)) =
-      if i = k then 2 * (m : ℂ) else 0 := by
+  let w : Fin 4 → Fin m → Fin m → ℂ := fun a i j => ((W a i j : ℤ) : ℂ)
+  have hstar : ∀ a i j, star (w a i j) = w a i j := fun a i j => by simp [w]
+  -- antisymmetric parts vanish
+  let d : Fin 4 → Fin 4 → Fin m → Fin m → Fin m → ℂ := fun a b i k j =>
+    w a i j * w b k j - w b i j * w a k j
+  have hd : ∀ a b i k, (∑ j, d a b i k j) = 0 := by
+    intro a b i k
+    have h := congrArg (fun t : ℤ => (t : ℂ)) (hA a b i k)
+    simp only [Int.cast_sum, Int.cast_mul] at h
+    simp only [d, Finset.sum_sub_distrib, w]
+    rw [h, sub_self]
+  let s : Fin m → Fin m → Fin m → ℂ := fun i k j =>
+    (w 0 i j * w 0 k j + w 1 i j * w 1 k j) + (w 2 i j * w 2 k j + w 3 i j * w 3 k j)
+  have hs : ∀ i k, (∑ j, s i k j) = if i = k then 4 * (m : ℂ) else 0 := by
     intro i k
-    have hX : ∑ j, X i j * star (X k j) =
-        (1 / 2 : ℂ) * ((∑ j, (W 0 i j : ℂ) * W 0 k j) + (∑ j, (W 1 i j : ℂ) * W 1 k j)) := by
-      have hterm : ∀ j, X i j * star (X k j) =
-          (1 / 2 : ℂ) * ((W 0 i j : ℂ) * W 0 k j + (W 1 i j : ℂ) * W 1 k j) +
-          (Complex.I / 2) * ((W 0 i j : ℂ) * W 1 k j - (W 1 i j : ℂ) * W 0 k j) := by
-        intro j
-        simp only [X, Matrix.of_apply, star_add, star_mul, hαs, hβs, star_intCast]
-        calc _ = (α * β) * ((W 0 i j : ℂ) * W 0 k j + W 1 i j * W 1 k j) +
-              (α * α) * (W 0 i j * W 1 k j) + (β * β) * (W 1 i j * W 0 k j) := by ring
-          _ = (1 / 2 : ℂ) * (W 0 i j * W 0 k j + W 1 i j * W 1 k j) +
-              (Complex.I / 2) * (W 0 i j * W 1 k j - W 1 i j * W 0 k j) := by
-              rw [hαβ, hα2, hβ2]; ring
-      simp only [hterm, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
-        hcommC 0 1 i k, sub_self, mul_zero, add_zero]
-    have hY : ∑ j, Y i j * star (Y k j) =
-        (1 / 2 : ℂ) * ((∑ j, (W 2 i j : ℂ) * W 2 k j) + (∑ j, (W 3 i j : ℂ) * W 3 k j)) := by
-      have hterm : ∀ j, Y i j * star (Y k j) =
-          (1 / 2 : ℂ) * ((W 2 i j : ℂ) * W 2 k j + (W 3 i j : ℂ) * W 3 k j) +
-          (Complex.I / 2) * ((W 2 i j : ℂ) * W 3 k j - (W 3 i j : ℂ) * W 2 k j) := by
-        intro j
-        simp only [Y, Matrix.of_apply, star_add, star_mul, hαs, hβs, star_intCast]
-        calc _ = (α * β) * ((W 2 i j : ℂ) * W 2 k j + W 3 i j * W 3 k j) +
-              (α * α) * (W 2 i j * W 3 k j) + (β * β) * (W 3 i j * W 2 k j) := by ring
-          _ = (1 / 2 : ℂ) * (W 2 i j * W 2 k j + W 3 i j * W 3 k j) +
-              (Complex.I / 2) * (W 2 i j * W 3 k j - W 3 i j * W 2 k j) := by
-              rw [hαβ, hα2, hβ2]; ring
-      simp only [hterm, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
-        hcommC 2 3 i k, sub_self, mul_zero, add_zero]
-    rw [hX, hY, ← mul_add]
-    have hcomb : ((∑ j, (W 0 i j : ℂ) * W 0 k j) + ∑ j, (W 1 i j : ℂ) * W 1 k j) +
-        ((∑ j, (W 2 i j : ℂ) * W 2 k j) + ∑ j, (W 3 i j : ℂ) * W 3 k j) =
-        if i = k then 4 * (m : ℂ) else 0 := by
-      rw [← hsumC i k]
-      simp only [Finset.sum_add_distrib]
-    rw [hcomb]
-    split_ifs <;> ring
-  have hXY_off : ∀ i k : Fin m, (∑ j, X i j * star (-Yb k j)) + (∑ j, Y i j * star (Xb k j)) = 0 := by
-    intro i k
-    have h1 : ∑ j, X i j * star (-Yb k j) =
-        -((Complex.I / 2) * ((∑ j, (W 0 i j : ℂ) * W 2 k j) - ∑ j, (W 1 i j : ℂ) * W 3 k j) +
-          (1 / 2 : ℂ) * ((∑ j, (W 0 i j : ℂ) * W 3 k j) + ∑ j, (W 1 i j : ℂ) * W 2 k j)) := by
-      have hterm : ∀ j, X i j * star (-Yb k j) =
-          -((Complex.I / 2) * ((W 0 i j : ℂ) * W 2 k j - (W 1 i j : ℂ) * W 3 k j) +
-            (1 / 2 : ℂ) * ((W 0 i j : ℂ) * W 3 k j + (W 1 i j : ℂ) * W 2 k j)) := by
-        intro j
-        simp only [X, Yb, Y, Matrix.of_apply, star_neg, star_star]
-        calc (α * W 0 i j + β * W 1 i j) * -(α * W 2 k j + β * W 3 k j)
-            = -((α * α) * (W 0 i j * W 2 k j) + (β * β) * (W 1 i j * W 3 k j) +
-                (α * β) * (W 0 i j * W 3 k j + W 1 i j * W 2 k j)) := by ring
-          _ = -((Complex.I / 2) * (W 0 i j * W 2 k j - W 1 i j * W 3 k j) +
-                (1 / 2 : ℂ) * (W 0 i j * W 3 k j + W 1 i j * W 2 k j)) := by
-                rw [hα2, hβ2, hαβ]; ring
-      simp only [hterm, Finset.sum_neg_distrib, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-        ← Finset.mul_sum]
-    have h2 : ∑ j, Y i j * star (Xb k j) =
-        (Complex.I / 2) * ((∑ j, (W 2 i j : ℂ) * W 0 k j) - ∑ j, (W 3 i j : ℂ) * W 1 k j) +
-        (1 / 2 : ℂ) * ((∑ j, (W 2 i j : ℂ) * W 1 k j) + ∑ j, (W 3 i j : ℂ) * W 0 k j) := by
-      have hterm : ∀ j, Y i j * star (Xb k j) =
-          (Complex.I / 2) * ((W 2 i j : ℂ) * W 0 k j - (W 3 i j : ℂ) * W 1 k j) +
-          (1 / 2 : ℂ) * ((W 2 i j : ℂ) * W 1 k j + (W 3 i j : ℂ) * W 0 k j) := by
-        intro j
-        simp only [Y, Xb, X, Matrix.of_apply, star_star]
-        calc (α * W 2 i j + β * W 3 i j) * (α * W 0 k j + β * W 1 k j)
-            = (α * α) * (W 2 i j * W 0 k j) + (β * β) * (W 3 i j * W 1 k j) +
-              (α * β) * (W 2 i j * W 1 k j + W 3 i j * W 0 k j) := by ring
-          _ = (Complex.I / 2) * (W 2 i j * W 0 k j - W 3 i j * W 1 k j) +
-              (1 / 2 : ℂ) * (W 2 i j * W 1 k j + W 3 i j * W 0 k j) := by
-              rw [hα2, hβ2, hαβ]; ring
-      simp only [hterm, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-    rw [h1, h2, hcommC 2 0 i k, hcommC 3 1 i k, hcommC 2 1 i k, hcommC 3 0 i k]
-    ring
-  have hB_gram : B * B.conjTranspose = ((2 * m : ℕ) : ℂ) • 1 := by
-    ext u v
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.smul_apply, Matrix.one_apply,
-      smul_eq_mul, mul_ite, mul_one, mul_zero, Fintype.sum_sum_type, B]
-    cases u with
-    | inl i => cases v with
-      | inl k =>
-        simpa [Nat.cast_mul, Nat.cast_ofNat] using hXX_YY i k
-      | inr k =>
-        simpa using hXY_off i k
-    | inr i => cases v with
-      | inl k =>
-        have h := congrArg star (hXY_off k i)
-        simp only [star_add, star_sum, star_mul, star_star, star_zero] at h
-        have hsum_eq : (∑ j, (-Yb i j) * star (X k j)) + (∑ j, Xb i j * star (Y k j)) =
-            (∑ j, star (X k j) * (-Yb i j)) + (∑ j, star (Y k j) * Xb i j) := by
-          congr 1 <;> (refine Finset.sum_congr rfl fun j _ => mul_comm _ _)
-        simpa only [Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂, Matrix.fromBlocks_apply₁₁,
-          Matrix.fromBlocks_apply₁₂, Matrix.neg_apply, reduceCtorEq, if_false, hsum_eq] using h
-      | inr k =>
-        have h := congrArg star (hXX_YY i k)
-        simp only [star_add, star_sum, star_mul, star_star] at h
-        have hsum_eq : (∑ j, (-Yb i j) * star (-Yb k j)) + (∑ j, Xb i j * star (Xb k j)) =
-            (∑ j, X k j * star (X i j)) + (∑ j, Y k j * star (Y i j)) := by
-          rw [add_comm]
-          simp only [Yb, Xb, Matrix.of_apply, star_neg, neg_mul, mul_neg, neg_neg, star_star,
-            mul_comm]
-        simp only [Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂, Matrix.neg_apply,
-          Sum.inr.injEq, hsum_eq]
-        by_cases hik : i = k
-        · rw [if_pos hik] at h ⊢
-          have hcast : star (2 * (m : ℂ)) = ((2 * m : ℕ) : ℂ) := by
-            simp [Complex.star_def]
-          rw [h, hcast]
-        · rw [if_neg hik] at h ⊢
-          rw [h, star_zero]
-  let e : Fin (2 * m) ≃ Fin m ⊕ Fin m := Fintype.equivOfCardEq (by simp; omega)
-  refine ⟨B.submatrix e e, by decide, fun i j => hB4 (e i) (e j), ?_⟩
-  rw [Matrix.conjTranspose_submatrix, Matrix.submatrix_mul_equiv, hB_gram]
-  change ((2 * m : ℕ) : ℂ) • ((1 : Matrix (Fin m ⊕ Fin m) (Fin m ⊕ Fin m) ℂ).submatrix e e) = _
-  rw [Matrix.submatrix_one_equiv]
+    have h := congrArg (fun t : ℤ => (t : ℂ)) (hD i k)
+    simp only [Int.cast_sum, Int.cast_mul, Int.cast_add] at h
+    rw [show (∑ j, s i k j) = _ from h]
+    split_ifs <;> simp
+  let c : ℂ := (1 - I) / 2
+  let X : Fin m → Fin m → ℂ := fun i j => (w 0 i j + I * w 1 i j) * c
+  let Y : Fin m → Fin m → ℂ := fun i j => (w 2 i j + I * w 3 i j) * c
+  have hX : ∀ i j, star (X i j) = (w 0 i j - I * w 1 i j) * ((1 + I) / 2) := by
+    intro i j
+    apply Complex.ext <;> simp [X, c, w]
+  have hY : ∀ i j, star (Y i j) = (w 2 i j - I * w 3 i j) * ((1 + I) / 2) := by
+    intro i j
+    apply Complex.ext <;> simp [Y, c, w]
+  let N : Matrix (Fin 2 × Fin m) (Fin 2 × Fin m) ℂ := fun x y =>
+    if x.1 = 0 then (if y.1 = 0 then X x.2 y.2 else Y x.2 y.2)
+    else (if y.1 = 0 then star (Y x.2 y.2) else - star (X x.2 y.2))
+  apply of_index (2 * m) (by simp) N
+  · rintro ⟨r, i⟩ ⟨c', j⟩
+    have hx := quarter (W 0 i j) (W 1 i j) (hW 0 i j) (hW 1 i j)
+    have hy := quarter (W 2 i j) (W 3 i j) (hW 2 i j) (hW 3 i j)
+    have h1 : X i j ^ 4 = 1 := four_root_cases hx
+    have h2 : Y i j ^ 4 = 1 := four_root_cases hy
+    have h3 : star (X i j) ^ 4 = 1 := by rw [← star_pow, h1, star_one]
+    have h4 : star (Y i j) ^ 4 = 1 := by rw [← star_pow, h2, star_one]
+    have h5 : (-star (X i j)) ^ 4 = 1 := by rw [Even.neg_pow ⟨2, rfl⟩, h3]
+    have key : N (r, i) (c', j) = X i j ∨ N (r, i) (c', j) = Y i j ∨
+        N (r, i) (c', j) = star (Y i j) ∨ N (r, i) (c', j) = -star (X i j) := by
+      by_cases hr : r = 0 <;> by_cases hc : c' = 0 <;> simp [N, hr, hc]
+    rcases key with h | h | h | h <;> rw [h]
+    · exact h1
+    · exact h2
+    · exact h4
+    · exact h5
+  · rintro ⟨r, i⟩ ⟨r', k⟩
+    rw [Fintype.sum_prod_type, Fin.sum_univ_two]
+    simp only [← Finset.sum_add_distrib]
+    fin_cases r <;> fin_cases r'
+    · simp only [N, Fin.zero_eta, Fin.isValue, if_true, Fin.mk_one, one_ne_zero, if_false]
+      rw [sum_four _ (s i k) (d 1 0 i k) (d 3 2 i k) (s i k) (1/2) (I/2) (I/2) 0 (fun j => by
+        rw [hX, hY]; apply Complex.ext <;> simp [X, Y, c, s, d, w] <;> ring)]
+      rw [hs, hd, hd]
+      by_cases h : i = k
+      · subst h; simp; ring
+      · simp [h]
+    · simp only [N, Fin.zero_eta, Fin.isValue, if_true, Fin.mk_one, one_ne_zero, if_false]
+      rw [sum_four _ (d 0 2 i k) (d 1 3 i k) (d 0 3 i k) (d 1 2 i k) (-I/2) (I/2) (1/2) (1/2) (fun j => by
+        rw [star_neg, star_star, star_star]; apply Complex.ext <;> simp [X, Y, c, d, w] <;> ring)]
+      rw [hd, hd, hd, hd]; simp
+    · simp only [N, Fin.zero_eta, Fin.isValue, if_true, Fin.mk_one, one_ne_zero, if_false]
+      rw [sum_four _ (d 0 2 i k) (d 1 3 i k) (d 0 3 i k) (d 1 2 i k) (-I/2) (I/2) (-1/2) (-1/2) (fun j => by
+        rw [hX, hY, hX]; apply Complex.ext <;> simp [X, Y, c, d, w] <;> ring)]
+      rw [hd, hd, hd, hd]; simp
+    · simp only [N, Fin.zero_eta, Fin.isValue, if_true, Fin.mk_one, one_ne_zero, if_false]
+      rw [sum_four _ (s i k) (d 0 1 i k) (d 2 3 i k) (s i k) (1/2) (I/2) (I/2) 0 (fun j => by
+        simp only [star_neg, star_star]; rw [hX, hY]; apply Complex.ext <;> simp [X, Y, c, s, d, w] <;> ring)]
+      rw [hs, hd, hd]
+      by_cases h : i = k
+      · subst h; simp; ring
+      · simp [h]
 
-private lemma bh_of_legendre (m : ℕ) (hm : 1 < m) (a b : Fin (m - 1) → ℂ)
-    (h4 : ∀ j, a j ^ 4 = 1 ∧ b j ^ 4 = 1)
-    (hsa : (∑ j, a j) = 0) (hsb : (∑ j, b j) = 1 + Complex.I)
+lemma unit_of_four {z : ℂ} (h : z ^ 4 = 1) : z * star z = 1 := by
+  have hn : ‖z‖ ^ 4 = 1 := by rw [← norm_pow, h, norm_one]
+  have h1 : ‖z‖ = 1 := (pow_eq_one_iff_of_nonneg (norm_nonneg z) (by norm_num)).mp hn
+  have : z * star z = ((Complex.normSq z : ℝ) : ℂ) := Complex.mul_conj z
+  rw [this, Complex.normSq_eq_norm_sq, h1]; simp
+
+theorem bordered (m : ℕ) (hm : 1 < m) (a b : Fin (m - 1) → ℂ)
+    (h4 : ∀ j, a j ^ 4 = 1 ∧ b j ^ 4 = 1) (hsa : (∑ j, a j) = 0) (hsb : (∑ j, b j) = 1 + I)
     (hpaf : ∀ i k : Fin (m - 1), i ≠ k →
       (∑ j : Fin (m - 1), (a (j + i) * star (a (j + k)) + b (j + i) * star (b (j + k)))) = -2) :
     ∃ M, IsButsonHadamard (n := 2 * m) 4 M := by
   classical
-  haveI : NeZero (m - 1) := ⟨by omega⟩
-  -- Index rows and columns by Option (Fin (m - 1)) ⊕ Option (Fin (m - 1)), of cardinality 2m!
-  -- Row (inl none):      col (inl none) = -1, col (inr none) = I,  col (inl j) = -1,            col (inr j) = 1
-  -- Row (inr none):      col (inl none) = I,  col (inr none) = -1, col (inl j) = 1,             col (inr j) = 1
-  -- Row (inl (some i)):  col (inl none) = 1,  col (inr none) = 1,  col (inl j) = a (j + i),     col (inr j) = b (j + i)
-  -- Row (inr (some i)):  col (inl none) = 1,  col (inr none) = -1, col (inl j) = -star(b(i-j)), col (inr j) = star(a(i-j))
-  let B : Matrix (Option (Fin (m - 1)) ⊕ Option (Fin (m - 1)))
-                 (Option (Fin (m - 1)) ⊕ Option (Fin (m - 1))) ℂ :=
-    Matrix.of fun r c =>
-      match r, c with
-      | Sum.inl none,     Sum.inl none     => -1
-      | Sum.inl none,     Sum.inr none     => Complex.I
-      | Sum.inl none,     Sum.inl (some _) => -1
-      | Sum.inl none,     Sum.inr (some _) => 1
-      | Sum.inr none,     Sum.inl none     => Complex.I
-      | Sum.inr none,     Sum.inr none     => -1
-      | Sum.inr none,     Sum.inl (some _) => 1
-      | Sum.inr none,     Sum.inr (some _) => 1
-      | Sum.inl (some _), Sum.inl none     => 1
-      | Sum.inl (some _), Sum.inr none     => 1
-      | Sum.inl (some i), Sum.inl (some j) => a (j + i)
-      | Sum.inl (some i), Sum.inr (some j) => b (j + i)
-      | Sum.inr (some _), Sum.inl none     => 1
-      | Sum.inr (some _), Sum.inr none     => -1
-      | Sum.inr (some i), Sum.inl (some j) => -star (b (i - j))
-      | Sum.inr (some i), Sum.inr (some j) => star (a (i - j))
-  have hB4 : ∀ r c, B r c ^ 4 = 1 := by
-    intro r c
-    rcases r with (rfl | i) | (rfl | i) <;> rcases c with (rfl | j) | (rfl | j) <;>
-      dsimp only [B, Matrix.of_apply]
-    · norm_num
-    · norm_num
-    · exact Complex.I_pow_four
-    · norm_num
-    · norm_num
-    · exact (h4 (j + i)).1
-    · norm_num
-    · exact (h4 (j + i)).2
-    · exact Complex.I_pow_four
-    · norm_num
-    · norm_num
-    · norm_num
-    · norm_num
-    · rw [neg_pow, show (-1 : ℂ) ^ 4 = 1 by norm_num, one_mul, ← star_pow, (h4 (i - j)).2, star_one]
-    · norm_num
-    · rw [← star_pow, (h4 (i - j)).1, star_one]
-  -- Helper sums over Fin (m - 1)
-  have hstarI : star Complex.I = -Complex.I := by simp [Complex.star_def]
-  have hstar1I : star (1 + Complex.I) = 1 - Complex.I := by
-    simp [sub_eq_add_neg]
-  have hsum_a_shift : ∀ i : Fin (m - 1), ∑ j : Fin (m - 1), a (j + i) = 0 := fun i => by
-    rw [Fintype.sum_equiv (Equiv.addRight i) (fun j => a (j + i)) a (fun _ => rfl), hsa]
-  have hsum_b_shift : ∀ i : Fin (m - 1), ∑ j : Fin (m - 1), b (j + i) = 1 + Complex.I := fun i => by
-    rw [Fintype.sum_equiv (Equiv.addRight i) (fun j => b (j + i)) b (fun _ => rfl), hsb]
-  have hsum_a_sub : ∀ i : Fin (m - 1), ∑ j : Fin (m - 1), star (a (i - j)) = 0 := fun i => by
-    rw [← star_sum, Fintype.sum_equiv (Equiv.subLeft i) (fun j => a (i - j)) a (fun _ => rfl),
-      hsa, star_zero]
-  have hsum_b_sub : ∀ i : Fin (m - 1), ∑ j : Fin (m - 1), star (b (i - j)) = 1 - Complex.I := fun i => by
-    rw [← star_sum, Fintype.sum_equiv (Equiv.subLeft i) (fun j => b (i - j)) b (fun _ => rfl),
-      hsb, hstar1I]
-  have hdiag_ab : ∀ i : Fin (m - 1),
-      (∑ j : Fin (m - 1), a (j + i) * star (a (j + i))) +
-      (∑ j : Fin (m - 1), b (j + i) * star (b (j + i))) = 2 * ((m - 1 : ℕ) : ℂ) := fun i => by
-    have ha1 : ∀ j : Fin (m - 1), a (j + i) * star (a (j + i)) = 1 :=
-      fun j => mul_star_eq_one_of_pow_four (h4 (j + i)).1
-    have hb1 : ∀ j : Fin (m - 1), b (j + i) * star (b (j + i)) = 1 :=
-      fun j => mul_star_eq_one_of_pow_four (h4 (j + i)).2
-    simp_rw [ha1, hb1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-    ring
-  have hdiag_ab2 : ∀ i : Fin (m - 1),
-      (∑ j : Fin (m - 1), (-star (b (i - j))) * star (-star (b (i - j)))) +
-      (∑ j : Fin (m - 1), star (a (i - j)) * star (star (a (i - j)))) = 2 * ((m - 1 : ℕ) : ℂ) := fun i => by
-    have hb1 : ∀ j : Fin (m - 1), (-star (b (i - j))) * star (-star (b (i - j))) = 1 := fun j => by
-      rw [star_neg, neg_mul, mul_neg, neg_neg, star_star, mul_comm]
-      exact mul_star_eq_one_of_pow_four (h4 (i - j)).2
-    have ha1 : ∀ j : Fin (m - 1), star (a (i - j)) * star (star (a (i - j))) = 1 := fun j => by
-      rw [star_star, mul_comm]
-      exact mul_star_eq_one_of_pow_four (h4 (i - j)).1
-    simp_rw [hb1, ha1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-    ring
-  have hoff_ab2 : ∀ i k : Fin (m - 1), i ≠ k →
-      (∑ j : Fin (m - 1), (-star (b (i - j))) * star (-star (b (k - j)))) +
-      (∑ j : Fin (m - 1), star (a (i - j)) * star (star (a (k - j)))) = -2 := by
-    intro i k hik
-    have h1 := congrArg star (hpaf i k hik)
-    simp only [star_sum, star_add, star_mul, star_star, star_neg, star_ofNat] at h1
-    have hre : (∑ j : Fin (m - 1), (a (j + k) * star (a (j + i)) + b (j + k) * star (b (j + i)))) =
-        (∑ j : Fin (m - 1), (star (a (i - j)) * a (k - j) + star (b (i - j)) * b (k - j))) := by
-      refine Fintype.sum_equiv (Equiv.neg (Fin (m - 1))) _ _ fun j => ?_
-      have hji : j + i = i - (-j) := by abel
-      have hjk : j + k = k - (-j) := by abel
-      simp only [Equiv.neg_apply, ← hji, ← hjk, mul_comm]
-    rw [hre, Finset.sum_add_distrib] at h1
-    have hterm : (∑ j : Fin (m - 1), (-star (b (i - j))) * star (-star (b (k - j)))) +
-        (∑ j : Fin (m - 1), star (a (i - j)) * star (star (a (k - j)))) =
-        (∑ j : Fin (m - 1), star (a (i - j)) * a (k - j)) +
-        (∑ j : Fin (m - 1), star (b (i - j)) * b (k - j)) := by
-      rw [add_comm]
-      congr 1 <;> (refine Finset.sum_congr rfl fun j _ => by simp)
-    rw [hterm, h1]
-  have hcross : ∀ i k : Fin (m - 1),
-      (∑ j : Fin (m - 1), a (j + i) * star (-star (b (k - j)))) +
-      (∑ j : Fin (m - 1), b (j + i) * star (star (a (k - j)))) = 0 := by
+  have : NeZero (m - 1) := ⟨by omega⟩
+  have sAdd : ∀ (f : Fin (m - 1) → ℂ) (k : Fin (m - 1)), (∑ j, f (j + k)) = ∑ j, f j :=
+    fun f k => Equiv.sum_comp (Equiv.addRight k) f
+  have sSub : ∀ (f : Fin (m - 1) → ℂ) (k : Fin (m - 1)), (∑ j, f (k - j)) = ∑ j, f j :=
+    fun f k => Equiv.sum_comp (Equiv.subLeft k) f
+  have hA1 : ∀ k, (∑ j, a (j + k)) = 0 := fun k => by rw [sAdd a k, hsa]
+  have hA2 : ∀ k, (∑ j, star (a (j + k))) = 0 := fun k => by
+    rw [sAdd (fun j => star (a j)) k, ← star_sum, hsa, star_zero]
+  have hA3 : ∀ k, (∑ j, star (a (k - j))) = 0 := fun k => by
+    rw [sSub (fun j => star (a j)) k, ← star_sum, hsa, star_zero]
+  have hB1 : ∀ k, (∑ j, b (j + k)) = 1 + I := fun k => by rw [sAdd b k, hsb]
+  have hB2 : ∀ k, (∑ j, star (b (j + k))) = 1 - I := fun k => by
+    rw [sAdd (fun j => star (b j)) k, ← star_sum, hsb]; apply Complex.ext <;> simp
+  have hB3 : ∀ k, (∑ j, b (k - j)) = 1 + I := fun k => by rw [sSub b k, hsb]
+  have hB4 : ∀ k, (∑ j, star (b (k - j))) = 1 - I := fun k => by
+    rw [sSub (fun j => star (b j)) k, ← star_sum, hsb]; apply Complex.ext <;> simp
+  have hua : ∀ j, a j * star (a j) = 1 := fun j => unit_of_four (h4 j).1
+  have hub : ∀ j, b j * star (b j) = 1 := fun j => unit_of_four (h4 j).2
+  let N : Matrix (Fin 2 ⊕ (Fin 2 × Fin (m - 1))) (Fin 2 ⊕ (Fin 2 × Fin (m - 1))) ℂ
+    | .inl r, .inl c => if r = c then -1 else I
+    | .inl r, .inr (c, _) => if r = 0 then 1 else (if c = 0 then -1 else 1)
+    | .inr (r, _), .inl c => if r = 0 then 1 else (if c = 0 then 1 else -1)
+    | .inr (r, i), .inr (c, j) => if r = 0 then (if c = 0 then a (j + i) else b (j + i))
+        else (if c = 0 then star (b (i - j)) else -star (a (i - j)))
+  have hpaf' : ∀ i k : Fin (m - 1), i ≠ k →
+      (∑ x : Fin (m - 1), (a (x + i) * (starRingEnd ℂ) (a (x + k)) +
+        b (x + i) * (starRingEnd ℂ) (b (x + k)))) = -2 := hpaf
+  have hua' : ∀ j, a j * (starRingEnd ℂ) (a j) = 1 := hua
+  have hub' : ∀ j, b j * (starRingEnd ℂ) (b j) = 1 := hub
+  have hcast : ((m - 1 : ℕ) : ℂ) = (m : ℂ) - 1 := by rw [Nat.cast_sub (by omega)]; simp
+  have hG00 : ∀ i k : Fin (m - 1), 1 + 1 + (∑ x, (a (x + i) * (starRingEnd ℂ) (a (x + k)) +
+      b (x + i) * (starRingEnd ℂ) (b (x + k)))) = if i = k then 2 * (m : ℂ) else 0 := by
     intro i k
-    have h1 : ∑ j : Fin (m - 1), a (j + i) * star (-star (b (k - j))) =
-        -(∑ j : Fin (m - 1), a (j + i) * b (k - j)) := by
-      rw [← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun j _ => by simp
-    have h2 : ∑ j : Fin (m - 1), b (j + i) * star (star (a (k - j))) =
-        ∑ j : Fin (m - 1), a (j + i) * b (k - j) := by
-      simp only [star_star]
-      refine Fintype.sum_equiv (Equiv.subLeft (k - i)) _ _ fun j => ?_
-      have he1 : k - j = (k - i) - j + i := by abel
-      have he2 : j + i = k - ((k - i) - j) := by abel
-      simp only [Equiv.subLeft_apply, ← he1, ← he2, mul_comm]
-    rw [h1, h2, neg_add_cancel]
-  have h2m_eq : 2 + 2 * ((m - 1 : ℕ) : ℂ) = ((2 * m : ℕ) : ℂ) := by
-    have : 2 + 2 * (m - 1) = 2 * m := by omega
-    exact_mod_cast this
-  have hB_gram : B * B.conjTranspose = ((2 * m : ℕ) : ℂ) • 1 := by
-    ext r s
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.smul_apply, Matrix.one_apply,
-      smul_eq_mul, mul_ite, mul_one, mul_zero, Fintype.sum_sum_type, Fintype.sum_option]
-    rcases r with (rfl | i) | (rfl | i) <;> rcases s with (rfl | k) | (rfl | k)
-    · -- (inl none, inl none)
-      rw [if_pos rfl]
-      simp only [B, Matrix.of_apply, star_neg, star_one, hstarI,
-        Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      rw [show Complex.I * -Complex.I = 1 by rw [mul_neg, Complex.I_mul_I, neg_neg]]
-      linear_combination h2m_eq
-    · -- (inl none, inl (some k))
-      rw [if_neg (by simp)]
-      simp only [B, Matrix.of_apply, neg_mul, one_mul, star_one]
-      rw [Finset.sum_neg_distrib, ← star_sum, ← star_sum, hsum_a_shift k, hsum_b_shift k,
-        star_zero, hstar1I]
+    by_cases h : i = k
+    · subst h
+      simp only [hua', hub', Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+        if_true, hcast]
       ring
-    · -- (inl none, inr none)
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_neg, star_one,
-        hstarI, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        nsmul_eq_mul]
-      ring
-    · -- (inl none, inr (some k))
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_one, star_neg, star_star,
-        neg_mul, mul_neg, neg_neg, one_mul]
-      have hba : ∑ j : Fin (m - 1), b (k - j) = 1 + Complex.I := by
-        rw [Fintype.sum_equiv (Equiv.subLeft k) (fun j => b (k - j)) b (fun _ => rfl), hsb]
-      have haa : ∑ j : Fin (m - 1), a (k - j) = 0 := by
-        rw [Fintype.sum_equiv (Equiv.subLeft k) (fun j => a (k - j)) a (fun _ => rfl), hsa]
-      rw [hba, haa]; ring
-    · -- (inl (some i), inl none)
-      simp only [B, Matrix.of_apply, reduceCtorEq, Sum.inl.injEq, if_false,
-        star_neg, star_one, hstarI, mul_neg, mul_one,
-        Finset.sum_neg_distrib, hsum_a_shift i, hsum_b_shift i]
-      ring
-    · -- (inl (some i), inl (some k))
-      simp only [B, Matrix.of_apply, Sum.inl.injEq, Option.some.injEq, star_one, mul_one]
-      by_cases hik : i = k
-      · subst hik; rw [if_pos rfl]
-        have h := hdiag_ab i
-        linear_combination h + h2m_eq
-      · rw [if_neg hik]
-        have h := hpaf i k hik
-        rw [Finset.sum_add_distrib] at h
-        linear_combination h
-    · -- (inl (some i), inr none)
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_neg, star_one,
-        hstarI, mul_one, hsum_a_shift i, hsum_b_shift i]
-      ring
-    · -- (inl (some i), inr (some k))
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_one, star_neg, star_star,
-        mul_one, mul_neg]
-      have h := hcross i k
-      simp only [star_neg, mul_neg, star_star] at h
-      linear_combination h
-    · -- (inr none, inl none)
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_neg, star_one,
-        hstarI, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        nsmul_eq_mul]
-      ring
-    · -- (inr none, inl (some k))
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_one, one_mul, mul_one,
-        ← star_sum, hsum_a_shift k, hsum_b_shift k, star_zero, hstar1I]
-      ring
-    · -- (inr none, inr none)
-      rw [if_pos rfl]
-      simp only [B, Matrix.of_apply, star_neg, star_one, hstarI,
-        Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      rw [show Complex.I * -Complex.I = 1 by rw [mul_neg, Complex.I_mul_I, neg_neg]]
-      linear_combination h2m_eq
-    · -- (inr none, inr (some k))
-      simp only [B, Matrix.of_apply, reduceCtorEq, Sum.inr.injEq, if_false, star_one, star_neg,
-        star_star, one_mul, mul_neg, mul_one]
-      have hba : ∑ j : Fin (m - 1), b (k - j) = 1 + Complex.I := by
-        rw [Fintype.sum_equiv (Equiv.subLeft k) (fun j => b (k - j)) b (fun _ => rfl), hsb]
-      have haa : ∑ j : Fin (m - 1), a (k - j) = 0 := by
-        rw [Fintype.sum_equiv (Equiv.subLeft k) (fun j => a (k - j)) a (fun _ => rfl), hsa]
-      rw [Finset.sum_neg_distrib, hba, haa]; ring
-    · -- (inr (some i), inl none)
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_neg, star_one,
-        hstarI, mul_neg, neg_mul, neg_neg, mul_one,
-        hsum_b_sub i, hsum_a_sub i]
-      ring
-    · -- (inr (some i), inl (some k))
-      simp only [B, Matrix.of_apply, reduceCtorEq, if_false, star_one, mul_one]
-      have h := congrArg star (hcross k i)
-      simp only [star_add, star_sum, star_mul, star_star, star_zero] at h
-      have hterm : (∑ j : Fin (m - 1), (-star (b (i - j))) * star (a (j + k))) +
-          (∑ j : Fin (m - 1), star (a (i - j)) * star (b (j + k))) = 0 := by
-        simpa [mul_comm] using h
-      linear_combination hterm
-    · -- (inr (some i), inr none)
-      simp only [B, Matrix.of_apply, reduceCtorEq, Sum.inr.injEq, if_false, star_neg, star_one,
-        hstarI, mul_neg, neg_neg, mul_one,
-        Finset.sum_neg_distrib, hsum_b_sub i, hsum_a_sub i]
-      ring
-    · -- (inr (some i), inr (some k))
-      simp only [B, Matrix.of_apply, Sum.inr.injEq, Option.some.injEq, star_one, star_neg,
-        star_star, mul_one, mul_neg, neg_mul, neg_neg]
-      by_cases hik : i = k
-      · subst hik; rw [if_pos rfl]
-        have h := hdiag_ab2 i
-        simp only [star_neg, neg_mul, mul_neg, neg_neg, star_star] at h
-        linear_combination h + h2m_eq
-      · rw [if_neg hik]
-        have h := hoff_ab2 i k hik
-        simp only [star_neg, neg_mul, mul_neg, neg_neg, star_star] at h
-        linear_combination h
-  let e : Fin (2 * m) ≃ Option (Fin (m - 1)) ⊕ Option (Fin (m - 1)) :=
-    Fintype.equivOfCardEq (by simp; omega)
-  refine ⟨B.submatrix e e, by decide, fun i j => hB4 (e i) (e j), ?_⟩
-  rw [Matrix.conjTranspose_submatrix, Matrix.submatrix_mul_equiv, hB_gram]
-  change ((2 * m : ℕ) : ℂ) • ((1 : Matrix _ _ ℂ).submatrix e e) = _
-  rw [Matrix.submatrix_one_equiv]
+    · rw [hpaf' i k h, if_neg h]; ring
+  have hcross : ∀ (F : Fin (m - 1) → Fin (m - 1) → ℂ) (i k : Fin (m - 1)),
+      (∑ x, F (x + i) (k - x)) = ∑ x, F (k - x) (x + i) := by
+    intro F i k
+    exact (Fintype.sum_equiv (Equiv.subLeft (k - i)) (fun x => F (k - x) (x + i))
+      (fun x => F (x + i) (k - x)) (fun x => by
+        simp only [Equiv.subLeft_apply]
+        rw [show k - i - x + i = k - x by abel, show k - (k - i - x) = x + i by abel])).symm
+  have hneg : ∀ (F : Fin (m - 1) → Fin (m - 1) → ℂ) (i k : Fin (m - 1)),
+      (∑ x, F (i - x) (k - x)) = ∑ x, F (x + i) (x + k) := by
+    intro F i k
+    exact Fintype.sum_equiv (Equiv.neg _) (fun x => F (i - x) (k - x))
+      (fun x => F (x + i) (x + k)) (fun x => by
+        simp only [Equiv.neg_apply]
+        rw [show -x + i = i - x by abel, show -x + k = k - x by abel])
+  have sA2 : ∀ k, (∑ j, (starRingEnd ℂ) (a (j + k))) = 0 := hA2
+  have sA3 : ∀ k, (∑ j, (starRingEnd ℂ) (a (k - j))) = 0 := hA3
+  have sB2 : ∀ k, (∑ j, (starRingEnd ℂ) (b (j + k))) = 1 - I := hB2
+  have sB4 : ∀ k, (∑ j, (starRingEnd ℂ) (b (k - j))) = 1 - I := hB4
+  have hA4 : ∀ k, (∑ j, a (k - j)) = 0 := fun k => by rw [sSub a k, hsa]
+  apply of_index (2 * m) (by simp; omega) N
+  · have ea : ∀ x, a x ^ 4 = 1 := fun x => (h4 x).1
+    have eb : ∀ x, b x ^ 4 = 1 := fun x => (h4 x).2
+    have eb' : ∀ x, ((starRingEnd ℂ) (b x)) ^ 4 = 1 := fun x => by rw [← map_pow, eb, map_one]
+    have ea' : ∀ x, (-(starRingEnd ℂ) (a x)) ^ 4 = 1 := fun x => by
+      rw [Even.neg_pow ⟨2, rfl⟩, ← map_pow, ea, map_one]
+    rintro (r | ⟨r, i⟩) (c | ⟨c, j⟩) <;> fin_cases r <;> fin_cases c <;>
+      simp [N, ea, eb, eb', ea', Complex.I_pow_four] <;> norm_num
+  · rintro (r | ⟨r, i⟩) (r' | ⟨r', k⟩) <;>
+      simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, Fin.sum_univ_two, ← Finset.sum_add_distrib] <;>
+      fin_cases r <;> fin_cases r' <;> simp [N]
+    all_goals try (rw [hcast]; ring)
+    all_goals try (simp only [Finset.sum_add_distrib, Finset.sum_neg_distrib, Finset.sum_sub_distrib, hA1, sA2, sA3,
+        hB1, sB2, hB3, sB4, hA4]; ring)
+    · have h0 := hG00 i k
+      rw [Finset.sum_add_distrib] at h0
+      by_cases h : i = k <;> simp only [h, eq_self_iff_true, if_true, if_false] at h0 ⊢ <;>
+        linear_combination h0
+    · have hc := hcross (fun u v => a u * b v) i k
+      try simp only at hc
+      rw [hc, sub_eq_zero]
+      exact Finset.sum_congr rfl (fun x _ => by ring)
+    · have hc := hcross (fun u v => (starRingEnd ℂ) (a u) * (starRingEnd ℂ) (b v)) k i
+      try simp only at hc
+      rw [← hc, sub_eq_zero]
+      exact Finset.sum_congr rfl (fun x _ => by ring)
+    · have e1 := hneg (fun u v => (starRingEnd ℂ) (b u) * b v) i k
+      have e2 := hneg (fun u v => (starRingEnd ℂ) (a u) * a v) i k
+      try simp only at e1 e2
+      rw [e1, e2]
+      have h0 := hG00 k i
+      rw [Finset.sum_add_distrib] at h0
+      have f1 : (∑ x, (starRingEnd ℂ) (b (x + i)) * b (x + k)) =
+          ∑ x, b (x + k) * (starRingEnd ℂ) (b (x + i)) := Finset.sum_congr rfl (fun x _ => by ring)
+      have f2 : (∑ x, (starRingEnd ℂ) (a (x + i)) * a (x + k)) =
+          ∑ x, a (x + k) * (starRingEnd ℂ) (a (x + i)) := Finset.sum_congr rfl (fun x _ => by ring)
+      rw [f1, f2]
+      by_cases h : i = k
+      · subst h
+        simp only [eq_self_iff_true, if_true] at h0 ⊢
+        linear_combination h0
+      · simp only [h, Ne.symm h, if_false] at h0 ⊢
+        linear_combination h0
 
-end ButsonR3H2
+end OMA.ButsonR3H2Proof
 
-open ButsonR3H2 in
-theorem OMA.solution : OMA.R_ButsonHadamardMatrix_butson_hadamard_fourth_roots_conjecture_R3.H2 := by
+open OMA.ButsonR3H2Proof in
+theorem OMA.solution :
+    OMA.R_ButsonHadamardMatrix_butson_hadamard_fourth_roots_conjecture_R3.H2 := by
   intro m hm h
-  rcases h with ⟨W, hpm, hcomm, hsum⟩ | ⟨a, b, h4, hsa, hsb, hpaf⟩
-  · exact bh_of_amicable m W hpm hcomm hsum
-  · exact bh_of_legendre m hm a b h4 hsa hsb hpaf
+  rcases h with ⟨W, hW, hA, hD⟩ | ⟨a, b, h4, hsa, hsb, hpaf⟩
+  · exact turyn m W hW hA hD
+  · exact bordered m hm a b h4 hsa hsb hpaf

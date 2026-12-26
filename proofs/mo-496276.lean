@@ -1,71 +1,79 @@
 import OMAStatements.S_mo_496276
 
+open OMA.S_mo_496276
+open PowerSeries
+
 namespace OMA.P_mo_496276
-open OMA.S_mo_496276 PowerSeries
 
-noncomputable def f : PowerSeries ℚ := PowerSeries.mk fun n => if n = 0 then 0 else 1
+def geom : PowerSeries ℚ :=
+  PowerSeries.mk fun n => if n = 0 then 0 else 1
 
-theorem coeff_f (n : ℕ) : coeff n f = if n = 0 then 0 else 1 := by
-  simp [f]
+lemma geom_integralComputable (p : ℕ) : integralComputable p geom := by
+  constructor
+  · intro n
+    by_cases hn : n = 0 <;> simp [geom, hn]
+  · have hzero : PrimrecPred (fun n : ℕ => n = 0) :=
+      Primrec.eq.comp Primrec.id (Primrec.const 0)
+    exact (Primrec.ite hzero (Primrec.const (Encodable.encode (0 : ℚ)))
+      (Primrec.const (Encodable.encode (1 : ℚ)))).to_comp.of_eq
+        (fun n => by by_cases hn : n = 0 <;> simp [geom, hn])
 
-theorem not_beyond (p : ℕ) : ¬ beyondUnit p f := by
+lemma zero_integralComputable (p : ℕ) : integralComputable p 0 := by
+  constructor
+  · intro n
+    simp
+  · exact (Computable.const (Encodable.encode (0 : ℚ))).of_eq (fun n => by simp)
+
+lemma zero_boundedAt (p : ℕ) (r : ℝ) : boundedAt p 0 r :=
+  ⟨0, fun n => by simp⟩
+
+lemma geom_not_beyondUnit (p : ℕ) : ¬ beyondUnit p geom := by
   rintro ⟨r, hr, C, hC⟩
-  obtain ⟨n, hn⟩ := pow_unbounded_of_one_lt C hr
-  have h1 := hC (n + 1)
-  rw [coeff_f, if_neg (Nat.succ_ne_zero n), padicNorm.one] at h1
-  have : r ^ n ≤ r ^ (n + 1) := pow_le_pow_right₀ hr.le (Nat.le_succ n)
-  push_cast at h1
-  linarith
+  obtain ⟨n, hn, hpow⟩ :=
+    ((Filter.eventually_gt_atTop (0 : ℕ)).and
+      ((tendsto_pow_atTop_atTop_of_one_lt hr).eventually_gt_atTop C)).exists
+  have hle : r ^ n ≤ C := by simpa [geom, hn.ne'] using hC n
+  exact (not_lt_of_ge hle) hpow
 
-theorem beyond_zero (p : ℕ) : beyondUnit p 0 :=
-  ⟨2, by norm_num, 0, fun n => by simp⟩
+noncomputable def equation (i : Fin 2) : Polynomial ℤ :=
+  if i = 0 then Polynomial.X - Polynomial.X ^ 2 else 1
 
-theorem ode : ((Polynomial.X - Polynomial.X ^ 2 : Polynomial ℚ) : PowerSeries ℚ) *
-    derivative ℚ f = f := by
+lemma equation_nonzero : equation 0 ≠ 0 := by
+  intro h
+  have hCoeff := congrArg (fun P : Polynomial ℤ => P.coeff 1) h
+  norm_num [equation, Polynomial.coeff_sub, Polynomial.coeff_X_pow] at hCoeff
+
+lemma solves_equation_iff (f : PowerSeries ℚ) :
+    solves (d := 1) equation f ↔ (X - X ^ 2) * derivative ℚ f = f := by
+  simp [solves, equation]
+
+lemma geom_solves : solves (d := 1) equation geom := by
+  rw [solves_equation_iff, sub_mul]
   ext n
-  rw [Polynomial.coe_sub, Polynomial.coe_pow, Polynomial.coe_X, sub_mul, map_sub, pow_two,
-    mul_assoc]
   rcases n with _ | _ | n
-  · simp [f]
-  · rw [coeff_succ_X_mul, coeff_succ_X_mul, coeff_zero_X_mul]
-    simp [f, coeff_derivative]
-  · rw [coeff_succ_X_mul, coeff_succ_X_mul, coeff_succ_X_mul]
-    simp only [coeff_derivative, coeff_f]
-    simp only [Nat.succ_ne_zero, if_false]
-    push_cast
-    ring
+  · simp [geom, map_sub, coeff_zero_X_mul, coeff_X_pow_mul']
+  · simp [geom, map_sub, coeff_succ_X_mul, coeff_X_pow_mul', coeff_derivative]
+  · rw [map_sub, coeff_X_pow_mul (derivative ℚ geom) 2 n]
+    simp [geom, coeff_succ_X_mul, coeff_derivative, Nat.cast_succ] <;> ring
 
 end OMA.P_mo_496276
 
-open OMA.S_mo_496276 OMA.P_mo_496276 PowerSeries in
-/-- Counterexample: (X - X²) f' = f with f(0) = 0 is solved by 0 (beyond the unit disc) and by X/(1-X) = Σ_{n≥1} Xⁿ (radius exactly 1); both are integral and computable. -/
+open OMA.P_mo_496276
+
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_496276.main) := by
   intro h
-  have hP : (![Polynomial.X - Polynomial.X ^ 2, 1] : Fin 2 → Polynomial ℤ) 0 ≠ 0 := by
-    intro h0
-    have := congrArg (fun q => Polynomial.coeff q 1) h0
-    simp [Polynomial.coeff_X] at this
-  have hcomp0 : Computable (fun n : ℕ => Encodable.encode (coeff n (0 : PowerSeries ℚ))) := by
-    simp only [map_zero]; exact Computable.const _
-  have hcompf : Computable (fun n : ℕ => Encodable.encode (coeff n f)) := by
-    simp only [coeff_f]
-    have : (fun n : ℕ => Encodable.encode (if n = 0 then (0 : ℚ) else 1)) =
-        fun n => if n = 0 then Encodable.encode (0 : ℚ) else Encodable.encode (1 : ℚ) := by
-      funext n; split_ifs <;> rfl
-    rw [this]
-    exact (Primrec.ite (Primrec.eq.comp Primrec.id (Primrec.const 0)) (Primrec.const _)
-      (Primrec.const _)).to_comp
-  have key := h 2 Nat.prime_two 2 (by norm_num) 1 Nat.one_pos _ hP f 0
-    ⟨fun n => by rw [coeff_f]; split_ifs <;> simp, hcompf⟩
-    ⟨fun n => by simp, hcomp0⟩
-    (Or.inl (not_beyond 2)) (Or.inr fun r _ _ => ⟨0, fun n => by simp⟩)
-    (by
-      unfold solves
-      simp only [Fin.sum_univ_one, Function.iterate_one, Matrix.cons_val_zero, Fin.succ_zero_eq_one, Matrix.cons_val_one, Polynomial.map_one,
-        Polynomial.coe_one, one_mul, Polynomial.map_sub, Polynomial.map_X, Polynomial.map_pow]
-      exact ode)
-    (by unfold solves; simp)
-    (fun i => by
-      rw [Fin.fin_one_eq_zero i]
-      simp [f])
-  exact not_beyond 2 (key.2 (beyond_zero 2))
+  have hzero : solves (d := 1) equation (0 : PowerSeries ℚ) := by
+    rw [solves_equation_iff]
+    simp
+  have hagree : ∀ i : Fin 1,
+      constantCoeff ((derivative ℚ)^[i.val] (0 : PowerSeries ℚ)) =
+      constantCoeff ((derivative ℚ)^[i.val] geom) := by
+    intro i
+    fin_cases i
+    simp [geom, constantCoeff_mk]
+  have hsame := h 2 Nat.prime_two 2 (by norm_num) 1 (by omega)
+    equation equation_nonzero 0 geom
+    (zero_integralComputable 2) (geom_integralComputable 2)
+    (Or.inr (fun r _ _ => zero_boundedAt 2 r)) (Or.inl (geom_not_beyondUnit 2))
+    hzero geom_solves hagree
+  exact geom_not_beyondUnit 2 (hsame.mp ⟨2, by norm_num, zero_boundedAt 2 2⟩)

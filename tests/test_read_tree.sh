@@ -138,13 +138,27 @@ for j, job in J.items():
     else: scope = op["run"]
 assert len(runs) == 1, "the jobs open the files in different ways"
 open(out + "/open.sh", "w").write(runs.pop()); open(out + "/scope.sh", "w").write(scope)
-# The site job needs every file: it reads the same commit by itself, in the same way, and waits for no other job.
+# The site job needs every file: it reads the same commit by itself, in the same way, and waits for batch_scope only, which
+# skips it for a pull request of physics or computer-science results alone (skip_site), and for nothing else.
 site = J["site"]
-assert "needs" not in site and site.get("if") == here and site["timeout-minutes"] >= 50, site.get("timeout-minutes")
+nosite = "!(needs.batch_scope.result == 'success' && needs.batch_scope.outputs.skip_site == 'true')"
+assert site["needs"] == "batch_scope" and site.get("if") == "${{ " + here + " && !cancelled() && " + nosite + " }}", site.get("if")
+assert site["timeout-minutes"] >= 50, site.get("timeout-minutes")
+assert {j for j in J if "skip_site" in str(J[j].get("if"))} == {"site"}
 assert site["steps"][0]["env"] == {"GH_TOKEN": "${{ github.token }}"} and "continue-on-error" not in site["steps"][0], site["steps"][0]
 assert site["steps"][0]["run"] == src["steps"][0]["run"].replace('share "$RUNNER_TEMP/source"', "whole"), site["steps"][0]["run"]
 m = J["merger"]
-assert m["needs"] == ["merger_core", "writer_database", "client_batch"] and m["if"] == "${{ " + here + " && !cancelled() }}", m["if"]
+assert m["needs"] == ["merger_core", "writer_database", "client_batch", "batch_maps", "batch_scope"] and m["if"] == "${{ " + here + " && !cancelled() }}", m["if"]
+assert m["steps"][0]["env"]["SCOPE"] == "${{ needs.batch_scope.result }} ${{ needs.batch_scope.outputs.skip_infra }}", m["steps"][0]["env"]
+# batch_scope decides for these seven jobs, in the same words, and for no other one. The first parent's folders are read for the
+# pull requests that it looks at.
+skips = "${{ !cancelled() && needs.source.result == 'success' && (needs.batch_scope.result != 'success' || needs.batch_scope.outputs.skip_infra != 'true') }}"
+assert {j for j in J if "skip_infra" in str(J[j].get("if"))} == {"merger_core", "writer_database", "client_batch", "batch_maps", "batch", "site-remote", "site-split"}
+assert all(J[j]["if"] == skips and J[j]["needs"] == ["source", "batch_scope"] for j in J if "skip_infra" in str(J[j].get("if")))
+asked = "github.event.pull_request.changed_files <= 50 && !startsWith(github.event.pull_request.title, '[infra]')"
+assert env["PARENTS"] == "${{ github.event_name == 'pull_request' && " + asked + " }}", env["PARENTS"]
+assert J["batch_scope"]["if"] == "github.event_name == 'pull_request' && github.base_ref == 'main' && " + asked, J["batch_scope"]["if"]
+assert J["batch_scope"]["steps"][1]["continue-on-error"] is True and J["batch_scope"]["outputs"] == {"skip_infra": "${{ steps.scope.outputs.skip_infra }}", "skip_site": "${{ steps.scope.outputs.skip_site }}"}
 open(out + "/merger.sh", "w").write(m["steps"][0]["run"])
 PY
 
@@ -189,7 +203,7 @@ opened "$T/bad" "$(printf '%064d' 0)" && fail "2: an archive with another checks
 [[ -z $(ls -A "$T/bad") ]] || fail "2: files of a refused archive"
 # The archive refused, and Git once: every third try is Git's, after random waits that grow; the same files in the end.
 share 429 1 2 5
-awk 'BEGIN { split("8 15 30 60 120", lo); split("16 31 61 121 241", hi) } $1 < lo[NR] || $1 > hi[NR] { exit 1 }' "$T/waits" || fail "2: waits $(xargs < "$T/waits")"
+awk 'BEGIN { split("60 120 240 240 240", lo); split("90 180 360 360 360", hi) } $1 < lo[NR] || $1 > hi[NR] { exit 1 }' "$T/waits" || fail "2: waits $(xargs < "$T/waits")"
 (( $(sed -nE 's/.*http\.lowSpeedTime=([0-9]+).*/\1/p' "$T/fetches" | sort -n | head -n 1) > 262 )) || fail "2: Git's silence"
 same "2: from Git"
 # An archive cut short is a refused read. One that is not the commit (a file's contents, mode, absence or presence) is
@@ -205,21 +219,116 @@ share commit 0 1 1; grep -q "cannot be made again" "$T/out" || fail "2: another 
 whole "" 0 0 0; whole 429 1 2 5; whole content 0 1 1
 share "" 0 0 0
 
-# 3. batch_scope from the shared files: a proposal's one added file skips; anything else does not.
-scope() { # <title> <count> [base]
-  rm -rf "${T:?}/sc" "$T/fetches"; mkdir "$T/sc"; touch "$T/fetches"; : > "$T/skip"; cp "$T/share/tree.tar" "$T/temp/source/"
-  ( cd "$T/sc" && PATH="$T/bin:$PATH" RUNNER_TEMP="$T/temp" SHA256=$(sed -n 's/^tree=//p' "$T/gho") GITHUB_BASE_REF=main BASE=${3:-$base} PR_HEAD=$prh \
-    COUNT=$2 TITLE=$1 AUTHOR=someone GITHUB_OUTPUT=$T/skip bash -e "$T/scope.sh" ) > "$T/out" 2>&1 || return 2
+# 3. batch_scope from the shared files: a proposal's one added file skips; without the parents' folders nothing does.
+decide() { # <the archive's SHA-256> [the pull request's head]: is skip_infra=true the answer for the archive in $T/temp/source?
+  rm -rf "${T:?}/sc" "$T/fetches"; mkdir "$T/sc"; touch "$T/fetches"; : > "$T/skip"
+  ( cd "$T/sc" && PATH="$T/bin:$PATH" RUNNER_TEMP="$T/temp" SHA256=$1 GITHUB_BASE_REF=${BASE_REF:-main} PR_HEAD=${2:-$prh} LC_ALL=C \
+    GITHUB_OUTPUT=$T/skip bash -e "$T/scope.sh" ) > "$T/out" 2>&1 || return 2
   [[ $(fetches) == 0 ]] || fail "3: a fetch"
-  grep -qx 'skip_infra=true' "$T/skip"
+  # (skip_site=true never comes alone, nor before skip_infra=true)
+  [[ $(cat "$T/skip") == skip_infra=true || $(cat "$T/skip") == $'skip_infra=true\nskip_site=true' ]]
 }
-scope "Problem proposal: new-one" 1 || fail "3: a proposal does not skip"
-scope "Problem proposal: new-one" 1 "$prh" && fail "3: another base skips"
-scope "Physics result: new-one" 3 && fail "3: a physics title with one proposal skips"
+sited() { [[ $(cat "$T/skip") == $'skip_infra=true\nskip_site=true' ]]; }
+scope() { cp "$T/share/tree.tar" "$T/temp/source/"; decide "$(sed -n 's/^tree=//p' "$T/gho")" "$@"; }
+scope || fail "3: a proposal does not skip"; sited && fail "3: a proposal skips the site job"
+scope "$base" && fail "3: another head skips"
+BASE_REF=Main scope && fail "3: another base branch skips"
+cp "$T/share/tree.tar" "$T/temp/source/"; decide "$(printf '%064d' 0)" && fail "3: another archive skips"
 # (read by Git, the same; without the parents or the folders that differ, nothing is skipped)
-share 429 0 1 2; scope "Problem proposal: new-one" 1 || fail "3: a proposal read by Git does not skip"
-TREES=429 share "" 0 0 0; scope "Problem proposal: new-one" 1 && fail "3: skips without the first parent's folders"; same "3: without them"
-PARENTS=false share "" 0 0 0; scope "Problem proposal: new-one" 1 && fail "3: skips without the parents"
+share 429 0 1 2; scope || fail "3: a proposal read by Git does not skip"
+TREES=429 share "" 0 0 0; scope && fail "3: skips without the first parent's folders"; same "3: without them"
+PARENTS=false share "" 0 0 0; scope && fail "3: skips without the parents"
+
+# 3b. The decision, for one pull request each: only additions of proposals and physics results, research/ and documents that
+# no test or tool names skip. Each case starts from this main, and main has moved since the pull request's branch began.
+"$real" clone -q "$T/seed" "$T/d"; cd "$T/d"; "$real" config gc.auto 0; "$real" config maintenance.auto false
+"$real" checkout -q --detach "$base"
+mkdir -p docs research/r content/proposals; echo '{}' > content/proposals/old-one.json; echo a > research/r/a.py; echo d > docs/free.md; echo d > docs/named.md; echo d > AGENTS.md
+mkdir -p evidence/cs/c-1/a-1; echo x > evidence/cs/c-1/a-1/answer.txt; echo 'open("docs/named.md")' > tools/reads.py; seq 50 > docs/moved.md; seq 60 > tools/moved.sh; seq 70 > research/r/moved.md
+"$real" add -A; "$real" commit -qm from; from=$("$real" rev-parse HEAD); echo later > lib/later.ts; "$real" add -A; "$real" commit -qm later; later=$("$real" rev-parse HEAD)
+verdict() { # <skips | runs | skips-site> <case> <the pull request's changes, a script> (skips-site: the site job too)
+  local head got=runs
+  "$real" checkout -q --force --detach "$from"; "$real" clean -qfdx
+  bash -e -c "$3" || fail "3b: $2: the case itself"
+  "$real" add -A; "$real" commit -q --allow-empty -m change; head=$("$real" rev-parse HEAD)
+  "$real" checkout -q --detach "$later" 2> /dev/null; "$real" merge -q --no-ff -m merge "$head" 2> /dev/null || fail "3b: $2: the merge"
+  tar -cf "$T/temp/source/tree.tar" .git
+  if GITHUB_SHA=$("$real" rev-parse HEAD) decide "$(sha256sum "$T/temp/source/tree.tar" | cut -d' ' -f1)" "$head"; then got=skips; sited && got=skips-site; fi
+  [[ $got == "$1" ]] || fail "3b: $2: $got"
+}
+ev=evidence/physics/some-problem/Someone-1
+verdict skips "a proposal" "echo '{}' > content/proposals/new-two.json"
+verdict skips "two proposals" "echo '{}' > content/proposals/new-two.json; echo '{}' > content/proposals/new-three.json"
+verdict skips-site "a physics result" "mkdir -p $ev; for f in README.md claim.json run.py; do echo x > $ev/\$f; done"
+verdict skips-site "a physics review" "mkdir -p $ev; echo x > $ev/review.md"
+verdict skips-site "two physics results" "mkdir -p $ev evidence/physics/other-one/a-b-2; for f in README.md claim.json run.py; do echo x > $ev/\$f; echo x > evidence/physics/other-one/a-b-2/\$f; done"
+cs=evidence/cs/some-code-1/Someone-3
+verdict skips-site "a computer-science result" "mkdir -p $cs; for f in README.md claim.json answer.txt; do echo x > $cs/\$f; done"
+verdict skips "a physics result with another file of its folder" "mkdir -p $ev; for f in README.md claim.json run.py data.csv; do echo x > $ev/\$f; done"
+verdict skips "a physics result with a proposal" "mkdir -p $ev; echo x > $ev/run.py; echo '{}' > content/proposals/new-two.json"
+verdict skips "a physics result with research" "mkdir -p $ev; echo x > $ev/run.py; echo b > research/r/a.py"
+verdict runs "a physics result with a tool" "mkdir -p $ev; echo x > $ev/run.py; echo x > tools/x.sh"
+verdict runs "main's computer-science result changed" "echo y > evidence/cs/c-1/a-1/answer.txt"
+verdict runs "main's computer-science result removed" "rm evidence/cs/c-1/a-1/answer.txt"
+verdict runs "main's physics result removed" "rm evidence/physics/p/a-1/run.py"
+verdict skips "research, added, changed and removed" "mkdir -p research/new; echo x > research/new/README.md; echo b > research/r/a.py; rm research/r/moved.md"
+verdict skips "documents" "echo e > docs/free.md; echo e > AGENTS.md; echo e > docs/new.md"
+verdict skips "a document renamed" "mv docs/moved.md docs/moved2.md"
+verdict skips "a proposal with research" "echo '{}' > content/proposals/new-two.json; echo b > research/r/a.py"
+verdict runs "nothing changed" ":"
+verdict runs "a document that a tool names" "echo e > docs/named.md"
+verdict runs "a document that a tool names, removed" "rm docs/named.md"
+verdict runs "a proposal changed" "echo '[]' > content/proposals/old-one.json"
+verdict runs "a proposal removed" "rm content/proposals/old-one.json"
+verdict runs "main's evidence changed" "echo f > evidence/physics/p/a-1/run.py"
+for f in tools/x.sh tools/research/x.sh tests/x.sh .github/x lib/x.ts app/x.tsx worker/x.ts supabase/x.sql scripts/x.mjs data/x.json content/x.json content/papers/x.md content/physics/problems/x.json \
+  evidence/other/x evidence/physics/x proofs/x.lean statements/x.lean reductions/x.lean docs/x.py package.json x.txt x/y.md Research/x.md researchx/a.md research.md/x.sh \
+  content/proposals/sub/new-two.json content/proposals/New-two.json content/proposals/new-two.json.sh .gitattributes docs/.gitattributes; do
+  verdict runs "research and $f" "echo b > research/r/a.py; mkdir -p '$(dirname "$f")'; echo x > '$f'"
+done
+for f in $ev/run.ts $ev/x.tsx $ev/.gitattributes $ev/sub/run.py evidence/physics/x/run.py evidence/physics/some-problem/Someone/run.py \
+  evidence/physics/Some-problem/a-1/run.py evidence/physics/some.problem/a-1/run.py evidence/physics/some-problem/a.b-1/run.py \
+  evidence/cs/some-code-1/Someone-3/run.py evidence/cs/some-code-1/Someone-3/answer.ts evidence/cs/some-code-1/answer.txt evidence/cs/x/y/z-1/answer.txt \
+  evidence/other/a-1/run.py evidence/biology/a/b-1/run.py Evidence/physics/a/b-1/run.py; do
+  case $f in evidence/physics/*/*-[0-9]/*) want=skips ;; *) want=runs ;; esac
+  case $f in */sub/*|evidence/physics/some.problem/*|evidence/physics/Some-problem/*|*/a.b-1/*) want=runs ;; esac
+  verdict $want "an evidence file, $f" "mkdir -p '$(dirname "$f")'; echo x > '$f'"
+done
+verdict runs "a result's file made executable" "mkdir -p $ev; echo x > $ev/run.py; chmod +x $ev/run.py"
+verdict runs "a result's file as a link" "mkdir -p $ev; ln -s ../../../../tools/t.sh $ev/run.py"
+verdict runs "a result renamed out of tools/" "mkdir -p $ev; mv tools/moved.sh $ev/run.py"
+# (Git itself refuses a path with "..": the list of results refuses it too, and any other name than the checks' own)
+eval "$(grep -m1 "^ *result='" "$T/scope.sh")"
+[[ -n ${result:-} ]] || fail "3b: the list of results"
+for p in evidence/physics/../../tools/t.sh evidence/physics/a/../b-1/run.py evidence/physics/a/b-1/../run.py evidence/physics/a/b-1/run.py/../x \
+  evidence/physics/a/b-1/run.py.sh evidence/physics/a/b-1/x/run.py evidence/cs/a/b-1/run.py evidence/physics/a/b-1/answer.txt \
+  evidence/physics/a/b-1/run.py$'\n'tools/x evidence/physics/a/b-1/run.ts ./evidence/physics/a/b-1/run.py; do
+  [[ $p =~ $result ]] && fail "3b: $p is a result"
+done
+for p in evidence/physics/a/b-1/run.py evidence/physics/a-b/C-d-12/README.md evidence/cs/a/b-1/answer.txt evidence/cs/a/b-1/claim.json; do
+  [[ $p =~ $result ]] || fail "3b: $p is not a result"
+done
+# Renamed files: the old path counts as much as the new one, both ways.
+verdict runs "a tool renamed into research/" "mv tools/moved.sh research/r/moved.sh"
+verdict runs "a tool renamed to a document" "mv tools/moved.sh docs/moved3.md"
+verdict runs "research renamed into tools/" "mv research/r/moved.md tools/moved.md"
+verdict skips "research renamed inside research/" "mkdir research/s; mv research/r/moved.md research/s/moved.md"
+# Hostile names and kinds: Git quotes the first ones; none of them may pass for a path of the list.
+verdict runs "a line break in a name" "mkdir -p \$'research/r/x\n:000000 100644 0000000 1111111 A\tresearch'; echo x > \$'research/r/x\n:000000 100644 0000000 1111111 A\tresearch/y'"
+verdict runs "a line break before tools/" "mkdir -p \$'research/r\ntools'; echo x > \$'research/r\ntools/x.sh'"
+verdict runs "a tab" "echo x > \$'research/r/a\tb'"
+verdict runs "a quote" "echo x > 'research/r/a\"b'"
+verdict runs "a space" "echo x > 'research/r/a b'"
+verdict runs "a command" "echo x > 'research/r/\$(touch pwned)'; echo x > 'research/r/;id'"
+verdict runs "a letter outside ASCII" "echo x > research/r/é.md"
+verdict runs "a document whose name is an option" "echo x > './-e.md'; echo x > tools/z"
+verdict skips "a document whose name is an option, alone" "echo x > './--no-such-option.md'"
+verdict runs "two dots" "echo x > research/r/a..b"
+verdict runs "a link" "ln -s ../../tools/t.sh research/r/link"
+verdict runs "a file made a link" "ln -sf ../../tools/t.sh research/r/a.py"
+verdict runs "an executable file" "echo x > research/r/x.sh; chmod +x research/r/x.sh"
+verdict runs "a repository in the repository" "\"$real\" update-index --add --cacheinfo 160000,$base,research/r/sub; mkdir -p research/r/sub; \"$real\" init -q research/r/sub; \"$real\" -C research/r/sub commit -q --allow-empty -m x"
+cd "$T/seed"
 
 # 4. sparse: two reads (the commit, then the selected files at once), whichever is refused; only the files selected.
 # The contents received are counted too: files that are read and not written show nowhere else.
@@ -260,6 +369,57 @@ for wrong in 429 cut content missing; do
   diff "$T/refs" <("$real" -C "$T/w8" for-each-ref) && [[ -z $(find "$T/w8/.git" -name 'fast_import_crash*') && ! -e $T/w8/.git/shallow ]] || fail "4b: $wrong: something is left"
 done
 
+# 4d. part, by batch-check.yml's own step: when GitHub refuses the Git read of main twice, the archive gives the repository that the
+# Git read gives: commit, folders, the selected contents and no others, references, settings, files. The next Git reads work on it.
+python3 -I - "$here/.github/workflows/batch-check.yml" > "$T/main.sh" <<'PY'
+import sys, yaml
+steps = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["jobs"]["census"]["steps"]
+print(steps[0]["run"]); assert steps[0]["name"].startswith("Read main") and set(steps[0]["env"]) == {"GH_TOKEN"}
+PY
+"$real" -C "$T/srv/o/r" update-ref refs/heads/main "$merge"   # (main itself is a merge here, with two parents)
+mkdir -p "$T/temp"
+cat > "$T/bin/gh" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >> "$T/calls"
+[[ \${GH_DOWN:-} != 1 ]] || { echo "gh: HTTP 429" >&2; exit 1; }
+case "\$*" in
+  "api repos/o/r/git/ref/heads/main --jq .object.sha") exec "$real" -C "$T/srv/o/r" rev-parse refs/heads/main ;;
+  "api -H Accept: application/vnd.github.raw+json repos/o/r/contents/.github/read_tree.sh?ref=$merge") exec cat "$script" ;;
+esac
+exit 1
+EOF
+chmod +x "$T/bin/gh"
+main() { # <what the archive has> <fetches refused>: the step, in a new folder
+  rm -rf "${T:?}/w10" "$T/fetches" "$T/waits" "$T/calls"; touch "$T/fetches" "$T/waits" "$T/calls"; mkdir "$T/w10"
+  ( cd "$T/w10" && PATH="$T/bin:$PATH" RUNNER_TEMP="$T/temp" ARCHIVE=$1 REFUSE=$2 bash -e "$T/main.sh" ) > "$T/out" 2>&1
+}
+state() { # everything the later steps can see
+  ( cd "$1"; "$real" rev-parse HEAD; "$real" for-each-ref; cat .git/shallow .git/info/sparse-checkout; "$real" ls-files -s -t; "$real" config --local -l | sort
+    "$real" --no-lazy-fetch cat-file --batch-all-objects --batch-check | sort; "$real" --no-lazy-fetch status --porcelain; list .
+    ls .git/objects/pack | sed -n 's/.*\.//p' | sort -u ) 2> /dev/null
+}
+main "" 0 || fail "4d: Git's own read"
+[[ $(wc -l < "$T/calls") == 0 && $(fetches) == 1 && ! -s $T/waits ]] || fail "4d: an API call when Git answers"
+state "$T/w10" > "$T/state"; grep -q '^S .*proofs/' "$T/state" && [[ -e $T/w10/tools/t.sh && ! -e $T/w10/proofs ]] || fail "4d: the test's own state"
+main "" 99 || fail "4d: refused, and no archive used"
+[[ $(fetches) == 2 && $(wc -l < "$T/waits") == 1 ]] || fail "4d: $(fetches) fetches, waits $(xargs < "$T/waits")"
+state "$T/w10" | diff "$T/state" - > "$T/out" || fail "4d: another state than Git's"
+"$real" -C "$T/w10" fsck --connectivity-only > "$T/out" 2>&1 || fail "4d: fsck"
+! grep -rqaF -e "$GH_TOKEN" -e "$basic" "$T/w10/.git" "$T/temp" || fail "4d: the token is on the disk"
+"$real" -C "$T/w10" fetch -q --no-tags --no-write-fetch-head --depth 2 --filter=blob:none origin "+$prh:refs/oma/m/1" 2> "$T/out" || fail "4d: the next read"
+[[ $("$real" -C "$T/w10" --no-lazy-fetch diff-tree -r --name-only "$base" "$prh") == content/proposals/new-one.json ]] || fail "4d: what the next read brought"
+# Git gives the commit and not the files: the archive too. Anything wrong with the archive: nothing of it is used, a wait, Git again.
+GIT_NO_LAZY_FETCH=1 main "" 0 || fail "4d: the files refused"
+[[ $(fetches) == 1 && $(wc -l < "$T/waits") == 1 ]] || fail "4d: main was read twice"; state "$T/w10" | diff "$T/state" - > "$T/out" || fail "4d: the files refused: another state"
+for wrong in 429 cut header content mode missing extra commit; do
+  main "$wrong" 2 || fail "4d: $wrong"
+  [[ $(fetches) == 3 && $(wc -l < "$T/waits") == 2 ]] || fail "4d: $wrong: $(fetches) fetches"
+  state "$T/w10" | diff "$T/state" - > "$T/out" || fail "4d: $wrong: another state"
+done
+main content 99 && fail "4d: green without main"
+GH_DOWN=1 main "" 99 && fail "4d: green without GitHub"
+[[ $(fetches) == 5 && $(wc -l < "$T/waits") == 4 ]] || fail "4d: $(fetches) tries"
+
 # 4c. A pull request's .gitattributes asks for git-lfs: the files on the disk are still Git's.
 printf '#!/usr/bin/env bash\n[[ ${GIT_LFS_SKIP_SMUDGE:-} == 1 ]] && exec cat\ncat > /dev/null; echo other\n' > "$T/bin/smudge"; chmod +x "$T/bin/smudge"
 ( cd "$T/seed"; "$real" checkout -q --detach; echo '*.sh filter=lfs' > .gitattributes; "$real" add -A; "$real" commit -qm lfs; "$real" push -q "$T/srv/o/r" HEAD:refs/heads/lfs )
@@ -284,12 +444,25 @@ ARCHIVE=429 REFUSE=99 READ_PATIENCE=20 run "$T/w7" whole && fail "5: whole green
 REFUSE=99 REFUSAL="fatal: remote error: upload-pack: not our ref $merge" PATTERNS=/tools/ run "$T/w6" sparse && fail "5: green without the commit"
 [[ $(fetches) == 3 ]] || fail "5: $(fetches) tries for a commit that is gone"
 
-# 6. The required result: green only when the three jobs succeeded. (A run cancelled by a newer one does not start it.)
-req() { CORE=$1 DATABASE=$2 CLIENT=$3 bash -e "$T/merger.sh"; }
-req success success success || fail "6: three successes"
+# 6. The summary: green only when the four jobs succeeded, or when batch_scope said to skip them and all four were skipped.
+# (A run cancelled by a newer one does not start it.)
+req() { CORE=$1 DATABASE=$2 CLIENT=$3 MAPS=$4 SCOPE=${5-skipped } bash -e "$T/merger.sh"; }
+req success success success success || fail "6: four successes"
 for r in failure cancelled skipped ""; do
-  req "$r" success success && fail "6: green with merger_core '$r'"
-  req success "$r" success && fail "6: green with writer_database '$r'"
-  req success success "$r" && fail "6: green with client_batch '$r'"
+  req "$r" success success success && fail "6: green with merger_core '$r'"
+  req success "$r" success success && fail "6: green with writer_database '$r'"
+  req success success "$r" success && fail "6: green with client_batch '$r'"
+  req success success success "$r" && fail "6: green with batch_maps '$r'"
+done
+req skipped skipped skipped skipped "success true" || fail "6: four jobs skipped on purpose"
+for r in "success " "success false" "failure true" "cancelled true" "skipped " " true" ""; do
+  req skipped skipped skipped skipped "$r" && fail "6: green with four skipped jobs and batch_scope '$r'"
+  req success success success success "$r" || fail "6: red with four successes and batch_scope '$r'"
+done
+for r in failure cancelled success ""; do
+  req "$r" skipped skipped skipped "success true" && fail "6: green with merger_core '$r' and the others skipped"
+  req skipped "$r" skipped skipped "success true" && fail "6: green with writer_database '$r' and the others skipped"
+  req skipped skipped "$r" skipped "success true" && fail "6: green with client_batch '$r' and the others skipped"
+  req skipped skipped skipped "$r" "success true" && fail "6: green with batch_maps '$r' and the others skipped"
 done
 echo "all passed"

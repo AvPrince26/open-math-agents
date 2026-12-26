@@ -1,282 +1,258 @@
 import OMAStatements.S_mo_419306
-import Mathlib
+
 -- Credit: @pankajarm
 
+open Set Filter Function Manifold
 open scoped Manifold ContDiff Topology
-open Set
 
-namespace OMA.T419306b
+namespace OMA.P_mo_419306
 
-universe u v w z
+variable {E F M B : Type*}
+  [NormedAddCommGroup E] [NormedSpace ℝ E]
+  [NormedAddCommGroup F] [NormedSpace ℝ F]
+  [TopologicalSpace M] [ChartedSpace E M]
+  [TopologicalSpace B] [ChartedSpace F B]
 
-/-- Normal form of a submersion near a point, with sets and maps made explicit. -/
-lemma normal_form {EM : Type u} {EB : Type v} {M : Type w} {B : Type z}
-    [NormedAddCommGroup EM] [NormedSpace ℝ EM] [NormedAddCommGroup EB] [NormedSpace ℝ EB]
-    [TopologicalSpace M] [ChartedSpace EM M] [IsManifold 𝓘(ℝ, EM) ∞ M]
-    [TopologicalSpace B] [ChartedSpace EB B] [IsManifold 𝓘(ℝ, EB) ∞ B]
-    (f : M → B) (x : M) (h : Manifold.IsSubmersionAt 𝓘(ℝ, EM) 𝓘(ℝ, EB) ∞ f x) :
-    ∃ (F : Type u) (_ : NormedAddCommGroup F) (_ : NormedSpace ℝ F)
-      (U : Set M) (V : Set B) (T : Set (EB × F)) (φ : M → EB × F) (ψ : EB × F → M) (κ : B → EB),
-      IsOpen U ∧ IsOpen V ∧ IsOpen T ∧ x ∈ U ∧ (∀ y ∈ U, φ y ∈ T) ∧ (∀ q ∈ T, ψ q ∈ U) ∧
-      (∀ y ∈ U, ψ (φ y) = y) ∧ (∀ q ∈ T, φ (ψ q) = q) ∧
-      ContMDiffOn 𝓘(ℝ, EM) 𝓘(ℝ, EB × F) ∞ φ U ∧ ContMDiffOn 𝓘(ℝ, EB × F) 𝓘(ℝ, EM) ∞ ψ T ∧
-      ContMDiffOn 𝓘(ℝ, EB) 𝓘(ℝ, EB) ∞ κ V ∧ InjOn κ V ∧ (∀ y ∈ U, f y ∈ V) ∧
-      (∀ y ∈ U, κ (f y) = (φ y).1) := by
-  refine ⟨h.complement, inferInstance, inferInstance, h.domChart.source, h.codChart.source,
-    h.equiv.symm ⁻¹' h.domChart.target, fun y => h.equiv (h.domChart y),
-    fun q => h.domChart.symm (h.equiv.symm q), h.codChart,
-    h.domChart.open_source, h.codChart.open_source,
-    h.domChart.open_target.preimage h.equiv.symm.continuous, h.mem_domChart_source,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, h.codChart.injOn, h.source_subset_preimage_source, ?_⟩
-  · intro y hy
-    simpa using h.domChart.map_source hy
-  · intro q hq
-    exact h.domChart.map_target hq
-  · intro y hy
-    simpa using h.domChart.left_inv hy
-  · intro q hq
-    have := h.domChart.right_inv hq
-    simp [this]
-  · exact (h.equiv.contDiff.contMDiff).comp_contMDiffOn
-      (contMDiffOn_of_mem_maximalAtlas h.domChart_mem_maximalAtlas)
-  · exact (contMDiffOn_symm_of_mem_maximalAtlas h.domChart_mem_maximalAtlas).comp
-      h.equiv.symm.contDiff.contMDiff.contMDiffOn (fun q hq => hq)
-  · exact contMDiffOn_of_mem_maximalAtlas h.codChart_mem_maximalAtlas
-  · intro y hy
-    have h1 : h.domChart y ∈ (h.domChart.extend 𝓘(ℝ, EM)).target := by
-      simpa using h.domChart.map_source hy
-    have h2 := h.writtenInCharts h1
-    simpa [h.domChart.left_inv hy] using h2
+/-- Smoothness is tested within the full interval, even at its endpoints. -/
+def LiftsOn (π : M → B) (γ : ℝ → B) (S U : Set ℝ) (f : ℝ → M) : Prop :=
+  ∀ t ∈ S, t ∈ U →
+    ContMDiffWithinAt 𝓘(ℝ, ℝ) 𝓘(ℝ, E) ∞ f S t ∧ π (f t) = γ t
 
-section lift
+lemma interval_nhdsWithin {S T : Set ℝ} {c : ℝ} (h : T ∈ 𝓝[S] c) :
+    ∃ d > 0, S ∩ Ioo (c - d) (c + d) ⊆ T := by
+  obtain ⟨d, hd, hsub⟩ := Metric.mem_nhdsWithin_iff.mp h
+  exact ⟨d, hd, by simpa only [inter_comm S, ← Real.ball_eq_Ioo] using hsub⟩
 
-variable {EM : Type u} {EB : Type v} {M : Type w} {B : Type z}
-    [NormedAddCommGroup EM] [NormedSpace ℝ EM] [NormedAddCommGroup EB] [NormedSpace ℝ EB]
-    [TopologicalSpace M] [ChartedSpace EM M] [IsManifold 𝓘(ℝ, EM) ∞ M]
-    [TopologicalSpace B] [ChartedSpace EB B] [IsManifold 𝓘(ℝ, EB) ∞ B]
+variable {π : M → B} {x : M}
 
-variable (EM) in
-/-- There is a smooth lift on `[a, c]`. -/
-def Lifts (f : M → B) (γ : ℝ → B) (a c : ℝ) : Prop :=
-  ∃ η : ℝ → M, ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, EM) ∞ η (Icc a c) ∧ ∀ t ∈ Icc a c, f (η t) = γ t
+/-- In these charts the projection is the first component of a linear equivalence. -/
+lemma chart_first (h : IsSubmersionAt 𝓘(ℝ, E) 𝓘(ℝ, F) ∞ π x)
+    {z : E} (hz : z ∈ h.domChart.target) :
+    h.codChart (π (h.domChart.symm z)) = (h.equiv z).1 := by
+  have hz' : z ∈ (h.domChart.extend 𝓘(ℝ, E)).target := by
+    rw [OpenPartialHomeomorph.extend_target']
+    exact ⟨z, hz, rfl⟩
+  exact h.writtenInCharts hz'
 
-omit [IsManifold 𝓘(ℝ, EM) ∞ M] [TopologicalSpace B] in
-lemma Lifts.mono {f : M → B} {γ : ℝ → B} {a c d : ℝ} (h : Lifts EM f γ a c) (hd : d ≤ c) :
-    Lifts EM f γ a d := by
-  obtain ⟨η, h1, h2⟩ := h
-  exact ⟨η, h1.mono (Icc_subset_Icc_right hd), fun t ht => h2 t (Icc_subset_Icc_right hd ht)⟩
+lemma chart_first_apply (h : IsSubmersionAt 𝓘(ℝ, E) 𝓘(ℝ, F) ∞ π x)
+    {p : M} (hp : p ∈ h.domChart.source) :
+    (h.equiv (h.domChart p)).1 = h.codChart (π p) := by
+  rw [← chart_first h (h.domChart.map_source hp), h.domChart.left_inv hp]
 
-/-- A smooth cutoff: one left of `p`, zero right of `q`. -/
-lemma cutoff (p q : ℝ) (h : p < q) : ∃ χ : ℝ → ℝ, ContDiff ℝ ∞ χ ∧ (∀ t ≤ p, χ t = 1) ∧
-    (∀ t, q ≤ t → χ t = 0) ∧ ∀ t, χ t ∈ Icc (0 : ℝ) 1 := by
-  refine ⟨fun t => Real.smoothTransition ((q - t) / (q - p)), ?_, ?_, ?_, ?_⟩
-  · exact Real.smoothTransition.contDiff.comp ((contDiff_const.sub contDiff_id).div_const _)
-  · intro t ht
-    apply Real.smoothTransition.one_of_one_le
-    rw [le_div_iff₀ (by linarith)]; linarith
-  · intro t ht
-    apply Real.smoothTransition.zero_of_nonpos
-    exact div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)
-  · intro t
-    exact ⟨Real.smoothTransition.nonneg _, Real.smoothTransition.le_one _⟩
+lemma project_chart_inverse (h : IsSubmersionAt 𝓘(ℝ, E) 𝓘(ℝ, F) ∞ π x)
+    {z : E} (hz : z ∈ h.domChart.target) {y : B} (hy : y ∈ h.codChart.source)
+    (hcoord : (h.equiv z).1 = h.codChart y) :
+    π (h.domChart.symm z) = y := by
+  apply h.codChart.injOn (h.source_subset_preimage_source (h.domChart.map_target hz)) hy
+  exact (chart_first h hz).trans hcoord
 
-/-- Local step. -/
-lemma step (f : M → B) (hf : ∀ x, Manifold.IsSubmersionAt 𝓘(ℝ, EM) 𝓘(ℝ, EB) ∞ f x)
-    (hsurj : Function.Surjective f)
-    (hfib : ∀ x y, f x = f y → ∃ g : M → M, ContMDiff 𝓘(ℝ, EM) 𝓘(ℝ, EM) ∞ g ∧ g y = x ∧
-      ∀ z, f (g z) = f z)
-    (a b : ℝ) (γ : ℝ → B) (hγ : ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, EB) ∞ γ (Icc a b))
-    (c : ℝ) (hc : c ∈ Icc a b) :
-    ∃ O ∈ 𝓝[Icc a b] c, ∀ s ∈ O, ∀ d ∈ O, s ≤ d → Lifts EM f γ a s → Lifts EM f γ a d := by
-  obtain ⟨x₀, hx₀⟩ := hsurj (γ c)
-  obtain ⟨F, _, _, U, V, T, φ, ψ, κ, hU, hV, hT, hxU, hφT, hψU, hψφ, hφψ, hφ, hψ, hκ, hκi, hUV,
-    hκf⟩ := normal_form f x₀ (hf x₀)
-  set v₀ : F := (φ x₀).2 with hv₀
-  have hu : ContDiffOn ℝ ∞ (κ ∘ γ) (Icc a b ∩ γ ⁻¹' V) := by
-    rw [← contMDiffOn_iff_contDiffOn]
-    exact hκ.comp (hγ.mono inter_subset_left) (fun t ht => ht.2)
-  have hγV : γ ⁻¹' V ∈ 𝓝[Icc a b] c :=
-    (hγ.continuousOn c hc).preimage_mem_nhdsWithin (hV.mem_nhds (hx₀ ▸ hUV x₀ hxU))
-  have hcS : c ∈ Icc a b ∩ γ ⁻¹' V := ⟨hc, by rw [mem_preimage, ← hx₀]; exact hUV x₀ hxU⟩
-  have hSn : Icc a b ∩ γ ⁻¹' V ∈ 𝓝[Icc a b] c := Filter.inter_mem self_mem_nhdsWithin hγV
-  have huc : ContinuousWithinAt (κ ∘ γ) (Icc a b) c :=
-    (hu.continuousOn c hcS).mono_of_mem_nhdsWithin hSn
-  have hT0 : ((κ ∘ γ) c, v₀) ∈ T := by
-    have : ((κ ∘ γ) c, v₀) = φ x₀ := by
-      ext
-      · simp [← hx₀, hκf x₀ hxU]
-      · rfl
-    rw [this]; exact hφT _ hxU
-  have hO1 : {t | ((κ ∘ γ) t, v₀) ∈ T} ∈ 𝓝[Icc a b] c :=
-    (huc.prodMk continuousWithinAt_const).preimage_mem_nhdsWithin (hT.mem_nhds hT0)
-  obtain ⟨ε, hε, hball⟩ := Metric.mem_nhdsWithin_iff.1 (Filter.inter_mem hSn hO1)
-  refine ⟨Metric.ball c ε ∩ Icc a b, Filter.inter_mem
-    (mem_nhdsWithin_of_mem_nhds (Metric.ball_mem_nhds c hε)) self_mem_nhdsWithin, ?_⟩
-  rintro s hs d hd hsd ⟨η₀, hη₀, hfη₀⟩
-  have good : ∀ t ∈ Icc s d, t ∈ Icc a b ∧ γ t ∈ V ∧ ((κ ∘ γ) t, v₀) ∈ T := by
+/-- A submersion chart gives a local lift with constant fiber coordinate. -/
+lemma local_lift (hπ : ∀ x, IsSubmersionAt 𝓘(ℝ, E) 𝓘(ℝ, F) ∞ π x)
+    (hsurj : Surjective π) {γ : ℝ → B} {S : Set ℝ}
+    (hγ : ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, F) ∞ γ S) {c : ℝ} (hc : c ∈ S) :
+    ∃ l r : ℝ, l < c ∧ c < r ∧ ∃ f : ℝ → M, LiftsOn (E := E) π γ S (Ioo l r) f := by
+  obtain ⟨p, hp⟩ := hsurj (γ c)
+  let h := hπ p
+  let z : ℝ → E := fun t =>
+    h.equiv.symm (h.codChart (γ t), (h.equiv (h.domChart p)).2)
+  have hz : z c = h.domChart p := by
+    dsimp [z]
+    rw [← hp, ← chart_first_apply h h.mem_domChart_source]
+    exact h.equiv.symm_apply_apply _
+  have hbase : γ c ∈ h.codChart.source := hp ▸ h.mem_codChart_source
+  have hbaseN : (fun t => γ t ∈ h.codChart.source) ∈ 𝓝[S] c :=
+    (hγ c hc).continuousWithinAt (h.codChart.open_source.mem_nhds hbase)
+  have zsmooth : ∀ t ∈ S, γ t ∈ h.codChart.source → ContDiffWithinAt ℝ ∞ z S t := by
+    intro t ht hbt
+    have hd := contMDiffAt_of_mem_maximalAtlas h.codChart_mem_maximalAtlas hbt
+    have hcomp := hd.comp_contMDiffWithinAt t (hγ t ht)
+    exact h.equiv.symm.contDiff.contDiffAt.comp_contDiffWithinAt t
+      (hcomp.contDiffWithinAt.prodMk contDiffWithinAt_const)
+  have hzN : (fun t => z t ∈ h.domChart.target) ∈ 𝓝[S] c :=
+    (zsmooth c hc hbase).continuousWithinAt
+      (h.domChart.open_target.mem_nhds (hz ▸ h.domChart.map_source h.mem_domChart_source))
+  obtain ⟨d, hd, hsub⟩ := interval_nhdsWithin (inter_mem hbaseN hzN)
+  refine ⟨c - d, c + d, by linarith, by linarith, h.domChart.symm ∘ z, ?_⟩
+  intro t ht ht'
+  obtain ⟨htb, htz⟩ := hsub ⟨ht, ht'⟩
+  have hsmooth := contMDiffAt_symm_of_mem_maximalAtlas h.domChart_mem_maximalAtlas htz
+  refine ⟨hsmooth.comp_contMDiffWithinAt t (zsmooth t ht htb).contMDiffWithinAt, ?_⟩
+  apply project_chart_inverse h htz htb
+  exact congrArg Prod.fst (h.equiv.apply_symm_apply _)
+
+/-- Lifts that agree at one point can be joined by interpolation in a submersion chart. -/
+lemma join_lifts (hπ : ∀ x, IsSubmersionAt 𝓘(ℝ, E) 𝓘(ℝ, F) ∞ π x)
+    {γ : ℝ → B} {S : Set ℝ} {l c u r : ℝ} {f g : ℝ → M}
+    (hf : LiftsOn (E := E) π γ S (Iio u) f) (hg : LiftsOn (E := E) π γ S (Ioo l r) g)
+    (hc : c ∈ S) (hlc : l < c) (hcu : c < u) (hcr : c < r) (heq : f c = g c) :
+    ∃ w : ℝ → M, LiftsOn (E := E) π γ S (Iio r) w := by
+  classical
+  let h := hπ (f c)
+  let p : ℝ → E := h.domChart ∘ f
+  let q : ℝ → E := h.domChart ∘ g
+  have hs : f c ∈ h.domChart.source := h.mem_domChart_source
+  have ht : p c ∈ h.domChart.target := h.domChart.map_source hs
+  obtain ⟨ε, hε, hball⟩ := Metric.mem_nhds_iff.mp (h.domChart.open_target.mem_nhds ht)
+  have hpsmooth : ∀ t ∈ S, t < u → f t ∈ h.domChart.source →
+      ContDiffWithinAt ℝ ∞ p S t := by
+    intro t hts htu htf
+    have hchart := contMDiffAt_of_mem_maximalAtlas h.domChart_mem_maximalAtlas htf
+    exact (hchart.comp_contMDiffWithinAt t (hf t hts htu).1).contDiffWithinAt
+  have hqsmooth : ∀ t ∈ S, t ∈ Ioo l r → g t ∈ h.domChart.source →
+      ContDiffWithinAt ℝ ∞ q S t := by
+    intro t hts htlr htg
+    have hchart := contMDiffAt_of_mem_maximalAtlas h.domChart_mem_maximalAtlas htg
+    exact (hchart.comp_contMDiffWithinAt t (hg t hts htlr).1).contDiffWithinAt
+  have hgs : g c ∈ h.domChart.source := heq ▸ hs
+  have hpball : (fun t => p t ∈ Metric.ball (p c) ε) ∈ 𝓝[S] c :=
+    (hpsmooth c hc hcu hs).continuousWithinAt (Metric.ball_mem_nhds _ hε)
+  have hqball : (fun t => q t ∈ Metric.ball (p c) ε) ∈ 𝓝[S] c := by
+    have hpq : q c = p c := congrArg h.domChart heq.symm
+    exact (hqsmooth c hc ⟨hlc, hcr⟩ hgs).continuousWithinAt
+      (Metric.isOpen_ball.mem_nhds (hpq ▸ Metric.mem_ball_self hε))
+  let T : Set ℝ := (Iio u ∩ Ioo l r) ∩
+    ((f ⁻¹' h.domChart.source ∩ g ⁻¹' h.domChart.source) ∩
+      (p ⁻¹' Metric.ball (p c) ε ∩ q ⁻¹' Metric.ball (p c) ε))
+  have hT : T ∈ 𝓝[S] c := by
+    refine inter_mem (mem_nhdsWithin_of_mem_nhds
+      ((isOpen_Iio.inter isOpen_Ioo).mem_nhds ⟨hcu, hlc, hcr⟩)) ?_
+    exact inter_mem (inter_mem
+      ((hf c hc hcu).1.continuousWithinAt (h.domChart.open_source.mem_nhds hs))
+      ((hg c hc ⟨hlc, hcr⟩).1.continuousWithinAt (h.domChart.open_source.mem_nhds hgs)))
+      (inter_mem hpball hqball)
+  obtain ⟨d, hd, hsub⟩ := interval_nhdsWithin hT
+  let L := c - d / 2
+  let R := c + d / 2
+  let J := Ioo (c - d) (c + d)
+  have hL : c - d < L := by dsimp [L]; linarith
+  have hLR : L < R := by dsimp [L, R]; linarith
+  have hR : R < c + d := by dsimp [R]; linarith
+  let k : ℝ → ℝ := fun t => Real.smoothTransition ((t - L) / (R - L))
+  have hk : ContDiff ℝ ∞ k :=
+    Real.smoothTransition.contDiff.comp ((contDiff_id.sub contDiff_const).div_const _)
+  have hk0 : ∀ t ≤ L, k t = 0 := fun t ht =>
+    Real.smoothTransition.zero_of_nonpos
+      (div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr ht) (sub_nonneg.mpr hLR.le))
+  have hk1 : ∀ t, R ≤ t → k t = 1 := fun t ht =>
+    Real.smoothTransition.one_of_one_le
+      ((le_div_iff₀ (sub_pos.mpr hLR)).2 (by simpa using sub_le_sub_right ht L))
+  let z : ℝ → E := fun t => (1 - k t) • p t + k t • q t
+  let v : ℝ → M := h.domChart.symm ∘ z
+  have hv : LiftsOn (E := E) π γ S J v := by
+    intro t hts htj
+    obtain ⟨⟨htu, htI⟩, ⟨htf, htg⟩, htp, htq⟩ := hsub ⟨hts, htj⟩
+    have hz : z t ∈ h.domChart.target :=
+      hball (convex_ball (p c) ε htp htq (sub_nonneg.mpr (Real.smoothTransition.le_one _))
+        (Real.smoothTransition.nonneg _) (sub_add_cancel 1 (k t)))
+    have hzsm : ContDiffWithinAt ℝ ∞ z S t :=
+      ((contDiffWithinAt_const.sub hk.contDiffWithinAt).smul (hpsmooth t hts htu htf)).add
+        (hk.contDiffWithinAt.smul (hqsmooth t hts htI htg))
+    have hchart := contMDiffAt_symm_of_mem_maximalAtlas h.domChart_mem_maximalAtlas hz
+    refine ⟨hchart.comp_contMDiffWithinAt t hzsm.contMDiffWithinAt, ?_⟩
+    have hpt : (h.equiv (p t)).1 = h.codChart (γ t) := by
+      change (h.equiv (h.domChart (f t))).1 = _
+      rw [chart_first_apply h htf, (hf t hts htu).2]
+    have hqt : (h.equiv (q t)).1 = h.codChart (γ t) := by
+      change (h.equiv (h.domChart (g t))).1 = _
+      rw [chart_first_apply h htg, (hg t hts htI).2]
+    apply project_chart_inverse h hz
+    · rw [← (hf t hts htu).2]
+      exact h.source_subset_preimage_source htf
+    · let A : E →L[ℝ] F := (ContinuousLinearMap.fst ℝ F h.complement).comp
+          h.equiv.toContinuousLinearMap
+      change A ((1 - k t) • p t + k t • q t) = h.codChart (γ t)
+      rw [map_add, map_smul, map_smul, show A (p t) = _ from hpt, show A (q t) = _ from hqt,
+        ← add_smul, sub_add_cancel, one_smul]
+  let w : ℝ → M := fun t => if t < L then f t else if R < t then g t else v t
+  have hwJ : EqOn w v (S ∩ J) := by
     intro t ht
-    have h1 : t ∈ Metric.ball c ε ∩ Icc a b := by
-      have hs' := hs.1
-      have hd' := hd.1
-      rw [Real.ball_eq_Ioo] at hs' hd' ⊢
-      exact ⟨⟨by linarith [hs'.1, ht.1], by linarith [hd'.2, ht.2]⟩,
-        ⟨hs.2.1.trans ht.1, ht.2.trans hd.2.2⟩⟩
-    have h2 := hball h1
-    exact ⟨h1.2, h2.1.2, h2.2⟩
-  obtain ⟨hsab, hsV, hsT⟩ := good s ⟨le_rfl, hsd⟩
-  have has : a ≤ s := hsab.1
-  -- lifts of points by the inverse chart
-  have hlift : ∀ t, γ t ∈ V → ∀ q ∈ T, q.1 = (κ ∘ γ) t → f (ψ q) = γ t := by
-    intro t ht q hq hq1
-    apply hκi (hUV _ (hψU q hq)) ht
-    rw [hκf _ (hψU q hq), hφψ q hq, hq1]; rfl
-  -- translate the given lift
-  obtain ⟨g, hg, hgs, hgf⟩ := hfib (ψ ((κ ∘ γ) s, v₀)) (η₀ s)
-    (by rw [hlift s hsV _ hsT rfl, hfη₀ s ⟨has, le_rfl⟩])
-  set η : ℝ → M := g ∘ η₀ with hη_def
-  have hη : ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, EM) ∞ η (Icc a s) := hg.comp_contMDiffOn hη₀
-  have hfη : ∀ t ∈ Icc a s, f (η t) = γ t := fun t ht => by
-    rw [hη_def, Function.comp_apply, hgf, hfη₀ t ht]
-  have hηs : η s = ψ ((κ ∘ γ) s, v₀) := hgs
-  have hηsU : η s ∈ U := hηs ▸ hψU _ hsT
-  have hφηs : φ (η s) = ((κ ∘ γ) s, v₀) := by rw [hηs, hφψ _ hsT]
-  -- product ball
-  obtain ⟨r, hr, hrT⟩ := Metric.isOpen_iff.1 hT _ hsT
-  have hnear : η ⁻¹' U ∩ (φ ∘ η) ⁻¹' (Metric.ball ((κ ∘ γ) s, v₀) r) ∈ 𝓝[Icc a s] s := by
-    have hsm : s ∈ Icc a s := ⟨has, le_rfl⟩
-    have h1 : ContinuousWithinAt η (Icc a s) s := hη.continuousOn s hsm
-    have h2 : ContinuousWithinAt (φ ∘ η) (Icc a s) s :=
-      ((hφ.continuousOn _ hηsU).continuousAt (hU.mem_nhds hηsU)).comp_continuousWithinAt h1
-    refine Filter.inter_mem (h1.preimage_mem_nhdsWithin (hU.mem_nhds hηsU))
-      (h2.preimage_mem_nhdsWithin ?_)
-    rw [Function.comp_apply, hφηs]
-    exact Metric.ball_mem_nhds _ hr
-  obtain ⟨δ, hδ, hδb⟩ := Metric.mem_nhdsWithin_iff.1 hnear
-  have near : ∀ t, s - δ < t → t ∈ Icc a s →
-      η t ∈ U ∧ φ (η t) ∈ Metric.ball ((κ ∘ γ) s, v₀) r := by
-    intro t ht1 ht2
-    exact hδb ⟨by rw [Real.ball_eq_Ioo]; exact ⟨ht1, by linarith [ht2.2]⟩, ht2⟩
-  have nearu : ∀ t, s - δ < t → t ∈ Icc a s → (φ (η t)).1 = (κ ∘ γ) t := by
-    intro t ht1 ht2
-    rw [← hκf _ (near t ht1 ht2).1, hfη t ht2]; rfl
-  obtain ⟨χ, hχ, hχ1, hχ0, hχI⟩ := cutoff (s - 2 * δ / 3) (s - δ / 3) (by linarith)
-  -- the blended fibre coordinate
-  set w : ℝ → F := fun t => v₀ + χ t • ((φ (η t)).2 - v₀) with hw
-  have hw0 : ∀ t, s - δ / 3 ≤ t → w t = v₀ := fun t ht => by simp [hw, hχ0 t ht]
-  have hwT : ∀ t, s - δ < t → t ∈ Icc a d → γ t ∈ V ∧ ((κ ∘ γ) t, w t) ∈ T := by
-    intro t ht1 ht2
-    rcases le_total t s with hts | hts
-    · obtain ⟨h1, h2⟩ := near t ht1 ⟨ht2.1, hts⟩
-      refine ⟨hfη t ⟨ht2.1, hts⟩ ▸ hUV _ h1, hrT ?_⟩
-      rw [← nearu t ht1 ⟨ht2.1, hts⟩]
-      rw [← ball_prod_same, mem_prod] at h2 ⊢
-      refine ⟨h2.1, ?_⟩
-      exact (convex_ball v₀ r).add_smul_sub_mem (Metric.mem_ball_self hr) h2.2 (hχI t)
-    · obtain ⟨_, h2, h3⟩ := good t ⟨hts, ht2.2⟩
-      exact ⟨h2, by rw [hw0 t (by linarith)]; exact h3⟩
-  set θ : ℝ → M := fun t => ψ ((κ ∘ γ) t, w t) with hθ
-  have hdab : Icc a d ⊆ Icc a b := Icc_subset_Icc_right hd.2.2
-  have hwd : ∀ t, s - δ < t → t ∈ Icc a d → ContDiffWithinAt ℝ ∞ w (Icc a d) t := by
-    intro t ht1 ht2
-    rcases lt_or_ge t s with hts | hts
-    · have hts' : t ∈ Icc a s := ⟨ht2.1, hts.le⟩
-      have h1 : ContMDiffWithinAt 𝓘(ℝ, ℝ) 𝓘(ℝ, EB × F) ∞ (φ ∘ η) (Icc a s) t :=
-        ((hφ _ (near t ht1 hts').1).contMDiffAt (hU.mem_nhds (near t ht1 hts').1)).comp_contMDiffWithinAt
-          t (hη t hts')
-      have h2 : ContDiffWithinAt ℝ ∞ (φ ∘ η) (Icc a d) t := by
-        refine h1.contDiffWithinAt.mono_of_mem_nhdsWithin ?_
-        filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds hts)]
-          with y hy1 hy2
-        exact ⟨hy1.1, le_of_lt hy2⟩
-      exact contDiffWithinAt_const.add
-        (hχ.contDiffAt.contDiffWithinAt.smul (h2.snd.sub contDiffWithinAt_const))
-    · refine (contDiffWithinAt_const (c := v₀)).congr_of_eventuallyEq ?_ (hw0 t (by linarith))
-      filter_upwards [mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds (show s - δ / 3 < t by linarith))]
-        with y hy
-      exact hw0 y (le_of_lt hy)
-  have hθd : ∀ t, s - δ < t → t ∈ Icc a d →
-      ContMDiffWithinAt 𝓘(ℝ, ℝ) 𝓘(ℝ, EM) ∞ θ (Icc a d) t := by
-    intro t ht1 ht2
-    obtain ⟨h1, h2⟩ := hwT t ht1 ht2
-    have h3 : ContDiffWithinAt ℝ ∞ (κ ∘ γ) (Icc a d) t := by
-      have h4 := (((hκ _ h1).contMDiffAt (hV.mem_nhds h1)).comp_contMDiffWithinAt
-          t (hγ t (hdab ht2)))
-      exact h4.contDiffWithinAt.mono hdab
-    exact ((hψ _ h2).contMDiffAt (hT.mem_nhds h2)).comp_contMDiffWithinAt t
-      (h3.prodMk (hwd t ht1 ht2)).contMDiffWithinAt
-  have hθη : ∀ t, s - δ < t → t ∈ Icc a d → t ≤ s - 2 * δ / 3 → θ t = η t := by
-    intro t ht1 ht2 ht3
-    have hts' : t ∈ Icc a s := ⟨ht2.1, by linarith⟩
-    have : ((κ ∘ γ) t, w t) = φ (η t) := by
-      ext
-      · exact (nearu t ht1 hts').symm
-      · simp [hw, hχ1 t ht3]
-    rw [hθ]
-    simp only [this]
-    exact hψφ _ (near t ht1 hts').1
-  refine ⟨fun t => if t ≤ s - 2 * δ / 3 then η t else θ t, ?_, ?_⟩
-  · intro t ht
-    rcases lt_or_ge t (s - 2 * δ / 3) with htm | htm
-    · have h1 : ContMDiffWithinAt 𝓘(ℝ, ℝ) 𝓘(ℝ, EM) ∞ η (Icc a d) t := by
-        refine (hη t ⟨ht.1, by linarith⟩).mono_of_mem_nhdsWithin ?_
-        filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds htm)]
-          with y hy1 hy2
-        exact ⟨hy1.1, by linarith [show y < _ from hy2]⟩
-      refine h1.congr_of_eventuallyEq ?_ (if_pos htm.le)
-      filter_upwards [mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds htm)] with y hy
-      exact if_pos (le_of_lt hy)
-    · have ht1 : s - δ < t := by linarith
-      have key : ∀ y, s - δ < y → y ∈ Icc a d →
-          (if y ≤ s - 2 * δ / 3 then η y else θ y) = θ y := by
-        intro y hy1 hy2
-        split_ifs with h
-        · exact (hθη y hy1 hy2 h).symm
-        · rfl
-      refine (hθd t ht1 ht).congr_of_eventuallyEq ?_ (key t ht1 ht)
-      filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds ht1)]
-        with y hy1 hy2
-      exact key y hy2 hy1
-  · intro t ht
-    dsimp only
-    split_ifs with h
-    · exact hfη t ⟨ht.1, by linarith⟩
-    · obtain ⟨h1, h2⟩ := hwT t (by linarith) ht
-      exact hlift t h1 _ h2 rfl
+    have hmem := hsub ht
+    by_cases htl : t < L
+    · simp [w, htl, v, z, hk0 t htl.le, p, h.domChart.left_inv hmem.2.1.1]
+    · by_cases htr : R < t
+      · simp [w, htl, htr, v, z, hk1 t htr.le, q, h.domChart.left_inv hmem.2.1.2]
+      · simp [w, htl, htr]
+  refine ⟨w, ?_⟩
+  intro t hts htr
+  by_cases htl : t < L
+  · have htu : t < u := lt_trans (show t < c by dsimp [L] at htl; linarith) hcu
+    refine ⟨(hf t hts htu).1.congr_of_eventuallyEq ?_ (if_pos htl), ?_⟩
+    · filter_upwards [mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds htl)] with y hy
+      exact if_pos hy
+    · simpa only [w, if_pos htl] using (hf t hts htu).2
+  · by_cases hrt : R < t
+    · have hlt : l < t := lt_trans hlc (show c < t by dsimp [R] at hrt; linarith)
+      have htw : w t = g t := by simp [w, htl, hrt]
+      refine ⟨(hg t hts ⟨hlt, htr⟩).1.congr_of_eventuallyEq ?_ htw, ?_⟩
+      · filter_upwards [mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds hrt)] with y hy
+        have hyR : R < y := hy
+        have hy' : ¬ y < L := not_lt.mpr (hLR.le.trans hyR.le)
+        simp [w, hy', hyR]
+      · rw [htw]
+        exact (hg t hts ⟨hlt, htr⟩).2
+    · have htj : t ∈ J := ⟨hL.trans_le (le_of_not_gt htl), (le_of_not_gt hrt).trans_lt hR⟩
+      have hnear : S ∩ J ∈ 𝓝[S] t :=
+        inter_mem self_mem_nhdsWithin (mem_nhdsWithin_of_mem_nhds (isOpen_Ioo.mem_nhds htj))
+      refine ⟨(hv t hts htj).1.congr_of_eventuallyEq (hwJ.eventuallyEq_of_mem hnear)
+        (hwJ ⟨hts, htj⟩), ?_⟩
+      rw [hwJ ⟨hts, htj⟩]
+      exact (hv t hts htj).2
 
-/-- Global lifting. -/
-lemma lifting (f : M → B) (hf : ∀ x, Manifold.IsSubmersionAt 𝓘(ℝ, EM) 𝓘(ℝ, EB) ∞ f x)
-    (hsurj : Function.Surjective f)
-    (hfib : ∀ x y, f x = f y → ∃ g : M → M, ContMDiff 𝓘(ℝ, EM) 𝓘(ℝ, EM) ∞ g ∧ g y = x ∧
-      ∀ z, f (g z) = f z)
-    (a b : ℝ) (hab : a ≤ b) (γ : ℝ → B)
-    (hγ : ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, EB) ∞ γ (Icc a b)) : Lifts EM f γ a b := by
-  have h0 : Lifts EM f γ a a := by
-    obtain ⟨x, hx⟩ := hsurj (γ a)
-    refine ⟨fun _ => x, contMDiffOn_const, fun t ht => ?_⟩
-    rw [Icc_self, mem_singleton_iff] at ht
-    rw [ht, hx]
-  refine isPreconnected_Icc.induction₂ (fun x y => Lifts EM f γ a x ↔ Lifts EM f γ a y) ?_ ?_
-    ?_ (left_mem_Icc.2 hab) (right_mem_Icc.2 hab) |>.1 h0
-  · intro c hc
-    obtain ⟨O, hO, h⟩ := step f hf hsurj hfib a b γ hγ c hc
-    filter_upwards [hO] with y hy
-    have hcO : c ∈ O := mem_of_mem_nhdsWithin hc hO
-    rcases le_total c y with h1 | h1
-    · exact ⟨h c hcO y hy h1, fun h2 => h2.mono h1⟩
-    · exact ⟨fun h2 => h2.mono h1, h y hy c hcO h1⟩
-  · intro x y z _ _ _ h1 h2
-    exact h1.trans h2
-  · intro x y _ _ h1
-    exact h1.symm
+/-- The set of points reached by a lift from the left endpoint is open and closed. -/
+lemma lift_interval (hπ : ∀ x, IsSubmersionAt 𝓘(ℝ, E) 𝓘(ℝ, F) ∞ π x)
+    (hsurj : Surjective π)
+    (halign : ∀ p q : M, π p = π q →
+      ∃ φ : M → M, ContMDiff 𝓘(ℝ, E) 𝓘(ℝ, E) ∞ φ ∧ φ q = p ∧ ∀ z, π (φ z) = π z)
+    {a b : ℝ} (hab : a ≤ b) {γ : ℝ → B}
+    (hγ : ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, F) ∞ γ (Icc a b)) :
+    ∃ f : ℝ → M, ContMDiffOn 𝓘(ℝ, ℝ) 𝓘(ℝ, E) ∞ f (Icc a b) ∧
+      ∀ t ∈ Icc a b, π (f t) = γ t := by
+  let S := Icc a b
+  let A : Set S := {t | ∃ u : ℝ, (t : ℝ) < u ∧ ∃ f : ℝ → M, LiftsOn (E := E) π γ S (Iio u) f}
+  have ha : (⟨a, left_mem_Icc.mpr hab⟩ : S) ∈ A := by
+    obtain ⟨l, r, hl, hr, f, hf⟩ := local_lift hπ hsurj hγ (left_mem_Icc.mpr hab)
+    refine ⟨r, hr, f, fun t ht htr => hf t ht ⟨hl.trans_le ht.1, htr⟩⟩
+  have ho : IsOpen A := by
+    rw [isOpen_iff_mem_nhds]
+    rintro t ⟨u, hu, f, hf⟩
+    apply mem_of_superset ((isOpen_Iio.preimage continuous_subtype_val).mem_nhds hu)
+    intro y hy
+    exact ⟨u, hy, f, hf⟩
+  have hclosed : IsClosed A := by
+    apply closure_subset_iff_isClosed.mp
+    intro t ht
+    obtain ⟨l, r, hlt, htr, g, hg⟩ := local_lift hπ hsurj hγ t.property
+    obtain ⟨c, hc, hgood⟩ :=
+      mem_closure_iff_nhds.mp ht _ ((isOpen_Ioo.preimage continuous_subtype_val).mem_nhds
+        (show (t : ℝ) ∈ Ioo l r from ⟨hlt, htr⟩))
+    obtain ⟨u, hcu, f, hf⟩ := hgood
+    have hc' : (c : ℝ) ∈ Ioo l r := hc
+    obtain ⟨φ, hφ, hφeq, hφπ⟩ := halign (f c) (g c)
+      ((hf c c.property hcu).2.trans (hg c c.property hc').2.symm)
+    have hg' : LiftsOn (E := E) π γ S (Ioo l r) (φ ∘ g) := by
+      intro y hy hy'
+      exact ⟨(hφ (g y)).comp_contMDiffWithinAt y (hg y hy hy').1,
+        (hφπ (g y)).trans (hg y hy hy').2⟩
+    obtain ⟨w, hw⟩ := join_lifts hπ hf hg' c.property hc'.1 hcu hc'.2 hφeq.symm
+    exact ⟨r, htr, w, hw⟩
+  let : PreconnectedSpace S := isPreconnected_iff_preconnectedSpace.mp isPreconnected_Icc
+  have hA : A = univ := IsClopen.eq_univ ⟨hclosed, ho⟩ ⟨_, ha⟩
+  have hb : (⟨b, right_mem_Icc.mpr hab⟩ : S) ∈ A := by rw [hA]; trivial
+  obtain ⟨u, hu, f, hf⟩ := hb
+  exact ⟨f, fun t ht => (hf t ht (ht.2.trans_lt hu)).1,
+    fun t ht => (hf t ht (ht.2.trans_lt hu)).2⟩
 
-end lift
+end OMA.P_mo_419306
 
-end OMA.T419306b
+open OMA.S_mo_419306 OMA.P_mo_419306
 
 theorem OMA.solution : type_of% @OMA.S_mo_419306.main := by
-  intro EG EM EB G M _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfree hπ a b hab γ hγ
-  refine OMA.T419306b.lifting _ hπ Quotient.mk_surjective ?_ a b hab γ hγ
-  intro x y hxy
-  obtain ⟨g, hg⟩ := MulAction.orbitRel_apply.1 (Quotient.exact hxy)
-  refine ⟨fun z => g • z, ?_, hg, fun z => Quotient.sound ⟨g, rfl⟩⟩
-  exact (contMDiff_const (I' := 𝓘(ℝ, EG))).smul contMDiff_id
+  intro EG EM EB G M
+  intros
+  rename_i hf hπ a b hab γ hγ
+  apply lift_interval hπ (show Surjective (orbitProjection G M) from Quotient.mk_surjective) _ hab hγ
+  intro p q hpq
+  obtain ⟨g, hg⟩ := Quotient.exact hpq
+  refine ⟨(g • ·), ContMDiffSMul.contMDiff_const_smul (I := 𝓘(ℝ, EG)) g, hg, ?_⟩
+  intro z
+  exact MulAction.orbitRel.Quotient.quotient_smul_eq
