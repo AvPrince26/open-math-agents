@@ -1,276 +1,203 @@
 import OMAStatements.S_mo_419707
+import Mathlib
+-- ID: mo-419707
+-- UTC: 2026-12-25T15:03:49Z
+-- SHA: 740a566f2615d7808e0bfad673911d8b444c71df
+-- Model: GPT-6
 
-/-!
-# Indiscernible ordinals as a first order scheme add no consistency strength to KP or to ZFC minus Power Set
+open OMA.S_mo_419707 FirstOrder FirstOrder.Language Filter Function
 
-Source: https://mathoverflow.net/questions/419707
-Credit: @Kay0k1
--/
-
-namespace Mo419707
-
-open OMA.S_mo_419707 FirstOrder Filter
-
-/-! ### Iterated ultrafilter quantifiers -/
-
-/-- A nonprincipal ultrafilter on the natural numbers. -/
-noncomputable def U : Ultrafilter ℕ := Ultrafilter.of atTop
-
-lemma U_gt (b : ℕ) : ∀ᶠ x in (U : Filter ℕ), b < x :=
-  (Ultrafilter.of_le (atTop : Filter ℕ)) (Ioi_mem_atTop b)
-
-/-- For almost all `x₀`, for almost all `x₁`, and so on, `P` holds. -/
-def A : (n : ℕ) → ((Fin n → ℕ) → Prop) → Prop
-  | 0, P => P Fin.elim0
-  | n + 1, P => ∀ᶠ x in (U : Filter ℕ), A n fun v => P (Fin.cons x v)
-
-lemma A_not : ∀ (n : ℕ) (P : (Fin n → ℕ) → Prop), A n (fun v => ¬ P v) ↔ ¬ A n P
-  | 0, _ => Iff.rfl
-  | n + 1, P => by
-    unfold A
-    rw [← Ultrafilter.eventually_not]
-    exact eventually_congr (Eventually.of_forall fun x => A_not n _)
-
-lemma A_decide (n : ℕ) (P : (Fin n → ℕ) → Prop) : A n fun v => (P v ↔ A n P) := by
-  by_cases h : A n P
-  · have : (fun v => (P v ↔ A n P)) = P := by
-      funext v
-      simp [h]
-    rwa [this]
-  · have : (fun v => (P v ↔ A n P)) = fun v => ¬ P v := by
-      funext v
-      simp [h]
-    rwa [this, A_not]
-
-/-- Properties of finite sequences of natural numbers. -/
-abbrev Pr : Type := Σ n : ℕ, ((Fin n → ℕ) → Prop)
-
-/-- Substitute `x` for the first variable. -/
-def sub (x : ℕ) : Pr → Pr
-  | ⟨0, P⟩ => ⟨0, P⟩
-  | ⟨n + 1, P⟩ => ⟨n, fun v => P (Fin.cons x v)⟩
-
-def Good (Q : Set Pr) : Prop := ∀ p ∈ Q, A p.1 p.2
-
-lemma step (Q : {Q : Set Pr // Q.Finite ∧ Good Q}) (b : ℕ) :
-    ∃ x, b < x ∧ Good (Q.1 ∪ sub x '' Q.1) := by
-  have h1 : ∀ᶠ x in (U : Filter ℕ), ∀ p ∈ Q.1, A (sub x p).1 (sub x p).2 := by
-    rw [Filter.eventually_all_finite Q.2.1]
-    rintro ⟨n, P⟩ hp
-    have := Q.2.2 _ hp
-    cases n with
-    | zero => exact Eventually.of_forall fun x => this
-    | succ n => exact this
-  obtain ⟨x, h2, h3⟩ := ((U_gt b).and h1).exists
-  refine ⟨x, h2, ?_⟩
-  rintro p (hp | ⟨q, hq, rfl⟩)
-  · exact Q.2.2 p hp
-  · exact h3 q hq
-
-/-- A sequence along which all properties in a finite good set hold. -/
-lemma homog (Q : Set Pr) (hf : Q.Finite) (hg : Good Q) : ∃ x : ℕ → ℕ, StrictMono x ∧
-    ∀ p ∈ Q, ∀ s : Fin p.1 → ℕ, StrictMono s → p.2 (x ∘ s) := by
-  choose g hg1 hg2 using step
-  let nx : {Q : Set Pr // Q.Finite ∧ Good Q} × ℕ → {Q : Set Pr // Q.Finite ∧ Good Q} × ℕ :=
-    fun s => ⟨⟨s.1.1 ∪ sub (g s.1 s.2) '' s.1.1, s.1.2.1.union (s.1.2.1.image _), hg2 _ _⟩,
-      g s.1 s.2⟩
-  let st : ℕ → {Q : Set Pr // Q.Finite ∧ Good Q} × ℕ := fun n =>
-    Nat.rec ⟨⟨Q, hf, hg⟩, 0⟩ (fun _ s => nx s) n
-  let x : ℕ → ℕ := fun n => (st (n + 1)).2
-  have hx : StrictMono x := strictMono_nat_of_lt_succ fun n => hg1 (st (n + 1)).1 (st (n + 1)).2
-  have hsub : ∀ n, ∀ p ∈ (st n).1.1, sub (x n) p ∈ (st (n + 1)).1.1 :=
-    fun n p hp => Or.inr ⟨p, hp, rfl⟩
-  have hmono : ∀ m n, m ≤ n → (st m).1.1 ⊆ (st n).1.1 := by
-    intro m n h
-    induction h with
-    | refl => exact subset_rfl
-    | step _ ih => exact ih.trans fun p hp => Or.inl hp
-  have key : ∀ (n : ℕ) (P : (Fin n → ℕ) → Prop) (r : ℕ), (⟨n, P⟩ : Pr) ∈ (st r).1.1 →
-      ∀ s : Fin n → ℕ, StrictMono s → (∀ i, r ≤ s i) → P (x ∘ s) := by
-    intro n
-    induction n with
-    | zero =>
-      intro P r h s _ _
-      have h1 : P Fin.elim0 := (st r).1.2.2 _ h
-      rwa [show x ∘ s = Fin.elim0 from Subsingleton.elim _ _]
-    | succ n ih =>
-      intro P r h s hs hr
-      have h1 := hsub (s 0) _ (hmono _ _ (hr 0) h)
-      have h2 := ih (fun v => P (Fin.cons (x (s 0)) v)) (s 0 + 1) h1 (fun i => s i.succ)
-        (hs.comp (Fin.strictMono_succ)) fun i => hs (Fin.succ_pos i)
-      have h3 : (Fin.cons (x (s 0)) (x ∘ fun i : Fin n => s i.succ) : Fin (n + 1) → ℕ) = x ∘ s := by
-        funext i
-        refine Fin.cases ?_ (fun i => ?_) i
-        · rfl
-        · rfl
-      rw [← h3]
-      exact h2
-  exact ⟨x, hx, fun p hp s hs => key p.1 p.2 0 hp s hs fun i => Nat.zero_le _⟩
-
-/-! ### Formulas -/
-
-abbrev memR : memLang.Relations 2 := MemRel.mem
-
-abbrev v0 (n : ℕ) : memLang.Term (Fin 1 ⊕ Fin n) := Language.Term.var (Sum.inl 0)
-
-open scoped FirstOrder
-
-def ordF : memLang.Formula (Fin 1) :=
-  ((memR.boundedFormula₂ (&0) (v0 2)).imp ((memR.boundedFormula₂ (&1) (&0)).imp
-    (memR.boundedFormula₂ (&1) (v0 2)))).all.all ⊓
-  ((memR.boundedFormula₂ (&0) (v0 1)).imp
-    ((memR.boundedFormula₂ (&1) (&0)).imp ((memR.boundedFormula₂ (&2) (&1)).imp
-      (memR.boundedFormula₂ (&2) (&0)))).all.all).all
-
-def ltF : memLang.Formula (Fin 2) :=
-  (memR.formula₂ (Language.Term.var 0) (Language.Term.var 1)) ⊓
-    ((Language.Term.var 0 : memLang.Term (Fin 2)).equal (Language.Term.var 1)).not
-
-section
-
-variable {M : Type} [memLang.Structure M]
-
-lemma real_ord (v : Fin 1 → M) : ordF.Realize v ↔ Ord (v 0) := by
-  simp only [ordF, Language.Formula.Realize, Language.BoundedFormula.realize_inf,
-    Language.BoundedFormula.realize_all, Language.BoundedFormula.realize_imp,
-    Language.BoundedFormula.realize_rel₂]
-  exact Iff.rfl
-
-lemma real_lt (v : Fin 2 → M) : ltF.Realize v ↔ Mem (v 0) (v 1) ∧ v 0 ≠ v 1 := by
-  simp only [ltF, Language.Formula.realize_inf, Language.Formula.realize_not,
-    Language.Formula.realize_rel₂, Language.Formula.realize_equal]
-  exact Iff.rfl
-
-/-- The natural numbers of a model. -/
-lemma naturals (h : Basic M) : ∃ k : ℕ → M, (∀ n, Ord (k n)) ∧
-    ∀ m n, m < n → Mem (k m) (k n) ∧ k m ≠ k n := by
-  obtain ⟨⟨z, hz⟩, hs⟩ := h
-  choose S hS using hs
-  let k : ℕ → M := fun n => Nat.rec z (fun _ a => S a) n
-  have hk : ∀ n x, Mem x (k n) ↔ ∃ m < n, x = k m := by
-    intro n
-    induction n with
-    | zero => exact fun x => ⟨fun h => (hz x h).elim, fun ⟨m, hm, _⟩ => absurd hm (Nat.not_lt_zero m)⟩
-    | succ n ih =>
-      intro x
-      refine (hS (k n) x).trans ?_
-      rw [ih]
-      constructor
-      · rintro (⟨m, hm, rfl⟩ | rfl)
-        · exact ⟨m, by omega, rfl⟩
-        · exact ⟨n, by omega, rfl⟩
-      · rintro ⟨m, hm, rfl⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hm with h | rfl
-        · exact Or.inl ⟨m, h, rfl⟩
-        · exact Or.inr rfl
-  have htr : ∀ n, Trans (k n) := by
-    intro n b c hb hc
-    obtain ⟨m, hm, rfl⟩ := (hk _ _).1 hb
-    obtain ⟨l, hl, rfl⟩ := (hk _ _).1 hc
-    exact (hk _ _).2 ⟨l, hl.trans hm, rfl⟩
-  have hirr : ∀ n, ¬ Mem (k n) (k n) := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | _ n ih =>
-      intro h
-      obtain ⟨m, hm, h1⟩ := (hk _ _).1 h
-      exact ih m hm (h1 ▸ h)
-  refine ⟨k, fun n => ⟨htr n, fun b hb => ?_⟩, fun m n h => ⟨(hk _ _).2 ⟨m, h, rfl⟩, fun h1 => ?_⟩⟩
-  · obtain ⟨m, -, rfl⟩ := (hk _ _).1 hb
-    exact htr m
-  · have h2 := (hk n (k m)).2 ⟨m, h, rfl⟩
-    rw [← h1] at h2
-    exact hirr m h2
-
-/-- Finitely many formulas can be made homogeneous on a finite subset of `I`. -/
-lemma finite_part (k : ℕ → M) {I : Type}
-    [LinearOrder I] (F : Finset (Σ n, memLang.Formula (Fin n))) (E : Finset I) :
-    ∃ a : I → ℕ, (∀ i ∈ E, ∀ j ∈ E, i < j → a i < a j) ∧
-      ∀ p ∈ F, ∀ s : Fin p.1 → I, StrictMono s → (∀ i, s i ∈ E) →
-        (p.2.Realize (k ∘ a ∘ s) ↔ A p.1 fun v => p.2.Realize (k ∘ v)) := by
-  classical
-  let tr : (Σ n, memLang.Formula (Fin n)) → Pr := fun p =>
-    ⟨p.1, fun v => (p.2.Realize (k ∘ v) ↔ A p.1 fun v => p.2.Realize (k ∘ v))⟩
-  obtain ⟨x, hx, hx'⟩ := homog (tr '' (F : Set (Σ n, memLang.Formula (Fin n))))
-    (F.finite_toSet.image _) (by
-      rintro _ ⟨p, -, rfl⟩
-      exact A_decide p.1 fun v => p.2.Realize (k ∘ v))
-  let e : I → ℕ := fun i => (E.filter (· < i)).card
-  have he : ∀ i ∈ E, ∀ j, i < j → e i < e j := by
-    intro i hi j hij
-    refine Finset.card_lt_card ⟨fun l hl => ?_, fun h => ?_⟩
-    · rw [Finset.mem_filter] at hl ⊢
-      exact ⟨hl.1, hl.2.trans hij⟩
-    · exact lt_irrefl i (Finset.mem_filter.1 (h (Finset.mem_filter.2 ⟨hi, hij⟩))).2
-  refine ⟨x ∘ e, fun i hi j _ hij => hx (he i hi j hij), fun p hp s hs hE => ?_⟩
-  exact hx' (tr p) ⟨p, hp, rfl⟩ (e ∘ s) fun i j hij => he _ (hE i) _ (hs hij)
-
-theorem exists_indisc (h : Basic M) (I : Type) [LinearOrder I] :
-    ∃ (N : Type) (_ : memLang.Structure N), memLang.ElementarilyEquivalent M N ∧ Nonempty N ∧
-      ∃ c : I → N, Indiscernibles c := by
-  classical
-  have hne : Nonempty M := ⟨h.1.choose⟩
-  obtain ⟨k, hk1, hk2⟩ := naturals h
-  let J : Type := Finset (Σ n, memLang.Formula (Fin n)) × Finset I
-  choose a ha1 ha2 using fun j : J => finite_part k j.1 j.2
-  let u : Ultrafilter J := Ultrafilter.of atTop
-  have hu : ∀ j : J, ∀ᶠ i in (u : Filter J), j ≤ i := fun j =>
-    (Ultrafilter.of_le (atTop : Filter J)) (mem_atTop j)
-  let N : Type := (u : Filter J).Product fun _ => M
-  let _ : Setoid ((j : J) → (fun _ : J => M) j) := (u : Filter J).productSetoid fun _ => M
-  let c : I → N := fun i => Quotient.mk' fun j : J => k (a j i)
-  have los : ∀ (n : ℕ) (φ : memLang.Formula (Fin n)) (s : Fin n → I),
-      φ.Realize (c ∘ s) ↔ ∀ᶠ j in (u : Filter J), φ.Realize fun i => k (a j (s i)) :=
-    fun n φ s => Language.Ultraproduct.realize_formula_cast (M := fun _ : J => M) (u := u) φ
-      fun i j => k (a j (s i))
-  refine ⟨N, inferInstance, ?_, ⟨Quotient.mk' fun _ => k 0⟩, c, ?_, ?_, ?_⟩
-  · rw [Language.elementarilyEquivalent_iff]
-    intro φ
-    rw [Language.Ultraproduct.sentence_realize (M := fun _ : J => M)]
-    exact (Filter.eventually_const).symm
-  · intro i
-    exact (real_ord (c ∘ fun _ => i)).1 ((los 1 ordF fun _ => i).2
-      (Eventually.of_forall fun j => (real_ord _).2 (hk1 _)))
-  · intro i i' hii
-    refine (real_lt (c ∘ ![i, i'])).1 ((los 2 ltF ![i, i']).2 ?_)
-    filter_upwards [hu (∅, {i, i'})] with j hj
-    refine (real_lt _).2 (hk2 _ _ (ha1 j i (hj.2 ?_) i' (hj.2 ?_) hii)) <;> simp
-  · intro n φ s t hs ht
-    have key : ∀ s : Fin n → I, StrictMono s →
-        (φ.Realize (c ∘ s) ↔ A n fun v => φ.Realize (k ∘ v)) := by
-      intro s hs
-      have h1 : ∀ᶠ j in (u : Filter J), ((φ.Realize fun i => k (a j (s i))) ↔
-          A n fun v => φ.Realize (k ∘ v)) := by
-        filter_upwards [hu ({⟨n, φ⟩}, Finset.univ.image s)] with j hj
-        exact ha2 j ⟨n, φ⟩ (hj.1 (Finset.mem_singleton_self _)) s hs fun i =>
-          hj.2 (Finset.mem_image_of_mem _ (Finset.mem_univ i))
-      rw [los, eventually_congr h1]
-      exact Filter.eventually_const
-    rw [key s hs, key t ht]
-
-end
-
-end Mo419707
-
-open OMA.S_mo_419707 Mo419707 FirstOrder in
+set_option maxHeartbeats 4000000 in
 theorem OMA.solution : type_of% @OMA.S_mo_419707.main := by
-  refine ⟨fun M _ h I _ => ?_, fun T hT I _ => ⟨?_, ?_⟩, ?_⟩
-  · obtain ⟨N, i, h1, -, h2⟩ := exists_indisc h I
-    exact ⟨N, i, h1, h2⟩
-  · rintro ⟨M⟩
-    obtain ⟨N, i, h1, h2, h3⟩ := exists_indisc (hT M inferInstance) I
-    exact ⟨N, i, h2, (h1.theory_model_iff).1 inferInstance, h3⟩
-  · rintro ⟨N, i, h1, h2, -⟩
-    exact Language.Theory.Model.isSatisfiable N
-  · rintro N _ I _ _ c ⟨-, h2, h3⟩ i ⟨φ, hφ⟩
+  classical
+  have build (M : Type) [memLang.Structure M] (hM : Basic M) (I : Type) [LinearOrder I] :
+      ∃ (N : Type) (_ : memLang.Structure N), Nonempty N ∧ memLang.ElementarilyEquivalent M N ∧
+        ∃ c : I → N, Indiscernibles c := by
+    obtain ⟨⟨z, hz⟩, hs⟩ := hM
+    let : Nonempty M := ⟨z⟩
+    choose succ hsucc using hs
+    let f : ℕ → M := Nat.rec z (fun _ x => succ x)
+    have step (n : ℕ) (x : M) : Mem x (f (n+1)) ↔ Mem x (f n) ∨ x = f n :=
+      hsucc (f n) x
+    have ord (n : ℕ) : OMA.S_mo_419707.Ord (f n) := by
+      induction n with
+      | zero => exact ⟨fun b _ h => (hz b h).elim, fun b h => (hz b h).elim⟩
+      | succ n ih =>
+        constructor
+        · intro b c hb hc
+          apply (step n c).mpr
+          rcases (step n b).mp hb with h | rfl
+          · exact Or.inl (ih.1 b c h hc)
+          · exact Or.inl hc
+        · intro b hb
+          rcases (step n b).mp hb with h | rfl
+          · exact ih.2 b h
+          · exact ih.1
+    have irr (n : ℕ) : ¬ Mem (f n) (f n) := by
+      induction n with
+      | zero => exact hz z
+      | succ n ih =>
+        intro h
+        have h' := (step n (f n)).mpr (Or.inr rfl)
+        rcases (step n _).mp h with h | h
+        · exact ih ((ord n).1 _ _ h h')
+        · rw [h] at h'; exact ih h'
+    have inc (i j : ℕ) (h : i < j) : Mem (f i) (f j) := by
+      induction j with
+      | zero => omega
+      | succ j ih =>
+        apply (step j _).mpr
+        rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ h) with rfl | hl
+        · exact Or.inr rfl
+        · exact Or.inl (ih hl)
+    -- Iterated ultrafilter quantification in the order of the tuple.
+    let U := Ultrafilter.of (atTop : Filter ℕ)
+    let D : (n : ℕ) → ((Fin n → ℕ) → Prop) → Prop :=
+      Nat.rec (motive := fun n => ((Fin n → ℕ) → Prop) → Prop)
+        (fun P => P (fun i => Fin.elim0 i))
+        (fun n d P => ∀ᶠ k in (U : Filter ℕ), d (fun x => P (Fin.cons k x)))
+    have finiteLaw (s : Finset I) : ∃ W : Ultrafilter (I → ℕ),
+        ∀ (n : ℕ) (t : Fin n → I), StrictMono t → (∀ j, t j ∈ s) →
+        ∀ P : (Fin n → ℕ) → Prop,
+          (∀ᶠ g in (W : Filter (I → ℕ)), P (g ∘ t)) ↔ D n P := by
+      induction s using Finset.induction_on_min with
+      | empty =>
+        refine ⟨pure (fun _ => 0), ?_⟩
+        rintro (_ | n) t ht hm P
+        · change P ((fun _ => 0) ∘ t) ↔ P _
+          rw [Subsingleton.elim ((fun _ : I => (0 : ℕ)) ∘ t) (fun i => Fin.elim0 i)]
+        · simpa using hm 0
+      | insert i s hi ih =>
+        obtain ⟨W, hw⟩ := ih
+        refine ⟨U.bind (fun k => W.map (fun g => update g i k)), ?_⟩
+        intro n t ht hm P
+        change (∀ᶠ k in (U : Filter ℕ), ∀ᶠ g in (W : Filter (I → ℕ)),
+          P (update g i k ∘ t)) ↔ D n P
+        by_cases hit : ∃ j, t j = i
+        · cases n with
+          | zero => obtain ⟨j, _⟩ := hit; exact Fin.elim0 j
+          | succ n =>
+            obtain ⟨j, hj⟩ := hit
+            have he : t 0 = i := by
+              rcases Finset.mem_insert.mp (hm 0) with h | h
+              · exact h
+              · exact absurd (ht.monotone (Fin.zero_le j)) (not_le.mpr (hj.symm ▸ hi _ h : t j < t 0))
+            have ne (l : Fin n) : t l.succ ≠ i := ne_of_gt (he ▸ ht (Fin.succ_pos l) : i < t l.succ)
+            have mem (l : Fin n) : t l.succ ∈ s := (Finset.mem_insert.mp (hm _)).resolve_left (ne l)
+            change _ ↔ ∀ᶠ k in (U : Filter ℕ), D n (fun x => P (Fin.cons k x))
+            apply eventually_congr
+            exact Eventually.of_forall fun k => by
+              rw [← hw n (t ∘ Fin.succ) (ht.comp Fin.strictMono_succ) mem]
+              apply eventually_congr
+              exact Eventually.of_forall fun g => by
+                have eq : update g i k ∘ t = Fin.cons k (g ∘ (t ∘ Fin.succ)) := by
+                  funext l
+                  cases l using Fin.cases with
+                  | zero => simp [he]
+                  | succ l => simp [ne l]
+                rw [eq]
+        · push Not at hit
+          have mem (j : Fin n) : t j ∈ s := (Finset.mem_insert.mp (hm j)).resolve_left (hit j)
+          have eq (k : ℕ) (g : I → ℕ) : update g i k ∘ t = g ∘ t := by
+            funext j
+            exact update_of_ne (hit j) _ _
+          simp only [eq, eventually_const, hw n t ht mem]
+    choose W hw using finiteLaw
+    let V := Ultrafilter.of (atTop : Filter (Finset I))
+    let F := V.bind W
+    have law (n : ℕ) (t : Fin n → I) (ht : StrictMono t) (P : (Fin n → ℕ) → Prop) :
+        (∀ᶠ g in (F : Filter (I → ℕ)), P (g ∘ t)) ↔ D n P := by
+      change (∀ᶠ s in (V : Filter (Finset I)), ∀ᶠ g in (W s : Filter (I → ℕ)),
+        P (g ∘ t)) ↔ D n P
+      apply Iff.trans _ (eventually_const (f := (V : Filter (Finset I))))
+      apply eventually_congr
+      filter_upwards [(eventually_ge_atTop (Finset.univ.image t)).filter_mono
+        (Ultrafilter.of_le (atTop : Filter (Finset I)))] with s hs'
+      exact hw s n t ht (fun j => hs' (Finset.mem_image_of_mem t (Finset.mem_univ j))) P
+    have lt (i j : I) (h : i < j) : ∀ᶠ g in (F : Filter (I → ℕ)), g i < g j := by
+      have ht : StrictMono ![i,j] := by
+        intro a b hab
+        fin_cases a <;> fin_cases b <;> first | exact h | exact absurd hab (by decide)
+      apply (law 2 ![i,j] ht (fun x => x 0 < x 1)).mpr
+      change ∀ᶠ k in (U : Filter ℕ), ∀ᶠ l in (U : Filter ℕ), k < l
+      exact Eventually.of_forall fun k => (eventually_gt_atTop k).filter_mono (Ultrafilter.of_le _)
+    let A := I → ℕ
+    let B : A → Type := fun _ => M
+    let N := (F : Filter A).Product B
+    let mk : (A → M) → N := fun x => Quotient.mk _ x
+    let v : I → A → M := fun i g => f (g i)
+    let c : I → N := mk ∘ v
+    have rep (a : N) : ∃ x, mk x = a := Quotient.exists_rep a
+    have mem (x y : A → M) : Mem (mk x) (mk y) ↔ ∀ᶠ g in (F : Filter A), Mem (x g) (y g) := by
+      unfold Mem
+      have ex : ![mk x, mk y] = fun i => mk (![x,y] i) := by
+        funext i; fin_cases i <;> rfl
+      rw [ex]
+      refine Iff.trans (relMap_quotient_mk' (L := memLang)
+        (s := (F : Filter A).productSetoid B) MemRel.mem ![x,y]) ?_
+      change (∀ᶠ g in (F : Filter A), Structure.RelMap (L := memLang) MemRel.mem
+        (fun i => ![x,y] i g)) ↔ _
+      apply eventually_congr
+      exact Eventually.of_forall fun g => by
+        have eq : (fun i => ![x,y] i g) = ![x g,y g] := by
+          funext i; fin_cases i <;> rfl
+        rw [eq]
+    have tr (x : A → M) (hx : ∀ᶠ g in (F : Filter A), OMA.S_mo_419707.Trans (x g)) :
+        OMA.S_mo_419707.Trans (mk x) := by
+      intro b d
+      obtain ⟨y, rfl⟩ := rep b
+      obtain ⟨w, rfl⟩ := rep d
+      rw [mem, mem, mem]
+      intro h1 h2
+      filter_upwards [hx, h1, h2] with g hg h1 h2
+      exact hg _ _ h1 h2
+    refine ⟨N, inferInstance, ⟨mk (fun _ => z)⟩, ?_, c, ?_, ?_, ?_⟩
+    · apply elementarilyEquivalent_iff.mpr
+      intro φ
+      exact ((Ultraproduct.sentence_realize (M := B) (u := F) φ).trans (eventually_const (f := (F : Filter A)) (p := M ⊨ φ))).symm
+    · intro i
+      refine ⟨tr (v i) (Eventually.of_forall fun g => (ord (g i)).1), ?_⟩
+      intro b hb
+      obtain ⟨x, rfl⟩ := rep b
+      exact tr x (((mem x (v i)).mp hb).mono fun g hg => (ord (g i)).2 _ hg)
+    · intro i j hij
+      refine ⟨(mem (v i) (v j)).mpr ((lt i j hij).mono fun g hg => inc _ _ hg), ?_⟩
+      intro he
+      have eq : ∀ᶠ g in (F : Filter A), v i g = v j g :=
+        Quotient.exact (s := (F : Filter A).productSetoid B) he
+      obtain ⟨g, hg, heq⟩ := ((lt i j hij).and eq).exists
+      change f (g i) = f (g j) at heq
+      have hmem := inc _ _ hg
+      rw [heq] at hmem
+      exact irr (g j) hmem
+    · intro n φ s t hs ht
+      have same (r : Fin n → I) (hr : StrictMono r) :
+          φ.Realize (c ∘ r) ↔ D n (fun x => φ.Realize (f ∘ x)) :=
+        (Ultraproduct.realize_formula_cast (M := B) (u := F) φ (v ∘ r)).trans
+          (law n r hr (fun x => φ.Realize (f ∘ x)))
+      exact (same s hs).trans (same t ht).symm
+  refine ⟨?_, ?_, ?_⟩
+  · intro M _ hM I _
+    obtain ⟨N, inst, _, he, hc⟩ := build M hM I
+    exact ⟨N, inst, he, hc⟩
+  · intro T hT I _
+    constructor
+    · rintro ⟨M⟩
+      obtain ⟨N, inst, hn, he, hc⟩ := build M (hT M inferInstance) I
+      exact ⟨N, inst, hn, he.theory_model_iff.mp inferInstance, hc⟩
+    · rintro ⟨N, inst, hn, ht, _⟩
+      exact ⟨Theory.ModelType.of T N⟩
+  · intro N _ I _ _ c hc i hd
+    obtain ⟨φ, hφ⟩ := hd
     obtain ⟨j, hj⟩ := exists_ne i
-    have h4 := h3 1 φ ![i] ![j] (Subsingleton.strictMono _) (Subsingleton.strictMono _)
-    have h5 : ∀ l, c ∘ ![l] = ![c l] := fun l => by
-      funext m
-      fin_cases m
-      rfl
-    rw [h5, h5, hφ, hφ] at h4
-    have h6 := h4.1 rfl
-    rcases lt_or_gt_of_ne hj with h | h
-    · exact (h2 _ _ h).2 h6
-    · exact (h2 _ _ h).2 h6.symm
+    have e (k : I) : c ∘ (fun _ : Fin 1 => k) = ![c k] := by
+      funext a; fin_cases a; rfl
+    have h := hc.2.2 1 φ (fun _ => i) (fun _ => j)
+      (fun a b hab => (hab.ne (Subsingleton.elim a b)).elim)
+      (fun a b hab => (hab.ne (Subsingleton.elim a b)).elim)
+    rw [e, e, hφ, hφ] at h
+    have eq := h.mp rfl
+    rcases lt_or_gt_of_ne hj with hlt | hgt
+    · exact (hc.2.1 j i hlt).2 eq
+    · exact (hc.2.1 i j hgt).2 eq.symm
+
