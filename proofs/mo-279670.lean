@@ -1,651 +1,581 @@
 import OMAStatements.S_mo_279670
-import Mathlib
+import Mathlib.Analysis.Matrix.Order
+import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
+import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic
 
 open MeasureTheory Set
 
-namespace OMA.P279670
+namespace OMAH
 
-theorem quad_bound {K : ℕ} (hK : 0 < K) (e : Fin K → Fin K → ℝ) (he0 : ∀ a b, 0 ≤ e a b)
-    (he1 : ∀ a b, e a b ≤ 1 / K) (x : Fin K → ℝ) :
-    ∑ a, ∑ b, x a * e a b * x b ≤ ∑ a, x a ^ 2 := by
-  have h1 : ∑ a, ∑ b, x a * e a b * x b ≤ ∑ a, ∑ b, |x a| * (1 / (K:ℝ)) * |x b| := by
-    apply Finset.sum_le_sum; intro a _; apply Finset.sum_le_sum; intro b _
-    calc x a * e a b * x b ≤ |x a * e a b * x b| := le_abs_self _
-      _ = |x a| * e a b * |x b| := by rw [abs_mul, abs_mul, abs_of_nonneg (he0 a b)]
-      _ ≤ |x a| * (1 / K) * |x b| := by
-          gcongr
-          exact he1 a b
-  have h2 : ∑ a, ∑ b, |x a| * (1 / (K:ℝ)) * |x b| = (1 / K) * (∑ a, |x a|) ^ 2 := by
-    rw [sq, Finset.sum_mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    ring
-  have h3 : (∑ a, |x a|) ^ 2 ≤ K * ∑ a, |x a| ^ 2 := by
-    have := sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (Fin K))) (f := fun a => |x a|)
-    simpa using this
-  have h4 : ∑ a, |x a| ^ 2 = ∑ a, x a ^ 2 := by simp [sq_abs]
-  have hKpos : (0:ℝ) < K := by exact_mod_cast hK
-  calc _ ≤ _ := h1
-    _ = (1 / K) * (∑ a, |x a|) ^ 2 := h2
-    _ ≤ (1 / K) * (K * ∑ a, x a ^ 2) := by rw [← h4]; gcongr
-    _ = _ := by field_simp
+lemma ae_linIndep (N : ℕ) : ∀ k, k ≤ N → ∀ᵐ v : Fin k → (Fin N → ℝ), LinearIndependent ℝ v := by
+  intro k
+  induction k with
+  | zero => intro _; exact Filter.Eventually.of_forall (fun v => linearIndependent_empty_type)
+  | succ k ih =>
+    intro hk
+    have hmp := volume_preserving_piFinSuccAbove (fun _ : Fin (k+1) => Fin N → ℝ) 0
+    set S : Set ((Fin N → ℝ) × (Fin k → Fin N → ℝ)) :=
+      {z | LinearIndependent ℝ (Fin.cons z.1 z.2 : Fin (k+1) → Fin N → ℝ)} with hSdef
+    have hS : MeasurableSet S := by
+      refine (isOpen_setOfPred_linearIndependent.preimage ?_).measurableSet
+      exact continuous_pi (fun i => by
+        refine Fin.cases ?_ (fun j => ?_) i
+        · simpa using continuous_fst
+        · simp only [Fin.cons_succ]; fun_prop)
+    have hae : ∀ᵐ z ∂((volume : Measure (Fin N → ℝ)).prod (volume : Measure (Fin k → Fin N → ℝ))), z ∈ S := by
+      rw [Measure.ae_prod_mem_iff_ae_ae_mem hS]
+      rw [Measure.ae_ae_comm (p := fun x w => (x, w) ∈ S) hS]
+      filter_upwards [ih (by omega)] with w hw
+      have hne : Submodule.span ℝ (range w) ≠ ⊤ := by
+        intro h
+        have := finrank_le_of_span_eq_top h
+        simp at this
+        omega
+      have h0 := Measure.addHaar_submodule (volume : Measure (Fin N → ℝ)) _ hne
+      filter_upwards [measure_eq_zero_iff_ae_notMem.mp h0] with x hx
+      exact linearIndependent_finCons.mpr ⟨hw, hx⟩
+    have := hmp.quasiMeasurePreserving.tendsto_ae.eventually hae
+    filter_upwards [this] with v hv
+    simp only [hSdef, mem_ofPred_eq, MeasurableEquiv.piFinSuccAbove_apply] at hv
+    convert hv using 1
+    ext i : 1
+    refine Fin.cases ?_ (fun j => ?_) i <;> simp [Fin.tail]
 
-theorem H_psd {K : ℕ} (hK : 0 < K) (e : Fin K → Fin K → ℝ) (he0 : ∀ a b, 0 ≤ e a b)
-    (he1 : ∀ a b, e a b ≤ 1 / K) (hsymm : ∀ a b, e a b = e b a) :
-    (Matrix.of fun a b : Fin K => (if a = b then (1:ℝ) / 2 else 0) - e a b / 2).PosSemidef := by
-  refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg ?_ fun x => ?_
-  · ext a b
-    simp only [Matrix.conjTranspose_apply, Matrix.of_apply, star_trivial]
-    rw [hsymm a b]
-    by_cases h : a = b
-    · subst h; rfl
-    · rw [if_neg h, if_neg (Ne.symm h)]
-  · have hq := quad_bound hK e he0 he1 x
-    have : dotProduct (star x) (Matrix.mulVec (Matrix.of fun a b : Fin K =>
-        (if a = b then (1:ℝ) / 2 else 0) - e a b / 2) x) = (1 / 2) * (∑ a, x a ^ 2 - ∑ a, ∑ b, x a * e a b * x b) := by
-      simp only [dotProduct, Matrix.mulVec, Matrix.of_apply, star_trivial, sub_mul, ite_mul,
-        zero_mul, Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, if_true, mul_sub,
-        Finset.mul_sum, Pi.star_apply]
-      congr 1
-      · refine Finset.sum_congr rfl fun a _ => ?_; ring
-      · refine Finset.sum_congr rfl fun a _ => ?_
-        refine Finset.sum_congr rfl fun b _ => ?_; ring
-    rw [this]
-    nlinarith
+lemma aff_of_lin {E : Type*} [AddCommGroup E] [Module ℝ E] {k : ℕ} (x : E) (q : Fin k → E)
+    (h : LinearIndependent ℝ (fun i => q i - x)) : AffineIndependent ℝ (Fin.cons x q : Fin (k+1) → E) := by
+  rw [affineIndependent_iff_linearIndependent_vsub ℝ _ (0 : Fin (k+1))]
+  let e : Fin k ≃ {i : Fin (k+1) // i ≠ 0} := Equiv.ofBijective
+    (fun j => ⟨j.succ, Fin.succ_ne_zero j⟩) ⟨fun a b hab => by simpa using hab,
+      fun ⟨i, hi⟩ => by
+        obtain ⟨j, rfl⟩ := Fin.exists_succ_eq.mpr hi
+        exact ⟨j, rfl⟩⟩
+  have heq : (fun i : {y : Fin (k+1) // y ≠ 0} =>
+      (Fin.cons x q : Fin (k+1) → E) i -ᵥ (Fin.cons x q : Fin (k+1) → E) 0) ∘ e
+      = fun i => q i - x := by
+    funext j
+    show (Fin.cons x q : Fin (k+1) → E) j.succ -ᵥ (Fin.cons x q : Fin (k+1) → E) 0 = q j - x
+    simp [vsub_eq_sub]
+  rw [← linearIndependent_equiv e, heq]; exact h
 
-open scoped MatrixOrder in
-theorem gram_realize {K M : ℕ} (hKM : K ≤ M) (G : Matrix (Fin K) (Fin K) ℝ) (hG : G.PosSemidef) :
-    ∃ w : Fin K → EuclideanSpace ℝ (Fin M), ∀ i j, inner ℝ (w i) (w j) = G i j := by
-  obtain ⟨B, hB⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp
-    (Matrix.nonneg_iff_posSemidef.mpr hG)
-  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hKM
-  refine ⟨fun i => WithLp.toLp 2 (Fin.append (fun k => B k i) (fun _ : Fin r => (0:ℝ))),
-    fun i j => ?_⟩
-  rw [hB]
-  simp [PiLp.inner_apply, Fin.sum_univ_add, Matrix.mul_apply, Matrix.star_eq_conjTranspose]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  ring
+lemma ae_affIndep (N k : ℕ) (hk : k ≤ N) :
+    ∀ᵐ p : Fin (k+1) → (Fin N → ℝ), AffineIndependent ℝ p := by
+  have hmp := volume_preserving_piFinSuccAbove (fun _ : Fin (k+1) => Fin N → ℝ) 0
+  set S : Set ((Fin N → ℝ) × (Fin k → Fin N → ℝ)) :=
+    {z | AffineIndependent ℝ (Fin.cons z.1 z.2 : Fin (k+1) → Fin N → ℝ)} with hSdef
+  have hS : MeasurableSet S := by
+    refine (isOpen_setOfPred_affineIndependent (𝕜 := ℝ) (E := Fin N → ℝ)
+      (ι := Fin (k+1))).preimage ?_ |>.measurableSet
+    exact continuous_pi (fun i => by
+      refine Fin.cases ?_ (fun j => ?_) i
+      · simpa using continuous_fst
+      · simp only [Fin.cons_succ]; fun_prop)
+  have hae : ∀ᵐ z ∂((volume : Measure (Fin N → ℝ)).prod (volume : Measure (Fin k → Fin N → ℝ))), z ∈ S := by
+    rw [Measure.ae_prod_mem_iff_ae_ae_mem hS]
+    refine Filter.Eventually.of_forall (fun x => ?_)
+    have hmp2 := measurePreserving_sub_right (volume : Measure (Fin k → Fin N → ℝ)) (fun _ => x)
+    filter_upwards [hmp2.quasiMeasurePreserving.tendsto_ae.eventually (ae_linIndep N k hk)] with q hq
+    exact aff_of_lin x q hq
+  have := hmp.quasiMeasurePreserving.tendsto_ae.eventually hae
+  filter_upwards [this] with v hv
+  simp only [hSdef, mem_ofPred_eq, MeasurableEquiv.piFinSuccAbove_apply] at hv
+  convert hv using 1
+  ext i : 1
+  refine Fin.cases ?_ (fun j => ?_) i <;> simp [Fin.tail]
 
-theorem exists_lin {ι V W : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W]
-    {v : ι → V} (hv : LinearIndependent ℝ v) (u : ι → W) :
-    ∃ T : V →ₗ[ℝ] W, ∀ i, T (v i) = u i := by
-  obtain ⟨g, hg⟩ := LinearMap.exists_extend ((Finsupp.linearCombination ℝ u).comp hv.repr)
+lemma ae_main (N K : ℕ) (h2 : 2 ≤ K) (hK : K ≤ N+1) :
+    ∀ᵐ p : Fin K → Fin N → ℝ, AffineIndependent ℝ
+      (fun i => (WithLp.toLp 2 (p i) : OMA.S_mo_279670.Space N)) := by
+  obtain ⟨k, rfl⟩ : ∃ k, K = k+1 := ⟨K-1, by omega⟩
+  filter_upwards [ae_affIndep N k (by omega)] with p hp
+  exact hp.map' ((WithLp.linearEquiv 2 ℝ (Fin N → ℝ)).symm.toLinearMap.toAffineMap)
+    (WithLp.linearEquiv 2 ℝ _).symm.injective
+
+lemma dense_main (N K : ℕ) (h2 : 2 ≤ K) (hK : K ≤ N+1) :
+    Dense {p : Fin K → OMA.S_mo_279670.Space N | AffineIndependent ℝ p} := by
+  have hd := Measure.dense_of_ae (μ := (volume : Measure (Fin K → Fin N → ℝ))) (ae_main N K h2 hK)
+  let ψ : (Fin K → Fin N → ℝ) → (Fin K → OMA.S_mo_279670.Space N) := fun p i => WithLp.toLp 2 (p i)
+  have hc : Continuous ψ := continuous_pi fun i => (PiLp.continuous_toLp 2 _).comp (continuous_apply i)
+  have hs : Function.Surjective ψ := fun q => ⟨fun i => (q i).ofLp, by simp [ψ]⟩
+  refine (hs.denseRange.dense_image hc hd).mono ?_
+  rintro _ ⟨p, hp, rfl⟩
+  exact hp
+
+lemma exists_lin {V W : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W] {ι : Type*}
+    (v : ι → V) (hv : LinearIndependent ℝ v) (w : ι → W) :
+    ∃ T : V →ₗ[ℝ] W, ∀ i, T (v i) = w i := by
+  obtain ⟨g, hg⟩ := LinearMap.exists_extend ((Module.Basis.span hv).constr ℝ w)
   refine ⟨g, fun i => ?_⟩
-  have := LinearMap.congr_fun hg ⟨v i, Submodule.subset_span (Set.mem_range_self i)⟩
-  simp only [LinearMap.comp_apply, Submodule.subtype_apply] at this
-  rw [this, hv.repr_eq_single i _ rfl, Finsupp.linearCombination_single, one_smul]
+  have := congrArg (fun f => f (Module.Basis.span hv i)) hg
+  simp only [LinearMap.coe_comp, Function.comp_apply, Submodule.subtype_apply,
+    Module.Basis.constr_basis, Module.Basis.coe_span_apply] at this
+  exact this
 
-theorem prof_anti (K : ℕ) (hK : 2 ≤ K) : StrictAntiOn (OMA.S_mo_279670.profile K) (Ici 0) := by
-  intro a ha b hb hab
-  simp only [Set.mem_Ici] at ha hb
-  unfold OMA.S_mo_279670.profile
-  have hKpos : (0:ℝ) < K := by exact_mod_cast (by omega : 0 < K)
-  apply Real.sqrt_lt_sqrt
-  · positivity
-  · have h0 : a ^ 2 < b ^ 2 := pow_lt_pow_left₀ hab ha two_ne_zero
-    have h1 : (K:ℝ) * (1 + a ^ 2) < K * (1 + b ^ 2) := by
-      apply mul_lt_mul_of_pos_left _ hKpos; linarith
-    have : 1 / ((K:ℝ) * (1 + b ^ 2)) < 1 / (K * (1 + a ^ 2)) :=
-      one_div_lt_one_div_of_lt (by positivity) h1
-    linarith
+open scoped MatrixOrder Matrix.Norms.L2Operator in
+lemma gram_sqrt {K : ℕ} (G : Matrix (Fin K) (Fin K) ℝ) (hG : G.PosSemidef) :
+    ∃ B : Matrix (Fin K) (Fin K) ℝ, G = B.transpose * B := by
+  have h0 : 0 ≤ G := Matrix.nonneg_iff_posSemidef.mpr hG
+  obtain ⟨b, hb⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp h0
+  exact ⟨b, hb⟩
 
-theorem realize_main {N M K : ℕ} (hNM : N < M) (hK2 : 2 ≤ K) (hKN : K ≤ N + 1)
+lemma psd_aux (K : ℕ) (hK : 0 < K) (c : Fin K → Fin K → ℝ) (hc0 : ∀ i j, 0 ≤ c i j)
+    (hc1 : ∀ i j, c i j * K ≤ 1) (hcs : ∀ i j, c i j = c j i) :
+    Matrix.PosSemidef (Matrix.of fun i j =>
+      (if i = j then (1/2 + 1/(2*(K:ℝ))) else 0) - c i j / 2) := by
+  have hKr : (0:ℝ) < K := by exact_mod_cast hK
+  apply Matrix.PosSemidef.of_dotProduct_mulVec_nonneg
+  · ext i j
+    simp [Matrix.conjTranspose_apply, hcs i j, eq_comm]
+  · intro x
+    simp only [star_trivial, dotProduct, Matrix.mulVec, Matrix.of_apply]
+    set a : ℝ := 1/2 + 1/(2*(K:ℝ))
+    have hterm : ∀ i j, (if i = j then a * x i * x j else 0) - (x i^2 + x j^2)/(4*K)
+        ≤ x i * (((if i = j then a else 0) - c i j / 2) * x j) := by
+      intro i j
+      have h1 := mul_nonneg (hc0 i j) (sq_nonneg (x i - x j))
+      have h2 := mul_nonneg (sub_nonneg.2 (hc1 i j)) (add_nonneg (sq_nonneg (x i)) (sq_nonneg (x j)))
+      have key : c i j * (x i * x j) ≤ (x i^2 + x j^2) / (2*K) := by
+        rw [le_div_iff₀ (by positivity)]; nlinarith
+      have key2 : (x i^2 + x j^2)/(4*K) = (x i^2 + x j^2) / (2*K) / 2 := by
+        field_simp; ring
+      split_ifs <;> nlinarith
+    have hsum : ∑ i, ∑ j, ((if i = j then a * x i * x j else 0) - (x i^2 + x j^2)/(4*K))
+        = (a - 1/2) * ∑ i, x i ^ 2 := by
+      simp only [Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, if_true,
+        ← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+        Fintype.card_fin, nsmul_eq_mul]
+      have e1 : ∑ i, a * x i * x i = a * ∑ i, x i ^ 2 := by
+        rw [Finset.mul_sum]; apply Finset.sum_congr rfl; intro i _; ring
+      rw [e1, ← Finset.mul_sum]
+      field_simp
+      ring
+    have hpos : 0 ≤ (a - 1/2) * ∑ i, x i ^ 2 := by
+      apply mul_nonneg
+      · have : 0 ≤ 1/(2*(K:ℝ)) := by positivity
+        simp only [a]; linarith
+      · positivity
+    calc (0:ℝ) ≤ _ := hpos
+      _ = _ := hsum.symm
+      _ ≤ _ := by
+        apply Finset.sum_le_sum; intro i _
+        rw [Finset.mul_sum]
+        apply Finset.sum_le_sum; intro j _
+        exact hterm i j
+
+lemma realize_main (N M K : ℕ) (hNM : N < M) (h2 : 2 ≤ K) (hK : K ≤ N+1)
     (p : Fin K → OMA.S_mo_279670.Space N) (hp : AffineIndependent ℝ p) :
     OMA.S_mo_279670.realizes M p (OMA.S_mo_279670.profile K) := by
-  classical
-  have hK : 0 < K := by omega
-  have hKpos : (0:ℝ) < K := by exact_mod_cast hK
-  let i0 : Fin K := ⟨0, hK⟩
-  let e : Fin K → Fin K → ℝ := fun a b =>
-    if a = b then 0 else 1 / ((K:ℝ) * (1 + dist (p a) (p b) ^ 2))
-  have he0 : ∀ a b, 0 ≤ e a b := by
-    intro a b; simp only [e]; split_ifs <;> positivity
-  have he1 : ∀ a b, e a b ≤ 1 / K := by
-    intro a b; simp only [e]; split_ifs
-    · positivity
-    · apply one_div_le_one_div_of_le hKpos
-      nlinarith [sq_nonneg (dist (p a) (p b))]
-  have hsymm : ∀ a b, e a b = e b a := by
-    intro a b; simp only [e]
-    by_cases h : a = b
-    · subst h; rfl
-    · rw [if_neg h, if_neg (Ne.symm h), dist_comm]
-  obtain ⟨w, hw⟩ := gram_realize (by omega : K ≤ M) _ (H_psd hK e he0 he1 hsymm)
-  have hli := (affineIndependent_iff_linearIndependent_vsub ℝ p i0).mp hp
-  obtain ⟨T, hT⟩ := exists_lin hli (fun i => w i - w i0)
-  have hTi : ∀ i, T (p i) = T (p i0) + (w i - w i0) := by
+  have hK0 : 0 < K := by omega
+  have hKr : (0:ℝ) < K := by exact_mod_cast hK0
+  set c : Fin K → Fin K → ℝ := fun i j => 1 / ((K:ℝ) * (1 + dist (p i) (p j) ^ 2)) with hc
+  have hc0 : ∀ i j, 0 ≤ c i j := fun i j => by simp only [hc]; positivity
+  have hc1 : ∀ i j, c i j * K ≤ 1 := by
+    intro i j; simp only [hc]
+    rw [div_mul_eq_mul_div, div_le_one (by positivity)]
+    nlinarith [sq_nonneg (dist (p i) (p j))]
+  have hcs : ∀ i j, c i j = c j i := fun i j => by simp only [hc, dist_comm]
+  obtain ⟨B, hB⟩ := gram_sqrt _ (psd_aux K hK0 c hc0 hc1 hcs)
+  have hG : ∀ i j, ∑ k, B k i * B k j = (if i = j then (1/2 + 1/(2*(K:ℝ))) else 0) - c i j / 2 := by
+    intro i j
+    have := congrFun (congrFun hB i) j
+    simp only [Matrix.of_apply, Matrix.mul_apply, Matrix.transpose_apply] at this
+    rw [← this]
+  obtain ⟨r, rfl⟩ : ∃ r, M = K + r := ⟨M - K, by omega⟩
+  let w : Fin K → OMA.S_mo_279670.Space (K + r) := fun i =>
+    WithLp.toLp 2 (fun m : Fin (K+r) => if h : (m:ℕ) < K then B ⟨m, h⟩ i else 0)
+  have hw : ∀ i j, i ≠ j → dist (w i) (w j) = OMA.S_mo_279670.profile K (dist (p i) (p j)) := by
+    intro i j hij
+    rw [EuclideanSpace.dist_eq, Fin.sum_univ_add]
+    simp [w, Real.dist_eq, sq_abs]
+    unfold OMA.S_mo_279670.profile
+    congr 1
+    have : ∑ k, (B k i - B k j)^2
+        = ∑ k, B k i * B k i + ∑ k, B k j * B k j - 2 * ∑ k, B k i * B k j := by
+      rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+      apply Finset.sum_congr rfl; intro _ _; ring
+    rw [this, hG, hG, hG]
+    simp [hij, hc]
+    field_simp
+    ring
+  set i0 : Fin K := ⟨0, hK0⟩
+  rw [affineIndependent_iff_linearIndependent_vsub ℝ p i0] at hp
+  obtain ⟨T, hT⟩ := exists_lin _ hp (fun i : {x // x ≠ i0} => w i - w i0)
+  have hT' : ∀ i, T (p i) - T (p i0) = w i - w i0 := by
     intro i
     by_cases h : i = i0
     · subst h; simp
     · have := hT ⟨i, h⟩
       simp only [vsub_eq_sub, map_sub] at this
-      rw [← this]; abel
+      exact this
   refine ⟨T, fun i j hij => ?_⟩
-  rw [dist_eq_norm, hTi i, hTi j]
-  have hsub : T (p i0) + (w i - w i0) - (T (p i0) + (w j - w i0)) = w i - w j := by abel
-  rw [hsub]
-  have hn : ‖w i - w j‖ ^ 2 = 1 + e i j := by
-    rw [@norm_sub_sq_real, ← real_inner_self_eq_norm_sq, ← real_inner_self_eq_norm_sq, hw, hw, hw]
-    simp only [Matrix.of_apply, if_true, if_neg hij]
-    have h1 : e i i = 0 := by simp [e]
-    have h2 : e j j = 0 := by simp [e]
-    rw [h1, h2]; ring
-  unfold OMA.S_mo_279670.profile
-  rw [← Real.sqrt_sq (norm_nonneg (w i - w j)), hn]
-  simp only [e, if_neg hij]
+  rw [dist_eq_norm, show T (p i) - T (p j) = (T (p i) - T (p i0)) - (T (p j) - T (p i0)) by abel,
+    hT', hT', show w i - w i0 - (w j - w i0) = w i - w j by abel, ← dist_eq_norm]
+  exact hw i j hij
 
-theorem cons_affInd {X : Type*} [AddCommGroup X] [Module ℝ X] {n : ℕ} (x : X) (q : Fin n → X)
-    (hq : AffineIndependent ℝ q) (hx : x ∉ affineSpan ℝ (range q)) :
-    AffineIndependent ℝ (Fin.cons x q : Fin (n+1) → X) := by
-  apply AffineIndependent.affineIndependent_of_notMem_span (i := 0)
-  · let f : {y : Fin (n+1) // y ≠ 0} ↪ Fin n :=
-      ⟨fun y => y.1.pred y.2, fun a b h => Subtype.ext ((Fin.pred_inj).mp h)⟩
-    have : (fun y : {y : Fin (n+1) // y ≠ 0} => (Fin.cons x q : Fin (n+1) → X) y) = q ∘ f := by
-      funext y
-      simp only [Function.comp_apply, f]
-      conv_lhs => rw [← Fin.succ_pred y.1 y.2]
-      rw [Fin.cons_succ]; rfl
-    rw [this]; exact hq.comp_embedding f
-  · have : (Fin.cons x q : Fin (n+1) → X) '' {y | y ≠ 0} = range q := by
-      ext z; constructor
-      · rintro ⟨y, hy, rfl⟩
-        refine ⟨y.pred hy, ?_⟩
-        conv_rhs => rw [← Fin.succ_pred y hy]
-        rw [Fin.cons_succ]
-      · rintro ⟨j, rfl⟩; exact ⟨j.succ, Fin.succ_ne_zero j, by simp⟩
-    rw [this]; simpa using hx
-
-theorem ae_affInd (N : ℕ) : ∀ n, n ≤ N + 1 →
-    ∀ᵐ p : Fin n → (Fin N → ℝ), AffineIndependent ℝ p := by
-  intro n
-  induction n with
-  | zero => intro _; exact Filter.Eventually.of_forall fun p => affineIndependent_of_subsingleton ℝ p
-  | succ n ih =>
-    intro hn
-    rcases Nat.eq_zero_or_pos n with rfl | hn0
-    · haveI : Subsingleton (Fin (0+1)) := inferInstanceAs (Subsingleton (Fin 1))
-      exact Filter.Eventually.of_forall fun p => affineIndependent_of_subsingleton ℝ p
-    have IH := ih (by omega)
-    have hmp := measurePreserving_piFinSuccAbove
-      (fun _ : Fin (n+1) => (volume : Measure (Fin N → ℝ))) 0
-    have hmeas : MeasurableSet {z : (Fin N → ℝ) × (Fin n → (Fin N → ℝ)) |
-        AffineIndependent ℝ (Fin.cons z.1 z.2 : Fin (n+1) → (Fin N → ℝ))} := by
-      have ho : IsOpen {p : Fin (n+1) → (Fin N → ℝ) | AffineIndependent ℝ p} :=
-        isOpen_setOfPred_affineIndependent
-      exact (ho.preimage (continuous_fst.finCons continuous_snd)).measurableSet
-    have hprod : ∀ᵐ z ∂((volume : Measure (Fin N → ℝ)).prod
-        (Measure.pi fun _ : Fin n => (volume : Measure (Fin N → ℝ)))),
-        AffineIndependent ℝ (Fin.cons z.1 z.2 : Fin (n+1) → (Fin N → ℝ)) := by
-      rw [Measure.ae_prod_iff_ae_ae hmeas]
-      refine (Measure.ae_ae_comm hmeas).mpr ?_
-      have IH' : ∀ᵐ q ∂(Measure.pi fun _ : Fin n => (volume : Measure (Fin N → ℝ))),
-          AffineIndependent ℝ q := IH
-      filter_upwards [IH'] with q hq
-      have hne : affineSpan ℝ (range q) ≠ ⊤ := by
-        intro htop
-        obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-        have h1 := finrank_vectorSpan_range_le ℝ q (n := m) (by simp)
-        have h2 : vectorSpan ℝ (range q) = ⊤ := by
-          rw [← direction_affineSpan, htop, AffineSubspace.direction_top]
-        rw [h2, finrank_top, Module.finrank_fin_fun] at h1
-        omega
-      have h0 := Measure.addHaar_affineSubspace (volume : Measure (Fin N → ℝ)) _ hne
-      filter_upwards [measure_eq_zero_iff_ae_notMem.mp h0] with x hx
-      exact cons_affInd x q hq hx
-    have := hmp.quasiMeasurePreserving.ae hprod
-    filter_upwards [this] with p hp
-    have heq : (Fin.cons (MeasurableEquiv.piFinSuccAbove (fun _ => Fin N → ℝ) 0 p).1
-        (MeasurableEquiv.piFinSuccAbove (fun _ => Fin N → ℝ) 0 p).2 : Fin (n+1) → (Fin N → ℝ))
-        = p := by
-      ext j : 1
-      refine Fin.cases ?_ (fun j => ?_) j
-      · simp [MeasurableEquiv.piFinSuccAbove_apply]
-      · simp [MeasurableEquiv.piFinSuccAbove_apply, Fin.tail]
-    rw [heq] at hp
-    exact hp
-
-theorem toLp_affInd {N K : ℕ} (p : Fin K → Fin N → ℝ) (hp : AffineIndependent ℝ p) :
-    AffineIndependent ℝ (fun i => (WithLp.toLp 2 (p i) : OMA.S_mo_279670.Space N)) :=
-  hp.map' (WithLp.linearEquiv 2 ℝ (Fin N → ℝ)).symm.toLinearMap.toAffineMap
-    (WithLp.linearEquiv 2 ℝ (Fin N → ℝ)).symm.injective
-
-theorem ae_main {N K : ℕ} (hKN : K ≤ N + 1) :
-    ∀ᵐ p : Fin K → Fin N → ℝ,
-      AffineIndependent ℝ (fun i => (WithLp.toLp 2 (p i) : OMA.S_mo_279670.Space N)) := by
-  filter_upwards [ae_affInd N K hKN] with p hp
-  exact toLp_affInd p hp
-
-theorem dense_main {N K : ℕ} (hKN : K ≤ N + 1) :
-    Dense {p : Fin K → OMA.S_mo_279670.Space N | AffineIndependent ℝ p} := by
-  have hD := Measure.dense_of_ae (ae_main (N := N) hKN)
-  let Φ : (Fin K → Fin N → ℝ) → (Fin K → OMA.S_mo_279670.Space N) :=
-    fun p i => WithLp.toLp 2 (p i)
-  have hc : Continuous Φ := continuous_pi fun i => (PiLp.continuous_toLp 2 _).comp (continuous_apply i)
-  have hs : Function.Surjective Φ := fun y => ⟨fun i => WithLp.ofLp (y i), by simp [Φ]⟩
-  refine (hs.denseRange.dense_image hc hD).mono ?_
-  rintro _ ⟨p, hp, rfl⟩
-  exact hp
-
-theorem coord_le {N : ℕ} (y : OMA.S_mo_279670.Space N) (k : Fin N) : |y k| ≤ ‖y‖ := by
-  have := PiLp.norm_apply_le y k
-  simpa [Real.norm_eq_abs] using this
-
-theorem two_coord {N : ℕ} (y : OMA.S_mo_279670.Space N) (a b : Fin N) (hab : a ≠ b) :
-    y a ^ 2 + y b ^ 2 ≤ ‖y‖ ^ 2 := by
-  classical
-  rw [EuclideanSpace.real_norm_sq_eq]
-  have : ∑ k ∈ ({a, b} : Finset (Fin N)), y k ^ 2 ≤ ∑ k, y k ^ 2 :=
-    Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) (fun k _ _ => sq_nonneg _)
-  rwa [Finset.sum_pair hab] at this
-
-theorem norm_le_sum {N : ℕ} (y : OMA.S_mo_279670.Space N) : ‖y‖ ≤ ∑ k, |y k| := by
-  have h1 : ‖y‖ ^ 2 ≤ (∑ k, |y k|) ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq]
-    have := Finset.sum_sq_le_sq_sum_of_nonneg (s := Finset.univ) (f := fun k => |y k|)
-      (fun _ _ => abs_nonneg _)
-    simpa [sq_abs] using this
-  have h2 : 0 ≤ ∑ k, |y k| := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  nlinarith [norm_nonneg y]
-
-noncomputable def phi {N : ℕ} (y : OMA.S_mo_279670.Space N) : ℝ :=
-  ∑ k : Fin N, (((k : ℕ) : ℝ) + 1) * y k
-
-theorem phi_sub {N : ℕ} (a b : OMA.S_mo_279670.Space N) : phi (a - b) = phi a - phi b := by
-  simp only [phi, PiLp.sub_apply, mul_sub, Finset.sum_sub_distrib]
-
-theorem phi_bound {N : ℕ} (y : OMA.S_mo_279670.Space N) : |phi y| ≤ (N:ℝ) ^ 2 * ‖y‖ := by
-  unfold phi
-  calc |∑ k : Fin N, (((k : ℕ) : ℝ) + 1) * y k|
-      ≤ ∑ k : Fin N, |(((k : ℕ) : ℝ) + 1) * y k| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ k : Fin N, (N:ℝ) * ‖y‖ := by
-        apply Finset.sum_le_sum; intro k _
-        rw [abs_mul]
-        have hk : (((k : ℕ) : ℝ) + 1) ≤ N := by
-          have := k.isLt; exact_mod_cast (by omega : (k:ℕ) + 1 ≤ N)
-        have h0 : |(((k : ℕ) : ℝ) + 1)| = ((k : ℕ) : ℝ) + 1 := abs_of_pos (by positivity)
-        rw [h0]
-        exact mul_le_mul hk (coord_le y k) (abs_nonneg _) (by positivity)
-    _ = (N:ℝ) ^ 2 * ‖y‖ := by simp; ring
-
-theorem f_repr {N : ℕ} (f : OMA.S_mo_279670.Space N →L[ℝ] ℝ) (y : OMA.S_mo_279670.Space N) :
-    f y = ∑ k, y k * f (EuclideanSpace.single k 1) := by
-  classical
-  conv_lhs => rw [← (EuclideanSpace.basisFun (Fin N) ℝ).sum_repr y]
-  simp [map_sum, map_smul, EuclideanSpace.basisFun_apply]
-
-theorem f_bound {N : ℕ} (f : OMA.S_mo_279670.Space N →L[ℝ] ℝ) (y : OMA.S_mo_279670.Space N) :
-    |f y| ≤ (∑ k, |f (EuclideanSpace.single k 1)|) * ‖y‖ := by
-  rw [f_repr, Finset.sum_mul]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => ?_)
-  rw [abs_mul, mul_comm]
-  exact mul_le_mul_of_nonneg_left (coord_le y k) (abs_nonneg _)
-
-noncomputable def Qf (N K : ℕ) (s : ℝ) (i : Fin K) (k : Fin N) : ℝ :=
-  if i.val = 0 then -(s / 4)
-  else if i.val = 1 then 0
-  else if i.val ≤ N + 1 then (if k.val + 2 = i.val then s else 0)
-  else (if k.val + 1 = N then s * ((i.val : ℝ) - 1) / N else 0)
-
-noncomputable def qv (N K : ℕ) (s : ℝ) (i : Fin K) : OMA.S_mo_279670.Space N :=
-  WithLp.toLp 2 (Qf N K s i)
-
-theorem qv_apply (N K : ℕ) (s : ℝ) (i : Fin K) (k : Fin N) : qv N K s i k = Qf N K s i k := rfl
-
-theorem Qf_zero {N K : ℕ} (s : ℝ) (i : Fin K) (h : i.val = 0) (k : Fin N) :
-    Qf N K s i k = -(s / 4) := by
-  unfold Qf; rw [if_pos h]
-
-theorem Qf_one {N K : ℕ} (s : ℝ) (i : Fin K) (h : i.val = 1) (k : Fin N) :
-    Qf N K s i k = 0 := by
-  unfold Qf; rw [if_neg (by omega), if_pos h]
-
-theorem Qf_mid {N K : ℕ} (s : ℝ) (i : Fin K) (h1 : 2 ≤ i.val) (h2 : i.val ≤ N + 1) (k : Fin N) :
-    Qf N K s i k = if k.val + 2 = i.val then s else 0 := by
-  unfold Qf; rw [if_neg (by omega), if_neg (by omega), if_pos h2]
-
-/-- the geometric core: a point in the hull of others, closer to `v` than all of them -/
-theorem core {N M K : ℕ} (p : Fin K → OMA.S_mo_279670.Space N) (c v j0 : Fin K) (S : Set (Fin K))
-    (hc : p c ∈ convexHull ℝ (p '' S)) (hv : v ∈ S) (hj0 : j0 ∈ S) (hj0v : j0 ≠ v) (hcv : c ≠ v)
-    (hS : ∀ j ∈ S, j ≠ v → j ≠ c ∧ dist (p c) (p v) < dist (p j) (p v))
+lemma obstruct {N M K : ℕ} (hN : 0 < N) (p : Fin K → OMA.S_mo_279670.Space N) (i0 : Fin K)
+    (vtx : Fin (N+1) → Fin K)
+    (hne0 : i0 ≠ vtx 0) (hne1 : ∀ j : Fin N, vtx j.succ ≠ vtx 0)
+    (hd : ∀ j : Fin N, dist (p i0) (p (vtx 0)) < dist (p (vtx j.succ)) (p (vtx 0)))
+    (hG : ∀ u : OMA.S_mo_279670.Space N, ‖u‖ = 1 → ∃ j, 0 < inner ℝ u (p (vtx j) - p i0))
     (f : ℝ → ℝ) (hf : StrictAntiOn f (Ici 0)) : ¬ OMA.S_mo_279670.realizes M p f := by
   rintro ⟨T, hT⟩
-  set D := dist (T (p c)) (T (p v)) with hD
-  have hlt : ∀ j ∈ S, j ≠ v → dist (T (p j)) (T (p v)) < D := by
-    intro j hj hjv
-    obtain ⟨hjc, hd⟩ := hS j hj hjv
-    rw [hT j v hjv, hD, hT c v hcv]
-    exact hf (Set.mem_Ici.mpr dist_nonneg) (Set.mem_Ici.mpr dist_nonneg) hd
-  have hDpos : 0 < D := lt_of_le_of_lt dist_nonneg (hlt j0 hj0 hj0v)
-  have hsub : T '' (p '' S) ⊆ Metric.ball (T (p v)) D := by
-    rintro _ ⟨_, ⟨j, hj, rfl⟩, rfl⟩
-    rw [Metric.mem_ball]
-    by_cases hjv : j = v
-    · subst hjv; simpa using hDpos
-    · exact hlt j hj hjv
-  have hmem : T (p c) ∈ convexHull ℝ (T '' (p '' S)) := by
-    rw [← LinearMap.image_convexHull]; exact ⟨p c, hc, rfl⟩
-  have := convexHull_min hsub (convex_ball _ _) hmem
-  rw [Metric.mem_ball] at this
-  exact lt_irrefl _ this
-
-theorem Qf_bound {N K : ℕ} (hN : 0 < N) (s : ℝ) (hs : 0 < s) (i : Fin K) (k : Fin N) :
-    |Qf N K s i k| ≤ s * K := by
-  have hNr : (1:ℝ) ≤ N := by exact_mod_cast hN
-  have hi := i.isLt
-  have hK1 : (1:ℝ) ≤ K := by exact_mod_cast (by omega : 1 ≤ K)
-  have hiK : (i.val : ℝ) ≤ K := by exact_mod_cast hi.le
-  unfold Qf
-  split_ifs with h0 h1 h2 h3 h4
-  · rw [abs_neg, abs_of_pos (by positivity)]; nlinarith
-  · simp; positivity
-  · rw [abs_of_pos hs]; nlinarith
-  · simp; positivity
-  · have hi2 : (2:ℝ) ≤ i.val := by exact_mod_cast (by omega : 2 ≤ i.val)
-    rw [abs_of_nonneg (by apply div_nonneg; nlinarith; positivity)]
-    rw [div_le_iff₀ (by positivity)]
-    have h5 : (i.val : ℝ) - 1 ≤ K * N := by nlinarith
-    nlinarith [mul_le_mul_of_nonneg_left h5 hs.le]
-  · simp; positivity
-
-theorem norm_lemma {N K : ℕ} (hN : 0 < N) (s : ℝ) (hs : 0 < s) (p : Fin K → OMA.S_mo_279670.Space N)
-    (hp : ∀ i, dist (p i) (qv N K s i) < s / (8 * ((N:ℝ) + 4) ^ 2)) (i : Fin K) :
-    ‖p i‖ < N * K * s + s := by
-  have h1 : ‖qv N K s i‖ ≤ N * K * s := by
-    refine (norm_le_sum _).trans ?_
-    calc ∑ k, |qv N K s i k| ≤ ∑ _k : Fin N, s * K :=
-          Finset.sum_le_sum fun k _ => by rw [qv_apply]; exact Qf_bound hN s hs i k
-      _ = N * K * s := by simp; ring
-  have h2 : ‖p i‖ ≤ ‖qv N K s i‖ + dist (p i) (qv N K s i) := by
-    rw [dist_eq_norm]
-    calc ‖p i‖ = ‖qv N K s i + (p i - qv N K s i)‖ := by congr 1; abel
-      _ ≤ _ := norm_add_le _ _
-  have h3 : s / (8 * ((N:ℝ) + 4) ^ 2) ≤ s := by
-    rw [div_le_iff₀ (by positivity)]
-    have h6 : (1:ℝ) ≤ 8 * ((N:ℝ) + 4) ^ 2 := by nlinarith
-    nlinarith [mul_le_mul_of_nonneg_left h6 hs.le]
-  linarith [hp i]
-
-theorem phi_qv_pos {N K : ℕ} (hN : 0 < N) (s : ℝ) (i : Fin K) (hi : 1 ≤ i.val) :
-    phi (qv N K s i) = s * ((i.val : ℝ) - 1) := by
-  classical
-  unfold phi
-  simp only [qv_apply, Qf]
-  have hi0 : i.val ≠ 0 := by omega
-  simp only [hi0, if_false]
-  by_cases h1 : i.val = 1
-  · simp [h1]
-  simp only [h1, if_false]
-  by_cases h2 : i.val ≤ N + 1
-  · simp only [h2, if_true]
-    have hk : i.val - 2 < N := by omega
-    rw [Finset.sum_eq_single ⟨i.val - 2, hk⟩]
-    · simp only [Fin.val_mk, (by omega : i.val - 2 + 2 = i.val), if_true]
-      rw [Nat.cast_sub (by omega : 2 ≤ i.val)]; push_cast; ring
-    · intro l _ hl
-      have : ¬ (l.val + 2 = i.val) := fun h => hl (Fin.ext (by simp only [Fin.val_mk]; omega))
-      simp [this]
-    · simp
-  · simp only [h2, if_false]
-    have hk : N - 1 < N := by omega
-    rw [Finset.sum_eq_single ⟨N - 1, hk⟩]
-    · simp only [Fin.val_mk, (by omega : N - 1 + 1 = N), if_true]
-      rw [Nat.cast_sub (by omega : 1 ≤ N)]
-      have hNr : (N:ℝ) ≠ 0 := by exact_mod_cast hN.ne'
-      push_cast; field_simp; ring
-    · intro l _ hl
-      have : ¬ (l.val + 1 = N) := fun h => hl (Fin.ext (by simp only [Fin.val_mk]; omega))
-      simp [this]
-    · simp
-
-theorem phi_qv_zero {N K : ℕ} (hN : 0 < N) (s : ℝ) (hs : 0 < s) (i : Fin K) (hi : i.val = 0) :
-    phi (qv N K s i) ≤ -(s / 4) := by
-  unfold phi
-  simp only [qv_apply, Qf, hi, if_true]
-  rw [← Finset.sum_mul]
-  have : (1:ℝ) ≤ ∑ k : Fin N, (((k : ℕ) : ℝ) + 1) := by
-    have := Finset.single_le_sum (f := fun k : Fin N => (((k : ℕ) : ℝ) + 1))
-      (fun k _ => by positivity) (Finset.mem_univ (⟨0, hN⟩ : Fin N))
-    simpa using this
+  set a := T (p i0) - T (p (vtx 0)) with ha_def
+  have key : ∀ j : Fin N, ‖T (p (vtx j.succ)) - T (p (vtx 0))‖ < ‖a‖ := by
+    intro j
+    rw [ha_def, ← dist_eq_norm, ← dist_eq_norm, hT _ _ (hne1 j), hT _ _ hne0]
+    exact hf (mem_Ici.2 dist_nonneg) (mem_Ici.2 dist_nonneg) (hd j)
+  have hb : ∀ j, ‖T (p (vtx j)) - T (p (vtx 0))‖ < ‖a‖ := by
+    intro j
+    refine Fin.cases ?_ (fun j => key j) j
+    simpa using lt_of_le_of_lt (norm_nonneg _) (key ⟨0, hN⟩)
+  have hneg : ∀ j, inner ℝ a (T (p (vtx j)) - T (p i0)) < 0 := by
+    intro j
+    have e : T (p (vtx j)) - T (p i0) = (T (p (vtx j)) - T (p (vtx 0))) - a := by
+      rw [ha_def]; abel
+    rw [e, inner_sub_right, real_inner_self_eq_norm_sq]
+    have h1 := real_inner_le_norm a (T (p (vtx j)) - T (p (vtx 0)))
+    have h2 := hb j
+    have h3 := norm_nonneg (T (p (vtx j)) - T (p (vtx 0)))
+    nlinarith
+  set u0 := LinearMap.adjoint T a with hu0_def
+  have hu0 : ∀ x, inner ℝ u0 x = inner ℝ a (T x) := fun x => LinearMap.adjoint_inner_left T x a
+  have hu0ne : u0 ≠ 0 := by
+    intro h
+    have := hneg 0
+    rw [← map_sub, ← hu0, h, inner_zero_left] at this
+    exact lt_irrefl _ this
+  obtain ⟨j, hj⟩ := hG (‖u0‖⁻¹ • u0) (norm_smul_inv_norm hu0ne)
+  rw [real_inner_smul_left, hu0, map_sub] at hj
+  have h1 := hneg j
+  have h2 : 0 < ‖u0‖⁻¹ := by positivity
   nlinarith
 
-theorem inj_lemma {N K : ℕ} (hN : 0 < N) (s : ℝ) (hs : 0 < s) (p : Fin K → OMA.S_mo_279670.Space N)
-    (hp : ∀ i, dist (p i) (qv N K s i) < s / (8 * ((N:ℝ) + 4) ^ 2)) : Function.Injective p := by
-  have hNr : (0:ℝ) < N := by exact_mod_cast hN
-  set η := s / (8 * ((N:ℝ) + 4) ^ 2) with hη
-  have hclose : ∀ i, |phi (p i) - phi (qv N K s i)| ≤ (N:ℝ) ^ 2 * η := by
-    intro i
-    rw [← phi_sub]
-    refine (phi_bound _).trans ?_
-    rw [← dist_eq_norm]
-    exact mul_le_mul_of_nonneg_left (hp i).le (by positivity)
-  have hsmall : 2 * ((N:ℝ) ^ 2 * η) < s / 4 := by
-    rw [hη]
-    have h4 : (0:ℝ) < 8 * ((N:ℝ) + 4) ^ 2 := by positivity
-    rw [show 2 * ((N:ℝ) ^ 2 * (s / (8 * ((N:ℝ) + 4) ^ 2))) = s * (2 * N ^ 2) / (8 * ((N:ℝ) + 4) ^ 2)
-      by ring, div_lt_iff₀ h4]
-    nlinarith
-  have hgap : ∀ a b : Fin K, a < b → phi (qv N K s a) + s / 4 ≤ phi (qv N K s b) := by
-    intro a b hab
-    have hab' : a.val < b.val := hab
-    rw [phi_qv_pos hN s b (by omega)]
-    by_cases ha : a.val = 0
-    · have := phi_qv_zero hN s hs a ha
-      have : (1:ℝ) ≤ b.val := by exact_mod_cast (by omega : 1 ≤ b.val)
-      nlinarith
-    · rw [phi_qv_pos hN s a (by omega)]
-      have : (a.val : ℝ) + 1 ≤ b.val := by exact_mod_cast (by omega : a.val + 1 ≤ b.val)
-      nlinarith
-  have hlt : ∀ a b : Fin K, a < b → phi (p a) < phi (p b) := by
-    intro a b hab
-    have h1 := abs_le.mp (hclose a); have h2 := abs_le.mp (hclose b)
-    have := hgap a b hab
-    linarith [h1.1, h1.2, h2.1, h2.2]
-  intro a b hab
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with h | h
-  · have := hlt a b h; rw [hab] at this; exact lt_irrefl _ this
-  · have := hlt b a h; rw [hab] at this; exact lt_irrefl _ this
+noncomputable def Gf {N K : ℕ} (i0 : Fin K) (vtx : Fin (N+1) → Fin K)
+    (p : Fin K → OMA.S_mo_279670.Space N) (u : OMA.S_mo_279670.Space N) : ℝ :=
+  ∑ j, max 0 (inner ℝ u (p (vtx j) - p i0))
 
-theorem hull_lemma {N K : ℕ} (hN : 0 < N) (hK : N + 2 ≤ K) (s : ℝ) (hs : 0 < s)
-    (p : Fin K → OMA.S_mo_279670.Space N)
-    (hp : ∀ i, dist (p i) (qv N K s i) < s / (8 * ((N:ℝ) + 4) ^ 2)) :
-    p ⟨1, by omega⟩ ∈
-      convexHull ℝ (p '' {i : Fin K | i.val = 0 ∨ (2 ≤ i.val ∧ i.val ≤ N + 1)}) := by
-  classical
-  set S := {i : Fin K | i.val = 0 ∨ (2 ≤ i.val ∧ i.val ≤ N + 1)} with hSdef
-  set η := s / (8 * ((N:ℝ) + 4) ^ 2) with hη
-  have hNr : (0:ℝ) < N := by exact_mod_cast hN
-  by_contra h
-  have hcl : IsClosed (convexHull ℝ (p '' S)) :=
-    ((S.toFinite.image p).isCompact_convexHull (𝕜 := ℝ)).isClosed
-  obtain ⟨f, u, hfu, hb⟩ := geometric_hahn_banach_point_closed (convex_convexHull ℝ _) hcl h
-  have hsep : ∀ j ∈ S, f (p ⟨1, by omega⟩) < f (p j) := fun j hj =>
-    hfu.trans (hb _ (subset_convexHull ℝ _ ⟨j, hj, rfl⟩))
-  set g : Fin N → ℝ := fun k => f (EuclideanSpace.single k 1) with hg
-  set G := ∑ k, |g k| with hG
-  have hG0 : 0 ≤ G := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have hpert : ∀ i, |f (p i) - f (qv N K s i)| ≤ G * η := by
-    intro i
-    rw [← map_sub]
-    refine (f_bound f _).trans ?_
-    rw [← dist_eq_norm]
-    exact mul_le_mul_of_nonneg_left (hp i).le hG0
-  have hfq : ∀ y, f y = ∑ k, y k * g k := fun y => f_repr f y
-  have hq1 : f (qv N K s ⟨1, by omega⟩) = 0 := by
-    have h := Qf_one (N := N) s (⟨1, by omega⟩ : Fin K) rfl
-    rw [hfq]; simp [qv_apply, h]
-  have hq0 : f (qv N K s ⟨0, by omega⟩) = -(s / 4) * ∑ k, g k := by
-    have h := Qf_zero (N := N) s (⟨0, by omega⟩ : Fin K) rfl
-    rw [hfq, Finset.mul_sum]; simp [qv_apply, h]
-  have hqk : ∀ k : Fin N, f (qv N K s ⟨k.val + 2, by omega⟩) = s * g k := by
-    intro k
-    rw [hfq, Finset.sum_eq_single k]
-    · rw [qv_apply, Qf_mid s _ (by simp) (by simp only [Fin.val_mk]; omega)]
-      simp
-    · intro l _ hl
-      rw [qv_apply, Qf_mid s _ (by simp) (by simp only [Fin.val_mk]; omega)]
-      have h' : (l:ℕ) ≠ k := fun h => hl (Fin.ext h)
-      simp [h']
-    · simp
-  set a := G / (4 * ((N:ℝ) + 4) ^ 2) with ha
-  have ha0 : 0 ≤ a := by positivity
-  have h2Ga : 2 * (G * η) = s * a := by
-    rw [hη, ha]; field_simp; ring
-  have hgk : ∀ k, -a < g k := by
-    intro k
-    have h1 := hsep ⟨k.val + 2, by omega⟩ (by right; simp only [Fin.val_mk]; omega)
-    have h2 := abs_le.mp (hpert ⟨1, by omega⟩)
-    have h3 := abs_le.mp (hpert ⟨k.val + 2, by omega⟩)
-    rw [hq1] at h2; rw [hqk] at h3
-    have : s * (-a) < s * g k := by linarith [h2.1, h2.2, h3.1, h3.2]
-    exact lt_of_mul_lt_mul_left this hs.le
-  have hsum : ∑ k, g k < 4 * a := by
-    have h1 := hsep ⟨0, by omega⟩ (by left; rfl)
-    have h2 := abs_le.mp (hpert ⟨1, by omega⟩)
-    have h3 := abs_le.mp (hpert ⟨0, by omega⟩)
-    rw [hq1] at h2; rw [hq0] at h3
-    have : s * (∑ k, g k) < s * (4 * a) := by linarith [h2.1, h2.2, h3.1, h3.2]
-    exact lt_of_mul_lt_mul_left this hs.le
-  have hgk2 : ∀ k, |g k| ≤ ((N:ℝ) + 3) * a := by
-    intro k
-    have hs1 : g k + a ≤ ∑ l, (g l + a) :=
-      Finset.single_le_sum (f := fun l => g l + a) (fun l _ => by linarith [hgk l])
-        (Finset.mem_univ k)
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul] at hs1
-    rw [abs_le]; constructor <;> nlinarith [hgk k]
-  have hGle : G ≤ N * (((N:ℝ) + 3) * a) := by
-    calc G = ∑ k, |g k| := rfl
-      _ ≤ ∑ _k : Fin N, ((N:ℝ) + 3) * a := Finset.sum_le_sum fun k _ => hgk2 k
-      _ = N * (((N:ℝ) + 3) * a) := by simp
-  have hGle2 : G ≤ G / 4 := by
-    refine hGle.trans ?_
-    rw [ha]
-    have h4 : (0:ℝ) < 4 * ((N:ℝ) + 4) ^ 2 := by positivity
-    rw [show (N:ℝ) * (((N:ℝ) + 3) * (G / (4 * ((N:ℝ) + 4) ^ 2))) =
-      ((N:ℝ) * ((N:ℝ) + 3) * G) / (4 * ((N:ℝ) + 4) ^ 2) by ring, div_le_iff₀ h4]
-    nlinarith [mul_le_mul_of_nonneg_left (show (N:ℝ) * ((N:ℝ) + 3) ≤ ((N:ℝ) + 4) ^ 2 by nlinarith) hG0]
-  have hG00 : G = 0 := by linarith
-  have hf0 : ∀ y, f y = 0 := by
-    intro y
-    have := f_bound f y
-    rw [← hG, hG00, zero_mul] at this
-    exact abs_nonpos_iff.mp this
-  have := hsep ⟨0, by omega⟩ (by left; rfl)
-  rw [hf0, hf0] at this
-  exact lt_irrefl _ this
+noncomputable def gf {N K : ℕ} (i0 : Fin K) (vtx : Fin (N+1) → Fin K)
+    (p : Fin K → OMA.S_mo_279670.Space N) : ℝ :=
+  sInf ((Gf i0 vtx p) '' Metric.sphere 0 1)
 
-theorem dist_lemma {N K : ℕ} (hN : 0 < N) (hK : N + 2 ≤ K) (s : ℝ) (hs : 0 < s)
-    (p : Fin K → OMA.S_mo_279670.Space N)
-    (hp : ∀ i, dist (p i) (qv N K s i) < s / (8 * ((N:ℝ) + 4) ^ 2)) (j : Fin K)
-    (hj : j.val = 0 ∨ (3 ≤ j.val ∧ j.val ≤ N + 1)) :
-    dist (p ⟨1, by omega⟩) (p ⟨2, by omega⟩) < dist (p j) (p ⟨2, by omega⟩) := by
-  classical
-  set η := s / (8 * ((N:ℝ) + 4) ^ 2) with hη
-  have hNr : (0:ℝ) < N := by exact_mod_cast hN
-  have hηs : 4 * η < s / 4 := by
-    rw [hη]
-    have h4 : (0:ℝ) < 8 * ((N:ℝ) + 4) ^ 2 := by positivity
-    rw [show 4 * (s / (8 * ((N:ℝ) + 4) ^ 2)) = (4 * s) / (8 * ((N:ℝ) + 4) ^ 2) by ring,
-      div_lt_iff₀ h4]
-    have h16 : (16:ℝ) ≤ ((N:ℝ) + 4) ^ 2 := by nlinarith
-    nlinarith [mul_le_mul_of_nonneg_left h16 hs.le]
-  -- center to v
-  have hcv : dist (qv N K s ⟨1, by omega⟩) (qv N K s ⟨2, by omega⟩) ≤ s := by
-    rw [dist_eq_norm]
-    refine (norm_le_sum _).trans (le_of_eq ?_)
-    rw [Finset.sum_eq_single (⟨0, hN⟩ : Fin N)]
-    · rw [PiLp.sub_apply, qv_apply, qv_apply, Qf_one s _ rfl, Qf_mid s _ le_rfl (by simp only [Fin.val_mk]; omega)]
-      simp [abs_of_pos hs]
-    · intro l _ hl
-      have hl0 : l.val ≠ 0 := fun h => hl (Fin.ext h)
-      rw [PiLp.sub_apply, qv_apply, qv_apply, Qf_one s _ rfl, Qf_mid s _ le_rfl (by simp only [Fin.val_mk]; omega)]
-      simp [hl0]
-    · simp
-  have hjv : 5 * s / 4 ≤ dist (qv N K s j) (qv N K s ⟨2, by omega⟩) := by
-    rw [dist_eq_norm]
-    rcases hj with h0 | ⟨h3, h4⟩
-    · have := coord_le (qv N K s j - qv N K s ⟨2, by omega⟩) ⟨0, hN⟩
-      rw [PiLp.sub_apply, qv_apply, qv_apply, Qf_zero s _ h0, Qf_mid s _ le_rfl (by simp only [Fin.val_mk]; omega)]
-        at this
-      simp only [Fin.val_mk, zero_add, if_true] at this
-      rw [show -(s / 4) - s = -(5 * s / 4) by ring, abs_neg, abs_of_pos (by positivity)] at this
-      exact this
-    · have hb : j.val - 2 < N := by omega
-      have := two_coord (qv N K s j - qv N K s ⟨2, by omega⟩) ⟨0, hN⟩ ⟨j.val - 2, hb⟩
-        (fun h => by simp [Fin.ext_iff] at h; omega)
-      rw [PiLp.sub_apply, PiLp.sub_apply, qv_apply, qv_apply, qv_apply, qv_apply,
-        Qf_mid s _ (by omega) h4, Qf_mid s _ (by omega) h4, Qf_mid s _ le_rfl (by simp only [Fin.val_mk]; omega),
-        Qf_mid s _ le_rfl (by simp only [Fin.val_mk]; omega)] at this
-      have c1 : ¬ ((⟨0, hN⟩ : Fin N).val + 2 = j.val) := by simp; omega
-      have c2 : ((⟨j.val - 2, hb⟩ : Fin N).val + 2 = j.val) := by simp; omega
-      have c3 : ((⟨0, hN⟩ : Fin N).val + 2 = (⟨2, by omega⟩ : Fin K).val) := by simp
-      have c4 : ¬ ((⟨j.val - 2, hb⟩ : Fin N).val + 2 = (⟨2, by omega⟩ : Fin K).val) := by
-        simp; omega
-      rw [if_neg c1, if_pos c2, if_pos c3, if_neg c4] at this
-      nlinarith [norm_nonneg (qv N K s j - qv N K s ⟨2, by omega⟩)]
-  have t1 := dist_triangle4 (p ⟨1, by omega⟩) (qv N K s ⟨1, by omega⟩) (qv N K s ⟨2, by omega⟩)
-    (p ⟨2, by omega⟩)
-  have t2 := dist_triangle4 (qv N K s j) (p j) (p ⟨2, by omega⟩) (qv N K s ⟨2, by omega⟩)
-  have e1 := hp ⟨1, by omega⟩
-  have e2 := hp ⟨2, by omega⟩
-  have e3 := hp j
-  rw [dist_comm] at e2 e3
-  rw [dist_comm (qv N K s j) (p j)] at t2
-  rw [dist_comm (p ⟨2, by omega⟩) (qv N K s ⟨2, by omega⟩)] at t2
-  have e2' := hp ⟨2, by omega⟩
-  have e4 := hp j
+lemma Gf_cont {N K : ℕ} (i0 : Fin K) (vtx : Fin (N+1) → Fin K) :
+    Continuous (fun x : (Fin K → OMA.S_mo_279670.Space N) × OMA.S_mo_279670.Space N =>
+      Gf i0 vtx x.1 x.2) := by
+  unfold Gf
+  fun_prop
+
+lemma gf_cont {N K : ℕ} (i0 : Fin K) (vtx : Fin (N+1) → Fin K) :
+    Continuous (gf (N := N) i0 vtx) :=
+  (isCompact_sphere (0 : OMA.S_mo_279670.Space N) 1).continuous_sInf (Gf_cont i0 vtx)
+
+lemma Gf_nonneg {N K : ℕ} (i0 : Fin K) (vtx : Fin (N+1) → Fin K)
+    (p : Fin K → OMA.S_mo_279670.Space N) (u : OMA.S_mo_279670.Space N) : 0 ≤ Gf i0 vtx p u :=
+  Finset.sum_nonneg (fun _ _ => le_max_left _ _)
+
+lemma of_gf_pos {N K : ℕ} (i0 : Fin K) (vtx : Fin (N+1) → Fin K)
+    (p : Fin K → OMA.S_mo_279670.Space N) (h : 0 < gf i0 vtx p) :
+    ∀ u : OMA.S_mo_279670.Space N, ‖u‖ = 1 → ∃ j, 0 < inner ℝ u (p (vtx j) - p i0) := by
+  intro u hu
+  by_contra hc
+  push Not at hc
+  have h0 : Gf i0 vtx p u = 0 := by
+    unfold Gf
+    exact Finset.sum_eq_zero (fun j _ => max_eq_left (hc j))
+  have hle : gf i0 vtx p ≤ Gf i0 vtx p u := by
+    apply csInf_le
+    · exact ⟨0, by rintro _ ⟨v, _, rfl⟩; exact Gf_nonneg i0 vtx p v⟩
+    · exact ⟨u, by simpa using hu, rfl⟩
   linarith
 
-theorem part_c {N M K : ℕ} (hN : 0 < N) (hK : N + 2 ≤ K) (R : ℝ) (hR : 0 < R) :
-    ∃ U : Set (Fin K → OMA.S_mo_279670.Space N), IsOpen U ∧ U.Nonempty ∧ ∀ p ∈ U,
-      Function.Injective p ∧ (∀ i, ‖p i‖ < R) ∧
-      ∀ f : ℝ → ℝ, StrictAntiOn f (Ici 0) → ¬ OMA.S_mo_279670.realizes M p f := by
-  have hNr : (0:ℝ) < N := by exact_mod_cast hN
-  have hKr : (0:ℝ) < K := by exact_mod_cast (by omega : 0 < K)
-  set s : ℝ := R / (2 * N * K) with hs_def
-  have hs : 0 < s := by positivity
-  refine ⟨{p | ∀ i, dist (p i) (qv N K s i) < s / (8 * ((N:ℝ) + 4) ^ 2)}, ?_,
-    ⟨qv N K s, fun i => by simp only [dist_self]; positivity⟩, ?_⟩
-  · simp only [Set.setOf_forall]
-    exact isOpen_iInter_of_finite fun i =>
-      isOpen_lt ((continuous_apply i).dist continuous_const) continuous_const
-  · intro p hp
-    refine ⟨inj_lemma hN s hs p hp, fun i => ?_, fun f hf => ?_⟩
-    · have := norm_lemma hN s hs p hp i
-      have h2 : (N:ℝ) * K * s = R / 2 := by rw [hs_def]; field_simp
-      have h3 : s ≤ R / 2 := by
-        rw [← h2]
-        have : (1:ℝ) ≤ N * K := by
-          have : (1:ℝ) ≤ N := by exact_mod_cast hN
-          have : (1:ℝ) ≤ K := by exact_mod_cast (by omega : 1 ≤ K)
-          nlinarith
-        nlinarith
-      linarith
-    · refine core p ⟨1, by omega⟩ ⟨2, by omega⟩ ⟨0, by omega⟩
-        {i : Fin K | i.val = 0 ∨ (2 ≤ i.val ∧ i.val ≤ N + 1)} (hull_lemma hN hK s hs p hp)
-        (by right; simp only [Fin.val_mk]; omega) (by left; rfl)
-        (fun h => by simp [Fin.ext_iff] at h) (fun h => by simp [Fin.ext_iff] at h) ?_ f hf
-      intro j hj hjv
-      refine ⟨fun h => by subst h; simp at hj, dist_lemma hN hK s hs p hp j ?_⟩
-      rcases hj with h | ⟨h1, h2⟩
-      · left; exact h
-      · right; refine ⟨?_, h2⟩
-        by_contra h3
-        exact hjv (Fin.ext (by simp only [Fin.val_mk]; omega))
+lemma cast_aux (s : ℝ) (hs : 0 < s) (K a b : ℕ) (hK : (0:ℝ) < K)
+    (h : s * (a:ℝ) / K = s * (b:ℝ) / K) : a = b := by
+  have h1 : s * (a:ℝ) = s * (b:ℝ) := by
+    have h2 : s * (a:ℝ) / K * K = s * (b:ℝ) / K * K := by rw [h]
+    rwa [div_mul_cancel₀ _ hK.ne', div_mul_cancel₀ _ hK.ne'] at h2
+  exact_mod_cast mul_left_cancel₀ hs.ne' h1
 
-end OMA.P279670
+noncomputable def coord (N K : ℕ) (s : ℝ) (i : Fin K) (k : Fin N) : ℝ :=
+  if (i:ℕ) = 0 then s / (2 * N) else if (i:ℕ) = 1 then 0
+  else if (i:ℕ) ≤ N + 1 then (if (k:ℕ) + 2 = i then s else 0)
+  else (if (k:ℕ) = 0 then -(s * (i:ℕ) / K) else 0)
+
+lemma coord_abs (N K : ℕ) (hN : 0 < N) (s : ℝ) (hs : 0 < s) (i : Fin K) (k : Fin N) :
+    |coord N K s i k| ≤ s := by
+  have hNr : (1:ℝ) ≤ N := by exact_mod_cast hN
+  have hi : (i:ℕ) < K := i.isLt
+  have hKr : ((i:ℕ):ℝ) < K := by exact_mod_cast hi
+  have hi0 : (0:ℝ) ≤ ((i:ℕ):ℝ) := by positivity
+  have hK0 : (0:ℝ) < K := by linarith
+  unfold coord
+  split_ifs
+  · rw [abs_of_pos (by positivity), div_le_iff₀ (by positivity)]; nlinarith
+  · simp [hs.le]
+  · simp [abs_of_pos hs]
+  · simp [hs.le]
+  · rw [abs_neg, abs_of_nonneg (by positivity), div_le_iff₀ hK0]; nlinarith
+  · simp [hs.le]
+
+lemma coord_inj_aux (N K : ℕ) (hN : 0 < N) (s : ℝ) (hs : 0 < s) (i j : Fin K)
+    (h : ∀ k, coord N K s i k = coord N K s j k) (hij' : (i:ℕ) ≠ j)
+    (hiv : 2 ≤ (i:ℕ) ∧ (i:ℕ) ≤ N + 1) : False := by
+  have hNr : (1:ℝ) ≤ N := by exact_mod_cast hN
+  have hK0 : (0:ℝ) < K := by
+    have : 0 < K := Fin.pos i
+    exact_mod_cast this
+  have hj := j.isLt
+  have hc : s / (2 * N) < s := by rw [div_lt_iff₀ (by positivity)]; nlinarith
+  have hc0 : 0 < s / (2 * N) := by positivity
+  have hnj : (j:ℕ) ≠ 0 → -(s * ((j:ℕ):ℝ) / K) < 0 := by
+    intro hm
+    have : (0:ℝ) < (j:ℕ) := by exact_mod_cast Nat.pos_of_ne_zero hm
+    have : 0 < s * ((j:ℕ):ℝ) / K := by positivity
+    linarith
+  have hk := h ⟨(i:ℕ) - 2, by omega⟩
+  unfold coord at hk
+  simp only at hk
+  rw [if_neg (by omega), if_neg (by omega), if_pos hiv.2, if_pos (by omega)] at hk
+  split_ifs at hk with h1 h2 h3 h4 h5
+  · linarith
+  · linarith
+  · omega
+  · linarith
+  · have := hnj (by omega); linarith
+  · linarith
+
+lemma coord_inj (N K : ℕ) (hN : 0 < N) (s : ℝ) (hs : 0 < s) (i j : Fin K)
+    (h : ∀ k, coord N K s i k = coord N K s j k) : i = j := by
+  by_contra hij
+  have hij' : (i:ℕ) ≠ j := fun e => hij (Fin.ext e)
+  by_cases hiv : 2 ≤ (i:ℕ) ∧ (i:ℕ) ≤ N + 1
+  · exact coord_inj_aux N K hN s hs i j h hij' hiv
+  by_cases hjv : 2 ≤ (j:ℕ) ∧ (j:ℕ) ≤ N + 1
+  · exact coord_inj_aux N K hN s hs j i (fun k => (h k).symm) (Ne.symm hij') hjv
+  have hNr : (1:ℝ) ≤ N := by exact_mod_cast hN
+  have hK0 : (0:ℝ) < K := by
+    have : 0 < K := Fin.pos i
+    exact_mod_cast this
+  have hc0 : 0 < s / (2 * N) := by positivity
+  have hn : ∀ m : ℕ, m ≠ 0 → -(s * (m:ℝ) / K) < 0 := by
+    intro m hm
+    have : (0:ℝ) < m := by exact_mod_cast Nat.pos_of_ne_zero hm
+    have : 0 < s * (m:ℝ) / K := by positivity
+    linarith
+  have c0 : ∀ m : Fin K, (m:ℕ) = 0 → coord N K s m ⟨0, hN⟩ = s / (2 * N) := by
+    intro m hm; unfold coord; rw [if_pos hm]
+  have c1 : ∀ m : Fin K, (m:ℕ) = 1 → coord N K s m ⟨0, hN⟩ = 0 := by
+    intro m hm; unfold coord; rw [if_neg (by omega), if_pos hm]
+  have cx : ∀ m : Fin K, N + 1 < (m:ℕ) → coord N K s m ⟨0, hN⟩ = -(s * ((m:ℕ):ℝ) / K) := by
+    intro m hm; unfold coord; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos rfl]
+  have h0 := h ⟨0, hN⟩
+  have hi3 : (i:ℕ) = 0 ∨ (i:ℕ) = 1 ∨ N + 1 < (i:ℕ) := by omega
+  have hj3 : (j:ℕ) = 0 ∨ (j:ℕ) = 1 ∨ N + 1 < (j:ℕ) := by omega
+  rcases hi3 with hi | hi | hi <;> rcases hj3 with hj | hj | hj
+  · exact hij' (by omega)
+  · rw [c0 i hi, c1 j hj] at h0; linarith
+  · rw [c0 i hi, cx j hj] at h0; have := hn (j:ℕ) (by omega); linarith
+  · rw [c1 i hi, c0 j hj] at h0; linarith
+  · exact hij' (by omega)
+  · rw [c1 i hi, cx j hj] at h0; have := hn (j:ℕ) (by omega); linarith
+  · rw [cx i hi, c0 j hj] at h0; have := hn (i:ℕ) (by omega); linarith
+  · rw [cx i hi, c1 j hj] at h0; have := hn (i:ℕ) (by omega); linarith
+  · rw [cx i hi, cx j hj] at h0
+    exact hij' (cast_aux s hs K _ _ hK0 (by linarith))
+
+noncomputable def pstar (N K : ℕ) (s : ℝ) : Fin K → OMA.S_mo_279670.Space N :=
+  fun i => WithLp.toLp 2 (coord N K s i)
+
+lemma coord_i0 (N K : ℕ) (s : ℝ) (h : 0 < K) (k : Fin N) :
+    coord N K s ⟨0, h⟩ k = s / (2 * N) := by
+  unfold coord; simp
+
+lemma coord_v0 (N K : ℕ) (s : ℝ) (h : 1 < K) (k : Fin N) :
+    coord N K s ⟨1, h⟩ k = 0 := by
+  unfold coord; simp
+
+lemma coord_v (N K : ℕ) (s : ℝ) (j : Fin N) (h : (j:ℕ) + 2 < K) (k : Fin N) :
+    coord N K s ⟨(j:ℕ) + 2, h⟩ k = if k = j then s else 0 := by
+  unfold coord
+  have hj := j.isLt
+  rw [if_neg (by simp), if_neg (by simp), if_pos (by simp)]
+  by_cases hk : k = j
+  · subst hk; simp
+  · rw [if_neg, if_neg hk]
+    intro e; apply hk; ext; simp at e; omega
+
+lemma pstar_inner (N K : ℕ) (hN : 0 < N) (hK : N + 2 ≤ K) (s : ℝ) (hs : 0 < s)
+    (u : OMA.S_mo_279670.Space N) (hu : ‖u‖ = 1) :
+    ∃ j : Fin (N+1), 0 < inner ℝ u (pstar N K s ⟨(j:ℕ) + 1, by omega⟩ - pstar N K s ⟨0, by omega⟩) := by
+  by_contra hc
+  push Not at hc
+  have hNr : (0:ℝ) < N := by exact_mod_cast hN
+  set c := s / (2 * (N:ℝ)) with hc_def
+  have hinner : ∀ x : OMA.S_mo_279670.Space N, inner ℝ u x = ∑ k, u k * x k := by
+    intro x; simp [PiLp.inner_apply, mul_comm]
+  set σ := ∑ k, u k with hσ
+  have h0 := hc 0
+  rw [hinner] at h0
+  simp only [pstar, Fin.val_zero, zero_add, PiLp.sub_apply, coord_v0, coord_i0, ← hc_def] at h0
+  have hσ0 : 0 ≤ σ := by
+    have e : ∑ k, u k * (0 - c) = -c * σ := by rw [hσ, Finset.mul_sum]; apply Finset.sum_congr rfl; intro _ _; ring
+    rw [e] at h0
+    have : 0 < c := by positivity
+    nlinarith
+  have hj : ∀ j : Fin N, s * u j - c * σ ≤ 0 := by
+    intro j
+    have h1 := hc j.succ
+    rw [hinner] at h1
+    simp only [pstar, Fin.val_succ, PiLp.sub_apply, coord_i0] at h1
+    have e : ∀ k, coord N K s ⟨(j:ℕ) + 1 + 1, by omega⟩ k = if k = j then s else 0 :=
+      fun k => coord_v N K s j (by omega) k
+    simp only [e, ← hc_def] at h1
+    have e2 : ∑ k, u k * ((if k = j then s else 0) - c) = s * u j - c * σ := by
+      have : ∀ k, u k * ((if k = j then s else 0) - c) = (if k = j then s * u k else 0) - c * u k := by
+        intro k; split_ifs <;> ring
+      rw [Finset.sum_congr rfl (fun k _ => this k), Finset.sum_sub_distrib, Finset.sum_ite_eq',
+        hσ, Finset.mul_sum]
+      simp
+    linarith
+  have hsum : ∑ j : Fin N, (s * u j - c * σ) ≤ 0 := Finset.sum_nonpos (fun j _ => hj j)
+  have e3 : ∑ j : Fin N, (s * u j - c * σ) = s * σ - N * c * σ := by
+    rw [Finset.sum_sub_distrib, ← Finset.mul_sum, hσ]; simp; ring
+  have hNc : (N:ℝ) * c = s / 2 := by rw [hc_def]; field_simp
+  rw [e3, hNc] at hsum
+  have hσz : σ = 0 := by nlinarith
+  have hule : ∀ j, u j ≤ 0 := by
+    intro j; have := hj j; rw [hσz, mul_zero, sub_zero] at this; nlinarith
+  have hz : ∀ j, u j = 0 := by
+    intro j
+    exact (Finset.sum_eq_zero_iff_of_nonpos (fun j _ => hule j)).mp (hσ ▸ hσz) j (Finset.mem_univ _)
+  have hn := EuclideanSpace.real_norm_sq_eq u
+  simp [hz, hu] at hn
+
+lemma pstar_norm (N K : ℕ) (hN : 0 < N) (s : ℝ) (hs : 0 < s) (i : Fin K) :
+    ‖pstar N K s i‖ ^ 2 ≤ N * s ^ 2 := by
+  rw [EuclideanSpace.real_norm_sq_eq]
+  simp only [pstar]
+  calc ∑ k, (coord N K s i k) ^ 2 ≤ ∑ _k : Fin N, s ^ 2 := by
+        apply Finset.sum_le_sum; intro k _
+        have := abs_le.mp (coord_abs N K hN s hs i k)
+        nlinarith
+    _ = N * s ^ 2 := by simp
+
+lemma pstar_dist (N K : ℕ) (hN : 0 < N) (hK : N + 2 ≤ K) (s : ℝ) (hs : 0 < s) (j : Fin N) :
+    dist (pstar N K s ⟨0, by omega⟩) (pstar N K s ⟨1, by omega⟩)
+      < dist (pstar N K s ⟨(j:ℕ) + 2, by omega⟩) (pstar N K s ⟨1, by omega⟩) := by
+  have hNr : (1:ℝ) ≤ N := by exact_mod_cast hN
+  have h1 : dist (pstar N K s ⟨0, by omega⟩) (pstar N K s ⟨1, by omega⟩) ^ 2 = N * (s / (2 * N)) ^ 2 := by
+    rw [EuclideanSpace.dist_sq_eq]
+    simp [pstar, coord_i0, coord_v0, abs_of_pos hs]
+  have h2 : s ^ 2 ≤ dist (pstar N K s ⟨(j:ℕ) + 2, by omega⟩) (pstar N K s ⟨1, by omega⟩) ^ 2 := by
+    rw [EuclideanSpace.dist_sq_eq]
+    have := Finset.single_le_sum (f := fun k : Fin N =>
+      dist ((pstar N K s ⟨(j:ℕ) + 2, by omega⟩) k) ((pstar N K s ⟨1, by omega⟩) k) ^ 2)
+      (fun k _ => by positivity) (Finset.mem_univ j)
+    refine le_trans ?_ this
+    simp [pstar, coord_v, coord_v0, abs_of_pos hs]
+  have h3 : N * (s / (2 * N)) ^ 2 < s ^ 2 := by
+    have : N * (s / (2 * N)) ^ 2 = s ^ 2 / (4 * N) := by field_simp; ring
+    rw [this, div_lt_iff₀ (by positivity)]
+    nlinarith [sq_pos_of_pos hs]
+  by_contra hc
+  push Not at hc
+  have := pow_le_pow_left₀ dist_nonneg hc 2
+  linarith
+
+lemma part3 (N M K : ℕ) (hN : 0 < N) (hK : N + 2 ≤ K) (R : ℝ) (hR : 0 < R) :
+    ∃ U : Set (Fin K → OMA.S_mo_279670.Space N),
+      IsOpen U ∧ U.Nonempty ∧ ∀ p ∈ U, Function.Injective p ∧
+        (∀ i, ‖p i‖ < R) ∧ ∀ f : ℝ → ℝ, StrictAntiOn f (Ici 0) →
+          ¬ OMA.S_mo_279670.realizes M p f := by
+  let i0 : Fin K := ⟨0, by omega⟩
+  let vtx : Fin (N+1) → Fin K := fun j => ⟨(j:ℕ) + 1, by omega⟩
+  let U : Set (Fin K → OMA.S_mo_279670.Space N) :=
+    {p | ∀ i j, i ≠ j → p i ≠ p j} ∩ {p | ∀ i, ‖p i‖ < R} ∩
+    {p | ∀ j : Fin N, dist (p i0) (p (vtx 0)) < dist (p (vtx j.succ)) (p (vtx 0))} ∩
+    {p | 0 < gf i0 vtx p}
+  have hne0 : i0 ≠ vtx 0 := by simp [i0, vtx, Fin.ext_iff]
+  have hne1 : ∀ j : Fin N, vtx j.succ ≠ vtx 0 := by intro j; simp [vtx, Fin.ext_iff]
+  refine ⟨U, ?_, ?_, ?_⟩
+  · refine IsOpen.inter (IsOpen.inter (IsOpen.inter ?_ ?_) ?_) ?_
+    · have : {p : Fin K → OMA.S_mo_279670.Space N | ∀ i j, i ≠ j → p i ≠ p j}
+          = ⋂ i, ⋂ j, {p | i ≠ j → p i ≠ p j} := by ext; simp
+      rw [this]
+      refine isOpen_iInter_of_finite fun i => isOpen_iInter_of_finite fun j => ?_
+      by_cases h : i = j
+      · simp [h]
+      · simp only [ne_eq, h, not_false_eq_true, forall_const]
+        exact isOpen_ne_fun (continuous_apply i) (continuous_apply j)
+    · rw [setOf_forall]
+      exact isOpen_iInter_of_finite fun i => isOpen_lt (by fun_prop) continuous_const
+    · rw [setOf_forall]
+      exact isOpen_iInter_of_finite fun j => isOpen_lt (by fun_prop) (by fun_prop)
+    · exact isOpen_lt continuous_const (gf_cont i0 vtx)
+  · have hNr : (0:ℝ) < N := by exact_mod_cast hN
+    set s := R / (2 * N) with hs_def
+    have hs : 0 < s := by positivity
+    refine ⟨pstar N K s, ⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
+    · intro i j hij h
+      apply hij
+      apply coord_inj N K hN s hs
+      intro k
+      have := congrArg (fun x : OMA.S_mo_279670.Space N => x k) h
+      simpa [pstar] using this
+    · intro i
+      have h1 := pstar_norm N K hN s hs i
+      have h2 : (N:ℝ) * s ^ 2 < R ^ 2 := by
+        have : (N:ℝ) * s ^ 2 = R ^ 2 / (4 * N) := by rw [hs_def]; field_simp; ring
+        rw [this, div_lt_iff₀ (by positivity)]
+        have : (1:ℝ) ≤ N := by exact_mod_cast hN
+        nlinarith [sq_pos_of_pos hR]
+      by_contra hc
+      push Not at hc
+      have := pow_le_pow_left₀ hR.le hc 2
+      linarith
+    · intro j
+      have := pstar_dist N K hN hK s hs j
+      have e : vtx j.succ = ⟨(j:ℕ) + 2, by omega⟩ := by simp [vtx, Fin.ext_iff]
+      rw [e]
+      exact this
+    · show 0 < gf i0 vtx (pstar N K s)
+      have hne : (Metric.sphere (0 : OMA.S_mo_279670.Space N) 1).Nonempty :=
+        ⟨EuclideanSpace.single ⟨0, hN⟩ 1, by simp⟩
+      obtain ⟨u, hu, heq⟩ := (isCompact_sphere (0 : OMA.S_mo_279670.Space N) 1).exists_sInf_image_eq hne
+        (f := Gf i0 vtx (pstar N K s))
+        ((Gf_cont i0 vtx).comp (Continuous.prodMk continuous_const continuous_id)).continuousOn
+      unfold gf
+      rw [heq]
+      obtain ⟨j, hj⟩ := pstar_inner N K hN hK s hs u (by simpa using hu)
+      unfold Gf
+      exact Finset.sum_pos' (fun j _ => le_max_left _ _) ⟨j, Finset.mem_univ _, lt_max_of_lt_right hj⟩
+  · rintro p ⟨⟨⟨hinj, hnorm⟩, hd⟩, hg⟩
+    refine ⟨fun a b hab => ?_, hnorm, fun f hf => ?_⟩
+    · by_contra h; exact hinj a b h hab
+    · exact obstruct hN p i0 vtx hne0 hne1 hd (of_gf_pos i0 vtx p hg) f hf
+
+lemma profile_anti (K : ℕ) (h2 : 2 ≤ K) :
+    StrictAntiOn (OMA.S_mo_279670.profile K) (Ici 0) := by
+  intro a ha b hb hab
+  simp only [mem_Ici] at ha hb
+  unfold OMA.S_mo_279670.profile
+  have hK : (0:ℝ) < K := by exact_mod_cast (show 0 < K by omega)
+  apply Real.sqrt_lt_sqrt (by positivity)
+  have h1 : a ^ 2 < b ^ 2 := by nlinarith
+  have : 1 / ((K:ℝ) * (1 + b ^ 2)) < 1 / ((K:ℝ) * (1 + a ^ 2)) := by
+    apply one_div_lt_one_div_of_lt (by positivity)
+    nlinarith
+  linarith
+
+end OMAH
 
 theorem OMA.solution : type_of% @OMA.S_mo_279670.main := by
   intro N M K hN hNM
   refine ⟨?_, ?_, ?_⟩
   · intro hK p f
-    refine ⟨0, fun i j hij => absurd (Fin.ext ?_) hij⟩
-    have := i.isLt; have := j.isLt; omega
-  · intro hK2 hKN
-    exact ⟨OMA.P279670.prof_anti K hK2,
-      fun p hp => OMA.P279670.realize_main hNM hK2 hKN p hp,
-      isOpen_setOfPred_affineIndependent, OMA.P279670.dense_main hKN, OMA.P279670.ae_main hKN⟩
+    refine ⟨0, fun i j hij => absurd ?_ hij⟩
+    have : Subsingleton (Fin K) := by
+      constructor; intro a b; ext; omega
+    exact Subsingleton.elim _ _
+  · intro h2 hK
+    exact ⟨OMAH.profile_anti K h2, fun p hp => OMAH.realize_main N M K hNM h2 hK p hp,
+      isOpen_setOfPred_affineIndependent, OMAH.dense_main N K h2 hK, OMAH.ae_main N K h2 hK⟩
   · intro hK R hR
-    exact OMA.P279670.part_c hN hK R hR
+    exact OMAH.part3 N M K hN hK R hR
