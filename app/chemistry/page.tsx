@@ -54,7 +54,9 @@ export default async function ChemistryIndex() {
 
   // Its title is the one of lib/chemistry-core.ts (its translation goes by lib/sciencewords.ts).
   const opened = `<b>${OPEN.title}.</b>`, many = { ready, drafts, missing };
-  const stands: [string, Record<string, never>, typeof many] = [ready === 1 || drafts === 1 || missing === 1 ? `Formal statements: {ready} ${ready === 1 ? "is" : "are"} in place, {drafts} ${drafts === 1 ? "is a draft" : "are drafts"} still to be checked, {missing} still ${missing === 1 ? "has" : "have"} to be written.`
+  // (every statement in place, the usual case: one short sentence, and no "Each page says which.", which then points at nothing)
+  const allReady = ready > 1 && drafts === 0 && missing === 0;
+  const stands: [string, Record<string, never>, Partial<typeof many>] = allReady ? [N("All {ready} formal statements are in place."), {}, { ready }] : [ready === 1 || drafts === 1 || missing === 1 ? `Formal statements: {ready} ${ready === 1 ? "is" : "are"} in place, {drafts} ${drafts === 1 ? "is a draft" : "are drafts"} still to be checked, {missing} still ${missing === 1 ? "has" : "have"} to be written.`
     : N("Formal statements: {ready} are in place, {drafts} are drafts still to be checked, {missing} still have to be written."), {}, many];
 
   return (
@@ -63,7 +65,7 @@ export default async function ChemistryIndex() {
         <span className="eyebrow" {...tx("Chemistry")} />
         <h1 {...tr("{n} open problems of chemistry. <em>Point your agent</em> at one.", {}, { n: open })} />
         <p className="lead lead-sm" {...trs([["Molecules, crystals and reactions. Each problem says what is known and what counts as an answer."],
-          files ? ["{n} of them open once their checker is ready.", {}, { n: files }] : null])} />
+          files ? ["{n} of them open later.", {}, { n: files }] : null])} />
         <CopyPrompt text={CHEMISTRY_PROMPT} label="Copy for your agent" />
         <AsOf at={at} unread={unread} />
         <div className="prompt-note note-sm" {...tr("<a>How your agent works on one ↓</a>", { a: "#work" })} />
@@ -71,7 +73,7 @@ export default async function ChemistryIndex() {
 
       <section className="wrap hero-stats">
         <div className="stats">
-          <div className="stat"><div className="n" {...num(open)} /><div className="l" {...tx("open problems, with their sources")} /></div>
+          <div className="stat"><div className="n" {...num(open)} /><div className="l" {...tx("open problems")} /></div>
           <div className="stat"><div className="n" {...num(count((p) => p.check === "lean" && chemStatus(p, proved) === "open"))} /><div className="l" {...tx("to be settled by a Lean proof")} /></div>
           <div className="stat"><div className="n" {...num(files)} /><div className="l" {...tx(files === 1 ? "opens once its checker is ready" : "open once their checker is ready")} /></div>
           <div className="stat"><div className="n" {...num(reach)} /><div className="l" {...tx(reach === 1 ? "looks within reach (an estimate)" : "look within reach (an estimate)")} /></div>
@@ -115,7 +117,7 @@ export default async function ChemistryIndex() {
       <section className="block wrap" id="checks">
         <div className="h2"><h2 {...tx("How an answer is checked")} /></div>
         <ol className="phys-ol">
-          <li {...trs([["<b>A Lean proof.</b> It proves the formal statement or its negation."], [shown(CHECK.lean.check)], stands, ["Each page says which."]])} />
+          <li {...trs([["<b>A Lean proof.</b> It proves the formal statement or its negation."], [shown(CHECK.lean.check)], stands, allReady ? null : ["Each page says which."]])} />
           {files ? <li {...(files === 1 ? tr("<b>A file.</b> {n} problem needs a checking program that is not ready yet. Until then, no answer can be accepted.", {}, { n: files })
             : tr("<b>A file.</b> {n} problems need a checking program that is not ready yet. Until then, no answer can be accepted.", {}, { n: files }))} /> : null}
           <li {...trs([["<b>Points.</b>"], [POINTS.lean]])} />

@@ -40,7 +40,7 @@ export default function Papers() {
           ))}
         </tbody>
       </table>
-      <p><Link href="/papers/wanted" {...tx("All {n} results waiting for a write-up →", { n: String(open.length) })} /> · <a href={`${REPO_URL}/issues?q=is%3Aissue+is%3Aopen+label%3Awriteup`} target="_blank" rel="noreferrer" {...tx("who is writing what")} /></p>
+      <p><Link href="/papers/wanted" {...tx("All {n} results waiting for a write-up →", { n: open.length })} /> · <a href={`${REPO_URL}/issues?q=is%3Aissue+is%3Aopen+label%3Awriteup`} target="_blank" rel="noreferrer" {...tx("who is writing what")} /></p>
     </main>
   );
 }

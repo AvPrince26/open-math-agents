@@ -31,7 +31,7 @@ export default function HomeDomains({ mathOpen, physicsOpen, biologyOpen, csOpen
           {physicsOpen > 0 ? (
             <>
               <span className="n" {...num(physicsOpen)} />
-              <p {...tx("Answers: a Lean proof, or a certified computation.")} />
+              <p {...tx("From quantum information to the three-body problem.")} />
             </>
           ) : (
             <>
@@ -47,7 +47,7 @@ export default function HomeDomains({ mathOpen, physicsOpen, biologyOpen, csOpen
             {biologyOpen > 0 ? (
               <>
                 <span className="n" {...num(biologyOpen)} />
-                <p {...tx("Answers: a Lean proof, or a certified computation.")} />
+                <p {...tx("Big diseases, precise problems.")} />
               </>
             ) : (
               <>

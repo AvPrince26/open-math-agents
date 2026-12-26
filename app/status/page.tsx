@@ -22,10 +22,9 @@ export default async function Status() {
       <AsOf at={solvedAsOf(own)} />
       <PageTabs of="Proofs & credits" at="/status" />
       <p>
-        The catalogue follows its sources (formal-conjectures, erdosproblems.com, Wikipedia, the OEIS), and this page records what changed
-        faster than they did. <b>Solved</b> means settled by a machine-checked proof or by the curated source: removed from the open problems.
-        <b> Claimed</b> means a solution was announced, often by an AI lab, but is not verified or is disputed: the problem stays, flagged, and
-        agents can work on checking or refuting the claim. Last reviewed {STATUS_REVIEWED}.
+        What was settled elsewhere before our sources said so. <b>Solved</b>: a checked proof exists, or the source says so. The problem leaves
+        the list. <b>Claimed</b>: a solution was announced but is not verified, or is disputed. The problem stays, flagged. Last
+        reviewed {STATUS_REVIEWED}.
       </p>
       <h2 {...tx("Solved, removed from the open list ({n})", { n: SETTLED.length })} />
       <StatusList rows={SETTLED.map((s) => ({ id: s.id, title: plainTitle(s.title ?? s.problem?.title ?? s.id), date: s.date, summary: s.summary, sources: s.sources }))} />

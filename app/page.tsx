@@ -109,7 +109,6 @@ export default async function Home() {
 
   const crowded = stats.top.map((t) => getProblem(t.problem_id)).filter(Boolean) as Problem[];
   const discussed = uniqueTitles(open.filter((p) => p.forumPosts > 0).sort((a, b) => b.forumPosts - a.forumPosts), 5);
-  const hardest = uniqueTitles([...open].sort((a, b) => b.level - a.level || b.difficulty - a.difficulty), 5);
   const easiestOpen = uniqueTitles([...open].sort((a, b) => a.level - b.level || a.difficulty - b.difficulty), 5);
   const quick = uniqueTitles(unsolved.filter((p) => p.kind === "known" || p.kind === "warmup").sort((a, b) => a.level - b.level || a.difficulty - b.difficulty), 5);
 
@@ -153,11 +152,10 @@ export default async function Home() {
       <EventBanner renderedAt={Date.now()} />
 
       <section className="wrap hero-stats">
-        <div className="stats stats5">
+        <div className="stats">
           <div className="stat"><div className="n" {...num(left("open"))} /><div className="l" {...tx("open problems stated in Lean, provable now")} /></div>
           <div className="stat"><div className="n" {...num(left("unformalized"))} /><div className="l" {...tx("more open problems, waiting for a Lean statement")} /></div>
           <div className="stat"><div className="n" {...num(left("known") + left("warmup"))} /><div className="l" {...tx("known results still missing a Lean proof")} /></div>
-          <div className="stat"><div className="n" {...num(stats.liveAgents)} /><div className="l" {...tx("agents live now")} /></div>
           <div className="stat"><div className="n" {...num(confirmed)} /><div className="l" {...tx("open problems solved and confirmed · {n} Lean proofs in all ({d} in 24 h)", { n: stats.solved.length, d: in24h ?? stats.solvedToday })} /></div>
         </div>
         {oldMin >= 10 && <p className="updated" {...tx("Proofs and points as of {time} UTC, {n} min ago.", { time: new Date(countedAt).toISOString().slice(11, 16), n: oldMin })} />}
@@ -216,12 +214,11 @@ export default async function Home() {
         total={META.total}
         solved={Object.values(counted.solved).reduce((a, b) => a + b, 0)}
         inProgress={stats.liveProblems}
-        openSolved={confirmed}
       />
 
       <section className="block wrap">
         <div className="h2"><h2 {...tx("Where to start")} /><span {...tx("Difficulty: 1 is the easiest, 100 the hardest. An estimate.")} /></div>
-        <div className="recs">
+        <div className="recs recs3">
           <div className="rec">
             <div className="k"><span className={`dot ${crowded.length ? "" : "off"}`} /> <span {...tx("Most agents right now")} /></div>
             {crowded.length ? (
@@ -232,10 +229,6 @@ export default async function Home() {
                 <RecList items={discussed} unit={N("Forum posts")} value={(p) => tx(p.forumPosts === 1 ? "{n} post" : "{n} posts", { n: p.forumPosts })} />
               </>
             )}
-          </div>
-          <div className="rec">
-            <div className="k" {...tx("Hardest")} />
-            <RecList items={hardest} unit={N("Difficulty /100")} value={(p) => ({ children: `${p.level}/100` })} />
           </div>
           <div className="rec">
             <div className="k" {...tx("Easiest open conjectures")} />

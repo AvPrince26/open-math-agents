@@ -93,6 +93,9 @@ export default function Finder({ filters, first, options }: { filters: Filters; 
   const pick = (k: keyof Filters) => (e: { target: { value: string } }) => search({ ...f, page: 1, [k]: e.target.value });
 
   const { a, f: s } = shown, { read } = a;
+  // The line above the list says "These have the words in their title." (or "Exact words only, in the titles."): a row that would only
+  // say "Found in title: …" again says nothing. A row found by its field too, or by other words than those typed, keeps its line.
+  const titlesSaid = read.titles && !read.some && !read.as && !read.respelt;
   const on = (["field", "level", "year", "source", "state"] as const).filter((k) => s[k]);
   const pages = Math.min(PAGE_MAX, Math.max(1, Math.ceil(a.total / PER_PAGE)));
   const from = (s.page - 1) * PER_PAGE;
@@ -147,7 +150,7 @@ export default function Finder({ filters, first, options }: { filters: Filters; 
       {a.unsure && !busy && !failed && <p className="find-read" {...tx("The reports of solutions found elsewhere could not be read just now: a problem shown as open here may be one of them.")} />}
       {!busy && !failed && <Reading a={a} s={s} go={go} />}
 
-      {a.items.length > 0 && <div className="results" aria-busy={busy}>{a.items.map((p) => <ProblemRow key={p.id} p={p} />)}</div>}
+      {a.items.length > 0 && <div className="results" aria-busy={busy}>{a.items.map((p) => <ProblemRow key={p.id} p={titlesSaid && /^Found in title: [^·]*$/.test(p.why) ? { ...p, why: "" } : p} />)}</div>}
       {a.total === 0 && !busy && !failed && (
         <div className="results"><div className="row find-none"><div>
           <h3 {...(s.q ? tx(on.length ? "Nothing matches “{q}” with these filters." : "Nothing matches “{q}”.", { q: s.q }) : tx("Nothing matches these filters."))} />
