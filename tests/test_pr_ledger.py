@@ -979,6 +979,36 @@ class ListingModeTest(unittest.TestCase):
             self.assertIsNotNone(self.catch_up())   # the bootstrap: past it, to the end
         self.assertEqual(self.store.state['caught_up_sweep'], 1)
 
+    def test_a_read_of_one_pr_that_fails_is_tried_again_before_the_catch_up_stops(self):
+        # 26 Dec: one HTTP 502 on one PR ended a first catch-up: its listing of 22,600 PRs (13 min) was made again
+        self.store.state.update(complete_sweep=1, through_at=z(T0 - timedelta(hours=1)))
+        for n in (1, 2, 3):
+            self.gh.add(n, T0 - timedelta(hours=2), [(f'proofs/p{n}.lean', 'ADDED')],
+                        updated=T0 - timedelta(minutes=30))
+        self.gh.prs[2].update(open=False, merged=True, merged_at=T0 - timedelta(minutes=30), merge_oid='e' * 40)
+        listings = lambda: sum('cursor' in c for c in self.gh.calls)
+        reads = lambda: sum('c' in c for c in self.gh.calls)   # the blobs at the merge commit: one read, PR 2 only
+
+        def run(errors):
+            left = list(errors)
+            self.gh.fail = lambda v: left.pop() if left and 'c' in v else None
+            self.gh.calls.clear()
+            with redirect_stdout(io.StringIO()):
+                return self.catch_up()
+        failed = RuntimeError('PR intake GraphQL read failed')
+        with self.assertRaises(RuntimeError):   # it fails every time: still a read error, no claim
+            run([failed] * ledger.READ_TRIES)
+        self.assertEqual((reads(), self.store.catchups), (ledger.READ_TRIES, []))
+        for stop in (ledger.Deadline('x'), ledger.ingest.Throttled('x'), ledger.ingest.OverBudget('x')):
+            with self.assertRaises(type(stop)):   # a stop of the run is not tried again
+                run([stop])
+            self.assertEqual((reads(), self.store.catchups), (1, []))
+        got = run([failed] * (ledger.READ_TRIES - 1))
+        self.assertEqual(got[1], [1, 2, 3])
+        self.assertEqual((reads(), listings()), (ledger.READ_TRIES, 1))   # one listing
+        row = {p['pr']: p for c in self.store.catchups for p in c['prs']}[2]
+        self.assertEqual((row['head'], row['gone']['state']), ('e' * 40, 'MERGED'))
+
     def test_a_steady_catch_up_over_its_bound_writes_nothing(self):
         # after the bootstrap a delta names what this catch-up read: all of it or nothing, as before
         self.store.state.update(complete_sweep=1, caught_up_sweep=1, through_at=z(T0 - timedelta(hours=1)))

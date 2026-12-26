@@ -512,7 +512,7 @@ REVIEW_TOOLS_EXEMPT="merger_priority.txt merger_batch_dispatch.sh requeue.tsv ba
   physics_merge.py physics_record.py physics_requirements.txt physics_run.sh proposal_check.py proposal_vote.py
   review_vote.py writeup_check.py ledger_backfill.mjs fleet.sh audit_solved.txt
   batch_lib.sh site_batch.sh site_batch_remote.sh site_lane.sh site_split.sh lane_rest.sh api_commits.py accept_mirror.sh
-  proof_checkout.py pr_ledger.py pr_ingest.py
+  proof_checkout.py pr_ledger.py pr_ingest.py merger_standby.sh
   mirror_snapshot.sh mirror_artifact.py mirror_workflow.py mirror_publish_dir.sh mirror_manifest.py ws_mirror_fetch.sh"
 review_tools_rev() {  # $1 a checkout of main: a digest of tools/ without the exempt files
   local repo=$1 list
@@ -524,13 +524,25 @@ review_tools_rev() {  # $1 a checkout of main: a digest of tools/ without the ex
     git hash-object --stdin
 }
 
+# The standby copies not yet copied again by the merger (tools/merger_standby.sh), kept in standby-made so that a restart in
+# place still counts them at their real size (merger_loop.sh, MAXS); none left: the file goes.
+standby_marks_save() {
+  if (( ${#STANDBY_MADE[@]} == 0 )); then rm -f -- "$ROOT/standby-made"; return 0; fi
+  printf '%s\n' "${!STANDBY_MADE[@]}" > "$ROOT/standby-made.tmp" && mv -f -- "$ROOT/standby-made.tmp" "$ROOT/standby-made"
+}
+
 # Idle slots whose copy is being refreshed or must be refreshed before their next review (an existing checkout of
 # another tools revision), written by the dispatcher each pass for budget().
 resyncing_slots() {
   local slot n=0 pid
   for (( slot = 1; slot <= ${HIGH_SLOT:-0}; slot++ )); do
+    # (a copy made on standby is the merger's own once the merger has copied it (stamped), busy or idle: its mark goes,
+    # so a restart in place counts it as any other slot (review, 26 Dec); not yet copied again, it is a slot not yet
+    # started, as on a new runner)
+    if [[ -n ${STANDBY_MADE[$slot]:-} && -n ${SYNCED[$slot]:-} ]]; then unset 'STANDBY_MADE[$slot]'; standby_marks_save; fi
     pid=${SPID[$slot]:-}
     if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then continue; fi
+    [[ -z ${STANDBY_MADE[$slot]:-} || -n ${SYNC_PIDS[$slot]:-} ]] || continue
     if [[ -n ${SYNC_PIDS[$slot]:-} ]] || { [[ -f "$ROOT/base_$slot/.git/HEAD" ]] && [[ ${SYNCED[$slot]:-} != "$TOOLS_REV" ]]; }; then
       n=$(( n + 1 ))
     fi

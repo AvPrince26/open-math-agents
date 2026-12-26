@@ -1,0 +1,5 @@
+{
+ "description": "First authors of statements the site refused by mistake (refused, then published later from another pull request, or not yet): a compensation of the given points, not a solve; the published author's credit is unchanged. Paid at once, never held, dated added_on (the day the record is added, never earlier), one per (statement, account) and per receipt; see lib/ledgercore.ts compensationRecords and firstAuthorTakenBack. Fields: kind (first-author-refused), problem (the statement id, statements/<problem>.lean), first_account (GitHub handle), receipt (the site's receipt number of that submission), filed_at (ISO time or day), published_pr (the pull request that published the statement, or null), points (1..500), added_on (YYYY-MM-DD, today when added). The problem page names the first author (NEXT_PUBLIC_FIRST_AUTHOR=1, lib/firstauthors.ts) once published_pr is merged as that statement. Maintainers only; a record is never edited down or removed once on main (CI fails on it).",
+ "decided": "owner, 26 Dec 2026",
+ "records": []
+}

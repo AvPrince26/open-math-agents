@@ -56,7 +56,7 @@ class Recovery(unittest.TestCase):
         self.git("init", "-q")
         self.git("remote", "add", "origin", f"https://github.com/{FORK}.git")
         (self.repo / "tools").mkdir()
-        for tool in ("oma.sh", "recover.py"):
+        for tool in ("oma.sh", "recover.py", "set_aside.py"):
             shutil.copy(ROOT / "tools" / tool, self.repo / "tools")
         self.details = dict(number=42, html_url=PR, state="open", merged=False, changed_files=1,
                             user=dict(login="octocat"), base=dict(ref="main", repo=dict(full_name=UPSTREAM)),
@@ -117,6 +117,75 @@ class Recovery(unittest.TestCase):
         self.assertNotIn("SECRET", proc.stdout + self.calls.read_text())
         self.assertNotIn("Traceback", proc.stdout)
         return proc.stdout
+
+    def aside(self, *args, ok=False):
+        self.calls.write_text("")
+        queue = self.batch / "queue.tsv"
+        before = queue.read_bytes()
+        result = subprocess.run(["tools/oma.sh", "set-aside", *args], cwd=self.repo, env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
+        self.assertEqual(self.calls.read_text(), "")
+        self.assertNotIn("SECRET", result.stdout)
+        self.assertNotIn("Traceback", result.stdout)
+        self.assertEqual(result.returncode == 0, ok, result.stdout)
+        if not ok:
+            self.assertEqual(queue.read_bytes(), before)
+        return result.stdout
+
+    def test_set_aside_only_waiting_row(self):
+        self.save("queue")
+        queue = self.batch / "queue.tsv"
+        row = queue.read_bytes()
+        self.aside(FILE, ok=True)
+        self.assertEqual(queue.read_bytes(), b"")
+        backup = self.batch / "aside" / FILE
+        self.assertEqual((backup / "row.tsv").read_bytes(), row)
+        self.assertEqual((backup / "saved.lean").read_bytes(), b"-- SECRET proof\n")
+        self.assertIn("set-aside", self.recover())
+        # Interruption between the two renames: the original queue still exists.
+        queue.write_bytes(row.replace(b"SECRET", b"other"))
+        self.aside(FILE)
+        self.assertEqual((backup / "row.tsv").read_bytes(), row)
+        queue.write_bytes(row)
+        result = subprocess.run(["tools/oma.sh", "send"], cwd=self.repo, env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("set-aside", result.stdout)
+        self.assertEqual(self.calls.read_text(), "")
+        self.assertEqual(queue.read_bytes(), row)
+        self.aside(FILE, ok=True)
+        self.assertEqual(queue.read_bytes(), b"")
+
+    def test_set_aside_refuses_ambiguous_or_damaged_records(self):
+        oid = self.save("queue")
+        self.aside("local")
+        self.aside("proofs/other.lean")
+        self.aside(FILE, FILE)
+        queue = self.batch / "queue.tsv"
+        row = queue.read_bytes()
+        for name in ("branch", "commit", "sending.tsv", "sending.tsv.held"):
+            (self.batch / name).write_bytes(row)
+            self.aside(FILE)
+            (self.batch / name).unlink()
+        for extra in (row, b"broken\tSECRET", row.replace(b"local.lean", b"other.lean")):
+            queue.write_bytes(row + extra)
+            self.aside(FILE)
+        queue.write_bytes(row)
+        saved = self.batch / "files" / oid
+        saved.write_bytes(b"edited")
+        self.aside(FILE)
+        saved.unlink()
+        self.aside(FILE)
+
+    def test_set_aside_does_not_orphan_queued_children(self):
+        for parent, child in (("statements/local.lean", FILE),
+                              ("reductions/local.R1.lean", "proofs/local.R1.H2.lean")):
+            self.save("queue", parent)
+            self.save("queue", child)
+            queue = self.batch / "queue.tsv"
+            queue.write_bytes(queue.read_bytes().replace(b"SECRET", b"none"))
+            self.assertIn("depends on", self.aside(parent))
+            queue.unlink()
 
     def test_fresh_and_standalone(self):
         self.recover()

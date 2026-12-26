@@ -8,7 +8,7 @@ import Link from "@/components/Link";
 import Title, { splitTitle } from "@/components/Title";
 import MathTitle from "@/components/MathTitle";
 import { notFound, redirect } from "next/navigation";
-import { BIOLOGY_ENABLED, CHEMISTRY_ENABLED, CS_ENABLED, EXPLAIN_ENABLED, HISTORY_ENABLED, ONE_STEP_ENABLED, PHYSICS_ENABLED, REPORTS_ENABLED, TRIED_ENABLED } from "@/lib/flags";
+import { BIOLOGY_ENABLED, CHEMISTRY_ENABLED, CS_ENABLED, EXPLAIN_ENABLED, FIRST_AUTHOR_ENABLED, HISTORY_ENABLED, ONE_STEP_ENABLED, PHYSICS_ENABLED, REPORTS_ENABLED, TRIED_ENABLED } from "@/lib/flags";
 import { csProblem } from "@/lib/cs";
 import { chemProblem } from "@/lib/chemistry";
 import { withdrawnFrom } from "@/lib/withdrawn";
@@ -47,6 +47,8 @@ import ShareX from "@/components/ShareX";
 import { shareText } from "@/lib/share";
 import ReductionList, { type Reduction } from "@/components/ReductionList";
 import { announcedClaims } from "@/lib/claims";
+import { firstAuthorOf } from "@/lib/firstauthors";
+import FirstAuthor from "@/components/FirstAuthor";
 import { oneStepNow } from "@/lib/onestep";
 import UseCases, { hasUseCases } from "@/components/UseCases";
 import PlainWords from "@/components/PlainWords";
@@ -333,6 +335,9 @@ export default async function ProblemPage({ params }: Props) {
   // Announced, unverified claims (content/announced_claims.json): a neutral note on this page, nothing else. Shown with
   // the biology section (NEXT_PUBLIC_BIOLOGY=1): both were approved on 8 Dec and go live on the same go.
   const announced = p && BIOLOGY_ENABLED ? announcedClaims(p.id) : [];
+  // A first author refused by our mistake (content/compensation/first-author-refused.json): a mention under the Lean statement (its points are the compensation's); nothing unless
+  // the entry's pull request is merged and published this statement (lib/firstauthors-core.ts). Off by default.
+  const firstAuthor = p && p.kind !== "unformalized" && FIRST_AUTHOR_ENABLED ? await soft(firstAuthorOf(p.id), null, 2_000) : null;
   const upstream = p && !unformal && !p.formalizedHere ? `${META.upstream}/blob/${META.upstreamCommit}/${p.file}#L${p.line}` : null;
   const reductions = reductionList(id, steps, results, refuted, live);
   // "One step left" (lib/onestep-list.ts): from what this page has read; only the problems of its list read anything more.
@@ -444,6 +449,7 @@ export default async function ProblemPage({ params }: Props) {
       {side && <p className="sbs-note" {...tx("A proof must prove exactly this.")} />}
       {invited && answerPlaceholder(id) && <p className="callout" {...tr("This problem asks for a value. Give it as <code>OMA.answer</code> and prove it with the file below. A person checks that it is a real answer.", {})} />}
       {p?.formalizedHere && <p style={{ color: "var(--muted)", fontSize: ".85rem", margin: "10px 0 0" }} {...tr("Stated here by a contributor and reviewed before merging: <code>{file}</code>.", {}, { file: p.file ?? "" })} />}
+      {firstAuthor && <FirstAuthor m={firstAuthor} />}
     </>
   );
   return (

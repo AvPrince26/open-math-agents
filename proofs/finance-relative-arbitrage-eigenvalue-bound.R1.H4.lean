@@ -1,3 +1,4 @@
+-- Credit: @amp2600
 -- Credit: @longvvy
 import OMAReductions.R_finance_relative_arbitrage_eigenvalue_bound_R1
 

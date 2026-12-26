@@ -36,8 +36,7 @@ private lemma options_iff (a b : Fin k) (ab : a ≠ b) {u : Col m k}
     (hu : Function.Injective u) (v : Col m k) :
     v ∈ options a b u ↔ affine (fun i => (u i : ℝ)) v := by
   rw [options, mem_filter, and_iff_right (mem_univ _)]
-  have hd : (u b : ℝ) - u a ≠ 0 := by
-    exact sub_ne_zero.mpr (by exact_mod_cast show (u b).val ≠ (u a).val from fun h => ab.symm (hu (Fin.ext h)))
+  have hd : (u b : ℝ) - u a ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast (Fin.val_ne_of_ne (hu.ne ab).symm))
   constructor
   · intro h
     let t := ((v b : ℝ) - v a) / ((u b : ℝ) - u a)
@@ -108,9 +107,7 @@ private lemma option_card (a b : Fin k) (ab : a ≠ b) {u v : Col m k}
     (hu : Function.Injective u) (hv : Function.Injective v)
     (he : univ.image u = univ.image v) : (options a b u).card = (options a b v).card := by
   have hx (i : Fin k) : ∃ j, u j = v i := by
-    have ht : v i ∈ univ.image u := he.symm ▸ mem_image_of_mem v (mem_univ i)
-    obtain ⟨j,_,e⟩ := mem_image.mp ht
-    exact ⟨j,e⟩
+    simpa using (he.symm ▸ mem_image_of_mem v (mem_univ i) : v i ∈ univ.image u)
   choose g hg using hx
   have hi : Function.Injective g := fun i j h => hv (by rw [← hg, ← hg, h])
   let e := Equiv.ofBijective g (Finite.injective_iff_bijective.mp hi)
@@ -134,32 +131,31 @@ private def anchors (a b : Fin k) (u : Col m k) : Finset (Fin m × Fin m) :=
 private lemma anchor_count (a b : Fin k) (ab : a ≠ b) (u : Col m k)
     (hi : Function.Injective u) :
     (options a b u).card=(anchors a b u).card := by
-  have nz : (u b:ℤ)-u a ≠ 0 := sub_ne_zero.mpr (by
-    exact_mod_cast show (u b).val ≠ (u a).val from fun h => ab.symm (hi (Fin.ext h)))
+  have neq := (hi.ne ab).symm
+  have nz : (u b:ℤ)-u a ≠ 0 := by omega
   apply card_bij (fun v _ => (v a,v b))
   · intro v hv
     exact mem_filter.mpr ⟨mem_univ _,fun i => ⟨v i,(mem_filter.mp hv).2 i⟩⟩
   · intro v hv w hw h
     obtain ⟨ha,hb⟩ := Prod.mk.inj h
-    have ff (i : Fin k) := (mem_filter.mp hv).2 i
     funext i
-    have t := ff i
+    have t := (mem_filter.mp hv).2 i
     rw [ha,hb] at t
-    have e := sub_left_inj.mp (mul_right_cancel₀ nz (t.trans ((mem_filter.mp hw).2 i).symm))
-    exact Fin.ext (by exact_mod_cast e)
+    have := mul_right_cancel₀ nz (t.trans ((mem_filter.mp hw).2 i).symm)
+    omega
   · rintro ⟨x,y⟩ ht
     have hs := (mem_filter.mp ht).2
     choose v hv using hs
     have e₁ : v a = x := by
-      have t := hv a
-      simp only [sub_self,zero_mul] at t
-      have d := sub_eq_zero.mp ((mul_eq_zero.mp t).resolve_right nz)
-      exact Fin.ext (by exact_mod_cast d)
+      have := hv a
+      simp [nz] at this
+      omega
     have e₂ : v b = y := by
       have t := hv b
       rw [mul_comm ((u b:ℤ)-u a)] at t
-      have d := sub_left_inj.mp (mul_right_cancel₀ nz t)
-      exact Fin.ext (by exact_mod_cast d)
+      have := mul_right_cancel₀ nz t
+      dsimp at this
+      omega
     refine ⟨v,mem_filter.mpr ⟨mem_univ _,?_⟩,by rw [e₁,e₂]⟩
     intro i
     rw [e₁,e₂]
@@ -201,12 +197,8 @@ private lemma missing_sum (n : ℕ) (a b : Fin k) (ab : a≠b) :
         (by simp [hc])
     have he : univ.image u = univ.image j.succAbove := by
       rw [sub]
-      symm
-      refine eq_of_subset_of_card_le ?_ ?_
-      · intro i h
-        obtain ⟨y,_,rfl⟩ := mem_image.mp h
-        exact mem_erase.mpr ⟨Fin.succAbove_ne j y,mem_univ _⟩
-      · rw [card_image_of_injective _ Fin.succAbove_right_injective];simp
+      apply Finset.coe_injective
+      simp [Set.compl_eq_univ_sdiff]
     rw [sum_eq_single_of_mem j (mem_univ j),if_pos hj]
     · rw [option_card a b ab hi (Fin.succAbove_right_injective (p:=j)) he,
         anchor_count a b ab _ Fin.succAbove_right_injective]
@@ -305,13 +297,11 @@ private theorem ordered (m k n : ℕ) :
         Collinear ℝ (realPt '' (s : Set (Fin n → Fin m)))}.ncard := by
   let C : Finset (Finset (Fin n → Fin m)) := univ.filter fun s =>
     s.card = k ∧ Collinear ℝ (realPt '' (s : Set (Fin n → Fin m)))
-  have ht : {s : Finset (Fin n → Fin m) | s.card = k ∧
-      Collinear ℝ (realPt '' (s : Set (Fin n → Fin m)))} = (C : Set _) := by ext; simp [C]
   have hm : (E m k n : Set (Pts m k n)).MapsTo (display (m:=m) (k:=k) (n:=n)) (C : Set (Finset (Fin n → Fin m))) := by
     intro G h
     obtain ⟨hi,hc⟩ := (mem_good G).mp h
     exact mem_filter.mpr ⟨mem_univ _, by rw [display, card_image_of_injective _ hi]; simp, hc⟩
-  rw [ht, Set.ncard_coe_finset, card_eq_sum_card_fiberwise hm]
+  rw [card_eq_sum_card_fiberwise hm]
   have hf (s) (hs : s ∈ C) :
       ((E m k n).filter fun G => display G = s).card = k.factorial := by
     obtain ⟨hc,hl⟩ := (mem_filter.mp hs).2
@@ -336,19 +326,18 @@ private theorem ordered (m k n : ℕ) :
       exact ⟨⟨hi,hl⟩,rfl⟩
     · intros; rfl
     · intros; rfl
-  rw [sum_congr rfl hf, sum_const, smul_eq_mul, mul_comm]
+  rw [sum_congr rfl hf, sum_const, smul_eq_mul, mul_comm, ← Set.ncard_coe_finset]
+  simp [C]
 
 
 set_option maxRecDepth 16000 in
-private lemma weight (j : Fin 7) : (anchors (0:Fin 6) 1 j.succAbove).card =
-    if j.val=0 ∨ j.val=6 then 11 else 9 := by
-  fin_cases j <;> decide +kernel
-
 private theorem contribution (n : ℕ) :
     (∑ u ∈ injCols 7 6, (options 0 1 u).card ^ n) =
     720 * (2 * 11^n + 5 * 9^n) := by
   rw [missing_sum n (0:Fin 6) 1 (by decide), show Nat.factorial 6=720 by decide]
-  simp_rw [weight]
+  have w : ∀ j : Fin 7, (anchors (0:Fin 6) 1 j.succAbove).card =
+      if j.val=0 ∨ j.val=6 then 11 else 9 := by decide +kernel
+  simp_rw [w]
   norm_num [Fin.sum_univ_succ]
   ring
 

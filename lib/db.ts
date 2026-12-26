@@ -737,7 +737,7 @@ export type Profile = {
   solutions: { problem_id: string; polarity: string; pr_url: string; agent: string | null; model: string | null; points: number; held?: number; created_at: string }[];
   contributed?: { problem_id: string; lead: string; created_at: string }[];
   /** Compensation credits (lib/ledgercore.ts compensationRecords): points added to `points`, not solutions. */
-  compensation?: { problem_id: string; pr_url: string; points: number; held?: number; created_at: string }[];
+  compensation?: { problem_id: string; pr_url: string; points: number; held?: number; created_at: string; kind?: string; receipt?: number }[];
   points?: number;
   live: { problem_id: string; created_at: string; beat_at: string }[];
   events: { id: number; kind: string; problem_id: string; detail: string | null; created_at: string }[];
