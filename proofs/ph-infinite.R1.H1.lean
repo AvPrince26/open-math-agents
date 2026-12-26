@@ -157,32 +157,32 @@ private noncomputable abbrev machine : FinTM2 where
   Γk₀Fin := inferInstance
   m := prog M
 
-private def stacks (cnt acc : List Bool) (s : ∀ k, List (M.tm.Γ k)) :
+private def joinedTapes (cnt acc : List Bool) (s : ∀ k, List (M.tm.Γ k)) :
     ∀ k : K M, List (Γ M k)
   | .inl false => cnt
   | .inl true => acc
   | .inr k => s k
 
 private theorem updCnt (cnt acc s ys) :
-    Function.update (stacks M cnt acc s) (.inl false) ys = stacks M ys acc s := by
+    Function.update (joinedTapes M cnt acc s) (.inl false) ys = joinedTapes M ys acc s := by
   funext j; rcases j with b | k
   · cases b <;> rfl
   · rfl
 
 private theorem updAcc (cnt acc s ys) :
-    Function.update (stacks M cnt acc s) (.inl true) ys = stacks M cnt ys s := by
+    Function.update (joinedTapes M cnt acc s) (.inl true) ys = joinedTapes M cnt ys s := by
   funext j; rcases j with b | k
   · cases b <;> rfl
   · rfl
 
 private theorem updOld (cnt acc s k ys) :
-    Function.update (stacks M cnt acc s) (.inr k) ys =
-      stacks M cnt acc (Function.update s k ys) := by
+    Function.update (joinedTapes M cnt acc s) (.inr k) ys =
+      joinedTapes M cnt acc (Function.update s k ys) := by
   funext j; rcases j with b | j
   · cases b <;> rfl
   · by_cases h : j = k
-    · subst j; simp [Function.update, stacks]
-    · simp [Function.update, stacks, h]
+    · subst j; simp [Function.update, joinedTapes]
+    · simp [Function.update, joinedTapes, h]
 
 private def input (xs : List (M.tm.Γ M.tm.k₀)) : ∀ k, List (M.tm.Γ k) :=
   fun k => if h : k = M.tm.k₀ then (by rw [h]; exact xs) else []
@@ -211,17 +211,17 @@ private theorem run_trans {m n : ℕ} {a b c : Cfg M}
 
 private def liftCfg (c : M.tm.Cfg) : Cfg M :=
   match c.l with
-  | some l => ⟨some (.inr l), .inr c.var, stacks M [] [] c.stk⟩
-  | none => ⟨none, .inl none, stacks M [] [] c.stk⟩
+  | some l => ⟨some (.inr l), .inr c.var, joinedTapes M [] [] c.stk⟩
+  | none => ⟨none, .inl none, joinedTapes M [] [] c.stk⟩
 
 private theorem stepLift (q : TM2.Stmt M.tm.Γ M.tm.Λ M.tm.σ) :
     ∀ (v : M.tm.σ) (s : ∀ k, List (M.tm.Γ k)),
-      TM2.stepAux (liftStmt M q) (.inr v) (stacks M [] [] s) =
+      TM2.stepAux (liftStmt M q) (.inr v) (joinedTapes M [] [] s) =
       liftCfg M (TM2.stepAux q v s) := by
   induction q with
-  | push k g q ih => intro v s; simp only [liftStmt, TM2.stepAux, stacks, updOld, old]; exact ih v _
-  | peek k g q ih => intro v s; simp only [liftStmt, TM2.stepAux, stacks, old]; exact ih _ s
-  | pop k g q ih => intro v s; simp only [liftStmt, TM2.stepAux, stacks, updOld, old]; exact ih _ _
+  | push k g q ih => intro v s; simp only [liftStmt, TM2.stepAux, joinedTapes, updOld, old]; exact ih v _
+  | peek k g q ih => intro v s; simp only [liftStmt, TM2.stepAux, joinedTapes, old]; exact ih _ s
+  | pop k g q ih => intro v s; simp only [liftStmt, TM2.stepAux, joinedTapes, updOld, old]; exact ih _ _
   | load g q ih => intro v s; simp only [liftStmt, TM2.stepAux, old]; exact ih _ s
   | branch g q r ih ir =>
     intro v s; simp only [liftStmt, TM2.stepAux, old]; cases g v
@@ -254,7 +254,7 @@ private theorem runLift :
       exact ih _ b h
 
 private def prep (p : Phase) (n : ℕ) (xs acc : List Bool) : Cfg M :=
-  ⟨some (.inl p), .inl none, stacks M (List.replicate n true) acc
+  ⟨some (.inl p), .inl none, joinedTapes M (List.replicate n true) acc
     (input M (xs.map M.inputAlphabet.invFun))⟩
 
 private def save (keep : Bool) (xs acc : List Bool) : List Bool :=
@@ -272,7 +272,7 @@ private theorem header_next (keep : Bool) (n : ℕ) (xs acc : List Bool) :
     TM2.step (prog M) (prep M (.header keep) n (true :: xs) acc) =
       some (prep M (.header keep) (n+1) xs (save keep [true] acc)) := by
   cases keep <;>
-    simp [prep, TM2.step, prog, TM2.stepAux, stacks, input_at, updOld, updInput, updCnt,
+    simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, input_at, updOld, updInput, updCnt,
       updAcc, readBit, read_inv, save, saved, storeBit, jump, List.replicate_succ]
 
 private theorem header_end (keep : Bool) (n : ℕ) (xs acc : List Bool)
@@ -281,11 +281,11 @@ private theorem header_end (keep : Bool) (n : ℕ) (xs acc : List Bool)
       some (prep M (.payload keep) (n+1) xs acc) := by
   cases xs with
   | nil =>
-    simp [prep, TM2.step, prog, TM2.stepAux, stacks, input_at, updCnt, readBit, saved,
+    simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, input_at, updCnt, readBit, saved,
       jump, List.replicate_succ]
   | cons b xs =>
     cases b
-    · simp [prep, TM2.step, prog, TM2.stepAux, stacks, input_at, updCnt, readBit, read_inv,
+    · simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, input_at, updCnt, readBit, read_inv,
         saved, jump, List.replicate_succ]
     · simp [unary] at h
 
@@ -312,7 +312,7 @@ private theorem data_next (keep : Bool) (n : ℕ) (xs acc : List Bool) :
     TM2.step (prog M) (prep M (.payload keep) (n+1) xs acc) =
       some (prep M (.payload keep) n xs.tail (save keep (xs.take 1) acc)) := by
   cases keep <;> cases xs <;>
-    simp [prep, TM2.step, prog, TM2.stepAux, stacks, input_at, updOld, updInput, updCnt,
+    simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, input_at, updOld, updInput, updCnt,
       updAcc, readBit, read_inv, save, saved, storeBit, jump, List.replicate_succ]
 
 private theorem run_data (keep : Bool) (n : ℕ) (xs acc : List Bool) :
@@ -323,7 +323,7 @@ private theorem run_data (keep : Bool) (n : ℕ) (xs acc : List Bool) :
     have : save keep [] acc = acc := by cases keep <;> simp [save]
     rw [List.take_zero, this, List.drop_zero]
     refine run_succ M 0 _ _ ?_
-    simp [prep, TM2.step, prog, TM2.stepAux, stacks, updCnt, saved, jump]
+    simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, updCnt, saved, jump]
   | succ n ih =>
     rw [run_succ M _ _ _ (data_next M keep n xs acc), ih, save_append]
     cases xs <;> simp
@@ -345,12 +345,12 @@ private theorem run_restore (xs acc : List Bool) :
   | nil =>
     rw [List.reverse_nil, List.nil_append]
     refine run_succ M 0 _ _ ?_
-    simp [prep, TM2.step, prog, TM2.stepAux, stacks, updAcc, saved, liftCfg, initList]
+    simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, updAcc, saved, liftCfg, initList]
     rfl
   | cons b acc ih =>
     have h : TM2.step (prog M) (prep M .restore 0 xs (b :: acc)) =
         some (prep M .restore 0 (b :: xs) acc) := by
-      simp [prep, TM2.step, prog, TM2.stepAux, stacks, updAcc, saved, jump, input_at, updOld,
+      simp [prep, TM2.step, prog, TM2.stepAux, joinedTapes, updAcc, saved, jump, input_at, updOld,
         updInput]
     rw [List.length_cons, run_succ M _ _ _ h, ih, List.reverse_cons, List.append_assoc,
       List.singleton_append]
@@ -362,7 +362,7 @@ private theorem init_eq (u : List Bool) :
   funext j
   rcases j with b | j
   · cases b <;> rfl
-  · dsimp only [stacks, input]
+  · dsimp only [joinedTapes, input]
     by_cases hj : j = M.tm.k₀
     · subst j; simp
     · simp [hj]
@@ -374,7 +374,7 @@ private theorem halt_eq (v : List (M.tm.Γ M.tm.k₁)) :
   funext j
   rcases j with b | j
   · cases b <;> rfl
-  · dsimp only [stacks]
+  · dsimp only [joinedTapes]
     by_cases hj : j = M.tm.k₁
     · subst j; simp
     · simp [hj]
@@ -415,8 +415,12 @@ private theorem exists_steps (u : List Bool) :
 private def flipOutput {α : Type} (e : α ≃ Bool) : α ≃ Bool where
   toFun x := !(e.toFun x)
   invFun x := e.invFun (!x)
-  left_inv x := by rw [Bool.not_not, e.left_inv x]
-  right_inv x := by rw [e.right_inv (!x), Bool.not_not]
+  left_inv x := by
+    change e.invFun (!(!(e.toFun x))) = x
+    rw [Bool.not_not, e.left_inv x]
+  right_inv x := by
+    change (!(e.toFun (e.invFun (!x)))) = x
+    rw [e.right_inv (!x), Bool.not_not]
 
 private noncomputable def verifier :
     TM2ComputableInPolyTime id encodeBool (fun u => !(V (trim u))) where
