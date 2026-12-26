@@ -1,24 +1,30 @@
 import OMAReductions.R_Arxiv_2607_08366_min_modulus_R2_H2_R1_H2_R1_H2_R1
 
+-- Credit: @bigdegenenergy
+
 /-!
-# A uniform lower bound of 462 for the modulus of a valid nine-set
+# A uniform lower bound on the modulus of a valid nine-set
 
-We remove the odd-order assumption in the repeated endpoint deletion argument.
-For a valid set without antipodes, a singleton difference d cannot equal -d.
-This applies at every successive deletion, even for moduli divisible by large
-powers of two. Combine the resulting joint overlap estimate with two packed
-second moments. An antipodal pair descends to one fewer point at half the
-modulus. The induction stops at six points, where at most two ordered pairs
-of distinct centers have an exceptional difference of order two.
+We prove `422 ≤ N`, using neither the normalization of the smallest odd gcd nor
+any restriction on the differences. Work with eight distinct doubles of points
+of A. Their translates of restricted two- and three-sums give repeated four-
+and five-sums. Combine the two second moment inequalities *before* estimating
+the intersection terms. For any two centers, the same system of disjoint set
+pairs controls both intersections after the common summands are removed.
+Bollobás's inequality on that system bounds twice the first intersection plus
+the second by 49, except for at most two ordered pairs of centers where 70
+suffices. This forces at least 296 repeated sums across the two lengths. The
+126 restricted four-sums occupy disjoint space after reflecting the five-sums.
 
-Credit: @para1lel. Uses our set-pair and endpoint arguments in PRs #289309
-and #289391. The multiset and double-counting lemmas are from @ACabrejas,
-`reductions/Arxiv.2607.08366.min_modulus.R1.H1.R2.H1.R1.lean`. The antipodal
-projection adapts @git-xuan, PR #158424, after @connoranderson, PR #18714.
-Translation is from @LordMike, and the parent reduction is by @manolosake.
+Credit: @para1lel for the uniform bound. Port to the modulus 390 step. The reduction is by @manolosake. The master
+multiset lemma, restricted-sum injectivity, the two double counts and the
+Bonferroni inequalities below are from @ACabrejas's merged reduction
+`reductions/Arxiv.2607.08366.min_modulus.R1.H1.R2.H1.R1.lean`. The weighted
+set-pair argument, its application to simultaneous overlaps, and the resulting
+uniform bound here are independent of the computer search for nine residues.
 -/
 
-namespace UniformNine
+namespace MinModulusPairs
 open Finset Arxiv.«2607.08366»
 
 /-- Master forbidden-relation lemma: if a multiset `P` supported on `A` and a finset `Q ⊆ A`
@@ -159,25 +165,7 @@ private lemma sum_offDiag_inter_eq_sum_deg_mul {α β : Type*} [DecidableEq α] 
   simp only [Finset.mem_filter, Finset.mem_offDiag, B]
   tauto
 
-private lemma bonferroni_12 {α β : Type*} [DecidableEq α] [DecidableEq β]
-    (A : Finset α) (F : α → Finset β) :
-    2 * ∑ z ∈ A, #(F z) ≤ 2 * #(A.biUnion F) + ∑ p ∈ A.offDiag, #(F p.1 ∩ F p.2) := by
-  classical
-  rw [sum_card_eq_sum_deg, sum_offDiag_inter_eq_sum_deg_mul, Finset.mul_sum]
-  have h2U : 2 * #(A.biUnion F) = ∑ _g ∈ A.biUnion F, 2 := by
-    rw [Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [h2U, ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun g _ => ?_
-  set m := #(A.filter fun z => g ∈ F z)
-  rcases m with _ | m
-  · simp
-  · rcases m with _ | m
-    · simp
-    · rcases m with _ | m
-      · simp
-      · simp only [Nat.add_sub_cancel]; nlinarith
-
-/-- Second-moment Bonferroni inequality tight at multiplicities `m ∈ {2, 3}` (for two-sums). -/
+/-- Second-moment Bonferroni inequality tight at multiplicities `m ∈ {2, 3}`. -/
 private lemma bonferroni_23 {α β : Type*} [DecidableEq α] [DecidableEq β]
     (A : Finset α) (F : α → Finset β) :
     4 * ∑ z ∈ A, #(F z) ≤ 6 * #(A.biUnion F) + ∑ p ∈ A.offDiag, #(F p.1 ∩ F p.2) := by
@@ -196,7 +184,7 @@ private lemma bonferroni_23 {α β : Type*} [DecidableEq α] [DecidableEq β]
       · simp
       · simp only [Nat.add_sub_cancel]; nlinarith
 
-/-- Second-moment Bonferroni inequality tight at multiplicities `m ∈ {3, 4}` (for three-sums). -/
+/-- Second-moment Bonferroni inequality tight at multiplicities `m ∈ {3, 4}`. -/
 private lemma bonferroni_34 {α β : Type*} [DecidableEq α] [DecidableEq β]
     (A : Finset α) (F : α → Finset β) :
     6 * ∑ z ∈ A, #(F z) ≤ 12 * #(A.biUnion F) + ∑ p ∈ A.offDiag, #(F p.1 ∩ F p.2) := by
@@ -292,6 +280,7 @@ private lemma set_pairs {α ι : Type*} [DecidableEq α] (U : Finset α) (I : Fi
     obtain ⟨hS,hT,hs,ht⟩ := hb i hi
     exact (weight_sum U (S i) (T i) hS hT ((hc i hi i hi).mpr rfl) (pos i hi) hs ht).symm
 
+
 section Differences
 variable {N : ℕ} {A : Finset (ZMod N)}
 
@@ -364,10 +353,10 @@ private lemma reps_pos {d : ZMod N} (hd : d ≠ 0)
   exact hd hs.symm
 
 /-- Ways to restore common points to disjoint representatives to get two k-sets. -/
-private def restoreCount (n k j : ℕ) := if j ≤ k then (n - (j+j)).choose (k-j) else 0
+private def restoreCount (k j : ℕ) := if j ≤ k then (9 - (j+j)).choose (k-j) else 0
 
-private lemma inter_bound (A : Finset (ZMod N)) (k : ℕ) (hk : k ≤ 3) (z w : ZMod N) :
-    #(shifts A k z ∩ shifts A k w) ≤ ∑ p ∈ reps A (w-z), restoreCount #A k #p.1 := by
+private lemma inter_bound (ha : #A = 9) (k : ℕ) (hk : k ≤ 3) (z w : ZMod N) :
+    #(shifts A k z ∩ shifts A k w) ≤ ∑ p ∈ reps A (w-z), restoreCount k #p.1 := by
   let f (p : Finset (ZMod N) × Finset (ZMod N)) :=
     if #p.1 ≤ k then ((A \ (p.1 ∪ p.2)).powersetCard (k - #p.1)).image
       (fun R => z + ∑ x ∈ p.1 ∪ R, x) else ∅
@@ -403,25 +392,44 @@ private lemma inter_bound (A : Finset (ZMod N)) (k : ℕ) (hk : k ≤ 3) (z w : 
   simp only [f,restoreCount]
   split_ifs
   · apply card_image_le.trans
-    rw [card_powersetCard,card_sdiff_of_subset (union_subset hs ht),
+    rw [card_powersetCard,card_sdiff_of_subset (union_subset hs ht),ha,
       card_union_of_disjoint hd,he]
   · simp
 
-private def single (A : Finset (ZMod N)) (d : ZMod N) :=
-  ∃ p ∈ reps A d, #p.1 = 1
+private def gain (j : ℕ) := 2 * restoreCount 2 j + restoreCount 3 j
 
-/-- For a singleton difference d distinct from -d, the remaining representatives lose exactly one point
-on each side, and become representatives of 2d. -/
-private lemma strip (hv : IsValidMod A) {d : ZMod N} (hn : d ≠ -d) (h : single A d)
-    (f : ℕ → ℕ) :
-    ∑ q ∈ reps A d, f #q.1 ≤ f 1 + ∑ q ∈ reps A (2*d), f (#q.1 + 1) := by
-  obtain ⟨p,hp,hp1⟩ := h
+/-- A singleton difference forces the opposite endpoints in all the other
+representatives. Deleting them preserves the cross intersections and makes the
+weights of the residual pairs much larger. -/
+private lemma gains_bound (hv : IsValidMod A) {d : ZMod N} (hd : d ≠ 0) :
+    ∑ p ∈ reps A d, gain #p.1 ≤ 49 + if d = -d then 21 else 0 := by
+  have B := set_pairs A (reps A d) Prod.fst Prod.snd
+    (by
+      intro p hp
+      obtain ⟨⟨hs,ht⟩,_,he,hk,_⟩ := mem_reps.mp hp
+      exact ⟨hs,ht,hk,he ▸ hk⟩)
+    (fun _ hp _ hq => reps_cross hv hp hq)
+  by_cases h : d = -d ∨ ¬ ∃ p ∈ reps A d, #p.1 = 1
+  · have step : ∑ p ∈ reps A d, 60 * gain #p.1 ≤
+        ∑ p ∈ reps A d, (49 + if d = -d then 21 else 0) * weight #p.1 #p.2 := by
+      refine sum_le_sum fun p hp => ?_
+      obtain ⟨_,_,he,hk,_⟩ := mem_reps.mp hp
+      have pos := reps_pos hd hp
+      rw [← he]
+      split_ifs with hs
+      · interval_cases j : #p.1 <;> decide
+      · have aux : #p.1 ≠ 1 := fun heq => h.elim hs fun H => H ⟨p,hp,heq⟩
+        have h2 : 2 ≤ #p.1 := by omega
+        interval_cases j : #p.1 <;> decide
+    rw [← Finset.mul_sum, ← Finset.mul_sum] at step
+    split_ifs at * <;> omega
+  push Not at h
+  obtain ⟨hn,p,hp,hp1⟩ := h
   obtain ⟨_,_,he,_,hdp⟩ := mem_reps.mp hp
   obtain ⟨x,hx⟩ := card_eq_one.mp hp1
   obtain ⟨y,hy⟩ := card_eq_one.mp (he.symm.trans hp1)
   rw [hx,hy,sum_singleton,sum_singleton] at hdp
   let J := (reps A d).erase p
-  let g (q : Finset (ZMod N) × Finset (ZMod N)) := (q.1.erase y, q.2.erase x)
   have props (q) (hq : q ∈ J) : y ∈ q.1 ∧ x ∈ q.2 ∧ 2 ≤ #q.1 := by
     obtain ⟨hne,hq⟩ := mem_erase.mp hq
     have hsy : y ∈ q.1 := by
@@ -439,301 +447,35 @@ private lemma strip (hv : IsValidMod A) {d : ZMod N} (hn : d ≠ -d) (h : single
       (by rw [card_singleton]; omega) |>.symm
     rw [eq1,eq2,sum_singleton,sum_singleton] at hdq
     exact hn (by linear_combination -hdp - hdq)
-  have maps : J.image g ⊆ reps A (2*d) := by
-    intro r hr
-    obtain ⟨q,hq,rfl⟩ := mem_image.mp hr
-    obtain ⟨hy,hx,h2⟩ := props q hq
-    obtain ⟨⟨hs,ht⟩,hd,he,hk,hsum⟩ := mem_reps.mp (mem_of_mem_erase hq)
-    refine mem_reps.mpr ⟨⟨(erase_subset _ _).trans hs, (erase_subset _ _).trans ht⟩,
-      hd.mono (erase_subset _ _) (erase_subset _ _), ?_, ?_, ?_⟩
-    · simp only [g,card_erase_of_mem hy,card_erase_of_mem hx,he]
-    · simp only [g,card_erase_of_mem hy]; omega
-    · dsimp only [g]
-      rw [sum_erase_eq_sub hy,sum_erase_eq_sub hx]
-      linear_combination hsum + hdp
-  have inj : Set.InjOn g (J : Set (Finset (ZMod N) × Finset (ZMod N))) := by
-    intro q hq r hr heq
-    obtain ⟨h1,h2⟩ := Prod.ext_iff.mp heq
-    exact Prod.ext
-      (by rw [← insert_erase (props q hq).1, ← insert_erase (props r hr).1]; exact congrArg (insert y) h1)
-      (by rw [← insert_erase (props q hq).2.1, ← insert_erase (props r hr).2.1]; exact congrArg (insert x) h2)
-  rw [← add_sum_erase _ _ hp, hp1]
-  refine Nat.add_le_add_left (le_trans (le_of_eq ?_) (sum_le_sum_of_subset maps)) _
-  rw [sum_image inj]
-  refine sum_congr rfl fun q hq => ?_
-  obtain ⟨hy,_,h2⟩ := props q hq
-  rw [show #(g q).1 + 1 = #q.1 by dsimp [g]; rw [card_erase_of_mem hy]; omega]
-
-private lemma no_single_bound (hv : IsValidMod A) {d : ZMod N} (hd : d ≠ 0)
-    (h : ¬single A d) (f : ℕ → ℕ) (B : ℕ)
-    (hB : ∀ j, 2 ≤ j → j ≤ 3 → 60 * f j ≤ B * weight j j) :
-    ∑ p ∈ reps A d, f #p.1 ≤ B := by
-  have w := set_pairs A (reps A d) Prod.fst Prod.snd
+  have reduced := set_pairs A J (fun q => q.1.erase y) (fun q => q.2.erase x)
     (by
-      intro p hp
-      obtain ⟨⟨hs,ht⟩,_,he,hk,_⟩ := mem_reps.mp hp
-      exact ⟨hs,ht,hk,he ▸ hk⟩)
-    (fun _ hp _ hq => reps_cross hv hp hq)
-  have b : 60 * ∑ p ∈ reps A d, f #p.1 ≤ B * ∑ p ∈ reps A d, weight #p.1 #p.2 := by
-    rw [Finset.mul_sum,Finset.mul_sum]
-    refine sum_le_sum fun p hp => ?_
-    obtain ⟨_,_,he,hk,_⟩ := mem_reps.mp hp
-    have pos := reps_pos hd hp
-    have ne : #p.1 ≠ 1 := fun e => h ⟨p,hp,e⟩
-    rw [← he]
-    exact hB _ (by omega) hk
-  exact Nat.le_of_mul_le_mul_left (b.trans ((Nat.mul_le_mul_left B w).trans_eq (Nat.mul_comm B 60))) (by decide)
-
-private def gain (j : ℕ) := 2 * restoreCount 9 2 j + restoreCount 9 3 j
-
-private def separates (A : Finset (ZMod N)) :=
-  Set.InjOn (fun x => 2*x) (A : Set (ZMod N))
-
-private lemma single_ne (hi : separates A) {d : ZMod N} (hd : d ≠ 0) (hs : single A d) :
-    2*d ≠ 0 := by
-  obtain ⟨p,hp,h1⟩ := hs
-  obtain ⟨⟨hP,hQ⟩,_,he,_,hsum⟩ := mem_reps.mp hp
-  obtain ⟨x,hx⟩ := card_eq_one.mp h1
-  obtain ⟨y,hy⟩ := card_eq_one.mp (he.symm.trans h1)
-  rw [hx] at hP hsum
-  rw [hy] at hQ
-  rw [hy, sum_singleton, sum_singleton] at hsum
-  intro h
-  have eq : x = y := hi (singleton_subset_iff.mp hP) (singleton_subset_iff.mp hQ)
-    (by linear_combination 2 * hsum + h)
-  exact hd (by rw [← hsum,eq,sub_self])
-
-private lemma neg_ne (hi : separates A) {d : ZMod N} (hd : d ≠ 0) (hs : single A d) :
-    d ≠ -d := by
-  intro h
-  exact single_ne hi hd hs (by linear_combination h)
-
-/-- The successive singleton contributions are 35, 7, 1. If the first
-singleton is absent, the bound is strictly smaller. -/
-private lemma gain_bound (hv : IsValidMod A) {d : ZMod N} (hd : d ≠ 0) (hi : separates A) :
-    (∑ p ∈ reps A d, gain #p.1) ≤ 43 := by
-  by_cases hs : single A d
-  · refine (strip hv (neg_ne hi hd hs) hs gain).trans ?_
-    have g1 : gain 1 = 35 := by decide
-    rw [g1]
-    have h2 := single_ne hi hd hs
-    by_cases hs2 : single A (2*d)
-    · have h := strip hv (neg_ne hi h2 hs2) hs2 (fun j => gain (j+1))
-      have g2 : gain (1+1) = 7 := by decide
-      rw [g2] at h
-      have h4 := single_ne hi h2 hs2
-      have bound : ∑ q ∈ reps A (2*(2*d)), gain (#q.1+1+1) ≤ 1 := by
-        by_cases hs4 : single A (2*(2*d))
-        · refine (strip hv (neg_ne hi h4 hs4) hs4 (fun j => gain (j+1+1))).trans ?_
-          have h8 := single_ne hi h4 hs4
-          have hzero : ∑ q ∈ reps A (2*(2*(2*d))), gain (#q.1+1+1+1) = 0 := by
-            refine sum_eq_zero fun q hq => ?_
-            have hp := reps_pos h8 hq
-            simp [gain,restoreCount,show ¬#q.1+1+1+1 ≤ 2 by omega,show ¬#q.1+1+1+1 ≤ 3 by omega]
-          rw [hzero]; decide
-        · apply no_single_bound hv h4 hs4 (fun j => gain (j+1+1)) 1
-          intro j h h'
-          interval_cases j <;> decide
-      omega
-    · have b := no_single_bound hv h2 hs2 (fun j => gain (j+1)) 8 (by
-        intro j hj hj'; interval_cases j <;> decide)
-      omega
-  · have b := no_single_bound hv hd hs gain 42 (by
-      intro j hj hj'; interval_cases j <;> decide)
-    omega
-
-private lemma pair_bound {n : ℕ} (hn : n = 7 ∨ n = 8) (hv : IsValidMod A) {d : ZMod N} (hd : d ≠ 0) (hi : separates A) :
-    ∑ p ∈ reps A d, restoreCount n 2 #p.1 ≤ n - 1 := by
-  by_cases hs : single A d
-  · refine (strip hv (neg_ne hi hd hs) hs (restoreCount n 2)).trans ?_
-    have h2 := single_ne hi hd hs
-    have r1 : restoreCount n 2 1 = n - 2 := by rcases hn with rfl|rfl <;> decide
-    rw [r1]
-    by_cases hs2 : single A (2*d)
-    · have h := strip hv (neg_ne hi h2 hs2) hs2 (fun j => restoreCount n 2 (j+1))
-      have h4 := single_ne hi h2 hs2
-      have hzero : ∑ q ∈ reps A (2*(2*d)), restoreCount n 2 (#q.1+1+1) = 0 := by
-        refine sum_eq_zero fun q hq => ?_
-        have hp := reps_pos h4 hq
-        exact if_neg (by omega)
-      rw [hzero, show restoreCount n 2 (1+1) = 1 by rcases hn with rfl|rfl <;> decide] at h; omega
-    · have b := no_single_bound hv h2 hs2 (fun j => restoreCount n 2 (j+1)) 0 (by
-        intro j hj hj'; rcases hn with rfl|rfl <;> interval_cases j <;> decide)
-      omega
-  · apply no_single_bound hv hd hs (restoreCount n 2) (n - 1)
-    intro j hj hj'
-    rcases hn with rfl|rfl <;> interval_cases j <;> decide
-
-private lemma count_shifts (hv : IsValidMod A) (k : ℕ) (z : ZMod N) :
-    #(shifts A k z) = (#A).choose k := by
-  unfold shifts
-  refine (card_image_of_injOn ?_).trans (card_powersetCard k A)
-  intro S hs T ht h
-  exact subset_sum_inj hv k hs ht (add_left_cancel h)
-/-- Every repeated sum has a non-squarefree witness supported on A. -/
-private lemma repeated_witness {k : ℕ} {C : Finset (ZMod N)}
-    (hc : C ⊆ A.image (fun a => 2*a)) {z : ZMod N} (hz : z ∈ C.biUnion (shifts A k)) :
-    ∃ P : Multiset (ZMod N), (∀ x ∈ P, x ∈ A) ∧ P.card = k + 2 ∧ P.sum = z ∧ ¬P.Nodup := by
-  obtain ⟨c,hc',hz⟩ := mem_biUnion.mp hz
-  obtain ⟨x,hx,rfl⟩ := mem_image.mp (hc hc')
-  obtain ⟨S,hs,rfl⟩ := mem_image.mp hz
-  obtain ⟨hS,hk⟩ := mem_powersetCard.mp hs
-  refine ⟨x ::ₘ x ::ₘ S.val, ?_, ?_, ?_, ?_⟩
-  · intro a ha
-    simp only [Multiset.mem_cons] at ha
-    rcases ha with rfl | rfl | h
-    · exact hx
-    · exact hx
-    · exact hS h
-  · simp [hk]
-  · simp only [Multiset.sum_cons,Finset.sum_val,id_eq,two_mul,add_assoc]
-  · simp
-
-/-- Pack restricted sums, repeated sums and the reflected complementary repetitions. -/
-private lemma packing [NeZero N] (j k : ℕ) (ha : #A = j + k + 4) (hv : IsValidMod A) {C : Finset (ZMod N)}
-    (hc : C ⊆ A.image (fun a => 2*a)) :
-    (#A).choose (j+2) + #(C.biUnion (shifts A j)) + #(C.biUnion (shifts A k)) ≤ N := by
-  let S := (A.powersetCard (j+2)).image fun P => ∑ x ∈ P, x
-  let R := C.biUnion (shifts A j)
-  let T := C.biUnion (shifts A k)
-  let f (y : ZMod N) := (∑ x ∈ A, x) - y
-  have hs : #S = (#A).choose (j+2) := card_powersetCard_sum hv (j+2)
-  have ds : Disjoint S R := by
-    refine disjoint_left.mpr fun g hg hr => ?_
-    obtain ⟨D,hD,rfl⟩ := mem_image.mp hg
-    obtain ⟨hd,h4⟩ := mem_powersetCard.mp hD
-    obtain ⟨P,hP,hk,hsum,hnd⟩ := repeated_witness hc hr
-    exact hnd ((multiset_eq_of_valid hv P hP D hd (by omega) hsum).symm ▸ D.nodup)
-  have dt : Disjoint (S ∪ R) (T.image f) := by
-    refine disjoint_left.mpr fun g hg ht => ?_
-    obtain ⟨y,hy,rfl⟩ := mem_image.mp ht
-    obtain ⟨Q,hQ,h5,he,hnd⟩ := repeated_witness hc hy
-    have h : ∃ P : Multiset (ZMod N), (∀ x ∈ P, x ∈ A) ∧ P.card = j+2 ∧ P.sum = f y := by
-      rcases mem_union.mp hg with h | h
-      · obtain ⟨D,hD,hd⟩ := mem_image.mp h
-        obtain ⟨hs,h4⟩ := mem_powersetCard.mp hD
-        exact ⟨D.val, fun _ hx => hs hx, (card_val _).trans h4, by simpa using hd⟩
-      · obtain ⟨P,hP,hk,hp,_⟩ := repeated_witness hc h
-        exact ⟨P,hP,hk,hp⟩
-    obtain ⟨P,hP,h4,hp⟩ := h
-    have eq := multiset_eq_of_valid hv (P + Q)
-      (fun x hx => (Multiset.mem_add.mp hx).elim (fun h => hP x h) (fun h => hQ x h))
-      A (Subset.rfl) (by rw [Multiset.card_add]; omega)
-      (by rw [Multiset.sum_add,hp,he,show f y = (∑ x ∈ A, x) - y from rfl,sub_add_cancel])
-    exact hnd (Multiset.nodup_add.mp (eq.symm ▸ A.nodup)).2.1
-  have hf : Function.Injective f := fun _ _ h => sub_right_inj.mp h
-  have h := (card_le_univ (S ∪ R ∪ T.image f)).trans_eq (ZMod.card N)
-  rw [card_union_of_disjoint dt,card_union_of_disjoint ds,hs,card_image_of_injective _ hf] at h
-  exact h
-
-private theorem halves (M : ℕ) (hM : 0<M) (x : ZMod (2*M)) :
-    2*x=0 ↔ x=0 ∨ x=(M : ZMod (2*M)) := by
-  have : NeZero (2*M) := ⟨by omega⟩
-  have hh : (M : ZMod (2*M)).val = M := ZMod.val_cast_of_lt (by omega)
-  rw [show 2*x=0 ↔ -x=x by rw [neg_eq_iff_add_eq_zero,two_mul x],ZMod.neg_eq_self_iff]
-  constructor
-  · rintro (e|e)
-    · exact Or.inl e
-    · right; apply ZMod.val_injective (n := 2*M); omega
-  · rintro (rfl|rfl)
-    · exact Or.inl rfl
-    · exact Or.inr (by omega)
-
-private theorem project_kernel (M : ℕ) (hM : 0 < M) (x : ZMod (2*M)) :
-    ZMod.castHom (show M ∣ 2*M by exact dvd_mul_left _ _) (ZMod M) x = 0 →
-      x=0 ∨ x=(M : ZMod (2*M)) := by
-  have : NeZero (2*M) := ⟨by omega⟩
-  intro eqn
-  have hval : (x.val : ZMod M) = 0 := by
-    have e := congrArg (ZMod.castHom (show M ∣ 2*M by exact dvd_mul_left _ _) (ZMod M))
-      (ZMod.natCast_zmod_val x)
-    rw [map_natCast] at e
-    exact e.trans eqn
-  obtain ⟨j,hj⟩ := (ZMod.natCast_eq_zero_iff _ _).mp hval
-  have bound := ZMod.val_lt x
-  have small : j < 2 := by by_contra! h; nlinarith
-  rcases (show j=0 ∨ j=1 by omega) with rfl|rfl
-  · left; exact (ZMod.val_eq_zero x).mp (by simpa using hj)
-  · right; apply ZMod.val_injective (n := 2*M)
-    rw [ZMod.val_cast_of_lt (by omega)]; simpa using hj
-
-private theorem merge_pair (M : ℕ) (hM : 0<M) (A : Finset (ZMod (2*M)))
-    (zA : 0∈A) (tA : (M : ZMod (2*M)) ∈ A) (valid : IsValidMod A) :
-    ∃ B : Finset (ZMod M), #B = #A - 1 ∧ IsValidMod B := by
-  classical
-  have : NeZero (2*M) := ⟨by omega⟩
-  let t : ZMod (2*M) := M
-  let f := (ZMod.castHom (dvd_mul_left M 2) (ZMod M))
-  let E := A.erase t
-  have tne : t ≠ 0 := by
-    have val : t.val=M := ZMod.val_cast_of_lt (by omega)
-    intro he; rw [he,ZMod.val_zero] at val; omega
-  have htA : t∈A := tA
-  have size : #E=#A-1 := Finset.card_erase_of_mem tA
-  have inj : Set.InjOn f (E : Set (ZMod (2*M))) := by
-    intro x hx y hy e
-    by_contra ne
-    have xy := ((project_kernel M hM (x-y))
-      (by change f (x-y)=0; rw [map_sub,e,sub_self])).resolve_left (sub_ne_zero.mpr ne)
-    have hdiff := diff_unique valid (Finset.mem_of_mem_erase hx) (Finset.mem_of_mem_erase hy)
-      tA zA ne tne (by rw [sub_zero]; exact xy)
-    exact hdiff.elim (fun h => (ne_of_mem_erase hx) h.1) (fun h => (ne_of_mem_erase hy) h.2)
-  refine ⟨E.image f,(Finset.card_image_of_injOn inj).trans size,?_⟩
-  intro m cnt sum u hu
-  obtain ⟨x,hx,rfl⟩ := Finset.mem_image.mp hu
-  rw [Finset.sum_image inj,Finset.card_image_of_injOn inj] at cnt
-  rw [Finset.sum_image inj,Finset.sum_image inj] at sum
-  let w (a : ZMod (2*M)) := if a=t then 0 else m (f a)
-  have wt : w t=0 := by simp [w]
-  have wE (a : ZMod (2*M)) (ha : a∈E) : w a=m (f a) := if_neg (Finset.ne_of_mem_erase ha)
-  have wc : (∑ a∈A,w a)=#E := by
-    rw [← Finset.sum_erase_add _ _ htA,wt,add_zero]
-    exact (Finset.sum_congr rfl wE).trans cnt
-  have ws : (∑ a∈A,(w a : ZMod (2*M))*a) = ∑ a∈E,(m (f a) : ZMod (2*M))*a := by
-    rw [← Finset.sum_erase_add _ _ htA,wt,Nat.cast_zero,zero_mul,add_zero]
-    exact Finset.sum_congr rfl (fun a ha => by rw [wE a ha])
-  let diff := (∑ a∈A,(w a : ZMod (2*M))*a) - ∑ a∈E,a
-  have fd : f diff = 0 := by
-    dsimp only [diff]; rw [ws,map_sub,map_sum,map_sum]
-    simp only [map_mul,map_natCast,sum,sub_self]
-  have lift (b : ZMod (2*M)) (hb : b∈A) (eqn : diff+b=t) :
-      ∀ a∈A,w a + (if a=b then 1 else 0) = 1 := by
-    apply valid
-    · rw [Finset.sum_add_distrib,wc]
-      have hpos := Finset.card_pos.mpr (show A.Nonempty from ⟨0,zA⟩)
-      simp only [Finset.sum_ite_eq',hb,if_true,size]; omega
-    · simp only [Nat.cast_add,add_mul,Finset.sum_add_distrib,Nat.cast_ite,Nat.cast_one,
-        Nat.cast_zero,ite_mul,one_mul,zero_mul,Finset.sum_ite_eq',hb,if_true]
-      have hfull : (∑ a∈E,a)+t = ∑ a∈A,a := Finset.sum_erase_add _ _ tA
-      dsimp only [diff] at eqn
-      linear_combination eqn+hfull
-  rcases project_kernel M hM diff fd with eq0|eqt
-  · have all := lift t tA (by rw [eq0,zero_add])
-    have hxne := Finset.ne_of_mem_erase hx
-    simpa [w,hx,hxne] using all x (Finset.mem_of_mem_erase hx)
-  · have bad := lift 0 zA (by rw [eqt,add_zero]) t tA
-    simp [w,tne] at bad
-
-private lemma antipodal_normalize {M : ℕ} (hM : 0 < M) (A : Finset (ZMod (2 * M)))
-    (hv : IsValidMod A) (h : ¬ Set.InjOn (fun x => 2 * x) (A : Set (ZMod (2 * M)))) :
-    ∃ A' : Finset (ZMod (2 * M)), #A' = #A ∧ (0 : ZMod (2 * M)) ∈ A' ∧
-      ((M : ℕ) : ZMod (2 * M)) ∈ A' ∧ IsValidMod A' := by
-  classical
-  simp only [Set.InjOn, not_forall, exists_prop, Finset.mem_coe] at h
-  obtain ⟨a, ha, b, hb, e, hne⟩ := h
-  have hroot : 2 * (b - a) = 0 := by linear_combination -e
-  have half := ((halves M hM (b - a)).mp hroot).resolve_left (sub_ne_zero.mpr (Ne.symm hne))
-  exact ⟨A.image (fun x => x - a), Finset.card_image_of_injective _ sub_left_injective,
-    Finset.mem_image.mpr ⟨a, ha, sub_self a⟩, Finset.mem_image.mpr ⟨b, hb, half⟩,
-    OMA.R_Arxiv_2607_08366_min_modulus_R2.valid_translate A a hv⟩
-
-/-- A valid set containing `0` and `M` modulo `2M` gives a valid set of one size less modulo `M`. -/
-private lemma merge_descent {M : ℕ} (hM : 0 < M) (A : Finset (ZMod (2 * M)))
-    (h0 : (0 : ZMod (2 * M)) ∈ A) (hM' : ((M : ℕ) : ZMod (2 * M)) ∈ A) (hv : IsValidMod A) :
-    ∃ B : Finset (ZMod M), #B + 1 = #A ∧ IsValidMod B := by
-  obtain ⟨B, hB, hvB⟩ := merge_pair M hM A h0 hM' hv
-  have hpos : 0 < #A := Finset.card_pos.mpr ⟨0, h0⟩
-  exact ⟨B, by omega, hvB⟩
+      intro q hq
+      obtain ⟨⟨hs,ht⟩,_,he,hk,_⟩ := mem_reps.mp (mem_of_mem_erase hq)
+      exact ⟨(erase_subset _ _).trans hs, (erase_subset _ _).trans ht,
+        (card_le_card (erase_subset _ _)).trans hk,
+        (card_le_card (erase_subset _ _)).trans (he ▸ hk)⟩)
+    (by
+      intro q hq r hr
+      have q0 := mem_of_mem_erase hq
+      have r0 := mem_of_mem_erase hr
+      refine ⟨fun h => (reps_cross hv q0 r0).mp ?_, fun heq => ?_⟩
+      · refine disjoint_left.mpr fun a ha hb => ?_
+        exact disjoint_left.mp h (mem_erase.mpr ⟨fun E => disjoint_left.mp ((reps_cross hv r0 r0).mpr rfl)
+          (E.symm ▸ (props r hr).1) hb,ha⟩) (mem_erase.mpr ⟨fun E =>
+            disjoint_left.mp ((reps_cross hv q0 q0).mpr rfl) ha (E.symm ▸ (props q hq).2.1),hb⟩)
+      · exact ((reps_cross hv q0 r0).mpr heq).mono (erase_subset _ _) (erase_subset _ _))
+  have small : ∑ q ∈ J, 60 * gain #q.1 ≤
+      ∑ q ∈ J, 14 * weight #(q.1.erase y) #(q.2.erase x) := by
+    refine sum_le_sum fun q hq => ?_
+    obtain ⟨_,_,he,hk,_⟩ := mem_reps.mp (mem_of_mem_erase hq)
+    obtain ⟨hy,hx,h2⟩ := props q hq
+    rw [card_erase_of_mem hy,card_erase_of_mem hx,← he]
+    interval_cases j : #q.1 <;> decide
+  rw [← Finset.mul_sum, ← Finset.mul_sum] at small
+  rw [← add_sum_erase _ _ hp, hp1, if_neg hn]
+  have g1 : gain 1 = 35 := by decide
+  change gain 1 + ∑ q ∈ J, gain #q.1 ≤ _
+  omega
 
 variable [NeZero N]
 
@@ -749,8 +491,8 @@ private lemma order_two {x y : ZMod N} (hx : x ≠ 0) (hy : y ≠ 0)
   have := y.val_lt
   omega
 
-private lemma five_centers (ha : #A = 6) (hv : IsValidMod A) :
-    5 ≤ #(A.image fun a => 2*a) := by
+private lemma eight_centers (ha : #A = 9) (hv : IsValidMod A) :
+    8 ≤ #(A.image fun a => 2*a) := by
   by_contra! h
   have maps : Set.MapsTo (fun a => 2*a) (A : Set (ZMod N))
       (↑(A.image fun a => 2*a) : Set (ZMod N)) := fun x hx => mem_image_of_mem _ hx
@@ -799,150 +541,108 @@ private lemma unique_exception (hv : IsValidMod A) {C : Finset (ZMod N)}
     rw [not_nonempty_iff_eq_empty.mp h]; simp
 
 omit [NeZero N] in
-private lemma inter_one (hv : IsValidMod A) {u v : ZMod N} (hne : u ≠ v) :
-    #(shifts A 1 u ∩ shifts A 1 v) ≤ 1 + (if v-u = -(v-u) then 1 else 0) := by
-  let D := shifts A 1 u ∩ shifts A 1 v
-  have eqn (w z : ZMod N) (h : w ∈ shifts A 1 z) : w-z ∈ A := by
-    obtain ⟨S,hs,rfl⟩ := mem_image.mp h
-    obtain ⟨hS,h1⟩ := mem_powersetCard.mp hs
-    obtain ⟨x,rfl⟩ := card_eq_one.mp h1
-    simpa using (singleton_subset_iff.mp hS)
-  by_cases h : D.Nonempty
-  · obtain ⟨x,hx⟩ := h
-    have eq (y) (hy : y ∈ D) : x = y ∨ (y = x+u-v ∧ v-u = -(v-u)) := by
-      obtain ⟨h1,h2⟩ := mem_inter.mp hx
-      obtain ⟨h3,h4⟩ := mem_inter.mp hy
-      rcases diff_unique hv (eqn _ _ h1) (eqn _ _ h2) (eqn _ _ h3) (eqn _ _ h4)
-        (fun e => hne (by linear_combination -e)) (fun e => hne (by linear_combination -e))
-        (by abel) with ⟨e,_⟩|⟨e,f⟩
-      · left; linear_combination e
-      · right; constructor
-        · linear_combination -f
-        · linear_combination e - f
-    split_ifs with he
-    · have ss : D ⊆ {x,x+u-v} := by
-        intro y hy
-        rcases eq y hy with rfl|⟨rfl,_⟩ <;> simp
-      exact (card_le_card ss).trans card_le_two
-    · have ss : D ⊆ {x} := by
-        intro y hy
-        exact mem_singleton.mpr ((eq y hy).resolve_right fun f => he f.2).symm
-      exact (card_le_card ss).trans_eq (card_singleton _)
-  · change #D ≤ _
-    rw [not_nonempty_iff_eq_empty.mp h]; simp
+private lemma count_shifts (hv : IsValidMod A) (k : ℕ) (z : ZMod N) :
+    #(shifts A k z) = (#A).choose k := by
+  unfold shifts
+  refine (card_image_of_injOn ?_).trans (card_powersetCard k A)
+  intro S hs T ht h
+  exact subset_sum_inj hv k hs ht (add_left_cancel h)
 
-private lemma one_moment (hv : IsValidMod A) {C : Finset (ZMod N)}
-    (hc : C ⊆ A.image (fun a => 2*a)) :
-    2 * (#C * #A) ≤ 2 * #(C.biUnion (shifts A 1)) + #C.offDiag + 2 := by
-  have h := bonferroni_12 C (shifts A 1)
-  rw [sum_const_nat (fun z _ => count_shifts hv 1 z), Nat.choose_one_right] at h
-  have le := sum_le_sum (s := C.offDiag) (fun _ hp => inter_one hv (mem_offDiag.mp hp).2.2)
-  rw [sum_add_distrib,← sum_filter,sum_const,sum_const,smul_eq_mul,smul_eq_mul,mul_one,mul_one] at le
+/-- Use the second moment at multiplicities 2,3 for the pairs and 3,4 for the
+triples. Their error terms have a *joint* bound by the weighted inequality. -/
+private lemma repeated_sums (ha : #A = 9) (hv : IsValidMod A) {C : Finset (ZMod N)}
+    (hc : C ⊆ A.image (fun a => 2*a)) (h8 : #C = 8) :
+    296 ≤ #(C.biUnion (shifts A 2)) + #(C.biUnion (shifts A 3)) := by
+  let overlap (k : ℕ) (p : ZMod N × ZMod N) := #(shifts A k p.1 ∩ shifts A k p.2)
+  have joint : ∑ p ∈ C.offDiag, (2 * overlap 2 p + overlap 3 p) ≤
+      ∑ p ∈ C.offDiag, (49 + if p.2 - p.1 = -(p.2 - p.1) then 21 else 0) := by
+    refine sum_le_sum fun p hp => ?_
+    have hd : p.2 - p.1 ≠ 0 := sub_ne_zero.mpr (mem_offDiag.mp hp).2.2.symm
+    have h := gains_bound hv hd
+    simp only [gain, sum_add_distrib, ← Finset.mul_sum] at h
+    exact (Nat.add_le_add (Nat.mul_le_mul_left 2 (inter_bound ha 2 (by decide) p.1 p.2))
+      (inter_bound ha 3 (by decide) p.1 p.2)).trans h
+  rw [sum_add_distrib, ← Finset.mul_sum, sum_add_distrib, ← sum_filter,
+      sum_const, smul_eq_mul, offDiag_card, h8, sum_const, smul_eq_mul] at joint
   have e := unique_exception hv hc
-  omega
-
-private lemma six_bound (ha : #A = 6) (hv : IsValidMod A) : 58 ≤ N := by
-  obtain ⟨C,hc,h5⟩ := exists_subset_card_eq (five_centers ha hv)
-  have h := one_moment hv hc
-  rw [offDiag_card,h5,ha] at h
-  have p := packing 1 1 ha hv hc
-  rw [ha,show (6:ℕ).choose (1+2) = 20 by decide] at p
+  have j : 2 * ∑ p ∈ C.offDiag, overlap 2 p + ∑ p ∈ C.offDiag, overlap 3 p ≤ 2786 := by omega
+  dsimp only [overlap] at j
+  have s2 := bonferroni_23 C (shifts A 2)
+  have s3 := bonferroni_34 C (shifts A 3)
+  rw [sum_const_nat (fun z _ => count_shifts hv 2 z), h8, ha, show (9 : ℕ).choose 2 = 36 by decide] at s2
+  rw [sum_const_nat (fun z _ => count_shifts hv 3 z), h8, ha, show (9 : ℕ).choose 3 = 84 by decide] at s3
   omega
 
 omit [NeZero N] in
-private lemma pair_moment (ha : #A = 7 ∨ #A = 8) (hv : IsValidMod A) (hi : separates A)
-    {C : Finset (ZMod N)} (hc : #C = #A) :
-    4 * (#A * (#A).choose 2) ≤ 6 * #(C.biUnion (shifts A 2)) + #A * (#A - 1) * (#A - 1) := by
-  have s := bonferroni_23 C (shifts A 2)
-  rw [sum_const_nat (fun z _ => count_shifts hv 2 z),hc] at s
-  have bound : ∑ p ∈ C.offDiag, #(shifts A 2 p.1 ∩ shifts A 2 p.2) ≤ #C.offDiag • (#A - 1) := by
-    refine sum_le_card_nsmul _ _ _ fun p hp => ?_
-    exact (inter_bound A 2 (by decide) p.1 p.2).trans (pair_bound ha hv
-      (sub_ne_zero.mpr (mem_offDiag.mp hp).2.2.symm) hi)
-  rw [offDiag_card,hc,smul_eq_mul] at bound
-  rw [Nat.mul_sub #A, Nat.mul_one]
-  exact s.trans (Nat.add_le_add_left bound _)
+/-- Every repeated sum has a non-squarefree witness supported on A. -/
+private lemma repeated_witness {k : ℕ} {C : Finset (ZMod N)}
+    (hc : C ⊆ A.image (fun a => 2*a)) {z : ZMod N} (hz : z ∈ C.biUnion (shifts A k)) :
+    ∃ P : Multiset (ZMod N), (∀ x ∈ P, x ∈ A) ∧ P.card = k + 2 ∧ P.sum = z ∧ ¬P.Nodup := by
+  obtain ⟨c,hc',hz⟩ := mem_biUnion.mp hz
+  obtain ⟨x,hx,rfl⟩ := mem_image.mp (hc hc')
+  obtain ⟨S,hs,rfl⟩ := mem_image.mp hz
+  obtain ⟨hS,hk⟩ := mem_powersetCard.mp hs
+  refine ⟨x ::ₘ x ::ₘ S.val, ?_, ?_, ?_, ?_⟩
+  · intro a ha
+    simp only [Multiset.mem_cons] at ha
+    rcases ha with rfl | rfl | h
+    · exact hx
+    · exact hx
+    · exact hS h
+  · simp [hk]
+  · simp only [Multiset.sum_cons,Finset.sum_val,id_eq,two_mul,add_assoc]
+  · simp
 
-private lemma descend (hn : 0 < N) (hv : IsValidMod A) (hi : ¬separates A) :
-    ∃ M : ℕ, 0 < M ∧ N = 2*M ∧ ∃ B : Finset (ZMod M), #B+1 = #A ∧ IsValidMod B := by
-  rcases Nat.mod_two_eq_zero_or_one N with he|ho
-  · obtain ⟨M,rfl⟩ : ∃ M, N = 2*M := ⟨N/2,by omega⟩
-    have hM : 0 < M := by omega
-    obtain ⟨D,hD,h0,hm,v⟩ := antipodal_normalize hM A hv hi
-    obtain ⟨B,hB,hvB⟩ := merge_descent hM D h0 hm v
-    exact ⟨M,hM,rfl,B,hB.trans hD,hvB⟩
-  · have u : IsUnit (2 : ZMod N) :=
-      (ZMod.isUnit_iff_coprime 2 N).mpr (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
-    exact (hi (fun _ _ _ _ h => u.mul_left_cancel h)).elim
+/-- Pack restricted four-sums, repeated four-sums, and the complements of
+repeated five-sums disjointly in the cyclic group. -/
+private lemma packing (ha : #A = 9) (hv : IsValidMod A) {C : Finset (ZMod N)}
+    (hc : C ⊆ A.image (fun a => 2*a)) :
+    126 + #(C.biUnion (shifts A 2)) + #(C.biUnion (shifts A 3)) ≤ N := by
+  let S := (A.powersetCard 4).image fun P => ∑ x ∈ P, x
+  let R := C.biUnion (shifts A 2)
+  let T := C.biUnion (shifts A 3)
+  let f (y : ZMod N) := (∑ x ∈ A, x) - y
+  have hs : #S = 126 := by
+    unfold S
+    rw [card_powersetCard_sum hv 4, ha]; decide
+  have ds : Disjoint S R := by
+    refine disjoint_left.mpr fun g hg hr => ?_
+    obtain ⟨D,hD,rfl⟩ := mem_image.mp hg
+    obtain ⟨hd,h4⟩ := mem_powersetCard.mp hD
+    obtain ⟨P,hP,hk,hsum,hnd⟩ := repeated_witness hc hr
+    exact hnd ((multiset_eq_of_valid hv P hP D hd (by omega) hsum).symm ▸ D.nodup)
+  have dt : Disjoint (S ∪ R) (T.image f) := by
+    refine disjoint_left.mpr fun g hg ht => ?_
+    obtain ⟨y,hy,rfl⟩ := mem_image.mp ht
+    obtain ⟨Q,hQ,h5,he,hnd⟩ := repeated_witness hc hy
+    have h : ∃ P : Multiset (ZMod N), (∀ x ∈ P, x ∈ A) ∧ P.card = 4 ∧ P.sum = f y := by
+      rcases mem_union.mp hg with h | h
+      · obtain ⟨D,hD,hd⟩ := mem_image.mp h
+        obtain ⟨hs,h4⟩ := mem_powersetCard.mp hD
+        exact ⟨D.val, fun _ hx => hs hx, (card_val _).trans h4, by simpa using hd⟩
+      · obtain ⟨P,hP,hk,hp,_⟩ := repeated_witness hc h
+        exact ⟨P,hP,hk,hp⟩
+    obtain ⟨P,hP,h4,hp⟩ := h
+    have eq := multiset_eq_of_valid hv (P + Q)
+      (fun x hx => (Multiset.mem_add.mp hx).elim (fun h => hP x h) (fun h => hQ x h))
+      A (Subset.rfl) (by rw [Multiset.card_add]; omega)
+      (by rw [Multiset.sum_add,hp,he,show f y = (∑ x ∈ A, x) - y from rfl,sub_add_cancel])
+    exact hnd (Multiset.nodup_add.mp (eq.symm ▸ A.nodup)).2.1
+  have hc' : #(S ∪ R ∪ T.image f) ≤ Fintype.card (ZMod N) := card_le_univ _
+  have hf : Function.Injective f := fun _ _ h => sub_right_inj.mp h
+  rw [card_union_of_disjoint dt,card_union_of_disjoint ds,hs,card_image_of_injective _ hf,ZMod.card] at hc'
+  exact hc'
 
-private lemma seven_bound (ha : #A = 7) (hv : IsValidMod A) : 116 ≤ N := by
-  by_cases hi : separates A
-  · let C := A.image (fun x => 2*x)
-    have hc : #C = #A := card_image_of_injOn hi
-    have b := pair_moment (.inl ha) hv hi hc
-    have h := one_moment hv (show C ⊆ A.image (fun x => 2*x) from Subset.rfl)
-    have p := packing 1 2 ha hv (show C ⊆ A.image (fun x => 2*x) from Subset.rfl)
-    rw [offDiag_card,hc,ha] at h
-    rw [ha,show (7:ℕ).choose 2 = 21 by decide] at b
-    rw [ha,show (7:ℕ).choose (1+2) = 35 by decide] at p
-    omega
-  · obtain ⟨M,hM,he,B,hB,v⟩ := descend (NeZero.pos N) hv hi
-    have : NeZero M := ⟨by omega⟩
-    have := six_bound (by omega) v
-    omega
-
-private lemma eight_bound (ha : #A = 8) (hv : IsValidMod A) : 232 ≤ N := by
-  by_cases hi : separates A
-  · let C := A.image (fun x => 2*x)
-    have hc : #C = #A := card_image_of_injOn hi
-    have b := pair_moment (.inr ha) hv hi hc
-    have p := packing 2 2 ha hv (show C ⊆ A.image (fun x => 2*x) from Subset.rfl)
-    rw [ha,show (8:ℕ).choose 2 = 28 by decide] at b
-    rw [ha,show (8:ℕ).choose (2+2) = 70 by decide] at p
-    omega
-  · obtain ⟨M,hM,he,B,hB,v⟩ := descend (NeZero.pos N) hv hi
-    have : NeZero M := ⟨by omega⟩
-    have := seven_bound (by omega) v
-    omega
-
-private lemma nine_bound_separated (ha : #A = 9) (hv : IsValidMod A)
-    (hi : separates A) : 462 ≤ N := by
-  let C := A.image (fun x => 2*x)
-  have hc : #C = 9 := (card_image_of_injOn hi).trans ha
-  let overlap (k : ℕ) (p : ZMod N × ZMod N) := #(shifts A k p.1 ∩ shifts A k p.2)
-  let bound (p : ZMod N × ZMod N) := 2 * overlap 2 p + overlap 3 p
-  have b (p) (hp : p ∈ C.offDiag) : bound p ≤ 43 := by
-    have hd := sub_ne_zero.mpr (mem_offDiag.mp hp).2.2.symm
-    refine le_trans ?_ (gain_bound hv hd hi)
-    simp only [gain,sum_add_distrib,← Finset.mul_sum]
-    have u := inter_bound A 2 (by decide) p.1 p.2
-    have v := inter_bound A 3 (by decide) p.1 p.2
-    rw [ha] at u v
-    exact Nat.add_le_add (Nat.mul_le_mul_left 2 u) v
-  have s2 := bonferroni_23 C (shifts A 2)
-  have s3 := bonferroni_34 C (shifts A 3)
-  rw [sum_const_nat (fun z _ => count_shifts hv 2 z), hc, ha, show (9:ℕ).choose 2 = 36 by decide] at s2
-  rw [sum_const_nat (fun z _ => count_shifts hv 3 z), hc, ha, show (9:ℕ).choose 3 = 84 by decide] at s3
-  have p := packing 2 3 ha hv (show C ⊆ A.image (fun a => 2*a) from Subset.rfl)
-  rw [ha,show (9:ℕ).choose (2+2) = 126 by decide] at p
-  have le : ∑ p ∈ C.offDiag, bound p ≤ ∑ _ ∈ C.offDiag, 43 := sum_le_sum b
-  dsimp only [bound,overlap] at le
-  rw [sum_const,smul_eq_mul,offDiag_card,hc,sum_add_distrib,← Finset.mul_sum] at le
-  omega
-
-/-- Every positive modulus supporting a valid nine-set is at least 462. -/
-theorem modulus_ge_462 (ha : #A = 9) (hv : IsValidMod A) : 462 ≤ N := by
-  by_cases hi : separates A
-  · exact nine_bound_separated ha hv hi
-  obtain ⟨M,hM,he,B,hB,v⟩ := descend (NeZero.pos N) hv hi
-  have : NeZero M := ⟨by omega⟩
-  have := eight_bound (by omega) v
+/-- Uniform lower bound, independent of the normalized difference and closure conditions. -/
+theorem modulus_ge_422 (ha : #A = 9) (hv : IsValidMod A) : 422 ≤ N := by
+  obtain ⟨C,hc,h8⟩ := exists_subset_card_eq (eight_centers ha hv)
+  have := repeated_sums ha hv hc h8
+  have := packing ha hv hc
   omega
 
 end Differences
-end UniformNine
+end MinModulusPairs
 
 theorem OMA.solution : OMA.R_Arxiv_2607_08366_min_modulus_R2_H2_R1_H2_R1_H2_R1.H2 := by
   intro _ B _ _ _ hB _ _ _ _ _ hvalid
-  exact (by decide : ¬462 ≤ 390) (UniformNine.modulus_ge_462 hB hvalid)
-
+  exact (by decide : ¬422 ≤ 390) (MinModulusPairs.modulus_ge_422 hB hvalid)
