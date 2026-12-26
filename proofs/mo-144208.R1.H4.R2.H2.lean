@@ -1,484 +1,342 @@
 import OMAReductions.R_mo_144208_R1_H4_R2
+import Mathlib
 
 -- Credit: @ArcaneSgtPepper
--- MO 144208, cube case from @bigdegenenergy's reduction.
--- We rule out (sum k^a)^3 = sum k^(3*a+1) for every a >= 1 and n >= 2.
--- The upper bound on n and the mod 4 restrictions of H2 are not needed.
+
+-- Credit: @bigdegenenergy
+
+/-! The outer exponent three forces a short list of cases by shifted valuations. -/
 
 open Finset
-namespace CubePowers
 
--- Midpoint errors for powers. Differentiating the upper and lower error
--- polynomials lowers the exponent by one and preserves the sign.
-noncomputable def cost (d : ℕ) : ℝ := d * ((d : ℝ) + 1) / 6
+open OMA.R_mo_144208_R1_H4_R2
 
-noncomputable def jump (d : ℕ) (x : ℝ) : ℝ := (x + 1)^d - (x - 1)^d
+namespace OMA.P_mo_144208_R1_H4_R2_H2
 
-noncomputable def gap (d : ℕ) (x : ℝ) : ℝ :=
-  jump (d+1) x - 2 * ((d : ℝ)+1) * x^d
+private abbrev P (e n : ℕ) : ℕ := ∑ k ∈ range (n + 1), k ^ e
+private abbrev F (e N : ℕ) : ℤ := ∑ k ∈ range N, (k : ℤ) ^ e
 
-lemma growing {f g : ℝ → ℝ} (h0 : 0 ≤ f 0)
-    (hd : ∀ x, HasDerivAt f (g x) x) (hg : ∀ x, 0 ≤ x → 0 ≤ g x) :
-    ∀ x, 0 ≤ x → 0 ≤ f x := by
-  have hm : MonotoneOn f (Set.Ici 0) :=
-    monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ici _)
-      (fun x _ => (hd x).continuousAt.continuousWithinAt)
-      (fun x _ => (hd x).hasDerivWithinAt)
-      (fun x hx => hg x (interior_subset hx))
-  exact fun x hx => h0.trans (hm (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hx) hx)
-
-lemma jump_deriv (d : ℕ) (x : ℝ) :
-    HasDerivAt (jump (d+1)) (((d : ℝ) + 1) * jump d x) x := by
-  have h := (((hasDerivAt_id' x).add_const (1 : ℝ)).pow (d+1)).sub
-    (((hasDerivAt_id' x).sub_const (1 : ℝ)).pow (d+1))
-  simp only [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_one, mul_one] at h
-  unfold jump
-  rw [mul_sub]
-  exact h
-
-lemma pure_deriv (d : ℕ) (x : ℝ) :
-    HasDerivAt (fun t : ℝ => t ^ (d + 1)) (((d : ℝ) + 1) * x^d) x := by
-  have h := (hasDerivAt_id' x).pow (d+1)
-  simp only [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_one, mul_one] at h
-  exact h
-
-lemma gap_deriv (d : ℕ) (x : ℝ) :
-    HasDerivAt (gap (d+1)) (((d : ℝ)+2) * gap d x) x := by
-  have h := (jump_deriv (d+1) x).sub
-    ((pure_deriv d x).const_mul (2 * (((d+1 : ℕ) : ℝ)+1)))
-  convert! h using 1
-  unfold gap
+private lemma even_term_mod_eight (j e : ℕ) (he : 3 ≤ e) :
+    ((2 * j : ℕ) : ZMod 8) ^ e = 0 := by
+  obtain ⟨d, rfl⟩ : ∃ d, e = d + 3 := ⟨e - 3, by omega⟩
   push_cast
-  ring
+  rw [pow_add, mul_pow (2 : ZMod 8) (j : ZMod 8) 3, show (2 : ZMod 8) ^ 3 = 0 by decide, zero_mul, mul_zero]
 
--- The second-order term bounds the error from both sides if on one
--- side we use the midpoint and on the other the full interval.
-lemma cost_large (b : ℕ) : 1 ≤ cost (b+2) := by
-  unfold cost
+private lemma odd_term_square (j : ℕ) : (2 * (j : ZMod 8) + 1) ^ 2 = 1 := by
+  have h : ∀ z : ZMod 8, (2 * z + 1) ^ 2 = 1 := by decide +kernel
+  exact h j
+
+private lemma odd_term_mod_eight (j e : ℕ) :
+    ((2 * j + 1 : ℕ) : ZMod 8) ^ e = if Even e then 1 else 2 * (j : ZMod 8) + 1 := by
   push_cast
-  nlinarith [show (0 : ℝ) ≤ b by positivity]
+  split_ifs with h
+  · obtain ⟨d, rfl⟩ := h
+    rw [← two_mul, pow_mul, odd_term_square, one_pow]
+  · obtain ⟨d, rfl⟩ := Nat.not_even_iff_odd.mp h
+    rw [pow_succ, pow_mul, odd_term_square, one_pow, one_mul]
 
-lemma gap_lo (b : ℕ) : ∀ x : ℝ, 0 ≤ x →
-    0 ≤ gap (b+2) x - cost (b+2) * (2 * ((b : ℝ)+1)) * x^b := by
-  induction b with
-  | zero =>
-    intro x _
-    norm_num [gap, jump, cost]
-    apply le_of_eq
-    ring
-  | succ b ih =>
-    apply growing (g := fun x => ((b : ℝ) + 4) *
-      (gap (b+2) x - cost (b+2) * (2 * ((b : ℝ)+1)) * x^b))
-    · simp only [gap, jump, zero_add, zero_sub, one_pow, zero_pow (Nat.succ_ne_zero _),
-        mul_zero, sub_zero]
-      rcases neg_one_pow_eq_or ℝ (b+1+2+1) with e | e <;> rw [e] <;> norm_num
-    · intro x
-      have h := (gap_deriv (b+2) x).sub
-        ((pure_deriv b x).const_mul (cost (b+1+2) * (2 * (((b+1 : ℕ) : ℝ)+1))))
-      convert! h using 1
-      unfold cost
-      push_cast
-      ring
-    · exact fun x hx => mul_nonneg (by positivity) (ih x hx)
+private lemma paired_sum_eight (e m : ℕ) (he : 3 ≤ e) :
+    (∑ k ∈ range (2 * m), (k : ZMod 8) ^ e) =
+      if Even e then (m : ZMod 8) else (m : ZMod 8) ^ 2 := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [show 2 * (m + 1) = 2 * m + 1 + 1 by omega, sum_range_succ, sum_range_succ,
+      ih, even_term_mod_eight m e he, add_zero, odd_term_mod_eight]
+    push_cast
+    split_ifs <;> ring
 
-lemma gap_hi (b : ℕ) : ∀ x : ℝ, 0 ≤ x →
-    0 ≤ cost (b+2) * jump (b+1) x - gap (b+2) x := by
-  induction b with
-  | zero =>
-    intro x _
-    norm_num [gap, jump, cost]
-    apply le_of_eq
-    ring
-  | succ b ih =>
-    apply growing (g := fun x => ((b : ℝ) + 4) *
-      (cost (b+2) * jump (b+1) x - gap (b+2) x))
-    · simp only [gap, jump, zero_add, zero_sub, one_pow, zero_pow (Nat.succ_ne_zero _),
-        mul_zero, sub_zero]
-      rw [show b+1+2+1 = b+1+1+2 by omega, pow_add (-1 : ℝ) (b+1+1) 2]
-      rcases neg_one_pow_eq_or ℝ (b+1+1) with e | e
-      · rw [e]
-        norm_num
-      · rw [e]
-        norm_num
-        linarith [cost_large (b+1)]
-    · intro x
-      have h := ((jump_deriv (b+1) x).const_mul (cost (b+1+2))).sub
-        (gap_deriv (b+2) x)
-      convert! h using 1
-      unfold cost
-      push_cast
-      ring
-    · exact fun x hx => mul_nonneg (by positivity) (ih x hx)
+private lemma P_mod_eight (e n : ℕ) (he : 3 ≤ e) (hr : n % 4 = 1 ∨ n % 4 = 2) :
+    (P e n : ZMod 8) = if Even e then (((n + 1) / 2 : ℕ) : ZMod 8) else 1 := by
+  let m := (n + 1) / 2
+  have hmo : Odd m := Nat.odd_iff.mpr (by dsimp [m]; omega)
+  have hsq : (m : ZMod 8) ^ 2 = 1 := by
+    obtain ⟨k, hk⟩ := hmo
+    rw [hk]
+    push_cast
+    exact odd_term_square k
+  have hcases : n + 1 = 2 * m ∨ n + 1 = 2 * m + 1 := by dsimp [m]; omega
+  have h' : (P e n : ZMod 8) = if Even e then (m : ZMod 8) else 1 := by
+    simp only [P, Nat.cast_sum, Nat.cast_pow]
+    rcases hcases with hc | hc
+    · rw [hc, paired_sum_eight e m he, hsq]
+    · rw [hc, sum_range_succ, paired_sum_eight e m he, hsq, even_term_mod_eight m e he, add_zero]
+  exact h'
 
--- Sum over the intervals [2k-1, 2k+1]. Write t = 2n+1 and
--- V = 2(d+1) times the sum of the d-th powers of the midpoints.
-def S (d n : ℕ) := ∑ k ∈ Icc 1 n, k ^ d
+private instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
 
-lemma S_succ (d n : ℕ) : S d (n+1) = S d n + (n+1)^d :=
-  sum_Icc_succ_top (by omega) _
-
-noncomputable def T (n : ℕ) : ℝ := 2 * (n : ℝ) + 1
-
-noncomputable def V (d n : ℕ) : ℝ :=
-  2 * ((d : ℝ)+1) * 2^d * (S d n : ℝ)
-
-lemma T_pos (n : ℕ) : 0 < T n := by unfold T; positivity
-
-lemma V_step (d n : ℕ) :
-    V d (n+1) = V d n + 2 * ((d : ℝ)+1) * (2*((n : ℝ)+1))^d := by
-  unfold V
-  rw [S_succ, mul_pow]
-  push_cast
-  ring
-
-lemma jump_step (d n : ℕ) :
-    jump d (2*((n : ℝ)+1)) = T (n+1)^d - T n^d := by
-  unfold T jump
-  push_cast
-  rw [show 2 * ((n : ℝ)+1) - 1 = 2*n+1 by ring]
-
-lemma control (b n : ℕ) :
-    cost (b+2) * V b n ≤ T n ^ (b+2+1) - V (b+2) n ∧
-    T n ^ (b+2+1) - V (b+2) n ≤ cost (b+2) * T n ^ (b+1) := by
-  induction n with
-  | zero =>
-    simpa [T, V, S] using cost_large b
-  | succ n ih =>
-    have lo := gap_lo b (2*((n : ℝ)+1)) (by positivity)
-    have hi := gap_hi b (2*((n : ℝ)+1)) (by positivity)
-    unfold gap at lo hi
-    rw [jump_step] at lo
-    rw [jump_step, jump_step] at hi
-    rw [V_step, V_step (b+2)]
-    constructor
-    · linarith only [lo,ih.1]
-    · linarith only [hi,ih.2]
-
-lemma weaker (b n : ℕ) :
-    0 ≤ T n ^ (b+2+1) - V (b+2) n ∧
-    T n ^ (b+2+1) - V (b+2) n ≤ cost (b+2) * T n ^ (b+1) :=
-  ⟨le_trans (by unfold cost V; positivity) (control b n).1, (control b n).2⟩
-
--- Normalize by t^(d+1). For R = V / t^(d+1), the quantity t^2 (1-R)
--- differs from d(d+1)/6 by at most the square of this last coefficient divided by t^2.
-noncomputable def ratio (d n : ℕ) : ℝ := V d n / T n ^ (d+1)
-
-lemma scale (d n : ℕ) : ratio d n * T n ^ (d+1) = V d n :=
-  div_mul_cancel₀ _ (pow_ne_zero _ (T_pos n).ne')
-
-lemma normalized {d : ℕ} (hd : 4 ≤ d) (n : ℕ) :
-    0 ≤ ratio d n ∧ ratio d n ≤ 1 ∧
-    (T n)^2 * (1 - ratio d n) ≤ cost d ∧
-    (cost d - (T n)^2 * (1 - ratio d n)) * (T n)^2 ≤ (cost d)^2 := by
-  obtain ⟨b,rfl⟩ := Nat.exists_eq_add_of_le hd
-  rw [Nat.add_comm 4 b]
-  have ht := T_pos n
-  have hs := scale (b+4) n
-  have t : 0 < T n ^ (b+1) := by positivity
-  have t' : 0 < T n ^ (b+3) := by positivity
-  have c := control (b+2) n
-  have w := weaker (b+2) n
-  have w' := weaker b n
-  have co : 0 ≤ cost (b+4) := by unfold cost; positivity
-  refine ⟨by unfold ratio V; positivity, ?_, ?_, ?_⟩
-  · exact (div_le_iff₀ (by positivity : 0 < T n ^ (b+4+1))).mpr (by
-      rw [one_mul]
-      exact sub_nonneg.mp w.1)
-  · apply le_of_mul_le_mul_right _ t'
-    rw [show b+4+1 = b+3+2 by omega, pow_add] at hs
-    have wu : T n ^ (b+3+2) - V (b+4) n ≤ cost (b+4) * T n ^ (b+3) := w.2
-    rw [pow_add _ _ 2] at wu
-    linarith only [hs, wu]
-  · apply le_of_mul_le_mul_right _ t
-    have wu : T n ^ (b+1+2) - V (b+2) n ≤ cost (b+2) * T n ^ (b+1) := w'.2
-    have hq : cost (b+2) ≤ cost (b+4) := by
-      unfold cost
-      push_cast
-      linarith [show (0:ℝ) ≤ b by positivity]
-    have wc : cost (b+4) * V (b+2) n ≤ T n ^ (b+1+4) - V (b+4) n := c.1
-    rw [pow_add _ _ 4] at wc
-    rw [pow_add _ _ 2] at wu
-    rw [show b+4+1 = b+1+4 by omega, pow_add] at hs
-    linarith only [hs,wc,mul_le_mul_of_nonneg_left (wu.trans
-      (mul_le_mul_of_nonneg_right hq t.le)) co]
-
--- Under the proposed equality, t*x^3 = B*y for the two normalized sums.
--- Control t^2*(x^3-y) = t*(B-t)*y to squeeze B-t, first from above.
-lemma correction {t x c z : ℝ} (ht : 0 < t)
-    (hc : (c - t^2 * (1-x)) * t^2 ≤ c^2)
-    (hc0 : 0 ≤ c) (hcz : c ≤ z*t) : c - z^2 ≤ t^2 * (1-x) := by
-  have hz : c^2 ≤ z^2*t^2 := by rw [← mul_pow]; gcongr
-  have := le_of_mul_le_mul_right (hc.trans hz) (by positivity : 0 < t^2)
-  linarith
-
-lemma cubing {t x D : ℝ} (ht : 0 < t) (hx : 0 ≤ x) (hx' : x ≤ 1)
-    (he : t^2 * (1-x) ≤ D) (hf : (D - t^2 * (1-x)) * t^2 ≤ D^2)
-    (hd : D ≤ 1/2 * t) :
-    3*D - 3/2 ≤ t^2 * (1-x^3) ∧ t^2 * (1-x^3) ≤ 3*D := by
-  have hu : 0 ≤ t^2 * (1-x) := mul_nonneg (sq_nonneg _) (sub_nonneg.mpr hx')
-  have hl := correction ht hf (hu.trans he) hd
-  have hs : (t * (1-x))^2 ≤ (1/2 : ℝ)^2 := by
-    have h' : t * (1-x) ≤ 1/2 := by
-      apply le_of_mul_le_mul_right _ ht
-      linarith only [he, hd]
-    have h'' := mul_nonneg ht.le (sub_nonneg.mpr hx')
-    gcongr
-  constructor
-  · linarith only [hl,hs,mul_nonneg (sq_nonneg (t*(1-x))) (sub_nonneg.mpr hx')]
-  · linarith only [he,mul_nonneg (sq_nonneg (t*(1-x))) (show 0 ≤ x+2 by linarith)]
-
-lemma coarse {t B x y D E : ℝ}
-    (ht : 0 < t)
-    (hxy : t*x^3 = B*y)
-    (hy : 0 ≤ y) (hy' : y ≤ 1)
-    (hu : t^2*(1-y) ≤ E)
-    (hl : (E-t^2*(1-y))*t^2 ≤ E^2)
-    (hc : 3*D - 3/2 ≤ t^2*(1-x^3) ∧ t^2*(1-x^3) ≤ 3*D)
-    (hE : E ≤ 9/2*t) (hD : 81/4 < E-3*D)
-    (ht' : 6 ≤ t) (hsep : E-3*D+3/2 < 3/2*(B-6)) :
-    t ≤ B ∧ B - t < 3/2 := by
-  have he0 : 0 ≤ E :=
-    le_trans (mul_nonneg (sq_nonneg t) (sub_nonneg.mpr hy')) hu
-  have hv := correction ht hl he0 hE
-  have hW : t*(B-t)*y = t^2*(1-y) - t^2*(1-x^3) := by
-    linear_combination -t*hxy
-  have hpos : 0 < t*(B-t)*y := by linarith only [hW,hv,hc.2,hD]
-  have hbt : t ≤ B := by
-    by_contra! h
-    exact (not_lt_of_ge (mul_nonpos_of_nonpos_of_nonneg
-      (mul_nonpos_of_nonneg_of_nonpos ht.le (sub_nonpos.mpr h.le)) hy)) hpos
-  have ty : t-9/2 ≤ t*y := by
-    apply le_of_mul_le_mul_left _ ht
-    linarith only [hE,hu]
-  refine ⟨hbt,?_⟩
-  by_contra! h
-  have hp := mul_nonneg (sub_nonneg.mpr ht') (sub_nonneg.mpr h)
-  have hq := mul_le_mul_of_nonneg_right ty (sub_nonneg.mpr hbt)
-  linarith only [hp,hq,hsep,hW,hu,hc.1]
-
--- For a >= 12, the improved lower bound on t gives 13/10 < B-t < 3/2.
--- With B = 2(a+1)^3/(3a+2) this puts 3a^2+7a strictly between
--- consecutive integers 9n+6 and 9n+7.
-noncomputable def mainTerm (a : ℝ) : ℝ := 2*(a+1)^3/(3*a+2)
-
-noncomputable def baseTerm (a : ℝ) : ℝ := 2/9*(3*a^2+7*a)+26/27
-
-lemma comparison {a : ℝ} (ha : 12 ≤ a) :
-    baseTerm a ≤ mainTerm a ∧ mainTerm a ≤ baseTerm a + 1/500 := by
-  have h : 0 < 3*a+2 := by linarith
-  unfold mainTerm baseTerm
-  rw [le_div_iff₀ h, div_le_iff₀ h]
-  constructor <;> linarith
-
-lemma narrow {t B x y D E : ℝ}
-    (ht : 0 < t)
-    (hxy : t*x^3 = B*y)
-    (hy' : y ≤ 1)
-    (hu : t^2*(1-y) ≤ E)
-    (hl : (E-t^2*(1-y))*t^2 ≤ E^2)
-    (hc : t^2*(1-x^3) ≤ 3*D)
-    (hE : E ≤ 9/4*t)
-    (htB : t ≤ B) (hsep : 13/10*B < E-3*D-81/16) :
-    13/10 < B-t := by
-  have he0 : 0 ≤ E :=
-    le_trans (mul_nonneg (sq_nonneg t) (sub_nonneg.mpr hy')) hu
-  have hv := correction ht hl he0 hE
-  have hW : t*(B-t)*y = t^2*(1-y) - t^2*(1-x^3) := by
-    linear_combination -t*hxy
-  have hb := sub_nonneg.mpr htB
-  have hq : t*(B-t)*y ≤ B*(B-t) :=
-    (mul_le_of_le_one_right (mul_nonneg ht.le hb) hy').trans (mul_le_mul_of_nonneg_right htB hb)
-  apply lt_of_mul_lt_mul_left _ (ht.trans_le htB).le
-  linarith only [hv,hW,hq,hsep,hc]
-
-lemma window {a t x y D E : ℝ} (ha : 12 ≤ a) (ht : (a+1)^2/3 ≤ t)
-    (hD : D = a*(a+1)/6) (hE : E = (3*a+1)*(3*a+2)/6)
-    (hxy : t*x^3 = mainTerm a*y)
-    (hx : 0 ≤ x ∧ x ≤ 1 ∧ t^2*(1-x) ≤ D ∧ (D-t^2*(1-x))*t^2 ≤ D^2)
-    (hy : 0 ≤ y ∧ y ≤ 1 ∧ t^2*(1-y) ≤ E ∧ (E-t^2*(1-y))*t^2 ≤ E^2) :
-    13/10 < mainTerm a - t ∧ mainTerm a - t < 3/2 := by
-  obtain ⟨hb,hb'⟩ := comparison ha
-  unfold baseTerm at hb hb'
-  have asq := sq_nonneg (a-12)
-  have ht6 : 6 ≤ t := by linarith
-  have ht0 : 0 < t := by linarith
-  have hc := cubing ht0 hx.1 hx.2.1 hx.2.2.1 hx.2.2.2
-    (show D ≤ 1/2*t by linarith)
-  obtain ⟨hb₁,hb₂⟩ := coarse ht0 hxy hy.1 hy.2.1 hy.2.2.1 hy.2.2.2 hc
-    (by linarith) (by linarith) ht6 (by linarith)
-  refine ⟨?_,hb₂⟩
-  exact narrow ht0 hxy hy.2.1 hy.2.2.1 hy.2.2.2 hc.2 (by linarith) hb₁ (by linarith)
-
-lemma obstruction {a n : ℕ} (ha : 12 ≤ (a : ℝ))
-    (h : 13/10 < mainTerm a - T n ∧ mainTerm a - T n < 3/2) : False := by
-  obtain ⟨hb,hb'⟩ := comparison ha
-  unfold baseTerm at hb hb'
-  unfold T at h
-  have h₁ : 9*n+6 < 3*a^2+7*a := by
-    have H : 9*(n : ℝ)+6 < 3*(a : ℝ)^2+7*a := by linarith
-    exact_mod_cast H
-  have h₂ : 3*a^2+7*a < 9*n+7 := by
-    have H : 3*(a : ℝ)^2+7*a < 9*(n : ℝ)+7 := by linarith
-    exact_mod_cast H
+private lemma cube_residue {a n : ℕ} (ha : 3 ≤ a) (hr : n % 4 = 1 ∨ n % 4 = 2)
+    (h : P a n ^ 3 = P (3 * a + 1) n) : n % 16 = 1 ∨ n % 16 = 2 := by
+  let m := (n + 1) / 2
+  have hm : Odd m := Nat.odd_iff.mpr (by dsimp [m]; omega)
+  have hsq : (m : ZMod 8) ^ 2 = 1 := by
+    obtain ⟨k, hk⟩ := hm
+    rw [hk]
+    push_cast
+    exact odd_term_square k
+  have hz := congrArg (fun x : ℕ => (x : ZMod 8)) h
+  rw [Nat.cast_pow, P_mod_eight a n ha hr, P_mod_eight (3 * a + 1) n (by omega) hr] at hz
+  change (if Even a then (m : ZMod 8) else 1) ^ 3 =
+    (if Even (3 * a + 1) then (m : ZMod 8) else 1) at hz
+  have hpar : Even (3 * a + 1) ↔ ¬ Even a := by simp only [Nat.even_iff]; omega
+  have hm1 : (m : ZMod 8) = 1 := by
+    by_cases hea : Even a
+    · rw [if_pos hea, if_neg (by simp [hpar, hea]), pow_succ, hsq, one_mul] at hz
+      exact hz
+    · simpa [hpar, hea] using hz.symm
+  have hm8 : m % 8 = 1 := (ZMod.natCast_eq_natCast_iff' m 1 8).mp hm1
+  dsimp [m] at hm8
   omega
 
--- Apply the estimates to the original natural-number equation.
-lemma relation {a n : ℕ} (h : S a n ^ 3 = S (3*a+1) n) :
-    T n * (ratio a n)^3 = mainTerm a * ratio (3*a+1) n := by
-  have hv : (V a n)^3 = mainTerm a * V (3*a+1) n := by
-    unfold V mainTerm
-    rw [← h, pow_succ (2:ℝ) (3*a), Nat.mul_comm 3 a, pow_mul]
+private lemma factor_offset (N : ℕ) (hN : N ≠ 0) (h16 : 16 ∣ N) :
+    ∃ t m : ℕ, 3 ≤ t ∧ Odd m ∧ N = 2 ^ (t + 1) * m := by
+  let v := padicValNat 2 N
+  have hv : 4 ≤ v := (padicValNat_dvd_iff_le hN).mp h16
+  obtain ⟨m, hm⟩ := pow_padicValNat_dvd (p := 2) (n := N)
+  have hnot : ¬ 2 ∣ m := by
+    rintro ⟨r, hr⟩
+    apply pow_succ_padicValNat_not_dvd (p := 2) hN
+    exact ⟨r, calc
+      N = 2 ^ padicValNat 2 N * m := hm
+      _ = 2 ^ (padicValNat 2 N + 1) * r := by rw [hr, pow_succ, mul_assoc]⟩
+  exact ⟨v - 1, m, by omega, Nat.odd_iff.mpr (by omega), by rwa [show v - 1 + 1 = v by omega]⟩
+
+private lemma base_terms (d s : ℕ) (hd : 0 < d) (hs : s = 1 ∨ s = 2) :
+    P d s = 1 + (if s = 2 then 2 ^ d else 0) := by
+  rcases hs with rfl | rfl <;> simp [P, sum_range_succ, zero_pow hd.ne']
+
+private lemma offset_congr {e s t m N : ℕ} (he : 3 ≤ e) (hs : s = 1 ∨ s = 2)
+    (ht : 3 ≤ t) (hm : Odd m) (hN : N = 2 ^ (t + 1) * m) :
+    ∃ r : ℕ, Odd r ∧
+      let u := if Even e then t else t + 1
+      (P e (N + s) : ℤ) ≡ (P e s : ℤ) + (2 : ℤ) ^ u * (r : ℤ) [ZMOD 2 ^ (u + 1)] := by
+  have hcast : (N : ℤ) = (2 : ℤ) ^ (t + 1) * m := by exact_mod_cast hN
+  have hsums : (P e (N + s) : ℤ) = F e N + ∑ k ∈ range (s + 1), ((N + k : ℕ) : ℤ) ^ e := by
+    simp only [P, F, Nat.cast_sum, Nat.cast_pow]
+    rw [Nat.add_assoc, sum_range_add]
+  by_cases heven : Even e
+  · refine ⟨m, hm, ?_⟩
+    simp only [heven, if_true]
+    rw [hsums, cast_P, add_comm (F e (s + 1))]
+    have hblock := even_sum_mod e (by omega) heven m t
+    rw [← hN] at hblock
+    apply hblock.add
+    apply sum_mod
+    intro k hk
     push_cast
-    field_simp
+    have hdvd : (2 : ℤ) ^ (t + 1) ∣ (N : ℤ) := by rw [hcast]; exact dvd_mul_right _ _
+    simpa using (hdvd.modEq_zero_int.add_right (k : ℤ)).pow e
+  · obtain ⟨d, rfl⟩ : ∃ d, e = d + 1 := ⟨e - 1, by omega⟩
+    have hd : 0 < d := by omega
+    have hdo : Odd (d + 1) := Nat.not_even_iff_odd.mp heven
+    have hde : Even d := by obtain ⟨k, hk⟩ := hdo; exact ⟨k, by omega⟩
+    have hdp : Odd (P d s) := by
+      rw [base_terms d s hd hs]
+      have h2 : 2 ∣ 2 ^ d := dvd_pow_self _ hd.ne'
+      apply Nat.odd_iff.mpr
+      split <;> omega
+    let r := (d + 1) * m * P d s
+    refine ⟨r, (hdo.mul hm).mul hdp, ?_⟩
+    simp only [heven, if_false]
+    rw [hsums, cast_P]
+    have hmod : (2 : ℤ) ^ (t + 1 + 1) ∣ (N : ℤ) ^ 2 := by
+      rw [hcast, mul_pow, ← pow_mul]
+      exact (pow_dvd_pow _ (by omega)).trans (dvd_mul_right _ _)
+    have hblock := odd_sum_mod d hd hde m t
+    rw [← hN] at hblock
+    have hbig : (2 : ℤ) ^ (t + 1 + 1) ∣ 2 ^ (2 * t) := pow_dvd_pow _ (by omega)
+    have hzero : F (d + 1) N ≡ 0 [ZMOD 2 ^ (t + 1 + 1)] := by
+      have hpow : (2 : ℤ) ^ (t + 1 + 1) ∣ (N : ℤ) ^ (d + 1) :=
+        hmod.trans (pow_dvd_pow _ (by omega))
+      exact (endpoint _ _ _ hpow).symm.trans
+        ((hblock.of_dvd (pow_dvd_pow _ (by omega))).trans
+          ((hbig.trans (dvd_mul_right _ _)).modEq_zero_int))
+    have hshift :
+        (∑ k ∈ range (s + 1), ((N + k : ℕ) : ℤ) ^ (d + 1)) ≡
+          F (d + 1) (s + 1) + (2 : ℤ) ^ (t + 1) * (r : ℤ)
+          [ZMOD 2 ^ (t + 1 + 1)] := by
+      have hr : (2 : ℤ) ^ (t + 1) * (r : ℤ) = (F d (s + 1)) * (((d + 1 : ℕ) : ℤ) * N) := by
+        rw [hcast]
+        simp only [r, Nat.cast_mul, P, F, Nat.cast_sum, Nat.cast_pow]
+        ring
+      rw [hr, F, F, sum_mul, ← sum_add_distrib]
+      apply sum_mod
+      intro k hk
+      push_cast
+      simpa only [Nat.cast_add, Nat.cast_one, add_comm (N : ℤ) (k : ℤ), mul_left_comm, mul_assoc, mul_comm] using
+        (pow_linear (k : ℤ) N d).of_dvd hmod
+    simpa only [zero_add] using hzero.add hshift
+
+private lemma compare_offset {x e u r : ℕ} (hx : x ≠ 0) (hr : Odd r)
+    (h : (x : ℤ) ≡ (2 : ℤ) ^ e + (2 : ℤ) ^ u * (r : ℤ) [ZMOD 2 ^ (u + 1)]) :
+    (e < u → padicValNat 2 x = e) ∧ (u < e → padicValNat 2 x = u) ∧
+      min e u ≤ padicValNat 2 x := by
+  have hdrop {t p : ℕ} (hlt : t < p) (z : ℤ) :
+      (2 : ℤ) ^ p * z ≡ 0 [ZMOD 2 ^ (t + 1)] :=
+    ((pow_dvd_pow _ (by omega : t + 1 ≤ p)).trans (dvd_mul_right _ _)).modEq_zero_int
+  have hsmall (hle : e < u) : padicValNat 2 x = e := by
+    apply val_two_of_congr hx (show Odd (1 : ℕ) by decide)
+    have h' := (h.of_dvd (pow_dvd_pow _ (by omega : e + 1 ≤ u + 1))).trans
+      ((hdrop hle (r : ℤ)).add_left ((2 : ℤ) ^ e))
+    simpa using h'
+  have hlarge (hle : u < e) : padicValNat 2 x = u := by
+    apply val_two_of_congr hx hr
+    have h' : (2 : ℤ) ^ e + 2 ^ u * (r : ℤ) ≡ 2 ^ u * (r : ℤ) [ZMOD 2 ^ (u + 1)] := by
+      simpa using (hdrop hle 1).add_right ((2 : ℤ) ^ u * (r : ℤ))
+    exact h.trans h'
+  refine ⟨hsmall, hlarge, ?_⟩
+  rcases lt_trichotomy e u with hz | rfl | hz
+  · rw [hsmall hz, min_eq_left hz.le]
+  · rw [min_self]
+    have hp := h.of_dvd (pow_dvd_pow (2 : ℤ) (Nat.le_succ e))
+    have hdiv : (2 : ℤ) ^ e ∣ (x : ℤ) :=
+      hp.dvd_iff.mpr (dvd_add (dvd_refl _) (dvd_mul_right _ _))
+    exact (padicValNat_dvd_iff_le hx).mp (by exact_mod_cast hdiv)
+  · rw [hlarge hz, min_eq_right hz.le]
+
+private lemma shifted_val {e s t m N : ℕ} (he : 3 ≤ e) (hs : s = 1 ∨ s = 2)
+    (ht : 3 ≤ t) (hm : Odd m) (hN : N = 2 ^ (t + 1) * m) (hn : 5 ≤ N + s) :
+    let u := if Even e then t else t + 1
+    let z := padicValNat 2 (P e (N + s) - 1)
+    (s = 1 → z = u) ∧ (s = 2 → (e < u → z = e) ∧ (u < e → z = u) ∧ min e u ≤ z) := by
+  obtain ⟨r, hro, h⟩ := offset_congr he hs ht hm hN
+  dsimp only at h ⊢
+  have hx : P e (N + s) - 1 ≠ 0 := by
+    have hl : 1 + 2 ^ e ≤ P e (N + s) := by
+      unfold P
+      have hsub : ({1, 2} : Finset ℕ) ⊆ range (N + s + 1) := by
+        intro j hj
+        simp only [mem_insert, mem_singleton] at hj
+        rcases hj with rfl | rfl <;> exact mem_range.mpr (by omega)
+      simpa using sum_le_sum_of_subset (f := fun k : ℕ => k ^ e) hsub
+    have hpos : 0 < (2 : ℕ) ^ e := by positivity
+    omega
+  have hp : 1 ≤ P e (N + s) := by omega
+  have hh := h.sub_right 1
+  have hcast : ((P e (N + s) - 1 : ℕ) : ℤ) = (P e (N + s) : ℤ) - 1 := by
+    rw [Nat.cast_sub hp, Nat.cast_one]
+  rw [← hcast, base_terms e s (by omega) hs] at hh
+  push_cast at hh
+  constructor
+  · intro hs1
+    have h' : ((P e (N + s) - 1 : ℕ) : ℤ) ≡
+        (2 : ℤ) ^ (if Even e then t else t + 1) * (r : ℤ)
+        [ZMOD 2 ^ ((if Even e then t else t + 1) + 1)] := by
+      simpa [hs1, add_comm] using hh
+    exact val_two_of_congr hx hro h'
+  · intro hs2
+    have h' : ((P e (N + s) - 1 : ℕ) : ℤ) ≡
+        (2 : ℤ) ^ e + (2 : ℤ) ^ (if Even e then t else t + 1) * (r : ℤ)
+        [ZMOD 2 ^ ((if Even e then t else t + 1) + 1)] := by
+      simpa [hs2, add_comm, add_left_comm, add_assoc] using hh
+    exact compare_offset hx hro h'
+
+private lemma cube_minus_val (x : ℕ) (hx : 1 < x) :
+    padicValNat 2 (x ^ 3 - 1) = padicValNat 2 (x - 1) := by
+  have hfac : x ^ 3 - 1 = (x - 1) * (x ^ 2 + x + 1) := by
+    obtain ⟨k, rfl⟩ : ∃ k, x = k + 1 := ⟨x - 1, by omega⟩
+    have hk : 1 ≤ (k + 1) ^ 3 := Nat.succ_le_of_lt (pow_pos (Nat.succ_pos k) 3)
+    rw [Nat.add_sub_cancel, Nat.sub_eq_iff_eq_add hk]
     ring
-  have ht := T_pos n
-  apply mul_right_cancel₀ (show (T n ^ (a+1))^3 ≠ 0 by positivity)
-  calc
-    _ = T n * (V a n)^3 := by rw [mul_assoc, ← mul_pow, scale]
-    _ = mainTerm a * ratio (3*a+1) n * (T n ^ (a+1))^3 := by
-      rw [hv, ← scale (3*a+1), ← pow_mul, show (a+1)*3 = (3*a+1+1)+1 by omega,
-        pow_succ _ (3*a+1+1)]
-      ring
+  have hodd : ¬ 2 ∣ x ^ 2 + x + 1 := by
+    have even_prod : 2 ∣ x * (x + 1) := by
+      rcases (show 2 ∣ x ∨ 2 ∣ x + 1 by omega) with h | h
+      · exact h.trans (dvd_mul_right _ _)
+      · exact h.trans (dvd_mul_left _ _)
+    rw [show x ^ 2 + x + 1 = x * (x + 1) + 1 by ring]
+    omega
+  rw [hfac, padicValNat.mul (by omega) (by positivity), padicValNat.eq_zero_of_not_dvd hodd,
+    add_zero]
 
-lemma large {a n : ℕ} (ha : 12 ≤ a)
-    (ht : ((a : ℝ)+1)^2/3 ≤ T n) (h : S a n ^ 3 = S (3*a+1) n) : False := by
-  have ha' : 12 ≤ (a : ℝ) := by exact_mod_cast ha
-  exact obstruction ha' (window ha' ht
-    (show cost a = (a:ℝ)*(a+1)/6 by rfl)
-    (show cost (3*a+1) = (3*(a:ℝ)+1)*(3*a+2)/6 by unfold cost; push_cast; ring)
-    (relation h) (normalized (by omega) _) (normalized (by omega) _))
+private lemma cube_exponential_bound (a : ℕ) (ha : 9 ≤ a) :
+    (a + 1) ^ 3 ≤ 2 ^ (a + 1) := by
+  induction a, ha using Nat.le_induction with
+  | base => decide
+  | succ a ha ih =>
+    have hstep : (a + 2) ^ 3 ≤ 2 * (a + 1) ^ 3 := by
+      obtain ⟨k, rfl⟩ : ∃ k, a = k + 9 := ⟨a - 9, by omega⟩
+      calc
+        _ ≤ (k + 9 + 2) ^ 3 + (k ^ 3 + 27 * k ^ 2 + 237 * k + 669) := Nat.le_add_right _ _
+        _ = _ := by ring
+    rw [show (2 : ℕ) ^ (a + 1 + 1) = 2 * 2 ^ (a + 1) by rw [pow_succ']]
+    exact hstep.trans (Nat.mul_le_mul_left 2 ih)
 
--- Below the midpoint range, compare successive increments directly.
--- Before k, the power sum is at most k^(a+1)/(a+1).
-lemma tangent (a k : ℕ) : k^(a+1)+(a+1)*k^a ≤ (k+1)^(a+1) := by
-  induction a with
-  | zero => simp
-  | succ a ih =>
-    have h := Nat.mul_le_mul_right (k+1) ih
-    rw [pow_succ (k+1) (a+1), pow_succ k (a+1), pow_succ k a] at *
-    nlinarith only [h, Nat.zero_le ((a+1)*k^a)]
+private lemma cube_exclusion {a n : ℕ} (ha : 0 < a) (hn : 5 ≤ n)
+    (hsize : n < (a + 1) ^ 3) (hr : n % 4 = 1 ∨ n % 4 = 2)
+    (heq : P a n ^ 3 = P (3 * a + 1) n) : False := by
+  by_cases ha3 : 3 ≤ a
+  swap
+  · have hn' : n < 27 := hsize.trans_le (Nat.pow_le_pow_left (by omega : a + 1 ≤ 3) 3)
+    have ha2 : a ≤ 2 := by omega
+    interval_cases a <;> interval_cases n <;> norm_num at hsize <;> revert heq <;> decide +kernel
+  have hs := cube_residue ha3 hr heq
+  let s := n % 16
+  let N := n - s
+  have hNs : n = N + s := by dsimp [N, s]; omega
+  have hs12 : s = 1 ∨ s = 2 := hs
+  have hN0 : N ≠ 0 := by omega
+  have h16 : 16 ∣ N := by dsimp [N, s]; omega
+  obtain ⟨t, m, ht, hm, hN⟩ := factor_offset N hN0 h16
+  have hva := shifted_val ha3 hs12 ht hm hN (by omega)
+  have hvc := shifted_val (e := 3 * a + 1) (by omega) hs12 ht hm hN (by omega)
+  have hval := congrArg (fun x : ℕ => padicValNat 2 (x - 1)) heq
+  have hp : 1 < P a n := by
+    have hsub : ({1, 2} : Finset ℕ) ⊆ range (n + 1) := by
+      intro j hj
+      simp only [mem_insert, mem_singleton] at hj
+      rcases hj with rfl | rfl <;> exact mem_range.mpr (by omega)
+    have hlow : 1 + 2 ^ a ≤ P a n := by
+      simpa [P] using sum_le_sum_of_subset (f := fun k : ℕ => k ^ a) hsub
+    have hpos : 0 < (2 : ℕ) ^ a := by positivity
+    omega
+  rw [cube_minus_val (P a n) hp, hNs] at hval
+  have hpar : Even (3 * a + 1) ↔ ¬ Even a := by simp only [Nat.even_iff]; omega
+  have hs2 : s = 2 := by
+    rcases hs12 with hs1 | hs2
+    · have hza := hva.1 hs1
+      have hzc := hvc.1 hs1
+      rw [hza, hzc] at hval
+      by_cases hpa : Even a <;> simp [hpar, hpa] at hval
+    · exact hs2
+  have ht_eq : t = a := by
+    have hza := hva.2 hs2
+    have hzc := hvc.2 hs2
+    by_cases hpa : Even a
+    · simp [hpar, hpa] at hza hzc
+      rcases lt_trichotomy t a with hlt | he | hgt
+      · rw [hza.2.1 hlt, hzc.2.1 (by omega)] at hval
+        omega
+      · exact he
+      · have hh := hzc.2.2
+        rw [hza.1 hgt] at hval
+        omega
+    · simp [hpar, hpa] at hza hzc
+      rcases lt_trichotomy t a with hlt | he | hgt
+      · have hh := hza.2.2
+        rw [hzc.2.1 (by omega)] at hval
+        omega
+      · exact he
+      · have hh := hzc.2.2
+        rw [hza.1 (by omega)] at hval
+        omega
+  have hmpos : 1 ≤ m := by have := Nat.odd_iff.mp hm; omega
+  have hn_form : n = 2 ^ (a + 1) * m + 2 := by
+    rw [hNs, hN, ht_eq, hs2]
+  have ha8 : a ≤ 8 := by
+    by_contra hlarge
+    have hle := cube_exponential_bound a (by omega)
+    have hpow := Nat.mul_le_mul_left (2 ^ (a + 1)) hmpos
+    rw [mul_one] at hpow
+    omega
+  rw [hn_form] at heq hsize
+  interval_cases a <;> norm_num at hsize
+  all_goals
+    have hm_lt : m < 5 := by omega
+    interval_cases m <;> norm_num at hsize <;> revert heq <;> decide +kernel
 
-lemma previous (a n : ℕ) : (a+1)*S a n ≤ (n+1)^(a+1) := by
-  induction n with
-  | zero => simp [S]
-  | succ n ih =>
-    rw [S_succ, mul_add]
-    exact (Nat.add_le_add_right ih _).trans (tangent a (n+1))
-
-lemma coefficient {k A : ℕ} (hk : 2 ≤ k) (hA : 13 ≤ A) (h : 6*k ≤ A^2) :
-    3*k^2 + 3*k*A + A^2 < k*A^2 := by
-  have hp : 12*A < A^2 := by nlinarith
-  by_cases h4 : 4 ≤ k
-  · nlinarith only [Nat.mul_le_mul_left k h,
-      Nat.mul_lt_mul_of_pos_left hp (show 0 < k by omega), Nat.mul_le_mul_right (A^2) h4]
-  · interval_cases k <;> nlinarith
-
-lemma inc {k A p z : ℕ} (hk : 2 ≤ k) (hA : 13 ≤ A) (h : 6*k ≤ A^2)
-    (hp : A*p ≤ k*z) (hz : 0 < z) :
-    (p+z)^3 < p^3 + k*z^3 := by
-  have hq : 3*p^2+3*p*z+z^2 < k*z^2 := by
-    apply lt_of_mul_lt_mul_left _ (Nat.zero_le (A^2))
-    nlinarith only [Nat.pow_le_pow_left hp 2, Nat.mul_le_mul_right (A*z) hp,
-      Nat.mul_lt_mul_of_pos_right (coefficient hk hA h) (show 0 < z^2 by positivity)]
-  nlinarith only [Nat.mul_lt_mul_of_pos_right hq hz]
-
-lemma before {a n : ℕ} (ha : 12 ≤ a) (hn : 2 ≤ n) (ht : 6*n ≤ (a+1)^2) :
-    (S a n)^3 < S (3*a+1) n := by
-  induction n, hn using Nat.le_induction with
-  | base =>
-    have hp := previous a 1
-    rw [pow_succ'] at hp
-    have hi := inc (show 2 ≤ 1+1 by decide) (by omega) ht hp (by positivity)
-    rw [show 2 = 1+1 by rfl, S_succ, S_succ (3*a+1), pow_succ' (1+1) (3*a),
-      Nat.mul_comm 3 a, pow_mul]
-    simpa [S] using hi
-  | succ n hn ih =>
-    have hp := previous a n
-    rw [pow_succ'] at hp
-    have hi := inc (by omega) (by omega) ht hp (by positivity)
-    rw [S_succ, S_succ (3*a+1), pow_succ' (n+1) (3*a),
-      show (n+1)^(3*a) = ((n+1)^a)^3 by rw [Nat.mul_comm 3 a, pow_mul]]
-    exact hi.trans (Nat.add_lt_add_right (ih (by omega)) _)
-
--- For the eleven small exponents, check both sums successively with
--- natural-number arithmetic in the kernel.
-def sweep (a : ℕ) : ℕ → ℕ → ℕ → ℕ → Bool
-  | 0, _, _, _ => true
-  | r+1, k, p, q =>
-    let s := p + (k+1)^a
-    let u := q + (k+1)^(3*a+1)
-    (s^3 != u) && sweep a r (k+1) s u
-
-lemma sweep_sound (a r k : ℕ) (h : sweep a r k (S a k) (S (3*a+1) k) = true) :
-    ∀ n, k < n → n ≤ k+r → (S a n)^3 ≠ S (3*a+1) n := by
-  induction r generalizing k with
-  | zero => omega
-  | succ r ih =>
-    rw [sweep, ← S_succ, ← S_succ, Bool.and_eq_true] at h
-    intro n hn hn'
-    by_cases he : n = k+1
-    · subst n
-      exact bne_iff_ne.mp h.1
-    · exact ih (k+1) h.2 n (by omega) (by omega)
-
-set_option maxRecDepth 8000 in
-set_option maxHeartbeats 3000000 in
-lemma short {a : ℕ} (hp : 1 ≤ a) (ha : a ≤ 11) :
-    sweep a ((a+1)^3) 1 1 1 = true := by
-  interval_cases a <;> decide +kernel
-
-lemma smallExponent {a n : ℕ} (ha : 1 ≤ a) (ha' : a ≤ 11)
-    (hn : 2 ≤ n) (hn' : n ≤ (a+1)^3) :
-    (S a n)^3 ≠ S (3*a+1) n := by
-  apply sweep_sound a ((a+1)^3) 1 _ n (by omega) (by omega)
-  simpa [S] using short ha ha'
-
--- A telescoping lower bound on the first sum suffices to make the
--- small-exponent check finite.
-lemma end_tangent (a k : ℕ) : (k+1)^(a+1) ≤ k^(a+1)+(a+1)*(k+1)^a := by
-  induction a with
-  | zero => simp
-  | succ a ih =>
-    have h := Nat.mul_le_mul_right k ih
-    rw [pow_succ k (a+1), pow_succ (k+1) (a+1), pow_succ (k+1) a] at *
-    nlinarith only [h, Nat.zero_le ((a+1)*(k+1)^a)]
-
-lemma lower_sum (a n : ℕ) : n^(a+1) ≤ (a+1)*S a n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [S_succ, mul_add]
-    exact (end_tangent a n).trans (Nat.add_le_add_right ih _)
-
-lemma size {a n : ℕ} (hn : 2 ≤ n) (h : (S a n)^3 = S (3*a+1) n) :
-    n ≤ (a+1)^3 := by
-  have h₁ := Nat.pow_le_pow_left (lower_sum a n) 3
-  rw [mul_pow,h,← pow_mul,show (a+1)*3=3*a+1+2 by omega,pow_add] at h₁
-  have h₂ : S (3*a+1) n ≤ n * n^(3*a+1) := by
-    unfold S
-    convert! sum_le_card_nsmul (Icc 1 n) (fun k : ℕ => k^(3*a+1)) (n^(3*a+1))
-      (fun k hk => Nat.pow_le_pow_left (mem_Icc.mp hk).2 _) using 1
-    simp [Nat.card_Icc]
-  have hp : 0 < n*n^(3*a+1) := by
-    have : 0 < n := by omega
-    positivity
-  apply Nat.le_of_mul_le_mul_right _ hp
-  nlinarith only [h₁,Nat.mul_le_mul_left ((a+1)^3) h₂]
-
-theorem no_cube {a n : ℕ} (ha : 0 < a) (hn : 2 ≤ n) :
-    (S a n)^3 ≠ S (3*a+1) n := by
-  intro h
-  by_cases h₁ : a ≤ 11
-  · exact smallExponent ha h₁ hn (size hn h) h
-  by_cases h₂ : 6*n ≤ (a+1)^2
-  · exact (before (by omega) hn h₂).ne h
-  apply large (by omega) _ h
-  have h₃ : ((a : ℝ)+1)^2 < 6*n := by exact_mod_cast (lt_of_not_ge h₂)
-  unfold T
-  linarith
-
-end CubePowers
+end OMA.P_mo_144208_R1_H4_R2_H2
 
 theorem OMA.solution : OMA.R_mo_144208_R1_H4_R2.H2 := by
-  intro a n ha hn _ _
-  exact CubePowers.no_cube ha (by omega : 2 ≤ n)
+  intro a n ha hn hsize hr heq
+  rw [target_sum ha n, target_sum (by omega : 0 < 3 * a + 1) n] at heq
+  exact OMA.P_mo_144208_R1_H4_R2_H2.cube_exclusion ha hn hsize hr heq
