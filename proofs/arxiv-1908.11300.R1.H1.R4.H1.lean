@@ -598,28 +598,6 @@ lemma zv (ks_free ks_act:List ℕ) (cs:List (List ℕ))
      simp only[idx] at hi_eq hj_eq
      simp only[hi_eq,hj_eq]
      exact ha1
-lemma zbk {α:Type*} (a:α) (l:List α) (i:ℕ)
- (hi:i < (a::l).length) (h0:i=0):(a::l)[i]'hi=a:=by
- subst h0;rfl
-lemma zbl {α:Type*} (a:α) (l:List α) (i:ℕ)
- (hi:i < (a::l).length) (h0:i≠0) :
- (a::l)[i]'hi=l[i-1]'(by simp at hi;omega):=by
- cases i with
- | zero=>omega
- | succ n=>rfl
-lemma zip {α:Type*} (a b:α) (l:List α) (i:ℕ)
- (hi:i < (a::b :: l).length) (h0:i≠0) (h1:i≠1) :
- (a::b :: l)[i]'hi=l[i-2]'(by simp at hi;omega):=by
- cases i with
- | zero=>omega
- | succ n=>
-  cases n with
-  | zero=>omega
-  | succ m=>rfl
-lemma ziq {α:Type*} (a b:α) (l:List α) (i:ℕ)
- (hi:i < (a::b :: l).length) (h1:i=1) :
- (a::b :: l)[i]'hi=b:=by
- subst h1;rfl
 lemma vert_ext {ks:List ℕ} {a b:Vert ks} (h1:a.1.1=b.1.1) (h2:a.2.1=b.2.1) :
  a=b:=by
  rcases a with ⟨⟨c₁,hc₁⟩,⟨p₁,hp₁⟩⟩
@@ -1751,7 +1729,7 @@ def APPiece.separated (p q:APPiece):Prop:=
 def APPiece.absGe (p:APPiece) (h:ℕ):Prop:=
  ((h:ℤ)<=p.minVal∧1<=p.minVal)∨(p.maxVal<=-(h:ℤ)∧p.maxVal<=-1)
 def APPiece.injectiveOn (p:APPiece):Prop:=
- p.sl≠0 ∨ p.hi<=p.lo+1
+ p.sl≠0∨p.hi<=p.lo+1
 lemma APPiece.bounds_of_mem {p:APPiece} {d:ℤ} (h:p.mem d) :
  p.minVal<=d∧d<=p.maxVal:=by
  rcases h with ⟨j,hlo,hhi,rfl⟩
@@ -1777,7 +1755,7 @@ lemma APPiece.disjoint_of_separated {p q:APPiece} (hsep:p.separated q)
    have hm2:(3*b * (j2:ℤ))%3=0:=by rw[mul_assoc];exact Int.mul_emod_right 3 _
    omega
 lemma APPiece.abs_ge_of_absGe {p:APPiece} {h:ℕ} (ha:p.absGe h)
- { d:ℤ} (hp:p.mem d):(h:ℤ)<=|d| ∧ d ≠ 0:=by
+ { d:ℤ} (hp:p.mem d):(h:ℤ)<=|d|∧d ≠ 0:=by
  have hb:=p.bounds_of_mem hp
  rcases ha with ⟨h1,h2⟩|⟨h1,h2⟩
  . constructor
@@ -2455,17 +2433,6 @@ lemma SymPiece.normSingleton_eval {sp:SymPiece} {k m:ℤ} {j:ℕ}
    simp only[zero_mul,zero_add]
    rw[hval,hmn.1]
  . exact ⟨rfl,rfl,rfl⟩
-def ZR (sp:SymPiece) (hAff:Aff3) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- let spn:=sp.normSingleton
- let mn:=spn.minAff
- let mx:=spn.maxAff
- zm sp.lo 0 kmin plo qlo dlo phi qhi dhi&&
- zm (aSub sp.hi sp.lo) 1 kmin plo qlo dlo phi qhi dhi&&
- (decide (spn.sl≠0)||zJ (aSub sp.hi sp.lo) 1 kmin plo qlo dlo phi qhi dhi)&&
- ((zm (aSub mn hAff) 0 kmin plo qlo dlo phi qhi dhi&&
-  zm mn 1 kmin plo qlo dlo phi qhi dhi)||
-  (zJ (aAdd mx hAff) 0 kmin plo qlo dlo phi qhi dhi&&
-   zJ mx (-1) kmin plo qlo dlo phi qhi dhi))
 structure PrePiece where
  sl:ℤ
  off:Aff3
@@ -2474,104 +2441,10 @@ structure PrePiece where
 def Zu (sp:SymPiece):PrePiece:=
  let p:=sp.normSingleton
  ⟨p.sl,p.off,p.minAff,p.maxAff⟩
-def zL (p1 p2:PrePiece) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- zp p1.mn p2.mx 1 kmin plo qlo dlo phi qhi dhi||
- (decide (p1.sl%2=0)&&decide (p2.sl%2=0)&&
-  decide ((p1.off.c1-p2.off.c1)%2=0)&&decide ((p1.off.c2-p2.off.c2)%2=0)&&
-  decide ((p1.off.c0-p2.off.c0)%2 ≠ 0))||
- (decide (p1.sl%3=0)&&decide (p2.sl%3=0)&&
-  decide ((p1.off.c1-p2.off.c1)%3=0)&&decide ((p1.off.c2-p2.off.c2)%3=0)&&
-  decide ((p1.off.c0-p2.off.c0)%3 ≠ 0))
-def Zk (p1 p2:PrePiece) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- zp p2.mn p1.mx 1 kmin plo qlo dlo phi qhi dhi||
- zL p1 p2 kmin plo qlo dlo phi qhi dhi
-def qZ (sp1 sp2:SymPiece) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- Zk (Zu sp1) (Zu sp2) kmin plo qlo dlo phi qhi dhi
-def zR (pcs:List PrePiece) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- match pcs with
- | []=>true
- | p::rest=>
-  rest.all (fun q=>Zk p q kmin plo qlo dlo phi qhi dhi)&&
-  zR rest kmin plo qlo dlo phi qhi dhi
-def Qc (x:ℤ × PrePiece):List (ℤ×PrePiece)->List (ℤ×PrePiece)
- | []=>[x]
- | y::ys=>if decide (x.1<=y.1) then x::y :: ys else y::Qc x ys
-def zbn:List (ℤ×PrePiece)->List (ℤ×PrePiece)
- | []=>[]
- | x::xs=>Qc x (zbn xs)
-def zit (k0 m0:ℤ) (xs:List PrePiece):List PrePiece:=
- (zbn (xs.map fun p=>(p.mn.eval k0 m0,p))).map Prod.snd
-def ZK (kmin plo qlo dlo phi qhi dhi:ℤ):List PrePiece->Bool
- | []=>true
- | [_]=>true
- | p::q :: rest=>zp q.mn p.mn 0 kmin plo qlo dlo phi qhi dhi&&ZK kmin plo qlo dlo phi qhi dhi (q::rest)
-def Qd (p:PrePiece) (kmin plo qlo dlo phi qhi dhi:ℤ):List PrePiece->Bool
- | []=>true
- | q::rest=>
-  if zp q.mn p.mx 1 kmin plo qlo dlo phi qhi dhi then true
-  else zL p q kmin plo qlo dlo phi qhi dhi&&Qd p kmin plo qlo dlo phi qhi dhi rest
-def Qe (kmin plo qlo dlo phi qhi dhi:ℤ):List PrePiece->Bool
- | []=>true
- | p::rest=>Qd p kmin plo qlo dlo phi qhi dhi rest&&Qe kmin plo qlo dlo phi qhi dhi rest
-def Zg (pcs:List PrePiece) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- let sp:=zit kmin ((plo*kmin+dlo+qlo-1)/qlo) pcs
- if ZK kmin plo qlo dlo phi qhi dhi sp then Qe kmin plo qlo dlo phi qhi dhi sp
- else zR pcs kmin plo qlo dlo phi qhi dhi
-def checkTrapezoidBool (pcs:List SymPiece) (hAff:Aff3) (kmin plo qlo dlo phi qhi dhi:ℤ):Bool:=
- pcs.all (fun p=>ZR p hAff kmin plo qlo dlo phi qhi dhi)&&
- Zg (pcs.map Zu) kmin plo qlo dlo phi qhi dhi
-lemma checkPieceBool_sound {sp:SymPiece} {hAff:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ} {h:ℕ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi)
- (hh:hAff.eval k m=(h:ℤ))
- (hb:ZR sp hAff kmin plo qlo dlo phi qhi dhi=true) :
- 0<=sp.lo.eval k m ∧
- 1<=sp.hi.eval k m-sp.lo.eval k m ∧
- (sp.normSingleton.toAP k m).injectiveOn ∧
- (sp.normSingleton.toAP k m).absGe h:=by
- simp only[ZR,BA,BO,DT] at hb
- rcases hb with ⟨⟨⟨hb_lo,hb_hi⟩,hb_inj⟩,hb_abs⟩
- have hlo0:0<=sp.lo.eval k m:=zo hqlo hqhi hk hlo hhi hb_lo
- have hdiff:1<=sp.hi.eval k m-sp.lo.eval k m:=by
-  have:=zo hqlo hqhi hk hlo hhi hb_hi
-  rwa[Aff3.eval_aSub] at this
- have hloN_eq:sp.normSingleton.lo=sp.lo:=by
-  simp only[SymPiece.normSingleton];split_ifs<;>rfl
- have hhiN_eq:sp.normSingleton.hi=sp.hi:=by
-  simp only[SymPiece.normSingleton];split_ifs<;>rfl
- have hlo0':0<=sp.normSingleton.lo.eval k m:=by rw[hloN_eq];exact hlo0
- have hdiff':1<=sp.normSingleton.hi.eval k m-sp.normSingleton.lo.eval k m:=by
-  rw[hloN_eq,hhiN_eq];exact hdiff
- have hmn:=SymPiece.toAP_min_max hlo0' hdiff'
- refine ⟨hlo0,hdiff,?_,?_⟩
- . rcases hb_inj with hsl | hle1
-   . left;exact hsl
-   . right
-     have h1:=zE hqlo hqhi hk hlo hhi hle1
-     rw[Aff3.eval_aSub] at h1
-     simp only[SymPiece.toAP,hloN_eq,hhiN_eq]
-     omega
- . rcases hb_abs with ⟨h1,h2⟩|⟨h1,h2⟩
-   . left
-     have ha:=zo hqlo hqhi hk hlo hhi h1
-     have hb':=zo hqlo hqhi hk hlo hhi h2
-     rw[Aff3.eval_aSub,hh] at ha
-     rw[hmn.1];omega
-   . right
-     have ha:=zE hqlo hqhi hk hlo hhi h1
-     have hb':=zE hqlo hqhi hk hlo hhi h2
-     rw[Aff3.eval_aAdd,hh] at ha
-     rw[hmn.2];omega
 def kk (k m:ℤ) (p1 p2:PrePiece):Prop:=
  p1.mx.eval k m < p2.mn.eval k m∨p2.mx.eval k m < p1.mn.eval k m ∨
  (2 ∣ p1.sl∧2 ∣ p2.sl∧p1.off.eval k m%2 ≠ p2.off.eval k m%2) ∨
  (3 ∣ p1.sl∧3 ∣ p2.sl∧p1.off.eval k m%3 ≠ p2.off.eval k m%3)
-lemma ziu {k m:ℤ} {p1 p2:PrePiece} (h:kk k m p1 p2):kk k m p2 p1:=by
- rcases h with h | h |⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
- . exact Or.inr (Or.inl h)
- . exact Or.inl h
- . exact Or.inr (Or.inr (Or.inl ⟨h2,h1,h3.symm⟩))
- . exact Or.inr (Or.inr (Or.inr ⟨h2,h1,h3.symm⟩))
 lemma Qh {p1 p2:PrePiece} {k m d:ℤ}
  (hs1:p1.sl%d=0) (hs2:p2.sl%d=0)
  (hc1:(p1.off.c1-p2.off.c1)%d=0) (hc2:(p1.off.c2-p2.off.c2)%d=0)
@@ -2586,158 +2459,243 @@ lemma Qh {p1 p2:PrePiece} {k m d:ℤ}
  have hd0:((p1.off.c0+p1.off.c1*k+p1.off.c2*m)-(p2.off.c0+p2.off.c1*k+p2.off.c2*m))%d=0:=by
   rw[Int.sub_emod,hmeq,sub_self,Int.zero_emod]
  rw[hsub,Int.add_mul_emod_self_left] at hd0;exact hc0 hd0
-lemma Zd {p1 p2:PrePiece} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi)
- (hb:zL p1 p2 kmin plo qlo dlo phi qhi dhi=true) :
- kk k m p1 p2:=by
- dsimp only[zL] at hb
- simp only[BO,BA] at hb
- rcases hb with (h21 |⟨⟨⟨⟨hs1,hs2⟩,hc1⟩,hc2⟩,hc0⟩) |⟨⟨⟨⟨hs1,hs2⟩,hc1⟩,hc2⟩,hc0⟩
- . right;left
-   have h:=zG hqlo hqhi hk hlo hhi h21;omega
- . right;right;left;exact Qh (of_decide_eq_true hs1) (of_decide_eq_true hs2) (of_decide_eq_true hc1) (of_decide_eq_true hc2) (of_decide_eq_true hc0)
- . right;right;right;exact Qh (of_decide_eq_true hs1) (of_decide_eq_true hs2) (of_decide_eq_true hc1) (of_decide_eq_true hc2) (of_decide_eq_true hc0)
-lemma Zy {p1 p2:PrePiece} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi)
- (hb:Zk p1 p2 kmin plo qlo dlo phi qhi dhi=true) :
- kk k m p1 p2:=by
- simp only[Zk,BO] at hb
- rcases hb with h12 | hrest
- . left;have h:=zG hqlo hqhi hk hlo hhi h12;omega
- . exact Zd hqlo hqhi hk hlo hhi hrest
-lemma zey {sp1 sp2:SymPiece} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi)
- (h1lo:0<=sp1.lo.eval k m) (h1d:1<=sp1.hi.eval k m-sp1.lo.eval k m)
- (h2lo:0<=sp2.lo.eval k m) (h2d:1<=sp2.hi.eval k m-sp2.lo.eval k m)
- (hb:qZ sp1 sp2 kmin plo qlo dlo phi qhi dhi=true) :
- APPiece.separated (sp1.normSingleton.toAP k m) (sp2.normSingleton.toAP k m):=by
- have hps:=Zy hqlo hqhi hk hlo hhi hb
- have hlo1':0<=sp1.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact h1lo
- have hd1':1<=sp1.normSingleton.hi.eval k m-sp1.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact h1d
- have hlo2':0<=sp2.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact h2lo
- have hd2':1<=sp2.normSingleton.hi.eval k m-sp2.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact h2d
- have hmn1:=SymPiece.toAP_min_max hlo1' hd1'
- have hmn2:=SymPiece.toAP_min_max hlo2' hd2'
- dsimp only[kk,Zu] at hps
- dsimp only[APPiece.separated]
- rw[hmn1.1,hmn1.2,hmn2.1,hmn2.2];exact hps
-lemma zbo (x:ℤ × PrePiece) (xs:List (ℤ×PrePiece)) :
- (Qc x xs).Perm (x::xs):=by
- induction xs with
- | nil=>exact List.Perm.refl _
- | cons y ys ih=>
-  dsimp only[Qc];split_ifs
-  . exact List.Perm.refl _
-  . exact (ih.cons y).trans (List.Perm.swap x y ys)
-lemma zbp (xs:List (ℤ×PrePiece)):(zbn xs).Perm xs:=by
- induction xs with
- | nil=>exact List.Perm.refl _
- | cons x xs ih=>exact (zbo x _).trans (ih.cons x)
-lemma zeA (k0 m0:ℤ) (xs:List PrePiece) :
- (zit k0 m0 xs).Perm xs:=by
- simpa[zit,List.map_map,Function.comp_def] using (zbp (xs.map fun p=>(p.mn.eval k0 m0,p))).map Prod.snd
-lemma kD {kmin plo qlo dlo phi qhi dhi:ℤ} {p:PrePiece} {rest:List PrePiece}
- (hm:ZK kmin plo qlo dlo phi qhi dhi (p::rest)=true) :
- ZK kmin plo qlo dlo phi qhi dhi rest=true:=by
- cases rest with
- | nil=>rfl
- | cons q tl=>simp only[ZK,BA] at hm;exact hm.2
-lemma zbq {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi) :
- ∀ {p:PrePiece} {rest:List PrePiece},
- ZK kmin plo qlo dlo phi qhi dhi (p::rest)=true->
- ∀ q∈rest,p.mn.eval k m<=q.mn.eval k m:=by
- intro p rest
- induction rest generalizing p with
- | nil=>intro _ q hq;simp at hq
- | cons r tl ih=>
-  intro hm q hq
-  simp only[ZK,BA] at hm
-  have hpr:p.mn.eval k m<=r.mn.eval k m:=by
-   have h:=zG hqlo hqhi hk hlo hhi hm.1;omega
-  rcases List.mem_cons.mp hq with rfl | htl
-  . exact hpr
-  . exact le_trans hpr (ih hm.2 q htl)
-lemma za5 {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi)
- { p:PrePiece}:∀ {rest:List PrePiece},
- ZK kmin plo qlo dlo phi qhi dhi rest=true->
- Qd p kmin plo qlo dlo phi qhi dhi rest=true->
- ∀ q∈rest,kk k m p q:=by
- intro rest
- induction rest with
- | nil=>intro _ _ q hq;simp at hq
- | cons r tl ih=>
-  intro hm hs q hq
-  simp only[Qd] at hs
-  split_ifs at hs with hcut
-  . have hpr:p.mx.eval k m < r.mn.eval k m:=by
-     have h:=zG hqlo hqhi hk hlo hhi hcut;omega
-    rcases List.mem_cons.mp hq with rfl | htl
-    . exact Or.inl hpr
-    . exact Or.inl (lt_of_lt_of_le hpr (zbq hqlo hqhi hk hlo hhi hm q htl))
-  . simp only[BA] at hs
-    rcases List.mem_cons.mp hq with rfl | htl
-    . exact Zd hqlo hqhi hk hlo hhi hs.1
-    . exact ih (kD hm) hs.2 q htl
-lemma za6 {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi) :
- ∀ {pcs:List PrePiece},
- ZK kmin plo qlo dlo phi qhi dhi pcs=true->
- Qe kmin plo qlo dlo phi qhi dhi pcs=true->
- pcs.Pairwise (kk k m):=by
- intro pcs
- induction pcs with
- | nil=>intro _ _;simp
- | cons p rest ih=>
-  intro hm hs
-  simp only[Qe,BA] at hs
-  have hmt:=kD hm
-  exact List.pairwise_cons.mpr ⟨za5 hqlo hqhi hk hlo hhi hmt hs.1,ih hmt hs.2⟩
-lemma ZW {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi) :
- ∀ {pcs:List PrePiece},
- zR pcs kmin plo qlo dlo phi qhi dhi=true->
- pcs.Pairwise (kk k m):=by
- intro pcs
- induction pcs with
- | nil=>intro _;simp
- | cons p rest ih=>
-  intro hs
-  simp only[zR,BA,LA] at hs
-  exact List.pairwise_cons.mpr ⟨fun q hq=>Zy hqlo hqhi hk hlo hhi (hs.1 q hq),ih hs.2⟩
-lemma checkAllPairSepFast_sound_sym {pcs:List SymPiece} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
- (hqlo:0 < qlo) (hqhi:0 < qhi)
- (hk:kmin<=k) (hlo:plo*k+dlo<=qlo*m) (hhi:qhi*m<=phi*k+dhi)
- (hbnds:∀ sp∈pcs,0<=sp.lo.eval k m∧1<=sp.hi.eval k m-sp.lo.eval k m)
- (hsep:Zg (pcs.map Zu) kmin plo qlo dlo phi qhi dhi=true) :
+abbrev pA:=Nat.add
+abbrev pM:=Nat.mul
+abbrev pL:=Nat.ble
+abbrev pE:=Nat.beq
+abbrev pS:=Nat.sub
+def BN:ℕ:=10000000
+def B1:ℕ:=9999999
+structure NA where
+ c0:ℕ
+ c1:ℕ
+ c2:ℕ
+structure TN where
+ k:ℕ
+ a:ℕ
+ b:ℕ
+ ql:ℕ
+ d:ℕ
+ e:ℕ
+ f:ℕ
+ g:ℕ
+ qh:ℕ
+ h:ℕ
+ i:ℕ
+def pP:ℤ->ℕ
+ | .ofNat n=>n
+ | .negSucc _=>0
+def nP:ℤ->ℕ
+ | .ofNat _=>0
+ | .negSucc n=>pA n 1
+def eN:ℤ->Option ℕ
+ | .ofNat n=>if pL n BN then some (pA n BN) else none
+ | .negSucc n=>if pL n B1 then some (pS B1 n) else none
+def eA (a:Aff3):NA × Bool:=
+ match eN a.c0,eN a.c1,eN a.c2 with
+ | some c0,some c1,some c2=>(⟨c0,c1,c2⟩,true)
+ | _,_,_=>(⟨0,0,0⟩,false)
+def mT (km pl ql dl ph qh dh:ℤ):TN:=⟨pP km,pP pl,nP pl,pP ql,pP dl,nP dl,pP ph,nP ph,pP qh,pP dh,nP dh⟩
+def zN1:NA:=⟨BN,BN,BN⟩
+def iZ:ℤ->Bool
+ | .ofNat 0=>true
+ | _=>false
+def iN:ℤ->Bool
+ | .ofNat _=>true
+ | .negSucc _=>false
+def m2I:ℤ->Bool
+ | .ofNat n=>pE (n%2) 0
+ | .negSucc n=>pE (n%2) 1
+def m2v:ℤ->ℕ
+ | .ofNat n=>n%2
+ | .negSucc n=>1-(n%2)
+def m3I:ℤ->Bool
+ | .ofNat n=>pE (n%3) 0
+ | .negSucc n=>pE (n%3) 2
+def m3v:ℤ->ℕ
+ | .ofNat n=>n%3
+ | .negSucc n=>(2-(n%3))%3
+def zP1 (A B:NA) (rP rN:ℕ) (t:TN):Bool:=
+ if pE A.c2 B.c2 then
+  if pE A.c1 B.c1 then pL (pA B.c0 rP) (pA A.c0 rN)
+  else pL B.c1 A.c1&&pL (pA (pA B.c0 rP) (pM t.k B.c1)) (pA (pA A.c0 rN) (pM t.k A.c1))
+ else if pL B.c2 A.c2 then
+  let sP:=pA (pA (pM A.c1 t.ql) (pM A.c2 t.a)) (pM B.c2 t.b)
+  let sN:=pA (pA (pM B.c1 t.ql) (pM B.c2 t.a)) (pM A.c2 t.b)
+  pL sN sP&&pL (pA (pA (pM B.c0 t.ql) (pM rP t.ql)) (pA (pA (pM B.c2 t.d) (pM A.c2 t.e)) (pM t.k sN))) (pA (pA (pM A.c0 t.ql) (pM rN t.ql)) (pA (pA (pM A.c2 t.d) (pM B.c2 t.e)) (pM t.k sP)))
+ else
+  let sP:=pA (pA (pM A.c1 t.qh) (pM A.c2 t.f)) (pM B.c2 t.g)
+  let sN:=pA (pA (pM B.c1 t.qh) (pM B.c2 t.f)) (pM A.c2 t.g)
+  pL sN sP&&pL (pA (pA (pM B.c0 t.qh) (pM rP t.qh)) (pA (pA (pM B.c2 t.h) (pM A.c2 t.i)) (pM t.k sN))) (pA (pA (pM A.c0 t.qh) (pM rN t.qh)) (pA (pA (pM A.c2 t.h) (pM B.c2 t.i)) (pM t.k sP)))
+def nD1 (a b:NA):NA:=⟨pS (pA a.c0 b.c0) BN,pS (pA a.c1 b.c1) BN,pS (pA a.c2 b.c2) BN⟩
+def nO (a b:NA):Bool:=pL BN (pA a.c0 b.c0)&&pL BN (pA a.c1 b.c1)&&pL BN (pA a.c2 b.c2)
+def AOk (a:Aff3) (n:NA):Prop:=(n.c0:ℤ)=a.c0+(BN:ℤ)∧(n.c1:ℤ)=a.c1+(BN:ℤ)∧(n.c2:ℤ)=a.c2+(BN:ℤ)
+lemma eNV {x:ℤ} {n:ℕ} (h:eN x=some n):(n:ℤ)=x+(BN:ℤ):=by
+ cases x with
+ | ofNat k=>simp[eN,pA,pL] at h;rcases h with ⟨_,rfl⟩;simp[Int.ofNat_eq_natCast]
+ | negSucc k=>simp[eN,pS,pL] at h;rcases h with ⟨hk,rfl⟩;simp only[Int.negSucc_eq];dsimp only[BN,B1] at hk ⊢;omega
+lemma eAV {a:Aff3} {an:NA} (h:eA a=(an,true)):AOk a an:=by
+ simp[eA] at h;cases h0:eN a.c0 <;> cases h1:eN a.c1 <;> cases h2:eN a.c2 <;> simp[h0,h1,h2] at h;rcases h with rfl;exact ⟨eNV h0,eNV h1,eNV h2⟩
+lemma zNAV:AOk (aC 0) zN1:=by simp[AOk,zN1,aC]
+lemma nAV {a b:Aff3} {an bn:NA} (ok:nO an bn=true) (ha:AOk a an) (hb:AOk b bn):AOk (aAdd a b) (nD1 an bn):=by
+ simp[nO,pA,pL] at ok;rcases ok with ⟨⟨h0,h1⟩,h2⟩;rcases ha with ⟨_,_,_⟩;rcases hb with ⟨_,_,_⟩
+ refine ⟨?_,?_,?_⟩ <;> (dsimp only[nD1,aAdd,pA,pS];simp only[Nat.add_eq,Nat.sub_eq];omega)
+lemma pnEq (x:ℤ):(pP x:ℤ)-(nP x:ℤ)=x:=by cases x with | ofNat n=>simp[pP,nP] | negSucc n=>simp[pP,nP,Int.negSucc_eq]
+lemma pPeq {x:ℤ} (hx:0<x):(pP x:ℤ)=x:=by cases x with | ofNat n=>rfl | negSucc n=>omega
+lemma zLn {A B:Aff3} {an bn:NA} {rP rN:ℕ} {km p q d:ℤ}
+ (hc0:(an.c0:ℤ)-(bn.c0:ℤ)=A.c0-B.c0) (hc1:(an.c1:ℤ)-(bn.c1:ℤ)=A.c1-B.c1) (hc2:(an.c2:ℤ)-(bn.c2:ℤ)=A.c2-B.c2)
+ (hq:0<q) (h1:((bn.c1*pP q+bn.c2*pP p+an.c2*nP p).ble (an.c1*pP q+an.c2*pP p+bn.c2*nP p)&&
+  (bn.c0*pP q+rP*pP q+(bn.c2*pP d+an.c2*nP d+pP km*(bn.c1*pP q+bn.c2*pP p+an.c2*nP p))).ble
+  (an.c0*pP q+rN*pP q+(an.c2*pP d+bn.c2*nP d+pP km*(an.c1*pP q+an.c2*pP p+bn.c2*nP p))))=true)
+ (hkm:(pP km:ℤ)=km) :
+ 0<=(A.c1-B.c1)*q+(A.c2-B.c2)*p∧0<=(A.c0-B.c0-((rP:ℤ)-(rN:ℤ)))*q+(A.c2-B.c2)*d+km*((A.c1-B.c1)*q+(A.c2-B.c2)*p):=by
+ rcases Bool.and_eq_true _ _ |>.mp h1 with ⟨hb1,hb2⟩
+ have hqp:=pPeq hq;have hp:=pnEq p;have hd:=pnEq d
+ have sz:(bn.c1*pP q+bn.c2*pP p+an.c2*nP p:ℤ)<=(an.c1*pP q+an.c2*pP p+bn.c2*nP p:ℤ):=by have:=Nat.ble_eq.mp hb1;exact_mod_cast this
+ have ez:(bn.c0*pP q+rP*pP q+(bn.c2*pP d+an.c2*nP d+pP km*(bn.c1*pP q+bn.c2*pP p+an.c2*nP p)):ℤ)<=(an.c0*pP q+rN*pP q+(an.c2*pP d+bn.c2*nP d+pP km*(an.c1*pP q+an.c2*pP p+bn.c2*nP p)):ℤ):=by exact_mod_cast Nat.ble_eq.mp hb2
+ rw[hqp] at sz ez;rw[hkm] at ez
+ refine ⟨?_,?_⟩
+ . have q1:(an.c1*q+an.c2*pP p+bn.c2*nP p:ℤ)-(bn.c1*q+bn.c2*pP p+an.c2*nP p:ℤ)=(A.c1-B.c1)*q+(A.c2-B.c2)*p:=by linear_combination q*hc1+(pP p-nP p:ℤ)*hc2+(A.c2-B.c2)*hp
+   linarith
+ . have q2:(an.c0*q+rN*q+(an.c2*pP d+bn.c2*nP d+km*(an.c1*q+an.c2*pP p+bn.c2*nP p)):ℤ)-(bn.c0*q+rP*q+(bn.c2*pP d+an.c2*nP d+km*(bn.c1*q+bn.c2*pP p+an.c2*nP p)):ℤ)=(A.c0-B.c0-((rP:ℤ)-(rN:ℤ)))*q+(A.c2-B.c2)*d+km*((A.c1-B.c1)*q+(A.c2-B.c2)*p):=by linear_combination q*hc0+km*q*hc1+((pP d-nP d:ℤ)+km*(pP p-nP p:ℤ))*hc2+(A.c2-B.c2)*hd+km*(A.c2-B.c2)*hp
+   linarith
+lemma zpNS {A B:Aff3} {an bn:NA} {rP rN:ℕ} {km pl ql dl ph qh dh k m:ℤ}
+ (hA:AOk A an) (hB:AOk B bn) (hkm:iN km=true) (hqlo:0<ql) (hqhi:0<qh)
+ (hk:km<=k) (hlo:pl*k+dl<=ql*m) (hhi:qh*m<=ph*k+dh) (hb:zP1 an bn rP rN (mT km pl ql dl ph qh dh)=true) :
+ (rP:ℤ)-(rN:ℤ)<=A.eval k m-B.eval k m:=by
+ have hkP:(pP km:ℤ)=km:=by cases km with | ofNat n=>rfl | negSucc n=>cases hkm
+ rcases hA with ⟨_,_,_⟩;rcases hB with ⟨_,_,_⟩
+ have hc0:(an.c0:ℤ)-(bn.c0:ℤ)=A.c0-B.c0:=by omega
+ have hc1:(an.c1:ℤ)-(bn.c1:ℤ)=A.c1-B.c1:=by omega
+ have hc2:(an.c2:ℤ)-(bn.c2:ℤ)=A.c2-B.c2:=by omega
+ simp only[zP1,mT,pA,pM,pL,pE,Nat.add_eq,Nat.mul_eq] at hb
+ split_ifs at hb with h2 h1 h2le
+ . have h2':an.c2=bn.c2:=Nat.beq_eq.mp h2;have h1':an.c1=bn.c1:=Nat.beq_eq.mp h1;have h0':=Nat.ble_eq.mp hb
+   simp[Aff3.eval];rw[show A.c2=B.c2 by omega,show A.c1=B.c1 by omega];omega
+ . have h2':an.c2=bn.c2:=Nat.beq_eq.mp h2
+   rcases Bool.and_eq_true _ _ |>.mp hb with ⟨hb1,hb2⟩
+   have h1le:=Nat.ble_eq.mp hb1;have h0le:=Nat.ble_eq.mp hb2
+   have hmul:=Int.mul_le_mul_of_nonneg_right hk (show 0<=A.c1-B.c1 by omega)
+   have hz:(bn.c0+rP+pP km*bn.c1:ℤ)<=(an.c0+rN+pP km*an.c1:ℤ):=by exact_mod_cast h0le
+   rw[hkP] at hz;simp[Aff3.eval];rw[show A.c2=B.c2 by omega];nlinarith
+ . have ⟨hsl,h0⟩:=zLn hc0 hc1 hc2 hqlo hb hkP
+   have hmul:=Int.mul_le_mul_of_nonneg_left hlo (show 0<=A.c2-B.c2 by have:=Nat.ble_eq.mp h2le;omega)
+   have hksl:=Int.mul_le_mul_of_nonneg_right hk hsl
+   have hid:(A.eval k m-B.eval k m-((rP:ℤ)-(rN:ℤ)))*ql=(A.c0-B.c0-((rP:ℤ)-(rN:ℤ)))*ql+k*((A.c1-B.c1)*ql+(A.c2-B.c2)*pl)+((A.c2-B.c2)*(ql*m)-(A.c2-B.c2)*(pl*k)):=by simp[Aff3.eval];ring
+   exact sub_nonneg.mp (nonneg_of_mul_nonneg_left (by linarith) hqlo)
+ . have ⟨hsl,h0⟩:=zLn hc0 hc1 hc2 hqhi hb hkP
+   have hmul:=Int.mul_le_mul_of_nonneg_left hhi (show 0<=B.c2-A.c2 by simp only[Nat.beq_eq,Nat.ble_eq] at h2 h2le;omega)
+   have hksl:=Int.mul_le_mul_of_nonneg_right hk hsl
+   have hid:(A.eval k m-B.eval k m-((rP:ℤ)-(rN:ℤ)))*qh=(A.c0-B.c0-((rP:ℤ)-(rN:ℤ)))*qh+k*((A.c1-B.c1)*qh+(A.c2-B.c2)*ph)+((B.c2-A.c2)*(ph*k)-(B.c2-A.c2)*(qh*m)):=by simp[Aff3.eval];ring
+   exact sub_nonneg.mp (nonneg_of_mul_nonneg_left (by linarith) hqhi)
+lemma m2IS {x:ℤ} (h:m2I x=true):x%2=0:=by cases x with | ofNat n=>simp[m2I,Nat.beq_eq] at h;simp only[Int.ofNat_eq_natCast];omega | negSucc n=>simp[m2I,Nat.beq_eq] at h;simp only[Int.negSucc_eq];omega
+lemma m2E (x:ℤ):(m2v x:ℤ)=x%2:=by cases x with | ofNat n=>simp[m2v,Int.ofNat_eq_natCast] | negSucc n=>simp only[m2v,Int.negSucc_eq];omega
+lemma m3IS {x:ℤ} (h:m3I x=true):x%3=0:=by cases x with | ofNat n=>simp[m3I,Nat.beq_eq] at h;simp only[Int.ofNat_eq_natCast];omega | negSucc n=>simp[m3I,Nat.beq_eq] at h;simp only[Int.negSucc_eq];omega
+lemma m3E (x:ℤ):(m3v x:ℤ)=x%3:=by cases x with | ofNat n=>simp[m3v,Int.ofNat_eq_natCast] | negSucc n=>simp only[m3v,Int.negSucc_eq];omega
+structure NP where
+ p:PrePiece
+ mn:NA
+ mx:NA
+ e2:Bool
+ r21:ℕ
+ r22:ℕ
+ r20:ℕ
+ e3:Bool
+ r31:ℕ
+ r32:ℕ
+ r30:ℕ
+def msN (a b:NP):Bool:=
+ (a.e2&&b.e2&&pE a.r21 b.r21&&pE a.r22 b.r22&&!pE a.r20 b.r20)||
+ (a.e3&&b.e3&&pE a.r31 b.r31&&pE a.r32 b.r32&&!pE a.r30 b.r30)
+def zR1 (t:TN):List NP->Bool
+ | []=>true
+ | a::rest=>rest.all (fun b=>zP1 b.mn a.mx 1 0 t||zP1 a.mn b.mx 1 0 t||msN a b)&&zR1 t rest
+def cpN (sp:SymPiece) (hN:NA) (t:TN):Option NP:=
+ let spn:=sp.normSingleton;let mn:=spn.minAff;let mx:=spn.maxAff
+ let (loN,o1):=eA sp.lo;let (hiN,o2):=eA sp.hi;let (mnN,o3):=eA mn;let (mxN,o4):=eA mx
+ if o1&&o2&&o3&&o4&&zP1 loN zN1 0 0 t&&zP1 hiN loN 1 0 t&&(!iZ spn.sl||zP1 loN hiN 0 1 t)&&
+  ((zP1 mnN hN 0 0 t&&zP1 mnN zN1 1 0 t)||(nO mxN hN&&zP1 zN1 (nD1 mxN hN) 0 0 t&&zP1 zN1 mxN 1 0 t))
+ then some ⟨⟨spn.sl,spn.off,mn,mx⟩,mnN,mxN,m2I spn.sl,m2v spn.off.c1,m2v spn.off.c2,m2v spn.off.c0,m3I spn.sl,m3v spn.off.c1,m3v spn.off.c2,m3v spn.off.c0⟩
+ else none
+def mpN (hN:NA) (t:TN):List SymPiece->Option (List NP)
+ | []=>some []
+ | sp::rest=>match cpN sp hN t with | none=>none | some np=>match mpN hN t rest with | none=>none | some nps=>some (np::nps)
+def ctN (pcs:List SymPiece) (hAff:Aff3) (km pl ql dl ph qh dh:ℤ):Bool:=
+ if iN km then let (hN,oh):=eA hAff;if oh then match mpN hN (mT km pl ql dl ph qh dh) pcs with | some nps=>zR1 (mT km pl ql dl ph qh dh) nps | none=>false else false else false
+def NO (a:NP):Prop:=AOk a.p.mn a.mn∧AOk a.p.mx a.mx∧(a.e2=m2I a.p.sl∧a.r21=m2v a.p.off.c1∧a.r22=m2v a.p.off.c2∧a.r20=m2v a.p.off.c0∧a.e3=m3I a.p.sl∧a.r31=m3v a.p.off.c1∧a.r32=m3v a.p.off.c2∧a.r30=m3v a.p.off.c0)
+lemma msNS {a b:NP} {k m:ℤ} (ha:NO a) (hb:NO b) (hm:msN a b=true):kk k m a.p b.p:=by
+ simp only[msN,BO,BA] at hm
+ rcases ha with ⟨_,_,he2a,h21a,h22a,h20a,he3a,h31a,h32a,h30a⟩
+ rcases hb with ⟨_,_,he2b,h21b,h22b,h20b,he3b,h31b,h32b,h30b⟩
+ rcases hm with ⟨⟨⟨⟨he1,he2⟩,h1⟩,h2⟩,h0⟩|⟨⟨⟨⟨he1,he2⟩,h1⟩,h2⟩,h0⟩
+ . right;right;left
+   have h1':=Nat.beq_eq.mp h1;have h2':=Nat.beq_eq.mp h2;have h0':a.r20≠b.r20:=fun e=>by simp[e,pE] at h0
+   exact Qh (m2IS (he2a ▸ he1)) (m2IS (he2b ▸ he2)) (by have:=m2E a.p.off.c1;have:=m2E b.p.off.c1;omega) (by have:=m2E a.p.off.c2;have:=m2E b.p.off.c2;omega) (by have:=m2E a.p.off.c0;have:=m2E b.p.off.c0;omega)
+ . right;right;right
+   have h1':=Nat.beq_eq.mp h1;have h2':=Nat.beq_eq.mp h2;have h0':a.r30≠b.r30:=fun e=>by simp[e,pE] at h0
+   exact Qh (m3IS (he3a ▸ he1)) (m3IS (he3b ▸ he2)) (by have:=m3E a.p.off.c1;have:=m3E b.p.off.c1;omega) (by have:=m3E a.p.off.c2;have:=m3E b.p.off.c2;omega) (by have:=m3E a.p.off.c0;have:=m3E b.p.off.c0;omega)
+lemma zRNS {km pl ql dl ph qh dh k m:ℤ} (hkm:iN km=true) (hqlo:0<ql) (hqhi:0<qh) (hk:km<=k) (hlo:pl*k+dl<=ql*m) (hhi:qh*m<=ph*k+dh):
+ ∀ {nps:List NP},(∀ a ∈ nps,NO a)->zR1 (mT km pl ql dl ph qh dh) nps=true->(nps.map NP.p).Pairwise (kk k m)
+ | [],_,_=>by simp
+ | a::rest,hok,hb=>by
+  simp only[zR1,BA,LA] at hb;have ha:=hok a (by simp)
+  refine List.pairwise_cons.mpr ⟨fun q hq=>?_,zRNS hkm hqlo hqhi hk hlo hhi (fun b hm=>hok b (by simp[hm])) hb.2⟩
+  rcases List.mem_map.mp hq with ⟨b,hbm,rfl⟩;have hbb:=hok b (by simp[hbm]);have hp:=hb.1 b hbm;simp only[BO] at hp
+  rcases hp with (h1|h2)|h3
+  . left;have:=zpNS hbb.1 ha.2.1 hkm hqlo hqhi hk hlo hhi h1;omega
+  . right;left;have:=zpNS ha.1 hbb.2.1 hkm hqlo hqhi hk hlo hhi h2;omega
+  . exact msNS ha hbb h3
+lemma cpNS {sp:SymPiece} {hAff:Aff3} {hN:NA} {np:NP} {km pl ql dl ph qh dh k m:ℤ} {h:ℕ}
+ (hhN:AOk hAff hN) (hkm:iN km=true) (hqlo:0<ql) (hqhi:0<qh) (hk:km<=k) (hlo:pl*k+dl<=ql*m) (hhi:qh*m<=ph*k+dh) (hh:hAff.eval k m=(h:ℤ))
+ (hb:cpN sp hN (mT km pl ql dl ph qh dh)=some np):
+ np.p=Zu sp∧NO np∧0<=sp.lo.eval k m∧1<=sp.hi.eval k m-sp.lo.eval k m∧(sp.normSingleton.toAP k m).injectiveOn∧(sp.normSingleton.toAP k m).absGe h:=by
+ simp only[cpN] at hb;split_ifs at hb with hc;simp only[Option.some.injEq] at hb;subst hb;simp only[BA,BO] at hc
+ rcases hc with ⟨⟨⟨⟨⟨⟨⟨ho1,ho2⟩,ho3⟩,ho4⟩,hlo0⟩,hdiff⟩,hinj⟩,habs⟩
+ have h1:=eAV (Prod.ext rfl ho1);have h2:=eAV (Prod.ext rfl ho2);have h3:=eAV (Prod.ext rfl ho3);have h4:=eAV (Prod.ext rfl ho4)
+ have hloZ:0<=sp.lo.eval k m:=by have:=zpNS h1 zNAV hkm hqlo hqhi hk hlo hhi hlo0;simp[Aff3.eval_aC] at this;exact this
+ have hdZ:1<=sp.hi.eval k m-sp.lo.eval k m:=by have:=zpNS h2 h1 hkm hqlo hqhi hk hlo hhi hdiff;omega
+ have hloE:sp.normSingleton.lo=sp.lo:=by simp only[SymPiece.normSingleton];split_ifs <;> rfl
+ have hhiE:sp.normSingleton.hi=sp.hi:=by simp only[SymPiece.normSingleton];split_ifs <;> rfl
+ have hmn:=SymPiece.toAP_min_max (by rw[hloE];exact hloZ) (by rw[hloE,hhiE];exact hdZ)
+ refine ⟨rfl,⟨h3,h4,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,hloZ,hdZ,?_,?_⟩
+ . rcases hinj with hsl|hle
+   . left;intro h0;dsimp only[SymPiece.toAP] at h0;rw[h0] at hsl;simp[iZ] at hsl
+   . right;have:=zpNS h1 h2 hkm hqlo hqhi hk hlo hhi hle;simp only[SymPiece.toAP,hloE,hhiE];omega
+ . rcases habs with ⟨ha,hb'⟩|⟨⟨ok,ha⟩,hb'⟩
+   . left;have e1:=zpNS h3 hhN hkm hqlo hqhi hk hlo hhi ha;have e2:=zpNS h3 zNAV hkm hqlo hqhi hk hlo hhi hb';simp[Aff3.eval_aC] at e2;rw[hmn.1];omega
+   . right;have e1:=zpNS zNAV (nAV ok h4 hhN) hkm hqlo hqhi hk hlo hhi ha;have e2:=zpNS zNAV h4 hkm hqlo hqhi hk hlo hhi hb';simp[Aff3.eval_aC,Aff3.eval_aAdd] at e1 e2;rw[hmn.2];omega
+lemma mpNS {hAff:Aff3} {hN:NA} {km pl ql dl ph qh dh k m:ℤ} {h:ℕ}
+ (hhN:AOk hAff hN) (hkm:iN km=true) (hqlo:0<ql) (hqhi:0<qh) (hk:km<=k) (hlo:pl*k+dl<=ql*m) (hhi:qh*m<=ph*k+dh) (hh:hAff.eval k m=(h:ℤ)):
+ ∀ {pcs:List SymPiece} {nps:List NP},mpN hN (mT km pl ql dl ph qh dh) pcs=some nps->
+ nps.map NP.p=pcs.map Zu∧(∀ a ∈ nps,NO a)∧(∀ sp ∈ pcs,0<=sp.lo.eval k m∧1<=sp.hi.eval k m-sp.lo.eval k m∧(sp.normSingleton.toAP k m).injectiveOn∧(sp.normSingleton.toAP k m).absGe h)
+ | [],nps,hm=>by simp only[mpN,Option.some.injEq] at hm;subst hm;simp
+ | sp::rest,nps,hm=>by
+  simp only[mpN] at hm;cases h1:cpN sp hN (mT km pl ql dl ph qh dh) with
+  | none=>rw[h1] at hm;cases hm
+  | some np=>
+    rw[h1] at hm;cases h2:mpN hN (mT km pl ql dl ph qh dh) rest with
+    | none=>rw[h2] at hm;cases hm
+    | some rn=>
+      rw[h2] at hm;simp at hm;subst hm
+      have hp:=cpNS hhN hkm hqlo hqhi hk hlo hhi hh h1;have hr:=mpNS hhN hkm hqlo hqhi hk hlo hhi hh h2
+      exact ⟨by simp[hp.1,hr.1],fun a ha=>by rcases List.mem_cons.mp ha with rfl|ht;exact hp.2.1;exact hr.2.1 a ht,fun s hs=>by rcases List.mem_cons.mp hs with rfl|ht;exact hp.2.2;exact hr.2.2 s ht⟩
+lemma ctNS {pcs:List SymPiece} {hAff:Aff3} {km pl ql dl ph qh dh k m:ℤ} {h:ℕ}
+ (hqlo:0<ql) (hqhi:0<qh) (hk:km<=k) (hlo:pl*k+dl<=ql*m) (hhi:qh*m<=ph*k+dh) (hh:hAff.eval k m=(h:ℤ))
+ (hb:ctN pcs hAff km pl ql dl ph qh dh=true):
+ (∀ sp ∈ pcs,0<=sp.lo.eval k m∧1<=sp.hi.eval k m-sp.lo.eval k m∧(sp.normSingleton.toAP k m).injectiveOn∧(sp.normSingleton.toAP k m).absGe h) ∧
  (pcs.map (fun sp=>sp.normSingleton.toAP k m)).Pairwise APPiece.separated:=by
- have hpw_pre:(pcs.map Zu).Pairwise (kk k m):=by
-  simp only[Zg] at hsep
-  split_ifs at hsep with hmono
-  . exact ((zeA _ _ _).pairwise_iff (fun h=>ziu h)).mp (za6 hqlo hqhi hk hlo hhi hmono hsep)
-  . exact ZW hqlo hqhi hk hlo hhi hsep
- rw[List.pairwise_map] at hpw_pre ⊢
- refine List.Pairwise.imp_of_mem ?_ hpw_pre
- intro sp1 sp2 hm1 hm2 hps
- have hb1:=hbnds sp1 hm1;have hb2:=hbnds sp2 hm2
- have hlo1':0<=sp1.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact hb1.1
- have hd1':1<=sp1.normSingleton.hi.eval k m-sp1.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact hb1.2
- have hlo2':0<=sp2.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact hb2.1
- have hd2':1<=sp2.normSingleton.hi.eval k m-sp2.normSingleton.lo.eval k m:=by simp only[SymPiece.normSingleton];split_ifs<;>exact hb2.2
- have hmn1:=SymPiece.toAP_min_max hlo1' hd1'
- have hmn2:=SymPiece.toAP_min_max hlo2' hd2'
- dsimp only[kk,Zu] at hps
- dsimp only[APPiece.separated]
- rw[hmn1.1,hmn1.2,hmn2.1,hmn2.2]
- exact hps
+ simp only[ctN] at hb;split_ifs at hb with hkm hoh
+ . have hhN:=eAV (Prod.ext rfl hoh);cases hmp:mpN (eA hAff).1 (mT km pl ql dl ph qh dh) pcs with
+   | none=>rw[hmp] at hb;cases hb
+   | some nps=>
+     rw[hmp] at hb;have hr:=mpNS hhN hkm hqlo hqhi hk hlo hhi hh hmp
+     have hpw:(pcs.map Zu).Pairwise (kk k m):=by rw[←hr.1];exact zRNS hkm hqlo hqhi hk hlo hhi hr.2.1 hb
+     refine ⟨hr.2.2,?_⟩;rw[List.pairwise_map] at hpw ⊢
+     refine List.Pairwise.imp_of_mem ?_ hpw;intro s1 s2 m1 m2 hps
+     have b1:=hr.2.2 s1 m1;have b2:=hr.2.2 s2 m2
+     have mn1:=SymPiece.toAP_min_max (sp:=s1.normSingleton) (by simp only[SymPiece.normSingleton];split_ifs <;> exact b1.1) (by simp only[SymPiece.normSingleton];split_ifs <;> exact b1.2.1)
+     have mn2:=SymPiece.toAP_min_max (sp:=s2.normSingleton) (by simp only[SymPiece.normSingleton];split_ifs <;> exact b2.1) (by simp only[SymPiece.normSingleton];split_ifs <;> exact b2.2.1)
+     dsimp only[kk,Zu] at hps;dsimp only[APPiece.separated];rw[mn1.1,mn1.2,mn2.1,mn2.2];exact hps
 def SymCov (pcs:List SymPiece) (k m:ℤ) (p:ℕ) (f:ℕ->ℤ):Prop:=
  ∀ j < p,∃ sp∈pcs,
   0<=sp.lo.eval k m ∧
@@ -2747,7 +2705,7 @@ def zz (p:Aff3) (r6 r12:ℕ):Option (List SymPiece):=
  if r6=2 then
   if zX p 0 then
    let m:=kq p 0
-   let rem:ℤ:=(((r12/2)%2 : ℕ):ℤ)
+   let rem:ℤ:=(((r12/2)%2:ℕ):ℤ)
    if zX m rem then
     let c:=aAdd (kq m rem) (aC 1)
     some [
@@ -2763,7 +2721,7 @@ def zz (p:Aff3) (r6 r12:ℕ):Option (List SymPiece):=
   if zX pm1 0 then
    let m:=kq pm1 0
    let r12':=(r12+11)%12
-   let rem:ℤ:=(((r12'/2)%2 : ℕ):ℤ)
+   let rem:ℤ:=(((r12'/2)%2:ℕ):ℤ)
    if zX m rem then
     let c:=aAdd (kq m rem) (aC 1)
     some [
@@ -2776,7 +2734,7 @@ def zz (p:Aff3) (r6 r12:ℕ):Option (List SymPiece):=
    else none
   else none
  else
-  let rem:=((r6%2 : ℕ):ℤ)
+  let rem:=((r6%2:ℕ):ℤ)
   if zX p rem then
    let h:=kq p rem
    some [
@@ -2787,9 +2745,9 @@ def zz (p:Aff3) (r6 r12:ℕ):Option (List SymPiece):=
 lemma Z9 {pAff:Aff3} {r12:ℕ} {k m:ℤ} {p:ℕ}
  (hp:pAff.eval k m=(p:ℤ)) (hr6:p%6=2) (hr12:p%12=r12) (h8:8<=p)
  (hv1:zX pAff 0=true)
- (hv2:zX (kq pAff 0) (((r12/2)%2 : ℕ):ℤ)=true) :
+ (hv2:zX (kq pAff 0) (((r12/2)%2:ℕ):ℤ)=true) :
  let mA:=kq pAff 0
- let cA:=aAdd (kq mA (((r12/2)%2 : ℕ):ℤ)) (aC 1)
+ let cA:=aAdd (kq mA (((r12/2)%2:ℕ):ℤ)) (aC 1)
  SymCov [⟨aC 0,cA,2,aSub mA (aC 1)⟩,
   ⟨cA,mA,2,aSub (aNeg mA) (aC 1)⟩,
   ⟨mA,aSub pAff cA,2,aAdd (aNeg mA) (aC 2)⟩,
@@ -2798,13 +2756,13 @@ lemma Z9 {pAff:Aff3} {r12:ℕ} {k m:ℤ} {p:ℕ}
  intro mA cA j hj
  have hmE:=Aff3.eval_aHalf (k:=k) (m:=m) hv1
  have hcE:=Aff3.eval_aHalf (k:=k) (m:=m) hv2
- have hm_eq:mA.eval k m=((p/2 : ℕ):ℤ):=by dsimp only[mA];omega
+ have hm_eq:mA.eval k m=((p/2:ℕ):ℤ):=by dsimp only[mA];omega
  have hremN:(r12/2)%2=(p/2)%2:=by omega
- have hcE':2*(kq mA (((r12/2)%2 : ℕ):ℤ)).eval k m+(((r12/2)%2 : ℕ):ℤ)=((p/2 : ℕ):ℤ):=by
+ have hcE':2*(kq mA (((r12/2)%2:ℕ):ℤ)).eval k m+(((r12/2)%2:ℕ):ℤ)=((p/2:ℕ):ℤ):=by
   rw[← hm_eq];exact hcE
  have hc_eq:cA.eval k m=(((p/2)/2+1:ℕ):ℤ):=by
   dsimp only[cA];rw[Aff3.eval_aAdd,Aff3.eval_aC]
-  have hrem:(((r12/2)%2 : ℕ):ℤ)=(((p/2)%2 : ℕ):ℤ):=by exact_mod_cast hremN
+  have hrem:(((r12/2)%2:ℕ):ℤ)=(((p/2)%2:ℕ):ℤ):=by exact_mod_cast hremN
   omega
  by_cases h1:j < p/2 / 2+1
  . refine ⟨⟨aC 0,cA,2,aSub mA (aC 1)⟩,by simp,by simp[Aff3.eval_aC],?_,?_,?_⟩
@@ -2844,7 +2802,7 @@ lemma kr {pAff:Aff3} {r6 r12:ℕ} {pcs:List SymPiece} {k m:ℤ} {p:ℕ}
    have h9:9<=p:=hp3 (by omega)
    have hr12_3:p%12=r12:=hr12 (Or.inr (by omega))
    by_cases hlt:j < p-1
-   . have hpm1:(aSub pAff (aC 1)).eval k m=((p-1 : ℕ):ℤ):=by
+   . have hpm1:(aSub pAff (aC 1)).eval k m=((p-1:ℕ):ℤ):=by
       rw[Aff3.eval_aSub,Aff3.eval_aC,hp];omega
      have hr6':(p-1)%6=2:=by omega
      have hr12':(p-1)%12=(r12+11)%12:=by omega
@@ -2861,13 +2819,13 @@ lemma kr {pAff:Aff3} {r6 r12:ℕ} {pcs:List SymPiece} {k m:ℤ} {p:ℕ}
    intro j hj
    have hq:zl p j=ZI p j:=by simp[zl,hr6,h2,h3]
    have hhE:=Aff3.eval_aHalf (k:=k) (m:=m) hvp
-   have hh_eq:(kq pAff ((r6%2 : ℕ):ℤ)).eval k m=((p/2 : ℕ):ℤ):=by omega
+   have hh_eq:(kq pAff ((r6%2:ℕ):ℤ)).eval k m=((p/2:ℕ):ℤ):=by omega
    by_cases hlt:j < p/2
-   . refine ⟨⟨aC 0,kq pAff ((r6%2 : ℕ):ℤ),2,aC 1⟩,by simp,by simp[Aff3.eval_aC],?_,?_,?_⟩
+   . refine ⟨⟨aC 0,kq pAff ((r6%2:ℕ):ℤ),2,aC 1⟩,by simp,by simp[Aff3.eval_aC],?_,?_,?_⟩
      . simp[Aff3.eval_aC]
      . rw[hh_eq];omega
      . dsimp only;rw[hq,ZI,if_pos hlt,Aff3.eval_aC];omega
-   . refine ⟨⟨kq pAff ((r6%2 : ℕ):ℤ),pAff,2,aSc (-2) (kq pAff ((r6%2 : ℕ):ℤ))⟩,by simp,?_,?_,?_,?_⟩
+   . refine ⟨⟨kq pAff ((r6%2:ℕ):ℤ),pAff,2,aSc (-2) (kq pAff ((r6%2:ℕ):ℤ))⟩,by simp,?_,?_,?_,?_⟩
      . rw[hh_eq];omega
      . rw[hh_eq];omega
      . rw[hp];omega
@@ -2951,8 +2909,8 @@ lemma Zz {pAff:Aff3} {r6 r12:ℕ} {raw:List SymPiece} {k m:ℤ} {p:ℕ}
    have hmE:=Aff3.eval_aHalf (k:=k) (m:=m) hv1
    have hcE:=Aff3.eval_aHalf (k:=k) (m:=m) hv2
    have h8:8<=p:=hp2 (by omega)
-   have hrem_0:(0:ℤ)<=(((r12/2)%2 : ℕ):ℤ):=by omega
-   have hrem_1:(((r12/2)%2 : ℕ):ℤ)<=1:=by omega
+   have hrem_0:(0:ℤ)<=(((r12/2)%2:ℕ):ℤ):=by omega
+   have hrem_1:(((r12/2)%2:ℕ):ℤ)<=1:=by omega
    intro sp hmem
    simp only[List.mem_cons,List.not_mem_nil,or_false] at hmem
    rcases hmem with rfl | rfl | rfl | rfl
@@ -2964,8 +2922,8 @@ lemma Zz {pAff:Aff3} {r6 r12:ℕ} {raw:List SymPiece} {k m:ℤ} {p:ℕ}
    have hmE:=Aff3.eval_aHalf (k:=k) (m:=m) hv3
    have hcE:=Aff3.eval_aHalf (k:=k) (m:=m) hv4
    have h9:9<=p:=hp3 (by omega)
-   have hrem_0:(0:ℤ)<=((((r12+11)%12/2)%2 : ℕ):ℤ):=by omega
-   have hrem_1:((((r12+11)%12/2)%2 : ℕ):ℤ)<=1:=by omega
+   have hrem_0:(0:ℤ)<=((((r12+11)%12/2)%2:ℕ):ℤ):=by omega
+   have hrem_1:((((r12+11)%12/2)%2:ℕ):ℤ)<=1:=by omega
    intro sp hmem
    simp only[List.mem_cons,List.not_mem_nil,or_false] at hmem
    rcases hmem with rfl | rfl | rfl | rfl | rfl
@@ -2976,10 +2934,10 @@ lemma Zz {pAff:Aff3} {r6 r12:ℕ} {raw:List SymPiece} {k m:ℤ} {p:ℕ}
    . dsimp only;omega
  . cases hopt
    have hhE:=Aff3.eval_aHalf (k:=k) (m:=m) hvp
-   have hrem_le:((r6%2 : ℕ):ℤ)<=1:=by omega
+   have hrem_le:((r6%2:ℕ):ℤ)<=1:=by omega
    intro sp hmem
    simp only[List.mem_cons,List.not_mem_nil,or_false] at hmem
-   have hrem_0:(0:ℤ)<=((r6%2 : ℕ):ℤ):=by omega
+   have hrem_0:(0:ℤ)<=((r6%2:ℕ):ℤ):=by omega
    rcases hmem with rfl | rfl<;>(dsimp only;omega)
 def Zb (p L Mm1:Aff3) (kmin plo qlo dlo phi qhi dhi:ℤ) (sp:SymPiece) :
  Option (List SymPiece):=
@@ -3145,18 +3103,18 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
  (h0:0<=sp.lo.eval k m) (hjlo:(sp.lo.eval k m).toNat<=j) (hjhi:j < (sp.hi.eval k m).toNat)
  (hopt:Zb pAff L Mm1 kmin plo qlo dlo phi qhi dhi sp=some out) :
  ∃ sp'∈out,0<=sp'.lo.eval k m∧(sp'.lo.eval k m).toNat<=j∧j < (sp'.hi.eval k m).toNat ∧
-  (if sp.sl*(j:ℤ)+sp.off.eval k m=((p-1 : ℕ):ℤ) then (Mm1nat:ℤ)
+  (if sp.sl*(j:ℤ)+sp.off.eval k m=((p-1:ℕ):ℤ) then (Mm1nat:ℤ)
    else (Lnat:ℤ)+(sp.sl*(j:ℤ)+sp.off.eval k m))=
   sp'.sl*(j:ℤ)+sp'.off.eval k m:=by
  simp only[Zb] at hopt
- have hpm1:(aSub pAff (aC 1)).eval k m=((p-1 : ℕ):ℤ):=by
+ have hpm1:(aSub pAff (aC 1)).eval k m=((p-1:ℕ):ℤ):=by
   rw[Aff3.eval_aSub,Aff3.eval_aC,hp];omega
  by_cases hsl0:sp.sl=0
  . rw[if_pos hsl0] at hopt
    by_cases hrhs0:(aSub (aSub pAff (aC 1)) sp.off==aC 0)=true
    . rw[if_pos hrhs0] at hopt;cases hopt
      have hEq:aSub (aSub pAff (aC 1)) sp.off=aC 0:=beq_iff_eq.mp hrhs0
-     have hval:sp.off.eval k m=((p-1 : ℕ):ℤ):=by
+     have hval:sp.off.eval k m=((p-1:ℕ):ℤ):=by
       have:=congrArg (fun x=>Aff3.eval x k m) hEq
       rw[Aff3.eval_aSub,hpm1,Aff3.eval_aC] at this;omega
      refine ⟨⟨sp.lo,sp.hi,0,Mm1⟩,by simp,h0,hjlo,hjhi,?_⟩
@@ -3165,7 +3123,7 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
      by_cases hrhs_ne:(zm (aSub (aSub pAff (aC 1)) sp.off) 1 kmin plo qlo dlo phi qhi dhi||
       zJ (aSub (aSub pAff (aC 1)) sp.off) (-1) kmin plo qlo dlo phi qhi dhi)=true
      . rw[if_pos hrhs_ne] at hopt;cases hopt
-       have hne:sp.off.eval k m≠((p-1 : ℕ):ℤ):=by
+       have hne:sp.off.eval k m≠((p-1:ℕ):ℤ):=by
         simp only[BO] at hrhs_ne
         rcases hrhs_ne with h1 | h2
         . have:=zo hqlo hqhi hk hlo hhi h1
@@ -3182,7 +3140,7 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
      simp only[BA,DT] at hdiv
      rcases hdiv with ⟨⟨hd0,hd1⟩,hd2⟩
      let js:Aff3:=⟨rhs.c0/sp.sl,rhs.c1/sp.sl,rhs.c2/sp.sl⟩
-     have hjs_mul:sp.sl*js.eval k m=((p-1 : ℕ):ℤ)-sp.off.eval k m:=by
+     have hjs_mul:sp.sl*js.eval k m=((p-1:ℕ):ℤ)-sp.off.eval k m:=by
       have h0':sp.sl*(rhs.c0/sp.sl)=rhs.c0:=Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero hd0)
       have h1':sp.sl*(rhs.c1/sp.sl)=rhs.c1:=Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero hd1)
       have h2':sp.sl*(rhs.c2/sp.sl)=rhs.c2:=Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero hd2)
@@ -3210,7 +3168,7 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
             rcases hdec.1 with h1 | h2
             . exact h1
             . exfalso;have:=zE hqlo hqhi hk hlo hhi h2;rw[Aff3.eval_aSub] at this;omega
-           have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1 : ℕ):ℤ):=by
+           have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1:ℕ):ℤ):=by
             intro heq
             have h0z:sp.sl*((j:ℤ)-js.eval k m)=0:=by
              have:=hjs_mul;linarith
@@ -3225,7 +3183,7 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
               rcases hdec.2 with h1 | h2
               . exact h1
               . exfalso;have:=zE hqlo hqhi hk hlo hhi h2;rw[Aff3.eval_aSub] at this;omega
-             have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1 : ℕ):ℤ):=by
+             have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1:ℕ):ℤ):=by
               intro hq
               have h0z:sp.sl*((j:ℤ)-js.eval k m)=0:=by
                have:=hjs_mul;linarith
@@ -3239,7 +3197,7 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
        by_cases hout:(zJ (aSub js sp.lo) (-1) kmin plo qlo dlo phi qhi dhi||
         zm (aSub js sp.hi) 0 kmin plo qlo dlo phi qhi dhi)=true
        . rw[if_pos hout] at hopt;cases hopt
-         have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1 : ℕ):ℤ):=by
+         have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1:ℕ):ℤ):=by
           intro hq
           have hjeq:(j:ℤ)=js.eval k m:=by
            have h0z:sp.sl*((j:ℤ)-js.eval k m)=0:=by
@@ -3257,7 +3215,7 @@ lemma ZX {pAff L Mm1:Aff3} {kmin plo qlo dlo phi qhi dhi k m:ℤ}
      . rw[if_pos hpar] at hopt;cases hopt
        simp only[BA,DT] at hpar
        rcases hpar with ⟨⟨⟨hsl2,hc1⟩,hc2⟩,hc0⟩
-       have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1 : ℕ):ℤ):=by
+       have hne:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1:ℕ):ℤ):=by
         intro hq
         have hrhs_eq:rhs.eval k m=sp.sl*(j:ℤ):=by
          dsimp only[rhs];rw[Aff3.eval_aSub,hpm1];omega
@@ -3364,10 +3322,10 @@ lemma zy {isLast m1End:Bool} {md:Fin 3} {pAff L Mm1:Aff3} {r6 r12:ℕ} {s:Fin 4}
     dsimp only;simp only[zw,Bool.not_true,BF,↓reduceIte]
     by_cases hv:zC p s j=p-1
     . rw[if_pos hv]
-      have hcond:sp.sl*(j:ℤ)+sp.off.eval k m=((p-1 : ℕ):ℤ):=by rw[← hev,hv]
+      have hcond:sp.sl*(j:ℤ)+sp.off.eval k m=((p-1:ℕ):ℤ):=by rw[← hev,hv]
       rw[if_pos hcond] at hev';exact hev'
     . rw[if_neg hv]
-      have hcond:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1 : ℕ):ℤ):=by rw[← hev];omega
+      have hcond:sp.sl*(j:ℤ)+sp.off.eval k m≠((p-1:ℕ):ℤ):=by rw[← hev];omega
       rw[if_neg hcond,← hev] at hev';push_cast;exact hev'
   | n+3=>omega
 structure BandSpec where
@@ -3514,7 +3472,7 @@ def BandSpec.preOk (sp:BandSpec):Bool:=
 def Zl (sp:BandSpec):Bool:=
  if sp.preOk then
   match sp.buildTaggedPcs with
-  | some tpcs=>checkTrapezoidBool (tpcs.map Prod.snd) sp.hAff sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi
+  | some tpcs=>ctN (tpcs.map Prod.snd) sp.hAff sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi
   | none=>false
  else false
 set_option maxHeartbeats 800000 in
@@ -3570,12 +3528,12 @@ lemma Za (sp:BandSpec) (hcheck:Zl sp=true)
     have h23_aux:∀ {A:Aff3} {u:Bool} {r6 v:ℕ},A.eval k m=(v:ℤ)->(v≠0->v%6=r6)->
      (u=false->v=0)->
      ((!u)=true∨((zm A 1 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true ∧
-      (r6≠2 ∨ zm A 8 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true)) ∧
-      (r6≠3 ∨ zm A 9 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true)))->
+      (r6≠2∨zm A 8 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true)) ∧
+      (r6≠3∨zm A 9 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true)))->
      (v%6=2->8<=v)∧(v%6=3->9<=v):=by
      intro A u r6 v heq hr6 hz hu
-     have hnz:∀ hne:v≠0,(r6≠2 ∨ zm A 8 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true) ∧
-      (r6≠3 ∨ zm A 9 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true):=fun hne=>by
+     have hnz:∀ hne:v≠0,(r6≠2∨zm A 8 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true) ∧
+      (r6≠3∨zm A 9 sp.kmin sp.plo sp.qlo sp.dlo sp.phi sp.qhi sp.dhi=true):=fun hne=>by
       have ht:u=true:=by cases h:u;exact absurd (hz h) hne;rfl
       rcases hu with hf |⟨⟨_,h2⟩,h3⟩;rw[ht] at hf;cases hf;exact ⟨h2,h3⟩
      exact ⟨fun h2=>by rcases (hnz (by omega)).1 with h | h;exact absurd ((hr6 (by omega)).symm.trans h2) h;have:=hge h;omega,
@@ -3871,22 +3829,12 @@ lemma Za (sp:BandSpec) (hcheck:Zl sp=true)
        have hMm1:Lslot (sp.roleSlot r)+p-1<=M-1:=by
         split_ifs at hup<;>omega
        exact zis hp2 hp3 hMm1 h1 h2 heq
-    simp only[checkTrapezoidBool,BA,LA] at hcheck
-    rcases hcheck with ⟨hchk_pcs,hchk_sep⟩
-    have hpc_snd:∀ tp∈tpcs,
-     0<=tp.2.lo.eval k m∧1<=tp.2.hi.eval k m-tp.2.lo.eval k m ∧
-     (tp.2.normSingleton.toAP k m).injectiveOn∧(tp.2.normSingleton.toAP k m).absGe h:=by
-     intro tp htp_mem
-     exact checkPieceBool_sound hqlo hqhi hk hlo hhi hh_eq (hchk_pcs tp.2 (List.mem_map.mpr ⟨tp,htp_mem,rfl⟩))
-    let apPcs:List (Fin 13×APPiece):=tpcs.map fun tp=>(tp.1,tp.2.normSingleton.toAP k m)
+    rcases ctNS hqlo hqhi hk hlo hhi hh_eq hcheck with ⟨hchk_pcs,hsep_all⟩
+    have hpc_snd:∀ tp ∈ tpcs,0<=tp.2.lo.eval k m∧1<=tp.2.hi.eval k m-tp.2.lo.eval k m∧(tp.2.normSingleton.toAP k m).injectiveOn∧(tp.2.normSingleton.toAP k m).absGe h:=fun tp htp=>hchk_pcs tp.2 (List.mem_map.mpr ⟨tp,htp,rfl⟩)
+    let apPcs:List (Fin 13 × APPiece):=tpcs.map fun tp=>(tp.1,tp.2.normSingleton.toAP k m)
     have hap_sep:(apPcs.map Prod.snd).Pairwise APPiece.separated:=by
-     have hmap:apPcs.map Prod.snd=(tpcs.map Prod.snd).map (fun s=>s.normSingleton.toAP k m):=by
-      simp[apPcs,Function.comp]
-     rw[hmap]
-     exact checkAllPairSepFast_sound_sym hqlo hqhi hk hlo hhi
-      (fun s hs=>by
-       rcases List.mem_map.mp hs with ⟨tp,htm,rfl⟩
-       exact ⟨(hpc_snd tp htm).1,(hpc_snd tp htm).2.1⟩) hchk_sep
+     have hmap:apPcs.map Prod.snd=(tpcs.map Prod.snd).map (fun s=>s.normSingleton.toAP k m):=by simp[apPcs,Function.comp]
+     rwa[hmap]
     have hap_abs:∀ kp∈apPcs,kp.2.absGe h:=by
      intro kp hkp
      rcases List.mem_map.mp hkp with ⟨tp,htm,rfl⟩
@@ -3933,7 +3881,7 @@ lemma Za (sp:BandSpec) (hcheck:Zl sp=true)
      apPcs hap_sep hap_abs hap_inj ?_
     intro kind j h1k h2k h3k
     simp only[BandSpec.buildTaggedPcs] at htp
-    have hMm1_eq:(aSub sp.MAff (aC 1)).eval k m=((M-1 : ℕ):ℤ):=by
+    have hMm1_eq:(aSub sp.MAff (aC 1)).eval k m=((M-1:ℕ):ℤ):=by
      rw[Aff3.eval_aSub,Aff3.eval_aC,hMAff];omega
     have hMm2_eq:(aSub sp.MAff (aC 2)).eval k m=(M:ℤ)-2:=by
      rw[Aff3.eval_aSub,Aff3.eval_aC,hMAff]
@@ -4155,7 +4103,7 @@ lemma zM {L:Aff3} {k m:ℤ} {v d r:ℕ} (hd:0 < d)
   rw[← heq];simp only[Aff3.eval,hq1,hq2];ring
  have hmod:(v:ℤ)%(d:ℤ)=(r:ℤ):=by
   rw[hv,Int.add_mul_emod_self_left,h0]
- have hnat:((v%d : ℕ):ℤ)=(v:ℤ)%(d:ℤ):=Int.natCast_emod v d
+ have hnat:((v%d:ℕ):ℤ)=(v:ℤ)%(d:ℤ):=Int.natCast_emod v d
  omega
 lemma Zr
  (h4:zd [4])
@@ -4673,62 +4621,6 @@ def zI (ft:zK):Bool:=
  let ksFree:=if ft.c==1 then List.replicate ft.t3 3 else 4::List.replicate ft.t3 3
  let ks:=ksFree++List.replicate ft.r 5
  (ft.cs.map List.length==ks)&&ZF ks.sum ft.r ft.cs
-def kl (bsTree:BTree BandSpec):Bool:=
- (List.range 36).all fun r36=>
-  (List.range 18).any fun idx=>
-   match bsTree.get? idx with
-   | none=>false
-   | some sp=>
-    let r0:=sp.p1Aff.c0+sp.p2Aff.c0
-    let r1:=sp.p1Aff.c1+sp.p2Aff.c1
-    decide (0 < r1)&&decide ((36:ℤ)%r1=0)&&
-    decide (((r36:ℤ)-r0)%r1=0)&&
-    decide (sp.kmin*r1<=936+(r36:ℤ)-r0)&&
-    decide (sp.aAff=aC 0)&&decide (sp.hAff=aC 0)&&
-    decide (sp.plo=0)&&decide (sp.dlo=0)&&decide (sp.phi=0)&&decide (sp.dhi=0)
-lemma ziw
- (h4:zd [4])
- (hC1:∀ n,2<=n->zd (List.replicate n 3))
- (hC2:∀ n,1<=n->zd (4::List.replicate n 3))
- { bsTree:BTree BandSpec} (hTree:bsTree.all zh=true)
- (hInf:kl bsTree=true)
- { odd5:List ℕ} (hodd:∀ L∈odd5,5<=L∧L % 2=1) (hr:936<=odd5.length) :
- CoreGoal 1 0 odd5:=by
- simp only[kl,LA,List.any_eq_true] at hInf
- rcases hInf (odd5.length%36) (List.mem_range.mpr (Nat.mod_lt _ (by omega))) with ⟨idx,_,hok⟩
- cases hget:bsTree.get? idx with
- | none=>rw[hget] at hok;cases hok
- | some sp=>
-  rw[hget] at hok
-  simp only[BA,DT] at hok
-  rcases hok with ⟨⟨⟨⟨⟨⟨⟨⟨⟨hr1_pos,h36_div⟩,hr36_div⟩,hkmin⟩,ha0⟩,hh0⟩,hplo⟩,hdlo⟩,hphi⟩,hdhi⟩
-  have hchk:=BTree.all_get? hTree hget
-  have hres:sp.resOk=true:=(BA _ _).mp hchk |>.2
-  have hp1c2:sp.p1Aff.c2=0:=by simp only[BandSpec.resOk,BA,DT] at hres;exact hres.1.1.1.1
-  have hp2c2:sp.p2Aff.c2=0:=by simp only[BandSpec.resOk,BA,DT] at hres;exact hres.1.1.1.2
-  let r0:=sp.p1Aff.c0+sp.p2Aff.c0
-  let r1:=sp.p1Aff.c1+sp.p2Aff.c1
-  have hdiv_r:r1 ∣ ((odd5.length:ℤ)-r0):=by
-   have h1:(odd5.length:ℤ)-r0=36*((odd5.length/36:ℕ):ℤ)+((odd5.length%36:ℕ):ℤ)-r0:=by omega
-   rw[h1]
-   rcases Int.dvd_of_emod_eq_zero h36_div with ⟨q1,hq1⟩
-   rcases Int.dvd_of_emod_eq_zero hr36_div with ⟨q2,hq2⟩
-   refine ⟨q1*((odd5.length/36:ℕ):ℤ)+q2,?_⟩
-   have:36*((odd5.length/36:ℕ):ℤ)+((odd5.length%36:ℕ):ℤ)-r0=
-    36*((odd5.length/36:ℕ):ℤ)+(((odd5.length%36:ℕ):ℤ)-r0):=by ring
-   rw[this,hq1,hq2];ring
-  let k:ℤ:=((odd5.length:ℤ)-r0)/r1
-  have hmul:r1*k=(odd5.length:ℤ)-r0:=Int.mul_ediv_cancel' hdiv_r
-  have hk_ge:sp.kmin<=k:=by
-   have:(936:ℤ)+((odd5.length%36:ℕ):ℤ)<=(odd5.length:ℤ):=by omega
-   nlinarith
-  refine Zr h4 hC1 hC2 sp hchk (Or.inl rfl) hodd k 0 hk_ge
-   (by rw[hplo,hdlo];simp) (by rw[hphi,hdhi];simp) ?_ ?_ ?_
-  . simp only[Aff3.eval,hp1c2,hp2c2,mul_zero,add_zero]
-    have:sp.p1Aff.c0+sp.p1Aff.c1*k+(sp.p2Aff.c0+sp.p2Aff.c1*k)=r0+r1*k:=by dsimp only[r0,r1];ring
-    rw[this,hmul];omega
-  . rw[ha0,hh0,Aff3.eval_aC];simp
-  . rw[hh0,Aff3.eval_aC];decide
 abbrev nA:=Nat.add
 abbrev nS:=Nat.sub
 abbrev nM:=Nat.mul
@@ -4760,9 +4652,6 @@ lemma kP (a b:ℕ):nMax a b=max a b:=by
  dsimp only[nMax];cases h:nL a b
  . exact (max_eq_left (Nat.le_of_lt (zov h))).symm
  . exact (max_eq_right (bL h)).symm
-lemma max4_le {a b c d:ℕ} :
- let k:=nMax (nMax a b) (nMax c d);a<=k∧b<=k∧c<=k∧d<=k:=by
- dsimp only;rw[kP,kP,kP];omega
 lemma zm6 {a d:ℕ} (hd:0 < d):a<=d*((a+d-1)/d):=by
  have:=Nat.div_add_mod (a+d-1) d;have:=Nat.mod_lt (a+d-1) hd;omega
 lemma zob {a b d k:ℕ} (hd:0 < d) (hk:zm5 a b d<=k):a<=b+d*k:=by
@@ -5214,15 +5103,15 @@ lemma zoe {rLo rHi e24 o24 r12:ℕ} {sp:BandSpec} (hchk:zh sp=true)
      change 7600<=tC0+(h1/3+a1)*k+a2*mLo at ht0
      change j < mHi-mLo+1 at hj
      change t3=tC0+(h1/3+a1)*k+a2*mLo-7600+a2*j at htj
-     have hh_ev:sp.hAff.eval (k:ℤ) ((mLo+j:ℕ)-300:ℤ)=(h0P+h1*k : ℕ)-300:=by
+     have hh_ev:sp.hAff.eval (k:ℤ) ((mLo+j:ℕ)-300:ℤ)=(h0P+h1*k:ℕ)-300:=by
       simp only[Aff3.eval,hh2',zero_mul,add_zero,hh1];push_cast;linarith [hh0]
      refine ⟨mLo+j,by omega,by omega,?_,?_⟩
      . rw[hh_ev];simp only[Aff3.eval,ha1,ha2]
        have ht3n:t3+7600=tC0+(h1/3+a1)*k+a2*(mLo+j):=by rw[Nat.mul_add];omega
-       have ht3i:(t3:ℤ)+7600=(tC0:ℤ)+((h1/3 : ℕ)+a1)*k+a2*(mLo+j:ℕ):=by exact_mod_cast ht3n
+       have ht3i:(t3:ℤ)+7600=(tC0:ℤ)+((h1/3:ℕ)+a1)*k+a2*(mLo+j:ℕ):=by exact_mod_cast ht3n
        have h3t':(3:ℤ)*tC0+(if c=1 then 0 else 4)=3*a0P+h0P:=by rcases hc with rfl | rfl<;>(simp at h3t ⊢;omega)
-       have h3h1:(3:ℤ)*(h1/3 : ℕ)=h1:=by omega
-       have hkh1:(3:ℤ)*((h1/3 : ℕ):ℤ)*(k:ℤ)=(h1:ℤ)*(k:ℤ):=congrArg (fun x=>x*(k:ℤ)) h3h1
+       have h3h1:(3:ℤ)*(h1/3:ℕ)=h1:=by omega
+       have hkh1:(3:ℤ)*((h1/3:ℕ):ℤ)*(k:ℤ)=(h1:ℤ)*(k:ℤ):=congrArg (fun x=>x*(k:ℤ)) h3h1
        rw[ha2] at ha0;push_cast at ht3i hkh1 ⊢;ring_nf at ha0 ht3i h3t' hkh1 ⊢;linarith [ha0,ht3i,h3t',hkh1]
      . have h1k3:(h1*k)%3=0:=by rw[show h1=3*(h1/3) by omega,Nat.mul_assoc,Nat.mul_mod_right]
        rw[hh_ev];rcases hc with rfl | rfl
@@ -5256,13 +5145,13 @@ lemma zoe {rLo rHi e24 o24 r12:ℕ} {sp:BandSpec} (hchk:zh sp=true)
     change 600<=a0P+a1*k+(h0k-cOff+2*m2v)/3 at ht0
     change j < (mHi-m2v)/3+1 at hj
     change t3=a0P+a1*k+(h0k-cOff+2*m2v)/3 - 600+2*j at htj
-    have hh_ev:sp.hAff.eval (k:ℤ) ((m2v+3*j : ℕ)-300:ℤ)=(h0k:ℤ)+2*m2v+6*j - 900:=by
+    have hh_ev:sp.hAff.eval (k:ℤ) ((m2v+3*j:ℕ)-300:ℤ)=(h0k:ℤ)+2*m2v+6*j - 900:=by
      simp only[Aff3.eval,hh1,hh2.1.1];rw[hh0e];push_cast;linarith [hh0]
     refine ⟨m2v+3*j,by omega,by omega,?_,?_⟩
     . rw[hh_ev];simp only[Aff3.eval,ha1,ha2z,zero_mul,add_zero]
       have hcO:(cOff:ℤ)=(if c=1 then 0 else 4)∧cOff<=h0k:=by
        rcases hc with rfl | rfl;exact ⟨rfl,Nat.zero_le _⟩;exact ⟨rfl,by show 4<=h0k;omega⟩
-      have ht3i:(3:ℤ)*(t3+600:ℕ)=(3*(a0P+a1*k)+(h0k-cOff+2*m2v)+6*j : ℕ):=by exact_mod_cast (by omega:3*(t3+600)=_)
+      have ht3i:(3:ℤ)*(t3+600:ℕ)=(3*(a0P+a1*k)+(h0k-cOff+2*m2v)+6*j:ℕ):=by exact_mod_cast (by omega:3*(t3+600)=_)
       push_cast [Nat.cast_sub hcO.2] at ht3i ⊢;linarith
     . rw[hh_ev];rcases hc with rfl | rfl
       . have:hReq=906∧cOff=0:=⟨rfl,rfl⟩;simp[validH];omega
@@ -5494,7 +5383,6 @@ abbrev zr (l:List BandSpec):=l.all zh=true
 abbrev zg (l:List zk):=l.all zu=true
 abbrev zq (l:List zK):=l.all zI=true
 def bsH0:=uBSP 18 0x3c162d8256f59e0a922d1962e5f95d7fe31aefbb58066a90b9014262e4f1f9fa3419544dd68afd93e70bb0a685eea939e2bdbdd00ab0bf16354f827311acdf824845f209e552b5dca637c2fdb739912e8816384f6286ba2266c46810ab6281e0dbe416a77d60f7299267de0b4ff4ac51c1771d2
-def zoV:=BTree.ofList bsH0
 def bsH0_d:PL (bsH0.all zh=true):=⟨by decide +kernel⟩
 namespace H3P
 def ziy:=uBSP 29 0x2f27a8c0806640df6dd68a695b41e2d1cf28fef8c14dafb5bb77cb59cc461d0ead4ddc5765c0956e9c7248c19d1043e5c13c62520cb063a9c27ab0b5aab6fb3ba87340c1634c944cec26a54760c87e61cdd6b82285a7f49d6f2e5dba4a34df957539735d2ff1de2383efd511857e6d06507ff0dc9dd168be1dd596a479a0c0be3e257a448ab21b5850d9ecf43250663a32cb5d23fd5dae33795c553239352eed6daa5530456713dff9790c182fc3cc0b70d06c8871143e1f84572
@@ -6527,9 +6415,8 @@ abbrev _A3:=Aff3
 abbrev _d6:=aAdd
 abbrev _y:=aSub
 abbrev _SP:=SymPiece
-abbrev _e2:=checkTrapezoidBool
-abbrev _g2:=@checkPieceBool_sound
-abbrev _d1:=@checkAllPairSepFast_sound_sym
+abbrev _e2:=ctN
+abbrev _g2:=@ctNS
 abbrev _f2:=SymCov
 abbrev _b2:=symQueensAff
 abbrev _f0:=@symQueensAff_cov
@@ -6695,7 +6582,7 @@ def _RC.f1 (d:_RC) (l:ℕ):_A3:=
  | 3=>b (_d6 e (aSc 2 f)) 3 | 4=>b (_d6 (aSc 2 e) (aSc 2 f)) 4
  | _=>b (_d6 (aSc 3 e) (aSc 2 f)) 5
 def _RC.f7 (b:_RC):Option (List (Fin 6×_SP)):=do
- let f:_A3:=⟨b.f84,b.step,0⟩;let e:_A3:=⟨b.f85,b.step,0⟩;let d:=fun g l=>_t1 g l 0 0 1 0 0 1 0;let x1:=[⟨aC 0,f,1,b.f1 0⟩];let z1:=[⟨aC 0,f,-1,_d6 (b.f1 3) (_y f (aC 1))⟩];let qp1 <- _b2 f (b.f84%6) (b.f84%12) b.s1;let y1:=qp1.map fun q=>⟨q.lo,q.hi,q.sl,_d6 (b.f1 4) q.off⟩;let x2:=[⟨aC 0,e,1,b.f1 1⟩];let z2:=[⟨aC 0,e,-1,_d6 (b.f1 5) (_y e (aC 1))⟩];let qp2 <- _b2 e (b.f85%6) (b.f85%12) b.s2;let y2:=qp2.map fun q=>⟨q.lo,q.hi,q.sl,_d6 (b.f1 2) q.off⟩;let d0 <- d y1 x1;let d1 <- d z1 y1;let d2 <- d x1 z1;let d3 <- d y2 x2;let d4 <- d z2 y2;let d5 <- d x2 z2
+ let f:_A3:=⟨b.f84,b.step,0⟩;let e:_A3:=⟨b.f85,b.step,0⟩;let d:=fun g l=>_t1 g l 0 0 1 0 0 1 0;let x1:=[⟨aC 0,f,1,b.f1 0⟩];let z1:=[⟨aC 0,f,-1,_d6 (b.f1 3) (_y f (aC 1))⟩];let qp1<-_b2 f (b.f84%6) (b.f84%12) b.s1;let y1:=qp1.map fun q=>⟨q.lo,q.hi,q.sl,_d6 (b.f1 4) q.off⟩;let x2:=[⟨aC 0,e,1,b.f1 1⟩];let z2:=[⟨aC 0,e,-1,_d6 (b.f1 5) (_y e (aC 1))⟩];let qp2<-_b2 e (b.f85%6) (b.f85%12) b.s2;let y2:=qp2.map fun q=>⟨q.lo,q.hi,q.sl,_d6 (b.f1 2) q.off⟩;let d0<-d y1 x1;let d1<-d z1 y1;let d2<-d x1 z1;let d3<-d y2 x2;let d4<-d z2 y2;let d5<-d x2 z2
  some (d0.map (0,·)++d1.map (1,·)++d2.map (2,·)++d3.map (3,·)++d4.map (4,·)++d5.map (5,·))
 def _b (b:_RC):Bool:=
  let d:=
@@ -6740,14 +6627,13 @@ lemma _e6 (d:_RC) (x:_b d=true)
    if v < p1 then 1 else if L_H<=v∧v < L_H+l.sum then 0
    else if v7<=v∧v < v7+g then 4 else if w5<=v∧v < w5+g then 5
    else if w4<=v∧v < w4+p1 then 3 else if w2<=v∧v < w2+p1 then 2 else 6
-  simp only[_e2,checkTrapezoidBool,_A,_AL] at x;have f:(0:ℤ) < 1:=(by omega);have u2:(0:ℤ)<=(k:ℤ):=(by omega);have v4:(0:ℤ)*(k:ℤ)+0<=1*(0:ℤ):=(by omega);have v6:(1:ℤ)*(0:ℤ)<=0*(k:ℤ)+0:=(by omega)
+  have f:(0:ℤ) < 1:=(by omega);have u2:(0:ℤ)<=(k:ℤ):=(by omega);have v4:(0:ℤ)*(k:ℤ)+0<=1*(0:ℤ):=(by omega);have v6:(1:ℤ)*(0:ℤ)<=0*(k:ℤ)+0:=(by omega)
+  rcases _g2 f f u2 v4 v6 hhA x with ⟨hcs,hsep⟩
   have t:∀ tp∈tpcs,0<=tp.2.lo.eval (k:ℤ) 0∧1<=tp.2.hi.eval (k:ℤ) 0-tp.2.lo.eval (k:ℤ) 0 ∧
-   (tp.2.normSingleton.toAP (k:ℤ) 0).injectiveOn∧(tp.2.normSingleton.toAP (k:ℤ) 0).absGe l.sum:=fun tp u5=>
-   _g2 f f u2 v4 v6 hhA (x.1 tp.2 (_MM.mpr ⟨tp,u5,rfl⟩))
+   (tp.2.normSingleton.toAP (k:ℤ) 0).injectiveOn∧(tp.2.normSingleton.toAP (k:ℤ) 0).absGe l.sum:=fun tp u5=>hcs tp.2 (_MM.mpr ⟨tp,u5,rfl⟩)
   let e:List (Fin 6×_AP2):=tpcs.map fun tp=>(tp.1,tp.2.normSingleton.toAP (k:ℤ) 0)
   have u9:(e.map Prod.snd).Pairwise APPiece.separated:=by
-   simpa[e,List.map_map,Function.comp_def] using _d1 f f u2 v4 v6
-    (fun s hs=>by rcases _MM.mp hs with ⟨tp,u5,rfl⟩;exact ⟨(t tp u5).1,(t tp u5).2.1⟩) x.2
+   simpa[e,List.map_map,Function.comp_def] using hsep
   simp only[_RC.f7,bind,Option.bind] at o;rcases Option.bind_eq_some_iff.mp o with ⟨qp1,vv0,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨qp2,p8,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨pd0,hd0,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨pd1,hd1,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨pd2,hd2,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨pd3,hd3,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨pd4,hd4,o⟩;rcases Option.bind_eq_some_iff.mp o with ⟨pd5,hd5,o⟩;have w:=Option.some.inj o;have y0:=_f0 v0 u1 w8 y v2 (fun raw hr=>_c8 v0 u1 w8 y v2 hr) vv0;have u8:=_f0 v3 u0 w6 z v1 (fun raw hr=>_c8 v3 u0 w6 z v1 hr) p8
   have q8:_f2 [⟨aC 0,⟨d.f84,d.step,0⟩,1,d.f1 0⟩] (k:ℤ) 0 p1 (fun j=>(x1 j:ℤ)):=fun j hj=>
    ⟨⟨aC 0,⟨d.f84,d.step,0⟩,1,d.f1 0⟩,by simp,by simp[Aff3.eval_aC],by simp[Aff3.eval_aC],by dsimp only;rw[v0];omega,by dsimp only;rw[k0];simp[x1,p5]⟩
@@ -8229,4 +8115,4 @@ lemma triangles:OMA.R_arxiv_1908_11300_R1_H1_R4.H1:=by
          . exact H3P.solve_small_r H1B._d8 H1B._b7 (c:=1) (t3:=t3) rfl hodd5 hbig hr1 (by omega) hrc hNSW h
          . exact H4P.solve_small_r H1B._d8 H1B._b7 (c:=1) (t3:=t3) rfl hodd5 hbig hr1 (by omega) hrc hNSW h
 end HertzPicouleau
-theorem OMA.solution:OMA.R_arxiv_1908_11300_R1_H1_R4.H1 := HertzPicouleau.triangles
+theorem OMA.solution:OMA.R_arxiv_1908_11300_R1_H1_R4.H1:=HertzPicouleau.triangles
