@@ -160,7 +160,11 @@ private lemma pencil {M : Model} (base : Base M) (pat : Pattern2 M) :
   obtain ⟨c, tc, hc⟩ : ∃ r : Fin 19, Triple M 2 13 r ∧ (r = 16 ∨ r = 17 ∨ r = 18) := by
     obtain ⟨r, u, v, w, z, t⟩ := triangle M base.1 base.2.1 2 13 (by decide) (by decide)
     have options : ∀ r : Fin 19, r ≠ 2 → r ≠ 13 → Disjoint (layout r) (layout 2) →
-        Disjoint (layout r) (layout 13) → r = 6 ∨ r = 10 ∨ r = 14 ∨ r = 15 ∨ r = 16 ∨ r = 17 ∨ r = 18 := by decide
+        Disjoint (layout r) (layout 13) → r = 6 ∨ r = 10 ∨ r = 14 ∨ r = 15 ∨ r = 16 ∨ r = 17 ∨ r = 18 := by
+      have table : ∀ t : Fin 19, t ≠ 2 → t ≠ 13 → Disjoint (layout t) (layout 2) →
+          Disjoint (layout t) (layout 13) → t ∈ ({6, 10, 14, 15, 16, 17, 18} : Finset (Fin 19)) := by
+        decide
+      simpa only [mem_insert, mem_singleton] using table
     rcases options r u v w z with rfl | rfl | rfl | rfl | hi
     · exact (no613 (triple_symm23 t)).elim
     · have bad : (13 : Fin 19) = 9 :=
