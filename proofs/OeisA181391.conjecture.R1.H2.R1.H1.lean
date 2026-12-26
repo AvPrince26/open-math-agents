@@ -61,25 +61,26 @@ private theorem advance (n : ℕ) (p : ℕ × ℕ) (h : agrees n p) (hn : n+1 < 
     · simp [code]
     · exact ⟨(h.2 y).1, (h.2 y).2.trans (Nat.le_succ _)⟩
 
-private def run (n len x w : ℕ) : ℕ × ℕ :=
-  match len with
-  | 0 => (x,w)
-  | m+1 =>
-    let p := next n x w
-    run (n+1) m p.1 p.2
+private def run (n x w : ℕ) : ℕ → ℕ × ℕ
+  | 0 => (x, w)
+  | m + 1 =>
+    let b := 4096^x
+    let z := w / b % 4096
+    let d := n+1-z
+    run (n+1) (if z = 0 then 0 else d) (w + b*d) m
 
 private theorem correct (n len : ℕ) (p : ℕ × ℕ) (h : agrees n p) (hn : n+len < 4096) :
-    agrees (n+len) (run n len p.1 p.2) := by
+    agrees (n+len) (run n p.1 p.2 len) := by
   induction len generalizing n p with
   | zero => exact h
   | succ m ih =>
     rw [run, show n+(m+1)=n+1+m by omega]
-    exact ih (n+1) _ (advance n p h (by omega)) (by omega)
+    exact ih (n+1) (next n p.1 p.2) (advance n p h (by omega)) (by omega)
 
 private theorem start : agrees 0 (0,0) := by
   simp [agrees, a, state, digit, code]
 
-private theorem witness : (run 0 2997 0 0).1 = 1001 := by decide +kernel
+private theorem witness : (run 0 0 0 2997).1 = 1001 := by decide +kernel
 
 theorem OMA.solution : OMA.R_OeisA181391_conjecture_R1_H2_R1.H1 := by
   rintro m _ rfl
