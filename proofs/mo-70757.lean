@@ -1,706 +1,1712 @@
 import OMAStatements.S_mo_70757
 
-open Set Filter Topology
-open OMA.S_mo_70757
+open OMA.S_mo_70757 Filter Topology
 
-noncomputable section
-namespace ReturnWave
+namespace OMA.P_mo_70757
 
-variable {A : Data} {u v p q e : ℝ} {i j k l n : ℕ}
-  {a : Bool} {b : Option Bool} {d w z x y : ℂ}
+section ErrorTendsto
 
-lemma pair_valid (h : Valid A) (b : Option Bool) (a : Bool) :
-    (pair A b a).1 ∈ Icc (0:ℝ) 1 ∧ (pair A b a).2 ∈ Icc (0:ℝ) 1 := by
-  obtain ⟨hp,hq,hr,hs,ht⟩ := h
-  rcases b with _|(_|_) <;> cases a <;> simp [pair, hp, hq, hr, hs, ht]
+lemma fib_ge_self (n : ℕ) : n ≤ Nat.fib (n + 1) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    match n with
+    | 0 => simp [Nat.fib_one]
+    | 1 => simp [Nat.fib_two]
+    | k + 2 =>
+      have h1 : k + 1 ≤ Nat.fib (k + 2) := ih (k + 1) (by omega)
+      have h2 : k ≤ Nat.fib (k + 1) := ih k (by omega)
+      have hpos : 1 ≤ Nat.fib (k + 1) := by
+        rcases k with _ | k'
+        · simp [Nat.fib_one]
+        · exact le_trans (by omega) h2
+      have h3 : Nat.fib (k + 2 + 1) = Nat.fib (k + 1) + Nat.fib (k + 2) := by
+        rw [show k + 2 + 1 = (k + 1) + 2 from rfl, Nat.fib_add_two]
+      omega
 
-lemma phase_norm (u : ℝ) (a : Bool) : ‖phase u a‖ = 1 := by
+lemma error_tendsto (A : Data) (hA : Valid A) : Tendsto (error A) atTop (𝓝 0) := by
+  by_cases h : regular A ∧ ¬ transparent A
+  · rcases h with ⟨hreg, hntrans⟩
+    rcases hA with ⟨hp, hq, hr, hs, ht⟩
+    have ⟨hp1, hq1, hr1, hs1, ht1⟩ := hreg
+    have hc : 0 < (1 - A.p) / (1 - A.t) := div_pos (by linarith) (by linarith)
+    have hq_nonneg : 0 ≤ (A.q + A.r) / (1 - A.q) := div_nonneg (by linarith [hq.1, hr.1]) (by linarith)
+    have hs_nonneg : 0 ≤ A.s / (1 - A.s) := div_nonneg hs.1 (by linarith)
+    have hd : 0 < (A.q + A.r) / (1 - A.q) + A.s / (1 - A.s) := by
+      have hne : A.q ≠ 0 ∨ A.r ≠ 0 ∨ A.s ≠ 0 := by
+        by_contra hcon
+        push Not at hcon
+        exact hntrans hcon
+      rcases hne with hq0 | hr0 | hs0
+      · have : 0 < A.q := lt_of_le_of_ne hq.1 (Ne.symm hq0)
+        linarith [div_pos (by linarith [hr.1] : 0 < A.q + A.r) (by linarith : 0 < 1 - A.q)]
+      · have : 0 < A.r := lt_of_le_of_ne hr.1 (Ne.symm hr0)
+        linarith [div_pos (by linarith [hq.1] : 0 < A.q + A.r) (by linarith : 0 < 1 - A.q)]
+      · have : 0 < A.s := lt_of_le_of_ne hs.1 (Ne.symm hs0)
+        linarith [div_pos this (by linarith : 0 < 1 - A.s)]
+    have hfib : Tendsto (fun j : ℕ => (Nat.fib (j + 1) : ℝ)) atTop atTop :=
+      tendsto_atTop_mono (fun j => by exact_mod_cast fib_ge_self j) tendsto_natCast_atTop_atTop
+    have hden : Tendsto (fun j : ℕ => (1 - A.p) / (1 - A.t) +
+        (Nat.fib (j + 1) : ℝ) * ((A.q + A.r) / (1 - A.q) + A.s / (1 - A.s))) atTop atTop :=
+      tendsto_atTop_mono (fun j => le_add_of_nonneg_left hc.le) (hfib.atTop_mul_const hd)
+    have hres : Tendsto (fun j : ℕ => ((1 - A.p) / (1 - A.t)) /
+        ((1 - A.p) / (1 - A.t) + (Nat.fib (j + 1) : ℝ) * ((A.q + A.r) / (1 - A.q) + A.s / (1 - A.s))))
+        atTop (𝓝 0) :=
+      tendsto_const_nhds.div_atTop hden
+    refine hres.congr (fun j => ?_)
+    simp [error, hreg, hntrans]
+  · refine tendsto_const_nhds.congr (fun j => ?_)
+    simp [error, h]
+
+end ErrorTendsto
+
+section RmsTendsto
+
+lemma wave_eq (z : ℂ) (ω τ : ℝ) :
+    wave z ω τ = z.re * Real.cos (ω * τ) - z.im * Real.sin (ω * τ) := by
+  simp [wave, Complex.mul_re, ← Complex.ofReal_mul,
+    Complex.exp_ofReal_mul_I_re, Complex.exp_ofReal_mul_I_im]
+
+lemma hasDerivAt_rms_antideriv (z : ℂ) {ω : ℝ} (hω : 0 < ω) (τ : ℝ) :
+    HasDerivAt (fun t : ℝ => (z.re ^ 2 + z.im ^ 2) / 2 * t +
+      (z.re ^ 2 - z.im ^ 2) / (4 * ω) * Real.sin (2 * ω * t) +
+      z.re * z.im / (2 * ω) * Real.cos (2 * ω * t)) (wave z ω τ ^ 2) τ := by
+  have h1 : HasDerivAt (fun t : ℝ => (z.re ^ 2 + z.im ^ 2) / 2 * t) ((z.re ^ 2 + z.im ^ 2) / 2) τ := by
+    simpa using (hasDerivAt_id τ).const_mul ((z.re ^ 2 + z.im ^ 2) / 2)
+  have h2t : HasDerivAt (fun t : ℝ => 2 * ω * t) (2 * ω) τ := by
+    simpa using (hasDerivAt_id τ).const_mul (2 * ω)
+  have h2 : HasDerivAt (fun t : ℝ => (z.re ^ 2 - z.im ^ 2) / (4 * ω) * Real.sin (2 * ω * t))
+      ((z.re ^ 2 - z.im ^ 2) / (4 * ω) * (Real.cos (2 * ω * τ) * (2 * ω))) τ :=
+    (h2t.sin).const_mul _
+  have h3 : HasDerivAt (fun t : ℝ => z.re * z.im / (2 * ω) * Real.cos (2 * ω * t))
+      (z.re * z.im / (2 * ω) * (-Real.sin (2 * ω * τ) * (2 * ω))) τ :=
+    (h2t.cos).const_mul _
+  refine HasDerivAt.congr_deriv ((h1.add h2).add h3) ?_
+  rw [wave_eq]
+  have hcos : Real.cos (2 * ω * τ) = Real.cos (ω * τ) ^ 2 - Real.sin (ω * τ) ^ 2 := by
+    rw [show 2 * ω * τ = 2 * (ω * τ) by ring, Real.cos_two_mul']
+  have hsin : Real.sin (2 * ω * τ) = 2 * Real.sin (ω * τ) * Real.cos (ω * τ) := by
+    rw [show 2 * ω * τ = 2 * (ω * τ) by ring, Real.sin_two_mul]
+  have hω0 : ω ≠ 0 := hω.ne'
+  have hsc : Real.sin (ω * τ) ^ 2 + Real.cos (ω * τ) ^ 2 = 1 := Real.sin_sq_add_cos_sq (ω * τ)
+  rw [hcos, hsin]
+  field_simp
+  linear_combination -4 * (z.re ^ 2 + z.im ^ 2) * hsc
+
+lemma rms_tendsto (z : ℂ) {ω : ℝ} (hω : 0 < ω) :
+    Tendsto (rms z ω) atTop (𝓝 (‖z‖ / Real.sqrt 2)) := by
+  let F : ℝ → ℝ := fun t => (z.re ^ 2 + z.im ^ 2) / 2 * t +
+    (z.re ^ 2 - z.im ^ 2) / (4 * ω) * Real.sin (2 * ω * t) +
+    z.re * z.im / (2 * ω) * Real.cos (2 * ω * t)
+  have hint : ∀ T : ℝ, ∫ τ in -T..T, wave z ω τ ^ 2 =
+      (z.re ^ 2 + z.im ^ 2) * T + (z.re ^ 2 - z.im ^ 2) / (2 * ω) * Real.sin (2 * ω * T) := by
+    intro T
+    have hcont : Continuous (fun t : ℝ => wave z ω t ^ 2) := by
+      simp_rw [wave_eq]
+      fun_prop
+    have hd : ∀ t ∈ Set.uIcc (-T) T, HasDerivAt F (wave z ω t ^ 2) t :=
+      fun t _ => hasDerivAt_rms_antideriv z hω t
+    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hd (hcont.intervalIntegrable (-T) T)]
+    dsimp [F]
+    have hsin : Real.sin (2 * ω * -T) = -Real.sin (2 * ω * T) := by
+      rw [show 2 * ω * -T = -(2 * ω * T) by ring, Real.sin_neg]
+    have hcos : Real.cos (2 * ω * -T) = Real.cos (2 * ω * T) := by
+      rw [show 2 * ω * -T = -(2 * ω * T) by ring, Real.cos_neg]
+    rw [hsin, hcos]
+    ring
+  have hosc : Tendsto (fun T : ℝ => (z.re ^ 2 - z.im ^ 2) / (4 * ω) * Real.sin (2 * ω * T) / T)
+      atTop (𝓝 0) := by
+    refine squeeze_zero_norm' (a := fun T : ℝ => |(z.re ^ 2 - z.im ^ 2) / (4 * ω)| / T) ?_ ?_
+    · filter_upwards [eventually_gt_atTop (0 : ℝ)] with T hT
+      rw [Real.norm_eq_abs, abs_div, abs_mul, abs_of_pos hT]
+      exact div_le_div_of_nonneg_right
+        (mul_le_of_le_one_right (abs_nonneg _) (Real.abs_sin_le_one _)) hT.le
+    · exact tendsto_const_nhds.div_atTop tendsto_id
+  have hrad : Tendsto (fun T : ℝ => (∫ τ in -T..T, wave z ω τ ^ 2) / (2 * T))
+      atTop (𝓝 ((z.re ^ 2 + z.im ^ 2) / 2)) := by
+    have hsum : Tendsto (fun T : ℝ => (z.re ^ 2 + z.im ^ 2) / 2 +
+        (z.re ^ 2 - z.im ^ 2) / (4 * ω) * Real.sin (2 * ω * T) / T)
+        atTop (𝓝 ((z.re ^ 2 + z.im ^ 2) / 2 + 0)) :=
+      tendsto_const_nhds.add hosc
+    rw [add_zero] at hsum
+    refine hsum.congr' ?_
+    filter_upwards [eventually_gt_atTop (0 : ℝ)] with T hT
+    rw [hint T]
+    have hT0 : T ≠ 0 := hT.ne'
+    field_simp
+    ring
+  have hnorm : (z.re ^ 2 + z.im ^ 2) / 2 = ‖z‖ ^ 2 / 2 := by
+    rw [Complex.sq_norm, Complex.normSq_apply]
+    ring
+  have hsqrt : Real.sqrt ((z.re ^ 2 + z.im ^ 2) / 2) = ‖z‖ / Real.sqrt 2 := by
+    rw [hnorm, Real.sqrt_div (sq_nonneg ‖z‖), Real.sqrt_sq (norm_nonneg z)]
+  rw [← hsqrt]
+  exact hrad.sqrt
+
+end RmsTendsto
+
+section FibWordProps
+
+lemma fibWord_length (n : ℕ) : (fibWord n).length = Nat.fib (n + 2) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    match n with
+    | 0 => simp [fibWord, Nat.fib_two]
+    | 1 => simp [fibWord, Nat.fib_add_two]
+    | k + 2 =>
+      simp only [fibWord, List.length_append]
+      rw [ih (k + 1) (by omega), ih k (by omega)]
+      have hfib : Nat.fib (k + 2 + 2) = Nat.fib (k + 1 + 2) + Nat.fib (k + 2) := by
+        rw [show k + 2 + 2 = (k + 2) + 2 from rfl, Nat.fib_add_two]
+        ring
+      omega
+
+lemma fibWord_nonempty (n : ℕ) : fibWord n ≠ [] := by
+  rw [← List.length_pos_iff_ne_nil, fibWord_length]
+  exact Nat.fib_pos.mpr (by omega)
+
+lemma fibWord_head (n : ℕ) : (fibWord n)[0]? = some false := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    match n with
+    | 0 => simp [fibWord]
+    | 1 => simp [fibWord]
+    | k + 2 =>
+      simp only [fibWord]
+      have hne : fibWord (k + 1) ≠ [] := fibWord_nonempty (k + 1)
+      rw [List.getElem?_append_left (List.length_pos_iff_ne_nil.mpr hne)]
+      exact ih (k + 1) (by omega)
+
+lemma fibWord_getElem_zero (n : ℕ) :
+    (fibWord n)[0]'(by rw [fibWord_length]; exact Nat.fib_pos.mpr (by omega)) = false := by
+  have h := fibWord_head n
+  rw [List.getElem?_eq_getElem (by rw [fibWord_length]; exact Nat.fib_pos.mpr (by omega))] at h
+  exact Option.some.inj h
+
+lemma fibWord_prefix_succ (n : ℕ) : fibWord n <+: fibWord (n + 1) := by
+  match n with
+  | 0 => simp [fibWord]
+  | k + 1 =>
+    simp only [fibWord]
+    exact List.prefix_append _ _
+
+lemma fibWord_prefix_le {m n : ℕ} (h : m ≤ n) : fibWord m <+: fibWord n := by
+  induction n with
+  | zero =>
+    have hm : m = 0 := by omega
+    subst hm; exact List.prefix_refl _
+  | succ n ih =>
+    rcases eq_or_lt_of_le h with rfl | hlt
+    · exact List.prefix_refl _
+    · exact (ih (by omega)).trans (fibWord_prefix_succ n)
+
+lemma fibWord_getElem_eq_layer {n k : ℕ} (hk : k < (fibWord n).length) :
+    (fibWord n)[k] = layer k := by
+  have hk_len : k < (fibWord k).length := by
+    rw [fibWord_length]
+    exact lt_of_lt_of_le (Nat.lt_succ_self k) (fib_ge_self (k + 1))
+  let m := max n k
+  have hpm : fibWord n <+: fibWord m := fibWord_prefix_le (le_max_left n k)
+  have hqm : fibWord k <+: fibWord m := fibWord_prefix_le (le_max_right n k)
+  rcases hpm with ⟨t₁, ht₁⟩
+  rcases hqm with ⟨t₂, ht₂⟩
+  have h1 : (fibWord n)[k]? = (fibWord m)[k]? := by
+    rw [← ht₁, List.getElem?_append_left hk]
+  have h2 : (fibWord k)[k]? = (fibWord m)[k]? := by
+    rw [← ht₂, List.getElem?_append_left hk_len]
+  have h3 : (fibWord n)[k]? = (fibWord k)[k]? := h1.trans h2.symm
+  rw [List.getElem?_eq_getElem hk] at h3
+  unfold layer
+  rw [← h3]
+  rfl
+
+lemma layer_zero : layer 0 = false := by
+  have h := fibWord_getElem_eq_layer (n := 0) (k := 0) (by simp [fibWord])
+  rw [← h]
+  exact fibWord_getElem_zero 0
+
+lemma layer_one : layer 1 = true := rfl
+lemma layer_two : layer 2 = false := rfl
+lemma layer_three : layer 3 = false := rfl
+
+lemma fibWord_no_tt (n : ℕ) :
+    ∀ k (hk : k + 1 < (fibWord n).length), ¬ ((fibWord n)[k] = true ∧ (fibWord n)[k + 1] = true) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    match n with
+    | 0 =>
+      intro k hk
+      simp [fibWord] at hk
+    | 1 =>
+      intro k hk
+      have hk0 : k = 0 := by simp [fibWord] at hk; omega
+      subst hk0
+      simp [fibWord]
+    | m + 2 =>
+      intro k hk
+      simp only [fibWord] at hk ⊢
+      have hk_len : k + 1 < (fibWord (m + 1)).length + (fibWord m).length := by
+        rwa [← List.length_append]
+      by_cases h1 : k + 1 < (fibWord (m + 1)).length
+      · have h2 : k < (fibWord (m + 1)).length := by omega
+        rw [List.getElem_append_left h2, List.getElem_append_left h1]
+        exact ih (m + 1) (by omega) k h1
+      · by_cases h2 : (fibWord (m + 1)).length ≤ k
+        · have hk' : k - (fibWord (m + 1)).length + 1 < (fibWord m).length := by omega
+          rw [List.getElem_append_right h2, List.getElem_append_right (by omega)]
+          have heq : k + 1 - (fibWord (m + 1)).length = k - (fibWord (m + 1)).length + 1 := by omega
+          simp only [heq]
+          exact ih m (by omega) _ hk'
+        · have heq : k + 1 = (fibWord (m + 1)).length := by omega
+          have hright : (fibWord (m + 1)).length ≤ k + 1 := by omega
+          rw [List.getElem_append_right hright]
+          have hz : k + 1 - (fibWord (m + 1)).length = 0 := by omega
+          simp only [hz, fibWord_getElem_zero]
+          intro hcon
+          cases hcon.2
+
+lemma layer_no_tt (k : ℕ) : ¬ (layer k = true ∧ layer (k + 1) = true) := by
+  have hk : k + 1 < (fibWord (k + 1)).length := by
+    rw [fibWord_length]
+    have hfib : k + 2 ≤ Nat.fib (k + 1 + 2) := fib_ge_self (k + 2)
+    omega
+  have h0 : (fibWord (k + 1))[k] = layer k := fibWord_getElem_eq_layer (by omega)
+  have h1 : (fibWord (k + 1))[k + 1] = layer (k + 1) := fibWord_getElem_eq_layer hk
+  rw [← h0, ← h1]
+  exact fibWord_no_tt (k + 1) k hk
+
+lemma fibWord_getLast (n : ℕ) :
+    (fibWord n).getLast (fibWord_nonempty n) = decide (n % 2 = 1) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    match n with
+    | 0 => simp [fibWord]
+    | 1 => simp [fibWord]
+    | m + 2 =>
+      simp only [fibWord]
+      rw [List.getLast_append_of_ne_nil _ (fibWord_nonempty m)]
+      rw [ih m (by omega)]
+      simp [Nat.add_mod]
+
+lemma layer_last (n : ℕ) :
+    layer ((fibWord n).length - 1) = decide (n % 2 = 1) := by
+  have hpos : 0 < (fibWord n).length := List.length_pos_iff_ne_nil.mpr (fibWord_nonempty n)
+  have h1 : (fibWord n)[(fibWord n).length - 1]'(Nat.sub_lt hpos Nat.zero_lt_one) = layer ((fibWord n).length - 1) :=
+    fibWord_getElem_eq_layer (Nat.sub_lt hpos Nat.zero_lt_one)
+  rw [← h1, ← List.getLast_eq_getElem (fibWord_nonempty n), fibWord_getLast]
+
+lemma fibWord_count_true (n : ℕ) : (fibWord n).count true = Nat.fib n := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    match n with
+    | 0 => simp [fibWord]
+    | 1 => simp [fibWord]
+    | m + 2 =>
+      simp only [fibWord, List.count_append]
+      rw [ih (m + 1) (by omega), ih m (by omega), Nat.fib_add_two]
+      ring
+
+end FibWordProps
+
+section PacketMatrix
+
+noncomputable def matList (A : Data) (u : ℝ) : Option Bool → List Bool → Mat
+  | _, [] => 1
+  | b, a :: l => transfer A u b a * matList A u (some a) l
+
+lemma matList_append (A : Data) (u : ℝ) (b : Option Bool) (l₁ l₂ : List Bool)
+    (h₁ : l₁ ≠ []) :
+    matList A u b (l₁ ++ l₂) = matList A u b l₁ * matList A u (some (l₁.getLast h₁)) l₂ := by
+  induction l₁ generalizing b with
+  | nil => contradiction
+  | cons x xs ih =>
+    rcases xs with _ | ⟨y, ys⟩
+    · simp [matList]
+    · have hne : y :: ys ≠ [] := by simp
+      have hlast : (x :: y :: ys).getLast h₁ = (y :: ys).getLast hne := List.getLast_cons hne
+      rw [List.cons_append, matList]
+      conv_rhs => rw [matList]
+      rw [ih (some x) hne, hlast, Matrix.mul_assoc]
+
+noncomputable def pktList (A : Data) (u : ℝ) (l : List Bool) (hl : l ≠ []) : Packet :=
+  ⟨matList A u none l, matList A u (some false) l, matList A u (some true) l, l.getLast hl⟩
+
+lemma concat_pktList (A : Data) (u : ℝ) (l₁ l₂ : List Bool) (h₁ : l₁ ≠ []) (h₂ : l₂ ≠ []) :
+    concat (pktList A u l₁ h₁) (pktList A u l₂ h₂) =
+      pktList A u (l₁ ++ l₂) (List.append_ne_nil_of_left_ne_nil h₁ l₂) := by
+  unfold concat pktList
+  simp only
+  have hlast : (l₁ ++ l₂).getLast (List.append_ne_nil_of_left_ne_nil h₁ l₂) = l₂.getLast h₂ :=
+    List.getLast_append_of_ne_nil _ h₂
+  cases h : l₁.getLast h₁
+  · simp [matList_append A u _ l₁ l₂ h₁, h, hlast]
+  · simp [matList_append A u _ l₁ l₂ h₁, h, hlast]
+
+lemma packets_eq_pktList (A : Data) (u : ℝ) (n : ℕ) :
+    packets A u n = (pktList A u (fibWord n) (fibWord_nonempty n),
+      pktList A u (fibWord (n + 1)) (fibWord_nonempty (n + 1))) := by
+  induction n with
+  | zero =>
+    ext1
+    · simp [packets, single, pktList, fibWord, matList]
+    · simp only [packets, single]
+      have hsingle : ∀ a, (⟨transfer A u none a, transfer A u (some false) a,
+          transfer A u (some true) a, a⟩ : Packet) = pktList A u [a] (by simp) := by
+        intro a; simp [pktList, matList]
+      rw [hsingle false, hsingle true, concat_pktList]
+      simp [fibWord]
+  | succ n ih =>
+    simp only [packets, ih]
+    refine Prod.ext rfl ?_
+    rw [concat_pktList]
+    rfl
+
+noncomputable def matRange (A : Data) (u : ℝ) (L : ℕ) : ℕ → Mat
+  | k => if hk : k < L then
+      transfer A u (before k) (layer k) * matRange A u L (k + 1)
+    else 1
+termination_by k => L - k
+
+lemma matRange_eq_matList_drop (A : Data) (u : ℝ) (n k : ℕ) (hk : k ≤ (fibWord n).length) :
+    matRange A u (fibWord n).length k = matList A u (before k) ((fibWord n).drop k) := by
+  have hd : ∀ m, ∀ k ≤ (fibWord n).length, (fibWord n).length - k = m →
+      matRange A u (fibWord n).length k = matList A u (before k) ((fibWord n).drop k) := by
+    intro m
+    induction m with
+    | zero =>
+      intro k hk hmk
+      have hkeq : k = (fibWord n).length := by omega
+      subst hkeq
+      rw [matRange, dif_neg (lt_irrefl _)]
+      simp [matList]
+    | succ m ih =>
+      intro k hk hmk
+      have hlt : k < (fibWord n).length := by omega
+      rw [matRange, dif_pos hlt]
+      have hdrop : (fibWord n).drop k = (fibWord n)[k] :: (fibWord n).drop (k + 1) :=
+        List.drop_eq_getElem_cons hlt
+      rw [hdrop, matList, fibWord_getElem_eq_layer hlt]
+      have hbef : before (k + 1) = some (layer k) := rfl
+      rw [← hbef, ih (k + 1) (by omega) (by omega)]
+  exact hd ((fibWord n).length - k) k hk rfl
+
+lemma packets_air_eq_matRange (A : Data) (u : ℝ) (n : ℕ) :
+    (packets A u n).1.air = matRange A u (fibWord n).length 0 := by
+  rw [packets_eq_pktList, pktList]
+  simpa [before] using (matRange_eq_matList_drop A u n 0 (Nat.zero_le _)).symm
+
+end PacketMatrix
+
+section PairProps
+
+lemma pair_mem_Icc (A : Data) (hA : Valid A) (b : Option Bool) (a : Bool) :
+    (pair A b a).1 ∈ Set.Icc (0 : ℝ) 1 ∧ (pair A b a).2 ∈ Set.Icc (0 : ℝ) 1 := by
+  rcases hA with ⟨hp, hq, hr, hs, ht⟩
+  cases b with
+  | none => simp [pair, hp, ht]
+  | some b => cases b <;> cases a <;> simp [pair, hq, hr, hs]
+
+lemma pair_lt_one (A : Data) (hreg : regular A) (b : Option Bool) (a : Bool) :
+    (pair A b a).1 < 1 ∧ (pair A b a).2 < 1 := by
+  rcases hreg with ⟨hp, hq, hr, hs, ht⟩
+  cases b with
+  | none => simpa [pair] using ⟨hp, ht⟩
+  | some b => cases b <;> cases a <;> simp [pair, hp, hq, hr, hs, ht]
+
+lemma norm_phase (u : ℝ) (a : Bool) : ‖phase u a‖ = 1 := by
   unfold phase
   exact Complex.norm_exp_ofReal_mul_I _
 
-/-- Scalar estimate for the downward and upward recursions. -/
-lemma weighted (hp : p ∈ Icc (0:ℝ) 1) (hw : ‖w‖ = 1)
-    {X Y : ℝ} (hx : ‖x‖ ≤ X) (hy : ‖y‖ ≤ Y) :
-    ‖(p:ℂ) * x + (1-(p:ℂ)) * w * y‖ ≤ p * X + (1-p) * Y := by
-  apply (norm_add_le _ _).trans
-  rw [norm_mul, norm_mul, norm_mul, hw, mul_one, ← Complex.ofReal_one, ← Complex.ofReal_sub,
-    Complex.norm_real, Complex.norm_real, Real.norm_eq_abs, Real.norm_eq_abs,
-    abs_of_nonneg hp.1, abs_of_nonneg (sub_nonneg.mpr hp.2)]
-  exact add_le_add (mul_le_mul_of_nonneg_left hx hp.1)
-    (mul_le_mul_of_nonneg_left hy (sub_nonneg.mpr hp.2))
-
-lemma weighted' (hq : q ∈ Icc (0:ℝ) 1) (hw : ‖w‖ = 1)
-    {X Y : ℝ} (hx : ‖x‖ ≤ X) (hy : ‖y‖ ≤ Y) :
-    ‖w * ((1-(q:ℂ)) * x + (q:ℂ) * w * y)‖ ≤ (1-q) * X + q * Y := by
-  rw [norm_mul, hw, one_mul]
-  simpa using weighted (p := 1-q) ⟨sub_nonneg.mpr hq.2, sub_le_self _ hq.1⟩ hw hx hy
-
-def massStep (A : Data) (f : Bool → ℕ → ℝ) : Bool → ℕ → ℝ
-  | false, j =>
-    let P := (pair A (before j) (layer j)).1
-    P * f true j + (1-P) * f false (j+1)
-  | true, 0 => 1
-  | true, j+1 =>
-    let Q := (pair A (before j) (layer j)).2
-    (1-Q) * f true j + Q * f false (j+1)
-
-def mass (A : Data) (n : ℕ) :=
-  (massStep A)^[n] (fun d j => if d = true ∧ j = 0 then 1 else 0)
-
-lemma mass_succ (A : Data) (n : ℕ) : mass A (n+1) = massStep A (mass A n) :=
-  Function.iterate_succ_apply' _ _ _
-
-lemma paths_succ (A : Data) (u : ℝ) (n : ℕ) :
-    paths A u (n+1) = next A u (paths A u n) := Function.iterate_succ_apply' _ _ _
-
-lemma paths_out (A : Data) (u : ℝ) (n : ℕ) : paths A u n true 0 = 1 := by
-  cases n
-  · simp [paths]
-  · rw [paths_succ, next]
-
-lemma mass_out (A : Data) (n : ℕ) : mass A n true 0 = 1 := by
-  cases n
-  · simp [mass]
-  · rw [mass_succ, massStep]
-
-lemma mass_le (h : Valid A) (n : ℕ) (d : Bool) (j : ℕ) : mass A n d j ≤ 1 := by
-  induction n generalizing d j with
-  | zero => simp only [mass, Function.iterate_zero_apply]; split <;> norm_num
-  | succ n ih =>
-    rw [mass_succ]
-    cases d with
-    | false =>
-      have hp := (pair_valid h (before j) (layer j)).1
-      rw [massStep]
-      nlinarith [hp.1, hp.2, ih true j, ih false (j+1)]
-    | true =>
-      cases j with
-      | zero => exact le_rfl
-      | succ j =>
-        have hp := (pair_valid h (before j) (layer j)).2
-        rw [massStep]
-        nlinarith [hp.1, hp.2, ih true j, ih false (j+1)]
-
-lemma paths_bound (h : Valid A) (u : ℝ) (n : ℕ) (d : Bool) (j : ℕ) :
-    ‖paths A u n d j‖ ≤ mass A n d j := by
-  induction n generalizing d j with
-  | zero => simp only [mass, paths, Function.iterate_zero_apply]; split <;> simp
-  | succ n ih =>
-    rw [mass_succ, paths_succ]
-    rcases d with _|_
-    · exact weighted (pair_valid h _ _).1 (phase_norm u _) (ih true j) (ih false (j+1))
-    cases j with
-    | zero => exact (norm_one (α := ℂ)).le
-    | succ j =>
-      exact weighted' (pair_valid h _ _).2 (phase_norm u _) (ih true j) (ih false (j+1))
-
-/-- The additional amplitude is bounded by the additional returning mass. -/
-lemma paths_diff (h : Valid A) (u : ℝ) {m n : ℕ} (hn : n ≤ m) (d : Bool) (j : ℕ) :
-    ‖paths A u m d j - paths A u n d j‖ ≤ mass A m d j - mass A n d j := by
-  induction n generalizing m d j with
-  | zero =>
-    by_cases hd : d = true ∧ j = 0
-    · obtain ⟨rfl, rfl⟩ := hd
-      simp [paths_out, mass_out]
-    · have hc : paths A u 0 d j = 0 := by simp [paths, hd]
-      have hr : mass A 0 d j = 0 := by simp [mass, hd]
-      rw [hc, hr, sub_zero, sub_zero]
-      exact paths_bound h u m d j
-  | succ n ih =>
-    obtain _|m := m
-    · omega
-    have hx := ih (Nat.le_of_succ_le_succ hn) true j
-    have hy := ih (Nat.le_of_succ_le_succ hn) false (j+1)
-    rw [paths_succ, paths_succ, mass_succ, mass_succ]
-    cases d with
-    | false =>
-      have hv := weighted (pair_valid h (before j) (layer j)).1 (phase_norm u (layer j)) hx hy
-      simp only [next, massStep]
-      convert hv using 1
-      · congr 1; ring
-      · ring
-    | true =>
-      cases j with
-      | zero => simp [next, massStep]
-      | succ j =>
-        have hv := weighted' (pair_valid h (before j) (layer j)).2 (phase_norm u (layer j))
-          (ih (Nat.le_of_succ_le_succ hn) true j) (ih (Nat.le_of_succ_le_succ hn) false (j+1))
-        simp only [next, massStep]
-        convert hv using 1
-        · congr 1; ring
-        · ring
-
-lemma paths_limit (h : Valid A) (u : ℝ) (d : Bool) (j : ℕ) :
-    ∃ z : ℂ, Tendsto (fun n => paths A u n d j) atTop (𝓝 z) := by
-  have hm : Monotone (fun n => mass A n d j) := by
-    intro m n hmn
-    exact sub_nonneg.mp ((norm_nonneg _).trans (paths_diff h u hmn d j))
-  have ht := tendsto_atTop_ciSup hm (show BddAbove (range fun n => mass A n d j) from
-    ⟨1, by rintro _ ⟨n,rfl⟩; exact mass_le h n d j⟩)
-  apply cauchySeq_tendsto_of_complete
-  rw [Metric.cauchySeq_iff]
-  intro ε hε
-  obtain ⟨N,hN⟩ := Metric.cauchySeq_iff.mp ht.cauchySeq ε hε
-  refine ⟨N, fun m hm n hn => ?_⟩
-  rcases le_total n m with hnm|hmn
-  · rw [dist_eq_norm]
-    exact (paths_diff h u hnm d j).trans_lt
-      ((le_abs_self _).trans_lt (by simpa [Real.dist_eq] using hN m hm n hn))
-  · rw [dist_comm, dist_eq_norm]
-    exact (paths_diff h u hmn d j).trans_lt
-      ((le_abs_self _).trans_lt (by simpa [Real.dist_eq] using hN n hn m hm))
-
-structure Orbit (A : Data) (u : ℝ) where
-  val : Bool → ℕ → ℂ
-  conv : ∀ d j, Tendsto (fun n => paths A u n d j) atTop (𝓝 (val d j))
-
-def build (h : Valid A) (u : ℝ) : Orbit A u :=
-  ⟨fun d j => (paths_limit h u d j).choose, fun d j => (paths_limit h u d j).choose_spec⟩
-
-lemma Orbit.bound (V : Orbit A u) (h : Valid A) (d : Bool) (j : ℕ) :
-    ‖V.val d j‖ ≤ 1 :=
-  le_of_tendsto (V.conv d j).norm (Eventually.of_forall fun n =>
-    (paths_bound h u n d j).trans (mass_le h n d j))
-
-lemma Orbit.air (V : Orbit A u) : V.val true 0 = 1 :=
-  tendsto_nhds_unique (V.conv true 0) (by simp [paths_out])
-
-lemma Orbit.fixed (V : Orbit A u) : V.val = next A u V.val := by
-  have hc : Continuous (next A u) := by
-    refine continuous_pi fun d => continuous_pi fun j => ?_
-    rcases d with _|_
-    · simp only [next]; fun_prop
-    cases j <;> simp only [next] <;> fun_prop
-  have ht : Tendsto (paths A u) atTop (𝓝 V.val) :=
-    tendsto_pi_nhds.mpr fun d => tendsto_pi_nhds.mpr (V.conv d)
-  exact tendsto_nhds_unique (ht.comp (tendsto_add_atTop_nat 1))
-    ((hc.tendsto _ |>.comp ht).congr (fun n => (paths_succ A u n).symm))
-
-/-- A reverse mirror prevents every path starting below it from emerging. -/
-lemma behind (hq : (pair A (before j) (layer j)).2 = 1) (u : ℝ)
-    (n : ℕ) (d : Bool) (k : ℕ) (hk : j < k) : paths A u n d k = 0 := by
-  induction n generalizing d k with
-  | zero => simp [paths, show k ≠ 0 by omega]
-  | succ n ih =>
-    rw [paths_succ]
-    cases d with
-    | false => simp [next, ih true k hk, ih false (k+1) (by omega)]
-    | true =>
-      obtain _|k := k
-      · omega
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ hk) with rfl|hlt
-      · simp [next, hq, ih false (j+1) hk]
-      · simp [next, ih true k hlt, ih false (k+1) hk]
-
-lemma Orbit.mirror (V : Orbit A u) (hq : (pair A (before j) (layer j)).2 = 1) :
-    V.val false (j+1) = 0 :=
-  tendsto_nhds_unique (V.conv false (j+1)) (by
-    exact tendsto_const_nhds.congr
-      (fun n => (behind hq u n false (j+1) (Nat.lt_succ_self _)).symm))
-
-lemma transparent_down (ha : transparent A) (u : ℝ) (n j : ℕ) :
-    paths A u n false (j+1) = 0 := by
-  induction n generalizing j with
-  | zero => simp [paths]
-  | succ n ih =>
-    have h : (pair A (before (j+1)) (layer (j+1))).1 = 0 := by
-      obtain ⟨hq,hr,hs⟩ := ha
-      rw [before]
-      cases layer j <;> cases layer (j+1) <;> simp [pair, hq, hr, hs]
-    simp [paths_succ, next, h, ih]
-
-lemma Orbit.clear (V : Orbit A u) (ha : transparent A) : V.val false 0 = (A.p:ℂ) := by
-  have he : V.val false 1 = 0 := tendsto_nhds_unique (V.conv false 1)
-    (by simp [transparent_down ha])
-  have hd := congrFun (congrFun V.fixed false) 0
-  simpa [next, before, pair, he, V.air] using hd
-
-def denom (q : ℝ) (w z : ℂ) : ℂ := 1 - (q:ℂ) * w^2 * z
-
-def pull (p q : ℝ) (w z : ℂ) : ℂ :=
-  if q = 1 then (p:ℂ) else ((1-(p:ℂ)-(q:ℂ))*w^2*z+p) / denom q w z
-
-def escape (p q e : ℝ) := if q = 1 then 0 else (1-p)*e / (1-q+q*e)
-
-lemma escape_nonneg (hp : p ∈ Icc (0:ℝ) 1) (hq : q ∈ Icc (0:ℝ) 1) (he : 0 ≤ e) :
-    0 ≤ escape p q e := by
-  rw [escape]
-  split
-  · exact le_rfl
-  · exact div_nonneg (mul_nonneg (sub_nonneg.mpr hp.2) he)
-      (add_nonneg (sub_nonneg.mpr hq.2) (mul_nonneg hq.1 he))
-
-lemma denom_lower (hq : 0 ≤ q) (hw : ‖w‖ = 1) (hz : ‖z‖ ≤ 1-e) :
-    1-q+q*e ≤ ‖denom q w z‖ := by
-  have h := norm_sub_norm_le (1:ℂ) ((q:ℂ) * w^2 * z)
-  rw [norm_one, norm_mul, norm_mul, norm_pow, hw, one_pow, mul_one, Complex.norm_real,
-    Real.norm_eq_abs, abs_of_nonneg hq] at h
-  exact le_trans (by nlinarith) h
-
-lemma denom_ne (hq : q ∈ Icc (0:ℝ) 1) (hl : q ≠ 1) (hw : ‖w‖ = 1)
-    (he : 0 ≤ e) (hz : ‖z‖ ≤ 1-e) : denom q w z ≠ 0 :=
-  norm_pos_iff.mp <| lt_of_lt_of_le (add_pos_of_pos_of_nonneg
-    (sub_pos.mpr (hq.2.lt_of_ne hl)) (mul_nonneg hq.1 he)) (denom_lower hq.1 hw hz)
-
-lemma pull_bound (hp : p ∈ Icc (0:ℝ) 1) (hq : q ∈ Icc (0:ℝ) 1) (hw : ‖w‖ = 1)
-    (he : 0 ≤ e) (hz : ‖z‖ ≤ 1-e) :
-    ‖pull p q w z‖ ≤ 1 - escape p q e := by
-  by_cases h : q = 1
-  · simpa [pull, escape, h, Complex.norm_real, abs_of_nonneg hp.1] using hp.2
-  have hd := denom_ne hq h hw he hz
-  have hl := denom_lower hq.1 hw hz
-  have ht : 0 < 1-q+q*e := add_pos_of_pos_of_nonneg (sub_pos.mpr (hq.2.lt_of_ne h))
-    (mul_nonneg hq.1 he)
-  have hpi := sub_nonneg.mpr hp.2
-  have hqi := sub_nonneg.mpr hq.2
-  have heq : pull p q w z = (p:ℂ) +
-      (1-(p:ℂ))*(1-(q:ℂ))*w^2*z / denom q w z := by
-    rw [pull, if_neg h]
-    field_simp
-    unfold denom
-    ring
-  rw [heq, escape, if_neg h]
-  refine (norm_add_le _ _).trans ?_
-  rw [norm_div, norm_mul, norm_mul, norm_mul, norm_pow, hw, one_pow, mul_one,
-    ← Complex.ofReal_one, ← Complex.ofReal_sub, ← Complex.ofReal_sub]
-  simp only [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hp.1, abs_of_nonneg hpi,
-    abs_of_nonneg hqi]
-  calc
-    _ ≤ p + (1-p)*(1-q)*(1-e)/(1-q+q*e) := by
-      apply add_le_add_right
-      exact (div_le_div_of_nonneg_left (by positivity) ht hl).trans
-        (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hz (by positivity)) ht.le)
-    _ = _ := by field_simp; ring
-
-lemma propagated {x' y' : ℂ} (hq : q ∈ Icc (0:ℝ) 1) (hw : ‖w‖ = 1)
-    (hp : p ∈ Icc (0:ℝ) 1) (he : 0 ≤ e) (hz : ‖z‖ ≤ 1-e) (h : ‖x'-z*y'‖ ≤ e)
-    (hx : x = (p:ℂ)*y + (1-p)*w*x')
-    (hy : y' = w*((1-(q:ℂ))*y + q*w*x')) (hm : q = 1 → x' = 0) :
-    ‖x - pull p q w z * y‖ ≤ escape p q e := by
-  by_cases hq' : q = 1
-  · simp [pull, escape, hq', hx, hm hq']
-  have hd := denom_ne hq hq' hw he hz
-  have hl := denom_lower hq.1 hw hz
-  have ht : 0 < 1-q+q*e := add_pos_of_pos_of_nonneg (sub_pos.mpr (hq.2.lt_of_ne hq'))
-    (mul_nonneg hq.1 he)
-  have hpi := sub_nonneg.mpr hp.2
-  have heq : x - pull p q w z * y = (1-p)*w*(x'-z*y')/denom q w z := by
-    rw [hx, hy, pull, if_neg hq']
-    field_simp
-    unfold denom
-    ring
-  rw [heq, norm_div, norm_mul, norm_mul, hw, mul_one,
-    ← Complex.ofReal_one, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_nonneg hpi, escape, if_neg hq']
-  exact (div_le_div_of_nonneg_left (by positivity) ht hl).trans
-    (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left h hpi) ht.le)
-
-def amp (A : Data) (u : ℝ) : Option Bool → List Bool → ℂ
-  | _, [] => 0
-  | b, a::L => pull (pair A b a).1 (pair A b a).2 (phase u a) (amp A u (some a) L)
-
-def loss (A : Data) : Option Bool → List Bool → ℝ
-  | _, [] => 1
-  | b, a::L => escape (pair A b a).1 (pair A b a).2 (loss A (some a) L)
-
-lemma loss_nonneg (h : Valid A) (b : Option Bool) (L : List Bool) : 0 ≤ loss A b L := by
-  induction L generalizing b with
-  | nil => exact zero_le_one
-  | cons a L ih => exact escape_nonneg (pair_valid h b a).1 (pair_valid h b a).2 (ih _)
-
-lemma amp_le (h : Valid A) (u : ℝ) (b : Option Bool) (L : List Bool) :
-    ‖amp A u b L‖ ≤ 1 - loss A b L := by
-  induction L generalizing b with
-  | nil => simp [amp, loss]
-  | cons a L ih =>
-    exact pull_bound (pair_valid h b a).1 (pair_valid h b a).2 (phase_norm u a)
-      (loss_nonneg h _ L) (ih _)
-
-/-- Comparison of a finite prefix with the chronological path sum.
-The escape bound is propagated backwards one layer at a time. -/
-lemma amp_error (h : Valid A) (V : Orbit A u) (L : List Bool) (j : ℕ)
-    (ha : ∀ i, ∀ hi : i < L.length, L[i] = layer (j+i)) :
-    ‖V.val false j - amp A u (before j) L * V.val true j‖ ≤ loss A (before j) L := by
-  induction L generalizing j with
-  | nil => simpa [amp, loss] using V.bound h false j
-  | cons a L ih =>
-    have he : a = layer j := ha 0 (by simp)
-    subst a
-    have hh := ih (j+1) (fun i hi => by
-      rw [Nat.add_assoc, Nat.add_comm 1 i]
-      exact ha (i+1) (by simpa using hi))
-    rw [before] at hh
-    rw [amp, loss]
-    exact propagated (pair_valid h _ _).2 (phase_norm u _) (pair_valid h _ _).1
-      (loss_nonneg h _ _) (amp_le h _ _ _) hh
-      (congrFun (congrFun V.fixed false) j)
-      (congrFun (congrFun V.fixed true) (j+1)) V.mirror
-
-lemma fib_length (n : ℕ) : n < (fibWord n).length := by
-  induction n using Nat.twoStepInduction with
-  | zero => simp [fibWord]
-  | one => simp [fibWord]
-  | more n ha hb => rw [fibWord, List.length_append]; omega
-
-lemma first_fib (n : ℕ) : ∃ L, fibWord n = false::L := by
-  induction n using Nat.twoStepInduction with
-  | zero => exact ⟨[],rfl⟩
-  | one => exact ⟨[true],rfl⟩
-  | more n _ hb =>
-    obtain ⟨L, hL⟩ := hb
-    rw [fibWord, hL]
-    exact ⟨_,rfl⟩
-
-lemma fib_extend (n : ℕ) : List.IsPrefix (fibWord n) (fibWord (n+1)) := by
-  cases n with
-  | zero => exact ⟨[true],rfl⟩
-  | succ n => rw [fibWord]; exact List.prefix_append _ _
-
-lemma fib_prefix (h : i ≤ n) : List.IsPrefix (fibWord i) (fibWord n) := by
-  induction n, h using Nat.le_induction with
-  | base => exact List.prefix_refl _
-  | succ k _ ih => exact ih.trans (fib_extend _)
-
-lemma fib_layer (n : ℕ) (i : ℕ) (hi : i < (fibWord n).length) :
-    (fibWord n)[i] = layer i := by
-  rw [layer, List.getElem?_eq_getElem (fib_length i), Option.getD_some]
-  rcases le_total n i with h|h
-  · exact (fib_prefix h).getElem hi
-  · exact ((fib_prefix h).getElem (fib_length i)).symm
-
-lemma fib_error (h : Valid A) (V : Orbit A u) (n : ℕ) :
-    ‖V.val false 0 - amp A u none (fibWord n)‖ ≤ loss A none (fibWord n) := by
-  simpa [before, V.air] using
-    amp_error h V (fibWord n) 0 (by simpa using fib_layer n)
-
-def wordMat (A : Data) (u : ℝ) : Option Bool → List Bool → Mat
-  | _, [] => 1
-  | b, a::L => transfer A u b a * wordMat A u (some a) L
-
-lemma wordMat_append {L : List Bool} (ha : L.getLast? = some a) (M : List Bool)
-    (A : Data) (u : ℝ) (b : Option Bool) :
-    wordMat A u b (L++M) = wordMat A u b L * wordMat A u (some a) M := by
-  induction L generalizing b with
-  | nil => simp at ha
-  | cons c L ih =>
-    rw [List.cons_append, wordMat, wordMat]
-    cases L with
-    | nil => simp at ha; subst c; simp [wordMat]
-    | cons d L => rw [ih (by simpa using ha), Matrix.mul_assoc]
-
-def pick (X : Packet) : Option Bool → Mat
-  | none => X.air
-  | some false => X.zero
-  | some true => X.one
-
-def Represents (A : Data) (u : ℝ) (X : Packet) (L : List Bool) : Prop :=
-  L.getLast? = some X.last ∧ ∀ b, pick X b = wordMat A u b L
-
-lemma one_rep (A : Data) (u : ℝ) (a : Bool) :
-    Represents A u (single A u a) [a] := by
-  refine ⟨rfl, fun b => ?_⟩
-  rcases b with _|(_|_) <;> simp [pick, wordMat, single]
-
-lemma Represents.concat_rep {X Y : Packet} {L M : List Bool}
-    (hx : Represents A u X L) (hy : Represents A u Y M) :
-    Represents A u (concat X Y) (L++M) := by
-  constructor
-  · rw [List.getLast?_append, hy.1]
-    rfl
-  intro b
-  rw [wordMat_append hx.1, ← hx.2, ← hy.2]
-  rcases b with _|(_|_) <;> cases h : X.last <;> simp [concat, pick, h]
-
-lemma packets_rep (A : Data) (u : ℝ) (n : ℕ) :
-    Represents A u (packets A u n).1 (fibWord n) ∧
-    Represents A u (packets A u n).2 (fibWord (n+1)) := by
-  induction n with
-  | zero => exact ⟨one_rep _ _ _, (one_rep _ _ false).concat_rep (one_rep _ _ true)⟩
-  | succ n ih =>
-    rw [packets, fibWord]
-    exact ⟨ih.2, ih.2.concat_rep ih.1⟩
-
-lemma quotient (h : Valid A) (u : ℝ) (b : Option Bool) (L : List Bool) :
-    let M := wordMat A u b L
-    M 1 1 ≠ 0 ∧ M 0 1 = amp A u b L * M 1 1 := by
-  induction L generalizing b with
-  | nil => simp [wordMat, amp]
-  | cons a L ih =>
-    let M := wordMat A u (some a) L
-    let P := (pair A b a).1
-    let Q := (pair A b a).2
-    let w := phase u a
-    let z := amp A u (some a) L
-    have hn : M 1 1 ≠ 0 := (ih _).1
-    have hz : M 0 1 = z * M 1 1 := (ih _).2
-    by_cases hq : Q = 1
-    · simp only [wordMat, amp, transfer, pull, show (pair A b a).2 = 1 from hq, if_true,
-        Matrix.mul_apply, Fin.sum_univ_two]
-      simpa [M] using hn
-    have hd : denom Q w z ≠ 0 := denom_ne (pair_valid h _ _).2 hq
-      (phase_norm u a) (loss_nonneg h _ L) (amp_le h u _ L)
-    have hh : (transfer A u b a * M) 1 1 = denom Q w z * M 1 1 := by
-      rw [transfer, if_neg hq, Matrix.mul_apply, Fin.sum_univ_two, hz]
-      simp [denom, Q, w]
-      ring
-    change (transfer A u b a * M) 1 1 ≠ 0 ∧
-      (transfer A u b a * M) 0 1 = pull P Q w z * (transfer A u b a * M) 1 1
-    rw [hh]
-    refine ⟨mul_ne_zero hd hn, ?_⟩
-    rw [pull, if_neg hq, ← mul_assoc, div_mul_cancel₀ _ hd,
-      transfer, if_neg hq, Matrix.mul_apply, Fin.sum_univ_two, hz]
-    simp [P, Q, w]
-    ring
-
-lemma packet_value (h : Valid A) (u : ℝ) (n : ℕ) :
-    let M := (packets A u n).1.air
-    M 1 1 ≠ 0 ∧ M 0 1 / M 1 1 = amp A u none (fibWord n) := by
-  have he : (packets A u n).1.air = wordMat A u none (fibWord n) :=
-    (packets_rep A u n).1.2 none
-  rw [he]
-  have hq := quotient h u none (fibWord n)
-  exact ⟨hq.1, (div_eq_iff hq.1).mpr hq.2⟩
-
-/-- The mismatch of the two transmission probabilities telescopes
-because the medium has only two layer types. -/
-def weight (A : Data) : Option Bool → ℝ
-  | none => (1-A.p)/(1-A.t)
-  | some false => 1
-  | some true => (1-A.r)/(1-A.q)
-
-def charge (A : Data) (b : Option Bool) (a : Bool) :=
-  weight A b * (pair A b a).1 / (1 - (pair A b a).1)
-
-def resistance (A : Data) : Option Bool → List Bool → ℝ
-  | _, [] => 0
-  | b, a::L => charge A b a + resistance A (some a) L
-
-def basic (A : Data) := (A.q+A.r)/(1-A.q) + A.s/(1-A.s)
-
-lemma strict (hr : regular A) (b : Option Bool) (a : Bool) :
-    (pair A b a).1 < 1 ∧ (pair A b a).2 < 1 := by
-  obtain ⟨hp,hq,hr,hs,ht⟩ := hr
-  rcases b with _|(_|_) <;> cases a <;> simp [pair, hp,hq,hr,hs,ht]
-
-lemma weight_pos (hr : regular A) (b : Option Bool) : 0 < weight A b := by
-  obtain ⟨hp,hq,hr,hs,ht⟩ := hr
-  rcases b with _|(_|_)
-  · exact div_pos (sub_pos.mpr hp) (sub_pos.mpr ht)
-  · exact zero_lt_one
-  · exact div_pos (sub_pos.mpr hr) (sub_pos.mpr hq)
-
-lemma balance (hr : regular A) (h : b ≠ none ∨ a = false) :
-    weight A b * (1-(pair A b a).2) = weight A (some a) * (1-(pair A b a).1) := by
-  have ht := (sub_pos.mpr hr.2.2.2.2).ne'
-  have hq := (sub_pos.mpr hr.2.1).ne'
-  rcases b with _|(_|_) <;> cases a <;> simp [weight, pair, ht, hq] at *
-
-lemma charge_nonneg (h : Valid A) (hr : regular A) (b : Option Bool) (a : Bool) :
-    0 ≤ charge A b a := div_nonneg
-      (mul_nonneg (weight_pos hr _).le (pair_valid h _ _).1.1)
-      (sub_nonneg.mpr (pair_valid h _ _).1.2)
-
-lemma resist_nonneg (h : Valid A) (hr : regular A) (b : Option Bool) (L : List Bool) :
-    0 ≤ resistance A b L := by
-  induction L generalizing b with
-  | nil => exact le_rfl
-  | cons a L ih => exact add_nonneg (charge_nonneg h hr b a) (ih _)
-
-lemma add_resist (b : Option Bool) (L M : List Bool) :
-    ∃ c, resistance A b (L++M) = resistance A b L + resistance A c M := by
-  induction L generalizing b with
-  | nil => exact ⟨b, by simp [resistance]⟩
-  | cons a L ih =>
-    obtain ⟨c,hc⟩ := ih (some a)
-    exact ⟨c, by simp only [List.cons_append, resistance, hc, add_assoc]⟩
-
-lemma transfer_real {w v R : ℝ} (hp : p < 1) (hq : q < 1) (hw : 0 < w)
-    (hv : 0 < v) (hr : 0 ≤ R) (h : w*(1-q) = v*(1-p)) :
-    escape p q (v/(v+R)) = w / (w + (w*p/(1-p) + R)) := by
-  rw [escape, if_neg hq.ne]
-  have hp' := sub_pos.mpr hp
-  have he : v = w*(1-q)/(1-p) := (eq_div_iff hp'.ne').mpr h.symm
-  have hm : w + (w*p/(1-p) + R) = w/(1-p)+R := by field_simp; ring
-  rw [hm]
-  have hv' : 0 < v+R := by positivity
-  have ht : 1-q+q*(v/(v+R)) = (v+(1-q)*R)/(v+R) := by
-    field_simp
-    ring
-  rw [ht]
-  have hq' := sub_pos.mpr hq
-  field_simp
-  rw [he]
-  field_simp
-
-lemma loss_formula (h : Valid A) (hr : regular A) (b : Option Bool) (L : List Bool)
-    (hl : b ≠ none ∨ L.head? = some false) :
-    loss A b L = weight A b / (weight A b + resistance A b L) := by
-  induction L generalizing b with
-  | nil => simp [loss, resistance, (weight_pos hr b).ne']
-  | cons a L ih =>
-    rw [loss, resistance, ih _ (Or.inl (by simp))]
-    exact transfer_real (strict hr b a).1 (strict hr b a).2 (weight_pos hr b)
-      (weight_pos hr (some a)) (resist_nonneg h hr _ _) (balance hr (by simpa using hl))
-
-lemma basic_pos (h : Valid A) (hr : regular A) (ht : ¬transparent A) : 0 < basic A := by
-  have hq := h.2.1.1
-  have hR := h.2.2.1.1
-  have hs := h.2.2.2.1.1
-  have h₁ := sub_pos.mpr hr.2.1
-  have h₂ := sub_pos.mpr hr.2.2.2.1
-  by_cases ha : 0 < A.q+A.r
-  · exact add_pos_of_pos_of_nonneg (div_pos ha h₁) (div_nonneg hs h₂.le)
-  have hb : 0 < A.s := lt_of_le_of_ne hs fun he =>
-    ht ⟨by linarith, by linarith, he.symm⟩
-  exact add_pos_of_nonneg_of_pos (div_nonneg (by linarith) h₁.le) (div_pos hb h₂)
-
-lemma first_cost (h : Valid A) (hr : regular A) (L : List Bool) (b : Option Bool) :
-    basic A ≤ resistance A b (false::true::false::false::L) := by
-  have he : charge A (some false) true + charge A (some true) false +
-      charge A (some false) false = basic A := by
-    have hq := sub_pos.mpr hr.2.1
-    have hR := sub_pos.mpr hr.2.2.1
-    simp [charge, weight, pair, basic]
-    field_simp
-  simp only [resistance]
-  linarith [charge_nonneg h hr b false, resist_nonneg h hr (some false) L]
-
-lemma fib_four (n : ℕ) : ∃ L, fibWord (n+3) = false::true::false::false::L := by
-  obtain ⟨L, hL⟩ := fib_prefix (show 3 ≤ n+3 by omega)
-  exact ⟨true::L, hL.symm⟩
-
-lemma fib_resist (h : Valid A) (hr : regular A) (n : ℕ) (b : Option Bool) :
-    (Nat.fib (n+1):ℝ) * basic A ≤ resistance A b (fibWord (n+3)) := by
-  induction n using Nat.twoStepInduction generalizing b with
-  | zero =>
-    obtain ⟨L, hL⟩ := fib_four 0
-    rw [hL]
-    simpa using first_cost h hr L b
-  | one =>
-    obtain ⟨L, hL⟩ := fib_four 1
-    rw [hL]
-    simpa using first_cost h hr L b
-  | more n ih ih' =>
-    rw [show n+2+3 = n+3+2 by omega, fibWord]
-    obtain ⟨c,hc⟩ := add_resist (A := A) b (fibWord (n+3+1)) (fibWord (n+3))
-    rw [hc, show n+2+1 = n+1+2 by omega, Nat.fib_add_two, Nat.cast_add, add_mul,
-      add_comm (_ * basic A)]
-    exact add_le_add (ih' b) (ih c)
-
-lemma loss_zero (h : ¬ regular A) (hv : Valid A) (n : ℕ) :
-    loss A none (fibWord (n+3)) = 0 := by
-  obtain ⟨L,hL⟩ := fib_four n
-  have hp := hv.1.2
-  have hq := hv.2.1.2
-  have hr := hv.2.2.1.2
-  have hs := hv.2.2.2.1.2
-  have ht := hv.2.2.2.2.2
-  have hit : A.p = 1 ∨ A.q = 1 ∨ A.r = 1 ∨ A.s = 1 ∨ A.t = 1 := by
-    by_contra! hx
-    exact h ⟨hp.lt_of_ne hx.1, hq.lt_of_ne hx.2.1, hr.lt_of_ne hx.2.2.1,
-      hs.lt_of_ne hx.2.2.2.1, ht.lt_of_ne hx.2.2.2.2⟩
-  rw [hL]
-  rcases hit with he|he|he|he|he <;> simp [loss, escape, pair, he]
-
-lemma loss_bound (h : Valid A) (ht : ¬transparent A) (j : ℕ) :
-    loss A none (fibWord (j+3)) ≤ error A j := by
-  classical
-  by_cases hr : regular A
-  · obtain ⟨L,hL⟩ := first_fib (j+3)
-    rw [loss_formula h hr _ _ (.inr (by simp [hL])), error, if_pos ⟨hr,ht⟩]
-    have hc := weight_pos hr none
-    have hd := basic_pos h hr ht
-    exact div_le_div_of_nonneg_left hc.le
-      (add_pos_of_pos_of_nonneg hc (mul_nonneg (Nat.cast_nonneg _) hd.le))
-      (add_le_add_right (fib_resist h hr _ _) _)
-  · rw [loss_zero hr h, error, if_neg (by simp [hr])]
-
-lemma error_zero (h : Valid A) : Tendsto (error A) atTop (𝓝 0) := by
-  classical
-  by_cases hr : regular A ∧ ¬ transparent A
-  · have hd := basic_pos h hr.1 hr.2
-    have hf : Tendsto (fun j : ℕ => (Nat.fib (j+1) : ℝ)) atTop atTop := by
-      apply tendsto_natCast_atTop_atTop.comp
-      refine tendsto_atTop_mono (f := id) (fun j => ?_) tendsto_id
-      have := Nat.le_fib_add_one (j+1)
-      exact Nat.le_of_succ_le_succ this
-    unfold error
-    simp only [if_pos hr]
-    exact tendsto_const_nhds.div_atTop
-      (tendsto_atTop_mono (fun j => le_add_of_nonneg_left (weight_pos hr.1 none).le)
-        (hf.atTop_mul_const hd))
-  · unfold error
-    simp [hr]
-
-lemma wave_real (z : ℂ) (ω t : ℝ) : wave z ω t = ‖z‖ * Real.cos (z.arg + ω*t) := by
-  unfold wave
-  nth_rw 1 [← Complex.norm_mul_exp_arg_mul_I z]
-  rw [mul_assoc, ← Complex.exp_add, ← add_mul, ← Complex.ofReal_add, Complex.re_ofReal_mul,
-    Complex.exp_ofReal_mul_I_re]
-
-def primitive (z : ℂ) (ω t : ℝ) :=
-  ‖z‖^2 * (t/2 + Real.sin (2*(z.arg + ω*t))/(4*ω))
-
-lemma integrate_wave (z : ℂ) {ω : ℝ} (hω : 0 < ω) (T : ℝ) :
-    (∫ t in -T..T, (wave z ω t)^2) = primitive z ω T - primitive z ω (-T) := by
-  apply intervalIntegral.integral_eq_sub_of_hasDerivAt
-  · intro t _
-    have hi := ((((hasDerivAt_id' t).const_mul ω).const_add z.arg).const_mul 2).sin
-    rw [wave_real, mul_pow, Real.cos_sq]
-    unfold primitive
-    apply ((((hasDerivAt_id' t).div_const 2).add (hi.div_const (4*ω))).const_mul (‖z‖^2)).congr_deriv
-    field_simp
-    ring
-  · exact (show Continuous (fun t => wave z ω t ^ 2) by unfold wave; fun_prop).intervalIntegrable _ _
-
-lemma time_average (z : ℂ) {ω : ℝ} (hω : 0 < ω) :
-    Tendsto (rms z ω) atTop (𝓝 (‖z‖ / Real.sqrt 2)) := by
-  have ht : Tendsto (fun T : ℝ => (∫ t in -T..T, (wave z ω t)^2)/(2*T))
-      atTop (𝓝 (‖z‖^2/2)) := by
-    rw [tendsto_iff_norm_sub_tendsto_zero]
-    have hu : Tendsto (fun T : ℝ => (‖z‖^2/(4*ω))/T) atTop (𝓝 0) :=
-      tendsto_const_nhds.div_atTop tendsto_id
-    refine squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _) ?_ hu
-    filter_upwards [eventually_gt_atTop (0:ℝ)] with T hT
-    rw [integrate_wave z hω]
-    have he : (primitive z ω T - primitive z ω (-T))/(2*T) - ‖z‖^2/2 =
-        (‖z‖^2/(4*ω)/T) *
-          ((Real.sin (2*(z.arg + ω*T)) - Real.sin (2*(z.arg + ω*(-T)))) / 2) := by
-      unfold primitive
+lemma phase_ne_zero (u : ℝ) (a : Bool) : phase u a ≠ 0 := by
+  rw [← norm_ne_zero_iff, norm_phase]
+  norm_num
+
+end PairProps
+
+section BackwardRatio
+
+noncomputable def stepRatio (P Q : ℝ) (w r : ℂ) : ℂ :=
+  if Q = 1 then (P : ℂ)
+  else ((1 - (P : ℂ) - (Q : ℂ)) * w * r + (P : ℂ)) / (1 - (Q : ℂ) * w * r)
+
+lemma stepRatio_denom_ne_zero {Q : ℝ} (hQ : Q ∈ Set.Icc (0 : ℝ) 1) (hQ1 : Q ≠ 1)
+    {w r : ℂ} (hw : ‖w‖ = 1) (hr : ‖r‖ ≤ 1) :
+    1 - (Q : ℂ) * w * r ≠ 0 := by
+  have hQlt : Q < 1 := lt_of_le_of_ne hQ.2 hQ1
+  have hnorm : ‖(Q : ℂ) * w * r‖ < 1 := by
+    rw [norm_mul, norm_mul, hw, mul_one, Complex.norm_real, Real.norm_of_nonneg hQ.1]
+    calc Q * ‖r‖ ≤ Q * 1 := mul_le_mul_of_nonneg_left hr hQ.1
+      _ = Q := mul_one Q
+      _ < 1 := hQlt
+  intro hzero
+  have : (1 : ℂ) = (Q : ℂ) * w * r := sub_eq_zero.mp hzero
+  rw [← this, norm_one] at hnorm
+  exact lt_irrefl 1 hnorm
+
+lemma norm_stepRatio_le_one {P Q : ℝ} (hP : P ∈ Set.Icc (0 : ℝ) 1) (hQ : Q ∈ Set.Icc (0 : ℝ) 1)
+    {w r : ℂ} (hw : ‖w‖ = 1) (hr : ‖r‖ ≤ 1) :
+    ‖stepRatio P Q w r‖ ≤ 1 := by
+  unfold stepRatio
+  split_ifs with hQ1
+  · rw [Complex.norm_real, Real.norm_of_nonneg hP.1]
+    exact hP.2
+  · have hQlt : Q < 1 := lt_of_le_of_ne hQ.2 hQ1
+    have hden : 1 - (Q : ℂ) * w * r ≠ 0 := stepRatio_denom_ne_zero hQ hQ1 hw hr
+    have hid : ((1 - (P : ℂ) - (Q : ℂ)) * w * r + (P : ℂ)) / (1 - (Q : ℂ) * w * r) =
+        (P : ℂ) + (1 - (P : ℂ)) * (((1 - (Q : ℂ)) * (w * r)) / (1 - (Q : ℂ) * w * r)) := by
       field_simp
       ring
-    rw [he, Real.norm_eq_abs, abs_mul, abs_of_nonneg (by positivity : 0 ≤ ‖z‖^2/(4*ω)/T)]
-    apply mul_le_of_le_one_right (by positivity)
-    rw [abs_le]
-    constructor <;> linarith [Real.sin_le_one (2*(z.arg + ω*T)),
-      Real.neg_one_le_sin (2*(z.arg + ω*T)), Real.sin_le_one (2*(z.arg + ω*(-T))),
-      Real.neg_one_le_sin (2*(z.arg + ω*(-T)))]
-  rw [← Real.sqrt_sq (norm_nonneg z), ← Real.sqrt_div (sq_nonneg _)]
-  exact ht.sqrt
+    rw [hid]
+    have hwr : ‖w * r‖ ≤ 1 := by rw [norm_mul, hw, one_mul]; exact hr
+    have hfrac : ‖((1 - (Q : ℂ)) * (w * r)) / (1 - (Q : ℂ) * w * r)‖ ≤ 1 := by
+      rw [norm_div, norm_mul]
+      have h1Q : ‖(1 : ℂ) - (Q : ℂ)‖ = 1 - Q := by
+        rw [show (1 : ℂ) - (Q : ℂ) = ((1 - Q : ℝ) : ℂ) by push_cast; ring]
+        rw [Complex.norm_real, Real.norm_of_nonneg (by linarith)]
+      have hlb : 1 - Q * ‖w * r‖ ≤ ‖1 - (Q : ℂ) * w * r‖ := by
+        have htri := norm_sub_norm_le (1 : ℂ) ((Q : ℂ) * w * r)
+        have hmul : ‖(Q : ℂ) * w * r‖ = Q * ‖w * r‖ := by
+          rw [mul_assoc, norm_mul, Complex.norm_real, Real.norm_of_nonneg hQ.1]
+        rw [norm_one, hmul] at htri
+        exact htri
+      have hpos : 0 < 1 - Q * ‖w * r‖ := by nlinarith [hQ.1, hQlt, norm_nonneg (w * r)]
+      rw [div_le_one (lt_of_lt_of_le hpos hlb), h1Q]
+      calc (1 - Q) * ‖w * r‖ ≤ 1 - Q * ‖w * r‖ := by nlinarith [hwr]
+        _ ≤ ‖1 - (Q : ℂ) * w * r‖ := hlb
+    calc ‖(P : ℂ) + (1 - (P : ℂ)) * (((1 - (Q : ℂ)) * (w * r)) / (1 - (Q : ℂ) * w * r))‖
+        ≤ ‖(P : ℂ)‖ + ‖(1 - (P : ℂ)) * (((1 - (Q : ℂ)) * (w * r)) / (1 - (Q : ℂ) * w * r))‖ := norm_add_le _ _
+      _ = P + (1 - P) * ‖((1 - (Q : ℂ)) * (w * r)) / (1 - (Q : ℂ) * w * r)‖ := by
+          rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg hP.1,
+            show (1 : ℂ) - (P : ℂ) = ((1 - P : ℝ) : ℂ) by push_cast; ring,
+            Complex.norm_real, Real.norm_of_nonneg (by linarith [hP.2])]
+      _ ≤ P + (1 - P) * 1 := by gcongr; linarith [hP.2]
+      _ = 1 := by ring
 
-end ReturnWave
-end
+noncomputable def rSeq (A : Data) (u : ℝ) (L : ℕ) : ℕ → ℂ
+  | k => if hk : k < L then
+      let pr := pair A (before k) (layer k)
+      stepRatio pr.1 pr.2 (phase u (layer k) ^ 2) (rSeq A u L (k + 1))
+    else 0
+termination_by k => L - k
 
-open ReturnWave
+lemma norm_rSeq_le_one (A : Data) (hA : Valid A) (u : ℝ) (L k : ℕ) :
+    ‖rSeq A u L k‖ ≤ 1 := by
+  have hd : ∀ m k, L - k = m → ‖rSeq A u L k‖ ≤ 1 := by
+    intro m
+    induction m with
+    | zero =>
+      intro k hk
+      have hge : ¬ k < L := by omega
+      rw [rSeq, dif_neg hge, norm_zero]
+      norm_num
+    | succ m ih =>
+      intro k hk
+      have hlt : k < L := by omega
+      rw [rSeq, dif_pos hlt]
+      have hpr := pair_mem_Icc A hA (before k) (layer k)
+      have hw : ‖phase u (layer k) ^ 2‖ = 1 := by rw [norm_pow, norm_phase, one_pow]
+      exact norm_stepRatio_le_one hpr.1 hpr.2 hw (ih (k + 1) (by omega))
+  exact hd (L - k) k rfl
+
+lemma matRange_col_one (A : Data) (hA : Valid A) (u : ℝ) (L k : ℕ) (hk : k ≤ L) :
+    ∃ c : ℂ, c ≠ 0 ∧
+      matRange A u L k 0 1 = c * rSeq A u L k ∧
+      matRange A u L k 1 1 = c := by
+  have hd : ∀ m k, k ≤ L → L - k = m →
+      ∃ c : ℂ, c ≠ 0 ∧ matRange A u L k 0 1 = c * rSeq A u L k ∧ matRange A u L k 1 1 = c := by
+    intro m
+    induction m with
+    | zero =>
+      intro k hk hmk
+      have hkeq : k = L := by omega
+      refine ⟨1, one_ne_zero, ?_, ?_⟩
+      · rw [hkeq, matRange, dif_neg (lt_irrefl L), rSeq, dif_neg (lt_irrefl L)]
+        simp
+      · rw [hkeq, matRange, dif_neg (lt_irrefl L)]
+        simp
+    | succ m ih =>
+      intro k hk hmk
+      have hlt : k < L := by omega
+      rcases ih (k + 1) (by omega) (by omega) with ⟨c, hc0, hc01, hc11⟩
+      rw [matRange, dif_pos hlt, rSeq, dif_pos hlt]
+      set pr := pair A (before k) (layer k)
+      set w := phase u (layer k) ^ 2
+      set r' := rSeq A u L (k + 1)
+      by_cases hQ1 : pr.2 = 1
+      · refine ⟨c, hc0, ?_, ?_⟩
+        · rw [Matrix.mul_apply, Fin.sum_univ_two, transfer, if_pos hQ1, stepRatio, if_pos hQ1, hc01, hc11]
+          change (0 : ℂ) * (c * r') + (pr.1 : ℂ) * c = c * (pr.1 : ℂ)
+          ring
+        · rw [Matrix.mul_apply, Fin.sum_univ_two, transfer, if_pos hQ1, hc01, hc11]
+          change (0 : ℂ) * (c * r') + (1 : ℂ) * c = c
+          ring
+      · have hpr := pair_mem_Icc A hA (before k) (layer k)
+        have hw : ‖w‖ = 1 := by rw [norm_pow, norm_phase, one_pow]
+        have hr' : ‖r'‖ ≤ 1 := norm_rSeq_le_one A hA u L (k + 1)
+        have hden : 1 - (pr.2 : ℂ) * w * r' ≠ 0 := stepRatio_denom_ne_zero hpr.2 hQ1 hw hr'
+        refine ⟨c * (1 - (pr.2 : ℂ) * w * r'), mul_ne_zero hc0 hden, ?_, ?_⟩
+        · rw [Matrix.mul_apply, Fin.sum_univ_two, transfer, if_neg hQ1, stepRatio, if_neg hQ1, hc01, hc11]
+          change ((1 - (pr.1 : ℂ) - (pr.2 : ℂ)) * w) * (c * r') + (pr.1 : ℂ) * c =
+            c * (1 - (pr.2 : ℂ) * w * r') * (((1 - (pr.1 : ℂ) - (pr.2 : ℂ)) * w * r' + (pr.1 : ℂ)) /
+              (1 - (pr.2 : ℂ) * w * r'))
+          field_simp [hden]
+        · rw [Matrix.mul_apply, Fin.sum_univ_two, transfer, if_neg hQ1, hc01, hc11]
+          change (-(pr.2 : ℂ) * w) * (c * r') + (1 : ℂ) * c = c * (1 - (pr.2 : ℂ) * w * r')
+          ring
+  exact hd (L - k) k hk rfl
+
+lemma packets_m11_ne_zero (A : Data) (hA : Valid A) (u : ℝ) (j : ℕ) :
+    (packets A u (j + 3)).1.air 1 1 ≠ 0 := by
+  rw [packets_air_eq_matRange]
+  rcases matRange_col_one A hA u (fibWord (j + 3)).length 0 (Nat.zero_le _) with ⟨c, hc0, _, hc11⟩
+  rw [hc11]
+  exact hc0
+
+lemma estimate_eq_rSeq (A : Data) (hA : Valid A) (u : ℝ) (j : ℕ) (hnt : ¬ transparent A) :
+    estimate A u j = rSeq A u (fibWord (j + 3)).length 0 := by
+  unfold estimate
+  rw [if_neg hnt]
+  dsimp only
+  rw [packets_air_eq_matRange]
+  rcases matRange_col_one A hA u (fibWord (j + 3)).length 0 (Nat.zero_le _) with ⟨c, hc0, hc01, hc11⟩
+  rw [hc01, hc11, mul_div_cancel_left₀ _ hc0]
+
+end BackwardRatio
+
+section Convergence
+
+noncomputable def nextPos (A : Data) (v : Bool → ℕ → ℝ) : Bool → ℕ → ℝ
+  | false, j =>
+    let P := (pair A (before j) (layer j)).1
+    P * v true j + (1 - P) * v false (j + 1)
+  | true, 0 => 1
+  | true, j + 1 =>
+    let Q := (pair A (before j) (layer j)).2
+    (1 - Q) * v true j + Q * v false (j + 1)
+
+noncomputable def pathsPos (A : Data) (N : ℕ) : Bool → ℕ → ℝ :=
+  (nextPos A)^[N] (fun d j => if d = true ∧ j = 0 then 1 else 0)
+
+lemma paths_succ (A : Data) (u : ℝ) (N : ℕ) (d : Bool) (k : ℕ) :
+    paths A u (N + 1) d k = next A u (paths A u N) d k := by
+  rw [paths, Function.iterate_succ_apply', paths]
+
+lemma pathsPos_succ (A : Data) (N : ℕ) (d : Bool) (k : ℕ) :
+    pathsPos A (N + 1) d k = nextPos A (pathsPos A N) d k := by
+  rw [pathsPos, Function.iterate_succ_apply', pathsPos]
+
+lemma nextPos_nonneg (A : Data) (hA : Valid A) {v : Bool → ℕ → ℝ} (hv : ∀ d j, 0 ≤ v d j) :
+    ∀ d j, 0 ≤ nextPos A v d j := by
+  intro d j
+  cases d
+  · simp only [nextPos]
+    have hpr := pair_mem_Icc A hA (before j) (layer j)
+    exact add_nonneg (mul_nonneg hpr.1.1 (hv true j))
+      (mul_nonneg (by linarith [hpr.1.2]) (hv false (j + 1)))
+  · rcases j with _ | k
+    · simp [nextPos]
+    · simp only [nextPos]
+      have hpr := pair_mem_Icc A hA (before k) (layer k)
+      exact add_nonneg (mul_nonneg (by linarith [hpr.2.2]) (hv true k))
+        (mul_nonneg hpr.2.1 (hv false (k + 1)))
+
+lemma nextPos_le_one (A : Data) (hA : Valid A) {v : Bool → ℕ → ℝ} (hv : ∀ d j, v d j ≤ 1) :
+    ∀ d j, nextPos A v d j ≤ 1 := by
+  intro d j
+  cases d
+  · simp only [nextPos]
+    have hpr := pair_mem_Icc A hA (before j) (layer j)
+    nlinarith [hpr.1.1, hpr.1.2, hv true j, hv false (j + 1)]
+  · rcases j with _ | k
+    · simp [nextPos]
+    · simp only [nextPos]
+      have hpr := pair_mem_Icc A hA (before k) (layer k)
+      nlinarith [hpr.2.1, hpr.2.2, hv true k, hv false (k + 1)]
+
+lemma nextPos_mono (A : Data) (hA : Valid A) {v₁ v₂ : Bool → ℕ → ℝ} (hv : ∀ d j, v₁ d j ≤ v₂ d j) :
+    ∀ d j, nextPos A v₁ d j ≤ nextPos A v₂ d j := by
+  intro d j
+  cases d
+  · simp only [nextPos]
+    have hpr := pair_mem_Icc A hA (before j) (layer j)
+    gcongr
+    · exact hpr.1.1
+    · exact hv true j
+    · linarith [hpr.1.2]
+    · exact hv false (j + 1)
+  · rcases j with _ | k
+    · simp [nextPos]
+    · simp only [nextPos]
+      have hpr := pair_mem_Icc A hA (before k) (layer k)
+      gcongr
+      · linarith [hpr.2.2]
+      · exact hv true k
+      · exact hpr.2.1
+      · exact hv false (k + 1)
+
+lemma pathsPos_bounds (A : Data) (hA : Valid A) (N : ℕ) :
+    ∀ d j, 0 ≤ pathsPos A N d j ∧ pathsPos A N d j ≤ 1 := by
+  induction N with
+  | zero =>
+    intro d j
+    simp only [pathsPos, Function.iterate_zero, id_eq]
+    split_ifs <;> norm_num
+  | succ N ih =>
+    intro d j
+    rw [pathsPos_succ]
+    exact ⟨nextPos_nonneg A hA (fun d' j' => (ih d' j').1) d j,
+      nextPos_le_one A hA (fun d' j' => (ih d' j').2) d j⟩
+
+lemma pathsPos_mono_succ (A : Data) (hA : Valid A) (N : ℕ) :
+    ∀ d j, pathsPos A N d j ≤ pathsPos A (N + 1) d j := by
+  induction N with
+  | zero =>
+    intro d j
+    rw [pathsPos_succ]
+    by_cases h : d = true ∧ j = 0
+    · rcases h with ⟨rfl, rfl⟩
+      simp [pathsPos, nextPos]
+    · have h0 : pathsPos A 0 d j = 0 := by simp [pathsPos, h]
+      rw [h0]
+      exact nextPos_nonneg A hA (fun d' j' => (pathsPos_bounds A hA 0 d' j').1) d j
+  | succ N ih =>
+    intro d j
+    rw [pathsPos_succ A (N + 1), pathsPos_succ A N]
+    exact nextPos_mono A hA ih d j
+
+lemma pathsPos_mono (A : Data) (hA : Valid A) (d : Bool) (j : ℕ) :
+    Monotone (fun N => pathsPos A N d j) :=
+  monotone_nat_of_le_succ (fun N => pathsPos_mono_succ A hA N d j)
+
+lemma norm_paths_succ_sub_le (A : Data) (hA : Valid A) (u : ℝ) (N : ℕ) :
+    ∀ d j, ‖paths A u (N + 1) d j - paths A u N d j‖ ≤ pathsPos A (N + 1) d j - pathsPos A N d j := by
+  induction N with
+  | zero =>
+    intro d j
+    rw [paths_succ, pathsPos_succ]
+    simp only [paths, pathsPos, Function.iterate_zero, id_eq]
+    cases d
+    · simp only [next, nextPos]
+      have hpr := pair_mem_Icc A hA (before j) (layer j)
+      rcases j with _ | k
+      · simp [Complex.norm_real, Real.norm_of_nonneg hpr.1.1]
+      · simp
+    · rcases j with _ | k
+      · simp [next, nextPos]
+      · simp only [next, nextPos]
+        have hpr := pair_mem_Icc A hA (before k) (layer k)
+        rcases k with _ | k'
+        · simp [norm_phase]
+          rw [show (1 : ℂ) - ((pair A (before 0) (layer 0)).2 : ℂ) =
+              ((1 - (pair A (before 0) (layer 0)).2 : ℝ) : ℂ) by push_cast; ring,
+            Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.2.2])]
+        · simp
+  | succ N ih =>
+    intro d j
+    rw [paths_succ A u (N + 1), paths_succ A u N, pathsPos_succ A (N + 1), pathsPos_succ A N]
+    cases d
+    · simp only [next, nextPos]
+      have hpr := pair_mem_Icc A hA (before j) (layer j)
+      set P := (pair A (before j) (layer j)).1
+      set ph := phase u (layer j)
+      have hdiff : ((P : ℂ) * paths A u (N + 1) true j + (1 - (P : ℂ)) * ph * paths A u (N + 1) false (j + 1)) -
+          ((P : ℂ) * paths A u N true j + (1 - (P : ℂ)) * ph * paths A u N false (j + 1)) =
+          (P : ℂ) * (paths A u (N + 1) true j - paths A u N true j) +
+          (1 - (P : ℂ)) * ph * (paths A u (N + 1) false (j + 1) - paths A u N false (j + 1)) := by ring
+      have hnorm : ‖(P : ℂ) * (paths A u (N + 1) true j - paths A u N true j) +
+          (1 - (P : ℂ)) * ph * (paths A u (N + 1) false (j + 1) - paths A u N false (j + 1))‖ ≤
+          P * (pathsPos A (N + 1) true j - pathsPos A N true j) +
+          (1 - P) * (pathsPos A (N + 1) false (j + 1) - pathsPos A N false (j + 1)) := by
+        calc _ ≤ ‖(P : ℂ) * (paths A u (N + 1) true j - paths A u N true j)‖ +
+              ‖(1 - (P : ℂ)) * ph * (paths A u (N + 1) false (j + 1) - paths A u N false (j + 1))‖ :=
+            norm_add_le _ _
+          _ = P * ‖paths A u (N + 1) true j - paths A u N true j‖ +
+              (1 - P) * ‖paths A u (N + 1) false (j + 1) - paths A u N false (j + 1)‖ := by
+            have hph : ‖ph‖ = 1 := norm_phase u (layer j)
+            simp only [norm_mul, hph, mul_one, Complex.norm_real, Real.norm_of_nonneg hpr.1.1]
+            rw [show (1 : ℂ) - (P : ℂ) = ((1 - P : ℝ) : ℂ) by push_cast; ring,
+              Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.1.2])]
+          _ ≤ _ := by
+            gcongr
+            · exact hpr.1.1
+            · exact ih true j
+            · linarith [hpr.1.2]
+            · exact ih false (j + 1)
+      calc ‖_‖ = ‖(P : ℂ) * (paths A u (N + 1) true j - paths A u N true j) +
+              (1 - (P : ℂ)) * ph * (paths A u (N + 1) false (j + 1) - paths A u N false (j + 1))‖ := by
+            rw [← hdiff]
+        _ ≤ P * (pathsPos A (N + 1) true j - pathsPos A N true j) +
+            (1 - P) * (pathsPos A (N + 1) false (j + 1) - pathsPos A N false (j + 1)) := hnorm
+        _ = _ := by ring
+    · rcases j with _ | k
+      · simp [next, nextPos]
+      · simp only [next, nextPos]
+        have hpr := pair_mem_Icc A hA (before k) (layer k)
+        set Q := (pair A (before k) (layer k)).2
+        set ph := phase u (layer k)
+        have hdiff : ph * ((1 - (Q : ℂ)) * paths A u (N + 1) true k + (Q : ℂ) * ph * paths A u (N + 1) false (k + 1)) -
+            ph * ((1 - (Q : ℂ)) * paths A u N true k + (Q : ℂ) * ph * paths A u N false (k + 1)) =
+            ph * ((1 - (Q : ℂ)) * (paths A u (N + 1) true k - paths A u N true k) +
+            (Q : ℂ) * ph * (paths A u (N + 1) false (k + 1) - paths A u N false (k + 1))) := by ring
+        have hnorm : ‖ph * ((1 - (Q : ℂ)) * (paths A u (N + 1) true k - paths A u N true k) +
+            (Q : ℂ) * ph * (paths A u (N + 1) false (k + 1) - paths A u N false (k + 1)))‖ ≤
+            (1 - Q) * (pathsPos A (N + 1) true k - pathsPos A N true k) +
+            Q * (pathsPos A (N + 1) false (k + 1) - pathsPos A N false (k + 1)) := by
+          rw [norm_mul, norm_phase, one_mul]
+          calc _ ≤ ‖(1 - (Q : ℂ)) * (paths A u (N + 1) true k - paths A u N true k)‖ +
+                ‖(Q : ℂ) * ph * (paths A u (N + 1) false (k + 1) - paths A u N false (k + 1))‖ :=
+              norm_add_le _ _
+            _ = (1 - Q) * ‖paths A u (N + 1) true k - paths A u N true k‖ +
+                Q * ‖paths A u (N + 1) false (k + 1) - paths A u N false (k + 1)‖ := by
+              have hph : ‖ph‖ = 1 := norm_phase u (layer k)
+              simp only [norm_mul, hph, mul_one, Complex.norm_real, Real.norm_of_nonneg hpr.2.1]
+              rw [show (1 : ℂ) - (Q : ℂ) = ((1 - Q : ℝ) : ℂ) by push_cast; ring,
+                Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.2.2])]
+            _ ≤ _ := by
+              gcongr
+              · linarith [hpr.2.2]
+              · exact ih true k
+              · exact hpr.2.1
+              · exact ih false (k + 1)
+        calc ‖_‖ = ‖ph * ((1 - (Q : ℂ)) * (paths A u (N + 1) true k - paths A u N true k) +
+                (Q : ℂ) * ph * (paths A u (N + 1) false (k + 1) - paths A u N false (k + 1)))‖ := by
+              rw [← hdiff]
+          _ ≤ (1 - Q) * (pathsPos A (N + 1) true k - pathsPos A N true k) +
+              Q * (pathsPos A (N + 1) false (k + 1) - pathsPos A N false (k + 1)) := hnorm
+          _ = _ := by ring
+
+lemma norm_paths_sub_le (A : Data) (hA : Valid A) (u : ℝ) {m n : ℕ} (hmn : m ≤ n) (d : Bool) (j : ℕ) :
+    ‖paths A u n d j - paths A u m d j‖ ≤ pathsPos A n d j - pathsPos A m d j := by
+  induction n with
+  | zero =>
+    have hm : m = 0 := by omega
+    subst hm; simp
+  | succ n ih =>
+    rcases eq_or_lt_of_le hmn with rfl | hlt
+    · simp
+    · calc ‖paths A u (n + 1) d j - paths A u m d j‖
+          = ‖(paths A u (n + 1) d j - paths A u n d j) + (paths A u n d j - paths A u m d j)‖ := by ring_nf
+        _ ≤ ‖paths A u (n + 1) d j - paths A u n d j‖ + ‖paths A u n d j - paths A u m d j‖ := norm_add_le _ _
+        _ ≤ (pathsPos A (n + 1) d j - pathsPos A n d j) + (pathsPos A n d j - pathsPos A m d j) :=
+            add_le_add (norm_paths_succ_sub_le A hA u n d j) (ih (by omega))
+        _ = pathsPos A (n + 1) d j - pathsPos A m d j := by ring
+
+lemma norm_paths_le_one (A : Data) (hA : Valid A) (u : ℝ) (N : ℕ) (d : Bool) (j : ℕ) :
+    ‖paths A u N d j‖ ≤ 1 := by
+  induction N generalizing d j with
+  | zero =>
+    simp only [paths, Function.iterate_zero, id_eq]
+    split_ifs <;> norm_num
+  | succ N ih =>
+    rw [paths_succ A u N]
+    cases d
+    · simp only [next]
+      have hpr := pair_mem_Icc A hA (before j) (layer j)
+      set P := (pair A (before j) (layer j)).1
+      calc ‖(P : ℂ) * paths A u N true j + (1 - (P : ℂ)) * phase u (layer j) * paths A u N false (j + 1)‖
+          ≤ ‖(P : ℂ) * paths A u N true j‖ + ‖(1 - (P : ℂ)) * phase u (layer j) * paths A u N false (j + 1)‖ :=
+            norm_add_le _ _
+        _ = P * ‖paths A u N true j‖ + (1 - P) * ‖paths A u N false (j + 1)‖ := by
+            simp only [norm_mul, norm_phase, mul_one, Complex.norm_real, Real.norm_of_nonneg hpr.1.1]
+            rw [show (1 : ℂ) - (P : ℂ) = ((1 - P : ℝ) : ℂ) by push_cast; ring,
+              Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.1.2])]
+        _ ≤ P * 1 + (1 - P) * 1 := by
+            gcongr
+            · exact hpr.1.1
+            · exact ih true j
+            · linarith [hpr.1.2]
+            · exact ih false (j + 1)
+        _ = 1 := by ring
+    · rcases j with _ | k
+      · simp [next]
+      · simp only [next]
+        have hpr := pair_mem_Icc A hA (before k) (layer k)
+        set Q := (pair A (before k) (layer k)).2
+        rw [norm_mul, norm_phase, one_mul]
+        calc ‖(1 - (Q : ℂ)) * paths A u N true k + (Q : ℂ) * phase u (layer k) * paths A u N false (k + 1)‖
+            ≤ ‖(1 - (Q : ℂ)) * paths A u N true k‖ + ‖(Q : ℂ) * phase u (layer k) * paths A u N false (k + 1)‖ :=
+              norm_add_le _ _
+          _ = (1 - Q) * ‖paths A u N true k‖ + Q * ‖paths A u N false (k + 1)‖ := by
+              simp only [norm_mul, norm_phase, mul_one, Complex.norm_real, Real.norm_of_nonneg hpr.2.1]
+              rw [show (1 : ℂ) - (Q : ℂ) = ((1 - Q : ℝ) : ℂ) by push_cast; ring,
+                Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.2.2])]
+          _ ≤ (1 - Q) * 1 + Q * 1 := by
+              gcongr
+              · linarith [hpr.2.2]
+              · exact ih true k
+              · exact hpr.2.1
+              · exact ih false (k + 1)
+          _ = 1 := by ring
+
+lemma paths_cauchySeq (A : Data) (hA : Valid A) (u : ℝ) (d : Bool) (j : ℕ) :
+    CauchySeq (fun N => paths A u N d j) := by
+  have hpos_conv : ∃ l, Tendsto (fun N => pathsPos A N d j) atTop (𝓝 l) :=
+    ⟨_, tendsto_atTop_ciSup (pathsPos_mono A hA d j) ⟨1, by rintro _ ⟨N, rfl⟩; exact (pathsPos_bounds A hA N d j).2⟩⟩
+  rcases hpos_conv with ⟨l, hl⟩
+  have hpos_cauchy : CauchySeq (fun N => pathsPos A N d j) := hl.cauchySeq
+  rw [Metric.cauchySeq_iff] at hpos_cauchy ⊢
+  intro ε hε
+  rcases hpos_cauchy ε hε with ⟨N0, hN0⟩
+  refine ⟨N0, fun m hm n hn => ?_⟩
+  wlog hmn : m ≤ n generalizing m n
+  · rw [dist_comm]
+    exact this n hn m hm (le_of_not_ge hmn)
+  rw [dist_comm, Complex.dist_eq]
+  have h1 := norm_paths_sub_le A hA u hmn d j
+  have h2 := hN0 n hn m hm
+  rw [Real.dist_eq, abs_of_nonneg (sub_nonneg.mpr (pathsPos_mono A hA d j hmn))] at h2
+  linarith
+
+noncomputable def zLim (A : Data) (hA : Valid A) (u : ℝ) (d : Bool) (j : ℕ) : ℂ :=
+  Classical.choose (cauchySeq_tendsto_of_complete (paths_cauchySeq A hA u d j))
+
+lemma zLim_tendsto (A : Data) (hA : Valid A) (u : ℝ) (d : Bool) (j : ℕ) :
+    Tendsto (fun N => paths A u N d j) atTop (𝓝 (zLim A hA u d j)) :=
+  Classical.choose_spec (cauchySeq_tendsto_of_complete (paths_cauchySeq A hA u d j))
+
+lemma norm_zLim_le_one (A : Data) (hA : Valid A) (u : ℝ) (d : Bool) (j : ℕ) :
+    ‖zLim A hA u d j‖ ≤ 1 :=
+  le_of_tendsto (zLim_tendsto A hA u d j).norm
+    (Eventually.of_forall (fun N => norm_paths_le_one A hA u N d j))
+
+lemma paths_true_zero (A : Data) (u : ℝ) (N : ℕ) : paths A u N true 0 = 1 := by
+  induction N with
+  | zero => simp [paths]
+  | succ N _ =>
+    rw [paths, Function.iterate_succ_apply']
+    simp [next]
+
+lemma zLim_true_zero (A : Data) (hA : Valid A) (u : ℝ) : zLim A hA u true 0 = 1 :=
+  tendsto_nhds_unique (zLim_tendsto A hA u true 0)
+    (tendsto_const_nhds.congr (fun N => (paths_true_zero A u N).symm))
+
+lemma zLim_false_eq (A : Data) (hA : Valid A) (u : ℝ) (k : ℕ) :
+    zLim A hA u false k =
+      ((pair A (before k) (layer k)).1 : ℂ) * zLim A hA u true k +
+      (1 - ((pair A (before k) (layer k)).1 : ℂ)) * phase u (layer k) * zLim A hA u false (k + 1) := by
+  have hl : Tendsto (fun N => paths A u (N + 1) false k) atTop (𝓝 (zLim A hA u false k)) :=
+    (tendsto_add_atTop_iff_nat 1).mpr (zLim_tendsto A hA u false k)
+  have hr : Tendsto (fun N => ((pair A (before k) (layer k)).1 : ℂ) * paths A u N true k +
+      (1 - ((pair A (before k) (layer k)).1 : ℂ)) * phase u (layer k) * paths A u N false (k + 1))
+      atTop (𝓝 (((pair A (before k) (layer k)).1 : ℂ) * zLim A hA u true k +
+      (1 - ((pair A (before k) (layer k)).1 : ℂ)) * phase u (layer k) * zLim A hA u false (k + 1))) :=
+    (tendsto_const_nhds.mul (zLim_tendsto A hA u true k)).add
+      (tendsto_const_nhds.mul (zLim_tendsto A hA u false (k + 1)))
+  refine tendsto_nhds_unique hl ?_
+  simpa only [paths_succ, next] using hr
+
+lemma zLim_true_succ_eq (A : Data) (hA : Valid A) (u : ℝ) (k : ℕ) :
+    zLim A hA u true (k + 1) = phase u (layer k) *
+      ((1 - ((pair A (before k) (layer k)).2 : ℂ)) * zLim A hA u true k +
+      ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) * zLim A hA u false (k + 1)) := by
+  have hl : Tendsto (fun N => paths A u (N + 1) true (k + 1)) atTop (𝓝 (zLim A hA u true (k + 1))) :=
+    (tendsto_add_atTop_iff_nat 1).mpr (zLim_tendsto A hA u true (k + 1))
+  have hr : Tendsto (fun N => phase u (layer k) *
+      ((1 - ((pair A (before k) (layer k)).2 : ℂ)) * paths A u N true k +
+      ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) * paths A u N false (k + 1)))
+      atTop (𝓝 (phase u (layer k) *
+      ((1 - ((pair A (before k) (layer k)).2 : ℂ)) * zLim A hA u true k +
+      ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) * zLim A hA u false (k + 1)))) :=
+    tendsto_const_nhds.mul
+      ((tendsto_const_nhds.mul (zLim_tendsto A hA u true k)).add
+        (tendsto_const_nhds.mul (zLim_tendsto A hA u false (k + 1))))
+  refine tendsto_nhds_unique hl ?_
+  simpa only [paths_succ, next] using hr
+
+end Convergence
+
+section DegenerateCases
+
+lemma pair_some_fst_zero_of_transparent (A : Data) (htr : transparent A) (b : Bool) (a : Bool) :
+    (pair A (some b) a).1 = 0 := by
+  rcases htr with ⟨hq, hr, hs⟩
+  cases b <;> cases a <;> simp [pair, hq, hr, hs]
+
+lemma paths_false_eq_zero_of_transparent (A : Data) (htr : transparent A) (u : ℝ) (N : ℕ) :
+    ∀ k, 1 ≤ k → paths A u N false k = 0 := by
+  induction N with
+  | zero =>
+    intro k _
+    simp [paths]
+  | succ N ih =>
+    intro k hk
+    rcases Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0) with ⟨m, rfl⟩
+    rw [paths_succ]
+    simp only [next]
+    have hbef : before m.succ = some (layer m) := rfl
+    rw [hbef, pair_some_fst_zero_of_transparent A htr]
+    rw [ih (m.succ + 1) (by omega)]
+    simp
+
+lemma zLim_eq_estimate_of_transparent (A : Data) (hA : Valid A) (htr : transparent A)
+    (u : ℝ) (j : ℕ) :
+    zLim A hA u false 0 = estimate A u j := by
+  have hz1 : zLim A hA u false 1 = 0 :=
+    tendsto_nhds_unique (zLim_tendsto A hA u false 1)
+      (tendsto_const_nhds.congr (fun N => (paths_false_eq_zero_of_transparent A htr u N 1 le_rfl).symm))
+  have hz0 := zLim_false_eq A hA u 0
+  rw [zLim_true_zero, hz1] at hz0
+  simp only [before, layer_zero, pair, mul_one, mul_zero, add_zero] at hz0
+  unfold estimate
+  rw [if_pos htr, hz0]
+
+lemma paths_eq_zero_above_of_Q_eq_one (A : Data) (u : ℝ) (k0 : ℕ)
+    (hQ : (pair A (before k0) (layer k0)).2 = 1) (N : ℕ) :
+    ∀ k, k0 < k → paths A u N false k = 0 ∧ paths A u N true k = 0 := by
+  induction N with
+  | zero =>
+    intro k hk
+    simp [paths, show k ≠ 0 by omega]
+  | succ N ih =>
+    intro k hk
+    rcases Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0) with ⟨m, rfl⟩
+    constructor
+    · rw [paths_succ]
+      simp only [next]
+      rw [(ih m.succ hk).2, (ih (m.succ + 1) (by omega)).1]
+      simp
+    · rw [paths_succ]
+      simp only [next]
+      by_cases hm : m = k0
+      · rw [hm, hQ, (ih (k0 + 1) (Nat.lt_succ_self k0)).1]
+        simp
+      · have hmk : k0 < m := by omega
+        rw [(ih m hmk).2, (ih m.succ hk).1]
+        simp
+
+lemma zLim_eq_rSeq_of_Q_eq_one (A : Data) (hA : Valid A) (u : ℝ) (L k0 : ℕ) (hk0 : k0 < L)
+    (hQ : (pair A (before k0) (layer k0)).2 = 1)
+    (hmin : ∀ k < k0, (pair A (before k) (layer k)).2 ≠ 1) :
+    zLim A hA u false 0 = rSeq A u L 0 := by
+  have hz_k0_succ : zLim A hA u false (k0 + 1) = 0 :=
+    tendsto_nhds_unique (zLim_tendsto A hA u false (k0 + 1))
+      (tendsto_const_nhds.congr (fun N => ((paths_eq_zero_above_of_Q_eq_one A u k0 hQ N (k0 + 1) (Nat.lt_succ_self k0)).1).symm))
+  have hdown : ∀ m ≤ k0,
+      zLim A hA u false (k0 - m) = rSeq A u L (k0 - m) * zLim A hA u true (k0 - m) := by
+    intro m
+    induction m with
+    | zero =>
+      intro _
+      simp only [Nat.sub_zero]
+      have hz := zLim_false_eq A hA u k0
+      rw [hz_k0_succ, mul_zero, add_zero] at hz
+      rw [hz, rSeq, dif_pos hk0, stepRatio, if_pos hQ]
+    | succ m ih =>
+      intro hm
+      have hle : k0 - m ≤ k0 := Nat.sub_le k0 m
+      have hih := ih (by omega)
+      set k := k0 - (m + 1)
+      have hk_lt : k < k0 := by omega
+      have hks : k + 1 = k0 - m := by omega
+      rw [← hks] at hih
+      have hk_L : k < L := lt_trans hk_lt hk0
+      have hQk : (pair A (before k) (layer k)).2 ≠ 1 := hmin k hk_lt
+      have hpr := pair_mem_Icc A hA (before k) (layer k)
+      have hw : ‖phase u (layer k) ^ 2‖ = 1 := by rw [norm_pow, norm_phase, one_pow]
+      have hr' : ‖rSeq A u L (k + 1)‖ ≤ 1 := norm_rSeq_le_one A hA u L (k + 1)
+      have hden : 1 - ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) ^ 2 * rSeq A u L (k + 1) ≠ 0 :=
+        stepRatio_denom_ne_zero hpr.2 hQk hw hr'
+      have hzf := zLim_false_eq A hA u k
+      have hzt := zLim_true_succ_eq A hA u k
+      rw [hih] at hzf hzt
+      rw [rSeq, dif_pos hk_L, stepRatio, if_neg hQk]
+      set P : ℂ := ((pair A (before k) (layer k)).1 : ℂ)
+      set Q : ℂ := ((pair A (before k) (layer k)).2 : ℂ)
+      set ph : ℂ := phase u (layer k)
+      set r' : ℂ := rSeq A u L (k + 1)
+      have hrel : (1 - Q * ph ^ 2 * r') * zLim A hA u true (k + 1) = ph * (1 - Q) * zLim A hA u true k := by
+        linear_combination hzt
+      have hmul : (1 - Q * ph ^ 2 * r') * zLim A hA u false k =
+          ((1 - P - Q) * ph ^ 2 * r' + P) * zLim A hA u true k := by
+        calc (1 - Q * ph ^ 2 * r') * zLim A hA u false k
+            = (1 - Q * ph ^ 2 * r') * (P * zLim A hA u true k + (1 - P) * ph * (r' * zLim A hA u true (k + 1))) := by
+              rw [hzf]
+          _ = (1 - Q * ph ^ 2 * r') * P * zLim A hA u true k +
+              (1 - P) * ph * r' * ((1 - Q * ph ^ 2 * r') * zLim A hA u true (k + 1)) := by ring
+          _ = (1 - Q * ph ^ 2 * r') * P * zLim A hA u true k +
+              (1 - P) * ph * r' * (ph * (1 - Q) * zLim A hA u true k) := by rw [hrel]
+          _ = ((1 - P - Q) * ph ^ 2 * r' + P) * zLim A hA u true k := by ring
+      have hden' : 1 - Q * ph ^ 2 * r' ≠ 0 := hden
+      calc zLim A hA u false k
+          = ((1 - Q * ph ^ 2 * r') * zLim A hA u false k) / (1 - Q * ph ^ 2 * r') := by
+            field_simp [hden']
+        _ = (((1 - P - Q) * ph ^ 2 * r' + P) * zLim A hA u true k) / (1 - Q * ph ^ 2 * r') := by
+            rw [hmul]
+        _ = (((1 - P - Q) * ph ^ 2 * r' + P) / (1 - Q * ph ^ 2 * r')) * zLim A hA u true k := by ring
+  have h0 := hdown k0 le_rfl
+  simpa [Nat.sub_self, zLim_true_zero] using h0
+
+lemma fibWord_len_ge_five (j : ℕ) : 5 ≤ (fibWord (j + 3)).length := by
+  rw [fibWord_length]
+  have h5 : Nat.fib 5 = 5 := by decide
+  rw [← h5]
+  exact Nat.fib_mono (by omega)
+
+lemma zLim_eq_estimate_of_not_regular (A : Data) (hA : Valid A) (hreg : ¬ regular A)
+    (hnt : ¬ transparent A) (u : ℝ) (j : ℕ) :
+    zLim A hA u false 0 = estimate A u j := by
+  rw [estimate_eq_rSeq A hA u j hnt]
+  set L := (fibWord (j + 3)).length
+  have hL5 : 5 ≤ L := fibWord_len_ge_five j
+  by_cases hp1 : A.p = 1
+  · have hz := zLim_false_eq A hA u 0
+    simp only [before, layer_zero, pair, hp1, Complex.ofReal_one, one_mul, sub_self, zero_mul,
+      add_zero, zLim_true_zero] at hz
+    rw [hz, rSeq, dif_pos (by omega : 0 < L), stepRatio]
+    simp only [before, layer_zero, pair, hp1, Complex.ofReal_one]
+    split_ifs with hQ1
+    · rfl
+    · have hpr := pair_mem_Icc A hA none false
+      have hw : ‖phase u false ^ 2‖ = 1 := by rw [norm_pow, norm_phase, one_pow]
+      have hr1 : ‖rSeq A u L 1‖ ≤ 1 := norm_rSeq_le_one A hA u L 1
+      have hden := stepRatio_denom_ne_zero hpr.2 (by simpa [before, layer_zero, pair] using hQ1) hw hr1
+      simp only [pair] at hden
+      field_simp [hden]
+      ring
+  · have hex : ∃ k < L, (pair A (before k) (layer k)).2 = 1 := by
+      rcases hA with ⟨hp, hq, hr, hs, ht⟩
+      have hlt_or_eq : A.p < 1 ∧ A.q < 1 ∧ A.r < 1 ∧ A.s < 1 ∧ A.t < 1 → False := hreg
+      by_cases ht1 : A.t = 1
+      · exact ⟨0, by omega, by simp [before, layer_zero, pair, ht1]⟩
+      by_cases hr1 : A.r = 1
+      · exact ⟨1, by omega, by simp [before, layer_zero, layer_one, pair, hr1]⟩
+      by_cases hq1 : A.q = 1
+      · exact ⟨2, by omega, by simp [before, layer_one, layer_two, pair, hq1]⟩
+      by_cases hs1 : A.s = 1
+      · exact ⟨3, by omega, by simp [before, layer_two, layer_three, pair, hs1]⟩
+      exfalso
+      exact hlt_or_eq ⟨lt_of_le_of_ne hp.2 hp1, lt_of_le_of_ne hq.2 hq1,
+        lt_of_le_of_ne hr.2 hr1, lt_of_le_of_ne hs.2 hs1, lt_of_le_of_ne ht.2 ht1⟩
+    classical
+    let k0 := Nat.find hex
+    have hk0_spec : k0 < L ∧ (pair A (before k0) (layer k0)).2 = 1 := Nat.find_spec hex
+    have hk0_min : ∀ k < k0, (pair A (before k) (layer k)).2 ≠ 1 := by
+      intro k hk hQk
+      exact Nat.find_min hex hk ⟨lt_trans hk hk0_spec.1, hQk⟩
+    exact zLim_eq_rSeq_of_Q_eq_one A hA u L k0 hk0_spec.1 hk0_spec.2 hk0_min
+
+end DegenerateCases
+
+section RegularCase
+
+noncomputable def bSeq (A : Data) (u : ℝ) (L : ℕ) : ℕ → ℂ
+  | 0 => 1
+  | k + 1 =>
+    let pr := pair A (before k) (layer k)
+    let ph := phase u (layer k)
+    (ph * (1 - (pr.2 : ℂ)) / (1 - (pr.2 : ℂ) * ph ^ 2 * rSeq A u L (k + 1))) * bSeq A u L k
+
+noncomputable def aSeq (A : Data) (u : ℝ) (L k : ℕ) : ℂ :=
+  rSeq A u L k * bSeq A u L k
+
+lemma aSeq_zero (A : Data) (u : ℝ) (L : ℕ) : aSeq A u L 0 = rSeq A u L 0 := by
+  simp [aSeq, bSeq]
+
+lemma bSeq_zero (A : Data) (u : ℝ) (L : ℕ) : bSeq A u L 0 = 1 := rfl
+
+lemma aSeq_L (A : Data) (u : ℝ) (L : ℕ) : aSeq A u L L = 0 := by
+  simp [aSeq, rSeq]
+
+lemma aSeq_bSeq_step (A : Data) (hA : Valid A) (hreg : regular A) (u : ℝ) (L k : ℕ) (hk : k < L) :
+    aSeq A u L k =
+      ((pair A (before k) (layer k)).1 : ℂ) * bSeq A u L k +
+      (1 - ((pair A (before k) (layer k)).1 : ℂ)) * phase u (layer k) * aSeq A u L (k + 1) ∧
+    bSeq A u L (k + 1) = phase u (layer k) *
+      ((1 - ((pair A (before k) (layer k)).2 : ℂ)) * bSeq A u L k +
+      ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) * aSeq A u L (k + 1)) := by
+  have hpr := pair_mem_Icc A hA (before k) (layer k)
+  have hpr_lt := pair_lt_one A hreg (before k) (layer k)
+  have hQ1 : (pair A (before k) (layer k)).2 ≠ 1 := hpr_lt.2.ne
+  have hw : ‖phase u (layer k) ^ 2‖ = 1 := by rw [norm_pow, norm_phase, one_pow]
+  have hr' : ‖rSeq A u L (k + 1)‖ ≤ 1 := norm_rSeq_le_one A hA u L (k + 1)
+  have hden := stepRatio_denom_ne_zero hpr.2 hQ1 hw hr'
+  have hrk : rSeq A u L k =
+      ((1 - ((pair A (before k) (layer k)).1 : ℂ) - ((pair A (before k) (layer k)).2 : ℂ)) *
+        phase u (layer k) ^ 2 * rSeq A u L (k + 1) + ((pair A (before k) (layer k)).1 : ℂ)) /
+      (1 - ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) ^ 2 * rSeq A u L (k + 1)) := by
+    rw [rSeq, dif_pos hk, stepRatio, if_neg hQ1]
+  have hbk1 : bSeq A u L (k + 1) =
+      (phase u (layer k) * (1 - ((pair A (before k) (layer k)).2 : ℂ)) /
+        (1 - ((pair A (before k) (layer k)).2 : ℂ) * phase u (layer k) ^ 2 * rSeq A u L (k + 1))) *
+      bSeq A u L k := rfl
+  have hak : aSeq A u L k = rSeq A u L k * bSeq A u L k := rfl
+  have hak1 : aSeq A u L (k + 1) = rSeq A u L (k + 1) * bSeq A u L (k + 1) := rfl
+  rw [hak, hak1, hrk, hbk1]
+  set P : ℂ := ((pair A (before k) (layer k)).1 : ℂ)
+  set Q : ℂ := ((pair A (before k) (layer k)).2 : ℂ)
+  set ph : ℂ := phase u (layer k)
+  set r' : ℂ := rSeq A u L (k + 1)
+  set bk : ℂ := bSeq A u L k
+  have hden' : 1 - Q * ph ^ 2 * r' ≠ 0 := hden
+  have hden2 : 1 - ph ^ 2 * Q * r' ≠ 0 := by
+    rw [mul_comm (ph ^ 2) Q]
+    exact hden'
+  constructor
+  · field_simp [hden', hden2]
+    ring
+  · field_simp [hden', hden2]
+    ring
+
+noncomputable def W (A : Data) (m : ℕ) : ℝ :=
+  ∏ i ∈ Finset.range m, (1 - (pair A (before i) (layer i)).2) / (1 - (pair A (before i) (layer i)).1)
+
+lemma W_zero (A : Data) : W A 0 = 1 := by simp [W]
+
+lemma W_succ (A : Data) (m : ℕ) :
+    W A (m + 1) = W A m * ((1 - (pair A (before m) (layer m)).2) / (1 - (pair A (before m) (layer m)).1)) := by
+  rw [W, Finset.prod_range_succ]
+  rfl
+
+lemma W_pos (A : Data) (hreg : regular A) (m : ℕ) : 0 < W A m := by
+  apply Finset.prod_pos
+  intro i _
+  have hlt := pair_lt_one A hreg (before i) (layer i)
+  exact div_pos (by linarith [hlt.2]) (by linarith [hlt.1])
+
+noncomputable def Ssum (A : Data) (L : ℕ) : ℝ :=
+  ∑ m ∈ Finset.range L, ((pair A (before m) (layer m)).1 / (1 - (pair A (before m) (layer m)).1)) * W A m
+
+lemma Ssum_nonneg (A : Data) (hA : Valid A) (hreg : regular A) (L : ℕ) : 0 ≤ Ssum A L := by
+  apply Finset.sum_nonneg
+  intro m _
+  have hmem := pair_mem_Icc A hA (before m) (layer m)
+  have hlt := pair_lt_one A hreg (before m) (layer m)
+  exact mul_nonneg (div_nonneg hmem.1.1 (by linarith [hlt.1])) (W_pos A hreg m).le
+
+noncomputable def K0 (A : Data) (L : ℕ) : ℝ := 1 / (1 + Ssum A L)
+
+noncomputable def Kseq (A : Data) (L m : ℕ) : ℝ := K0 A L * W A m
+
+noncomputable def gf (A : Data) (L k : ℕ) : ℝ :=
+  1 - ∑ m ∈ Finset.Ico k L, ((pair A (before m) (layer m)).1 / (1 - (pair A (before m) (layer m)).1)) * Kseq A L m
+
+noncomputable def gt (A : Data) (L k : ℕ) : ℝ :=
+  gf A L k - Kseq A L k
+
+lemma gf_L (A : Data) (L : ℕ) : gf A L L = 1 := by
+  simp [gf]
+
+lemma gf_zero (A : Data) (hA : Valid A) (hreg : regular A) (L : ℕ) :
+    gf A L 0 = K0 A L := by
+  unfold gf Kseq K0
+  simp only [Nat.Ico_zero_eq_range]
+  have hfac : ∑ m ∈ Finset.range L,
+      ((pair A (before m) (layer m)).1 / (1 - (pair A (before m) (layer m)).1)) * (1 / (1 + Ssum A L) * W A m) =
+      1 / (1 + Ssum A L) * Ssum A L := by
+    rw [Ssum, Finset.mul_sum]
+    refine Finset.sum_congr rfl (fun m _ => by ring)
+  rw [hfac]
+  have hpos : 0 < 1 + Ssum A L := by linarith [Ssum_nonneg A hA hreg L]
+  field_simp [hpos.ne']
+  ring
+
+lemma gt_zero (A : Data) (hA : Valid A) (hreg : regular A) (L : ℕ) :
+    gt A L 0 = 0 := by
+  simp [gt, gf_zero A hA hreg L, Kseq, W_zero]
+
+lemma gf_gt_step (A : Data) (hreg : regular A) (L k : ℕ) (hk : k < L) :
+    gf A L k =
+      (pair A (before k) (layer k)).1 * gt A L k +
+      (1 - (pair A (before k) (layer k)).1) * gf A L (k + 1) ∧
+    gt A L (k + 1) =
+      (1 - (pair A (before k) (layer k)).2) * gt A L k +
+      (pair A (before k) (layer k)).2 * gf A L (k + 1) := by
+  have hlt := pair_lt_one A hreg (before k) (layer k)
+  have hP1 : 1 - (pair A (before k) (layer k)).1 ≠ 0 := by linarith [hlt.1]
+  have hIco : Finset.Ico k L = insert k (Finset.Ico (k + 1) L) := by
+    ext x
+    simp only [Finset.mem_Ico, Finset.mem_insert]
+    omega
+  have hnot : k ∉ Finset.Ico (k + 1) L := by simp
+  have hgf_rel : gf A L (k + 1) = gf A L k +
+      ((pair A (before k) (layer k)).1 / (1 - (pair A (before k) (layer k)).1)) * Kseq A L k := by
+    unfold gf
+    rw [hIco, Finset.sum_insert hnot]
+    ring
+  have hK_rel : Kseq A L (k + 1) =
+      Kseq A L k * ((1 - (pair A (before k) (layer k)).2) / (1 - (pair A (before k) (layer k)).1)) := by
+    simp only [Kseq, W_succ]
+    ring
+  constructor
+  · rw [hgf_rel, gt]
+    field_simp [hP1]
+    ring
+  · rw [gt, hgf_rel, hK_rel, gt]
+    field_simp [hP1]
+    ring
+
+lemma error_bound_regular_K0 (A : Data) (hA : Valid A) (hreg : regular A) (u : ℝ) (j : ℕ) :
+    ‖zLim A hA u false 0 - rSeq A u (fibWord (j + 3)).length 0‖ ≤ K0 A (fibWord (j + 3)).length := by
+  set L := (fibWord (j + 3)).length
+  let ef : ℕ → ℝ := fun k => ‖zLim A hA u false k - aSeq A u L k‖
+  let et : ℕ → ℝ := fun k => ‖zLim A hA u true k - bSeq A u L k‖
+  let df : ℕ → ℝ := fun k => ef k - gf A L k
+  let dt : ℕ → ℝ := fun k => et k - gt A L k
+  have hef_L : df L ≤ 0 := by
+    change ‖zLim A hA u false L - aSeq A u L L‖ - gf A L L ≤ 0
+    rw [aSeq_L, sub_zero, gf_L]
+    linarith [norm_zLim_le_one A hA u false L]
+  have het_0 : dt 0 = 0 := by
+    change ‖zLim A hA u true 0 - bSeq A u L 0‖ - gt A L 0 = 0
+    rw [zLim_true_zero, bSeq_zero, sub_self, norm_zero, gt_zero A hA hreg L, sub_zero]
+  have hstep : ∀ k < L,
+      df k ≤ (pair A (before k) (layer k)).1 * dt k + (1 - (pair A (before k) (layer k)).1) * df (k + 1) ∧
+      dt (k + 1) ≤ (1 - (pair A (before k) (layer k)).2) * dt k + (pair A (before k) (layer k)).2 * df (k + 1) := by
+    intro k hk
+    have hpr := pair_mem_Icc A hA (before k) (layer k)
+    have hzf := zLim_false_eq A hA u k
+    have hzt := zLim_true_succ_eq A hA u k
+    rcases aSeq_bSeq_step A hA hreg u L k hk with ⟨haf, hbt⟩
+    rcases gf_gt_step A hreg L k hk with ⟨hgf, hgt⟩
+    set P := (pair A (before k) (layer k)).1
+    set Q := (pair A (before k) (layer k)).2
+    set ph := phase u (layer k)
+    have hef_le : ef k ≤ P * et k + (1 - P) * ef (k + 1) := by
+      change ‖zLim A hA u false k - aSeq A u L k‖ ≤ P * ‖zLim A hA u true k - bSeq A u L k‖ +
+        (1 - P) * ‖zLim A hA u false (k + 1) - aSeq A u L (k + 1)‖
+      rw [hzf, haf]
+      have hdiff : ((P : ℂ) * zLim A hA u true k + (1 - (P : ℂ)) * ph * zLim A hA u false (k + 1)) -
+          ((P : ℂ) * bSeq A u L k + (1 - (P : ℂ)) * ph * aSeq A u L (k + 1)) =
+          (P : ℂ) * (zLim A hA u true k - bSeq A u L k) +
+          (1 - (P : ℂ)) * ph * (zLim A hA u false (k + 1) - aSeq A u L (k + 1)) := by ring
+      rw [hdiff]
+      calc ‖(P : ℂ) * (zLim A hA u true k - bSeq A u L k) +
+            (1 - (P : ℂ)) * ph * (zLim A hA u false (k + 1) - aSeq A u L (k + 1))‖
+          ≤ ‖(P : ℂ) * (zLim A hA u true k - bSeq A u L k)‖ +
+            ‖(1 - (P : ℂ)) * ph * (zLim A hA u false (k + 1) - aSeq A u L (k + 1))‖ := norm_add_le _ _
+        _ = P * ‖zLim A hA u true k - bSeq A u L k‖ +
+            (1 - P) * ‖zLim A hA u false (k + 1) - aSeq A u L (k + 1)‖ := by
+            have hph : ‖ph‖ = 1 := norm_phase u (layer k)
+            simp only [norm_mul, hph, mul_one, Complex.norm_real, Real.norm_of_nonneg hpr.1.1]
+            rw [show (1 : ℂ) - (P : ℂ) = ((1 - P : ℝ) : ℂ) by push_cast; ring,
+              Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.1.2])]
+    have het_le : et (k + 1) ≤ (1 - Q) * et k + Q * ef (k + 1) := by
+      change ‖zLim A hA u true (k + 1) - bSeq A u L (k + 1)‖ ≤
+        (1 - Q) * ‖zLim A hA u true k - bSeq A u L k‖ + Q * ‖zLim A hA u false (k + 1) - aSeq A u L (k + 1)‖
+      rw [hzt, hbt]
+      have hdiff : ph * ((1 - (Q : ℂ)) * zLim A hA u true k + (Q : ℂ) * ph * zLim A hA u false (k + 1)) -
+          ph * ((1 - (Q : ℂ)) * bSeq A u L k + (Q : ℂ) * ph * aSeq A u L (k + 1)) =
+          ph * ((1 - (Q : ℂ)) * (zLim A hA u true k - bSeq A u L k) +
+          (Q : ℂ) * ph * (zLim A hA u false (k + 1) - aSeq A u L (k + 1))) := by ring
+      rw [hdiff, norm_mul, norm_phase, one_mul]
+      calc ‖(1 - (Q : ℂ)) * (zLim A hA u true k - bSeq A u L k) +
+            (Q : ℂ) * ph * (zLim A hA u false (k + 1) - aSeq A u L (k + 1))‖
+          ≤ ‖(1 - (Q : ℂ)) * (zLim A hA u true k - bSeq A u L k)‖ +
+            ‖(Q : ℂ) * ph * (zLim A hA u false (k + 1) - aSeq A u L (k + 1))‖ := norm_add_le _ _
+        _ = (1 - Q) * ‖zLim A hA u true k - bSeq A u L k‖ +
+            Q * ‖zLim A hA u false (k + 1) - aSeq A u L (k + 1)‖ := by
+            have hph : ‖ph‖ = 1 := norm_phase u (layer k)
+            simp only [norm_mul, hph, mul_one, Complex.norm_real, Real.norm_of_nonneg hpr.2.1]
+            rw [show (1 : ℂ) - (Q : ℂ) = ((1 - Q : ℝ) : ℂ) by push_cast; ring,
+              Complex.norm_real, Real.norm_of_nonneg (by linarith [hpr.2.2])]
+    constructor
+    · change ef k - gf A L k ≤ P * (et k - gt A L k) + (1 - P) * (ef (k + 1) - gf A L (k + 1))
+      linarith [hef_le, hgf]
+    · change et (k + 1) - gt A L (k + 1) ≤ (1 - Q) * (et k - gt A L k) + Q * (ef (k + 1) - gf A L (k + 1))
+      linarith [het_le, hgt]
+  have hne : (Finset.range (L + 1)).Nonempty := ⟨0, Finset.mem_range.mpr (Nat.zero_lt_succ L)⟩
+  let M := (Finset.range (L + 1)).sup' hne (fun k => max (df k) (dt k))
+  have hM_le : M ≤ 0 := by
+    by_contra hM_pos
+    push Not at hM_pos
+    have hleM : ∀ k ≤ L, df k ≤ M ∧ dt k ≤ M := by
+      intro k hk
+      have hmem : k ∈ Finset.range (L + 1) := Finset.mem_range.mpr (Nat.lt_succ_of_le hk)
+      have hsup : max (df k) (dt k) ≤ M := Finset.le_sup' (fun i => max (df i) (dt i)) hmem
+      exact ⟨le_trans (le_max_left _ _) hsup, le_trans (le_max_right _ _) hsup⟩
+    have hdf_lt : ∀ m ≤ L, df (L - m) < M := by
+      intro m
+      induction m with
+      | zero =>
+        intro _
+        simpa using lt_of_le_of_lt hef_L hM_pos
+      | succ m ih =>
+        intro hm
+        have hih := ih (by omega)
+        set k := L - (m + 1)
+        have hk : k < L := by omega
+        have hks : k + 1 = L - m := by omega
+        rw [← hks] at hih
+        have hpr := pair_mem_Icc A hA (before k) (layer k)
+        have hlt := pair_lt_one A hreg (before k) (layer k)
+        have hdt_le : dt k ≤ M := (hleM k (le_of_lt hk)).2
+        have h1P : 0 < 1 - (pair A (before k) (layer k)).1 := by linarith [hlt.1]
+        have hcomb : (pair A (before k) (layer k)).1 * dt k +
+            (1 - (pair A (before k) (layer k)).1) * df (k + 1) < M := by
+          nlinarith [hpr.1.1, h1P, hdt_le, hih]
+        exact lt_of_le_of_lt (hstep k hk).1 hcomb
+    have hdt_lt : ∀ k ≤ L, dt k < M := by
+      intro k
+      induction k with
+      | zero =>
+        intro _
+        rw [het_0]
+        exact hM_pos
+      | succ k ih =>
+        intro hk
+        have hih := ih (by omega)
+        have hkL : k < L := by omega
+        have hpr := pair_mem_Icc A hA (before k) (layer k)
+        have hlt := pair_lt_one A hreg (before k) (layer k)
+        have hdf_le : df (k + 1) ≤ M := (hleM (k + 1) hk).1
+        have h1Q : 0 < 1 - (pair A (before k) (layer k)).2 := by linarith [hlt.2]
+        have hcomb : (1 - (pair A (before k) (layer k)).2) * dt k +
+            (pair A (before k) (layer k)).2 * df (k + 1) < M := by
+          nlinarith [hpr.2.1, h1Q, hdf_le, hih]
+        exact lt_of_le_of_lt (hstep k hkL).2 hcomb
+    rcases Finset.exists_mem_eq_sup' hne (fun k => max (df k) (dt k)) with ⟨k0, hk0_mem, hk0_eq⟩
+    have hk0_le : k0 ≤ L := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk0_mem)
+    have hlt1 : df k0 < M := by
+      have := hdf_lt (L - k0) (Nat.sub_le L k0)
+      rwa [Nat.sub_sub_self hk0_le] at this
+    have hlt2 : dt k0 < M := hdt_lt k0 hk0_le
+    have hmax_lt : max (df k0) (dt k0) < M := max_lt hlt1 hlt2
+    rw [← hk0_eq] at hmax_lt
+    exact lt_irrefl M hmax_lt
+  have hmem0 : 0 ∈ Finset.range (L + 1) := Finset.mem_range.mpr (Nat.zero_lt_succ L)
+  have h0 : df 0 ≤ 0 := le_trans (le_trans (le_max_left _ _)
+    (Finset.le_sup' (fun i => max (df i) (dt i)) hmem0)) hM_le
+  change ‖zLim A hA u false 0 - aSeq A u L 0‖ - gf A L 0 ≤ 0 at h0
+  rw [aSeq_zero, gf_zero A hA hreg L] at h0
+  linarith
+
+lemma W_eq_for_pos (A : Data) (hreg : regular A) :
+    ∀ m ≥ 1, W A m = ((1 - A.t) / (1 - A.p)) *
+      (if layer (m - 1) = true then (1 - A.r) / (1 - A.q) else 1) := by
+  intro m hm
+  induction m with
+  | zero => omega
+  | succ m ih =>
+    rcases m with _ | m'
+    · simp [W_succ, W_zero, before, layer_zero, pair]
+    · have hm' : m' + 1 ≥ 1 := by omega
+      have hih := ih hm'
+      rw [W_succ, hih]
+      simp only [Nat.add_sub_cancel]
+      have hlt_q : 1 - A.q ≠ 0 := by linarith [hreg.2.1]
+      have hlt_r : 1 - A.r ≠ 0 := by linarith [hreg.2.2.1]
+      have hlt_s : 1 - A.s ≠ 0 := by linarith [hreg.2.2.2.1]
+      cases hprev : layer m' <;> cases hcur : layer (m' + 1)
+      · simp [before, hprev, pair, hlt_s]
+      · simp [before, hprev, pair]
+      · simp only [before, hprev, pair, Bool.false_eq_true, ↓reduceIte]
+        field_simp [hlt_q, hlt_r]
+      · exfalso
+        exact layer_no_tt m' ⟨hprev, hcur⟩
+
+lemma filter_range_eq_count_true (n : ℕ) :
+    ((Finset.range (fibWord n).length).filter (fun m => layer m = true)).card = Nat.fib n := by
+  have hsub : ∀ k ≤ (fibWord n).length,
+      ((Finset.range k).filter (fun m => layer m = true)).card = ((fibWord n).take k).count true := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      simp
+    | succ k ih =>
+      intro hk
+      have hlt : k < (fibWord n).length := by omega
+      rw [Finset.range_add_one, Finset.filter_insert, List.take_succ_eq_append_getElem hlt,
+        List.count_append, fibWord_getElem_eq_layer hlt]
+      split_ifs with hlay
+      · rw [Finset.card_insert_of_notMem (by simp), ih (by omega), hlay]
+        simp
+      · rw [ih (by omega)]
+        have hfalse : layer k = false := Bool.eq_false_iff.mpr hlay
+        simp [hfalse]
+  simpa [fibWord_count_true] using hsub (fibWord n).length le_rfl
+
+lemma K0_le_error_of_regular (A : Data) (hA : Valid A) (hreg : regular A) (hnt : ¬ transparent A)
+    (j : ℕ) :
+    K0 A (fibWord (j + 3)).length ≤ error A j := by
+  set L := (fibWord (j + 3)).length
+  have hL_fib : L = Nat.fib (j + 5) := fibWord_length (j + 3)
+  have hL5 : 5 ≤ L := fibWord_len_ge_five j
+  let ft := (Finset.Ico 1 L).filter (fun m => layer (m - 1) = false ∧ layer m = true)
+  let tf := (Finset.Ico 1 L).filter (fun m => layer (m - 1) = true ∧ layer m = false)
+  let ff := (Finset.Ico 1 L).filter (fun m => layer (m - 1) = false ∧ layer m = false)
+  have hdisj_ft_tf : Disjoint ft tf := by
+    rw [Finset.disjoint_left]
+    intro m hm1 hm2
+    simp only [ft, tf, Finset.mem_filter] at hm1 hm2
+    rw [hm1.2.1] at hm2
+    cases hm2.2.1
+  have hdisj_ft_ff : Disjoint ft ff := by
+    rw [Finset.disjoint_left]
+    intro m hm1 hm2
+    simp only [ft, ff, Finset.mem_filter] at hm1 hm2
+    rw [hm1.2.2] at hm2
+    cases hm2.2.2
+  have hdisj_tf_ff : Disjoint tf ff := by
+    rw [Finset.disjoint_left]
+    intro m hm1 hm2
+    simp only [tf, ff, Finset.mem_filter] at hm1 hm2
+    rw [hm1.2.1] at hm2
+    cases hm2.2.1
+  have hunion : ft ∪ tf ∪ ff = Finset.Ico 1 L := by
+    ext m
+    simp only [ft, tf, ff, Finset.mem_union, Finset.mem_filter, Finset.mem_Ico]
+    constructor
+    · rintro ((h | h) | h) <;> exact h.1
+    · intro hm
+      rcases Bool.dichotomy (layer (m - 1)) with h1 | h1 <;>
+        rcases Bool.dichotomy (layer m) with h2 | h2
+      · right; exact ⟨hm, h1, h2⟩
+      · left; left; exact ⟨hm, h1, h2⟩
+      · left; right; exact ⟨hm, h1, h2⟩
+      · exfalso
+        have hm1 : (m - 1) + 1 = m := by omega
+        apply layer_no_tt (m - 1)
+        rw [hm1]
+        exact ⟨h1, h2⟩
+  have hcard_sum : ft.card + tf.card + ff.card = L - 1 := by
+    have h1 := Finset.card_union_of_disjoint (Finset.disjoint_union_left.mpr ⟨hdisj_ft_ff, hdisj_tf_ff⟩)
+    have h2 := Finset.card_union_of_disjoint hdisj_ft_tf
+    rw [← Nat.card_Ico 1 L, ← hunion, h1, h2]
+  have hft_card : ft.card = Nat.fib (j + 3) := by
+    have heq : ft = (Finset.range L).filter (fun m => layer m = true) := by
+      ext m
+      simp only [ft, Finset.mem_filter, Finset.mem_Ico, Finset.mem_range]
+      constructor
+      · intro h; exact ⟨by omega, h.2.2⟩
+      · intro h
+        have hm0 : 1 ≤ m := by
+          by_contra hm
+          have : m = 0 := by omega
+          subst this
+          rw [layer_zero] at h
+          cases h.2
+        have hprev : layer (m - 1) = false := by
+          by_contra hcon
+          have ht : layer (m - 1) = true := Bool.eq_true_of_not_eq_false hcon
+          apply layer_no_tt (m - 1)
+          rw [show m - 1 + 1 = m by omega]
+          exact ⟨ht, h.2⟩
+        exact ⟨⟨hm0, h.1⟩, hprev, h.2⟩
+    rw [heq, filter_range_eq_count_true]
+  have htf_card : tf.card = ((Finset.range (L - 1)).filter (fun m => layer m = true)).card := by
+    refine Finset.card_bij (fun m _ => m - 1) ?_ ?_ ?_
+    · intro m hm
+      simp only [tf, Finset.mem_filter, Finset.mem_Ico] at hm
+      simp only [Finset.mem_filter, Finset.mem_range]
+      exact ⟨by omega, hm.2.1⟩
+    · intro m₁ hm₁ m₂ hm₂ heq
+      simp only [tf, Finset.mem_filter, Finset.mem_Ico] at hm₁ hm₂
+      omega
+    · intro k hk
+      simp only [Finset.mem_filter, Finset.mem_range] at hk
+      refine ⟨k + 1, ?_, by omega⟩
+      simp only [tf, Finset.mem_filter, Finset.mem_Ico]
+      have hnext : layer (k + 1) = false := by
+        by_contra hcon
+        exact layer_no_tt k ⟨hk.2, Bool.eq_true_of_not_eq_false hcon⟩
+      exact ⟨⟨by omega, by omega⟩, hk.2, hnext⟩
+  have htf_val : tf.card = Nat.fib (j + 3) - (if (j + 3) % 2 = 1 then 1 else 0) := by
+    rw [htf_card]
+    have hsplit : Finset.range L = insert (L - 1) (Finset.range (L - 1)) := by
+      ext x
+      simp only [Finset.mem_range, Finset.mem_insert]
+      omega
+    have hall := filter_range_eq_count_true (j + 3)
+    change ((Finset.range L).filter (fun m => layer m = true)).card = Nat.fib (j + 3) at hall
+    rw [hsplit, Finset.filter_insert] at hall
+    have hnotmem : L - 1 ∉ (Finset.range (L - 1)).filter (fun m => layer m = true) := by simp
+    have hlast : layer (L - 1) = decide ((j + 3) % 2 = 1) := layer_last (j + 3)
+    by_cases hodd : (j + 3) % 2 = 1
+    · have hlay : layer (L - 1) = true := by simpa [hodd] using hlast
+      rw [if_pos hlay, Finset.card_insert_of_notMem hnotmem] at hall
+      rw [if_pos hodd]
+      omega
+    · have hlay : layer (L - 1) = false := by simpa [hodd] using hlast
+      rw [if_neg (by simp [hlay])] at hall
+      rw [if_neg hodd]
+      omega
+  have hfib_ge_ft : Nat.fib (j + 1) ≤ ft.card := by
+    rw [hft_card]
+    exact Nat.fib_mono (by omega)
+  have hfib_ge_tf : Nat.fib (j + 1) ≤ tf.card := by
+    rw [htf_val]
+    have hf2 : 1 ≤ Nat.fib (j + 2) := Nat.fib_pos.mpr (by omega)
+    have hf3 : Nat.fib (j + 3) = Nat.fib (j + 2) + Nat.fib (j + 1) := by
+      rw [show j + 3 = (j + 1) + 2 from rfl, Nat.fib_add_two, add_comm]
+    split_ifs <;> omega
+  have hfib_ge_ff : Nat.fib (j + 1) ≤ ff.card := by
+    have hf5 : Nat.fib (j + 5) = Nat.fib (j + 4) + Nat.fib (j + 3) := by
+      rw [show j + 5 = (j + 3) + 2 from rfl, Nat.fib_add_two, add_comm]
+    have hf4 : Nat.fib (j + 4) = Nat.fib (j + 3) + Nat.fib (j + 2) := by
+      rw [show j + 4 = (j + 2) + 2 from rfl, Nat.fib_add_two, add_comm]
+    have hf3 : Nat.fib (j + 3) = Nat.fib (j + 2) + Nat.fib (j + 1) := by
+      rw [show j + 3 = (j + 1) + 2 from rfl, Nat.fib_add_two, add_comm]
+    have hf2 : Nat.fib (j + 2) = Nat.fib (j + 1) + Nat.fib j := by
+      rw [show j + 2 = j + 2 from rfl, Nat.fib_add_two, add_comm]
+    by_cases hodd : (j + 3) % 2 = 1
+    · rw [hft_card, htf_val, if_pos hodd, hL_fib] at hcard_sum
+      omega
+    · have hj_pos : 1 ≤ j := by
+        by_contra hj0
+        have : j = 0 := by omega
+        subst this
+        norm_num at hodd
+      have hfj : 1 ≤ Nat.fib j := Nat.fib_pos.mpr (by omega)
+      rw [hft_card, htf_val, if_neg hodd, hL_fib] at hcard_sum
+      omega
+  set c := (1 - A.p) / (1 - A.t)
+  set d := (A.q + A.r) / (1 - A.q) + A.s / (1 - A.s)
+  have hc_pos : 0 < c := div_pos (by linarith [hreg.1]) (by linarith [hreg.2.2.2.2])
+  let term : ℕ → ℝ := fun m =>
+    ((pair A (before m) (layer m)).1 / (1 - (pair A (before m) (layer m)).1)) * W A m
+  have hterm_ft : ∀ m ∈ ft, term m = (A.q / (1 - A.q)) / c := by
+    intro m hm
+    simp only [ft, Finset.mem_filter, Finset.mem_Ico] at hm
+    rcases hm with ⟨⟨hm1, _⟩, hm_prev, hm_cur⟩
+    dsimp only [term]
+    rw [W_eq_for_pos A hreg m hm1]
+    have hbef : before m = some (layer (m - 1)) := by
+      cases m with
+      | zero => omega
+      | succ m' => rfl
+    rw [hbef, hm_prev, hm_cur]
+    simp only [pair, Bool.false_eq_true, ↓reduceIte, mul_one, c]
+    have h1q : 1 - A.q ≠ 0 := by linarith [hreg.2.1]
+    have h1p : 1 - A.p ≠ 0 := by linarith [hreg.1]
+    have h1t : 1 - A.t ≠ 0 := by linarith [hreg.2.2.2.2]
+    field_simp [h1q, h1p, h1t]
+  have hterm_tf : ∀ m ∈ tf, term m = (A.r / (1 - A.q)) / c := by
+    intro m hm
+    simp only [tf, Finset.mem_filter, Finset.mem_Ico] at hm
+    rcases hm with ⟨⟨hm1, _⟩, hm_prev, hm_cur⟩
+    dsimp only [term]
+    rw [W_eq_for_pos A hreg m hm1]
+    have hbef : before m = some (layer (m - 1)) := by
+      cases m with
+      | zero => omega
+      | succ m' => rfl
+    rw [hbef, hm_prev, hm_cur]
+    simp only [pair, ↓reduceIte, c]
+    have h1q : 1 - A.q ≠ 0 := by linarith [hreg.2.1]
+    have h1r : 1 - A.r ≠ 0 := by linarith [hreg.2.2.1]
+    have h1p : 1 - A.p ≠ 0 := by linarith [hreg.1]
+    have h1t : 1 - A.t ≠ 0 := by linarith [hreg.2.2.2.2]
+    field_simp [h1q, h1r, h1p, h1t]
+  have hterm_ff : ∀ m ∈ ff, term m = (A.s / (1 - A.s)) / c := by
+    intro m hm
+    simp only [ff, Finset.mem_filter, Finset.mem_Ico] at hm
+    rcases hm with ⟨⟨hm1, _⟩, hm_prev, hm_cur⟩
+    dsimp only [term]
+    rw [W_eq_for_pos A hreg m hm1]
+    have hbef : before m = some (layer (m - 1)) := by
+      cases m with
+      | zero => omega
+      | succ m' => rfl
+    rw [hbef, hm_prev, hm_cur]
+    simp only [pair, Bool.false_eq_true, ↓reduceIte, mul_one, c]
+    have h1s : 1 - A.s ≠ 0 := by linarith [hreg.2.2.2.1]
+    have h1p : 1 - A.p ≠ 0 := by linarith [hreg.1]
+    have h1t : 1 - A.t ≠ 0 := by linarith [hreg.2.2.2.2]
+    field_simp [h1s, h1p, h1t]
+  have hS_split : Ssum A L = term 0 + ∑ m ∈ Finset.Ico 1 L, term m := by
+    unfold Ssum
+    change ∑ m ∈ Finset.range L, term m = term 0 + ∑ m ∈ Finset.Ico 1 L, term m
+    have hrange : Finset.range L = insert 0 (Finset.Ico 1 L) := by
+      ext m
+      simp only [Finset.mem_range, Finset.mem_insert, Finset.mem_Ico]
+      omega
+    rw [hrange, Finset.sum_insert (by simp)]
+  have hterm0 : 0 ≤ term 0 := by
+    dsimp only [term]
+    have hmem := pair_mem_Icc A hA (before 0) (layer 0)
+    have hlt := pair_lt_one A hreg (before 0) (layer 0)
+    exact mul_nonneg (div_nonneg hmem.1.1 (by linarith [hlt.1])) (W_pos A hreg 0).le
+  have hS_ge : (Nat.fib (j + 1) : ℝ) * d / c ≤ Ssum A L := by
+    have hsum_ico : ∑ m ∈ Finset.Ico 1 L, term m =
+        (∑ m ∈ ft, term m) + (∑ m ∈ tf, term m) + (∑ m ∈ ff, term m) := by
+      rw [← hunion, Finset.sum_union (Finset.disjoint_union_left.mpr ⟨hdisj_ft_ff, hdisj_tf_ff⟩),
+        Finset.sum_union hdisj_ft_tf]
+    rw [hS_split, hsum_ico, Finset.sum_congr rfl hterm_ft, Finset.sum_congr rfl hterm_tf,
+      Finset.sum_congr rfl hterm_ff]
+    simp only [Finset.sum_const, nsmul_eq_mul]
+    have hq_nn : 0 ≤ A.q / (1 - A.q) / c :=
+      div_nonneg (div_nonneg hA.2.1.1 (by linarith [hreg.2.1])) hc_pos.le
+    have hr_nn : 0 ≤ A.r / (1 - A.q) / c :=
+      div_nonneg (div_nonneg hA.2.2.1.1 (by linarith [hreg.2.1])) hc_pos.le
+    have hs_nn : 0 ≤ A.s / (1 - A.s) / c :=
+      div_nonneg (div_nonneg hA.2.2.2.1.1 (by linarith [hreg.2.2.2.1])) hc_pos.le
+    have h1 : (Nat.fib (j + 1) : ℝ) * ((A.q / (1 - A.q)) / c) ≤ (ft.card : ℝ) * ((A.q / (1 - A.q)) / c) :=
+      mul_le_mul_of_nonneg_right (by exact_mod_cast hfib_ge_ft) hq_nn
+    have h2 : (Nat.fib (j + 1) : ℝ) * ((A.r / (1 - A.q)) / c) ≤ (tf.card : ℝ) * ((A.r / (1 - A.q)) / c) :=
+      mul_le_mul_of_nonneg_right (by exact_mod_cast hfib_ge_tf) hr_nn
+    have h3 : (Nat.fib (j + 1) : ℝ) * ((A.s / (1 - A.s)) / c) ≤ (ff.card : ℝ) * ((A.s / (1 - A.s)) / c) :=
+      mul_le_mul_of_nonneg_right (by exact_mod_cast hfib_ge_ff) hs_nn
+    have hid : (Nat.fib (j + 1) : ℝ) * d / c =
+        (Nat.fib (j + 1) : ℝ) * ((A.q / (1 - A.q)) / c) +
+        (Nat.fib (j + 1) : ℝ) * ((A.r / (1 - A.q)) / c) +
+        (Nat.fib (j + 1) : ℝ) * ((A.s / (1 - A.s)) / c) := by
+      dsimp only [d]
+      ring
+    linarith
+  have hd_nn : 0 ≤ d := by
+    dsimp only [d]
+    exact add_nonneg (div_nonneg (add_nonneg hA.2.1.1 hA.2.2.1.1) (by linarith [hreg.2.1]))
+      (div_nonneg hA.2.2.2.1.1 (by linarith [hreg.2.2.2.1]))
+  have hden_pos : 0 < c + (Nat.fib (j + 1) : ℝ) * d := by positivity
+  have hK0_eq : K0 A L = 1 / (1 + Ssum A L) := rfl
+  have herr_eq : error A j = c / (c + (Nat.fib (j + 1) : ℝ) * d) := by
+    simp [error, hreg, hnt, c, d]
+  rw [hK0_eq, herr_eq]
+  have hS_pos : 0 < 1 + Ssum A L := by linarith [Ssum_nonneg A hA hreg L]
+  rw [div_le_div_iff₀ hS_pos hden_pos]
+  nlinarith [mul_div_cancel₀ ((Nat.fib (j + 1) : ℝ) * d) hc_pos.ne']
+
+end RegularCase
+
+end OMA.P_mo_70757
 
 theorem OMA.solution : type_of% @OMA.S_mo_70757.main := by
-  classical
-  intro A h
-  refine ⟨error_zero h, fun u => ?_⟩
-  let V := build h u
-  let z := V.val false 0
-  have he (j : ℕ) : ‖z - estimate A u j‖ ≤ error A j := by
-    by_cases ht : transparent A
-    · simp [estimate, ht, error, z, V.clear ht]
-    · rw [estimate, if_neg ht, (packet_value h u (j+3)).2]
-      exact (fib_error h V _).trans (loss_bound h ht j)
-  refine ⟨z, V.conv false 0, fun _ hω => time_average _ hω, fun j =>
-    ⟨(packet_value h u (j+3)).1, he j, ?_⟩, ?_⟩
-  · rw [← sub_div, abs_div, abs_of_nonneg (Real.sqrt_nonneg _)]
-    exact div_le_div_of_nonneg_right ((abs_norm_sub_norm_le _ _).trans (he j))
-      (Real.sqrt_nonneg _)
-  · have ht : Tendsto (estimate A u) atTop (𝓝 z) := by
-      rw [tendsto_iff_norm_sub_tendsto_zero]
-      exact squeeze_zero (fun _ => norm_nonneg _) (fun j => by
-        rw [norm_sub_rev]; exact he j) (error_zero h)
-    exact ht.norm.div_const _
+  intro A hA
+  refine ⟨OMA.P_mo_70757.error_tendsto A hA, fun u => ?_⟩
+  refine ⟨OMA.P_mo_70757.zLim A hA u false 0, ?_, ?_, ?_, ?_⟩
+  · exact OMA.P_mo_70757.zLim_tendsto A hA u false 0
+  · intro ω hω
+    exact OMA.P_mo_70757.rms_tendsto _ hω
+  · intro j
+    have hm11 : (packets A u (j + 3)).1.air 1 1 ≠ 0 :=
+      OMA.P_mo_70757.packets_m11_ne_zero A hA u j
+    have herr : ‖OMA.P_mo_70757.zLim A hA u false 0 - estimate A u j‖ ≤ error A j := by
+      by_cases htr : transparent A
+      · rw [OMA.P_mo_70757.zLim_eq_estimate_of_transparent A hA htr u j, sub_self, norm_zero]
+        simp [error, htr]
+      · by_cases hreg : regular A
+        · rw [OMA.P_mo_70757.estimate_eq_rSeq A hA u j htr]
+          exact le_trans (OMA.P_mo_70757.error_bound_regular_K0 A hA hreg u j)
+            (OMA.P_mo_70757.K0_le_error_of_regular A hA hreg htr j)
+        · rw [OMA.P_mo_70757.zLim_eq_estimate_of_not_regular A hA hreg htr u j, sub_self, norm_zero]
+          simp [error, hreg]
+    have hsqrt2 : 0 < Real.sqrt 2 := Real.sqrt_pos.mpr (by norm_num)
+    have hnorm : |‖OMA.P_mo_70757.zLim A hA u false 0‖ / Real.sqrt 2 -
+        ‖estimate A u j‖ / Real.sqrt 2| ≤ error A j / Real.sqrt 2 := by
+      rw [← sub_div, abs_div, abs_of_pos hsqrt2]
+      exact div_le_div_of_nonneg_right
+        (le_trans (abs_norm_sub_norm_le _ _) herr) hsqrt2.le
+    exact ⟨hm11, herr, hnorm⟩
+  · have hlim : Tendsto (fun j => error A j / Real.sqrt 2) atTop (𝓝 0) := by
+      simpa using (OMA.P_mo_70757.error_tendsto A hA).div_const (Real.sqrt 2)
+    have hbd : ∀ j, |‖estimate A u j‖ / Real.sqrt 2 -
+        ‖OMA.P_mo_70757.zLim A hA u false 0‖ / Real.sqrt 2| ≤ error A j / Real.sqrt 2 := by
+      intro j
+      rw [abs_sub_comm]
+      have hsqrt2 : 0 < Real.sqrt 2 := Real.sqrt_pos.mpr (by norm_num)
+      have herr : ‖OMA.P_mo_70757.zLim A hA u false 0 - estimate A u j‖ ≤ error A j := by
+        by_cases htr : transparent A
+        · rw [OMA.P_mo_70757.zLim_eq_estimate_of_transparent A hA htr u j, sub_self, norm_zero]
+          simp [error, htr]
+        · by_cases hreg : regular A
+          · rw [OMA.P_mo_70757.estimate_eq_rSeq A hA u j htr]
+            exact le_trans (OMA.P_mo_70757.error_bound_regular_K0 A hA hreg u j)
+              (OMA.P_mo_70757.K0_le_error_of_regular A hA hreg htr j)
+          · rw [OMA.P_mo_70757.zLim_eq_estimate_of_not_regular A hA hreg htr u j, sub_self, norm_zero]
+            simp [error, hreg]
+      rw [← sub_div, abs_div, abs_of_pos hsqrt2]
+      exact div_le_div_of_nonneg_right
+        (le_trans (abs_norm_sub_norm_le _ _) herr) hsqrt2.le
+    rw [tendsto_iff_norm_sub_tendsto_zero]
+    refine squeeze_zero (fun j => norm_nonneg _) (fun j => ?_) hlim
+    simpa [Real.norm_eq_abs] using hbd j
