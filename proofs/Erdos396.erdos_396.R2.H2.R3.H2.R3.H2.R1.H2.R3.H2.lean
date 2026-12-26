@@ -14,13 +14,11 @@ positive and `p ∣ centralBinom n`.
 
 theorem OMA.solution : OMA.R_Erdos396_erdos_396_R2_H2_R3_H2_R3_H2_R1_H2_R3.H2 := by
   intro p n hp ⟨j, hj, hc⟩
-  have hne : n.centralBinom ≠ 0 := (Nat.centralBinom_pos n).ne'
-  have hcb : n.centralBinom = (n + n).choose n := by
-    rw [Nat.centralBinom_eq_two_mul_choose, two_mul]
-  rw [hp.dvd_iff_one_le_factorization hne, hcb,
-    Nat.factorization_choose' hp (by omega : Nat.log p (n + n) < j + 1 + Nat.log p (n + n))]
+  have hne := (Nat.centralBinom_pos n).ne'
+  rw [hp.dvd_iff_one_le_factorization hne, Nat.centralBinom_eq_two_mul_choose,
+    two_mul, Nat.factorization_choose' hp
+      (by omega : Nat.log p (n + n) < j + 1 + Nat.log p (n + n))]
   apply Finset.card_pos.mpr
   refine ⟨j, ?_⟩
-  rw [Finset.mem_filter, Finset.mem_Ico]
-  refine ⟨⟨hj, by omega⟩, ?_⟩
-  omega
+  simp only [Finset.mem_filter, Finset.mem_Ico]
+  constructor <;> omega

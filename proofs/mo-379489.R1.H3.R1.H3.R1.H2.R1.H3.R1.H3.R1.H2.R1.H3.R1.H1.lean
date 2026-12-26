@@ -3,7 +3,7 @@ import Mathlib
 
 -- Credit: @bigdegenenergy
 
-namespace OMA.P_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1_H1
+open NormedSpace
 
 open OMA.S_mo_379489 OMA.R_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1
 open Set Metric MeasureTheory
@@ -29,13 +29,11 @@ private theorem extend_two (e f : E) (he : ‖e‖ = 1) (hf : ‖f‖ = 1) (hef 
     refine ⟨fun i => by change ‖g i‖ = 1; simp [g, apply_ite, he, hf], ?_⟩
     rintro ⟨i, hi⟩ ⟨j, hj⟩ hne
     change inner ℝ (g i) (g j) = 0
-    change i = 0 ∨ i = 1 at hi
-    change j = 0 ∨ j = 1 at hj
-    rcases hi with rfl | rfl <;> rcases hj with rfl | rfl
-    · exact (hne (Subtype.ext rfl)).elim
-    · simpa [g] using hef
-    · simpa [g, real_inner_comm f e] using hef
-    · exact (hne (Subtype.ext rfl)).elim
+    have hij : i ≠ j := fun h => hne (Subtype.ext h)
+    have hfe := (real_inner_comm e f).trans hef
+    simp only [A, mem_insert_iff, mem_singleton_iff] at hi hj
+    unfold g
+    split_ifs <;> first | assumption | omega
   obtain ⟨b, hb⟩ := ho.exists_orthonormalBasis_extension_of_card_eq
     (show Module.finrank ℝ E = Fintype.card (Fin 3) by simp [E, Space])
   exact ⟨b, by simpa [g] using hb 0 (by simp [A]),
@@ -82,7 +80,7 @@ private theorem parallelepiped_lower {K : Set E} (hK : Convex ℝ K) {c : E} (hc
     ring
   simpa [hdet, abs_div] using hvol
 
-theorem enclosingBox : H1 := by
+theorem OMA.solution : OMA.R_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1.H1 := by
   refine ⟨216, by norm_num, ?_⟩
   intro K hKcompact hK hball
   obtain ⟨c, r, hr, hball⟩ := hball
@@ -96,19 +94,14 @@ theorem enclosingBox : H1 := by
   obtain ⟨p₀, hp₀, hmax₀⟩ := hKcompact.exists_isMaxOn ⟨c, hc⟩
     (f := fun x => ‖v x‖) (by dsimp [v]; fun_prop)
   let d₀ := ‖v p₀‖
-  let e := d₀⁻¹ • v p₀
+  let e := normalize (v p₀)
   have hd₀ : 0 < d₀ := by
     have h := isMaxOn_iff.mp hmax₀ _ (hvr (EuclideanSpace.single 0 1) (by simp))
     dsimp [v] at h
     rw [add_sub_cancel_left, norm_smul, Real.norm_eq_abs, abs_of_nonneg hr.le] at h
     exact hr.trans_le (by simpa using h)
-  have hre : ‖e‖ = 1 := by
-    dsimp [e]
-    rw [norm_smul, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hd₀)]
-    exact inv_mul_cancel₀ hd₀.ne'
-  have hev : v p₀ = d₀ • e := by rw [show e = d₀⁻¹ • v p₀ from rfl, smul_smul,
-    mul_inv_cancel₀ hd₀.ne', one_smul]
-  have hself : inner ℝ e e = 1 := by rw [real_inner_self_eq_norm_sq, hre, one_pow]
+  have hre : ‖e‖ = 1 := norm_normalize_eq_one_iff.mpr (norm_pos_iff.mp hd₀)
+  have hev : v p₀ = d₀ • e := (norm_smul_normalize _).symm
   let w : E → E := fun x => v x - inner ℝ e (v x) • e
   have horth : ∀ x : E, inner ℝ e (w x) = 0 := by
     intro x
@@ -121,19 +114,15 @@ theorem enclosingBox : H1 := by
     have h := isMaxOn_iff.mp hmax₁ _ (hvr (a 1) (a.orthonormal.1 1))
     have hoe : inner ℝ e (a 1) = 0 := by
       rw [← ha]
-      exact a.orthonormal.2 (by decide +kernel)
+      exact a.orthonormal.2 (by decide)
     dsimp [w, v] at h
     rw [add_sub_cancel_left, inner_smul_right, hoe, mul_zero, zero_smul, sub_zero,
       norm_smul, a.orthonormal.1, mul_one, Real.norm_eq_abs, abs_of_nonneg hr.le] at h
     exact hr.trans_le h
-  let f := d₁⁻¹ • w p₁
-  have hrf : ‖f‖ = 1 := by
-    dsimp [f]
-    rw [norm_smul, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hd₁)]
-    exact inv_mul_cancel₀ hd₁.ne'
-  have hfw : w p₁ = d₁ • f := by rw [show f = d₁⁻¹ • w p₁ from rfl, smul_smul,
-    mul_inv_cancel₀ hd₁.ne', one_smul]
-  have hef : inner ℝ e f = 0 := by simp [f, inner_smul_right, horth]
+  let f := normalize (w p₁)
+  have hrf : ‖f‖ = 1 := norm_normalize_eq_one_iff.mpr (norm_pos_iff.mp hd₁)
+  have hfw : w p₁ = d₁ • f := (norm_smul_normalize _).symm
+  have hef : inner ℝ e f = 0 := by simp [f, NormedSpace.normalize, inner_smul_right, horth]
   obtain ⟨b, hb₀, hb₁⟩ := extend_two e f hre hrf hef
   obtain ⟨p₂, hp₂, hmax₂⟩ := hKcompact.exists_isMaxOn ⟨c, hc⟩
     (f := fun x => |inner ℝ (b 2) (v x)|) (by dsimp [v]; fun_prop)
@@ -153,22 +142,18 @@ theorem enclosingBox : H1 := by
       inner ℝ (b i) (v x) = inner ℝ (b i) (w x) := by
     simp [w, inner_sub_right, inner_smul_right, hor i hi]
   have hdiag₀ : inner ℝ (b 0) (v p₀) = d₀ := by
-    rw [hev, hb₀, inner_smul_right, hself, mul_one]
+    rw [hev, ← hb₀, inner_smul_right, hselfb, mul_one]
   have hdiag₁ : inner ℝ (b 1) (v p₁) = d₁ := by
-    rw [hrew 1 (by decide +kernel), hfw, ← hb₁, inner_smul_right, hselfb, mul_one]
+    rw [hrew 1 (by decide), hfw, ← hb₁, inner_smul_right, hselfb, mul_one]
   have htri : inner ℝ (b 2) (v p₁) = 0 := by
-    rw [hrew 2 (by decide +kernel), hfw, ← hb₁, inner_smul_right,
-      b.orthonormal.2 (show (2 : Fin 3) ≠ 1 by decide +kernel), mul_zero]
+    rw [hrew 2 (by decide), hfw, ← hb₁, inner_smul_right,
+      b.orthonormal.2 (show (2 : Fin 3) ≠ 1 by decide), mul_zero]
   have hvolume : ENNReal.ofReal (d₀ * d₁ * d₂ / 27) ≤ volume K := by
     let p : Fin 3 → E := ![p₀, p₁, p₂]
     have hp : ∀ i, p i ∈ K := by intro i; fin_cases i <;> simpa [p]
     have hh := parallelepiped_lower hK hc b p hp
-      (by simpa [p, v] using ht0 1 (by decide +kernel))
-      (by simpa [p, v] using ht0 2 (by decide +kernel))
-      (by simpa [p, v] using htri)
-    change ENNReal.ofReal (|inner ℝ (b 0) (v p₀) * inner ℝ (b 1) (v p₁) *
-      inner ℝ (b 2) (v p₂)| / 27) ≤ volume K at hh
-    simpa [hdiag₀, hdiag₁, abs_mul, abs_of_pos hd₀, abs_of_pos hd₁, d₂] using hh
+      (ht0 1 (by decide)) (ht0 2 (by decide)) htri
+    simpa [p, v, hdiag₀, hdiag₁, abs_mul, abs_of_pos hd₀, abs_of_pos hd₁, d₂] using hh
   let shift : E := WithLp.toLp 2 ![-d₀, -d₁, -d₂]
   refine ⟨b.repr.symm, c + b.repr.symm shift, 2 * d₀, 2 * d₁, 2 * d₂,
     by positivity, by positivity, by positivity, ?_, ?_⟩
@@ -178,19 +163,17 @@ theorem enclosingBox : H1 := by
       exact (abs_real_inner_le_norm _ _).trans (by
         simpa [b.orthonormal.1] using isMaxOn_iff.mp hmax₀ x hx)
     have hbound₁ : |b.repr (v x) 1| ≤ d₁ := by
-      rw [b.repr_apply_apply, hrew 1 (by decide +kernel)]
+      rw [b.repr_apply_apply, hrew 1 (by decide)]
       exact (abs_real_inner_le_norm _ _).trans (by
         simpa [b.orthonormal.1] using isMaxOn_iff.mp hmax₁ x hx)
     have hbound₂ : |b.repr (v x) 2| ≤ d₂ := by
       rw [b.repr_apply_apply]
       exact isMaxOn_iff.mp hmax₂ x hx
     refine ⟨b.repr (v x) - shift, ?_, ?_⟩
-    · obtain ⟨h0l, h0u⟩ := abs_le.mp hbound₀
-      obtain ⟨h1l, h1u⟩ := abs_le.mp hbound₁
-      obtain ⟨h2l, h2u⟩ := abs_le.mp hbound₂
-      simp only [mem_ofPred_eq, mem_Icc, PiLp.sub_apply, shift,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
-      exact ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩⟩
+    · have bound (a d : ℝ) (h : |a| ≤ d) : a - -d ∈ Set.Icc 0 (2 * d) := by
+        obtain ⟨hl, hu⟩ := abs_le.mp h
+        exact ⟨by linarith, by linarith⟩
+      exact ⟨bound _ _ hbound₀, bound _ _ hbound₁, bound _ _ hbound₂⟩
     · change b.repr.symm (b.repr (v x) - shift) + (c + b.repr.symm shift) = x
       rw [map_sub, b.repr.symm_apply_apply]
       dsimp [v]
@@ -198,8 +181,3 @@ theorem enclosingBox : H1 := by
   · rw [show 2 * d₀ * (2 * d₁) * (2 * d₂) = 216 * (d₀ * d₁ * d₂ / 27) by ring,
       ENNReal.ofReal_mul (by norm_num)]
     gcongr
-
-end OMA.P_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1_H1
-
-theorem OMA.solution : OMA.R_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1.H1 :=
-  OMA.P_mo_379489_R1_H3_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1_H1.enclosingBox

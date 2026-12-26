@@ -1,454 +1,425 @@
 import OMAStatements.S_arxiv_1812_10742
-import Mathlib
 
-namespace OMA.X_arxiv_1812_10742
+namespace OMA.Aux1812
 
-open OMA.S_arxiv_1812_10742 Filter MeasureTheory Set
+open Filter MeasureTheory Set OMA.S_arxiv_1812_10742
 open scoped Topology
 
-noncomputable def scaleFn (ν x : ℝ) : ℝ := x / ν + x⁻¹
+noncomputable def mills (n y : ℝ) : ℝ :=
+  n / ((n + 1) * y) * (1 + y ^ 2 / n) ^ (-(n + 1) / 2 + 1)
 
-noncomputable def tailModel (ν x : ℝ) : ℝ := scaleFn ν x * densityKernel ν x
+lemma u_pos {n : ℝ} (hn : 1 ≤ n) (y : ℝ) : 0 < 1 + y ^ 2 / n := by
+  have : 0 ≤ y ^ 2 / n := div_nonneg (sq_nonneg _) (by linarith)
+  linarith
 
-lemma scale_pos {ν x : ℝ} (hν : 0 < ν) (hx : 0 < x) :
-    0 < scaleFn ν x := add_pos (div_pos hx hν) (inv_pos.mpr hx)
-
-lemma scale_formula {ν x : ℝ} (hν : ν ≠ 0) (hx : x ≠ 0) :
-    scaleFn ν x = (ν + x ^ 2) / (ν * x) := by
-  unfold scaleFn
-  field_simp
-  ring
-
-lemma base_pos {ν : ℝ} (hν : 0 < ν) (x : ℝ) : 0 < 1 + x ^ 2 / ν := by positivity
-
-lemma density_pos {ν : ℝ} (hν : 0 < ν) (x : ℝ) : 0 < densityKernel ν x :=
-  Real.rpow_pos_of_pos (base_pos hν x) _
-
-lemma density_deriv {ν : ℝ} (hν : 0 < ν) (x : ℝ) :
-    HasDerivAt (densityKernel ν) (-(ν + 1) * x / (ν + x ^ 2) * densityKernel ν x) x := by
-  have hf : HasDerivAt (fun t : ℝ => 1 + t ^ 2 / ν) (2 * x / ν) x := by
-    simpa using (((hasDerivAt_id x).pow 2).div_const ν).const_add 1
-  have hd := hf.rpow_const (p := -(ν + 1) / 2) (Or.inl (base_pos hν x).ne')
-  convert hd using 1 <;> try rfl
+lemma dk_nonneg {n : ℝ} (hn : 1 ≤ n) (y : ℝ) : 0 ≤ densityKernel n y := by
   unfold densityKernel
-  rw [Real.rpow_sub_one (base_pos hν x).ne']
-  have hv : ν ≠ 0 := hν.ne'
-  have hden : ν + x ^ 2 ≠ 0 := by positivity
-  have hbase := (base_pos hν x).ne'
-  field_simp
+  exact Real.rpow_nonneg (u_pos hn y).le _
 
-lemma density_continuous {ν : ℝ} (hν : 0 < ν) : Continuous (densityKernel ν) :=
-  continuous_iff_continuousAt.mpr fun x => (density_deriv hν x).continuousAt
-
-lemma density_le_one {ν : ℝ} (hν : 0 < ν) (x : ℝ) : densityKernel ν x ≤ 1 := by
+lemma dk_pos {n : ℝ} (hn : 1 ≤ n) (y : ℝ) : 0 < densityKernel n y := by
   unfold densityKernel
-  exact Real.rpow_le_one_of_one_le_of_nonpos (le_add_of_nonneg_right (by positivity)) (by linarith)
+  exact Real.rpow_pos_of_pos (u_pos hn y) _
 
-lemma density_bound {ν : ℝ} (hν : 1 ≤ ν) {x : ℝ} (hx : 0 < x) :
-    densityKernel ν x ≤ 2 * x ^ (-2 : ℝ) := by
-  have hn : 0 < ν := by linarith
-  have h := one_add_mul_self_le_rpow_one_add
-    (s := x ^ 2 / ν) (by linarith [show 0 ≤ x ^ 2 / ν by positivity] : -1 ≤ x ^ 2 / ν) (p := (ν + 1) / 2) (by linarith)
-  have hb : x ^ 2 / 2 ≤ (1 + x ^ 2 / ν) ^ ((ν + 1) / 2) := by
-    apply le_trans _ h
-    have hs : 0 ≤ x ^ 2 / ν := by positivity
-    have he : ((ν + 1) / 2) * (x ^ 2 / ν) = x ^ 2 / 2 + (x ^ 2 / ν) / 2 := by
+lemma dk_cont {n : ℝ} (hn : 1 ≤ n) : Continuous (densityKernel n) := by
+  unfold densityKernel
+  apply Continuous.rpow_const
+  · fun_prop
+  · intro y; left; exact (u_pos hn y).ne'
+
+lemma dk_le {n : ℝ} (hn : 1 ≤ n) (y : ℝ) : densityKernel n y ≤ 2 * (1 + y ^ 2)⁻¹ := by
+  unfold densityKernel
+  have hu := u_pos hn y
+  have hp : (1 : ℝ) ≤ (n + 1) / 2 := by linarith
+  have hb := one_add_mul_self_le_rpow_one_add (s := y ^ 2 / n)
+    (by have : 0 ≤ y ^ 2 / n := div_nonneg (sq_nonneg _) (by linarith); linarith) hp
+  have h2 : (1 + y ^ 2) / 2 ≤ 1 + (n + 1) / 2 * (y ^ 2 / n) := by
+    have : (n + 1) / 2 * (y ^ 2 / n) = y ^ 2 / 2 + y ^ 2 / (2 * n) := by
       field_simp
-    nlinarith [he]
-  unfold densityKernel
-  rw [show -(ν + 1) / 2 = -((ν + 1) / 2) by ring, Real.rpow_neg (base_pos hn x).le]
-  have hinv := inv_le_inv₀ (Real.rpow_pos_of_pos (base_pos hn x) ((ν + 1) / 2))
-    (show 0 < x ^ 2 / 2 by positivity)
-  refine (hinv.mpr hb).trans_eq ?_
-  rw [Real.rpow_neg hx.le, Real.rpow_two]
-  ring
-
-lemma density_lower {ν : ℝ} (hν : 1 ≤ ν) (x : ℝ) :
-    Real.exp (-(x ^ 2)) ≤ densityKernel ν x := by
-  have hn : 0 < ν := by linarith
-  have hs : 0 ≤ x ^ 2 / ν := by positivity
-  have hlog := Real.log_le_sub_one_of_pos (base_pos hn x)
-  unfold densityKernel
-  rw [Real.rpow_def_of_pos (base_pos hn x), Real.exp_le_exp]
-  have hm := mul_le_mul_of_nonpos_right (show Real.log (1 + x ^ 2 / ν) ≤ x ^ 2 / ν by linarith)
-    (show -(ν + 1) / 2 ≤ 0 by linarith)
-  apply le_trans _ hm
-  have hh : 0 ≤ x ^ 2 * (ν - 1) := mul_nonneg (sq_nonneg _) (by linarith)
-  have h : (x ^ 2 / ν) * (-(ν + 1) / 2) = -(x ^ 2) / 2 - (x ^ 2 / ν) / 2 := by
-    field_simp
-    ring
-  have hx : x ^ 2 / ν ≤ x ^ 2 := (div_le_iff₀ hn).mpr (by nlinarith [mul_nonneg (sq_nonneg x) (sub_nonneg.mpr hν)])
-  linarith
-
-lemma density_int {ν : ℝ} (hν : 1 ≤ ν) : IntegrableOn (densityKernel ν) (Ioi 0) := by
-  have hn : 0 < ν := by linarith
-  rw [← Ioc_union_Ioi_eq_Ioi (show (0 : ℝ) ≤ 1 by norm_num)]
-  apply IntegrableOn.union
-  · exact (density_continuous hn).continuousOn.integrableOn_Icc.mono_set Ioc_subset_Icc_self
-  · apply ((integrableOn_Ioi_rpow_of_lt (show (-2 : ℝ) < -1 by norm_num)
-      (show (0 : ℝ) < 1 by norm_num)).const_mul 2).mono'
-    · exact (density_continuous hn).aestronglyMeasurable
-    · apply (ae_restrict_iff' measurableSet_Ioi).mpr
-      exact ae_of_all _ fun x (hx : 1 < x) => by
-        rw [Real.norm_of_nonneg (density_pos hn x).le]
-        exact density_bound hν (zero_lt_one.trans hx)
-
-lemma tail_int {ν a : ℝ} (hν : 1 ≤ ν) (ha : 0 ≤ a) :
-    IntegrableOn (densityKernel ν) (Ioi a) :=
-  (density_int hν).mono_set (Ioi_subset_Ioi ha)
-
-lemma tail_mono {ν a b : ℝ} (hν : 1 ≤ ν) (ha : 0 ≤ a) (hab : a ≤ b) :
-    kernelTail ν b ≤ kernelTail ν a := by
-  have hn : 0 < ν := by linarith
-  exact setIntegral_mono_set (tail_int hν ha) (ae_of_all _ fun x => (density_pos hn x).le)
-    (Filter.Eventually.of_forall fun _ hx => Ioi_subset_Ioi hab hx)
-
-lemma tail_lower {ν a : ℝ} (hν : 1 ≤ ν) (ha : 0 ≤ a) :
-    Real.exp (-((a + 1) ^ 2)) ≤ kernelTail ν a := by
-  have hn : 0 < ν := by linarith
-  have hint : IntegrableOn (densityKernel ν) (Ioc a (a + 1)) :=
-    (tail_int hν ha).mono_set Ioc_subset_Ioi_self
-  calc
-    _ = ∫ _ in Ioc a (a + 1), Real.exp (-((a + 1) ^ 2)) := by
-      rw [setIntegral_const, Real.volume_real_Ioc, show a + 1 - a = 1 by ring]
-      simp
-    _ ≤ ∫ x in Ioc a (a + 1), densityKernel ν x := by
-      refine setIntegral_mono_on (integrableOn_const (by simp)) hint measurableSet_Ioc ?_
-      intro x hx
-      apply le_trans _ (density_lower hν x)
-      rw [Real.exp_le_exp]
-      have hx0 := ha.trans hx.1.le
-      nlinarith [mul_nonneg (sub_nonneg.mpr hx.2) (show 0 ≤ a + 1 + x by linarith)]
-    _ ≤ _ := setIntegral_mono_set (tail_int hν ha)
-      (ae_of_all _ fun x => (density_pos hn x).le)
-      (Filter.Eventually.of_forall fun _ hx => Ioc_subset_Ioi_self hx)
-
-lemma tail_zero_le {ν : ℝ} (hν : 1 ≤ ν) : kernelTail ν 0 ≤ 3 := by
-  have hn : 0 < ν := by linarith
-  have hd := density_int hν
-  have h1 : (∫ x in Ioc (0 : ℝ) 1, densityKernel ν x) ≤ 1 := by
-    have h := setIntegral_mono_on (s := Ioc (0 : ℝ) 1) (hd.mono_set Ioc_subset_Ioi_self)
-      (integrableOn_const (by simp)) measurableSet_Ioc (fun x _ => density_le_one hn x)
-    simpa [setIntegral_const, Real.volume_real_Ioc] using h
-  have h2 : (∫ x in Ioi (1 : ℝ), densityKernel ν x) ≤ 2 := by
-    have h := setIntegral_mono_on (tail_int hν zero_le_one)
-      ((integrableOn_Ioi_rpow_of_lt (show (-2 : ℝ) < -1 by norm_num)
-        (show (0 : ℝ) < 1 by norm_num)).const_mul 2)
-      measurableSet_Ioi (fun x hx => density_bound hν (zero_lt_one.trans hx))
-    rw [integral_const_mul, integral_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1) zero_lt_one] at h
-    norm_num at h
-    exact h
-  have he := intervalIntegral.integral_interval_add_Ioi hd (tail_int hν zero_le_one)
-  rw [intervalIntegral.integral_of_le zero_le_one] at he
-  unfold kernelTail
-  linarith
-
-lemma tail_cont {ν : ℝ} (hν : 1 ≤ ν) :
-    ContinuousOn (kernelTail ν) (Ici 0) := by
-  have hn : 0 < ν := by linarith
-  have hc := intervalIntegral.continuous_primitive
-    (fun a b => (density_continuous hn).intervalIntegrable (μ := volume) a b) 0
-  apply (continuousOn_const.sub hc.continuousOn : ContinuousOn
-    (fun b => kernelTail ν 0 - ∫ x in 0..b, densityKernel ν x) (Ici 0)).congr
-  intro b hb
-  change kernelTail ν b = kernelTail ν 0 - ∫ x in 0..b, densityKernel ν x
-  have he := intervalIntegral.integral_interval_add_Ioi (density_int hν) (tail_int hν hb)
-  unfold kernelTail
-  linarith
-
-lemma tail_quantile {ν : ℝ} (hν : 1 ≤ ν) {k : ℕ} (hk : 3 ≤ k) :
-    ∃ b : ℝ, 0 < b ∧ kernelTail ν b = (2 * kernelTail ν 0) / k := by
-  have hp : 0 < kernelTail ν 0 := (Real.exp_pos _).trans_le (tail_lower hν le_rfl)
-  have hk' : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  let v := (2 * kernelTail ν 0) / (k : ℝ)
-  have hv : 0 < v := by positivity
-  have hv' : v < kernelTail ν 0 := by
-    apply (div_lt_iff₀ (by linarith : (0 : ℝ) < k)).mpr
-    nlinarith
-  have ht : Tendsto (kernelTail ν) atTop (𝓝 0) :=
-    tendsto_integral_Ioi_zero tendsto_id
-  obtain ⟨M, hM, hMv⟩ := ((eventually_gt_atTop (0 : ℝ)).and (ht.eventually_lt_const hv)).exists
-  have hcont := (tail_cont hν).mono (show Icc (0 : ℝ) M ⊆ Ici 0 from fun _ h => h.1)
-  obtain ⟨b, hb, hbv⟩ := intermediate_value_Icc' hM.le hcont ⟨hMv.le, hv'.le⟩
-  refine ⟨b, lt_of_le_of_ne hb.1 ?_, hbv⟩
-  rintro rfl
-  exact hv'.ne hbv.symm
-
-lemma model_deriv {ν x : ℝ} (hν : 0 < ν) (hx : 0 < x) :
-    HasDerivAt (tailModel ν) (-((1 + (x ^ 2)⁻¹) * densityKernel ν x)) x := by
-  have hq : HasDerivAt (scaleFn ν) (1 / ν - (x ^ 2)⁻¹) x := by
-    change HasDerivAt ((fun t : ℝ => t / ν) + (fun t : ℝ => t⁻¹))
-      (1 / ν + -(x ^ 2)⁻¹) x
-    exact ((hasDerivAt_id x).div_const ν).add (hasDerivAt_inv hx.ne')
-  convert hq.mul (density_deriv hν x) using 1 <;> try rfl
-  rw [scale_formula hν.ne' hx.ne']
-  have hden : ν + x ^ 2 ≠ 0 := by positivity
-  field_simp
-  ring
-
-lemma model_zero {ν : ℝ} (hν : 1 ≤ ν) : Tendsto (tailModel ν) atTop (𝓝 0) := by
-  have hn : 0 < ν := by linarith
-  have h1 : Tendsto (fun x : ℝ => x⁻¹) atTop (𝓝 0) := tendsto_inv_atTop_zero
-  have h2 : Tendsto (fun x : ℝ => 2 / ν * x⁻¹ + 2 * (x⁻¹) ^ 3) atTop (𝓝 0) := by
-    simpa using (h1.const_mul (2 / ν)).add ((h1.pow 3).const_mul 2)
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds h2 ?_ ?_
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with x hx
-    exact mul_nonneg (scale_pos hn hx).le (density_pos hn x).le
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with x hx
-    unfold tailModel
-    calc
-      _ ≤ scaleFn ν x * (2 * x ^ (-2 : ℝ)) :=
-        mul_le_mul_of_nonneg_left (density_bound hν hx) (scale_pos hn hx).le
-      _ = _ := by
-        rw [show (-2 : ℝ) = -(2 : ℝ) by ring, Real.rpow_neg hx.le, Real.rpow_two]
-        unfold scaleFn
-        field_simp
-
-lemma tail_bounds {ν x : ℝ} (hν : 1 ≤ ν) (hx : 0 < x) :
-    kernelTail ν x ≤ tailModel ν x ∧
-      tailModel ν x ≤ (1 + (x ^ 2)⁻¹) * kernelTail ν x := by
-  have hn : 0 < ν := by linarith
-  let f := fun t : ℝ => (1 + (t ^ 2)⁻¹) * densityKernel ν t
-  have hd (t : ℝ) (ht : t ∈ Ici x) : HasDerivAt (tailModel ν) (-f t) t :=
-    model_deriv hn (hx.trans_le ht)
-  have hneg (t : ℝ) (_ : t ∈ Ioi x) : -f t ≤ 0 := by
-    have hf : 0 ≤ f t := mul_nonneg (by positivity) (density_pos hn t).le
+    rw [this]
+    have : 0 ≤ y ^ 2 / (2 * n) := div_nonneg (sq_nonneg _) (by linarith)
     linarith
-  have hfint : IntegrableOn f (Ioi x) := by
-    have h := integrableOn_Ioi_deriv_of_nonpos' hd hneg (model_zero hν)
-    exact h.neg.congr (Eventually.of_forall fun _ => neg_neg _)
-  have he := integral_Ioi_of_hasDerivAt_of_nonpos' hd hneg (model_zero hν)
-  rw [integral_neg, zero_sub, neg_inj] at he
-  constructor
-  · rw [← he]
-    apply setIntegral_mono_on (tail_int hν hx.le) hfint measurableSet_Ioi
-    intro t _
-    exact le_mul_of_one_le_left (density_pos hn t).le (le_add_of_nonneg_right (by positivity))
-  · unfold kernelTail
-    rw [← he, ← integral_const_mul]
-    apply setIntegral_mono_on hfint ((tail_int hν hx.le).const_mul _) measurableSet_Ioi
-    intro t ht
-    apply mul_le_mul_of_nonneg_right _ (density_pos hn t).le
-    apply add_le_add_right
-    have ht' : x < t := ht
-    have ht0 : 0 < t := hx.trans ht'
-    exact (inv_le_inv₀ (by positivity : 0 < t ^ 2) (by positivity : 0 < x ^ 2)).mpr
-      (pow_le_pow_left₀ hx.le ht'.le 2)
+  rw [neg_div, Real.rpow_neg hu.le]
+  have hpos : 0 < (1 + y ^ 2) / 2 := by positivity
+  calc ((1 + y ^ 2 / n) ^ ((n + 1) / 2))⁻¹ ≤ ((1 + y ^ 2) / 2)⁻¹ := by
+        apply inv_anti₀ hpos; linarith
+    _ = 2 * (1 + y ^ 2)⁻¹ := by field_simp
 
-end OMA.X_arxiv_1812_10742
+lemma dk_integrableOn {n : ℝ} (hn : 1 ≤ n) (s : Set ℝ) :
+    IntegrableOn (densityKernel n) s := by
+  apply Integrable.integrableOn
+  refine Integrable.mono' (integrable_inv_one_add_sq.const_mul 2)
+    (dk_cont hn).aestronglyMeasurable ?_
+  refine Filter.Eventually.of_forall (fun y => ?_)
+  rw [Real.norm_eq_abs, abs_of_nonneg (dk_nonneg hn y)]
+  exact dk_le hn y
 
-namespace OMA.X_arxiv_1812_10742
-
-open OMA.S_arxiv_1812_10742 Filter MeasureTheory Set
-open scoped Topology
-
-noncomputable def logSlope (z : ℝ) : ℝ := Function.update (fun t => Real.log (1 + t) / t) 0 1 z
-
-lemma logSlope_limit : Tendsto logSlope (𝓝 0) (𝓝 1) := by
-  have hd := (Real.hasDerivAt_log (show (1 + (0 : ℝ)) ≠ 0 by norm_num)).comp 0
-    ((hasDerivAt_id (0 : ℝ)).const_add 1)
-  have hh : HasDerivAt (fun t : ℝ => Real.log (1 + t)) 1 0 := by
-    change HasDerivAt (Real.log ∘ (fun t : ℝ => 1 + t)) 1 0
-    convert hd using 1 <;> try rfl
+lemma mills_deriv {n y : ℝ} (hn : 1 ≤ n) (hy : 0 < y) :
+    HasDerivAt (mills n)
+      (-(densityKernel n y * (n * (1 + y ^ 2) / ((n + 1) * y ^ 2)))) y := by
+  have hu := u_pos hn y
+  have hn0 : (0:ℝ) < n := by linarith
+  have h1 : HasDerivAt (fun y : ℝ => 1 + y ^ 2 / n) (2 * y / n) y := by
+    refine (((hasDerivAt_pow 2 y).div_const n).const_add 1).congr_deriv ?_
     norm_num
-  have hc : ContinuousAt logSlope 0 := by
-    unfold logSlope
-    simpa only [add_zero, Real.log_one, sub_zero] using hh.continuousAt_div
-  simpa [logSlope, Function.update_self] using hc.tendsto
+  have h2 := h1.rpow_const (p := -(n + 1) / 2 + 1) (Or.inl hu.ne')
+  have h3 : HasDerivAt (fun y : ℝ => n / ((n + 1) * y)) (-(n / ((n + 1) * y ^ 2))) y := by
+    have hne : (n + 1) * id y ≠ 0 := by simp only [id]; positivity
+    refine ((hasDerivAt_const y n).div ((hasDerivAt_id y).const_mul (n + 1)) hne).congr_deriv ?_
+    simp only [id]; field_simp; ring
+  show HasDerivAt (fun y => n / ((n + 1) * y) * (1 + y ^ 2 / n) ^ (-(n + 1) / 2 + 1)) _ y
+  refine (h3.mul h2).congr_deriv ?_
+  unfold densityKernel
+  rw [add_sub_cancel_right, Real.rpow_add_one hu.ne']
+  field_simp
+  ring
 
-lemma mul_logSlope (z : ℝ) : z * logSlope z = Real.log (1 + z) := by
-  by_cases hz : z = 0
-  · simp [hz]
-  · simp [logSlope, Function.update_of_ne hz, mul_div_cancel₀ _ hz]
+lemma mills_pos_le {n y : ℝ} (hn : 1 ≤ n) (hy : 0 < y) : 0 < mills n y ∧ mills n y ≤ 1 / y := by
+  have hu := u_pos hn y
+  have hn0 : (0:ℝ) < n := by linarith
+  unfold mills
+  have h1 : (1 + y ^ 2 / n) ^ (-(n + 1) / 2 + 1) ≤ 1 := by
+    apply Real.rpow_le_one_of_one_le_of_nonpos
+    · have : 0 ≤ y ^ 2 / n := div_nonneg (sq_nonneg _) hn0.le
+      linarith
+    · linarith
+  have h2 : 0 < (1 + y ^ 2 / n) ^ (-(n + 1) / 2 + 1) := Real.rpow_pos_of_pos hu _
+  have h3 : n / ((n + 1) * y) ≤ 1 / y := by
+    rw [div_le_div_iff₀ (by positivity) hy]; nlinarith
+  have h4 : 0 < n / ((n + 1) * y) := by positivity
+  constructor
+  · positivity
+  · calc n / ((n + 1) * y) * (1 + y ^ 2 / n) ^ (-(n + 1) / 2 + 1) ≤ n / ((n + 1) * y) * 1 :=
+        mul_le_mul_of_nonneg_left h1 h4.le
+      _ ≤ 1 / y := by linarith
 
-lemma tail_model_ratio {ν b : ℕ → ℝ} (hν : ∀ k, 1 ≤ ν k) (hb : Tendsto b atTop atTop) :
-    Tendsto (fun k => kernelTail (ν k) (b k) / tailModel (ν k) (b k)) atTop (𝓝 1) := by
-  have hi := (tendsto_inv_atTop_zero.comp hb).pow 2
-  have he : Tendsto (fun k => (1 + (b k ^ 2)⁻¹)⁻¹) atTop (𝓝 1) := by
-    simpa [inv_pow] using (hi.const_add 1).inv₀ (show (1 + (0 : ℝ) ^ 2) ≠ 0 by norm_num)
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' he tendsto_const_nhds ?_ ?_
-  · filter_upwards [hb.eventually_gt_atTop (0 : ℝ)] with k hk
-    have hn : 0 < ν k := zero_lt_one.trans_le (hν k)
-    have hm : 0 < tailModel (ν k) (b k) := mul_pos (scale_pos hn hk) (density_pos hn _)
-    rw [inv_eq_one_div, div_le_div_iff₀ (by positivity) hm, one_mul, mul_comm]
-    exact (tail_bounds (hν k) hk).2
-  · filter_upwards [hb.eventually_gt_atTop (0 : ℝ)] with k hk
-    have hn : 0 < ν k := zero_lt_one.trans_le (hν k)
-    have hm : 0 < tailModel (ν k) (b k) := mul_pos (scale_pos hn hk) (density_pos hn _)
-    simpa only [div_le_iff₀ hm, one_mul] using (tail_bounds (hν k) hk).1
+lemma mills_tendsto {n : ℝ} (hn : 1 ≤ n) : Tendsto (mills n) atTop (𝓝 0) := by
+  have h := tendsto_inv_atTop_zero (𝕜 := ℝ)
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds h ?_ ?_
+  · filter_upwards [eventually_gt_atTop 0] with y hy
+    exact (mills_pos_le hn hy).1.le
+  · filter_upwards [eventually_gt_atTop 0] with y hy
+    simpa using (mills_pos_le hn hy).2
 
-lemma exact_shift_ratio {ν b x : ℝ} (hn : 0 < ν) (hb : 0 < b)
-    (hy : 0 < b + scaleFn ν b * x) :
-    tailModel ν (b + scaleFn ν b * x) / tailModel ν b =
-      let δ := scaleFn ν b * x / b
-      let u := (2 * x + x * δ) / ν
-      (1 + u) / (1 + δ) *
-        Real.exp (-((1 + ν⁻¹) / 2) * (2 * x + x * δ) * logSlope u) := by
-  let y := b + scaleFn ν b * x
-  let δ := scaleFn ν b * x / b
-  let u := (2 * x + x * δ) / ν
-  change 0 < y at hy
-  change tailModel ν y / tailModel ν b =
-    (1 + u) / (1 + δ) * Real.exp (-((1 + ν⁻¹) / 2) * (2 * x + x * δ) * logSlope u)
-  have hy' : y = b * (1 + δ) := by
-    dsimp [y, δ]
-    field_simp
-  have hu : (ν + y ^ 2) / (ν + b ^ 2) = 1 + u := by
-    dsimp only [y, u, δ]
-    rw [scale_formula hn.ne' hb.ne']
-    have hd : ν + b ^ 2 ≠ 0 := by positivity
+lemma mills_lower {n y Y : ℝ} (hn : 1 ≤ n) (hy : 0 < y) (hyY : y ≤ Y) :
+    Real.exp (-Y ^ 2 / 2) / (2 * Y) ≤ mills n y := by
+  have hu := u_pos hn y
+  have hn0 : (0:ℝ) < n := by linarith
+  unfold mills
+  rw [Real.rpow_def_of_pos hu]
+  have hl1 : Real.log (1 + y ^ 2 / n) ≤ y ^ 2 / n := by
+    have := Real.log_le_sub_one_of_pos hu; linarith
+  have hl0 : 0 ≤ Real.log (1 + y ^ 2 / n) := Real.log_nonneg (by
+    have : 0 ≤ y ^ 2 / n := div_nonneg (sq_nonneg _) hn0.le
+    linarith)
+  have hp : -(n + 1) / 2 + 1 ≤ 0 := by linarith
+  have hE : -Y ^ 2 / 2 ≤ Real.log (1 + y ^ 2 / n) * (-(n + 1) / 2 + 1) := by
+    have e1 : y ^ 2 / n * (-(n + 1) / 2 + 1) ≤ Real.log (1 + y ^ 2 / n) * (-(n + 1) / 2 + 1) :=
+      mul_le_mul_of_nonpos_right hl1 hp
+    have e2 : y ^ 2 / n * (-(n + 1) / 2 + 1) = y ^ 2 / (2 * n) - y ^ 2 / 2 := by
+      field_simp; ring
+    have e3 : 0 ≤ y ^ 2 / (2 * n) := by positivity
+    have e4 : y ^ 2 ≤ Y ^ 2 := by nlinarith
+    linarith
+  have hexp := Real.exp_le_exp.mpr hE
+  have hY : 0 < Y := by linarith
+  have h3 : 1 / (2 * Y) ≤ n / ((n + 1) * y) := by
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith
+  calc Real.exp (-Y ^ 2 / 2) / (2 * Y) = 1 / (2 * Y) * Real.exp (-Y ^ 2 / 2) := by ring
+    _ ≤ n / ((n + 1) * y) * Real.exp (Real.log (1 + y ^ 2 / n) * (-(n + 1) / 2 + 1)) := by
+      apply mul_le_mul h3 hexp (Real.exp_pos _).le (by positivity)
+
+lemma mills_contOn {n : ℝ} (hn : 1 ≤ n) : ContinuousOn (mills n) (Ioi 0) :=
+  fun _ hy => (mills_deriv hn hy).continuousAt.continuousWithinAt
+
+lemma tail_sandwich {n y : ℝ} (hn : 1 ≤ n) (hy : 0 < y) :
+    n / (n + 1) * kernelTail n y ≤ mills n y ∧ mills n y ≤ (1 + 1 / y ^ 2) * kernelTail n y := by
+  have hn0 : (0:ℝ) < n := by linarith
+  set κ : ℝ → ℝ := fun z => n * (1 + z ^ 2) / ((n + 1) * z ^ 2) with hκ
+  have hderiv : ∀ z ∈ Ici y, HasDerivAt (mills n) (-(densityKernel n z * κ z)) z :=
+    fun z hz => mills_deriv hn (lt_of_lt_of_le hy hz)
+  have hκpos : ∀ z ∈ Ioi y, 0 ≤ κ z := by
+    intro z hz
+    have : 0 < z := lt_trans hy hz
+    simp only [hκ]; positivity
+  have hnp : ∀ z ∈ Ioi y, -(densityKernel n z * κ z) ≤ 0 := by
+    intro z hz
+    have := mul_nonneg (dk_nonneg hn z) (hκpos z hz)
+    linarith
+  have hI := integral_Ioi_of_hasDerivAt_of_nonpos' hderiv hnp (mills_tendsto hn)
+  have hint := integrableOn_Ioi_deriv_of_nonpos' hderiv hnp (mills_tendsto hn)
+  have hint' : IntegrableOn (fun z => densityKernel n z * κ z) (Ioi y) := by
+    simpa using hint.neg
+  have hI' : ∫ z in Ioi y, densityKernel n z * κ z = mills n y := by
+    rw [integral_neg] at hI; linarith
+  unfold kernelTail
+  rw [← integral_const_mul, ← integral_const_mul, ← hI']
+  constructor
+  · refine setIntegral_mono_on ((dk_integrableOn hn _).const_mul _) hint' measurableSet_Ioi ?_
+    intro z hz
+    have hz0 : 0 < z := lt_trans hy hz
+    have : n / (n + 1) ≤ κ z := by
+      simp only [hκ]
+      rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith [sq_nonneg z]
+    nlinarith [dk_nonneg hn z]
+  · refine setIntegral_mono_on hint' ((dk_integrableOn hn _).const_mul _) measurableSet_Ioi ?_
+    intro z hz
+    have hz0 : 0 < z := lt_trans hy hz
+    have hzy : y ^ 2 ≤ z ^ 2 := by nlinarith [mem_Ioi.mp hz]
+    have h1 : κ z ≤ (1 + z ^ 2) / z ^ 2 := by
+      simp only [hκ]
+      rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith [sq_nonneg z]
+    have h2 : (1 + z ^ 2) / z ^ 2 ≤ 1 + 1 / y ^ 2 := by
+      rw [add_div, div_self (by positivity), add_comm]
+      have := one_div_le_one_div_of_le (by positivity) hzy
+      linarith
+    nlinarith [dk_nonneg hn z]
+
+lemma T0_bounds {n : ℝ} (hn : 1 ≤ n) : 0 < kernelTail n 0 ∧ kernelTail n 0 ≤ Real.pi := by
+  constructor
+  · have h1 : kernelTail n 1 ≤ kernelTail n 0 := by
+      unfold kernelTail
+      exact setIntegral_mono_set (dk_integrableOn hn _) (ae_of_all _ (dk_nonneg hn))
+        (Ioi_subset_Ioi zero_le_one).eventuallyLE
+    have h2 := (tail_sandwich hn one_pos).2
+    have h3 := mills_lower (Y := 1) hn one_pos le_rfl
+    have h4 : 0 < Real.exp (-1 ^ 2 / 2) / (2 * 1) := by positivity
+    norm_num at h2
+    linarith
+  · unfold kernelTail
+    calc ∫ y in Ioi 0, densityKernel n y ≤ ∫ y in Ioi (0:ℝ), 2 * (1 + y ^ 2)⁻¹ :=
+          setIntegral_mono_on (dk_integrableOn hn _)
+            (integrable_inv_one_add_sq.const_mul 2).integrableOn measurableSet_Ioi
+            (fun y _ => dk_le hn y)
+      _ = Real.pi := by
+          rw [integral_const_mul, integral_Ioi_inv_one_add_sq, Real.arctan_zero]; ring
+
+lemma ratio_limit (n a : ℕ → ℝ) (hn1 : ∀ k, 1 ≤ n k) (hn : Tendsto n atTop atTop)
+    (ha0 : ∀ k, 0 < a k) (ha : Tendsto a atTop atTop) (x : ℝ) :
+    Tendsto (fun k => a k + (n k + a k ^ 2) / ((n k + 1) * a k) * x) atTop atTop ∧
+    Tendsto (fun k => mills (n k) (a k + (n k + a k ^ 2) / ((n k + 1) * a k) * x) /
+      mills (n k) (a k)) atTop (𝓝 (Real.exp (-x))) := by
+  set i : ℕ → ℝ := fun k => (n k + 1)⁻¹ with hi
+  set ia : ℕ → ℝ := fun k => (a k)⁻¹ with hia
+  have hi0 : Tendsto i atTop (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp (tendsto_atTop_add_const_right _ 1 hn)
+  have hia0 : Tendsto ia atTop (𝓝 0) := tendsto_inv_atTop_zero.comp ha
+  set e : ℕ → ℝ := fun k => (1 - i k) * ia k ^ 2 + i k with he
+  have he0 : Tendsto e atTop (𝓝 0) := by
+    have := (((tendsto_const_nhds (x := (1:ℝ))).sub hi0).mul (hia0.pow 2)).add hi0
+    simpa using this
+  have hb : ∀ k, (n k + a k ^ 2) / ((n k + 1) * a k) = a k * e k := by
+    intro k
+    have := ha0 k; have := hn1 k
+    simp only [he, hi, hia]
+    field_simp; ring
+  set s : ℕ → ℝ := fun k => a k + (n k + a k ^ 2) / ((n k + 1) * a k) * x with hs
+  have hs' : ∀ k, s k = a k * (1 + e k * x) := by
+    intro k; simp only [hs, hb]; ring
+  have h1ex : Tendsto (fun k => 1 + e k * x) atTop (𝓝 1) := by
+    simpa using tendsto_const_nhds.add (he0.mul_const x)
+  have hstop : Tendsto s atTop atTop := by
+    have := ha.atTop_mul_pos one_pos h1ex
+    refine this.congr (fun k => (hs' k).symm)
+  refine ⟨hstop, ?_⟩
+  set w : ℕ → ℝ := fun k => (s k ^ 2 - a k ^ 2) / (n k + a k ^ 2) with hw
+  have hw' : ∀ k, w k = (2 * x + x ^ 2 * e k) * i k := by
+    intro k
+    have := ha0 k; have := hn1 k
+    simp only [hw, hs', he, hi, hia]
+    field_simp; ring
+  have hw0 : Tendsto w atTop (𝓝 0) := by
+    have := ((tendsto_const_nhds (x := 2 * x)).add (he0.const_mul (x ^ 2))).mul hi0
+    simp only [mul_zero, add_zero] at this
+    exact this.congr (fun k => (hw' k).symm)
+  have hupper : Tendsto (fun k => (n k - 1) / 2 * w k) atTop (𝓝 x) := by
+    have h := ((tendsto_const_nhds (x := (1:ℝ))).sub (hi0.const_mul 2)).mul
+      (((tendsto_const_nhds (x := 2 * x)).add (he0.const_mul (x ^ 2))).div_const 2)
+    simp only [mul_zero, sub_zero, add_zero, one_mul] at h
+    have h' : Tendsto (fun k => (1 - 2 * i k) * ((2 * x + x ^ 2 * e k) / 2)) atTop (𝓝 x) := by
+      convert h using 2; ring
+    refine h'.congr (fun k => ?_)
+    rw [hw']
+    have := hn1 k
+    simp only [hi]
+    field_simp; ring
+  have hw1 : ∀ k, 0 < 1 + w k := by
+    intro k
+    have := ha0 k; have := hn1 k
+    simp only [hw]
+    have : 0 < n k + a k ^ 2 := by positivity
+    rw [show 1 + (s k ^ 2 - a k ^ 2) / (n k + a k ^ 2) = (n k + s k ^ 2) / (n k + a k ^ 2) by
+      field_simp; ring]
+    have : 0 < n k := by linarith
+    positivity
+  have hlower : Tendsto (fun k => (n k - 1) / 2 * w k / (1 + w k)) atTop (𝓝 x) := by
+    have := hupper.div ((tendsto_const_nhds (x := (1:ℝ))).add hw0) (by norm_num)
+    rw [add_zero, div_one] at this
+    exact this
+  have hQ : Tendsto (fun k => (n k - 1) / 2 * Real.log (1 + w k)) atTop (𝓝 x) := by
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le hlower hupper (fun k => ?_) (fun k => ?_)
+    · have h := Real.one_sub_inv_le_log_of_pos (hw1 k)
+      have hc : 0 ≤ (n k - 1) / 2 := by have := hn1 k; linarith
+      have : (n k - 1) / 2 * w k / (1 + w k) = (n k - 1) / 2 * (1 - (1 + w k)⁻¹) := by
+        have := (hw1 k).ne'
+        field_simp; ring
+      rw [this]
+      exact mul_le_mul_of_nonneg_left h hc
+    · have h := Real.log_le_sub_one_of_pos (hw1 k)
+      have hc : 0 ≤ (n k - 1) / 2 := by have := hn1 k; linarith
+      have := mul_le_mul_of_nonneg_left h hc
+      simp only [add_sub_cancel_left] at this
+      exact this
+  have hlim : Tendsto (fun k => (1 + e k * x)⁻¹ * Real.exp (-((n k - 1) / 2 * Real.log (1 + w k))))
+      atTop (𝓝 (Real.exp (-x))) := by
+    have := (h1ex.inv₀ one_ne_zero).mul ((Real.continuous_exp.tendsto _).comp hQ.neg)
+    simpa using this
+  refine hlim.congr' ?_
+  filter_upwards [hstop.eventually_gt_atTop 0] with k hsk
+  have hak := ha0 k
+  have hnk := hn1 k
+  have hn0 : 0 < n k := by linarith
+  have hus := u_pos hnk (s k)
+  have hua := u_pos hnk (a k)
+  have hlog : Real.log (1 + w k) = Real.log (1 + s k ^ 2 / n k) - Real.log (1 + a k ^ 2 / n k) := by
+    rw [← Real.log_div hus.ne' hua.ne']
+    congr 1
+    simp only [hw]
     field_simp
     ring
-  have hdb : 0 < 1 + δ := by
-    by_contra! h
-    exact hy.not_ge (by rw [hy']; exact mul_nonpos_of_nonneg_of_nonpos hb.le h)
-  have hub : 0 < 1 + u := by
-    rw [← hu]
-    positivity
-  unfold tailModel
-  rw [mul_div_mul_comm]
-  congr 1
-  · have hqy : scaleFn ν y = (ν + y ^ 2) / (ν * y) := scale_formula hn.ne' hy.ne'
-    have hqb : scaleFn ν b = (ν + b ^ 2) / (ν * b) := scale_formula hn.ne' hb.ne'
-    have hdy : 1 + δ = y / b := by rw [hy']; field_simp
-    rw [hqy, hqb, ← hu, hdy]
-    have hden : ν + b ^ 2 ≠ 0 := by positivity
-    field_simp
-  · unfold densityKernel
-    rw [Real.rpow_def_of_pos (base_pos hn y), Real.rpow_def_of_pos (base_pos hn b), ← Real.exp_sub]
-    congr 1
-    have hlog : Real.log (1 + y ^ 2 / ν) - Real.log (1 + b ^ 2 / ν) = Real.log (1 + u) := by
-      rw [← Real.log_div (base_pos hn y).ne' (base_pos hn b).ne', ← hu]
-      field_simp
-    have he : (2 * x + x * δ) = ν * u := by
-      dsimp only [u]
-      field_simp
-    calc
-      _ = -(ν + 1) / 2 * Real.log (1 + u) := by rw [← hlog]; ring
-      _ = _ := by
-        rw [← mul_logSlope u, he]
-        field_simp
-
-lemma tail_shift_ratio {ν b : ℕ → ℝ} (hν : ∀ k, 1 ≤ ν k)
-    (hn : Tendsto ν atTop atTop) (hb : Tendsto b atTop atTop)
-    (hb0 : ∀ k, 0 < b k) (x : ℝ) :
-    Tendsto (fun k => kernelTail (ν k) (b k + scaleFn (ν k) (b k) * x) / kernelTail (ν k) (b k))
-      atTop (𝓝 (Real.exp (-x))) := by
-  let δ := fun k => scaleFn (ν k) (b k) * x / b k
-  let u := fun k => (2 * x + x * δ k) / ν k
-  let y := fun k => b k + scaleFn (ν k) (b k) * x
-  have hv := tendsto_inv_atTop_zero.comp hn
-  have hi := (tendsto_inv_atTop_zero.comp hb).pow 2
-  have hδ : Tendsto δ atTop (𝓝 0) := by
-    have ht : Tendsto (fun k => ((ν k)⁻¹ + ((b k)⁻¹) ^ 2) * x) atTop (𝓝 0) := by
-      simpa using (hv.add hi).mul_const x
-    apply ht.congr
-    intro k
-    dsimp [δ, scaleFn]
-    have hn' : ν k ≠ 0 := (zero_lt_one.trans_le (hν k)).ne'
-    have hb' := (hb0 k).ne'
-    field_simp
-  have hy : Tendsto y atTop atTop := by
-    have hc : Tendsto (fun k => 1 + δ k) atTop (𝓝 1) := by simpa using hδ.const_add 1
-    apply (hb.atTop_mul_pos zero_lt_one hc).congr
-    intro k
-    dsimp [δ, y]
-    have hb' := (hb0 k).ne'
-    field_simp
-  have hxu : Tendsto (fun k => 2 * x + x * δ k) atTop (𝓝 (2 * x)) := by
-    simpa using (hδ.const_mul x).const_add (2 * x)
-  have hu : Tendsto u atTop (𝓝 0) := by
-    simpa [u, div_eq_mul_inv] using hxu.mul hv
-  have hfrac : Tendsto (fun k => (1 + u k) / (1 + δ k)) atTop (𝓝 1) := by
-    change Tendsto ((fun k => 1 + u k) / (fun k => 1 + δ k)) atTop (𝓝 1)
-    convert (hu.const_add 1).div (hδ.const_add 1) (show (1 + (0 : ℝ)) ≠ 0 by norm_num) using 1 <;> norm_num
-  have hc : Tendsto (fun k => -((1 + (ν k)⁻¹) / 2)) atTop (𝓝 (-(1 : ℝ) / 2)) := by
-    have hh := ((hv.const_add 1).div_const 2).const_mul (-1 : ℝ)
-    simpa only [add_zero, neg_one_mul, Function.comp_apply, neg_div] using hh
-  have he : Tendsto (fun k => -((1 + (ν k)⁻¹) / 2) * (2 * x + x * δ k) * logSlope (u k))
-      atTop (𝓝 (-x)) := by
-    have hh : Tendsto (fun k => -((1 + (ν k)⁻¹) / 2) * (2 * x + x * δ k) * logSlope (u k))
-        atTop (𝓝 (-(1 : ℝ) / 2 * (2 * x) * 1)) :=
-      (hc.mul hxu).mul (logSlope_limit.comp hu)
-    convert hh using 1 <;> ring
-  have hm : Tendsto (fun k => tailModel (ν k) (y k) / tailModel (ν k) (b k))
-      atTop (𝓝 (Real.exp (-x))) := by
-    have ht := hfrac.mul (Real.continuous_exp.continuousAt.tendsto.comp he)
-    apply (show Tendsto _ atTop (𝓝 (Real.exp (-x))) by simpa using ht).congr'
-    filter_upwards [hy.eventually_gt_atTop (0 : ℝ)] with k hk
-    simpa only [y, δ, u, neg_mul] using
-      (exact_shift_ratio (zero_lt_one.trans_le (hν k)) (hb0 k) hk).symm
-  have hr := (tail_model_ratio hν hy).div (tail_model_ratio hν hb) one_ne_zero
-  have ht := hr.mul hm
-  change Tendsto (fun k => kernelTail (ν k) (y k) / kernelTail (ν k) (b k)) atTop (𝓝 (Real.exp (-x)))
-  apply (show Tendsto _ atTop (𝓝 (Real.exp (-x))) by simpa using ht).congr'
-  filter_upwards [hy.eventually_gt_atTop (0 : ℝ)] with k hk
-  have hn' := zero_lt_one.trans_le (hν k)
-  have hmy : tailModel (ν k) (y k) ≠ 0 := (mul_pos (scale_pos hn' hk) (density_pos hn' _)).ne'
-  have hmb : tailModel (ν k) (b k) ≠ 0 :=
-    (mul_pos (scale_pos hn' (hb0 k)) (density_pos hn' _)).ne'
-  have htb : kernelTail (ν k) (b k) ≠ 0 :=
-    ((Real.exp_pos _).trans_le (tail_lower (hν k) (hb0 k).le)).ne'
+  have hfac : (1 + e k * x)⁻¹ = a k / s k := by
+    rw [hs' k]; field_simp
+  show _ = mills (n k) (s k) / mills (n k) (a k)
+  unfold mills
+  rw [Real.rpow_def_of_pos hus, Real.rpow_def_of_pos hua, hfac, hlog]
+  have hE : Real.exp (Real.log (1 + s k ^ 2 / n k) * (-(n k + 1) / 2 + 1)) =
+      Real.exp (Real.log (1 + a k ^ 2 / n k) * (-(n k + 1) / 2 + 1)) *
+      Real.exp (-((n k - 1) / 2 * (Real.log (1 + s k ^ 2 / n k) - Real.log (1 + a k ^ 2 / n k)))) := by
+    rw [← Real.exp_add]; congr 1; ring
+  rw [hE]
+  have := Real.exp_pos (Real.log (1 + a k ^ 2 / n k) * (-(n k + 1) / 2 + 1))
   field_simp
 
-end OMA.X_arxiv_1812_10742
+end OMA.Aux1812
 
-open OMA.S_arxiv_1812_10742 OMA.X_arxiv_1812_10742 Filter
-open scoped Topology
-
+open Filter MeasureTheory Set OMA.S_arxiv_1812_10742 OMA.Aux1812 in
 theorem OMA.solution : type_of% @OMA.S_arxiv_1812_10742.main := by
-  intro ν hν hn
-  classical
-  let v := fun k => (ν k : ℝ)
-  have hv (k : ℕ) : 1 ≤ v k := by
-    dsimp only [v]
-    exact_mod_cast (show 1 ≤ ν k from hν k)
-  have hvt : Tendsto v atTop atTop := tendsto_natCast_atTop_atTop.comp hn
-  have hq (k : ℕ) : ∃ b : ℝ, 0 < b ∧
-      (3 ≤ k → kernelTail (v k) b = (2 * kernelTail (v k) 0) / k) := by
-    by_cases hk : 3 ≤ k
-    · obtain ⟨b, hb, he⟩ := tail_quantile (hv k) hk
-      exact ⟨b, hb, fun _ => he⟩
-    · exact ⟨1, zero_lt_one, fun h => (hk h).elim⟩
-  choose b hb0 hb using hq
-  have hbt : Tendsto b atTop atTop := by
-    apply tendsto_atTop.mpr
-    intro T
-    let a := max T 0
-    let c := Real.exp (-((a + 1) ^ 2))
-    have hc : 0 < c := Real.exp_pos _
-    have hk := (tendsto_natCast_atTop_atTop (R := ℝ)).eventually_gt_atTop (6 / c)
-    filter_upwards [eventually_ge_atTop (3 : ℕ), hk] with k hk3 hk'
-    have hkpos : 0 < (k : ℝ) := by exact_mod_cast (show 0 < k by omega)
-    have hkle : 6 / (k : ℝ) < c := by
-      apply (div_lt_iff₀ hkpos).mpr
-      have hh := (div_lt_iff₀ hc).mp hk'
+  intro ν hν0 hν
+  set n : ℕ → ℝ := fun k => (ν k : ℝ) with hndef
+  have hn1 : ∀ k, 1 ≤ n k := fun k => by
+    simp only [hndef]; exact_mod_cast hν0 k
+  have hn : Tendsto n atTop atTop := tendsto_natCast_atTop_atTop.comp hν
+  set c : ℕ → ℝ := fun k => 2 * kernelTail (n k) 0 / k with hcdef
+  have hc0 : Tendsto c atTop (nhds 0) := by
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds
+      (tendsto_const_div_atTop_nhds_zero_nat (2 * Real.pi)) (fun k => ?_) (fun k => ?_)
+    · have := (T0_bounds (hn1 k)).1
+      simp only [hcdef]; positivity
+    · have := (T0_bounds (hn1 k)).2
+      simp only [hcdef]
+      exact div_le_div_of_nonneg_right (by linarith) (Nat.cast_nonneg _)
+  have hcpos : ∀ k, 1 ≤ k → 0 < c k := by
+    intro k hk
+    have := (T0_bounds (hn1 k)).1
+    have : (0:ℝ) < k := by exact_mod_cast hk
+    simp only [hcdef]; positivity
+  set a : ℕ → ℝ := fun k =>
+    @dite _ (∃ y, 0 < y ∧ mills (n k) y = c k) (Classical.propDecidable _)
+      (fun h => h.choose) (fun _ => 1) with hadef
+  have ha0 : ∀ k, 0 < a k := by
+    intro k
+    simp only [hadef]
+    split_ifs with h
+    · exact h.choose_spec.1
+    · exact one_pos
+  have hL : ∀ Y : ℝ, 0 < Y → 0 < Real.exp (-Y ^ 2 / 2) / (2 * Y) := fun Y hY => by positivity
+  have hex : ∀ᶠ k in atTop, ∃ y, 0 < y ∧ mills (n k) y = c k := by
+    filter_upwards [hc0.eventually (eventually_lt_nhds (hL 1 one_pos)), eventually_ge_atTop 1]
+      with k hck hk
+    have hc := hcpos k hk
+    set Y2 := max 1 (1 / c k)
+    have hY2 : 1 ≤ Y2 := le_max_left _ _
+    have hcont : ContinuousOn (mills (n k)) (Icc 1 Y2) :=
+      (mills_contOn (hn1 k)).mono (fun y hy => lt_of_lt_of_le one_pos hy.1)
+    have hivt := intermediate_value_Icc' hY2 hcont
+    have h1 : mills (n k) Y2 ≤ c k := by
+      have := (mills_pos_le (hn1 k) (lt_of_lt_of_le one_pos hY2)).2
+      have h2 : 1 / Y2 ≤ c k := by
+        rw [div_le_iff₀ (lt_of_lt_of_le one_pos hY2)]
+        have : 1 / c k ≤ Y2 := le_max_right _ _
+        rw [div_le_iff₀ hc] at this
+        linarith
       linarith
-    have hsmall : kernelTail (v k) (b k) < c := by
-      rw [hb k hk3]
-      apply lt_of_le_of_lt _ hkle
-      have := tail_zero_le (hv k)
-      gcongr
+    have h2 : c k ≤ mills (n k) 1 := by
+      have := mills_lower (hn1 k) one_pos (le_refl (1:ℝ))
       linarith
-    suffices a ≤ b k from (le_max_left _ _).trans this
-    by_contra! h
-    exact hsmall.not_ge ((tail_lower (hv k) (le_max_right _ _)).trans
-      (tail_mono (hv k) (hb0 k).le h.le))
-  refine ⟨b, fun k => scaleFn (v k) (b k),
-    fun k => scale_pos (zero_lt_one.trans_le (hv k)) (hb0 k), ?_⟩
-  intro x
-  let y := fun k => b k + scaleFn (v k) (b k) * x
-  let g := fun k => kernelTail (v k) (y k) / (2 * kernelTail (v k) 0)
-  have hratio := tail_shift_ratio hv hvt hbt hb0 x
-  have ht : Tendsto (fun k : ℕ => (k : ℝ) * g k) atTop (𝓝 (Real.exp (-x))) := by
-    apply hratio.congr'
-    filter_upwards [eventually_ge_atTop (3 : ℕ)] with k hk
-    change kernelTail (v k) (y k) / kernelTail (v k) (b k) = (k : ℝ) * g k
-    rw [hb k hk]
-    dsimp only [g]
-    simp only [div_eq_mul_inv, mul_inv_rev, inv_inv]
-    ring
-  have hf := Real.tendsto_one_add_pow_exp_of_tendsto (g := fun k => -(g k))
-    (show Tendsto (fun k : ℕ => (k : ℝ) * -(g k)) atTop (𝓝 (-Real.exp (-x))) by
-      simpa only [mul_neg] using ht.neg)
-  simpa [studentCDF, y, g, sub_eq_add_neg, v] using hf
+    obtain ⟨y, hy, hyc⟩ := hivt ⟨h1, h2⟩
+    exact ⟨y, lt_of_lt_of_le one_pos hy.1, hyc⟩
+  have haeq : ∀ᶠ k in atTop, mills (n k) (a k) = c k := by
+    filter_upwards [hex] with k hk
+    simp only [hadef]
+    rw [dif_pos hk]
+    exact hk.choose_spec.2
+  have hatop : Tendsto a atTop atTop := by
+    rw [tendsto_atTop]
+    intro Y
+    set Y' := max Y 1
+    have hY' : 0 < Y' := lt_of_lt_of_le one_pos (le_max_right _ _)
+    filter_upwards [haeq, hc0.eventually (eventually_lt_nhds (hL Y' hY'))] with k hk hck
+    by_contra hcon
+    replace hcon := not_le.mp hcon
+    have := mills_lower (hn1 k) (ha0 k) (le_trans hcon.le (le_max_left Y 1))
+    linarith
+  refine ⟨a, fun k => (n k + a k ^ 2) / ((n k + 1) * a k), fun k => ?_, fun x => ?_⟩
+  · have := ha0 k; have := hn1 k; positivity
+  obtain ⟨hstop, hR⟩ := ratio_limit n a hn1 hn ha0 hatop x
+  set s : ℕ → ℝ := fun k => a k + (n k + a k ^ 2) / ((n k + 1) * a k) * x with hsdef
+  set R : ℕ → ℝ := fun k => mills (n k) (s k) / mills (n k) (a k) with hRdef
+  set K : ℕ → ℝ := fun k => (k : ℝ) * (kernelTail (n k) (s k) / (2 * kernelTail (n k) 0)) with hKdef
+  have hsinv : Tendsto (fun k => (s k)⁻¹ ^ 2) atTop (nhds 0) := by
+    have := (tendsto_inv_atTop_zero.comp hstop).pow 2
+    simpa using this
+  have hninv : Tendsto (fun k => (n k)⁻¹) atTop (nhds 0) := tendsto_inv_atTop_zero.comp hn
+  have hlo : Tendsto (fun k => R k / (1 + (s k)⁻¹ ^ 2)) atTop (nhds (Real.exp (-x))) := by
+    have := hR.div ((tendsto_const_nhds (x := (1:ℝ))).add hsinv) (by norm_num)
+    rw [add_zero, div_one] at this
+    exact this
+  have hhi : Tendsto (fun k => R k * (1 + (n k)⁻¹)) atTop (nhds (Real.exp (-x))) := by
+    have := hR.mul ((tendsto_const_nhds (x := (1:ℝ))).add hninv)
+    rw [add_zero, mul_one] at this
+    exact this
+  have hK : Tendsto K atTop (nhds (Real.exp (-x))) := by
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hlo hhi ?_ ?_
+    all_goals
+      filter_upwards [haeq, eventually_ge_atTop 1, hstop.eventually_gt_atTop 0] with k hk hk1 hsk
+      have hT0 := (T0_bounds (hn1 k)).1
+      have hkpos : (0:ℝ) < k := by exact_mod_cast hk1
+      have hma : 0 < mills (n k) (a k) := (mills_pos_le (hn1 k) (ha0 k)).1
+      have hKe : K k = kernelTail (n k) (s k) / mills (n k) (a k) := by
+        simp only [hKdef, hk, hcdef]
+        field_simp
+      have hsand := tail_sandwich (hn1 k) hsk
+      have hn0 : 0 < n k := by linarith [hn1 k]
+      rw [hKe]
+      simp only [hRdef]
+    · have e1 : (1 + (s k)⁻¹ ^ 2) = 1 + 1 / s k ^ 2 := by rw [inv_pow, one_div]
+      have h0 : 0 < 1 + 1 / s k ^ 2 := by positivity
+      rw [e1, div_div, div_le_div_iff₀ (by positivity) hma]
+      have := mul_le_mul_of_nonneg_right hsand.2 hma.le
+      nlinarith
+    · rw [div_mul_eq_mul_div, div_le_div_iff₀ hma hma]
+      have h1 := hsand.1
+      have hT : kernelTail (n k) (s k) ≤ mills (n k) (s k) * (1 + (n k)⁻¹) := by
+        have : kernelTail (n k) (s k) = (n k / (n k + 1) * kernelTail (n k) (s k)) * (1 + (n k)⁻¹) := by
+          field_simp
+        rw [this]
+        exact mul_le_mul_of_nonneg_right h1 (by positivity)
+      nlinarith
+  have hg : Tendsto (fun k : ℕ => (k : ℝ) * -(kernelTail (n k) (s k) / (2 * kernelTail (n k) 0)))
+      atTop (nhds (-Real.exp (-x))) := by
+    refine hK.neg.congr (fun k => ?_)
+    simp only [hKdef]; ring
+  have := Real.tendsto_one_add_pow_exp_of_tendsto hg
+  refine this.congr (fun k => ?_)
+  unfold studentCDF
+  simp only [hsdef]
+  ring

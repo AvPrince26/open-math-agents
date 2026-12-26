@@ -1,10 +1,9 @@
 import OMAStatements.S_mo_429156
 import Mathlib
 open OMA.S_mo_429156
-private lemma lapn (u : ℤ → ℂ) (n : ℤ) : ‖lap u n‖ = (n : ℝ)^2 * ‖u n‖ := by
-  simp [lap, norm_mul, norm_pow, Complex.norm_intCast, sq_abs]
 theorem OMA.solution : type_of% @OMA.S_mo_429156.main := by
   intro u hu
+  have lapn : ∀ n, ‖lap u n‖ = (n : ℝ)^2 * ‖u n‖ := fun n => by simp [lap]
   have h1 : Summable (fun n => ‖u n‖^2) := hu.of_nonneg_of_le (fun n => sq_nonneg _) (fun n => by
     unfold energy
     apply pow_le_pow_left₀ (norm_nonneg _)
@@ -30,8 +29,9 @@ theorem OMA.solution : type_of% @OMA.S_mo_429156.main := by
       rw [lapn]; unfold energy
       by_cases hn : n = 0
       · simp [hn, hz]
-      · have hi : (1 : ℤ) ≤ n^2 := by have := sq_pos_of_ne_zero hn; omega
-        have hr : (1 : ℝ) ≤ (n : ℝ)^2 := by exact_mod_cast hi
-        nlinarith [mul_nonneg (sub_nonneg.mpr hr) (norm_nonneg (u n)), sq_nonneg (‖u n‖), mul_nonneg (sub_nonneg.mpr hr) (sq_nonneg (‖u n‖)), mul_nonneg (sq_nonneg ((n : ℝ)^2 - 1)) (sq_nonneg (‖u n‖))]) (h2.mul_left 4)
+      · have hr : (1 : ℝ) ≤ (n : ℝ)^2 := by
+          exact_mod_cast (by have := sq_pos_of_ne_zero hn; omega : (1 : ℤ) ≤ n^2)
+        nlinarith [mul_nonneg (mul_nonneg (sq_nonneg ‖u n‖) (sub_nonneg.2 hr))
+          (by positivity : (0 : ℝ) ≤ 1 + 3 * (n : ℝ)^2)]) (h2.mul_left 4)
     rw [tsum_mul_left, ← el, ← eh] at hh
     nlinarith

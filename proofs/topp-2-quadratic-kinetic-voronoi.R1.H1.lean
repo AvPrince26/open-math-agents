@@ -1,3 +1,4 @@
+-- Credit: @bigdegenenergy
 -- Credit: @longvvy
 import OMAReductions.R_topp_2_quadratic_kinetic_voronoi_R1
 

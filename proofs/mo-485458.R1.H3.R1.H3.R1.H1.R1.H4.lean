@@ -11,14 +11,16 @@ including the diagonal and repeated events. Integrate the elementary inequality
 
 open MeasureTheory
 
-private theorem secondMoment {Ω ι : Type} [Finite Ω] [MeasurableSpace Ω]
-    [MeasurableSingletonClass Ω] [Fintype ι] (μ : Measure Ω) [IsProbabilityMeasure μ]
-    (C : ι → Set Ω) (ε : ℝ) (he : 0 < ε) :
-    let W := ∑ i, μ.real (C i ∩ Set.univ)
-    (∑ i, ∑ j, μ.real (C i ∩ C j)) - W ^ 2 ≤ (ε * W) ^ 2 →
-    ∀ S : Set Ω, (μ.real S - ε) * W ≤ ∑ i, μ.real (C i ∩ S) := by
+theorem OMA.solution : OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1.H4 := by
   classical
-  intro W hv S
+  intro n K p F ε he
+  let : MeasurableSingletonClass (SimpleGraph (Fin n)) := by
+    constructor
+    intro G
+    rw [← Set.preimage_image_eq {G} SimpleGraph.edgeSet_injective, Set.image_singleton]
+    exact SimpleGraph.measurable_edgeSet (measurableSet_singleton G.edgeSet)
+  intro μ C W hv S
+  let Ω := SimpleGraph (Fin n)
   have hw : 0 ≤ W := Finset.sum_nonneg (fun _ _ => measureReal_nonneg)
   rcases hw.eq_or_lt with hw | hw
   · rw [← hw, mul_zero]
@@ -37,12 +39,11 @@ private theorem secondMoment {Ω ι : Type} [Finite Ω] [MeasurableSpace Ω]
   have hX : (∫ x, X x ∂μ) = W := by
     simpa only [Y, Set.indicator_univ, Pi.one_apply, mul_one] using hXS Set.univ
   have hXX : (∫ x, X x * X x ∂μ) = ∑ i, ∑ j, μ.real (C i ∩ C j) := by
-    calc
-      _ = ∫ x, ∑ j, X x * Y (C j) x ∂μ := by simp only [← Finset.mul_sum, X]
-      _ = ∑ j, ∑ i, μ.real (C i ∩ C j) := by
-        rw [integral_finsetSum _ (fun j _ => Integrable.of_finite)]
-        exact Finset.sum_congr rfl fun j _ => hXS (C j)
-      _ = _ := Finset.sum_comm
+    have hex (x : Ω) : X x * X x = ∑ i, X x * Y (C i) x := by
+      rw [← Finset.mul_sum]
+    simp_rw [hex]
+    rw [integral_finsetSum _ (fun _ _ => Integrable.of_finite), Finset.sum_comm (f := fun i j => μ.real (C i ∩ C j))]
+    exact Finset.sum_congr rfl fun i _ => hXS (C i)
   let t := ε * W
   have ht : 0 < t := mul_pos he hw
   have hi : (∫ x, 2 * t * (W * Y S x - X x * Y S x) ∂μ) ≤
@@ -60,14 +61,3 @@ private theorem secondMoment {Ω ι : Type} [Finite Ω] [MeasurableSpace Ω]
   apply le_of_mul_le_mul_left _ ht
   dsimp [t] at hi ⊢
   linarith only [hv, hi]
-
-theorem OMA.solution : OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1.H4 := by
-  classical
-  intro n K p F ε he
-  let : MeasurableSingletonClass (SimpleGraph (Fin n)) := by
-    constructor
-    intro G
-    rw [← Set.preimage_image_eq {G} SimpleGraph.edgeSet_injective, Set.image_singleton]
-    exact SimpleGraph.measurable_edgeSet (measurableSet_singleton G.edgeSet)
-  exact secondMoment (SimpleGraph.binomialRandom (Fin n) p)
-    (fun f : Fin F.1.val ↪ Fin n => Set.Ici (F.2.map f)) ε he

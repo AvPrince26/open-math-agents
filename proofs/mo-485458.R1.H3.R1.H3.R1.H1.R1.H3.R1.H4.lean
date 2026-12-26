@@ -8,7 +8,6 @@ open OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1
 open MeasureTheory ProbabilityTheory unitInterval Filter
 open scoped ENNReal BigOperators Classical Topology
 
-namespace OMA.P_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1_H4
 
 private def Absorption {n : ℕ} (G : SimpleGraph (Fin n)) : Prop :=
   ∀ C : Finset (Fin n), n ≤ 6 * C.card → C ≠ Finset.univ →
@@ -16,21 +15,14 @@ private def Absorption {n : ℕ} (G : SimpleGraph (Fin n)) : Prop :=
 
 private theorem absent_mass {n : ℕ} (p : Set.Icc (0 : ℝ) 1) (F : SimpleGraph (Fin n)) :
     (SimpleGraph.binomialRandom (Fin n) p).real
-      {G | Disjoint F.edgeSet G.edgeSet} = (1 - (p : ℝ)) ^ F.edgeSet.ncard := by
+      {G | Disjoint F.edgeSet G.edgeSet} ≤ (1 - (p : ℝ)) ^ F.edgeSet.ncard := by
   classical
   let U : Set (Sym2 (Fin n)) := Sym2.diagSetᶜ
-  have hImage : SimpleGraph.edgeSet '' {G | Disjoint F.edgeSet G.edgeSet} =
-      {S ∈ {S | Disjoint F.edgeSet S} | S ⊆ U} := by
-    ext S
-    constructor
-    · rintro ⟨G, hG, rfl⟩
-      exact ⟨hG, G.edgeSet_subset_compl_diagSet⟩
-    · rintro ⟨hS, hU⟩
-      have hEq : (SimpleGraph.fromEdgeSet S).edgeSet = S := by
-        rw [SimpleGraph.edgeSet_fromEdgeSet]
-        ext e
-        exact ⟨And.left, fun he => ⟨he, hU he⟩⟩
-      exact ⟨SimpleGraph.fromEdgeSet S, by simpa only [Set.mem_ofPred_eq, hEq] using hS, hEq⟩
+  -- Only the upper bound is needed, so no inverse to the edge-set map is required.
+  rw [measureReal_def, SimpleGraph.binomialRandom_apply' p]
+  refine (ENNReal.toReal_mono (measure_ne_top _ _)
+    (measure_mono (show SimpleGraph.edgeSet '' {G | Disjoint F.edgeSet G.edgeSet} ⊆
+      {S | Disjoint F.edgeSet S} from by rintro _ ⟨G, hG, rfl⟩; exact hG))).trans ?_
   let t := F.edgeSet.toFinite.toFinset
   have ht : (↑t : Set (Sym2 (Fin n))) = F.edgeSet := Set.Finite.coe_toFinset _
   have hRect : (fun q : Sym2 (Fin n) → Prop => {i | q i}) ⁻¹' {S | Disjoint F.edgeSet S} =
@@ -40,9 +32,8 @@ private theorem absent_mass {n : ℕ} (p : Set.Icc (0 : ℝ) 1) (F : SimpleGraph
   let ν (i : Sym2 (Fin n)) : Measure Prop :=
     toNNReal p • Measure.dirac (i ∈ U) + toNNReal (σ p) • Measure.dirac False
   let (i : Sym2 (Fin n)) : IsProbabilityMeasure (ν i) := ⟨by simp [ν]⟩
-  rw [measureReal_def, SimpleGraph.binomialRandom_apply' p, hImage,
-    ← setBernoulli_apply_eq_apply_subsets U p, setBernoulli_apply', hRect]
-  change ((Measure.infinitePi ν) ((↑t : Set (Sym2 (Fin n))).pi fun _ => {False})).toReal = _
+  rw [setBernoulli_apply', hRect]
+  change ((Measure.infinitePi ν) ((↑t : Set (Sym2 (Fin n))).pi fun _ => {False})).toReal ≤ _
   rw [Measure.infinitePi_pi (μ := ν) (s := t) (fun _ _ => MeasurableSet.of_discrete)]
   have hFactor (i : Sym2 (Fin n)) (hi : i ∈ t) : ν i ({False} : Set Prop) = toNNReal (σ p) := by
     have hiU : i ∈ U := F.edgeSet_subset_compl_diagSet (by rw [← ht]; exact hi)
@@ -50,7 +41,7 @@ private theorem absent_mass {n : ℕ} (p : Set.Icc (0 : ℝ) 1) (F : SimpleGraph
   rw [Finset.prod_congr rfl hFactor, Finset.prod_const, ENNReal.toReal_pow]
   have hCard : t.card = F.edgeSet.ncard := by rw [← Set.ncard_coe_finset, ht]
   rw [hCard]
-  rfl
+  exact le_rfl
 
 private abbrev Outside {n : ℕ} (C : Finset (Fin n)) := {z : Fin n // z ∉ C}
 
@@ -104,10 +95,7 @@ private theorem avoidGraph_card {n : ℕ} (C : Finset (Fin n)) (f : Outside C �
         rcases Sym2.eq_iff.mp e with h | h
         · exact h.2
         · exact h.2.trans h.1)]
-      by_cases hf : f z ∈ C
-      · have h := Finset.card_erase_add_one hf
-        omega
-      · simp [Finset.erase_eq_of_notMem hf]
+      exact Finset.pred_card_le_card_erase
 
 private theorem badCut_cover {n : ℕ} (C : Finset (Fin n)) :
     badCut C ⊆ ⋃ f : Outside C → Fin n, {G | Disjoint (avoidGraph C f).edgeSet G.edgeSet} := by
@@ -147,7 +135,7 @@ private theorem cut_bound {n : ℕ} (hn : 12 ≤ n) (p : Set.Icc (0 : ℝ) 1)
         nlinarith [mul_nonneg (show (0 : ℝ) ≤ p from p.2.1)
           (show 0 ≤ ((C.card - 1 : ℕ) : ℝ) - (n : ℝ) / 12 by linarith)]
   have hF (f : Outside C → Fin n) : μ.real {G | Disjoint (avoidGraph C f).edgeSet G.edgeSet} ≤ b ^ k := by
-    rw [absent_mass]
+    refine (absent_mass p (avoidGraph C f)).trans ?_
     have hp0 : 0 ≤ 1 - (p : ℝ) := sub_nonneg.mpr p.2.2
     have hp1 : 1 - (p : ℝ) ≤ 1 := sub_le_self _ p.2.1
     calc
@@ -187,12 +175,10 @@ private theorem bad_absorption_bound {n : ℕ} (hn : 12 ≤ n) (p : Set.Icc (0 :
       exact hBad ⟨z, hz, a, ha, b, hb, hab, hza, hzb⟩
     have hPos : 0 < Cᶜ.card := Finset.card_pos.mpr
       (Finset.nonempty_iff_ne_empty.mpr ((Finset.compl_eq_empty_iff C).not.mpr hNe))
-    have hCard : Cᶜ.card ≤ n := by simpa using Finset.card_le_univ Cᶜ
-    have hIcc : Cᶜ.card ∈ Finset.Icc 1 n := Finset.mem_Icc.mpr ⟨hPos, hCard⟩
-    have hS : Cᶜ ∈ s Cᶜ.card := by simp [s]
-    have hEvent : G ∈ event Cᶜ := by simpa [event] using And.intro hC hCut
-    exact hNo (Set.mem_iUnion.mpr ⟨_, Set.mem_iUnion.mpr ⟨hIcc,
-      Set.mem_iUnion.mpr ⟨Cᶜ, Set.mem_iUnion.mpr ⟨hS, hEvent⟩⟩⟩⟩)
+    apply hNo
+    simp only [Set.mem_iUnion]
+    exact ⟨Cᶜ.card, Finset.mem_Icc.mpr ⟨hPos, by simpa using Finset.card_le_univ Cᶜ⟩,
+      Cᶜ, by simp [s], by simpa [event] using And.intro hC hCut⟩
   have hEvent (k : ℕ) (S : Finset (Fin n)) (hS : S ∈ s k) :
       μ.real (event S) ≤ ((n : ℝ) * b) ^ k := by
     have hk := (Finset.mem_powersetCard.mp hS).2
@@ -239,10 +225,8 @@ private theorem absorption_tends {κ : ℝ} (hκ : 0 < κ) :
   · congr 1
     ring
 
-theorem small_bad_absorption (κ : ℝ) (hκ : 0 < κ) (δ : ℝ) (hδ : 0 < δ) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → ∀ p : Set.Icc (0 : ℝ) 1,
-      (n : ℝ) ^ (-1 + κ) < (p : ℝ) →
-      (SimpleGraph.binomialRandom (Fin n) p).real {G | ¬ Absorption G} < δ := by
+theorem OMA.solution : OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1.H4 := by
+  intro κ hκ δ hδ
   have hη : 0 < min δ 1 := lt_min hδ one_pos
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     ((absorption_tends hκ).eventually_lt_const hη)
@@ -251,10 +235,10 @@ theorem small_bad_absorption (κ : ℝ) (hκ : 0 < κ) (δ : ℝ) (hδ : 0 < δ)
   have hn₁ : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (show 1 ≤ n by omega)
   have hnPos : (0 : ℝ) < (n : ℝ) := zero_lt_one.trans_le hn₁
   have hpN : (n : ℝ) ^ κ ≤ (n : ℝ) * (p : ℝ) := by
-    calc
-      (n : ℝ) ^ κ = (n : ℝ) ^ (1 + (-1 + κ)) := by ring_nf
-      _ = (n : ℝ) * (n : ℝ) ^ (-1 + κ) := by rw [Real.rpow_add hnPos, Real.rpow_one]
-      _ ≤ _ := mul_le_mul_of_nonneg_left hp.le hnPos.le
+    have h := mul_le_mul_of_nonneg_left hp.le hnPos.le
+    nth_rw 1 [← Real.rpow_one (n : ℝ)] at h
+    rw [← Real.rpow_add hnPos] at h
+    simpa using h
   have hExp : Real.exp (-(p : ℝ) * n / 12) ≤ Real.exp (-((n : ℝ) ^ κ) / 12) :=
     Real.exp_le_exp.mpr (by linarith [show (n : ℝ) * p = p * (n : ℝ) by ring])
   have hBig : (n : ℝ) ^ 3 * Real.exp (-(p : ℝ) * n / 12) < min δ 1 :=
@@ -265,8 +249,3 @@ theorem small_bad_absorption (κ : ℝ) (hκ : 0 < κ) (δ : ℝ) (hδ : 0 < δ)
       (Real.exp_nonneg _)).trans ?_
     exact hBig.le.trans (min_le_right _ _)
   exact (bad_absorption_bound hn₀ p hSmall).trans_lt (hBig.trans_le (min_le_left _ _))
-
-end OMA.P_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1_H4
-
-theorem OMA.solution : OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1.H4 :=
-  OMA.P_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1_H4.small_bad_absorption
