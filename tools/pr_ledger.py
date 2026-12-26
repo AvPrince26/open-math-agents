@@ -232,6 +232,8 @@ CATCHUP_RETRY = 60      # seconds before a catch-up that did not settle is tried
 CATCHUP_PASSES = 6      # passes before a catch-up gives up (nothing proven, nothing written)
 PASS_PAUSE = 60         # seconds between passes when a pass took several requests (a burst of updates moves on)
 CATCHUP_REQUESTS = 400  # listing and node requests one catch-up may spend
+BOOTSTRAP_REQUESTS = REQUESTS   # the first catch-up's bound: no sweep page runs before it commits, so the run's own
+                        # budget and end time stop it (26 Dec: listing 22,565 PRs alone takes about 230 requests)
 CHUNK = 100             # PRs per catch-up write (one transaction each; the last raises through_at)
 NODE_BATCH = 10         # PRs per node read (each with its first 100 files)
 BLOB_BATCH = 50         # paths per merge-commit blob read
@@ -785,16 +787,25 @@ def at_file_cap(repo, node, root, budget, read):
 def without_diff(repo, node, root, budget, read, sleep):
     """at_file_cap(), or 'diff-unavailable' when GitHub answers READ_TRIES times that it cannot work out the diff of a
     PR it lists no files for. 26 Dec: #184590 deletes the whole repository; GitHub shows 0 changed files, files: null
-    and that error, and every sweep page that listed it failed. Its paths stay unknown: hidden (no put) while open."""
+    and that error, and every sweep page that listed it failed. Its paths stay unknown: hidden (no put) while open.
+    A closed one (closed, not merged: it holds nothing) is recorded so after any READ_TRIES failed reads: the same day
+    GitHub answered #184590, by then closed, with HTTP 500 instead, and every first catch-up stopped at it. Reopened,
+    it is listed and read again (its updatedAt moves); a stop of the run (Throttled, OverBudget, Deadline) stays one."""
+    closed = node.get('state') == 'CLOSED' and node.get('files') is None and type(node.get('changedFiles')) is int
     for attempt in range(READ_TRIES):
         try:
             return 'too-many-files' if at_file_cap(repo, node, root, budget, read) else None
-        except DiffUnavailable:
-            if attempt + 1 < READ_TRIES:
-                sleep(retry_delay())
-        except READ_ERRORS:
+        except READ_ERRORS as error:
+            if closed or isinstance(error, DiffUnavailable):
+                if attempt + 1 < READ_TRIES:
+                    sleep(retry_delay())
+                continue
             print(f"PR ledger: #{node['number']}: no file list, and the REST read failed", flush=True)
             raise
+    if closed:
+        print(f"PR ledger: #{node['number']}: closed, and GitHub gives no file list; recorded as diff-unavailable",
+              flush=True)
+        return 'diff-unavailable'
     print(f"ALERT PR ledger: #{node['number']}: GitHub cannot work out its diff; recorded as diff-unavailable, which "
           'blocks every put while it is open', flush=True)
     return 'diff-unavailable'
@@ -893,9 +904,20 @@ def naming(number):
 
 
 def record_of(repo, number, node, root, budget, read, listed_at, sleep):
-    """by_number(), with the PR's number in the log when it fails."""
-    with naming(number):
-        return by_number(repo, number, node, root, budget, read, listed_at, sleep)
+    """by_number(), with the PR's number in the log when it fails. A failed read is tried again after a pause, READ_TRIES
+    in all, from the PR's node read anew (it may have moved meanwhile). 26 Dec: one HTTP 502 on one PR ended a first
+    catch-up, which then listed 22,600 PRs again (13 min). A stop of the run (Throttled, OverBudget, Deadline) stays one."""
+    for attempt in range(READ_TRIES):
+        try:
+            with naming(number):
+                if attempt:
+                    node = read_nodes(repo, [number], root, budget, read, sleep)[number]
+                return by_number(repo, number, node, root, budget, read, listed_at, sleep)
+        except READ_ERRORS:
+            if attempt + 1 == READ_TRIES:
+                raise
+        sleep(retry_delay())
+    raise AssertionError('unreachable')
 
 
 def by_number(repo, number, node, root, budget, read, listed_at, sleep):
@@ -1145,7 +1167,7 @@ def record(db, main, rows, through_at=None, sweep=None, owner=None):
         write(db, RECORD_SQL % literal(json.dumps(page)), owner)
 
 
-def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=CATCHUP_REQUESTS, sleep=None,
+def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=None, sleep=None,
              owner=None):
     """Every PR into main updated, and every PR merged, since the store's watermark. Returns (claim, [PR numbers])
     once written, None when nothing could be proven (no complete sweep yet, no settled pass within the passes or
@@ -1175,6 +1197,8 @@ def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=
     floor = ingest.timestamp(state.get('caught_up_through') or state['through_at'])
     open_lower = floor_s(floor - timedelta(seconds=MARGIN))
     bootstrap = int(state.get('caught_up_sweep') or 0) < max(1, int(state.get('from_sweep') or 1))
+    if requests is None:
+        requests = BOOTSTRAP_REQUESTS if bootstrap else CATCHUP_REQUESTS
     merged_lower = floor_s(floor - timedelta(seconds=MARGIN + MERGE_LOOKBACK)) if bootstrap else open_lower
     lower, found, spent, claim = merged_lower, {}, 0, None
     for attempt in range(CATCHUP_PASSES):

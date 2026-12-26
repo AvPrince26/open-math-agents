@@ -43,6 +43,7 @@ const OFFER: Record<Exclude<Lang, "en">, [say: string, yes: string, no: string]>
   fr: ["Ce site existe en français.", "Lire en français", "Non merci"],
   es: ["Este sitio también está en español.", "Leer en español", "No, gracias"],
   pt: ["Este site também está em português.", "Ler em português", "Não, obrigado"],
+  it: ["Questo sito è disponibile anche in italiano.", "Leggi in italiano", "No, grazie"],
   zh: ["本站也有中文版。", "切换到中文", "不用了"],
   hi: ["यह साइट हिन्दी में भी है।", "हिन्दी में पढ़ें", "नहीं, धन्यवाद"],
 };

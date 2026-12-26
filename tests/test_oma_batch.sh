@@ -248,6 +248,22 @@ check "submit: the lease is kept until the file goes out" '! grep -q "\"reason\"
 A_BLOB=$(git hash-object proofs/p-a.lean)
 check "submit: keeps the checked version as a git object" '[ "$(cut -f3 .oma/batch/queue.tsv)" = "$A_BLOB" ] && git cat-file -e "$A_BLOB"'
 
+# A held proof with identical bytes to a different file. Send must not delete its private backup.
+cp proofs/p-a.lean proofs/r-aside.lean
+lease r-aside 55555555-5555-5555-5555-555555555555
+OUT="$(tools/oma.sh submit r-aside 2>&1)"; RC=$?
+check "set-aside: the same blob waits under two paths" \
+  '[ $RC -eq 0 ] && [ "$(grep -c "$A_BLOB" .oma/batch/queue.tsv)" = 2 ]'
+echo '-- a newer draft' >> proofs/r-aside.lean
+OUT="$(tools/oma.sh set-aside proofs/r-aside.lean 2>&1)"; RC=$?
+ASIDE=.oma/batch/aside/proofs/r-aside.lean
+check "set-aside: only the selected path leaves, preserving its queued bytes, draft and lease" \
+  '[ $RC -eq 0 ] && [[ "$OUT" != *55555555* ]] && cmp -s proofs/p-a.lean "$ASIDE/saved.lean" && grep -q "newer draft" proofs/r-aside.lean && [ -f .oma/leases/r-aside ] && [ "$(cut -f2 .oma/batch/queue.tsv)" = proofs/p-a.lean ]'
+OUT="$(OMA_BATCH=0 tools/oma.sh submit r-aside 2>&1)"; RC=$?
+check "set-aside: even a direct submission must respect the local hold" \
+  '[ $RC -ne 0 ] && [[ "$OUT" == *"set aside"* ]]'
+rm -f proofs/r-aside.lean
+
 # 2. A new statement, then its own proof: the proof may go with its statement (its prerequisite waits in the batch).
 echo 'theorem s1 : True := by sorry' > statements/s1.lean; lease s1
 OUT="$(tools/oma.sh submit s1 2>&1)"; RC=$?
@@ -337,6 +353,10 @@ check "send: the problems are released once their files went out" 'grep -q "\"re
 OUT="$(tools/oma.sh send 2>&1)"; RC=$?
 check "send: nothing waiting says so" '[ $RC -eq 0 ] && [[ "$OUT" == *"no file waits"* ]]'
 git checkout -q -- proofs/p-a.lean 2>/dev/null || true
+
+check "set-aside: sending other files leaves the saved version and lease intact" \
+  '[ "$(git hash-object "$ASIDE/saved.lean")" = "$A_BLOB" ] && [ -f .oma/leases/r-aside ] && ! grep -q r-aside .oma/batch/sent.tsv'
+rm -f .oma/leases/r-aside
 
 # 7. A pull request creation that fails keeps the batch; files queued meanwhile go out with it, on the same branch.
 echo 'theorem b : True := trivial' > proofs/p-b.lean; lease p-b
@@ -616,12 +636,13 @@ pr_head 105 proofs/upstream-moved.lean 'theorem later : True := trivial'
 pr_head 107 proofs/r-7.lean 'theorem r7 : True := trivial'
 pr_head 108 proofs/r-8.lean 'theorem r8 : True := older'
 pr_head 109 proofs/r-8.lean 'theorem r8 : True := trivial'
+pr_head 112 proofs/r-aside.lean 'theorem a : True := trivial'
 pr_head 110 proofs/r-10.lean 'theorem r10 : True := trivial'
 echo 'theorem r7 : True := my local edit' > proofs/r-7.lean
 jq -n '{total_count: 9, incomplete_results: false, items: [{number: 101, title: "r-1"}, {number: 102, title: "r-2"}, {number: 103, title: "r-2"},
   {number: 104, title: "r-bad"}, {number: 105, title: "upstream-moved"}, {number: 106, title: "[batch] 3 proofs"}, {number: 107, title: "r-7"},
   {number: 108, title: "r-8"}, {number: 109, title: "r-8"}]}' > "$T/search.json"
-jq -n '{total_count: 3, incomplete_results: false, items: [{number: 101, title: "r-1"}, {number: 104, title: "r-bad"}, {number: 110, title: "r-10"}]}' > "$T/search2.json"
+jq -n '{total_count: 4, incomplete_results: false, items: [{number: 112, title: "r-aside"}, {number: 101, title: "r-1"}, {number: 104, title: "r-bad"}, {number: 110, title: "r-10"}]}' > "$T/search2.json"
 : > "$GH_LOG"; : > "$GH_SEARCH_LOG"
 OUT="$(SEARCH_FILE="$T/search.json" PR_NUMBER=94 tools/oma.sh resubmit --label reset-closed 2>&1)"; RC=$?
 check "resubmit: searches your closed, unmerged pull requests (with the label)" 'grep -q "is:closed is:unmerged author:tester" "$GH_SEARCH_LOG" && grep -q "label:\"reset-closed\"" "$GH_SEARCH_LOG"'
@@ -634,6 +655,8 @@ check "resubmit: batch titles are not resubmitted" '[[ "$OUT" != *"#106"* ]]'
 check "resubmit: no refs left behind" '[ -z "$(git for-each-ref refs/oma/resubmit/)" ]'
 echo 'theorem r10s : True := by sorry' > statements/r-10.lean   # someone else's statement, only in this checkout
 OUT="$(SEARCH_FILE="$T/search2.json" PR_NUMBER=95 tools/oma.sh resubmit --no-check 2>&1)"; RC=$?
+check "resubmit --no-check: never restore a path set aside" \
+  '[[ "$OUT" == *"#112 left out: proofs/r-aside.lean is set aside"* ]] && [ ! -e proofs/r-aside.lean ]'
 check "resubmit --no-check: unchecked files go too; what just went out is not sent twice" '[ $RC -eq 0 ] && [[ "$OUT" == *"#101 left out: proofs/r-1.lean went out in a batch less than 6 hours ago"*"https://github.com/lefttosolve2/open-math-agents/pull/94"* ]] && [[ "$OUT" == *"1 files queued again"* ]] && [[ "$OUT" == *"/pull/95"* ]]'
 check "resubmit: a proof whose statement is neither on main nor in the batch is left out" '[[ "$OUT" == *"#110 left out: its statements/r-10.lean is neither on main nor in your batch"* ]] && [ ! -e proofs/r-10.lean ]'
 rm -f statements/r-10.lean

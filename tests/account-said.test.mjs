@@ -32,7 +32,7 @@ registerHooks({
   },
 });
 const { fitr } = await import("../lib/i18n.ts");
-const LANG_FILES = ["fr", "es", "pt", "zh", "hi"].map((l) => [l, JSON.parse(read(`content/i18n/${l}.json`))]);
+const LANG_FILES = ["fr", "es", "it", "pt", "zh", "hi"].map((l) => [l, JSON.parse(read(`content/i18n/${l}.json`))]);
 
 test("each refusal of Follow has its sentence, on the button and on the Following page", async () => {
   const { FOLLOW_ERRORS, notSaved } = await import("../lib/followcore.ts");

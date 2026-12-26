@@ -4,128 +4,79 @@ open OMA.S_oeis_a358337
 
 namespace SpiralProof
 
-private def border (r k : ℤ) : ℤ × ℤ :=
-  if k < 2*r then (r,1-r+k)
-  else if k < 4*r then (3*r-1-k,r)
-  else if k < 6*r then (-r,5*r-1-k)
-  else (1-7*r+k,-r)
-
-private def radius (u : ℤ × ℤ) : ℤ := max (max u.1 (-u.1)) (max u.2 (-u.2))
-
-private def offset (u : ℤ × ℤ) (r : ℤ) : ℤ :=
-  if u.1=r ∧ -r<u.2 then u.2+r-1
-  else if u.2=r then 3*r-1-u.1
-  else if u.1 = -r then 5*r-1-u.2
-  else u.1+7*r-1
-
-private theorem border_parameters {r k : ℤ} (hr : 0<r) (h0 : 0≤k) (hk : k<8*r) :
-    radius (border r k)=r ∧ offset (border r k) r=k := by
-  unfold border
-  split_ifs <;> simp only [radius,offset] <;> constructor <;> (try split_ifs) <;> (try simp only [true_and] at *) <;> omega
-
-private theorem recover_vertex (u : ℤ × ℤ) (hu : u≠(0,0)) :
-    let r := radius u
-    let k := offset u r
-    0<r ∧ 0≤k ∧ k<8*r ∧ border r k=u := by
-  obtain ⟨x,y⟩ := u
-  let r := radius (x,y)
-  change 0<r ∧ 0≤offset (x,y) r ∧ offset (x,y) r<8*r ∧ border r (offset (x,y) r)=(x,y)
-  have hxy : x≠0 ∨ y≠0 := by
-    by_contra! h
-    exact hu (Prod.ext h.1 h.2)
-  have hside : (-r≤x ∧ x≤r ∧ -r≤y ∧ y≤r) ∧
-      (x=r ∨ x= -r ∨ y=r ∨ y= -r) := by
-    simp only [r,radius]
-    omega
-  have hr : 0<r := by omega
-  simp only [offset]
-  split_ifs <;> simp only [border] <;> (try split_ifs) <;> simp only [Prod.mk.injEq] <;> omega
-
-private theorem index_bounds {n : ℕ} (hn : n≠0) :
-    let r := spiralRadius n
-    0<r ∧ (2*r-1)^2≤n ∧ n<(2*r+1)^2 := by
-  let s := n.sqrt
-  let r := spiralRadius n
-  have lo := Nat.sqrt_le' n
-  have hi := Nat.lt_succ_sqrt' n
-  have hs : 0<s := Nat.sqrt_pos.mpr (by omega)
-  have hlow : 2*r-1 ≤ s := by dsimp [r,spiralRadius,s]; omega
-  have hupp : s+1 ≤ 2*r+1 := by dsimp [r,spiralRadius,s]; omega
-  exact ⟨by dsimp [r,spiralRadius,s] at *;omega, (Nat.pow_le_pow_left hlow 2).trans lo,
-    hi.trans_le (Nat.pow_le_pow_left hupp 2)⟩
-
-private theorem shell_size (r : ℕ) (hr : 0<r) : (2*r+1)^2=(2*r-1)^2+8*r := by
-  obtain ⟨s,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : r≠0)
-  rw [show 2*s.succ-1=2*s+1 by omega]
-  simp only [Nat.succ_eq_add_one]
-  ring
-
-private theorem shell_radius (r k : ℕ) (hr : 0<r) (hk : k<8*r) :
-    spiralRadius ((2*r-1)^2+k)=r := by
-  have lo : 2*r-1 ≤ Nat.sqrt ((2*r-1)^2+k) := Nat.le_sqrt'.2 (by omega)
-  have hi : Nat.sqrt ((2*r-1)^2+k) < 2*r+1 := Nat.sqrt_lt'.2 (by rw [shell_size r hr]; omega)
-  unfold spiralRadius
-  omega
-
-private theorem shell_at (r k : ℕ) (hr : 0<r) (hk : k<8*r) :
-    spiralCell ((2*r-1)^2+k)=border r k := by
-  have ht : 0 < (2*r-1)^2 := pow_pos (by omega) 2
-  simp only [spiralCell,show (2*r-1)^2+k≠0 by omega,if_false,shell_radius r k hr hk,
-    Nat.add_sub_cancel_left]
-  unfold border
-  split_ifs <;> first | rfl | exfalso; omega
-
-private theorem parameters (n : ℕ) (hn : n≠0) :
-    ∃ r k : ℕ, 0<r ∧ k<8*r ∧ n=(2*r-1)^2+k := by
-  obtain ⟨hr,hl,hu⟩ := index_bounds hn
-  let r := spiralRadius n
-  change (2*r-1)^2≤n at hl
-  refine ⟨r,n-(2*r-1)^2,hr,?_,by omega⟩
-  change n<(2*r+1)^2 at hu
-  rw [shell_size r hr] at hu
-  omega
-
+-- Credit: @evelyn-pearce3
+-- Credit: @JasonZhu314
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/dc013f209fa7be38831d7ad072ff459a72d54231/proofs/oeis-a358337.R1.H1.lean (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/377649
+-- The four- and eight-neighbor problems use the same square spiral.
+set_option maxHeartbeats 2000000 in
 theorem spiral_bijective : Function.Bijective spiralCell := by
-  constructor
-  · intro m n he
-    by_cases hm : m=0
-    · subst m
-      by_contra hn
-      obtain ⟨r,k,hr,hk,rfl⟩ := parameters n (by omega)
-      rw [shell_at r k hr hk] at he
-      have h := (border_parameters (r:=(r:ℤ)) (k:=(k:ℤ)) (by omega) (by omega) (by omega)).1
-      rw [←he] at h
-      change 0=(r:ℤ) at h
-      omega
-    by_cases hn : n=0
+  let radius (p : ℤ × ℤ) := max |p.1| |p.2|
+  let offset (p : ℤ × ℤ) (r : ℤ) : ℤ :=
+    if r = 0 then 0
+    else if p.1 = r ∧ -r < p.2 then p.2+r-1
+    else if p.2 = r then 3*r-1-p.1
+    else if p.1 = -r then 5*r-1-p.2
+    else p.1+7*r-1
+  -- Recover just the forward parameters, including the singleton square.
+  have coords (n : ℕ) :
+      radius (spiralCell n) = spiralRadius n ∧
+      offset (spiralCell n) (spiralRadius n) + (↑((2*spiralRadius n-1)^2 : ℕ) : ℤ) = n := by
+    by_cases hn : n = 0
     · subst n
-      obtain ⟨r,k,hr,hk,rfl⟩ := parameters m hm
-      rw [shell_at r k hr hk] at he
-      have h := (border_parameters (r:=(r:ℤ)) (k:=(k:ℤ)) (by omega) (by omega) (by omega)).1
-      rw [he] at h
-      change 0=(r:ℤ) at h
+      norm_num [spiralCell, spiralRadius, radius, offset]
+    simp only [spiralCell, hn, if_false]
+    generalize er : spiralRadius n = r
+    have hr : 0 < r := by
+      have := Nat.sqrt_pos.mpr (Nat.pos_of_ne_zero hn)
+      unfold spiralRadius at er
       omega
-    obtain ⟨r,k,hr,hk,rfl⟩ := parameters m hm
-    obtain ⟨s,l,hs,hl,rfl⟩ := parameters n hn
-    rw [shell_at r k hr hk,shell_at s l hs hl] at he
-    obtain ⟨hR,hK⟩ := border_parameters (r:=(r:ℤ)) (k:=(k:ℤ)) (by omega) (by omega) (by omega)
-    obtain ⟨hS,hL⟩ := border_parameters (r:=(s:ℤ)) (k:=(l:ℤ)) (by omega) (by omega) (by omega)
-    rw [he, hS] at hR
-    have eqrs : r=s := by omega
-    subst s
-    rw [he,hL] at hK
-    have eqkl : k=l := by omega
-    subst l
-    rfl
-  · intro u
-    by_cases hu : u=(0,0)
-    · exact ⟨0,by simp [spiralCell,hu]⟩
-    obtain ⟨hr,hk,hupp,hrecover⟩ := recover_vertex u hu
-    let r := (radius u).toNat
-    let k := (offset u (radius u)).toNat
-    have hcr : (r:ℤ)=radius u := Int.toNat_of_nonneg (by omega)
-    have hck : (k:ℤ)=offset u (radius u) := Int.toNat_of_nonneg hk
-    exact ⟨(2*r-1)^2+k,by rw [shell_at r k (by omega) (by omega),hcr,hck]; exact hrecover⟩
+    have lo : (2*r-1)^2 ≤ n :=
+      Nat.le_sqrt'.mp (by unfold spiralRadius at er; omega)
+    have hi : n < (2*r+1)^2 :=
+      Nat.sqrt_lt'.mp (by unfold spiralRadius at er; omega)
+    have shell : (2*r+1)^2 = (2*r-1)^2+8*r := by
+      have h : 2*r = (2*r-1)+1 := by omega
+      nlinarith
+    rw [shell] at hi
+    generalize ek : n - (2*r-1)^2 = k
+    have hk : k < 8*r := by omega
+    have en : k + (2*r-1)^2 = n := by rw [← ek, Nat.sub_add_cancel lo]
+    split_ifs <;> simp only [radius, offset, abs_eq_max_neg, true_and] <;>
+      constructor <;> (try split_ifs) <;> omega
+  have inj : Function.Injective spiralCell := by
+    intro i j h
+    obtain ⟨ri, ki⟩ := coords i
+    obtain ⟨rj, kj⟩ := coords j
+    rw [h, rj] at ri
+    have e : spiralRadius j = spiralRadius i := by exact_mod_cast ri
+    rw [h, ← e] at ki
+    omega
+  have sq (n r : ℕ) : n < (2*r+1)^2 ↔ |(spiralCell n).1| ≤ r ∧ |(spiralCell n).2| ≤ r := by
+    rw [← Nat.sqrt_lt', ← max_le_iff]
+    change _ ↔ radius (spiralCell n) ≤ _
+    rw [(coords n).1, spiralRadius]
+    omega
+  refine ⟨inj, ?_⟩
+  -- The square and the injective image of the prefix have the same size.
+  intro p
+  let r := p.1.natAbs + p.2.natAbs
+  let box := Finset.Icc (-(r : ℤ)) r ×ˢ Finset.Icc (-(r : ℤ)) r
+  have mem (q : ℤ × ℤ) : q ∈ box ↔ |q.1| ≤ r ∧ |q.2| ≤ r := by
+    simp [box, abs_le]
+  have cover : (Finset.range ((2*r+1)^2)).image spiralCell = box := by
+    apply Finset.eq_of_subset_of_card_le
+    · intro q hq
+      obtain ⟨n, hn, rfl⟩ := Finset.mem_image.mp hq
+      exact (mem _).mpr ((sq n r).mp (Finset.mem_range.mp hn))
+    · have side : (Finset.Icc (-(r : ℤ)) r).card = 2*r+1 := by rw [Int.card_Icc]; omega
+      rw [Finset.card_image_of_injective _ inj, Finset.card_range]
+      unfold box
+      rw [Finset.card_product, side, pow_two]
+  have hp : p ∈ box := (mem p).mpr (by simp only [r, abs_eq_max_neg]; omega)
+  rw [← cover] at hp
+  obtain ⟨n, _, hn⟩ := Finset.mem_image.mp hp
+  exact ⟨n, hn⟩
 
 end SpiralProof
 

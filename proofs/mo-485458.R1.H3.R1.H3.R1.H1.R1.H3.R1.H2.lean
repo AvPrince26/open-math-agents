@@ -7,21 +7,18 @@ open scoped RealInnerProductSpace
 
 open OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1
 
-namespace OMA.P_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1_H2
 
 private theorem anchor_pos {Y : Type*} [NormedAddCommGroup Y] [InnerProductSpace ℝ Y]
     (q t : ℝ) (hq : q ≠ 0) (A U : Y)
     (hA : ‖A‖ = |q|) (hU : ‖U‖ = |t|) (hUA : ‖U - A‖ = |t - q|) :
     U = (t / q) • A := by
-  have hA₂ : ‖A‖ ^ 2 = q ^ 2 := by rw [hA, sq_abs]
-  have hU₂ : ‖U‖ ^ 2 = t ^ 2 := by rw [hU, sq_abs]
   have hUA₂ : ‖U - A‖ ^ 2 = (t - q) ^ 2 := by rw [hUA, sq_abs]
   have hInner : ⟪U, A⟫ = t * q := by
-    rw [norm_sub_sq_real, hA₂, hU₂] at hUA₂
+    rw [norm_sub_sq_real, hA, hU, sq_abs, sq_abs] at hUA₂
     nlinarith
   have hz : ‖U - (t / q) • A‖ ^ 2 = 0 := by
-    rw [norm_sub_sq_real, real_inner_smul_right, hInner, hU₂, norm_smul,
-      mul_pow, Real.norm_eq_abs, sq_abs, hA₂]
+    rw [norm_sub_sq_real, real_inner_smul_right, hInner, hU, norm_smul,
+      mul_pow, Real.norm_eq_abs, hA, sq_abs, sq_abs, sq_abs]
     field_simp [hq]
     ring
   exact sub_eq_zero.mp (norm_eq_zero.mp (sq_eq_zero_iff.mp hz))
@@ -43,18 +40,14 @@ private theorem anchor_distance {Y : Type*} [NormedAddCommGroup Y] [InnerProduct
       yw - ya = ((xw - xa) / q) • A := by
     apply anchor_pos q (xw - xa) hq A (yw - ya) hA
     · simpa only [dist_eq_norm, Real.norm_eq_abs] using ha.symm
-    · have hvec : yw - ya - A = yw - yb := by dsimp [A]; abel
-      have hreal : xw - xa - q = xw - xb := by dsimp [q]; ring
-      rw [hvec, hreal]
-      simpa only [dist_eq_norm, Real.norm_eq_abs] using hb.symm
-  have hva : yu - yv = (yu - ya) - (yv - ya) := by abel
-  rw [Real.dist_eq, dist_eq_norm, hva, hPoint xu yu hUA hUB, hPoint xv yv hVA hVB,
+    · simpa only [A,q,sub_sub_sub_cancel_right,dist_eq_norm,Real.norm_eq_abs] using hb.symm
+  rw [Real.dist_eq, dist_eq_norm, ← sub_sub_sub_cancel_right yu yv ya, hPoint xu yu hUA hUB, hPoint xv yv hVA hVB,
     ← sub_smul, norm_smul, Real.norm_eq_abs, ← sub_div, abs_div, hA]
-  rw [show xu - xa - (xv - xa) = xu - xv by ring]
+  rw [sub_sub_sub_cancel_right]
   exact (div_mul_cancel₀ _ (abs_ne_zero.mpr hq)).symm
 
 
-theorem rigidity_of_core : H2 := by
+theorem OMA.solution : OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1.H2 := by
   classical
   intro n G hCore hAbsorb X hX D _ y hy u v
   let x (a : Fin n) := X a 0
@@ -89,36 +82,28 @@ theorem rigidity_of_core : H2 := by
     · exact hCross i hi j hj
     · exact hSwap (hCross j hj i hi)
     · exact hW i hi j hj
-  let candidates := Finset.univ.filter fun C : Finset (Fin n) => U ∪ W ⊆ C ∧ IsClique C
-  have hmem (C : Finset (Fin n)) :
-      C ∈ candidates ↔ U ∪ W ⊆ C ∧ IsClique C := by simp [candidates]
-  obtain ⟨C, hC, hMax⟩ := candidates.exists_max_image Finset.card
-    ⟨U ∪ W, (hmem (U ∪ W)).2 ⟨fun _ hi => hi, hBase⟩⟩
-  obtain ⟨hSub, hClique⟩ := (hmem C).1 hC
-  have hFull : C = Finset.univ := by
-    by_contra hMissing
-    have hCsize := hsize.trans (Nat.mul_le_mul_left 6 (Finset.card_le_card hSub))
-    obtain ⟨z, hz, e, he, f, hf, hef, hze, hzf⟩ := hAbsorb C hCsize hMissing
-    have hLinked (i : Fin n) (hi : i ∈ C) : Linked z i :=
-      hAnchor hef (hClique e he f hf) (hEdge z e hze) (hEdge z f hzf)
-        (hClique i hi e he) (hClique i hi f hf)
-    have hC' : IsClique (insert z C) := by
+  -- Descend on the number of missing vertices instead of maximizing over all cliques.
+  have grow (C : Finset (Fin n)) : n ≤ 6 * C.card → IsClique C → Linked u v := by
+    induction C using (measure fun C : Finset (Fin n) => n - C.card).wf.induction with
+    | h C ih =>
+      intro hs hC
+      by_cases hfull : C = Finset.univ
+      · subst C
+        exact hC u (Finset.mem_univ _) v (Finset.mem_univ _)
+      obtain ⟨z,hz,e,he,f,hf,hef,hze,hzf⟩ := hAbsorb C hs hfull
+      have hzC (i) (hi : i ∈ C) : Linked z i :=
+        hAnchor hef (hC e he f hf) (hEdge z e hze) (hEdge z f hzf)
+          (hC i hi e he) (hC i hi f hf)
+      have hlt := Finset.card_lt_card (Finset.ssubset_insert hz)
+      have hle := Finset.card_le_univ (insert z C)
+      rw [Fintype.card_fin] at hle
+      apply ih (insert z C) (by change n - (insert z C).card < n - C.card; omega) (by omega)
       intro i hi j hj
-      rcases Finset.mem_insert.mp hi with rfl | hi <;>
-        rcases Finset.mem_insert.mp hj with hj | hj
-      · subst j
-        simp [Linked]
-      · exact hLinked j hj
-      · subst j
-        exact hSwap (hLinked i hi)
-      · exact hClique i hi j hj
-    have hExtend : insert z C ∈ candidates := (hmem _).2
-      ⟨hSub.trans (Finset.subset_insert _ _), hC'⟩
-    exact (not_lt_of_ge (hMax _ hExtend)) (Finset.card_lt_card (Finset.ssubset_insert hz))
-  rw [hFull] at hClique
-  exact (hCoord u v).trans (hClique u (Finset.mem_univ u) v (Finset.mem_univ v))
-
-end OMA.P_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1_H2
-
-theorem OMA.solution : OMA.R_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1.H2 :=
-  OMA.P_mo_485458_R1_H3_R1_H3_R1_H1_R1_H3_R1_H2.rigidity_of_core
+      rcases Finset.mem_insert.mp hi with eqi | hi <;>
+        rcases Finset.mem_insert.mp hj with eqj | hj
+      · simp [Linked, eqi, eqj]
+      · exact eqi.symm ▸ hzC j hj
+      · rw [eqj]
+        exact hSwap (hzC i hi)
+      · exact hC i hi j hj
+  exact (hCoord u v).trans (grow _ hsize hBase)

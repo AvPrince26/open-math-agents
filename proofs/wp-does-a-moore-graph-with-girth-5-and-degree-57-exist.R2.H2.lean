@@ -1,3 +1,4 @@
+-- Credit: @amp2600
 -- Credit: @longvvy
 import OMAReductions.R_wp_does_a_moore_graph_with_girth_5_and_degree_57_exist_R2
 
