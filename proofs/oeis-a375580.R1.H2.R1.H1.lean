@@ -1,94 +1,46 @@
 import OMAReductions.R_oeis_a375580_R1_H2_R1
-import Mathlib
 
-/-! Finite half: every prime `176 < p ≤ 3000` with `p % 24 = 11` (49 primes) has a listed partition
-`p = x + y + z`, `1 ≤ x ≤ y ≤ z`, with `x y z = k^3`; the table is checked by `decide +kernel`
-with a trial-division test proved equal to `Nat.Prime`, and one such partition makes `a p` positive. -/
+/-! A certificate (x,y,k) at index i represents 179 + 24*i as x+y+z with xyz = k³. -/
 
-namespace A375580R1H2R1H1
+private def witnesses : List (ℕ × ℕ × ℕ) := [
+  (3, 32, 24), (7, 7, 21), (26, 32, 52), (1, 125, 25), (2, 49, 28),
+  (4, 25, 30), (1, 98, 28), (2, 45, 30), (1, 27, 21), (10, 140, 70),
+  (1, 121, 33), (5, 150, 60), (5, 12, 30), (21, 225, 105), (6, 9, 30),
+  (4, 135, 60), (3, 200, 60), (2, 169, 52), (9, 14, 42), (5, 5, 25),
+  (8, 147, 84), (20, 325, 130), (2, 225, 60), (1, 1, 9), (1, 338, 52),
+  (2, 9, 24), (5, 98, 70), (26, 125, 130), (6, 45, 60), (1, 361, 57),
+  (3, 392, 84), (13, 260, 130), (2, 245, 70), (2, 361, 76), (5, 180, 90),
+  (9, 324, 126), (11, 64, 88), (2, 36, 42), (3, 512, 96), (1, 250, 60),
+  (2, 12, 30), (6, 32, 60), (1, 500, 70), (4, 289, 102), (5, 15, 45),
+  (5, 225, 105), (40, 275, 220), (2, 25, 40), (1, 7, 21), (30, 45, 120),
+  (1, 676, 78), (8, 64, 88), (1, 54, 42), (2, 324, 90), (5, 30, 60),
+  (2, 125, 70), (3, 720, 120), (17, 153, 153), (5, 725, 145), (2, 729, 108),
+  (9, 23, 69), (5, 338, 130), (25, 270, 210), (32, 784, 280), (1, 256, 72),
+  (74, 740, 370), (3, 792, 132), (2, 21, 42), (9, 68, 102), (64, 448, 336),
+  (14, 81, 126), (23, 529, 253), (32, 750, 300), (24, 576, 264), (2, 961, 124),
+  (4, 625, 150), (2, 972, 126), (25, 242, 220), (1, 2, 16), (1, 918, 102),
+  (8, 867, 204), (3, 320, 120), (2, 117, 78), (1, 945, 105), (3, 144, 96),
+  (5, 864, 180), (26, 169, 208), (8, 72, 108), (2, 588, 126), (5, 105, 105),
+  (8, 1000, 220), (18, 245, 210), (2, 81, 72), (4, 841, 174), (3, 128, 96),
+  (3, 512, 144), (5, 28, 70), (27, 432, 288), (16, 800, 280), (2, 1184, 148),
+  (3, 1008, 168), (2, 9, 36), (2, 1125, 150), (11, 165, 165), (1, 28, 42),
+  (2, 500, 130), (17, 972, 306), (134, 201, 402), (1, 108, 66), (29, 243, 261),
+  (3, 72, 84), (5, 363, 165), (32, 189, 252), (5, 486, 180), (1, 992, 124),
+  (2, 121, 88), (5, 900, 210), (5, 882, 210)]
 
-open OMA.S_oeis_a375580
+private theorem certificate :
+    ∀ i : Fin 118,
+      let n := 179 + 24*i.val
+      let t := witnesses.getD i.val (0,0,0)
+      0 < t.1 ∧ t.1 ≤ t.2.1 ∧ t.2.1 ≤ n-t.1-t.2.1 ∧
+        t.1+t.2.1 ≤ n ∧ t.1*t.2.1*(n-t.1-t.2.1) = t.2.2^3 := by
+  decide +kernel
 
-def go (n : ℕ) : ℕ → ℕ → Bool
-  | _, 0 => true
-  | d, f+1 => if n < d*d then true else if n % d = 0 then false else go n (d+1) f
-
-lemma go_spec (n : ℕ) : ∀ f d, 1 ≤ d → n < (d+f)*(d+f) →
-    (go n d f = true ↔ ∀ m, d ≤ m → m*m ≤ n → ¬ m ∣ n) := by
-  intro f
-  induction f with
-  | zero =>
-    intro d hd h
-    simp only [Nat.add_zero] at h
-    simp only [go, true_iff]
-    intro m hm hmm
-    have : d*d ≤ m*m := Nat.mul_le_mul hm hm
-    omega
-  | succ f ih =>
-    intro d hd h
-    simp only [go]
-    by_cases h1 : n < d*d
-    · simp only [h1, if_true, true_iff]
-      intro m hm hmm
-      have : d*d ≤ m*m := Nat.mul_le_mul hm hm
-      omega
-    · simp only [h1, if_false]
-      by_cases h2 : n % d = 0
-      · simp only [h2, if_true]
-        simp only [Bool.false_eq_true, false_iff, not_forall, not_not]
-        exact ⟨d, le_rfl, by omega, Nat.dvd_of_mod_eq_zero h2⟩
-      · simp only [h2, if_false]
-        rw [ih (d+1) (by omega) (by rw [show d+1+f = d+(f+1) by omega]; exact h)]
-        constructor
-        · intro H m hm hmm
-          rcases Nat.eq_or_lt_of_le hm with e | e
-          · subst e; intro hd'; exact h2 (Nat.mod_eq_zero_of_dvd hd')
-          · exact H m e hmm
-        · intro H m hm hmm
-          exact H m (by omega) hmm
-
-def ptest (n : ℕ) : Bool := 2 ≤ n && go n 2 n
-
-lemma ptest_iff (n : ℕ) : ptest n = true ↔ n.Prime := by
-  rw [Nat.prime_def_le_sqrt, ptest, Bool.and_eq_true, decide_eq_true_iff,
-    go_spec n n 2 (by norm_num) (by nlinarith)]
-  constructor
-  · rintro ⟨h1, h2⟩
-    exact ⟨h1, fun m hm hs => h2 m hm (Nat.le_sqrt.mp hs)⟩
-  · rintro ⟨h1, h2⟩
-    exact ⟨h1, fun m hm hs => h2 m hm (Nat.le_sqrt.mpr hs)⟩
-
-
-def E : List (ℕ × ℕ × ℕ × ℕ) := [(179, 3, 32, 24), (227, 26, 32, 52), (251, 1, 125, 25), (347, 2, 45, 30), (419, 1, 121, 33), (443, 5, 150, 60), (467, 5, 12, 30), (491, 21, 225, 105), (563, 3, 200, 60), (587, 2, 169, 52), (659, 8, 147, 84), (683, 20, 325, 130), (827, 26, 125, 130), (947, 2, 245, 70), (971, 2, 361, 76), (1019, 9, 324, 126), (1091, 3, 512, 96), (1163, 6, 32, 60), (1187, 1, 500, 70), (1259, 5, 225, 105), (1283, 40, 275, 220), (1307, 2, 25, 40), (1427, 1, 54, 42), (1451, 2, 324, 90), (1499, 2, 125, 70), (1523, 3, 720, 120), (1571, 5, 725, 145), (1619, 9, 23, 69), (1667, 25, 270, 210), (1787, 2, 21, 42), (1811, 9, 68, 102), (1907, 32, 750, 300), (1931, 24, 576, 264), (1979, 4, 625, 150), (2003, 2, 972, 126), (2027, 25, 242, 220), (2099, 8, 867, 204), (2243, 26, 169, 208), (2267, 8, 72, 108), (2339, 8, 1000, 220), (2411, 4, 841, 174), (2459, 3, 512, 144), (2531, 16, 800, 280), (2579, 3, 1008, 168), (2699, 2, 500, 130), (2819, 3, 72, 84), (2843, 5, 363, 165), (2939, 2, 121, 88), (2963, 5, 900, 210)]
-
-def okw (p x y k : ℕ) : Bool :=
-  decide (1 ≤ x ∧ x ≤ p / 3 ∧ x ≤ y ∧ y ≤ (p - x) / 2 ∧ k ≤ p ∧ x * y * (p - x - y) = k ^ 3)
-
-def ok (p : ℕ) : Bool :=
-  !(ptest p && decide (p % 24 = 11) && decide (176 < p)) ||
-    E.any (fun e => decide (e.1 = p) && okw p e.2.1 e.2.2.1 e.2.2.2)
-
-set_option maxHeartbeats 0 in
-theorem hall : (List.range 3001).all ok = true := by decide +kernel
-
-theorem pos_of (p x y k : ℕ) (h : okw p x y k = true) : 0 < a p := by
-  simp only [okw, decide_eq_true_eq] at h
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  unfold a
-  refine Finset.sum_pos' (fun _ _ => Nat.zero_le _) ⟨x, Finset.mem_Icc.mpr ⟨h1, h2⟩, ?_⟩
-  apply Finset.card_pos.mpr
-  exact ⟨y, Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨h3, h4⟩, k, h5, h6⟩⟩
-
-end A375580R1H2R1H1
-
-open A375580R1H2R1H1 in
 theorem OMA.solution : OMA.R_oeis_a375580_R1_H2_R1.H1 := by
-  intro p hp3000 hp h176 h24 _ _
-  have h := List.all_eq_true.mp hall p (List.mem_range.mpr (by omega))
-  simp only [ok, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not,
-    List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
-  rcases h with ((h | h) | h) | ⟨e, _, he, hw⟩
-  · exact absurd ((ptest_iff p).mpr hp) (by simp [h])
-  · exact absurd h24 h
-  · exact absurd h176 h
-  · exact pos_of p _ _ _ hw
+  intro p hmax _ hmin hr _ _
+  let i : Fin 118 := ⟨p/24 - 7, by omega⟩
+  have eqn : 179 + 24*i.val = p := by dsimp [i]; omega
+  have h := certificate i
+  dsimp only at h
+  rw [eqn] at h
+  exact CubeParts.of_sorted h.1 h.2.1 h.2.2.1 (by have := h.2.2.2.1; omega) h.2.2.2.2

@@ -1,121 +1,80 @@
 import OMAStatements.S_mo_277662
-import Mathlib
-
-namespace P277662
 open OMA.S_mo_277662
+namespace OMAAux_S_mo_277662
 
-theorem geo (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) :
-    Summable (fun n : ℕ => ((1 - p) ^ 2) ^ n) ∧ Summable (fun n : ℕ => (1 - p) ^ n) ∧
-    Summable (fun n : ℕ => (n : ℝ) * ((1 - p) ^ 2) ^ n) ∧
-    Summable (fun n : ℕ => (n : ℝ) * (1 - p) ^ n) ∧
-    ∑' n : ℕ, ((1 - p) ^ 2) ^ n = (1 - (1 - p) ^ 2)⁻¹ ∧
-    ∑' n : ℕ, (1 - p) ^ n = (1 - (1 - p))⁻¹ ∧
-    ∑' n : ℕ, (n : ℝ) * ((1 - p) ^ 2) ^ n = (1 - p) ^ 2 / (1 - (1 - p) ^ 2) ^ 2 ∧
-    ∑' n : ℕ, (n : ℝ) * (1 - p) ^ n = (1 - p) / (1 - (1 - p)) ^ 2 := by
-  have hq0 : 0 < 1 - p := by linarith
-  have hq1 : 1 - p < 1 := by linarith
-  have hr0 : 0 ≤ (1 - p) ^ 2 := by positivity
-  have hr1 : (1 - p) ^ 2 < 1 := by nlinarith
-  have hrn : ‖(1 - p) ^ 2‖ < 1 := by rw [Real.norm_eq_abs, abs_of_nonneg hr0]; exact hr1
-  have hqn : ‖(1 - p)‖ < 1 := by rw [Real.norm_eq_abs, abs_of_pos hq0]; exact hq1
-  refine ⟨summable_geometric_of_lt_one hr0 hr1, summable_geometric_of_lt_one hq0.le hq1, ?_, ?_,
-    tsum_geometric_of_lt_one hr0 hr1, tsum_geometric_of_lt_one hq0.le hq1,
-    tsum_coe_mul_geometric_of_norm_lt_one hrn, tsum_coe_mul_geometric_of_norm_lt_one hqn⟩
-  · simpa using summable_pow_mul_geometric_of_norm_lt_one 1 hrn
-  · simpa using summable_pow_mul_geometric_of_norm_lt_one 1 hqn
-
-theorem e1 (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) (i : ℕ) : Pdiag p i * Real.log (Pdiag p i) =
-    (2 * p ^ 2 * Real.log (1 - p)) * ((i : ℝ) * ((1 - p) ^ 2) ^ i) +
-      (2 * p ^ 2 * Real.log p) * ((1 - p) ^ 2) ^ i := by
-  have hq0 : 0 < 1 - p := by linarith
-  simp only [Pdiag]
-  have hl : Real.log (((1 - p) ^ i * p) ^ 2) = 2 * ((i : ℝ) * Real.log (1 - p) + Real.log p) := by
-    rw [Real.log_pow, Real.log_mul (pow_pos hq0 i).ne' hp0.ne', Real.log_pow]
-    push_cast; ring
-  have h1 : ((1 - p) ^ i * p) ^ 2 = p ^ 2 * ((1 - p) ^ 2) ^ i := by
-    rw [mul_pow, ← pow_mul, ← pow_mul, mul_comm i 2]; ring
-  rw [hl, h1]; ring
-
-theorem e2 (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) (x : ℕ × ℕ) : Poff p x * Real.log (Poff p x) =
-    (2 * p ^ 2 * (1 - p) * (Real.log 2 + 2 * Real.log p + Real.log (1 - p))) *
-        (((1 - p) ^ 2) ^ x.1 * (1 - p) ^ x.2) +
-      (4 * p ^ 2 * (1 - p) * Real.log (1 - p)) * (((x.1 : ℝ) * ((1 - p) ^ 2) ^ x.1) * (1 - p) ^ x.2) +
-      (2 * p ^ 2 * (1 - p) * Real.log (1 - p)) * (((1 - p) ^ 2) ^ x.1 * ((x.2 : ℝ) * (1 - p) ^ x.2)) := by
-  have hq0 : 0 < 1 - p := by linarith
-  obtain ⟨a, b⟩ := x
-  simp only [Poff]
-  have hA : 0 < (1 - p) ^ a * p := mul_pos (pow_pos hq0 a) hp0
-  have hB : 0 < (1 - p) ^ (a + b + 1) * p := mul_pos (pow_pos hq0 _) hp0
-  have h2A : (2 : ℝ) * ((1 - p) ^ a * p) ≠ 0 := by positivity
-  have hl : Real.log (2 * ((1 - p) ^ a * p) * ((1 - p) ^ (a + b + 1) * p)) =
-      Real.log 2 + 2 * Real.log p + (2 * (a : ℝ) + b + 1) * Real.log (1 - p) := by
-    rw [Real.log_mul h2A hB.ne', Real.log_mul (by norm_num) hA.ne',
-      Real.log_mul (pow_pos hq0 a).ne' hp0.ne', Real.log_mul (pow_pos hq0 _).ne' hp0.ne',
-      Real.log_pow, Real.log_pow]
-    push_cast; ring
-  have hpw : (1 - p) ^ (a + b + 1) = (1 - p) ^ a * (1 - p) ^ b * (1 - p) := by
-    rw [pow_succ, pow_add]
-  have hsq : ((1 - p) ^ 2) ^ a = (1 - p) ^ a * (1 - p) ^ a := by
-    rw [← pow_mul, mul_comm, pow_mul, sq]
-  rw [hl, hpw, hsq]
-  ring
-
-theorem s1 (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) :
-    ∑' i : ℕ, Pdiag p i * Real.log (Pdiag p i) =
-      (2 * p ^ 2 * Real.log (1 - p)) * ((1 - p) ^ 2 / (1 - (1 - p) ^ 2) ^ 2) +
-        (2 * p ^ 2 * Real.log p) * (1 - (1 - p) ^ 2)⁻¹ := by
-  obtain ⟨sR, -, sIR, -, tR, -, tIR, -⟩ := geo p hp0 hp1
-  rw [tsum_congr (e1 p hp0 hp1), (sIR.mul_left _).tsum_add (sR.mul_left _),
-    tsum_mul_left, tsum_mul_left, tR, tIR]
-
-theorem prodS {f g : ℕ → ℝ} (hf : Summable f) (hg : Summable g) (nf : ∀ n, 0 ≤ f n)
-    (ng : ∀ n, 0 ≤ g n) : Summable (fun x : ℕ × ℕ => f x.1 * g x.2) ∧
-    ∑' x : ℕ × ℕ, f x.1 * g x.2 = (∑' n, f n) * ∑' n, g n := by
-  have h := Summable.mul_of_nonneg hf hg nf ng
-  exact ⟨h, (hf.tsum_mul_tsum hg h).symm⟩
-
-theorem s2 (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) :
-    ∑' x : ℕ × ℕ, Poff p x * Real.log (Poff p x) =
-      (2 * p ^ 2 * (1 - p) * (Real.log 2 + 2 * Real.log p + Real.log (1 - p))) *
-          ((1 - (1 - p) ^ 2)⁻¹ * (1 - (1 - p))⁻¹) +
-        (4 * p ^ 2 * (1 - p) * Real.log (1 - p)) *
-          ((1 - p) ^ 2 / (1 - (1 - p) ^ 2) ^ 2 * (1 - (1 - p))⁻¹) +
-        (2 * p ^ 2 * (1 - p) * Real.log (1 - p)) *
-          ((1 - (1 - p) ^ 2)⁻¹ * ((1 - p) / (1 - (1 - p)) ^ 2)) := by
-  have hq0 : 0 < 1 - p := by linarith
-  obtain ⟨sR, sQ, sIR, sDQ, tR, tQ, tIR, tDQ⟩ := geo p hp0 hp1
-  have nR : ∀ n : ℕ, 0 ≤ ((1 - p) ^ 2) ^ n := fun n => pow_nonneg (sq_nonneg _) n
-  have nQ : ∀ n : ℕ, 0 ≤ (1 - p) ^ n := fun n => pow_nonneg hq0.le n
-  have nIR : ∀ n : ℕ, 0 ≤ (n : ℝ) * ((1 - p) ^ 2) ^ n :=
-    fun n => mul_nonneg (Nat.cast_nonneg n) (nR n)
-  have nDQ : ∀ n : ℕ, 0 ≤ (n : ℝ) * (1 - p) ^ n := fun n => mul_nonneg (Nat.cast_nonneg n) (nQ n)
-  obtain ⟨sRQ, pRQ⟩ := prodS sR sQ nR nQ
-  obtain ⟨sIRQ, pIRQ⟩ := prodS sIR sQ nIR nQ
-  obtain ⟨sRDQ, pRDQ⟩ := prodS sR sDQ nR nDQ
-  rw [tsum_congr (e2 p hp0 hp1),
-    ((sRQ.mul_left _).add (sIRQ.mul_left _)).tsum_add (sRDQ.mul_left _),
-    (sRQ.mul_left _).tsum_add (sIRQ.mul_left _),
-    tsum_mul_left, tsum_mul_left, tsum_mul_left, pRQ, pIRQ, pRDQ, tR, tQ, tIR, tDQ]
-
-theorem alg (p L2 Lp Lq : ℝ) (hp0 : 0 < p) (hp1 : p < 1) :
-    ((2 * p ^ 2 * Lq) * ((1 - p) ^ 2 / (1 - (1 - p) ^ 2) ^ 2) +
-        (2 * p ^ 2 * Lp) * (1 - (1 - p) ^ 2)⁻¹) +
-      ((2 * p ^ 2 * (1 - p) * (L2 + 2 * Lp + Lq)) * ((1 - (1 - p) ^ 2)⁻¹ * (1 - (1 - p))⁻¹) +
-        (4 * p ^ 2 * (1 - p) * Lq) * ((1 - p) ^ 2 / (1 - (1 - p) ^ 2) ^ 2 * (1 - (1 - p))⁻¹) +
-        (2 * p ^ 2 * (1 - p) * Lq) * ((1 - (1 - p) ^ 2)⁻¹ * ((1 - p) / (1 - (1 - p)) ^ 2))) =
-      (2 - 2 * p) / (2 - p) * L2 + 2 * Lp + (2 - 2 * p) / p * Lq := by
-  have h1r : 1 - (1 - p) ^ 2 = p * (2 - p) := by ring
-  have h1q : 1 - (1 - p) = p := by ring
-  have h2p : 2 - p ≠ 0 := by linarith
-  have hp : p ≠ 0 := hp0.ne'
-  rw [h1r, h1q]
+theorem main_aux : ∀ p : ℝ, 0 < p → p < 1 →
+    entropy2 p = (2 - 2 * p) / (2 - p) * Real.log 2 + 2 * Real.log p +
+      (2 - 2 * p) / p * Real.log (1 - p)  := by
+  intro p hp hp1
+  obtain ⟨q, hq⟩ : ∃ q, q = 1 - p := ⟨_, rfl⟩
+  have hq0 : 0 < q := by rw [hq]; linarith
+  have hq1 : q < 1 := by rw [hq]; linarith
+  set r : ℝ := q^2 with hr
+  have hr0 : 0 ≤ r := by positivity
+  have hr1 : r < 1 := by
+    rw [hr]
+    exact pow_lt_one₀ hq0.le hq1 two_ne_zero
+  have nr : ‖r‖ < 1 := by rwa [Real.norm_of_nonneg hr0]
+  have nq : ‖q‖ < 1 := by rwa [Real.norm_of_nonneg hq0.le]
+  have g1 : HasSum (fun i : ℕ => r^i) (1-r)⁻¹ := hasSum_geometric_of_lt_one hr0 hr1
+  have g2 : HasSum (fun i : ℕ => (i:ℝ) * r^i) (r / (1-r)^2) := hasSum_coe_mul_geometric_of_norm_lt_one nr
+  have k1 : HasSum (fun i : ℕ => q^i) (1-q)⁻¹ := hasSum_geometric_of_lt_one hq0.le hq1
+  have k2 : HasSum (fun i : ℕ => (i:ℝ) * q^i) (q / (1-q)^2) := hasSum_coe_mul_geometric_of_norm_lt_one nq
+  have pos1 : ∀ x : ℝ, 0 ≤ x → ∀ i : ℕ, 0 ≤ x^i := fun x hx i => pow_nonneg hx i
+  have prod : ∀ (u v : ℕ → ℝ) (a b : ℝ), HasSum u a → HasSum v b → (∀ i, 0 ≤ u i) → (∀ i, 0 ≤ v i) →
+      HasSum (fun x : ℕ × ℕ => u x.1 * v x.2) (a * b) := by
+    intro u v a b hu hv u0 v0
+    exact hu.mul hv (hu.summable.mul_of_nonneg hv.summable u0 v0)
+  have P1 := prod _ _ _ _ g1 k1 (pos1 r hr0) (pos1 q hq0.le)
+  have P2 := prod _ _ _ _ g2 k1 (fun i => mul_nonneg (Nat.cast_nonneg _) (pos1 r hr0 i)) (pos1 q hq0.le)
+  have P3 := prod _ _ _ _ g1 k2 (pos1 r hr0) (fun i => mul_nonneg (Nat.cast_nonneg _) (pos1 q hq0.le i))
+  set L : ℝ := Real.log 2 + 2 * Real.log p + Real.log q with hL
+  have S1 : HasSum (fun i : ℕ => Pdiag p i * Real.log (Pdiag p i))
+      (p^2 * (2 * Real.log p) * (1-r)⁻¹ + p^2 * (2 * Real.log q) * (r / (1-r)^2)) := by
+    have e : (fun i : ℕ => Pdiag p i * Real.log (Pdiag p i)) =
+        fun i : ℕ => p^2 * (2 * Real.log p) * r^i + p^2 * (2 * Real.log q) * ((i:ℝ) * r^i) := by
+      funext i
+      unfold Pdiag
+      rw [← hq, Real.log_pow, Real.log_mul (pow_ne_zero _ hq0.ne') hp.ne', Real.log_pow, hr, ← pow_mul]
+      push_cast
+      ring
+    rw [e]
+    exact (g1.mul_left _).add (g2.mul_left _)
+  have S2 : HasSum (fun x : ℕ × ℕ => Poff p x * Real.log (Poff p x))
+      (2 * p^2 * q * L * ((1-r)⁻¹ * (1-q)⁻¹) + 2 * p^2 * q * (2 * Real.log q) * (r / (1-r)^2 * (1-q)⁻¹)
+        + 2 * p^2 * q * Real.log q * ((1-r)⁻¹ * (q / (1-q)^2))) := by
+    have e : (fun x : ℕ × ℕ => Poff p x * Real.log (Poff p x)) =
+        fun x : ℕ × ℕ => 2 * p^2 * q * L * (r^x.1 * q^x.2) + 2 * p^2 * q * (2 * Real.log q) * (((x.1:ℝ) * r^x.1) * q^x.2)
+          + 2 * p^2 * q * Real.log q * (r^x.1 * ((x.2:ℝ) * q^x.2)) := by
+      funext x
+      obtain ⟨i, j⟩ := x
+      have v : Poff p (i, j) = 2 * p^2 * q * (r^i * q^j) := by
+        unfold Poff
+        rw [← hq, hr, ← pow_mul]
+        ring
+      have l : Real.log (Poff p (i, j)) = L + (i:ℝ) * (2 * Real.log q) + (j:ℝ) * Real.log q := by
+        rw [v, Real.log_mul (by positivity) (by positivity), Real.log_mul (by positivity) hq0.ne',
+          Real.log_mul two_ne_zero (by positivity), Real.log_mul (by positivity) (by positivity),
+          hr, ← pow_mul, Real.log_pow, Real.log_pow, Real.log_pow, hL]
+        push_cast
+        ring
+      rw [l, v]
+      ring
+    rw [e]
+    exact ((P1.mul_left _).add (P2.mul_left _)).add (P3.mul_left _)
+  unfold entropy2
+  rw [S1.tsum_eq, S2.tsum_eq, ← hq, hL]
+  have h1q : 1 - q = p := by rw [hq]; ring
+  have h1r : 1 - r = p * (1 + q) := by rw [hr, ← h1q]; ring
+  have h2p : 2 - p = 1 + q := by rw [hq]; ring
+  have h22 : 2 - 2 * p = 2 * q := by rw [hq]; ring
+  have hpq : p = 1 - q := h1q.symm
+  rw [h1q, h1r, h2p, h22, hr]
+  have a : (1:ℝ) + q ≠ 0 := by positivity
+  have b : p ≠ 0 := hp.ne'
   field_simp
+  rw [hpq]
   ring
+end OMAAux_S_mo_277662
 
-end P277662
-
-theorem OMA.solution : type_of% @OMA.S_mo_277662.main := by
-  intro p hp0 hp1
-  unfold OMA.S_mo_277662.entropy2
-  rw [P277662.s1 p hp0 hp1, P277662.s2 p hp0 hp1]
-  exact P277662.alg p _ _ _ hp0 hp1
+theorem OMA.solution : type_of% @OMA.S_mo_277662.main := by exact @OMAAux_S_mo_277662.main_aux

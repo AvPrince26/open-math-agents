@@ -1,373 +1,507 @@
 import OMAReductions.R_oeis_a282226_R1
 
-namespace A8A282226
+-- Step oeis-a282226.R1.H1: hypothesis H1 of reduction oeis-a282226.R1
+-- Credit: @walterreade
+
+namespace OMA.P_oeis_a282226_R1_H1
 
 open OMA.S_oeis_a282226
 
-def toQ (c : ℕ × ℕ × ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ × ℕ :=
-  (c.1 * c.1, c.2.2.1, c.2.2.2.1, c.2.2.2.2)
+private def isSqB (n : ℕ) : Bool :=
+  let s := Nat.sqrt n
+  s * s == n
 
-def sound1 (m : ℕ) (c : ℕ × ℕ × ℕ × ℕ × ℕ) : Bool :=
-  ((c.1 * c.1) * (c.1 * c.1) + c.2.2.1 * c.2.2.1 + c.2.2.2.1 * c.2.2.2.1 +
-    c.2.2.2.2 * c.2.2.2.2 == m) && decide (c.2.2.2.1 ≤ c.2.2.2.2) &&
-    (c.2.1 * c.2.1 == c.1 * c.1 + 24 * c.2.2.1)
+private lemma isSqB_iff (n : ℕ) : isSqB n = true ↔ IsSquare n := by
+  simp only [isSqB, beq_iff_eq, IsSquare]
+  constructor
+  · intro h
+    exact ⟨Nat.sqrt n, h.symm⟩
+  · rintro ⟨k, rfl⟩
+    have hsqrt : Nat.sqrt (k * k) = k := Nat.sqrt_eq k
+    rw [hsqrt]
 
-def zw (L : List (ℕ × ℕ × ℕ × ℕ)) (x y R : ℕ) : ℕ → ℕ → ℕ → Bool
-  | _, _, 0 => false
-  | z, w, fuel + 1 =>
-    if R < 2 * (z * z) then true
-    else if R - z * z < w * w then zw L x y R z (w - 1) fuel
-    else decide (R - z * z < (w + 1) * (w + 1)) &&
-      (if w * w = R - z * z ∧ z ≤ w then L.contains (x, y, z, w) else true) &&
-      zw L x y R (z + 1) w fuel
+private def countPairs (rem : ℕ) (ys zs : List ℕ) : ℕ :=
+  (ys.map (fun a => zs.countP (fun b => a + b == rem))).sum
 
-lemma zw_spec (L : List (ℕ × ℕ × ℕ × ℕ)) (x y R : ℕ) : ∀ fuel z w,
-    zw L x y R z w fuel = true → ∀ z' w', z ≤ z' → z' * z' + w' * w' = R → z' ≤ w' →
-      (x, y, z', w') ∈ L := by
-  intro fuel
-  induction fuel with
-  | zero => intro z w h; simp [zw] at h
-  | succ fuel ih =>
-    intro z w h z' w' hz hR hzw
-    unfold zw at h
-    by_cases h1 : R < 2 * (z * z)
-    · exfalso
-      have : z * z ≤ z' * z' := Nat.mul_le_mul hz hz
-      have : z' * z' ≤ w' * w' := Nat.mul_le_mul hzw hzw
-      omega
-    rw [if_neg h1] at h
-    by_cases h2 : R - z * z < w * w
-    · rw [if_pos h2] at h
-      exact ih z (w - 1) h z' w' hz hR hzw
-    · rw [if_neg h2] at h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨hlt, hmem⟩, hrest⟩ := h
-      rcases Nat.eq_or_lt_of_le hz with rfl | hz'
-      · have hww : w' = w := by
-          rcases lt_trichotomy w' w with h3 | h3 | h3
-          · exfalso
-            have : w' * w' < w * w := Nat.mul_self_lt_mul_self h3
-            omega
-          · exact h3
-          · exfalso
-            have : (w + 1) * (w + 1) ≤ w' * w' :=
-              Nat.mul_self_le_mul_self (show w + 1 ≤ w' by omega)
-            omega
-        subst hww
-        rw [if_pos ⟨by omega, hzw⟩] at hmem
-        simpa using hmem
-      · exact ih (z + 1) w hrest z' w' hz' hR hzw
+private def twoPtrAux (rem : ℕ) (yv : ℕ) (goYs : List ℕ → ℕ) : List ℕ → ℕ
+  | [] => 0
+  | zv :: zs =>
+    if yv + zv < rem then goYs (zv :: zs)
+    else if rem < yv + zv then twoPtrAux rem yv goYs zs
+    else 1 + goYs zs
 
-def isqAux (R : ℕ) : ℕ → ℕ → ℕ → ℕ
-  | lo, _, 0 => lo
-  | lo, hi, f + 1 =>
-    if hi ≤ lo + 1 then lo
-    else if (lo + hi) / 2 * ((lo + hi) / 2) ≤ R then isqAux R ((lo + hi) / 2) hi f
-    else isqAux R lo ((lo + hi) / 2) f
+private def twoPtr (rem : ℕ) : List ℕ → List ℕ → ℕ
+  | [], _ => 0
+  | yv :: ys, zs => twoPtrAux rem yv (twoPtr rem ys) zs
 
-def isq (R : ℕ) : ℕ := isqAux R 0 256 9
+private lemma countP_eq_zero_of_all_ne {α : Type*} (p : α → Bool) (l : List α)
+    (h : ∀ x ∈ l, p x = false) : l.countP p = 0 := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp [List.countP_cons, h a List.mem_cons_self, ih (fun x hx => h x (List.mem_cons_of_mem a hx))]
 
-def chkM (L : List (ℕ × ℕ × ℕ × ℕ)) (m A Bm W : ℕ) : Bool :=
-  (List.range (A + 1)).all fun a => (List.range (Bm + 1)).all fun b =>
-    if a ≤ b ∧ (b * b - a * a) % 24 = 0 ∧
-        (a * a) * (a * a) + ((b * b - a * a) / 24) * ((b * b - a * a) / 24) ≤ m then
-      zw L (a * a) ((b * b - a * a) / 24)
-        (m - (a * a) * (a * a) - ((b * b - a * a) / 24) * ((b * b - a * a) / 24)) 0
-        (isq (m - (a * a) * (a * a) - ((b * b - a * a) / 24) * ((b * b - a * a) / 24)))
-        (2 * W + 2)
-    else true
+private lemma countPairs_cons_right_zero (rem : ℕ) (ys : List ℕ) (zv : ℕ) (zs : List ℕ)
+    (h : ∀ a ∈ ys, a + zv ≠ rem) :
+    countPairs rem ys (zv :: zs) = countPairs rem ys zs := by
+  unfold countPairs
+  congr 1
+  apply List.map_congr_left
+  intro a ha
+  simp [List.countP_cons, h a ha]
 
-lemma chkM_spec (L : List (ℕ × ℕ × ℕ × ℕ)) (m A Bm W : ℕ) (h : chkM L m A Bm W = true)
-    (a b y z w : ℕ) (ha : a ≤ A) (hb : b ≤ Bm) (hab : b * b = a * a + 24 * y)
-    (hm : (a * a) * (a * a) + y * y + z * z + w * w = m) (hzw : z ≤ w) :
-    (a * a, y, z, w) ∈ L := by
-  simp only [chkM, List.all_eq_true, List.mem_range] at h
-  have h' := h a (by omega) b (by omega)
-  have hle : a ≤ b := by
-    by_contra hc
-    have : b * b < a * a := Nat.mul_self_lt_mul_self (by omega)
-    omega
-  have hy : (b * b - a * a) / 24 = y := by omega
-  have hmod : (b * b - a * a) % 24 = 0 := by omega
-  rw [hy] at h'
-  rw [if_pos ⟨hle, hmod, by omega⟩] at h'
-  exact zw_spec L (a * a) y _ _ 0 _ h' z w (Nat.zero_le _) (by omega) hzw
-
-def key (t : ℕ × ℕ × ℕ × ℕ) : ℕ := (t.1 * 65536 + t.2.1) * 65536 + t.2.2.1
-
-def sortedK : List (ℕ × ℕ × ℕ × ℕ) → Bool
-  | [] => true
-  | [_] => true
-  | s :: t :: rest => decide (key s < key t) && sortedK (t :: rest)
-
-lemma sortedK_head : ∀ (L : List (ℕ × ℕ × ℕ × ℕ)) (s : ℕ × ℕ × ℕ × ℕ),
-    sortedK (s :: L) = true → ∀ u ∈ L, key s < key u := by
-  intro L
-  induction L with
-  | nil => intro s _ u hu; simp at hu
-  | cons t rest ih =>
-    intro s h u hu
-    simp only [sortedK, Bool.and_eq_true, decide_eq_true_eq] at h
-    rcases List.mem_cons.mp hu with rfl | hu
-    · exact h.1
-    · exact lt_trans h.1 (ih t h.2 u hu)
-
-lemma sortedK_nodup : ∀ (L : List (ℕ × ℕ × ℕ × ℕ)), sortedK L = true → L.Nodup := by
-  intro L
-  induction L with
-  | nil => intro _; exact List.nodup_nil
-  | cons s rest ih =>
-    intro h
-    rw [List.nodup_cons]
-    constructor
-    · intro hs
-      exact lt_irrefl _ (sortedK_head rest s h s hs)
-    · apply ih
-      cases rest with
+private lemma twoPtrAux_eq_countPairs (rem yv : ℕ) (ys : List ℕ) (goYs : List ℕ → ℕ)
+    (hy_lt : ∀ a ∈ ys, yv < a)
+    (hgo : ∀ zs, zs.Pairwise (· > ·) → goYs zs = countPairs rem ys zs) :
+    ∀ zs, zs.Pairwise (· > ·) → twoPtrAux rem yv goYs zs = countPairs rem (yv :: ys) zs
+  | [], _ => by
+    simp only [twoPtrAux, countPairs, List.countP_nil]
+    have h0 : ∀ l : List ℕ, (l.map (fun _ => 0)).sum = 0 := fun l => by
+      induction l with
       | nil => rfl
-      | cons t rest' =>
-        simp only [sortedK, Bool.and_eq_true] at h
-        exact h.2
+      | cons _ _ ih => simp [ih]
+    exact (h0 (yv :: ys)).symm
+  | zv :: zs, hzs => by
+    rw [List.pairwise_cons] at hzs
+    obtain ⟨hz_gt, hzs'⟩ := hzs
+    unfold twoPtrAux
+    split_ifs with hlt hgt
+    · rw [hgo (zv :: zs) (List.pairwise_cons.mpr ⟨hz_gt, hzs'⟩)]
+      unfold countPairs
+      simp only [List.map_cons, List.sum_cons]
+      have hz0 : (zv :: zs).countP (fun b => yv + b == rem) = 0 := by
+        apply countP_eq_zero_of_all_ne
+        intro b hb
+        simp only [beq_eq_false_iff_ne, ne_eq]
+        rcases List.mem_cons.mp hb with rfl | hbt
+        · omega
+        · have := hz_gt b hbt; omega
+      omega
+    · rw [twoPtrAux_eq_countPairs rem yv ys goYs hy_lt hgo zs hzs']
+      exact (countPairs_cons_right_zero rem (yv :: ys) zv zs (fun a ha => by
+        rcases List.mem_cons.mp ha with rfl | hat
+        · omega
+        · have := hy_lt a hat; omega)).symm
+    · have heq : yv + zv = rem := by omega
+      rw [hgo zs hzs']
+      have htail : countPairs rem ys (zv :: zs) = countPairs rem ys zs :=
+        countPairs_cons_right_zero rem ys zv zs (fun a ha => by
+          have := hy_lt a ha; omega)
+      have h1 : countPairs rem (yv :: ys) (zv :: zs) =
+          (zv :: zs).countP (fun b => yv + b == rem) + countPairs rem ys (zv :: zs) := by
+        simp [countPairs]
+      rw [h1, htail, List.countP_cons, heq, beq_self_eq_true, if_pos rfl]
+      have hz0 : zs.countP (fun b => yv + b == rem) = 0 := by
+        apply countP_eq_zero_of_all_ne
+        intro b hb
+        simp only [beq_eq_false_iff_ne, ne_eq]
+        have := hz_gt b hb; omega
+      omega
 
-structure Ent where
-  n : ℕ
-  m : ℕ
-  A : ℕ
-  Bm : ℕ
-  W : ℕ
-  cert : List (ℕ × ℕ × ℕ × ℕ × ℕ)
+private lemma twoPtr_eq_countPairs (rem : ℕ) :
+    ∀ (ys zs : List ℕ), ys.Pairwise (· < ·) → zs.Pairwise (· > ·) →
+      twoPtr rem ys zs = countPairs rem ys zs
+  | [], zs, _, _ => by simp [twoPtr, countPairs]
+  | yv :: ys, zs, hys, hzs => by
+    rw [List.pairwise_cons] at hys
+    exact twoPtrAux_eq_countPairs rem yv ys (twoPtr rem ys) hys.1
+      (fun zs' hzs' => twoPtr_eq_countPairs rem ys zs' hys.2 hzs') zs hzs
 
-def okEntry (e : Ent) : Bool :=
-  decide (e.m < ((e.A + 1) * (e.A + 1)) * ((e.A + 1) * (e.A + 1))) &&
-    decide (e.m < (e.W + 1) * (e.W + 1)) &&
-    decide (e.A * e.A + 24 * e.W < (e.Bm + 1) * (e.Bm + 1)) &&
-    e.cert.all (sound1 e.m) && sortedK (e.cert.map toQ) &&
-    (e.cert.length == e.n) && chkM (e.cert.map toQ) e.m e.A e.Bm e.W
+private def sqAll : List ℕ := [0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521, 1600, 1681, 1764, 1849, 1936, 2025, 2116, 2209, 2304, 2401, 2500, 2601, 2704, 2809, 2916, 3025, 3136, 3249, 3364, 3481, 3600, 3721, 3844, 3969, 4096, 4225, 4356, 4489, 4624, 4761, 4900, 5041, 5184, 5329, 5476, 5625, 5776, 5929, 6084, 6241, 6400, 6561, 6724, 6889, 7056, 7225, 7396, 7569, 7744, 7921, 8100, 8281, 8464, 8649, 8836, 9025, 9216, 9409, 9604, 9801, 10000, 10201, 10404, 10609, 10816, 11025, 11236, 11449, 11664, 11881, 12100, 12321, 12544, 12769, 12996, 13225, 13456, 13689, 13924, 14161]
 
-lemma le_of_mul_self_lt {a B : ℕ} (h : a * a < (B + 1) * (B + 1)) : a ≤ B := by
-  by_contra hc
-  have : (B + 1) * (B + 1) ≤ a * a := Nat.mul_self_le_mul_self (by omega)
+private lemma sqAll_eq : sqAll = (List.range 120).map (fun k => k * k) := by decide +kernel
+
+private lemma sq_strictMono : StrictMono (fun k : ℕ => k * k) := by
+  apply strictMono_nat_of_lt_succ
+  intro k
+  nlinarith
+
+private lemma list_map_range_pairwise {f : ℕ → ℕ} (hf : StrictMono f) (n : ℕ) :
+    ((List.range n).map f).Pairwise (· < ·) := by
+  rw [List.pairwise_map]
+  exact (List.pairwise_lt_range).imp (fun h => hf h)
+
+private lemma takeWhile_le_pairwise {l : List ℕ} (hl : l.Pairwise (· < ·)) (m : ℕ) :
+    (l.takeWhile (· ≤ m)).Pairwise (· < ·) :=
+  hl.sublist (List.takeWhile_prefix _).sublist
+
+private lemma countP_takeWhile_eq (l : List ℕ) (hl : l.Pairwise (· < ·)) (m a rem : ℕ)
+    (hrem : rem ≤ m) :
+    (l.takeWhile (· ≤ m)).countP (fun b => a + b == rem) =
+      l.countP (fun b => a + b == rem) := by
+  induction l with
+  | nil => rfl
+  | cons h t ih =>
+    rw [List.pairwise_cons] at hl
+    by_cases hh : h ≤ m
+    · rw [List.takeWhile_cons_of_pos (by simpa using hh), List.countP_cons, List.countP_cons,
+        ih hl.2]
+    · rw [List.takeWhile_cons_of_neg (by simpa using hh), List.countP_nil]
+      symm
+      apply countP_eq_zero_of_all_ne
+      intro b hb
+      simp only [beq_eq_false_iff_ne, ne_eq]
+      rcases List.mem_cons.mp hb with rfl | hbt
+      · omega
+      · have := hl.1 b hbt; omega
+
+private lemma countPairs_takeWhile_eq (ys zs : List ℕ)
+    (hys : ys.Pairwise (· < ·)) (hzs : zs.Pairwise (· < ·))
+    (m rem : ℕ) (hrem : rem ≤ m) :
+    countPairs rem (ys.takeWhile (· ≤ m)) ((zs.takeWhile (· ≤ m)).reverse) =
+      countPairs rem ys zs := by
+  have hrev : ∀ a, ((zs.takeWhile (· ≤ m)).reverse).countP (fun b => a + b == rem) =
+      zs.countP (fun b => a + b == rem) := by
+    intro a
+    rw [List.countP_reverse]
+    exact countP_takeWhile_eq zs hzs m a rem hrem
+  unfold countPairs
+  have h1 : ((ys.takeWhile (· ≤ m)).map
+      (fun a => ((zs.takeWhile (· ≤ m)).reverse).countP (fun b => a + b == rem))).sum =
+      ((ys.takeWhile (· ≤ m)).map (fun a => zs.countP (fun b => a + b == rem))).sum := by
+    congr 1; apply List.map_congr_left; intro a _; exact hrev a
+  rw [h1]
+  clear h1 hrev
+  induction ys with
+  | nil => rfl
+  | cons h t ih =>
+    rw [List.pairwise_cons] at hys
+    by_cases hh : h ≤ m
+    · rw [List.takeWhile_cons_of_pos (by simpa using hh), List.map_cons, List.sum_cons,
+        List.map_cons, List.sum_cons, ih hys.2]
+    · rw [List.takeWhile_cons_of_neg (by simpa using hh), List.map_nil, List.sum_nil]
+      symm
+      have hall0 : ∀ a ∈ h :: t, zs.countP (fun b => a + b == rem) = 0 := by
+        intro a ha
+        apply countP_eq_zero_of_all_ne
+        intro b _
+        simp only [beq_eq_false_iff_ne, ne_eq]
+        rcases List.mem_cons.mp ha with rfl | hat
+        · omega
+        · have := hys.1 a hat; omega
+      have hlist : ∀ l : List ℕ, (∀ a ∈ l, zs.countP (fun b => a + b == rem) = 0) →
+          (l.map (fun a => zs.countP (fun b => a + b == rem))).sum = 0 := by
+        intro l hl
+        induction l with
+        | nil => rfl
+        | cons x xs ihx => simp [hl x List.mem_cons_self, ihx (fun u hu => hl u (List.mem_cons_of_mem x hu))]
+      exact hlist (h :: t) hall0
+
+private lemma list_countP_eq_finset_sum (l : List ℕ) (p : ℕ → Prop) [DecidablePred p] :
+    l.countP (fun x => decide (p x)) = (l.map (fun x => if p x then 1 else 0)).sum := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [List.countP_cons, List.map_cons, List.sum_cons, ih]
+    by_cases h : p a <;> simp [h] <;> omega
+
+private lemma sum_range_map (n : ℕ) (g : ℕ → ℕ) :
+    ((List.range n).map g).sum = ∑ i ∈ Finset.range n, g i := by
+  induction n with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
+      Finset.sum_range_succ, ih]
+
+private def countZW (rem : ℕ) : ℕ :=
+  let s := sqAll.takeWhile (· ≤ rem)
+  let total := twoPtr rem s s.reverse
+  let diag := if rem % 2 == 0 && isSqB (rem / 2) then 1 else 0
+  (total + diag) / 2
+
+private lemma card_filter_le_eq (S : Finset (ℕ × ℕ)) (hswap : ∀ p ∈ S, p.swap ∈ S) :
+    2 * (S.filter (fun p => p.1 ≤ p.2)).card = S.card + (S.filter (fun p => p.1 = p.2)).card := by
+  set Sle := S.filter (fun p => p.1 ≤ p.2)
+  set Sge := S.filter (fun p => p.2 ≤ p.1)
+  set Seq := S.filter (fun p => p.1 = p.2)
+  have hunion : Sle ∪ Sge = S := by
+    ext p; simp only [Sle, Sge, Finset.mem_union, Finset.mem_filter]
+    constructor
+    · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
+    · intro h; rcases le_total p.1 p.2 with hle | hge
+      · exact Or.inl ⟨h, hle⟩
+      · exact Or.inr ⟨h, hge⟩
+  have hinter : Sle ∩ Sge = Seq := by
+    ext p; simp only [Sle, Sge, Seq, Finset.mem_inter, Finset.mem_filter]
+    constructor
+    · rintro ⟨⟨h, h1⟩, ⟨_, h2⟩⟩; exact ⟨h, le_antisymm h1 h2⟩
+    · rintro ⟨h, heq⟩; exact ⟨⟨h, heq.le⟩, ⟨h, heq.ge⟩⟩
+  have hcard_rel : Sle.card + Sge.card = S.card + Seq.card := by
+    rw [← hunion, ← hinter]
+    exact (Finset.card_union_add_card_inter Sle Sge).symm
+  have hsymm : Sle.card = Sge.card := by
+    refine Finset.card_bij (fun p _ => p.swap) ?_ ?_ ?_
+    · intro p hp
+      simp only [Sle, Sge, Finset.mem_filter, Prod.fst_swap, Prod.snd_swap] at hp ⊢
+      exact ⟨hswap p hp.1, hp.2⟩
+    · intro p1 _ p2 _ h; exact Prod.swap_injective h
+    · intro p hp
+      refine ⟨p.swap, ?_, Prod.swap_swap p⟩
+      simp only [Sle, Sge, Finset.mem_filter, Prod.fst_swap, Prod.snd_swap] at hp ⊢
+      exact ⟨hswap p hp.1, hp.2⟩
   omega
 
-lemma okEntry_spec (e : Ent) (h : okEntry e = true) : r e.m = e.n := by
-  simp only [okEntry, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨hA, hW⟩, hB⟩, hsound⟩, hnd⟩, hlen⟩, hchk⟩ := h
-  have hset : {t : ℕ × ℕ × ℕ × ℕ | t.1 ^ 2 + t.2.1 ^ 2 + t.2.2.1 ^ 2 + t.2.2.2 ^ 2 = e.m ∧
-      t.2.2.1 ≤ t.2.2.2 ∧ IsSquare t.1 ∧ IsSquare (t.1 + 24 * t.2.1)} =
-      ↑(e.cert.map toQ).toFinset := by
-    ext ⟨x, y, z, w⟩
-    simp only [Set.mem_setOf_eq, Finset.mem_coe, List.mem_toFinset]
-    constructor
-    · rintro ⟨hm, hzw, ⟨a, rfl⟩, ⟨b, hb⟩⟩
-      simp only [pow_two] at hm
-      have hm' : (a * a) * (a * a) + y * y + z * z + w * w = e.m := hm
-      have ha : a ≤ e.A := by
-        by_contra hc
-        have h1 : (e.A + 1) * (e.A + 1) ≤ a * a := Nat.mul_self_le_mul_self (by omega)
-        have h2 : ((e.A + 1) * (e.A + 1)) * ((e.A + 1) * (e.A + 1)) ≤ (a * a) * (a * a) :=
-          Nat.mul_self_le_mul_self h1
-        omega
-      have hyW : y ≤ e.W := le_of_mul_self_lt (lt_of_le_of_lt (by omega) hW)
-      have haA : a * a ≤ e.A * e.A := Nat.mul_self_le_mul_self ha
-      have hbB : b ≤ e.Bm := le_of_mul_self_lt (by omega)
-      exact chkM_spec _ e.m e.A e.Bm e.W hchk a b y z w ha hbB hb.symm hm' hzw
-    · intro hmem
-      obtain ⟨c, hc, hct⟩ := List.mem_map.mp hmem
-      have hs := hsound c hc
-      simp only [sound1, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hs
-      obtain ⟨⟨hs1, hs2⟩, hs3⟩ := hs
-      obtain ⟨a, b, y', z', w'⟩ := c
-      simp only [toQ, Prod.mk.injEq] at hct
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := hct
-      refine ⟨?_, hs2, ⟨a, rfl⟩, ⟨b, hs3.symm⟩⟩
-      simp only [pow_two]
-      exact hs1
-  unfold r
-  rw [hset, Set.ncard_coe_finset, List.toFinset_card_of_nodup (sortedK_nodup _ hnd),
-    List.length_map, hlen]
+set_option maxRecDepth 4000 in
+private lemma countZW_eq_card (rem : ℕ) (hrem : rem ≤ 14250) :
+    countZW rem =
+      ((Finset.range 120 ×ˢ Finset.range 120).filter
+        (fun p => p.1 ^ 2 + p.2 ^ 2 = rem ∧ p.1 ≤ p.2)).card := by
+  set S : Finset (ℕ × ℕ) :=
+    (Finset.range 120 ×ˢ Finset.range 120).filter (fun p => p.1 ^ 2 + p.2 ^ 2 = rem)
+  set Sle : Finset (ℕ × ℕ) := S.filter (fun p => p.1 ≤ p.2)
+  set Seq : Finset (ℕ × ℕ) := S.filter (fun p => p.1 = p.2)
+  have hSle_eq : Sle = (Finset.range 120 ×ˢ Finset.range 120).filter
+      (fun p => p.1 ^ 2 + p.2 ^ 2 = rem ∧ p.1 ≤ p.2) := by
+    ext p; simp [Sle, S, and_assoc]
+  rw [← hSle_eq]
+  have hcard_rel : 2 * Sle.card = S.card + Seq.card := by
+    apply card_filter_le_eq S
+    intro p hp
+    simp only [S, Finset.mem_filter, Finset.mem_product, Finset.mem_range, Prod.fst_swap, Prod.snd_swap] at hp ⊢
+    exact ⟨⟨hp.1.2, hp.1.1⟩, by omega⟩
+  have hS_eq : twoPtr rem (sqAll.takeWhile (· ≤ rem)) ((sqAll.takeWhile (· ≤ rem)).reverse) = S.card := by
+    have hsq : sqAll.Pairwise (· < ·) := sqAll_eq ▸ list_map_range_pairwise sq_strictMono 120
+    rw [twoPtr_eq_countPairs _ _ _ (takeWhile_le_pairwise hsq rem)
+      (List.pairwise_reverse.mpr (takeWhile_le_pairwise hsq rem))]
+    rw [countPairs_takeWhile_eq sqAll sqAll hsq hsq rem rem le_rfl]
+    dsimp only [S]
+    rw [Finset.card_filter, Finset.sum_product]
+    unfold countPairs
+    rw [sqAll_eq]
+    simp only [List.map_map, Function.comp_def]
+    rw [sum_range_map]
+    apply Finset.sum_congr rfl
+    intro z _
+    rw [List.countP_map]
+    have hc : (List.range 120).countP ((fun b => z * z + b == rem) ∘ fun k => k * k) =
+        ((List.range 120).map (fun w => if z * z + w * w = rem then 1 else 0)).sum := by
+      have h1 := list_countP_eq_finset_sum (List.range 120) (fun w => z * z + w * w = rem)
+      convert h1 using 2
+      funext w
+      rfl
+    rw [hc, sum_range_map]
+    apply Finset.sum_congr rfl
+    intro w _
+    have hiff : (z * z + w * w = rem) ↔ (z ^ 2 + w ^ 2 = rem) := by
+      rw [pow_two, pow_two]
+    exact if_congr hiff rfl rfl
+  have hSeq_eq : (if rem % 2 == 0 && isSqB (rem / 2) then 1 else 0) = Seq.card := by
+    by_cases h : rem % 2 = 0 ∧ IsSquare (rem / 2)
+    · have hb : (rem % 2 == 0 && isSqB (rem / 2)) = true := by
+        simp [h.1, (isSqB_iff _).mpr h.2]
+      rw [if_pos hb]
+      obtain ⟨k, hk⟩ := h.2
+      have hkle : k * k ≤ 7125 := by omega
+      have hk120 : k < 120 := by nlinarith
+      have hset : Seq = {(k, k)} := by
+        ext ⟨z, w⟩
+        simp only [Seq, S, Finset.mem_filter, Finset.mem_product, Finset.mem_range,
+          Finset.mem_singleton, Prod.mk.injEq]
+        constructor
+        · rintro ⟨⟨_, heq⟩, rfl⟩
+          have hz2 : z * z = k * k := by
+            rw [pow_two] at heq
+            omega
+          have hzk : z = k := by nlinarith
+          exact ⟨hzk, hzk⟩
+        · rintro ⟨rfl, rfl⟩
+          refine ⟨⟨⟨hk120, hk120⟩, ?_⟩, rfl⟩
+          rw [pow_two]
+          omega
+      rw [hset, Finset.card_singleton]
+    · have hb : (rem % 2 == 0 && isSqB (rem / 2)) = false := by
+        cases hc : (rem % 2 == 0 && isSqB (rem / 2))
+        · rfl
+        · exfalso
+          simp only [Bool.and_eq_true, beq_iff_eq, isSqB_iff] at hc
+          exact h hc
+      rw [if_neg (by simp [hb])]
+      symm
+      rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+      intro ⟨z, w⟩ hmem
+      simp only [Seq, S, Finset.mem_filter] at hmem
+      obtain ⟨⟨_, heq⟩, hzw⟩ := hmem
+      subst hzw
+      apply h
+      rw [pow_two] at heq
+      exact ⟨by omega, ⟨z, by omega⟩⟩
+  dsimp only [countZW]
+  rw [hS_eq, hSeq_eq]
+  omega
 
-def allOK : List Ent → Bool
-  | [] => true
-  | e :: rest => okEntry e && allOK rest
+private def xySums : List ℕ := [0, 36, 576, 2916, 9216, 1, 2, 5, 26, 50, 145, 226, 485, 677, 1226, 1601, 2602, 3250, 4901, 5930, 8465, 10001, 13690, 16, 32, 80, 416, 800, 2320, 3616, 7760, 10832, 81, 90, 162, 405, 981, 2106, 4050, 7137, 11745, 256, 260, 356, 512, 1280, 2020, 4612, 6656, 12800, 625, 626, 641, 661, 746, 821, 1066, 1250, 1781, 2146, 3125, 3761, 5386, 6401, 8906, 10426, 14081, 1296, 1440, 2592, 6480, 2401, 2410, 2426, 2501, 2570, 2801, 2977, 3490, 3845, 4802, 5426, 7025, 8026, 10501, 12005, 4096, 4160, 4292, 4996, 5696, 8192, 10180, 6561, 6597, 6786, 7290, 8325, 10161, 13122, 10000, 10016, 10256, 10576, 11936, 13136]
 
-lemma allOK_spec : ∀ (l : List Ent), allOK l = true → ∀ e ∈ l, r e.m = e.n := by
-  intro l
-  induction l with
-  | nil => intro _ e he; simp at he
-  | cons e rest ih =>
-    intro h e' he'
-    simp only [allOK, Bool.and_eq_true] at h
-    rcases List.mem_cons.mp he' with rfl | he'
-    · exact okEntry_spec e' h.1
-    · exact ih h.2 e' he'
-
-def tab0 : List Ent :=
-  [⟨1, 0, 0, 0, 0, [(0, 0, 0, 0, 0)]⟩,
-   ⟨2, 1, 1, 5, 1, [(0, 0, 0, 0, 1), (1, 1, 0, 0, 0)]⟩,
-   ⟨3, 2, 1, 5, 1, [(0, 0, 0, 1, 1), (1, 1, 0, 0, 1), (1, 5, 1, 0, 0)]⟩,
-   ⟨4, 10, 1, 8, 3, [(0, 0, 0, 1, 3), (1, 1, 0, 0, 3), (1, 5, 1, 2, 2), (1, 7, 2, 1, 2)]⟩,
-   ⟨5, 18, 2, 10, 4, [(0, 0, 0, 3, 3), (1, 1, 0, 1, 4), (1, 5, 1, 0, 4), (1, 7, 2, 2, 3), (2, 2, 0, 1, 1)]⟩,
-   ⟨6, 34, 2, 11, 5, [(0, 0, 0, 3, 5), (1, 5, 1, 4, 4), (1, 7, 2, 2, 5), (1, 11, 5, 2, 2), (2, 2, 0, 3, 3), (2, 10, 4, 1, 1)]⟩,
-   ⟨7, 41, 2, 12, 6, [(0, 0, 0, 4, 5), (0, 12, 6, 1, 2), (1, 1, 0, 2, 6), (1, 7, 2, 0, 6), (2, 2, 0, 0, 5), (2, 2, 0, 3, 4), (2, 10, 4, 0, 3)]⟩,
-   ⟨8, 52, 2, 13, 7, [(0, 0, 0, 4, 6), (0, 12, 6, 0, 4), (1, 5, 1, 1, 7), (1, 5, 1, 5, 5), (1, 11, 5, 1, 5), (1, 13, 7, 1, 1), (2, 2, 0, 0, 6), (2, 10, 4, 2, 4)]⟩,
-   ⟨9, 66, 2, 14, 8, [(1, 1, 0, 1, 8), (1, 1, 0, 4, 7), (1, 5, 1, 0, 8), (1, 7, 2, 5, 6), (1, 11, 5, 2, 6), (1, 13, 7, 0, 4), (2, 2, 0, 1, 7), (2, 2, 0, 5, 5), (2, 10, 4, 3, 5)]⟩,
-   ⟨10, 100, 3, 15, 10, [(0, 0, 0, 0, 10), (0, 0, 0, 6, 8), (0, 12, 6, 0, 8), (1, 5, 1, 7, 7), (1, 11, 5, 5, 7), (1, 13, 7, 1, 7), (1, 13, 7, 5, 5), (2, 10, 4, 2, 8), (2, 14, 8, 2, 4), (3, 9, 3, 1, 3)]⟩]
-
-def tab1 : List Ent :=
-  [⟨11, 90, 3, 15, 9, [(0, 0, 0, 3, 9), (1, 1, 0, 5, 8), (1, 7, 2, 2, 9), (1, 7, 2, 6, 7), (1, 11, 5, 0, 8), (1, 13, 7, 2, 6), (2, 2, 0, 5, 7), (2, 10, 4, 3, 7), (2, 14, 8, 1, 3), (3, 3, 0, 0, 3), (3, 9, 3, 0, 0)]⟩,
-   ⟨12, 130, 3, 16, 11, [(0, 0, 0, 3, 11), (0, 0, 0, 7, 9), (1, 5, 1, 8, 8), (1, 7, 2, 2, 11), (1, 7, 2, 5, 10), (1, 11, 5, 2, 10), (1, 13, 7, 4, 8), (2, 10, 4, 7, 7), (2, 14, 8, 1, 7), (2, 14, 8, 5, 5), (3, 3, 0, 0, 7), (3, 9, 3, 2, 6)]⟩,
-   ⟨13, 261, 4, 20, 16, [(0, 0, 0, 6, 15), (0, 12, 6, 0, 15), (0, 12, 6, 9, 12), (1, 1, 0, 2, 16), (1, 1, 0, 8, 14), (1, 7, 2, 0, 16), (1, 17, 12, 4, 10), (2, 2, 0, 7, 14), (2, 10, 4, 2, 15), (2, 14, 8, 9, 10), (3, 3, 0, 6, 12), (4, 4, 0, 1, 2), (4, 8, 2, 0, 1)]⟩,
-   ⟨14, 306, 4, 20, 17, [(0, 0, 0, 9, 15), (1, 1, 0, 4, 17), (1, 1, 0, 7, 16), (1, 13, 7, 0, 16), (1, 19, 15, 4, 8), (2, 2, 0, 1, 17), (2, 2, 0, 11, 13), (2, 10, 4, 7, 15), (2, 14, 8, 1, 15), (3, 3, 0, 0, 15), (3, 3, 0, 9, 12), (3, 15, 9, 0, 12), (4, 4, 0, 1, 7), (4, 4, 0, 5, 5)]⟩,
-   ⟨15, 226, 3, 19, 15, [(0, 0, 0, 1, 15), (1, 1, 0, 0, 15), (1, 1, 0, 9, 12), (1, 7, 2, 5, 14), (1, 7, 2, 10, 11), (1, 11, 5, 2, 14), (1, 11, 5, 10, 10), (1, 17, 12, 0, 9), (1, 19, 15, 0, 0), (2, 10, 4, 5, 13), (2, 14, 8, 5, 11), (3, 3, 0, 1, 12), (3, 3, 0, 8, 9), (3, 9, 3, 6, 10), (3, 15, 9, 0, 8)]⟩,
-   ⟨16, 370, 4, 21, 19, [(0, 0, 0, 3, 19), (0, 0, 0, 9, 17), (1, 1, 0, 12, 15), (1, 7, 2, 2, 19), (1, 7, 2, 13, 14), (1, 13, 7, 8, 16), (1, 17, 12, 0, 15), (1, 17, 12, 9, 12), (1, 19, 15, 0, 12), (2, 10, 4, 7, 17), (2, 10, 4, 13, 13), (2, 14, 8, 1, 17), (2, 14, 8, 11, 13), (3, 3, 0, 0, 17), (3, 3, 0, 8, 15), (3, 15, 9, 8, 12)]⟩,
-   ⟨17, 426, 4, 22, 20, [(1, 1, 0, 5, 20), (1, 1, 0, 8, 19), (1, 1, 0, 13, 16), (1, 5, 1, 10, 18), (1, 7, 2, 14, 15), (1, 11, 5, 0, 20), (1, 11, 5, 12, 16), (1, 17, 12, 5, 16), (1, 19, 15, 2, 14), (1, 19, 15, 10, 10), (2, 2, 0, 7, 19), (2, 2, 0, 11, 17), (2, 10, 4, 13, 15), (2, 14, 8, 11, 15), (2, 22, 20, 1, 3), (4, 4, 0, 1, 13), (4, 4, 0, 7, 11)]⟩,
-   ⟨18, 405, 4, 22, 20, [(0, 0, 0, 9, 18), (0, 12, 6, 12, 15), (1, 1, 0, 2, 20), (1, 7, 2, 0, 20), (1, 7, 2, 12, 16), (1, 17, 12, 2, 16), (1, 17, 12, 8, 14), (2, 2, 0, 10, 17), (2, 10, 4, 7, 18), (2, 14, 8, 1, 18), (2, 14, 8, 6, 17), (2, 14, 8, 10, 15), (3, 3, 0, 0, 18), (3, 21, 18, 0, 0), (4, 4, 0, 7, 10), (4, 8, 2, 1, 12), (4, 8, 2, 8, 9), (4, 16, 10, 0, 7)]⟩,
-   ⟨19, 612, 4, 24, 24, [(0, 0, 0, 6, 24), (0, 12, 6, 0, 24), (0, 24, 24, 0, 6), (1, 5, 1, 9, 23), (1, 5, 1, 13, 21), (1, 11, 5, 15, 19), (1, 13, 7, 11, 21), (1, 19, 15, 5, 19), (2, 2, 0, 14, 20), (2, 10, 4, 2, 24), (2, 10, 4, 16, 18), (2, 22, 20, 0, 14), (3, 9, 3, 9, 21), (3, 15, 9, 3, 21), (3, 15, 9, 15, 15), (4, 4, 0, 10, 16), (4, 16, 10, 0, 16), (4, 20, 16, 0, 10), (4, 20, 16, 6, 8)]⟩,
-   ⟨20, 585, 4, 24, 24, [(0, 0, 0, 3, 24), (0, 0, 0, 12, 21), (0, 12, 6, 15, 18), (0, 24, 24, 0, 3), (1, 1, 0, 10, 22), (1, 7, 2, 2, 24), (1, 7, 2, 16, 18), (1, 23, 22, 0, 10), (1, 23, 22, 6, 8), (2, 2, 0, 13, 20), (2, 14, 8, 8, 21), (2, 14, 8, 12, 19), (2, 22, 20, 0, 13), (2, 22, 20, 5, 12), (3, 21, 18, 6, 12), (4, 8, 2, 1, 18), (4, 8, 2, 6, 17), (4, 8, 2, 10, 15), (4, 16, 10, 2, 15), (4, 20, 16, 3, 8)]⟩]
-
-def tab2 : List Ent :=
-  [⟨21, 661, 5, 25, 25, [(0, 0, 0, 6, 25), (0, 12, 6, 0, 25), (0, 12, 6, 7, 24), (0, 12, 6, 15, 20), (0, 24, 24, 2, 9), (0, 24, 24, 6, 7), (1, 7, 2, 16, 20), (2, 10, 4, 2, 25), (2, 10, 4, 10, 23), (2, 22, 20, 7, 14), (3, 3, 0, 2, 24), (3, 3, 0, 16, 18), (3, 21, 18, 0, 16), (4, 4, 0, 9, 18), (4, 8, 2, 1, 20), (4, 16, 10, 4, 17), (4, 16, 10, 7, 16), (4, 20, 16, 7, 10), (5, 5, 0, 0, 6), (5, 11, 4, 2, 4), (5, 13, 6, 0, 0)]⟩,
-   ⟨22, 626, 5, 25, 25, [(0, 0, 0, 1, 25), (0, 24, 24, 1, 7), (0, 24, 24, 5, 5), (1, 1, 0, 0, 25), (1, 1, 0, 7, 24), (1, 1, 0, 15, 20), (1, 13, 7, 0, 24), (1, 17, 12, 9, 20), (1, 17, 12, 15, 16), (1, 19, 15, 0, 20), (1, 19, 15, 12, 16), (2, 2, 0, 9, 23), (2, 2, 0, 13, 21), (3, 3, 0, 4, 23), (3, 3, 0, 16, 17), (3, 15, 9, 8, 20), (3, 21, 18, 5, 14), (3, 21, 18, 10, 11), (4, 4, 0, 3, 19), (4, 4, 0, 9, 17), (5, 5, 0, 0, 1), (5, 7, 1, 0, 0)]⟩,
-   ⟨23, 770, 5, 25, 27, [(0, 24, 24, 5, 13), (1, 1, 0, 12, 25), (1, 7, 2, 6, 27), (1, 7, 2, 18, 21), (1, 13, 7, 12, 24), (1, 17, 12, 0, 25), (1, 17, 12, 7, 24), (1, 17, 12, 15, 20), (1, 19, 15, 12, 20), (2, 2, 0, 5, 27), (2, 2, 0, 15, 23), (2, 10, 4, 3, 27), (3, 3, 0, 8, 25), (3, 3, 0, 17, 20), (3, 9, 3, 2, 26), (3, 9, 3, 14, 22), (3, 21, 18, 2, 19), (3, 21, 18, 13, 14), (4, 4, 0, 15, 17), (5, 5, 0, 1, 12), (5, 5, 0, 8, 9), (5, 7, 1, 0, 12), (5, 13, 6, 3, 10)]⟩,
-   ⟨24, 666, 5, 25, 25, [(0, 0, 0, 15, 21), (0, 24, 24, 3, 9), (1, 7, 2, 6, 25), (1, 11, 5, 8, 24), (1, 17, 12, 11, 20), (1, 23, 22, 9, 10), (2, 2, 0, 5, 25), (2, 2, 0, 11, 23), (2, 2, 0, 17, 19), (2, 10, 4, 3, 25), (2, 14, 8, 15, 19), (2, 22, 20, 5, 15), (2, 22, 20, 9, 13), (3, 3, 0, 3, 24), (3, 3, 0, 12, 21), (3, 9, 3, 0, 24), (3, 21, 18, 6, 15), (4, 4, 0, 7, 19), (4, 4, 0, 11, 17), (5, 5, 0, 4, 5), (5, 7, 1, 2, 6), (5, 11, 4, 0, 5), (5, 11, 4, 3, 4), (5, 13, 6, 1, 2)]⟩,
-   ⟨25, 756, 5, 25, 27, [(0, 12, 6, 12, 24), (0, 24, 24, 6, 12), (1, 5, 1, 5, 27), (1, 5, 1, 15, 23), (1, 11, 5, 1, 27), (1, 11, 5, 17, 21), (1, 13, 7, 9, 25), (1, 19, 15, 1, 23), (1, 19, 15, 13, 19), (2, 2, 0, 8, 26), (2, 2, 0, 16, 22), (2, 10, 4, 18, 20), (2, 14, 8, 0, 26), (2, 14, 8, 10, 24), (2, 22, 20, 4, 18), (2, 22, 20, 12, 14), (3, 9, 3, 15, 21), (4, 4, 0, 4, 22), (4, 4, 0, 10, 20), (4, 16, 10, 0, 20), (4, 16, 10, 12, 16), (4, 20, 16, 10, 12), (5, 7, 1, 3, 11), (5, 7, 1, 7, 9), (5, 17, 11, 1, 3)]⟩,
-   ⟨26, 706, 5, 25, 26, [(0, 0, 0, 9, 25), (0, 24, 24, 3, 11), (0, 24, 24, 7, 9), (1, 7, 2, 5, 26), (1, 11, 5, 2, 26), (1, 11, 5, 14, 22), (1, 13, 7, 16, 20), (1, 23, 22, 5, 14), (1, 23, 22, 10, 11), (1, 25, 26, 2, 5), (2, 10, 4, 7, 25), (2, 14, 8, 1, 25), (2, 22, 20, 1, 17), (2, 22, 20, 11, 13), (3, 3, 0, 0, 25), (3, 3, 0, 7, 24), (3, 3, 0, 15, 20), (3, 15, 9, 12, 20), (4, 4, 0, 3, 21), (4, 4, 0, 15, 15), (4, 20, 16, 5, 13), (5, 5, 0, 0, 9), (5, 7, 1, 4, 8), (5, 11, 4, 1, 8), (5, 11, 4, 4, 7), (5, 13, 6, 3, 6)]⟩,
-   ⟨27, 810, 5, 26, 28, [(0, 0, 0, 9, 27), (0, 24, 24, 3, 15), (1, 1, 0, 5, 28), (1, 5, 1, 18, 22), (1, 11, 5, 0, 28), (1, 19, 15, 10, 22), (1, 23, 22, 1, 18), (1, 23, 22, 6, 17), (1, 23, 22, 10, 15), (2, 2, 0, 13, 25), (2, 10, 4, 7, 27), (2, 14, 8, 1, 27), (2, 14, 8, 17, 21), (2, 22, 20, 13, 15), (2, 26, 28, 1, 3), (3, 3, 0, 0, 27), (3, 9, 3, 12, 24), (3, 15, 9, 18, 18), (3, 21, 18, 9, 18), (4, 4, 0, 5, 23), (4, 20, 16, 3, 17), (5, 5, 0, 4, 13), (5, 5, 0, 8, 11), (5, 11, 4, 0, 13), (5, 11, 4, 5, 12), (5, 13, 6, 7, 10), (5, 17, 11, 0, 8)]⟩,
-   ⟨28, 981, 5, 27, 31, [(0, 0, 0, 9, 30), (0, 24, 24, 9, 18), (1, 1, 0, 14, 28), (1, 7, 2, 20, 24), (2, 2, 0, 2, 31), (2, 2, 0, 17, 26), (2, 10, 4, 7, 30), (2, 10, 4, 18, 25), (2, 14, 8, 1, 30), (2, 14, 8, 15, 26), (2, 22, 20, 6, 23), (2, 22, 20, 9, 22), (2, 26, 28, 9, 10), (3, 3, 0, 0, 30), (3, 3, 0, 18, 24), (3, 21, 18, 0, 24), (3, 27, 30, 0, 0), (4, 4, 0, 7, 26), (4, 4, 0, 10, 25), (4, 4, 0, 14, 23), (4, 16, 10, 0, 25), (4, 16, 10, 7, 24), (4, 16, 10, 15, 20), (5, 5, 0, 10, 16), (5, 11, 4, 4, 18), (5, 11, 4, 12, 14), (5, 13, 6, 8, 16), (5, 19, 14, 4, 12)]⟩,
-   ⟨29, 882, 5, 26, 29, [(0, 0, 0, 21, 21), (0, 24, 24, 9, 15), (1, 1, 0, 16, 25), (1, 7, 2, 6, 29), (1, 13, 7, 16, 24), (1, 19, 15, 16, 20), (1, 23, 22, 6, 19), (1, 25, 26, 3, 14), (1, 25, 26, 6, 13), (2, 2, 0, 5, 29), (2, 10, 4, 3, 29), (2, 10, 4, 11, 27), (2, 10, 4, 15, 25), (2, 14, 8, 19, 21), (2, 22, 20, 5, 21), (2, 26, 28, 1, 9), (3, 3, 0, 15, 24), (3, 15, 9, 12, 24), (3, 21, 18, 6, 21), (4, 4, 0, 1, 25), (4, 20, 16, 3, 19), (4, 20, 16, 9, 17), (5, 5, 0, 1, 16), (5, 7, 1, 0, 16), (5, 11, 4, 4, 15), (5, 13, 6, 5, 14), (5, 13, 6, 10, 11), (5, 17, 11, 6, 10), (5, 19, 14, 5, 6)]⟩,
-   ⟨30, 1026, 5, 28, 32, [(0, 24, 24, 3, 21), (0, 24, 24, 15, 15), (1, 1, 0, 1, 32), (1, 1, 0, 8, 31), (1, 1, 0, 20, 25), (1, 5, 1, 0, 32), (1, 7, 2, 11, 30), (1, 11, 5, 10, 30), (1, 11, 5, 18, 26), (1, 13, 7, 20, 24), (1, 17, 12, 16, 25), (1, 19, 15, 4, 28), (1, 19, 15, 20, 20), (1, 23, 22, 10, 21), (1, 25, 26, 5, 18), (2, 2, 0, 7, 31), (2, 2, 0, 13, 29), (2, 22, 20, 9, 23), (2, 22, 20, 13, 21), (2, 26, 28, 1, 15), (3, 9, 3, 6, 30), (3, 27, 30, 3, 6), (4, 20, 16, 15, 17), (5, 5, 0, 1, 20), (5, 7, 1, 0, 20), (5, 7, 1, 12, 16), (5, 13, 6, 2, 19), (5, 13, 6, 13, 14), (5, 19, 14, 3, 14), (5, 19, 14, 6, 13)]⟩]
-
-def tab3 : List Ent :=
-  [⟨31, 1266, 5, 29, 35, [(1, 7, 2, 6, 35), (1, 7, 2, 19, 30), (1, 19, 15, 4, 32), (1, 19, 15, 16, 28), (1, 29, 35, 2, 6), (2, 2, 0, 5, 35), (2, 2, 0, 17, 31), (2, 2, 0, 25, 25), (2, 10, 4, 3, 35), (2, 14, 8, 15, 31), (2, 22, 20, 3, 29), (2, 22, 20, 11, 27), (2, 22, 20, 15, 25), (2, 26, 28, 5, 21), (4, 4, 0, 7, 31), (4, 4, 0, 13, 29), (4, 20, 16, 5, 27), (4, 20, 16, 15, 23), (5, 5, 0, 4, 25), (5, 7, 1, 8, 24), (5, 11, 4, 0, 25), (5, 11, 4, 7, 24), (5, 11, 4, 15, 20), (5, 13, 6, 11, 22), (5, 17, 11, 6, 22), (5, 17, 11, 14, 18), (5, 19, 14, 2, 21), (5, 19, 14, 11, 18), (5, 23, 21, 2, 14), (5, 23, 21, 10, 10), (5, 25, 25, 0, 4)]⟩,
-   ⟨32, 1170, 5, 29, 34, [(0, 0, 0, 9, 33), (0, 0, 0, 21, 27), (1, 5, 1, 12, 32), (1, 7, 2, 3, 34), (1, 7, 2, 18, 29), (1, 17, 12, 1, 32), (1, 17, 12, 8, 31), (1, 17, 12, 20, 25), (1, 23, 22, 3, 26), (1, 23, 22, 18, 19), (1, 25, 26, 3, 22), (1, 25, 26, 13, 18), (2, 2, 0, 23, 25), (2, 10, 4, 7, 33), (2, 14, 8, 1, 33), (2, 14, 8, 19, 27), (2, 22, 20, 5, 27), (2, 22, 20, 15, 23), (2, 26, 28, 3, 19), (2, 26, 28, 9, 17), (3, 3, 0, 0, 33), (3, 21, 18, 6, 27), (3, 21, 18, 18, 21), (4, 4, 0, 17, 25), (5, 5, 0, 4, 23), (5, 5, 0, 16, 17), (5, 7, 1, 12, 20), (5, 11, 4, 0, 23), (5, 13, 6, 5, 22), (5, 17, 11, 10, 18), (5, 19, 14, 5, 18), (5, 23, 21, 2, 10)]⟩,
-   ⟨33, 1330, 6, 30, 36, [(0, 24, 24, 5, 27), (0, 24, 24, 15, 23), (1, 7, 2, 10, 35), (1, 7, 2, 13, 34), (1, 7, 2, 22, 29), (1, 13, 7, 16, 32), (1, 23, 22, 2, 29), (1, 23, 22, 13, 26), (1, 23, 22, 19, 22), (1, 25, 26, 13, 22), (1, 29, 35, 2, 10), (2, 2, 0, 15, 33), (2, 14, 8, 5, 35), (2, 14, 8, 17, 31), (2, 14, 8, 25, 25), (2, 22, 20, 17, 25), (2, 26, 28, 1, 23), (2, 26, 28, 13, 19), (3, 3, 0, 15, 32), (3, 15, 9, 12, 32), (3, 21, 18, 5, 30), (3, 21, 18, 14, 27), (3, 21, 18, 21, 22), (3, 27, 30, 5, 18), (4, 20, 16, 17, 23), (4, 28, 32, 1, 7), (4, 28, 32, 5, 5), (5, 11, 4, 8, 25), (5, 11, 4, 17, 20), (5, 17, 11, 10, 22), (5, 19, 14, 5, 22), (5, 25, 25, 4, 8), (6, 6, 0, 3, 5)]⟩,
-   ⟨34, 1530, 6, 31, 39, [(0, 0, 0, 3, 39), (0, 0, 0, 21, 33), (0, 24, 24, 15, 27), (1, 7, 2, 2, 39), (1, 7, 2, 9, 38), (1, 7, 2, 25, 30), (1, 13, 7, 6, 38), (1, 13, 7, 18, 34), (1, 17, 12, 4, 37), (1, 17, 12, 19, 32), (1, 25, 26, 18, 23), (2, 2, 0, 17, 35), (2, 14, 8, 9, 37), (2, 14, 8, 15, 35), (2, 14, 8, 19, 33), (2, 22, 20, 5, 33), (2, 26, 28, 1, 27), (2, 26, 28, 17, 21), (3, 9, 3, 12, 36), (3, 21, 18, 6, 33), (3, 21, 18, 15, 30), (3, 27, 30, 15, 18), (4, 4, 0, 7, 35), (4, 20, 16, 17, 27), (4, 28, 32, 5, 15), (4, 28, 32, 9, 13), (5, 5, 0, 8, 29), (5, 5, 0, 11, 28), (5, 7, 1, 2, 30), (5, 17, 11, 0, 28), (5, 19, 14, 15, 22), (5, 23, 21, 8, 20), (6, 6, 0, 3, 15), (6, 18, 12, 3, 9)]⟩,
-   ⟨35, 1476, 6, 30, 38, [(0, 0, 0, 24, 30), (0, 12, 6, 12, 36), (0, 24, 24, 0, 30), (0, 24, 24, 18, 24), (1, 11, 5, 9, 37), (1, 11, 5, 15, 35), (1, 11, 5, 19, 33), (1, 19, 15, 5, 35), (1, 19, 15, 17, 31), (1, 19, 15, 25, 25), (1, 29, 35, 5, 15), (1, 29, 35, 9, 13), (2, 2, 0, 4, 38), (2, 2, 0, 26, 28), (2, 10, 4, 0, 38), (2, 14, 8, 10, 36), (2, 22, 20, 6, 32), (2, 22, 20, 22, 24), (2, 26, 28, 0, 26), (2, 26, 28, 10, 24), (3, 15, 9, 15, 33), (4, 4, 0, 8, 34), (4, 4, 0, 14, 32), (4, 20, 16, 8, 30), (4, 28, 32, 0, 14), (5, 7, 1, 3, 29), (5, 7, 1, 11, 27), (5, 7, 1, 15, 25), (5, 17, 11, 1, 27), (5, 17, 11, 17, 21), (5, 23, 21, 7, 19), (5, 23, 21, 11, 17), (5, 25, 25, 1, 15), (6, 6, 0, 6, 12), (6, 18, 12, 0, 6)]⟩,
-   ⟨36, 1426, 6, 30, 37, [(0, 24, 24, 3, 29), (0, 24, 24, 11, 27), (0, 24, 24, 15, 25), (1, 5, 1, 20, 32), (1, 7, 2, 14, 35), (1, 23, 22, 10, 29), (1, 29, 35, 2, 14), (1, 29, 35, 10, 10), (2, 10, 4, 5, 37), (2, 10, 4, 13, 35), (2, 14, 8, 11, 35), (2, 22, 20, 7, 31), (2, 22, 20, 13, 29), (2, 26, 28, 1, 25), (3, 3, 0, 7, 36), (3, 3, 0, 16, 33), (3, 21, 18, 11, 30), (3, 27, 30, 2, 21), (3, 27, 30, 11, 18), (4, 4, 0, 9, 33), (4, 4, 0, 21, 27), (4, 20, 16, 17, 25), (4, 28, 32, 5, 11), (5, 5, 0, 15, 24), (5, 7, 1, 4, 28), (5, 7, 1, 20, 20), (5, 11, 4, 1, 28), (5, 11, 4, 16, 23), (5, 13, 6, 6, 27), (5, 13, 6, 18, 21), (5, 17, 11, 2, 26), (5, 17, 11, 14, 22), (5, 19, 14, 11, 22), (5, 23, 21, 6, 18), (6, 6, 0, 3, 11), (6, 6, 0, 7, 9)]⟩,
-   ⟨37, 1881, 6, 32, 43, [(0, 12, 6, 9, 42), (0, 12, 6, 18, 39), (0, 24, 24, 3, 36), (0, 24, 24, 24, 27), (1, 23, 22, 10, 36), (2, 2, 0, 4, 43), (2, 2, 0, 29, 32), (2, 10, 4, 0, 43), (2, 14, 8, 24, 35), (2, 22, 20, 13, 36), (2, 22, 20, 21, 32), (3, 3, 0, 6, 42), (3, 3, 0, 30, 30), (3, 21, 18, 24, 30), (3, 27, 30, 0, 30), (3, 27, 30, 18, 24), (4, 4, 0, 5, 40), (4, 4, 0, 16, 37), (4, 4, 0, 20, 35), (4, 4, 0, 28, 29), (4, 8, 2, 10, 39), (4, 16, 10, 2, 39), (4, 16, 10, 9, 38), (4, 16, 10, 25, 30), (4, 20, 16, 0, 37), (4, 20, 16, 12, 35), (4, 28, 32, 5, 24), (5, 5, 0, 10, 34), (5, 13, 6, 8, 34), (5, 13, 6, 14, 32), (5, 19, 14, 6, 32), (5, 19, 14, 22, 24), (5, 29, 34, 0, 10), (5, 29, 34, 6, 8), (6, 6, 0, 3, 24), (6, 6, 0, 12, 21), (6, 18, 12, 0, 21)]⟩,
-   ⟨38, 1701, 6, 31, 41, [(0, 12, 6, 12, 39), (0, 12, 6, 24, 33), (0, 24, 24, 6, 33), (0, 24, 24, 15, 30), (1, 1, 0, 10, 40), (1, 1, 0, 16, 38), (1, 1, 0, 26, 32), (1, 7, 2, 20, 36), (1, 17, 12, 20, 34), (1, 25, 26, 0, 32), (1, 31, 40, 0, 10), (1, 31, 40, 6, 8), (2, 2, 0, 2, 41), (2, 2, 0, 23, 34), (2, 10, 4, 15, 38), (2, 14, 8, 10, 39), (2, 22, 20, 14, 33), (2, 22, 20, 18, 31), (2, 26, 28, 1, 30), (2, 26, 28, 15, 26), (3, 3, 0, 18, 36), (3, 21, 18, 0, 36), (3, 27, 30, 12, 24), (4, 4, 0, 1, 38), (4, 4, 0, 17, 34), (4, 4, 0, 22, 31), (4, 16, 10, 7, 36), (4, 16, 10, 16, 33), (4, 20, 16, 10, 33), (4, 20, 16, 17, 30), (4, 28, 32, 14, 15), (5, 5, 0, 20, 26), (5, 11, 4, 6, 32), (5, 11, 4, 22, 24), (5, 13, 6, 4, 32), (5, 13, 6, 16, 28), (6, 6, 0, 9, 18), (6, 18, 12, 6, 15)]⟩,
-   ⟨39, 2650, 7, 35, 51, [(0, 0, 0, 7, 51), (0, 0, 0, 21, 47), (0, 0, 0, 25, 45), (0, 24, 24, 7, 45), (0, 24, 24, 15, 43), (1, 7, 2, 23, 46), (1, 11, 5, 32, 40), (1, 13, 7, 10, 50), (1, 13, 7, 22, 46), (1, 13, 7, 34, 38), (1, 23, 22, 7, 46), (1, 23, 22, 22, 41), (1, 25, 26, 23, 38), (1, 29, 35, 20, 32), (1, 31, 40, 5, 32), (2, 14, 8, 13, 49), (2, 14, 8, 19, 47), (2, 22, 20, 5, 47), (2, 26, 28, 1, 43), (2, 26, 28, 13, 41), (2, 26, 28, 25, 35), (3, 9, 3, 16, 48), (3, 21, 18, 6, 47), (3, 21, 18, 33, 34), (3, 27, 30, 15, 38), (3, 33, 45, 12, 20), (4, 20, 16, 17, 43), (4, 28, 32, 1, 37), (4, 28, 32, 23, 29), (5, 5, 0, 0, 45), (5, 5, 0, 27, 36), (5, 11, 4, 28, 35), (5, 13, 6, 15, 42), (5, 13, 6, 30, 33), (6, 6, 0, 25, 27), (6, 18, 12, 11, 33), (6, 30, 36, 3, 7), (7, 17, 10, 7, 10), (7, 19, 13, 4, 8)]⟩,
-   ⟨40, 2410, 7, 35, 49, [(0, 0, 0, 3, 49), (0, 0, 0, 27, 41), (1, 7, 2, 2, 49), (1, 7, 2, 14, 47), (1, 7, 2, 17, 46), (1, 7, 2, 31, 38), (1, 11, 5, 28, 40), (1, 25, 26, 17, 38), (1, 29, 35, 20, 28), (1, 31, 40, 5, 28), (2, 10, 4, 13, 47), (2, 10, 4, 23, 43), (2, 14, 8, 11, 47), (2, 14, 8, 31, 37), (2, 22, 20, 25, 37), (2, 34, 48, 3, 9), (3, 3, 0, 5, 48), (3, 3, 0, 27, 40), (3, 9, 3, 4, 48), (3, 9, 3, 32, 36), (3, 15, 9, 22, 42), (3, 21, 18, 18, 41), (3, 21, 18, 22, 39), (3, 27, 30, 23, 30), (4, 20, 16, 7, 43), (4, 20, 16, 23, 37), (4, 28, 32, 13, 31), (4, 28, 32, 17, 29), (5, 11, 4, 13, 40), (5, 11, 4, 20, 37), (5, 17, 11, 8, 40), (5, 25, 25, 2, 34), (5, 25, 25, 22, 26), (5, 29, 34, 2, 25), (5, 29, 34, 10, 23), (6, 6, 0, 5, 33), (6, 18, 12, 3, 31), (6, 18, 12, 21, 23), (7, 7, 0, 0, 3), (7, 11, 3, 0, 0)]⟩]
-
-def tab4 : List Ent :=
-  [⟨41, 2506, 7, 35, 50, [(0, 24, 24, 9, 43), (0, 24, 24, 29, 33), (1, 5, 1, 2, 50), (1, 7, 2, 1, 50), (1, 7, 2, 10, 49), (1, 29, 35, 16, 32), (1, 31, 40, 8, 29), (1, 31, 40, 11, 28), (2, 10, 4, 25, 43), (2, 14, 8, 5, 49), (2, 26, 28, 5, 41), (3, 3, 0, 11, 48), (3, 3, 0, 20, 45), (3, 3, 0, 24, 43), (3, 15, 9, 30, 38), (3, 27, 30, 2, 39), (3, 27, 30, 9, 38), (3, 27, 30, 25, 30), (3, 33, 45, 0, 20), (3, 33, 45, 12, 16), (4, 4, 0, 15, 45), (4, 4, 0, 27, 39), (4, 20, 16, 25, 37), (4, 28, 32, 1, 35), (5, 11, 4, 4, 43), (5, 11, 4, 29, 32), (5, 13, 6, 9, 42), (5, 13, 6, 18, 39), (5, 19, 14, 2, 41), (5, 19, 14, 23, 34), (5, 23, 21, 12, 36), (5, 25, 25, 10, 34), (5, 29, 34, 7, 26), (5, 29, 34, 10, 25), (5, 29, 34, 14, 23), (5, 31, 39, 6, 18), (6, 6, 0, 11, 33), (6, 18, 12, 15, 29), (6, 18, 12, 21, 25), (7, 13, 5, 4, 8), (7, 17, 10, 1, 2)]⟩,
-   ⟨42, 1666, 6, 31, 40, [(0, 0, 0, 21, 35), (0, 24, 24, 1, 33), (0, 24, 24, 19, 27), (1, 1, 0, 12, 39), (1, 1, 0, 24, 33), (1, 5, 1, 8, 40), (1, 11, 5, 14, 38), (1, 11, 5, 22, 34), (1, 13, 7, 4, 40), (1, 17, 12, 0, 39), (1, 17, 12, 15, 36), (1, 19, 15, 12, 36), (1, 23, 22, 5, 34), (1, 31, 40, 1, 8), (1, 31, 40, 4, 7), (2, 14, 8, 19, 35), (2, 14, 8, 25, 31), (2, 22, 20, 5, 35), (2, 22, 20, 17, 31), (2, 22, 20, 25, 25), (2, 26, 28, 5, 29), (3, 3, 0, 8, 39), (3, 3, 0, 17, 36), (3, 9, 3, 26, 30), (3, 21, 18, 6, 35), (3, 21, 18, 19, 30), (3, 27, 30, 3, 26), (3, 27, 30, 18, 19), (4, 20, 16, 23, 25), (4, 28, 32, 5, 19), (5, 7, 1, 4, 32), (5, 7, 1, 16, 28), (5, 11, 4, 1, 32), (5, 11, 4, 8, 31), (5, 11, 4, 20, 25), (5, 19, 14, 2, 29), (5, 19, 14, 13, 26), (5, 19, 14, 19, 22), (5, 25, 25, 4, 20), (6, 6, 0, 3, 19), (6, 6, 0, 9, 17), (6, 18, 12, 1, 15)]⟩,
-   ⟨43, 1386, 6, 30, 37, [(0, 24, 24, 9, 27), (1, 1, 0, 4, 37), (1, 1, 0, 19, 32), (1, 5, 1, 22, 30), (1, 7, 2, 15, 34), (1, 11, 5, 8, 36), (1, 11, 5, 24, 28), (1, 17, 12, 4, 35), (1, 17, 12, 20, 29), (1, 19, 15, 2, 34), (1, 19, 15, 22, 26), (1, 23, 22, 1, 30), (1, 23, 22, 15, 26), (1, 25, 26, 15, 22), (1, 29, 35, 4, 12), (2, 2, 0, 1, 37), (2, 2, 0, 23, 29), (2, 10, 4, 25, 27), (2, 14, 8, 9, 35), (2, 22, 20, 3, 31), (2, 22, 20, 21, 23), (2, 26, 28, 15, 19), (3, 3, 0, 3, 36), (3, 3, 0, 24, 27), (3, 9, 3, 0, 36), (3, 15, 9, 18, 30), (3, 21, 18, 9, 30), (3, 27, 30, 9, 18), (4, 4, 0, 13, 31), (4, 4, 0, 17, 29), (4, 28, 32, 5, 9), (5, 5, 0, 19, 20), (5, 11, 4, 4, 27), (5, 11, 4, 13, 24), (5, 13, 6, 7, 26), (5, 13, 6, 10, 25), (5, 13, 6, 14, 23), (5, 17, 11, 8, 24), (5, 19, 14, 6, 23), (5, 19, 14, 9, 22), (5, 23, 21, 8, 16), (5, 25, 25, 6, 10), (6, 6, 0, 3, 9)]⟩,
-   ⟨44, 2226, 6, 34, 47, [(1, 1, 0, 4, 47), (1, 1, 0, 17, 44), (1, 1, 0, 25, 40), (1, 7, 2, 14, 45), (1, 13, 7, 24, 40), (1, 17, 12, 20, 41), (1, 19, 15, 8, 44), (1, 19, 15, 20, 40), (1, 23, 22, 29, 30), (1, 25, 26, 18, 35), (1, 29, 35, 10, 30), (1, 29, 35, 18, 26), (1, 31, 40, 0, 25), (1, 31, 40, 7, 24), (1, 31, 40, 15, 20), (2, 2, 0, 1, 47), (2, 2, 0, 19, 43), (2, 2, 0, 23, 41), (2, 2, 0, 29, 37), (2, 10, 4, 13, 45), (2, 14, 8, 11, 45), (2, 14, 8, 25, 39), (2, 22, 20, 17, 39), (2, 22, 20, 21, 37), (4, 4, 0, 11, 43), (4, 4, 0, 17, 41), (4, 20, 16, 25, 33), (5, 5, 0, 1, 40), (5, 7, 1, 0, 40), (5, 7, 1, 24, 32), (5, 11, 4, 8, 39), (5, 11, 4, 17, 36), (5, 13, 6, 11, 38), (5, 13, 6, 14, 37), (5, 17, 11, 6, 38), (5, 17, 11, 18, 34), (5, 19, 14, 6, 37), (5, 19, 14, 26, 27), (5, 23, 21, 2, 34), (5, 23, 21, 22, 26), (5, 25, 25, 20, 24), (5, 29, 34, 2, 21), (5, 29, 34, 11, 18), (5, 31, 39, 4, 8)]⟩,
-   ⟨45, 3861, 7, 39, 62, [(0, 12, 6, 15, 60), (0, 12, 6, 24, 57), (0, 12, 6, 39, 48), (0, 24, 24, 6, 57), (0, 24, 24, 39, 42), (1, 1, 0, 4, 62), (1, 1, 0, 34, 52), (1, 7, 2, 16, 60), (1, 17, 12, 40, 46), (1, 31, 40, 12, 46), (1, 31, 40, 18, 44), (2, 2, 0, 1, 62), (2, 2, 0, 38, 49), (2, 22, 20, 9, 58), (2, 22, 20, 14, 57), (2, 22, 20, 23, 54), (2, 22, 20, 41, 42), (2, 26, 28, 6, 55), (2, 38, 60, 7, 14), (3, 27, 30, 24, 48), (4, 8, 2, 1, 60), (4, 8, 2, 24, 55), (4, 16, 10, 16, 57), (4, 16, 10, 36, 47), (4, 20, 16, 10, 57), (4, 20, 16, 18, 55), (4, 28, 32, 9, 50), (4, 28, 32, 30, 41), (5, 5, 0, 10, 56), (5, 13, 6, 8, 56), (5, 13, 6, 40, 40), (5, 29, 34, 12, 44), (5, 29, 34, 28, 36), (5, 37, 56, 0, 10), (5, 37, 56, 6, 8), (6, 18, 12, 30, 39), (7, 7, 0, 4, 38), (7, 7, 0, 26, 28), (7, 17, 10, 8, 36), (7, 17, 10, 24, 28), (7, 23, 20, 6, 32), (7, 23, 20, 22, 24), (7, 25, 24, 10, 28), (7, 25, 24, 20, 22), (7, 31, 38, 0, 4)]⟩,
-   ⟨46, 2626, 7, 35, 51, [(0, 0, 0, 5, 51), (0, 0, 0, 15, 49), (0, 24, 24, 5, 45), (0, 24, 24, 23, 39), (0, 24, 24, 31, 33), (1, 5, 1, 32, 40), (1, 7, 2, 11, 50), (1, 11, 5, 10, 50), (1, 11, 5, 22, 46), (1, 11, 5, 34, 38), (1, 23, 22, 5, 46), (1, 25, 26, 10, 43), (1, 31, 40, 1, 32), (1, 31, 40, 8, 31), (1, 31, 40, 20, 25), (2, 2, 0, 3, 51), (2, 2, 0, 33, 39), (2, 10, 4, 35, 37), (2, 22, 20, 1, 47), (2, 22, 20, 19, 43), (2, 22, 20, 23, 41), (2, 22, 20, 29, 37), (2, 34, 48, 9, 15), (3, 3, 0, 12, 49), (3, 3, 0, 32, 39), (3, 9, 3, 6, 50), (3, 21, 18, 14, 45), (3, 33, 45, 6, 22), (3, 33, 45, 14, 18), (4, 28, 32, 11, 35), (5, 7, 1, 8, 44), (5, 7, 1, 20, 40), (5, 11, 4, 7, 44), (5, 11, 4, 31, 32), (5, 19, 14, 19, 38), (5, 29, 34, 2, 29), (5, 29, 34, 13, 26), (5, 29, 34, 19, 22), (6, 18, 12, 15, 31), (6, 30, 36, 3, 5), (7, 7, 0, 0, 15), (7, 7, 0, 9, 12), (7, 13, 5, 2, 14), (7, 13, 5, 10, 10), (7, 17, 10, 2, 11), (7, 17, 10, 5, 10)]⟩,
-   ⟨47, 3366, 7, 37, 58, [(0, 12, 6, 9, 57), (0, 12, 6, 27, 51), (0, 36, 54, 3, 21), (0, 36, 54, 15, 15), (1, 1, 0, 1, 58), (1, 1, 0, 34, 47), (1, 5, 1, 0, 58), (1, 5, 1, 40, 42), (1, 7, 2, 15, 56), (1, 13, 7, 20, 54), (1, 17, 12, 14, 55), (1, 19, 15, 2, 56), (1, 19, 15, 32, 46), (1, 25, 26, 33, 40), (1, 31, 40, 1, 42), (1, 31, 40, 26, 33), (1, 37, 57, 4, 10), (3, 3, 0, 6, 57), (3, 3, 0, 39, 42), (3, 15, 9, 30, 48), (3, 27, 30, 9, 48), (3, 27, 30, 33, 36), (4, 8, 2, 9, 55), (4, 32, 42, 11, 35), (5, 5, 0, 25, 46), (5, 7, 1, 6, 52), (5, 7, 1, 36, 38), (5, 11, 4, 15, 50), (5, 11, 4, 18, 49), (5, 11, 4, 31, 42), (5, 13, 6, 1, 52), (5, 13, 6, 32, 41), (5, 19, 14, 12, 49), (5, 19, 14, 32, 39), (5, 25, 25, 0, 46), (5, 29, 34, 8, 39), (5, 29, 34, 17, 36), (5, 31, 39, 8, 34), (5, 31, 39, 14, 32), (5, 35, 50, 4, 15), (7, 7, 0, 2, 31), (7, 7, 0, 17, 26), (7, 17, 10, 9, 28), (7, 17, 10, 17, 24), (7, 23, 20, 6, 23), (7, 23, 20, 9, 22), (7, 25, 24, 10, 17)]⟩,
-   ⟨48, 3006, 7, 36, 54, [(0, 36, 54, 3, 9), (1, 1, 0, 14, 53), (1, 1, 0, 34, 43), (1, 7, 2, 20, 51), (1, 11, 5, 8, 54), (1, 11, 5, 26, 48), (1, 17, 12, 19, 50), (1, 23, 22, 35, 36), (1, 25, 26, 5, 48), (1, 25, 26, 27, 40), (1, 29, 35, 4, 42), (1, 29, 35, 22, 36), (1, 31, 40, 6, 37), (1, 31, 40, 26, 27), (1, 35, 51, 2, 20), (3, 3, 0, 3, 54), (3, 3, 0, 18, 51), (3, 3, 0, 30, 45), (3, 9, 3, 0, 54), (3, 21, 18, 0, 51), (3, 21, 18, 24, 45), (3, 27, 30, 0, 45), (3, 27, 30, 27, 36), (3, 33, 45, 0, 30), (3, 33, 45, 18, 24), (4, 8, 2, 35, 39), (4, 16, 10, 7, 51), (4, 16, 10, 21, 47), (4, 16, 10, 25, 45), (4, 32, 42, 5, 31), (4, 32, 42, 19, 25), (5, 5, 0, 34, 35), (5, 17, 11, 12, 46), (5, 17, 11, 18, 44), (5, 23, 21, 2, 44), (5, 23, 21, 28, 34), (5, 29, 34, 0, 35), (5, 29, 34, 21, 28), (7, 7, 0, 11, 22), (7, 11, 3, 14, 20), (7, 13, 5, 2, 24), (7, 13, 5, 16, 18), (7, 17, 10, 8, 21), (7, 17, 10, 12, 19), (7, 19, 13, 6, 20), (7, 23, 20, 3, 14), (7, 23, 20, 6, 13), (7, 25, 24, 2, 5)]⟩,
-   ⟨49, 2106, 6, 33, 45, [(0, 0, 0, 9, 45), (0, 24, 24, 3, 39), (0, 24, 24, 21, 33), (1, 1, 0, 13, 44), (1, 1, 0, 16, 43), (1, 11, 5, 12, 44), (1, 11, 5, 28, 36), (1, 13, 7, 30, 34), (1, 17, 12, 5, 44), (1, 17, 12, 19, 40), (1, 23, 22, 10, 39), (1, 25, 26, 23, 30), (1, 31, 40, 8, 21), (1, 31, 40, 12, 19), (2, 10, 4, 7, 45), (2, 10, 4, 15, 43), (2, 14, 8, 1, 45), (2, 22, 20, 3, 41), (2, 22, 20, 13, 39), (2, 22, 20, 27, 31), (2, 26, 28, 9, 35), (3, 3, 0, 0, 45), (3, 3, 0, 27, 36), (3, 27, 30, 6, 33), (3, 27, 30, 15, 30), (3, 33, 45, 0, 0), (4, 4, 0, 1, 43), (4, 4, 0, 13, 41), (4, 4, 0, 25, 35), (4, 20, 16, 15, 37), (5, 5, 0, 16, 35), (5, 7, 1, 6, 38), (5, 7, 1, 18, 34), (5, 11, 4, 13, 36), (5, 11, 4, 21, 32), (5, 13, 6, 1, 38), (5, 13, 6, 17, 34), (5, 13, 6, 22, 31), (5, 17, 11, 8, 36), (5, 17, 11, 24, 28), (5, 19, 14, 14, 33), (5, 19, 14, 18, 31), (5, 23, 21, 4, 32), (5, 23, 21, 16, 28), (5, 29, 34, 1, 18), (5, 29, 34, 6, 17), (5, 29, 34, 10, 15), (6, 6, 0, 9, 27), (6, 18, 12, 15, 21)]⟩,
-   ⟨50, 2610, 7, 35, 51, [(0, 0, 0, 3, 51), (0, 0, 0, 33, 39), (0, 24, 24, 3, 45), (1, 1, 0, 20, 47), (1, 7, 2, 2, 51), (1, 7, 2, 29, 42), (1, 13, 7, 16, 48), (1, 17, 12, 8, 49), (1, 17, 12, 16, 47), (1, 17, 12, 23, 44), (1, 17, 12, 28, 41), (1, 19, 15, 28, 40), (1, 23, 22, 3, 46), (1, 23, 22, 10, 45), (1, 23, 22, 19, 42), (1, 23, 22, 30, 35), (1, 25, 26, 13, 42), (1, 29, 35, 22, 30), (1, 31, 40, 15, 28), (1, 35, 51, 2, 2), (2, 2, 0, 35, 37), (2, 10, 4, 27, 43), (2, 22, 20, 13, 45), (2, 26, 28, 17, 39), (2, 26, 28, 21, 37), (2, 34, 48, 1, 17), (2, 34, 48, 11, 13), (3, 3, 0, 15, 48), (3, 15, 9, 12, 48), (3, 21, 18, 21, 42), (3, 27, 30, 27, 30), (4, 20, 16, 27, 37), (5, 5, 0, 7, 44), (5, 5, 0, 31, 32), (5, 13, 6, 10, 43), (5, 17, 11, 10, 42), (5, 19, 14, 5, 42), (5, 23, 21, 10, 38), (5, 25, 25, 8, 36), (5, 25, 25, 24, 28), (5, 29, 34, 10, 27), (5, 31, 39, 8, 20), (6, 6, 0, 15, 33), (6, 18, 12, 9, 33), (6, 18, 12, 21, 27), (6, 30, 36, 3, 3), (7, 11, 3, 2, 14), (7, 11, 3, 10, 10), (7, 17, 10, 3, 10), (7, 19, 13, 2, 6)]⟩]
-
-def tab5 : List Ent :=
-  [⟨51, 3346, 7, 37, 57, [(0, 24, 24, 13, 51), (0, 24, 24, 33, 41), (1, 7, 2, 29, 50), (1, 7, 2, 35, 46), (1, 23, 22, 19, 50), (1, 25, 26, 13, 50), (1, 25, 26, 35, 38), (1, 29, 35, 2, 46), (1, 29, 35, 26, 38), (1, 31, 40, 8, 41), (1, 31, 40, 28, 31), (2, 2, 0, 9, 57), (2, 2, 0, 27, 51), (2, 10, 4, 17, 55), (2, 22, 20, 11, 53), (2, 22, 20, 23, 49), (3, 3, 0, 4, 57), (3, 3, 0, 31, 48), (3, 21, 18, 5, 54), (3, 21, 18, 21, 50), (4, 20, 16, 5, 53), (4, 20, 16, 25, 47), (4, 28, 32, 29, 35), (5, 7, 1, 4, 52), (5, 7, 1, 28, 44), (5, 11, 4, 1, 52), (5, 11, 4, 32, 41), (5, 17, 11, 10, 50), (5, 17, 11, 22, 46), (5, 17, 11, 34, 38), (5, 19, 14, 5, 50), (5, 19, 14, 26, 43), (5, 19, 14, 34, 37), (5, 29, 34, 11, 38), (5, 29, 34, 14, 37), (5, 35, 50, 5, 14), (5, 35, 50, 10, 11), (6, 6, 0, 5, 45), (6, 6, 0, 23, 39), (6, 6, 0, 31, 33), (6, 18, 12, 15, 41), (6, 30, 36, 5, 27), (6, 30, 36, 15, 23), (7, 11, 3, 6, 30), (7, 17, 10, 2, 29), (7, 17, 10, 13, 26), (7, 17, 10, 19, 22), (7, 19, 13, 10, 26), (7, 23, 20, 4, 23), (7, 23, 20, 16, 17), (7, 25, 24, 12, 15)]⟩,
-   ⟨52, 3186, 7, 37, 56, [(0, 24, 24, 3, 51), (0, 24, 24, 33, 39), (1, 1, 0, 7, 56), (1, 1, 0, 28, 49), (1, 7, 2, 34, 45), (1, 13, 7, 0, 56), (1, 17, 12, 4, 55), (1, 19, 15, 16, 52), (1, 19, 15, 32, 44), (1, 23, 22, 10, 51), (1, 23, 22, 26, 45), (1, 25, 26, 3, 50), (1, 25, 26, 22, 45), (1, 29, 35, 14, 42), (1, 31, 40, 8, 39), (1, 31, 40, 17, 36), (1, 35, 51, 10, 22), (2, 2, 0, 19, 53), (2, 2, 0, 31, 47), (2, 14, 8, 9, 55), (2, 22, 20, 13, 51), (2, 22, 20, 33, 41), (2, 26, 28, 19, 45), (2, 34, 48, 5, 29), (3, 27, 30, 21, 42), (4, 4, 0, 11, 53), (4, 4, 0, 23, 49), (4, 28, 32, 15, 41), (5, 5, 0, 25, 44), (5, 5, 0, 31, 40), (5, 7, 1, 16, 48), (5, 11, 4, 12, 49), (5, 11, 4, 32, 39), (5, 13, 6, 5, 50), (5, 13, 6, 26, 43), (5, 13, 6, 34, 37), (5, 17, 11, 18, 46), (5, 17, 11, 26, 42), (5, 23, 21, 2, 46), (5, 23, 21, 26, 38), (5, 25, 25, 0, 44), (5, 29, 34, 6, 37), (5, 29, 34, 26, 27), (5, 31, 39, 4, 32), (5, 31, 39, 16, 28), (5, 35, 50, 5, 6), (6, 18, 12, 15, 39), (7, 7, 0, 1, 28), (7, 7, 0, 16, 23), (7, 11, 3, 10, 26), (7, 17, 10, 3, 26), (7, 17, 10, 18, 19)]⟩,
-   ⟨53, 3226, 7, 37, 56, [(0, 0, 0, 25, 51), (0, 24, 24, 7, 51), (0, 24, 24, 21, 47), (0, 24, 24, 25, 45), (1, 7, 2, 14, 55), (1, 11, 5, 8, 56), (1, 11, 5, 40, 40), (1, 13, 7, 26, 50), (1, 23, 22, 25, 46), (1, 25, 26, 7, 50), (1, 29, 35, 8, 44), (1, 29, 35, 20, 40), (1, 31, 40, 5, 40), (1, 31, 40, 16, 37), (1, 31, 40, 20, 35), (1, 31, 40, 28, 29), (2, 10, 4, 13, 55), (2, 14, 8, 11, 55), (2, 22, 20, 1, 53), (2, 22, 20, 31, 43), (2, 26, 28, 5, 49), (3, 3, 0, 3, 56), (3, 3, 0, 21, 52), (3, 3, 0, 29, 48), (3, 3, 0, 36, 43), (3, 9, 3, 0, 56), (3, 27, 30, 6, 47), (3, 27, 30, 33, 34), (5, 5, 0, 0, 51), (5, 5, 0, 24, 45), (5, 7, 1, 10, 50), (5, 7, 1, 22, 46), (5, 7, 1, 34, 38), (5, 19, 14, 2, 49), (5, 19, 14, 14, 47), (5, 19, 14, 17, 46), (5, 19, 14, 31, 38), (5, 29, 34, 1, 38), (5, 29, 34, 17, 34), (5, 29, 34, 22, 31), (5, 35, 50, 1, 10), (6, 6, 0, 9, 43), (6, 6, 0, 29, 33), (6, 30, 36, 3, 25), (7, 13, 5, 4, 28), (7, 13, 5, 20, 20), (7, 17, 10, 7, 26), (7, 17, 10, 10, 25), (7, 17, 10, 14, 23), (7, 19, 13, 16, 20), (7, 23, 20, 5, 20), (7, 23, 20, 8, 19), (7, 23, 20, 13, 16)]⟩,
-   ⟨54, 4410, 8, 40, 66, [(0, 0, 0, 21, 63), (1, 1, 0, 40, 53), (1, 7, 2, 7, 66), (1, 7, 2, 34, 57), (1, 11, 5, 28, 60), (1, 13, 7, 2, 66), (1, 13, 7, 38, 54), (1, 17, 12, 13, 64), (1, 17, 12, 28, 59), (1, 23, 22, 9, 62), (1, 23, 22, 26, 57), (1, 23, 22, 30, 55), (1, 25, 26, 22, 57), (1, 31, 40, 0, 53), (1, 31, 40, 28, 45), (1, 35, 51, 28, 32), (1, 37, 57, 2, 34), (1, 37, 57, 22, 26), (2, 2, 0, 13, 65), (2, 2, 0, 37, 55), (2, 14, 8, 19, 63), (2, 14, 8, 39, 53), (2, 22, 20, 5, 63), (2, 26, 28, 19, 57), (2, 38, 60, 13, 25), (3, 3, 0, 27, 60), (3, 3, 0, 45, 48), (3, 21, 18, 6, 63), (3, 21, 18, 33, 54), (3, 33, 45, 0, 48), (3, 39, 63, 6, 18), (4, 20, 16, 33, 53), (4, 28, 32, 23, 51), (4, 28, 32, 27, 49), (5, 5, 0, 8, 61), (5, 5, 0, 43, 44), (5, 11, 4, 13, 60), (5, 17, 11, 8, 60), (5, 19, 14, 15, 58), (5, 19, 14, 33, 50), (5, 35, 50, 14, 33), (5, 35, 50, 18, 31), (6, 6, 0, 33, 45), (6, 30, 36, 27, 33), (7, 7, 0, 28, 35), (7, 11, 3, 8, 44), (7, 11, 3, 20, 40), (7, 23, 20, 3, 40), (7, 25, 24, 8, 37), (7, 31, 38, 6, 23), (7, 31, 38, 9, 22), (8, 8, 0, 5, 17), (8, 16, 8, 5, 15), (8, 16, 8, 9, 13)]⟩,
-   ⟨55, 3786, 7, 38, 61, [(1, 1, 0, 8, 61), (1, 1, 0, 43, 44), (1, 19, 15, 14, 58), (1, 19, 15, 38, 46), (1, 23, 22, 30, 49), (1, 25, 26, 30, 47), (1, 29, 35, 16, 48), (1, 35, 51, 20, 28), (2, 2, 0, 7, 61), (2, 2, 0, 17, 59), (2, 2, 0, 31, 53), (2, 2, 0, 37, 49), (2, 10, 4, 27, 55), (2, 14, 8, 15, 59), (2, 14, 8, 41, 45), (2, 22, 20, 11, 57), (2, 22, 20, 39, 43), (2, 26, 28, 31, 45), (2, 34, 48, 25, 29), (2, 38, 60, 1, 13), (2, 38, 60, 7, 11), (4, 4, 0, 7, 59), (4, 4, 0, 41, 43), (4, 20, 16, 5, 57), (5, 5, 0, 5, 56), (5, 5, 0, 35, 44), (5, 11, 4, 3, 56), (5, 11, 4, 21, 52), (5, 11, 4, 29, 48), (5, 11, 4, 36, 43), (5, 13, 6, 10, 55), (5, 13, 6, 25, 50), (5, 13, 6, 38, 41), (5, 19, 14, 7, 54), (5, 19, 14, 38, 39), (5, 23, 21, 4, 52), (5, 23, 21, 28, 44), (5, 25, 25, 6, 50), (5, 29, 34, 18, 41), (5, 29, 34, 22, 39), (5, 31, 39, 14, 38), (5, 31, 39, 22, 34), (5, 35, 50, 6, 25), (5, 37, 56, 0, 5), (5, 37, 56, 3, 4), (7, 7, 0, 4, 37), (7, 7, 0, 19, 32), (7, 13, 5, 8, 36), (7, 13, 5, 24, 28), (7, 17, 10, 14, 33), (7, 17, 10, 18, 31), (7, 23, 20, 12, 29), (7, 23, 20, 16, 27), (7, 25, 24, 5, 28), (7, 29, 33, 10, 14)]⟩,
-   ⟨56, 3850, 7, 39, 62, [(0, 24, 24, 5, 57), (1, 5, 1, 2, 62), (1, 5, 1, 22, 58), (1, 7, 2, 1, 62), (1, 7, 2, 38, 49), (1, 23, 22, 1, 58), (1, 23, 22, 34, 47), (1, 29, 35, 32, 40), (1, 31, 40, 20, 43), (1, 31, 40, 32, 35), (2, 14, 8, 7, 61), (2, 14, 8, 17, 59), (2, 14, 8, 31, 53), (2, 14, 8, 37, 49), (2, 22, 20, 25, 53), (2, 22, 20, 35, 47), (2, 26, 28, 5, 55), (2, 26, 28, 29, 47), (2, 26, 28, 37, 41), (2, 34, 48, 3, 39), (2, 34, 48, 21, 33), (2, 38, 60, 3, 15), (3, 3, 0, 13, 60), (3, 15, 9, 18, 58), (3, 21, 18, 9, 58), (3, 21, 18, 14, 57), (3, 21, 18, 23, 54), (3, 21, 18, 41, 42), (3, 33, 45, 12, 40), (4, 20, 16, 23, 53), (4, 28, 32, 13, 49), (4, 28, 32, 19, 47), (5, 11, 4, 20, 53), (5, 17, 11, 20, 52), (5, 19, 14, 2, 55), (5, 19, 14, 23, 50), (5, 25, 25, 10, 50), (5, 25, 25, 22, 46), (5, 25, 25, 34, 38), (5, 29, 34, 25, 38), (5, 35, 50, 7, 26), (5, 35, 50, 10, 25), (5, 35, 50, 14, 23), (5, 37, 56, 5, 8), (6, 6, 0, 23, 45), (6, 18, 12, 3, 49), (6, 18, 12, 27, 41), (6, 30, 36, 13, 33), (6, 30, 36, 23, 27), (7, 11, 3, 12, 36), (7, 13, 5, 20, 32), (7, 19, 13, 16, 32), (7, 23, 20, 5, 32), (7, 25, 24, 12, 27), (7, 29, 33, 6, 18), (7, 31, 38, 1, 2)]⟩,
-   ⟨57, 2826, 7, 36, 53, [(0, 0, 0, 15, 51), (0, 24, 24, 15, 45), (0, 24, 24, 27, 39), (1, 1, 0, 4, 53), (1, 1, 0, 11, 52), (1, 1, 0, 35, 40), (1, 5, 1, 18, 50), (1, 19, 15, 10, 50), (1, 19, 15, 22, 46), (1, 19, 15, 34, 38), (1, 23, 22, 15, 46), (1, 29, 35, 0, 40), (1, 29, 35, 24, 32), (1, 31, 40, 0, 35), (1, 31, 40, 21, 28), (2, 2, 0, 1, 53), (2, 2, 0, 31, 43), (2, 14, 8, 35, 39), (2, 22, 20, 3, 49), (2, 22, 20, 27, 41), (2, 26, 28, 1, 45), (3, 3, 0, 12, 51), (3, 3, 0, 21, 48), (3, 15, 9, 30, 42), (3, 21, 18, 30, 39), (3, 27, 30, 9, 42), (3, 27, 30, 18, 39), (3, 33, 45, 12, 24), (4, 4, 0, 13, 49), (4, 4, 0, 19, 47), (4, 20, 16, 17, 45), (4, 20, 16, 33, 35), (4, 28, 32, 5, 39), (5, 13, 6, 7, 46), (5, 13, 6, 22, 41), (5, 17, 11, 12, 44), (5, 17, 11, 28, 36), (5, 19, 14, 18, 41), (5, 19, 14, 22, 39), (5, 25, 25, 26, 30), (5, 31, 39, 2, 26), (5, 31, 39, 14, 22), (6, 6, 0, 3, 39), (6, 6, 0, 21, 33), (6, 30, 36, 3, 15), (7, 7, 0, 5, 20), (7, 7, 0, 8, 19), (7, 7, 0, 13, 16), (7, 11, 3, 4, 20), (7, 13, 5, 0, 20), (7, 13, 5, 12, 16), (7, 17, 10, 1, 18), (7, 17, 10, 6, 17), (7, 17, 10, 10, 15), (7, 19, 13, 0, 16), (7, 23, 20, 0, 5), (7, 23, 20, 3, 4)]⟩,
-   ⟨58, 3762, 7, 38, 61, [(1, 1, 0, 25, 56), (1, 7, 2, 6, 61), (1, 7, 2, 29, 54), (1, 7, 2, 34, 51), (1, 13, 7, 24, 56), (1, 17, 12, 41, 44), (1, 19, 15, 20, 56), (1, 19, 15, 40, 44), (1, 23, 22, 19, 54), (1, 23, 22, 26, 51), (1, 25, 26, 13, 54), (1, 25, 26, 22, 51), (1, 29, 35, 6, 50), (1, 31, 40, 15, 44), (1, 35, 51, 2, 34), (1, 35, 51, 22, 26), (1, 37, 57, 16, 16), (2, 2, 0, 5, 61), (2, 10, 4, 3, 61), (2, 10, 4, 39, 47), (2, 26, 28, 19, 51), (2, 38, 60, 5, 11), (3, 3, 0, 9, 60), (3, 15, 9, 0, 60), (3, 15, 9, 36, 48), (3, 21, 18, 21, 54), (4, 4, 0, 5, 59), (4, 20, 16, 1, 57), (4, 20, 16, 15, 55), (4, 20, 16, 21, 53), (4, 20, 16, 35, 45), (4, 28, 32, 9, 49), (4, 28, 32, 31, 39), (5, 5, 0, 1, 56), (5, 7, 1, 0, 56), (5, 11, 4, 39, 40), (5, 17, 11, 10, 54), (5, 17, 11, 30, 46), (5, 19, 14, 5, 54), (5, 19, 14, 21, 50), (5, 23, 21, 14, 50), (5, 25, 25, 24, 44), (5, 31, 39, 4, 40), (5, 35, 50, 14, 21), (5, 37, 56, 0, 1), (6, 6, 0, 21, 45), (6, 30, 36, 9, 33), (6, 30, 36, 21, 27), (7, 7, 0, 20, 31), (7, 11, 3, 14, 34), (7, 11, 3, 26, 26), (7, 17, 10, 6, 35), (7, 17, 10, 19, 30), (7, 19, 13, 6, 34), (7, 23, 20, 0, 31), (7, 25, 24, 1, 28), (7, 25, 24, 16, 23), (7, 29, 33, 4, 16)]⟩,
-   ⟨59, 4026, 7, 39, 63, [(1, 7, 2, 39, 50), (1, 11, 5, 20, 60), (1, 11, 5, 36, 52), (1, 17, 12, 20, 59), (1, 23, 22, 25, 54), (1, 25, 26, 10, 57), (1, 25, 26, 18, 55), (1, 31, 40, 11, 48), (1, 31, 40, 20, 45), (1, 31, 40, 24, 43), (1, 35, 51, 20, 32), (1, 37, 57, 10, 26), (2, 2, 0, 17, 61), (2, 2, 0, 23, 59), (2, 10, 4, 5, 63), (2, 14, 8, 15, 61), (2, 22, 20, 19, 57), (2, 26, 28, 25, 51), (2, 34, 48, 5, 41), (2, 38, 60, 7, 19), (2, 38, 60, 11, 17), (4, 4, 0, 7, 61), (4, 4, 0, 17, 59), (4, 4, 0, 31, 53), (4, 4, 0, 37, 49), (4, 28, 32, 35, 39), (5, 7, 1, 6, 58), (5, 7, 1, 22, 54), (5, 7, 1, 30, 50), (5, 11, 4, 24, 53), (5, 11, 4, 28, 51), (5, 13, 6, 1, 58), (5, 13, 6, 34, 47), (5, 17, 11, 12, 56), (5, 17, 11, 24, 52), (5, 19, 14, 17, 54), (5, 19, 14, 33, 46), (5, 23, 21, 16, 52), (5, 23, 21, 32, 44), (5, 29, 34, 6, 47), (5, 29, 34, 33, 34), (5, 35, 50, 1, 30), (5, 35, 50, 15, 26), (5, 37, 56, 3, 16), (5, 37, 56, 11, 12), (7, 7, 0, 5, 40), (7, 7, 0, 16, 37), (7, 7, 0, 20, 35), (7, 7, 0, 28, 29), (7, 11, 3, 4, 40), (7, 13, 5, 0, 40), (7, 13, 5, 24, 32), (7, 17, 10, 2, 39), (7, 17, 10, 9, 38), (7, 17, 10, 25, 30), (7, 23, 20, 0, 35), (7, 23, 20, 21, 28), (7, 25, 24, 5, 32), (7, 31, 38, 9, 10)]⟩,
-   ⟨60, 4500, 8, 40, 67, [(0, 0, 0, 12, 66), (0, 0, 0, 30, 60), (0, 24, 24, 18, 60), (1, 5, 1, 3, 67), (1, 5, 1, 23, 63), (1, 11, 5, 35, 57), (1, 13, 7, 15, 65), (1, 13, 7, 27, 61), (1, 13, 7, 43, 51), (1, 19, 15, 7, 65), (1, 29, 35, 5, 57), (1, 35, 51, 7, 43), (1, 35, 51, 23, 37), (1, 37, 57, 5, 35), (1, 37, 57, 17, 31), (1, 37, 57, 25, 25), (2, 10, 4, 42, 52), (2, 14, 8, 8, 66), (2, 14, 8, 18, 64), (2, 14, 8, 24, 62), (2, 14, 8, 46, 48), (2, 22, 20, 22, 60), (2, 26, 28, 10, 60), (2, 26, 28, 28, 54), (2, 26, 28, 42, 44), (2, 34, 48, 8, 46), (2, 34, 48, 32, 34), (2, 38, 60, 10, 28), (2, 38, 60, 20, 22), (3, 9, 3, 21, 63), (3, 15, 9, 33, 57), (3, 39, 63, 3, 21), (3, 39, 63, 15, 15), (4, 4, 0, 20, 62), (4, 8, 2, 12, 64), (4, 8, 2, 44, 48), (4, 20, 16, 12, 62), (5, 7, 1, 25, 57), (5, 7, 1, 43, 45), (5, 17, 11, 27, 55), (5, 23, 21, 25, 53), (5, 23, 21, 35, 47), (5, 25, 25, 1, 57), (5, 25, 25, 15, 55), (5, 25, 25, 21, 53), (5, 25, 25, 35, 45), (6, 6, 0, 30, 48), (6, 18, 12, 12, 54), (6, 18, 12, 36, 42), (6, 30, 36, 12, 42), (7, 13, 5, 7, 45), (7, 13, 5, 15, 43), (7, 19, 13, 9, 43), (7, 19, 13, 29, 33), (7, 29, 33, 7, 31), (7, 29, 33, 13, 29), (8, 8, 0, 2, 20), (8, 16, 8, 4, 18), (8, 16, 8, 12, 14), (8, 20, 14, 8, 12)]⟩]
-
-def tab6 : List Ent :=
-  [⟨61, 4581, 8, 40, 67, [(0, 0, 0, 15, 66), (0, 12, 6, 24, 63), (0, 12, 6, 36, 57), (0, 24, 24, 6, 63), (0, 24, 24, 33, 54), (0, 36, 54, 12, 39), (0, 36, 54, 24, 33), (1, 1, 0, 22, 64), (1, 1, 0, 38, 56), (1, 17, 12, 44, 50), (1, 23, 22, 0, 64), (1, 25, 26, 40, 48), (1, 31, 40, 8, 54), (1, 31, 40, 26, 48), (2, 10, 4, 18, 65), (2, 22, 20, 14, 63), (2, 22, 20, 42, 49), (2, 38, 60, 2, 31), (2, 38, 60, 17, 26), (3, 3, 0, 12, 66), (3, 3, 0, 30, 60), (3, 21, 18, 24, 60), (3, 27, 30, 0, 60), (3, 27, 30, 36, 48), (4, 4, 0, 10, 65), (4, 4, 0, 31, 58), (4, 4, 0, 46, 47), (4, 8, 2, 15, 64), (4, 8, 2, 36, 55), (4, 16, 10, 0, 65), (4, 16, 10, 16, 63), (4, 16, 10, 25, 60), (4, 16, 10, 33, 56), (4, 16, 10, 39, 52), (4, 20, 16, 10, 63), (4, 20, 16, 15, 62), (4, 28, 32, 30, 49), (4, 32, 42, 25, 44), (4, 32, 42, 31, 40), (5, 11, 4, 24, 58), (5, 11, 4, 32, 54), (5, 13, 6, 28, 56), (5, 37, 56, 6, 28), (5, 37, 56, 12, 26), (6, 6, 0, 6, 57), (6, 6, 0, 39, 42), (6, 18, 12, 15, 54), (6, 30, 36, 15, 42), (6, 30, 36, 30, 33), (7, 7, 0, 8, 46), (7, 7, 0, 32, 34), (7, 17, 10, 12, 44), (7, 17, 10, 28, 36), (7, 23, 20, 4, 42), (7, 23, 20, 22, 36), (7, 25, 24, 2, 40), (8, 8, 0, 1, 22), (8, 8, 0, 14, 17), (8, 16, 8, 14, 15), (8, 20, 14, 0, 17), (8, 20, 14, 8, 15)]⟩,
-   ⟨62, 5046, 8, 42, 71, [(1, 1, 0, 2, 71), (1, 1, 0, 41, 58), (1, 5, 1, 12, 70), (1, 5, 1, 38, 60), (1, 7, 2, 0, 71), (1, 13, 7, 30, 64), (1, 17, 12, 1, 70), (1, 17, 12, 26, 65), (1, 17, 12, 49, 50), (1, 19, 15, 14, 68), (1, 19, 15, 46, 52), (1, 23, 22, 31, 60), (1, 25, 26, 12, 65), (1, 25, 26, 20, 63), (1, 31, 40, 9, 58), (1, 31, 40, 14, 57), (1, 31, 40, 23, 54), (1, 31, 40, 41, 42), (1, 37, 57, 14, 40), (1, 41, 70, 1, 12), (1, 41, 70, 8, 9), (4, 8, 2, 5, 69), (4, 32, 42, 1, 55), (4, 32, 42, 25, 49), (5, 5, 0, 14, 65), (5, 7, 1, 8, 66), (5, 7, 1, 18, 64), (5, 7, 1, 24, 62), (5, 7, 1, 46, 48), (5, 11, 4, 7, 66), (5, 11, 4, 34, 57), (5, 13, 6, 17, 64), (5, 13, 6, 41, 52), (5, 19, 14, 0, 65), (5, 19, 14, 16, 63), (5, 19, 14, 25, 60), (5, 19, 14, 33, 56), (5, 19, 14, 39, 52), (5, 25, 25, 14, 60), (5, 25, 25, 36, 50), (5, 29, 34, 4, 57), (5, 29, 34, 31, 48), (5, 31, 39, 14, 52), (5, 31, 39, 20, 50), (5, 31, 39, 28, 46), (5, 35, 50, 20, 39), (5, 35, 50, 25, 36), (5, 37, 56, 14, 33), (5, 37, 56, 18, 31), (7, 7, 0, 23, 46), (7, 17, 10, 12, 49), (7, 17, 10, 32, 39), (7, 23, 20, 6, 47), (7, 23, 20, 33, 34), (7, 25, 24, 25, 38), (7, 29, 33, 20, 34), (7, 31, 38, 24, 25), (7, 35, 49, 10, 12), (8, 20, 14, 5, 27), (8, 20, 14, 15, 23), (8, 28, 30, 1, 7), (8, 28, 30, 5, 5)]⟩,
-   ⟨63, 7930, 9, 47, 89, [(0, 0, 0, 3, 89), (0, 0, 0, 19, 87), (0, 0, 0, 37, 81), (0, 0, 0, 51, 73), (0, 24, 24, 45, 73), (1, 1, 0, 48, 75), (1, 7, 2, 2, 89), (1, 7, 2, 23, 86), (1, 7, 2, 55, 70), (1, 13, 7, 22, 86), (1, 13, 7, 34, 82), (1, 17, 12, 27, 84), (1, 17, 12, 51, 72), (1, 23, 22, 7, 86), (1, 23, 22, 46, 73), (1, 25, 26, 23, 82), (1, 31, 40, 20, 77), (1, 35, 51, 12, 72), (1, 37, 57, 18, 66), (1, 37, 57, 42, 54), (1, 41, 70, 2, 55), (1, 41, 70, 23, 50), (1, 43, 77, 8, 44), (1, 43, 77, 20, 40), (2, 14, 8, 25, 85), (2, 14, 8, 31, 83), (2, 14, 8, 53, 71), (2, 22, 20, 17, 85), (2, 22, 20, 25, 83), (2, 22, 20, 55, 67), (2, 46, 88, 1, 13), (2, 46, 88, 7, 11), (3, 9, 3, 28, 84), (3, 27, 30, 15, 82), (3, 39, 63, 6, 62), (3, 39, 63, 42, 46), (3, 45, 84, 3, 28), (3, 45, 84, 8, 27), (4, 20, 16, 23, 83), (4, 44, 80, 7, 35), (5, 11, 4, 8, 85), (5, 11, 4, 20, 83), (5, 17, 11, 28, 80), (5, 19, 14, 47, 70), (5, 35, 50, 31, 62), (6, 30, 36, 3, 73), (6, 30, 36, 37, 63), (6, 42, 72, 9, 37), (6, 42, 72, 15, 35), (6, 42, 72, 19, 33), (7, 17, 10, 10, 73), (7, 17, 10, 23, 70), (7, 37, 55, 2, 50), (7, 41, 68, 8, 29), (7, 41, 68, 11, 28), (8, 16, 8, 7, 61), (8, 16, 8, 17, 59), (8, 16, 8, 31, 53), (8, 16, 8, 37, 49), (8, 32, 40, 5, 47), (9, 9, 0, 0, 37), (9, 9, 0, 12, 35), (9, 27, 27, 8, 24)]⟩,
-   ⟨64, 4851, 8, 41, 69, [(1, 1, 0, 19, 67), (1, 1, 0, 25, 65), (1, 1, 0, 37, 59), (1, 5, 1, 15, 68), (1, 5, 1, 40, 57), (1, 11, 5, 8, 69), (1, 11, 5, 27, 64), (1, 11, 5, 35, 60), (1, 13, 7, 24, 65), (1, 17, 12, 35, 59), (1, 17, 12, 41, 55), (1, 19, 15, 1, 68), (1, 19, 15, 20, 65), (1, 19, 15, 23, 64), (1, 19, 15, 40, 55), (1, 29, 35, 5, 60), (1, 29, 35, 12, 59), (1, 29, 35, 32, 51), (1, 29, 35, 40, 45), (1, 31, 40, 1, 57), (1, 31, 40, 15, 55), (1, 31, 40, 21, 53), (1, 31, 40, 35, 45), (1, 35, 51, 20, 43), (1, 35, 51, 32, 35), (1, 37, 57, 1, 40), (3, 3, 0, 3, 69), (3, 3, 0, 39, 57), (3, 9, 3, 0, 69), (3, 15, 9, 33, 60), (3, 33, 45, 12, 51), (3, 33, 45, 21, 48), (3, 39, 63, 15, 24), (5, 5, 0, 1, 65), (5, 7, 1, 0, 65), (5, 7, 1, 16, 63), (5, 7, 1, 25, 60), (5, 7, 1, 33, 56), (5, 7, 1, 39, 52), (5, 11, 4, 27, 59), (5, 11, 4, 31, 57), (5, 17, 11, 3, 64), (5, 17, 11, 36, 53), (5, 23, 21, 8, 61), (5, 23, 21, 43, 44), (5, 25, 25, 1, 60), (5, 25, 25, 24, 55), (5, 31, 39, 1, 52), (5, 31, 39, 32, 41), (5, 37, 56, 1, 33), (5, 37, 56, 19, 27), (7, 7, 0, 7, 49), (7, 7, 0, 35, 35), (7, 11, 3, 29, 40), (7, 13, 5, 11, 48), (7, 13, 5, 20, 45), (7, 13, 5, 24, 43), (7, 19, 13, 16, 45), (7, 23, 20, 5, 45), (7, 23, 20, 23, 39), (7, 23, 20, 31, 33), (7, 25, 24, 5, 43), (7, 29, 33, 20, 31), (7, 35, 49, 0, 7)]⟩,
-   ⟨65, 5346, 8, 42, 73, [(0, 24, 24, 3, 69), (0, 24, 24, 39, 57), (1, 1, 0, 4, 73), (1, 1, 0, 47, 56), (1, 7, 2, 21, 70), (1, 19, 15, 32, 64), (1, 23, 22, 10, 69), (1, 41, 70, 2, 21), (1, 41, 70, 11, 18), (2, 2, 0, 1, 73), (2, 2, 0, 17, 71), (2, 2, 0, 29, 67), (2, 2, 0, 43, 59), (2, 10, 4, 33, 65), (2, 14, 8, 15, 71), (2, 22, 20, 13, 69), (2, 22, 20, 21, 67), (2, 22, 20, 31, 63), (2, 22, 20, 41, 57), (2, 26, 28, 39, 55), (2, 34, 48, 1, 55), (2, 34, 48, 25, 49), (2, 38, 60, 7, 41), (2, 38, 60, 19, 37), (3, 3, 0, 9, 72), (3, 3, 0, 36, 63), (3, 9, 3, 30, 66), (3, 15, 9, 0, 72), (3, 21, 18, 45, 54), (3, 27, 30, 3, 66), (3, 27, 30, 42, 51), (3, 33, 45, 18, 54), (3, 39, 63, 0, 36), (4, 4, 0, 7, 71), (4, 4, 0, 37, 61), (4, 20, 16, 45, 53), (5, 5, 0, 25, 64), (5, 11, 4, 9, 68), (5, 11, 4, 48, 49), (5, 13, 6, 14, 67), (5, 13, 6, 29, 62), (5, 19, 14, 6, 67), (5, 19, 14, 13, 66), (5, 19, 14, 45, 50), (5, 25, 25, 0, 64), (5, 31, 39, 8, 56), (5, 31, 39, 40, 40), (5, 35, 50, 14, 45), (5, 37, 56, 8, 39), (5, 37, 56, 17, 36), (6, 6, 0, 9, 63), (6, 6, 0, 45, 45), (6, 30, 36, 27, 45), (7, 13, 5, 2, 54), (7, 13, 5, 34, 42), (7, 17, 10, 6, 53), (7, 17, 10, 27, 46), (7, 23, 20, 12, 49), (7, 23, 20, 32, 39), (7, 29, 33, 16, 40), (7, 35, 49, 12, 20), (8, 8, 0, 5, 35), (8, 8, 0, 17, 31), (8, 8, 0, 25, 25), (8, 16, 8, 15, 31)]⟩,
-   ⟨66, 5746, 8, 43, 75, [(0, 0, 0, 11, 75), (0, 0, 0, 39, 65), (0, 0, 0, 45, 61), (1, 7, 2, 29, 70), (1, 13, 7, 40, 64), (1, 23, 22, 19, 70), (1, 25, 26, 13, 70), (1, 25, 26, 35, 62), (1, 29, 35, 26, 62), (1, 29, 35, 34, 58), (1, 31, 40, 7, 64), (1, 31, 40, 44, 47), (1, 41, 70, 2, 29), (1, 41, 70, 13, 26), (1, 41, 70, 19, 22), (2, 10, 4, 35, 67), (2, 14, 8, 25, 71), (2, 22, 20, 1, 73), (2, 22, 20, 17, 71), (2, 22, 20, 29, 67), (2, 22, 20, 43, 59), (2, 26, 28, 35, 61), (3, 15, 9, 20, 72), (3, 21, 18, 21, 70), (3, 27, 30, 2, 69), (3, 27, 30, 43, 54), (3, 39, 63, 20, 36), (4, 4, 0, 27, 69), (4, 4, 0, 39, 63), (4, 20, 16, 47, 55), (5, 5, 0, 39, 60), (5, 7, 1, 32, 64), (5, 11, 4, 8, 71), (5, 11, 4, 49, 52), (5, 13, 6, 18, 69), (5, 13, 6, 27, 66), (5, 17, 11, 10, 70), (5, 17, 11, 34, 62), (5, 17, 11, 50, 50), (5, 19, 14, 5, 70), (5, 19, 14, 38, 59), (5, 19, 14, 46, 53), (5, 23, 21, 18, 66), (5, 23, 21, 42, 54), (5, 25, 25, 20, 64), (5, 29, 34, 11, 62), (5, 29, 34, 22, 59), (5, 29, 34, 34, 53), (5, 29, 34, 43, 46), (5, 31, 39, 0, 60), (5, 31, 39, 36, 48), (5, 35, 50, 11, 50), (5, 37, 56, 7, 44), (5, 37, 56, 31, 32), (5, 41, 69, 6, 18), (6, 6, 0, 15, 65), (6, 6, 0, 27, 61), (6, 6, 0, 43, 51), (6, 18, 12, 9, 65), (7, 19, 13, 26, 50), (7, 31, 38, 26, 35), (7, 37, 55, 8, 16), (8, 16, 8, 19, 35), (8, 16, 8, 25, 31), (8, 32, 40, 1, 7), (8, 32, 40, 5, 5)]⟩,
-   ⟨67, 6006, 8, 43, 77, [(1, 1, 0, 23, 74), (1, 1, 0, 26, 73), (1, 7, 2, 15, 76), (1, 7, 2, 49, 60), (1, 13, 7, 40, 66), (1, 17, 12, 31, 70), (1, 19, 15, 2, 76), (1, 19, 15, 34, 68), (1, 19, 15, 44, 62), (1, 23, 22, 36, 65), (1, 25, 26, 0, 73), (1, 25, 26, 48, 55), (1, 31, 40, 7, 66), (1, 31, 40, 34, 57), (1, 37, 57, 16, 50), (1, 37, 57, 34, 40), (1, 41, 70, 4, 33), (1, 41, 70, 9, 32), (1, 41, 70, 12, 31), (1, 41, 70, 23, 24), (4, 8, 2, 11, 75), (4, 8, 2, 39, 65), (4, 8, 2, 45, 61), (4, 16, 10, 5, 75), (4, 16, 10, 41, 63), (4, 16, 10, 49, 57), (4, 32, 42, 31, 55), (4, 40, 66, 5, 37), (4, 40, 66, 13, 35), (5, 5, 0, 34, 65), (5, 7, 1, 14, 72), (5, 7, 1, 32, 66), (5, 11, 4, 6, 73), (5, 11, 4, 18, 71), (5, 11, 4, 39, 62), (5, 11, 4, 46, 57), (5, 13, 6, 4, 73), (5, 13, 6, 47, 56), (5, 19, 14, 1, 72), (5, 19, 14, 12, 71), (5, 19, 14, 33, 64), (5, 19, 14, 44, 57), (5, 25, 25, 20, 66), (5, 25, 25, 34, 60), (5, 29, 34, 0, 65), (5, 29, 34, 16, 63), (5, 29, 34, 25, 60), (5, 29, 34, 33, 56), (5, 29, 34, 39, 52), (5, 31, 39, 4, 62), (5, 31, 39, 34, 52), (5, 37, 56, 6, 47), (5, 37, 56, 33, 34), (7, 17, 10, 16, 57), (7, 17, 10, 36, 47), (7, 23, 20, 17, 54), (7, 23, 20, 33, 46), (7, 25, 24, 2, 55), (7, 25, 24, 23, 50), (7, 29, 33, 4, 50), (7, 29, 33, 20, 46), (7, 31, 38, 15, 44), (7, 37, 55, 2, 24), (7, 37, 55, 16, 18), (8, 20, 14, 25, 33), (8, 28, 30, 7, 31), (8, 28, 30, 13, 29)]⟩,
-   ⟨68, 4266, 8, 40, 65, [(0, 24, 24, 21, 57), (0, 24, 24, 33, 51), (1, 1, 0, 13, 64), (1, 1, 0, 28, 59), (1, 5, 1, 30, 58), (1, 5, 1, 42, 50), (1, 7, 2, 6, 65), (1, 11, 5, 12, 64), (1, 11, 5, 44, 48), (1, 17, 12, 5, 64), (1, 17, 12, 20, 61), (1, 19, 15, 14, 62), (1, 19, 15, 26, 58), (1, 25, 26, 15, 58), (1, 25, 26, 33, 50), (1, 31, 40, 8, 51), (1, 31, 40, 19, 48), (1, 31, 40, 27, 44), (1, 31, 40, 36, 37), (1, 35, 51, 8, 40), (2, 2, 0, 5, 65), (2, 2, 0, 23, 61), (2, 2, 0, 35, 55), (2, 2, 0, 43, 49), (2, 10, 4, 3, 65), (2, 10, 4, 45, 47), (2, 26, 28, 21, 55), (2, 38, 60, 5, 25), (2, 38, 60, 11, 23), (2, 38, 60, 17, 19), (3, 9, 3, 24, 60), (3, 27, 30, 6, 57), (3, 27, 30, 39, 42), (4, 4, 0, 17, 61), (4, 4, 0, 23, 59), (4, 20, 16, 27, 55), (4, 28, 32, 31, 45), (5, 11, 4, 5, 60), (5, 11, 4, 12, 59), (5, 11, 4, 32, 51), (5, 11, 4, 40, 45), (5, 19, 14, 9, 58), (5, 19, 14, 14, 57), (5, 19, 14, 23, 54), (5, 19, 14, 41, 42), (5, 23, 21, 8, 56), (5, 23, 21, 40, 40), (5, 25, 25, 10, 54), (5, 25, 25, 30, 46), (5, 31, 39, 2, 46), (5, 31, 39, 26, 38), (5, 37, 56, 8, 21), (5, 37, 56, 12, 19), (6, 18, 12, 15, 51), (7, 7, 0, 4, 43), (7, 7, 0, 29, 32), (7, 11, 3, 16, 40), (7, 17, 10, 1, 42), (7, 17, 10, 26, 33), (7, 19, 13, 20, 36), (7, 23, 20, 13, 36), (7, 23, 20, 21, 32), (7, 25, 24, 8, 35), (7, 29, 33, 10, 26), (7, 31, 38, 14, 15), (8, 8, 0, 1, 13), (8, 8, 0, 7, 11), (8, 16, 8, 5, 9)]⟩,
-   ⟨69, 3906, 7, 39, 62, [(0, 24, 24, 9, 57), (0, 24, 24, 27, 51), (1, 5, 1, 40, 48), (1, 11, 5, 6, 62), (1, 11, 5, 42, 46), (1, 13, 7, 16, 60), (1, 17, 12, 25, 56), (1, 25, 26, 27, 50), (1, 31, 40, 1, 48), (1, 31, 40, 28, 39), (1, 37, 57, 16, 20), (2, 2, 0, 13, 61), (2, 2, 0, 41, 47), (2, 10, 4, 25, 57), (2, 10, 4, 43, 45), (2, 14, 8, 35, 51), (2, 22, 20, 3, 59), (2, 22, 20, 33, 49), (2, 26, 28, 9, 55), (2, 34, 48, 19, 35), (2, 34, 48, 25, 31), (2, 38, 60, 1, 17), (2, 38, 60, 11, 13), (3, 3, 0, 15, 60), (3, 3, 0, 24, 57), (3, 3, 0, 39, 48), (3, 9, 3, 30, 54), (3, 15, 9, 12, 60), (3, 21, 18, 30, 51), (3, 27, 30, 3, 54), (3, 27, 30, 18, 51), (3, 27, 30, 30, 45), (3, 33, 45, 6, 42), (3, 33, 45, 30, 30), (4, 4, 0, 13, 59), (4, 4, 0, 25, 55), (4, 4, 0, 29, 53), (4, 20, 16, 37, 45), (4, 28, 32, 5, 51), (4, 28, 32, 15, 49), (5, 5, 0, 16, 55), (5, 5, 0, 40, 41), (5, 7, 1, 12, 56), (5, 7, 1, 24, 52), (5, 11, 4, 4, 57), (5, 11, 4, 31, 48), (5, 19, 14, 13, 54), (5, 19, 14, 22, 51), (5, 29, 34, 3, 46), (5, 29, 34, 10, 45), (5, 29, 34, 19, 42), (5, 29, 34, 30, 35), (5, 37, 56, 1, 12), (5, 37, 56, 8, 9), (6, 6, 0, 3, 51), (6, 6, 0, 33, 39), (6, 18, 12, 21, 45), (6, 30, 36, 15, 33), (7, 13, 5, 6, 38), (7, 13, 5, 18, 34), (7, 17, 10, 6, 37), (7, 17, 10, 26, 27), (7, 23, 20, 4, 33), (7, 23, 20, 9, 32), (7, 23, 20, 12, 31), (7, 23, 20, 23, 24), (7, 25, 24, 20, 23), (7, 29, 33, 4, 20), (7, 31, 38, 5, 6)]⟩,
-   ⟨70, 7090, 9, 45, 84, [(0, 0, 0, 23, 81), (0, 0, 0, 51, 67), (0, 24, 24, 45, 67), (1, 7, 2, 14, 83), (1, 7, 2, 19, 82), (1, 7, 2, 34, 77), (1, 7, 2, 58, 61), (1, 23, 22, 26, 77), (1, 23, 22, 46, 67), (1, 25, 26, 22, 77), (1, 29, 35, 50, 58), (1, 43, 77, 2, 34), (1, 43, 77, 22, 26), (2, 10, 4, 13, 83), (2, 14, 8, 11, 83), (2, 14, 8, 41, 73), (2, 26, 28, 7, 79), (2, 26, 28, 19, 77), (2, 26, 28, 31, 73), (2, 26, 28, 53, 59), (2, 34, 48, 3, 69), (2, 34, 48, 39, 57), (2, 38, 60, 15, 57), (3, 15, 9, 48, 68), (3, 27, 30, 5, 78), (3, 27, 30, 22, 75), (5, 7, 1, 8, 80), (5, 11, 4, 7, 80), (5, 17, 11, 38, 70), (5, 17, 11, 50, 62), (5, 19, 14, 37, 70), (5, 25, 25, 8, 76), (5, 25, 25, 52, 56), (5, 29, 34, 50, 53), (5, 35, 50, 11, 62), (5, 35, 50, 22, 59), (5, 35, 50, 34, 53), (5, 35, 50, 43, 46), (5, 37, 56, 25, 52), (5, 43, 76, 8, 25), (5, 43, 76, 17, 20), (6, 6, 0, 13, 75), (6, 18, 12, 5, 75), (6, 18, 12, 41, 63), (6, 18, 12, 49, 57), (6, 30, 36, 3, 67), (6, 30, 36, 23, 63), (6, 42, 72, 9, 23), (6, 42, 72, 13, 21), (7, 7, 0, 33, 60), (7, 11, 3, 18, 66), (7, 11, 3, 42, 54), (7, 17, 10, 10, 67), (7, 17, 10, 35, 58), (7, 19, 13, 26, 62), (7, 19, 13, 34, 58), (7, 23, 20, 8, 65), (7, 25, 24, 12, 63), (7, 29, 33, 0, 60), (7, 29, 33, 36, 48), (7, 37, 55, 8, 40), (7, 41, 68, 1, 8), (7, 41, 68, 4, 7), (8, 16, 8, 11, 53), (8, 16, 8, 23, 49), (8, 32, 40, 5, 37), (8, 32, 40, 13, 35), (9, 9, 0, 0, 23), (9, 15, 6, 3, 22), (9, 15, 6, 13, 18)]⟩]
-
-def tab7 : List Ent :=
-  [⟨71, 5526, 8, 42, 74, [(0, 12, 6, 27, 69), (0, 12, 6, 39, 63), (0, 36, 54, 3, 51), (0, 36, 54, 33, 39), (1, 1, 0, 7, 74), (1, 1, 0, 14, 73), (1, 1, 0, 22, 71), (1, 1, 0, 25, 70), (1, 1, 0, 41, 62), (1, 1, 0, 50, 55), (1, 5, 1, 30, 68), (1, 7, 2, 36, 65), (1, 13, 7, 0, 74), (1, 13, 7, 24, 70), (1, 17, 12, 34, 65), (1, 19, 15, 20, 70), (1, 19, 15, 26, 68), (1, 19, 15, 44, 58), (1, 23, 22, 0, 71), (1, 25, 26, 15, 68), (1, 25, 26, 40, 57), (1, 31, 40, 9, 62), (1, 31, 40, 26, 57), (1, 31, 40, 30, 55), (1, 37, 57, 26, 40), (1, 41, 70, 0, 25), (1, 41, 70, 7, 24), (1, 41, 70, 15, 20), (3, 3, 0, 33, 66), (3, 15, 9, 42, 60), (3, 21, 18, 39, 60), (3, 27, 30, 24, 63), (3, 27, 30, 36, 57), (3, 39, 63, 24, 30), (4, 8, 2, 15, 71), (4, 32, 42, 5, 59), (4, 40, 66, 17, 25), (5, 5, 0, 1, 70), (5, 5, 0, 26, 65), (5, 5, 0, 49, 50), (5, 7, 1, 0, 70), (5, 7, 1, 42, 56), (5, 11, 4, 23, 66), (5, 11, 4, 39, 58), (5, 19, 14, 9, 68), (5, 19, 14, 48, 49), (5, 25, 25, 26, 60), (5, 31, 39, 4, 58), (5, 31, 39, 26, 52), (5, 31, 39, 38, 44), (5, 35, 50, 0, 49), (5, 37, 56, 1, 42), (5, 37, 56, 26, 33), (7, 7, 0, 10, 55), (7, 7, 0, 25, 50), (7, 7, 0, 38, 41), (7, 17, 10, 0, 55), (7, 17, 10, 33, 44), (7, 23, 20, 15, 50), (7, 23, 20, 18, 49), (7, 23, 20, 31, 42), (7, 25, 24, 7, 50), (7, 29, 33, 10, 44), (7, 31, 38, 0, 41), (7, 31, 38, 9, 40), (7, 35, 49, 18, 20), (7, 37, 55, 0, 10), (7, 37, 55, 6, 8), (8, 20, 14, 3, 35), (8, 28, 30, 1, 23), (8, 28, 30, 13, 19)]⟩,
-   ⟨72, 4626, 8, 41, 68, [(0, 0, 0, 45, 51), (0, 24, 24, 9, 63), (0, 24, 24, 45, 45), (1, 1, 0, 1, 68), (1, 1, 0, 20, 65), (1, 1, 0, 23, 64), (1, 1, 0, 40, 55), (1, 5, 1, 0, 68), (1, 5, 1, 32, 60), (1, 7, 2, 30, 61), (1, 17, 12, 16, 65), (1, 23, 22, 35, 54), (1, 23, 22, 45, 46), (1, 29, 35, 6, 58), (1, 29, 35, 22, 54), (1, 29, 35, 30, 50), (1, 31, 40, 0, 55), (1, 31, 40, 33, 44), (2, 2, 0, 11, 67), (2, 2, 0, 47, 49), (2, 10, 4, 25, 63), (2, 14, 8, 39, 55), (2, 22, 20, 27, 59), (2, 22, 20, 31, 57), (2, 26, 28, 35, 51), (2, 34, 48, 25, 41), (2, 38, 60, 7, 31), (2, 38, 60, 13, 29), (3, 3, 0, 24, 63), (3, 3, 0, 36, 57), (3, 27, 30, 27, 54), (3, 39, 63, 0, 24), (4, 20, 16, 33, 55), (5, 5, 0, 40, 49), (5, 7, 1, 20, 60), (5, 7, 1, 36, 52), (5, 11, 4, 4, 63), (5, 11, 4, 41, 48), (5, 13, 6, 11, 62), (5, 13, 6, 22, 59), (5, 13, 6, 34, 53), (5, 13, 6, 43, 46), (5, 17, 11, 6, 62), (5, 17, 11, 42, 46), (5, 19, 14, 18, 59), (5, 19, 14, 21, 58), (5, 23, 21, 14, 58), (5, 23, 21, 38, 46), (5, 29, 34, 6, 53), (5, 29, 34, 27, 46), (5, 37, 56, 9, 28), (5, 37, 56, 17, 24), (6, 6, 0, 9, 57), (6, 6, 0, 27, 51), (6, 30, 36, 3, 45), (7, 7, 0, 4, 47), (7, 7, 0, 17, 44), (7, 7, 0, 25, 40), (7, 11, 3, 10, 46), (7, 17, 10, 3, 46), (7, 17, 10, 10, 45), (7, 17, 10, 19, 42), (7, 17, 10, 30, 35), (7, 19, 13, 30, 34), (7, 23, 20, 12, 41), (7, 23, 20, 15, 40), (7, 23, 20, 23, 36), (7, 25, 24, 7, 40), (7, 25, 24, 25, 32), (8, 8, 0, 1, 23), (8, 8, 0, 13, 19), (8, 16, 8, 5, 21)]⟩,
-   ⟨73, 7686, 9, 46, 87, [(0, 12, 6, 9, 87), (0, 12, 6, 33, 81), (0, 12, 6, 45, 75), (0, 36, 54, 3, 69), (0, 36, 54, 39, 57), (1, 1, 0, 17, 86), (1, 1, 0, 31, 82), (1, 1, 0, 38, 79), (1, 1, 0, 47, 74), (1, 5, 1, 40, 78), (1, 5, 1, 50, 72), (1, 7, 2, 25, 84), (1, 17, 12, 50, 71), (1, 19, 15, 8, 86), (1, 19, 15, 58, 64), (1, 31, 40, 1, 78), (1, 31, 40, 46, 63), (1, 37, 57, 44, 50), (1, 41, 70, 9, 52), (1, 41, 70, 24, 47), (3, 3, 0, 6, 87), (3, 3, 0, 39, 78), (3, 3, 0, 57, 66), (3, 21, 18, 15, 84), (3, 27, 30, 12, 81), (3, 27, 30, 39, 72), (3, 39, 63, 6, 60), (3, 45, 84, 15, 18), (4, 16, 10, 21, 83), (4, 16, 10, 33, 79), (4, 32, 42, 25, 71), (4, 40, 66, 7, 55), (4, 40, 66, 35, 43), (5, 7, 1, 2, 84), (5, 7, 1, 52, 66), (5, 11, 4, 22, 81), (5, 11, 4, 31, 78), (5, 13, 6, 25, 80), (5, 13, 6, 28, 79), (5, 13, 6, 49, 68), (5, 19, 14, 33, 76), (5, 19, 14, 41, 72), (5, 25, 25, 6, 80), (5, 29, 34, 24, 73), (5, 29, 34, 44, 63), (5, 31, 39, 8, 74), (5, 31, 39, 38, 64), (5, 35, 50, 31, 60), (5, 37, 56, 9, 62), (5, 37, 56, 26, 57), (5, 37, 56, 30, 55), (5, 43, 76, 14, 33), (5, 43, 76, 18, 31), (7, 17, 10, 1, 72), (7, 17, 10, 12, 71), (7, 17, 10, 33, 64), (7, 17, 10, 44, 57), (7, 23, 20, 23, 66), (7, 23, 20, 39, 58), (7, 25, 24, 22, 65), (7, 25, 24, 47, 50), (7, 29, 33, 10, 64), (7, 37, 55, 12, 46), (7, 37, 55, 18, 44), (7, 41, 68, 6, 25), (8, 20, 14, 37, 45), (8, 28, 30, 17, 49), (8, 28, 30, 29, 43), (9, 9, 0, 6, 33), (9, 9, 0, 15, 30), (9, 15, 6, 0, 33), (9, 21, 15, 0, 30), (9, 21, 15, 18, 24)]⟩,
-   ⟨74, 6570, 9, 45, 81, [(0, 0, 0, 3, 81), (0, 0, 0, 51, 63), (0, 24, 24, 45, 63), (1, 1, 0, 13, 80), (1, 5, 1, 22, 78), (1, 7, 2, 2, 81), (1, 7, 2, 18, 79), (1, 7, 2, 33, 74), (1, 7, 2, 47, 66), (1, 11, 5, 12, 80), (1, 17, 12, 5, 80), (1, 17, 12, 44, 67), (1, 17, 12, 52, 61), (1, 19, 15, 38, 70), (1, 19, 15, 50, 62), (1, 23, 22, 1, 78), (1, 23, 22, 46, 63), (1, 31, 40, 37, 60), (1, 41, 70, 15, 38), (1, 43, 77, 8, 24), (2, 2, 0, 25, 77), (2, 2, 0, 35, 73), (2, 22, 20, 15, 77), (2, 22, 20, 23, 75), (2, 26, 28, 21, 73), (2, 26, 28, 27, 71), (2, 34, 48, 5, 65), (2, 34, 48, 23, 61), (2, 34, 48, 35, 55), (2, 34, 48, 43, 49), (3, 9, 3, 36, 72), (3, 15, 9, 18, 78), (3, 21, 18, 9, 78), (3, 21, 18, 54, 57), (4, 20, 16, 27, 73), (4, 20, 16, 53, 57), (4, 28, 32, 23, 69), (5, 5, 0, 4, 77), (5, 5, 0, 13, 76), (5, 5, 0, 43, 64), (5, 5, 0, 53, 56), (5, 11, 4, 0, 77), (5, 19, 14, 50, 57), (5, 29, 34, 42, 55), (5, 35, 50, 9, 58), (5, 35, 50, 14, 57), (5, 35, 50, 23, 54), (5, 35, 50, 41, 42), (5, 37, 56, 0, 53), (5, 37, 56, 28, 45), (5, 41, 69, 20, 28), (5, 43, 76, 0, 13), (5, 43, 76, 5, 12), (6, 6, 0, 45, 57), (6, 30, 36, 3, 63), (6, 30, 36, 27, 57), (6, 42, 72, 3, 9), (7, 11, 3, 8, 64), (7, 11, 3, 32, 56), (7, 17, 10, 10, 63), (7, 17, 10, 15, 62), (7, 19, 13, 20, 60), (7, 19, 13, 36, 52), (7, 23, 20, 13, 60), (7, 25, 24, 28, 53), (7, 31, 38, 15, 50), (7, 31, 38, 18, 49), (7, 31, 38, 31, 42), (7, 35, 49, 2, 42), (7, 35, 49, 18, 38), (8, 8, 0, 25, 43), (8, 16, 8, 3, 49), (8, 16, 8, 27, 41), (9, 9, 0, 0, 3)]⟩,
-   ⟨75, 8820, 9, 48, 93, [(0, 0, 0, 42, 84), (0, 12, 6, 60, 72), (0, 24, 24, 12, 90), (0, 36, 54, 48, 60), (1, 5, 1, 13, 93), (1, 11, 5, 35, 87), (1, 13, 7, 11, 93), (1, 13, 7, 47, 81), (1, 19, 15, 37, 85), (1, 29, 35, 5, 87), (1, 35, 51, 17, 77), (1, 37, 57, 23, 71), (1, 37, 57, 43, 61), (1, 43, 77, 9, 53), (1, 43, 77, 17, 51), (1, 43, 77, 37, 39), (2, 10, 4, 18, 92), (2, 10, 4, 52, 78), (2, 26, 28, 36, 82), (2, 26, 28, 44, 78), (2, 34, 48, 10, 80), (2, 34, 48, 32, 74), (2, 34, 48, 40, 70), (2, 34, 48, 56, 58), (2, 38, 60, 50, 52), (2, 46, 88, 6, 32), (2, 46, 88, 22, 24), (3, 9, 3, 9, 93), (3, 9, 3, 63, 69), (3, 15, 9, 3, 93), (3, 15, 9, 33, 87), (3, 33, 45, 33, 75), (3, 39, 63, 3, 69), (3, 39, 63, 39, 57), (4, 4, 0, 10, 92), (4, 16, 10, 0, 92), (4, 28, 32, 12, 86), (4, 28, 32, 22, 84), (4, 28, 32, 42, 76), (4, 28, 32, 54, 68), (4, 32, 42, 20, 80), (4, 32, 42, 32, 76), (4, 32, 42, 52, 64), (4, 44, 80, 20, 42), (5, 7, 1, 25, 87), (5, 7, 1, 63, 65), (5, 23, 21, 23, 85), (5, 25, 25, 1, 87), (5, 25, 25, 53, 69), (5, 41, 69, 25, 53), (5, 41, 69, 35, 47), (6, 18, 12, 18, 84), (6, 18, 12, 36, 78), (6, 30, 36, 12, 78), (6, 42, 72, 6, 48), (6, 42, 72, 24, 42), (7, 11, 3, 13, 79), (7, 11, 3, 37, 71), (7, 19, 13, 3, 79), (7, 19, 13, 25, 75), (7, 19, 13, 45, 65), (7, 29, 33, 1, 73), (7, 29, 33, 17, 71), (7, 29, 33, 29, 67), (7, 29, 33, 43, 59), (7, 35, 49, 7, 63), (7, 37, 55, 37, 45), (7, 43, 75, 13, 25), (8, 8, 0, 10, 68), (8, 16, 8, 6, 68), (8, 16, 8, 36, 58), (8, 40, 64, 12, 22), (9, 21, 15, 3, 45), (9, 27, 27, 3, 39), (9, 27, 27, 21, 33)]⟩,
-   ⟨76, 9426, 9, 49, 97, [(1, 1, 0, 4, 97), (1, 1, 0, 20, 95), (1, 1, 0, 31, 92), (1, 1, 0, 41, 88), (1, 1, 0, 55, 80), (1, 1, 0, 64, 73), (1, 7, 2, 45, 86), (1, 13, 7, 60, 76), (1, 17, 12, 16, 95), (1, 23, 22, 29, 90), (1, 25, 26, 10, 93), (1, 25, 26, 45, 82), (1, 29, 35, 10, 90), (1, 29, 35, 46, 78), (1, 29, 35, 62, 66), (1, 31, 40, 9, 88), (1, 31, 40, 16, 87), (1, 31, 40, 60, 65), (1, 35, 51, 10, 82), (1, 37, 57, 20, 76), (1, 41, 70, 6, 67), (1, 41, 70, 13, 66), (1, 41, 70, 45, 50), (1, 47, 92, 0, 31), (2, 2, 0, 1, 97), (2, 2, 0, 59, 77), (2, 14, 8, 61, 75), (2, 22, 20, 19, 93), (2, 22, 20, 27, 91), (2, 22, 20, 33, 89), (2, 22, 20, 63, 71), (2, 46, 88, 21, 35), (4, 20, 16, 45, 83), (4, 28, 32, 15, 89), (4, 44, 80, 13, 51), (4, 44, 80, 33, 41), (5, 5, 0, 49, 80), (5, 5, 0, 55, 76), (5, 13, 6, 22, 91), (5, 13, 6, 37, 86), (5, 19, 14, 18, 91), (5, 19, 14, 62, 69), (5, 35, 50, 26, 75), (5, 41, 69, 14, 62), (5, 41, 69, 26, 58), (5, 43, 76, 0, 55), (5, 43, 76, 33, 44), (5, 47, 91, 6, 22), (5, 47, 91, 14, 18), (7, 7, 0, 25, 80), (7, 7, 0, 28, 79), (7, 7, 0, 49, 68), (7, 11, 3, 46, 70), (7, 17, 10, 6, 83), (7, 17, 10, 29, 78), (7, 17, 10, 45, 70), (7, 19, 13, 50, 66), (7, 23, 20, 8, 81), (7, 23, 20, 15, 80), (7, 23, 20, 36, 73), (7, 23, 20, 55, 60), (7, 25, 24, 7, 80), (7, 31, 38, 35, 66), (7, 35, 49, 0, 68), (7, 35, 49, 32, 60), (7, 37, 55, 20, 60), (7, 37, 55, 36, 52), (7, 41, 68, 0, 49), (8, 8, 0, 1, 73), (8, 8, 0, 17, 71), (8, 8, 0, 29, 67), (8, 8, 0, 43, 59), (8, 16, 8, 15, 71), (8, 32, 40, 3, 61), (8, 32, 40, 39, 47), (8, 40, 64, 3, 35)]⟩,
-   ⟨77, 6426, 8, 44, 80, [(0, 24, 24, 15, 75), (0, 24, 24, 33, 69), (0, 24, 24, 51, 57), (1, 1, 0, 5, 80), (1, 1, 0, 44, 67), (1, 1, 0, 52, 61), (1, 7, 2, 39, 70), (1, 11, 5, 0, 80), (1, 11, 5, 48, 64), (1, 13, 7, 30, 74), (1, 23, 22, 30, 71), (1, 23, 22, 54, 55), (1, 25, 26, 50, 57), (1, 29, 35, 4, 72), (1, 29, 35, 24, 68), (1, 29, 35, 40, 60), (1, 31, 40, 8, 69), (1, 31, 40, 27, 64), (1, 31, 40, 35, 60), (1, 37, 57, 26, 50), (1, 41, 70, 2, 39), (1, 41, 70, 9, 38), (1, 41, 70, 25, 30), (2, 2, 0, 13, 79), (2, 2, 0, 37, 71), (2, 22, 20, 9, 77), (2, 22, 20, 39, 67), (2, 26, 28, 1, 75), (2, 26, 28, 51, 55), (2, 34, 48, 25, 59), (2, 38, 60, 1, 53), (2, 38, 60, 31, 43), (3, 27, 30, 33, 66), (4, 4, 0, 29, 73), (4, 4, 0, 41, 67), (4, 20, 16, 17, 75), (5, 5, 0, 5, 76), (5, 7, 1, 18, 74), (5, 7, 1, 30, 70), (5, 7, 1, 38, 66), (5, 11, 4, 3, 76), (5, 11, 4, 32, 69), (5, 11, 4, 36, 67), (5, 11, 4, 48, 59), (5, 13, 6, 17, 74), (5, 13, 6, 49, 58), (5, 29, 34, 17, 66), (5, 29, 34, 26, 63), (5, 35, 50, 30, 49), (5, 37, 56, 8, 51), (5, 37, 56, 19, 48), (5, 37, 56, 27, 44), (5, 37, 56, 36, 37), (5, 41, 69, 4, 32), (5, 41, 69, 16, 28), (5, 43, 76, 0, 5), (5, 43, 76, 3, 4), (6, 18, 12, 15, 69), (7, 13, 5, 20, 60), (7, 13, 5, 36, 52), (7, 17, 10, 9, 62), (7, 17, 10, 26, 57), (7, 17, 10, 30, 55), (7, 19, 13, 16, 60), (7, 23, 20, 5, 60), (7, 23, 20, 12, 59), (7, 23, 20, 32, 51), (7, 23, 20, 40, 45), (7, 25, 24, 40, 43), (7, 31, 38, 9, 50), (7, 31, 38, 30, 41), (7, 37, 55, 10, 30), (7, 37, 55, 18, 26), (8, 8, 0, 11, 47), (8, 8, 0, 31, 37), (8, 32, 40, 1, 27), (8, 32, 40, 17, 21)]⟩,
-   ⟨78, 7426, 9, 46, 86, [(0, 24, 24, 17, 81), (0, 24, 24, 35, 75), (0, 24, 24, 39, 73), (1, 5, 1, 32, 80), (1, 7, 2, 5, 86), (1, 7, 2, 14, 85), (1, 11, 5, 2, 86), (1, 11, 5, 26, 82), (1, 11, 5, 50, 70), (1, 13, 7, 40, 76), (1, 17, 12, 15, 84), (1, 19, 15, 12, 84), (1, 19, 15, 60, 60), (1, 25, 26, 5, 82), (1, 25, 26, 43, 70), (1, 31, 40, 7, 76), (1, 31, 40, 28, 71), (1, 31, 40, 40, 65), (1, 37, 57, 24, 60), (1, 41, 70, 5, 50), (1, 41, 70, 26, 43), (1, 41, 70, 34, 37), (2, 10, 4, 13, 85), (2, 14, 8, 11, 85), (2, 22, 20, 11, 83), (2, 22, 20, 41, 73), (2, 26, 28, 49, 65), (3, 3, 0, 17, 84), (3, 3, 0, 28, 81), (3, 3, 0, 48, 71), (3, 3, 0, 57, 64), (3, 27, 30, 19, 78), (3, 27, 30, 51, 62), (3, 45, 84, 0, 17), (3, 45, 84, 8, 15), (4, 20, 16, 5, 83), (5, 7, 1, 20, 80), (5, 7, 1, 32, 76), (5, 7, 1, 52, 64), (5, 19, 14, 26, 77), (5, 19, 14, 46, 67), (5, 25, 25, 20, 76), (5, 29, 34, 13, 74), (5, 29, 34, 34, 67), (5, 37, 56, 23, 56), (5, 37, 56, 31, 52), (5, 43, 76, 1, 32), (5, 43, 76, 8, 31), (5, 43, 76, 20, 25), (6, 6, 0, 33, 71), (6, 6, 0, 37, 69), (6, 18, 12, 19, 75), (6, 18, 12, 35, 69), (6, 30, 36, 45, 53), (7, 13, 5, 10, 70), (7, 13, 5, 34, 62), (7, 13, 5, 50, 50), (7, 17, 10, 5, 70), (7, 17, 10, 38, 59), (7, 17, 10, 46, 53), (7, 23, 20, 1, 68), (7, 23, 20, 20, 65), (7, 23, 20, 23, 64), (7, 23, 20, 40, 55), (7, 31, 38, 10, 59), (7, 35, 49, 32, 40), (7, 37, 55, 8, 44), (7, 37, 55, 20, 40), (7, 41, 68, 1, 20), (8, 8, 0, 9, 57), (8, 8, 0, 27, 51), (8, 32, 40, 7, 41), (8, 32, 40, 19, 37), (9, 9, 0, 9, 28), (9, 9, 0, 17, 24), (9, 15, 6, 10, 27), (9, 21, 15, 8, 24), (9, 27, 27, 6, 10)]⟩,
-   ⟨79, 9330, 9, 48, 96, [(1, 7, 2, 26, 93), (1, 7, 2, 35, 90), (1, 7, 2, 51, 82), (1, 13, 7, 8, 96), (1, 13, 7, 64, 72), (1, 19, 15, 52, 80), (1, 23, 22, 3, 94), (1, 23, 22, 14, 93), (1, 23, 22, 54, 77), (1, 23, 22, 66, 67), (1, 25, 26, 2, 93), (1, 25, 26, 42, 83), (1, 29, 35, 2, 90), (1, 35, 51, 2, 82), (1, 35, 51, 58, 58), (1, 43, 77, 6, 58), (1, 43, 77, 22, 54), (1, 43, 77, 30, 50), (1, 47, 92, 9, 28), (1, 47, 92, 17, 24), (2, 2, 0, 17, 95), (2, 10, 4, 63, 73), (2, 14, 8, 15, 95), (2, 14, 8, 41, 87), (2, 14, 8, 45, 85), (2, 14, 8, 67, 69), (2, 22, 20, 45, 83), (2, 26, 28, 31, 87), (2, 26, 28, 51, 77), (2, 34, 48, 11, 83), (2, 34, 48, 41, 73), (2, 38, 60, 35, 67), (2, 46, 88, 7, 39), (2, 46, 88, 27, 29), (4, 4, 0, 7, 95), (4, 4, 0, 43, 85), (4, 20, 16, 13, 93), (5, 5, 0, 28, 89), (5, 5, 0, 31, 88), (5, 7, 1, 48, 80), (5, 11, 4, 15, 92), (5, 13, 6, 38, 85), (5, 17, 11, 22, 90), (5, 17, 11, 50, 78), (5, 23, 21, 58, 70), (5, 25, 25, 32, 84), (5, 25, 25, 48, 76), (5, 29, 34, 18, 85), (5, 31, 39, 28, 80), (5, 35, 50, 11, 78), (5, 35, 50, 27, 74), (5, 35, 50, 38, 69), (5, 35, 50, 43, 66), (5, 37, 56, 40, 63), (5, 41, 69, 10, 62), (5, 41, 69, 38, 50), (5, 43, 76, 15, 52), (5, 43, 76, 25, 48), (5, 47, 91, 10, 18), (7, 7, 0, 23, 80), (7, 7, 0, 40, 73), (7, 7, 0, 52, 65), (7, 11, 3, 14, 82), (7, 11, 3, 38, 74), (7, 17, 10, 30, 77), (7, 19, 13, 6, 82), (7, 19, 13, 26, 78), (7, 19, 13, 54, 62), (7, 23, 20, 48, 65), (7, 25, 24, 32, 73), (7, 29, 33, 8, 76), (7, 29, 33, 52, 56), (7, 31, 38, 3, 74), (7, 31, 38, 42, 61), (7, 37, 55, 40, 48), (7, 41, 68, 1, 48), (7, 41, 68, 28, 39), (8, 8, 0, 47, 55), (8, 40, 64, 7, 33)]⟩,
-   ⟨80, 8026, 9, 47, 89, [(0, 0, 0, 49, 75), (0, 24, 24, 15, 85), (0, 24, 24, 39, 77), (0, 24, 24, 59, 63), (1, 7, 2, 10, 89), (1, 7, 2, 25, 86), (1, 11, 5, 16, 88), (1, 11, 5, 40, 80), (1, 13, 7, 50, 74), (1, 23, 22, 50, 71), (1, 25, 26, 25, 82), (1, 29, 35, 20, 80), (1, 29, 35, 32, 76), (1, 29, 35, 52, 64), (1, 31, 40, 5, 80), (1, 31, 40, 44, 67), (1, 31, 40, 52, 61), (1, 41, 70, 10, 55), (1, 41, 70, 25, 50), (1, 41, 70, 38, 41), (2, 2, 0, 21, 87), (2, 2, 0, 57, 69), (2, 14, 8, 5, 89), (2, 14, 8, 61, 65), (2, 22, 20, 37, 79), (2, 22, 20, 41, 77), (2, 26, 28, 1, 85), (2, 34, 48, 9, 75), (2, 38, 60, 21, 63), (3, 21, 18, 15, 86), (3, 27, 30, 22, 81), (3, 27, 30, 31, 78), (3, 33, 45, 12, 76), (3, 33, 45, 36, 68), (4, 20, 16, 17, 85), (4, 20, 16, 25, 83), (4, 20, 16, 55, 67), (4, 28, 32, 55, 61), (4, 44, 80, 1, 37), (4, 44, 80, 23, 29), (5, 7, 1, 2, 86), (5, 7, 1, 26, 82), (5, 7, 1, 50, 70), (5, 29, 34, 2, 79), (5, 29, 34, 49, 62), (5, 35, 50, 1, 70), (5, 35, 50, 26, 65), (5, 35, 50, 49, 50), (5, 37, 56, 13, 64), (5, 37, 56, 28, 59), (5, 43, 76, 5, 40), (5, 43, 76, 16, 37), (5, 43, 76, 20, 35), (5, 43, 76, 28, 29), (6, 6, 0, 13, 81), (6, 6, 0, 57, 59), (6, 18, 12, 5, 81), (6, 18, 12, 31, 75), (6, 42, 72, 5, 39), (7, 7, 0, 0, 75), (7, 7, 0, 21, 72), (7, 7, 0, 45, 60), (7, 17, 10, 7, 74), (7, 17, 10, 14, 73), (7, 17, 10, 22, 71), (7, 17, 10, 25, 70), (7, 17, 10, 41, 62), (7, 17, 10, 50, 55), (7, 31, 38, 34, 55), (7, 31, 38, 41, 50), (7, 37, 55, 10, 50), (7, 37, 55, 22, 46), (7, 37, 55, 34, 38), (7, 43, 75, 0, 0), (8, 16, 8, 29, 55), (8, 32, 40, 11, 47), (8, 32, 40, 31, 37), (9, 9, 0, 13, 36), (9, 9, 0, 21, 32), (9, 15, 6, 23, 30)]⟩]
-
-def tab8 : List Ent :=
-  [⟨81, 7026, 9, 45, 83, [(1, 1, 0, 25, 80), (1, 1, 0, 28, 79), (1, 1, 0, 49, 68), (1, 13, 7, 24, 80), (1, 19, 15, 20, 80), (1, 19, 15, 32, 76), (1, 19, 15, 52, 64), (1, 29, 35, 18, 74), (1, 29, 35, 30, 70), (1, 29, 35, 38, 66), (1, 41, 70, 3, 46), (1, 41, 70, 10, 45), (1, 41, 70, 19, 42), (1, 41, 70, 30, 35), (1, 43, 77, 14, 30), (2, 2, 0, 11, 83), (2, 2, 0, 41, 73), (2, 10, 4, 37, 75), (2, 10, 4, 55, 63), (2, 22, 20, 7, 81), (2, 22, 20, 43, 69), (2, 34, 48, 35, 59), (2, 34, 48, 41, 55), (4, 4, 0, 23, 79), (4, 4, 0, 29, 77), (4, 20, 16, 45, 67), (4, 28, 32, 11, 75), (4, 28, 32, 39, 65), (4, 28, 32, 45, 61), (4, 44, 80, 3, 19), (4, 44, 80, 9, 17), (5, 5, 0, 1, 80), (5, 5, 0, 25, 76), (5, 7, 1, 0, 80), (5, 7, 1, 48, 64), (5, 11, 4, 12, 79), (5, 11, 4, 56, 57), (5, 17, 11, 14, 78), (5, 17, 11, 54, 58), (5, 19, 14, 11, 78), (5, 19, 14, 27, 74), (5, 19, 14, 38, 69), (5, 19, 14, 43, 66), (5, 23, 21, 22, 74), (5, 23, 21, 46, 62), (5, 25, 25, 0, 76), (5, 29, 34, 22, 69), (5, 29, 34, 42, 59), (5, 31, 39, 16, 68), (5, 31, 39, 28, 64), (5, 37, 56, 4, 57), (5, 37, 56, 31, 48), (5, 41, 69, 14, 38), (5, 41, 69, 22, 34), (5, 43, 76, 0, 25), (5, 43, 76, 7, 24), (5, 43, 76, 15, 20), (7, 7, 0, 1, 68), (7, 7, 0, 20, 65), (7, 7, 0, 23, 64), (7, 7, 0, 40, 55), (7, 11, 3, 46, 50), (7, 17, 10, 6, 67), (7, 17, 10, 13, 66), (7, 17, 10, 45, 50), (7, 19, 13, 10, 66), (7, 23, 20, 0, 65), (7, 23, 20, 16, 63), (7, 23, 20, 25, 60), (7, 23, 20, 33, 56), (7, 23, 20, 39, 52), (7, 25, 24, 32, 55), (7, 29, 33, 20, 56), (7, 29, 33, 40, 44), (7, 31, 38, 34, 45), (7, 37, 55, 0, 40), (7, 37, 55, 24, 32), (7, 41, 68, 0, 1), (8, 8, 0, 11, 53), (8, 8, 0, 23, 49), (8, 16, 8, 29, 45)]⟩,
-   ⟨82, 8226, 9, 47, 90, [(0, 0, 0, 51, 75), (0, 24, 24, 9, 87), (0, 24, 24, 33, 81), (0, 24, 24, 45, 75), (1, 5, 1, 60, 68), (1, 7, 2, 11, 90), (1, 11, 5, 10, 90), (1, 11, 5, 46, 78), (1, 11, 5, 62, 66), (1, 17, 12, 41, 80), (1, 19, 15, 16, 88), (1, 19, 15, 40, 80), (1, 23, 22, 46, 75), (1, 25, 26, 18, 85), (1, 31, 40, 8, 81), (1, 31, 40, 15, 80), (1, 31, 40, 36, 73), (1, 31, 40, 55, 60), (2, 2, 0, 17, 89), (2, 2, 0, 61, 67), (2, 10, 4, 25, 87), (2, 10, 4, 63, 65), (2, 14, 8, 15, 89), (2, 34, 48, 41, 65), (2, 38, 60, 11, 67), (2, 38, 60, 47, 49), (2, 46, 88, 5, 21), (3, 3, 0, 24, 87), (3, 3, 0, 33, 84), (3, 9, 3, 6, 90), (3, 33, 45, 6, 78), (3, 33, 45, 42, 66), (3, 39, 63, 24, 60), (3, 45, 84, 0, 33), (4, 4, 0, 7, 89), (4, 4, 0, 59, 67), (4, 44, 80, 7, 39), (4, 44, 80, 27, 29), (5, 11, 4, 4, 87), (5, 11, 4, 23, 84), (5, 11, 4, 32, 81), (5, 11, 4, 49, 72), (5, 13, 6, 13, 86), (5, 13, 6, 26, 83), (5, 13, 6, 29, 82), (5, 13, 6, 61, 62), (5, 19, 14, 3, 86), (5, 19, 14, 54, 67), (5, 25, 25, 24, 80), (5, 29, 34, 19, 78), (5, 29, 34, 51, 62), (5, 35, 50, 50, 51), (5, 43, 76, 12, 41), (5, 43, 76, 15, 40), (5, 43, 76, 23, 36), (6, 18, 12, 15, 81), (6, 18, 12, 45, 69), (6, 30, 36, 3, 75), (6, 42, 72, 15, 39), (7, 7, 0, 7, 76), (7, 7, 0, 28, 71), (7, 7, 0, 40, 65), (7, 13, 5, 18, 74), (7, 13, 5, 30, 70), (7, 13, 5, 38, 66), (7, 17, 10, 10, 75), (7, 17, 10, 37, 66), (7, 17, 10, 53, 54), (7, 25, 24, 25, 68), (7, 25, 24, 32, 65), (7, 29, 33, 40, 56), (7, 31, 38, 5, 66), (7, 31, 38, 30, 59), (7, 41, 68, 24, 25), (7, 43, 75, 2, 14), (7, 43, 75, 10, 10), (8, 40, 64, 3, 5), (9, 9, 0, 12, 39), (9, 9, 0, 24, 33), (9, 15, 6, 27, 30), (9, 21, 15, 12, 36), (9, 27, 27, 6, 30)]⟩,
-   ⟨83, 7546, 9, 46, 86, [(0, 24, 24, 9, 83), (0, 24, 24, 27, 79), (0, 24, 24, 47, 69), (0, 24, 24, 57, 61), (1, 7, 2, 50, 71), (1, 13, 7, 10, 86), (1, 25, 26, 55, 62), (1, 31, 40, 4, 77), (1, 31, 40, 13, 76), (1, 31, 40, 43, 64), (1, 31, 40, 53, 56), (1, 41, 70, 23, 46), (1, 43, 77, 4, 40), (2, 10, 4, 17, 85), (2, 10, 4, 25, 83), (2, 10, 4, 55, 67), (2, 14, 8, 35, 79), (2, 26, 28, 55, 61), (3, 3, 0, 24, 83), (3, 3, 0, 52, 69), (3, 9, 3, 20, 84), (3, 21, 18, 30, 79), (3, 21, 18, 54, 65), (3, 27, 30, 2, 81), (3, 27, 30, 18, 79), (3, 27, 30, 33, 74), (3, 27, 30, 47, 66), (3, 33, 45, 16, 72), (3, 33, 45, 48, 56), (3, 45, 84, 3, 20), (4, 4, 0, 27, 81), (4, 20, 16, 53, 65), (4, 28, 32, 5, 79), (4, 28, 32, 35, 71), (4, 44, 80, 7, 29), (4, 44, 80, 19, 23), (5, 5, 0, 36, 75), (5, 7, 1, 14, 82), (5, 7, 1, 38, 74), (5, 11, 4, 4, 83), (5, 11, 4, 53, 64), (5, 13, 6, 18, 81), (5, 13, 6, 54, 63), (5, 17, 11, 20, 80), (5, 17, 11, 32, 76), (5, 17, 11, 52, 64), (5, 19, 14, 1, 82), (5, 19, 14, 22, 79), (5, 19, 14, 50, 65), (5, 23, 21, 36, 72), (5, 29, 34, 17, 74), (5, 29, 34, 49, 58), (5, 35, 50, 14, 65), (5, 37, 56, 8, 61), (5, 37, 56, 43, 44), (5, 43, 76, 11, 32), (5, 43, 76, 19, 28), (6, 6, 0, 3, 79), (6, 6, 0, 25, 75), (6, 6, 0, 45, 65), (6, 30, 36, 27, 65), (6, 42, 72, 15, 29), (6, 42, 72, 21, 25), (7, 13, 5, 32, 64), (7, 17, 10, 2, 71), (7, 17, 10, 41, 58), (7, 23, 20, 11, 68), (7, 23, 20, 16, 67), (7, 23, 20, 32, 61), (7, 23, 20, 44, 53), (7, 31, 38, 26, 55), (7, 37, 55, 2, 46), (7, 37, 55, 26, 38), (7, 41, 68, 11, 20), (8, 16, 8, 19, 55), (8, 32, 40, 1, 43), (8, 32, 40, 13, 41), (8, 32, 40, 25, 35), (9, 9, 0, 12, 29), (9, 9, 0, 16, 27), (9, 15, 6, 7, 30), (9, 15, 6, 18, 25), (9, 27, 27, 0, 16)]⟩,
-   ⟨84, 6786, 9, 45, 82, [(0, 0, 0, 15, 81), (0, 0, 0, 45, 69), (1, 5, 1, 40, 72), (1, 7, 2, 34, 75), (1, 11, 5, 6, 82), (1, 11, 5, 26, 78), (1, 11, 5, 54, 62), (1, 13, 7, 56, 60), (1, 17, 12, 20, 79), (1, 17, 12, 40, 71), (1, 19, 15, 28, 76), (1, 19, 15, 44, 68), (1, 23, 22, 26, 75), (1, 25, 26, 5, 78), (1, 25, 26, 22, 75), (1, 31, 40, 1, 72), (1, 31, 40, 12, 71), (1, 31, 40, 33, 64), (1, 31, 40, 44, 57), (1, 37, 57, 20, 56), (1, 37, 57, 40, 44), (1, 41, 70, 6, 43), (1, 41, 70, 11, 42), (1, 41, 70, 21, 38), (1, 41, 70, 27, 34), (2, 2, 0, 23, 79), (2, 2, 0, 29, 77), (2, 22, 20, 21, 77), (2, 22, 20, 49, 63), (2, 26, 28, 19, 75), (2, 26, 28, 35, 69), (2, 38, 60, 19, 53), (2, 38, 60, 31, 47), (3, 3, 0, 12, 81), (3, 3, 0, 39, 72), (3, 21, 18, 45, 66), (3, 33, 45, 18, 66), (3, 33, 45, 42, 54), (4, 4, 0, 17, 79), (4, 4, 0, 53, 61), (4, 20, 16, 55, 57), (4, 28, 32, 45, 59), (4, 44, 80, 3, 11), (4, 44, 80, 7, 9), (5, 5, 0, 44, 65), (5, 5, 0, 55, 56), (5, 11, 4, 31, 72), (5, 11, 4, 39, 68), (5, 13, 6, 14, 77), (5, 13, 6, 35, 70), (5, 19, 14, 6, 77), (5, 19, 14, 51, 58), (5, 25, 25, 44, 60), (5, 31, 39, 4, 68), (5, 31, 39, 44, 52), (5, 37, 56, 0, 55), (5, 37, 56, 33, 44), (6, 6, 0, 27, 69), (6, 6, 0, 39, 63), (6, 30, 36, 15, 63), (6, 42, 72, 9, 15), (7, 7, 0, 17, 64), (7, 7, 0, 41, 52), (7, 13, 5, 2, 66), (7, 13, 5, 38, 54), (7, 17, 10, 21, 62), (7, 17, 10, 37, 54), (7, 23, 20, 4, 63), (7, 23, 20, 41, 48), (7, 25, 24, 28, 55), (7, 25, 24, 40, 47), (7, 31, 38, 5, 54), (7, 31, 38, 21, 50), (7, 37, 55, 8, 36), (7, 37, 55, 24, 28), (8, 8, 0, 17, 49), (8, 8, 0, 29, 43), (8, 16, 8, 5, 51), (8, 16, 8, 15, 49), (8, 32, 40, 1, 33), (8, 32, 40, 19, 27), (9, 9, 0, 0, 15), (9, 9, 0, 9, 12), (9, 21, 15, 0, 0)]⟩,
-   ⟨85, 10986, 10, 50, 104, [(1, 1, 0, 13, 104), (1, 1, 0, 28, 101), (1, 1, 0, 52, 91), (1, 1, 0, 64, 83), (1, 5, 1, 70, 78), (1, 11, 5, 12, 104), (1, 11, 5, 72, 76), (1, 17, 12, 5, 104), (1, 17, 12, 29, 100), (1, 19, 15, 34, 98), (1, 19, 15, 58, 86), (1, 23, 22, 49, 90), (1, 25, 26, 30, 97), (1, 25, 26, 47, 90), (1, 25, 26, 65, 78), (1, 29, 35, 36, 92), (1, 29, 35, 52, 84), (1, 31, 40, 13, 96), (1, 31, 40, 68, 69), (1, 41, 70, 1, 78), (1, 41, 70, 46, 63), (1, 47, 92, 35, 36), (1, 49, 100, 12, 29), (1, 49, 100, 16, 27), (2, 2, 0, 19, 103), (2, 2, 0, 71, 77), (2, 10, 4, 73, 75), (2, 46, 88, 25, 51), (4, 4, 0, 11, 103), (4, 4, 0, 23, 101), (4, 4, 0, 53, 89), (4, 4, 0, 67, 79), (4, 20, 16, 57, 85), (4, 44, 80, 19, 63), (4, 44, 80, 39, 53), (5, 5, 0, 19, 100), (5, 5, 0, 56, 85), (5, 11, 4, 12, 101), (5, 11, 4, 51, 88), (5, 17, 11, 32, 96), (5, 25, 25, 30, 94), (5, 31, 39, 2, 94), (5, 31, 39, 38, 86), (5, 31, 39, 46, 82), (5, 31, 39, 58, 74), (5, 37, 56, 0, 85), (5, 37, 56, 13, 84), (5, 37, 56, 36, 77), (5, 37, 56, 40, 75), (5, 37, 56, 51, 68), (5, 47, 91, 12, 44), (5, 47, 91, 28, 36), (7, 7, 0, 11, 92), (7, 7, 0, 29, 88), (7, 7, 0, 53, 76), (7, 7, 0, 64, 67), (7, 17, 10, 33, 86), (7, 17, 10, 49, 78), (7, 23, 20, 21, 88), (7, 23, 20, 36, 83), (7, 25, 24, 28, 85), (7, 29, 33, 10, 86), (7, 31, 38, 30, 79), (7, 31, 38, 54, 65), (7, 35, 49, 10, 78), (7, 41, 68, 19, 60), (7, 41, 68, 44, 45), (7, 43, 75, 16, 52), (7, 43, 75, 32, 44), (7, 47, 90, 1, 22), (7, 47, 90, 14, 17), (8, 8, 0, 1, 83), (8, 8, 0, 31, 77), (8, 8, 0, 43, 71), (8, 8, 0, 49, 67), (8, 16, 8, 51, 65), (8, 32, 40, 23, 69), (10, 10, 0, 5, 31), (10, 10, 0, 19, 25), (10, 14, 4, 3, 31), (10, 14, 4, 21, 23), (10, 22, 16, 1, 27), (10, 22, 16, 17, 21), (10, 26, 24, 7, 19), (10, 26, 24, 11, 17)]⟩,
-   ⟨86, 7986, 9, 47, 89, [(1, 1, 0, 8, 89), (1, 1, 0, 47, 76), (1, 17, 12, 40, 79), (1, 19, 15, 4, 88), (1, 19, 15, 56, 68), (1, 23, 22, 45, 74), (1, 23, 22, 51, 70), (1, 25, 26, 35, 78), (1, 29, 35, 6, 82), (1, 29, 35, 26, 78), (1, 29, 35, 54, 62), (1, 31, 40, 12, 79), (1, 31, 40, 56, 57), (1, 35, 51, 22, 70), (1, 37, 57, 40, 56), (1, 41, 70, 13, 54), (1, 41, 70, 22, 51), (1, 43, 77, 30, 34), (2, 2, 0, 7, 89), (2, 2, 0, 59, 67), (2, 10, 4, 27, 85), (2, 10, 4, 45, 77), (2, 22, 20, 1, 87), (2, 22, 20, 53, 69), (2, 26, 28, 25, 81), (2, 34, 48, 25, 71), (2, 46, 88, 1, 15), (4, 4, 0, 29, 83), (4, 4, 0, 49, 73), (4, 20, 16, 43, 75), (4, 20, 16, 57, 65), (5, 5, 0, 31, 80), (5, 5, 0, 56, 65), (5, 11, 4, 17, 84), (5, 11, 4, 28, 81), (5, 11, 4, 48, 71), (5, 11, 4, 57, 64), (5, 13, 6, 10, 85), (5, 13, 6, 43, 74), (5, 13, 6, 59, 62), (5, 17, 11, 34, 78), (5, 17, 11, 42, 74), (5, 19, 14, 21, 82), (5, 19, 14, 53, 66), (5, 23, 21, 14, 82), (5, 23, 21, 38, 74), (5, 25, 25, 56, 60), (5, 29, 34, 11, 78), (5, 29, 34, 27, 74), (5, 29, 34, 38, 69), (5, 29, 34, 43, 66), (5, 31, 39, 8, 76), (5, 31, 39, 52, 56), (5, 35, 50, 10, 69), (5, 37, 56, 0, 65), (5, 37, 56, 16, 63), (5, 37, 56, 25, 60), (5, 37, 56, 33, 56), (5, 37, 56, 39, 52), (5, 41, 69, 10, 50), (5, 41, 69, 22, 46), (5, 41, 69, 34, 38), (5, 43, 76, 8, 39), (5, 43, 76, 17, 36), (7, 7, 0, 16, 73), (7, 7, 0, 31, 68), (7, 11, 3, 10, 74), (7, 11, 3, 26, 70), (7, 17, 10, 3, 74), (7, 17, 10, 42, 61), (7, 19, 13, 50, 54), (7, 23, 20, 1, 72), (7, 23, 20, 12, 71), (7, 23, 20, 33, 64), (7, 23, 20, 44, 57), (7, 25, 24, 28, 65), (7, 29, 33, 20, 64), (7, 31, 38, 35, 54), (7, 31, 38, 45, 46), (7, 37, 55, 16, 48), (7, 41, 68, 0, 31), (8, 8, 0, 13, 61), (8, 8, 0, 41, 47), (8, 16, 8, 35, 51), (8, 32, 40, 9, 47), (8, 32, 40, 21, 43)]⟩,
-   ⟨87, 10170, 10, 50, 100, [(0, 0, 0, 39, 93), (0, 0, 0, 51, 87), (0, 24, 24, 45, 87), (0, 24, 24, 63, 75), (0, 48, 96, 15, 27), (1, 1, 0, 13, 100), (1, 11, 5, 12, 100), (1, 17, 12, 5, 100), (1, 17, 12, 56, 83), (1, 17, 12, 64, 77), (1, 23, 22, 9, 98), (1, 23, 22, 42, 89), (1, 23, 22, 46, 87), (1, 23, 22, 66, 73), (1, 37, 57, 14, 82), (1, 37, 57, 38, 74), (1, 43, 77, 12, 64), (1, 43, 77, 44, 48), (1, 49, 100, 0, 13), (1, 49, 100, 5, 12), (2, 2, 0, 65, 77), (2, 10, 4, 27, 97), (2, 10, 4, 57, 83), (2, 14, 8, 17, 99), (2, 14, 8, 69, 73), (2, 22, 20, 27, 95), (2, 26, 28, 33, 91), (2, 26, 28, 53, 81), (2, 34, 48, 25, 85), (2, 34, 48, 31, 83), (2, 34, 48, 53, 71), (2, 38, 60, 25, 77), (2, 38, 60, 35, 73), (2, 46, 88, 3, 49), (2, 46, 88, 27, 41), (3, 27, 30, 33, 90), (3, 39, 63, 6, 78), (3, 39, 63, 42, 66), (3, 45, 84, 27, 48), (4, 4, 0, 55, 83), (5, 7, 1, 38, 90), (5, 11, 4, 48, 85), (5, 11, 4, 60, 77), (5, 13, 6, 10, 97), (5, 13, 6, 22, 95), (5, 19, 14, 18, 95), (5, 23, 21, 52, 80), (5, 29, 34, 17, 90), (5, 35, 50, 22, 81), (5, 35, 50, 31, 78), (5, 37, 56, 3, 80), (5, 37, 56, 28, 75), (5, 37, 56, 35, 72), (5, 37, 56, 53, 60), (5, 43, 76, 13, 60), (6, 6, 0, 15, 93), (6, 6, 0, 57, 75), (6, 18, 12, 9, 93), (6, 18, 12, 63, 69), (6, 30, 36, 3, 87), (6, 42, 72, 21, 57), (6, 42, 72, 33, 51), (7, 7, 0, 5, 88), (7, 7, 0, 37, 80), (7, 11, 3, 4, 88), (7, 11, 3, 56, 68), (7, 13, 5, 0, 88), (7, 17, 10, 10, 87), (7, 23, 20, 12, 85), (7, 25, 24, 52, 67), (7, 37, 55, 30, 62), (7, 41, 68, 3, 56), (7, 41, 68, 21, 52), (7, 41, 68, 29, 48), (7, 41, 68, 36, 43), (8, 8, 0, 43, 65), (8, 16, 8, 9, 77), (8, 16, 8, 39, 67), (8, 32, 40, 35, 57), (9, 9, 0, 3, 60), (9, 15, 6, 18, 57), (9, 27, 27, 24, 48), (9, 33, 42, 9, 42), (9, 33, 42, 18, 39), (9, 39, 60, 0, 3), (10, 10, 0, 1, 13), (10, 10, 0, 7, 11)]⟩,
-   ⟨88, 12546, 10, 52, 112, [(0, 0, 0, 15, 111), (0, 0, 0, 39, 105), (0, 48, 96, 9, 57), (0, 48, 96, 27, 51), (1, 1, 0, 1, 112), (1, 1, 0, 44, 103), (1, 1, 0, 56, 97), (1, 1, 0, 68, 89), (1, 5, 1, 0, 112), (1, 7, 2, 21, 110), (1, 11, 5, 46, 102), (1, 11, 5, 54, 98), (1, 17, 12, 49, 100), (1, 49, 100, 12, 49), (1, 49, 100, 32, 39), (2, 10, 4, 75, 83), (2, 22, 20, 39, 103), (2, 22, 20, 59, 93), (2, 34, 48, 5, 101), (2, 46, 88, 5, 69), (2, 50, 104, 25, 33), (3, 3, 0, 12, 111), (3, 3, 0, 57, 96), (3, 9, 3, 66, 90), (3, 27, 30, 42, 99), (3, 27, 30, 54, 93), (3, 33, 45, 6, 102), (3, 33, 45, 66, 78), (3, 45, 84, 15, 72), (3, 51, 108, 15, 24), (4, 4, 0, 29, 107), (4, 4, 0, 41, 103), (5, 7, 1, 16, 108), (5, 7, 1, 52, 96), (5, 11, 4, 33, 104), (5, 11, 4, 36, 103), (5, 13, 6, 2, 109), (5, 13, 6, 67, 86), (5, 25, 25, 36, 100), (5, 29, 34, 19, 102), (5, 29, 34, 46, 93), (5, 31, 39, 20, 100), (5, 31, 39, 44, 92), (5, 31, 39, 68, 76), (5, 35, 50, 45, 86), (5, 43, 76, 31, 72), (5, 43, 76, 39, 68), (5, 49, 99, 2, 46), (5, 49, 99, 26, 38), (6, 6, 0, 15, 105), (6, 6, 0, 51, 93), (6, 6, 0, 75, 75), (6, 18, 12, 9, 105), (6, 42, 72, 21, 75), (7, 7, 0, 41, 92), (7, 7, 0, 49, 88), (7, 17, 10, 21, 98), (7, 17, 10, 42, 91), (7, 23, 20, 23, 96), (7, 23, 20, 63, 76), (7, 35, 49, 0, 88), (7, 37, 55, 8, 84), (7, 37, 55, 44, 72), (7, 41, 68, 36, 65), (7, 43, 75, 26, 62), (7, 43, 75, 34, 58), (7, 47, 90, 14, 43), (7, 47, 90, 26, 37), (7, 49, 98, 10, 21), (8, 8, 0, 13, 91), (8, 8, 0, 23, 89), (8, 8, 0, 35, 85), (8, 8, 0, 47, 79), (8, 8, 0, 65, 65), (8, 32, 40, 17, 81), (8, 32, 40, 35, 75), (8, 32, 40, 39, 73), (9, 15, 6, 18, 75), (9, 21, 15, 24, 72), (9, 27, 27, 30, 66), (9, 39, 60, 9, 48), (9, 39, 60, 33, 36), (10, 22, 16, 9, 47), (10, 22, 16, 21, 43), (10, 26, 24, 11, 43), (10, 26, 24, 17, 41), (10, 34, 44, 9, 23), (10, 34, 44, 13, 21)]⟩,
-   ⟨89, 7866, 9, 46, 88, [(0, 24, 24, 27, 81), (1, 1, 0, 11, 88), (1, 1, 0, 44, 77), (1, 11, 5, 28, 84), (1, 13, 7, 54, 70), (1, 23, 22, 55, 66), (1, 37, 57, 46, 50), (1, 41, 70, 7, 54), (1, 41, 70, 38, 39), (1, 43, 77, 0, 44), (2, 2, 0, 25, 85), (2, 2, 0, 31, 83), (2, 2, 0, 53, 71), (2, 10, 4, 47, 75), (2, 14, 8, 35, 81), (2, 14, 8, 55, 69), (2, 22, 20, 15, 85), (2, 22, 20, 39, 77), (2, 22, 20, 59, 63), (2, 26, 28, 45, 71), (2, 38, 60, 5, 65), (2, 38, 60, 23, 61), (2, 38, 60, 35, 55), (2, 38, 60, 43, 49), (2, 46, 88, 5, 9), (3, 3, 0, 27, 84), (3, 3, 0, 51, 72), (3, 21, 18, 30, 81), (3, 27, 30, 18, 81), (3, 27, 30, 54, 63), (3, 33, 45, 24, 72), (3, 39, 63, 30, 54), (3, 45, 84, 0, 27), (4, 4, 0, 37, 79), (4, 4, 0, 41, 77), (4, 20, 16, 45, 73), (4, 28, 32, 5, 81), (4, 28, 32, 31, 75), (4, 44, 80, 11, 33), (5, 5, 0, 4, 85), (5, 5, 0, 29, 80), (5, 7, 1, 34, 78), (5, 7, 1, 42, 74), (5, 11, 4, 0, 85), (5, 11, 4, 13, 84), (5, 11, 4, 36, 77), (5, 11, 4, 40, 75), (5, 11, 4, 51, 68), (5, 17, 11, 8, 84), (5, 17, 11, 44, 72), (5, 19, 14, 22, 81), (5, 19, 14, 31, 78), (5, 23, 21, 20, 80), (5, 23, 21, 32, 76), (5, 23, 21, 52, 64), (5, 29, 34, 1, 78), (5, 29, 34, 46, 63), (5, 37, 56, 3, 64), (5, 37, 56, 36, 53), (5, 43, 76, 13, 36), (5, 43, 76, 21, 32), (6, 6, 0, 3, 81), (6, 6, 0, 51, 63), (6, 30, 36, 45, 57), (7, 7, 0, 29, 68), (7, 7, 0, 37, 64), (7, 13, 5, 16, 72), (7, 13, 5, 48, 56), (7, 17, 10, 6, 73), (7, 17, 10, 18, 71), (7, 17, 10, 39, 62), (7, 17, 10, 46, 57), (7, 23, 20, 21, 68), (7, 23, 20, 24, 67), (7, 25, 24, 20, 67), (7, 31, 38, 39, 50), (7, 37, 55, 18, 46), (7, 37, 55, 26, 42), (7, 41, 68, 0, 29), (7, 41, 68, 20, 21), (8, 8, 0, 7, 61), (8, 8, 0, 17, 59), (8, 8, 0, 31, 53), (8, 8, 0, 37, 49), (8, 16, 8, 15, 59), (8, 16, 8, 41, 45), (9, 9, 0, 3, 36), (9, 9, 0, 24, 27), (9, 27, 27, 0, 24)]⟩,
-   ⟨90, 11106, 10, 51, 105, [(0, 0, 0, 9, 105), (0, 24, 24, 27, 99), (0, 24, 24, 63, 81), (1, 1, 0, 17, 104), (1, 1, 0, 73, 76), (1, 7, 2, 30, 101), (1, 7, 2, 74, 75), (1, 11, 5, 26, 102), (1, 11, 5, 66, 82), (1, 17, 12, 31, 100), (1, 17, 12, 44, 95), (1, 19, 15, 8, 104), (1, 19, 15, 56, 88), (1, 25, 26, 5, 102), (1, 31, 40, 17, 96), (1, 31, 40, 44, 87), (1, 41, 70, 11, 78), (1, 41, 70, 27, 74), (1, 41, 70, 38, 69), (1, 41, 70, 43, 66), (1, 49, 100, 4, 33), (1, 49, 100, 9, 32), (1, 49, 100, 12, 31), (1, 49, 100, 23, 24), (2, 2, 0, 41, 97), (2, 2, 0, 53, 91), (2, 10, 4, 7, 105), (2, 14, 8, 1, 105), (2, 14, 8, 35, 99), (2, 22, 20, 9, 103), (2, 22, 20, 69, 77), (2, 26, 28, 45, 91), (2, 50, 104, 7, 15), (3, 3, 0, 0, 105), (3, 3, 0, 63, 84), (3, 9, 3, 54, 90), (3, 21, 18, 30, 99), (3, 21, 18, 51, 90), (3, 27, 30, 18, 99), (3, 27, 30, 45, 90), (3, 33, 45, 30, 90), (3, 33, 45, 54, 78), (3, 39, 63, 0, 84), (3, 45, 84, 0, 63), (4, 20, 16, 55, 87), (4, 28, 32, 5, 99), (4, 28, 32, 51, 85), (4, 44, 80, 15, 65), (4, 44, 80, 27, 61), (4, 44, 80, 43, 51), (5, 13, 6, 29, 98), (5, 13, 6, 61, 82), (5, 19, 14, 22, 99), (5, 19, 14, 66, 77), (5, 29, 34, 26, 93), (5, 29, 34, 35, 90), (5, 29, 34, 51, 82), (5, 37, 56, 17, 84), (5, 37, 56, 28, 81), (5, 37, 56, 48, 71), (5, 37, 56, 57, 64), (5, 43, 76, 9, 68), (5, 43, 76, 48, 49), (5, 49, 99, 2, 26), (5, 49, 99, 14, 22), (6, 6, 0, 3, 99), (6, 6, 0, 57, 81), (6, 42, 72, 45, 51), (7, 7, 0, 28, 89), (7, 7, 0, 31, 88), (7, 17, 10, 18, 91), (7, 17, 10, 62, 69), (7, 31, 38, 6, 85), (7, 31, 38, 50, 69), (7, 35, 49, 52, 60), (7, 47, 90, 11, 22), (8, 8, 0, 11, 83), (8, 8, 0, 41, 73), (8, 32, 40, 9, 73), (8, 32, 40, 51, 53), (9, 9, 0, 24, 63), (9, 9, 0, 36, 57), (9, 27, 27, 30, 54), (10, 14, 4, 1, 33), (10, 14, 4, 19, 27), (10, 22, 16, 3, 29), (10, 22, 16, 11, 27), (10, 22, 16, 15, 25), (10, 26, 24, 1, 23), (10, 26, 24, 13, 19)]⟩]
-
-def tab9 : List Ent :=
-  [⟨91, 10066, 10, 50, 100, [(0, 24, 24, 9, 97), (0, 24, 24, 29, 93), (0, 24, 24, 51, 83), (0, 24, 24, 57, 79), (0, 48, 96, 3, 29), (0, 48, 96, 11, 27), (0, 48, 96, 15, 25), (1, 5, 1, 8, 100), (1, 5, 1, 40, 92), (1, 7, 2, 35, 94), (1, 13, 7, 4, 100), (1, 25, 26, 50, 83), (1, 25, 26, 67, 70), (1, 29, 35, 2, 94), (1, 29, 35, 38, 86), (1, 29, 35, 46, 82), (1, 29, 35, 58, 74), (1, 31, 40, 1, 92), (1, 31, 40, 56, 73), (1, 41, 70, 26, 67), (1, 41, 70, 38, 61), (1, 47, 92, 1, 40), (1, 49, 100, 1, 8), (1, 49, 100, 4, 7), (2, 10, 4, 25, 97), (2, 10, 4, 53, 85), (2, 14, 8, 31, 95), (2, 22, 20, 25, 95), (2, 22, 20, 37, 91), (2, 22, 20, 61, 77), (2, 26, 28, 55, 79), (2, 26, 28, 65, 71), (2, 46, 88, 25, 41), (3, 3, 0, 24, 97), (3, 3, 0, 39, 92), (3, 21, 18, 69, 70), (3, 45, 84, 15, 52), (3, 45, 84, 25, 48), (4, 4, 0, 3, 99), (4, 4, 0, 57, 81), (4, 20, 16, 23, 95), (4, 20, 16, 65, 73), (5, 5, 0, 15, 96), (5, 11, 4, 4, 97), (5, 11, 4, 20, 95), (5, 11, 4, 31, 92), (5, 11, 4, 41, 88), (5, 11, 4, 55, 80), (5, 11, 4, 64, 73), (5, 17, 11, 22, 94), (5, 17, 11, 62, 74), (5, 19, 14, 43, 86), (5, 23, 21, 30, 90), (5, 23, 21, 54, 78), (5, 29, 34, 2, 91), (5, 29, 34, 53, 74), (5, 37, 56, 8, 79), (5, 37, 56, 23, 76), (5, 37, 56, 41, 68), (5, 37, 56, 47, 64), (5, 41, 69, 18, 66), (5, 41, 69, 42, 54), (5, 43, 76, 23, 56), (5, 43, 76, 31, 52), (5, 47, 91, 2, 34), (5, 47, 91, 22, 26), (6, 6, 0, 11, 93), (6, 6, 0, 47, 81), (6, 30, 36, 43, 75), (6, 30, 36, 57, 65), (7, 17, 10, 13, 86), (7, 17, 10, 26, 83), (7, 17, 10, 29, 82), (7, 17, 10, 61, 62), (7, 19, 13, 10, 86), (7, 23, 20, 32, 79), (7, 23, 20, 44, 73), (7, 31, 38, 50, 61), (7, 37, 55, 4, 68), (7, 37, 55, 44, 52), (7, 41, 68, 4, 55), (8, 16, 8, 41, 65), (8, 40, 64, 5, 43), (9, 9, 0, 16, 57), (9, 9, 0, 36, 47), (9, 15, 6, 38, 45), (9, 21, 15, 12, 56), (9, 21, 15, 24, 52), (9, 33, 42, 29, 30), (10, 14, 4, 1, 7), (10, 14, 4, 5, 5)]⟩,
-   ⟨92, 9226, 9, 48, 96, [(0, 24, 24, 1, 93), (0, 24, 24, 27, 89), (0, 24, 24, 55, 75), (0, 48, 96, 1, 3), (1, 1, 0, 3, 96), (1, 1, 0, 24, 93), (1, 1, 0, 60, 75), (1, 5, 1, 50, 82), (1, 7, 2, 14, 95), (1, 17, 12, 45, 84), (1, 19, 15, 30, 90), (1, 19, 15, 54, 78), (1, 23, 22, 50, 79), (1, 29, 35, 16, 88), (1, 29, 35, 40, 80), (1, 31, 40, 20, 85), (1, 31, 40, 35, 80), (1, 31, 40, 43, 76), (1, 31, 40, 56, 67), (1, 41, 70, 10, 65), (1, 41, 70, 31, 58), (1, 41, 70, 46, 47), (1, 47, 92, 19, 20), (2, 10, 4, 13, 95), (2, 14, 8, 11, 95), (2, 14, 8, 35, 89), (2, 22, 20, 23, 91), (2, 22, 20, 59, 73), (2, 46, 88, 25, 29), (3, 21, 18, 30, 89), (3, 27, 30, 18, 89), (3, 27, 30, 26, 87), (3, 27, 30, 39, 82), (3, 27, 30, 54, 73), (3, 33, 45, 8, 84), (3, 33, 45, 44, 72), (3, 45, 84, 8, 45), (4, 20, 16, 65, 67), (4, 28, 32, 5, 89), (4, 28, 32, 61, 65), (4, 44, 80, 13, 49), (4, 44, 80, 19, 47), (5, 11, 4, 11, 92), (5, 11, 4, 29, 88), (5, 11, 4, 53, 76), (5, 11, 4, 64, 67), (5, 17, 11, 4, 92), (5, 17, 11, 52, 76), (5, 19, 14, 22, 89), (5, 19, 14, 41, 82), (5, 19, 14, 58, 71), (5, 25, 25, 50, 74), (5, 29, 34, 7, 86), (5, 29, 34, 46, 73), (5, 35, 50, 25, 74), (5, 37, 56, 29, 68), (5, 37, 56, 37, 64), (5, 43, 76, 4, 53), (5, 43, 76, 11, 52), (5, 43, 76, 35, 40), (5, 47, 91, 8, 16), (6, 6, 0, 3, 89), (6, 6, 0, 19, 87), (6, 6, 0, 37, 81), (6, 6, 0, 51, 73), (6, 18, 12, 35, 81), (6, 18, 12, 55, 69), (6, 42, 72, 35, 39), (7, 13, 5, 20, 80), (7, 13, 5, 32, 76), (7, 13, 5, 52, 64), (7, 17, 10, 1, 82), (7, 17, 10, 22, 79), (7, 17, 10, 50, 65), (7, 19, 13, 16, 80), (7, 23, 20, 5, 80), (7, 23, 20, 44, 67), (7, 23, 20, 52, 61), (7, 31, 38, 34, 65), (8, 16, 8, 5, 71), (8, 16, 8, 29, 65), (8, 32, 40, 7, 59), (8, 32, 40, 41, 43), (9, 9, 0, 8, 51), (9, 9, 0, 19, 48), (9, 9, 0, 27, 44), (9, 9, 0, 36, 37), (9, 21, 15, 18, 46), (9, 21, 15, 26, 42), (9, 27, 27, 0, 44), (9, 33, 42, 1, 30), (9, 33, 42, 15, 26)]⟩,
-   ⟨93, 10450, 10, 50, 102, [(0, 24, 24, 35, 93), (0, 48, 96, 3, 35), (1, 5, 1, 52, 88), (1, 7, 2, 29, 98), (1, 7, 2, 61, 82), (1, 13, 7, 20, 100), (1, 13, 7, 44, 92), (1, 13, 7, 68, 76), (1, 17, 12, 33, 96), (1, 17, 12, 57, 84), (1, 23, 22, 19, 98), (1, 23, 22, 67, 74), (1, 25, 26, 13, 98), (1, 25, 26, 62, 77), (1, 29, 35, 50, 82), (1, 31, 40, 65, 68), (1, 35, 51, 42, 78), (1, 37, 57, 12, 84), (1, 37, 57, 60, 60), (1, 43, 77, 26, 62), (1, 43, 77, 34, 58), (1, 47, 92, 7, 44), (1, 47, 92, 31, 32), (1, 49, 100, 7, 20), (2, 10, 4, 67, 77), (2, 14, 8, 13, 101), (2, 14, 8, 31, 97), (2, 14, 8, 59, 83), (2, 14, 8, 71, 73), (2, 22, 20, 25, 97), (2, 22, 20, 53, 85), (2, 26, 28, 25, 95), (2, 26, 28, 37, 91), (2, 26, 28, 61, 77), (2, 46, 88, 17, 49), (2, 46, 88, 29, 43), (3, 3, 0, 63, 80), (3, 21, 18, 21, 98), (3, 21, 18, 42, 91), (3, 27, 30, 37, 90), (3, 27, 30, 62, 75), (3, 39, 63, 0, 80), (3, 39, 63, 48, 64), (3, 45, 84, 8, 57), (4, 20, 16, 23, 97), (5, 11, 4, 20, 97), (5, 11, 4, 28, 95), (5, 17, 11, 10, 98), (5, 19, 14, 5, 98), (5, 29, 34, 38, 85), (5, 35, 50, 10, 85), (5, 35, 50, 43, 74), (5, 35, 50, 59, 62), (5, 37, 56, 17, 80), (5, 43, 76, 32, 55), (5, 47, 91, 10, 38), (6, 18, 12, 19, 93), (6, 18, 12, 27, 91), (6, 18, 12, 33, 89), (6, 18, 12, 63, 71), (6, 30, 36, 17, 87), (6, 42, 72, 1, 63), (6, 42, 72, 37, 51), (7, 17, 10, 35, 82), (7, 19, 13, 22, 86), (7, 19, 13, 34, 82), (7, 23, 20, 55, 68), (7, 31, 38, 26, 77), (7, 31, 38, 46, 67), (7, 35, 49, 32, 68), (7, 37, 55, 20, 68), (7, 41, 68, 17, 56), (7, 41, 68, 20, 55), (7, 41, 68, 32, 49), (8, 8, 0, 27, 75), (8, 16, 8, 7, 79), (8, 16, 8, 19, 77), (8, 16, 8, 31, 73), (8, 16, 8, 53, 59), (8, 32, 40, 23, 65), (8, 40, 64, 7, 47), (9, 9, 0, 17, 60), (9, 15, 6, 3, 62), (9, 21, 15, 8, 60), (9, 33, 42, 3, 46), (9, 33, 42, 10, 45), (9, 33, 42, 19, 42), (9, 33, 42, 30, 35), (9, 39, 60, 0, 17), (9, 39, 60, 8, 15), (10, 10, 0, 3, 21), (10, 10, 0, 15, 15), (10, 22, 16, 5, 13)]⟩,
-   ⟨94, 10906, 10, 50, 104, [(0, 24, 24, 23, 99), (0, 24, 24, 41, 93), (0, 48, 96, 3, 41), (0, 48, 96, 13, 39), (0, 48, 96, 27, 31), (1, 11, 5, 8, 104), (1, 11, 5, 56, 88), (1, 23, 22, 50, 89), (1, 23, 22, 55, 86), (1, 25, 26, 25, 98), (1, 25, 26, 70, 73), (1, 29, 35, 44, 88), (1, 31, 40, 29, 92), (1, 31, 40, 32, 91), (1, 41, 70, 23, 74), (1, 41, 70, 26, 73), (1, 47, 92, 29, 40), (1, 49, 100, 8, 29), (1, 49, 100, 11, 28), (2, 2, 0, 33, 99), (2, 10, 4, 43, 95), (2, 14, 8, 25, 101), (2, 22, 20, 17, 101), (2, 22, 20, 47, 91), (2, 34, 48, 45, 81), (2, 38, 60, 27, 81), (2, 46, 88, 11, 55), (2, 50, 104, 5, 7), (3, 3, 0, 3, 104), (3, 3, 0, 32, 99), (3, 3, 0, 60, 85), (3, 9, 3, 0, 104), (3, 9, 3, 40, 96), (3, 21, 18, 49, 90), (3, 27, 30, 30, 95), (3, 27, 30, 33, 94), (3, 27, 30, 58, 81), (3, 39, 63, 50, 66), (3, 45, 84, 13, 60), (4, 20, 16, 37, 95), (4, 28, 32, 49, 85), (4, 44, 80, 5, 65), (4, 44, 80, 23, 61), (4, 44, 80, 35, 55), (4, 44, 80, 43, 49), (5, 7, 1, 26, 98), (5, 7, 1, 38, 94), (5, 11, 4, 8, 101), (5, 11, 4, 67, 76), (5, 19, 14, 26, 97), (5, 19, 14, 62, 79), (5, 29, 34, 10, 95), (5, 29, 34, 17, 94), (5, 29, 34, 49, 82), (5, 29, 34, 65, 70), (5, 37, 56, 16, 83), (5, 37, 56, 37, 76), (5, 43, 76, 4, 67), (5, 43, 76, 28, 61), (5, 43, 76, 32, 59), (5, 43, 76, 37, 56), (5, 47, 91, 8, 44), (5, 47, 91, 20, 40), (6, 6, 0, 31, 93), (6, 18, 12, 21, 95), (6, 30, 36, 33, 85), (6, 42, 72, 45, 49), (7, 13, 5, 4, 92), (7, 13, 5, 52, 76), (7, 17, 10, 22, 89), (7, 17, 10, 41, 82), (7, 17, 10, 58, 71), (7, 19, 13, 44, 80), (7, 23, 20, 19, 88), (7, 23, 20, 59, 68), (7, 25, 24, 48, 75), (7, 37, 55, 2, 74), (7, 37, 55, 46, 58), (7, 41, 68, 20, 59), (7, 43, 75, 24, 48), (7, 47, 90, 9, 18), (8, 16, 8, 55, 61), (8, 32, 40, 13, 71), (8, 32, 40, 49, 53), (9, 27, 27, 4, 60), (9, 33, 42, 9, 50), (9, 33, 42, 30, 41), (9, 39, 60, 4, 27), (9, 39, 60, 13, 24), (10, 14, 4, 7, 29), (10, 14, 4, 19, 23), (10, 22, 16, 5, 25), (10, 22, 16, 11, 23), (10, 22, 16, 17, 19)]⟩,
-   ⟨95, 10926, 10, 50, 104, [(0, 12, 6, 33, 99), (0, 36, 54, 21, 87), (0, 36, 54, 57, 69), (1, 11, 5, 30, 100), (1, 11, 5, 36, 98), (1, 11, 5, 62, 84), (1, 17, 12, 50, 91), (1, 23, 22, 21, 100), (1, 23, 22, 35, 96), (1, 25, 26, 40, 93), (1, 25, 26, 68, 75), (1, 29, 35, 22, 96), (1, 29, 35, 40, 90), (1, 29, 35, 48, 86), (1, 31, 40, 26, 93), (1, 31, 40, 35, 90), (1, 31, 40, 51, 82), (1, 35, 51, 40, 82), (1, 41, 70, 20, 75), (1, 41, 70, 29, 72), (1, 41, 70, 48, 61), (1, 43, 77, 30, 64), (1, 49, 100, 5, 30), (1, 49, 100, 14, 27), (1, 49, 100, 21, 22), (3, 3, 0, 21, 102), (3, 3, 0, 69, 78), (3, 27, 30, 12, 99), (3, 27, 30, 27, 96), (3, 27, 30, 36, 93), (3, 27, 30, 69, 72), (3, 33, 45, 42, 84), (3, 45, 84, 42, 45), (4, 8, 2, 71, 75), (4, 32, 42, 25, 91), (4, 32, 42, 41, 85), (5, 5, 0, 10, 101), (5, 11, 4, 22, 99), (5, 11, 4, 66, 77), (5, 13, 6, 8, 101), (5, 13, 6, 67, 76), (5, 17, 11, 24, 98), (5, 17, 11, 64, 78), (5, 23, 21, 16, 98), (5, 23, 21, 32, 94), (5, 23, 21, 46, 88), (5, 23, 21, 56, 82), (5, 35, 50, 24, 85), (5, 35, 50, 45, 76), (5, 37, 56, 21, 82), (5, 37, 56, 53, 66), (5, 41, 69, 8, 74), (5, 41, 69, 38, 64), (5, 43, 76, 6, 67), (5, 43, 76, 13, 66), (5, 43, 76, 45, 50), (5, 47, 91, 16, 42), (5, 47, 91, 24, 38), (5, 49, 99, 4, 22), (5, 49, 99, 10, 20), (7, 11, 3, 46, 80), (7, 13, 5, 6, 92), (7, 13, 5, 20, 90), (7, 13, 5, 38, 84), (7, 13, 5, 60, 70), (7, 17, 10, 12, 91), (7, 17, 10, 37, 84), (7, 17, 10, 45, 80), (7, 19, 13, 16, 90), (7, 23, 20, 5, 90), (7, 23, 20, 27, 86), (7, 23, 20, 30, 85), (7, 23, 20, 50, 75), (7, 23, 20, 58, 69), (7, 25, 24, 35, 82), (7, 31, 38, 5, 84), (7, 31, 38, 59, 60), (7, 43, 75, 14, 52), (7, 43, 75, 20, 50), (7, 43, 75, 28, 46), (7, 47, 90, 5, 20), (7, 47, 90, 8, 19), (7, 47, 90, 13, 16), (8, 28, 30, 1, 77), (8, 28, 30, 47, 61), (8, 44, 78, 11, 25), (9, 9, 0, 3, 66), (9, 9, 0, 42, 51), (9, 15, 6, 27, 60), (9, 15, 6, 45, 48), (9, 27, 27, 6, 60), (9, 33, 42, 0, 51), (9, 33, 42, 24, 45), (9, 39, 60, 6, 27), (9, 39, 60, 18, 21)]⟩,
-   ⟨96, 14250, 10, 54, 119, [(1, 1, 0, 32, 115), (1, 5, 1, 18, 118), (1, 5, 1, 62, 102), (1, 19, 15, 10, 118), (1, 23, 22, 38, 111), (1, 23, 22, 66, 97), (1, 25, 26, 63, 98), (1, 41, 70, 18, 95), (1, 43, 77, 24, 88), (1, 43, 77, 56, 72), (1, 47, 92, 3, 76), (1, 47, 92, 32, 69), (1, 47, 92, 36, 67), (1, 47, 92, 48, 59), (2, 10, 4, 23, 117), (2, 14, 8, 3, 119), (2, 14, 8, 43, 111), (2, 14, 8, 63, 101), (2, 14, 8, 69, 97), (2, 22, 20, 53, 105), (2, 26, 28, 15, 115), (2, 26, 28, 57, 101), (2, 26, 28, 81, 83), (2, 34, 48, 7, 109), (2, 34, 48, 71, 83), (2, 38, 60, 5, 103), (2, 38, 60, 35, 97), (2, 50, 104, 13, 57), (4, 4, 0, 35, 113), (4, 20, 16, 7, 117), (4, 28, 32, 33, 109), (4, 28, 32, 39, 107), (4, 44, 80, 5, 87), (4, 52, 112, 9, 37), (4, 52, 112, 15, 35), (4, 52, 112, 19, 33), (5, 5, 0, 13, 116), (5, 5, 0, 20, 115), (5, 5, 0, 53, 104), (5, 5, 0, 80, 85), (5, 19, 14, 55, 102), (5, 19, 14, 73, 90), (5, 25, 25, 2, 114), (5, 25, 25, 30, 110), (5, 25, 25, 42, 106), (5, 25, 25, 70, 90), (5, 29, 34, 38, 105), (5, 29, 34, 70, 87), (5, 31, 39, 2, 110), (5, 31, 39, 50, 98), (5, 35, 50, 10, 105), (5, 35, 50, 39, 98), (5, 35, 50, 55, 90), (5, 35, 50, 71, 78), (5, 37, 56, 45, 92), (5, 37, 56, 60, 83), (5, 41, 69, 20, 92), (5, 53, 116, 0, 13), (5, 53, 116, 5, 12), (7, 7, 0, 20, 107), (7, 7, 0, 43, 100), (7, 7, 0, 68, 85), (7, 11, 3, 32, 104), (7, 11, 3, 64, 88), (7, 19, 13, 4, 108), (7, 19, 13, 68, 84), (7, 23, 20, 0, 107), (7, 25, 24, 53, 92), (7, 29, 33, 34, 98), (7, 29, 33, 58, 86), (7, 31, 38, 1, 102), (7, 31, 38, 62, 81), (7, 35, 49, 58, 78), (7, 41, 68, 0, 85), (7, 41, 68, 13, 84), (7, 41, 68, 36, 77), (7, 41, 68, 40, 75), (7, 41, 68, 51, 68), (7, 43, 75, 40, 68), (7, 49, 98, 6, 47), (7, 49, 98, 33, 34), (8, 8, 0, 65, 77), (8, 16, 8, 17, 99), (8, 16, 8, 69, 73), (8, 40, 64, 27, 73), (8, 40, 64, 53, 57), (10, 10, 0, 5, 65), (10, 10, 0, 23, 61), (10, 10, 0, 35, 55), (10, 10, 0, 43, 49), (10, 14, 4, 3, 65), (10, 14, 4, 45, 47), (10, 22, 16, 5, 63), (10, 34, 44, 17, 45), (10, 34, 44, 33, 35), (10, 38, 56, 5, 33)]⟩,
-   ⟨97, 12906, 10, 53, 113, [(0, 24, 24, 3, 111), (0, 24, 24, 69, 87), (0, 48, 96, 21, 57), (0, 48, 96, 33, 51), (1, 1, 0, 19, 112), (1, 1, 0, 32, 109), (1, 1, 0, 52, 101), (1, 1, 0, 68, 91), (1, 5, 1, 50, 102), (1, 19, 15, 38, 106), (1, 19, 15, 62, 94), (1, 23, 22, 10, 111), (1, 29, 35, 4, 108), (1, 29, 35, 68, 84), (1, 41, 70, 38, 81), (1, 41, 70, 42, 79), (1, 43, 77, 24, 80), (1, 47, 92, 29, 60), (2, 2, 0, 11, 113), (2, 2, 0, 59, 97), (2, 10, 4, 43, 105), (2, 10, 4, 65, 93), (2, 14, 8, 55, 99), (2, 22, 20, 13, 111), (2, 22, 20, 77, 81), (2, 26, 28, 15, 109), (2, 38, 60, 37, 89), (2, 38, 60, 49, 83), (2, 50, 104, 7, 45), (2, 50, 104, 15, 43), (3, 9, 3, 60, 96), (3, 27, 30, 30, 105), (3, 27, 30, 39, 102), (3, 27, 30, 66, 87), (3, 45, 84, 12, 75), (4, 20, 16, 37, 105), (4, 28, 32, 51, 95), (4, 44, 80, 3, 79), (4, 44, 80, 25, 75), (4, 44, 80, 45, 65), (4, 52, 112, 5, 9), (5, 5, 0, 20, 109), (5, 19, 14, 41, 102), (5, 19, 14, 57, 94), (5, 23, 21, 32, 104), (5, 23, 21, 64, 88), (5, 29, 34, 10, 105), (5, 29, 34, 39, 98), (5, 29, 34, 55, 90), (5, 29, 34, 71, 78), (5, 31, 39, 34, 98), (5, 31, 39, 58, 86), (5, 35, 50, 41, 90), (5, 43, 76, 24, 77), (5, 43, 76, 27, 76), (5, 47, 91, 20, 60), (5, 47, 91, 36, 52), (6, 18, 12, 21, 105), (7, 11, 3, 64, 80), (7, 17, 10, 1, 102), (7, 17, 10, 62, 81), (7, 25, 24, 52, 85), (7, 31, 38, 6, 95), (7, 31, 38, 15, 94), (7, 31, 38, 31, 90), (7, 31, 38, 50, 81), (7, 35, 49, 2, 90), (7, 41, 68, 16, 75), (7, 43, 75, 16, 68), (7, 43, 75, 28, 64), (7, 47, 90, 2, 49), (7, 47, 90, 14, 47), (7, 47, 90, 17, 46), (7, 47, 90, 31, 38), (7, 49, 98, 1, 30), (7, 49, 98, 15, 26), (8, 8, 0, 23, 91), (8, 8, 0, 59, 73), (8, 16, 8, 39, 85), (8, 40, 64, 15, 67), (9, 15, 6, 15, 78), (9, 21, 15, 6, 78), (9, 21, 15, 42, 66), (9, 33, 42, 15, 66), (9, 39, 60, 12, 51), (9, 39, 60, 21, 48), (10, 10, 0, 35, 41), (10, 14, 4, 9, 53), (10, 14, 4, 17, 51), (10, 14, 4, 37, 39), (10, 22, 16, 7, 51), (10, 22, 16, 21, 47), (10, 22, 16, 25, 45), (10, 26, 24, 11, 47), (10, 26, 24, 31, 37), (10, 34, 44, 3, 31), (10, 34, 44, 21, 23)]⟩,
-   ⟨98, 10386, 10, 50, 101, [(0, 0, 0, 69, 75), (0, 24, 24, 3, 99), (0, 24, 24, 57, 81), (0, 48, 96, 9, 33), (0, 48, 96, 21, 27), (1, 23, 22, 10, 99), (1, 29, 35, 18, 94), (1, 29, 35, 42, 86), (1, 41, 70, 3, 74), (1, 41, 70, 42, 61), (1, 43, 77, 10, 66), (1, 47, 92, 20, 39), (1, 47, 92, 25, 36), (2, 2, 0, 13, 101), (2, 2, 0, 31, 97), (2, 2, 0, 59, 83), (2, 2, 0, 71, 73), (2, 14, 8, 45, 91), (2, 22, 20, 13, 99), (2, 22, 20, 49, 87), (2, 26, 28, 55, 81), (2, 34, 48, 29, 85), (2, 34, 48, 55, 71), (2, 38, 60, 23, 79), (2, 38, 60, 29, 77), (2, 46, 88, 5, 51), (2, 46, 88, 15, 49), (3, 3, 0, 33, 96), (3, 3, 0, 57, 84), (3, 21, 18, 66, 75), (3, 45, 84, 0, 57), (4, 4, 0, 43, 91), (4, 4, 0, 47, 89), (4, 20, 16, 35, 93), (4, 28, 32, 9, 95), (4, 28, 32, 59, 75), (4, 44, 80, 3, 61), (4, 44, 80, 39, 47), (5, 7, 1, 36, 92), (5, 7, 1, 52, 84), (5, 11, 4, 23, 96), (5, 11, 4, 63, 76), (5, 13, 6, 11, 98), (5, 13, 6, 38, 91), (5, 13, 6, 50, 85), (5, 17, 11, 6, 98), (5, 17, 11, 54, 82), (5, 19, 14, 27, 94), (5, 19, 14, 59, 78), (5, 23, 21, 22, 94), (5, 23, 21, 62, 74), (5, 29, 34, 18, 91), (5, 29, 34, 62, 69), (5, 35, 50, 6, 85), (5, 35, 50, 50, 69), (5, 37, 56, 8, 81), (5, 37, 56, 15, 80), (5, 37, 56, 36, 73), (5, 37, 56, 55, 60), (5, 41, 69, 10, 70), (5, 41, 69, 34, 62), (5, 41, 69, 50, 50), (5, 43, 76, 4, 63), (5, 43, 76, 41, 48), (5, 47, 91, 6, 38), (5, 47, 91, 18, 34), (6, 6, 0, 21, 93), (6, 6, 0, 39, 87), (6, 30, 36, 15, 87), (7, 7, 0, 8, 89), (7, 7, 0, 47, 76), (7, 11, 3, 50, 74), (7, 19, 13, 54, 70), (7, 23, 20, 4, 87), (7, 23, 20, 23, 84), (7, 23, 20, 32, 81), (7, 23, 20, 49, 72), (7, 35, 49, 20, 72), (7, 41, 68, 15, 56), (8, 8, 0, 7, 79), (8, 8, 0, 19, 77), (8, 8, 0, 31, 73), (8, 8, 0, 53, 59), (8, 40, 64, 13, 45), (9, 9, 0, 15, 60), (9, 9, 0, 24, 57), (9, 9, 0, 39, 48), (9, 15, 6, 42, 45), (9, 21, 15, 0, 60), (9, 21, 15, 36, 48), (9, 33, 42, 6, 45), (9, 39, 60, 0, 15), (9, 39, 60, 9, 12), (10, 10, 0, 5, 19), (10, 14, 4, 3, 19), (10, 14, 4, 9, 17), (10, 22, 16, 3, 11), (10, 22, 16, 7, 9)]⟩,
-   ⟨99, 12276, 10, 52, 110, [(0, 12, 6, 24, 108), (0, 12, 6, 72, 84), (0, 24, 24, 6, 108), (0, 24, 24, 36, 102), (0, 24, 24, 60, 90), (0, 36, 54, 12, 96), (0, 36, 54, 48, 84), (0, 48, 96, 12, 54), (0, 48, 96, 36, 42), (1, 5, 1, 57, 95), (1, 11, 5, 35, 105), (1, 11, 5, 63, 91), (1, 13, 7, 45, 101), (1, 19, 15, 13, 109), (1, 19, 15, 43, 101), (1, 19, 15, 55, 95), (1, 29, 35, 5, 105), (1, 29, 35, 21, 103), (1, 29, 35, 45, 95), (1, 29, 35, 49, 93), (1, 29, 35, 59, 87), (1, 29, 35, 67, 81), (1, 37, 57, 1, 95), (2, 2, 0, 32, 106), (2, 2, 0, 38, 104), (2, 10, 4, 12, 110), (2, 14, 8, 64, 90), (2, 22, 20, 14, 108), (2, 22, 20, 76, 78), (2, 38, 60, 14, 92), (2, 38, 60, 44, 82), (2, 46, 88, 40, 54), (2, 50, 104, 0, 38), (3, 9, 3, 75, 81), (3, 15, 9, 33, 105), (3, 33, 45, 39, 93), (3, 33, 45, 51, 87), (3, 39, 63, 51, 75), (4, 4, 0, 28, 106), (4, 4, 0, 68, 86), (4, 16, 10, 16, 108), (4, 16, 10, 52, 96), (4, 20, 16, 10, 108), (4, 20, 16, 42, 100), (4, 28, 32, 60, 86), (4, 32, 42, 16, 100), (4, 44, 80, 12, 74), (4, 44, 80, 52, 54), (5, 7, 1, 25, 105), (5, 7, 1, 43, 99), (5, 7, 1, 69, 83), (5, 17, 11, 9, 107), (5, 17, 11, 57, 91), (5, 25, 25, 1, 105), (5, 25, 25, 35, 99), (5, 31, 39, 43, 91), (5, 31, 39, 47, 89), (5, 41, 69, 1, 83), (5, 41, 69, 31, 77), (5, 41, 69, 43, 71), (5, 41, 69, 49, 67), (5, 47, 91, 11, 57), (5, 47, 91, 39, 43), (5, 49, 99, 1, 43), (5, 49, 99, 13, 41), (5, 49, 99, 25, 35), (6, 6, 0, 24, 102), (6, 6, 0, 42, 96), (6, 30, 36, 60, 78), (7, 11, 3, 29, 95), (7, 13, 5, 7, 99), (7, 13, 5, 21, 97), (7, 13, 5, 65, 75), (7, 35, 49, 43, 75), (7, 35, 49, 57, 65), (7, 37, 55, 17, 81), (7, 37, 55, 35, 75), (7, 37, 55, 39, 73), (7, 43, 75, 5, 65), (7, 43, 75, 23, 61), (7, 43, 75, 35, 55), (7, 43, 75, 43, 49), (8, 8, 0, 28, 86), (8, 8, 0, 52, 74), (8, 16, 8, 4, 90), (8, 40, 64, 22, 60), (9, 21, 15, 27, 69), (9, 21, 15, 39, 63), (9, 27, 27, 15, 69), (10, 10, 0, 26, 40), (10, 14, 4, 12, 46), (10, 14, 4, 18, 44), (10, 22, 16, 16, 42), (10, 22, 16, 24, 38), (10, 26, 24, 10, 40), (10, 26, 24, 16, 38), (10, 26, 24, 26, 32), (10, 34, 44, 4, 18), (10, 34, 44, 12, 14)]⟩,
-   ⟨100, 13266, 10, 53, 115, [(0, 48, 96, 9, 63), (0, 48, 96, 45, 45), (1, 5, 1, 40, 108), (1, 7, 2, 6, 115), (1, 7, 2, 45, 106), (1, 17, 12, 64, 95), (1, 23, 22, 30, 109), (1, 25, 26, 67, 90), (1, 31, 40, 1, 108), (1, 31, 40, 64, 87), (1, 37, 57, 4, 100), (1, 47, 92, 24, 65), (1, 49, 100, 4, 57), (1, 49, 100, 31, 48), (2, 2, 0, 5, 115), (2, 2, 0, 37, 109), (2, 2, 0, 65, 95), (2, 2, 0, 73, 89), (2, 10, 4, 3, 115), (2, 10, 4, 47, 105), (2, 22, 20, 9, 113), (2, 22, 20, 23, 111), (2, 22, 20, 75, 85), (2, 34, 48, 55, 89), (2, 34, 48, 61, 85), (2, 38, 60, 25, 95), (2, 38, 60, 37, 91), (2, 38, 60, 61, 77), (2, 46, 88, 45, 59), (2, 50, 104, 15, 47), (3, 3, 0, 39, 108), (3, 3, 0, 63, 96), (3, 21, 18, 69, 90), (3, 39, 63, 0, 96), (3, 51, 108, 0, 39), (3, 51, 108, 15, 36), (4, 4, 0, 49, 103), (4, 4, 0, 53, 101), (4, 28, 32, 31, 105), (4, 28, 32, 69, 85), (4, 44, 80, 7, 81), (4, 44, 80, 43, 69), (4, 52, 112, 5, 21), (5, 5, 0, 79, 80), (5, 11, 4, 9, 112), (5, 11, 4, 31, 108), (5, 11, 4, 40, 105), (5, 11, 4, 60, 95), (5, 13, 6, 34, 107), (5, 13, 6, 37, 106), (5, 17, 11, 46, 102), (5, 17, 11, 54, 98), (5, 23, 21, 10, 110), (5, 23, 21, 58, 94), (5, 23, 21, 74, 82), (5, 29, 34, 6, 107), (5, 29, 34, 69, 82), (5, 35, 50, 54, 85), (5, 37, 56, 17, 96), (5, 37, 56, 44, 87), (5, 41, 69, 22, 86), (5, 41, 69, 34, 82), (5, 43, 76, 33, 76), (5, 43, 76, 41, 72), (5, 47, 91, 2, 66), (5, 47, 91, 38, 54), (6, 18, 12, 45, 99), (6, 30, 36, 45, 93), (6, 42, 72, 15, 81), (6, 42, 72, 45, 69), (7, 7, 0, 7, 104), (7, 7, 0, 16, 103), (7, 7, 0, 49, 92), (7, 7, 0, 68, 79), (7, 17, 10, 19, 102), (7, 17, 10, 46, 93), (7, 25, 24, 17, 100), (7, 31, 38, 45, 86), (7, 35, 49, 0, 92), (7, 37, 55, 28, 84), (7, 41, 68, 0, 79), (7, 49, 98, 6, 35), (7, 49, 98, 19, 30), (8, 16, 8, 9, 95), (8, 16, 8, 59, 75), (8, 32, 40, 1, 87), (8, 32, 40, 53, 69), (9, 9, 0, 12, 81), (9, 9, 0, 39, 72), (9, 21, 15, 36, 72), (9, 33, 42, 45, 54), (9, 45, 81, 0, 12), (10, 14, 4, 1, 57), (10, 14, 4, 15, 55), (10, 14, 4, 21, 53), (10, 14, 4, 35, 45), (10, 26, 24, 17, 49), (10, 26, 24, 29, 43), (10, 38, 56, 3, 11), (10, 38, 56, 7, 9)]⟩]
-
-def tab : List Ent := tab0 ++ tab1 ++ tab2 ++ tab3 ++ tab4 ++ tab5 ++ tab6 ++ tab7 ++ tab8 ++ tab9
-
-set_option maxRecDepth 100000 in
-lemma ok0 : allOK tab0 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok1 : allOK tab1 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok2 : allOK tab2 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok3 : allOK tab3 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok4 : allOK tab4 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok5 : allOK tab5 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok6 : allOK tab6 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok7 : allOK tab7 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok8 : allOK tab8 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-lemma ok9 : allOK tab9 = true := by decide +kernel
-
-lemma tab_ok : ∀ e ∈ tab, r e.m = e.n := by
-  intro e he
-  simp only [tab, List.mem_append] at he
-  rcases he with ((((((((he | he) | he) | he) | he) | he) | he) | he) | he) | he
-  · exact allOK_spec _ ok0 e he
-  · exact allOK_spec _ ok1 e he
-  · exact allOK_spec _ ok2 e he
-  · exact allOK_spec _ ok3 e he
-  · exact allOK_spec _ ok4 e he
-  · exact allOK_spec _ ok5 e he
-  · exact allOK_spec _ ok6 e he
-  · exact allOK_spec _ ok7 e he
-  · exact allOK_spec _ ok8 e he
-  · exact allOK_spec _ ok9 e he
-
-set_option maxRecDepth 100000 in
-lemma cover : (List.range' 1 100).all (fun n => tab.any (fun e => e.n == n)) = true := by
+private lemma xySums_eq :
+    xySums =
+      ((((List.range 11).map (fun a => a * a)).flatMap (fun x =>
+        (List.range 120).map (fun y => (x, y)))).filter
+        (fun p : ℕ × ℕ => p.1 * p.1 + p.2 * p.2 ≤ 14250 && isSqB (p.1 + 24 * p.2))).map
+        (fun p : ℕ × ℕ => p.1 * p.1 + p.2 * p.2) := by
   decide +kernel
 
-end A8A282226
+private def countWaysB (m : ℕ) : ℕ :=
+  (xySums.map (fun s => if s ≤ m then countZW (m - s) else 0)).sum
 
-theorem OMA.solution : OMA.R_oeis_a282226_R1.H1 := by
-  intro n hn hpos
-  have h := A8A282226.cover
-  simp only [List.all_eq_true, List.any_eq_true, beq_iff_eq, List.mem_range'_1] at h
-  obtain ⟨e, he, hen⟩ := h n ⟨hpos, by omega⟩
-  exact ⟨e.m, by rw [A8A282226.tab_ok e he, hen]⟩
+private lemma list_map_filter_sum {α : Type*} (l : List α) (p : α → Bool) (f : α → ℕ) :
+    ((l.filter p).map f).sum = (l.map (fun x => if p x then f x else 0)).sum := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [List.filter_cons, List.map_cons, List.sum_cons]
+    cases h : p a <;> simp [ih]
+
+private lemma list_flatMap_map_sum {α β : Type*} (l : List α) (g : α → List β) (f : β → ℕ) :
+    ((l.flatMap g).map f).sum = (l.map (fun a => ((g a).map f).sum)).sum := by
+  induction l with
+  | nil => rfl
+  | cons a t ih => simp [List.flatMap_cons, List.map_append, List.sum_append, ih]
+
+private lemma r_eq_countWaysB (m : ℕ) (hm : m ≤ 14250) : r m = countWaysB m := by
+  unfold r
+  set F : Finset ((ℕ × ℕ) × (ℕ × ℕ)) :=
+    ((Finset.range 11 ×ˢ Finset.range 120) ×ˢ (Finset.range 120 ×ˢ Finset.range 120)).filter
+      (fun u => (u.1.1 * u.1.1) ^ 2 + u.1.2 ^ 2 + u.2.1 ^ 2 + u.2.2 ^ 2 = m ∧
+        u.2.1 ≤ u.2.2 ∧ IsSquare (u.1.1 * u.1.1 + 24 * u.1.2))
+  have hbij : Set.ncard {t : ℕ × ℕ × ℕ × ℕ | t.1 ^ 2 + t.2.1 ^ 2 + t.2.2.1 ^ 2 + t.2.2.2 ^ 2 = m ∧
+      t.2.2.1 ≤ t.2.2.2 ∧ IsSquare t.1 ∧ IsSquare (t.1 + 24 * t.2.1)} = F.card := by
+    have hset : {t : ℕ × ℕ × ℕ × ℕ | t.1 ^ 2 + t.2.1 ^ 2 + t.2.2.1 ^ 2 + t.2.2.2 ^ 2 = m ∧
+        t.2.2.1 ≤ t.2.2.2 ∧ IsSquare t.1 ∧ IsSquare (t.1 + 24 * t.2.1)} =
+        (F.image (fun u => (u.1.1 * u.1.1, u.1.2, u.2.1, u.2.2)) : Set (ℕ × ℕ × ℕ × ℕ)) := by
+      ext ⟨x, y, z, w⟩
+      simp only [Set.mem_setOf_eq, Finset.mem_coe, Finset.mem_image, F, Finset.mem_filter,
+        Finset.mem_product, Finset.mem_range, Prod.mk.injEq]
+      constructor
+      · rintro ⟨heq, hzw, ⟨a, rfl⟩, hsq2⟩
+        have ha : a < 11 := by
+          have : (a * a) ^ 2 ≤ 14250 := by omega
+          have : a * a < 120 := by nlinarith
+          nlinarith
+        have hy : y < 120 := by nlinarith
+        have hz : z < 120 := by nlinarith
+        have hw : w < 120 := by nlinarith
+        exact ⟨((a, y), (z, w)), ⟨⟨⟨ha, hy⟩, ⟨hz, hw⟩⟩, heq, hzw, hsq2⟩, rfl, rfl, rfl, rfl⟩
+      · rintro ⟨⟨⟨a, y'⟩, ⟨z', w'⟩⟩, ⟨_, heq, hzw, hsq2⟩, rfl, rfl, rfl, rfl⟩
+        exact ⟨heq, hzw, ⟨a, rfl⟩, hsq2⟩
+    rw [hset, Set.ncard_coe_finset]
+    apply Finset.card_image_of_injective
+    intro ⟨⟨a1, y1⟩, ⟨z1, w1⟩⟩ ⟨⟨a2, y2⟩, ⟨z2, w2⟩⟩ h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨ha, rfl, rfl, rfl⟩ := h
+    have haeq : a1 = a2 := by nlinarith
+    subst haeq
+    rfl
+  rw [hbij]
+  dsimp only [F]
+  rw [Finset.card_filter]
+  rw [Finset.sum_product, Finset.sum_product]
+  dsimp only [countWaysB]
+  rw [xySums_eq, List.map_map, list_map_filter_sum, list_flatMap_map_sum, List.map_map]
+  simp only [Function.comp_def]
+  rw [sum_range_map]
+  symm
+  apply Finset.sum_congr rfl
+  intro a _
+  rw [List.map_map]
+  simp only [Function.comp_def]
+  rw [sum_range_map]
+  apply Finset.sum_congr rfl
+  intro y _
+  set s := (a * a) * (a * a) + y * y
+  have hs_eq : (a * a) ^ 2 + y ^ 2 = s := by dsimp [s]; ring
+  by_cases hcond : s ≤ m ∧ IsSquare (a * a + 24 * y)
+  · have hb : (s ≤ 14250 && isSqB (a * a + 24 * y)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq, isSqB_iff]
+      exact ⟨by omega, hcond.2⟩
+    rw [if_pos hb, if_pos hcond.1]
+    rw [countZW_eq_card (m - s) (by omega)]
+    rw [Finset.card_filter]
+    apply Finset.sum_congr rfl
+    intro ⟨z, w⟩ _
+    have hiff : (z ^ 2 + w ^ 2 = m - s ∧ z ≤ w) ↔
+        ((a * a) ^ 2 + y ^ 2 + z ^ 2 + w ^ 2 = m ∧ z ≤ w ∧ IsSquare (a * a + 24 * y)) := by
+      constructor
+      · rintro ⟨h1, h2⟩; exact ⟨by omega, h2, hcond.2⟩
+      · rintro ⟨h1, h2, _⟩; exact ⟨by omega, h2⟩
+    exact if_congr hiff rfl rfl
+  · have hzero : (if (s ≤ 14250 && isSqB (a * a + 24 * y)) = true then
+        if s ≤ m then countZW (m - s) else 0 else 0) = 0 := by
+      split_ifs with h1 h2
+      · exfalso
+        simp only [Bool.and_eq_true, decide_eq_true_eq, isSqB_iff] at h1
+        exact hcond ⟨h2, h1.2⟩
+      · rfl
+      · rfl
+    rw [hzero]
+    symm
+    apply Finset.sum_eq_zero
+    intro ⟨z, w⟩ _
+    rw [if_neg]
+    intro h
+    exact hcond ⟨by omega, h.2.2⟩
+
+private def witnessM : List ℕ := [0, 0, 1, 2, 10, 18, 34, 41, 52, 66, 100, 90, 130, 261, 306, 226, 370, 426, 405, 612, 585, 661, 626, 770, 666, 756, 706, 810, 981, 882, 1026, 1266, 1170, 1330, 1530, 1476, 1426, 1881, 1701, 2650, 2410, 2506, 1666, 1386, 2226, 3861, 2626, 3366, 3006, 2106, 2610, 3346, 3186, 3226, 4410, 3786, 3850, 2826, 3762, 4026, 4500, 4581, 5046, 7930, 4851, 5346, 5746, 6006, 4266, 3906, 7090, 5526, 4626, 7686, 6570, 8820, 9426, 6426, 7426, 9330, 8026, 7026, 8226, 7546, 6786, 10986, 7986, 10170, 12546, 7866, 11106, 10066, 9226, 10450, 10906, 10926, 14250, 12906, 10386, 12276, 13266]
+
+private def checkOne (n : ℕ) : Bool :=
+  let m := witnessM.getD n 0
+  m ≤ 14250 && countWaysB m == n
+
+private def checkRange (lo len : ℕ) : Bool :=
+  (List.range len).all (fun i => checkOne (lo + i))
+
+private lemma checkChunk0 : checkRange 1 10 = true := by decide +kernel
+private lemma checkChunk1 : checkRange 11 10 = true := by decide +kernel
+private lemma checkChunk2 : checkRange 21 10 = true := by decide +kernel
+private lemma checkChunk3 : checkRange 31 10 = true := by decide +kernel
+private lemma checkChunk4 : checkRange 41 10 = true := by decide +kernel
+private lemma checkChunk5 : checkRange 51 10 = true := by decide +kernel
+private lemma checkChunk6 : checkRange 61 10 = true := by decide +kernel
+private lemma checkChunk7 : checkRange 71 10 = true := by decide +kernel
+private lemma checkChunk8 : checkRange 81 10 = true := by decide +kernel
+private lemma checkChunk9 : checkRange 91 10 = true := by decide +kernel
+
+private lemma checkOne_true (n : ℕ) (hn0 : 0 < n) (hn100 : n ≤ 100) : checkOne n = true := by
+  if h0 : n ≤ 10 then
+    have := List.all_eq_true.mp checkChunk0 (n - 1) (List.mem_range.mpr (by omega))
+    rwa [show 1 + (n - 1) = n by omega] at this
+  else if h1 : n ≤ 20 then
+    have := List.all_eq_true.mp checkChunk1 (n - 11) (List.mem_range.mpr (by omega))
+    rwa [show 11 + (n - 11) = n by omega] at this
+  else if h2 : n ≤ 30 then
+    have := List.all_eq_true.mp checkChunk2 (n - 21) (List.mem_range.mpr (by omega))
+    rwa [show 21 + (n - 21) = n by omega] at this
+  else if h3 : n ≤ 40 then
+    have := List.all_eq_true.mp checkChunk3 (n - 31) (List.mem_range.mpr (by omega))
+    rwa [show 31 + (n - 31) = n by omega] at this
+  else if h4 : n ≤ 50 then
+    have := List.all_eq_true.mp checkChunk4 (n - 41) (List.mem_range.mpr (by omega))
+    rwa [show 41 + (n - 41) = n by omega] at this
+  else if h5 : n ≤ 60 then
+    have := List.all_eq_true.mp checkChunk5 (n - 51) (List.mem_range.mpr (by omega))
+    rwa [show 51 + (n - 51) = n by omega] at this
+  else if h6 : n ≤ 70 then
+    have := List.all_eq_true.mp checkChunk6 (n - 61) (List.mem_range.mpr (by omega))
+    rwa [show 61 + (n - 61) = n by omega] at this
+  else if h7 : n ≤ 80 then
+    have := List.all_eq_true.mp checkChunk7 (n - 71) (List.mem_range.mpr (by omega))
+    rwa [show 71 + (n - 71) = n by omega] at this
+  else if h8 : n ≤ 90 then
+    have := List.all_eq_true.mp checkChunk8 (n - 81) (List.mem_range.mpr (by omega))
+    rwa [show 81 + (n - 81) = n by omega] at this
+  else
+    have := List.all_eq_true.mp checkChunk9 (n - 91) (List.mem_range.mpr (by omega))
+    rwa [show 91 + (n - 91) = n by omega] at this
+
+theorem h1 : OMA.R_oeis_a282226_R1.H1 := by
+  intro n hn100 hn0
+  have hck := checkOne_true n hn0 hn100
+  unfold checkOne at hck
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hck
+  obtain ⟨hmle, hcnt⟩ := hck
+  refine ⟨witnessM.getD n 0, ?_⟩
+  rw [r_eq_countWaysB _ hmle]
+  exact hcnt
+
+end OMA.P_oeis_a282226_R1_H1
+
+theorem OMA.solution : OMA.R_oeis_a282226_R1.H1 :=
+  OMA.P_oeis_a282226_R1_H1.h1

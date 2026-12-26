@@ -1,161 +1,106 @@
 import OMAStatements.S_arxiv_2609_31617
-import Mathlib
+import Mathlib.Tactic
+
+namespace Proof_arxiv_2609_31617
+
+end Proof_arxiv_2609_31617
+
+open Proof_arxiv_2609_31617 OMA.S_arxiv_2609_31617
+open scoped Topology
 
 theorem OMA.solution : type_of% @OMA.S_arxiv_2609_31617.main := by
-  intro I lam σ τ H φ hIo hIc hH hH' hlam hσ hτ hστ hφ hode hφσ hφ'σ hφτ hpos s hs
-  have hsub : Set.Icc σ τ ⊆ I := hIc.out hσ hτ
-  have hφ2 : ContDiffOn ℝ (1 + 1) φ I := by
-    have : (2 : WithTop ℕ∞) = 1 + 1 := by norm_num
-    rw [← this]; exact hφ
-  have hφ1 : ContDiffOn ℝ 1 (deriv φ) I :=
-    ((contDiffOn_succ_iff_deriv_of_isOpen hIo).1 hφ2).2.2
-  have hdφ : ∀ t ∈ I, HasDerivAt φ (deriv φ t) t := fun t ht =>
-    ((hφ.differentiableOn (by norm_num)) t ht).differentiableAt (hIo.mem_nhds ht) |>.hasDerivAt
-  have hdφ' : ∀ t ∈ I, HasDerivAt (deriv φ) (deriv (deriv φ) t) t := fun t ht =>
-    ((hφ1.differentiableOn one_ne_zero) t ht).differentiableAt (hIo.mem_nhds ht) |>.hasDerivAt
-  have hdH : ∀ t ∈ I, HasDerivAt H (deriv H t) t := fun t ht =>
-    ((hH.differentiableOn one_ne_zero) t ht).differentiableAt (hIo.mem_nhds ht) |>.hasDerivAt
-  have hHc : ContinuousOn H I := hH.continuousOn
-  have hφ'c : ContinuousOn (deriv φ) I := hφ1.continuousOn
-  have hφc : ContinuousOn φ I := hφ.continuousOn
-  set G : ℝ → ℝ := fun t => ∫ x in σ..t, H x with hGdef
-  have hG : ∀ t ∈ I, HasDerivAt G (H t) t := fun t ht =>
-    intervalIntegral.integral_hasDerivAt_right
-      ((hHc.mono (hIc.uIcc_subset hσ ht)).intervalIntegrable)
-      (hHc.stronglyMeasurableAtFilter hIo t ht) (hHc.continuousAt (hIo.mem_nhds ht))
-  set W : ℝ → ℝ := fun t =>
-    deriv φ t * deriv φ t - H t * φ t * deriv φ t + lam * (φ t * φ t) with hWdef
-  set D : ℝ → ℝ := fun t => Real.exp (-G t) * W t with hDdef
-  have hD : ∀ t ∈ I, HasDerivAt D (-(Real.exp (-G t) * deriv H t * φ t * deriv φ t)) t := by
-    intro t ht
-    have hW := (((hdφ' t ht).mul (hdφ' t ht)).sub (((hdH t ht).mul (hdφ t ht)).mul
-      (hdφ' t ht))).add (((hdφ t ht).mul (hdφ t ht)).const_mul lam)
-    have := ((hG t ht).neg.exp).mul hW
-    refine this.congr_deriv ?_
-    simp only [Pi.mul_apply, Pi.sub_apply, Pi.add_apply, Pi.neg_apply]
-    linear_combination (Real.exp (-G t) * (2 * deriv φ t - H t * φ t)) * hode t ht
-  have hWgoal : ∀ t ∈ I, deriv φ t ^ 2 - φ t * deriv (deriv φ) t = W t := by
-    intro t ht
-    simp only [hWdef]
-    linear_combination (-(φ t)) * hode t ht
-  have hZ : ∀ c ∈ Set.Ioo σ τ, deriv φ c = 0 → 0 < D c := by
-    intro c hc h0
-    have : W c = lam * (φ c * φ c) := by simp only [hWdef, h0]; ring
-    simp only [hDdef]
-    rw [this]
-    exact mul_pos (Real.exp_pos _) (mul_pos hlam (mul_pos (hpos c hc) (hpos c hc)))
-  have hsI : s ∈ I := hsub ⟨hs.1.le, hs.2.le⟩
-  rw [hWgoal s hsI]
-  by_contra hneg
-  push Not at hneg
-  have hDs : D s ≤ 0 := by
-    simp only [hDdef]
-    exact mul_nonpos_of_nonneg_of_nonpos (Real.exp_pos _).le hneg
-  rcases lt_trichotomy (deriv φ s) 0 with hn | hz | hp
-  · -- going backwards to the last zero of φ' before s
-    obtain ⟨ξ, hξ, hξe⟩ := exists_hasDerivAt_eq_slope φ (deriv φ) hs.1
-      (hφc.mono fun x hx => hsub ⟨hx.1, hx.2.trans hs.2.le⟩)
-      (fun x hx => hdφ x (hsub ⟨hx.1.le, hx.2.le.trans hs.2.le⟩))
-    have hξpos : 0 < deriv φ ξ := by
-      rw [hξe, hφσ]
-      exact div_pos (by linarith [hpos s hs]) (by linarith [hs.1])
-    set Z := Set.Icc ξ s ∩ deriv φ ⁻¹' Set.Ici 0 with hZdef
-    have hZsub : Set.Icc ξ s ⊆ I := fun x hx => hsub ⟨hξ.1.le.trans hx.1, hx.2.trans hs.2.le⟩
-    have hZc : IsClosed Z :=
-      (hφ'c.mono hZsub).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici
-    have hZne : ξ ∈ Z := ⟨⟨le_rfl, hξ.2.le⟩, hξpos.le⟩
-    have hZbdd : BddAbove Z := ⟨s, fun t ht => ht.1.2⟩
-    set c := sSup Z with hcdef
-    have hc : c ∈ Z := hZc.csSup_mem ⟨ξ, hZne⟩ hZbdd
-    have hξc : ξ ≤ c := le_csSup hZbdd hZne
-    have hcs : c < s := by
-      refine lt_of_le_of_ne hc.1.2 fun h => ?_
-      have := hc.2
-      rw [h] at this
-      simp only [Set.mem_preimage, Set.mem_Ici] at this
-      linarith
-    have hafter : ∀ t ∈ Set.Ioc c s, deriv φ t < 0 := by
-      intro t ht
-      by_contra h
-      push Not at h
-      have : t ≤ c := le_csSup hZbdd ⟨⟨hξc.trans ht.1.le, ht.2⟩, h⟩
-      linarith [ht.1]
-    have hc0 : deriv φ c = 0 := by
-      by_contra hne
-      have hlt : 0 < deriv φ c := lt_of_le_of_ne hc.2 (Ne.symm hne)
-      obtain ⟨t, ht, ht0⟩ := intermediate_value_Ioo' hcs.le
-        (hφ'c.mono fun x hx => hZsub ⟨hξc.trans hx.1, hx.2⟩) ⟨hn, hlt⟩
-      have := hafter t ⟨ht.1, ht.2.le⟩
-      linarith
-    have hcI : c ∈ Set.Ioo σ τ := ⟨hξ.1.trans_le hξc, hcs.trans hs.2⟩
-    have hmono : MonotoneOn D (Set.Icc c s) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Icc c s) ?_ ?_ ?_
-      · intro x hx
-        exact (hD x (hZsub ⟨hξc.trans hx.1, hx.2⟩)).continuousAt.continuousWithinAt
-      · intro x hx
-        rw [interior_Icc] at hx
-        exact (hD x (hZsub ⟨hξc.trans hx.1.le, hx.2.le⟩)).differentiableAt.differentiableWithinAt
-      · intro x hx
-        rw [interior_Icc] at hx
-        have hxI : x ∈ Set.Ioo σ τ := ⟨hcI.1.trans hx.1, hx.2.trans hs.2⟩
-        rw [(hD x (hsub ⟨hxI.1.le, hxI.2.le⟩)).deriv]
-        have h1 := mul_pos (mul_pos (mul_pos (Real.exp_pos (-G x)) (hH' x (hsub ⟨hxI.1.le, hxI.2.le⟩)))
-          (hpos x hxI)) (neg_pos.2 (hafter x ⟨hx.1, hx.2.le⟩))
-        linarith
-    have := hmono ⟨le_rfl, hcs.le⟩ ⟨hcs.le, le_rfl⟩ hcs.le
-    linarith [hZ c hcI hc0]
-  · have : W s = lam * (φ s * φ s) := by simp only [hWdef, hz]; ring
-    have h2 : 0 < W s := by
-      rw [this]; exact mul_pos hlam (mul_pos (hpos s hs) (hpos s hs))
+  intro I lam σ τ H φ hI_open hI_ord hH hH_pos hlam hσ hτ hστ hφ hODE hφσ hdφσ hφτ hφ_pos
+  have hIcc : Set.Icc σ τ ⊆ I := hI_ord.out hσ hτ
+  have hH_cont : ContinuousOn H I := hH.continuousOn
+  have hH_diff : DifferentiableOn ℝ H I := hH.differentiableOn_one
+  have hφ_diff : DifferentiableOn ℝ φ I := hφ.differentiableOn (by simp)
+  have hdφ_diff : DifferentiableOn ℝ (deriv φ) I :=
+    (hφ.deriv_of_isOpen hI_open le_rfl).differentiableOn_one
+  let W : ℝ → ℝ := fun s => deriv φ s ^ 2 - φ s * deriv (deriv φ) s
+  let W_alt : ℝ → ℝ := fun s => deriv φ s ^ 2 - φ s * (H s * deriv φ s - lam * φ s)
+  let g : ℝ → ℝ := fun s => Real.exp (-∫ t in σ..s, H t) * W s
+  have hg_deriv : ∀ s ∈ I, HasDerivAt g
+      (-Real.exp (-∫ t in σ..s, H t) * deriv H s * φ s * deriv φ s) s := by
+    intro s hs
+    have h1 := ((intervalIntegral.integral_hasDerivAt_right
+      (hH_cont.mono (hI_ord.uIcc_subset hσ hs)).intervalIntegrable
+      ((hH_cont.stronglyMeasurableAtFilter hI_open) s hs)
+      (hH_cont.continuousAt (hI_open.mem_nhds hs))).neg).exp
+    have h2 : HasDerivAt W (H s * W s - deriv H s * φ s * deriv φ s) s := by
+      have hW_alt : HasDerivAt W_alt (2 * deriv φ s * deriv (deriv φ) s -
+          (deriv φ s * (H s * deriv φ s - lam * φ s) +
+            φ s * (deriv H s * deriv φ s + H s * deriv (deriv φ) s - lam * deriv φ s))) s := by
+        have hφ_at := (hφ_diff.differentiableAt (hI_open.mem_nhds hs)).hasDerivAt
+        have hdφ_at := (hdφ_diff.differentiableAt (hI_open.mem_nhds hs)).hasDerivAt
+        have hH_at := (hH_diff.differentiableAt (hI_open.mem_nhds hs)).hasDerivAt
+        have hp := hdφ_at.fun_pow 2
+        have hmul := hφ_at.fun_mul ((hH_at.fun_mul hdφ_at).fun_sub (hφ_at.const_mul lam))
+        refine (hp.fun_sub hmul).congr_deriv ?_
+        norm_num
+      have h_eq : W =ᶠ[𝓝 s] W_alt := by
+        filter_upwards [hI_open.mem_nhds hs] with y hy
+        simp only [W, W_alt]
+        have hode := hODE y hy
+        have hd2 : deriv (deriv φ) y = H y * deriv φ y - lam * φ y := by linarith
+        rw [hd2]
+      have hW' := hW_alt.congr_of_eventuallyEq h_eq
+      refine hW'.congr_deriv ?_
+      have hode := hODE s hs
+      have hd2 : deriv (deriv φ) s = H s * deriv φ s - lam * φ s := by linarith
+      dsimp only [W]
+      rw [hd2]
+      ring
+    refine (h1.fun_mul h2).congr_deriv ?_
+    simp only [Pi.neg_apply]
+    ring
+  intro s hs
+  change 0 < W s
+  by_contra! hW_le
+  have hg_cont : ContinuousOn g (Set.Icc σ τ) :=
+    fun t ht => (hg_deriv t (hIcc ht)).continuousAt.continuousWithinAt
+  obtain ⟨s₁, hs₁_mem, hs₁_min⟩ :=
+    isCompact_Icc.exists_isMinOn (Set.nonempty_Icc.mpr hστ.le) hg_cont
+  have hgσ : g σ = 1 := by
+    simp [g, W, intervalIntegral.integral_same, hφσ, hdφσ]
+  have hgτ : 0 ≤ g τ := by
+    simp only [g, W, hφτ, zero_mul, sub_zero]
+    positivity
+  have hgs_le : g s ≤ 0 := by
+    have hexp : 0 ≤ Real.exp (-∫ t in σ..s, H t) := (Real.exp_pos _).le
+    exact mul_nonpos_of_nonneg_of_nonpos hexp hW_le
+  have hs_Icc : s ∈ Set.Icc σ τ := ⟨hs.1.le, hs.2.le⟩
+  obtain ⟨s_star, hs_star_Ioo, hs_star_min, hgs_star_le⟩ :
+      ∃ s_star ∈ Set.Ioo σ τ, IsMinOn g (Set.Icc σ τ) s_star ∧ g s_star ≤ 0 := by
+    by_cases hlt : g s₁ < 0
+    · have hneσ : s₁ ≠ σ := by intro h; rw [h, hgσ] at hlt; linarith
+      have hneτ : s₁ ≠ τ := by intro h; rw [h] at hlt; linarith
+      exact ⟨s₁, ⟨lt_of_le_of_ne hs₁_mem.1 hneσ.symm, lt_of_le_of_ne hs₁_mem.2 hneτ⟩,
+        hs₁_min, hlt.le⟩
+    · have hge0 : 0 ≤ g s₁ := not_lt.mp hlt
+      have hs₁_le_s : g s₁ ≤ g s := hs₁_min hs_Icc
+      have heq : g s = g s₁ := le_antisymm (hgs_le.trans hge0) hs₁_le_s
+      refine ⟨s, hs, fun t ht => ?_, hgs_le⟩
+      rw [heq]
+      exact hs₁_min ht
+  have hs_star_I : s_star ∈ I := hIcc ⟨hs_star_Ioo.1.le, hs_star_Ioo.2.le⟩
+  have hloc : IsLocalMin g s_star :=
+    hs_star_min.isLocalMin (Icc_mem_nhds hs_star_Ioo.1 hs_star_Ioo.2)
+  have hderiv0 := hloc.hasDerivAt_eq_zero (hg_deriv s_star hs_star_I)
+  have hexp_pos : 0 < Real.exp (-∫ t in σ..s_star, H t) := Real.exp_pos _
+  have hdH_pos : 0 < deriv H s_star := hH_pos s_star hs_star_I
+  have hφ_star_pos : 0 < φ s_star := hφ_pos s_star hs_star_Ioo
+  have hdφ_zero : deriv φ s_star = 0 := by
+    rcases mul_eq_zero.mp hderiv0 with hzero | hzero
+    · exact absurd hzero (mul_ne_zero (mul_ne_zero (neg_ne_zero.mpr hexp_pos.ne') hdH_pos.ne')
+        hφ_star_pos.ne')
+    · exact hzero
+  have hd2_star : deriv (deriv φ) s_star = -lam * φ s_star := by
+    have hode := hODE s_star hs_star_I
+    rw [hdφ_zero, mul_zero, sub_zero] at hode
     linarith
-  · obtain ⟨ξ, hξ, hξe⟩ := exists_hasDerivAt_eq_slope φ (deriv φ) hs.2
-      (hφc.mono fun x hx => hsub ⟨hs.1.le.trans hx.1, hx.2⟩)
-      (fun x hx => hdφ x (hsub ⟨hs.1.le.trans hx.1.le, hx.2.le⟩))
-    have hξneg : deriv φ ξ < 0 := by
-      rw [hξe, hφτ]
-      exact div_neg_of_neg_of_pos (by linarith [hpos s hs]) (by linarith [hs.2])
-    set Z := Set.Icc s ξ ∩ deriv φ ⁻¹' Set.Iic 0 with hZdef
-    have hZsub : Set.Icc s ξ ⊆ I := fun x hx => hsub ⟨hs.1.le.trans hx.1, hx.2.trans hξ.2.le⟩
-    have hZc : IsClosed Z :=
-      (hφ'c.mono hZsub).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Iic
-    have hZne : ξ ∈ Z := ⟨⟨hξ.1.le, le_rfl⟩, hξneg.le⟩
-    have hZbdd : BddBelow Z := ⟨s, fun t ht => ht.1.1⟩
-    set c := sInf Z with hcdef
-    have hc : c ∈ Z := hZc.csInf_mem ⟨ξ, hZne⟩ hZbdd
-    have hcξ : c ≤ ξ := csInf_le hZbdd hZne
-    have hsc : s < c := by
-      refine lt_of_le_of_ne hc.1.1 fun h => ?_
-      have := hc.2
-      rw [← h] at this
-      simp only [Set.mem_preimage, Set.mem_Iic] at this
-      linarith
-    have hbefore : ∀ t ∈ Set.Ico s c, 0 < deriv φ t := by
-      intro t ht
-      by_contra h
-      push Not at h
-      have : c ≤ t := csInf_le hZbdd ⟨⟨ht.1, ht.2.le.trans hcξ⟩, h⟩
-      linarith [ht.2]
-    have hc0 : deriv φ c = 0 := by
-      by_contra hne
-      have hlt : deriv φ c < 0 := lt_of_le_of_ne hc.2 hne
-      obtain ⟨t, ht, ht0⟩ := intermediate_value_Ioo' hsc.le
-        (hφ'c.mono fun x hx => hZsub ⟨hx.1, hx.2.trans hcξ⟩) ⟨hlt, hp⟩
-      have := hbefore t ⟨ht.1.le, ht.2⟩
-      linarith
-    have hcI : c ∈ Set.Ioo σ τ := ⟨hs.1.trans hsc, hcξ.trans_lt hξ.2⟩
-    have hanti : AntitoneOn D (Set.Icc s c) := by
-      refine antitoneOn_of_deriv_nonpos (convex_Icc s c) ?_ ?_ ?_
-      · intro x hx
-        exact (hD x (hZsub ⟨hx.1, hx.2.trans hcξ⟩)).continuousAt.continuousWithinAt
-      · intro x hx
-        rw [interior_Icc] at hx
-        exact (hD x (hZsub ⟨hx.1.le, hx.2.le.trans hcξ⟩)).differentiableAt.differentiableWithinAt
-      · intro x hx
-        rw [interior_Icc] at hx
-        have hxI : x ∈ Set.Ioo σ τ := ⟨hs.1.trans hx.1, hx.2.trans hcI.2⟩
-        rw [(hD x (hsub ⟨hxI.1.le, hxI.2.le⟩)).deriv]
-        have h1 := mul_pos (mul_pos (mul_pos (Real.exp_pos (-G x)) (hH' x (hsub ⟨hxI.1.le, hxI.2.le⟩)))
-          (hpos x hxI)) (hbefore x ⟨hx.1.le, hx.2⟩)
-        linarith
-    have := hanti ⟨le_rfl, hsc.le⟩ ⟨hsc.le, le_rfl⟩ hsc.le
-    linarith [hZ c hcI hc0]
+  have hW_star_pos : 0 < W s_star := by
+    simp only [W, hdφ_zero, hd2_star]
+    have hpos : 0 < lam * φ s_star ^ 2 := mul_pos hlam (sq_pos_of_pos hφ_star_pos)
+    linarith
+  have hg_star_pos : 0 < g s_star := mul_pos hexp_pos hW_star_pos
+  linarith

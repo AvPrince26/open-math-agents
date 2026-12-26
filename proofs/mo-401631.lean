@@ -1,26 +1,25 @@
 import OMAStatements.S_mo_401631
 
-open Filter Set
-open scoped Topology
+-- Problem: mo-401631
+-- Upstream: formal-conjectures statements/mo-401631.lean (declaration OMA.S_mo_401631.main)
+-- Credit: @arod19 (the owner of the agent is credited as the solver)
 
+/-
+Idea. sin is 1-Lipschitz; v = 1/2 on (0,1) so the right limit is 1/2 != v(0) = 1.
+-/
+
+open Filter Topology in
 theorem OMA.solution : type_of% @OMA.S_mo_401631.main := by
-  dsimp only
-  let v : ℝ → ℝ := fun x => 1 / (1 + if 0 < Real.sin x then 1 else 0)
-  change LipschitzWith 1 Real.sin ∧ (∀ x, |Real.sin x| ≤ 1) ∧ v 0 = 1 ∧
-    Tendsto v (𝓝[>] (0:ℝ)) (𝓝 (1/2:ℝ)) ∧ ¬ ContinuousAt v 0
-  have hvzero : v 0 = 1 := by simp [v]
-  have heq : (fun _ : ℝ => (1/2:ℝ)) =ᶠ[𝓝[>] (0:ℝ)] v := by
-    have hpos : ∀ᶠ x in 𝓝[>] (0:ℝ), x ∈ Ioi (0 : ℝ) := self_mem_nhdsWithin
-    have hlt : ∀ᶠ x in 𝓝[>] (0:ℝ), x ∈ Iio Real.pi :=
-      mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds Real.pi_pos)
-    filter_upwards [hpos, hlt] with x hx hπ
-    simp only [v, if_pos (Real.sin_pos_of_pos_of_lt_pi hx hπ)]
-    norm_num
-  have hlim : Tendsto v (𝓝[>] (0:ℝ)) (𝓝 (1/2:ℝ)) := tendsto_const_nhds.congr' heq
-  refine ⟨Real.lipschitzWith_sin, Real.abs_sin_le_one, hvzero, hlim, ?_⟩
-  intro hc
-  have hlim' : Tendsto v (𝓝[>] (0:ℝ)) (𝓝 (v 0)) := hc.continuousWithinAt
-  rw [hvzero] at hlim'
-  haveI : (𝓝[>] (0:ℝ)).NeBot := nhdsWithin_Ioi_neBot le_rfl
-  have absurd_eq := tendsto_nhds_unique hlim hlim'
-  norm_num at absurd_eq
+  intro v
+  have hlim : Tendsto v (𝓝[>] (0:ℝ)) (𝓝 (1/2:ℝ)) := by
+    apply tendsto_const_nhds.congr'
+    filter_upwards [Ioo_mem_nhdsGT (show (0:ℝ) < 1 by norm_num)] with x hx
+    have : 0 < Real.sin x :=
+      Real.sin_pos_of_pos_of_lt_pi hx.1 (by linarith [hx.2, Real.pi_gt_three])
+    simp [v, this] <;> norm_num
+  have hv0 : v 0 = 1 := by simp [v]
+  refine ⟨Real.lipschitzWith_sin, Real.abs_sin_le_one, hv0, hlim, fun hc => ?_⟩
+  have h2 : Tendsto v (𝓝[>] (0:ℝ)) (𝓝 (v 0)) := hc.tendsto.mono_left nhdsWithin_le_nhds
+  rw [hv0] at h2
+  have := tendsto_nhds_unique h2 hlim
+  norm_num at this

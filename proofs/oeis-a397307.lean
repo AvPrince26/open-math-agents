@@ -10,28 +10,13 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a397307.main := by
   · intro k hk
     simp only [Finset.mem_filter, Finset.mem_range] at hk ⊢
     obtain ⟨hk1, hk2, hp⟩ := hk
-    have : 2 ^ k ≤ n := by
-      by_contra h
-      push_neg at h
-      rw [Nat.sub_eq_zero_of_le h.le] at hp
-      exact Nat.not_prime_zero hp
-    exact ⟨Nat.lt_succ_of_le (Nat.sub_le _ _), hp, k, hk1, hk2, by omega⟩
+    have := hp.pos
+    exact ⟨Nat.sub_lt_succ _ _, hp, k, hk1, hk2, by omega⟩
   · intro k1 hk1 k2 hk2 h
     simp only [Finset.mem_filter, Finset.mem_range] at hk1 hk2
-    have e1 : 2 ^ k1 ≤ n := by
-      by_contra h
-      push_neg at h
-      have := hk1.2.2
-      rw [Nat.sub_eq_zero_of_le h.le] at this
-      exact Nat.not_prime_zero this
-    have e2 : 2 ^ k2 ≤ n := by
-      by_contra h
-      push_neg at h
-      have := hk2.2.2
-      rw [Nat.sub_eq_zero_of_le h.le] at this
-      exact Nat.not_prime_zero this
-    have : 2 ^ k1 = 2 ^ k2 := by omega
-    exact Nat.pow_right_injective le_rfl this
+    have := hk1.2.2.pos
+    have := hk2.2.2.pos
+    exact Nat.pow_right_injective le_rfl (by omega : 2 ^ k1 = 2 ^ k2)
   · intro p hp
     simp only [Finset.mem_filter, Finset.mem_range] at hp
     obtain ⟨_, hp, k, hk, hk1, hpk⟩ := hp

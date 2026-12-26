@@ -8,13 +8,13 @@ The actual records have prime divisors whose quotients are earlier records.
 
 open OMA.S_oeis_a018894
 
-private def candidates : List ℕ := [2, 4, 6, 12, 24, 30, 60, 120, 180, 210]
+def candidates : List ℕ := [2, 4, 6, 12, 24, 30, 60, 120, 180, 210]
 
-private def preceding (n : ℕ) : ℕ :=
+def preceding (n : ℕ) : ℕ :=
   (([210, 180, 120, 60, 30, 24, 12, 6, 4, 2, 1] : List ℕ).find?
     (fun k => decide (k < n))).getD 1
 
-private def block (b : ℕ) : Prop :=
+def block (b : ℕ) : Prop :=
   ∀ j : Fin 25,
     let n := 25 * b + j.val
     1 < n → n ≤ 300 → n ∉ candidates →
@@ -24,87 +24,47 @@ private instance block_dec (b : ℕ) : Decidable (block b) := by
   unfold block
   infer_instance
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_0 : block 0 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_1 : block 1 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_2 : block 2 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_3 : block 3 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_4 : block 4 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_5 : block 5 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_6 : block 6 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_7 : block 7 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_8 : block 8 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_9 : block 9 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_10 : block 10 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_11 : block 11 := by decide +kernel
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem block_12 : block 12 := by decide +kernel
 
-private theorem blocks (b : ℕ) (hb : b ≤ 12) : block b := by
-  interval_cases b
-  · exact block_0
-  · exact block_1
-  · exact block_2
-  · exact block_3
-  · exact block_4
-  · exact block_5
-  · exact block_6
-  · exact block_7
-  · exact block_8
-  · exact block_9
-  · exact block_10
-  · exact block_11
-  · exact block_12
+theorem blocks (b : ℕ) (hb : b ≤ 12) : block b := by
+  interval_cases b <;> decide +kernel
 
-private def smallRecord (n : ℕ) : Prop :=
+def smallRecord (n : ℕ) : Prop :=
   1 ≤ n ∧ ∀ j : Fin n, 1 ≤ j.val → ratio j.val < ratio n
 
 private instance smallRecord_dec (n : ℕ) : Decidable (smallRecord n) := by
   unfold smallRecord
   infer_instance
 
-private theorem isRecord_of_smallRecord {n : ℕ} (h : smallRecord n) : IsRecord n :=
+theorem isRecord_of_smallRecord {n : ℕ} (h : smallRecord n) : IsRecord n :=
   ⟨h.1, fun j hj hjn => h.2 ⟨j, hjn⟩ hj⟩
 
-set_option maxHeartbeats 0 in
 set_option maxRecDepth 16000 in
-private theorem small_records :
+theorem small_records :
     smallRecord 1 ∧ smallRecord 2 ∧ smallRecord 6 ∧ smallRecord 12 ∧ smallRecord 30 ∧
       smallRecord 60 := by decide +kernel
 

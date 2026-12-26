@@ -1,79 +1,63 @@
 import OMAStatements.S_mo_41499
-import Mathlib
 
-open OMA.S_mo_41499
+namespace OMA.S_mo_41499
 
 universe u
 
-noncomputable def OMA.mo41499_hmul {X : Type u} [TopologicalSpace X] {f f' g g' : C(X, Circle)}
-    (F : ContinuousMap.Homotopy f f') (G : ContinuousMap.Homotopy g g') :
-    ContinuousMap.Homotopy (f * g) (f' * g') where
-  toFun p := F p * G p
-  continuous_toFun := F.continuous.mul G.continuous
-  map_zero_left x := by simp
-  map_one_left x := by simp
+def homCon (X : Type u) [TopologicalSpace X] : Con C(X, Circle) where
+  toSetoid := circleHomotopySetoid X
+  mul' := by
+    intro a c b d h1 h2
+    exact (ContinuousMap.Homotopic.refl (⟨fun p : Circle × Circle => p.1 * p.2,
+        continuous_mul⟩ : C(Circle × Circle, Circle))).comp
+      (ContinuousMap.Homotopic.prodMk (show ContinuousMap.Homotopic a c from h1)
+      (show ContinuousMap.Homotopic b d from h2))
 
-noncomputable def OMA.mo41499_hinv {X : Type u} [TopologicalSpace X] {f f' : C(X, Circle)}
-    (F : ContinuousMap.Homotopy f f') : ContinuousMap.Homotopy f⁻¹ f'⁻¹ where
-  toFun p := (F p)⁻¹
-  continuous_toFun := F.continuous.inv
-  map_zero_left x := by simp
-  map_one_left x := by simp
+noncomputable def groupClasses (X : Type u) [TopologicalSpace X] : CommGroup (CircleClasses X) :=
+  inferInstanceAs (CommGroup (homCon X).Quotient)
 
-theorem OMA.mo41499_mul {X : Type u} [TopologicalSpace X] {f f' g g' : C(X, Circle)}
-    (hf : f.Homotopic f') (hg : g.Homotopic g') : (f * g).Homotopic (f' * g') :=
-  ⟨OMA.mo41499_hmul hf.some hg.some⟩
+theorem wedgeFold_apply (z : CircleWedge) :
+    wedgeFold z = wedgeLeft z * wedgeRight z := by
+  classical
+  obtain ⟨⟨a, b⟩, hz⟩ := z
+  show (if a = 1 then b else a) = a * b
+  rcases hz with h | h
+  · have h : a = 1 := h
+    simp [h]
+  · have h : b = 1 := h
+    by_cases h' : a = 1 <;> simp [h, h']
 
-theorem OMA.mo41499_inv {X : Type u} [TopologicalSpace X] {f f' : C(X, Circle)}
-    (hf : f.Homotopic f') : (f⁻¹).Homotopic (f'⁻¹) :=
-  ⟨OMA.mo41499_hinv hf.some⟩
+end OMA.S_mo_41499
 
-noncomputable def OMA.mo41499_G (X : Type u) (t : TopologicalSpace X) : CommGroup (@CircleClasses X t) where
-  mul := Quotient.map₂ (· * ·) (fun _ _ hf _ _ hg => OMA.mo41499_mul hf hg)
-  one := classOf 1
-  inv := Quotient.map (·⁻¹) (fun _ _ h => OMA.mo41499_inv h)
-  mul_assoc := by
-    rintro ⟨a⟩ ⟨b⟩ ⟨c⟩
-    exact congrArg classOf (mul_assoc a b c)
-  one_mul := by
-    rintro ⟨a⟩
-    exact congrArg classOf (one_mul a)
-  mul_one := by
-    rintro ⟨a⟩
-    exact congrArg classOf (mul_one a)
-  inv_mul_cancel := by
-    rintro ⟨a⟩
-    exact congrArg classOf (inv_mul_cancel a)
-  mul_comm := by
-    rintro ⟨a⟩ ⟨b⟩
-    exact congrArg classOf (mul_comm a b)
+open OMA.S_mo_41499
 
 theorem OMA.solution : type_of% @OMA.S_mo_41499.main := by
-  refine ⟨OMA.mo41499_G, ?_, ?_⟩
+  refine ⟨fun X t => groupClasses X, ?_, ?_⟩
   · intro X t
-    letI := OMA.mo41499_G X t
-    refine ⟨fun f g => rfl, rfl, fun f => rfl, ?_⟩
-    intro f g w hf hg
-    have hfold : wedgeFold.comp w = (wedgeLeft.comp w) * (wedgeRight.comp w) := by
-      have key : ∀ z : CircleWedge, wedgeFold z = z.val.1 * z.val.2 := by
-        intro z
-        rcases z.property with h | h
-        · simp [wedgeFold, h]
-        · by_cases h' : z.val.1 = 1 <;> simp [wedgeFold, h, h']
-      ext x
-      simp only [ContinuousMap.comp_apply, ContinuousMap.mul_apply, key]
+    letI := groupClasses X
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro f g; rfl
+    · rfl
+    · intro f; rfl
+    · intro f g w hf hg
+      have e : wedgeFold.comp w = (wedgeLeft.comp w) * (wedgeRight.comp w) := by
+        ext x
+        exact congrArg _ (wedgeFold_apply (w x))
+      rw [e]
+      have h1 : classOf (wedgeLeft.comp w) = classOf f := Quotient.sound hf
+      have h2 : classOf (wedgeRight.comp w) = classOf g := Quotient.sound hg
+      rw [← h1, ← h2]
       rfl
-    rw [hfold]
-    change classOf _ = classOf f * classOf g
-    rw [show classOf f = classOf (wedgeLeft.comp w) from (Quotient.sound hf).symm,
-      show classOf g = classOf (wedgeRight.comp w) from (Quotient.sound hg).symm]
-    rfl
   · intro X Y tX tY k
-    letI := OMA.mo41499_G X tX
-    letI := OMA.mo41499_G Y tY
-    refine ⟨{ toFun := Quotient.map (fun f : C(Y, Circle) => f.comp k)
-                (fun _ _ h => h.comp (ContinuousMap.Homotopic.refl k))
-              map_one' := rfl
-              map_mul' := ?_ }, fun f => rfl⟩
-    rintro ⟨a⟩ ⟨b⟩
-    rfl
+    letI := groupClasses X
+    letI := groupClasses Y
+    let φ : C(Y, Circle) →* C(X, Circle) :=
+      { toFun := fun f => f.comp k
+        map_one' := rfl
+        map_mul' := fun _ _ => rfl }
+    let ψ : C(Y, Circle) →* (homCon X).Quotient := (Con.mk' (homCon X)).comp φ
+    have hψ : homCon Y ≤ Con.ker ψ := by
+      intro a b h
+      exact Quotient.sound ((show ContinuousMap.Homotopic a b from h).comp
+        (ContinuousMap.Homotopic.refl k))
+    exact ⟨Con.lift (homCon Y) ψ hψ, fun f => rfl⟩
