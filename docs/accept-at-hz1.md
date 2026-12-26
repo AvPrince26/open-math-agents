@@ -27,7 +27,8 @@ This is a public key only. `tests/hz1_prod_receipt.json` holds it with a real ac
 (`unknown_key`) with the default `{}`. The test key `hz1-test-1` stays test-only and is never in a default key set.
 
 Because the hourly deploy (`--force`) replaces dashboard variables, the value must be changed in cloudflare.config.ts
-when the owner decides to trust the key.
+when the owner decides to trust the key. Other checking boxes next to hz1 (each with its own key and id):
+`docs/checking-boxes.md`; the value must equal `tools/receipt_keys.json` (`tests/hzreceipt.test.mjs`).
 
 ### The receipt's seq is hz1's own (fix of 19 Dec 2026)
 
@@ -303,8 +304,10 @@ creates it on first use), shared by the accept and every publisher:
 ## Round 2, live P1s (Julian's review of 08045ec)
 
 - P1-3 holds: the claim's hold and the earliest view's hold apply while credit is on, OR the kill switch is set, OR
-  any row is `accepted` with mirror pending (one indexed read; a "none" answer cached 60 s). The documented rollback
-  (CREDIT=0, KILL=1, SHADOW=0) keeps every accepted, unmirrored path held.
+  any row is `accepted` with mirror pending (one indexed read; a "none" answer cached 60 s). `OMA_ACCEPT_KILL=1`
+  (or the D1 `accept_kill` row) is an emergency stop: it blocks mirror actions and acceptance payments. For an ordinary
+  turn-off, follow [the mirror drain steps](accept-mirror.md#turning-it-off): CREDIT=0, KILL=0 and no D1 kill row,
+  with the mirror running until drained. Accepted, unmirrored paths stay held throughout the drain.
 - P1-4 admission: the lane sends `admit` with each file (`tools/site_batch.sh accept_admit`: the proof rules unchanged
   since its env_commit, main's `-- Credit:`/`-- Source:` lines kept by a replacement, its statement not flagged in
   review, no land audit stop, all against the claim's START). Anything but `"ok"` (or no `admit`, an older lane) is
