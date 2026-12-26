@@ -90,7 +90,7 @@ theorem primeOfPrimeDvd {u p : Nat} (hu : u.Prime) (hp : p.Prime) (hd : u ∣ p)
   exact (hp.eq_one_or_self_of_dvd _ hd).resolve_left (by omega)
 
 set_option maxHeartbeats 1450000 in
-theorem cycleNo (p a b u m d : Nat) (ht : p%m=a) (hd : 0<d)
+theorem cycleNo (p a b u m d : Nat) (ht : p%m=a) (hd : 0 < d)
     (hc : a^d%m=1)
     (hs : ∀ z w : Fin d, (a^z.val + a^w.val)%m ≠ 0) :
     ¬ m ∣ p^b+p^u := by
@@ -179,7 +179,7 @@ theorem noSmall (N q r p b u : Nat) (hq : 11 < q) (hp : p.Prime) (hsmall : p < 2
     omega
 
 set_option maxHeartbeats 1450000 in
-theorem classify (N q r j p b : Nat) (hq : 11 < q) (hj : 1 ≤ j) (hs : j<q)
+theorem classify (N q r j p b : Nat) (hq : 11 < q) (hj : 1 ≤ j) (hs : j < q)
     (hmin : ∀ d : Nat, d.Prime → d < q → d ∣ N)
     (hp : p.Prime) (he : p^b+j=r*N) :
     j=1 ∧ 2*q ≤ p := by
@@ -191,7 +191,7 @@ theorem classify (N q r j p b : Nat) (hq : 11 < q) (hj : 1 ≤ j) (hs : j<q)
     exact primeOfPrimeDvd hdp hp (hdp.dvd_of_dvd_pow ((Nat.dvd_add_left hd).mp hdiv))
   obtain ⟨u,hu⟩ := pure p j hp.two_le hj haux
   have hl : 2*q ≤ p := by
-    by_cases hx : p<2*q
+    by_cases hx : p < 2*q
     · rw [hu] at he
       exact False.elim (noSmall N q r p b u hq hp hx hmin he)
     · omega
@@ -219,8 +219,8 @@ theorem rightOnly (n q r p b : Nat) (hq : 11 < q) (hr : r ≤ q)
 set_option maxHeartbeats 1450000 in
 theorem close (n q r d : Nat) (hq : 11 < q) (hr : r ≤ q)
     (hmin : ∀ p : Nat, p.Prime → p < q → p ∣ n+1)
-    (hd : d.Prime) (hs : d<2*q) (hdiv : d ∣ r*(n+1)-1) :
-    ¬ ∃ m : Nat, IsPrimePow m ∧ r*n<m ∧ m<r*(n+1) := by
+    (hd : d.Prime) (hs : d < 2*q) (hdiv : d ∣ r*(n+1)-1) :
+    ¬ ∃ m : Nat, IsPrimePow m ∧ r*n < m ∧ m < r*(n+1) := by
   rintro ⟨m,hpow,hl,hu⟩
   obtain ⟨p,b,hp,_,rfl⟩ := (isPrimePow_nat_iff _).mp hpow
   obtain ⟨he,hbig⟩ := rightOnly n q r p b hq hr hmin hp hl hu
@@ -234,7 +234,7 @@ theorem close (n q r d : Nat) (hq : 11 < q) (hr : r ≤ q)
 set_option maxHeartbeats 1450000 in
 theorem missing_divides (n q : Nat) (hq : 11 < q) (hp : q.Prime) (hmiss : ¬ q ∣ n+1)
     (hmin : ∀ d : Nat, d.Prime → d < q → d ∣ n+1)
-    (h : ∀ r : Nat, 1 < r → ∃ m : Nat, IsPrimePow m ∧ r*n<m ∧ m<r*(n+1)) :
+    (h : ∀ r : Nat, 1 < r → ∃ m : Nat, IsPrimePow m ∧ r*n < m ∧ m < r*(n+1)) :
     q ∣ n := by
   have hc := (hp.coprime_iff_not_dvd.mpr hmiss).symm
   obtain ⟨r,hr,hinv⟩ := Nat.exists_mul_mod_eq_one_of_coprime hc (by omega)
@@ -243,7 +243,7 @@ theorem missing_divides (n q : Nat) (hq : 11 < q) (hp : q.Prime) (hmiss : ¬ q �
     have hm := Nat.mod_add_div ((n+1)*r) q
     rw [hinv] at hm
     exact ⟨((n+1)*r)/q, by omega⟩
-  by_cases h1 : 1<r
+  by_cases h1 : 1 < r
   · exact False.elim (close n q r q hq hr.le hmin hp (by omega) hd (h r h1))
   · have hcases : r=0 ∨ r=1 := by omega
     rcases hcases with rfl | rfl
@@ -255,7 +255,7 @@ set_option maxHeartbeats 1450000 in
 theorem missing_divides_FD (n q : Nat) (hq : 11 < q) (hp : q.Prime) (hmiss : ¬ q ∣ n+1)
     (hmin : ∀ d : Nat, d.Prime → d < q → d ∣ n+1)
     (h : ∀ r : Nat, 1 < r → ∃ m : Nat, (∃ p k : Nat, p.Prime ∧ m=p^(2^k)) ∧
-      r*n<m ∧ m<r*(n+1)) : q ∣ n := by
+      r*n < m ∧ m < r*(n+1)) : q ∣ n := by
   apply missing_divides n q hq hp hmiss hmin
   intro r hr
   obtain ⟨m,⟨p,k,hp',he⟩,hl,hu⟩ := h r hr
@@ -265,7 +265,7 @@ theorem missing_divides_FD (n q : Nat) (hq : 11 < q) (hp : q.Prime) (hmiss : ¬ 
 set_option maxHeartbeats 1450000 in
 theorem right_prime_FD (n q r : Nat) (hq : 11 < q) (hr : r ≤ q)
     (hmin : ∀ d : Nat, d.Prime → d < q → d ∣ n+1)
-    (h : ∃ m : Nat, (∃ p k : Nat, p.Prime ∧ m=p^(2^k)) ∧ r*n<m ∧ m<r*(n+1)) :
+    (h : ∃ m : Nat, (∃ p k : Nat, p.Prime ∧ m=p^(2^k)) ∧ r*n < m ∧ m < r*(n+1)) :
     (r*(n+1)-1).Prime := by
   obtain ⟨m,⟨p,k,hp,rfl⟩,hl,hu⟩ := h
   have he := (rightOnly n q r p (2^k) hq hr hmin hp hl hu).1
@@ -286,23 +286,23 @@ end RightWindow
 namespace RightWindow
 
 set_option maxHeartbeats 1450000 in
-theorem square_mod {d : ℕ} (hd : 0<d) (P : ℕ → Prop)
+theorem square_mod {d : ℕ} (hd : 0 < d) (P : ℕ → Prop)
     (h : ∀ z : Fin d, P (z.val^2%d)) (x : ℕ) : P (x^2%d) := by
   rw [Nat.pow_mod]
   exact h ⟨x%d,Nat.mod_lt _ hd⟩
 
 set_option maxHeartbeats 1450000 in
-theorem reject {x j d a : ℕ} (hd : 0<d) (he : (x^2+j)%d=a)
+theorem reject {x j d a : ℕ} (hd : 0 < d) (he : (x^2+j)%d=a)
     (h : ∀ t : Fin d, (t.val^2+j)%d ≠ a) : False := by
   rw [Nat.add_mod, Nat.pow_mod, ← Nat.add_mod] at he
   exact h ⟨x%d,Nat.mod_lt _ hd⟩ he
 
 set_option maxHeartbeats 1450000 in
 private theorem only_two {q r n j p k : ℕ} (hq : q=3 ∨ q=5 ∨ q=7 ∨ q=11)
-    (hn : 1<n) (hr : 1<r) (hrq : r<q)
+    (hn : 1 < n) (hr : 1 < r) (hrq : r < q)
     (hmin : ∀ d : ℕ, d.Prime → d < q → d ∣ n+1)
     (hinv : q ∣ r*(n+1)-1)
-    (hp : p.Prime) (hj : 1 ≤ j) (hjr : j<r)
+    (hp : p.Prime) (hj : 1 ≤ j) (hjr : j < r)
     (he : p^(2^(k+1))+j=r*(n+1)) : False := by
   let x := p^(2^k)
   have hs : x^2+j=r*(n+1) := by
@@ -311,13 +311,13 @@ private theorem only_two {q r n j p k : ℕ} (hq : q=3 ∨ q=5 ∨ q=7 ∨ q=11)
     exact he
   have h4 := square_mod (d:=4) (by decide) (fun t => t=0 ∨ t=1) (by decide) x
   have h2 := hmin 2 (primeCheck 2 (by decide) (by decide)) (by omega)
-  have hd (d : ℕ) (hp' : d.Prime) (hlt : d<q) : d ∣ x^2+j := by
+  have hd (d : ℕ) (hp' : d.Prime) (hlt : d < q) : d ∣ x^2+j := by
     rw [hs]
     exact Nat.dvd_mul_left_of_dvd (hmin d hp' hlt) _
   rw [←hs] at hinv
   have hres : (x^2+j)%q=1 := by
     rw [←Nat.sub_add_cancel (show 1 ≤ x^2+j by omega),Nat.add_mod,
-      Nat.mod_eq_zero_of_dvd hinv,Nat.zero_add,Nat.mod_mod,Nat.mod_eq_of_lt (by omega : 1<q)]
+      Nat.mod_eq_zero_of_dvd hinv,Nat.zero_add,Nat.mod_mod,Nat.mod_eq_of_lt (by omega : 1 < q)]
   have hsmall : q=5 ∧ j=2 := by
     rcases hq with hq|hq|hq|hq
     · have h2r : r=2 := by clear * - hr hrq hq; omega
@@ -380,10 +380,10 @@ private theorem only_two {q r n j p k : ℕ} (hq : q=3 ∨ q=5 ∨ q=7 ∨ q=11)
 
 /- If n>1 is a zero of A228518, the smallest prime not dividing n+1 divides n. -/
 set_option maxHeartbeats 1450000 in
-theorem right_divides {n q : ℕ} (hn : 1<n) (hpq : q.Prime) (hd : ¬q ∣ n+1)
-    (hmin : ∀ d : ℕ, d.Prime → d<q → d ∣ n+1)
+theorem right_divides {n q : ℕ} (hn : 1 < n) (hpq : q.Prime) (hd : ¬q ∣ n+1)
+    (hmin : ∀ d : ℕ, d.Prime → d < q → d ∣ n+1)
     (H : ∀ r : ℕ, 1 < r → ∃ x : ℕ, (∃ p k : ℕ, p.Prime ∧ x=p^(2^k)) ∧
-      r*n<x ∧ x<r*(n+1)) : q ∣ n := by
+      r*n < x ∧ x < r*(n+1)) : q ∣ n := by
   by_cases hbig : 11 < q
   · exact missing_divides_FD n q hbig hpq hd hmin H
   have htwo := hpq.two_le
@@ -395,8 +395,8 @@ theorem right_divides {n q : ℕ} (hn : 1<n) (hpq : q.Prime) (hd : ¬q ∣ n+1)
       first | omega | exact False.elim ((by decide : ¬ Nat.Prime _) hpq)
   have hqn : q ≤ n := by
     obtain ⟨d,hpd,hdn⟩ := factor_exists n hn
-    have hdl := Nat.le_of_dvd (by omega : 0<n) hdn
-    by_cases hs : d<q
+    have hdl := Nat.le_of_dvd (by omega : 0 < n) hdn
+    by_cases hs : d < q
     · have hd1 := (Nat.dvd_add_right hdn).mp (hmin d hpd hs)
       exact False.elim (hpd.ne_one (Nat.eq_one_of_dvd_one hd1))
     · omega
@@ -407,12 +407,12 @@ theorem right_divides {n q : ℕ} (hn : 1<n) (hpq : q.Prime) (hd : ¬q ∣ n+1)
     have hm := Nat.mod_add_div ((n+1)*r) q
     rw [hinv] at hm
     exact ⟨((n+1)*r)/q,by omega⟩
-  by_cases hr : 1<r
+  by_cases hr : 1 < r
   · obtain ⟨x,⟨p,k,hp,rfl⟩,hl,hu⟩ := H r hr
     let j := r*(n+1)-p^(2^k)
     have hb : r*(n+1)=r*n+r := by rw [Nat.mul_add,Nat.mul_one]
     have hj : 1 ≤ j := by unfold j;omega
-    have hjr : j<r := by unfold j;omega
+    have hjr : j < r := by unfold j;omega
     have he : p^(2^k)+j=r*(n+1) := by unfold j;omega
     exfalso
     cases k with
@@ -505,7 +505,7 @@ theorem shifted {n q r p k z a : ℕ}
   have h80 : l ∣ 80 := dvd_trans hv (by rcases ha with rfl|rfl <;> decide)
   rw [show 80 = 2^4*5 by decide, hl.dvd_mul] at h80
   rcases h80 with h|h
-  · have := Nat.le_of_dvd (by decide : 0<2) (hl.dvd_of_dvd_pow h)
+  · have := Nat.le_of_dvd (by decide : 0 < 2) (hl.dvd_of_dvd_pow h)
     omega
   · have := (Nat.prime_five.dvd_iff_eq hl.ne_one).mp h
     omega
@@ -587,14 +587,14 @@ theorem split_power {p : Nat} (hp : 2 ≤ p) (k i : Nat) (hip : 0 < i)
 /- Obtain a divisor larger than two of both y+1 and the progression step. -/
 set_option maxHeartbeats 1450000 in
 theorem common_modulus {T q y : Nat} (hy : 2 ≤ y) (hs : y+1 < q)
-    (h4 : 4 ∣ T) (hP : ∀ p : Nat, p.Prime → p<q → p ∣ T) :
+    (h4 : 4 ∣ T) (hP : ∀ p : Nat, p.Prime → p < q → p ∣ T) :
     ∃ m : Nat, 2 < m ∧ m ∣ T ∧ m ∣ y+1 := by
   by_cases he : 4 ∣ y+1
   · exact ⟨4,by decide,h4,he⟩
   by_cases hh : 2 ∣ y+1
   · obtain ⟨u,hu⟩ := hh
     obtain ⟨p,hp,hd⟩ := factor_exists u (by omega)
-    have hpl := Nat.le_of_dvd (by omega : 0<u) hd
+    have hpl := Nat.le_of_dvd (by omega : 0 < u) hd
     have hpe : p≠2 := by
       intro h
       rw [h] at hd
@@ -603,12 +603,12 @@ theorem common_modulus {T q y : Nat} (hy : 2 ≤ y) (hs : y+1 < q)
     exact ⟨p, by omega, hP p hp (by omega), by rw [hu];exact Nat.dvd_mul_left_of_dvd hd 2⟩
   · obtain ⟨p,hp,hd⟩ := factor_exists (y+1) (by omega)
     have hpe : p≠2 := by intro e; rw [e] at hd;exact hh hd
-    have hpl := Nat.le_of_dvd (by omega : 0<y+1) hd
+    have hpl := Nat.le_of_dvd (by omega : 0 < y+1) hd
     have hp2 := hp.two_le
     exact ⟨p, by omega, hP p hp (by omega), hd⟩
 
 set_option maxHeartbeats 1450000 in
-theorem no_pair {T m y u v : Nat} (hm : 2<m) (ht : m ∣ T) (hy : m ∣ y+1)
+theorem no_pair {T m y u v : Nat} (hm : 2 < m) (ht : m ∣ T) (hy : m ∣ y+1)
     (hh : T + (y*y)^u*y=(y*y)^v) : False := by
   have h1 : 1%m=1 := Nat.mod_eq_of_lt (by omega)
   have hs : (y*y)%m=1 := by
@@ -619,7 +619,7 @@ theorem no_pair {T m y u v : Nat} (hm : 2<m) (ht : m ∣ T) (hy : m ∣ y+1)
       exact Nat.dvd_mul_left_of_dvd hy y
     have h3 := Nat.dvd_sub h2 hy
     have h4 : 1 ≤ y*y := by
-      have hk := Nat.le_of_dvd (by omega : 0<y+1) hy
+      have hk := Nat.le_of_dvd (by omega : 0 < y+1) hy
       have hm' := Nat.mul_le_mul_left y (show 1≤y by omega)
       rw [Nat.mul_one] at hm'
       omega
@@ -635,7 +635,7 @@ theorem no_pair {T m y u v : Nat} (hm : 2<m) (ht : m ∣ T) (hy : m ∣ y+1)
       hpow,Nat.one_mul,Nat.mod_mod,hpow] at hmod
     exact hmod
   have hzero := Nat.mod_eq_zero_of_dvd hy
-  rw [Nat.add_mod,hxy,h1,Nat.mod_eq_of_lt (by omega : 1+1<m)] at hzero
+  rw [Nat.add_mod,hxy,h1,Nat.mod_eq_of_lt (by omega : 1+1 < m)] at hzero
   omega
 
 
@@ -735,7 +735,7 @@ theorem special {n q r y u v : ℕ}
     rw [hw,neg_ne_zero]
     intro h
     have hd3 : l ∣ 3 := (ZMod.natCast_eq_zero_iff _ _).1 (by simpa using h)
-    have := Nat.le_of_dvd (by decide : 0<3) hd3
+    have := Nat.le_of_dvd (by decide : 0 < 3) hd3
     omega
   apply no_neg3 hl hbig hl3 (((y:ZMod l)^v)/((y:ZMod l)^u))
   rw [div_pow, ← pow_mul, ← pow_mul, Nat.mul_comm v 2, Nat.mul_comm u 2,
@@ -752,12 +752,12 @@ theorem three_case (i : ℕ) : 3^i%20 = 1 ∨ 3^i%20=3 ∨ 3^i%20=9 ∨ 3^i%20=7
 open Fermi
 set_option maxHeartbeats 1450000 in
 theorem interior {r n q j p k : ℕ} (hp : p.Prime)
-    (hq : r ≤ q) (hq7 : 7 ≤ q) (hr : 0<r) (hn : 0<n)
-    (hmin : ∀ d : ℕ, d.Prime → d<q → d ∣ n) (hj : 1<j) (hrj : j<r)
+    (hq : r ≤ q) (hq7 : 7 ≤ q) (hr : 0 < r) (hn : 0 < n)
+    (hmin : ∀ d : ℕ, d.Prime → d < q → d ∣ n) (hj : 1 < j) (hrj : j < r)
     (he : r*n+j = p^(2^k)) : False := by
   have ho : ∀ d : ℕ, d.Prime → d ∣ j → d=p := by
     intro d hd hdj
-    have hdl := Nat.le_of_dvd (by omega : 0<j) hdj
+    have hdl := Nat.le_of_dvd (by omega : 0 < j) hdj
     have hdn := hmin d hd (by omega)
     have hdp := hd.dvd_of_dvd_pow (m:=p) (n:=2^k)
       (by rw [←he]; exact Nat.dvd_add (Nat.dvd_mul_left_of_dvd hdn _) hdj)
@@ -767,7 +767,7 @@ theorem interior {r n q j p k : ℕ} (hp : p.Prime)
     by_cases hh : i=0
     · rw [hh,Nat.pow_zero] at hi;omega
     · omega
-  have hlt : i<2^k := by
+  have hlt : i < 2^k := by
     have ht := Nat.mul_pos hr hn
     exact (Nat.pow_lt_pow_iff_right hp.two_le).mp (by omega)
   obtain ⟨y,u,v,hy0,hy1,hu,hv⟩ := split_power hp.two_le k i hip hlt
@@ -777,12 +777,12 @@ theorem interior {r n q j p k : ℕ} (hp : p.Prime)
     by_contra h2
     have hd0 := hd.two_le
     have hdn : d ∣ r*n := by
-      by_cases h : d<q
+      by_cases h : d < q
       · exact dvd_mul_of_dvd_right (hmin d hd h) _
-      have := Nat.le_of_dvd (by omega : 0<y+1) hd1
+      have := Nat.le_of_dvd (by omega : 0 < y+1) hd1
       rw [show d=r by omega]
       exact dvd_mul_right _ _
-    exact no_pair (by omega : 2<d) hdn hd1 he'
+    exact no_pair (by omega : 2 < d) hdn hd1 he'
   obtain ⟨e,he2⟩ := only_factor Nat.prime_two (y+1) (by omega) only
   have h4 : y%4=3 := by
     have el : 2 ≤ e := by
@@ -816,9 +816,9 @@ theorem interior {r n q j p k : ℕ} (hp : p.Prime)
   omega
 
 set_option maxHeartbeats 1450000 in
-theorem left_only {n q r j p k : ℕ} (hp : p.Prime) (hn : 0<n)
+theorem left_only {n q r j p k : ℕ} (hp : p.Prime) (hn : 0 < n)
     (hq : 11 ≤ q) (hr : r ≤ q)
-    (hmin : ∀ d : ℕ, d.Prime → d<q → d ∣ n) (hj : 0<j) (hrj : j<r)
+    (hmin : ∀ d : ℕ, d.Prime → d < q → d ∣ n) (hj : 0 < j) (hrj : j < r)
     (he : r*n+j = p^(2^k)) : j=1 ∧ 2*q ≤ p+9 := by
   have hj1 : j=1 := by
     by_contra h
@@ -833,11 +833,11 @@ theorem left_only {n q r j p k : ℕ} (hp : p.Prime) (hn : 0<n)
   exact le_of_not_gt fun h => no_small_base hq hmin hl h he
 
 set_option maxHeartbeats 1450000 in
-theorem left_divides {n q : ℕ} (hn : 0<n)
+theorem left_divides {n q : ℕ} (hn : 0 < n)
     (hq : 11 ≤ q) (hpq : q.Prime) (hd : ¬q ∣ n)
-    (hmin : ∀ d : ℕ, d.Prime → d<q → d ∣ n)
+    (hmin : ∀ d : ℕ, d.Prime → d < q → d ∣ n)
     (H : ∀ r : ℕ, 1 < r → ∃ x : ℕ, (∃ p k : ℕ, p.Prime ∧ x=p^(2^k)) ∧
-      r*n<x ∧ x<r*(n+1)) : q ∣ n+1 := by
+      r*n < x ∧ x < r*(n+1)) : q ∣ n+1 := by
   by_contra h
   obtain ⟨r,hr,hrq,hrn⟩ := Fermi.choose_r hpq hd h
   obtain ⟨x,⟨p,k,hp,hx⟩,hl,hu⟩ := H r hr
@@ -865,14 +865,14 @@ theorem forced {n q r : ℕ} (hn : 0 < n) (hq : 11 ≤ q)
   exact ⟨p,k,hp,by omega,by omega⟩
 
 set_option maxHeartbeats 1450000 in
-theorem share {p e u v c : ℕ} (hp : p.Prime) (hc : 0<c) (hu : c<u)
+theorem share {p e u v c : ℕ} (hp : p.Prime) (hc : 0 < c) (hu : c < u)
     (he : u*v=c*p^e) : p ∣ u := by
   by_contra h
   have hd : p^e ∣ u*v := by rw [he];exact dvd_mul_left _ _
   have hv := ((hp.coprime_iff_not_dvd.mpr h).pow_left e).dvd_of_dvd_mul_left hd
   obtain ⟨z,rfl⟩ := hv
   rw [Nat.mul_comm (p^e) z, ← Nat.mul_assoc] at he
-  have eq := Nat.eq_of_mul_eq_mul_right (Nat.pow_pos hp.pos : 0<p^e) he
+  have eq := Nat.eq_of_mul_eq_mul_right (Nat.pow_pos hp.pos : 0 < p^e) he
   have := Nat.le_of_dvd hc (show u ∣ c from ⟨z,eq.symm⟩)
   omega
 
@@ -894,15 +894,15 @@ theorem obstruction {n s r a b D x p e : ℕ}
       hscale]
     have h : a*x-b+b=a*x := by omega
     nlinarith [congrArg (fun t => a^2*t) hsq,congrArg (fun t => t*(a*x+b)) h]
-  have h2 := share hp hd (show D<a*x-b by omega) fac
-  have h3 := share hp hd (show D<a*x+b by omega) ((Nat.mul_comm _ _).trans fac)
+  have h2 := share hp hd (show D < a*x-b by omega) fac
+  have h3 := share hp hd (show D < a*x+b by omega) ((Nat.mul_comm _ _).trans fac)
   have h4 := Nat.dvd_sub h3 h2
   rw [show a*x+b-(a*x-b)=2*b by omega] at h4
   exact (Nat.not_dvd_of_pos_of_lt (by omega) hpb) h4
 
 set_option maxHeartbeats 1450000 in
 theorem transfer {n q s r a b D x : ℕ}
-    (hq : 11≤q) (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n)
+    (hq : 11≤q) (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n)
     (hs : s ≤ n) (hr : 1 < r) (hrq : r ≤ q)
     (ha : a ≤ s) (hb : 0 < b) (hab : b < a) (hbq : 2*b < q)
     (hD : a^2 = D+b^2) (hscale : r*D = s*a^2) (hsq : s*n+1=x^2)
@@ -915,14 +915,14 @@ end SquareWindow
 namespace SquareWindow
 
 set_option maxHeartbeats 1450000 in
-theorem short {n q s x : ℕ} (hn : 0<n) (hq : 11≤q)
-    (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n)
+theorem short {n q s x : ℕ} (hn : 0 < n) (hq : 11≤q)
+    (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n)
     (hs : 2 ≤ s) (hr : (s+1)^2 ≤ 4*q)
     (hsq : s*n+1=x^2) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) : s=2 ∨ s=4 := by
   have hsq' : s < q := by nlinarith
   have hsn : s ≤ n := by
     obtain ⟨p,hp,hd⟩ := Nat.exists_prime_and_dvd (show n+1 ≠ 1 by omega)
-    have hpn := Nat.le_of_dvd (show 0<n+1 by omega) hd
+    have hpn := Nat.le_of_dvd (show 0 < n+1 by omega) hd
     by_contra! hh
     have hd' := hm p hp (by omega)
     exact hp.ne_one (Nat.eq_one_of_dvd_one ((Nat.dvd_add_iff_right hd').mpr hd))
@@ -950,8 +950,8 @@ theorem short {n q s x : ℕ} (hn : 0<n) (hq : 11≤q)
     (by omega) (by ring) (by ring) hsq H
 
 set_option maxHeartbeats 1450000 in
-theorem short_prime {n q s : ℕ} (hn : 0<n) (hq : 11≤q)
-    (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n)
+theorem short_prime {n q s : ℕ} (hn : 0 < n) (hq : 11≤q)
+    (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n)
     (hs : 2 ≤ s) (hr : (s+1)^2 ≤ 4*q)
     (h2 : s ≠ 2) (h4 : s ≠ 4) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) : (s*n+1).Prime := by
   have hle : s ≤ q := by nlinarith
@@ -965,7 +965,7 @@ end SquareWindow
 
 /- Elementary tests on the fifth and sixth intervals. -/
 set_option maxHeartbeats 1450000 in
-theorem noDvd {a b : ℕ} (hp : b.Prime) (ha : 1<a) (hb : a<b) : ¬ a ∣ b := by
+theorem noDvd {a b : ℕ} (hp : b.Prime) (ha : 1 < a) (hb : a < b) : ¬ a ∣ b := by
   intro hd
   rcases hp.eq_one_or_self_of_dvd a hd with h|h <;> omega
 
@@ -976,7 +976,7 @@ theorem baseDvd {p k a y : ℕ} (hp : p.Prime) (ha : a.Prime)
   exact (RightWindow.primeOfPrimeDvd ha hp (ha.dvd_of_dvd_pow hd)).symm
 
 set_option maxHeartbeats 1450000 in
-theorem notEven {y : ℕ} (hy : 2<y) (hd : 2 ∣ y) (hp : y.Prime) : False :=
+theorem notEven {y : ℕ} (hy : 2 < y) (hd : 2 ∣ y) (hp : y.Prime) : False :=
   noDvd hp (by decide) hy hd
 
 set_option maxHeartbeats 1450000 in
@@ -993,7 +993,7 @@ theorem ordinary {y : ℕ} (h : (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)))
     omega
 
 set_option maxHeartbeats 1450000 in
-theorem evenFD {y : ℕ} (h : (∃ p k : ℕ, p.Prime ∧ y=p^(2^k))) (hy : 16<y) (hd : 2 ∣ y) :
+theorem evenFD {y : ℕ} (h : (∃ p k : ℕ, p.Prime ∧ y=p^(2^k))) (hy : 16 < y) (hd : 2 ∣ y) :
     ∃ t : ℕ, y=2^(2^(t+2)) ∧ y%5=1 := by
   obtain ⟨p,k,hp,h⟩ := h
   have := baseDvd hp Nat.prime_two h hd
@@ -1065,7 +1065,7 @@ theorem cyc7_9 (t : ℕ) :
     rcases ih with h|h <;> rw [h] <;> decide
 
 set_option maxHeartbeats 1450000 in
-theorem leftFive {n : ℕ} (hn : 12<n) (he : n%2=0) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) :
+theorem leftFive {n : ℕ} (hn : 12 < n) (he : n%2=0) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) :
     (∃ p k : ℕ, p.Prime ∧ 5*n+1=p^(2^k)) ∨ (5*n+3).Prime := by
   obtain ⟨y,hy,hl,hu⟩ := H 5 (by decide)
   have cl : y=5*n+1 ∨ y=5*n+2 ∨ y=5*n+3 ∨ y=5*n+4 := by omega
@@ -1077,7 +1077,7 @@ theorem leftFive {n : ℕ} (hn : 12<n) (he : n%2=0) (H : (∀ r : ℕ, 1 < r →
     omega
 
 set_option maxHeartbeats 1450000 in
-theorem oddFive {n : ℕ} (hn : 12<n) (he : n%2=1) (h2 : (2*n+1).Prime)
+theorem oddFive {n : ℕ} (hn : 12 < n) (he : n%2=1) (h2 : (2*n+1).Prime)
     (h4 : (4*n+1).Prime) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) : (5*n+2).Prime ∨ (∃ p k : ℕ, p.Prime ∧ 5*n+4=p^(2^k)) := by
   obtain ⟨y,hy,hl,hu⟩ := H 5 (by decide)
   have cl : y=5*n+1 ∨ y=5*n+2 ∨ y=5*n+3 ∨ y=5*n+4 := by omega
@@ -1096,7 +1096,7 @@ theorem oddFive {n : ℕ} (hn : 12<n) (he : n%2=1) (h2 : (2*n+1).Prime)
   · exact .inr hy
 
 set_option maxHeartbeats 1450000 in
-theorem sixth {n : ℕ} (hn : 12<n) (h2 : (2*n+1).Prime) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) :
+theorem sixth {n : ℕ} (hn : 12 < n) (h2 : (2*n+1).Prime) (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) :
     (∃ p k : ℕ, p.Prime ∧ 6*n+1=p^(2^k)) ∨ (6*n+5).Prime := by
   obtain ⟨y,hy,hl,hu⟩ := H 6 (by decide)
   have cl : y=6*n+1 ∨ y=6*n+2 ∨ y=6*n+3 ∨ y=6*n+4 ∨ y=6*n+5 := by omega
@@ -1112,8 +1112,8 @@ theorem sixth {n : ℕ} (hn : 12<n) (h2 : (2*n+1).Prime) (H : (∀ r : ℕ, 1 < 
   · exact .inr (ordinary hy (by omega))
 
 set_option maxHeartbeats 1450000 in
-theorem leastMissing {m : ℕ} (hm : 0<m) (hd : 6 ∣ m) :
-    ∃ q : ℕ, q.Prime ∧ 5 ≤ q ∧ ¬ q ∣ m ∧ (∀ p : ℕ, p.Prime → p<q → p ∣ m) := by
+theorem leastMissing {m : ℕ} (hm : 0 < m) (hd : 6 ∣ m) :
+    ∃ q : ℕ, q.Prime ∧ 5 ≤ q ∧ ¬ q ∣ m ∧ (∀ p : ℕ, p.Prime → p < q → p ∣ m) := by
   have ex : ∃ p : ℕ, p.Prime ∧ ¬p ∣ m := by
     obtain ⟨p,hp,h⟩ := Nat.exists_prime_and_dvd (show m+1≠1 by omega)
     exact ⟨p,hp,fun he => hp.ne_one (Nat.eq_one_of_dvd_one ((Nat.dvd_add_iff_right he).mpr h))⟩
@@ -1134,7 +1134,7 @@ theorem leastMissing {m : ℕ} (hm : 0<m) (hd : 6 ∣ m) :
     exact Nat.find_min ex hl ⟨hp,h⟩
 
 set_option maxHeartbeats 1450000 in
-theorem qsmall {q : ℕ} (hp : q.Prime) (h : 5≤q) (hb : q<11) : q=5 ∨ q=7 := by
+theorem qsmall {q : ℕ} (hp : q.Prime) (h : 5≤q) (hb : q < 11) : q=5 ∨ q=7 := by
   interval_cases q <;> first | omega | (exfalso; revert hp; decide)
 
 set_option maxHeartbeats 1450000 in
@@ -1144,8 +1144,8 @@ theorem beginLeft {n r : ℕ} (hr : 2≤r) (hu : r≤4)
   interval_cases r <;> assumption
 
 set_option maxHeartbeats 1450000 in
-theorem leftAll {n q : ℕ} (hn : 12<n) (hd : 6 ∣ n)
-    (hq : 5≤q) (hp : q.Prime) (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n)
+theorem leftAll {n q : ℕ} (hn : 12 < n) (hd : 6 ∣ n)
+    (hq : 5≤q) (hp : q.Prime) (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n)
     (h2 : (2*n+1).Prime) (h3 : (3*n+1).Prime) (h4 : (4*n+1).Prime)
     (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) (r : ℕ) (hr : 2≤r) (hu : r≤q) : (∃ p k : ℕ, p.Prime ∧ r*n+1=p^(2^k)) := by
   by_cases hl : r≤4
@@ -1165,9 +1165,9 @@ theorem leftAll {n q : ℕ} (hn : 12<n) (hd : 6 ∣ n)
   · exact False.elim (noDvd (a:=3) h (by decide) (by omega) (by omega))
 
 set_option maxHeartbeats 1450000 in
-theorem avoidSeven {n : ℕ} (hn : 12<n) (hd : 6 ∣ n)
+theorem avoidSeven {n : ℕ} (hn : 12 < n) (hd : 6 ∣ n)
     (h2 : (2*n+1).Prime) (h3 : (3*n+1).Prime) (h4 : (4*n+1).Prime)
-    (r : ℕ) (hr : 5≤r) (hu : r<7) (hf : (∃ p k : ℕ, p.Prime ∧ r*n+1=p^(2^k))) : ¬ 7 ∣ r*n+1 := by
+    (r : ℕ) (hr : 5≤r) (hu : r < 7) (hf : (∃ p k : ℕ, p.Prime ∧ r*n+1=p^(2^k))) : ¬ 7 ∣ r*n+1 := by
   intro d
   obtain ⟨p,k,hp,h⟩ := hf
   have := baseDvd hp (by decide : Nat.Prime 7) h d
@@ -1188,8 +1188,8 @@ theorem avoidSeven {n : ℕ} (hn : 12<n) (hd : 6 ∣ n)
     omega
 
 set_option maxHeartbeats 1450000 in
-theorem leftDiv {n q : ℕ} (hn : 12<n) (hd : 6 ∣ n)
-    (hq : 5≤q) (hp : q.Prime) (d : ¬q ∣ n) (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n)
+theorem leftDiv {n q : ℕ} (hn : 12 < n) (hd : 6 ∣ n)
+    (hq : 5≤q) (hp : q.Prime) (d : ¬q ∣ n) (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n)
     (h2 : (2*n+1).Prime) (h3 : (3*n+1).Prime) (h4 : (4*n+1).Prime)
     (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) : q ∣ n+1 := by
   by_cases hb : 11≤q
@@ -1204,8 +1204,8 @@ theorem leftDiv {n q : ℕ} (hn : 12<n) (hd : 6 ∣ n)
   exact avoidSeven hn hd h2 h3 h4 r (by omega) hu (leftAll hn hd hq hp hm h2 h3 h4 H r hr hu.le) hdiv
 
 set_option maxHeartbeats 1450000 in
-theorem leftPrimes {n q : ℕ} (hn : 12<n) (hq : 5≤q) (hp : q.Prime)
-    (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n)
+theorem leftPrimes {n q : ℕ} (hn : 12 < n) (hq : 5≤q) (hp : q.Prime)
+    (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n)
     (h2 : (2*n+1).Prime) (h3 : (3*n+1).Prime) (h4 : (4*n+1).Prime)
     (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) (r : ℕ) (hr : 2≤r) (h : (r+1)^2≤4*q) : (r*n+1).Prime := by
   by_cases hl : r≤4
@@ -1219,8 +1219,8 @@ theorem leftPrimes {n q : ℕ} (hn : 12<n) (hq : 5≤q) (hp : q.Prime)
 /- The only exceptional offset left by square tests at small q is 5. -/
 set_option maxHeartbeats 1450000 in
 theorem rightFive {n q r t : ℕ}
-    (hq : q=5 ∨ q=7 ∨ q=11) (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n+1)
-    (hd : q ∣ n) (hr : 5<r) (hu : r≤q)
+    (hq : q=5 ∨ q=7 ∨ q=11) (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n+1)
+    (hd : q ∣ n) (hr : 5 < r) (hu : r≤q)
     (he : 5^(2^(t+1))+5 = r*(n+1)) : False := by
   have hn := hm 2 Nat.prime_two (by omega)
   have hh : 5^(2^(t+1))%4=1 := by
@@ -1244,8 +1244,8 @@ theorem rightFive {n q r t : ℕ}
 
 set_option maxHeartbeats 1450000 in
 theorem rightSquare {n q r j p t : ℕ}
-    (hq : q=5 ∨ q=7 ∨ q=11) (hm : ∀ a : ℕ, a.Prime → a<q → a ∣ n+1)
-    (hd : q ∣ n) (hr : 5≤r) (hu : r≤q) (hj : 0<j) (hl : j<r)
+    (hq : q=5 ∨ q=7 ∨ q=11) (hm : ∀ a : ℕ, a.Prime → a < q → a ∣ n+1)
+    (hd : q ∣ n) (hr : 5≤r) (hu : r≤q) (hj : 0 < j) (hl : j < r)
     (hp : p.Prime) (he : p^(2^(t+1))+j = r*(n+1)) : False := by
   let x := p^(2^t)
   have hs : x^2+j = r*(n+1) := by
@@ -1255,7 +1255,7 @@ theorem rightSquare {n q r j p t : ℕ}
   have h2 := Nat.dvd_mul_left_of_dvd (hm 2 Nat.prime_two (by omega)) r
   have h3 := Nat.dvd_mul_left_of_dvd (hm 3 Nat.prime_three (by omega)) r
   have h5 : 5 ∣ r*(n+1) := by
-    by_cases hh : 5<q
+    by_cases hh : 5 < q
     · exact Nat.dvd_mul_left_of_dvd (hm 5 (by decide) hh) _
     · rw [show r=5 by omega]; exact dvd_mul_right _ _
   have hj' : j=5 ∨ j=6 := by
@@ -1284,11 +1284,11 @@ theorem rightSquare {n q r j p t : ℕ}
     omega
 
 set_option maxHeartbeats 1450000 in
-theorem rightAll {n q : ℕ} (hn : 12<n) (hq : 5≤q) (hp : q.Prime)
-    (hm : ∀ p : ℕ, p.Prime → p<q → p ∣ n+1) (hd : q ∣ n)
+theorem rightAll {n q : ℕ} (hn : 12 < n) (hq : 5≤q) (hp : q.Prime)
+    (hm : ∀ p : ℕ, p.Prime → p < q → p ∣ n+1) (hd : q ∣ n)
     (h2 : (2*n+1).Prime) (h3 : (3*n+2).Prime) (h4 : (4*n+3).Prime)
     (H : (∀ r : ℕ, 1 < r → ∃ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) ∧ r*n < y ∧ y < r*(n+1))) (r : ℕ) (hr : 2≤r) (hu : r≤q) : (r*(n+1)-1).Prime := by
-  by_cases hb : 11<q
+  by_cases hb : 11 < q
   · exact RightWindow.right_prime_FD n q r hb hu hm (H r hr)
   by_cases ht : r≤4
   · interval_cases r
@@ -1302,8 +1302,8 @@ theorem rightAll {n q : ℕ} (hn : 12<n) (hq : 5≤q) (hp : q.Prime)
   obtain ⟨y,⟨p,k,hp',rfl⟩,lo,hi⟩ := H r hr
   let j := r*(n+1)-p^(2^k)
   have he : p^(2^k)+j=r*(n+1) := by unfold j; omega
-  have hj : 0<j := by omega
-  have hl : j<r := by rw [Nat.mul_add,Nat.mul_one] at he; omega
+  have hj : 0 < j := by omega
+  have hl : j < r := by rw [Nat.mul_add,Nat.mul_one] at he; omega
   cases k with
   | succ t => exact False.elim (rightSquare hs hm hd (by omega) hu hj hl hp' he)
   | zero =>
@@ -1323,24 +1323,24 @@ theorem rightAll {n q : ℕ} (hn : 12<n) (hq : 5≤q) (hp : q.Prime)
 
 /- Aligned at the left endpoint. Every multiplier through q is forced,
    and the initial segment gives ordinary primes. -/
-def H1 : Prop := ∀ n q : ℕ, 12<n → 6 ∣ n → n≠24 →
-    q.Prime → 5≤q → ¬ q ∣ n → (∀ p : ℕ, p.Prime → p<q → p ∣ n) → q ∣ n+1 →
+def H1 : Prop := ∀ n q : ℕ, 12 < n → 6 ∣ n → n≠24 →
+    q.Prime → 5≤q → ¬ q ∣ n → (∀ p : ℕ, p.Prime → p < q → p ∣ n) → q ∣ n+1 →
     (2*n+1).Prime → (3*n+1).Prime → (4*n+1).Prime →
     (∀ r : ℕ, 2≤r → r≤q → (∃ p k : ℕ, p.Prime ∧ r*n+1=p^(2^k))) →
     (∀ r : ℕ, 2≤r → (r+1)^2≤4*q → (r*n+1).Prime) → ∃ r : ℕ, 1 < r ∧ ∀ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) → ¬ (r*n < y ∧ y < r*(n+1))
 
 /- Aligned at the right endpoint. The whole progression consists of primes. -/
-def H2 : Prop := ∀ n q : ℕ, 12<n → n%6=5 →
-    q.Prime → 5≤q → ¬ q ∣ n+1 → (∀ p : ℕ, p.Prime → p<q → p ∣ n+1) → q ∣ n →
+def H2 : Prop := ∀ n q : ℕ, 12 < n → n%6=5 →
+    q.Prime → 5≤q → ¬ q ∣ n+1 → (∀ p : ℕ, p.Prime → p < q → p ∣ n+1) → q ∣ n →
     (∀ r : ℕ, 2≤r → r≤q → (r*(n+1)-1).Prime) → ∃ r : ℕ, 1 < r ∧ ∀ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) → ¬ (r*n < y ∧ y < r*(n+1))
 
 /- Mixed cases. Only two offsets remain at five and two at six. -/
-def H3 : Prop := ∀ n : ℕ, 12<n → n%6=2 → n≠14 → n≠56 →
+def H3 : Prop := ∀ n : ℕ, 12 < n → n%6=2 → n≠14 → n≠56 →
     (2*n+1).Prime → (3*n+1).Prime → (4*n+3).Prime →
     ((5*n+1).Prime ∨ (5*n+3).Prime) →
     ((∃ p k : ℕ, p.Prime ∧ 6*n+1=p^(2^k)) ∨ (6*n+5).Prime) → ∃ r : ℕ, 1 < r ∧ ∀ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) → ¬ (r*n < y ∧ y < r*(n+1))
 
-def H4 : Prop := ∀ n : ℕ, 12<n → n%6=3 →
+def H4 : Prop := ∀ n : ℕ, 12 < n → n%6=3 →
     (2*n+1).Prime → (3*n+2).Prime → (4*n+1).Prime →
     ((5*n+2).Prime ∨ (∃ p k : ℕ, p.Prime ∧ 5*n+4=p^(2^k))) →
     ((6*n+1).Prime ∨ (6*n+5).Prime) → ∃ r : ℕ, 1 < r ∧ ∀ y : ℕ, (∃ p k : ℕ, p.Prime ∧ y=p^(2^k)) → ¬ (r*n < y ∧ y < r*(n+1))
@@ -1348,7 +1348,7 @@ def H4 : Prop := ∀ n : ℕ, 12<n → n%6=3 →
 set_option maxHeartbeats 1450000 in
 theorem main : H1 → H2 → H3 → H4 → OMA.R_oeis_a228518_R1_H2_R1.H2 := by
   intro A B C D n hn he hmod h2 h3 h4
-  have hw : 12<n := by
+  have hw : 12 < n := by
     by_contra h
     have hl : n≤12 := by omega
     interval_cases n <;> first | (exfalso; apply he; decide) | omega | (revert h3; decide)
@@ -1372,7 +1372,7 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_oeis_a228518_R1_H2_R1.H2 := by
   · rw [if_neg (by omega : n%2≠0)] at h3
     rw [if_neg (by omega : n%3≠0)] at h4
     obtain ⟨q,hp,hq,d,hm⟩ := leastMissing (m:=n+1) (by omega) (by omega)
-    have hd := RightWindow.right_divides (by omega : 1<n) hp d hm H
+    have hd := RightWindow.right_divides (by omega : 1 < n) hp d hm H
     exact B n q hw hc hp hq d hm hd (rightAll hw hq hp hm hd h2 h3 h4 H)
   · rw [if_pos (by omega : n%2=0)] at h3
     rw [if_neg (by omega : n%3≠0)] at h4
