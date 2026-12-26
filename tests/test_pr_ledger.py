@@ -692,6 +692,24 @@ class ListingModeTest(unittest.TestCase):
         self.assertEqual(self.store.pages, [])
         self.assertEqual(self.store.state['cursor'], 'c')
 
+    def test_a_failed_read_names_its_pr_in_the_log(self):
+        self.gh.add(1, T0 - timedelta(hours=2), [('proofs/a.lean', 'ADDED')])
+        self.gh.add(2, T0 - timedelta(hours=1), [('proofs/b.lean', 'RENAMED')])
+        self.gh.prs[2]['renamed'] = {'proofs/b.lean': 'proofs/c.lean'}
+        self.gh.fail = lambda v: RuntimeError('GitHub REST read failed') if v.get('number') == 2 else None
+        out = io.StringIO()
+        with self.assertRaises(RuntimeError), redirect_stdout(out):
+            self.page()
+        self.assertIn('PR ledger: #2: not read (RuntimeError: GitHub REST read failed)', out.getvalue())
+        self.assertNotIn('#1:', out.getvalue())
+
+    def test_the_log_carries_only_our_own_error_texts(self):
+        self.assertEqual(ledger.why(RuntimeError('PR rename\nwithout')), 'RuntimeError: PR rename?without')
+        self.assertLessEqual(len(ledger.why(ValueError('x' * 999))), 320)
+        for error in (subprocess.CalledProcessError(1, ['psql', 'postgres://user:secret@host']),
+                      subprocess.TimeoutExpired(['psql', 'postgres://user:secret@host'], 5), OSError('/a/secret')):
+            self.assertEqual(ledger.why(error), type(error).__name__)
+
     def test_overflow_files_are_read_up_to_githubs_cap(self):
         self.gh.add(1, T0 - timedelta(hours=1), [(f'proofs/x{i}.lean', 'ADDED') for i in range(250)])
         self.page()
@@ -715,6 +733,38 @@ class ListingModeTest(unittest.TestCase):
         self.gh.prs[2].update(open=False, updated=T0)
         row = ledger.by_number('o/r', 2, self.gh.node(2), self.root, ledger.LedgerBudget(), self.gh, T0, no_sleep)
         self.assertEqual((row['reason'], row['gone']['state']), ('too-many-files', 'CLOSED'))
+
+    def test_a_pr_whose_diff_github_cannot_work_out_does_not_stop_the_sweep(self):
+        # 26 Dec, #184590 deletes the whole repository: 0 changed files, files: null, REST: 422 diff not_available
+        self.gh.add(1, T0 - timedelta(hours=2), [('proofs/a.lean', 'ADDED')])
+        self.gh.add(2, T0 - timedelta(hours=1), [], no_list=True)
+        self.gh.add(3, T0 - timedelta(minutes=30), [('proofs/b.lean', 'ADDED')])
+        answers = [ledger.DiffUnavailable('x')] * ledger.READ_TRIES
+        self.gh.fail = lambda v: answers.pop() if answers and v.get('number') == 2 and 'page' in v else None
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.page()
+        rows = {p['pr']: p for p in self.store.pages[0]['prs']}
+        self.assertEqual([rows[n].get('reason') for n in (1, 2, 3)], [None, 'diff-unavailable', None])
+        self.assertEqual(rows[2]['files'], [])   # hidden: the sender refuses
+        self.assertIn('ALERT PR ledger: #2: GitHub cannot work out its diff', out.getvalue())
+
+    def test_any_other_failed_read_of_a_pr_without_a_file_list_stays_a_read_error(self):
+        self.gh.add(2, T0 - timedelta(hours=1), [], no_list=True)
+        self.gh.fail = lambda v: RuntimeError('GitHub REST read failed') if 'page' in v else None
+        out = io.StringIO()
+        with self.assertRaises(RuntimeError), redirect_stdout(out):
+            self.page()
+        self.assertEqual(self.store.pages, [])
+        self.assertIn('#2: no file list, and the REST read failed', out.getvalue())   # the log names the PR
+
+    def test_only_githubs_own_diff_error_counts_as_no_diff(self):
+        real = ('{"message":"Server Error: Sorry, this diff is taking too long to generate.","errors":[{"resource":'
+                '"PullRequest","field":"diff","code":"not_available"}],"status":"422"}')
+        self.assertTrue(ledger.no_diff(real))
+        for other in ('', 'null', '[]', '{"message":"Server Error"}', '{"errors":"diff"}', '{"errors":[null]}',
+                      '{"errors":[{"field":"base","code":"not_available"}]}'):
+            self.assertFalse(ledger.no_diff(other), other)
 
     def test_a_pr_over_the_cap_whose_file_pages_fail_does_not_stop_the_sweep(self):
         # 22 Dec, #191592: 17,488 changed files, GraphQL lists 3,000 and answers files: null for the 6th page
@@ -4749,8 +4799,25 @@ class PagerRemembersTheSizeThatFailed(unittest.TestCase):
         def limit():
             reads[0] += 1
             return 16 if reads[0] < 100 else 50
+        pager, _, _ = self.run_pages(90, limit)
+        self.assertLess(pager.cap, ledger.PAGE_START)                          # GitHub is slow: the cap is down
+        reads[0] = 0
         pager, _, _ = self.run_pages(400, limit)
-        self.assertEqual(pager.n, ledger.PAGE_MAX)
+        self.assertEqual((pager.n, pager.cap), (ledger.PAGE_MAX, ledger.PAGE_MAX))
+
+    def test_the_light_pager_is_back_at_full_size_after_80_good_reads(self):
+        pager = ledger.Pager(ledger.LIGHT_START, lambda s: None, ledger.LIGHT_MIN, ledger.LIGHT_MAX)
+        fail = [True]
+
+        def read(*_):
+            if fail.pop() if fail else False:
+                raise RuntimeError('HTTP 502')
+            return {}
+        pager.list(read, 'o/r', None, None, 'q', {})                           # one 502, then a good read
+        self.assertEqual(pager.cap, 75)
+        for _ in range(79):
+            pager.list(read, 'o/r', None, None, 'q', {})
+        self.assertEqual((pager.n, pager.cap), (ledger.LIGHT_MAX, ledger.LIGHT_MAX))   # steps of 5: 100 reads
 
     def test_never_below_the_smallest_page(self):
         pager = ledger.Pager(sleep=lambda s: None)
