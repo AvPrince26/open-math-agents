@@ -4041,13 +4041,13 @@ def Matrix.outer (κ:ℚ) (e:NN) (f:Array (List ℕ)):Matrix κ:=
  let leg:=fun a:Fin f.size→Raw=>(List.ofFn fun i=>rawLeg (a i) (f.getD i.val [])).flatten
  ⟨f.size,fun a=>flatMul (nnCode κ e) (flatMul (toCode (leg a)) (toCode (leg a))),by
    intro n c hκ a
-   dsimp only
    rw [flatMulVal,flatMulVal]
    exact mul_nonneg (Z6i c κ hκ e) (mul_self_nonneg _),
    fun xs=>outerRaw (nnCode κ e) (xs.map fun x=>(x.1,leg x.2)),by
      intro v xs r h
      rw [outerVal v _ _ _ h]
-     simp only [forms,List.map_map,Function.comp_apply,flatMulVal,toCodeVal]⟩
+     simp only [forms,List.map_map,Function.comp_apply,flatMulVal,toCodeVal]
+     rfl⟩
 abbrev isPoint (w:Weight) (f:Array Zht):Prop:=
   ∀ i j:Fin f.size,
      Degrees (shift w.polynomial ((exponentAt f i).add (exponentAt f j)))
@@ -4174,7 +4174,7 @@ abbrev integralMomVal (v:ℕ→ℝ) (w:Zhu) (e:Zht) (k:ℕ)
  | nil=>simp [valR]
  | cons t w ih=>
    simp only [List.flatMap_cons,List.map_cons,List.flatten_cons,eval_append,mul_add]
-   rw [FX.pairSum,rawScaleVal,ih (fun a ha=>h a (by simp [ha])),swiftEval,eval_scale]
+   rw [FX.pairSum,rawScaleVal,ih (fun a ha=>h a (by simp [ha])),swiftEval]
    have hd:((k/t.1.den:ℕ):ℝ)*t.1.den=k:=by exact_mod_cast Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero (h t (by simp)))
    have hn:(t.1.den:ℝ)≠0:=by exact_mod_cast t.1.den_nz
    unfold momentR shortMom
@@ -5061,12 +5061,16 @@ abbrev Z9 {n:ℕ} (c:Data n) (p:Raw) (hp:0 ≤ eval c.raw (fromRaw p))
    (ha:AffineOK (fromRaw p)) (z:ℝ) (hz:0 ≤ z) (hNz:c.raw 29*z=9) :
    0 ≤ z*eval c.raw (fromRaw (Z1g p))+(1-z)*eval c.raw (fromRaw (classLeft p)):=by
  have he:=affineEval c.raw _ ha
+ have f9:eval c.raw (fromRaw (fixedR 9 p))=eval c.raw (fixed 9 (fromRaw p)):=by
+   simpa using fixedRVal c.raw 9 p
+ have f10:eval c.raw (fromRaw (fixedR 10 p))=eval c.raw (fixed 10 (fromRaw p)):=by
+   simpa using fixedRVal c.raw 10 p
  have slope:eval c.raw (fromRaw (classLeft p))=
    9*(eval c.raw (fixed 10 (fromRaw p))-eval c.raw (fixed 9 (fromRaw p))):=by
-   rw [←fixedRVal c.raw 10 p (by decide),←fixedRVal c.raw 9 p (by decide),fromVal,fromVal,fromVal]
+   rw [←f10,←f9,fromVal,fromVal,fromVal]
    have h:valR c.raw (classLeft p)=9*(valR c.raw (fixedR 10 p)-valR c.raw (fixedR 9 p)):=by
      rw [classLeft,joinVal]
-     clear hp ha he
+     clear hp ha he f9 f10
      induction p with
      | nil=>simp [valR,classLeft,fixedR]
      | cons a p ih=>
@@ -5078,7 +5082,7 @@ abbrev Z9 {n:ℕ} (c:Data n) (p:Raw) (hp:0 ≤ eval c.raw (fromRaw p))
          ring
    rw [h]
    ring
- rw [Z1g,fromVal,joinVal,←fromVal,fixedRVal c.raw 9 p (by decide),slope]
+ rw [Z1g,fromVal,joinVal,←fromVal,f9,slope]
  have h:=mul_nonneg hz hp
  rw [he] at h
  norm_num only [Rat.cast_ofNat] at h ⊢
@@ -5093,15 +5097,23 @@ abbrev Zak (c:Data 7) (target:Zhr) (positive:Raw) (htarget:fits target den=true)
  have hfix:eval c.raw (fixed 7 (fromRaw positive))=eval c.raw (fromRaw positive):=by
    rw [fixedEval]
    have h:c.raw 29=(7:ℝ):=by simp [Data.raw]
+   norm_num only [Rat.cast_ofNat]
    rw [←h,Function.update_eq_self]
+ have hpos:eval c.raw (fromRaw (joinR (fixedR 7 positive)))=eval c.raw (fromRaw positive):=by
+   rw [joinFrom]
+   rw [←hfix]
+   simpa using fixedRVal c.raw 7 positive
  have hb:=Z9q c _ hr
  have he:=Z9s c.raw target (sevenParts positive) htarget
  have ht:=termVal c.raw (scale (1/1000) (varCode 0)) den (by decide +kernel)
  simp only [sevenParts,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,amount,eval_scale,add_zero,
-   joinFrom,fixedRVal c.raw 7 positive (by decide),hfix,fromVal,ht,eval_var,c.raw_K] at he
+   hpos] at he
+ rw [fromVal c.raw (terms (scale (1/1000) (varCode 0)) den),ht,eval_scale,eval_var,c.raw_K] at he
  norm_num only [Rat.cast_div,Rat.cast_one,Rat.cast_ofNat,Rat.cast_intCast,Int.cast_ofNat] at he
  have hd:(den:ℝ)≠0:=by norm_num [den]
  rw [mul_div_cancel_left₀ _ hd] at he
+ rw [he]
+ unfold sevenParts at hb
  nlinarith [c.Z2,(abs_le.mp hb).1]
 end FD
 namespace F4
