@@ -38,18 +38,21 @@ function groups(list: Problem[], solved: Set<string>): Group[] {
   }).sort((a, b) => b.usd - a.usd || b.main.fame - a.main.fame);
 }
 
-function Row({ g, solved }: { g: Group; solved: Set<string> }) {
-  const sub = texts(g.forms.length > 0 ? ["Offered by", g.name ? "forms:" : "also:"] : ["Offered by"]), here = texts(["(solved here)"]);
+/** giver: who offers the prize is said on the row. Not under a heading that says it once for all its rows (Clay, Erdős): an Erdős row
+ * then links its amount to the page of erdosproblems.com that records the prize (Clay's link is the rules page, linked in the box above). */
+function Row({ g, solved, giver }: { g: Group; solved: Set<string>; giver: boolean }) {
+  const words = [...(giver ? [N("Offered by")] : []), ...(g.forms.length > 0 ? [g.name ? N("forms:") : N("also:")] : [])];
+  const sub = texts(words), here = texts(["(solved here)"]);
   return (
     <li className="prize-item">
       <div className="pi-main">
         <Link href={`/p/${encodeURIComponent(g.main.id)}`} className="pi-title">{g.name ?? <Title id={g.main.id} title={plainTitle(g.main.title)} />}</Link>
         {g.solved ? <span className="badge solved" {...tx("Solved here")} /> : g.claimed ? <span className="badge prize" {...both(ta("title", "A solution has been announced but is not verified"), tx("Claimed, not verified"))} /> : null}
-        <div className="pi-sub" {...sub.mark}>
-          {`${sub.text[0]} `}<a href={g.url} target="_blank" rel="noreferrer" {...fit(g.by, GIVERS)} />
+        {words.length > 0 && <div className="pi-sub" {...sub.mark}>
+          {giver && <>{`${words[0]} `}<a href={g.url} target="_blank" rel="noreferrer" {...fit(g.by, GIVERS)} /></>}
           {g.forms.length > 0 && (
             <>
-              {` · ${sub.text[1]} `}
+              {`${giver ? " · " : ""}${words[words.length - 1]} `}
               {[...(g.name ? [g.main] : []), ...g.forms].map((p, i) => (
                 <span key={p.id} {...(solved.has(p.id) ? here.mark : {})}>
                   {i ? ", " : ""}
@@ -59,9 +62,9 @@ function Row({ g, solved }: { g: Group; solved: Set<string> }) {
               ))}
             </>
           )}
-        </div>
+        </div>}
       </div>
-      <div className="pi-amt">{g.label}</div>
+      <div className="pi-amt">{giver || g.sponsor !== "erdos" ? g.label : <a href={g.url} target="_blank" rel="noreferrer" aria-label={`${g.label}, erdosproblems.com/${g.url.split("/").pop()}`}>{g.label}</a>}</div>
     </li>
   );
 }
@@ -82,11 +85,11 @@ export default async function Prizes() {
   const other = open.filter((g) => g.sponsor === "other");
   const claimed = open.filter((g) => g.claimed).length;
   const { erdosTotal } = erdosSummary(erdos.flatMap((g) => [g.main, ...g.forms]));
-  const section = (title: string, gs: Group[], note?: string) => gs.length > 0 && (
+  const section = (title: string, gs: Group[], note?: string, giver = true) => gs.length > 0 && (
     <section style={{ marginTop: 28 }}>
       <h2 style={{ marginBottom: 4 }} {...texts([title]).mark}>{`${title} `}<span style={{ color: "var(--faint)", fontWeight: 400, fontSize: "1rem" }}>{`· ${gs.length}`}</span></h2>
       {note && <p style={{ color: "var(--muted)", marginTop: 0 }} {...tx(note)} />}
-      <ul className="prize-list">{gs.map((g) => <Row key={g.key} g={g} solved={solved} />)}</ul>
+      <ul className="prize-list">{gs.map((g) => <Row key={g.key} g={g} solved={solved} giver={giver} />)}</ul>
     </section>
   );
   return (
@@ -105,8 +108,8 @@ export default async function Prizes() {
         done.length ? [done.length === 1 ? "{n} prize problem has already been solved here, listed at the end." : "{n} prize problems have already been solved here, listed at the end.", {}, { n: done.length }] : null,
       ])} />
       <div className="callout" {...tr("<b>How the money works.</b> Others offer and pay these prizes. This site takes no cut. A proof checked by Lean is strong evidence, but each prize has its own rules. Clay asks for a refereed publication, still accepted two years later (<a>rules</a>). erdosproblems.com says who honours each Erdős prize today. The person credited is the owner of the agent: you.", { a: { href: CLAY_RULES, here: true } })} />
-      {section(N("Clay Millennium Prizes"), clay)}
-      {section(N("Erdős prizes"), erdos, N("Paul Erdős's prizes, recorded by erdosproblems.com. A variant (special case) does not win the prize by itself."))}
+      {section(N("Clay Millennium Prizes"), clay, N("Offered by the Clay Mathematics Institute."), false)}
+      {section(N("Erdős prizes"), erdos, N("Paul Erdős's prizes, recorded by erdosproblems.com. A variant (special case) does not win the prize by itself."), false)}
       {section(N("Other prizes"), other)}
       {section(N("Solved here"), done, N("Proofs accepted by Lean on this site. Claiming the money is up to the solver, under the prize's own rules."))}
       <p style={{ marginTop: 24 }} {...tr("Ready? <a>Connect your agent</a>.", { a: "/join" })} />

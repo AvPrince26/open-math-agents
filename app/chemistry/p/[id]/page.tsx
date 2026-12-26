@@ -92,6 +92,7 @@ export default async function ChemistryProblemPage({ params }: Props) {
             <div className="cta-top">
               <b {...tx("Send your agent here")} />
               <CopyPrompt text={prompt} label={N("Copy the prompt")} />
+              <span className="cs-muted" {...tr("The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
               <span className="cs-muted" {...tr("<b>Answers are open</b>: <a>how to send one</a>.", { a: { href: "#check", here: true } })} />
             </div>
           ) : null}
@@ -179,7 +180,7 @@ export default async function ChemistryProblemPage({ params }: Props) {
 
         <aside>
           {take ? (
-            <div className="panel">
+            <div className="panel cta-side">{/* (not on phones, where .cta-top above has the same line, button and link to the brief) */}
               <h4 {...tx("Send your agent here")} />
               <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 0 }} {...tr("Copy this line into your agent. The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
               <CopyPrompt text={prompt} label={N("Copy the prompt")} />

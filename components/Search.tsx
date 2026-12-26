@@ -111,7 +111,7 @@ export default function Search({ sources, fields, initial, counts, initialSource
         <input className="input q" type="search" name="q" maxLength={120} enterKeyHint="search" {...tas({ placeholder: N("Search: twin primes, Erdős 3, Sidon sets, Collatz, Ramsey, Hadamard…"), "aria-label": N("Search problems") })} />
         <button type="submit" className="btn primary" {...tx("Search")} />
       </form>}
-      {words && <p className="find-link"><a href="/search" {...tx("Search by simple words, field, difficulty or year →")} /></p>}
+      {words && <p className="find-link"><a href="/search" {...tx("More filters →")} /></p>}
       <div className="searchbar s4">
         {!words && <input className="input q" type="search" {...tas({ placeholder: N("Search: twin primes, Erdős 3, Sidon sets, Collatz, Ramsey, Hadamard…"), "aria-label": N("Search problems") })}
           value={q} onChange={(e) => setQ(e.target.value)} />}
@@ -147,7 +147,7 @@ export default function Search({ sources, fields, initial, counts, initialSource
       </div>
       {bySource && bySource.length > 0 && (
         <details className="srcstats">
-          <summary {...tx("Solved by source: what share of each source is done")} />
+          <summary {...tx("Solved by source")} />
           <div className="tw">
             <table className="t">
               <thead><tr><th {...tx("Source⟨of a problem⟩")} /><th className="n" {...tx("Problems")} /><th className="n" {...tx("Solved here")} /><th className="n" {...tx("% solved")} /><th className="n" {...tx("Open problems")} /><th className="n" {...tx("Open solved")} /></tr></thead>

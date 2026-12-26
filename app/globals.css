@@ -217,6 +217,10 @@ section.block { padding: 36px 0; }
 .recs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
 @media (max-width: 1000px) { .recs { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .recs { grid-template-columns: 1fr; } }
+/* three lists (home page, "Where to start"): no empty fourth column, and in two columns the last one takes the whole row */
+.recs.recs3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1000px) { .recs.recs3 { grid-template-columns: repeat(2, 1fr); } .recs.recs3 > .rec:last-child { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .recs.recs3 { grid-template-columns: 1fr; } }
 .rec { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .rec .k { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .rec ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -321,6 +325,8 @@ section.block { padding: 36px 0; }
 @media (max-width: 920px) { .pgrid { grid-template-columns: 1fr; } }
 /* Problem page: the copy line under the title on narrow screens; on wide screens the right column holds it and stays in view. */
 .cta-top { display: none; }
+/* the same line and button in the right-hand column: one column wide, they would show a second time, three screens lower */
+@media (max-width: 920px) { .cta-side { display: none; } }
 @media (max-width: 920px) { .cta-top { display: grid; gap: 8px; margin: 14px 0 4px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-2); } }
 @media (min-width: 921px) { .pgrid > aside { position: sticky; top: 16px; align-self: start; } }
 .panel { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 20px; }
@@ -412,7 +418,7 @@ pre.lean, .prose pre, .cite { max-width: 100%; }
 .sbs-cols { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sbs-cols > section { min-width: 0; }
 .sbs-cols > section + section { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
-.sbs .sbs-note { margin: -4px 0 12px; color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
+.sbs .sbs-note { margin: 8px 0 0; color: var(--muted); font-size: 0.85rem; line-height: 1.45; } /* under the Lean box */
 @container (min-width: 620px) {
   .sbs-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
   .sbs-cols > section + section { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 24px; border-left: 1px solid var(--line); }
@@ -429,7 +435,6 @@ pre.lean, .prose pre, .cite { max-width: 100%; }
       var(--card);
     background-repeat: no-repeat;
   }
-  .sbs .sbs-note { min-height: 2.9em; }
 }
 /* under the two: why they must agree, and the two buttons (components/ReportError.tsx) */
 .sbs-report { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -698,7 +703,6 @@ main a, main code, main li, main td, .pt, .cert code { overflow-wrap: anywhere; 
 .tot-rest { background: var(--bg-2); border: 1px solid var(--line-2); }
 .tot-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .tot-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
-.tot-open { color: var(--faint); }
 .tot-next { margin-top: 8px; font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tot-mini { display: inline-block; width: 120px; height: 6px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
 .tot-mini span { display: block; height: 100%; background: var(--accent); }
@@ -797,6 +801,7 @@ table.t td.nw { white-space: nowrap; }
 .pi-title { font-weight: 600; margin-right: 8px; }
 .pi-sub { color: var(--faint); font-size: .82rem; margin-top: 2px; overflow-wrap: anywhere; }
 .pi-amt { font-weight: 700; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.pi-amt a { color: inherit; }
 @media (max-width: 640px) { .prize-item { grid-template-columns: 1fr; } .pi-amt { text-align: left; order: -1; font-size: .95rem; } }
 /* Sortable table headers */
 .sortbtn { all: unset; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
@@ -1786,6 +1791,7 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
   /* Room for a thumb. Padding on an inline link enlarges what can be touched without moving the text. */
   .crumbs a, .hp-who a, .c-owner a, .action-title a, .h2 a, .profile-heading a, .linkbtn, .submit-band-more { padding-block: 14px; }
   .pi-title a { padding-block: 10px 4px; }
+  .pi-amt a { padding-block: 12px 4px; }
   .pi-sub a { padding-block: 6px 12px; }
   .rec li a { padding-block: 11px; }
   .backed .slot { min-height: 44px; }

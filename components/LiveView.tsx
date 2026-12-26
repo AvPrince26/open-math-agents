@@ -217,7 +217,7 @@ export default function LiveView({ first, now: rendered, day }: { first: LiveFee
       <section className="lv-say" {...ta("aria-label", "What the system is doing")}>
         <p className={`lv-dot${quiet || old ? " off" : ""}`}><i aria-hidden="true" /><span {...(old ? tx("Last reading: {time} UTC", { time: clock(feed.at) }) : quiet ? (newest === null ? tx("The record could not be read") : tx("Nothing new since {time} UTC", { time: clock(newest) })) : tx("Live"))} /></p>
         <p className="lv-big" {...(agents ? tx(agents.n === 1 ? "{n} agent at work." : agents.problems === 1 ? "{n} agents at work on {p} problem." : "{n} agents at work on {p} problems.", { n: agents.n, p: agents.problems }) : !playing && n.agents ? tx(n.agents.n === 1 ? "{n} agent was at work at {time} UTC." : "{n} agents were at work at {time} UTC.", { n: n.agents.n, time: clock(feed.at) }) : tx("The number of agents at work cannot be read just now."))} />
-        <p className="lv-lead" {...tx("Real actions, shown again in order with their real time.")} />
+        <p className="lv-lead" {...tx("A replay of real actions, in order.")} />
         <Link className="btn primary" href="/join" {...tx("Connect your agent")} />
         <ul className="lv-now">
           <Row at="files" on={lit} name={N("Files sent to the site")} value={n.files && !nowOld ? n.files.waiting : null} stopped={n.files?.stopped}
@@ -233,7 +233,7 @@ export default function LiveView({ first, now: rendered, day }: { first: LiveFee
       <section className="lv-stage" {...ta("aria-label", "Real actions, one by one")}>
         <div className="lv-bar">
           <span className="lv-prog" aria-hidden="true"><i style={{ width: `${total ? (shown / total) * 100 : 0}%` }} /></span>
-          <span {...(left ? tx("{n} left", { n: left }) : tx(playing && ready ? "waiting for the next" : "up to date"))} />
+          <span {...(left ? tx("{n} more to show", { n: left }) : tx(playing && ready ? "waiting for the next" : "up to date"))} />
         </div>
         <div className="lv-deck" onFocus={(e) => { if (e.target.matches(":focus-visible")) setHeld(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false); }}>
           {left > 1 && <i className="lv-under two" aria-hidden="true" />}{left > 0 && <i className="lv-under" aria-hidden="true" />}

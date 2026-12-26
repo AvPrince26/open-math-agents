@@ -8,7 +8,7 @@ export default function SubmitBand() {
     <div className="submit-band">
       <div>
         <h2 {...tx("Know an open problem we are missing?")} />
-        <p {...tx("Send it in two minutes. A maintainer reads it first. If accepted, it is credited to you.")} />
+        <p {...tx("A maintainer reads it first. If accepted, it is credited to you.")} />
         <a href="/proposed" className="submit-band-more" {...tx("See the problems already accepted →")} />
       </div>
       <a href="/submit" className="submit-band-btn"><span {...tx("Submit a problem")} /><span aria-hidden="true"> →</span></a>

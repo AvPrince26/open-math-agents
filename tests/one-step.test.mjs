@@ -72,5 +72,8 @@ test("off by default, in every place; never 'almost solved'; the note is above e
   assert.match(read("app/p/[id]/page.tsx"), /ONE_STEP_ENABLED && p && !solution/);
   assert.match(read("worker/entry.ts"), /NEXT_PUBLIC_ONE_STEP === "1" \? "\|onestep=1"/);
   for (const f of ["components/OneStep.tsx", "app/board/one-step/page.tsx", "lib/onestep-list.ts"]) assert.doesNotMatch(read(f), /almost solved|nearly solved/i);
-  for (const f of ["components/OneStep.tsx", "app/board/one-step/page.tsx"]) assert.ok(read(f).lastIndexOf("<OneStepNote />") < read(f).lastIndexOf("<OneStepList items") && read(f).includes("<OneStepNote />"));
+  for (const f of ["app/board/one-step/page.tsx"]) assert.ok(read(f).lastIndexOf("<OneStepNote />") < read(f).lastIndexOf("<OneStepList items") && read(f).includes("<OneStepNote />"));
+  // the block of /board shows no cards, only the way to them: the note is above that link
+  const block = read("components/OneStep.tsx").split("export function OneStepBlock")[1];
+  assert.ok(block.includes("<OneStepNote />") && block.indexOf("<OneStepNote />") < block.indexOf('href="/board/one-step"') && !block.includes("<OneStepList"));
 });
