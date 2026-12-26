@@ -178,11 +178,6 @@ theorem allNat {p : X → ℕ → Prop}
     D M (fun x => ∀ y, p x y) :=
   (existsNat (p := fun x n => ¬p x n) hp.not).not.congr fun _ => by simp
 
-theorem chooseNat {p : X → ℕ → Prop}
-    (hp : D M (fun a : X × ℕ => p a.1 a.2)) {f : X → ℕ}
-    (he : ∀ x y, p x y ↔ f x = y) : D M f :=
-  graph (hp.congr fun a => he a.1 a.2)
-
 variable [Plus M]
 
 theorem add {f g : X → ℕ} (hf : D M f) (hg : D M g) :
@@ -873,23 +868,6 @@ theorem shift {S : Set ℤ} (h : Light k S) (c : ℤ) :
   refine (h.combine (single c) 1 (-1)).mono fun x hx => ⟨x+c,hx,c,rfl,?_⟩
   ring
 
-theorem finite {S : Set ℤ} (h : S.Finite) : Light k S := by
-  induction S, h using Set.Finite.induction_on with
-  | empty => exact empty
-  | @insert a s _ _ ih => exact ((single a).union ih).mono (by simp)
-
-theorem uni {I : Type} (A : I → Set ℤ) {s : Set I} (hs : s.Finite)
-    (h : ∀ i ∈ s, Light k (A i)) : Light k (⋃ i ∈ s, A i) := by
-  induction s, hs using Set.Finite.induction_on with
-  | empty => simpa using (empty (k := k))
-  | @insert a s _ _ ih =>
-    rw [Set.biUnion_insert]
-    exact (h a (Set.mem_insert a s)).union (ih (fun i hi => h i (Set.mem_insert_of_mem _ hi)))
-
-theorem iUnion {I : Type} [Finite I] {A : I → Set ℤ} (h : ∀ i, Light k (A i)) :
-    Light k (⋃ i, A i) := by
-  simpa using uni A (Set.finite_univ) (fun i _ => h i)
-
 theorem cover {S : Set ℤ} (h : Light k S) :
     ∃ d : ℤ, d ≠ 0 ∧ ∃ r : ℕ, ∀ t : ℕ, ∃ A : Finset ℤ, A.card ≤ (t+2)^r ∧
       ∀ z ∈ S, ∃ a ∈ A, d*z ≡ a [ZMOD (k:ℤ)^t] := by
@@ -935,7 +913,9 @@ theorem cover {S : Set ℤ} (h : Light k S) :
       rw [pow_succ]
       have ha := Nat.pow_le_pow_right (by omega : 0 < t+2) (show r ≤ r+s by omega)
       have hb := Nat.pow_le_pow_right (by omega : 0 < t+2) (show s ≤ r+s by omega)
-      nlinarith
+      apply (Nat.add_le_add ha hb).trans
+      rw [←Nat.mul_two]
+      exact Nat.mul_le_mul_left _ (by omega)
     · rintro z (hz|hz)
       · obtain ⟨x,hx,ex⟩ := a z hz
         refine ⟨_,Finset.mem_union_left _ (Finset.mem_image_of_mem _ hx),?_⟩
@@ -985,7 +965,8 @@ theorem exp_larger (hk : 2 ≤ k) (D r : ℕ) :
     unfold a
     rw [pow_add,Nat.mul_comm 2 b,pow_mul]
     have ht := Nat.pow_le_pow_left hb.le 2
-    nlinarith [Nat.mul_le_mul_left b hr]
+    have hs : b ≤ b^2 := Nat.le_self_pow (by decide) _
+    linarith only [hd,hr,hs,ht,Nat.mul_le_mul_left b hr]
   calc
     _ < 2^D * (2^a+2)^r := Nat.mul_lt_mul_of_pos_right (small D) (by positivity)
     _ ≤ 2^D * (2^(a+1))^r := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ht _)
@@ -1587,11 +1568,6 @@ theorem Same.nonSparse [Plus M] (s : Same k M)
       (hw.comp (D.var.fst.fst.fst.pair (D.var.fst.snd.add (D.mul m D.var.snd))))
   exact hh.congr fun a => (not_sparse_iff s.two hm (h a)).symm
 
-theorem sparse_multiple {p : ℕ → Prop} {m : ℕ} (h : Sparse k p) (t : ℕ) :
-    Sparse k (fun x => ∃ i : ℕ, i < t ∧ p (x+m*i)) := by
-  simpa only [Finset.mem_range] using
-    (Sparse.bi (P := fun i x => p (x+m*i)) (Finset.range t) (fun i _ => h.shift (m*i)))
-
 /-- A directed jump at a proposed step. -/
 def Jump {A : Type} (f : A → ℕ → ℕ) (rev : Bool) (a : A) (m t x : ℕ) : Prop :=
   if rev then f a (x+m) + t < f a x else f a x + t < f a (x+m)
@@ -1650,7 +1626,8 @@ theorem Same.block_jump (s : Same k M) (hf : D M (fun v : A × ℕ => f v.1 v.2)
   obtain ⟨a,x,he,hh⟩ := (spec r).1
   have h1 := (Jump.accum hh).trans (he.le.trans (hC r))
   unfold r at h1
-  nlinarith
+  simp only [two_mul,add_mul,mul_add,mul_one,mul_two] at h1
+  omega
 
 theorem Same.jump_step (s : Same k M) (hf : D M (fun v : A × ℕ => f v.1 v.2))
     (rev : Bool) : ∃ l : ℕ, 0 < l ∧ ∀ m : ℕ, l ∣ m → 0 < m →
@@ -1964,9 +1941,6 @@ theorem D.shiftZ {x : X → Space I J} {v : X → I → ℤ} (hx : D M x) (hv : 
 theorem D.addVec {x v : X → I → ℤ} (hx : D M x) (hv : D M v) :
     D M (fun a => x a + v a) := vec fun i => (hx.coord i).addZ (hv.coord i)
 
-theorem D.subVec {x v : X → I → ℤ} (hx : D M x) (hv : D M v) :
-    D M (fun a => x a - v a) := vec fun i => (hx.coord i).subZ (hv.coord i)
-
 theorem D.inBox [Finite I] {r : X → ℕ} {x : X → I → ℤ} (hr : D M r) (hx : D M x) :
     D M (fun a => InBox (r a) (x a)) :=
   allFin fun i => (hx.coord i).absZ.le hr
@@ -2009,10 +1983,6 @@ theorem commonStep {P : I → ℕ → Prop}
   choose a ha f using h
   exact ⟨∏ i, a i,Finset.prod_pos fun i _ => ha i,fun m hm hp i =>
     f i m ((Finset.dvd_prod_of_mem a (Finset.mem_univ i)).trans hm) hp⟩
-
-theorem Sparse.notAll {p : I → ℕ → Prop} (h : ∀ i, Sparse k (fun x => ¬p i x)) :
-    Sparse k (fun x => ¬∀ i, p i x) :=
-  (Sparse.fam h).mono fun _ => not_forall.mp
 
 variable [Plus M]
 
