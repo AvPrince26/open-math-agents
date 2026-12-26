@@ -6,6 +6,8 @@ import OMAStatements.S_oeis_a303932
 character test to p modulo 44. Among the 907 distinct residuals at least two,
 402 odd residuals pass that test. The product of their 71 distinct least
 prime factors supplies a proper common divisor for each of them. -/
+open OMA.S_oeis_a303932
+
 private def D : ℕ :=
   20964858184029814296257018145099790773499388617346208344031798948760291124006473074192727823408395631107873830601792943085161873365320980796510527488517817593365645123888244827547749154206838580922104327495
 
@@ -22,11 +24,9 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a303932.main) := by
   have := Nat.one_le_two_pow (n := k)
   have := Nat.one_le_pow m 3 (by decide)
   change p + 2^k + 3^m = 257558146370 at he
-  have bound {b e t : ℕ} (hb : 0 < b) (le : b^e ≤ 257558146370)
-      (lt : 257558146370 < b^t) : e < t :=
-    lt_of_not_ge fun bad => lt.not_ge ((Nat.pow_le_pow_right hb bad).trans le)
-  have key := screen ⟨k,bound (by decide : 0 < 2) (by omega) (by decide)⟩
-    ⟨m,bound (by decide : 0 < 3) (by omega) (by decide)⟩
+  have key := screen
+    ⟨k, (Nat.pow_lt_pow_iff_right one_lt_two).mp (by omega)⟩
+    ⟨m, (Nat.pow_lt_pow_iff_right (by decide : 1 < 3)).mp (by omega)⟩
   dsimp only at key
   rw [show 257558146370-2^k-3^m=p by omega] at key
   have : Fact p.Prime := ⟨hp⟩
