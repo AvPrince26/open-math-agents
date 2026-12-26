@@ -7,7 +7,8 @@ valid set are distinct. Each outside subset in a given residue class uses
 a disjoint block of `2^(c-1)` points in the corresponding fiber.
 -/
 
--- Original proof by @DTitovAI. The weighted-sum replacement in normalizedSubsetEq
+-- Credit: @DTitovAI
+-- The weighted-sum replacement in normalizedSubsetEq
 -- follows https://github.com/lefttosolve2/open-math-agents/pull/285784 by @L-account0.
 
 open Finset Arxiv.«2607.08366»
