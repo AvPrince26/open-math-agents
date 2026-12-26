@@ -317,6 +317,7 @@ private lemma surv_bv3_props (t : ℕ) :
         rw [step, sum_fin3_bool]
         simp only [mut3, bv3]
         norm_num [h7, h5, h6]; ring
+      have hnn : (0 : ℝ) ≤ (23 / 27 : ℝ) ^ t := by positivity
       refine ⟨e7, e5, e6, by rw [e1, e2, h12], ?_, ?_, ?_⟩
       · rw [e3, pow_succ]; linarith
       · rw [e4, pow_succ]; linarith
@@ -338,10 +339,10 @@ private lemma om3_three : ∀ t, om3 t 3 = 0
   | _ + 1 => rfl
 
 private lemma om3_mono : ∀ t, 0 ≤ om3 t 2 ∧ om3 t 2 ≤ om3 t 1 ∧ om3 t 1 ≤ om3 t 0
-  | 0 => by dsimp [om3]; norm_num
+  | 0 => by simp only [om3]; norm_num
   | t + 1 => by
       obtain ⟨h2, h21, h10⟩ := om3_mono t
-      dsimp [om3]
+      simp only [om3]
       refine ⟨by linarith, by linarith, by linarith⟩
 
 private def hw3 (x : Fin 3 → Bool) : ℕ :=
@@ -403,8 +404,7 @@ private lemma surv_eq_om3 {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1
       cases x 0 <;> cases x 1 <;> cases x 2
       all_goals simp only [hw3, bs, Bool.false_eq_true, if_false, if_true]
       all_goals norm_num [om3_three]
-      all_goals rw [show 1 + t = t + 1 from Nat.add_comm 1 t]
-      all_goals dsimp only [om3]
+      all_goals simp only [om3]
       all_goals ring
 
 private lemma om3_le_bv3 : ∀ t x, om3 t (hw3 x) ≤ surv (binVal (n := 3)) (1 / 3) t x
