@@ -161,7 +161,7 @@ private lemma case_n2 (w : Fin 2 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
     intro x hx
     unfold linear
     have hex : ∃ i : Fin 2, x i = false := by
-      by_contra h; push_neg at h; apply hx; funext i; simpa using h i
+      by_contra h; push Not at h; apply hx; funext i; simpa using h i
     obtain ⟨i, hi⟩ := hex
     refine sum_lt_sum (fun j _ => by cases x j <;> simp [(hw j).le])
       ⟨i, mem_univ i, by simp [hi, hw i]⟩
@@ -174,7 +174,7 @@ private lemma case_n2 (w : Fin 2 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
     intro x hx
     unfold binVal linear
     have hex : ∃ i : Fin 2, x i = false := by
-      by_contra h; push_neg at h; apply hx; funext i; simpa using h i
+      by_contra h; push Not at h; apply hx; funext i; simpa using h i
     obtain ⟨i, hi⟩ := hex
     refine sum_lt_sum (fun j _ => by cases x j <;> simp [by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (j : ℕ)])
       ⟨i, mem_univ i, by simp [hi, by positivity : (0 : ℝ) < (2 : ℝ) ^ (i : ℕ)]⟩
@@ -186,6 +186,19 @@ private def bs (b0 b1 b2 : Bool) : Fin 3 → Bool
   | ⟨0, _⟩ => b0
   | ⟨1, _⟩ => b1
   | ⟨2, _⟩ => b2
+
+private lemma bs_true_eq : bs true true true = (fun _ => true) := by
+  funext i; fin_cases i <;> rfl
+
+private lemma bs_ne_all_true (b0 b1 b2 : Bool) (h : (b0, b1, b2) ≠ (true, true, true)) :
+    bs b0 b1 b2 ≠ (fun _ => true) := by
+  intro heq
+  apply h
+  have h0 := congrFun heq 0
+  have h1 := congrFun heq 1
+  have h2 := congrFun heq 2
+  dsimp [bs] at h0 h1 h2
+  simp [h0, h1, h2]
 
 private lemma sum_fin3_bool {α : Type*} [AddCommMonoid α] (g : (Fin 3 → Bool) → α) :
     ∑ x : Fin 3 → Bool, g x =
@@ -238,21 +251,15 @@ private lemma surv_bv3_props (t : ℕ) :
   induction t with
   | zero =>
       dsimp [surv]
-      have hne : ∀ b0 b1 b2 : Bool, (b0, b1, b2) ≠ (true, true, true) →
-          bs b0 b1 b2 ≠ (fun _ => true) := by
-        intro b0 b1 b2 h heq
-        apply h
-        have h0 := congrFun heq 0
-        have h1 := congrFun heq 1
-        have h2 := congrFun heq 2
-        dsimp [bs] at h0 h1 h2
-        simp [h0, h1, h2]
-      refine ⟨by simp, by simp [hne true false true (by decide)],
-              by simp [hne false true true (by decide)],
-              by simp [hne true false false (by decide), hne false true false (by decide)],
-              by simp [hne true true false (by decide)]; norm_num,
-              by simp [hne false false true (by decide)]; norm_num,
-              by simp [hne true true false (by decide), hne false false true (by decide)]⟩
+      refine ⟨by simp [bs_true_eq],
+              by simp [bs_ne_all_true true false true (by decide)],
+              by simp [bs_ne_all_true false true true (by decide)],
+              by simp [bs_ne_all_true true false false (by decide),
+                       bs_ne_all_true false true false (by decide)],
+              by simp [bs_ne_all_true true true false (by decide)]; norm_num,
+              by simp [bs_ne_all_true false false true (by decide)]; norm_num,
+              by simp [bs_ne_all_true true true false (by decide),
+                       bs_ne_all_true false false true (by decide)]⟩
   | succ t ih =>
       rcases ih with ⟨h7, h5, h6, h12, h3ub, h4ub, h34⟩
       have step : ∀ b0 b1 b2 : Bool,
@@ -318,8 +325,59 @@ private noncomputable def om3 : ℕ → ℕ → ℝ
   | t + 1, 2 => (23 * om3 t 2) / 27
   | _ + 1, _ => 0
 
+private lemma om3_three : ∀ t, om3 t 3 = 0
+  | 0 => rfl
+  | _ + 1 => rfl
+
+private lemma om3_mono : ∀ t, 0 ≤ om3 t 2 ∧ om3 t 2 ≤ om3 t 1 ∧ om3 t 1 ≤ om3 t 0
+  | 0 => by dsimp [om3]; norm_num
+  | t + 1 => by
+      obtain ⟨h2, h21, h10⟩ := om3_mono t
+      dsimp [om3]
+      refine ⟨by linarith, by linarith, by linarith⟩
+
 private def hw3 (x : Fin 3 → Bool) : ℕ :=
   (if x 0 then 1 else 0) + (if x 1 then 1 else 0) + (if x 2 then 1 else 0)
+
+private lemma lin3_hw3_bounds {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1)
+    (h12 : w 1 ≤ w 2) (x : Fin 3 → Bool) :
+    (hw3 x = 0 → linear w x = 0) ∧
+    (hw3 x = 1 → w 0 ≤ linear w x ∧ linear w x ≤ w 2) ∧
+    (hw3 x = 2 → w 0 + w 1 ≤ linear w x ∧ linear w x ≤ w 1 + w 2) ∧
+    (hw3 x = 3 → linear w x = w 0 + w 1 + w 2) := by
+  have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
+  rw [hx]
+  cases x 0 <;> cases x 1 <;> cases x 2 <;>
+    simp [hw3, bs, lin3] <;>
+    first | (constructor <;> linarith) | linarith
+
+private lemma lin3_lt_of_hw3_lt {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1)
+    (h12 : w 1 ≤ w 2) (hc : w 2 < w 0 + w 1) {x y : Fin 3 → Bool} (h : hw3 x < hw3 y) :
+    linear w x < linear w y := by
+  have hx_le : hw3 x ≤ 3 := by unfold hw3; split_ifs <;> omega
+  have hy_le : hw3 y ≤ 3 := by unfold hw3; split_ifs <;> omega
+  have bx := lin3_hw3_bounds hw0 h01 h12 x
+  have by_ := lin3_hw3_bounds hw0 h01 h12 y
+  have hxy : (hw3 x = 0 ∧ (hw3 y = 1 ∨ hw3 y = 2 ∨ hw3 y = 3)) ∨
+             (hw3 x = 1 ∧ (hw3 y = 2 ∨ hw3 y = 3)) ∨
+             (hw3 x = 2 ∧ hw3 y = 3) := by omega
+  rcases hxy with ⟨h0, h1 | h2 | h3⟩ | ⟨h1, h2 | h3⟩ | ⟨h2, h3⟩
+  · linarith [bx.1 h0, (by_.2.1 h1).1]
+  · linarith [bx.1 h0, (by_.2.2.1 h2).1]
+  · linarith [bx.1 h0, by_.2.2.2 h3]
+  · linarith [(bx.2.1 h1).2, (by_.2.2.1 h2).1]
+  · linarith [(bx.2.1 h1).2, by_.2.2.2 h3]
+  · linarith [(bx.2.2.1 h2).2, by_.2.2.2 h3]
+
+private lemma hw3_step_eq_max {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1)
+    (h12 : w 1 ≤ w 2) (hc : w 2 < w 0 + w 1) (x y : Fin 3 → Bool) :
+    hw3 (if linear w x ≤ linear w y then y else x) = max (hw3 x) (hw3 y) := by
+  rcases lt_trichotomy (hw3 x) (hw3 y) with h | h | h
+  · have hle : linear w x ≤ linear w y := (lin3_lt_of_hw3_lt hw0 h01 h12 hc h).le
+    rw [if_pos hle, max_eq_right h.le]
+  · split_ifs <;> simp [h]
+  · have hnot : ¬ linear w x ≤ linear w y := not_le.mpr (lin3_lt_of_hw3_lt hw0 h01 h12 hc h)
+    rw [if_neg hnot, max_eq_left h.le]
 
 private lemma surv_eq_om3 {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1)
     (h12 : w 1 ≤ w 2) (hc : w 2 < w 0 + w 1) :
@@ -327,37 +385,46 @@ private lemma surv_eq_om3 {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1
   | 0, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       rw [hx]
-      cases x 0 <;> cases x 1 <;> cases x 2 <;> simp [surv, om3, hw3, bs]
+      cases x 0 <;> cases x 1 <;> cases x 2 <;>
+        simp [surv, om3, hw3, bs_true_eq, bs_ne_all_true _ _ _ (by decide)]
   | t + 1, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       rw [hx]
-      simp only [surv, sum_fin3_bool, mut3, lin3]
-      simp_rw [surv_eq_om3 hw0 h01 h12 hc t]
+      simp only [surv, sum_fin3_bool, mut3]
+      simp_rw [surv_eq_om3 hw0 h01 h12 hc t, hw3_step_eq_max hw0 h01 h12 hc]
       cases x 0 <;> cases x 1 <;> cases x 2 <;>
-        (simp only [hw3, bs, om3, Bool.false_eq_true, if_false, if_true]
-         repeat (split_ifs <;> try linarith)
-         all_goals ring)
+        (simp only [hw3, bs, om3, om3_three, Bool.false_eq_true, if_false, if_true]
+         norm_num
+         ring)
 
 private lemma om3_le_bv3 : ∀ t x, om3 t (hw3 x) ≤ surv (binVal (n := 3)) (1 / 3) t x
   | 0, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       rw [hx]
-      cases x 0 <;> cases x 1 <;> cases x 2 <;> simp [surv, om3, hw3, bs]
+      cases x 0 <;> cases x 1 <;> cases x 2 <;>
+        simp [surv, om3, hw3, bs_true_eq, bs_ne_all_true _ _ _ (by decide)]
   | t + 1, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       have ih : ∀ y, om3 t (hw3 y) ≤ surv (binVal (n := 3)) (1 / 3) t y :=
         om3_le_bv3 t
       rcases surv_bv3_props t with ⟨h7, h5, h6, h12, _, _, h34⟩
-      have h5' : om3 t 2 ≤ (23 / 27 : ℝ) ^ t := h5 ▸ ih (bs true false true)
-      have h0' := ih (bs false false false)
-      have h1' := ih (bs true false false)
-      have h2' := ih (bs false true false)
-      have h3' := ih (bs true true false)
-      have h4' := ih (bs false false true)
+      obtain ⟨_, h21, _⟩ := om3_mono t
+      have h5' : om3 t 2 ≤ (23 / 27 : ℝ) ^ t := by
+        simpa [hw3, bs, h5] using ih (bs true false true)
+      have h0' : om3 t 0 ≤ surv (binVal (n := 3)) (1 / 3) t (bs false false false) := by
+        simpa [hw3, bs] using ih (bs false false false)
+      have h1' : om3 t 1 ≤ surv (binVal (n := 3)) (1 / 3) t (bs true false false) := by
+        simpa [hw3, bs] using ih (bs true false false)
+      have h2' : om3 t 1 ≤ surv (binVal (n := 3)) (1 / 3) t (bs false true false) := by
+        simpa [hw3, bs] using ih (bs false true false)
+      have h3' : om3 t 2 ≤ surv (binVal (n := 3)) (1 / 3) t (bs true true false) := by
+        simpa [hw3, bs] using ih (bs true true false)
+      have h4' : om3 t 1 ≤ surv (binVal (n := 3)) (1 / 3) t (bs false false true) := by
+        simpa [hw3, bs] using ih (bs false false true)
       rw [hx]
       simp only [surv, sum_fin3_bool, mut3, bv3]
       cases x 0 <;> cases x 1 <;> cases x 2 <;>
-        (norm_num [hw3, bs, om3, h7, h5, h6, h12]; linarith)
+        (norm_num [hw3, bs, om3, h7, h5, h6, h12]; try linarith)
 
 /-- Ordered dimension 3 case: `0 < w 0 ≤ w 1 ≤ w 2`. -/
 private lemma case_n3_sorted {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1)
@@ -366,12 +433,12 @@ private lemma case_n3_sorted {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ 
   by_cases hc : w 2 < w 0 + w 1
   · rw [surv_eq_om3 hw0 h01 h12 hc t x]
     exact om3_le_bv3 t x
-  · push_neg at hc
+  · push Not at hc
     induction t generalizing x with
     | zero => exact le_rfl
     | succ t ih =>
         have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
-        rcases surv_bv3_props t with ⟨_, _, _, _, _, _, h34⟩
+        rcases surv_bv3_props t with ⟨_, hb5, hb6, hb12, _, _, h34⟩
         rw [hx]
         simp only [surv, sum_fin3_bool]
         have hstep_le : ∀ (b0 b1 b2 c0 c1 c2 : Bool),
@@ -385,7 +452,7 @@ private lemma case_n3_sorted {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ 
           refine (ih _).trans ?_
           rw [lin3, lin3, bv3, bv3]
           cases b0 <;> cases b1 <;> cases b2 <;> cases c0 <;> cases c1 <;> cases c2 <;>
-            (norm_num; split_ifs <;> first | exact le_rfl | exact h34 | linarith)
+            (norm_num; try (split_ifs <;> first | exact le_rfl | exact h34 | exact hb12.le | linarith))
         have hterm : ∀ (b0 b1 b2 c0 c1 c2 : Bool),
             mutProb (1 / 3) (bs b0 b1 b2) (bs c0 c1 c2) *
               surv (linear w) (1 / 3) t
@@ -410,11 +477,23 @@ private lemma case_n3 (w : Fin 3 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
       · exact ⟨Equiv.refl _, h01, h12⟩
       · by_cases h02 : w 0 ≤ w 2
         · exact ⟨Equiv.swap 1 2, h02, le_of_not_ge h12⟩
-        · exact ⟨Equiv.swap 0 1 * Equiv.swap 0 2, by simp [le_of_not_ge h02], by simp [h01]⟩
+        · refine ⟨Equiv.swap 0 1 * Equiv.swap 0 2, ?_, ?_⟩
+          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 0 = 2 by decide,
+                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 1 = 0 by decide]
+            exact le_of_not_ge h02
+          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 1 = 0 by decide,
+                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 2 = 1 by decide]
+            exact h01
     · by_cases h02 : w 0 ≤ w 2
       · exact ⟨Equiv.swap 0 1, le_of_not_ge h01, h02⟩
       · by_cases h12 : w 1 ≤ w 2
-        · exact ⟨Equiv.swap 0 1 * Equiv.swap 1 2, by simp [h12], by simp [le_of_not_ge h02]⟩
+        · refine ⟨Equiv.swap 0 1 * Equiv.swap 1 2, ?_, ?_⟩
+          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 0 = 1 by decide,
+                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 1 = 2 by decide]
+            exact h12
+          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 1 = 2 by decide,
+                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 2 = 0 by decide]
+            exact le_of_not_ge h02
         · exact ⟨Equiv.swap 0 2, le_of_not_ge h12, le_of_not_ge h01⟩
   obtain ⟨σ, h01, h12⟩ := hex_perm
   rw [← tail_comp_perm w σ (1 / (3 : ℕ)) t, tail_eq_sum_surv, tail_eq_sum_surv]
