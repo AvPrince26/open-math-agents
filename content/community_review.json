@@ -32154,6 +32154,259 @@
     "mradon1337"
    ],
    "issue": 201024
+  },
+  "mo-262258": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/262258",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-262258.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-262258.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201039"
+   ],
+   "reason": "Community review (issue 201039): In https://mathoverflow.net/questions/262258 , the question asks for a formula decomposing Var[Tr(X^k)] for even k into independent sums using entry independence, generalizing the k = 2 formula stated in the post. The general-k conjunct in the formalization omits entry independence entirely and only asserts the tautological bilinearity identity variance (sum_w walk x w) = sum_{a,b} covariance (walk x a) (walk x b), leaving Even k unused, while the second conjunct repeats the given k = 2 base case. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-262258.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-262258.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201039
+  },
+  "mo-200752": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/200752",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-200752.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-200752.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201043"
+   ],
+   "reason": "Community review (issue 201043): In https://mathoverflow.net/questions/200752 , David Spivak asks: 'So how can I visualize this operation? How can I tell a story about it, especially without resorting to a choice of bases?' (for which the MO answer gives a normalized unit-ball integral formula `⟨Tr^U_{X,Y}(f)x, y⟩ = n ∫_{z ∈ S} ⟨f(x ⊗ z), y ⊗ z⟩ dm(z)`). Instead, statements/mo-200752.lean formalizes only the elementary algebraic identity `(TensorProduct.rid K Y) (TensorProduct.map LinearMap.id (contractRight K U) ... (x ⊗ₜ[K] coevaluation K U 1)) = ∑ i, (TensorProduct.rid K Y) (TensorProduct.map LinearMap.id (b.coord i) (f (x ⊗ₜ[K] b i)))`, which equates categorical contraction to the basis block-trace sum (already discussed algebraically via partial dualization `id ⊗ δ` in the thread comments). Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-200752.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-200752.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201043
+  },
+  "mo-201867": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/201867",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-201867.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-201867.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201048"
+   ],
+   "reason": "Community review (issue 201048): In https://mathoverflow.net/questions/201867 , the asker specifically asks: 'I just want to know that can we have an algorithm to find the optimized D_T without knowing Q?' Although the docstring of statements/mo-201867.lean mentions quantifier elimination, `theorem main` defines no algorithm and states nothing about decidability or quantifier elimination; it proves only classical existence `∃ (T : Matrix (Fin n) (Fin k) ℝ) (Q : Matrix (Fin k) (Fin k) ℝ), Toeplitz T ∧ Orthogonal Q ∧ ... ∧ ∀ U V, Toeplitz U → Orthogonal V → loss D T Q ≤ loss D U V` in an explicit compact box, which holds trivially by compactness of the orthogonal group and coercivity of Frobenius loss. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-201867.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-201867.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201048
+  },
+  "mo-279790": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/279790",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-279790.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-279790.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201054"
+   ],
+   "reason": "Community review (issue 201054): In https://mathoverflow.net/questions/279790 , the question asks whether one can classify intermediate extensions L/K/k with trdeg(K/k) = 1 inside a finitely generated extension L/k (representing pencils on a variety X over k parameterized by a curve C). However, `theorem main` in `statements/mo-279790.lean` makes no use of `L` or `[Algebra.EssFiniteType k L]` other than taking `K : IntermediateField k L`, and instead states only the elementary definition of transcendence degree one for `K/k`: - `Algebra.trdeg k K = 1 ↔ ∃ t : K, Transcendental k t ∧ Algebra.IsAlgebraic (IntermediateField.adjoin k (Set.range fun _ : Unit = t)) K` - `Algebra.trdeg k K = 1 → ∀ t : K, Transcendental k t → Algebra.IsAlgebraic (IntermediateField.adjoin k (Set.range fun _ : Unit = t)) K` This captures none of the geometry or arithmetic classifying which curves/pencils embed into a given finitely generated extension L/k. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-279790.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-279790.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201054
+  },
+  "mo-365609": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/201055"
+   ],
+   "reason": "Community review (issue 201055): Question (MO 365609, no answers): with R(π) = Σ_{π(i)π(j)π(k)} (1 − d(i,j)) and π* := argmax R, the conjecture is that for every pair with π*(i) π*(j), the average of R over {π : π(i) π(j)} is ≥ the average over {π : π(i) π(j)}. The formal statement quantifies over **every** maximizer p (`∀ q, score q ≤ score p`). The disproof uses n = 3 points on a line, 0, ¼, 1, and I recomputed it. For n = 3 there is a single position triple, so R(π) = 1 − d(first, second): it depends only on the unordered pair in the first two positions. **Every** n = 3 configuration therefore has at least two maximizers, the orders (a,b,c) and (b,a,c) with {a,b} the closest pair. With points x₀ = 0, x₁ = ¼, x₂ = 1 and maximizer π* = (0,1,2), the pair (i,j) = (0,1) gives: - average over π(0) π(1): orders (0,1,2), (0,2,1), (2,0,1) → (¾ + 0 + 0)/3 = ¼; - average over π(0) π(1): orders (1,0,2), (1,2,0), (2,1,0) → (¾ + ¼ + ¼)/3 = 5/12. So ¼ 5/12, and the formal claim fails. But this failure comes only from the tie. The swapped maximizer (1,0,2) makes the conjecture demand the opposite inequality for the same pair. With a tie between π* and its transposition of i, j, the conjecture as formalized (\"for every maximize…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201055
+  },
+  "mo-282979": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/282979",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-282979.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-282979.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201056"
+   ],
+   "reason": "Community review (issue 201056): In https://mathoverflow.net/questions/282979 , the author asks for a practical (potentially randomized) routine for n around 100-500 to generate nonnegative linear combinations of the rows of an m x n {0,1}-matrix having many different supports. In `statements/mo-282979.lean`, `theorem main` fixes a single support `S : Finset (Fin n)` and asserts only: `(∃ c, (∀ j, 0 ≤ rowCombo A c j) ∧ ∀ j, rowCombo A c j ≠ 0 ↔ j ∈ S) ↔ ∃ c, (∀ j ∈ S, 1 ≤ rowCombo A c j) ∧ ∀ j ∉ S, rowCombo A c j = 0`. This is just positive scalar multiplication by the reciprocal of the minimum positive entry on `S` and does not address generating or discovering attainable supports. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-282979.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-282979.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201056
+  },
+  "mo-283130": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/283130",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-283130.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-283130.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201058"
+   ],
+   "reason": "Community review (issue 201058): In https://mathoverflow.net/questions/283130 , the author asks a software/literature survey question about proof assistants: whether existing proof assistants (noting Coq) formalize linear algebra in a coordinate-free way with tensor/wedge powers and dualizing, and whether finite-dimensional spaces can be coordinatized with matrices. `statements/mo-283130.lean` turns this non-theorem survey prompt into a conjunction of four standard Mathlib API lemmas (`TensorProduct.map`, `exteriorPower.map`, `LinearMap.toMatrix` uniqueness, and `Module.Dual.transpose` matrix transposition), which neither answers the library survey nor constitutes a mathematical conjecture. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-283130.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-283130.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201058
+  },
+  "mo-243647": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/243647",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-243647.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-243647.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201064"
+   ],
+   "reason": "Community review (issue 201064): - Live MO 243647 (https://mathoverflow.net/questions/243647) asks how to define completeness and pullback-free transitivity for spans in an abstract category C. - `statements/mo-243647.lean` defines `Complete` on `[Category C]` but never uses it in `main`. - The first conjunct proves only the Yoneda/pullback universal-property tautology `TestTransitive l r - ...` under `[HasPullback r l]`, and the second reduces `Epi` strictly to `Type` (`TypeCat.epi_iff_surjective`) instead of abstract categories. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-243647.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-243647.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201064
+  },
+  "mo-248049": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/248049",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-248049.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-248049.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201078"
+   ],
+   "reason": "Community review (issue 201078): - Source: https://mathoverflow.net/questions/248049 - Question asks whether z_i z_j terms drastically change available optimization methods (answered in Answer 248909). - Formalization only checks `w i j = (z i && z j)` from McCormick bounds and Dinkelbach's `a/b t - a - tb 0` identity on finite `Fin m - Bool`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-248049.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-248049.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201078
+  },
+  "mo-227873": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/227873",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-227873.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-227873.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201085"
+   ],
+   "reason": "Community review (issue 201085): - Source: https://mathoverflow.net/questions/227873 (Comments 562663-562669 already suggest epsilon-rank, spectral gaps, and stable rank). - The formalization states only `toleranceRank A 0 = A.rank` and `toleranceRank A (eps + delta) = toleranceRank B eps`, using zero Matrix, SVD, or Eckart-Young properties. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-227873.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-227873.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201085
+  },
+  "mo-230176": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/230176",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-230176.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-230176.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201087"
+   ],
+   "reason": "Community review (issue 201087): - Source: https://mathoverflow.net/questions/230176 - MO explicitly cites `f(x) = tan(x)` and asks for a criterion avoiding manual 3-component associativity. - Formalization requires `f : R ≃ R` (false for `tan`) and `AddCommGroup R` with `G.add = U`, embedding 3-component associativity and ZFC Hamel-basis isomorphism rather than any analytic test. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-230176.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-230176.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201087
+  },
+  "mo-330454": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/330454",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-330454.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201093"
+   ],
+   "reason": "Community review (issue 201093): **Source** (https://mathoverflow.net/questions/330454): Are there counterexamples to either of these already in ZF? If not, what is their consistency strength? **Formal statement** (`statements/mo-330454.lean`): [code] The question asks whether proposal (2) (\"the completion of every probability measure on a set $X$ contains the entire power set of $X$\", for uncountable `X`) is refutable in ZF, and otherwise for its consistency strength, in the spirit of Solovay's model. In ZFC the proposal is false for well-known reasons (a Vitali set), and the asker takes that for granted: the question is only interesting without choice. `main` states the proposal as a theorem in Lean's foundations, which include choice. So `main` is refutable for reasons unrelated to the question, and its refutation gives no information about ZF. The merged disproof takes `X = ℝ × Bool` with the σ-algebra pulled back from the `Bool` coordinate (four sets) and a Dirac measure. This is the \"making the σ-algebra small\" device that the asker explicitly sets aside (\"We can always have non-measurable sets by making the $\\sigma$-algebra small\"). It is also excluded by a comment under the question (Elliot Glazer: \"For (2…",
+   "reporter": "tomo3141592653",
+   "confirmed_by": [
+    "CydeWeys",
+    "mradon1337"
+   ],
+   "issue": 201093
+  },
+  "mo-232044": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/232044",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-232044.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-232044.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201095"
+   ],
+   "reason": "Community review (issue 201095): https://mathoverflow.net/questions/232044 assumes `f_• : C_• → D_•` is a quasi-isomorphism and asks: \"Is there some (possibly cohomological or $K$-theoretic) obstruction to $f$ forming one-half of a chain homotopy equivalence between $C_\\bullet$ and $D_\\bullet$?\" `statements/mo-232044.lean` drops the quasi-isomorphism premise entirely and formalizes only the elementary textbook fact that any chain map `f` is a homotopy equivalence iff its mapping cone is contractible. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-232044.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-232044.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201095
+  },
+  "mo-269891": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/269891",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-269891.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-269891.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201099"
+   ],
+   "reason": "Community review (issue 201099): https://mathoverflow.net/questions/269891 asks for a known closed-form evaluation of `Resultant(x^n - x^s - 1, x^i - x^j - 1)` comparable to the closed-form discriminant of a trinomial. Since `trinomialPower n s hs a k = a^k` on roots of `f = X^n - X^s - 1`, `statements/mo-269891.lean` merely restates the standard complex root-product definition of the resultant without deriving any closed-form formula in `(n, s, i, j)`. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-269891.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-269891.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201099
+  },
+  "mo-272682": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/272682",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-272682.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-272682.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201102"
+   ],
+   "reason": "Community review (issue 201102): https://mathoverflow.net/questions/272682 already includes the weighted covariance formula in the prompt and asks for the distribution of `X(t)` (addressed in the MO answer via Gaussianity and Brownian motion representation). `statements/mo-272682.lean` omits Gaussianity and process-level distribution altogether, assumes `∀ i, covariance (B i s) (B i t) P = min s t - s * t` directly as a hypothesis, and asserts only elementary linearity of expectation and covariance. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-272682.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-272682.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201102
+  },
+  "mo-248252": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/248252",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-248252.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-248252.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201103"
+   ],
+   "reason": "Community review (issue 201103): - Source: https://mathoverflow.net/questions/248252 - Question asks how to numerically determine Delta_0, ..., Delta_N from f(x) on (0, 1). - Formalization instead states two series with lowest exponents 0 and -1 can agree on any finite set S in (0, 1), immediately realized via `f(x) = 1` and `g(x) = 1 + (prod_{s in S}(x-s))/x`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-248252.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-248252.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201103
   }
  },
  "known": {
@@ -60348,6 +60601,120 @@
     "mradon1337"
    ],
    "issue": 201013
+  },
+  "mo-253322": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/253322",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-253322.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-253322.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201026"
+   ],
+   "reason": "Community review (issue 201026): The MathOverflow discussion at https://mathoverflow.net/questions/253322 already resolves the question negatively using the exact Chern connection 1-form in the trivial holomorphic frame `s₀ = 1`: with `u(x) = h(s₀(x), s₀(x))`, `∇s₀ = ∂(log u) ⊗ s₀`, so the Chern connection is trivial if and only if `u` is locally constant, and any non-constant Hermitian metric gives a counterexample. `statements/mo-253322.lean` formalizes precisely this characterization and counterexample. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-253322.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-253322.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201026
+  },
+  "mo-255996": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/255996",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-255996.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-255996.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201027"
+   ],
+   "reason": "Community review (issue 201027): https://mathoverflow.net/questions/255996 already settles the universal property of localizing a symmetric monoidal category by citing Brian Day (*Note on monoidal localisation*, *Bull. Austral. Math. Soc.* 8 (1973), 1–16) and Neil Strickland's requirement that `S` be closed under tensor product (including identities so `f ⊗ id_Z` is inverted). Both conjuncts of `statements/mo-255996.lean` formalize those established results. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-255996.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-255996.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201027
+  },
+  "mo-256123": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/256123",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-256123.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-256123.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201032"
+   ],
+   "reason": "Community review (issue 201032): For https://mathoverflow.net/questions/256123 , `statements/mo-256123.lean` formalizes only the classical ring-theory equivalence stating that `R` cogenerates every cyclic left module `R ⧸ I` if and only if every left ideal satisfies `l(r(I)) = I` (every cyclic left module is torsionless, i.e., `R` is a left dual ring — standard since Kaplansky and Hajarnavis–Norton 1985, *On dual rings and their modules*, *J. Algebra* 93). [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-256123.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-256123.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201032
+  },
+  "mo-198168": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/198168",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-198168.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-198168.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201042"
+   ],
+   "reason": "Community review (issue 201042): MathOverflow question https://mathoverflow.net/questions/198168 already has two posted answers and comments resolving the question. Chris Gerig's comment and Answer 1 explicitly give the cochain-level Leibniz computation (`δ(φ ∪ ψ) = δφ ∪ ψ + (-1)^p φ ∪ δψ`, analogous to Hatcher's Algebraic Topology Lemma 3.3.6) via lifting to cochains on the total space and treating relative cochains as vanishing on the subspace, while Answer 2 provides a derived-category extraordinary cup-product formula (`∂(α ∪ β) = (δ ∪ α) ∪ β`). In statements/mo-198168.lean, `theorem main` formalizes only this cochain-lift Leibniz identity (`u = dC (p + q) (cupC p q x y)`, `res (p + q + 1) u = 0`, `dC (p + q + 1) u = 0`, and independence of lifts modulo `dC v` with `res v = 0`). Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-198168.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-198168.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201042
+  },
+  "mo-245086": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/245086",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-245086.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-245086.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201076"
+   ],
+   "reason": "Community review (issue 201076): MathOverflow question https://mathoverflow.net/questions/245086 is already answered in the thread by Laurent Moret-Bailly's comment: 'O_L is finitely generated and torsion-free over O_K, hence free since O_K is a PID. Since O_L generates L as a K-vector space, its rank must be [L:K].' In statements/mo-245086.lean, `theorem main` assumes `[IsPrincipalIdealRing A]` and `[Module.Finite A (integralClosure A L)]` and concludes `Nonempty (Module.Basis (Fin (Module.finrank K L)) A (integralClosure A L))`, formalizing that exact PID module argument. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-245086.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-245086.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201076
+  },
+  "mo-247032": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/247032",
+    "https://zbmath.org/?q=an%3A0335.47018",
+    "https://mathscinet.ams.org/mathscinet-getitem?mr=0420326",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-247032.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-247032.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201077"
+   ],
+   "reason": "Community review (issue 201077): In https://mathoverflow.net/questions/247032 , the continuous multiplier claim is explicitly recorded as refuted in the post's edit ('It was pointed out in the comments that this claim is false', via continuous ramp approximations to `1_{x ≥ 0}` against `log|x|`). Moreover, pointwise multipliers of BMO were already characterized in D. A. Stegenga, 'Bounded Toeplitz operators on H^1 and applications of the duality between H^1 and the functions of bounded mean oscillation' (Amer. J. Math. 98 (1976), 573-589; https://zbmath.org/?q=an%3A0335.47018 and https://mathscinet.ams.org/mathscinet-getitem?mr=0420326) and for `BMO(R^n)` by E. Nakai and K. Yabuta, 'Pointwise multipliers for functions of bounded mean oscillation' (J. Math. Soc. Japan 37 (1985), 207-218, Theorem 1) as `L^∞ ∩ bmo_{ψ}`, which bounded 1-Lipschitz functions such as `sin x` fail when paired with `log|x| ∈ BMO(R)` on intervals `[2πk, 2πk + 2π]`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-247032.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-247032.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201077
+  },
+  "mo-230455": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/230455",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-230455.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-230455.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201092"
+   ],
+   "reason": "Community review (issue 201092): - Source: https://mathoverflow.net/questions/230455 - Formalization states the 1953 Hoffman-Wielandt theorem for normal complex matrices: sum |lambda_i - nu_{pi(i)}|^2 = ||A - B||_F^2. - Settled in A. J. Hoffman and H. W. Wielandt, Duke Math. J. 20 (1953), 37-39, directly answering the MO prompt's normal-matrix subquestion. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-230455.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-230455.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201092
   }
  },
  "checked": {
@@ -63760,6 +64127,20 @@
     "mradon1337"
    ],
    "issue": 201000
+  },
+  "mo-332658": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/201030"
+   ],
+   "reason": "Community review (issue 201030): Question (MO 332658, no answers): *\"For any positive integer k, does there exist a tournament such that the smallest dominating set that forms a transitive subtournament has size exactly k?\"* Statement check: `Tournament E` is irreflexive and has exactly one direction per pair. `Good E s` means every vertex outside s is beaten by some vertex of s (dominating), and E restricted to s is transitive. `main` asks for every k 0 a finite tournament with a good set of size k and no smaller good set. Faithful. Construction (176 lines, no sorry): the lexicographic product C₃[T]. Three copies of T are arranged in a directed 3-cycle, with each copy beating the next one entirely, iterated from the one-vertex tournament. I checked it independently by brute force (my own Python, exhaustive over all vertex subsets). The minimum good set sizes are 1 (1 vertex), 2 (C₃, 3 vertices) and 3 (C₃[C₃], 9 vertices), as the construction predicts. The induction step is plausible: a good set of C₃[T] must meet at least two copies, or contain a good set of T inside one copy plus a vertex beating that copy, which gives min(C₃[T]) = min(T) + 1. This answers the question affirmatively for all k. MO has no answer.…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201030
   }
  }
 }
