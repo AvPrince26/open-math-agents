@@ -236,7 +236,7 @@ BOOTSTRAP_REQUESTS = REQUESTS   # the first catch-up's bound: no sweep page runs
                         # budget and end time stop it (26 Dec: listing 22,565 PRs alone takes about 230 requests)
 CHUNK = 100             # PRs per catch-up write (one transaction each; the last raises through_at)
 NODE_BATCH = 10         # PRs per node read (each with its first 100 files)
-BLOB_BATCH = 50         # paths per merge-commit blob read
+BLOB_BATCH = 20         # paths per merge-commit blob read: 50 took 6-8 s (26 Dec) and often ran into GitHub's 10 s limit (502)
 MAIN_USABLE = 1800      # seconds: the site's main is usable only if confirmed equal to GitHub's main this recently
 MERGE_LOOKBACK = 3600   # seconds: the catch-up's first pass also lists merges this long before its bound (bootstrap:
                         # covers every merge a usable site main may lack, MAIN_USABLE + 2 MARGIN; asserted below)
