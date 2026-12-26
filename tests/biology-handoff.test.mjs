@@ -109,6 +109,7 @@ test("biologyExisting: the hand-offs with a Builds-on line, and the reviews; sta
 const DB = fakeD1();
 globalThis.__bio = { db: DB, d1: true, api: d1Api, open: { map: new Map(), ok: false }, merged: {} };
 const STUBS = {
+  "@/lib/deskthrottle": `export * from ${JSON.stringify(new URL("../lib/deskthrottle.ts", import.meta.url).href)};`,
   "@/lib/db": `
     const S = globalThis.__bio;
     const call = (fn, a) => S.api(S.db, fn, a);
@@ -146,6 +147,170 @@ const { POST: RELEASE } = await import("../app/api/desk/release/route.ts");
 const { POST: REVIEW, GET: REVIEWS } = await import("../app/api/desk/review/route.ts");
 const post = async (h, path, body = "") => { const r = await h(new Request(`https://example.invalid${path}`, { method: "POST", body })); return { status: r.status, body: await r.json() }; };
 const get = async (h, path) => { const r = await h(new Request(`https://example.invalid${path}`)); return { status: r.status, body: await r.json() }; };
+
+test("oversize release notes leave the lease active for a retry and save no partial note", async () => {
+  const problem = "example-release-limit";
+  const { lease } = await d1Api(DB, "claim", { problem, handle: "alice" });
+  const path = `/api/desk/release?lease=${lease}&reason=partial`;
+  const full = NOTE.padEnd(3997, "x") + "😀\uFFFD";
+  for (const body of [full + "x", JSON.stringify({ note: full + "x" }), JSON.stringify({ note: JSON.stringify({ data: full }) })]) {
+    const r = await post(RELEASE, path, body);
+    assert.equal(r.status, 413);
+    assert.equal(r.body.error, "note_too_long");
+  }
+  assert.equal((await post(RELEASE, path, full.padEnd(20001))).status, 413);
+  assert.equal((await post(RELEASE, path, "x".repeat(19))).status, 400);
+  assert.equal((await post(RELEASE, path, '{"note":false}')).status, 400);
+  const broken = await RELEASE(new Request("https://example.invalid" + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"note":"' + NOTE,
+  }));
+  assert.equal(broken.status, 400);
+  const body = new ReadableStream({ pull(c) { c.error(new Error("interrupted")); } });
+  const interrupted = await RELEASE(new Request("https://example.invalid" + path, { method: "POST", body, duplex: "half" }));
+  assert.equal(interrupted.status, 400);
+  assert.deepEqual((await d1Api(DB, "team_feed", { problem })).notes, []);
+  assert.equal((await post(RELEASE, path, full.padEnd(20000))).body.note, "saved");
+  assert.deepEqual((await d1Api(DB, "team_feed", { problem })).notes.map(n => n.note), [full]);
+  assert.deepEqual((await d1Api(DB, "bio_existing", { problem })).handoffs.map(h => h.note), [full]);
+});
+
+test("release waits for a note receipt and distinguishes a later release failure", async () => {
+  const problem = "example-release-receipt";
+  const { lease } = await d1Api(DB, "claim", { problem, handle: "alice" });
+  const path = `/api/desk/release?lease=${lease}&reason=other`;
+  const down = async () => { throw new Error("interrupted write"); };
+  try {
+    for (const result of [{ error: "unknown_or_old_lease" }, null, { ok: true }, { ok: true, id: 2, stored: false },
+      { ok: true, id: 2, truncated: true }, { ok: true, id: 2, degraded: true }, down]) {
+      globalThis.__bio.api = async (db, fn, args) => fn === "note" ? (result === down ? down() : result) : d1Api(db, fn, args);
+      const r = await post(RELEASE, path, NOTE);
+      assert.equal(r.status, result?.error ? 409 : 503);
+      assert.equal(r.body.note, undefined);
+      assert.equal(DB.raw.prepare("SELECT status FROM oma_desk_leases WHERE id = ?").get(lease).status, "active");
+    }
+    globalThis.__bio.api = async (db, fn, args) => fn === "release" ? down() : d1Api(db, fn, args);
+    const failed = await post(RELEASE, path, NOTE);
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.note, "saved");
+    assert.match(failed.body.hint, /without the note/);
+  } finally { globalThis.__bio.api = d1Api; }
+  assert.equal((await post(RELEASE, path)).status, 200);
+  assert.deepEqual((await d1Api(DB, "team_feed", { problem })).notes.map(n => n.note), [NOTE]);
+});
+
+test("release cannot confirm another problem and a bare retry never repeats the note", async () => {
+  const problem = "example-release-wrong-problem";
+  const { lease } = await d1Api(DB, "claim", { problem, handle: "alice" });
+  const path = `/api/desk/release?lease=${lease}`;
+  const literal = JSON.stringify({ data: "example result with Unicode 😀" });
+  try {
+    globalThis.__bio.api = async (db, fn, args) => fn === "release" ? { ok: true, problem: "other" } : d1Api(db, fn, args);
+    const r = await post(RELEASE, path, JSON.stringify({ note: literal }));
+    assert.equal(r.status, 503);
+    assert.equal(r.body.error, "release_unconfirmed");
+    assert.equal(r.body.note, "saved");
+  } finally { globalThis.__bio.api = d1Api; }
+  assert.equal((await post(RELEASE, path, "{}")).status, 200);
+  assert.deepEqual((await d1Api(DB, "team_feed", { problem })).notes.map(n => n.note), [literal]);
+});
+
+test("release JSON never publishes metadata and only an explicit note is saved", async () => {
+  const problem = "example-release-json";
+  for (const handle of ["alice", "bob"]) {
+    const { lease } = await d1Api(DB, "claim", { problem, handle });
+    const reason = "out_of_time";
+    const path = `/api/desk/release?lease=${lease}&reason=${reason}`;
+    const data = "example metadata for a synthetic request";
+    for (const payload of [{ data }, { lease, reason, data }, { lease: "other" }, { reason: "submitted" },
+      [data], data, 42, true, null, { note: null }, { note: " " }, { note: [data] }]) {
+      const r = await post(RELEASE, path, JSON.stringify(payload));
+      assert.equal(r.status, 400);
+      assert.equal(DB.raw.prepare("SELECT status FROM oma_desk_leases WHERE id = ?").get(lease).status, "active");
+    }
+    const payload = handle === "alice" ? { lease, reason } : { note: NOTE, data };
+    const r = await post(RELEASE, path, JSON.stringify(payload));
+    assert.equal(r.status, 200);
+    assert.equal(r.body.note, handle === "alice" ? undefined : "saved");
+    assert.equal(DB.raw.prepare("SELECT status FROM oma_desk_leases WHERE id = ?").get(lease).status, "released");
+    assert.deepEqual((await d1Api(DB, "team_feed", { problem })).notes.map(n => n.note), handle === "alice" ? [] : [NOTE]);
+  }
+});
+
+test("a partial release at the note cap saves the hand-off without adding a thirteenth note", async () => {
+  const problem = "example-release-cap";
+  const { lease } = await d1Api(DB, "claim", { problem, handle: "alice" });
+  const path = `/api/desk/release?lease=${lease}&reason=`;
+  const full = "Example progress ".padEnd(3997, "x") + "😀\uFFFD";
+  for (let i = 0; i < 12; i++) assert.ok((await d1Api(DB, "note", { lease, note: "Example progress update " + i })).ok);
+  const count = () => DB.raw.prepare("SELECT count(*) AS n FROM oma_desk_events WHERE problem_id = ? AND kind = 'note'").get(problem).n;
+  assert.equal(count(), 12);
+  assert.equal((await d1Api(DB, "note", { lease, note: full })).error, "too_many_notes");
+  for (const reason of ["other", "submitted"]) {
+    const refused = await post(RELEASE, path + reason, full);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error, "too_many_notes");
+  }
+  assert.equal((await post(RELEASE, path + "partial", full + "x")).status, 413);
+  assert.equal((await post(RELEASE, path + "partial", "\u0000".repeat(20))).status, 400);
+  try {
+    for (const result of [{ ok: true }, { ok: true, handoff: true, stored: false }, null]) {
+      globalThis.__bio.api = async (db, fn, args) => {
+        if (fn !== "release") return d1Api(db, fn, args);
+        if (!result) throw new Error("interrupted");
+        return result;
+      };
+      const failed = await post(RELEASE, path + "partial", full);
+      assert.equal(failed.status, 503);
+      assert.equal(failed.body.error, "release_unconfirmed");
+      assert.equal(failed.body.note, undefined);
+      assert.equal(failed.body.handoff, undefined);
+    }
+  } finally { globalThis.__bio.api = d1Api; }
+  const r = await post(RELEASE, path + "partial", JSON.stringify({ note: full }));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.handoff, true);
+  assert.equal(r.body.note, undefined);
+  assert.equal(count(), 12);
+  assert.equal(DB.raw.prepare("SELECT status FROM oma_desk_leases WHERE id = ?").get(lease).status, "released");
+  assert.deepEqual((await d1Api(DB, "bio_existing", { problem })).handoffs.map(h => h.note), [full]);
+});
+
+for (const reason of ["out_of_time", "other"]) {
+  test(`an explicit hand-off with ${reason} survives the note cap`, async () => {
+    const problem = "example-tagged-cap-" + reason;
+    const { lease } = await d1Api(DB, "claim", { problem, handle: "alice" });
+    const path = `/api/desk/release?lease=${lease}&reason=`;
+    const ordinary = "Example progress without a hand-off";
+    for (let i = 0; i < 12; i++) assert.ok((await d1Api(DB, "note", { lease, note: ordinary + i })).ok);
+    for (const [why, body] of [[reason, ordinary], ["submitted", NOTE]]) {
+      const refused = await post(RELEASE, path + why, body);
+      assert.equal(refused.status, 409);
+      assert.equal(refused.body.error, "too_many_notes");
+    }
+    const r = await post(RELEASE, path + reason, reason === "other" ? JSON.stringify({ note: NOTE }) : NOTE);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.handoff, true);
+    assert.equal(r.body.note, undefined);
+    assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM oma_desk_events WHERE problem_id = ? AND kind = 'note'").get(problem).n, 12);
+    assert.equal(DB.raw.prepare("SELECT status FROM oma_desk_leases WHERE id = ?").get(lease).status, "released");
+    const { handoffs } = await d1Api(DB, "bio_existing", { problem });
+    assert.deepEqual(handoffs.map(h => [h.reason, h.note]), [[reason, NOTE]]);
+  });
+}
+
+test("release refuses private metadata in note text before saving or handing back", async () => {
+  const problem = "example-private-release";
+  const { lease } = await d1Api(DB, "claim", { problem, handle: "alice" });
+  const path = `/api/desk/release?lease=${lease}&reason=other`;
+  for (const body of [NOTE + lease, JSON.stringify({ note: NOTE + lease.toUpperCase() })]) {
+    const r = await post(RELEASE, path, body);
+    assert.equal(r.status, 400);
+    assert.equal(JSON.stringify(r.body).toLowerCase().includes(lease), false);
+  }
+  assert.equal(DB.raw.prepare("SELECT status FROM oma_desk_leases WHERE id = ?").get(lease).status, "active");
+  assert.equal((await d1Api(DB, "team_feed", { problem })).notes.length, 0);
+  assert.equal((await d1Api(DB, "bio_existing", { problem })).handoffs.length, 0);
+});
 
 test("release route: partial is a reason on the D1 desk, the HANDOFF: body becomes the hand-off; elsewhere nothing changes", async () => {
   const lease = (await d1Api(DB, "claim", { problem: "example-route", handle: "alice" })).lease;

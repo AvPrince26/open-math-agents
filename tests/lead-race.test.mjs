@@ -104,6 +104,40 @@ function gate(n) {
   };
 }
 
+test("note route rejects oversize text and JSON without saving a prefix", async () => {
+  const problem = "example-note-limit";
+  const { lease } = await d1Api(S.db, "claim", { problem, handle: "alice" });
+  const full = "DONE: ".padEnd(3998, "x") + "😀";
+  for (const body of [full + "x", JSON.stringify({ note: full + "x" })]) {
+    const r = await post(lease, body);
+    assert.equal(r.status, 413);
+    assert.equal(r.body.error, "note_too_long");
+    assert.equal(r.body.limit, 4000);
+  }
+  assert.equal((await post(lease, full.padEnd(20000) + "x")).status, 413);
+  const broken = await NOTE(new Request(`https://example.invalid/api/desk/note?lease=${lease}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"note":"' + full.slice(0, 100),
+  }));
+  assert.equal(broken.status, 400);
+  assert.equal((await post(lease, JSON.stringify({ note: ` ${full} ` }).padEnd(20000))).status, 200);
+  const feed = await d1Api(S.db, "team_feed", { problem });
+  assert.deepEqual(feed.notes.map(n => n.note), [full]);
+});
+
+test("note route keeps private metadata out of the feed and accepts unrelated references", async () => {
+  const problem = "example-private-note";
+  const { lease } = await d1Api(S.db, "claim", { problem, handle: "alice" });
+  for (const body of [lease, JSON.stringify({ note: "Example progress " + lease.toUpperCase() })]) {
+    const r = await post(lease, body);
+    assert.equal(r.status, 400);
+    assert.equal(JSON.stringify(r.body).toLowerCase().includes(lease), false);
+  }
+  assert.equal((await d1Api(S.db, "team_feed", { problem })).notes.length, 0);
+  const reference = "Example dataset " + crypto.randomUUID();
+  assert.equal((await post(lease, reference)).status, 200);
+  assert.deepEqual((await d1Api(S.db, "team_feed", { problem })).notes.map(n => n.note), [reference]);
+});
+
 test("two ROLE: lead notes at the same moment: one lead, the later claim is given back and refused", async () => {
   const P = "example-race";
   const claim = async (h) => (await d1Api(S.db, "claim", { problem: P, handle: h })).lease;

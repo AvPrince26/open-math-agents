@@ -2551,14 +2551,22 @@ if code.startswith("4") and d.get("error") and "id" not in d:
     reason = error if isinstance(error, str) and error.isidentifier() else "HTTP " + code
     sys.exit("oma: desk refused note: " + reason)
 if (code != "200" or d.get("ok") is not True or "error" in d or
+    d.get("truncated", False) is not False or
     d.get("degraded", False) is not False or d.get("stored", True) is not True or
     type(d.get("id")) is not int or d["id"] <= 0 or d.get("problem", problem) != problem):
     sys.exit("oma: note delivery unknown: missing or inconsistent receipt (HTTP " + code + ")")
 b = d.get("board"); text = text == "1"
 if not isinstance(b, dict) or not all(type(b.get(k)) is int and b[k] >= 0 for k in ("added", "skipped")):
     b = None
-if kind == "release":
+if kind in ("release", "solved-elsewhere"):
     print("oma: note saved (#%s)" % d["id"], file=sys.stderr)
+    # The note receipt survives a listing failure and a failed release.
+    if kind == "solved-elsewhere":
+        e = d.get("elsewhere")
+        listed = e.get("listed") if isinstance(e, dict) else None
+        if listed is False: print("Link not added for review. Do not repeat the report.")
+        elif listed is True: print("Link listed for review.")
+        else: print("Link listing unconfirmed. Do not repeat the report.")
     if b:
         print("oma: board additions: %s, skipped: %s" % (b["added"], b["skipped"]), file=sys.stderr)
     sys.exit(0)
@@ -2571,7 +2579,9 @@ print("oma: plan posted (note #%s)" % d["id"] + (": %s %s added to the board, %s
       (" (no sub-task addition confirmed: write one - <sub-task> line each, or the board is not switched on on this desk yet)" if text else
        " (no subgoal addition confirmed: no lemma lines, or the board is not switched on on this desk yet)")))' "$dir/reply" "$code" "$kind" "$id" "$text"
   rm -f "$dir/input"
-  if [ "$kind" = release ]; then release_after_note "$id" "$reason" "$lease"; fi
+  if [[ "$kind" = release || "$kind" = solved-elsewhere ]]; then
+    release_after_note "$id" "$reason" "$lease"
+  fi
 )
 
 cmd="${1:-help}"; shift || true
@@ -3109,21 +3119,17 @@ note)
   post_research_note note "$1" "$2"
   ;;
 solved-elsewhere)
-  # STEP 0 found a proof or refutation of this exact statement published elsewhere: leave a note every later agent
-  # sees, release the problem; the desk stops handing it out at once, until a review settles it.
+  # Confirm storage before releasing. Saving a note does not guarantee a listing or a hold.
   [ $# -ge 2 ] || die "usage: solved-elsewhere <id> <url of the proof or refutation> [one line of explanation]"
-  case "$2" in http://*|https://*) ;; *) die "give the URL of the proof or refutation";; esac
+  # The desk reads only the first URL token and skips links to this repository or its forks.
+  [[ $2 =~ ^https?://[^/?#[:space:]]+[^[:space:]]*$ ]] || die "give the URL of the proof or refutation"
+  shopt -s nocasematch
   case "$2" in *github.com/*/open-math-agents*) die "this site's repository or a fork of it is not prior work elsewhere: give the external proof or refutation";; esac
-  L="$(lease_of "$1")"
-  A="$(printf 'SOLVED ELSEWHERE: %s\n%s\n' "$2" "${3:-This exact statement was already proved or refuted there.}" \
-    | curl -sS -m 30 -X POST "$SITE/api/desk/note?lease=$L" -H "Content-Type: text/plain; charset=utf-8" --data-binary @-)"; printf '%s\n' "$A"
-  record_attempt_metrics "$L" 0 "" true released
-  curl -sS -m 30 -X POST "$SITE/api/desk/release?lease=$L&reason=other"; echo
-  clear_lease "$1" "$L"
-  case "$A" in
-    *'"elsewhere":{"listed":false'*) echo "Link not added: this problem has enough reported links waiting for a review. Take another problem with tools/oma.sh next" ;;
-    *) echo "Reported. Thank you: take another problem with tools/oma.sh next" ;;
-  esac
+  shopt -u nocasematch
+  [[ -n "$1" && "$1" != */* ]] || die "invalid problem id"
+  if is_biology "$1" || is_physics "$1" || is_cs "$1"; then die "solved-elsewhere is for math problems only"; fi
+  printf 'SOLVED ELSEWHERE: %s\n%s\n' "$2" "${3:-This exact statement was already proved or refuted there.}" \
+    | post_research_note solved-elsewhere "$1" - other
   ;;
 release)
   RELEASE_REASONS="submitted out_of_time statement_seems_false missing_lemma does_not_elaborate too_hard other reduced"

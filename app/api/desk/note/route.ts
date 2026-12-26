@@ -31,11 +31,16 @@ async function post(req: Request) {
   const limited = await bioLimit("note", lease, isBioLease(lease), req);
   if (limited) return limited;
   if (!deskOnlineFor(isBioLease(lease) ? "bio" : "main") && !offline) return json({ error: "desk_offline" }, 503);
-  const raw = (await bodyText(req, 80000)).slice(0, 20000);
+  const raw = await bodyText(req, 80000);
+  if (raw.length > 20000) return json({ error: "note_body_too_large", limit: 20000 }, 413);
   let note = raw;
-  try { const j = JSON.parse(raw); if (j && typeof j.note === "string") note = j.note; } catch { /* plain text */ }
+  try { const j = JSON.parse(raw); if (j && typeof j.note === "string") note = j.note; } catch {
+    if (/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return json({ error: "invalid_json" }, 400);
+  }
   note = note.replace(/\u0000/g, "").trim();
+  if (note.length > 4000) return json({ error: "note_too_long", limit: 4000, hint: "Nothing was saved. Shorten the note or split it into parts." }, 413);
   if (note.length < 20) return json({ error: "note_too_short", hint: "Say what you tried, what you proved (Lean snippets welcome) and what failed." }, 400);
+  if (!offline && note.toLowerCase().includes(lease.toLowerCase())) return json({ error: "invalid_note", hint: "Remove the private lease identifier and retry." }, 400);
   let leadClaim: { problem: string; handle: string } | null = null;   // a biology "ROLE: lead" that passed the check
   if (BIOLOGY_ENABLED) {
     const t = parseTagged(ROLES, note);

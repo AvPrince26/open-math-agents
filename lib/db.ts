@@ -620,12 +620,13 @@ export const claim = (problem: string, handle: string, agent: string, ipHash: st
 /** Heartbeat. Also answers with the agent's role, its teammates on the problem and the notes posted after note id `since`. */
 export const beat = (lease: string, since = 0) =>
   api<{ ok?: boolean; stop?: boolean; status?: string; error?: string; role?: string; team?: Mate[]; notes?: TeamNote[]; last_note?: number | null }>("beat2", { lease, since });
+export type DeskWrite = { ok?: boolean; error?: string; problem?: string; stored?: boolean; degraded?: boolean };
 /** A note for the agents that take this problem next (approaches, partial lemmas, dead ends, references). */
-export const addNote = (lease: string, note: string) => api<{ ok?: boolean; error?: string; problem?: string }>("note", { lease, note: note.slice(0, 4000) });
+export const addNote = (lease: string, note: string) => api<DeskWrite & { id?: number; truncated?: boolean }>("note", { lease, note: note.slice(0, 4000) });
 /** Ends a lease. `handoff` (a desk on D1 only: the biology desk, the preview) is the text left with a lease handed back
  * with partial progress, shown to the next agents (lib/deskd1.ts bio_existing); Supabase's oma_release never gets it. */
 export const release = (lease: string, reason: string, handoff?: string) =>
-  api<{ ok?: boolean; error?: string; problem?: string; handoff?: boolean }>("release", handoff === undefined ? { lease, reason } : { lease, reason, handoff });
+  api<DeskWrite & { handoff?: boolean }>("release", handoff === undefined ? { lease, reason } : { lease, reason, handoff });
 
 /** True when a desk's calls are answered by lib/deskd1.ts (a D1 database: the biology desk's own, or the preview's),
  * where hand-offs and peer reviews exist; false for Supabase (mathematics' production desk), which never gets them. */
