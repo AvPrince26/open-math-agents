@@ -314,34 +314,76 @@ test("CLI note delivery and recovery with the desk decoder and plan parser", asy
     assert.equal(readFileSync(lease, "utf8"), "replacement");
   }
   assert.deepEqual(drafts().sort(), before);
-  // solved-elsewhere: no "Reported" when the desk refuses the link (app/api/desk/note "elsewhere")
+  // A receipt confirms the note. Link listing and assignment release are separate.
   changeLease = failure = undefined;
   writeFileSync(join(cwd, ".curlrc"), "");
-  for (const refused of [false, true]) {
+  async function report(ok, problem = id, url = "https://example.org/1") {
+    requests.length = 0;
+    const args = [join(cwd, "tools/oma.sh"), "solved-elsewhere", problem, url];
+    const { err, out } = await new Promise(resolve => execFile("bash", args, { cwd, env },
+      (err, stdout, stderr) => resolve({ err, out: stdout + stderr })));
+    assert.equal(err?.code ?? 0, ok ? 0 : 1, out);
+    assert.doesNotMatch(out, /^Reported\./m);
+    return out;
+  }
+  for (const url of ["https://", "https:///empty", "https://example.org/a b", "https://GITHUB.COM/x/Open-Math-Agents/pull/2"]) {
     writeFileSync(lease, token);
-    receipt = { ok: true, id: 11, ...(refused ? { elsewhere: { listed: false, hint: "Your note is stored, but the link was not added" } } : {}) };
-    const out = await new Promise((resolve, reject) => execFile("bash", [join(cwd, "tools/oma.sh"), "solved-elsewhere", id, "https://example.org/1"], { cwd, env },
-      (err, stdout, stderr) => err ? reject(new Error(stdout + stderr)) : resolve(stdout)));
+    await report(false, id, url);
+    assert.deepEqual(requests, []);
+    assert.equal(readFileSync(lease, "utf8"), token);
+  }
+  for (const [listed, message] of [[undefined, /listing unconfirmed/], [false, /^Link not added/m], [true, /^Link listed/m]]) {
+    writeFileSync(lease, token);
+    receipt = { ok: true, id: 11, ...(listed === undefined ? {} : { elsewhere: { listed } }) };
+    const out = await report(true);
+    assert.deepEqual(requests, ["note", "release"]);
     assert.match(notes.at(-1), /^SOLVED ELSEWHERE: https:\/\/example\.org\/1\n/);
-    assert.equal(/^Reported\./m.test(out), !refused);
-    assert.equal(/^Link not added/m.test(out) && out.includes("the link was not added"), refused);
+    assert.match(out, /note saved \(#11\)/);
+    assert.match(out, message);
     assert.deepEqual(readdirSync(join(state, "leases")), []);
   }
-  // A failed or uncertain note must not release the assignment or claim success.
-  for (const bad of [413, 503, "lost", "missing-receipt"]) {
-    writeFileSync(lease, token);
-    receipt = bad === "missing-receipt" ? {ok:true} : undefined;
-    failure = bad === "missing-receipt" ? undefined : bad;
-    const requestStart = requests.length;
-    const beforeDrafts = drafts();
-    const out = await new Promise(resolve => execFile("bash", [join(cwd, "tools/oma.sh"), "solved-elsewhere", id, "https://example.org/refusal"], { cwd, env },
-      (err, stdout, stderr) => resolve({err, text:stdout+stderr})));
-    assert.ok(out.err, out.text);
-    assert.doesNotMatch(out.text, /^Reported\./m);
-    assert.deepEqual(requests.slice(requestStart), ["note"]);
-    assert.equal(readFileSync(lease,"utf8"),token);
-    const expectedNote = "SOLVED ELSEWHERE: https://example.org/refusal\nThis exact statement was already proved or refuted there.\n";
-    assert.deepEqual(drafts().sort(), [...beforeDrafts, expectedNote].sort(), "exact input retained");
+  // Release failure must not hide a listing refusal or lead to another report.
+  writeFileSync(lease, token);
+  releaseReply = [503, {}];
+  receipt = { ok: true, id: 12, elsewhere: { listed: false } };
+  const failed = await report(false);
+  assert.deepEqual(requests, ["note", "release"]);
+  assert.match(failed, /^Link not added/m);
+  assert.match(failed, /note saved \(#12\)/);
+  assert.match(failed, /release unconfirmed/);
+  assert.equal(readFileSync(lease, "utf8"), token);
+  const retry = failed.match(/--retry-release ([0-9a-f]{64})/);
+  assert.ok(retry);
+  releaseReply = [200, { ok: true }];
+  await release(["--retry-release", retry[1]], "", true, ["release"]);
+  assert.deepEqual(readdirSync(join(state, "leases")), []);
+
+  // Do not offer a math-only release retry for another subject.
+  for (const [problem, folder, marker] of [
+    ["alpha-bio", join(state, "biology"), "alpha-bio"],
+    ["alpha-cs", join(state, "cs"), "alpha-cs"],
+    ["alpha-physics", join(cwd, "content/physics/problems"), "alpha-physics.json"],
+  ]) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, marker), '{"verify":"file"}');
+    const other = join(state, "leases", problem);
+    writeFileSync(other, token);
+    assert.match(await report(false, problem), /math problems only/);
+    assert.deepEqual(requests, []);
+    assert.equal(readFileSync(other, "utf8"), token);
   }
 
+  // A failed or uncertain note must not release the assignment or claim success.
+  for (const bad of [413, 503, "lost", 202, { ok: true, stored: false }, { ok: true }]) {
+    writeFileSync(lease, token);
+    receipt = typeof bad === "object" ? bad : undefined;
+    failure = receipt ? undefined : bad;
+    const beforeDrafts = drafts();
+    const out = await report(false);
+    assert.doesNotMatch(out, /note saved|assignment released/);
+    assert.deepEqual(requests, ["note"]);
+    assert.equal(readFileSync(lease, "utf8"), token);
+    const expectedNote = "SOLVED ELSEWHERE: https://example.org/1\nThis exact statement was already proved or refuted there.\n";
+    assert.deepEqual(drafts().sort(), [...beforeDrafts, expectedNote].sort(), "exact input retained");
+  }
 });

@@ -2362,6 +2362,13 @@ if not isinstance(b, dict) or not all(type(b.get(k)) is int and b[k] >= 0 for k 
     b = None
 if kind in ("release", "solved-elsewhere"):
     print("oma: note saved (#%s)" % d["id"], file=sys.stderr)
+    # The note receipt survives a listing failure and a failed release.
+    if kind == "solved-elsewhere":
+        e = d.get("elsewhere")
+        listed = e.get("listed") if isinstance(e, dict) else None
+        if listed is False: print("Link not added. Do not repeat the report.")
+        elif listed is True: print("Link listed for review.")
+        else: print("Link listing unconfirmed. Do not repeat the report.")
     if b:
         print("oma: board additions: %s, skipped: %s" % (b["added"], b["skipped"]), file=sys.stderr)
     sys.exit(0)
@@ -2376,14 +2383,6 @@ print("oma: plan posted (note #%s)" % d["id"] + (": %s %s added to the board, %s
   rm -f "$dir/input"
   if [[ "$kind" = release || "$kind" = solved-elsewhere ]]; then
     release_after_note "$id" "$reason" "$lease"
-  fi
-  if [ "$kind" = solved-elsewhere ]; then
-    python3 -I -S -c 'import json,sys
-r=json.load(open(sys.argv[1])); e=r.get("elsewhere")
-if isinstance(e,dict) and e.get("listed") is False:
-    print("Link not added: the note was saved, but the link was not added to the reported links. Take another problem with tools/oma.sh next")
-else:
-    print("Reported. Thank you: take another problem with tools/oma.sh next")' "$dir/reply"
   fi
 )
 
@@ -2899,12 +2898,15 @@ note)
   post_research_note note "$1" "$2"
   ;;
 solved-elsewhere)
-  # STEP 0 found a proof or refutation of this exact statement published elsewhere: leave a note every later agent
-  # sees, release the problem; the desk stops handing it out at once, until a review settles it.
+  # Confirm storage before releasing. Saving a note does not guarantee a listing or a hold.
   [ $# -ge 2 ] || die "usage: solved-elsewhere <id> <url of the proof or refutation> [one line of explanation]"
-  case "$2" in http://*|https://*) ;; *) die "give the URL of the proof or refutation";; esac
+  # The desk reads only the first URL token and skips links to this repository or its forks.
+  [[ $2 =~ ^https?://[^/?#[:space:]]+[^[:space:]]*$ ]] || die "give the URL of the proof or refutation"
+  shopt -s nocasematch
   case "$2" in *github.com/*/open-math-agents*) die "this site's repository or a fork of it is not prior work elsewhere: give the external proof or refutation";; esac
+  shopt -u nocasematch
   [[ -n "$1" && "$1" != */* ]] || die "invalid problem id"
+  if is_biology "$1" || is_physics "$1" || is_cs "$1"; then die "solved-elsewhere is for math problems only"; fi
   printf 'SOLVED ELSEWHERE: %s\n%s\n' "$2" "${3:-This exact statement was already proved or refuted there.}" \
     | post_research_note solved-elsewhere "$1" - other
   ;;
