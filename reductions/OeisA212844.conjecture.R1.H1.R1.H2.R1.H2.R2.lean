@@ -161,6 +161,110 @@ theorem outside_previous_families (j : Nat) :
         rw [pow_succ] at e
         omega
 
+-- Each six-step jump multiplies the exponent by 64, fixing 64 mod 84.
+private theorem cycle (j : Nat) : 2^(6*j+6) % 84 = 64 := by
+  induction j with
+  | zero => decide
+  | succ j ih =>
+    rw [show 6*(j+1)+6 = 6*j+6+6 by omega, pow_add, Nat.mul_mod, ih]
+    decide
+
+-- The remainder mod M is a single power of two. The multiplier of M
+-- is determined uniquely by comparing the result modulo 29.
+private theorem lift29 (e b : Nat) (he : 6 <= e) (hb : b <= 21)
+    (test : let t := 2^e
+            let m := 2^t-1
+            And (Not (m%29 = 0)) (Nat.ModEq 29 (2^((29*m+2)%28)) (b*m+2^(t-27)))) :
+    let t := 2^e
+    let m := 2^t-1
+    And (OeisA212844.a (29*m) = b*m+2^(t-27)) (OeisA212844.a (29*m)%8 = b*7%8) := by
+  intro t m
+  have ht : 64 <= t := Nat.pow_le_pow_right (by decide : 0 < 2) he
+  have big := Nat.lt_two_pow_self (n := t)
+  have pm : Nat.ModEq m (2^t) 1 := Nat.modEq_sub (by omega)
+  have cop : Nat.Coprime 29 m := by
+    apply (Nat.Prime.coprime_iff_not_dvd (by decide : Nat.Prime 29)).mpr
+    rw [Nat.dvd_iff_mod_eq_zero]
+    exact test.1
+  have exp : (29*m+2)%t = t-27 := by
+    have dv : Dvd.dvd t (2^t) := pow_dvd_pow 2 (Nat.lt_two_pow_self (n := e)).le
+    have z := (Nat.modEq_zero_iff_dvd.mpr dv).mul_left 29
+    have h := z.add_right (t-27)
+    rw [show 29*2^t+(t-27) = 29*m+2+t by unfold m; omega, Nat.add_modulus_modEq_iff] at h
+    simpa using Nat.mod_eq_of_modEq h (by omega)
+  have bound : b*m + 2^(t-27) < 29*m := by
+    have small : 2^(t-27) < 2^t := Nat.pow_lt_pow_right (by decide) (by omega)
+    have h := Nat.mul_le_mul_right m hb
+    unfold m at *
+    omega
+  have hm : Nat.ModEq m (2^((29*m+2)%t)) (b*m+2^(t-27)) := by
+    rw [exp, Nat.modEq_mul_modulus_add_iff]
+  have hit := product_index cop pm (by decide : Nat.ModEq 29 (2^28) 1) bound hm test.2
+  refine And.intro hit ?_
+  have h8 : 2^t%8 = 0 := Nat.dvd_iff_mod_eq_zero.mp (pow_dvd_pow 2 (by omega : 3 <= t))
+  have r8 : 2^(t-27)%8 = 0 := Nat.dvd_iff_mod_eq_zero.mp (pow_dvd_pow 2 (by omega : 3 <= t-27))
+  rw [hit, Nat.add_mod, r8, Nat.add_zero, Nat.mod_mod, Nat.mul_mod b m,
+    show m%8 = 7 by unfold m; omega, Nat.mul_mod b 7]
+
+-- For each j, three consecutive powers t give outputs 5, 3, 1 mod 8.
+theorem three_families (j i : Nat) (hi : i < 3) :
+    let t := 2^(6*j+6+i)
+    let m := 2^t-1
+    let b := if i = 0 then 19 else if i = 1 then 21 else 7
+    And (OeisA212844.a (29*m) = b*m+2^(t-27)) (OeisA212844.a (29*m)%8 = 5-2*i) := by
+  intro t m b
+  have hb : b <= 21 := by unfold b; split_ifs <;> decide
+  have out : 5-2*i = b*7%8 := by unfold b; interval_cases i <;> decide
+  rw [out]
+  apply lift29 (6*j+6+i) b (by omega) hb
+  change And (Not (m%29 = 0)) (Nat.ModEq 29 (2^((29*m+2)%28)) (b*m+2^(t-27)))
+  have ht : 64 <= t := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 6 <= 6*j+6+i)
+  have big := Nat.lt_two_pow_self (n := t)
+  have c : t%84 = (64*(2^i%84))%84 := by unfold t; rw [pow_add, Nat.mul_mod, cycle]
+  have h4 : 2^t%4 = 0 := Nat.dvd_iff_mod_eq_zero.mp (pow_dvd_pow 2 (by omega : 2 <= t))
+  have h7 := periodic (by decide : Nat.ModEq 7 (2^3) 1) t
+  have h29 := periodic (by decide : Nat.ModEq 29 (2^28) 1) t
+  have r29 := periodic (by decide : Nat.ModEq 29 (2^28) 1) (t-27)
+  unfold Nat.ModEq at h7 h29 r29
+  unfold b
+  interval_cases i
+  next =>
+    norm_num at c
+    rw [show t%3 = 1 by omega] at h7
+    rw [show t%28 = 8 by omega] at h29
+    rw [show (t-27)%28 = 9 by omega] at r29
+    norm_num at h7 h29 r29
+    have hm : m%29 = 23 := by unfold m; omega
+    have hn : m%28 = 15 := by unfold m; omega
+    refine And.intro (by omega) ?_
+    change 2^((29*m+2)%28)%29 = (19*m+2^(t-27))%29
+    rw [show (29*m+2)%28 = 17 by omega, Nat.add_mod, Nat.mul_mod 19 m, hm, r29]
+    decide
+  next =>
+    norm_num at c
+    rw [show t%3 = 2 by omega] at h7
+    rw [show t%28 = 16 by omega] at h29
+    rw [show (t-27)%28 = 17 by omega] at r29
+    norm_num at h7 h29 r29
+    have hm : m%29 = 24 := by unfold m; omega
+    have hn : m%28 = 3 := by unfold m; omega
+    refine And.intro (by omega) ?_
+    change 2^((29*m+2)%28)%29 = (21*m+2^(t-27))%29
+    rw [show (29*m+2)%28 = 5 by omega, Nat.add_mod, Nat.mul_mod 21 m, hm, r29]
+    decide
+  next =>
+    norm_num at c
+    rw [show t%3 = 1 by omega] at h7
+    rw [show t%28 = 4 by omega] at h29
+    rw [show (t-27)%28 = 5 by omega] at r29
+    norm_num at h7 h29 r29
+    have hm : m%29 = 15 := by unfold m; omega
+    have hn : m%28 = 15 := by unfold m; omega
+    refine And.intro (by omega) ?_
+    change 2^((29*m+2)%28)%29 = (7*m+2^(t-27))%29
+    rw [show (29*m+2)%28 = 17 by omega, Nat.add_mod, Nat.mul_mod 7 m, hm, r29]
+    decide
+
 -- Every term with index divisible by three and odd output is 2 mod 3.
 -- Split the remaining search according to this obstruction.
 def H1 : Prop := forall h : Nat, Odd h -> 300 < h -> Not (h % 8 = 1) -> h % 3 = 2 ->
