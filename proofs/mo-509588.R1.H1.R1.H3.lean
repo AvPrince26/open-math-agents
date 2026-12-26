@@ -3,7 +3,7 @@ import Mathlib
 
 /-- The projective slope `y / x ∈ P¹(𝔽_r)` of a Pell solution modulo `r`, represented
 as `Option (ZMod r)` with `none` for `x ≡ 0 (mod r)`. -/
-private noncomputable def pellSlope {d : ℤ} (r : ℕ) (z : Pell.Solution₁ d) :
+private noncomputable def pellSlope {d : ℤ} (r : ℕ) [Fact r.Prime] (z : Pell.Solution₁ d) :
     Option (ZMod r) :=
   if (z.x : ZMod r) = 0 then none else some ((z.y : ZMod r) / (z.x : ZMod r))
 
@@ -38,21 +38,19 @@ private lemma dvd_y_of_pellSlope_eq {d : ℤ} {r : ℕ} [Fact r.Prime]
   have hmul : a ^ (u + i) = b * c := pow_add a u i
   rw [hmul] at hcross
   have hdet : b.x * (b * c).y - (b * c).x * b.y = c.y := by
-    have hx : (b * c).x = b.x * c.x + d * b.y * c.y := Pell.Solution₁.mul_x b c
-    have hy : (b * c).y = b.x * c.y + b.y * c.x := Pell.Solution₁.mul_y b c
-    have hb : b.x ^ 2 - d * b.y ^ 2 = 1 := b.prop_x
-    rw [hx, hy]
-    linear_combination c.y * hb
+    simp
+    linear_combination c.y * b.prop_x
   have hz : ((c.y : ℤ) : ZMod r) = 0 := by
     have hcast : ((b.x * (b * c).y - (b * c).x * b.y : ℤ) : ZMod r) = 0 := by
       push_cast
       exact hcross
-    simpa [hdet] using hcast
+    rw [hdet] at hcast
+    exact hcast
   exact (ZMod.intCast_zmod_eq_zero_iff_dvd c.y r).mp hz
 
 theorem OMA.solution : OMA.R_mo_509588_R1_H1_R1.H3 := by
   intro d a j r hr hmin
-  haveI : Fact r.Prime := ⟨hr⟩
+  have : Fact r.Prime := ⟨hr⟩
   by_contra hgt
   have hj : r + 2 ≤ j := by omega
   let f : Fin (r + 2) → Option (ZMod r) := fun k => pellSlope r (a ^ k.val)
