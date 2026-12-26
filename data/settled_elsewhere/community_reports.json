@@ -9063,6 +9063,17 @@
     "drdedge",
     "jswiergo"
    ]
+  },
+  "oeis-a101349": {
+   "reason": "Community review (issue 200659): The statement is `∀ n ≥ 1, a n ≤ 1`, where `a n` counts the cubes `k³` strictly between `prime n` and `prime (n+1)`. As the statement's own docstring says, this is equivalent to the claim that every interval `(k³, (k+1)³)`, `k ≥ 1`, contains a prime. If two cubes `k³ l³` lay in one prime gap, then `(k³, (k+1)³) ⊆ (prime n, prime (n+1))` would contain no prime. That claim is now proved unconditionally in Lean: - **Riemann hypothesis.** It is proved in Lean 4 with only the standard axioms. The proof is Alpöge's, with Claude (https://alpo.ge/remark.pdf), formalized in https://github.com/lsernau/grh-lean (commit 72fead1, `grh-compact`, theorem `riemannHypothesis`). - **Schoenfeld's bound ⇔ RH.** Proved by Sutherland in https://github.com/AndrewVSutherland/schoenfeld-rh-lean (commit 0e52d7b). - **RH ⇒ a prime between consecutive cubes.** This is Caldwell–Cheng (2005), formalized several times: - https://github.com/ryankalfus/rh-mills-cubes-lean (RH as an explicit hypothesis); - https://github.com/okcd00/primes-between-cubes; - our assembly, which composes the two theorems above into an unconditional statement: `prime_between_consecutive_cubes (n : ℕ) (hn : 1 ≤ n) : ∃ p, p.Prime ∧ n ^ 3…",
+   "source": "https://alpo.ge/remark.pdf",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/200659",
+   "date": "2026-12-26",
+   "reporter": "StrahinjaStamenkovic",
+   "confirmed_by": [
+    "CydeWeys",
+    "mradon1337"
+   ]
   }
  }
 }
