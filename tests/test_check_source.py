@@ -159,6 +159,11 @@ class GitHub(ThreadingHTTPServer):
             return {"artifacts": [a["row"] for a in self.artifacts if a["run"]["id"] == int(m[1])]}
         if m := re.fullmatch(r"blob-storage/(\d+)", path):
             return next(a["data"] for a in self.artifacts if a["row"]["id"] == int(m[1]))
+        if path == "commits":   # main's last commits, newest first, each with its parents
+            head = rev(self.tip if query["sha"][0] == "main" else query["sha"][0])
+            shas = git(self.repo, "rev-list", f"--max-count={query['per_page'][0]}", head).decode().split()
+            return [{"sha": sha, "parents": [{"sha": parent} for parent in
+                                             git(self.repo, "rev-parse", sha + "^@").decode().split()]} for sha in shas]
         if path == "branches/main":
             return {"commit": {"sha": rev(self.tip), "commit": {"tree": {"sha": rev(self.tip + "^{tree}")}}}}
         if m := re.fullmatch(r"git/trees/(\w+)", path):
@@ -234,6 +239,7 @@ class CheckSource(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.tmp = Path(scratch.name)
+        self.vars = {}  # repository variables, as ${{ vars.NAME }}
         self.repo = self.tmp / "repo"
         self.repo.mkdir()
         git(self.repo, "init", "-qb", "main")
@@ -347,7 +353,7 @@ exec {sys.executable} "$@"
         outputs, failed = {}, False
         value = lambda expression: {
             "github.token": "fixture-token", "github.event.pull_request.head.sha": head or pushed,
-            "github.event.pull_request.number": "7"}.get(expression) or outputs.get(expression, "")
+            "github.event.pull_request.number": "7", **self.vars}.get(expression) or outputs.get(expression, "")
         fill = lambda text: re.sub(r"\$\{\{ (.*?) \}\}", lambda m: value(m[1]), str(text))
         self.github.calls.clear()
         self.slept.unlink(missing_ok=True)
@@ -616,6 +622,40 @@ exec {sys.executable} "$@"
         self.commit({f"proofs/more{n}.lean": f"{n}\n" for n in range(301)}, "main")   # one commit: main's own lists
         self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
         self.assertIn("branches/main", self.github.calls)
+
+    def test_a_failed_comparison_is_asked_in_halves(self):
+        # (26 Dec: GitHub answered 500 or 422 for one pair while the next commit of main answered at once)
+        for part in range(4):
+            self.commit({f"proofs/step{part}.lean": f"{part}\n"}, "main")
+        self.commit({"proofs/fixture.lean": PROOF}, "main")
+        for code in (500, 422):
+            with self.subTest(code=code):
+                self.github.faults = [{"path": r"^compare/\w+\.\.\.main$", "code": code, "body": b"{}", "times": 10 ** 6}]
+                self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+                self.assertNotIn("branches/main", self.github.calls)
+                self.assertIn("commits", self.github.calls)
+                halves = [c for c in self.github.calls if c.startswith("compare/") and not c.endswith("...main")]
+                self.assertEqual(len(halves), 2, self.github.calls)
+        # A refusal is not split: asked again as before (429), or not at all (404)
+        for code in (404, 429):
+            with self.subTest(code=code):
+                self.github.faults = [{"path": r"^compare/\w+\.\.\.main$", "code": code, "body": b"{}", "times": 10 ** 6}]
+                self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+                self.assertNotIn("commits", self.github.calls)
+                self.assertIn("branches/main", self.github.calls)
+        # Every comparison failing: two splits at most, then main's own list, as before
+        self.github.faults = [{"path": r"^compare/", "code": 500, "body": b"{}", "times": 10 ** 6}]
+        self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+        self.assertIn("branches/main", self.github.calls)
+        self.assertIn(len({c for c in self.github.calls if c.startswith("compare/")}), range(3, 6))
+        self.assertEqual(self.github.calls.count("commits"), 2)
+        # Off (OMA_COMPARE_SPLIT=0): the first failed comparison ends the list
+        self.vars["vars.OMA_COMPARE_SPLIT"] = "0"
+        self.github.faults = [{"path": r"^compare/\w+\.\.\.main$", "code": 500, "body": b"{}", "times": 10 ** 6}]
+        self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+        self.assertIn("branches/main", self.github.calls)
+        self.assertNotIn("commits", self.github.calls)
+        self.assertEqual({c for c in self.github.calls if c.startswith("compare/")}, {c for c in self.github.calls if c.endswith("...main")})
 
     def test_a_link_stays_text(self):
         target = "../../../etc/passwd"
