@@ -136,8 +136,8 @@ theorem triple {t a c d e : Nat} (h : run t = some (value (a+1) c d e)) :
     run (t+1) = some (3 * value a c (d+1) e) := by
   apply advance h
   rw [show value (a+1) c d e = 2 * value a c d e by
-    unfold value; rw [Nat.pow_succ]; ac_rfl, makeTriple (unitThree a c d e)]
-  unfold value; rw [Nat.pow_succ 7 d]; congr 1; ac_rfl
+    unfold value; rw [Nat.pow_succ]; ring, makeTriple (unitThree a c d e)]
+  unfold value; rw [Nat.pow_succ 7 d]; congr 1; ring
 
 theorem first {c e t : Nat} (h : run t = some (5^c * 11^(e+1))) :
     run (t+2) = some (3 * value 0 c 1 e) := by
@@ -149,10 +149,10 @@ theorem burnFive {t a c d e : Nat} (h : run t = some (3 * value a (c+1) d e)) :
     run (t+1) = some (value (a+1+1) c d e) := by
   apply advance h
   rw [show 3 * value a (c+1) d e = 3*5 * value a c d e by
-    unfold value; rw [Nat.pow_succ 5 c]; ac_rfl, eatFive]
+    unfold value; rw [Nat.pow_succ 5 c]; ring, eatFive]
   unfold value
   rw [Nat.pow_succ 2 (a+1), Nat.pow_succ 2 a, show 4 = 2*2 by rfl]
-  congr 1; ac_rfl
+  congr 1; ring
 
 theorem consume {t a c d e : Nat} (h : run t = some (3 * value a c d e)) :
     run (t+2*c) = some (3 * value (a+c) 0 (d+c) e) := by
@@ -173,7 +173,7 @@ theorem burnTwo {t a d e : Nat} (h : run t = some (3 * value (a+1) 0 d e)) :
         ((show UnitAt 5 11 from ⟨by decide,1,rfl⟩).power e)
   apply advance h
   rw [show 3 * value (a+1) 0 d e = 6 * value a 0 d e by
-    unfold value; rw [Nat.pow_succ 2 a, show 6 = 3*2 by rfl]; ac_rfl]
+    unfold value; rw [Nat.pow_succ 2 a, show 6 = 3*2 by rfl]; ring]
   exact eatTwo h5
 
 theorem pairs (k r : Nat) {t d e : Nat}
@@ -198,8 +198,8 @@ theorem swapSeven {t c d e : Nat} (h : run t = some (value 0 c (d+1) e)) :
         ((show UnitAt 2 11 from ⟨by decide,1,rfl⟩).power e)
   apply advance h
   rw [show value 0 c (d+1) e = 7 * value 0 c d e by
-    unfold value; rw [Nat.pow_succ 7 d]; ac_rfl, convertSeven (unitThree 0 c d e) h2]
-  unfold value; rw [Nat.pow_succ 5 c]; congr 1; ac_rfl
+    unfold value; rw [Nat.pow_succ 7 d]; ring, convertSeven (unitThree 0 c d e) h2]
+  unfold value; rw [Nat.pow_succ 5 c]; congr 1; ring
 
 theorem finish {t c d e : Nat} (h : run t = some (value 0 c d e)) :
     run (t+d) = some (5^(c+d) * 11^e) := by
