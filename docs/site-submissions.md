@@ -47,6 +47,15 @@ enough (60 submissions of 8 MB an hour is 11.5 GB a day from one account), so th
   (no statement of the batch carries `meta.size_after`), nothing is received either (`503 store_size_unknown`). The Worker variable
   `SUBMIT_DB_MAX_BYTES` sets it, declared in `cloudflare.config.ts` so the deploy keeps it. Near the cap, make room
   (files already on main need not stay in `sub_blobs` once backed up) or raise it knowingly.
+- **Where the contents go:** the Worker variable `SUBMIT_BLOB_STORE` (`cloudflare.config.ts`; `lib/hfbucket.ts`):
+  `d1` (default) as above; `shadow`, D1 and a copy in the private Hugging Face bucket `Left-To-Solve/proof-intake`
+  (`blobs/<sha[0:2]>/<sha256>.lean`, never overwritten), whose failure fails no submission (`GET /api/submit`
+  `blobStore.putFailed`, per isolate); `hf`, the bucket only: a submission whose files it did not take gets `503
+  blob_store_unavailable` and no receipt, and D1 keeps the file's row with empty content (`sub_blobs.store = 'hf'`).
+  Claims, credit and the purge read such files from the bucket, checked against their SHA-256; a claimed submission
+  whose file cannot be read is given back to the queue (`unserved` in the claim's answer), never handed out with other
+  bytes. The keys are the Worker secrets `HF_S3_KEY_ID` and `HF_S3_SECRET`. For rows marked `hf` the bucket, not the
+  `sub_blobs` export, is the payload backup below. Moving the old bodies: `tools/hf_blob_backfill.md`.
 
 A submission counts its files (all of them, as sent), `LIMITS.rowBytesPerFile` (1,500 bytes) per file for the rows it
 adds besides the contents (its receipt, indexes, and for a live receipt its queue and claim rows: many tiny files cost
@@ -354,6 +363,24 @@ the queue with its number (its place in the filing order), its lapses and keeps 
 another receipt took those bytes at that path meanwhile (then the earlier landing decides, as for any copy). Release it
 once the cause is understood: if it still stops the runner it is claimed alone again after two lapses, and quarantined
 after two more.
+
+## A file its author withdraws
+
+`ACCOUNT_WITHDRAW` "1" since 25 Dec 2026 (with `ACCOUNT_WORK`); "0": no button, and the address answers 404. On /account/work the signed-in author of a file still `queued`, claimed by
+nobody, can take it out of the queue: `POST /api/account/withdraw`, one conditional update (`WITHDRAW_SQL`, lib/withdraw.ts, which asks what the purge asks, `PURGE_ELIG`). It
+ends as `rejected` with a reason that starts with "withdrawn by its author" and the date, and no credit; `/r/<seq>` also says
+`"withdrawn": true`. The receipt is not touched, the path is free at once (its rows of `sub_taken` and `sub_prereq` go in the same transaction), the next earliest receipt moves up, and the file can be sent again under a new receipt.
+
+It is refused for a file that is claimed, accepted, landed, decided or quarantined; that was accepted once and requeued; that any claim
+ever held, even one that gave it back (a push whose answer was lost may have put it on main, and its next claim credits it); and for a statement or reduction that is not on main while another file in the queue needs it.
+
+The queue knows people by GitHub name, which can change hands. So GitHub is asked whether the account, by its permanent number, held the name after the
+file came, and whether the key that signed the file is on the account's list now. Any doubt refuses: a file signed with a key since removed stays.
+
+The public counts show `withdrawn` apart from `rejected` once `migrations/submissions/0022_sub_queue_withdrawn.sql` is applied;
+until then they are among `rejected`, and nothing fails. A withdrawn file is no refusal: anything that counts `state = 'rejected'` for a rate must leave
+these reasons out, as the refusal feed (lib/livefeed.ts), the hours of the work page (lib/work.ts), the accept shadow's figures (lib/acceptshadow.ts), the
+waste rate (`isWaste`) and tools/reject_causes.py do. Undo of the index: `tools/0022_sub_queue_withdrawn_rollback.sql`.
 
 ## The site's own lane (claims back to back while the queue is long)
 

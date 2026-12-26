@@ -1,6 +1,4 @@
 import OMAStatements.S_oeis_a303932
-import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
-import Mathlib.Tactic
 
 /- Zhi-Wei Sun's conjecture, OEIS A303932. Counterexample and first Lean disproof
 #44106, also in Joey's integer-representation certificates. The shortening
@@ -8,8 +6,6 @@ import Mathlib.Tactic
 character test to p modulo 44. Among the 907 distinct residuals at least two,
 402 odd residuals pass that test. The product of their 71 distinct least
 prime factors supplies a proper common divisor for each of them. -/
-open OMA.S_oeis_a303932
-
 private def D : ℕ :=
   20964858184029814296257018145099790773499388617346208344031798948760291124006473074192727823408395631107873830601792943085161873365320980796510527488517817593365645123888244827547749154206838580922104327495
 

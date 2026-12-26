@@ -56,7 +56,17 @@ export function jsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
+/** What a page says of an address it does not have: the title of app/not-found.tsx, not the home page's. */
+export const NOT_FOUND = { title: "Page not found" };
+
 /** Text cut to at most `max` characters, on a word boundary when there is one near the end, with an ellipsis. */
+/** Room for a page title before the layout's " · Left to Solve" (16 characters): Bing flags titles over 70 characters. */
+export const TITLE_MAX = 54;
+/** A page title cut to fit TITLE_MAX, `tail` (" (physics)", ": 12 problems") kept whole after the cut. */
+export function shortTitle(head: string, tail = ""): string {
+  return clip(head, TITLE_MAX - tail.length) + tail;
+}
+
 export function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, " ").trim();
   if (t.length <= max) return t;

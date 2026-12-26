@@ -1,80 +1,51 @@
 import OMAStatements.S_arxiv_2203_15079
 
-/-!
-Following Ganguly and McDonough, Lemma 3.1, telescope along walks from each
-vertex to a common root. The edge-list sums form an additive subgroup:
-append lists for addition and reverse the orientation of each edge for
-negation. The degree-zero hypothesis cancels the root's total coefficient.
--/
-
-section
-
-open OMA.S_arxiv_2203_15079
-
-private def edgeSum {V : Type} [DecidableEq V] (edges : List (V × V)) : V → ℤ :=
-  (edges.map (fun e => vertexDivisor e.1 - vertexDivisor e.2)).sum
-
-private theorem edgeSum_swap {V : Type} [DecidableEq V] (edges : List (V × V)) :
-    edgeSum (edges.map Prod.swap) = -edgeSum edges := by
-  induction edges with
-  | nil => simp [edgeSum]
-  | cons e edges ih =>
-    change vertexDivisor e.2 - vertexDivisor e.1 + edgeSum (edges.map Prod.swap) =
-      -(vertexDivisor e.1 - vertexDivisor e.2 + edgeSum edges)
-    rw [ih]
-    abel
-
-private def edgeSums {V : Type} [DecidableEq V] (G : SimpleGraph V) : AddSubgroup (V → ℤ) where
-  carrier := {D | ∃ edges : List (V × V), (∀ e ∈ edges, G.Adj e.1 e.2) ∧ edgeSum edges = D}
-  zero_mem' := ⟨[], by simp, rfl⟩
-  add_mem' := by
-    rintro _ _ ⟨xs, hx, rfl⟩ ⟨ys, hy, rfl⟩
-    refine ⟨xs ++ ys, ?_, by simp [edgeSum]⟩
-    intro e he
-    rcases List.mem_append.mp he with he | he
-    · exact hx e he
-    · exact hy e he
-  neg_mem' := by
-    rintro _ ⟨xs, hx, rfl⟩
-    refine ⟨xs.map Prod.swap, ?_, edgeSum_swap xs⟩
-    intro e he
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-    exact (hx f hf).symm
-
-private theorem walk_difference {V : Type} [DecidableEq V] {G : SimpleGraph V}
-    {v r : V} (w : G.Walk v r) : vertexDivisor v - vertexDivisor r ∈ edgeSums G := by
-  induction w with
-  | nil => simp
-  | @cons u v r huv w ih =>
-    change ∃ edges : List (V × V), (∀ e ∈ edges, G.Adj e.1 e.2) ∧
-      edgeSum edges = vertexDivisor v - vertexDivisor r at ih
-    obtain ⟨edges, hEdges, hSum⟩ := ih
-    refine ⟨(u, v) :: edges, ?_, ?_⟩
-    · intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact huv
-      · exact hEdges e he
-    · change vertexDivisor u - vertexDivisor v + edgeSum edges =
-        vertexDivisor u - vertexDivisor r
-      rw [hSum]
-      abel
-
+open OMA.S_arxiv_2203_15079 in
 theorem OMA.solution : type_of% @OMA.S_arxiv_2203_15079.main := by
   intro V _ _ G hG D hD
+  classical
+  have hneg : ∀ l : List (V × V), (l.map (fun e => vertexDivisor e.2 - vertexDivisor e.1)).sum
+      = -(l.map (fun e => vertexDivisor e.1 - vertexDivisor e.2)).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons a l ih => simp only [List.map_cons, List.sum_cons, ih]; abel
+  let P : AddSubgroup (V → ℤ) :=
+    { carrier := {D | ∃ edges : List (V × V), (∀ e ∈ edges, G.Adj e.1 e.2) ∧
+        (edges.map (fun e => vertexDivisor e.1 - vertexDivisor e.2)).sum = D}
+      zero_mem' := ⟨[], by simp, by simp⟩
+      add_mem' := by
+        rintro a b ⟨e1, h1, s1⟩ ⟨e2, h2, s2⟩
+        refine ⟨e1 ++ e2, ?_, ?_⟩
+        · intro e he
+          rcases List.mem_append.mp he with h | h
+          · exact h1 e h
+          · exact h2 e h
+        · simp [s1, s2]
+      neg_mem' := by
+        rintro a ⟨e1, h1, s1⟩
+        refine ⟨(e1.map Prod.swap).reverse, ?_, ?_⟩
+        · intro e he
+          simp only [List.mem_reverse, List.mem_map] at he
+          obtain ⟨e', he', rfl⟩ := he
+          exact (h1 e' he').symm
+        · rw [← s1, List.map_reverse, List.sum_reverse, List.map_map]
+          exact hneg e1 }
+  have hw : ∀ u v : V, G.Walk u v → vertexDivisor u - vertexDivisor v ∈ P := by
+    intro u v w
+    induction w with
+    | nil => simp [zero_mem]
+    | @cons a b c h p ih =>
+      have h1 : vertexDivisor a - vertexDivisor b ∈ P := ⟨[(a, b)], by simpa using h, by simp⟩
+      have := P.add_mem h1 ih
+      simpa using this
   obtain ⟨r⟩ := hG.nonempty
-  have hdifference (v : V) : vertexDivisor v - vertexDivisor r ∈ edgeSums G := by
+  have key : D = ∑ v, D v • (vertexDivisor v - vertexDivisor r) := by
+    funext x
+    simp [vertexDivisor, Pi.single_apply, mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hD]
+  have : D ∈ P := by
+    rw [key]
+    refine P.sum_mem (fun v _ => P.zsmul_mem ?_ _)
     obtain ⟨w⟩ := hG.preconnected v r
-    exact walk_difference w
-  have hsum : (∑ v, D v • (vertexDivisor v - vertexDivisor r)) ∈ edgeSums G :=
-    (edgeSums G).sum_mem fun v _ => (edgeSums G).zsmul_mem (hdifference v) (D v)
-  have hrepresentation : (∑ v, D v • (vertexDivisor v - vertexDivisor r)) = D := by
-    simp only [smul_sub, Finset.sum_sub_distrib, ← Finset.sum_smul, hD, zero_smul, sub_zero]
-    funext v
-    rw [Finset.sum_apply, Finset.sum_eq_single v]
-    · simp [vertexDivisor]
-    · intro u _ hu
-      simp [vertexDivisor, Ne.symm hu]
-    · simp
-  rwa [hrepresentation] at hsum
-
-end
+    exact hw v r w
+  exact this

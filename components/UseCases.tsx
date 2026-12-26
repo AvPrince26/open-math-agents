@@ -1,3 +1,4 @@
+import { own } from "@/lib/i18n";
 import { useCasesFor, type UseCaseCard, type UseCaseRun } from "@/lib/usecases";
 
 function runs(parts: UseCaseRun[], key: string) {
@@ -239,14 +240,16 @@ export default function UseCases({ id }: { id: string }) {
   const data = useCasesFor(id);
   if (!data) return null;
   return (
-    <section className="usecases" id="usecases" aria-labelledby="usecases-title">
+    <section className="usecases" id="usecases" {...own()} aria-labelledby="usecases-title">
       <p className="kick" id="usecases-title">{data.overline}</p>
       <div className="hero">
         <div>
-          <p className="big">
-            {data.hero.figure}
-            {data.hero.unit ? <small>{data.hero.unit}</small> : null}
-          </p>
+          {data.hero.figure ? (
+            <p className="big">
+              {data.hero.figure}
+              {data.hero.unit ? <small>{data.hero.unit}</small> : null}
+            </p>
+          ) : null}
           <p className="bigcap">{runs(data.hero.caption, "cap")}</p>
         </div>
         <div className="hook">

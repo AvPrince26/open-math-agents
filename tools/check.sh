@@ -42,7 +42,16 @@ fi
 # to make python fail to start, leaving an empty verdict ("checker produced no verdict") for a proof that just failed.
 emit() { local L="${3:-}"; [ "${#L}" -le 6000 ] || L="${L: -6000}"
   python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); d.update(verdict=sys.argv[2], reason=sys.argv[3], log=sys.argv[4][-6000:]); print(json.dumps(d, ensure_ascii=False))' "$LINT" "$1" "$2" "$L" > "$OUT"; }
-if [ $LINT_OK -ne 0 ]; then emit rejected "lint: $(python3 -I -c 'import json,sys;print("; ".join(json.loads(sys.argv[1])["errors"]))' "$LINT")"; exit 1; fi
+if [ $LINT_OK -ne 0 ]; then
+  # Both the lint report and the joined reason can exceed the OS argument limit.
+  printf '%s' "$LINT" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+d.update(verdict="rejected", reason="lint: " + "; ".join(d["errors"]), log="")
+print(json.dumps(d, ensure_ascii=False))
+' > "$OUT"
+  exit 1
+fi
 if [[ ${3:-} == --batch-lint-only ]]; then
   printf '%s\n' "$LINT" > "$OUT"
   exit $?
@@ -128,6 +137,20 @@ if [[ $MODULE != Mathlib && $MODULE != FormalConjectures.* ]]; then
       exit 2
     fi
   }
+  # On a contributor's machine (tools/oma.sh sets OMA_LINT_MERGED=1) the merged reductions and statements the
+  # submission imports are compiled from main as they are, often with no sandbox: lint them first (tools/lint.py
+  # --merged), and compile nothing if one is refused.
+  if [[ ${OMA_LINT_MERGED:-} == 1 ]]; then
+    MLINT="$(python3 -I "$ROOT/tools/lint.py" --merged "$FC" "$MODULE" 2>&1)" || {
+      emit fault "lint refused merged files that $MODULE imports, so nothing was compiled: $(python3 -I -c '
+import json, sys
+try:
+    print("; ".join(json.loads(sys.argv[1])["errors"][:5]))
+except Exception:
+    print("lint failed: " + sys.argv[1][-300:])' "$MLINT")"
+      exit 2
+    }
+  fi
 fi
 TYPE="$(field type)"
 if [ "$MODULE" != "Mathlib" ]; then
@@ -183,17 +206,19 @@ print("#oma_guard %s" % " ".join(spec))
 NONCE="OMA_AUDIT_$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 # The audit names every declaration from the root namespace, whatever namespace the file ends in.
 ROOT_SKIP=""; for s in $SKIP; do ROOT_SKIP="$ROOT_SKIP _root_.$s"; done
+# Newline, not `:`. A native Windows Python sees `C:/...`, and split(":") opens "C".
 INSERT=""; [ -n "$GUARD" ] && INSERT="$ROOT/tools/oma_guard.lean"
-[ -n "$SKIP" ] && INSERT="$INSERT:$ROOT/tools/oma_audit.lean"
-if [ -n "$INSERT" ]; then
-  # tools/oma_guard.lean (and, for a value question, tools/oma_audit.lean) goes right after the imports, so it is elaborated before any declaration of the file; the
-  # command that runs it stays at the end. The header is read the way Lean reads it (whitespace, comments, then
-  # `import <module>`): if this split disagreed with Lean, the file would not compile.
-  { { cat "$ROOT/$FILE" 2>/dev/null || cat "$FILE"; } | python3 -I -c '
+[ -n "$SKIP" ] && INSERT="$INSERT"$'\n'"$ROOT/tools/oma_audit.lean"
+stage_submission() {
+  if [ -n "$INSERT" ]; then
+    # tools/oma_guard.lean (and, for a value question, tools/oma_audit.lean) goes right after the imports, so it is elaborated before any declaration of the file; the
+    # command that runs it stays at the end. The header is read the way Lean reads it (whitespace, comments, then
+    # `import <module>`): if this split disagreed with Lean, the file would not compile.
+    { cat "$ROOT/$FILE" 2>/dev/null || cat "$FILE"; } | python3 -I -c '
 import re, sys
 src = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
 # (the `import Lean` of oma_guard.lean is dropped: Lean is imported already, with Mathlib or formal-conjectures)
-audit = "".join(open(f, encoding="utf-8").read() for f in sys.argv[1].split(":") if f)
+audit = "".join(open(f, encoding="utf-8").read() for f in sys.argv[1].split("\n") if f)
 audit = re.sub(r"\Aimport Lean\n", "", audit)
 i, end, n = 0, 0, len(src)
 module = re.compile(r"(?:«[^»]*»|[^\s«/-])+")
@@ -244,12 +269,22 @@ out = src[:end] + "\n" + audit + "\n" + src[end:]
 sys.stdout.buffer.write(out.encode("utf-8", "surrogateescape"))
 # The line the audit goes after, and how many lines it adds: the log shows the line numbers of the submitted file.
 open(sys.argv[2], "w").write("%d %d" % (src[:end].count("\n") + 1, audit.count("\n") + 2))
-' "$INSERT" "$SUB.lines"
-    if [ -n "$SKIP" ]; then printf '\n%s\n#print "%s"\n#oma_axioms _root_.%s skipping%s\n' "$GUARD" "$NONCE" "$THM" "$ROOT_SKIP"
-    else printf '\n%s\n#print "%s"\n#print axioms _root_.%s\n' "$GUARD" "$NONCE" "$THM"; fi; } > "$SUB"
-else
-  { cat "$ROOT/$FILE" 2>/dev/null || cat "$FILE"; printf '\n%s\n#print "%s"\n#print axioms _root_.%s\n' "$GUARD" "$NONCE" "$THM"; } > "$SUB"
-fi
+' "$INSERT" "$SUB.lines" || return 1
+  else
+    cat "$ROOT/$FILE" 2>/dev/null || cat "$FILE" || return 1
+  fi
+  if [ -n "$SKIP" ]; then
+    printf '\n%s\n#print "%s"\n#oma_axioms _root_.%s skipping%s\n' "$GUARD" "$NONCE" "$THM" "$ROOT_SKIP"
+  else
+    printf '\n%s\n#print "%s"\n#print axioms _root_.%s\n' "$GUARD" "$NONCE" "$THM"
+  fi
+}
+# Capture stderr before opening the source so an open failure also reaches the verdict.
+STAGE_LOG="$(stage_submission 2>&1 > "$SUB")" || {
+  rm -f "$SUB" "$SUB.lines"
+  emit fault "could not stage the submission" "$STAGE_LOG"
+  exit 2
+}
 # the trusted checks could not be put in (an unreadable tools/ file): no check without them
 [ -z "$INSERT" ] || [ -s "$SUB.lines" ] || { rm -f "$SUB" "$SUB.lines"; emit fault "could not insert the trusted checks (tools/oma_guard.lean, tools/oma_audit.lean)" ""; exit 2; }
 # `lake build` compiles with the package's leanOptions (formal-conjectures: autoImplicit = false), `lake env lean` does

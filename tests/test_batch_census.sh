@@ -41,13 +41,17 @@ case $url in
     elif [[ -n ${EARLY_FIXTURE:-} ]]; then
       body='{"artifacts":[{"id":9,"expired":false,"workflow_run":{"id":9}},{"id":8,"expired":false,"workflow_run":{"id":8}},{"id":1,"expired":false,"workflow_run":{"id":7}}]}'
     else body='{"artifacts":[{"id":1,"expired":false,"workflow_run":{"id":7}}]}'; fi ;;
+  *actions/artifacts\?name=bv-[0-6]\&*)
+    [[ -z ${SHARD_ZIPS:-} ]] || { k=${url#*name=bv-}; jq -r "$jq" <<< "{\"artifacts\":[{\"id\":10${k%%&*},\"expired\":false,\"workflow_run\":{\"id\":17}}]}"; exit 0; } ;;&
   *actions/artifacts\?name=bv-0*)
     if [[ ${EARLY_FIXTURE:-} == yes ]]; then body='{"artifacts":[{"id":2,"expired":false,"workflow_run":{"id":7}}]}'
     else body='{"artifacts":[]}'; fi ;;
   *actions/artifacts\?name=*) body='{"artifacts":[]}' ;;
   */actions/runs/7) body='{"id":7,"path":".github/workflows/batch-check.yml","head_branch":"main","event":"schedule","repository":{"full_name":"o/r"},"head_repository":{"full_name":"o/r"}}' ;;
+  */actions/runs/17) body='{"id":17,"path":".github/workflows/batch-check.yml","head_branch":"main","event":"schedule","repository":{"full_name":"o/r"},"head_repository":{"full_name":"o/r"}}' ;;
   */actions/runs/8) body='{"id":8,"path":".github/workflows/batch-check.yml","head_branch":"main","event":"pull_request","repository":{"full_name":"o/r"},"head_repository":{"full_name":"o/r"}}' ;;
   */actions/artifacts/1/zip) cat "${CHECKPOINT_ZIP:-$FAKE/prev/prev.zip}"; exit 0 ;;
+  */actions/artifacts/10[0-6]/zip) k=${url%/zip}; k=${k##*/10}; sleep "0.$(( 6 - k ))"; cat "$SHARD_ZIPS/$k.zip"; exit 0 ;;
   */actions/artifacts/2/zip) cat "$FAKE/prev/prev.zip"; exit 0 ;;
   *check-proof.yml/runs\?status=*)
     # FAIL_FIRST: the first attempt of every slice of that status fails; FAIL_ALWAYS: every attempt does
@@ -78,6 +82,12 @@ case $url in
       *) body='{"total_count":0,"workflow_runs":[]}' ;;
     esac ;;
   search/issues*) body='{"items":[]}' ;;
+  */branches/merger-state)
+    [[ -n ${MERGER_DONE:-} ]] || exit 1
+    body="{\"commit\":{\"sha\":\"$(printf '1%.0s' {1..40})\",\"commit\":{\"committer\":{\"date\":\"$(date -u -d "@$((FIXTURE_NOW - 60))" +%FT%TZ)\"}}}}" ;;
+  */contents/done.list\?*) cat "$MERGER_DONE"; exit 0 ;;
+  */contents/queue.tsv\?*) cat "${MERGER_QUEUE:-/dev/null}"; exit 0 ;;
+  */contents/flaghold.tsv\?*) [[ -n ${MERGER_HOLDS:-} ]] || exit 1; cat "$MERGER_HOLDS"; exit 0 ;;
   *) exit 1 ;;
 esac
 jq -r "$jq" <<< "$body"
@@ -104,6 +114,10 @@ rej="$T/out/rej.tsv"
 grep -q "^11	$H1	" "$rej"                       # the rejection, as before
 grep -q "^12	$H2	" "$rej" && grep -q "^13	$H3	" "$rej"   # the acceptances: skipped by the shards
 ! grep -q "^14	" "$rej"                           # older than the look-back for green runs
+# Success must be distinguishable from rejection, even after the next checkpoint.
+grep -q "^12	$H2	.*	green$" "$rej"
+grep -q "^12	$H2	.*	green$" "$T/out/done.tsv"
+! grep -q "^11	$H1	" "$T/out/done.tsv"
 # 15-minute slices, newest first: the failure listing reaches back 6 h before the cursor, the success listing 1 h
 grep 'status=failure' "$T/calls" | head -n 1 | grep -q "created=$(iso $((now - 900)))..$(iso "$now")"
 grep 'status=failure' "$T/calls" | tail -n 1 | grep -q "created=$(iso $((cursor - 21600)))..$(iso $((cursor - 21600 + 900)))"
@@ -112,6 +126,8 @@ grep 'status=success' "$T/calls" | tail -n 1 | grep -q "created=$(iso $((cursor 
 [[ $(grep -c 'status=failure' "$T/calls") -ge 28 && $(grep -c 'status=success' "$T/calls") -ge 8 ]]
 [[ $(cat "$T/out/cursor") == "$(iso "$now")" ]]
 cp "$rej" "$T/control-rej"; cp "$T/out/cursor" "$T/control-cursor"
+# no run from before REJ_FROM was listed: the search for commented pull requests is not made (one is: it is, below)
+if grep -q '^search/issues' "$T/calls"; then echo 'searched for nothing'; exit 1; fi
 # the first census (no previous one) keeps 6-hour slices and lists no green runs
 rm -rf "$T/out"; : > "$T/calls"
 NO_CHECKPOINT=1 PATH="$T/bin:$PATH" FAKE=$T GH_TOKEN=x REPO=o/r OUT="$T/out" MAX_SHARDS=2 GITHUB_SERVER_URL="$T/nowhere" \
@@ -122,6 +138,24 @@ grep 'status=failure' "$T/calls" | tail -n 1 | grep -q "created=2026-11-24T18:00
 # A slice that fails once is retried. A lasting failure in either scan is recorded.
 run() { rm -rf "$T/out"; : > "$T/calls"; rm -f "$T/failed"; PATH="$T/bin:$PATH" FAKE=$T GH_TOKEN=x REPO=o/r OUT="$T/out" \
   MAX_SHARDS=2 GITHUB_SERVER_URL="$T/nowhere" CENSUS_RETRY_PAUSE=0 "$@" bash "$repo/tools/batch_census.sh" > "$T/log" 2>&1; }
+run env REJ_FROM="$(iso "$now")"; grep -q '^search/issues' "$T/calls"
+# Every shard's artifact is read, several at a time, and the order they answer in changes nothing
+SHARD_ZIPS="$T/zips"; mkdir -p "$SHARD_ZIPS"
+for k in 0 1 2 3 4 5 6; do
+  mkdir -p "$T/shard$k"; : > "$T/shard$k/verdicts.jsonl"
+  printf '%s\t%s\t%s\n' "$(( 50 + k ))" "$H8" "$(( now - 60 ))" > "$T/shard$k/done.tsv"
+  printf 'route %s\n' "$k" > "$T/shard$k/routes.tsv"
+  (cd "$T/shard$k" && zip -q "$SHARD_ZIPS/$k.zip" done.tsv verdicts.jsonl routes.tsv)
+done
+for reads in 1 4; do
+  run env MAX_SHARDS=8 SHARD_ZIPS="$SHARD_ZIPS" CENSUS_ARTIFACT_READS=$reads || { cat "$T/log"; exit 1; }
+  for k in 0 1 2 3 4 5 6; do grep -q "^$(( 50 + k ))	$H8	" "$T/out/done.tsv" || { echo "shard $k lost ($reads reads)"; exit 1; }; done
+  sort "$T/calls" > "$T/calls.$reads"; grep -v "green\$" "$T/out/done.tsv" > "$T/done.$reads"; grep '^route' "$T/out/routes.tsv" > "$T/routes.$reads"
+  # All seven shards refer to the same run, distinct from the checkpoint's run.
+  [[ $(grep -c '/actions/runs/17$' "$T/calls") == 1 ]]
+  [[ $(grep -c 'artifacts?name=bv-' "$T/calls") == 8 ]]
+done
+diff "$T/calls.1" "$T/calls.4"; diff "$T/done.1" "$T/done.4"; cmp "$T/routes.1" "$T/routes.4"
 run env FAIL_FIRST=failure; grep -q "^11	$H1	" "$T/out/rej.tsv" && grep -q "^12	$H2	" "$T/out/rej.tsv"
 run env FAIL_ALWAYS=success CENSUS_SPLIT_BUDGET=-1
 grep -q "^11	$H1	" "$T/out/rej-partial.tsv" && ! grep -q "^12	" "$T/out/rej-partial.tsv"
@@ -273,4 +307,61 @@ rm -f "$T/discover.deadline"
 run env GITHUB_WORKSPACE="$T/gw" CENSUS_DISCOVERY_BUDGET=60 STUB_BEFORE=60 || { cat "$T/log"; exit 1; }
 grep -q "census: 0 shared exact routes" "$T/log" && [[ $(cat "$T/discover.deadline" 2> /dev/null || echo 0) == 0 ]] ||
   { echo "no wait: discovery not stopped at once"; cat "$T/log"; exit 1; }
+# A checking server's accept held by the land audit's stop (the merger's done/landhold.<pr>.<head>, tools/verdict_one.sh
+# land_audit_hold) is listed for the batch checker's stock check at once (not 6 hours later), queued or not, while its
+# newest verdict is still the server's accept and the merger has not given the head its verdict (round 2, item 4).
+H10=$(printf '3%.0s' {1..40}); H11=$(printf '4%.0s' {1..40}); H12=$(printf '5%.0s' {1..40}); H13=$(printf '6%.0s' {1..40})
+mkdir -p "$T/held"; cp "$T/prev/cursor" "$T/prev/rej.tsv" "$T/held/"
+printf '31\t%s\t%s\tproofs/Held.lean\n32\t%s\t%s\tproofs/Local.lean\n33\t%s\t%s\tproofs/Given.lean\n34\t%s\t%s\tproofs/Tie.lean\n' \
+  "$H10" $((now - 60)) "$H11" $((now - 60)) "$H12" $((now - 60)) "$H13" $((now - 60)) > "$T/held/done.tsv"
+{ printf '{"pr":31,"head":"%s","t":%s,"verdict":"accepted","checker":"remote"}\n' "$H10" $((now - 60))
+  printf '{"pr":32,"head":"%s","t":%s,"verdict":"accepted","checker":"remote"}\n' "$H11" $((now - 120))
+  printf '{"pr":32,"head":"%s","t":%s,"verdict":"accepted"}\n' "$H11" $((now - 60))
+  printf '{"pr":33,"head":"%s","t":%s,"verdict":"accepted","checker":"remote"}\n' "$H12" $((now - 60))
+  # (round 3: the stock recheck in the same second as the server's accept, listed before it: the stock word wins)
+  printf '{"pr":34,"head":"%s","t":%s,"verdict":"rejected"}\n' "$H13" $((now - 60))
+  printf '{"pr":34,"head":"%s","t":%s,"verdict":"accepted","checker":"remote"}\n' "$H13" $((now - 60)); } > "$T/held/verdicts.jsonl"
+(cd "$T/held" && python3 -c 'import zipfile; z=zipfile.ZipFile("prev.zip","w"); [z.write(f) for f in ("cursor","done.tsv","rej.tsv","verdicts.jsonl")]')
+printf 'landhold.31.%s\nlandhold.32.%s\nlandhold.33.%s\npr.33.%s\nlandhold.34.%s\n' "$H10" "$H11" "$H12" "$H12" "$H13" > "$T/held/done.list"
+printf '9\t%s\t3\thttps://github.com/o/r/actions/runs/9\tw\tsuccess\tbatch #31\tbatch\n' "$H10" > "$T/held/queue.tsv"
+run env CHECKPOINT_ZIP="$T/held/prev.zip" MERGER_DONE="$T/held/done.list" MERGER_QUEUE="$T/held/queue.tsv" || { cat "$T/log"; exit 1; }
+grep -q "^31	$H10	$((now - 60))\$" "$T/out/recheck.tsv" || { echo "a held remote accept not listed for the stock check at once"; cat "$T/out/recheck.tsv"; exit 1; }
+! grep -q "^32	" "$T/out/recheck.tsv" || { echo "a held head whose newest verdict is the stock check's listed again"; exit 1; }
+! grep -q "^33	" "$T/out/recheck.tsv" || { echo "a held head the merger already gave its verdict listed again"; exit 1; }
+! grep -q "^34	" "$T/out/recheck.tsv" || { echo "a held head whose stock verdict came in the same second as the server's accept listed again"; exit 1; }
+# (round 3: the verdicts published again keep the newer stock verdict of a head, not the older server's accept)
+python3 -I - "$T/out/verdicts.jsonl" <<'PY' || { echo "the census published an older checking server's accept over a newer stock verdict"; cat "$T/out/verdicts.jsonl"; exit 1; }
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1])]
+by = {r["pr"]: r for r in rows if r.get("pr") in (31, 32)}
+sys.exit(0 if by.get(32, {}).get("checker") is None and by[32].get("verdict") == "accepted" and by.get(31, {}).get("checker") == "remote" else 1)
+PY
+# A head held both for its flagged statement (the merger's flaghold.tsv, confirmed against the trusted checkout) and
+# by the land audit's stop is skipped and counted, not listed: the flag hold returns before the head gets its verdict,
+# so its landhold mark stays, and once the stock verdict aged out of verdicts.jsonl (3 h) it would be listed again every
+# 3 hours. A head with only a land hold, or whose flag was lifted, is still listed at once.
+H14=$(printf '0%.0s' {1..40}); H15=$(printf '1%.0s' {1..40}); H16=$(printf '2%.0s' {1..40}); H17=$(printf 'ab%.0s' {1..20})
+mkdir -p "$T/fw/proofs" "$T/fw/content" "$T/flagheld"; touch "$T/fw/proofs/Other.lean"
+echo '{"flagged":{"Flag":{}}}' > "$T/fw/content/open_review.json"; echo '{}' > "$T/fw/content/community_review.json"
+git -C "$T/fw" init -q && git -C "$T/fw" add . &&
+  git -C "$T/fw" -c user.name=test -c user.email=test@example.org -c commit.gpgsign=false commit -qm fixture
+cp "$T/prev/cursor" "$T/prev/rej.tsv" "$T/flagheld/"
+# 41: doubly held, its verdict 4 h old (gone from verdicts.jsonl); 42: the same, 7 h old (the ordinary recovery's age
+# too); 43: land hold only; 44: in flaghold.tsv, but its statement is no longer flagged (the flag lifted)
+printf '41\t%s\t%s\tproofs/Flag.lean\n42\t%s\t%s\tproofs/Flag.lean\n43\t%s\t%s\tproofs/Open.lean\n44\t%s\t%s\tproofs/Lifted.lean\n' \
+  "$H14" $((now - 14400)) "$H15" $((now - 25200)) "$H16" $((now - 14400)) "$H17" $((now - 14400)) > "$T/flagheld/done.tsv"
+: > "$T/flagheld/verdicts.jsonl"
+(cd "$T/flagheld" && python3 -c 'import zipfile; z=zipfile.ZipFile("prev.zip","w"); [z.write(f) for f in ("cursor","done.tsv","rej.tsv","verdicts.jsonl")]')
+printf 'landhold.41.%s\nlandhold.42.%s\nlandhold.43.%s\nlandhold.44.%s\n' "$H14" "$H15" "$H16" "$H17" > "$T/flagheld/done.list"
+E40=$(printf '9%.0s' {1..40})
+printf '41.%s\tFlag\tv1 41 %s Flag %s - - %s\n42.%s\tFlag\tv1 42 %s Flag %s - - %s\n44.%s\tLifted\tv1 44 %s Lifted %s - - %s\n' \
+  "$H14" "$H14" "$E40" $((now - 120)) "$H15" "$H15" "$E40" $((now - 120)) "$H17" "$H17" "$E40" $((now - 120)) > "$T/flagheld/holds.tsv"
+: > "$T/flagheld/queue.tsv"
+run env GITHUB_WORKSPACE="$T/fw" CHECKPOINT_ZIP="$T/flagheld/prev.zip" MERGER_DONE="$T/flagheld/done.list" \
+  MERGER_QUEUE="$T/flagheld/queue.tsv" MERGER_HOLDS="$T/flagheld/holds.tsv" || { cat "$T/log"; exit 1; }
+! grep -q "^41	" "$T/out/recheck.tsv" || { echo "a flag-held head with a land hold listed once its verdict aged out"; cat "$T/out/recheck.tsv"; exit 1; }
+! grep -q "^42	" "$T/out/recheck.tsv" || { echo "a flag-held head with a land hold listed (ordinary age)"; cat "$T/out/recheck.tsv"; exit 1; }
+grep -q "^43	$H16	" "$T/out/recheck.tsv" || { echo "a head with only a land hold not listed"; cat "$T/out/recheck.tsv"; exit 1; }
+grep -q "^44	$H17	" "$T/out/recheck.tsv" || { echo "a land-held head whose flag was lifted not listed"; cat "$T/out/recheck.tsv"; exit 1; }
+grep -q "census: skipped 2 rechecks for flagged statements" "$T/log" || { echo "the doubly held heads not counted as skipped"; cat "$T/log"; exit 1; }
 echo "batch census: newest-first slices, retries, window splits, listing budgets, always-finish (bootstrap and all-fail) and exact-head recovery after a pagination failure passed."
