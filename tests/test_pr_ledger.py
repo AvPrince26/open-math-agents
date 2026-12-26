@@ -692,6 +692,24 @@ class ListingModeTest(unittest.TestCase):
         self.assertEqual(self.store.pages, [])
         self.assertEqual(self.store.state['cursor'], 'c')
 
+    def test_a_failed_read_names_its_pr_in_the_log(self):
+        self.gh.add(1, T0 - timedelta(hours=2), [('proofs/a.lean', 'ADDED')])
+        self.gh.add(2, T0 - timedelta(hours=1), [('proofs/b.lean', 'RENAMED')])
+        self.gh.prs[2]['renamed'] = {'proofs/b.lean': 'proofs/c.lean'}
+        self.gh.fail = lambda v: RuntimeError('GitHub REST read failed') if v.get('number') == 2 else None
+        out = io.StringIO()
+        with self.assertRaises(RuntimeError), redirect_stdout(out):
+            self.page()
+        self.assertIn('PR ledger: #2: not read (RuntimeError: GitHub REST read failed)', out.getvalue())
+        self.assertNotIn('#1:', out.getvalue())
+
+    def test_the_log_carries_only_our_own_error_texts(self):
+        self.assertEqual(ledger.why(RuntimeError('PR rename\nwithout')), 'RuntimeError: PR rename?without')
+        self.assertLessEqual(len(ledger.why(ValueError('x' * 999))), 320)
+        for error in (subprocess.CalledProcessError(1, ['psql', 'postgres://user:secret@host']),
+                      subprocess.TimeoutExpired(['psql', 'postgres://user:secret@host'], 5), OSError('/a/secret')):
+            self.assertEqual(ledger.why(error), type(error).__name__)
+
     def test_overflow_files_are_read_up_to_githubs_cap(self):
         self.gh.add(1, T0 - timedelta(hours=1), [(f'proofs/x{i}.lean', 'ADDED') for i in range(250)])
         self.page()
@@ -4781,8 +4799,25 @@ class PagerRemembersTheSizeThatFailed(unittest.TestCase):
         def limit():
             reads[0] += 1
             return 16 if reads[0] < 100 else 50
+        pager, _, _ = self.run_pages(90, limit)
+        self.assertLess(pager.cap, ledger.PAGE_START)                          # GitHub is slow: the cap is down
+        reads[0] = 0
         pager, _, _ = self.run_pages(400, limit)
-        self.assertEqual(pager.n, ledger.PAGE_MAX)
+        self.assertEqual((pager.n, pager.cap), (ledger.PAGE_MAX, ledger.PAGE_MAX))
+
+    def test_the_light_pager_is_back_at_full_size_after_80_good_reads(self):
+        pager = ledger.Pager(ledger.LIGHT_START, lambda s: None, ledger.LIGHT_MIN, ledger.LIGHT_MAX)
+        fail = [True]
+
+        def read(*_):
+            if fail.pop() if fail else False:
+                raise RuntimeError('HTTP 502')
+            return {}
+        pager.list(read, 'o/r', None, None, 'q', {})                           # one 502, then a good read
+        self.assertEqual(pager.cap, 75)
+        for _ in range(79):
+            pager.list(read, 'o/r', None, None, 'q', {})
+        self.assertEqual((pager.n, pager.cap), (ledger.LIGHT_MAX, ledger.LIGHT_MAX))   # steps of 5: 100 reads
 
     def test_never_below_the_smallest_page(self):
         pager = ledger.Pager(sleep=lambda s: None)

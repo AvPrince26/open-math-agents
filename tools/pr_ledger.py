@@ -172,6 +172,7 @@ invalidate); a run that ends on an error or a signal invalidates the site first;
 ROOT/pr-ledger-reset-at holds the GraphQL rateLimit.resetAt.
 """
 import argparse
+import contextlib
 from datetime import datetime, timedelta, timezone
 import fcntl
 import json
@@ -216,7 +217,7 @@ CATCHUP_QUERY = '''query($owner:String!,$name:String!,$cursor:String,$n:Int!) {
 NODE_FIELDS = ('number headRefOid baseRefName baseRefOid state merged mergedAt mergeCommit { oid } createdAt updatedAt '
                'isDraft changedFiles '
                'files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path changeType } }')
-PAGE_MIN, PAGE_START, PAGE_MAX = 5, 25, 50   # PRs per listing request; halved on a failed read, +5 on success
+PAGE_MIN, PAGE_START, PAGE_MAX = 5, 25, 50   # PRs per listing request; halved on a failed read, a step up on success
 PAGE_RETRY = 20         # good listing requests in a row before the size that last failed may be tried again
 LIGHT_MIN, LIGHT_START, LIGHT_MAX = 25, 100, 100   # the catch-up's light listing (no files)
 READ_TRIES = 3          # attempts of one listing request (shrinking) before the page fails
@@ -598,10 +599,11 @@ class Pager:
     """One listing request, with an adaptive page size: a failed or timed-out read is retried smaller, 15-30 s on.
     26 Dec: a size that failed is remembered (cap): GitHub takes about 0.6 s to work out one PR's files and gives up
     (502) after 10 s, so pages of about 17 PRs fail. Growing back into that size every few pages cost the sweep of
-    25 Dec 62 failed reads for 113 good ones. The cap is raised again, slowly: one step per PAGE_RETRY good reads."""
+    25 Dec 62 failed reads for 113 good ones. The cap is raised again, slowly: one step per PAGE_RETRY good reads.
+    A step is a ninth of the range: 5 for the sweep (5 to 50), 8 for the light catch-up (25 to 100)."""
     def __init__(self, n=PAGE_START, sleep=time.sleep, low=PAGE_MIN, high=PAGE_MAX):
         self.n, self.sleep, self.low, self.high = n, sleep, low, high
-        self.cap, self.good = high, 0
+        self.cap, self.good, self.step = high, 0, max(1, (high - low) // 9)
 
     def list(self, read, repo, root, budget, query, variables):
         for attempt in range(READ_TRIES):
@@ -616,8 +618,8 @@ class Pager:
                 continue
             self.good += 1
             if self.good >= PAGE_RETRY:
-                self.cap, self.good = min(self.high, self.cap + 5), 0
-            self.n = min(self.cap, self.n + 5)
+                self.cap, self.good = min(self.high, self.cap + self.step), 0
+            self.n = min(self.cap, self.n + self.step)
             return data
         raise AssertionError('unreachable')
 
@@ -872,6 +874,30 @@ def merged_blobs(repo, merge_oid, paths, root, budget, read):
     return blobs
 
 
+def why(error):
+    """A failed read for the log: its type, and the text of our own errors only (RuntimeError, ValueError), cut. A
+    subprocess's or the system's error can carry the command and its arguments: type only."""
+    text = f': {error}'[:300] if isinstance(error, (RuntimeError, ValueError)) and str(error) else ''
+    return type(error).__name__ + re.sub(r'[^ -~]', '?', text)
+
+
+@contextlib.contextmanager
+def naming(number):
+    """A read error inside names its PR in the log. 26 Dec: one PR failed every sweep page that listed it, and the log
+    said only 'step failed (RuntimeError)'."""
+    try:
+        yield
+    except READ_ERRORS as error:
+        print(f'PR ledger: #{number}: not read ({why(error)})', flush=True)
+        raise
+
+
+def record_of(repo, number, node, root, budget, read, listed_at, sleep):
+    """by_number(), with the PR's number in the log when it fails."""
+    with naming(number):
+        return by_number(repo, number, node, root, budget, read, listed_at, sleep)
+
+
 def by_number(repo, number, node, root, budget, read, listed_at, sleep):
     """The record of a PR read by number (catch-up, vanished PRs): its row with its current (or final) file list, and
     for a PR that is not open into main its state (row['gone']). r9 (P1-8): a PR the read did not return, or returned
@@ -924,7 +950,8 @@ def sweep_page(root, repo, budget, read, db, pager, main, clock=utc_now, owner=N
         numbers.add(node['number'])
         last = created
         try:
-            row = pr_row(repo, node, root, budget, read, listed_at, pager.sleep)
+            with naming(node['number']):
+                row = pr_row(repo, node, root, budget, read, listed_at, pager.sleep)
         except ingest.OverBudget:
             truncated = True
             break
@@ -1201,7 +1228,7 @@ def catch_up(root, repo, budget, read, db, pager, main, clock=utc_now, requests=
             listed_at = certified_now(db, clock)
             nodes = read_nodes(repo, part, root, budget, read, sleep)
             spent += 1
-            rows += [by_number(repo, n, nodes[n], root, budget, read, listed_at, sleep) for n in part]
+            rows += [record_of(repo, n, nodes[n], root, budget, read, listed_at, sleep) for n in part]
             merged += sum(1 for r in rows[-len(part):] if r.get('gone', {}).get('state') == 'MERGED')
             if bootstrap and len(rows) >= CHUNK:   # no claim: nothing is proven yet
                 record(db, main, rows, owner=owner)
@@ -1261,7 +1288,7 @@ def read_vanished(root, repo, budget, read, db, main, clock=utc_now, sleep=None,
         return []
     listed_at = certified_now(db, clock)
     nodes = read_nodes(repo, numbers, root, budget, read, sleep)
-    rows = [by_number(repo, n, nodes.get(n), root, budget, read, listed_at, sleep) for n in numbers]
+    rows = [record_of(repo, n, nodes.get(n), root, budget, read, listed_at, sleep) for n in numbers]
     record(db, main, rows, owner=owner)
     states = {}
     for r in rows:
@@ -2406,7 +2433,7 @@ def run_cycles(root, repo, main, read, db, sender, clock, monotonic, sleep, budg
                         listing, doubt = False, 'throttled'
                     except READ_ERRORS as error:
                         failures += 1
-                        print(f'PR ledger: step failed ({type(error).__name__})', flush=True)
+                        print(f'PR ledger: step failed ({why(error)})', flush=True)
                         answers.append('failed')
                         doubt = 'step-failed'
                         if failures >= 5:
