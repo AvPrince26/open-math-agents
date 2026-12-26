@@ -1,6 +1,8 @@
 import OMAStatements.S_mo_359378
 import Mathlib
 
+-- Adapted from the accepted proof at commit b149220251be. The three parts are
+-- assembled directly at the statement, retaining the original witnesses.
 namespace OMA.S_mo_359378
 noncomputable section
 open Finset Matrix
@@ -72,37 +74,6 @@ private theorem sparse_restrict {I V : Type} [Fintype I] [Fintype V]
   · intro i hi
     exact hsub (Set.mem_toFinset.mp hi)
 
-theorem upper {I V : Type} [Fintype I] [Fintype V] (A : Matrix I V ℝ) (y : I → ℝ) :
-    (tests I V).card ≤ (Fintype.card V + 1)^Fintype.card I ∧
-    (∀ s : ℕ, (∃ x, A *ᵥ x = y ∧ (support x).card ≤ s) ↔
-      ∃ S ∈ tests I V, passes A y S ∧ S.card ≤ s) ∧
-    (∀ s : ℕ, Best A y s → s ≤ Fintype.card I ∧
-      ∀ x, A *ᵥ x = y → (support x).card = s → LinearIndepOn ℝ A.col (support x : Set V)) ∧
-    (∀ x, A *ᵥ x = y → ∃ s, Best A y s) := by
-  refine ⟨tests_card I V, ?_, ?_, ?_⟩
-  · intro s
-    constructor
-    · rintro ⟨x, hx, hxs⟩
-      obtain ⟨S, hS, hp, hsub⟩ := sparse_restrict hx
-      exact ⟨S, hS, hp, (card_le_card hsub).trans hxs⟩
-    · rintro ⟨S, _, hp, hSs⟩
-      obtain ⟨x, hx, hsub⟩ := (sparse_span A y S).mp hp.2
-      exact ⟨x, hx, (card_le_card hsub).trans hSs⟩
-  · rintro s ⟨⟨x, hx, hxs⟩, hmin⟩
-    have hopt (z : V → ℝ) (hz : A *ᵥ z = y) (hc : (support z).card = s) :
-        support z ∈ tests I V ∧ passes A y (support z) := by
-      obtain ⟨S, hS, hp, hsub⟩ := sparse_restrict hz
-      obtain ⟨u, hu, huS⟩ := (sparse_span A y S).mp hp.2
-      have he : S = support z := eq_of_subset_of_card_le hsub
-        (hc.le.trans ((hmin u hu).trans (card_le_card huS)))
-      exact he ▸ And.intro hS hp
-    exact ⟨hxs.ge.trans (mem_filter.mp (hopt x hx hxs).1).2,
-      fun z hz hc => (hopt z hz hc).2.1⟩
-  · intro x hx
-    have h : ∃ n : ℕ, ∃ z, A *ᵥ z = y ∧ (support z).card = n :=
-      ⟨_, x, hx, rfl⟩
-    exact ⟨_, Nat.find_spec h, fun z hz => Nat.find_min' h ⟨z, hz, rfl⟩⟩
-
 namespace Adversary
 variable {k n : ℕ}
 
@@ -123,19 +94,10 @@ theorem equations (x : Fin k ⊕ Fin n → ℝ) :
     hard k n *ᵥ x = (fun _ => 4) ↔
       (∑ i, x (.inl i)) + 3 * (∑ j, x (.inr j)) = 4 ∧
       ∀ i : Fin k, 2 * (∑ i, x (.inl i)) - x (.inl i) + 2 * (∑ j, x (.inr j)) = 4 := by
-  have h0 : (hard k n *ᵥ x) none = (∑ i, x (.inl i)) + 3 * (∑ j, x (.inr j)) := by
-    simp [hard, mulVec, dotProduct, Fintype.sum_sum_type, ← mul_sum]
-  have h1 (i : Fin k) : (hard k n *ᵥ x) (some i) =
-      2 * (∑ i, x (.inl i)) - x (.inl i) + 2 * (∑ j, x (.inr j)) := by
-    simp [hard, mulVec, dotProduct, Fintype.sum_sum_type, sub_mul, ite_mul, sum_sub_distrib, ← mul_sum]
-  constructor
-  · intro h
-    exact ⟨h0.symm.trans (congrFun h none), fun i => (h1 i).symm.trans (congrFun h (some i))⟩
-  · rintro ⟨a,b⟩
-    funext r
-    cases r with
-    | none => exact h0.trans a
-    | some i => exact (h1 i).trans (b i)
+  -- Splitting the row index gives the distinguished row and the k ordinary rows.
+  rw [funext_iff, Option.forall]
+  simp [hard, mulVec, dotProduct, Fintype.sum_sum_type, sub_mul, ite_mul,
+    sum_sub_distrib, ← mul_sum]
 
 def cols (j : Fin n) (k : ℕ) : Finset (Fin k ⊕ Fin n) :=
   insert (.inr j) (univ.image Sum.inl)
@@ -239,13 +201,10 @@ theorem two (k n : ℕ) : Needs (hard k n) (fun _ => 4) 2 (k*n) := by
     | some t => by_cases ht : t = i <;> norm_num [tweak,hard,ht]
   · rw [← card_pair (show (Sum.inl i : Fin k ⊕ Fin n) ≠ .inr j by simp)]
     apply card_le_card
-    rintro (t|l) hp
-    · by_cases h : t = i
-      · simp [h]
-      · simp [support,Pi.single_apply,h] at hp
-    · by_cases h : l = j
-      · simp [h]
-      · simp [support,Pi.single_apply,h] at hp
+    intro c hc
+    by_contra h
+    simp only [mem_insert, mem_singleton, not_or] at h
+    simp [support, Pi.single_apply, h.1, h.2] at hc
 
 theorem one (k n : ℕ) : Needs (hard k n) (fun _ => 4) 1 n := by
   intro Q h
@@ -266,18 +225,6 @@ theorem one (k n : ℕ) : Needs (hard k n) (fun _ => 4) 1 n := by
     · simp [support,Pi.single_apply,h] at hc
 
 end Adversary
-
-theorem probe (k : ℕ) (hk : 2 ≤ k) :
-    ∃ (A : Matrix (Option (Fin k)) (ProbeCols k) ℝ) (y : Option (Fin k) → ℝ),
-      Fintype.card (ProbeCols k) = 2^(k+1) ∧
-      (∀ i j, 1 ≤ A i j ∧ A i j ≤ 3) ∧ Best A y (k+1) ∧
-      Needs A y 2 (k*(2^(k+1)-k)) ∧ Needs A y 1 (2^(k+1)-k) := by
-  have hpow : k+1 < 2^(k+1) := Nat.lt_two_pow_self
-  let j : Fin (2^(k+1)-k) := ⟨0, by omega⟩
-  refine ⟨Adversary.hard k (2^(k+1)-k), fun _ => 4, ?_, Adversary.bounded,
-    Adversary.best_hard hk j, Adversary.two _ _, Adversary.one _ _⟩
-  simp only [ProbeCols, Fintype.card_sum, Fintype.card_fin]
-  omega
 
 namespace Blocks
 
@@ -478,7 +425,41 @@ end Blocks
 end
 end OMA.S_mo_359378
 
-open OMA.S_mo_359378
+open OMA.S_mo_359378 Finset Matrix
+open scoped Classical
 
 theorem OMA.solution : type_of% @OMA.S_mo_359378.main := by
-  exact ⟨@upper, probe, @Blocks.reduction⟩
+  refine ⟨?_, ?_, @Blocks.reduction⟩
+  -- Existence and optimality of a minimal independent support.
+  · intro I V _ _ A y
+    refine ⟨tests_card I V, ?_, ?_, ?_⟩
+    · intro s
+      constructor
+      · rintro ⟨x, hx, hxs⟩
+        obtain ⟨S, hS, hp, hsub⟩ := sparse_restrict hx
+        exact ⟨S, hS, hp, (card_le_card hsub).trans hxs⟩
+      · rintro ⟨S, _, hp, hSs⟩
+        obtain ⟨x, hx, hsub⟩ := (sparse_span A y S).mp hp.2
+        exact ⟨x, hx, (card_le_card hsub).trans hSs⟩
+    · rintro s ⟨⟨x, hx, hxs⟩, hmin⟩
+      have hopt (z : V → ℝ) (hz : A *ᵥ z = y) (hc : (support z).card = s) :
+          support z ∈ tests I V ∧ passes A y (support z) := by
+        obtain ⟨S, hS, hp, hsub⟩ := sparse_restrict hz
+        obtain ⟨u, hu, huS⟩ := (sparse_span A y S).mp hp.2
+        have he : S = support z := eq_of_subset_of_card_le hsub
+          (hc.le.trans ((hmin u hu).trans (card_le_card huS)))
+        exact he ▸ And.intro hS hp
+      exact ⟨hxs.ge.trans (mem_filter.mp (hopt x hx hxs).1).2,
+        fun z hz hc => (hopt z hz hc).2.1⟩
+    · intro x hx
+      have h : ∃ n : ℕ, ∃ z, A *ᵥ z = y ∧ (support z).card = n :=
+        ⟨_, x, hx, rfl⟩
+      exact ⟨_, Nat.find_spec h, fun z hz => Nat.find_min' h ⟨z, hz, rfl⟩⟩
+  -- The entry-query bounds for the explicit family.
+  · intro k hk
+    have hpow : k+1 < 2^(k+1) := Nat.lt_two_pow_self
+    let j : Fin (2^(k+1)-k) := ⟨0, by omega⟩
+    refine ⟨Adversary.hard k (2^(k+1)-k), fun _ => 4, ?_, Adversary.bounded,
+      Adversary.best_hard hk j, Adversary.two _ _, Adversary.one _ _⟩
+    simp only [ProbeCols, Fintype.card_sum, Fintype.card_fin]
+    omega
