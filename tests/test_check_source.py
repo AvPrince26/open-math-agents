@@ -636,6 +636,12 @@ exec {sys.executable} "$@"
                 self.assertIn("commits", self.github.calls)
                 halves = [c for c in self.github.calls if c.startswith("compare/") and not c.endswith("...main")]
                 self.assertEqual(len(halves), 2, self.github.calls)
+        # A 429 once: asked again after GitHub's pause, as before (not cut short by the 12 s), and nothing split
+        self.github.faults = [{"path": r"^compare/\w+\.\.\.main$", "code": 429, "body": b"{}", "times": 1}]
+        self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+        self.assertNotIn("branches/main", self.github.calls)
+        self.assertNotIn("commits", self.github.calls)
+        self.assertEqual(len([c for c in self.github.calls if c.startswith("compare/")]), 2, self.github.calls)
         # A refusal is not split: asked again as before (429), or not at all (404)
         for code in (404, 429):
             with self.subTest(code=code):
@@ -643,12 +649,17 @@ exec {sys.executable} "$@"
                 self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
                 self.assertNotIn("commits", self.github.calls)
                 self.assertIn("branches/main", self.github.calls)
-        # Every comparison failing: two splits at most, then main's own list, as before
+        # A comparison that can still be split is asked once more at most (12 s), not for a minute
+        self.github.faults = [{"path": r"^compare/\w+\.\.\.main$", "code": 500, "body": b"{}", "times": 10 ** 6}]
+        self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+        whole = [c for c in self.github.calls if c.startswith("compare/") and c.endswith("...main")]
+        self.assertIn(len(whole), (1, 2), self.github.calls)
+        # Every comparison failing: four splits at most, then main's own list, as before
         self.github.faults = [{"path": r"^compare/", "code": 500, "body": b"{}", "times": 10 ** 6}]
         self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
         self.assertIn("branches/main", self.github.calls)
-        self.assertIn(len({c for c in self.github.calls if c.startswith("compare/")}), range(3, 6))
-        self.assertEqual(self.github.calls.count("commits"), 2)
+        self.assertIn(len({c for c in self.github.calls if c.startswith("compare/")}), range(3, 10))
+        self.assertIn(self.github.calls.count("commits"), range(2, 5))
         # Off (OMA_COMPARE_SPLIT=0): the first failed comparison ends the list
         self.vars["vars.OMA_COMPARE_SPLIT"] = "0"
         self.github.faults = [{"path": r"^compare/\w+\.\.\.main$", "code": 500, "body": b"{}", "times": 10 ** 6}]
@@ -656,6 +667,20 @@ exec {sys.executable} "$@"
         self.assertIn("branches/main", self.github.calls)
         self.assertNotIn("commits", self.github.calls)
         self.assertEqual({c for c in self.github.calls if c.startswith("compare/")}, {c for c in self.github.calls if c.endswith("...main")})
+
+    def test_a_comparison_failing_on_long_ranges_is_split_down(self):
+        # (26 Dec 10:20Z: one split was not enough) GitHub fails every comparison of more than two commits: three splits
+        base = git(self.repo, "rev-parse", "main").decode().strip()
+        for part in range(7):
+            self.commit({f"proofs/long{part}.lean": f"{part}\n"}, "main")
+        self.commit({"proofs/fixture.lean": PROOF}, "main")
+        line = [base] + git(self.repo, "rev-list", "--reverse", f"{base}..main").decode().split()
+        bad = [f"{line[i]}\\.\\.\\.{line[j]}" for i in range(len(line)) for j in range(i + 3, len(line))]
+        bad += [f"{line[i]}\\.\\.\\.main" for i in range(len(line) - 3)]
+        self.github.faults = [{"path": "^compare/(" + "|".join(bad) + ")$", "code": 500, "body": b"{}", "times": 10 ** 6}]
+        self.rejected({STEP: PROOF}, "already proved: proofs/fixture.lean is on main")
+        self.assertNotIn("branches/main", self.github.calls)
+        self.assertGreaterEqual(self.github.calls.count("commits"), 3)
 
     def test_a_link_stays_text(self):
         target = "../../../etc/passwd"
