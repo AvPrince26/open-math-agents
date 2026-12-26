@@ -1,12 +1,13 @@
 import OMAReductions.R_mo_424953_R1_H3_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2_H4_R1_H2_R1
-import Mathlib
 
+-- Credit: @damred
 -- Credit: @bigdegenenergy
+-- The definitions and coordinate lemmas below are private in the reduction.
+-- Reproduce them here to work directly with the specified barycentric coordinates.
 
-open Set Topology
+namespace BoundaryCompatibility
+open Set
 open scoped BigOperators Classical
-
-namespace OMA.P_mo_424953_R1_H3_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2_H4_R1_H2_R1_H3
 
 private abbrev topBdry {m k' extra : ℕ} (u v : Fin m) (i : Fin (k' + 2)) :
     Fin (m + 2 * k' + extra + k') :=
@@ -138,7 +139,6 @@ private noncomputable def moment {ι : Type*} [Fintype ι] (p : ι → ℝ × �
     (x : ι → ℝ) : ℝ × ℝ :=
   (∑ i, x i * (p i).1, ∑ i, x i * (p i).2)
 
--- The straight edges of the outer boundary have identical affine coordinates.
 private def BoundaryData : Prop :=
   ∀ {m k extra : ℕ}, 1 ≤ k → ∀ {u v : Fin m}, u ≠ v →
     let S := RealSet (cTin (k' := k) (extra := extra) u v)
@@ -148,54 +148,6 @@ private def BoundaryData : Prop :=
     (∀ x ∈ R, newBoundary u v x → liftWeights u x ∈ S ∧ A (liftWeights u x) = B x) ∧
     (∀ y ∈ S, (∀ w, ¬ retainedOld w → y w = 0) →
       dropWeights u y ∈ R ∧ B (dropWeights u y) = A y)
-
-private lemma cUnmap_cRemap {m k' extra : ℕ} (u : Fin m) (w : Fin ((m + 2 * k' + extra + k') + 3))
-    (hw : w.val < (m + 2 * k' + extra) ∨ (m + 2 * k' + extra + k') ≤ w.val) :
-    cUnmap (k' := k') (extra := extra) u (cRemap (k' := k') (extra := extra) u w) = w := by
-  rcases hw with h1 | h2
-  · have hr : cRemap (k' := k') (extra := extra) u w = ⟨w.val, by omega⟩ := by
-      dsimp only [cRemap]; rw [dif_pos h1]
-    rw [hr]; apply Fin.ext; dsimp only [cUnmap]; rw [dif_pos h1]
-  · have h1 : ¬ w.val < (m + 2 * k' + extra) := by omega
-    have hr : cRemap (k' := k') (extra := extra) u w =
-        ⟨(m + 2 * k' + extra) + (w.val - (m + 2 * k' + extra + k')), by have := w.isLt; omega⟩ := by
-      dsimp only [cRemap]; rw [dif_neg h1, dif_pos h2]
-    rw [hr]; apply Fin.ext; dsimp only [cUnmap]
-    rw [dif_neg (by omega), dif_pos (by have := w.isLt; omega)]; dsimp; omega
-
-private lemma cRemap_cUnmap {m k' extra : ℕ} (u : Fin m) (z : Fin ((m + 2 * k' + extra + 5)))
-    (hz : z.val < (m + 2 * k' + extra) + 3) :
-    cRemap (k' := k') (extra := extra) u (cUnmap (k' := k') (extra := extra) u z) = z := by
-  by_cases h1 : z.val < (m + 2 * k' + extra)
-  · have hu : cUnmap (k' := k') (extra := extra) u z = ⟨z.val, by omega⟩ := by
-      dsimp only [cUnmap]; rw [dif_pos h1]
-    rw [hu]; apply Fin.ext; dsimp only [cRemap]; rw [dif_pos h1]
-  · have hu : cUnmap (k' := k') (extra := extra) u z =
-        ⟨(m + 2 * k' + extra + k') + (z.val - (m + 2 * k' + extra)), by omega⟩ := by
-      dsimp only [cUnmap]; rw [dif_neg h1, dif_pos hz]
-    rw [hu]; apply Fin.ext; dsimp only [cRemap]
-    rw [dif_neg (by omega), dif_pos (by omega)]; dsimp; omega
-private theorem two_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f : ι → ℝ) {a b : ι} (hab : a ≠ b)
-    (h : ∀ i, i ≠ a → i ≠ b → f i = 0) :
-    ∑ i, f i = f a + f b := by
-  calc
-    ∑ i, f i = ∑ i ∈ ({a, b} : Finset ι), f i := by
-      symm
-      apply Finset.sum_subset (Finset.subset_univ _)
-      intro i _ hi
-      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
-      exact h i hi.1 hi.2
-    _ = f a + f b := by simp [hab]
-
-private theorem two_moment {ι : Type*} [Fintype ι] (p : ι → ℝ × ℝ) (x : ι → ℝ)
-    {a b : ι} (hab : a ≠ b) (h : ∀ i, i ≠ a → i ≠ b → x i = 0) :
-    moment p x =
-      (x a * (p a).1 + x b * (p b).1, x a * (p a).2 + x b * (p b).2) := by
-  classical
-  unfold moment
-  congr 1
-  all_goals exact two_sum _ hab fun i ha hb => by rw [h i ha hb, zero_mul]
 
 private theorem q_value {m k extra : ℕ} (u v : Fin m) (i : Fin (k + 2)) :
     (cQ₀ (k' := k) (extra := extra) u v i).val =
@@ -234,183 +186,6 @@ private theorem path_lt {m k extra : ℕ} (side : Bool) (u v : Fin m) (i : Fin (
   have hv := v.isLt
   cases side <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> split_ifs <;> omega
 
-private theorem ne_path_pair {m k extra : ℕ} (hk : 1 ≤ k) (side : Bool)
-    (u v : Fin m) (i : Fin (k + 1)) :
-    oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ≠
-      oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ := by
-  intro h
-  have hi := i.isLt
-  have hu := u.isLt
-  have hv := v.isLt
-  have e := congrArg Fin.val h
-  rw [oldPath_value, oldPath_value] at e
-  dsimp only at e
-  split_ifs at e <;> omega
-
-private theorem q_internal_zero {m k extra : ℕ} {u v : Fin m}
-    (x : Fin (OldN m k extra) → ℝ) (hx : ∀ w, ¬ retainedOld w → x w = 0)
-    {i : Fin (k + 2)} (h₀ : i.val ≠ 0) (h₁ : i.val ≠ k + 1) :
-    x (cQ₀ (extra := extra) u v i) = 0 := by
-  apply hx
-  change ¬ ((cQ₀ (extra := extra) u v i).val < _ ∨ _ ≤ (cQ₀ (extra := extra) u v i).val)
-  rw [q_value, if_neg h₀, if_neg h₁]
-  have hi := i.isLt
-  omega
-
-set_option maxHeartbeats 800000 in
-private theorem support_old {m k extra : ℕ} {u v : Fin m}
-    {x : Fin (OldN m k extra) → ℝ}
-    (hx : x ∈ RealSet (cTin (k' := k) (extra := extra) u v))
-    (hr : ∀ w, ¬ retainedOld w → x w = 0) :
-    ∃ (side : Bool) (i : Fin (k + 1)), ∀ w, x w ≠ 0 →
-      w = oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ∨
-      w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ := by
-  obtain ⟨_, _, f, hf, hs⟩ := hx
-  have a (side : Bool) (i : Fin k)
-      (hst : ∀ w, x w ≠ 0 →
-        w = cQ₀ (extra := extra) u v (⟨i.val, by omega⟩ : Fin (k + 2)) ∨
-        w = cQ₀ (extra := extra) u v (⟨i.val + 1, by omega⟩ : Fin (k + 2)) ∨
-        w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩) :
-      ∀ w, x w ≠ 0 → w = oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ∨
-        w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ := by
-    intro w hw
-    have hi := i.isLt
-    rcases hst w hw with h | h | h
-    · left
-      rw [h]
-      by_cases h0 : i.val = 0
-      · exact Fin.ext (by rw [q_value, oldPath_value]; simp [h0])
-      · exfalso
-        exact hw (h.symm ▸ q_internal_zero x hr h0 (by dsimp; omega))
-    · exfalso
-      exact hw (h.symm ▸ q_internal_zero x hr (by simp) (by dsimp; omega))
-    · exact Or.inr h
-  have b (side : Bool) (i : Fin k)
-      (hst : ∀ w, x w ≠ 0 →
-        w = cQ₀ (extra := extra) u v (⟨i.val + 1, by omega⟩ : Fin (k + 2)) ∨
-        w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ ∨
-        w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 2, by omega⟩) :
-      ∀ w, x w ≠ 0 → w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ ∨
-        w = oldPath (k := k) (extra := extra) side u v ⟨i.val + 2, by omega⟩ := by
-    intro w hw
-    have hi := i.isLt
-    rcases hst w hw with h | h | h
-    · exact (hw (h.symm ▸ q_internal_zero x hr (by simp) (by dsimp; omega))).elim
-    · exact Or.inl h
-    · exact Or.inr h
-  simp only [cTin, cTinTop, cTinBot, Finset.mem_union, Finset.mem_image,
-    Finset.mem_univ, true_and] at hf
-  rcases hf with (⟨i,rfl⟩ | ⟨i,rfl⟩) | (⟨i,rfl⟩ | ⟨i,rfl⟩)
-  all_goals have hi := i.isLt
-  · exact ⟨true, ⟨i.val, by omega⟩, a true i fun w hw => by
-      simpa only [cTopA₀, oldPath, if_true, Finset.mem_insert, Finset.mem_singleton] using hs w hw⟩
-  · exact ⟨true, ⟨i.val + 1, by omega⟩, b true i fun w hw => by
-      apply (or_congr Iff.rfl or_comm).mp
-      simpa only [cTopB₀, oldPath, if_true, Finset.mem_insert, Finset.mem_singleton] using hs w hw⟩
-  · exact ⟨false, ⟨i.val, by omega⟩, a false i fun w hw => by
-      have h := hs w hw
-      simp only [cBotC₀, Finset.mem_insert, Finset.mem_singleton] at h
-      rcases h with h | h | h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inl h
-      · exact Or.inr (Or.inr h)⟩
-  · exact ⟨false, ⟨i.val + 1, by omega⟩, b false i fun w hw => by
-      simpa only [cBotD₀, oldPath, Bool.false_eq_true, if_false, Finset.mem_insert, Finset.mem_singleton] using hs w hw⟩
-
-private theorem support_new {m k extra : ℕ} {u v : Fin m}
-    {x : Fin (NewN m k extra) → ℝ}
-    (hx : x ∈ RealSet (newStrip (k := k) (extra := extra) u v))
-    (hr : newBoundary u v x) :
-    ∃ (side : Bool) (i : Fin (k + 1)), ∀ z, x z ≠ 0 →
-      z = newPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ∨
-      z = newPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ := by
-  obtain ⟨_, _, f, hf, hs⟩ := hx
-  have ht : x (cTopC m k extra) = 0 := hr.1 _ (by change ¬ (_ + 3 < _ + 3); omega)
-  have hb : x (cBotC m k extra) = 0 := hr.1 _ (by change ¬ (_ + 4 < _ + 3); omega)
-  have centerCase (c : Fin (NewN m k extra)) (hc : x c = 0)
-      (hst : ∀ z, x z ≠ 0 → z = c ∨ z = cu_n u ∨ z = cv_n v) :
-      ∃ (side : Bool) (i : Fin (k + 1)), ∀ z, x z ≠ 0 →
-        z = newPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ∨
-        z = newPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ := by
-    rcases hr.2 with hu | hv
-    · refine ⟨true, ⟨k, by omega⟩, fun z hz => Or.inr ?_⟩
-      have he : z = cv_n v := ((hst z hz).resolve_left (fun h => hz (h.symm ▸ hc))).resolve_left
-        (fun h => hz (h.symm ▸ hu))
-      exact he.trans (Fin.ext (by
-        simp [newPath_value, oldPath_value])).symm
-    · refine ⟨true, ⟨0, by omega⟩, fun z hz => Or.inl ?_⟩
-      have he : z = cu_n u := ((hst z hz).resolve_left (fun h => hz (h.symm ▸ hc))).resolve_right
-        (fun h => hz (h.symm ▸ hv))
-      exact he.trans (Fin.ext (by simp [newPath_value, oldPath_value])).symm
-  simp only [newStrip, cTtop_n, cTbot_n, Finset.mem_union, Finset.mem_insert,
-    Finset.mem_image, Finset.mem_univ, true_and] at hf
-  rcases hf with (rfl | ⟨i,rfl⟩) | (rfl | ⟨i,rfl⟩)
-  · exact centerCase _ ht fun z hz => by simpa using hs z hz
-  · refine ⟨true, i, fun z hz => ?_⟩
-    have h := hs z hz
-    simp only [Finset.mem_insert, Finset.mem_singleton] at h
-    exact h.resolve_left (fun e => hz (e.symm ▸ ht))
-  · exact centerCase _ hb fun z hz => by simpa using hs z hz
-  · refine ⟨false, i, fun z hz => ?_⟩
-    have h := hs z hz
-    simp only [Finset.mem_insert, Finset.mem_singleton] at h
-    exact h.resolve_left (fun e => hz (e.symm ▸ hb))
-
-private theorem old_edge {m k extra : ℕ} (hk : 1 ≤ k) (side : Bool) (u v : Fin m)
-    (i : Fin (k + 1)) :
-    ∃ f ∈ cTin (k' := k) (extra := extra) u v,
-      oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ∈ f ∧
-      oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ ∈ f := by
-  have hi := i.isLt
-  by_cases h0 : i.val = 0
-  · let j : Fin k := ⟨i.val, by omega⟩
-    have hq : cQ₀ (extra := extra) u v (⟨i.val, by omega⟩ : Fin (k + 2)) =
-        oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ :=
-      Fin.ext (by rw [q_value, oldPath_value]; simp [h0])
-    rw [← hq]
-    cases side
-    · refine ⟨cBotC₀ (extra := extra) u v j, ?_, ?_, ?_⟩
-      · exact Finset.mem_union_right _ (Finset.mem_union_left _
-          (Finset.mem_image_of_mem _ (Finset.mem_univ j)))
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-    · refine ⟨cTopA₀ (extra := extra) u v j, ?_, ?_, ?_⟩
-      · exact Finset.mem_union_left _ (Finset.mem_union_left _
-          (Finset.mem_image_of_mem _ (Finset.mem_univ j)))
-      · exact Finset.mem_insert_self _ _
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-  · let j : Fin k := ⟨i.val - 1, by omega⟩
-    have hj₁ : j.val + 1 = i.val := by dsimp [j]; omega
-    have hj₂ : j.val + 2 = i.val + 1 := by dsimp [j]; omega
-    have he₁ : (⟨j.val + 1, by omega⟩ : Fin (k + 2)) = ⟨i.val, by omega⟩ := Fin.ext hj₁
-    have he₂ : (⟨j.val + 2, by omega⟩ : Fin (k + 2)) = ⟨i.val + 1, by omega⟩ := Fin.ext hj₂
-    rw [← he₁, ← he₂]
-    cases side
-    · refine ⟨cBotD₀ (extra := extra) u v j, ?_, ?_, ?_⟩
-      · exact Finset.mem_union_right _ (Finset.mem_union_right _
-          (Finset.mem_image_of_mem _ (Finset.mem_univ j)))
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-    · refine ⟨cTopB₀ (extra := extra) u v j, ?_, ?_, ?_⟩
-      · exact Finset.mem_union_left _ (Finset.mem_union_right _
-          (Finset.mem_image_of_mem _ (Finset.mem_univ j)))
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-      · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-
-private theorem new_edge {m k extra : ℕ} (side : Bool) (u v : Fin m)
-    (i : Fin (k + 1)) :
-    ∃ f ∈ newStrip (k := k) (extra := extra) u v,
-      newPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩ ∈ f ∧
-      newPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩ ∈ f := by
-  cases side
-  · refine ⟨_, Finset.mem_union_right _ (Finset.mem_insert_of_mem
-      (Finset.mem_image_of_mem _ (Finset.mem_univ i))), ?_, ?_⟩
-    · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-    · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-  · refine ⟨_, Finset.mem_union_left _ (Finset.mem_insert_of_mem
-      (Finset.mem_image_of_mem _ (Finset.mem_univ i))), ?_, ?_⟩
-    · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-    · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
 
 private theorem path_lift_drop {m k extra : ℕ} (side : Bool) (u v : Fin m) (i : Fin (k + 2)) :
     let w := oldPath (k := k) (extra := extra) side u v i
@@ -436,92 +211,323 @@ private theorem path_lift_drop {m k extra : ℕ} (side : Bool) (u v : Fin m) (i 
   · exact Fin.ext (by simp only [cUnmap, he, dif_pos hw])
   · simp [oldVertex, newVertex, he, hzt, hzb,
       show ¬ (m + 2 * k + extra ≤ w.val ∧ w.val < m + 2 * k + extra + k) by omega]
+private noncomputable def centerIndex (m k extra : ℕ) (side : Bool) : Fin (NewN m k extra) :=
+  if side then cTopC m k extra else cBotC m k extra
 
-private theorem transfer_edge {ι κ : Type*} [Fintype ι] [Fintype κ]
-    {f : Finset κ} {F : Finset (Finset κ)} (hf : f ∈ F)
-    {a b : ι} {a' b' : κ} (hab : a ≠ b) (hab' : a' ≠ b')
-    (ha' : a' ∈ f) (hb' : b' ∈ f) (p : ι → ℝ × ℝ) (p' : κ → ℝ × ℝ)
-    (hpa : p' a' = p a) (hpb : p' b' = p b)
-    (x : ι → ℝ) (y : κ → ℝ) (hn : ∀ i, 0 ≤ x i) (hs : ∑ i, x i = 1)
-    (hz : ∀ i, i ≠ a → i ≠ b → x i = 0)
-    (hyz : ∀ j, j ≠ a' → j ≠ b' → y j = 0)
-    (hya : y a' = x a) (hyb : y b' = x b) :
-    y ∈ RealSet F ∧ moment p' y = moment p x := by
-  classical
-  constructor
-  · refine ⟨fun j => ?_, ?_, f, hf, ?_⟩
-    · by_cases ha : j = a'
-      · rw [ha, hya]; exact hn _
-      by_cases hb : j = b'
-      · rw [hb, hyb]; exact hn _
-      rw [hyz j ha hb]
-    · rwa [two_sum _ hab' hyz, hya, hyb, ← two_sum _ hab hz]
-    · intro j hj
-      by_cases ha : j = a'
-      · exact ha.symm ▸ ha'
-      by_cases hb : j = b'
-      · exact hb.symm ▸ hb'
-      exact (hj (hyz j ha hb)).elim
-  · rw [two_moment _ _ hab' hyz, two_moment _ _ hab hz, hya, hyb, hpa, hpb]
+private theorem fan_boundary_face {m k extra : ℕ} (side : Bool) (u v : Fin m)
+    (i : Fin (k + 1)) :
+    ({centerIndex m k extra side, newPath (extra := extra) side u v ⟨i.val, by omega⟩,
+        newPath (extra := extra) side u v ⟨i.val + 1, by omega⟩} :
+        Finset (Fin (NewN m k extra))) ∈ newStrip (k := k) (extra := extra) u v := by
+  cases side
+  · exact Finset.mem_union_right _ (Finset.mem_insert_of_mem
+      (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
+  · exact Finset.mem_union_left _ (Finset.mem_insert_of_mem
+      (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
+private theorem old_a_face {m k extra : ℕ} (side : Bool) (u v : Fin m) (i : Fin k) :
+    ({cQ₀ (extra := extra) u v ⟨i.val, by omega⟩,
+      cQ₀ (extra := extra) u v ⟨i.val + 1, by omega⟩,
+      oldPath (extra := extra) side u v ⟨i.val + 1, by omega⟩} :
+      Finset (Fin (OldN m k extra))) ∈ cTin (k' := k) (extra := extra) u v := by
+  cases side
+  · have h := Finset.mem_union_right (cTinTop (extra := extra) u v)
+      (Finset.mem_union_left
+        (Finset.univ.image (cBotD₀ (extra := extra) u v))
+        (Finset.mem_image_of_mem (cBotC₀ (extra := extra) u v) (Finset.mem_univ i)))
+    change cBotC₀ (extra := extra) u v i ∈ cTin u v at h
+    convert h using 1
+    ext w
+    simp only [cBotC₀, oldPath, Bool.false_eq_true, if_false, Finset.mem_insert, Finset.mem_singleton]
+    tauto
+  · exact Finset.mem_union_left _ (Finset.mem_union_left _
+      (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
 
-theorem boundary_coordinates : BoundaryData := by
-  intro m k extra hk u v huv
-  dsimp only
+private theorem old_b_face {m k extra : ℕ} (side : Bool) (u v : Fin m) (i : Fin k) :
+    ({cQ₀ (extra := extra) u v ⟨i.val + 1, by omega⟩,
+      oldPath (extra := extra) side u v ⟨i.val + 1, by omega⟩,
+      oldPath (extra := extra) side u v ⟨i.val + 2, by omega⟩} :
+      Finset (Fin (OldN m k extra))) ∈ cTin (k' := k) (extra := extra) u v := by
+  cases side
+  · exact Finset.mem_union_right _ (Finset.mem_union_right _
+      (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
+  · have h := Finset.mem_union_left (cTinBot (extra := extra) u v)
+      (Finset.mem_union_right
+        (Finset.univ.image (cTopA₀ (extra := extra) u v))
+        (Finset.mem_image_of_mem (cTopB₀ (extra := extra) u v) (Finset.mem_univ i)))
+    change cTopB₀ (extra := extra) u v i ∈ cTin u v at h
+    convert h using 1
+    ext w
+    simp only [cTopB₀, oldPath, if_true, Finset.mem_insert, Finset.mem_singleton]
+    tauto
+
+variable {m k extra : ℕ}
+
+private theorem from_old (u : Fin m) (w : Fin (OldN m k extra)) (hw : retainedOld w) :
+    retainedNew (cRemap u w) ∧ cUnmap u (cRemap u w) = w := by
+  have := w.isLt
+  unfold retainedOld at hw
+  unfold retainedNew
+  dsimp only [OldN] at *
+  unfold cRemap
+  split_ifs with h
+  · exact ⟨by dsimp; omega, Fin.ext (by simp [cUnmap, h])⟩
+  · constructor
+    · dsimp; omega
+    · apply Fin.ext
+      unfold cUnmap
+      dsimp
+      split_ifs <;> dsimp <;> omega
+  · omega
+
+private theorem from_new (u : Fin m) (z : Fin (NewN m k extra)) (hz : retainedNew z) :
+    retainedOld (cUnmap u z) ∧ cRemap u (cUnmap u z) = z := by
+  unfold retainedNew at hz
+  unfold retainedOld
+  unfold cUnmap
+  split_ifs with h
+  · exact ⟨Or.inl h, Fin.ext (by simp [cRemap, h])⟩
+  · constructor
+    · dsimp; omega
+    · apply Fin.ext
+      unfold cRemap
+      dsimp
+      split_ifs <;> dsimp <;> omega
+
+private theorem same_position (u v : Fin m) (w : Fin (OldN m k extra)) (hw : retainedOld w) :
+    oldVertex u v w = newVertex u v (cRemap u w) := by
+  have hz := (from_old u w hw).1
+  have ht : cRemap u w ≠ cTopC m k extra := by
+    intro e
+    rw [e] at hz
+    exact (lt_irrefl _) hz
+  have hb : cRemap u w ≠ cBotC m k extra := by
+    intro e
+    rw [e] at hz
+    simp [retainedNew] at hz
+  unfold retainedOld at hw
+  unfold oldVertex newVertex
+  rw [if_neg ht, if_neg hb, if_neg (by omega)]
+  rcases hw with h | h
+  · simp [cRemap,h]
+  · have h' : ¬ w.val < m + 2*k + extra := by omega
+    have hu := u.isLt
+    have hv := v.isLt
+    simp only [cRemap, dif_neg h', dif_pos h, boundaryVertex]
+    split_ifs <;> first | rfl | omega
+
+-- Equality of sums on the retained indices, first for weights, then for both moments.
+private theorem remap_sum (u : Fin m) (y : Fin (OldN m k extra) → ℝ)
+    (x : Fin (NewN m k extra) → ℝ)
+    (hy : ∀ w, ¬ retainedOld w → y w = 0)
+    (hx : ∀ z, ¬ retainedNew z → x z = 0)
+    (e : ∀ w, retainedOld w → y w = x (cRemap u w)) : ∑ w, y w = ∑ z, x z := by
+  rw [← Finset.sum_subset (Finset.filter_subset retainedOld Finset.univ)
+      (fun w h hw => hy w (fun h' => hw (Finset.mem_filter.mpr ⟨h,h'⟩))),
+    ← Finset.sum_subset (Finset.filter_subset retainedNew Finset.univ)
+      (fun z h hz => hx z (fun h' => hz (Finset.mem_filter.mpr ⟨h,h'⟩)))]
+  exact Finset.sum_bij' (fun w _ => cRemap u w) (fun z _ => cUnmap u z)
+    (fun w hw => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (from_old u w (Finset.mem_filter.mp hw).2).1⟩)
+    (fun z hz => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (from_new u z (Finset.mem_filter.mp hz).2).1⟩)
+    (fun w hw => (from_old u w (Finset.mem_filter.mp hw).2).2)
+    (fun z hz => (from_new u z (Finset.mem_filter.mp hz).2).2)
+    (fun w hw => e w (Finset.mem_filter.mp hw).2)
+
+private theorem moments (u v : Fin m) (y : Fin (OldN m k extra) → ℝ)
+    (x : Fin (NewN m k extra) → ℝ)
+    (hy : ∀ w, ¬ retainedOld w → y w = 0)
+    (hx : ∀ z, ¬ retainedNew z → x z = 0)
+    (e : ∀ w, retainedOld w → y w = x (cRemap u w)) :
+    moment (oldVertex u v) y = moment (newVertex u v) x := by
+  unfold moment
+  apply Prod.ext <;> dsimp only <;>
+    exact remap_sum u _ _ (fun w hw => by rw [hy w hw, zero_mul])
+      (fun z hz => by rw [hx z hz, zero_mul]) (fun w hw => by rw [e w hw, same_position u v w hw])
+
+private theorem first_path (s : Bool) (u v : Fin m) :
+    oldPath (k := k) (extra := extra) s u v ⟨0, by omega⟩ = cu₀ u := by
+  apply Fin.ext
+  rw [oldPath_value, if_pos rfl]
+
+private theorem old_pair (hk : 1 ≤ k) (s : Bool) (u v : Fin m) (i : Fin (k+1)) :
+    ∃ T ∈ cTin (k' := k) (extra := extra) u v,
+    oldPath (k := k) (extra := extra) s u v ⟨i.val, by omega⟩ ∈ T ∧
+    oldPath (k := k) (extra := extra) s u v ⟨i.val+1, by omega⟩ ∈ T := by
+  rcases i with ⟨_ | n, hn⟩
+  · have hq : cQ₀ (k' := k) (extra := extra) u v ⟨0, by omega⟩ = cu₀ u := by
+      apply Fin.ext
+      rw [q_value, if_pos rfl]
+    refine ⟨_, old_a_face (extra := extra) s u v ⟨0,hk⟩, ?_, ?_⟩
+    · rw [first_path, ← hq]
+      exact Finset.mem_insert_self _ _
+    · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
+  · refine ⟨_, old_b_face (extra := extra) s u v ⟨n, by omega⟩, ?_, ?_⟩
+    · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+    · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
+
+private theorem unmap_pair (hk : 1 ≤ k) (s : Bool) (u v : Fin m) (i : Fin (k+1)) :
+    ∃ T ∈ cTin (k' := k) (extra := extra) u v,
+    cUnmap u (newPath (k := k) (extra := extra) s u v ⟨i.val, by omega⟩) ∈ T ∧
+    cUnmap u (newPath (k := k) (extra := extra) s u v ⟨i.val+1, by omega⟩) ∈ T := by
+  have he (j : Fin (k+2)) : cUnmap u (newPath (extra := extra) s u v j) =
+      oldPath (extra := extra) s u v j := (path_lift_drop s u v j).2.2.2.1
+  simp only [he]
+  exact old_pair hk s u v i
+
+-- Remove the fan center. On the central triangle, at most one endpoint
+-- carries any weight, so choose the first or the last outer edge.
+private theorem lift_face (hk : 1 ≤ k) (u v : Fin m) (x : Fin (NewN m k extra) → ℝ)
+    (hx : x ∈ RealSet (newStrip u v)) (h : newBoundary u v x) :
+    ∃ T ∈ cTin (k' := k) (extra := extra) u v, ∀ w, liftWeights u x w ≠ 0 → w ∈ T := by
+  have hs : ∃ T ∈ cTin (k' := k) (extra := extra) u v, ∀ z, x z ≠ 0 → cUnmap u z ∈ T := by
+    obtain ⟨U, hU, hU'⟩ := hx.2.2
+    have hc : x (cTopC m k extra) = 0 ∧ x (cBotC m k extra) = 0 :=
+      ⟨h.1 _ (by simp [retainedNew]), h.1 _ (by simp [retainedNew])⟩
+    have base (z) (hz : x z = 0)
+        (he : U = {z, cu_n (k' := k) (extra := extra) u, cv_n v}) :
+        ∃ T ∈ cTin (k' := k) (extra := extra) u v, ∀ w, x w ≠ 0 → cUnmap u w ∈ T := by
+      rw [he] at hU'
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hU'
+      rcases h.2 with hu | hv
+      · obtain ⟨T, ht, _, hb⟩ := unmap_pair (extra := extra) hk true u v ⟨k,by omega⟩
+        have hlast : newPath (k := k) (extra := extra) true u v ⟨k+1, by omega⟩ = cv_n v := by
+          simp [newPath, cL_n]
+        rw [hlast] at hb
+        refine ⟨T,ht,fun w hw => ?_⟩
+        rcases hU' w hw with rfl | rfl | rfl
+        · exact (hw hz).elim
+        · exact (hw hu).elim
+        · exact hb
+      · obtain ⟨T, ht, ha, _⟩ := unmap_pair (extra := extra) hk true u v ⟨0,by omega⟩
+        refine ⟨T,ht,fun w hw => ?_⟩
+        rcases hU' w hw with rfl | rfl | rfl
+        · exact (hw hz).elim
+        · exact ha
+        · exact (hw hv).elim
+    have side (s : Bool) (z) (hz : x z = 0) (i : Fin (k+1))
+        (he : {z, newPath (extra := extra) s u v ⟨i.val,by omega⟩,
+          newPath (extra := extra) s u v ⟨i.val+1,by omega⟩} = U) :
+        ∃ T ∈ cTin (k' := k) (extra := extra) u v, ∀ w, x w ≠ 0 → cUnmap u w ∈ T := by
+      obtain ⟨T, ht, ha, hb⟩ := unmap_pair (extra := extra) hk s u v i
+      rw [← he] at hU'
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hU'
+      refine ⟨T, ht, fun w hw => ?_⟩
+      rcases hU' w hw with rfl | rfl | rfl
+      · exact (hw hz).elim
+      · exact ha
+      · exact hb
+    simp only [newStrip, cTtop_n, cTbot_n, Finset.mem_union, Finset.mem_insert,
+      Finset.mem_image] at hU
+    rcases hU with (hU | ⟨i,_,hi⟩) | (hU | ⟨i,_,hi⟩)
+    · exact base _ hc.1 hU
+    · exact side true _ hc.1 i hi
+    · exact base _ hc.2 hU
+    · exact side false _ hc.2 i hi
+  obtain ⟨T,ht,hT⟩ := hs
+  refine ⟨T,ht,fun w hw => ?_⟩
+  unfold liftWeights at hw
+  split_ifs at hw with he
+  · simpa only [(from_old u w he).2] using hT _ hw
+  · exact (hw rfl).elim
+
+-- In an old triangle every interior vertex of the broken arc has weight zero.
+private theorem drop_face (u v : Fin m) (y : Fin (OldN m k extra) → ℝ)
+    (hy : y ∈ RealSet (cTin u v)) (h : ∀ w, ¬ retainedOld w → y w = 0) :
+    ∃ U ∈ newStrip (k := k) (extra := extra) u v, ∀ z, dropWeights u y z ≠ 0 → z ∈ U := by
+  let Q : Fin (k+2) → Fin (OldN m k extra) := cQ₀ (extra := extra) u v
+  let P (s : Bool) : Fin (k+2) → Fin (OldN m k extra) := oldPath (extra := extra) s u v
+  have zero (i : Fin (k+2)) (hi : 0 < i.val) (hk : i.val ≤ k) : y (Q i) = 0 := by
+    apply h
+    unfold retainedOld Q
+    rw [q_value, if_neg (by omega), if_neg (by omega)]
+    omega
+  have ep (s : Bool) (i : Fin (k+2)) : cRemap u (P s i) = newPath (extra := extra) s u v i :=
+    (path_lift_drop s u v i).2.2.1
+  let Good := ∃ U ∈ newStrip (k := k) (extra := extra) u v, ∀ w, y w ≠ 0 → cRemap u w ∈ U
+  have A (s : Bool) (i : Fin k)
+      (hs : ∀ w, y w ≠ 0 → w = Q ⟨i.val,by omega⟩ ∨ w = Q ⟨i.val+1,by omega⟩ ∨
+        w = P s ⟨i.val+1,by omega⟩) : Good := by
+    refine ⟨_, fan_boundary_face (extra := extra) s u v ⟨i.val,by omega⟩, fun w hw => ?_⟩
+    rcases hs w hw with rfl | rfl | rfl
+    · have h0 : i.val = 0 := by
+        by_contra hn
+        exact hw (zero _ (by dsimp; omega) (by dsimp; omega))
+      have he : Q ⟨i.val,by omega⟩ = P s ⟨i.val,by omega⟩ := by
+        apply Fin.ext
+        unfold Q P
+        rw [q_value, oldPath_value, if_pos h0, if_pos h0]
+      rw [he, ep]
+      exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+    · exact (hw (zero _ (by dsimp; omega) (by dsimp; omega))).elim
+    · rw [ep]
+      exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
+  have B (s : Bool) (i : Fin k)
+      (hs : ∀ w, y w ≠ 0 → w = Q ⟨i.val+1,by omega⟩ ∨ w = P s ⟨i.val+1,by omega⟩ ∨
+        w = P s ⟨i.val+2,by omega⟩) : Good := by
+    refine ⟨_, fan_boundary_face (extra := extra) s u v ⟨i.val+1,by omega⟩, fun w hw => ?_⟩
+    rcases hs w hw with rfl | rfl | rfl
+    · exact (hw (zero _ (by dsimp; omega) (by dsimp; omega))).elim
+    · rw [ep]
+      exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+    · rw [ep]
+      exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
+  have hg : Good := by
+    obtain ⟨T,ht,hT⟩ := hy.2.2
+    simp only [cTin, cTinTop, cTinBot, Finset.mem_union, Finset.mem_image] at ht
+    rcases ht with (⟨i,_,rfl⟩ | ⟨i,_,rfl⟩) | (⟨i,_,rfl⟩ | ⟨i,_,rfl⟩)
+    · apply A true i
+      simp only [cTopA₀, Finset.mem_insert, Finset.mem_singleton] at hT
+      exact hT
+    · apply B true i
+      intro w hw
+      have hh := hT w hw
+      simp only [cTopB₀, Finset.mem_insert, Finset.mem_singleton] at hh
+      exact hh.imp_right Or.symm
+    · apply A false i
+      intro w hw
+      have hh := hT w hw
+      simp only [cBotC₀, Finset.mem_insert, Finset.mem_singleton] at hh
+      exact or_left_comm.mp hh
+    · apply B false i
+      simp only [cBotD₀, Finset.mem_insert, Finset.mem_singleton] at hT
+      exact hT
+  obtain ⟨U,hu,hU⟩ := hg
+  refine ⟨U,hu,fun z hz => ?_⟩
+  unfold dropWeights at hz
+  split_ifs at hz with he
+  · simpa only [(from_new u z he).2] using hU _ hz
+  · exact (hz rfl).elim
+
+private theorem compatible : BoundaryData := by
+  intro m k extra hk u v _ S R A B
   constructor
-  · intro x hx hr
-    obtain ⟨side, i, hi⟩ := support_new hx hr
-    have hi' := i.isLt
-    let a := oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩
-    let b := oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩
-    let a' := newPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩
-    let b' := newPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩
-    have hab : a ≠ b := ne_path_pair hk side u v i
-    obtain ⟨ha, ha', har, has, hap⟩ := path_lift_drop (extra := extra) side u v (⟨i.val, by omega⟩ : Fin (k + 2))
-    obtain ⟨hb, hb', hbr, hbs, hbp⟩ := path_lift_drop (extra := extra) side u v (⟨i.val+1, by omega⟩ : Fin (k + 2))
-    have hab' : a' ≠ b' := fun e => hab (has.symm.trans ((congrArg (cUnmap u) e).trans hbs))
-    obtain ⟨f, hf, hfa, hfb⟩ := old_edge (extra := extra) hk side u v i
-    apply transfer_edge hf hab' hab hfa hfb _ _ hap hbp x (liftWeights u x) hx.1 hx.2.1
-    · intro z hza hzb
-      by_contra hn
-      exact (hi z hn).elim hza hzb
-    · intro w hwa hwb
+  · intro x hx h
+    have hz : ∀ w, ¬retainedOld w → liftWeights u x w = 0 :=
+      fun w hw => if_neg hw
+    have e : ∀ w, retainedOld w → liftWeights u x w = x (cRemap u w) :=
+      fun w hw => if_pos hw
+    refine ⟨⟨?_, ?_, lift_face hk u v x hx h⟩, moments u v _ _ hz h.1 e⟩
+    · intro w
       unfold liftWeights
-      split_ifs with hw
-      · by_contra hn
-        rcases hi _ hn with h | h
-        · exact hwa ((cUnmap_cRemap u w hw).symm.trans ((congrArg (cUnmap u) h).trans has))
-        · exact hwb ((cUnmap_cRemap u w hw).symm.trans ((congrArg (cUnmap u) h).trans hbs))
-      · rfl
-    · exact (if_pos ha).trans (congrArg x har)
-    · exact (if_pos hb).trans (congrArg x hbr)
-  · intro y hy hr
-    obtain ⟨side, i, hi⟩ := support_old hy hr
-    have hi' := i.isLt
-    let a := oldPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩
-    let b := oldPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩
-    let a' := newPath (k := k) (extra := extra) side u v ⟨i.val, by omega⟩
-    let b' := newPath (k := k) (extra := extra) side u v ⟨i.val + 1, by omega⟩
-    have hab : a ≠ b := ne_path_pair hk side u v i
-    obtain ⟨ha, ha', har, has, hap⟩ := path_lift_drop (extra := extra) side u v (⟨i.val, by omega⟩ : Fin (k + 2))
-    obtain ⟨hb, hb', hbr, hbs, hbp⟩ := path_lift_drop (extra := extra) side u v (⟨i.val+1, by omega⟩ : Fin (k + 2))
-    have hab' : a' ≠ b' := fun e => hab (has.symm.trans ((congrArg (cUnmap u) e).trans hbs))
-    obtain ⟨f, hf, hfa, hfb⟩ := new_edge (extra := extra) side u v i
-    apply transfer_edge hf hab hab' hfa hfb _ _ hap.symm hbp.symm y (dropWeights u y) hy.1 hy.2.1
-    · intro w hwa hwb
-      by_contra hn
-      exact (hi w hn).elim hwa hwb
-    · intro z hza hzb
+      split
+      · exact hx.1 _
+      · exact le_rfl
+    · exact (remap_sum u _ _ hz h.1 e).trans hx.2.1
+  · intro y hy h
+    have hz : ∀ z, ¬retainedNew z → dropWeights u y z = 0 :=
+      fun z he => if_neg he
+    have e : ∀ w, retainedOld w → y w = dropWeights u y (cRemap u w) := by
+      intro w hw
+      have hr := from_old u w hw
+      rw [dropWeights, if_pos hr.1, hr.2]
+    refine ⟨⟨?_, ?_, drop_face u v y hy h⟩, (moments u v _ _ h hz e).symm⟩
+    · intro z
       unfold dropWeights
-      split_ifs with hz
-      · by_contra hn
-        rcases hi _ hn with h | h
-        · exact hza ((cRemap_cUnmap u z hz).symm.trans ((congrArg (cRemap u) h).trans har))
-        · exact hzb ((cRemap_cUnmap u z hz).symm.trans ((congrArg (cRemap u) h).trans hbr))
-      · rfl
-    · exact (if_pos ha').trans (congrArg y has)
-    · exact (if_pos hb').trans (congrArg y hbs)
+      split
+      · exact hy.1 _
+      · exact le_rfl
+    · exact (remap_sum u _ _ h hz e).symm.trans hy.2.1
 
-end OMA.P_mo_424953_R1_H3_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2_H4_R1_H2_R1_H3
+end BoundaryCompatibility
 
-theorem OMA.solution : OMA.R_mo_424953_R1_H3_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2_H4_R1_H2_R1.H3 :=
-  OMA.P_mo_424953_R1_H3_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2_H4_R1_H2_R1_H3.boundary_coordinates
+theorem OMA.solution : OMA.R_mo_424953_R1_H3_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2_H4_R1_H2_R1.H3 := by
+  exact BoundaryCompatibility.compatible
