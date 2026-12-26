@@ -1,767 +1,897 @@
-import OMAReductions.R_topp_2_quadratic_kinetic_voronoi_R1
-
 -- Credit: @bigdegenenergy
+-- Credit: @longvvy
+import OMAReductions.R_topp_2_quadratic_kinetic_voronoi_R1
 
 open OMA.S_topp_2_quadratic_kinetic_voronoi
 open Set Filter Topology
 
+namespace KineticBisectors
+
 noncomputable section
 
-private def B (p q : Pt) : ℝ := q 0 ^ 2 + q 1 ^ 2 - (p 0 ^ 2 + p 1 ^ 2)
-private def L (x p q : Pt) : ℝ := -2 * (x 0 * (q 0 - p 0) + x 1 * (q 1 - p 1))
-private def H (x : Pt) (z : ℝ) (p q : Pt) : ℝ := z * B p q + L x p q
-private def vec (a b : ℝ) : Pt := WithLp.toLp 2 ![a,b]
-@[local simp] private lemma vec0 (a b : ℝ) : vec a b 0 = a := rfl
-@[local simp] private lemma vec1 (a b : ℝ) : vec a b 1 = b := rfl
-@[local simp] private lemma addc (p q : Pt) (i : Fin 2) : (p+q) i = p i + q i := rfl
-@[local simp] private lemma subc (p q : Pt) (i : Fin 2) : (p-q) i = p i - q i := rfl
-@[local simp] private lemma smulc (a : ℝ) (p : Pt) (i : Fin 2) : (a • p) i = a * p i := rfl
-@[local simp] private lemma zeroc (i : Fin 2) : (0 : Pt) i = 0 := rfl
+variable {n : ℕ}
 
-private lemma xyext {p q : Pt} (h0 : p 0 = q 0) (h1 : p 1 = q 1) : p = q := by
-  ext i
-  fin_cases i <;> assumption
+def gap (x a b : Pt) : ℝ := dist x b ^ 2 - dist x a ^ 2
 
-private lemma dsq (x p : Pt) : dist x p ^ 2 = (x 0 - p 0)^2 + (x 1 - p 1)^2 := by
-  rw [EuclideanSpace.dist_eq]
-  rw [Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
-  simp [Fin.sum_univ_two, Real.dist_eq, sq_abs]
+lemma gap_zero {x a b : Pt} : gap x a b = 0 ↔ dist x b = dist x a := by
+  rw [gap, sub_eq_zero, sq_eq_sq₀ dist_nonneg dist_nonneg]
 
-private lemma hdist (x p q : Pt) : H x 1 p q = dist x q ^ 2 - dist x p ^ 2 := by
-  rw [dsq, dsq]
-  unfold H B L
+lemma gap_pos {x a b : Pt} : 0 < gap x a b ↔ dist x a < dist x b := by
+  rw [gap, sub_pos, sq_lt_sq₀ dist_nonneg dist_nonneg]
+
+lemma d2 (x a : Pt) : dist x a ^ 2 = (x 0 - a 0)^2 + (x 1 - a 1)^2 := by
+  simp [dist_eq_norm, EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_two]
+
+def normal (a b : Pt) : Pt := !₂[a 1 - b 1, b 0 - a 0]
+
+def mid (a b : Pt) : Pt := (1/2 : ℝ) • (a + b)
+
+def bis (a b : Pt) (u : ℝ) : Pt := mid a b + u • normal a b
+
+lemma normal_ne {a b : Pt} (h : a ≠ b) : normal a b ≠ 0 := by
+  intro e
+  have e0 := congrArg (fun p : Pt => p 0) e
+  have e1 := congrArg (fun p : Pt => p 1) e
+  simp [normal] at e0 e1
+  exact h (by ext l; fin_cases l <;> simp [sub_eq_zero.mp e0, sub_eq_zero.mp e1])
+
+lemma shift_gap (x a b c : Pt) (u : ℝ) :
+    gap (x + u • normal a b) a c = gap x a c - u * (2 * orient a b c) := by
+  simp [gap, d2, normal, orient]
   ring
 
-private lemma hself (x : Pt) (z : ℝ) (p : Pt) : H x z p p = 0 := by simp [H,B,L]
-private lemma hscale (a z : ℝ) (x p q : Pt) : H (a • x) (a*z) p q = a * H x z p q := by
-  simp [H,L]; ring
-private lemma hadd (x y : Pt) (z w : ℝ) (p q : Pt) :
-    H (x+y) (z+w) p q = H x z p q + H y w p q := by
-  simp [H,L]; ring
-private lemma hchain (x : Pt) (z : ℝ) (p q r : Pt) :
-    H x z p r = H x z p q + H x z q r := by unfold H B L; ring
-private lemma c_coord (i : Fin 2) : Continuous (fun x : Pt => x i) :=
-  PiLp.continuous_apply 2 (fun _ : Fin 2 => ℝ) i
-private lemma c_vec {X : Type*} [TopologicalSpace X] {a b : X → ℝ}
-    (ha : Continuous a) (hb : Continuous b) : Continuous (fun t => vec (a t) (b t)) := by
-  apply (PiLp.continuous_toLp 2 (fun _ : Fin 2 => ℝ)).comp
-  apply continuous_pi
-  intro i
-  fin_cases i
-  · exact ha
-  · exact hb
+lemma bis_gap (a b c : Pt) (u : ℝ) :
+    gap (bis a b u) a c = gap (mid a b) a c - u * (2 * orient a b c) :=
+  shift_gap _ _ _ _ _
 
-private lemma c_H {X : Type*} [TopologicalSpace X] {x p q : X → Pt} {z : X → ℝ}
-    (hx : Continuous x) (hz : Continuous z) (hp : Continuous p) (hq : Continuous q) :
-    Continuous (fun t => H (x t) (z t) (p t) (q t)) := by
-  have xp (i : Fin 2) : Continuous (fun t => x t i) := (c_coord i).comp hx
-  have pp (i : Fin 2) : Continuous (fun t => p t i) := (c_coord i).comp hp
-  have qp (i : Fin 2) : Continuous (fun t => q t i) := (c_coord i).comp hq
-  unfold H B L
+lemma bis_zero (a b : Pt) (u : ℝ) : gap (bis a b u) a b = 0 := by
+  rw [bis_gap]
+  simp [gap, d2, mid, orient]
+  ring
+
+lemma swap (a b c : Pt) : orient b a c = -orient a b c := by
+  unfold orient
+  ring
+
+
+lemma on_bis {x a b : Pt} (h : a ≠ b) (e : gap x a b = 0) :
+    ∃ u, x = bis a b u := by
+  have eq : (x 0 - mid a b 0) * (b 0 - a 0) +
+      (x 1 - mid a b 1) * (b 1 - a 1) = 0 := by
+    simp [gap, d2, mid] at e ⊢
+    linear_combination -e / 2
+  by_cases hn : b 0 - a 0 = 0
+  · have hv : a 1 - b 1 ≠ 0 := by
+      intro hv
+      apply h
+      ext l
+      fin_cases l <;> simp [sub_eq_zero.mp hn, sub_eq_zero.mp hv]
+    have he := (mul_eq_zero.mp (by simpa [hn] using eq :
+        (x 1 - mid a b 1) * (b 1 - a 1) = 0)).resolve_right (sub_ne_zero.mpr (sub_ne_zero.mp hv).symm)
+    refine ⟨(x 0 - mid a b 0) / (a 1 - b 1), ?_⟩
+    ext l
+    fin_cases l <;> simp [bis, normal, hn, div_mul_cancel₀ _ hv]
+    linarith
+  · refine ⟨(x 1 - mid a b 1) / (b 0 - a 0), ?_⟩
+    ext l
+    fin_cases l <;> simp [bis, normal, div_mul_cancel₀ _ hn]
+    field_simp
+    linear_combination eq
+
+def center (a b c : Pt) : Pt :=
+  bis a b (gap (mid a b) a c / (2 * orient a b c))
+
+lemma center_left (a b c : Pt) : gap (center a b c) a b = 0 := bis_zero _ _ _
+
+lemma center_right {a b c : Pt} (ho : orient a b c ≠ 0) :
+    gap (center a b c) a c = 0 := by
+  rw [center, bis_gap, div_mul_cancel₀ _ (by exact mul_ne_zero two_ne_zero ho), sub_self]
+
+lemma center_unique {x a b c : Pt} (hab : a ≠ b) (ho : orient a b c ≠ 0)
+    (eb : gap x a b = 0) (ec : gap x a c = 0) : x = center a b c := by
+  obtain ⟨u, rfl⟩ := on_bis hab eb
+  rw [bis_gap] at ec
+  exact congrArg (bis a b) ((eq_div_iff (mul_ne_zero two_ne_zero ho)).mpr
+    (sub_eq_zero.mp ec).symm)
+
+def Near (P : Fin n → Pt) (i : Fin n) (x : Pt) : Prop :=
+  ∀ k, 0 ≤ gap x (P i) (P k)
+
+def Triple (i j k : Fin n) : Prop := i ≠ j ∧ i ≠ k ∧ j ≠ k
+
+def Clean (P : Fin n → Pt) : Prop :=
+  ∀ i j k, Triple i j k → ∀ x, Near P i x →
+    gap x (P i) (P j) = 0 → gap x (P i) (P k) = 0 →
+    ∀ l, l ≠ i → l ≠ j → l ≠ k → 0 < gap x (P i) (P l)
+
+structure Regular (P : Fin n → Pt) : Prop where
+  inj : Function.Injective P
+  flat : ∀ i j k, Triple i j k → orient (P i) (P j) (P k) ≠ 0
+  clean : Clean P
+
+def RaySide (P : Fin n → Pt) (i j : Fin n) : Prop :=
+  ∀ k, k ≠ i → k ≠ j → orient (P i) (P j) (P k) < 0
+
+def Vertex (P : Fin n → Pt) (i j k : Fin n) : Prop :=
+  Near P i (center (P i) (P j) (P k))
+
+variable {P : Fin n → Pt} {i j k : Fin n} {x : Pt}
+
+lemma near_swap (hx : Near P i x) (e : gap x (P i) (P j) = 0) : Near P j x := by
+  intro k
+  unfold gap at e ⊢
+  rw [sub_eq_zero.mp e]
+  exact hx k
+
+lemma not_side (h : Regular P) (ij : i ≠ j) (hs : ¬ RaySide P i j) :
+    ∃ k, 0 < 2 * orient (P i) (P j) (P k) := by
+  unfold RaySide at hs
+  push Not at hs
+  obtain ⟨k, ki, kj, hk⟩ := hs
+  exact ⟨k, mul_pos zero_lt_two (lt_of_le_of_ne hk (h.flat i j k ⟨ij, ki.symm, kj.symm⟩).symm)⟩
+
+
+/-- Follow a line in the closed cell to its first blocking inequality. -/
+lemma reach (hx : Near P i x) (j : Fin n) (s : ℝ)
+    (hd : ∃ k, 0 < s * (2 * orient (P i) (P j) (P k))) :
+    ∃ t : ℝ, 0 ≤ t ∧ ∃ k, Triple i j k ∧
+      Near P i (x + (t*s) • normal (P i) (P j)) ∧
+      gap (x + (t*s) • normal (P i) (P j)) (P i) (P k) = 0 := by
+  let b := fun k => s * (2 * orient (P i) (P j) (P k))
+  let a := fun k => gap x (P i) (P k)
+  let S := Finset.univ.filter fun k => 0 < b k
+  have mem (k) : k ∈ S ↔ 0 < b k := by simp [S]
+  obtain ⟨l, hl⟩ := hd
+  obtain ⟨k, hk, hm⟩ := Finset.exists_min_image S (fun k => a k / b k)
+    ⟨l, (mem l).2 hl⟩
+  have hb := (mem k).1 hk
+  have ht : 0 ≤ a k / b k := div_nonneg (hx k) hb.le
+  have tri : Triple i j k := by
+    unfold Triple
+    refine ⟨?_, ?_, ?_⟩ <;> intro eq <;> subst_vars <;>
+      simp [b, orient, mul_comm] at hb
+  refine ⟨_, ht, k, tri, ?_, ?_⟩
+  · intro m
+    rw [shift_gap, mul_assoc, sub_nonneg]
+    change a k / b k * b m ≤ a m
+    by_cases hp : 0 < b m
+    · exact (le_div_iff₀ hp).mp (hm m ((mem m).2 hp))
+    · exact (mul_nonpos_of_nonneg_of_nonpos ht (le_of_not_gt hp)).trans (hx m)
+  · rw [shift_gap, mul_assoc]
+    exact sub_eq_zero.mpr (div_mul_cancel₀ (a k) hb.ne').symm
+
+def Hull (P : Fin n → Pt) (i j : Fin n) := RaySide P i j ∨ RaySide P j i
+
+lemma pair_bound (h : Regular P) (ij : i ≠ j) (hs : ¬ Hull P i j) :
+    ∃ R : ℝ, ∀ y, Near P i y → gap y (P i) (P j) = 0 → ‖y‖ ≤ R := by
+  obtain ⟨k, hk⟩ := not_side h ij (fun e => hs (.inl e))
+  obtain ⟨l, hl⟩ := not_side h ij.symm (fun e => hs (.inr e))
+  rw [swap] at hl
+  have hl' : 2 * orient (P i) (P j) (P l) < 0 := by linarith
+  let a := mid (P i) (P j)
+  let d := normal (P i) (P j)
+  let f := fun k => gap a (P i) (P k) / (2 * orient (P i) (P j) (P k))
+  refine ⟨‖a‖ + max (f k) (-(f l)) * ‖d‖, ?_⟩
+  intro y hy ey
+  obtain ⟨u, rfl⟩ := on_bis (h.inj.ne ij) ey
+  have h1 := hy k
+  have h2 := hy l
+  rw [bis_gap, sub_nonneg] at h1 h2
+  have lo : f l ≤ u := (div_le_iff_of_neg hl').mpr h2
+  have hi : u ≤ f k := (le_div_iff₀ hk).mpr h1
+  have hu : |u| ≤ max (f k) (-(f l)) :=
+    abs_le.mpr ⟨neg_le.mpr ((neg_le_neg lo).trans (le_max_right _ _)),
+      hi.trans (le_max_left _ _)⟩
+  apply (norm_add_le a (u • d)).trans
+  rw [norm_smul, Real.norm_eq_abs]
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_right hu (norm_nonneg _))
+
+
+def Label (P : Fin n → Pt) (s : Finset (Fin n)) (x : Pt) : Prop :=
+  ∃ r : ℝ, (∀ i ∈ s, dist x (P i) = r) ∧ ∀ k ∉ s, r < dist x (P k)
+
+def Far (P : Fin n → Pt) (s : Finset (Fin n)) : Prop :=
+  ∀ R : ℝ, ∃ x, R < ‖x‖ ∧ Label P s x
+
+variable {s : Finset (Fin n)}
+
+lemma label_iff (hi : i ∈ s) :
+    Label P s x ↔ (∀ j ∈ s, gap x (P i) (P j) = 0) ∧
+      ∀ l ∉ s, 0 < gap x (P i) (P l) := by
+  simp only [gap_zero, gap_pos]
+  constructor
+  · rintro ⟨r, he, hl⟩
+    rw [he i hi]
+    exact ⟨he, hl⟩
+  · exact fun h => ⟨_, h⟩
+
+lemma label_near (hi : i ∈ s) (hx : Label P s x) : Near P i x := by
+  intro k
+  obtain ⟨he, hl⟩ := (label_iff hi).mp hx
+  by_cases hk : k ∈ s
+  · exact (he k hk).ge
+  · exact (hl k hk).le
+
+lemma ray_far (h : Regular P) (ij : i ≠ j) (hs : RaySide P i j) :
+    Far P {i,j} := by
+  intro R
+  let a := mid (P i) (P j)
+  let d := normal (P i) (P j)
+  have hd : 0 < ‖d‖ := norm_pos_iff.mpr (normal_ne (h.inj.ne ij))
+  have ev : ∀ᶠ u : ℝ in atTop, ∀ k, k ∉ ({i,j} : Finset _) →
+      0 < gap (bis (P i) (P j) u) (P i) (P k) := by
+    refine eventually_all.mpr fun k => ?_
+    by_cases hk : k ∈ ({i,j} : Finset _)
+    · exact Eventually.of_forall fun _ hh => (hh hk).elim
+    have hk' := hk
+    simp at hk'
+    have ho : 2 * orient (P i) (P j) (P k) < 0 :=
+      mul_neg_of_pos_of_neg zero_lt_two (hs k hk'.1 hk'.2)
+    filter_upwards [eventually_gt_atTop (gap a (P i) (P k) /
+        (2 * orient (P i) (P j) (P k)))] with u hu _
+    rw [bis_gap, sub_pos]
+    exact (div_lt_iff_of_neg ho).mp hu
+  obtain ⟨u, hu, he⟩ := ((eventually_gt_atTop ((R + ‖a‖) / ‖d‖)).and ev).exists
+  refine ⟨bis (P i) (P j) u, ?_, (label_iff (i := i) (by simp)).mpr ⟨?_, he⟩⟩
+  · have h1 := (div_lt_iff₀ hd).mp hu
+    have h2 := norm_sub_norm_le (u • d) (-a)
+    rw [sub_neg_eq_add, norm_neg, norm_smul, Real.norm_eq_abs, add_comm] at h2
+    change R < ‖a + u • d‖
+    linarith [mul_le_mul_of_nonneg_right (le_abs_self u) hd.le]
+  · simp [bis_zero, gap_zero.mpr (show dist (bis (P i) (P j) u) (P i) =
+        dist (bis (P i) (P j) u) (P i) from rfl)]
+
+lemma far_pair (h : Regular P) (ij : i ≠ j) : Far P {i,j} ↔ Hull P i j := by
+  constructor
+  · intro hf
+    by_contra e
+    obtain ⟨R, hb⟩ := pair_bound h ij e
+    obtain ⟨y, hy, he⟩ := hf R
+    have hi : i ∈ ({i,j} : Finset _) := by simp
+    exact hy.not_ge (hb y (label_near hi he) (((label_iff hi).mp he).1 j (by simp)))
+  · rintro (hs | hs)
+    · exact ray_far h ij hs
+    · rw [Finset.pair_comm]
+      exact ray_far h ij.symm hs
+
+
+lemma vertex_pair (h : Regular P) (tr : Triple i j k) (hv : Vertex P i j k) :
+    ∃ y, Label P {i,j} y := by
+  let c := center (P i) (P j) (P k)
+  let b := fun l => 2 * orient (P i) (P j) (P l)
+  have ho := h.flat i j k tr
+  have hj : gap c (P i) (P j) = 0 := center_left _ _ _
+  have hk : gap c (P i) (P k) = 0 := center_right ho
+  have ev : ∀ᶠ t : ℝ in 𝓝[>] 0, ∀ l, l ≠ i → l ≠ j →
+      0 < gap (c + (t * -b k) • normal (P i) (P j)) (P i) (P l) := by
+    refine eventually_all.mpr fun l => ?_
+    by_cases hl : l = i ∨ l = j
+    · exact Eventually.of_forall fun _ li lj => (hl.elim li lj).elim
+    by_cases lk : l = k
+    · subst l
+      filter_upwards [self_mem_nhdsWithin] with t ht _ _
+      change 0 < t at ht
+      rw [shift_gap, hk, mul_assoc]
+      have hn : b k ≠ 0 := mul_ne_zero two_ne_zero ho
+      change 0 < 0 - t * (-b k * b k)
+      rw [neg_mul, ← sq, mul_neg, sub_neg_eq_add, zero_add]
+      exact mul_pos ht (sq_pos_of_ne_zero hn)
+    · have hp := h.clean i j k tr c hv hj hk l (not_or.mp hl).1 (not_or.mp hl).2 lk
+      have hc : ContinuousAt (fun t : ℝ => gap c (P i) (P l) - (t * -b k) * b l) 0 := by
+        fun_prop
+      filter_upwards [((continuousAt_const (y := (0 : ℝ))).eventually_lt hc (by simpa using hp)).filter_mono
+        (nhdsWithin_le_nhds (s := Ioi 0))] with t ht _ _
+      rw [shift_gap]
+      exact ht
+  obtain ⟨t, ht⟩ := ev.exists
+  refine ⟨c + (t * -b k) • normal (P i) (P j), (label_iff (i := i) (by simp)).mpr ⟨?_, ?_⟩⟩
+  · intro l hl
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hl
+    rcases hl with rfl | rfl
+    · exact gap_zero.mpr rfl
+    · rw [shift_gap, hj]
+      simp [orient, mul_comm]
+  · intro l hl
+    simp at hl
+    exact ht l hl.1 hl.2
+
+lemma face_pair (h : Regular P) (ij : i ≠ j) :
+    (∃ y, Label P {i,j} y) ↔ Hull P i j ∨ ∃ k, Triple i j k ∧ Vertex P i j k := by
+  constructor
+  · rintro ⟨y, hy⟩
+    by_cases hs : Hull P i j
+    · exact .inl hs
+    obtain ⟨l, hl⟩ := not_side h ij fun e => hs (.inl e)
+    have hi : i ∈ ({i,j} : Finset _) := by simp
+    have ej := ((label_iff hi).mp hy).1 j (by simp)
+    obtain ⟨t, _, k, tr, hn, ek⟩ :=
+      reach (label_near hi hy) j 1 ⟨l, by simpa using hl⟩
+    have ej' : gap (y + (t * 1) • normal (P i) (P j)) (P i) (P j) = 0 := by
+      rw [shift_gap, ej]
+      simp [orient, mul_comm]
+    rw [center_unique (h.inj.ne ij) (h.flat i j k tr) ej' ek] at hn
+    exact .inr ⟨k, tr, hn⟩
+  · rintro (hs | ⟨k, tr, hv⟩)
+    · obtain ⟨y, _, hy⟩ := (far_pair h ij).mpr hs 0
+      exact ⟨y, hy⟩
+    · exact vertex_pair h tr hv
+
+
+lemma face_single (h : Regular P) (i : Fin n) : ∃ y, Label P {i} y := by
+  refine ⟨P i, 0, by simp, ?_⟩
+  intro k hk
+  exact dist_pos.mpr (h.inj.ne (Ne.symm (by simpa using hk)))
+
+lemma interior (h : Regular P) (hx : Near P i x) {R : ℝ} (hr : R < ‖x‖) :
+    ∃ y, R < ‖y‖ ∧ Label P {i} y := by
+  let f := fun t : ℝ => x + t • (P i - x)
+  have hc : ContinuousAt (fun t => ‖f t‖) 0 := by unfold f; fun_prop
+  have ev : ∀ᶠ t in 𝓝 (0 : ℝ), R < ‖f t‖ :=
+    continuousAt_const.eventually_lt hc (by simpa [f] using hr)
+  obtain ⟨t, ht, ht', hn⟩ :=
+    (show ∀ᶠ t : ℝ in 𝓝[>] 0, 0 < t ∧ t < 1 ∧ R < ‖f t‖ from
+      (show ∀ᶠ t : ℝ in 𝓝[>] 0, 0 < t from self_mem_nhdsWithin).and
+        (((gt_mem_nhds zero_lt_one).and ev).filter_mono nhdsWithin_le_nhds)).exists
+  refine ⟨f t, hn, (label_iff (i := i) (by simp)).mpr ⟨by simp [gap], ?_⟩⟩
+  intro k hk
+  have hp : 0 < gap (P i) (P i) (P k) := by
+    rw [gap_pos, dist_self]
+    exact dist_pos.mpr (h.inj.ne (Ne.symm (by simpa using hk)))
+  have e : gap (f t) (P i) (P k) =
+      (1-t) * gap x (P i) (P k) + t * gap (P i) (P i) (P k) := by
+    simp only [gap, d2, f, PiLp.add_apply, PiLp.smul_apply, PiLp.sub_apply, smul_eq_mul]
+    ring
+  rw [e]
+  exact add_pos_of_nonneg_of_pos (mul_nonneg (sub_nonneg.mpr ht'.le) (hx k)) (mul_pos ht hp)
+
+/-- When the bisector has blockers in both directions, go from an interior
+point to the cell boundary in whichever direction does not decrease its norm. -/
+lemma boundary (h : Regular P) (ij : i ≠ j) (hs : ¬ Hull P i j) (hx : Near P i x) :
+    ∃ k, i ≠ k ∧ ∃ y, ‖x‖ ≤ ‖y‖ ∧ Near P i y ∧ gap y (P i) (P k) = 0 := by
+  have aux : ∃ s : ℝ, 0 ≤ s * inner ℝ x (normal (P i) (P j)) ∧
+      ∃ k, 0 < s * (2 * orient (P i) (P j) (P k)) := by
+    rcases le_total 0 (inner ℝ x (normal (P i) (P j))) with e | e
+    · obtain ⟨k, hk⟩ := not_side h ij fun f => hs (.inl f)
+      exact ⟨1, by simpa using e, k, by simpa using hk⟩
+    · obtain ⟨k, hk⟩ := not_side h ij.symm fun f => hs (.inr f)
+      rw [swap] at hk
+      exact ⟨-1, by linarith, k, by linarith⟩
+  obtain ⟨s, he, hd⟩ := aux
+  obtain ⟨t, ht, k, tr, hy, ey⟩ := reach hx j s hd
+  refine ⟨k, tr.2.1, _, ?_, hy, ey⟩
+  rw [← sq_le_sq₀ (norm_nonneg _) (norm_nonneg _), norm_add_sq_real,
+    real_inner_smul_right, mul_assoc t s]
+  exact le_trans (le_add_of_nonneg_right (mul_nonneg zero_le_two (mul_nonneg ht he)))
+    (le_add_of_nonneg_right (sq_nonneg _))
+
+lemma far_single (h : Regular P) (ij : i ≠ j) :
+    Far P {i} ↔ ∃ k, i ≠ k ∧ Hull P i k := by
+  constructor
+  · intro hf
+    by_contra hs
+    push Not at hs
+    have hb (k) : ∃ R : ℝ, ∀ y, i ≠ k → Near P i y → gap y (P i) (P k) = 0 → ‖y‖ ≤ R := by
+      by_cases ik : i = k
+      · exact ⟨0, fun _ he => (he ik).elim⟩
+      obtain ⟨R, hh⟩ := pair_bound h ik (hs k ik)
+      exact ⟨R, fun y _ => hh y⟩
+    choose B hB using hb
+    obtain ⟨m, _, hm⟩ := Finset.exists_max_image Finset.univ B ⟨i, Finset.mem_univ _⟩
+    obtain ⟨x, hr, hx⟩ := hf (B m)
+    obtain ⟨k, ik, y, hy, hn, he⟩ := boundary h ij (hs j ij)
+      (label_near (i := i) (by simp) hx)
+    exact hr.not_ge (hy.trans ((hB k y ik hn he).trans (hm k (Finset.mem_univ _))))
+  · rintro ⟨k, ik, hk⟩ R
+    obtain ⟨x, hr, hx⟩ := (far_pair h ik).mpr hk R
+    exact interior h (label_near (i := i) (by simp) hx) hr
+
+
+lemma many (h : Regular P) (tr : Triple i j k) (hi : i ∈ s) (hj : j ∈ s)
+    (hk : k ∈ s) (hx : Label P s x) :
+    x = center (P i) (P j) (P k) ∧ s = {i,j,k} := by
+  have he := ((label_iff hi).mp hx).1
+  refine ⟨center_unique (h.inj.ne tr.1) (h.flat i j k tr) (he j hj) (he k hk), ?_⟩
+  ext l
+  simp only [Finset.mem_insert, Finset.mem_singleton]
+  constructor
+  · intro hl
+    by_contra e
+    push Not at e
+    exact (h.clean i j k tr x (label_near hi hx) (he j hj) (he k hk)
+      l e.1 e.2.1 e.2.2).ne' (he l hl)
+  · rintro (rfl | rfl | rfl) <;> assumption
+
+lemma face_many (h : Regular P) (tr : Triple i j k) (hi : i ∈ s) (hj : j ∈ s)
+    (hk : k ∈ s) :
+    (∃ y, Label P s y) ↔ s = {i,j,k} ∧ Vertex P i j k := by
+  constructor
+  · rintro ⟨y, hy⟩
+    obtain ⟨rfl, hs⟩ := many h tr hi hj hk hy
+    exact ⟨hs, label_near hi hy⟩
+  · rintro ⟨rfl, hv⟩
+    have ej := center_left (P i) (P j) (P k)
+    have ek := center_right (h.flat i j k tr)
+    refine ⟨center (P i) (P j) (P k), (label_iff hi).mpr ⟨?_, ?_⟩⟩
+    · simp [ej, ek, gap_zero.mpr (show dist (center (P i) (P j) (P k)) (P i) =
+          dist (center (P i) (P j) (P k)) (P i) from rfl)]
+    · intro l hl
+      simp at hl
+      exact h.clean i j k tr _ hv ej ek l hl.1 hl.2.1 hl.2.2
+
+lemma bounded_many (h : Regular P) (tr : Triple i j k) (hi : i ∈ s) (hj : j ∈ s)
+    (hk : k ∈ s) : ¬ Far P s := by
+  intro hf
+  obtain ⟨x, hx, he⟩ := hf ‖center (P i) (P j) (P k)‖
+  exact hx.ne (congrArg norm (many h tr hi hj hk he).1.symm)
+
+variable {Q : Fin n → Pt}
+
+lemma transfer (h : Regular P) (g : Regular Q)
+    (side : ∀ i j, i ≠ j → (Hull P i j ↔ Hull Q i j))
+    (vert : ∀ i j k, Triple i j k → (Vertex P i j k ↔ Vertex Q i j k))
+    (hs : s.Nonempty) :
+    ((∃ y, Label P s y) ↔ ∃ y, Label Q s y) ∧ (Far P s ↔ Far Q s) := by
+  obtain ⟨i, hi⟩ := hs
+  by_cases ex : ∃ j ∈ s, i ≠ j
+  · obtain ⟨j, hj, ij⟩ := ex
+    by_cases ex : ∃ k ∈ s, i ≠ k ∧ j ≠ k
+    · obtain ⟨k, hk, ik, jk⟩ := ex
+      have tr : Triple i j k := ⟨ij, ik, jk⟩
+      rw [face_many h tr hi hj hk, face_many g tr hi hj hk, vert i j k tr,
+        iff_of_false (bounded_many h tr hi hj hk) (bounded_many g tr hi hj hk)]
+      exact ⟨Iff.rfl, Iff.rfl⟩
+    · have es : s = {i,j} := by
+        ext k
+        simp only [Finset.mem_insert, Finset.mem_singleton]
+        exact ⟨fun hk => by
+          by_contra e
+          exact ex ⟨k, hk, Ne.symm (not_or.mp e).1, Ne.symm (not_or.mp e).2⟩,
+          by rintro (rfl | rfl) <;> assumption⟩
+      rw [es, face_pair h ij, face_pair g ij, far_pair h ij, far_pair g ij, side i j ij]
+      exact ⟨or_congr Iff.rfl (exists_congr fun k =>
+        and_congr_right (vert i j k)), Iff.rfl⟩
+  · have es : s = {i} := by
+      ext k
+      rw [Finset.mem_singleton]
+      exact ⟨fun hk => Classical.byContradiction fun e => ex ⟨k, hk, Ne.symm e⟩, by rintro rfl; exact hi⟩
+    rw [es]
+    refine ⟨iff_of_true (face_single h i) (face_single g i), ?_⟩
+    by_cases exj : ∃ j, i ≠ j
+    · obtain ⟨j, ij⟩ := exj
+      rw [far_single h ij, far_single g ij]
+      exact exists_congr fun k => and_congr_right (side i k)
+    · have all (A : Fin n → Pt) (x : Pt) : Label A {i} x := by
+        refine ⟨dist x (A i), by simp, ?_⟩
+        intro k hk
+        exact (exj ⟨k, Ne.symm (by simpa using hk)⟩).elim
+      simp only [Far, all]
+
+
+def frame (M : Motion n) (t : ℝ) (i : Fin n) : Pt := M.pos i t
+
+variable {M : Motion n} {t : ℝ}
+
+lemma frame_cont (M : Motion n) (i : Fin n) : Continuous (fun u => frame M u i) := by
+  unfold frame Motion.pos
   fun_prop
 
-private def ortho (p q : Pt) : Pt := vec (-(q 1-p 1)) (q 0-p 0)
-private lemma ortho_L (p q r : Pt) : L (ortho p q) p r = -2 * orient p q r := by
-  simp [ortho,L,orient]; ring
-private lemma orient_self (p q : Pt) : orient p q q = 0 := by unfold orient; ring
-private lemma ortho_ne {p q : Pt} (h : p ≠ q) : ortho p q ≠ 0 := by
-  intro he
-  have h0 := congrArg (fun x : Pt => x 0) he
-  have h1 := congrArg (fun x : Pt => x 1) he
-  simp [ortho] at h0 h1
-  exact h (xyext (by linarith) (by linarith))
+lemma ori_cont (M : Motion n) (i j k : Fin n) :
+    Continuous (fun u => orient (frame M u i) (frame M u j) (frame M u k)) := by
+  unfold orient frame Motion.pos
+  fun_prop
 
-private lemma det_zero {p q r x : Pt} (hx : x ≠ 0)
-    (hq : H x 0 p q = 0) (hr : H x 0 p r = 0) : orient p q r = 0 := by
-  have h : x 0 ≠ 0 ∨ x 1 ≠ 0 := by
-    by_contra! hh
-    exact hx (xyext hh.1 hh.2)
-  have hq' : x 0 * (q 0-p 0) + x 1 * (q 1-p 1) = 0 := by simpa [H,L] using hq
-  have hr' : x 0 * (r 0-p 0) + x 1 * (r 1-p 1) = 0 := by simpa [H,L] using hr
-  rcases h with h | h
-  · apply (mul_eq_zero.mp (show x 0 * orient p q r = 0 by
-      unfold orient
-      linear_combination (r 1-p 1)*hq' - (q 1-p 1)*hr')).resolve_left h
-  · apply (mul_eq_zero.mp (show x 1 * orient p q r = 0 by
-      unfold orient
-      linear_combination (q 0-p 0)*hr' - (r 0-p 0)*hq')).resolve_left h
+lemma center_cont (ho : orient (frame M t i) (frame M t j) (frame M t k) ≠ 0) :
+    ContinuousAt (fun u => center (frame M u i) (frame M u j) (frame M u k)) t := by
+  have hn : Continuous (fun u => normal (frame M u i) (frame M u j)) := by
+    refine (PiLp.continuous_toLp 2 (fun _ : Fin 2 => ℝ)).comp (f := fun u =>
+      (normal (frame M u i) (frame M u j)).ofLp) ?_
+    apply continuous_pi
+    intro l
+    fin_cases l <;> simp [normal, frame, Motion.pos] <;> fun_prop
+  have ha := frame_cont M i
+  have hb := frame_cont M j
+  have hc := frame_cont M k
+  have hm : Continuous (fun u => mid (frame M u i) (frame M u j)) :=
+    (continuous_const (y := (1/2 : ℝ))).smul (ha.add hb)
+  have hg : Continuous (fun u => gap (mid (frame M u i) (frame M u j))
+      (frame M u i) (frame M u k)) :=
+    ((hm.dist hc).pow 2).sub ((hm.dist ha).pow 2)
+  exact hm.continuousAt.add ((hg.continuousAt.div
+    (continuousAt_const.mul (ori_cont M i j k).continuousAt)
+    (mul_ne_zero two_ne_zero ho)).smul hn.continuousAt)
 
-private lemma circle_zero {p q r s x : Pt} (hq : H x 1 p q = 0) (hr : H x 1 p r = 0)
-    (hs : H x 1 p s = 0) : incircle p q r s = 0 := by
-  have eqn (a : Pt) (ha : H x 1 p a = 0) :
-      (a 0-s 0)^2 + (a 1-s 1)^2 =
-        2*(x 0-s 0)*(a 0-s 0) + 2*(x 1-s 1)*(a 1-s 1) := by
-    unfold H B L at ha hs
-    linear_combination ha - hs
+def Preserved (P Q : Fin n → Pt) (i j k : Fin n) : Prop :=
+  orient (Q i) (Q j) (Q k) ≠ 0 ∧
+  (orient (P i) (P j) (P k) < 0 ↔ orient (Q i) (Q j) (Q k) < 0) ∧
+  (Vertex P i j k ↔ Vertex Q i j k) ∧
+  (Vertex Q i j k → ∀ l, l ≠ i → l ≠ j → l ≠ k →
+    0 < gap (center (Q i) (Q j) (Q k)) (Q i) (Q l))
+
+/-- At a regular time, a triple either has a strict empty circle or
+there is a site strictly inside its circle. Both tests persist locally. -/
+lemma persist (h : Regular (frame M t)) (tr : Triple i j k) :
+    ∀ᶠ u in 𝓝 t, Preserved (frame M t) (frame M u) i j k := by
+  let o := fun u => orient (frame M u i) (frame M u j) (frame M u k)
+  let c := fun u => center (frame M u i) (frame M u j) (frame M u k)
+  let g := fun l u => gap (c u) (frame M u i) (frame M u l)
+  have ho : o t ≠ 0 := h.flat i j k tr
+  have hc : ContinuousAt c t := center_cont ho
+  have hg (l) : ContinuousAt (g l) t :=
+    ((hc.dist (frame_cont M l).continuousAt).pow 2).sub
+      ((hc.dist (frame_cont M i).continuousAt).pow 2)
+  have co : ContinuousAt o t := (ori_cont M i j k).continuousAt
+  have es : ∀ᶠ u in 𝓝 t, o u ≠ 0 ∧ (o t < 0 ↔ o u < 0) := by
+    rcases ho.lt_or_gt with e | e
+    · filter_upwards [co.eventually_lt continuousAt_const e] with u hu
+      exact ⟨hu.ne, iff_of_true e hu⟩
+    · filter_upwards [continuousAt_const.eventually_lt co e] with u hu
+      exact ⟨hu.ne', iff_of_false e.not_gt hu.not_gt⟩
+  by_cases hv : Vertex (frame M t) i j k
+  · have ep : ∀ᶠ u in 𝓝 t, ∀ l, l ≠ i → l ≠ j → l ≠ k → 0 < g l u := by
+      refine eventually_all.mpr fun l => ?_
+      by_cases hl : l ≠ i ∧ l ≠ j ∧ l ≠ k
+      · have hp : 0 < g l t := h.clean i j k tr (c t) hv (center_left _ _ _)
+          (center_right ho) l hl.1 hl.2.1 hl.2.2
+        filter_upwards [continuousAt_const.eventually_lt (hg l) hp] with u hu _ _ _
+        exact hu
+      · exact Eventually.of_forall fun _ li lj lk => (hl ⟨li, lj, lk⟩).elim
+    filter_upwards [es, ep] with u hu hp
+    refine ⟨hu.1, hu.2, iff_of_true hv ?_, fun _ => hp⟩
+    intro l
+    by_cases li : l = i
+    · subst l; exact (gap_zero.mpr rfl).ge
+    by_cases lj : l = j
+    · subst l; exact (center_left _ _ _).ge
+    by_cases lk : l = k
+    · subst l; exact (center_right hu.1).ge
+    exact (hp l li lj lk).le
+  · have en : ¬ ∀ l, 0 ≤ g l t := hv
+    push Not at en
+    obtain ⟨l, hl⟩ := en
+    filter_upwards [es, (hg l).eventually_lt continuousAt_const hl] with u hu he
+    have bad : ¬ Vertex (frame M u) i j k := fun v => he.not_ge (v l)
+    exact ⟨hu.1, hu.2, iff_of_false hv bad, fun v => (bad v).elim⟩
+
+
+lemma frame_inj (hm : Generic M) (t : ℝ) : Function.Injective (frame M t) :=
+  fun i j he => Classical.byContradiction fun h => hm.1 t i j h he
+
+lemma stable (hm : Generic M) (h : Regular (frame M t)) :
+    ∀ᶠ u in 𝓝 t, combType M t = combType M u := by
+  have ev : ∀ᶠ u in 𝓝 t, ∀ i j k, Triple i j k →
+      Preserved (frame M t) (frame M u) i j k := by
+    refine eventually_all.mpr fun i => eventually_all.mpr fun j =>
+      eventually_all.mpr fun k => ?_
+    by_cases tr : Triple i j k
+    · filter_upwards [persist h tr] with u hu _
+      exact hu
+    exact Eventually.of_forall fun _ e => (tr e).elim
+  filter_upwards [ev] with u hu
+  have g : Regular (frame M u) := by
+    refine ⟨frame_inj hm u, fun i j k tr => (hu i j k tr).1, ?_⟩
+    intro i j k tr y hy ej ek
+    have hh := hu i j k tr
+    rw [center_unique ((frame_inj hm u).ne tr.1) hh.1 ej ek] at hy ⊢
+    exact hh.2.2.2 hy
+  have rs (i j) (ij : i ≠ j) : RaySide (frame M t) i j ↔ RaySide (frame M u) i j :=
+    forall_congr' fun k => forall_congr' fun ki => forall_congr' fun kj =>
+      (hu i j k ⟨ij, ki.symm, kj.symm⟩).2.1
+  have aux := fun (s : Finset (Fin n)) (hs : s.Nonempty) =>
+    transfer h g (fun i j ij => or_congr (rs i j ij) (rs j i ij.symm))
+      (fun i j k tr => (hu i j k tr).2.2.1) hs
+  apply Prod.ext
+  · exact funext fun s => propext (and_congr_right fun hs => (aux s hs).1)
+  · exact funext fun s => propext (and_congr_right fun hs => (aux s hs).2)
+
+lemma irregular (hm : Generic M) (hc : IsChange M t) : ¬ Regular (frame M t) := by
+  intro h
+  obtain ⟨ε, he, A, B, hn, ha, hb⟩ := hc
+  obtain ⟨δ, hd, hs⟩ := Metric.eventually_nhds_iff.mp (stable hm h)
+  let r := min ε δ / 2
+  have hr : 0 < r := half_pos (lt_min he hd)
+  have re : r < ε := (half_lt_self (lt_min he hd)).trans_le (min_le_left _ _)
+  have rd : r < δ := (half_lt_self (lt_min he hd)).trans_le (min_le_right _ _)
+  have l := hs (y := t - r) (by rw [Real.dist_eq, abs_lt]; constructor <;> linarith)
+  have u := hs (y := t + r) (by rw [Real.dist_eq, abs_lt]; constructor <;> linarith)
+  rw [ha (t - r) ⟨by linarith, by linarith⟩] at l
+  rw [hb (t + r) ⟨by linarith, by linarith⟩] at u
+  exact hn (l.symm.trans u)
+
+
+/-! Counting in the translating frame. Orient each static pair so that
+the third site cuts out the upper endpoint of the bisector interval. -/
+
+variable {w : Pt}
+
+def Solo (M : Motion n) (w : Pt) : Prop :=
+  ∀ i j, M.v i ≠ w → M.v j ≠ w → i = j
+
+def rel (M : Motion n) (w : Pt) (t : ℝ) (i : Fin n) : Pt :=
+  frame M t i - t • w
+
+lemma rel_eq (M : Motion n) (w : Pt) (t : ℝ) (i : Fin n) :
+    rel M w t i = M.a i + t • (M.v i - w) := by
+  unfold rel frame Motion.pos
+  rw [smul_sub, add_sub_assoc]
+
+lemma still (hi : M.v i = w) (t : ℝ) : rel M w t i = M.a i := by
+  simp [rel_eq, hi]
+
+lemma rel_gap (x : Pt) (M : Motion n) (w : Pt) (t : ℝ) (i j : Fin n) :
+    gap (x - t • w) (rel M w t i) (rel M w t j) = gap x (frame M t i) (frame M t j) := by
+  simp [gap, rel]
+
+lemma orient_rel (M : Motion n) (w : Pt) (t : ℝ) (i j k : Fin n) :
+    orient (frame M t i) (frame M t j) (frame M t k) =
+      orient (rel M w t i) (rel M w t j) (rel M w t k) := by
+  simp [orient, rel]
+
+lemma not_identical {f : ℝ → ℝ} (h : Crosses f) (e : ∀ t, f t = 0) : False := by
+  obtain ⟨δ, hd, he⟩ := h 0 (e 0)
+  have hn := he (-δ/2) ⟨by linarith, by linarith⟩ (δ/2) ⟨by linarith, by linarith⟩
+  simp [e] at hn
+
+lemma static_flat (hm : Generic M) (tr : Triple i j k)
+    (hi : M.v i = w) (hj : M.v j = w) (hk : M.v k = w) :
+    orient (M.a i) (M.a j) (M.a k) ≠ 0 := by
+  intro e
+  apply not_identical (hm.2.1 i j k tr.1 tr.2.1 tr.2.2)
+  intro u
+  change orient (frame M u i) (frame M u j) (frame M u k) = 0
+  rw [orient_rel M w, still hi, still hj, still hk, e]
+
+lemma circle_det {a b c d z : Pt}
+    (ha : dist z a = dist z d) (hb : dist z b = dist z d) (hc : dist z c = dist z d) :
+    incircle a b c d = 0 := by
+  have aux (p : Pt) (hp : dist z p = dist z d) :
+      (p 0 - d 0)^2 + (p 1 - d 1)^2 =
+        (p 0 - d 0) * (2 * (z 0 - d 0)) + (p 1 - d 1) * (2 * (z 1 - d 1)) := by
+    have e := congrArg (fun r : ℝ => r ^ 2) hp
+    simp only [d2] at e
+    linear_combination e
   unfold incircle
-  rw [eqn p (hself ..), eqn q hq, eqn r hr, Matrix.det_fin_three]
-  simp
-  <;> ring
+  rw [aux a ha, aux b hb, aux c hc]
+  simp [Matrix.det_fin_three]
+  ring
 
-variable {n : ℕ}
-private def Weak (P : Fin n → Pt) (S : Finset (Fin n)) (i : Fin n) (x : Pt) (z : ℝ) : Prop :=
-  (∀ j ∈ S, H x z (P i) (P j) = 0) ∧ ∀ j, 0 ≤ H x z (P i) (P j)
+lemma static_circle {l : Fin n} (hm : Generic M) (tr : Triple i j k)
+    (li : l ≠ i) (lj : l ≠ j) (lk : l ≠ k)
+    (hi : M.v i = w) (hj : M.v j = w) (hk : M.v k = w) (hl : M.v l = w)
+    (ej : gap x (M.a i) (M.a j) = 0) (ek : gap x (M.a i) (M.a k) = 0)
+    (el : gap x (M.a i) (M.a l) = 0) : False := by
+  apply not_identical (hm.2.2.1 j k l i tr.2.2 lj.symm tr.1.symm lk.symm tr.2.1.symm li)
+  intro u
+  change incircle (frame M u j) (frame M u k) (frame M u l) (frame M u i) = 0
+  have aux (m) (h : M.v m = w) (e : gap x (M.a i) (M.a m) = 0) :
+      dist (x + u • w) (frame M u m) = dist (x + u • w) (frame M u i) := by
+    simpa [frame, Motion.pos, hi, h] using gap_zero.mp e
+  exact circle_det (aux j hj ej) (aux k hk ek) (aux l hl el)
 
-private def Strict (P : Fin n → Pt) (S : Finset (Fin n)) (i : Fin n) (x : Pt) (z : ℝ) : Prop :=
-  (∀ j ∈ S, H x z (P i) (P j) = 0) ∧ ∀ j ∉ S, 0 < H x z (P i) (P j)
 
-private lemma strict_weak {P : Fin n → Pt} {S i x z} (h : Strict P S i x z) : Weak P S i x z := by
-  refine ⟨h.1, fun j => ?_⟩
-  by_cases hj : j ∈ S
-  · rw [h.1 _ hj]
-  · exact (h.2 _ hj).le
+def LineTimes (M : Motion n) (w : Pt) (i j : Fin n) : Set ℝ :=
+  {t | M.v i = w ∧ M.v j = w ∧ ∃ m, M.v m ≠ w ∧ Triple i j m ∧
+    orient (M.a i) (M.a j) (rel M w t m) = 0}
 
-private lemma equi_iff {M : Motion n} {t S i x} (hi : i ∈ S) :
-    Equidistant M t S x ↔ Strict (fun j => M.pos j t) S i x 1 := by
-  constructor
-  · rintro ⟨r,he,hl⟩
-    refine ⟨fun j hj => ?_, fun j hj => ?_⟩ <;> rw [hdist]
-    · rw [he j hj, he i hi, sub_self]
-    · have hh := hl j hj
-      rw [← he i hi] at hh
-      nlinarith [dist_nonneg (x := x) (y := M.pos i t), sq_nonneg (dist x (M.pos j t) - dist x (M.pos i t))]
-  · intro h
-    refine ⟨dist x (M.pos i t), fun j hj => ?_, fun j hj => ?_⟩
-    · have hh := h.1 j hj
-      rw [hdist, sub_eq_zero] at hh
-      exact (sq_eq_sq₀ dist_nonneg dist_nonneg).mp hh
-    · have hh := h.2 j hj
-      rw [hdist] at hh
-      by_contra! hn
-      exact (not_lt_of_ge (pow_le_pow_left₀ dist_nonneg hn 2)) (sub_pos.mp hh)
+lemma line_bound (hm : Generic M) (hs : Solo M w) (i j : Fin n) :
+    (LineTimes M w i j).encard ≤ 1 := by
+  rw [Set.encard_le_one_iff_subsingleton]
+  rintro t ⟨hi, hj, m, hm', tr, et⟩ u ⟨_, _, l, hl, _, eu⟩
+  have eml := hs m l hm' hl
+  subst l
+  by_contra htu
+  let F := fun s => orient (M.a i) (M.a j) (rel M w s m)
+  have lin (s : ℝ) : (t - u) * F s = (s - u) * F t + (t - s) * F u := by
+    simp [F, orient, rel_eq]
+    ring
+  apply not_identical (hm.2.1 i j m tr.1 tr.2.1 tr.2.2)
+  intro s
+  change orient (frame M s i) (frame M s j) (frame M s m) = 0
+  rw [orient_rel M w, still hi, still hj]
+  apply (mul_eq_zero.mp (show (t - u) * F s = 0 from ?_)).resolve_left (sub_ne_zero.mpr htu)
+  rw [lin, show F t = 0 from et, show F u = 0 from eu]
+  ring
 
-private def Regular (P : Fin n → Pt) : Prop :=
-  (∀ i j k, i ≠ j → i ≠ k → j ≠ k →
-    ∀ x ≠ (0 : Pt), Weak P {i,j,k} i x 0 → False) ∧
-  (∀ i j k l, i ≠ j → i ≠ k → i ≠ l → j ≠ k → j ≠ l → k ≠ l →
-    ∀ x, Weak P {i,j,k,l} i x 1 → False)
+structure Pole (M : Motion n) (w : Pt) (i j : Fin n) (x : Pt) : Prop where
+  ij : i ≠ j
+  edge : gap x (M.a i) (M.a j) = 0
+  empty : ∀ l, M.v l = w → 0 ≤ gap x (M.a i) (M.a l)
+  stop : ∃ k, M.v k = w ∧ 0 < orient (M.a i) (M.a j) (M.a k) ∧ gap x (M.a i) (M.a k) = 0
 
-private lemma c_pos (M : Motion n) (i : Fin n) : Continuous (M.pos i) :=
-  continuous_const.add (continuous_id.smul continuous_const)
+lemma pole_max (h : Pole M w i j x) {u v : ℝ}
+    (e : x = bis (M.a i) (M.a j) u)
+    (g : Pole M w i j (bis (M.a i) (M.a j) v)) : v ≤ u := by
+  obtain ⟨k, hk, ho, he⟩ := h.stop
+  have hp := g.empty k hk
+  rw [e, bis_gap] at he
+  rw [bis_gap] at hp
+  apply le_of_mul_le_mul_right _ (mul_pos zero_lt_two ho)
+  linarith
 
-private lemma c_vec_at {X : Type*} [TopologicalSpace X] {a b : X → ℝ} {t : X}
-    (ha : ContinuousAt a t) (hb : ContinuousAt b t) : ContinuousAt (fun u => vec (a u) (b u)) t := by
-  have hc : Continuous (fun p : ℝ × ℝ => vec p.1 p.2) := c_vec continuous_fst continuous_snd
-  exact hc.continuousAt.comp (ha.prodMk hb)
+lemma pole_unique (hm : Generic M) {y : Pt} (h : Pole M w i j x) (g : Pole M w i j y) :
+    x = y := by
+  have ne : M.a i ≠ M.a j := by simpa [Motion.pos] using hm.1 0 i j h.ij
+  obtain ⟨u, rfl⟩ := on_bis ne h.edge
+  obtain ⟨v, rfl⟩ := on_bis ne g.edge
+  rw [le_antisymm (pole_max g rfl h) (pole_max h rfl g)]
 
-private lemma fit {X : Type*} [TopologicalSpace X] {P : X → Fin n → Pt} {t : X}
-    (hc : ∀ i, Continuous (fun u => P u i)) (inj : Function.Injective (P t))
-    (gen : ∀ i j k, i ≠ j → i ≠ k → j ≠ k → orient (P t i) (P t j) (P t k) ≠ 0)
-    (i : Fin n) (U : Finset (Fin n)) (hi : i ∉ U) (hU : U.card ≤ 2)
-    (x : Pt) {z : X → ℝ} (hz : Continuous z) {f : Fin n → X → ℝ}
-    (hf : ∀ j, Continuous (f j)) (he : ∀ j ∈ U, H x (z t) (P t i) (P t j) = f j t) :
-    ∃ y : X → Pt, ContinuousAt y t ∧ y t = x ∧
-      ∀ᶠ u in 𝓝 t, ∀ j ∈ U, H (y u) (z u) (P u i) (P u j) = f j u := by
-  classical
-  let A (j : Fin n) (k : Fin 2) (u : X) := -2*(P u j k - P u i k)
-  let F (j : Fin n) (u : X) := f j u - H x (z u) (P u i) (P u j)
-  have cA (j : Fin n) (k : Fin 2) : Continuous (A j k) := by
-    exact continuous_const.mul (((c_coord k).comp (hc j)).sub ((c_coord k).comp (hc i)))
-  have cF (j : Fin n) : Continuous (F j) := (hf j).sub (c_H continuous_const hz (hc i) (hc j))
-  have hF j (hj : j ∈ U) : F j t = 0 := sub_eq_zero.mpr (he j hj).symm
-  have eval (u : X) (a b : ℝ) (j : Fin n) :
-      H (x + vec a b) (z u) (P u i) (P u j) = f j u ↔ a*A j 0 u + b*A j 1 u = F j u := by
-    simp [F,A,H,L]
-    constructor <;> intro hh <;> linear_combination hh
-  have hform : U = ∅ ∨ (∃ j, U = {j}) ∨ ∃ j k, j ≠ k ∧ U = {j,k} := by
-    interval_cases h : U.card
-    · exact Or.inl (Finset.card_eq_zero.mp h)
-    · exact Or.inr (Or.inl (Finset.card_eq_one.mp h))
-    · exact Or.inr (Or.inr (Finset.card_eq_two.mp h))
-  rcases hform with rfl | ⟨j,rfl⟩ | ⟨j,k,hjk,rfl⟩
-  · exact ⟨fun _ => x, continuousAt_const, rfl, by simp⟩
-  · let d u := A j 0 u ^ 2 + A j 1 u ^ 2
-    have hd : d t ≠ 0 := by
-      intro hh
-      have e0 : A j 0 t = 0 := by nlinarith [sq_nonneg (A j 1 t)]
-      have e1 : A j 1 t = 0 := by nlinarith [sq_nonneg (A j 0 t)]
-      simp only [A] at e0 e1
-      exact hi (by simpa using inj (xyext (by linarith) (by linarith) : P t i = P t j))
-    have cd : Continuous d := ((cA j 0).pow 2).add ((cA j 1).pow 2)
-    let a u := F j u * A j 0 u / d u
-    let b u := F j u * A j 1 u / d u
-    refine ⟨fun u => x + vec (a u) (b u), continuousAt_const.add (c_vec_at
-      (((cF j).mul (cA j 0)).continuousAt.div cd.continuousAt hd)
-      (((cF j).mul (cA j 1)).continuousAt.div cd.continuousAt hd)), ?_, ?_⟩
-    · apply xyext <;> simp [a,b,hF j (Finset.mem_singleton_self j)]
-    · filter_upwards [cd.continuousAt.eventually_ne hd] with u hu j' hj'
-      have : j' = j := Finset.mem_singleton.mp hj'
-      subst j'
-      rw [eval]
-      dsimp [a,b]
-      field_simp
-      ring
-  · have hij : i ≠ j := fun e => hi (by simp [e])
-    have hik : i ≠ k := fun e => hi (by simp [e])
-    let d u := A j 0 u * A k 1 u - A k 0 u * A j 1 u
-    have hd : d t ≠ 0 := by
-      have ee : d t = 4 * orient (P t i) (P t j) (P t k) := by dsimp [d,A,orient]; ring
-      rw [ee]
-      exact mul_ne_zero (by norm_num) (gen i j k hij hik hjk)
-    have cd : Continuous d := ((cA j 0).mul (cA k 1)).sub ((cA k 0).mul (cA j 1))
-    let a u := (F j u * A k 1 u - F k u * A j 1 u) / d u
-    let b u := (A j 0 u * F k u - A k 0 u * F j u) / d u
-    refine ⟨fun u => x + vec (a u) (b u), continuousAt_const.add (c_vec_at
-      ((((cF j).mul (cA k 1)).sub ((cF k).mul (cA j 1))).continuousAt.div cd.continuousAt hd)
-      ((((cA j 0).mul (cF k)).sub ((cA k 0).mul (cF j))).continuousAt.div cd.continuousAt hd)), ?_, ?_⟩
-    · have hJ := hF j (by simp)
-      have hK := hF k (by simp)
-      apply xyext <;> simp [a,b,hJ,hK]
-    · filter_upwards [cd.continuousAt.eventually_ne hd] with u hu l hl
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hl
-      rcases hl with rfl | rfl <;> rw [eval] <;> dsimp [a,b] <;> field_simp <;> dsimp [d] <;> ring
+def CircleTimes (M : Motion n) (w : Pt) (i j : Fin n) : Set ℝ :=
+  {t | ∃ x, Pole M w i j x ∧ ∃ m, M.v m ≠ w ∧ gap x (M.a i) (rel M w t m) = 0}
 
-private lemma kinetic_small {P : Fin n → Pt} {i S x z} (hi : i ∈ S) (hn : x ≠ 0 ∨ z = 1)
-    (hS : Weak P S i x z)
-    (reg : Regular P) (hz : z = 0 ∨ z = 1)
-    (b : ℕ) (hb : b = if z = 0 then 2 else 3) : S.card ≤ b := by
-  classical
-  by_contra! hc
-  rcases hz with rfl | rfl
-  · simp at hb
-    have hsz : 2 ≤ (S.erase i).card := by rw [Finset.card_erase_of_mem hi]; omega
-    obtain ⟨T, hTS, hT⟩ := Finset.exists_subset_card_eq hsz
-    obtain ⟨j,k,hjk,rfl⟩ := Finset.card_eq_two.mp hT
-    have hj := hTS (show j ∈ ({j,k} : Finset (Fin n)) by simp)
-    have hk := hTS (show k ∈ ({j,k} : Finset (Fin n)) by simp)
-    exact reg.1 i j k (Ne.symm (Finset.ne_of_mem_erase hj)) (Ne.symm (Finset.ne_of_mem_erase hk)) hjk x
-      (by simpa using hn) ⟨by simpa using ⟨hself x 0 (P i), hS.1 j (Finset.mem_of_mem_erase hj), hS.1 k (Finset.mem_of_mem_erase hk)⟩, hS.2⟩
-  · norm_num at hb
-    have hsz : 3 ≤ (S.erase i).card := by rw [Finset.card_erase_of_mem hi]; omega
-    obtain ⟨T, hTS, hT⟩ := Finset.exists_subset_card_eq hsz
-    obtain ⟨j,k,l,hjk,hjl,hkl,rfl⟩ := Finset.card_eq_three.mp hT
-    have hj := hTS (show j ∈ ({j,k,l} : Finset (Fin n)) by simp)
-    have hk := hTS (show k ∈ ({j,k,l} : Finset (Fin n)) by simp)
-    have hl := hTS (show l ∈ ({j,k,l} : Finset (Fin n)) by simp)
-    exact reg.2 i j k l (Ne.symm (Finset.ne_of_mem_erase hj)) (Ne.symm (Finset.ne_of_mem_erase hk))
-      (Ne.symm (Finset.ne_of_mem_erase hl)) hjk hjl hkl x
-      ⟨by simpa using ⟨hself x 1 (P i), hS.1 j (Finset.mem_of_mem_erase hj), hS.1 k (Finset.mem_of_mem_erase hk), hS.1 l (Finset.mem_of_mem_erase hl)⟩, hS.2⟩
+lemma plane_quadratic (a d x : Pt) (t : ℝ) :
+    dist x (a + t • d) ^ 2 = ‖a - x‖ ^ 2 + t * (2 * inner ℝ (a - x) d) + t^2 * ‖d‖^2 := by
+  rw [dist_comm, dist_eq_norm, add_sub_right_comm, norm_add_sq_real,
+    real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
+  ring
 
-private lemma c_H_at {X : Type*} [TopologicalSpace X] {x p q : X → Pt} {z : X → ℝ} {t : X}
-    (hx : ContinuousAt x t) (hz : ContinuousAt z t) (hp : ContinuousAt p t) (hq : ContinuousAt q t) :
-    ContinuousAt (fun t => H (x t) (z t) (p t) (q t)) t := by
-  have hh : Continuous (fun a : Pt × ℝ × Pt × Pt => H a.1 a.2.1 a.2.2.1 a.2.2.2) :=
-    c_H continuous_fst (continuous_fst.comp continuous_snd)
-      (continuous_fst.comp (continuous_snd.comp continuous_snd))
-      (continuous_snd.comp (continuous_snd.comp continuous_snd))
-  exact hh.continuousAt.comp (hx.prodMk (hz.prodMk (hp.prodMk hq)))
-
-private def General (P : Fin n → Pt) : Prop :=
-  ∀ i j k, i ≠ j → i ≠ k → j ≠ k → orient (P i) (P j) (P k) ≠ 0
-
-private lemma strictify {P : Fin n → Pt} {S i x z} (hi : i ∈ S)
-    (inj : Function.Injective P) (gen : General P) (reg : Regular P)
-    (hz : z = 0 ∨ z = 1) (hn : x ≠ 0 ∨ z = 1) (hw : Weak P S i x z) :
-    ∃ y, Strict P S i y z ∧ (y ≠ 0 ∨ z = 1) := by
-  classical
-  let T := Finset.univ.filter fun j => H x z (P i) (P j) = 0
-  have ht j : j ∈ T ↔ H x z (P i) (P j) = 0 := by simp [T]
-  have hiT : i ∈ T := (ht _).2 (hself ..)
-  have hST : S ⊆ T := fun j hj => (ht _).2 (hw.1 j hj)
-  have hTc : T.card ≤ (if z = 0 then 2 else 3) :=
-    kinetic_small hiT hn ⟨fun j hj => (ht j).1 hj, hw.2⟩ reg hz _ rfl
-  have hUc : (T.erase i).card ≤ 2 := by
-    rw [Finset.card_erase_of_mem hiT]
-    split_ifs at hTc <;> omega
-  let f (j : Fin n) (u : ℝ) : ℝ := if j ∈ S then 0 else u
-  have cf j : Continuous (f j) := by
-    by_cases h : j ∈ S
-    · simpa [f,h] using (continuous_const : Continuous (fun _ : ℝ => (0 : ℝ)))
-    · simp only [f, if_neg h]; exact continuous_id
-  obtain ⟨y, cy, ey, hy⟩ := fit (t := (0 : ℝ)) (P := fun _ => P) (fun _ => continuous_const)
-    inj gen i (T.erase i) (by simp) hUc x (z := fun _ => z) continuous_const cf (by
-      intro j hj; rw [(ht _).1 (Finset.mem_of_mem_erase hj)]; simp [f])
-  have pos : ∀ᶠ u in 𝓝 (0 : ℝ), ∀ j : Fin n, j ∉ T → 0 < H (y u) z (P i) (P j) := by
-    apply eventually_all.2
-    intro j
-    by_cases hj : j ∈ T
-    · exact Eventually.of_forall fun _ h => (h hj).elim
-    · have hpos : 0 < H x z (P i) (P j) := lt_of_le_of_ne (hw.2 j) (Ne.symm (mt (ht j).2 hj))
-      exact ((continuousAt_const.eventually_lt (c_H_at cy continuousAt_const continuousAt_const continuousAt_const))
-         (by simpa [ey] using hpos)).mono (fun _ h _ => h)
-  have nz : ∀ᶠ u in 𝓝 (0 : ℝ), y u ≠ 0 ∨ z = 1 := by
-    rcases hn with hn | hn
-    · exact (cy.eventually_ne (by rwa [ey])).mono fun _ h => Or.inl h
-    · exact Eventually.of_forall fun _ => Or.inr hn
-  have hh := hy.and (pos.and nz)
-  obtain ⟨δ,hδ,hball⟩ := Metric.mem_nhds_iff.mp hh
-  let u := δ/2
-  have hu : 0 < u := by dsimp [u]; linarith
-  have hbu : u ∈ Metric.ball (0 : ℝ) δ := by rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_pos hu]; dsimp [u]; linarith
-  obtain ⟨h1,h2,h3⟩ := hball hbu
-  refine ⟨y u, ⟨fun j hj => ?_, fun j hj => ?_⟩, h3⟩
-  · by_cases he : j = i
-    · subst j; exact hself ..
-    · simpa [f,hj] using h1 j (Finset.mem_erase.mpr ⟨he, hST hj⟩)
-  · by_cases h : j ∈ T
-    · have he : j ≠ i := fun e => hj (e ▸ hi)
-      rw [h1 j (Finset.mem_erase.mpr ⟨he,h⟩)]
-      simpa [f,hj] using hu
-    · exact h2 j h
-
-private lemma persist {X : Type*} [TopologicalSpace X] {P : X → Fin n → Pt} {t : X}
-    (hc : ∀ i, Continuous (fun u => P u i)) (inj : Function.Injective (P t)) (gen : General (P t))
-    {S : Finset (Fin n)} {i : Fin n} (hi : i ∈ S) (hs : S.card ≤ 3) {x : Pt} {z : X → ℝ}
-    (hz : Continuous z) (h : Strict (P t) S i x (z t)) :
-    ∃ y : X → Pt, ContinuousAt y t ∧ y t = x ∧ ∀ᶠ u in 𝓝 t, Strict (P u) S i (y u) (z u) := by
-  have hsz : (S.erase i).card ≤ 2 := by rw [Finset.card_erase_of_mem hi]; omega
-  obtain ⟨y, cy, ey, hy⟩ := fit hc inj gen i (S.erase i) (by simp) hsz x hz (f := fun _ _ => 0)
-    (fun _ => continuous_const) (fun j hj => h.1 j (Finset.mem_of_mem_erase hj))
-  have hpos : ∀ᶠ u in 𝓝 t, ∀ j : Fin n, j ∉ S → 0 < H (y u) (z u) (P u i) (P u j) := by
-    apply eventually_all.2
-    intro j
-    by_cases hj : j ∈ S
-    · exact Eventually.of_forall fun _ h => (h hj).elim
-    · refine (continuousAt_const.eventually_lt (c_H_at cy hz.continuousAt (hc i).continuousAt (hc j).continuousAt) ?_).mono (fun _ h _ => h)
-      simpa [ey] using h.2 j hj
-  refine ⟨y,cy,ey,?_⟩
-  filter_upwards [hy,hpos] with u hu hp
-  refine ⟨fun j hj => ?_, hp⟩
-  by_cases he : j = i
-  · subst j; exact hself ..
-  · exact hu j (Finset.mem_erase.mpr ⟨he,hj⟩)
-
-private lemma direction_far {M : Motion n} {t S i d} (hi : i ∈ S) (hd : d ≠ 0)
-    (h : Strict (fun j => M.pos j t) S i d 0) (hs : S.card ≤ 3)
-    (inj : Function.Injective (fun j => M.pos j t)) (gen : General (fun j => M.pos j t)) : FarFace M t S := by
-  obtain ⟨y,_,_,hy⟩ := persist (t := (0 : ℝ)) (P := fun _ j => M.pos j t)
-    (fun _ => continuous_const) inj gen hi hs continuous_id h
-  obtain ⟨δ,hδ,hball⟩ := Metric.mem_nhds_iff.mp hy
-  let u := δ/2
-  have hu : 0 < u := by dsimp [u]; linarith
-  have hbu : u ∈ Metric.ball (0 : ℝ) δ := by rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_pos hu]; dsimp [u]; linarith
-  have h0 : Strict (fun j => M.pos j t) S i (y u) u := hball hbu
-  let x := u⁻¹ • y u
-  have eq1 : u⁻¹ * u = 1 := inv_mul_cancel₀ hu.ne'
-  have hx : Strict (fun j => M.pos j t) S i x 1 := by
-    constructor
-    · intro j hj
-      rw [← eq1, hscale, h0.1 j hj, mul_zero]
-    · intro j hj
-      rw [← eq1, hscale]
-      exact mul_pos (inv_pos.mpr hu) (h0.2 j hj)
-  refine ⟨⟨i,hi⟩, fun R => ?_⟩
-  let a := (|R| + ‖x‖ + 1) / ‖d‖
-  have hd' := norm_pos_iff.mpr hd
-  have ha : 0 < a := div_pos (by positivity) hd'
-  refine ⟨x + a • d, ?_, (equi_iff hi).2 ?_⟩
-  · have hb : ‖a • d‖ ≤ ‖x+a • d‖ + ‖x‖ := by
-      have := norm_sub_le (x+a • d) x
-      simpa [add_sub_cancel_left] using this
-    rw [norm_smul, Real.norm_eq_abs, abs_of_pos ha] at hb
-    have he : a * ‖d‖ = |R| + ‖x‖ + 1 := div_mul_cancel₀ _ hd'.ne'
-    linarith [le_abs_self R]
-  · have eq j : H (x+a • d) 1 (M.pos i t) (M.pos j t) =
-        H x 1 (M.pos i t) (M.pos j t) + a * H d 0 (M.pos i t) (M.pos j t) := by
-      simpa only [mul_zero, add_zero] using (hadd x (a • d) 1 (a*0) (M.pos i t) (M.pos j t)).trans
-        (congrArg (H x 1 (M.pos i t) (M.pos j t) + ·) (hscale a 0 d (M.pos i t) (M.pos j t)))
-    constructor
-    · intro j hj; rw [eq, hx.1 j hj, h.1 j hj]; ring
-    · intro j hj; rw [eq]; exact add_pos (hx.2 j hj) (mul_pos ha (h.2 j hj))
-
-private def W (P : Fin n → Pt) (S : Finset (Fin n)) (i : Fin n) (b : ℝ) : Prop :=
-  ∃ (x : Pt) (z : ℝ), 0 ≤ z ∧ ‖x‖ + z = 1 ∧ z ≤ b ∧ Weak P S i x z
-
-private lemma closed_W {X : Type*} [TopologicalSpace X] {P : X → Fin n → Pt}
-    (hc : ∀ j, Continuous (fun u => P u j)) (S : Finset (Fin n)) (i : Fin n)
-    {b : X → ℝ} (cb : Continuous b) : IsClosed {u | W (P u) S i (b u)} := by
-  let K := Metric.closedBall (0 : Pt) 1 ×ˢ Icc (0 : ℝ) 1
-  have hK : IsCompact K := (isCompact_closedBall ..).prod isCompact_Icc
-  letI : CompactSpace K := isCompact_iff_compactSpace.mp hK
-  let x (a : X × K) : Pt := a.2.val.1
-  let z (a : X × K) : ℝ := a.2.val.2
-  have cx : Continuous x := continuous_fst.comp (continuous_subtype_val.comp continuous_snd)
-  have cz : Continuous z := continuous_snd.comp (continuous_subtype_val.comp continuous_snd)
-  let g (j : Fin n) (a : X × K) := H (x a) (z a) (P a.1 i) (P a.1 j)
-  have cg j : Continuous (g j) := c_H cx cz ((hc i).comp continuous_fst) ((hc j).comp continuous_fst)
-  let T : Set (X × K) := ({a | ‖x a‖ + z a = 1} ∩ {a | z a ≤ b a.1}) ∩
-    ((⋂ j, ⋂ (_ : j ∈ S), {a | g j a = 0}) ∩ ⋂ j, {a | 0 ≤ g j a})
-  have hT : IsClosed T := ( (isClosed_eq (cx.norm.add cz) continuous_const).inter
-    (isClosed_le cz (cb.comp continuous_fst))).inter
-      ((isClosed_iInter fun j => isClosed_iInter fun _ => isClosed_eq (cg j) continuous_const).inter
-        (isClosed_iInter fun j => isClosed_le continuous_const (cg j)))
-  convert isClosedMap_fst_of_compactSpace T hT using 1
-  ext u
-  constructor
-  · rintro ⟨x',z',hz,he,hb,hw⟩
-    have hK' : (x',z') ∈ K := by
-      refine ⟨?_, hz, ?_⟩
-      · rw [Metric.mem_closedBall, dist_zero_right]; linarith
-      · linarith [norm_nonneg x']
-    refine ⟨(u,⟨(x',z'),hK'⟩), ?_, rfl⟩
-    simpa [T,g,x,z,Weak] using And.intro (And.intro he hb) hw
-  · rintro ⟨⟨u',⟨⟨x',z'⟩,hk⟩⟩,ht,rfl⟩
-    have hh : (‖x'‖ + z' = 1 ∧ z' ≤ b u') ∧ Weak (P u') S i x' z' := by
-      simpa [T,g,x,z,Weak] using ht
-    exact ⟨x',z',hk.2.1,hh.1.1,hh.1.2,hh.2⟩
-
-private lemma norm_W {M : Motion n} {t S i x b} (hi : i ∈ S)
-    (hx : Equidistant M t S x) (hb : (‖x‖+1)⁻¹ ≤ b) : W (fun j => M.pos j t) S i b := by
-  let a := (‖x‖+1)⁻¹
-  have ha : 0 < a := inv_pos.mpr (by positivity)
-  refine ⟨a • x,a,ha.le,?_,hb,?_⟩
-  · rw [norm_smul, Real.norm_eq_abs, abs_of_pos ha]
-    calc
-      a * ‖x‖ + a = a * (‖x‖ + 1) := by ring
-      _ = 1 := inv_mul_cancel₀ (by positivity)
-  · have hw := strict_weak ((equi_iff hi).1 hx)
-    have he j : H (a • x) a (M.pos i t) (M.pos j t) = a * H x 1 (M.pos i t) (M.pos j t) := by
-      simpa only [mul_one] using hscale a 1 x (M.pos i t) (M.pos j t)
-    refine ⟨fun j hj => ?_, fun j => ?_⟩ <;> simp only [he]
-    · rw [hw.1 j hj, mul_zero]
-    · exact mul_nonneg ha.le (hw.2 j)
-
-private lemma face_W {M : Motion n} {t S i} (hi : i ∈ S) (h : Face M t S) :
-    W (fun j => M.pos j t) S i 1 := by
-  obtain ⟨x,hx⟩ := h.2
-  exact norm_W hi hx (inv_le_one_of_one_le₀ (by linarith [norm_nonneg x]))
-
-private lemma far_W {M : Motion n} {t S i} (hi : i ∈ S) (h : FarFace M t S) :
-    W (fun j => M.pos j t) S i 0 := by
-  apply (closed_W (P := fun (_ : ℝ) j => M.pos j t) (fun _ => continuous_const) S i continuous_id).mem_of_frequently_of_tendsto (f := id) (b := 𝓝 (0 : ℝ)) ?_ tendsto_id
-  change ¬ (∀ᶠ u in 𝓝 (0 : ℝ), ¬ W (fun j => M.pos j t) S i u)
-  intro hn
-  obtain ⟨δ,hδ,hball⟩ := Metric.mem_nhds_iff.mp hn
-  obtain ⟨x,hx,hex⟩ := h.2 (δ/2)⁻¹
-  have hpos : 0 < δ/2 := by linarith
-  have hb : δ/2 ∈ Metric.ball (0 : ℝ) δ := by
-    rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_pos hpos]; linarith
-  apply hball hb
-  exact norm_W hi hex ((inv_le_comm₀ (by positivity) hpos).2 (by linarith))
-
-private lemma weak_to_local {M : Motion n} {t S i} (hi : i ∈ S)
-    (inj : ∀ u : ℝ, Function.Injective (fun j => M.pos j u))
-    (gen : General (fun j => M.pos j t)) (reg : Regular (fun j => M.pos j t))
-    (near_gen : ∀ᶠ u in 𝓝 t, General (fun j => M.pos j u))
-    {b : ℝ} (hb : b = 0 ∨ b = 1) (hw : W (fun j => M.pos j t) S i b) :
-    ∀ᶠ u in 𝓝 t, if b = 0 then FarFace M u S else Face M u S := by
-  obtain ⟨x,z,hz,hn,hle,hw⟩ := hw
-  by_cases he : z = 0
-  · subst z
-    have hx : x ≠ 0 := by intro he; simp [he] at hn
-    obtain ⟨d,hd,hd'⟩ := strictify hi (inj t) gen reg (Or.inl rfl) (Or.inl hx) hw
-    have hd0 : d ≠ 0 := hd'.resolve_right (by norm_num)
-    have hs : S.card ≤ 3 := (kinetic_small hi (Or.inl hx) hw reg (Or.inl rfl) 2 (by simp)).trans (by decide)
-    obtain ⟨y,cy,ey,hy⟩ := persist (c_pos M) (inj t) gen hi hs continuous_const hd
-    have hn' := cy.eventually_ne (show y t ≠ 0 by rwa [ey])
-    filter_upwards [hy,hn',near_gen] with u hu hnu hgu
-    have ff := direction_far hi hnu hu hs (inj u) hgu
-    split_ifs
-    · exact ff
-    · exact ⟨ff.1, by obtain ⟨a,_,ha⟩ := ff.2 0; exact ⟨a,ha⟩⟩
-  · have hpos := lt_of_le_of_ne hz (Ne.symm he)
-    have hb' : b ≠ 0 := by intro e; rw [e] at hle; linarith
-    simp only [if_neg hb']
-    let a := z⁻¹ • x
-    have ha : Weak (fun j => M.pos j t) S i a 1 := by
-      have ez : z⁻¹ * z = 1 := inv_mul_cancel₀ he
-      constructor
-      · intro j hj; rw [← ez, hscale, hw.1 j hj, mul_zero]
-      · intro j; rw [← ez, hscale]; exact mul_nonneg (inv_nonneg.mpr hz) (hw.2 j)
-    obtain ⟨y,hy,_⟩ := strictify hi (inj t) gen reg (Or.inr rfl) (Or.inr rfl) ha
-    have hs := kinetic_small hi (Or.inr rfl) ha reg (Or.inr rfl) 3 (by norm_num)
-    obtain ⟨f,_,_,hf⟩ := persist (c_pos M) (inj t) gen hi hs continuous_const hy
-    exact hf.mono fun u h => ⟨⟨i,hi⟩,f u,(equi_iff hi).2 h⟩
-
-set_option maxHeartbeats 1000000 in
-private lemma stable {M : Motion n} {t : ℝ} (hg : Generic M)
-    (gen : General (fun j => M.pos j t)) (reg : Regular (fun j => M.pos j t)) : ¬ IsChange M t := by
-  classical
-  have inj u : Function.Injective (fun j => M.pos j u) := fun i j h => by
-    by_contra hn; exact hg.1 u _ _ hn h
-  have gn : ∀ᶠ u in 𝓝 t, General (fun j => M.pos j u) := by
-    refine eventually_all.2 fun i => eventually_all.2 fun j => eventually_all.2 fun k => ?_
-    by_cases h : i ≠ j ∧ i ≠ k ∧ j ≠ k
-    · have cn : Continuous (fun u => orient (M.pos i u) (M.pos j u) (M.pos k u)) := by
-        have cp (l : Fin n) (r : Fin 2) : Continuous (fun u => M.pos l u r) := (c_coord r).comp (c_pos M l)
-        exact (((cp j 0).sub (cp i 0)).mul ((cp k 1).sub (cp i 1))).sub
-          (((cp j 1).sub (cp i 1)).mul ((cp k 0).sub (cp i 0)))
-      exact (cn.continuousAt.eventually_ne (gen _ _ _ h.1 h.2.1 h.2.2)).mono fun _ hu _ _ _ => hu
-    · exact Eventually.of_forall fun _ a b c => (h ⟨a,b,c⟩).elim
-  have local_const (b : ℝ) (hb : b = 0 ∨ b = 1) (S : Finset (Fin n)) :
-      ∀ᶠ u in 𝓝 t, (if b = 0 then FarFace M u S else Face M u S) ↔
-        (if b = 0 then FarFace M t S else Face M t S) := by
-    by_cases hn : S.Nonempty
-    · obtain ⟨i,hi⟩ := hn
-      have to_W (u : ℝ) : (if b = 0 then FarFace M u S else Face M u S) → W (fun j => M.pos j u) S i b := by
-        rcases hb with rfl | rfl
-        · simpa using far_W (M := M) (t := u) hi
-        · simpa using face_W (M := M) (t := u) hi
-      by_cases hw : W (fun j => M.pos j t) S i b
-      · have he := weak_to_local hi inj gen reg gn hb hw
-        exact he.mono fun u hu => iff_of_true hu (he.self_of_nhds)
-      · have he : ∀ᶠ u in 𝓝 t, ¬ W (fun j => M.pos j u) S i b :=
-          (closed_W (c_pos M) S i (continuous_const : Continuous (fun _ : ℝ => b))).isOpen_compl.mem_nhds hw
-        exact he.mono fun u hu => iff_of_false (mt (to_W u) hu) (mt (to_W t) hw)
-    · exact Eventually.of_forall fun u => by
-        split_ifs <;> exact iff_of_false (fun h => hn h.1) (fun h => hn h.1)
-  have fc : ∀ᶠ u in 𝓝 t, combType M u = combType M t := by
-    filter_upwards [eventually_all.2 (local_const 1 (Or.inr rfl)), eventually_all.2 (local_const 0 (Or.inl rfl))] with u hu hv
-    unfold combType
-    exact Prod.ext (funext fun s => propext (by simpa using hu s)) (funext fun s => propext (by simpa using hv s))
-  rintro ⟨ε,hε,A,B,hab,hA,hB⟩
-  obtain ⟨δ,hδ,hball⟩ := Metric.mem_nhds_iff.mp fc
-  let a := min δ ε / 2
-  have ha : 0 < a := by dsimp [a]; positivity
-  have haδ : a < δ := by dsimp [a]; linarith [min_le_left δ ε]
-  have haε : a < ε := by dsimp [a]; linarith [min_le_right δ ε]
-  have hleft : t-a ∈ Metric.ball t δ := by rw [Metric.mem_ball, Real.dist_eq, show t-a-t = -a by ring, abs_neg, abs_of_pos ha]; exact haδ
-  have hright : t+a ∈ Metric.ball t δ := by rw [Metric.mem_ball, Real.dist_eq, show t+a-t = a by ring, abs_of_pos ha]; exact haδ
-  have hL : t-a ∈ Ioo (t-ε) t := ⟨by linarith,by linarith⟩
-  have hR : t+a ∈ Ioo t (t+ε) := ⟨by linarith,by linarith⟩
-  exact hab ((hA _ hL).symm.trans ((hball hleft).trans ((hball hright).symm.trans (hB _ hR))))
-
-private lemma crosses_nonzero {f : ℝ → ℝ} (h : Crosses f) : ¬ ∀ t, f t = 0 := by
-  intro hz
-  obtain ⟨d,hd,hx⟩ := h 0 (hz 0)
-  have hh := hx (-d/2) ⟨by linarith, by linarith⟩ (d/2) ⟨by linarith, by linarith⟩
-  simp [hz] at hh
-
-private lemma translated_orient (a b c d : Pt) : orient (a+d) (b+d) (c+d) = orient a b c := by
-  simp [orient] <;> ring
-private lemma translated_H (a b x d : Pt) : H (x-d) 1 (a-d) (b-d) = H x 1 a b := by
-  simp [H,B,L]; ring
-private lemma orient_cycle (a b c : Pt) : orient a b c = orient b c a := by unfold orient; ring
-private lemma orient_swap (a b c : Pt) : orient a b c = -orient b a c := by unfold orient; ring
-
-private lemma root_encard (p : Polynomial ℝ) (hp : p ≠ 0) (k : ℕ) (hk : p.natDegree ≤ k) :
-    {t : ℝ | p.eval t = 0}.encard ≤ (k : ℕ∞) := by
-  classical
-  have eq : {t : ℝ | p.eval t = 0} = (↑p.roots.toFinset : Set ℝ) := by
-    ext t
-    simp [Polynomial.mem_roots hp, Polynomial.IsRoot]
-  rw [eq, Set.encard_coe_eq_coe_finsetCard]
-  have h : p.roots.toFinset.card ≤ k := le_trans (Multiset.toFinset_card_le _) ((Polynomial.card_roots' p).trans hk)
-  exact_mod_cast h
-
-private lemma union_bound {ι : Type*} [Fintype ι] (E : ι → Set ℝ) (k : ℕ)
-    (h : ∀ i, (E i).encard ≤ (k : ℕ∞)) :
-    (⋃ i, E i).encard ≤ ((Fintype.card ι * k : ℕ) : ℕ∞) := by
-  classical
+lemma two_bound (S : Set ℝ)
+    (h : ∀ t ∈ S, ∀ u ∈ S, ∀ v ∈ S, t ≠ u → t ≠ v → u = v) : S.encard ≤ 2 := by
+  rcases S.eq_empty_or_nonempty with he | ⟨t, ht⟩
+  · simp [he]
+  have hb : (S \ {t}).encard ≤ 1 := Set.encard_le_one_iff_subsingleton.mpr fun u hu v hv =>
+    h t ht u hu.1 v hv.1 (fun e => hu.2 e.symm) (fun e => hv.2 e.symm)
   calc
-    _ ≤ ∑ i, (E i).encard := Set.encard_iUnion_le_of_fintype E
-    _ ≤ ∑ _i : ι, (k : ℕ∞) := Finset.sum_le_sum fun i _ => h i
-    _ = _ := by simp [nsmul_eq_mul]
+    S.encard ≤ ((S \ {t}) ∪ {t}).encard := Set.encard_mono (by intro u hu; by_cases e : u = t <;> simp [e, hu])
+    _ ≤ (S \ {t}).encard + ({t} : Set ℝ).encard := Set.encard_union_le _ _
+    _ ≤ 2 := by rw [Set.encard_singleton]; exact (add_le_add hb (le_refl 1)).trans (by norm_num)
 
-private def stat_center (A : Fin n → Pt) (e i j : Fin n) (x : Pt) : Prop :=
-  H x 1 (A i) (A j) = 0 ∧ (∀ l ≠ e, 0 ≤ H x 1 (A i) (A l)) ∧
-  ∃ k, k ≠ e ∧ orient (A i) (A j) (A k) > 0 ∧ H x 1 (A i) (A k) = 0
+lemma quadratic_roots {a b c t u v : ℝ} (hc : c ≠ 0)
+    (ht : a + t*b + t^2*c = 0) (hu : a + u*b + u^2*c = 0)
+    (hv : a + v*b + v^2*c = 0) (htu : t ≠ u) (htv : t ≠ v) : u = v := by
+  have aux (s : ℝ) (hs : a + s*b + s^2*c = 0) (ne : t ≠ s) : b + (t+s)*c = 0 := by
+    apply (mul_eq_zero.mp (show (t-s)*(b+(t+s)*c) = 0 from ?_)).resolve_left (sub_ne_zero.mpr ne)
+    linear_combination ht - hs
+  apply mul_right_cancel₀ hc
+  linear_combination aux u hu htu - aux v hv htv
 
-private lemma ortho_span {p q d : Pt} (hpq : p ≠ q) (hd : L d p q = 0) :
-    ∃ a : ℝ, d = a • ortho p q := by
-  have h : d 0 * (q 0-p 0) + d 1 * (q 1-p 1) = 0 := by simpa [L] using hd
-  by_cases h0 : q 0 - p 0 = 0
-  · have h1 : q 1 - p 1 ≠ 0 := fun he => hpq (xyext (by linarith) (by linarith))
-    have hd1 : d 1 = 0 := by
-      rw [h0, mul_zero, zero_add] at h
-      exact (mul_eq_zero.mp h).resolve_right h1
-    refine ⟨d 0 / (-(q 1-p 1)), xyext ?_ ?_⟩
-    · rw [smulc,ortho,vec0,div_mul_cancel₀ _ (neg_ne_zero.mpr h1)]
-    · simp [ortho,h0,hd1]
-  · refine ⟨d 1 / (q 0-p 0), xyext ?_ ?_⟩
-    · simp only [smulc,ortho,vec0]
-      field_simp
-      linarith
-    · simp [ortho, div_mul_cancel₀ _ h0]
+lemma circle_bound (hm : Generic M) (hs : Solo M w) (i j : Fin n) :
+    (CircleTimes M w i j).encard ≤ 2 := by
+  apply two_bound
+  rintro t ⟨x, hx, m, em, et⟩ u hu v hv htu htv
+  let d := M.v m - w
+  have aux (s : ℝ) (e : s ∈ CircleTimes M w i j) :
+      (‖M.a m - x‖ ^ 2 - dist x (M.a i) ^ 2) + s * (2 * inner ℝ (M.a m - x) d) +
+      s^2 * ‖d‖^2 = 0 := by
+    obtain ⟨y, hy, l, el, es⟩ := e
+    have exy := pole_unique hm hx hy
+    subst y
+    have eml := hs m l em el
+    subst l
+    rw [gap, rel_eq, plane_quadratic] at es
+    unfold d
+    linarith
+  have hd : ‖d‖^2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.mpr (sub_ne_zero.mpr em))
+  exact quadratic_roots hd (aux t ⟨x, hx, m, em, et⟩) (aux u hu) (aux v hv) htu htv
 
-private lemma stat_center_unique {A : Fin n → Pt} {e i j x y} (hij : A i ≠ A j)
-    (hx : stat_center A e i j x) (hy : stat_center A e i j y) : x = y := by
-  have dif (r : Pt) : L (y-x) (A i) r = H y 1 (A i) r - H x 1 (A i) r := by
-    simp [L,H]; ring
-  obtain ⟨a,ha⟩ := ortho_span hij (by rw [dif,hy.1,hx.1,sub_zero])
-  have eq (r : Pt) : H y 1 (A i) r - H x 1 (A i) r = a * (-2 * orient (A i) (A j) r) := by
-    rw [← dif,ha,← ortho_L]
-    simp [L]; ring
-  obtain ⟨k,hke,hko,hkx⟩ := hx.2.2
-  obtain ⟨l,hle,hlo,hly⟩ := hy.2.2
-  have h1 := eq (A k)
-  have h2 := eq (A l)
-  rw [hkx,sub_zero] at h1
-  rw [hly,zero_sub] at h2
-  have h1' : a ≤ 0 := by
-    by_contra! h
-    linarith [mul_neg_of_pos_of_neg h (show -2 * orient (A i) (A j) (A k) < 0 by linarith), hy.2.1 k hke]
-  have h2' : 0 ≤ a := by
-    by_contra! h
-    linarith [mul_pos_of_neg_of_neg h (show -2 * orient (A i) (A j) (A l) < 0 by linarith), hx.2.1 l hle]
-  rw [le_antisymm h1' h2', zero_smul, sub_eq_zero] at ha
-  exact ha.symm
 
-private lemma regular_inf {P : Fin n → Pt} (g : General P) :
-    ∀ i j k, i ≠ j → i ≠ k → j ≠ k → ∀ x ≠ (0 : Pt), Weak P {i,j,k} i x 0 → False := by
-  intro i j k hij hik hjk x hx hw
-  exact g i j k hij hik hjk (det_zero hx (hw.1 j (by simp)) (hw.1 k (by simp)))
+def Avoid (M : Motion n) (w : Pt) (t : ℝ) : Prop :=
+  ∀ i j, t ∉ LineTimes M w i j ∪ CircleTimes M w i j
 
-private lemma weak_rebase {P : Fin n → Pt} {S i j x z} (hj : j ∈ S) (h : Weak P S i x z) : Weak P S j x z := by
-  have eq (l : Fin n) : H x z (P i) (P l) = H x z (P j) (P l) := by
-    rw [hchain x z (P i) (P j),h.1 j hj,zero_add]
-  exact ⟨fun l hl => eq l ▸ h.1 l hl, fun l => eq l ▸ h.2 l⟩
+lemma Solo.fixed (hs : Solo M w) (hi : M.v i ≠ w) (ij : i ≠ j) : M.v j = w :=
+  Classical.byContradiction fun hj => ij (hs i j hi hj)
 
-set_option maxHeartbeats 1700000 in
-private lemma outlier_bound (M : Motion n) (hg : Generic M) (w : Pt) (e : Fin n)
-    (hw : ∀ i ≠ e, M.v i = w) : {t : ℝ | IsChange M t}.encard ≤ ((3 * n ^ 2 : ℕ) : ℕ∞) := by
-  classical
-  let P (t : ℝ) (i : Fin n) := M.pos i t - t • w
-  let v := M.v e - w
-  have hp (t : ℝ) (i : Fin n) (hi : i ≠ e) : P t i = M.a i := by
-    simp [P, Motion.pos, hw i hi]
-  have he (t : ℝ) : P t e = M.a e + t • v := by
-    dsimp [P,v,Motion.pos]; module
-  have back (t : ℝ) (i : Fin n) : M.pos i t = P t i + t • w := by simp [P]
-  have or_tr (t : ℝ) (i j k : Fin n) : orient (M.pos i t) (M.pos j t) (M.pos k t) = orient (P t i) (P t j) (P t k) := by
-    conv_lhs => rw [back t i, back t j, back t k]
-    exact translated_orient ..
-  have htH (t : ℝ) (i j : Fin n) (x : Pt) :
-      H (x - t • w) 1 (P t i) (P t j) = H x 1 (M.pos i t) (M.pos j t) := translated_H ..
-  have stat_inj (i j : Fin n) (h : i ≠ j) : M.a i ≠ M.a j := by
-    simpa [Motion.pos] using hg.1 0 i j h
-  have stat_gen (i j k : Fin n) (ie : i ≠ e) (je : j ≠ e) (ke : k ≠ e)
-      (hij : i ≠ j) (hik : i ≠ k) (hjk : j ≠ k) : orient (M.a i) (M.a j) (M.a k) ≠ 0 := by
-    intro hz
-    apply crosses_nonzero (hg.2.1 i j k hij hik hjk)
-    intro t; rwa [or_tr,hp t i ie,hp t j je,hp t k ke]
-  have stat_no_four (i j k l : Fin n) (ie : i ≠ e) (je : j ≠ e) (ke : k ≠ e) (le : l ≠ e)
-      (hij : i ≠ j) (hik : i ≠ k) (hil : i ≠ l) (hjk : j ≠ k) (hjl : j ≠ l) (hkl : k ≠ l)
-      (x : Pt) (hq : H x 1 (M.a i) (M.a j) = 0) (hr : H x 1 (M.a i) (M.a k) = 0)
-      (hs : H x 1 (M.a i) (M.a l) = 0) : False := by
-    apply crosses_nonzero (hg.2.2.1 i j k l hij hik hil hjk hjl hkl)
-    intro t
-    apply circle_zero (x := x+t • w)
-    · rw [← htH,add_sub_cancel_right,hp t i ie,hp t j je]; exact hq
-    · rw [← htH,add_sub_cancel_right,hp t i ie,hp t k ke]; exact hr
-    · rw [← htH,add_sub_cancel_right,hp t i ie,hp t l le]; exact hs
-  let col (p : Fin n × Fin n) : Set ℝ := if p.1 ≠ e ∧ p.2 ≠ e ∧ p.1 ≠ p.2 then
-    {t | orient (M.a p.1) (M.a p.2) (P t e) = 0} else ∅
-  have hc (p : Fin n × Fin n) : (col p).encard ≤ 1 := by
-    by_cases h : p.1 ≠ e ∧ p.2 ≠ e ∧ p.1 ≠ p.2
-    · let a := (M.a p.2 0-M.a p.1 0)*v 1 - (M.a p.2 1-M.a p.1 1)*v 0
-      let b := orient (M.a p.1) (M.a p.2) (M.a e)
-      let f : Polynomial ℝ := Polynomial.C a * Polynomial.X + Polynomial.C b
-      have ev (t : ℝ) : f.eval t = orient (M.a p.1) (M.a p.2) (P t e) := by
-        rw [he]; simp [f,a,b,orient]; ring
-      have nz : f ≠ 0 := by
-        intro hh
-        apply crosses_nonzero (hg.2.1 p.1 p.2 e h.2.2 h.1 h.2.1)
-        intro t
-        rw [or_tr,hp t _ h.1,hp t _ h.2.1,← ev,hh,Polynomial.eval_zero]
-      simpa only [col,if_pos h,ev, Nat.cast_one] using root_encard f nz 1 Polynomial.natDegree_linear_le
-    · simp [col,h]
-  let cir (p : Fin n × Fin n) : Set ℝ := if p.1 ≠ e ∧ p.2 ≠ e ∧ p.1 ≠ p.2 then
-    {t | ∃ x, stat_center M.a e p.1 p.2 x ∧ H x 1 (M.a p.1) (P t e) = 0} else ∅
-  have hcir (p : Fin n × Fin n) : (cir p).encard ≤ 2 := by
-    by_cases h : p.1 ≠ e ∧ p.2 ≠ e ∧ p.1 ≠ p.2
-    · by_cases h' : ∃ x, stat_center M.a e p.1 p.2 x
-      · obtain ⟨x,hx⟩ := h'
-        obtain ⟨k,hke,hko,hkx⟩ := hx.2.2
-        have hik : p.1 ≠ k := by intro ee; rw [← ee] at hko; simp [orient] at hko
-        have hjk : p.2 ≠ k := by intro ee; rw [← ee,orient_self] at hko; exact (lt_irrefl 0) hko
-        let a := v 0 ^ 2 + v 1 ^ 2
-        let b := 2 * ((M.a e 0 - x 0)*v 0 + (M.a e 1 - x 1)*v 1)
-        let c := H x 1 (M.a p.1) (M.a e)
-        let f : Polynomial ℝ := Polynomial.C a * Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X + Polynomial.C c
-        have ev (t : ℝ) : f.eval t = H x 1 (M.a p.1) (P t e) := by
-          rw [he]; simp [f,a,b,c,H,B,L]; ring
-        have nz : f ≠ 0 := by
-          intro hh
-          apply crosses_nonzero (hg.2.2.1 p.1 p.2 k e h.2.2 hik h.1 hjk h.2.1 hke)
-          intro t
-          apply circle_zero (x := x+t • w)
-          · rw [← htH,add_sub_cancel_right,hp t _ h.1,hp t _ h.2.1]; exact hx.1
-          · rw [← htH,add_sub_cancel_right,hp t _ h.1,hp t _ hke]; exact hkx
-          · rw [← htH,add_sub_cancel_right,hp t _ h.1,← ev,hh,Polynomial.eval_zero]
-        have sub : cir p ⊆ {t : ℝ | f.eval t = 0} := by
-          intro t ht
-          obtain ⟨y,hy,hy'⟩ : ∃ y, stat_center M.a e p.1 p.2 y ∧ H y 1 (M.a p.1) (P t e) = 0 := by
-            simpa only [cir,if_pos h,mem_setOf_eq] using ht
-          have eq := stat_center_unique (stat_inj _ _ h.2.2) hx hy
-          simpa only [mem_setOf_eq,ev,eq] using hy'
-        exact (encard_mono sub).trans (by exact_mod_cast root_encard f nz 2 Polynomial.natDegree_quadratic_le)
-      · have eq : cir p = ∅ := by ext t; simp only [cir,if_pos h,mem_setOf_eq,mem_empty_iff_false, iff_false]; exact fun ⟨x,hx,_⟩ => h' ⟨x,hx⟩
-        simp [eq]
-    · simp [cir,h]
-  have covers : {t : ℝ | IsChange M t} ⊆ (⋃ p, col p) ∪ (⋃ p, cir p) := by
-    intro t ht
-    by_contra hn
-    have hn' : t ∉ (⋃ p, col p) ∧ t ∉ (⋃ p, cir p) :=
-      ⟨fun h => hn (Or.inl h), fun h => hn (Or.inr h)⟩
-    have noCol (i j : Fin n) (ie : i ≠ e) (je : j ≠ e) (hij : i ≠ j) :
-        orient (M.a i) (M.a j) (P t e) ≠ 0 := by
-      intro hz
-      exact hn'.1 (mem_iUnion.mpr ⟨(i,j), by simpa [col,ie,je,hij] using hz⟩)
-    have gen : General (fun j => M.pos j t) := by
-      intro i j k hij hik hjk
-      rw [or_tr]
-      by_cases ie : i = e
-      · subst i
-        rw [orient_cycle, hp t j hij.symm, hp t k hik.symm]
-        exact noCol j k hij.symm hik.symm hjk
-      by_cases je : j = e
-      · subst j
-        rw [orient_cycle, orient_cycle (P t e), hp t k hjk.symm, hp t i ie]
-        exact noCol k i hjk.symm ie hik.symm
-      rw [hp t i ie,hp t j je]
-      by_cases ke : k = e
-      · subst k; exact noCol i j ie je hij
-      · rw [hp t k ke]; exact stat_gen i j k ie je ke hij hik hjk
-    apply stable hg gen ⟨regular_inf gen, ?_⟩ ht
-    intro i j k l hij hik hil hjk hjl hkl x hweak
-    let S : Finset (Fin n) := {i,j,k,l}
-    have hS : S.card = 4 := by simp [S,hij,hik,hil,hjk,hjl,hkl]
-    by_cases eh : e ∈ S
-    · have h3 : (S.erase e).card = 3 := by rw [Finset.card_erase_of_mem eh,hS]
-      obtain ⟨a,b,c,hab,hac,hbc,habc⟩ := Finset.card_eq_three.mp h3
-      have mm (r : Fin n) (hr : r ∈ ({a,b,c} : Finset (Fin n))) : r ≠ e ∧ r ∈ S := Finset.mem_erase.mp (habc ▸ hr)
-      have ma := mm a (by simp)
-      have mb := mm b (by simp)
-      have mc := mm c (by simp)
-      let y := x - t • w
-      have build (p q r : Fin n) (mp : p ≠ e ∧ p ∈ S) (mq : q ≠ e ∧ q ∈ S) (mr : r ≠ e ∧ r ∈ S)
-          (hpq : p ≠ q) (ho : 0 < orient (M.a p) (M.a q) (M.a r)) : False := by
-        have h := weak_rebase mp.2 hweak
-        have hs (u : Fin n) (hu : u ≠ e) : H y 1 (M.a p) (M.a u) = H x 1 (M.pos p t) (M.pos u t) := by
-          rw [← htH,hp t p mp.1,hp t u hu]
-        have hcenter : stat_center M.a e p q y := ⟨(hs q mq.1).trans (h.1 q mq.2),
-          fun u hu => (hs u hu).symm ▸ h.2 u, ⟨r,mr.1,ho,(hs r mr.1).trans (h.1 r mr.2)⟩⟩
-        have he' : H y 1 (M.a p) (P t e) = 0 := by rw [← hp t p mp.1,htH]; exact h.1 e eh
-        apply hn'.2 (mem_iUnion.mpr ⟨(p,q),?_⟩)
-        have hpair : (p,q).1 ≠ e ∧ (p,q).2 ≠ e ∧ (p,q).1 ≠ (p,q).2 := ⟨mp.1,mq.1,hpq⟩
-        rw [show cir (p,q) = _ from if_pos hpair]
-        exact ⟨y,hcenter,he'⟩
-      rcases lt_or_gt_of_ne (stat_gen a b c ma.1 mb.1 mc.1 hab hac hbc) with h | h
-      · apply build b a c mb ma mc hab.symm
-        rw [orient_swap (M.a b)]; linarith
-      · exact build a b c ma mb mc hab h
-    · have ie : i ≠ e := by intro eq; apply eh; simp [S,← eq]
-      have je : j ≠ e := by intro eq; apply eh; simp [S,← eq]
-      have ke : k ≠ e := by intro eq; apply eh; simp [S,← eq]
-      have le : l ≠ e := by intro eq; apply eh; simp [S,← eq]
-      apply stat_no_four i j k l ie je ke le hij hik hil hjk hjl hkl (x-t • w)
-      · rw [← hp t i ie,← hp t j je,htH]; exact hweak.1 j (by simp)
-      · rw [← hp t i ie,← hp t k ke,htH]; exact hweak.1 k (by simp)
-      · rw [← hp t i ie,← hp t l le,htH]; exact hweak.1 l (by simp)
-  refine (encard_mono covers).trans ((encard_union_le ..).trans ?_)
-  have b1 := union_bound col 1 (by simpa using hc)
-  have b2 := union_bound cir 2 (by exact_mod_cast hcir)
-  refine (add_le_add b1 b2).trans ?_
-  push_cast [Fintype.card_prod, Fintype.card_fin]
-  ring_nf
-  exact le_rfl
+lemma cyc (a b c : Pt) : orient b c a = orient a b c := by
+  unfold orient
+  ring
+
+lemma avoid_flat (hm : Generic M) (hs : Solo M w) (ht : Avoid M w t) (tr : Triple i j k) :
+    orient (frame M t i) (frame M t j) (frame M t k) ≠ 0 := by
+  rw [orient_rel M w]
+  intro he
+  obtain ⟨ij, ik, jk⟩ := tr
+  by_cases hi : M.v i = w
+  · by_cases hj : M.v j = w
+    · rw [still hi, still hj] at he
+      by_cases hk : M.v k = w
+      · rw [still hk] at he
+        exact static_flat hm ⟨ij, ik, jk⟩ hi hj hk he
+      exact ht i j (.inl ⟨hi, hj, k, hk, ⟨ij, ik, jk⟩, he⟩)
+    have hk := hs.fixed hj jk
+    rw [still hi, still hk] at he
+    exact ht k i (.inl ⟨hk, hi, j, hj, ⟨ik.symm, jk.symm, ij⟩, (cyc _ _ _).symm.trans he⟩)
+  have hj := hs.fixed hi ij
+  have hk := hs.fixed hi ik
+  rw [still hj, still hk] at he
+  exact ht j k (.inl ⟨hj, hk, i, hi, ⟨jk, ij.symm, ik.symm⟩, (cyc _ _ _).trans he⟩)
+
+lemma avoid_circle (hm : Generic M) (ht : Avoid M w t) {m : Fin n} {r : ℝ}
+    (tr : Triple i j k) (hi : M.v i = w) (hj : M.v j = w) (hk : M.v k = w)
+    (em : M.v m ≠ w) (hn : ∀ l, r ≤ dist x (rel M w t l) ^ 2)
+    (ei : dist x (rel M w t i) ^ 2 = r) (ej : dist x (rel M w t j) ^ 2 = r)
+    (ek : dist x (rel M w t k) ^ 2 = r) (ev : dist x (rel M w t m) ^ 2 = r) : False := by
+  rw [still hi] at ei
+  rw [still hj] at ej
+  rw [still hk] at ek
+  have low (l) (hl : M.v l = w) : r ≤ dist x (M.a l) ^ 2 := by
+    rw [← still hl t]
+    exact hn l
+  rcases (static_flat hm tr hi hj hk).lt_or_gt with ho | ho
+  · apply ht j i
+    refine .inr ⟨x, ⟨tr.1.symm, ?_, ?_, k, hk, ?_, ?_⟩, m, em, ?_⟩
+    · rw [gap, ej, ei, sub_self]
+    · intro l hl
+      rw [gap, ej, sub_nonneg]
+      exact low l hl
+    · rw [swap]
+      exact neg_pos.mpr ho
+    · rw [gap, ej, ek, sub_self]
+    · rw [gap, ej, ev, sub_self]
+  · apply ht i j
+    refine .inr ⟨x, ⟨tr.1, ?_, ?_, k, hk, ho, ?_⟩, m, em, ?_⟩
+    · rw [gap, ei, ej, sub_self]
+    · intro l hl
+      rw [gap, ei, sub_nonneg]
+      exact low l hl
+    · rw [gap, ei, ek, sub_self]
+    · rw [gap, ei, ev, sub_self]
+
+lemma avoid_clean (hm : Generic M) (hs : Solo M w) (ht : Avoid M w t) :
+    Clean (frame M t) := by
+  intro i j k tr y hy ej ek l li lj lk
+  apply lt_of_le_of_ne (hy l)
+  intro el
+  let x := y - t • w
+  let r := dist x (rel M w t i) ^ 2
+  have hn (a) : r ≤ dist x (rel M w t a) ^ 2 := by
+    apply sub_nonneg.mp
+    change 0 ≤ gap (y - t • w) (rel M w t i) (rel M w t a)
+    rw [rel_gap]
+    exact hy a
+  have eq (a) (e : gap y (frame M t i) (frame M t a) = 0) :
+      dist x (rel M w t a) ^ 2 = r := by
+    apply sub_eq_zero.mp
+    change gap (y - t • w) (rel M w t i) (rel M w t a) = 0
+    rw [rel_gap, e]
+  have ei : dist x (rel M w t i) ^ 2 = r := rfl
+  have bj := eq j ej
+  have bk := eq k ek
+  have bl := eq l el.symm
+  by_cases hi : M.v i = w
+  · by_cases hj : M.v j = w
+    · by_cases hk : M.v k = w
+      · by_cases hl : M.v l = w
+        · rw [still hi] at ei
+          rw [still hj] at bj
+          rw [still hk] at bk
+          rw [still hl] at bl
+          exact static_circle (x := x) hm tr li lj lk hi hj hk hl
+            (sub_eq_zero.mpr (bj.trans ei.symm)) (sub_eq_zero.mpr (bk.trans ei.symm))
+            (sub_eq_zero.mpr (bl.trans ei.symm))
+        exact avoid_circle hm ht tr hi hj hk hl hn ei bj bk bl
+      exact avoid_circle hm ht ⟨tr.1, li.symm, lj.symm⟩ hi hj
+        (hs.fixed hk lk.symm) hk hn ei bj bl bk
+    exact avoid_circle hm ht ⟨tr.2.1, li.symm, lk.symm⟩ hi (hs.fixed hj tr.2.2)
+      (hs.fixed hj lj.symm) hj hn ei bk bl bj
+  exact avoid_circle hm ht ⟨tr.2.2, lj.symm, lk.symm⟩ (hs.fixed hi tr.1)
+    (hs.fixed hi tr.2.1) (hs.fixed hi li.symm) hi hn bj bk bl ei
+
+lemma total_bound (hm : Generic M) (hs : Solo M w) :
+    {t : ℝ | IsChange M t}.encard ≤ ((3 * n ^ 2 : ℕ) : ℕ∞) := by
+  let events (p : Fin n × Fin n) := LineTimes M w p.1 p.2 ∪ CircleTimes M w p.1 p.2
+  have cover : {t : ℝ | IsChange M t} ⊆ ⋃ p, events p := by
+    intro t hc
+    by_contra he
+    have ht : Avoid M w t := fun i j e => he (Set.mem_iUnion.mpr ⟨(i,j), e⟩)
+    exact irregular hm hc ⟨frame_inj hm t, fun _ _ _ tr => avoid_flat hm hs ht tr,
+      avoid_clean hm hs ht⟩
+  calc
+    _ ≤ (⋃ p, events p).encard := Set.encard_mono cover
+    _ ≤ ∑ p, (events p).encard := Set.encard_iUnion_le_of_fintype events
+    _ ≤ ∑ _p : Fin n × Fin n, (3 : ℕ∞) := by
+      apply Finset.sum_le_sum
+      intro p _
+      exact (Set.encard_union_le _ _).trans
+        ((add_le_add (line_bound hm hs p.1 p.2) (circle_bound hm hs p.1 p.2)).trans (by norm_num))
+    _ = _ := by simp [nsmul_eq_mul, pow_two, mul_comm]
+
+end
+
+end KineticBisectors
+
+open KineticBisectors
 
 theorem OMA.solution : OMA.R_topp_2_quadratic_kinetic_voronoi_R1.H1 := by
-  intro n M hg h
-  obtain ⟨w,E,hE,hw⟩ := h
-  classical
-  by_cases hn : n = 0
-  · subst n
-    have h' : {t : ℝ | IsChange M t} = ∅ := by
-      ext t
-      simp only [mem_setOf_eq, mem_empty_iff_false, iff_false]
-      exact stable hg (fun i => Fin.elim0 i) ⟨(fun i => Fin.elim0 i), (fun i => Fin.elim0 i)⟩
-    simp [h']
-  have he : ∃ e : Fin n, ∀ i ≠ e, M.v i = w := by
-    by_cases h : E.Nonempty
-    · obtain ⟨e,he⟩ := h
-      exact ⟨e,fun i hi => hw i (fun hm => hi ((Finset.card_le_one.mp hE) i hm e he))⟩
-    · exact ⟨⟨0,Nat.pos_of_ne_zero hn⟩,fun i _ => hw i (fun hm => h ⟨i,hm⟩)⟩
-  obtain ⟨e,he⟩ := he
-  exact outlier_bound M hg w e he
+  rintro n M hm ⟨w, E, hE, hv⟩
+  apply total_bound hm (w := w)
+  intro i j hi hj
+  exact Finset.card_le_one.mp hE i (Classical.byContradiction fun e => hi (hv i e))
+    j (Classical.byContradiction fun e => hj (hv j e))
