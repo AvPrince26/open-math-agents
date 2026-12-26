@@ -7438,7 +7438,7 @@ abbrev nonnegative (c:Data 7) (hκ:c.K ≤ (9/8:ℝ))
    0 ≤ eval c.raw (fromRaw Zah):=by
  have hp (ts:List Term):0 ≤ valR c.raw (block (9/8) FX.energy7 ts):=by
    rw [block,trimRVal,joinVal]
-   have he:=Zb6 c (9/8) FX.energy7 templates (Zag (9/8)) hκ hE hER ts
+   have he:=Zb6 c (9/8) FX.energy7 templates (Zag (9/8)) (by norm_num;exact hκ) hE hER ts
    rw [fromVal] at he
    have hd:(0:ℝ)<den:=by norm_num [den]
    have hh:=mul_nonneg he hd.le
@@ -7592,7 +7592,8 @@ abbrev Z30 (v:ℕ→ℝ) (f:Fin 7→Raw) (g h:Fin 6→Raw) (i:Fin 7):
  ((Zx f g h i).map fun p=>eval v (amount p)).sum=
  F4.carried (fun j=>eval v (fromRaw (f j))) (fun j=>eval v (fromRaw (g j)))
    (fun j=>eval v (fromRaw (h j))) i:=by
- fin_cases i <;> norm_num [Zx,F4.carried,amount,eval_scale] <;> ring
+ fin_cases i <;> norm_num [Zx,F4.carried,amount,eval_scale] <;> ring_nf
+ all_goals first | rfl | (rw [add_right_comm];rfl) | (rw [add_comm (eval v (fromRaw (f 2)))];rfl)
 def residuals (i:Fin 7):Raw:=residual (FX.coefficients.getD i.val [])
  (Zx regular endpoints lefts i)
 abbrev Z94 {n:ℕ} (c:Data n) (i:Fin 7):
