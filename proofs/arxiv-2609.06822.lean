@@ -1,5 +1,22 @@
 import OMAStatements.S_arxiv_2609_06822
-import Mathlib
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.FieldTheory.SeparablyGenerated
+import Mathlib.FieldTheory.PrimitiveElement
+import Mathlib.FieldTheory.RatFunc.IntermediateField
+import Mathlib.RingTheory.Valuation.IsTrivialOn
+import Mathlib.RingTheory.Valuation.LocalSubring
+import Mathlib.LinearAlgebra.Eigenspace.Minpoly
+import Mathlib.LinearAlgebra.Dual.Lemmas
+import Mathlib.Tactic.NthRewrite
+import Mathlib.Tactic.SimpRw
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Push
+import Mathlib.RingTheory.Adjoin.Polynomial.Bivariate
+import Mathlib.RingTheory.Valuation.Discrete.RankOne
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Polynomial.Basis
+import Mathlib.Data.Finsupp.Interval
 
 /-!
 # Conjecture A on the square of a linear series
