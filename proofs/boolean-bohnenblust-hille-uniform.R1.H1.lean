@@ -18,7 +18,7 @@ theorem orthogonal (x y : Fin n → Bool) :
   let v (b : Bool) : ℝ := if b then -1 else 1
   have h (S : Finset (Fin n)) :
       chi S x * chi S y = ∏ i ∈ S, v (x i) * v (y i) := by
-    simp [chi, v, Finset.prod_mul_distrib]
+    simp only [Finset.prod_mul_distrib, chi, v]
   simp_rw [h]
   rw [← Finset.powerset_univ, ← Finset.prod_one_add]
   split_ifs with hxy
@@ -34,12 +34,12 @@ theorem orthogonal (x y : Fin n → Bool) :
     cases hx : x i <;> cases hy : y i <;> simp [hx, hy, v] at hi ⊢
 
 theorem inversion (f : (Fin n → Bool) → ℝ) (x : Fin n → Bool) :
-    ∑ S, fourier f S * chi S x = f x := by
+    ∑ S, OMA.S_boolean_bohnenblust_hille_uniform.fourier f S * chi S x = f x := by
   have h2 : (2 : ℝ) ^ n ≠ 0 := pow_ne_zero _ two_ne_zero
   calc
-    ∑ S, fourier f S * chi S x =
+    ∑ S, OMA.S_boolean_bohnenblust_hille_uniform.fourier f S * chi S x =
         (∑ y, f y * ∑ S, chi S y * chi S x) / 2 ^ n := by
-      simp_rw [fourier, div_mul_eq_mul_div, ← Finset.sum_div,
+      simp_rw [OMA.S_boolean_bohnenblust_hille_uniform.fourier, div_mul_eq_mul_div, ← Finset.sum_div,
         Finset.sum_mul, Finset.mul_sum, mul_assoc]
       rw [Finset.sum_comm]
     _ = f x := by
@@ -50,17 +50,17 @@ theorem inversion (f : (Fin n → Bool) → ℝ) (x : Fin n → Bool) :
 nonzero coefficient is a singleton, so its vertex coordinate can be chosen
 independently to make its contribution have the same sign. -/
 theorem linear_bound (f : (Fin n → Bool) → ℝ)
-    (hd : ∀ S : Finset (Fin n), 1 < S.card → fourier f S = 0)
+    (hd : ∀ S : Finset (Fin n), 1 < S.card → OMA.S_boolean_bohnenblust_hille_uniform.fourier f S = 0)
     (M : ℝ) (hf : ∀ x, |f x| ≤ M) :
-    (∑ S, |fourier f S|) ≤ M := by
+    (∑ S, |OMA.S_boolean_bohnenblust_hille_uniform.fourier f S|) ≤ M := by
   classical
-  obtain ⟨s, hs, hzero⟩ : ∃ s : ℝ, |s| = 1 ∧ |fourier f ∅| = s * fourier f ∅ := by
-    by_cases h : 0 ≤ fourier f ∅
+  obtain ⟨s, hs, hzero⟩ : ∃ s : ℝ, |s| = 1 ∧ |OMA.S_boolean_bohnenblust_hille_uniform.fourier f ∅| = s * OMA.S_boolean_bohnenblust_hille_uniform.fourier f ∅ := by
+    by_cases h : 0 ≤ OMA.S_boolean_bohnenblust_hille_uniform.fourier f ∅
     · exact ⟨1, abs_one, by rw [abs_of_nonneg h, one_mul]⟩
     · exact ⟨-1, by norm_num, by rw [abs_of_neg (lt_of_not_ge h), neg_one_mul]⟩
-  let x (i : Fin n) : Bool := if s * fourier f {i} < 0 then true else false
+  let x (i : Fin n) : Bool := if s * OMA.S_boolean_bohnenblust_hille_uniform.fourier f {i} < 0 then true else false
   have align (S : Finset (Fin n)) :
-      |fourier f S| = s * (fourier f S * chi S x) := by
+      |OMA.S_boolean_bohnenblust_hille_uniform.fourier f S| = s * (OMA.S_boolean_bohnenblust_hille_uniform.fourier f S * chi S x) := by
     by_cases h : 1 < S.card
     · simp [hd S h]
     by_cases he : S = ∅
@@ -68,51 +68,51 @@ theorem linear_bound (f : (Fin n → Bool) → ℝ)
       simpa [chi] using hzero
     have hne : S.card ≠ 0 := fun hz => he (Finset.card_eq_zero.mp hz)
     obtain ⟨i, rfl⟩ := Finset.card_eq_one.mp (show S.card = 1 by omega)
-    have ha := abs_mul s (fourier f {i})
+    have ha := abs_mul s (OMA.S_boolean_bohnenblust_hille_uniform.fourier f {i})
     rw [hs, one_mul] at ha
     rw [← ha, ← mul_assoc]
-    by_cases hn : s * fourier f {i} < 0
+    by_cases hn : s * OMA.S_boolean_bohnenblust_hille_uniform.fourier f {i} < 0
     · rw [abs_of_neg hn]
       simp [chi, x, hn]
     · rw [abs_of_nonneg (le_of_not_gt hn)]
       simp [chi, x, hn]
   calc
-    (∑ S, |fourier f S|) = s * f x := by
+    (∑ S, |OMA.S_boolean_bohnenblust_hille_uniform.fourier f S|) = s * f x := by
       rw [← inversion f x, Finset.mul_sum]
       exact Finset.sum_congr rfl fun S _ => align S
     _ ≤ |s * f x| := le_abs_self _
     _ ≤ M := by rw [abs_mul, hs, one_mul]; exact hf x
 
 theorem scale_fourier (u : ℝ) (g : (Fin n → Bool) → ℝ) (S : Finset (Fin n)) :
-    fourier (fun x => u * g x) S = u * fourier g S := by
-  unfold fourier
+    OMA.S_boolean_bohnenblust_hille_uniform.fourier (fun x => u * g x) S = u * OMA.S_boolean_bohnenblust_hille_uniform.fourier g S := by
+  unfold OMA.S_boolean_bohnenblust_hille_uniform.fourier
   simp_rw [mul_assoc]
   rw [← Finset.mul_sum, mul_div_assoc]
 
 theorem scale_norm (u : ℝ) (hu : 0 ≤ u) (g : (Fin n → Bool) → ℝ)
     (p : ℝ) (hp : 0 < p) :
     bhNorm (fun x => u * g x) p = u * bhNorm g p := by
-  have he : (∑ S, |fourier (fun x => u * g x) S| ^ p) =
-      u ^ p * ∑ S, |fourier g S| ^ p := by
+  have he : (∑ S, |OMA.S_boolean_bohnenblust_hille_uniform.fourier (fun x => u * g x) S| ^ p) =
+      u ^ p * ∑ S, |OMA.S_boolean_bohnenblust_hille_uniform.fourier g S| ^ p := by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl ?_
     intro S _
     rw [scale_fourier, abs_mul, abs_of_nonneg hu, Real.mul_rpow hu (abs_nonneg _)]
-  have hs : 0 ≤ ∑ S, |fourier g S| ^ p :=
+  have hs : 0 ≤ ∑ S, |OMA.S_boolean_bohnenblust_hille_uniform.fourier g S| ^ p :=
     Finset.sum_nonneg fun _ _ => Real.rpow_nonneg (abs_nonneg _) _
   unfold bhNorm
   rw [he, Real.mul_rpow (Real.rpow_nonneg hu p) hs, one_div, Real.rpow_rpow_inv hu hp.ne']
 
 theorem transfer (d : ℕ) (f : (Fin n → Bool) → ℝ) (M C p : ℝ) (hp : 0 < p)
-    (hd : ∀ S : Finset (Fin n), d < S.card → fourier f S = 0)
+    (hd : ∀ S : Finset (Fin n), d < S.card → OMA.S_boolean_bohnenblust_hille_uniform.fourier f S = 0)
     (hf : ∀ x, |f x| ≤ M)
     (hunit : ∀ g : (Fin n → Bool) → ℝ,
-      (∀ S : Finset (Fin n), d < S.card → fourier g S = 0) →
+      (∀ S : Finset (Fin n), d < S.card → OMA.S_boolean_bohnenblust_hille_uniform.fourier g S = 0) →
       (∀ x, |g x| ≤ 1) → bhNorm g p ≤ C) :
     bhNorm f p ≤ C * M := by
   have hm : 0 ≤ M := le_trans (abs_nonneg _) (hf (fun _ => false))
   let g := fun x => M⁻¹ * f x
-  have hg : ∀ S : Finset (Fin n), d < S.card → fourier g S = 0 := by
+  have hg : ∀ S : Finset (Fin n), d < S.card → OMA.S_boolean_bohnenblust_hille_uniform.fourier g S = 0 := by
     intro S h
     unfold g
     rw [scale_fourier, hd S h, mul_zero]
@@ -146,7 +146,8 @@ theorem OMA.solution : OMA.R_boolean_bohnenblust_hille_uniform_R1.H1 := by
   constructor
   · intro n f hd M hf
     have h := CubeBound.linear_bound f hd M hf
-    norm_num [bhNorm] <;> exact h
+    norm_num [bhNorm]
+    exact h
   · intro d n f M C hd _ hdeg hf hunit
     refine CubeBound.transfer d f M C _ ?_ hdeg hf hunit
     have hd0 : 0 < d := by omega
