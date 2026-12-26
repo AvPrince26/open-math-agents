@@ -152,9 +152,288 @@ theorem excluded (root : audit 10 1 [1] = true) {c : List Nat} {n k : Nat}
     | zero => rw [he, audit] at h; simpa using h
     | succ r => rw [he, audit, Bool.and_eq_true] at h; simpa using h.1
 
-set_option maxHeartbeats 8000000 in
+-- Keep kernel checks of disjoint subtrees in separate declarations.
+theorem combine {r x : Nat} {xs : List Nat} (h : bad (r+1) x = false)
+    (hp : pairs (max (x+1) (floorVal r)) (fun y => audit r y (y :: xs)) xs = true) :
+    audit (r+1) x xs = true := by
+  rw [audit, h]
+  exact hp
+
+set_option maxHeartbeats 3000000 in
 set_option maxRecDepth 4096 in
-theorem checked : audit 10 1 [1] = true := by decide +kernel
+theorem prefix_2_4_8_16_32_64 : audit 4 64 [64,32,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_32_48 : audit 4 48 [48,32,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_32_40 : audit 4 40 [40,32,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_32_36 : audit 4 36 [36,32,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_32_34 : audit 4 34 [34,32,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_32_33 : audit 4 33 [33,32,16,8,4,2,1] = true := by decide +kernel
+
+theorem join_1 (f : Nat → Bool)
+    (h64 : f 64 = true) (h48 : f 48 = true) (h40 : f 40 = true) (h36 : f 36 = true) (h34 : f 34 = true) (h33 : f 33 = true) :
+    pairs 33 f [32,16,8,4,2,1] = true := by
+  change ((f 64 && (f 48 && (f 40 && (f 36 && (f 34 && (f 33 && true)))))) && true) = true
+  simp only [h64, h48, h40, h36, h34, h33, Bool.true_and]
+
+theorem prefix_2_4_8_16_32 : audit 5 32 [32,16,8,4,2,1] = true :=
+  combine (r := 4) (x := 32) (xs := [32,16,8,4,2,1]) (by decide +kernel)
+    (join_1 (fun y => audit 4 y (y :: [32,16,8,4,2,1]))
+      prefix_2_4_8_16_32_64 prefix_2_4_8_16_32_48 prefix_2_4_8_16_32_40 prefix_2_4_8_16_32_36 prefix_2_4_8_16_32_34 prefix_2_4_8_16_32_33)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_24 : audit 5 24 [24,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_20 : audit 5 20 [20,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_18 : audit 5 18 [18,16,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_16_17 : audit 5 17 [17,16,8,4,2,1] = true := by decide +kernel
+
+theorem join_2 (f : Nat → Bool)
+    (h32 : f 32 = true) (h24 : f 24 = true) (h20 : f 20 = true) (h18 : f 18 = true) (h17 : f 17 = true) :
+    pairs 17 f [16,8,4,2,1] = true := by
+  change ((f 32 && (f 24 && (f 20 && (f 18 && (f 17 && true))))) && true) = true
+  simp only [h32, h24, h20, h18, h17, Bool.true_and]
+
+theorem prefix_2_4_8_16 : audit 6 16 [16,8,4,2,1] = true :=
+  combine (r := 5) (x := 16) (xs := [16,8,4,2,1]) (by decide +kernel)
+    (join_2 (fun y => audit 5 y (y :: [16,8,4,2,1]))
+      prefix_2_4_8_16_32 prefix_2_4_8_16_24 prefix_2_4_8_16_20 prefix_2_4_8_16_18 prefix_2_4_8_16_17)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_12_24 : audit 5 24 [24,12,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_12_20 : audit 5 20 [20,12,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_12_16 : audit 5 16 [16,12,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_12_14 : audit 5 14 [14,12,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_12_13 : audit 5 13 [13,12,8,4,2,1] = true := by decide +kernel
+
+theorem join_3 (f : Nat → Bool)
+    (h24 : f 24 = true) (h20 : f 20 = true) (h16 : f 16 = true) (h14 : f 14 = true) (h13 : f 13 = true) :
+    pairs 13 f [12,8,4,2,1] = true := by
+  change ((f 24 && (f 20 && (f 16 && (f 14 && (f 13 && true))))) && ((f 16 && true) && true)) = true
+  simp only [h24, h20, h16, h14, h13, Bool.true_and]
+
+theorem prefix_2_4_8_12 : audit 6 12 [12,8,4,2,1] = true :=
+  combine (r := 5) (x := 12) (xs := [12,8,4,2,1]) (by decide +kernel)
+    (join_3 (fun y => audit 5 y (y :: [12,8,4,2,1]))
+      prefix_2_4_8_12_24 prefix_2_4_8_12_20 prefix_2_4_8_12_16 prefix_2_4_8_12_14 prefix_2_4_8_12_13)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_10 : audit 6 10 [10,8,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_8_9 : audit 6 9 [9,8,4,2,1] = true := by decide +kernel
+
+theorem join_4 (f : Nat → Bool)
+    (h16 : f 16 = true) (h12 : f 12 = true) (h10 : f 10 = true) (h9 : f 9 = true) :
+    pairs 9 f [8,4,2,1] = true := by
+  change ((f 16 && (f 12 && (f 10 && (f 9 && true)))) && true) = true
+  simp only [h16, h12, h10, h9, Bool.true_and]
+
+theorem prefix_2_4_8 : audit 7 8 [8,4,2,1] = true :=
+  combine (r := 6) (x := 8) (xs := [8,4,2,1]) (by decide +kernel)
+    (join_4 (fun y => audit 6 y (y :: [8,4,2,1]))
+      prefix_2_4_8_16 prefix_2_4_8_12 prefix_2_4_8_10 prefix_2_4_8_9)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_12_24 : audit 5 24 [24,12,6,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_12_18 : audit 5 18 [18,12,6,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_12_16 : audit 5 16 [16,12,6,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_12_14 : audit 5 14 [14,12,6,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_12_13 : audit 5 13 [13,12,6,4,2,1] = true := by decide +kernel
+
+theorem join_5 (f : Nat → Bool)
+    (h24 : f 24 = true) (h18 : f 18 = true) (h16 : f 16 = true) (h14 : f 14 = true) (h13 : f 13 = true) :
+    pairs 13 f [12,6,4,2,1] = true := by
+  change ((f 24 && (f 18 && (f 16 && (f 14 && (f 13 && true))))) && true) = true
+  simp only [h24, h18, h16, h14, h13, Bool.true_and]
+
+theorem prefix_2_4_6_12 : audit 6 12 [12,6,4,2,1] = true :=
+  combine (r := 5) (x := 12) (xs := [12,6,4,2,1]) (by decide +kernel)
+    (join_5 (fun y => audit 5 y (y :: [12,6,4,2,1]))
+      prefix_2_4_6_12_24 prefix_2_4_6_12_18 prefix_2_4_6_12_16 prefix_2_4_6_12_14 prefix_2_4_6_12_13)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_10 : audit 6 10 [10,6,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_8 : audit 6 8 [8,6,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_6_7 : audit 6 7 [7,6,4,2,1] = true := by decide +kernel
+
+theorem join_6 (f : Nat → Bool)
+    (h12 : f 12 = true) (h10 : f 10 = true) (h8 : f 8 = true) (h7 : f 7 = true) :
+    pairs 7 f [6,4,2,1] = true := by
+  change ((f 12 && (f 10 && (f 8 && (f 7 && true)))) && ((f 8 && true) && true)) = true
+  simp only [h12, h10, h8, h7, Bool.true_and]
+
+theorem prefix_2_4_6 : audit 7 6 [6,4,2,1] = true :=
+  combine (r := 6) (x := 6) (xs := [6,4,2,1]) (by decide +kernel)
+    (join_6 (fun y => audit 6 y (y :: [6,4,2,1]))
+      prefix_2_4_6_12 prefix_2_4_6_10 prefix_2_4_6_8 prefix_2_4_6_7)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_5_10 : audit 6 10 [10,5,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_5_9 : audit 6 9 [9,5,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_5_7 : audit 6 7 [7,5,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_5_6 : audit 6 6 [6,5,4,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_4_5_8 : audit 6 8 [8,5,4,2,1] = true := by decide +kernel
+
+theorem join_7 (f : Nat → Bool)
+    (h10 : f 10 = true) (h9 : f 9 = true) (h7 : f 7 = true) (h6 : f 6 = true) (h8 : f 8 = true) :
+    pairs 6 f [5,4,2,1] = true := by
+  change ((f 10 && (f 9 && (f 7 && (f 6 && true)))) && ((f 8 && (f 6 && true)) && true)) = true
+  simp only [h10, h9, h7, h6, h8, Bool.true_and]
+
+theorem prefix_2_4_5 : audit 7 5 [5,4,2,1] = true :=
+  combine (r := 6) (x := 5) (xs := [5,4,2,1]) (by decide +kernel)
+    (join_7 (fun y => audit 6 y (y :: [5,4,2,1]))
+      prefix_2_4_5_10 prefix_2_4_5_9 prefix_2_4_5_7 prefix_2_4_5_6 prefix_2_4_5_8)
+
+theorem join_8 (f : Nat → Bool)
+    (h8 : f 8 = true) (h6 : f 6 = true) (h5 : f 5 = true) :
+    pairs 5 f [4,2,1] = true := by
+  change ((f 8 && (f 6 && (f 5 && true))) && true) = true
+  simp only [h8, h6, h5, Bool.true_and]
+
+theorem prefix_2_4 : audit 8 4 [4,2,1] = true :=
+  combine (r := 7) (x := 4) (xs := [4,2,1]) (by decide +kernel)
+    (join_8 (fun y => audit 7 y (y :: [4,2,1]))
+      prefix_2_4_8 prefix_2_4_6 prefix_2_4_5)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_3_6_12 : audit 6 12 [12,6,3,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_3_6_9 : audit 6 9 [9,6,3,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_3_6_8 : audit 6 8 [8,6,3,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_3_6_7 : audit 6 7 [7,6,3,2,1] = true := by decide +kernel
+
+theorem join_9 (f : Nat → Bool)
+    (h12 : f 12 = true) (h9 : f 9 = true) (h8 : f 8 = true) (h7 : f 7 = true) :
+    pairs 7 f [6,3,2,1] = true := by
+  change ((f 12 && (f 9 && (f 8 && (f 7 && true)))) && true) = true
+  simp only [h12, h9, h8, h7, Bool.true_and]
+
+theorem prefix_2_3_6 : audit 7 6 [6,3,2,1] = true :=
+  combine (r := 6) (x := 6) (xs := [6,3,2,1]) (by decide +kernel)
+    (join_9 (fun y => audit 6 y (y :: [6,3,2,1]))
+      prefix_2_3_6_12 prefix_2_3_6_9 prefix_2_3_6_8 prefix_2_3_6_7)
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_3_5 : audit 7 5 [5,3,2,1] = true := by decide +kernel
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 4096 in
+theorem prefix_2_3_4 : audit 7 4 [4,3,2,1] = true := by decide +kernel
+
+theorem join_10 (f : Nat → Bool)
+    (h6 : f 6 = true) (h5 : f 5 = true) (h4 : f 4 = true) :
+    pairs 4 f [3,2,1] = true := by
+  change ((f 6 && (f 5 && (f 4 && true))) && ((f 4 && true) && true)) = true
+  simp only [h6, h5, h4, Bool.true_and]
+
+theorem prefix_2_3 : audit 8 3 [3,2,1] = true :=
+  combine (r := 7) (x := 3) (xs := [3,2,1]) (by decide +kernel)
+    (join_10 (fun y => audit 7 y (y :: [3,2,1]))
+      prefix_2_3_6 prefix_2_3_5 prefix_2_3_4)
+
+theorem join_11 (f : Nat → Bool)
+    (h4 : f 4 = true) (h3 : f 3 = true) :
+    pairs 3 f [2,1] = true := by
+  change ((f 4 && (f 3 && true)) && true) = true
+  simp only [h4, h3, Bool.true_and]
+
+theorem prefix_2 : audit 9 2 [2,1] = true :=
+  combine (r := 8) (x := 2) (xs := [2,1]) (by decide +kernel)
+    (join_11 (fun y => audit 8 y (y :: [2,1]))
+      prefix_2_4 prefix_2_3)
+
+theorem join_12 (f : Nat → Bool)
+    (h2 : f 2 = true) :
+    pairs 2 f [1] = true := by
+  change ((f 2 && true) && true) = true
+  simp only [h2, Bool.true_and]
+
+theorem checked : audit 10 1 [1] = true :=
+  combine (r := 9) (x := 1) (xs := [1]) (by decide +kernel)
+    (join_12 (fun y => audit 9 y (y :: [1]))
+      prefix_2)
 
 def links (pool : List Nat) : List Nat → Bool
   | x :: y :: zs =>
