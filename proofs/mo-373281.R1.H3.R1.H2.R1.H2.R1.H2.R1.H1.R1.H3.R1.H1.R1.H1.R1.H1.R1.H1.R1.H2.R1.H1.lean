@@ -1,365 +1,300 @@
 import OMAReductions.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1
 import Mathlib
 
--- Step mo-373281.R1.H3.R1.H2.R1.H2.R1.H2.R1.H1.R1.H3.R1.H1.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1
 -- Credit: @benfavre
+
+-- Credit: @bigdegenenergy
 
 noncomputable section
 
-namespace BocksteinProof
+namespace OMA.P_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1
 
-open CategoryTheory Limits AlgebraicTopology
+open CategoryTheory CategoryTheory.Limits AlgebraicTopology
+open scoped Simplicial
 
-private abbrev ModZ := ModuleCat.{0} ℤ
-private abbrev Mod2 := ModuleCat.{0} (ZMod 2)
-private abbrev res : Mod2 ⥤ ModZ := ModuleCat.restrictScalars.{0} (Int.castRingHom (ZMod 2))
-private abbrev ZObj : ModZ := ModuleCat.of ℤ ℤ
-private abbrev Z2Obj : Mod2 := ModuleCat.of (ZMod 2) (ZMod 2)
-private abbrev RZ2 : ModZ := res.obj Z2Obj
+open private Homology2 from OMAReductions.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1
+open private Homology3 from OMAReductions.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1
+open private Integral3 Coefficients Coefficients.mk from OMAReductions.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1
 
-private def mulTwo : ZObj ⟶ ZObj := (2 : ℕ) • 𝟙 ZObj
+private abbrev Z := ModuleCat.of ℤ ℤ
+private abbrev F₂ := ModuleCat.of (ZMod 2) (ZMod 2)
+private abbrev restrict := ModuleCat.restrictScalars.{0} (Int.castRingHom (ZMod 2))
+private abbrev Z₂ := restrict.obj F₂
 
-private def modTwoLin : ZObj →ₗ[ℤ] RZ2 where
-  toFun := fun n => (n : ZMod 2)
-  map_add' := fun a b => by
-    change ((a + b : ℤ) : ZMod 2) = (a : ZMod 2) + (b : ZMod 2)
-    push_cast
-    rfl
-  map_smul' := fun r x => by
-    change ((r * x : ℤ) : ZMod 2) = (r : ZMod 2) * (x : ZMod 2)
-    push_cast
-    rfl
+private def redCoeff : Z ⟶ Z₂ :=
+  ModuleCat.semilinearMapAddEquiv (Int.castRingHom (ZMod 2)) Z F₂ {
+    toFun := fun x => (x : ZMod 2)
+    map_add' := Int.cast_add
+    map_smul' := fun r x => show (((r * x : ℤ)) : ZMod 2) = (r : ZMod 2) * x from
+      Int.cast_mul r x }
 
-private def modTwo : ZObj ⟶ RZ2 :=
-  (ModuleCat.homEquiv (M := ZObj) (N := RZ2)).symm modTwoLin
+private abbrev coefficients : ShortComplex (ModuleCat.{0} ℤ) :=
+  ShortComplex.mk (2 • 𝟙 Z) redCoeff (by
+    apply ModuleCat.hom_ext
+    apply LinearMap.ext
+    intro x
+    change ℤ at x
+    change (((2 : ℕ) • (x : ℤ) : ℤ) : ZMod 2) = 0
+    rw [two_nsmul, Int.cast_add]
+    exact CharTwo.add_self_eq_zero _)
 
-private lemma mulTwo_comp_modTwo : mulTwo ≫ modTwo = 0 := by
-  ext
-  change (((2 : ℕ) • (1 : ℤ) : ℤ) : ZMod 2) = 0
-  decide
-
-private abbrev coeffSC : ShortComplex ModZ :=
-  ShortComplex.mk mulTwo modTwo mulTwo_comp_modTwo
-
-private lemma coeffSC_shortExact : coeffSC.ShortExact := by
-  have hex : Function.Exact coeffSC.f coeffSC.g := by
-    intro y
-    let y' : ℤ := y
-    change ((y' : ℤ) : ZMod 2) = 0 ↔ ∃ x : ℤ, (2 : ℕ) • x = y'
+private theorem coefficients_exact : coefficients.ShortExact := by
+  apply ModuleCat.shortComplex_shortExact
+  · intro x
+    change ℤ at x
+    change ((x : ℤ) : ZMod 2) = 0 ↔ ∃ y : ℤ, (2 : ℕ) • y = (x : ℤ)
     rw [ZMod.intCast_zmod_eq_zero_iff_dvd]
-    constructor
-    · rintro ⟨k, hk⟩
-      exact ⟨k, by rw [two_nsmul]; omega⟩
-    · rintro ⟨k, hk⟩
-      exact ⟨k, by rw [two_nsmul] at hk; omega⟩
-  have hinj : Function.Injective coeffSC.f := by
-    intro a b h
-    let a' : ℤ := a
-    let b' : ℤ := b
-    change (2 : ℕ) • a' = (2 : ℕ) • b' at h
-    change a' = b'
+    simp only [Nat.cast_ofNat, dvd_def, two_mul, two_nsmul, eq_comm]
+  · intro x y h
+    change ℤ at x y
+    change (2 : ℕ) • (x : ℤ) = (2 : ℕ) • (y : ℤ) at h
     rw [two_nsmul, two_nsmul] at h
+    change (x : ℤ) = (y : ℤ)
     omega
-  have hsurj : Function.Surjective coeffSC.g := by
-    intro y
-    let y' : ZMod 2 := y
-    refine ⟨(y'.val : ℤ), ?_⟩
-    change ((y'.val : ℤ) : ZMod 2) = y'
-    rw [Int.cast_natCast, ZMod.natCast_zmod_val]
-  exact ShortComplex.ShortExact.mk'
-    ((ShortComplex.ShortExact.moduleCat_exact_iff_function_exact coeffSC).mpr hex)
-    ((ModuleCat.mono_iff_injective coeffSC.f).mpr hinj)
-    ((ModuleCat.epi_iff_surjective coeffSC.g).mpr hsurj)
+  · change Function.Surjective (fun x : ℤ => (x : ZMod 2))
+    exact ZMod.intCast_surjective
 
-private instance : PreservesColimitsOfSize.{0, 0} res :=
-  (ModuleCat.restrictCoextendScalarsAdj (Int.castRingHom (ZMod 2))).leftAdjoint_preservesColimits
+private abbrev chainEval (X : TopCat.{0}) : ModuleCat.{0} ℤ ⥤ ChainComplex (ModuleCat.{0} ℤ) ℕ :=
+  (singularChainComplexFunctor (ModuleCat.{0} ℤ)) ⋙
+    (evaluation _ _).obj X
 
-private lemma sigmaConst_shortExact (T : Type 0) :
-    ((sigmaConst.{0} (C := ModZ)).flip.obj T |>.mapShortComplex.obj coeffSC).ShortExact := by
-  let F : ModZ ⥤ ModZ := Functor.const (Discrete T) ⋙ colim
-  have : PreservesFiniteLimits F := inferInstance
-  have : PreservesFiniteColimits F := inferInstance
-  have : Mono coeffSC.f := coeffSC_shortExact.mono_f
-  have : Epi coeffSC.g := coeffSC_shortExact.epi_g
-  have : Mono (F.map coeffSC.f) := Functor.map_mono F coeffSC.f
-  have : Epi (F.map coeffSC.g) := Functor.map_epi F coeffSC.g
-  have hF_ex : (F.mapShortComplex.obj coeffSC).ShortExact :=
-    coeffSC_shortExact.map F
-  let e : F ≅ (sigmaConst.{0} (C := ModZ)).flip.obj T :=
-    NatIso.ofComponents
-      (fun M => HasColimit.isoOfNatIso (Discrete.natIso fun _ => Iso.refl M))
-      (fun {M N} f => by
-        apply colimit.hom_ext
-        intro ⟨t⟩
-        dsimp [F]
-        simp)
-  let eSC : F.mapShortComplex.obj coeffSC ≅
-      ((sigmaConst.{0} (C := ModZ)).flip.obj T).mapShortComplex.obj coeffSC :=
-    ShortComplex.isoMk (e.app _) (e.app _) (e.app _) (e.hom.naturality _).symm (e.hom.naturality _).symm
-  exact ShortComplex.shortExact_of_iso eSC hF_ex
+private abbrev coeffChains (X : TopCat.{0}) := coefficients.map (chainEval X)
 
-private abbrev scX (X : TopCat.{0}) : ShortComplex (ChainComplex ModZ ℕ) :=
-  ((singularChainComplexFunctor ModZ).flip.obj X).mapShortComplex.obj coeffSC
-
-private lemma scX_shortExact (X : TopCat.{0}) : (scX X).ShortExact := by
-  rw [HomologicalComplex.shortExact_iff_degreewise_shortExact]
+private theorem coeffChains_exact (X : TopCat.{0}) : (coeffChains X).ShortExact := by
+  apply HomologicalComplex.shortExact_of_degreewise_shortExact
   intro n
-  exact sigmaConst_shortExact ((TopCat.toSSet.obj X).obj (.op (SimplexCategory.mk n)))
+  let J := (TopCat.toSSet.obj X) _⦋n⦌
+  let C := ModuleCat.{0} ℤ
+  let K : C ⥤ Discrete J ⥤ C := Functor.const (Discrete J)
+  let G : C ⥤ C := K ⋙ colim
+  have h := coefficients_exact.map_of_exact G
+  change (coefficients.map (chainEval X ⋙ HomologicalComplex.eval _ _ n)).ShortExact
+  -- compare the two coproduct presentations
+  let e (R : C) : ∐ (fun _ : J => R) ≅ G.obj R :=
+    HasColimit.isoOfNatIso (Discrete.natIsoFunctor (F := K.obj R)).symm
+  have hn (R T : C) (f : R ⟶ T) :
+      (chainEval X ⋙ HomologicalComplex.eval _ _ n).map f ≫ (e T).hom =
+        (e R).hom ≫ G.map f := by
+    apply Limits.Sigma.hom_ext
+    intro j
+    change Limits.Sigma.ι (fun _ : J => R) j ≫ Limits.Sigma.map (fun _ : J => f) ≫ (e T).hom =
+      Limits.Sigma.ι (fun _ : J => R) j ≫ (e R).hom ≫ colim.map (K.map f)
+    rw [Limits.Sigma.ι_map_assoc]
+    change f ≫ colimit.ι (Discrete.functor (fun _ : J => T)) (Discrete.mk j) ≫ (e T).hom =
+      colimit.ι (Discrete.functor (fun _ : J => R)) (Discrete.mk j) ≫ (e R).hom ≫
+        colim.map (K.map f)
+    rw [HasColimit.isoOfNatIso_ι_hom, HasColimit.isoOfNatIso_ι_hom_assoc, colimit.ι_map]
+    simp [K, Discrete.natIsoFunctor]
+  exact (ShortComplex.shortExact_iff_of_iso
+    (ShortComplex.isoMk (e _) (e _) (e _) (hn _ _ _).symm (hn _ _ _).symm)).mpr h
 
-private def scMap {X Y : TopCat.{0}} (f : X ⟶ Y) : scX X ⟶ scX Y where
-  τ₁ := ((singularChainComplexFunctor ModZ).obj ZObj).map f
-  τ₂ := ((singularChainComplexFunctor ModZ).obj ZObj).map f
-  τ₃ := ((singularChainComplexFunctor ModZ).obj RZ2).map f
-  comm₁₂ := ((singularChainComplexFunctor ModZ).map mulTwo).naturality f
-  comm₂₃ := ((singularChainComplexFunctor ModZ).map modTwo).naturality f
+private abbrev shape := ComplexShape.down ℕ
 
-private lemma sigmaComparison_naturality {T T' : Type 0} (f : T ⟶ T') :
-    sigmaComparison res (fun _ : T => Z2Obj) ≫ res.map ((sigmaConst.{0}.obj Z2Obj).map f) =
-      (sigmaConst.{0}.obj RZ2).map f ≫ sigmaComparison res (fun _ : T' => Z2Obj) := by
-  apply Sigma.hom_ext
-  intro t
-  dsimp [sigmaConst]
-  rw [ι_comp_sigmaComparison_assoc, ← Functor.map_comp]
-  simp [Sigma.map', ι_comp_sigmaComparison]
+private abbrev comparisonAt (X : SSet.{0}) (n : ℕ) :
+    (X.chainComplex Z₂).X n ⟶ restrict.obj ((X.chainComplex F₂).X n) :=
+  sigmaComparison restrict (fun _ : X _⦋n⦌ => F₂)
 
-private def sigmaResIso : sigmaConst.{0}.obj Z2Obj ⋙ res ≅ sigmaConst.{0}.obj RZ2 :=
-  NatIso.ofComponents
-    (fun T => PreservesCoproduct.iso res (fun _ : T => Z2Obj))
-    (fun {T T'} f => by
-      have h := sigmaComparison_naturality f
-      rw [← PreservesCoproduct.inv_hom, ← PreservesCoproduct.inv_hom] at h
-      calc res.map ((sigmaConst.{0}.obj Z2Obj).map f) ≫ (PreservesCoproduct.iso res (fun _ : T' => Z2Obj)).hom
-          = (PreservesCoproduct.iso res (fun _ : T => Z2Obj)).hom ≫
-              ((PreservesCoproduct.iso res (fun _ : T => Z2Obj)).inv ≫
-                res.map ((sigmaConst.{0}.obj Z2Obj).map f)) ≫
-              (PreservesCoproduct.iso res (fun _ : T' => Z2Obj)).hom := by
-              simp only [Category.assoc, Iso.hom_inv_id_assoc]
-        _ = (PreservesCoproduct.iso res (fun _ : T => Z2Obj)).hom ≫
-              ((sigmaConst.{0}.obj RZ2).map f ≫
-                (PreservesCoproduct.iso res (fun _ : T' => Z2Obj)).inv) ≫
-              (PreservesCoproduct.iso res (fun _ : T' => Z2Obj)).hom := by
-              rw [h]
-        _ = (PreservesCoproduct.iso res (fun _ : T => Z2Obj)).hom ≫ (sigmaConst.{0}.obj RZ2).map f := by
-              simp only [Category.assoc, Iso.inv_hom_id, Category.comp_id])
+private lemma ι_comparisonAt (X : SSet.{0}) (n : ℕ) (s : X _⦋n⦌) :
+    X.ιChainComplex s ≫ comparisonAt X n = restrict.map (X.ιChainComplex s) :=
+  ι_comp_sigmaComparison _ _ _
 
-private lemma objD_sigmaResIso (X : TopCat.{0}) (j : ℕ) :
-    sigmaResIso.hom.app ((TopCat.toSSet.obj X).obj (.op (SimplexCategory.mk (j + 1)))) ≫
-      AlgebraicTopology.AlternatingFaceMapComplex.objD
-        (TopCat.toSSet.obj X ⋙ sigmaConst.{0}.obj RZ2) j =
-    res.map (AlgebraicTopology.AlternatingFaceMapComplex.objD
-        (TopCat.toSSet.obj X ⋙ sigmaConst.{0}.obj Z2Obj) j) ≫
-      sigmaResIso.hom.app ((TopCat.toSSet.obj X).obj (.op (SimplexCategory.mk j))) := by
-  dsimp only [AlgebraicTopology.AlternatingFaceMapComplex.objD]
-  rw [Functor.map_sum, Preadditive.comp_sum, Preadditive.sum_comp]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [Functor.map_zsmul, Preadditive.comp_zsmul, Preadditive.zsmul_comp]
-  exact congrArg (((-1 : ℤ) ^ (k : ℕ)) • ·)
-    (sigmaResIso.hom.naturality ((TopCat.toSSet.obj X).δ k)).symm
+private lemma ι_comparisonAt_assoc (X : SSet.{0}) (n : ℕ)
+    (s : X _⦋n⦌) {T : ModuleCat.{0} ℤ}
+    (f : restrict.obj ((X.chainComplex F₂).X n) ⟶ T) :
+    X.ιChainComplex s ≫ comparisonAt X n ≫ f = restrict.map (X.ιChainComplex s) ≫ f := by
+  rw [← Category.assoc, ι_comparisonAt]
 
-private def chainResIso (X : TopCat.{0}) :
-    (res.mapHomologicalComplex _).obj (((singularChainComplexFunctor Mod2).obj Z2Obj).obj X) ≅
-      ((singularChainComplexFunctor ModZ).obj RZ2).obj X :=
-  HomologicalComplex.Hom.isoOfComponents
-    (fun n => sigmaResIso.app ((TopCat.toSSet.obj X).obj (.op (SimplexCategory.mk n))))
+private def comparison (X : SSet.{0}) :
+    X.chainComplex Z₂ ≅ (restrict.mapHomologicalComplex shape).obj (X.chainComplex F₂) :=
+  HomologicalComplex.Hom.isoOfComponents (fun n => (PreservesCoproduct.iso restrict (fun _ : X _⦋n⦌ => F₂)).symm) (by
+    intro i j hij
+    have hij' : j + 1 = i := hij
+    subst i
+    change comparisonAt X (j + 1) ≫ restrict.map ((X.chainComplex F₂).d (j + 1) j) =
+      (X.chainComplex Z₂).d (j + 1) j ≫ comparisonAt X j
+    apply X.chainComplex_hom_ext
+    intro s
+    simp only [ι_comparisonAt_assoc, ← Functor.map_comp,
+      SSet.ιChainComplex_d_assoc, SSet.ιChainComplex_d, Preadditive.sum_comp,
+      Preadditive.zsmul_comp, ι_comparisonAt, Functor.map_sum, Functor.map_zsmul])
+
+private lemma comparison_natural {X Y : SSet.{0}} (f : X ⟶ Y) :
+    SSet.chainComplexMap f Z₂ ≫ (comparison Y).hom =
+      (comparison X).hom ≫ (restrict.mapHomologicalComplex shape).map
+        (SSet.chainComplexMap f F₂) := by
+  ext n : 1
+  change (SSet.chainComplexMap f Z₂).f n ≫ comparisonAt Y n =
+    comparisonAt X n ≫ restrict.map ((SSet.chainComplexMap f F₂).f n)
+  apply X.chainComplex_hom_ext
+  intro s
+  simp only [SSet.ι_chainComplexMap_f_assoc, ι_comparisonAt,
+    ι_comparisonAt_assoc, ← Functor.map_comp, SSet.ι_chainComplexMap_f]
+
+private def restrictHomology (K : ChainComplex (ModuleCat.{0} (ZMod 2)) ℕ) (n : ℕ) :
+    ((restrict.mapHomologicalComplex shape).obj K).homology n ≅ restrict.obj (K.homology n) :=
+  (K.sc n).mapHomologyIso restrict
+
+private lemma restrictHomology_natural {K L : ChainComplex (ModuleCat.{0} (ZMod 2)) ℕ}
+    (f : K ⟶ L) (n : ℕ) :
+    HomologicalComplex.homologyMap ((restrict.mapHomologicalComplex shape).map f) n ≫
+        (restrictHomology L n).hom =
+      (restrictHomology K n).hom ≫ restrict.map (HomologicalComplex.homologyMap f n) :=
+  ShortComplex.mapHomologyIso_hom_naturality
+    ((HomologicalComplex.shortComplexFunctor _ shape n).map f) restrict
+
+private def homologyComparison (X : SSet.{0}) (n : ℕ) :
+    (X.chainComplex Z₂).homology n ≅ restrict.obj ((X.chainComplex F₂).homology n) :=
+  (HomologicalComplex.homologyFunctor _ shape n).mapIso (comparison X) ≪≫
+    restrictHomology (X.chainComplex F₂) n
+
+private lemma homologyComparison_natural {X Y : SSet.{0}} (f : X ⟶ Y) (n : ℕ) :
+    SSet.homologyMap f Z₂ n ≫ (homologyComparison Y n).hom =
+      (homologyComparison X n).hom ≫ restrict.map (SSet.homologyMap f F₂ n) := by
+  have e := congrArg (fun k => HomologicalComplex.homologyMap k n) (comparison_natural f)
+  simp only [HomologicalComplex.homologyMap_comp] at e
+  change HomologicalComplex.homologyMap (SSet.chainComplexMap f Z₂) n ≫
+      HomologicalComplex.homologyMap (comparison Y).hom n ≫
+      (restrictHomology (Y.chainComplex F₂) n).hom =
+    (HomologicalComplex.homologyMap (comparison X).hom n ≫
+      (restrictHomology (X.chainComplex F₂) n).hom) ≫ restrict.map (SSet.homologyMap f F₂ n)
+  rw [← Category.assoc, e, Category.assoc, restrictHomology_natural, ← Category.assoc]
+
+private abbrev chainMap (R : ModuleCat.{0} ℤ) {X Y : TopCat.{0}} (f : X ⟶ Y) :=
+  ((singularChainComplexFunctor (ModuleCat.{0} ℤ)).obj R).map f
+
+private def coeffChainsMap {X Y : TopCat.{0}} (f : X ⟶ Y) :
+    coeffChains X ⟶ coeffChains Y :=
+  ShortComplex.homMk (chainMap Z f) (chainMap Z f) (chainMap Z₂ f)
+    (((singularChainComplexFunctor (ModuleCat.{0} ℤ)).map coefficients.f).naturality f)
+    (((singularChainComplexFunctor (ModuleCat.{0} ℤ)).map coefficients.g).naturality f)
+
+private def modComparison (X : TopCat.{0}) :
+    (coeffChains X).X₃.homology 3 ≅ restrict.obj (Homology3.obj X) :=
+  homologyComparison (TopCat.toSSet.obj X) 3
+
+private def modTwo (X : TopCat.{0}) :
+    Integral3.obj X ⟶ restrict.obj (Homology3.obj X) :=
+  HomologicalComplex.homologyMap (coeffChains X).g 3 ≫ (modComparison X).hom
+
+private theorem down_rel : shape.Rel 3 2 := rfl
+
+private def connecting (X : TopCat.{0}) :
+    restrict.obj (Homology3.obj X) ⟶ Homology2.obj X :=
+  (modComparison X).inv ≫ (coeffChains_exact X).δ 3 2 down_rel
+
+private lemma modComparison_natural {X Y : TopCat.{0}} (f : X ⟶ Y) :
+    HomologicalComplex.homologyMap (chainMap Z₂ f) 3 ≫ (modComparison Y).hom =
+      (modComparison X).hom ≫ restrict.map (Homology3.map f) :=
+  homologyComparison_natural (TopCat.toSSet.map f) 3
+
+private def coefficientReduction (T : TopCat.{0}) :
+    Integral3.obj T ⟶ (coeffChains T).X₃.homology 3 :=
+  HomologicalComplex.homologyMap (coeffChains T).g 3
+
+private def modChainMap {X Y : TopCat.{0}} (f : X ⟶ Y) :
+    (coeffChains X).X₃.homology 3 ⟶ (coeffChains Y).X₃.homology 3 :=
+  HomologicalComplex.homologyMap (chainMap Z₂ f) 3
+
+set_option maxHeartbeats 900000 in
+private lemma reduction_natural {X Y : TopCat.{0}} (f : X ⟶ Y) :
+    Integral3.map f ≫ modTwo Y = modTwo X ≫ restrict.map (Homology3.map f) := by
+  have e := congrArg (fun k => HomologicalComplex.homologyMap k 3) (coeffChainsMap f).comm₂₃
+  simp only [HomologicalComplex.homologyMap_comp] at e
+  change Integral3.map f ≫ coefficientReduction Y =
+    coefficientReduction X ≫ modChainMap f at e
+  have em : modChainMap f ≫ (modComparison Y).hom =
+      (modComparison X).hom ≫ restrict.map (Homology3.map f) := modComparison_natural f
+  change Integral3.map f ≫ coefficientReduction Y ≫ (modComparison Y).hom =
+    (coefficientReduction X ≫ (modComparison X).hom) ≫ restrict.map (Homology3.map f)
+  rw [← Category.assoc, e, Category.assoc, em, ← Category.assoc]
+
+private def integralBoundary (T : TopCat.{0}) :
+    (coeffChains T).X₃.homology 3 ⟶ Homology2.obj T :=
+  (coeffChains_exact T).δ 3 2 down_rel
+
+set_option maxHeartbeats 900000 in
+private lemma connecting_natural {X Y : TopCat.{0}} (f : X ⟶ Y) :
+    restrict.map (Homology3.map f) ≫ connecting Y = connecting X ≫ Homology2.map f := by
+  have h : integralBoundary X ≫ Homology2.map f = modChainMap f ≫ integralBoundary Y :=
+    HomologicalComplex.HomologySequence.δ_naturality
+      (coeffChainsMap f) (coeffChains_exact X) (coeffChains_exact Y) 3 2 down_rel
+  have hcomp : restrict.map (Homology3.map f) ≫ (modComparison Y).inv =
+      (modComparison X).inv ≫ modChainMap f := by
+    symm
+    apply (Iso.inv_comp_eq (modComparison X)).2
+    rw [← Category.assoc]
+    exact (Iso.eq_comp_inv (modComparison Y)).2 (modComparison_natural f)
+  change restrict.map (Homology3.map f) ≫ ((modComparison Y).inv ≫ integralBoundary Y) =
+    ((modComparison X).inv ≫ integralBoundary X) ≫ Homology2.map f
+  rw [← Category.assoc, hcomp, Category.assoc, ← h, ← Category.assoc]
+
+set_option maxHeartbeats 900000 in
+private lemma exact_reduction (X : TopCat.{0}) :
+    Function.Exact (modTwo X) (connecting X) := by
+  have h := (ShortComplex.ShortExact.moduleCat_exact_iff_function_exact _).1
+    ((coeffChains_exact X).homology_exact₃ 3 2 down_rel)
+  intro x
+  change (coeffChains_exact X).δ 3 2 _ ((modComparison X).inv x) = 0 ↔
+    ∃ y, (modComparison X).hom (HomologicalComplex.homologyMap (coeffChains X).g 3 y) = x
+  have hx := h ((modComparison X).inv x)
+  change (coeffChains_exact X).δ 3 2 down_rel ((modComparison X).inv x) = 0 ↔
+    ∃ y, HomologicalComplex.homologyMap (coeffChains X).g 3 y = (modComparison X).inv x at hx
+  erw [hx]
+  constructor
+  · rintro ⟨y, hy⟩
+    refine ⟨y, ?_⟩
+    rw [hy]
+    exact ConcreteCategory.congr_hom (modComparison X).inv_hom_id x
+  · rintro ⟨y, hy⟩
+    refine ⟨y, ?_⟩
+    rw [← hy]
+    exact (ConcreteCategory.congr_hom (modComparison X).hom_inv_id _).symm
+
+set_option maxHeartbeats 900000 in
+private lemma exact_connecting (X : TopCat.{0}) :
+    Function.Exact (connecting X) (fun c : Homology2.obj X => (2 : ℕ) • c) := by
+  have h := (ShortComplex.ShortExact.moduleCat_exact_iff_function_exact _).1
+    ((coeffChains_exact X).homology_exact₁ 3 2 down_rel)
+  have hm : HomologicalComplex.homologyMap (coeffChains X).f 2 =
+      (2 : ℕ) • 𝟙 (Homology2.obj X) := by
+    let F := chainEval X ⋙ HomologicalComplex.homologyFunctor (ModuleCat.{0} ℤ) shape 2
+    change F.map ((2 : ℕ) • 𝟙 Z) = (2 : ℕ) • 𝟙 (F.obj Z)
+    rw [Functor.map_nsmul, F.map_id]
+  intro x
+  change (2 : ℕ) • x = 0 ↔ ∃ y, (coeffChains_exact X).δ 3 2 _
+    ((modComparison X).inv y) = x
+  have hx := h x
+  change HomologicalComplex.homologyMap (coeffChains X).f 2 x = 0 ↔
+    ∃ y, (coeffChains_exact X).δ 3 2 _ y = x at hx
+  erw [hm] at hx
+  change (2 : ℕ) • x = 0 ↔ ∃ y, (coeffChains_exact X).δ 3 2 _ y = x at hx
+  erw [hx]
+  constructor
+  · rintro ⟨y, hy⟩
+    refine ⟨(modComparison X).hom y, ?_⟩
+    have he := ConcreteCategory.congr_hom (modComparison X).hom_inv_id y
+    change (modComparison X).inv ((modComparison X).hom y) = y at he
+    exact (congrArg (fun z => (coeffChains_exact X).δ 3 2 down_rel z) he).trans hy
+  · rintro ⟨y, hy⟩
+    exact ⟨_, hy⟩
+
+set_option maxHeartbeats 1200000 in
+private def result : Coefficients :=
+  Coefficients.mk
+    (fun X => (modTwo X).hom.toAddMonoidHom)
+    (fun X => (connecting X).hom.toAddMonoidHom)
     (by
-      rintro i j (rfl : j + 1 = i)
-      rw [Functor.mapHomologicalComplex_obj_d]
-      change _ ≫ ((AlgebraicTopology.alternatingFaceMapComplex ModZ).obj _).d (j + 1) j =
-        res.map (((AlgebraicTopology.alternatingFaceMapComplex Mod2).obj _).d (j + 1) j) ≫ _
-      rw [AlgebraicTopology.alternatingFaceMapComplex_obj_d,
-          AlgebraicTopology.alternatingFaceMapComplex_obj_d]
-      exact objD_sigmaResIso X j)
+      intro X Y f b
+      change modTwo Y (Integral3.map f b) = restrict.map (Homology3.map f) (modTwo X b)
+      rw [← ModuleCat.comp_apply, reduction_natural, ModuleCat.comp_apply])
+    (by
+      intro X Y f b
+      let z : restrict.obj (Homology3.obj X) := b
+      exact congrArg (fun k : restrict.obj (Homology3.obj X) ⟶ Homology2.obj Y => k z)
+        (connecting_natural f))
+    exact_reduction exact_connecting
 
-private lemma chainResIso_naturality {X Y : TopCat.{0}} (f : X ⟶ Y) :
-    (res.mapHomologicalComplex _).map (((singularChainComplexFunctor Mod2).obj Z2Obj).map f) ≫
-      (chainResIso Y).hom =
-    (chainResIso X).hom ≫ ((singularChainComplexFunctor ModZ).obj RZ2).map f := by
-  apply HomologicalComplex.hom_ext
-  intro n
-  exact sigmaResIso.hom.naturality ((TopCat.toSSet.map f).app (.op (SimplexCategory.mk n)))
+end OMA.P_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1
 
-private def homologyResIso (X : TopCat.{0}) :
-    res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) ≅
-      ((singularHomologyFunctor ModZ 3).obj RZ2).obj X :=
-  let K := ((singularChainComplexFunctor Mod2).obj Z2Obj).obj X
-  ((K.sc 3).mapHomologyIso res).symm ≪≫
-    HomologicalComplex.homologyMapIso (chainResIso X) 3
-
-private lemma homologyResIso_naturality {X Y : TopCat.{0}} (f : X ⟶ Y) :
-    res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) ≫ (homologyResIso Y).hom =
-      (homologyResIso X).hom ≫ ((singularHomologyFunctor ModZ 3).obj RZ2).map f := by
-  let KX := ((singularChainComplexFunctor Mod2).obj Z2Obj).obj X
-  let KY := ((singularChainComplexFunctor Mod2).obj Z2Obj).obj Y
-  let g : KX ⟶ KY := ((singularChainComplexFunctor Mod2).obj Z2Obj).map f
-  let mX : res.obj (KX.homology 3) ⟶ ((res.mapHomologicalComplex _).obj KX).homology 3 :=
-    ((KX.sc 3).mapHomologyIso res).inv
-  let mY : res.obj (KY.homology 3) ⟶ ((res.mapHomologicalComplex _).obj KY).homology 3 :=
-    ((KY.sc 3).mapHomologyIso res).inv
-  have h1 : res.map (HomologicalComplex.homologyMap g 3) ≫ mY =
-      mX ≫ HomologicalComplex.homologyMap ((res.mapHomologicalComplex _).map g) 3 :=
-    ShortComplex.mapHomologyIso_inv_naturality
-      ((HomologicalComplex.shortComplexFunctor Mod2 _ 3).map g) res
-  have h2 := HomologicalComplex.homologyMap_comp
-    ((res.mapHomologicalComplex _).map g) (chainResIso Y).hom 3
-  have h3 := HomologicalComplex.homologyMap_comp
-    (chainResIso X).hom (((singularChainComplexFunctor ModZ).obj RZ2).map f) 3
-  have h4 := congrArg (fun m => HomologicalComplex.homologyMap m 3) (chainResIso_naturality f)
-  change res.map (HomologicalComplex.homologyMap g 3) ≫
-      (mY ≫ HomologicalComplex.homologyMap (chainResIso Y).hom 3) =
-    (mX ≫ HomologicalComplex.homologyMap (chainResIso X).hom 3) ≫
-      HomologicalComplex.homologyMap (((singularChainComplexFunctor ModZ).obj RZ2).map f) 3
-  rw [← Category.assoc, h1, Category.assoc, Category.assoc]
-  congr 1
-  rw [← h2, h4, h3]
-
-private def reduceHom (X : TopCat.{0}) :
-    ((singularHomologyFunctor ModZ 3).obj ZObj).obj X ⟶
-      res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) :=
-  HomologicalComplex.homologyMap (scX X).g 3 ≫ (homologyResIso X).inv
-
-private lemma rel32 : (ComplexShape.down ℕ).Rel 3 2 := rfl
-
-private def boundaryHom (X : TopCat.{0}) :
-    res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) ⟶
-      ((singularHomologyFunctor ModZ 2).obj ZObj).obj X :=
-  (homologyResIso X).hom ≫ (scX_shortExact X).δ 3 2 rel32
-
-private lemma reduceHom_naturality {X Y : TopCat.{0}} (f : X ⟶ Y) :
-    ((singularHomologyFunctor ModZ 3).obj ZObj).map f ≫ reduceHom Y =
-      reduceHom X ≫ res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) := by
-  let eX : res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) ≅ (scX X).X₃.homology 3 :=
-    homologyResIso X
-  let eY : res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj Y) ≅ (scX Y).X₃.homology 3 :=
-    homologyResIso Y
-  have hnat : res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) ≫ eY.hom =
-      eX.hom ≫ HomologicalComplex.homologyMap (scMap f).τ₃ 3 :=
-    homologyResIso_naturality f
-  have hinv : HomologicalComplex.homologyMap (scMap f).τ₃ 3 ≫ eY.inv =
-      eX.inv ≫ res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) := by
-    calc HomologicalComplex.homologyMap (scMap f).τ₃ 3 ≫ eY.inv
-        = (eX.inv ≫ eX.hom) ≫ (HomologicalComplex.homologyMap (scMap f).τ₃ 3 ≫ eY.inv) := by
-            rw [eX.inv_hom_id, Category.id_comp]
-      _ = eX.inv ≫ (eX.hom ≫ HomologicalComplex.homologyMap (scMap f).τ₃ 3) ≫ eY.inv := by
-            simp only [Category.assoc]
-      _ = eX.inv ≫ (res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) ≫ eY.hom) ≫ eY.inv := by
-            rw [← hnat]
-      _ = eX.inv ≫ res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) := by
-            simp only [Category.assoc, eY.hom_inv_id, Category.comp_id]
-  have hcomm : HomologicalComplex.homologyMap ((scMap f).τ₂) 3 ≫
-      HomologicalComplex.homologyMap (scX Y).g 3 =
-      HomologicalComplex.homologyMap (scX X).g 3 ≫
-      HomologicalComplex.homologyMap ((scMap f).τ₃) 3 := by
-    rw [← HomologicalComplex.homologyMap_comp, ← HomologicalComplex.homologyMap_comp,
-      (scMap f).comm₂₃]
-  show HomologicalComplex.homologyMap (scMap f).τ₂ 3 ≫
-      (HomologicalComplex.homologyMap (scX Y).g 3 ≫ eY.inv) =
-    (HomologicalComplex.homologyMap (scX X).g 3 ≫ eX.inv) ≫
-      res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f)
-  rw [← Category.assoc, hcomm, Category.assoc, hinv, Category.assoc]
-
-private lemma boundaryHom_naturality {X Y : TopCat.{0}} (f : X ⟶ Y) :
-    res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) ≫ boundaryHom Y =
-      boundaryHom X ≫ ((singularHomologyFunctor ModZ 2).obj ZObj).map f := by
-  let eX : res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) ≅ (scX X).X₃.homology 3 :=
-    homologyResIso X
-  let eY : res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj Y) ≅ (scX Y).X₃.homology 3 :=
-    homologyResIso Y
-  have hnat : res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) ≫ eY.hom =
-      eX.hom ≫ HomologicalComplex.homologyMap (scMap f).τ₃ 3 :=
-    homologyResIso_naturality f
-  show res.map (((singularHomologyFunctor Mod2 3).obj Z2Obj).map f) ≫
-      (eY.hom ≫ (scX_shortExact Y).δ 3 2 rel32) =
-    (eX.hom ≫ (scX_shortExact X).δ 3 2 rel32) ≫ HomologicalComplex.homologyMap (scMap f).τ₁ 2
-  rw [← Category.assoc, hnat, Category.assoc]
-  have hδ := HomologicalComplex.HomologySequence.δ_naturality (scMap f)
-    (scX_shortExact X) (scX_shortExact Y) 3 2 rel32
-  exact congrArg (eX.hom ≫ ·) hδ.symm
-
-private lemma scX_f_homology2 (X : TopCat.{0}) :
-    HomologicalComplex.homologyMap (scX X).f 2 =
-      (2 : ℕ) • 𝟙 (((singularHomologyFunctor ModZ 2).obj ZObj).obj X) := by
-  have hf : (scX X).f = 𝟙 (((singularChainComplexFunctor ModZ).obj ZObj).obj X) +
-      𝟙 (((singularChainComplexFunctor ModZ).obj ZObj).obj X) := by
-    have h2 : mulTwo = 𝟙 ZObj + 𝟙 ZObj := two_nsmul (𝟙 ZObj)
-    change (((singularChainComplexFunctor ModZ).map mulTwo).app X) = _
-    rw [h2, Functor.map_add, CategoryTheory.Functor.map_id]
-    rfl
-  rw [hf, two_nsmul]
-  exact (Functor.map_add (HomologicalComplex.homologyFunctor ModZ _ 2)
-      (f := 𝟙 (((singularChainComplexFunctor ModZ).obj ZObj).obj X))
-      (g := 𝟙 (((singularChainComplexFunctor ModZ).obj ZObj).obj X))).trans (by
-    rw [CategoryTheory.Functor.map_id]
-    rfl)
-
-private lemma exact_at_mod_two_proof (X : TopCat.{0}) :
-    Function.Exact (reduceHom X).hom.toAddMonoidHom (boundaryHom X).hom.toAddMonoidHom := by
-  have hex := (scX_shortExact X).homology_exact₃ 3 2 rel32
-  let e3 : res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) ≅ (scX X).X₃.homology 3 :=
-    homologyResIso X
-  have hzero : reduceHom X ≫ boundaryHom X = 0 := by
-    show (HomologicalComplex.homologyMap (scX X).g 3 ≫ e3.inv) ≫
-        (e3.hom ≫ (scX_shortExact X).δ 3 2 rel32) = 0
-    rw [Category.assoc, Iso.inv_hom_id_assoc, ShortComplex.ShortExact.comp_δ]
-  let S : ShortComplex ModZ := ShortComplex.mk (reduceHom X) (boundaryHom X) hzero
-  have e : ShortComplex.mk (HomologicalComplex.homologyMap (scX X).g 3)
-      ((scX_shortExact X).δ 3 2 rel32) (ShortComplex.ShortExact.comp_δ _ _ _ _) ≅ S :=
-    ShortComplex.isoMk (Iso.refl _) e3.symm (Iso.refl _)
-      (by
-        show 𝟙 _ ≫ (HomologicalComplex.homologyMap (scX X).g 3 ≫ e3.inv) =
-          HomologicalComplex.homologyMap (scX X).g 3 ≫ e3.inv
-        rw [Category.id_comp])
-      (by
-        show e3.inv ≫ (e3.hom ≫ (scX_shortExact X).δ 3 2 rel32) =
-          (scX_shortExact X).δ 3 2 rel32 ≫ 𝟙 _
-        rw [Iso.inv_hom_id_assoc, Category.comp_id])
-  have hS : S.Exact := ShortComplex.exact_of_iso e hex
-  exact (ShortComplex.ShortExact.moduleCat_exact_iff_function_exact S).mp hS
-
-private lemma exact_at_integral_proof (X : TopCat.{0}) :
-    Function.Exact (boundaryHom X).hom.toAddMonoidHom
-      (fun c : ((singularHomologyFunctor ModZ 2).obj ZObj).obj X => (2 : ℕ) • c) := by
-  have hex := (scX_shortExact X).homology_exact₁ 3 2 rel32
-  let e3 : res.obj (((singularHomologyFunctor Mod2 3).obj Z2Obj).obj X) ≅ (scX X).X₃.homology 3 :=
-    homologyResIso X
-  have hzero : boundaryHom X ≫ HomologicalComplex.homologyMap (scX X).f 2 = 0 := by
-    show (e3.hom ≫ (scX_shortExact X).δ 3 2 rel32) ≫
-        HomologicalComplex.homologyMap (scX X).f 2 = 0
-    rw [Category.assoc, ShortComplex.ShortExact.δ_comp, comp_zero]
-  let S : ShortComplex ModZ := ShortComplex.mk (boundaryHom X) (HomologicalComplex.homologyMap (scX X).f 2) hzero
-  have e : ShortComplex.mk ((scX_shortExact X).δ 3 2 rel32)
-      (HomologicalComplex.homologyMap (scX X).f 2) (ShortComplex.ShortExact.δ_comp _ _ _ _) ≅ S :=
-    ShortComplex.isoMk e3.symm (Iso.refl _) (Iso.refl _)
-      (by
-        show e3.inv ≫ (e3.hom ≫ (scX_shortExact X).δ 3 2 rel32) =
-          (scX_shortExact X).δ 3 2 rel32 ≫ 𝟙 _
-        rw [Iso.inv_hom_id_assoc, Category.comp_id])
-      (by
-        show 𝟙 _ ≫ HomologicalComplex.homologyMap (scX X).f 2 =
-          HomologicalComplex.homologyMap (scX X).f 2 ≫ 𝟙 _
-        rw [Category.id_comp, Category.comp_id])
-  have hS : S.Exact := ShortComplex.exact_of_iso e hex
-  have hfun := (ShortComplex.ShortExact.moduleCat_exact_iff_function_exact S).mp hS
-  intro c
-  have h2 : (HomologicalComplex.homologyMap (scX X).f 2) c = (2 : ℕ) • c := by
-    rw [scX_f_homology2 X]
-    rfl
-  dsimp only
-  rw [← h2]
-  exact hfun c
-
-end BocksteinProof
-
-open private Coefficients Coefficients.mk from
-  OMAReductions.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1
-
-theorem OMA.solution : OMA.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1.H1 := by
-  refine ⟨Coefficients.mk (fun X => (BocksteinProof.reduceHom X).hom.toAddMonoidHom)
-    (fun X => (BocksteinProof.boundaryHom X).hom.toAddMonoidHom) ?_ ?_ ?_ ?_⟩
-  · intro X Y f b
-    exact congrArg (fun m => m b) (BocksteinProof.reduceHom_naturality f)
-  · intro X Y f b
-    exact congrArg (fun m => m b) (BocksteinProof.boundaryHom_naturality f)
-  · intro X
-    exact BocksteinProof.exact_at_mod_two_proof X
-  · intro X
-    exact BocksteinProof.exact_at_integral_proof X
+theorem OMA.solution : OMA.R_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1.H1 :=
+  ⟨OMA.P_mo_373281_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1.result⟩
