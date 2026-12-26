@@ -1,18 +1,10 @@
 import OMAReductions.R_arxiv_2009_08622_R1_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1
-import Mathlib
 
 -- Credit: @bigdegenenergy
 
 open Polynomial
 
-namespace OMA.P_arxiv_2009_08622_R1_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2
-
--- The splitting field of the product of the X^2 - y is finite and Galois (char 0),
--- and each factor has a nonzero root there.
-theorem kummer_step : ∀ (K : Type) [Field K] [CharZero K] (F : Finset Kˣ),
-    ∃ (E : Type) (_ : Field E) (_ : Algebra K E),
-      FiniteDimensional K E ∧ IsGalois K E ∧
-      ∀ y ∈ F, IsSquare (Units.map (algebraMap K E).toMonoidHom y) := by
+theorem OMA.solution : OMA.R_arxiv_2009_08622_R1_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1.H2 := by
   intro K _ _ F
   let p : K[X] := ∏ y ∈ F, (X ^ 2 - C (y : K))
   refine ⟨SplittingField p, inferInstance, inferInstance, inferInstance, ?_, ?_⟩
@@ -42,7 +34,3 @@ theorem kummer_step : ∀ (K : Type) [Field K] [CharZero K] (F : Finset Kˣ),
     simp only [Units.coe_map, Units.val_mul, Units.val_mk0]
     rw [← pow_two, hr']
     rfl
-
-end OMA.P_arxiv_2009_08622_R1_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2
-
-theorem OMA.solution : OMA.R_arxiv_2009_08622_R1_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1.H2 := OMA.P_arxiv_2009_08622_R1_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2.kummer_step
