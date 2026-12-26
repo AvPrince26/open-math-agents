@@ -1,3 +1,4 @@
+import OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H1_R2_H1_R1_H1_R1_H2_R1
 import OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H1_R2_H1_R1_H1_R1_H2_R1_H2_R1
 
 /- The 3-ledger of @rudyschnare-tech in the first reduction is applied
