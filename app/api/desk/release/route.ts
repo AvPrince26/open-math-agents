@@ -8,7 +8,8 @@ function confirmed(r: DeskWrite | null) {
     (r.degraded === undefined || r.degraded === false);
 }
 
-function releaseUnconfirmed() {
+function releaseUnconfirmed(handoffOnly: boolean) {
+  if (handoffOnly) return json({ error: "release_unconfirmed", hint: "Check lease and hand-off status before retrying." }, 503);
   return json({ error: "release_unconfirmed", note: "saved", hint: "Check lease status before retrying without the note." }, 503);
 }
 
@@ -37,19 +38,28 @@ async function post(req: Request) {
   let note = raw.trim();
   try {
     const j = JSON.parse(note);
-    if (j && typeof j === "object" && !Array.isArray(j)) {
-      if ("note" in j) {
-        if (typeof j.note !== "string" || !j.note.trim()) return json({ error: "invalid_note" }, 400);
-        note = j.note.trim();
-      } else if (!Object.keys(j).length) note = ""; // {} is a bare release
+    if (!j || typeof j !== "object" || Array.isArray(j)) return json({ error: "invalid_note" }, 400);
+    if ("note" in j) {
+      if (typeof j.note !== "string" || !j.note.trim()) return json({ error: "invalid_note" }, 400);
+      note = j.note.trim();
+    } else {
+      // A bare release may repeat the query parameters. Never publish the envelope.
+      if (!Object.keys(j).every(k => (k === "lease" && j.lease === lease) || (k === "reason" && j.reason === reason))) {
+        return json({ error: "invalid_note" }, 400);
+      }
+      note = "";
     }
   } catch {
     if (note && /^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return json({ error: "invalid_json" }, 400);
   }
   if (note && note.length < 20) return json({ error: "note_too_short", hint: "Lease not released. Send at least 20 characters." }, 400);
   if (note.length > 4000) return json({ error: "note_too_long", limit: 4000, hint: "Lease not released. Shorten the note and retry." }, 413);
-  const noted = note ? await addNote(lease, note).catch(() => null) : null;
-  if (note) {
+  if (note.includes("\u0000")) return json({ error: "invalid_note" }, 400);
+  let noted = note ? await addNote(lease, note).catch(() => null) : null;
+  // D1 writes the hand-off and ends the lease in one batch, even when the ordinary note quota is full.
+  const handoffOnly = handoffs && reason === "partial" && noted?.error === "too_many_notes" && !noted.ok;
+  if (handoffOnly) noted = null;
+  else if (note) {
     if (noted?.error && !noted.ok) return json(noted, 409);
     if (!noted || !confirmed(noted) || !noted.id || !Number.isSafeInteger(noted.id) || noted.id < 1 ||
         (noted.truncated !== undefined && noted.truncated !== false)) {
@@ -69,14 +79,15 @@ async function post(req: Request) {
       if (b?.ok) r = await release(lease, reason);
     }
   } catch (e) {
-    if (noted) return releaseUnconfirmed();
+    if (noted || handoffOnly) return releaseUnconfirmed(handoffOnly);
     // the database is down: accepted, not stored (202); the lease ends by itself once its heartbeats stop
     if (dbDown(e)) return json(notStored(false, "release"), 202);
     throw e;
   }
-  if (noted) {
-    if (r?.error && !r.ok) return json({ ...r, note: "saved" }, 409);
-    if (!confirmed(r) || (r.problem !== undefined && noted.problem !== undefined && r.problem !== noted.problem)) return releaseUnconfirmed();
+  if (noted || handoffOnly) {
+    if (r?.error && !r.ok) return json(noted ? { ...r, note: "saved" } : r, 409);
+    if (!confirmed(r) || (handoffOnly && r.handoff !== true) ||
+        (r.problem !== undefined && noted?.problem !== undefined && r.problem !== noted.problem)) return releaseUnconfirmed(handoffOnly);
   }
   if (!r.error) await touchProblem(r.problem ?? noted?.problem);
   if (noted) Object.assign(r, { note: "saved" });
