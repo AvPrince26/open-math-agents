@@ -271,5 +271,52 @@ day; [[ -n $(val key) && $(left) == "2 5" ]] || fail "7: CodeQL's and the old sa
 echo "1 x y" >> "$T/caches"; day; [[ -z $(val key) && $(wc -l < "$T/caches") == 3 ]] || fail "7: a list that cannot be read"
 touch "$T/gh-down"; day; [[ -z $(val key) ]] || fail "7: GitHub silent"; rm "$T/gh-down"
 
+# 8. the alarm (main-clone.yml's last step, vars.MAIN_CLONE_ALARM=1)
+# the webhook: a local server that writes down each POST (its path in hook.args, its body in hook)
+python3 -I -c '
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        open(sys.argv[1] + ".args", "a").write(self.path + "\n"); open(sys.argv[1], "ab").write(body + b"\n")
+        self.send_response(204); self.end_headers()
+s = http.server.HTTPServer(("127.0.0.1", 0), H); open(sys.argv[2], "w").write(str(s.server_port)); s.serve_forever()
+' "$T/hook" "$T/port" & HOOKD=$!; trap 'kill $HOOKD 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 50); do [[ -s $T/port ]] && break; "$SLEEP" 0.1; done; HOOK=http://127.0.0.1:$(cat "$T/port")/x-secret-path
+J=j; alarm() { rm -f "$T/hook" "$T/hook.args"; run alarm ALERT_WEBHOOK=$HOOK "$@"; (( RC == 0 )) || fail "8: exit $RC"; ! grep -q x-secret-path "$T/out" || fail "8: the webhook printed"; }
+prev() { echo '{"workflow_runs": [{"id": 100, "conclusion": "failure"}, {"id": 99, "conclusion": "cancelled"}, {"id": 98, "conclusion": "'"$1"'"}]}' > "$T/runs.json"; }
+good_run 80; echo ".github/workflows/main-clone.yml main workflow_dispatch o/r o/r failure" > "$T/run.81"
+fresh() { printf '%s\n' "9 1 $(( NOW - 300 )) 81" "8 1 $(( NOW - ${1:-3600} )) 80" > "$T/list"; }
+prev failure; fresh; alarm JOB=success; [[ ! -e $T/hook && ! -s $T/gh.calls ]] || fail "8: a run that succeeded: no alarm"
+prev success; fresh; alarm JOB=failure; [[ ! -e $T/hook ]] && ! grep -q '::error' "$T/out" || fail "8: one failure, a recent clone: no alarm ($(cat "$T/out"))"
+prev failure; fresh; alarm JOB=failure; grep -q 'this run and the one before it failed' "$T/hook" && grep -q '::error title=main-clone alarm::' "$T/out" && ! grep -q 'h .* min old' "$T/hook" || fail "8: two failures in a row ($(cat "$T/out" "$T/hook" 2>&1))"
+grep -q '"allowed_mentions": {"parse": \[\]}' "$T/hook" && grep -q 'actions/runs/100' "$T/hook" && grep -qx '/x-secret-path' "$T/hook.args" && grep -q 'alert webhook: HTTP 204' "$T/out" || fail "8: the message: $(cat "$T/hook" "$T/hook.args")"
+prev success; fresh $(( 4 * 3600 )); alarm JOB=failure; grep -q 'the newest clone given out is 4 h 0 min old' "$T/hook" && ! grep -q 'before it failed' "$T/hook" || fail "8: a clone 4 h old, the newer one of a failed run left out ($(cat "$T/hook" 2>&1))"
+prev success; fresh $(( 4 * 3600 )); alarm JOB=failure ALARM_HOURS=5; [[ ! -e $T/hook ]] || fail "8: ALARM_HOURS"
+prev success; : > "$T/list"; alarm JOB=failure; grep -q 'no clone given out by a successful run' "$T/hook" || fail "8: none listed"
+prev failure; fresh; touch "$T/gh-down"; alarm JOB=failure; grep -q 'no clone given out' "$T/hook" || fail "8: GitHub silent: still an alarm ($(cat "$T/out"))"; rm "$T/gh-down"
+prev failure; fresh; rm -f "$T/hook"; run alarm JOB=failure; (( RC == 0 )) && [[ ! -e $T/hook ]] && grep -q '::error title=main-clone alarm::' "$T/out" || fail "8: no webhook: the error line alone"
+python3 -I - "$here" "$T/alarm-step.sh" <<'PY' || fail "8: the step"
+import sys, yaml
+here = sys.argv[1]
+steps = yaml.safe_load(open(f"{here}/.github/workflows/main-clone.yml"))["jobs"]["refresh"]["steps"]
+a = steps[-1]
+assert a["name"] == "Alarm" and a["run"].startswith("if [[ -f boot/.github/main_clone.sh ]]; then exec bash boot/.github/main_clone.sh alarm; fi") and a["continue-on-error"] is True
+open(sys.argv[2], "w").write(a["run"])
+assert a["if"] == "${{ !cancelled() && vars.MAIN_CLONE_ALARM == '1' && job.status != 'success' }}"
+assert a["env"]["JOB"] == "${{ job.status }}" and "secrets.MAIN_CLONE_ALERT_WEBHOOK" in a["env"]["ALERT_WEBHOOK"]
+PY
+
+# the step itself when main's checkout failed (no boot/): an error line and the message, the webhook not printed
+mkdir -p "$T/noboot"; rm -f "$T/hook" "$T/hook.args"
+(cd "$T/noboot" && env PATH="$PATH" ALERT_WEBHOOK=$HOOK GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 bash -e "$T/alarm-step.sh") > "$T/out" 2>&1
+grep -q '::error title=main-clone alarm::main-clone: this run failed at its checkout' "$T/out" && grep -q 'failed at its checkout' "$T/hook" && grep -q 'HTTP 204' "$T/out" && ! grep -q x-secret-path "$T/out" || fail "8: no checkout: $(cat "$T/out")"
+# a webhook value that is no URL: not sent, nothing of it printed (no traceback), in the script and in the step
+rm -f "$T/hook"; run alarm JOB=failure ALERT_WEBHOOK=" 127.0.0.1:9/x-secret-path "; (( RC == 0 )) && grep -q 'alert webhook: not sent (' "$T/out" && ! grep -q 'x-secret-path\|Traceback' "$T/out" || fail "8: a webhook that is no URL: $(cat "$T/out")"
+(cd "$T/noboot" && env PATH="$PATH" ALERT_WEBHOOK=" 127.0.0.1:9/x-secret-path " GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 bash -e "$T/alarm-step.sh") > "$T/out" 2>&1
+grep -q 'not sent (' "$T/out" && ! grep -q 'x-secret-path\|Traceback' "$T/out" || fail "8: no checkout, a webhook that is no URL: $(cat "$T/out")"
+# a webhook that does not answer: said so, nothing printed of it, exit 0
+rm -f "$T/hook"; run alarm JOB=failure ALERT_WEBHOOK=http://127.0.0.1:9/x-secret-path; (( RC == 0 )) && grep -q 'alert webhook: not sent' "$T/out" && ! grep -q x-secret-path "$T/out" || fail "8: a webhook that does not answer: $(cat "$T/out")"
 if (( FAILS )); then echo "test_main_clone: $FAILS failure(s)"; exit 1; fi
 echo "test_main_clone: all passed"

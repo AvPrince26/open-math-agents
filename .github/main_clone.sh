@@ -15,6 +15,8 @@
 #   drop   this workflow's artifacts beyond this run's and the last usable one, once this run's is listed
 #   day    the caches' save of the day (oma-ws-v1-*), what a job starts from without an artifact: is a new one due, and is
 #          there room (output key)
+#   alarm  after a run that failed (JOB): an error line, and one message on ALERT_WEBHOOK (a Discord webhook) when the
+#          run before it failed too, or the newest artifact of a successful run is over ALARM_HOURS (3) old. Exit 0
 set -uo pipefail
 WS=${WS:-/mnt/oma/ws}; NAME=oma-ws-clone; REF=refs/remotes/origin/main; P=$WS/.git/objects/pack
 out() { [[ -n ${GITHUB_OUTPUT:-} ]] && echo "$1" >> "$GITHUB_OUTPUT"; return 0; }
@@ -244,4 +246,44 @@ day() {
   out "key=oma-ws-v1-$today"; say "a save of the day is due: $size bytes at most, caches dropped for it: $n"
 }
 
-case ${1:-} in take|pause|goal|steps|check|drop|day) "$1" ;; clean) left; rm -rf -- "${WS:?}" ;; tar) tar_ ;; *) echo "usage: main_clone.sh take|clean|pause|goal|steps|check|tar|drop|day" >&2; exit 2 ;; esac
+# alarm_post <message>: one message on ALERT_WEBHOOK, read from the environment only (never on a command line, never
+# printed: only the answer's status or the error's kind is)
+alarm_post() {
+  [[ -n ${ALERT_WEBHOOK:-} ]] || return 0
+  timeout -k 5 25 python3 -I -c '
+import json, os, sys, urllib.request
+body = json.dumps({"content": "Left to Solve: " + sys.argv[1] + " (" + sys.argv[2] + ")", "allowed_mentions": {"parse": []}}).encode()
+try:
+    request = urllib.request.Request(os.environ["ALERT_WEBHOOK"].strip(), data=body, method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "main-clone-alarm"})
+    with urllib.request.urlopen(request, timeout=15) as answer:
+        print("main'"'"'s clone: alert webhook: HTTP %d" % answer.status)
+except Exception as error:
+    print("main'"'"'s clone: alert webhook: not sent (%s)" % type(error).__name__)
+' "$1" "${GITHUB_SERVER_URL:-https://github.com}/$REPO/actions/runs/${RUN_ID:-}" || say "alert webhook: not sent"
+}
+# (25 Dec 10:06Z to 26 Dec 04:14Z: 32 runs failed in a row, unseen, and the batch jobs started from a main 15-19 h old)
+alarm() {
+  local why=() prev line run made age
+  [[ ${JOB:-} != success ]] || return 0
+  prev=$(timeout -k 10 "$(cap 60)" gh api "repos/$REPO/actions/workflows/main-clone.yml/runs?branch=main&status=completed&per_page=100" --jq \
+    '[.workflow_runs[] | select(.id != ('"${RUN_ID:-0}"' | tonumber) and .conclusion != "cancelled" and .conclusion != "skipped")][0].conclusion // ""') || prev=""
+  [[ $prev == success || -z $prev ]] || why+=("this run and the one before it failed")
+  made=""
+  while read -r line; do
+    run=${line##* }
+    if ours "$run" done; then made=$(cut -d' ' -f3 <<< "$line"); break; fi
+  done < <(list | head -n 5)
+  if [[ $made =~ ^[0-9]+$ ]]; then
+    age=$(( ($(date +%s) - made) / 60 )); (( age <= ${ALARM_HOURS:-3} * 60 )) || why+=("the newest clone given out is $(( age / 60 )) h $(( age % 60 )) min old")
+  else
+    why+=("no clone given out by a successful run is listed")
+  fi
+  (( ${#why[@]} )) || { say "this run failed; the run before it did not, and the newest clone is recent: no alarm"; return 0; }
+  local msg="main-clone: $(IFS=';'; echo "${why[*]}" | sed 's/;/; /g'); the batch jobs start from an old main until it is given out again"
+  echo "::error title=main-clone alarm::$msg"
+  [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+  alarm_post "$msg"
+  return 0
+}
+case ${1:-} in take|pause|goal|steps|check|drop|day|alarm) "$1" ;; clean) left; rm -rf -- "${WS:?}" ;; tar) tar_ ;; *) echo "usage: main_clone.sh take|clean|pause|goal|steps|check|tar|drop|day|alarm" >&2; exit 2 ;; esac
