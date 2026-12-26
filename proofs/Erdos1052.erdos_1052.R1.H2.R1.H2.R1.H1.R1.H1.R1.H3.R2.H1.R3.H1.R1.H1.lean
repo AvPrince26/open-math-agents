@@ -22,14 +22,16 @@ private theorem impossibleBinary {p k a : Nat} (hp : 1 < p)
   rw [← hm, ← Nat.pow_mod, ← Nat.pow_mul, Nat.mul_comm a k, Nat.pow_mul,
       Nat.pow_mod (2 ^ k) a, period, Nat.one_pow, Nat.mod_eq_of_lt hp]
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1000000 in
 private theorem noSmallBinarySupplier {r a : Nat} (hr : 128 ≤ r)
     (small : r = 2 ∨ r = 3 ∨ r = 5 ∨ r = 7 ∨ r = 19 ∨ r = 31 ∨
       r = 223 ∨ r = 991 ∨ r = 1783) (hd : r ∣ 2 ^ a + 1) : False := by
   have candidates : r = 223 ∨ r = 991 ∨ r = 1783 := by omega
   rcases candidates with h | h | h <;> subst r
-  · exact impossibleBinary (p := 223) (k := 37) (by decide) (by decide) (by decide) hd
-  · exact impossibleBinary (p := 991) (k := 495) (by decide) (by decide) (by decide) hd
-  · exact impossibleBinary (p := 1783) (k := 891) (by decide) (by decide) (by decide) hd
+  · exact impossibleBinary (p := 223) (k := 37) (by decide) (by decide +kernel) (by decide +kernel) hd
+  · exact impossibleBinary (p := 991) (k := 495) (by decide) (by decide +kernel) (by decide +kernel) hd
+  · exact impossibleBinary (p := 1783) (k := 891) (by decide) (by decide +kernel) (by decide +kernel) hd
 
 theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1_H1_R1_H3_R2_H1_R3_H1_R1.H1 := by
   intro r hr _
