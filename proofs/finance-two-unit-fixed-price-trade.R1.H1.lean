@@ -73,21 +73,21 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
     refine hB1int.mono' hmeasL.aestronglyMeasurable (hBsupp.mono fun b hb => ?_)
     dsimp [fL]
     split_ifs with h
-    · rw [Real.norm_of_nonneg (by linarith)]
+    · rw [abs_of_nonneg (by linarith)]
       linarith
     · simp; linarith
   have hintH : Integrable fH I.buyer := by
     refine hB1int.mono' hmeasH.aestronglyMeasurable (hBsupp.mono fun b hb => ?_)
     dsimp [fH]
     split_ifs with h
-    · rw [Real.norm_of_nonneg (by linarith)]
+    · rw [abs_of_nonneg (by linarith)]
       linarith
     · simp; linarith
   have hintG2 : Integrable fG2 I.buyer := by
     refine hB2int.mono' hmeasG2.aestronglyMeasurable (hBsupp.mono fun b hb => ?_)
     dsimp [fG2]
     split_ifs with h
-    · rw [Real.norm_of_nonneg (by linarith)]
+    · rw [abs_of_nonneg (by linarith)]
       linarith
     · simp; linarith
   have hint_ug_buyer : ∀ z : ℝ,
@@ -99,7 +99,7 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
         (hBsupp.mono fun b hb => ?_)
       dsimp [unitGain]
       split_ifs with h
-      · rw [Real.norm_of_nonneg (by linarith)]; linarith
+      · rw [abs_of_nonneg (by linarith)]; linarith
       · simp; linarith
     have h2 : Integrable (fun b : ℝ × ℝ => unitGain b.2 s.2 z) I.buyer := by
       refine hB2int.mono' ((unitGain_meas_snd z).comp
@@ -107,7 +107,7 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
         (hBsupp.mono fun b hb => ?_)
       dsimp [unitGain]
       split_ifs with h
-      · rw [Real.norm_of_nonneg (by linarith)]; linarith
+      · rw [abs_of_nonneg (by linarith)]; linarith
       · simp; linarith
     exact h1.add h2
   have hint_opt_buyer :
@@ -144,7 +144,7 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
         have h1b : ¬ s.2 ≤ b.1 := by linarith
         simp only [h1a, h1b, if_false, max_eq_right h1.le]
         by_cases h2 : s.2 ≤ b.2
-        · simp [h2]; ring
+        · simp [h2]
         · have h2' : b.2 < s.2 := not_le.mp h2
           simp [h2, max_eq_right h2'.le]
       · have h1' : s.1 ≤ b.1 := not_lt.mp h1
