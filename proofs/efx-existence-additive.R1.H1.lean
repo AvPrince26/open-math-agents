@@ -29,9 +29,38 @@ private lemma oriented {m : ℕ} (v : Fin 2 → Fin m → ℝ) :
       ∀ b : Fin m → Fin 2, |pile (v 0) a 0 - pile (v 0) a 1| ≤
         |pile (v 0) b 0 - pile (v 0) b 1| := by
   let D := fun a : Fin m → Fin 2 => |pile (v 0) a 0 - pile (v 0) a 1|
-  obtain ⟨a, _, ha⟩ := Finset.exists_min_image univ D univ_nonempty
+  -- Minimize over the free coordinates by considering both choices at each bit.
+  have aux (s : Finset (Fin m)) (a : Fin m → Fin 2) :
+      ∃ b : Fin m → Fin 2, ∀ c : Fin m → Fin 2,
+        (∀ g, g ∉ s → c g = a g) → D b ≤ D c := by
+    induction s using Finset.induction_on generalizing a with
+    | empty =>
+      refine ⟨a, fun c hc => ?_⟩
+      rw [show c = a from funext fun g => hc g (notMem_empty _)]
+    | @insert g s _ ih =>
+      let fix (i : Fin 2) := fun x => if x = g then i else a x
+      obtain ⟨b₀, h₀⟩ := ih (fix 0)
+      obtain ⟨b₁, h₁⟩ := ih (fix 1)
+      have bound (c : Fin m → Fin 2) (hc : ∀ x, x ∉ insert g s → c x = a x) :
+          D b₀ ≤ D c ∨ D b₁ ≤ D c := by
+        have he : ∀ x, x ∉ s → c x = fix (c g) x := by
+          intro x hx
+          by_cases h : x = g
+          · simp [fix, h]
+          · rw [show fix (c g) x = a x by simp [fix, h]]
+            exact hc x (by simp [hx, h])
+        rcases (show c g = 0 ∨ c g = 1 by omega) with hi | hi
+        · rw [hi] at he
+          exact Or.inl (h₀ c he)
+        · rw [hi] at he
+          exact Or.inr (h₁ c he)
+      rcases le_total (D b₀) (D b₁) with h | h
+      · exact ⟨b₀, fun c hc => (bound c hc).elim id (fun e => h.trans e)⟩
+      · exact ⟨b₁, fun c hc => (bound c hc).elim (fun e => h.trans e) id⟩
+  obtain ⟨a, ha'⟩ := aux univ (fun _ => 0)
+  have ha (b) := ha' b (by simp)
   rcases le_total (pile (v 1) a 0) (pile (v 1) a 1) with h | h
-  · exact ⟨a, h, fun b => ha b (mem_univ _)⟩
+  · exact ⟨a, h, fun b => ha b⟩
   let c : Fin m → Fin 2 := fun g => if a g = 0 then 1 else 0
   have h₀ (w : Fin m → ℝ) : pile w c 0 = pile w a 1 := by
     unfold pile
@@ -48,7 +77,7 @@ private lemma oriented {m : ℕ} (v : Fin 2 → Fin m → ℝ) :
   refine ⟨c, by rw [h₀, h₁]; exact h, ?_⟩
   intro b
   rw [h₀, h₁, abs_sub_comm]
-  exact ha b (mem_univ _)
+  exact ha b
 
 private lemma two_agents {m : ℕ} (v : Fin 2 → Fin m → ℝ) :
     ∃ a : Fin m → Fin 2, IsEFX v a := by
