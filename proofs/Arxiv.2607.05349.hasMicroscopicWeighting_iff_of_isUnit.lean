@@ -12,14 +12,14 @@ section Proof
 
 variable {X : Type*} [Fintype X]
 
-private theorem mulVec_inv_apply [DecidableEq X] {M : Matrix X X ℝ} (hM : IsUnit M.det)
+private lemma mulVec_inv_apply [DecidableEq X] {M : Matrix X X ℝ} (hM : IsUnit M.det)
     {x y : X → ℝ} (h : M *ᵥ x = y) : M⁻¹ *ᵥ y = x := by
   rw [← h, mulVec_mulVec, nonsing_inv_mul _ hM, one_mulVec]
 
 private noncomputable def differenceMatrix (X : Type*) [MetricSpace X] (t : ℝ) : Matrix X X ℝ :=
   Matrix.of fun i j => (1 - Real.exp (-t * dist i j)) / t
 
-private theorem tendsto_differenceMatrix [MetricSpace X] :
+private lemma tendsto_differenceMatrix [MetricSpace X] :
     Tendsto (differenceMatrix X) (𝓝[>] 0) (𝓝 (distanceMatrix X)) := by
   refine tendsto_pi_nhds.2 fun i => tendsto_pi_nhds.2 fun j => ?_
   have hd : HasDerivAt (fun t : ℝ => Real.exp (-t * dist i j)) (-dist i j) 0 := by
@@ -29,7 +29,7 @@ private theorem tendsto_differenceMatrix [MetricSpace X] :
 
 variable [DecidableEq X] [MetricSpace X]
 
-private theorem similarity_eventually_isUnit :
+private lemma similarity_eventually_isUnit :
     ∀ᶠ t in 𝓝[>] (0 : ℝ), IsUnit (similarityMatrix X t).det := by
   let f := fun t => (similarityMatrix X t).det
   have ha : AnalyticOnNhd ℝ f Set.univ := by
@@ -50,19 +50,17 @@ private theorem similarity_eventually_isUnit :
   rcases (ha 0 trivial).eventually_eq_zero_or_eventually_ne_zero with h | h
   · obtain ⟨t, ht⟩ := (hlim.eventually_ne one_ne_zero).exists
     exact (ht (ha.eqOn_zero_of_preconnected_of_eventuallyEq_zero isPreconnected_univ
-      trivial h (show t ∈ Set.univ from trivial))).elim
+      trivial h trivial)).elim
   · exact (h.filter_mono (nhdsGT_le_nhdsNE 0)).mono fun _ => isUnit_iff_ne_zero.2
 
-private theorem scaled_weighting {t : ℝ} (ht : t ≠ 0)
+private lemma scaled_weighting {t : ℝ} (ht : t ≠ 0)
     (hZ : IsUnit (similarityMatrix X t).det) (hA : IsUnit (differenceMatrix X t).det) :
     let u := (differenceMatrix X t)⁻¹ *ᵥ (1 : X → ℝ)
     ((∑ i, u i) - t) • weighting X t = u := by
   dsimp only
   set A := differenceMatrix X t
   set u := A⁻¹ *ᵥ (1 : X → ℝ)
-  have hAu : A *ᵥ u = 1 := by
-    change A *ᵥ (A⁻¹ *ᵥ 1) = 1
-    rw [mulVec_mulVec, mul_nonsing_inv _ hA, one_mulVec]
+  have hAu : A *ᵥ u = 1 := by aesop
   have hZJ : similarityMatrix X t = (Matrix.of fun _ _ => 1) - t • A := by
     ext i j
     simp [similarityMatrix, A, differenceMatrix, mul_div_cancel₀ _ ht]
@@ -81,9 +79,7 @@ theorem OMA.solution : type_of% @Arxiv.«2607.05349».hasMicroscopicWeighting_if
   set D := distanceMatrix X
   set v := D⁻¹ *ᵥ (1 : X → ℝ)
   set s := ∑ i, v i
-  have hDv : D *ᵥ v = 1 := by
-    change D *ᵥ (D⁻¹ *ᵥ 1) = 1
-    rw [mulVec_mulVec, mul_nonsing_inv _ h, one_mulVec]
+  have hDv : D *ᵥ v = 1 := by aesop
   have hv : v ≠ 0 := by
     intro hvzero
     rw [hvzero, mulVec_zero] at hDv
@@ -91,11 +87,9 @@ theorem OMA.solution : type_of% @Arxiv.«2607.05349».hasMicroscopicWeighting_if
   have hFC : HasFiniteConcentration D ↔ s ≠ 0 := by
     constructor
     · rintro ⟨g, c, hg, hDg⟩ hs
-      have hc : Function.const X c = c • (1 : X → ℝ) := by ext i; simp
       have heq : g = c • v := by
-        rw [hc] at hDg
         rw [← mulVec_smul]
-        exact (mulVec_inv_apply h hDg).symm
+        exact (mulVec_inv_apply h (hDg.trans (by ext; simp))).symm
       simp only [heq, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum] at hg
       change c * s = 1 at hg
       simp [hs] at hg
@@ -121,11 +115,10 @@ theorem OMA.solution : type_of% @Arxiv.«2607.05349».hasMicroscopicWeighting_if
     filter_upwards [similarity_eventually_isUnit (X := X),
       ((continuous_id.matrix_det.tendsto D).comp hA).eventually_ne h.ne_zero,
       self_mem_nhdsWithin (s := Set.Ioi (0 : ℝ))] with t hZ hAt ht
-    exact scaled_weighting ht.ne' hZ (isUnit_iff_ne_zero.2 hAt)
+    exact scaled_weighting ht.ne' hZ hAt.isUnit
   constructor
   · rintro ⟨w, hw⟩ hs
-    have hsw := tendsto_nhds_unique ((hd.smul hw).congr' heq) hu
-    exact hv (by simpa [hs] using hsw.symm)
+    exact hv (by simpa [hs] using (tendsto_nhds_unique ((hd.smul hw).congr' heq) hu).symm)
   · intro hs
     refine ⟨s⁻¹ • v, ((hd.inv₀ hs).smul hu).congr' ?_⟩
     filter_upwards [heq, hd.eventually_ne hs] with t ht htne
