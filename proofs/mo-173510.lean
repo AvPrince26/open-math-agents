@@ -1,5 +1,10 @@
 import OMAStatements.S_mo_173510
-theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_173510.main) := fun h => by
-  rcases h 4 13 (by norm_num) (by norm_num) (by norm_num) 180 (by decide) with p | ⟨i, j, hi, hj, s⟩
-  · norm_num at p
-  · exact ((by simp_rw [Nat.prime_def_le_sqrt]; decide +kernel : ∀ k : Fin 361, ¬(4 + k.1 * 13).Prime ∨ ¬(4 + (360 - k.1) * 13).Prime) ⟨i, by omega⟩).elim (· hi) (fun hn => hn (by rwa [show j = 360 - i by omega] at hj))
+
+-- @MBimrose’s counterexample (#29149). The two indices must add to 360.
+theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_173510.main) := λ h ↦ by
+  have a : ∀ i < 361, (4 + i * 13).Prime → ¬ (4 + (360 - i) * 13).Prime := by
+    simp_rw [Nat.prime_def_le_sqrt]
+    decide +kernel
+  specialize h 4 13 ?_ ?_ ?_ 180 ?_ <;> try decide
+  norm_num at h
+  grind
