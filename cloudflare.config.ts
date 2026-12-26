@@ -105,6 +105,12 @@ export default defineConfig({
       ACCOUNT_SHORTER: bindings.text("1"),
       MAIL_SHORTER: bindings.text("1"),
       MAIL_SHORTER_MAX: bindings.text("25"),
+      // Whose pull request or file was refused (lib/refusedmail.ts, 064_mail_refused.sql): "1" tells those who ticked its own box, by one email a day at most,
+      // with the reason in the site's own words (MAIL_REFUSED_MAX: all of these emails in 24 hours). /privacy says it. "0": nothing.
+      MAIL_REFUSED: bindings.text("1"),
+      MAIL_REFUSED_MAX: bindings.text("25"),
+      // Minutes a file of the site's queue must have stayed refused before its email (0 to 1440; anything else: 60): one checked again or queued again meanwhile is never told.
+      MAIL_REFUSED_WAIT: bindings.text("60"),
       MAIL_FROM: bindings.text("notifications@mail.lefttosolve.com"),
       MAIL_REPLY_TO: bindings.text(""),
       // 900: Cloudflare's own daily sending quota for this account is 1,000 (its email of 25 Dec 2026). Kept a tenth below it; raise it only once that quota is raised.

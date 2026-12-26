@@ -20,8 +20,8 @@ registerHooks({
     return s.startsWith("@/") ? next(new URL(`../${s.slice(2)}.ts`, import.meta.url).href, c) : next(s, c);
   },
 });
-const { NOT_TOLD, REFUSED_DAYS, REFUSED_FILES_SQL, refusedBounds, refusedFile, refusedOf, refusedPrs, wordsOf } = await import("../lib/refusedcore.ts");
-const { mailConfig, mailer, refusedMessage, REFUSED_GROUPS, REFUSED_ITEMS, REFUSED_LOOK, REFUSED_PER_RUN, REFUSED_SHOWN } = await import("../lib/mailcore.ts");
+const { NOT_TOLD, REFUSED_DAYS, REFUSED_FILES_SQL, REFUSED_ROWS, refusedBounds, refusedCut, refusedFile, refusedOf, refusedPrs, wordsOf } = await import("../lib/refusedcore.ts");
+const { mailConfig, mailer, refusedMessage, sha256Hex, REFUSED_GROUPS, REFUSED_ITEMS, REFUSED_LOOK, REFUSED_PER_RUN, REFUSED_SHOWN } = await import("../lib/mailcore.ts");
 const { refusedNow, runRefusedNews } = await import("../lib/refusedmail.ts");
 const { REFUSAL_KEYS } = await import("../lib/refusal.ts");
 const source = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
@@ -60,15 +60,15 @@ test("off unless MAIL_REFUSED is 1 with the other two: nothing read, asked or se
 
 test("the reason is told in the site's own words: nothing of the checker's message but a whole number", () => {
   const w = wordsOf("does not compile: proofs/P.lean:12:4: error: unknown identifier 'foo'");
-  assert.deepEqual(w, { why: "compile", title: "Does not compile", say: "Lean stopped on an error at line 12.", next: "Fix the error, run the check on your machine, then send it again.", fix: true });
+  assert.deepEqual(w, { why: "compile", title: "Does not compile", say: "Lean stopped on an error at line 12.", next: "Fix the error, run the check on your machine, then send it again.", fix: true, help: "/refused#compile" });
   assert.deepEqual(wordsOf("checking server: checker produced no verdict: out of memory"), { why: "memory", title: "Our machine ran out of memory", say: "The check stopped on our side. Your file was not judged.",
-    next: "Send it again. If it stops again, split the heavy part into smaller lemmas.", ours: true });
+    next: "Send it again. If it stops again, split the heavy part into smaller lemmas.", ours: true, help: "/refused#no-verdict" });
   assert.equal(wordsOf("already proved: P is proved (yours: 1200, current: 1000)").say, "By the site's count, this proof has 1,200 characters and the merged one 1,000.");
   // a word taken from the message is not a number: its sentence is left out, the rest stays
   const word = wordsOf("forbidden: 'unsafe'; see the rules");
   assert.deepEqual([word.why, word.title, word.say, word.next], ["not-allowed", "Uses something that is not allowed", "", "Write that part another way, then send it again."]);
   // not known here: the site's page would show the message; a message never does
-  assert.deepEqual(wordsOf("a reason written next year: open https://evil.example"), { why: "other", title: "Another reason", say: "We have no plain words for this one yet.", next: "Its page has the checker's message." });
+  assert.deepEqual(wordsOf("a reason written next year: open https://evil.example"), { why: "other", title: "Another reason", say: "We have no plain words for this one yet.", next: "Its page has the checker's message.", help: "/refused" });
   assert.equal(wordsOf("lint: something new <b>").next, "Its page has the checker's message.");
   assert.equal(wordsOf(null).why, "none");
   for (const reason of [HOSTILE, `lint: ${HOSTILE}`, `zzz ${HOSTILE}`, `forbidden: '${"x".repeat(30)}'; ${HOSTILE}`, "file larger than 99999999999 KiB https://evil.example"]) {
@@ -145,9 +145,9 @@ test("the queue is read for everybody at once, by the index of each name, never 
   q.add("Ada", "rejected", "does not compile: x"); q.add("ada", "rejected", "withdrawn by its author"); q.add("ada", "rejected", null); q.add("ada", "landed"); q.add("ada", "queued", "its turn");
   q.add("ada", "rejected", "timeout", 5); q.add("ada", "rejected", "timeout", 20, 30); q.add("cy", "rejected", "timeout"); q.add("bo", "rejected", "uses forbidden axioms: sorryAx", 3); q.add("ada", "rejected", "timeout", 1, 70);
   const b = refusedBounds([{ since: ago(2) }, { since: ago(40) }], NOW);
-  assert.deepEqual(b, { received: ago(60), since: ago(REFUSED_DAYS) }, "never further back than 14 days, nor than the earliest box");
+  assert.deepEqual(b, { received: ago(60), since: ago(REFUSED_DAYS), until: ago(0) }, "never further back than 14 days, nor than the earliest box");
   assert.equal(refusedBounds([{ since: ago(2) }, { since: ago(1) }], NOW).since, ago(2));
-  const plan = q.db.prepare(`EXPLAIN QUERY PLAN ${REFUSED_FILES_SQL}`).all('["ada","bo"]', b.received, b.since).map((r) => r.detail).join("\n");
+  const plan = q.db.prepare(`EXPLAIN QUERY PLAN ${REFUSED_FILES_SQL}`).all('["ada","bo"]', b.received, b.since, b.until).map((r) => r.detail).join("\n");
   assert.match(plan, /SEARCH s USING INDEX s_h \(handle=\? AND received_at>\?\)/);
   assert.match(plan, /SEARCH q USING INDEX sub_queue_submission/);
   assert.ok(!/SCAN (?!h\b)/.test(plan), plan);
@@ -156,7 +156,7 @@ test("the queue is read for everybody at once, by the index of each name, never 
   assert.deepEqual(found.get("bo").map((i) => [i.key, i.why, i.mark]), [["r:9", "unfinished", ""]]);
   assert.equal(found.has("cy"), false);
   assert.equal(q.asked.length, 1);
-  assert.deepEqual(refusedFile({ handle: "ada", seq: 4, reason: HOSTILE, at: ago(0), path: "proofs/A.lean" }), { key: "r:4", mark: "", path: "proofs/A.lean", why: "compile", title: "Does not compile", say: "Lean stopped on an error at line 7.", next: "Fix the error, run the check on your machine, then send it again.", fix: true });
+  assert.deepEqual(refusedFile({ handle: "ada", seq: 4, reason: HOSTILE, at: ago(0), path: "proofs/A.lean" }), { key: "r:4", mark: "", path: "proofs/A.lean", why: "compile", title: "Does not compile", say: "Lean stopped on an error at line 7.", next: "Fix the error, run the check on your machine, then send it again.", fix: true, help: "/refused#compile" });
   assert.equal(refusedOf([], [{ handle: "ada", seq: 1, reason: "x", at: ago(20), path: "proofs/A.lean" }], [{ handle: "ada", since: ago(30) }], NOW).size, 0, "refused over 14 days ago: not told, whenever the box was ticked");
 });
 
@@ -177,6 +177,8 @@ test("a run: those with nothing refused in one call, one message for the others 
   assert.deepEqual(calls[1][1], { accounts: ["bo"] });
   assert.deepEqual(calls[2][1].items, [{ key: "pr:1", mark: HEAD }, { key: "pr:2", mark: HEAD }], "numbers only go to the database: no reason, no path");
   assert.match(calls[2][1].unsub, /^[0-9a-f]{64}$/);
+  assert.deepEqual([calls[2][1].max, calls[2][1].day_max, calls[4][1].max, calls[4][1].day_max], [25, 500, 25, 500], "the two ceilings go with each message asked for, not only with the first question");
+  assert.equal(calls[2][1].unsub, await sha256Hex(/stop=([A-Za-z0-9_-]{43})/.exec(sent[0].text)[1]), "what the database stores is the hash of the token this message carries: its stop link works");
   assert.deepEqual(calls[3][1], { mail: "m-ada", outcome: "sent", code: null });
   assert.deepEqual(sent.map((m) => m.to), ["ada@example.org", "cy@example.org"]);
   assert.match(sent[0].subject, /^2 of your proofs were refused$/);
@@ -194,8 +196,12 @@ test("only what was never told is named; the database can refuse; nobody due is 
   }
   const nobody = await run([], () => assert.fail("read"));
   assert.deepEqual(nobody.calls.map((c) => c[0]), ["mail_ref_due"]);
-  const many = await run([who("ada")], () => Array.from({ length: REFUSED_ITEMS + 50 }, (_, k) => item(k + 1)), { mail_ref_take: take });
-  assert.equal(many.calls[1][1].items.length, REFUSED_ITEMS, "a person's refusals are capped before they reach the database");
+  // (this line used to ask for a list cut to its first 500 before the database: what the database was not shown at the first look it told as new later)
+  const many = await run([who("ada")], () => Array.from({ length: REFUSED_ITEMS }, (_, k) => item(k + 1)), { mail_ref_take: take });
+  assert.equal(many.calls[1][1].items.length, REFUSED_ITEMS, "a person's refusals reach the database whole, up to the most it takes");
+  assert.deepEqual(many.calls[1][1].items.map((i) => i.key), Array.from({ length: REFUSED_ITEMS }, (_, k) => `pr:${k + 1}`));
+  const more = await run([who("ada")], () => Array.from({ length: REFUSED_ITEMS + 50 }, (_, k) => item(k + 1)), { mail_ref_take: take, mail_ref_none: () => assert.fail("not 'nothing refused' either") });
+  assert.deepEqual([more.calls.map((c) => c[0]), more.sent.length, more.logs], [["mail_ref_due"], 0, [{ event: "mail_refused_too_many", count: REFUSED_ITEMS + 50 }]], "more than it takes: never a part of the list");
 });
 
 test("at most 12 messages a run, none after the service refused one, and one failure does not end the run", async () => {
@@ -287,4 +293,267 @@ test("started by the merger's post, after the lists are kept and outside the ans
   // (the queue, the verdicts and the credits are only read: no statement that writes)
   for (const f of ["lib/refusedcore.ts", "lib/refusedmail.ts"]) assert.ok(!/\b(UPDATE|INSERT|DELETE|REPLACE)\b/.test(source(f)), f);
   assert.ok(!/api\/(queue|verdict|desk)/.test(source("lib/refusedmail.ts")));
+});
+
+// --- One summary a day, with the page "My proof was refused. What now?" (REFUSED_HELP) and the wait before a file of the queue is told (MAIL_REFUSED_WAIT) ---
+
+test("one message for the day's refusals, grouped by reason, each reason with its entry of the page; without the page, word for word as before", () => {
+  const items = [item(1), item(2, "timeout"), item(3), { ...item(4, "not_shorter"), key: "r:40", mark: "" }, item(5, "a reason written next year")];
+  const base = "https://lefttosolve.com", off = refusedMessage({ base, items, token: "t".repeat(43) }), on = refusedMessage({ base, items, token: "t".repeat(43), help: true });
+  assert.ok(!off.text.includes("/refused") && !off.html.includes("/refused"), "REFUSED_HELP off: no link to a page that is not there");
+  assert.equal(on.subject, off.subject);
+  assert.equal(on.subject, "5 of your proofs were refused");
+  // one group a reason: the two that do not compile together, what the author can correct first, then our side, then the rest
+  const groups = on.text.split("\n\n").filter((b) => b.includes("  Why: "));
+  assert.deepEqual(groups.map((g) => /Why: ([^.]+)\./.exec(g)[1]), ["Does not compile", "Already proved, and this one is not short enough", "Its check ran out of time", "Another reason"]);
+  assert.match(on.text, /\n- P1\n  Pull request #1\n  https:\/\/github\.com\/[^\n]+\/pull\/1\n- P3\n  Pull request #3\n  [^\n]+\n\n  Why: Does not compile\./);
+  assert.match(on.text, /\n- P4\n  Receipt 40\n  https:\/\/lefttosolve\.com\/r\/40\n\n  Why: Already proved, and this one is not short enough\./);
+  assert.deepEqual(groups.map((g) => /\n  More about this reason: (\S+)$/.exec(g)?.[1]), [`${base}/refused#compile`, `${base}/refused#not-shorter`, `${base}/refused#timeout`, undefined]);
+  for (const g of groups.slice(0, 3)) assert.match(g, /\n  What you can do: [^\n]+\n  More about this reason: /, "the next step, then the link");
+  assert.match(groups[3], /\n  What you can do: [^\n]+$/, "a reason without an entry of its own on the page: no link that would lead to the top of it");
+  assert.ok(!groups[3].includes("/refused") && items[4].help === "/refused");
+  assert.match(on.text, /\n\nThe same pull request, or a new one\? https:\/\/lefttosolve\.com\/refused#where\n\n/);
+  assert.equal(on.html.split('href="https://lefttosolve.com/refused').length - 1, 4, "the three reasons that have an entry and the question, as links");
+  assert.equal(on.html.split('href="https://lefttosolve.com/refused"').length - 1, 0);
+  // taking the links out gives the message as it was
+  assert.equal(on.text.replace(/\n  More about this reason: \S+/g, "").replace("The same pull request, or a new one? https://lefttosolve.com/refused#where\n\n", ""), off.text);
+  // a link is a path of the site chosen from the reason's key: anything else is left out
+  for (const help of ["https://evil.example/x", "//evil.example", "/refused#<b>", "/refused?x=1", "/other", "/refused", "/refused#", "", undefined]) {
+    const m = refusedMessage({ base, items: [{ ...item(1), help }], token: "t".repeat(43), help: true });
+    assert.ok(!m.text.includes("More about this reason") && !/evil/.test(m.text + m.html), String(help));
+  }
+  assert.equal(mailConfig({ ...ENV, REFUSED_HELP: "1" }).help, true);
+  for (const v of [undefined, "", "0", "true"]) assert.equal(mailConfig({ ...ENV, REFUSED_HELP: v }).help, false);
+});
+
+test("a run links to the page only when the page is on", async () => {
+  const off = await run([who("ada")], () => [item(1)], { mail_ref_take: take });
+  const on = await run([who("ada")], () => [item(1)], { mail_ref_take: take }, { ...ENV, REFUSED_HELP: "1" });
+  assert.ok(!off.sent[0].text.includes("/refused"));
+  assert.match(on.sent[0].text, /More about this reason: https:\/\/lefttosolve\.com\/refused#compile\n/);
+  assert.match(on.sent[0].text, /Stop the emails about your work: https:\/\/lefttosolve\.com\/account\/email\?stop=/);
+  assert.match(on.sent[0].headers["List-Unsubscribe"], /^<https:\/\/lefttosolve\.com\/api\/mail\/unsubscribe\?t=/);
+});
+
+test("a file of the queue is told only once it has stayed refused for the wait; a pull request has no time and is not held back", async () => {
+  const min = (m) => new Date(NOW - m * 60_000).toISOString(), people = [{ handle: "ada", since: ago(2) }];
+  const rows = [{ handle: "ada", seq: 1, reason: "timeout", at: min(10), path: "proofs/A.lean" }, { handle: "ada", seq: 2, reason: "timeout", at: min(60), path: "proofs/B.lean" }, { handle: "ada", seq: 3, reason: "timeout", at: min(300), path: "proofs/C.lean" }];
+  assert.deepEqual(refusedOf([], rows, people, NOW).get("ada").map((i) => i.key), ["r:1", "r:2", "r:3"], "no wait asked: as before");
+  assert.deepEqual(refusedOf([], rows, people, NOW, 60).get("ada").map((i) => i.key), ["r:2", "r:3"]);
+  assert.deepEqual(refusedOf([pr(7)], rows, people, NOW, 600).get("ada").map((i) => i.key), ["pr:7"]);
+  assert.equal(refusedOf([], rows.slice(0, 1), people, NOW, 60).size, 0, "only a young refusal: nobody is written to yet");
+  for (const bad of [-5, 1.5, NaN, Infinity]) assert.equal(refusedOf([], rows, people, NOW, bad).get("ada").length, 3, "not a whole number of minutes: no wait");
+  assert.equal(refusedBounds(people, NOW, 60).until, min(60));
+  assert.equal(refusedBounds(people, NOW, 100_000).until, ago(1), "a day at most");
+  // the settings: 60 minutes unless MAIL_REFUSED_WAIT says a whole number from 0 to 1440
+  assert.deepEqual(["", "0", "15", "1440", "1441", "-1", "1.5", "x", " 30 "].map((v) => mailConfig({ ...ENV, MAIL_REFUSED_WAIT: v }).refusedWait), [60, 0, 15, 1440, 60, 60, 60, 60, 30]);
+  // the query itself leaves the young rows out, so that they do not take the place of older ones in its 4,000 rows
+  const q = queue();
+  const young = q.add("ada", "rejected", "timeout", 10 / 1440), old = q.add("ada", "rejected", "timeout", 90 / 1440), back = q.add("ada", "queued", null, 90 / 1440);
+  const found = await refusedNow(q.d1, [], people, NOW, 60);
+  assert.deepEqual(found.get("ada").map((i) => i.key), [`r:${old}`]);
+  assert.ok(young && back, "refused ten minutes ago: not yet; put back in the queue since: never");
+  assert.deepEqual((await refusedNow(q.d1, [], people, NOW)).get("ada").map((i) => i.key), [`r:${young}`, `r:${old}`]);
+  assert.match(REFUSED_FILES_SQL, /AND q\.updated_at <= \?4 AND /, "in the query itself, not only in what reads its answer");
+  // and the run asks with the wait of the settings
+  assert.match(source("lib/refusedmail.ts"), /refusedNow\(db, prs, people, now, cfg\.refusedWait\)/);
+});
+
+test("once a day, the cap, the empty day: the database decides, and then nothing is sent and nothing is read twice", async () => {
+  // the empty day: nobody due has anything refused. One call says so for all of them, no message is opened
+  const empty = await run([who("ada"), who("bo")], () => [], { mail_ref_take: () => assert.fail("no message is opened") });
+  assert.deepEqual([empty.report, empty.sent.length, empty.calls.map((c) => c[0])], [{ looked: 2, sent: 0, items: 0, failed: 0 }, 0, ["mail_ref_due", "mail_ref_none"]]);
+  assert.deepEqual(empty.calls[1][1], { accounts: ["ada", "bo"] });
+  // once a day: a message left for this account or mailbox in the last 24 hours. The refusals wait for the next one, together
+  const day = await run([who("ada")], () => [item(1), item(2)], { mail_ref_take: { next: "day" } });
+  assert.deepEqual([day.report.sent, day.sent.length, day.calls.map((c) => c[0])], [0, 0, ["mail_ref_due", "mail_ref_take"]]);
+  // the cap: no room left in MAIL_REFUSED_MAX or in the day's share. The database lends nobody: one call, nothing read
+  const full = await run([], () => assert.fail("nothing is read"));
+  assert.deepEqual([full.report, full.calls], [{ looked: 0, sent: 0, items: 0, failed: 0 }, [["mail_ref_due", { limit: REFUSED_LOOK, max: 25, day_max: 500 }]]]);
+  const small = await run([], () => [], {}, { ...ENV, MAIL_REFUSED_MAX: "3", MAIL_DAILY_MAX: "50" });
+  assert.deepEqual(small.calls[0][1], { limit: REFUSED_LOOK, max: 3, day_max: 50 }, "the two ceilings go to the database with every question");
+  // ... and room that ends during a run stops that person's message only
+  const room = await run([who("ada"), who("bo")], () => [item(1)], { mail_ref_take: (a) => (a.account === "ada" ? take(a) : { next: "room" }) });
+  assert.deepEqual([room.report.sent, room.sent.map((m) => m.to)], [1, ["ada@example.org"]]);
+  // what the database does with them is in 064 and tested on PostgreSQL (tests/mail-refused-sql.mjs): the rules as they are written there
+  const sql = source("supabase/migrations/064_mail_refused.sql");
+  assert.match(sql, /select max\(created_at\) into v_last from oma_mails where kind = 'refused' and state <> 'not_sent' and \(mailbox = a\.mailbox or account_id = p_account\) and created_at > now\(\) - interval '24 hours';/);
+  assert.match(sql, /elsif v_last is not null then v_why := 'day'; v_next := v_last \+ interval '24 hours';/);
+  assert.match(sql, /if oma_mail_ref_room\(p_max, p_day_max\) < 1 then return '\[\]'::json; end if;/);
+  assert.match(sql, /code = 'E_DAILY_LIMIT_EXCEEDED'/);
+  assert.match(sql, /a\.email is not null and a\.confirmed_at is not null/);
+});
+
+// --- Whole lists only: the database is given all that is refused of a person, or is not asked about that person (lib/mailcore.ts runRefused) ---
+
+// The database's part of a look, as 064 writes it (oma_mail_ref_due, oma_mail_ref_none, oma_mail_ref_take); PostgreSQL runs the real one
+// (tests/mail-refused-sql.mjs). An account is lent for 30 minutes. "Nothing refused" ends the loan and marks the account as looked at. A take of more
+// than 1,000 items is answered "too_many" before anything else: nothing written, the loan not ended. Else the first look writes down the pull requests
+// it is given, and one message in 24 hours is opened for what was never written down, each thing once.
+function book(names) {
+  const HOUR = 3_600_000, t = { now: NOW, sent: [], calls: [], logs: [], prs: [], rows: [], cut: null };
+  const acc = new Map(names.map((n) => [n, { primed: false, seen: new Set(), last: -Infinity, next: NOW, lent: 0 }]));
+  const id = (i) => `${i.key}@${i.mark ?? ""}`;
+  const db = async (fn, a) => {
+    t.calls.push([fn, a]);
+    if (fn === "mail_ref_due") return names.filter((n) => acc.get(n).next <= t.now && acc.get(n).lent <= t.now).map((n) => { acc.get(n).lent = t.now + HOUR / 2; return { account: n, handle: n.toUpperCase(), since: ago(1) }; });
+    if (fn === "mail_ref_none") { for (const n of a.accounts) { const w = acc.get(n); if (w.lent > t.now) Object.assign(w, { lent: 0, primed: true, next: t.now + HOUR }); } return { ok: true }; }
+    if (fn !== "mail_ref_take") return { ok: true };
+    if (a.items.length > 1000) return { error: "too_many" };
+    const w = acc.get(a.account);
+    if (!(w.lent > t.now)) return { next: "not_lent" };
+    if (!w.primed) for (const i of a.items) if (i.key.startsWith("pr:")) w.seen.add(id(i));
+    const fresh = [...new Map(a.items.filter((i) => !w.seen.has(id(i))).map((i) => [id(i), { key: i.key, mark: i.mark ?? "" }])).values()];
+    const why = !fresh.length ? "told" : t.now - w.last < 24 * HOUR ? "day" : null;
+    if (!why) { for (const i of fresh) w.seen.add(id(i)); w.last = t.now; }
+    Object.assign(w, { lent: 0, primed: true, next: why === "told" ? t.now + HOUR : why === "day" ? w.last + 24 * HOUR : t.now + 24 * HOUR });
+    return why ? { next: why } : { mail: `m-${a.account}`, email: `${a.account}@example.org`, fresh };
+  };
+  const m = mailer({ cfg: mailConfig(ENV), now: () => t.now, log: (e) => t.logs.push(e), send: async (x) => { t.sent.push(x); return {}; }, db });
+  // One look, `hours` later. What is refused is read by the repository's own refusedOf from t.prs (the merger's list) and t.rows (the queue).
+  t.look = async (hours = 0) => {
+    t.now += hours * HOUR;
+    const was = [t.sent.length, t.calls.length];
+    const report = await m.runRefused(async (people) => Object.assign(refusedOf(t.prs, t.rows, people, t.now), t.cut ? { cut: new Set(t.cut) } : {}));
+    return { report, sent: t.sent.slice(was[0]), calls: t.calls.slice(was[1]).filter((c) => c[0] !== "mail_ref_done") };
+  };
+  t.acc = acc;
+  return t;
+}
+const prsOf = (m) => [...m.text.matchAll(/Pull request #(\d+)/g)].map((x) => Number(x[1])).sort((a, b) => a - b);
+const NOTHING = { looked: 1, sent: 0, items: 0, failed: 0 };
+
+test("more than 500 pull requests already refused when the box is ticked: all of them are written down at the first look, none is ever told", async () => {
+  const t = book(["ada"]);
+  t.prs = Array.from({ length: 600 }, (_, k) => pr(1000 + k));
+  const first = await t.look();
+  assert.deepEqual([first.report, first.calls.map((c) => c[0]), first.calls[1][1].items.length, t.acc.get("ada").seen.size], [NOTHING, ["mail_ref_due", "mail_ref_take"], 600, 600]);
+  assert.deepEqual(first.calls[1][1].items.at(-1), { key: "pr:1599", mark: HEAD }, "the last of the list too: numbers only");
+  t.prs.push(pr(5000)); // (refused after the box)
+  const second = await t.look(1);
+  assert.deepEqual([second.report, second.sent.map((m) => m.subject), prsOf(second.sent[0])], [{ looked: 1, sent: 1, items: 1, failed: 0 }, ["Your proof was refused: P5000"], [5000]]);
+  t.prs = t.prs.filter((p) => p.pr >= 1100); // (the 100 oldest are closed: with a list cut to 500, the next 100 came into it here and were told as new)
+  const third = await t.look(25);
+  assert.deepEqual([third.report, third.calls[1][1].items.length, t.sent.length], [NOTHING, 501, 1], "nothing from before the box, whatever leaves the list");
+  // the same with files of the site's queue among them: only those are news at the first look, since their time is known
+  const u = book(["ada"]);
+  u.prs = Array.from({ length: 700 }, (_, k) => pr(1000 + k));
+  u.rows = [{ handle: "ada", seq: 9, reason: "timeout", at: ago(0.5), path: "proofs/F9.lean" }];
+  const mixed = await u.look();
+  assert.deepEqual([mixed.calls[1][1].items.length, mixed.sent.map((m) => m.subject), prsOf(mixed.sent[0])], [701, ["Your proof was refused: F9"], []]);
+});
+
+test("from 501 to 1,000 refused at a later look: only the new ones are named, and the number in the subject is the number of new ones", async () => {
+  const t = book(["ada"]);
+  t.prs = Array.from({ length: 700 }, (_, k) => pr(1000 + k));
+  assert.deepEqual((await t.look()).report, NOTHING);
+  t.prs.push(pr(5001), pr(5002, { reason: "timeout" }), pr(5003));
+  const some = await t.look(1);
+  assert.deepEqual([some.calls[1][1].items.length, some.sent.map((m) => m.subject), prsOf(some.sent[0]), some.report], [703, ["3 of your proofs were refused"], [5001, 5002, 5003], { looked: 1, sent: 1, items: 3, failed: 0 }]);
+  // many new ones at once: every one is counted, five of a reason are listed, and the rest is said as a number
+  t.prs = t.prs.concat(Array.from({ length: 290 }, (_, k) => pr(6000 + k)));
+  const lot = await t.look(25);
+  assert.deepEqual([lot.calls[1][1].items.length, lot.sent.map((m) => m.subject), prsOf(lot.sent[0]), lot.report.items], [993, ["290 of your proofs were refused"], [6000, 6001, 6002, 6003, 6004], 290]);
+  assert.match(lot.sent[0].text, /^290 of your proofs were refused\n\nThey were not merged\./);
+  assert.match(lot.sent[0].text, /\n- and 285 more, on your page\n\n {2}Why: Does not compile\./);
+  assert.ok(lot.sent[0].html.includes("and 285 more, on your page") && lot.sent[0].html.includes("<title>290 of your proofs were refused</title>"));
+  assert.deepEqual((await t.look(25)).report, NOTHING, "and none of them a second time");
+});
+
+test("more than 1,000 refused: the account is not asked about at all, not even as 'nothing refused'; once the list fits it is written down whole and nothing of it is told", async () => {
+  const t = book(["ada", "bo"]);
+  t.prs = Array.from({ length: 1200 }, (_, k) => pr(1000 + k));
+  const over = await t.look();
+  assert.deepEqual(over.calls, [["mail_ref_due", { limit: REFUSED_LOOK, max: 25, day_max: 500 }], ["mail_ref_none", { accounts: ["bo"] }]], "no message asked for, and she is not among those with nothing");
+  assert.deepEqual([over.report, t.sent.length, t.logs], [{ looked: 2, sent: 0, items: 0, failed: 0 }, 0, [{ event: "mail_refused_too_many", count: 1200 }]], "one line, the number only: no name, no address");
+  assert.deepEqual([t.acc.get("ada").primed, t.acc.get("ada").seen.size, t.acc.get("ada").lent > t.now], [false, 0, true], "nothing is written, not even 'looked at': the loan is left to end by itself");
+  assert.deepEqual((await t.look(0.25)).calls.map((c) => c[0]), ["mail_ref_due"], "still lent a quarter of an hour later: nobody is due");
+  const still = await t.look(0.5);
+  assert.deepEqual([still.report, still.calls.map((c) => c[0]), t.logs.length], [NOTHING, ["mail_ref_due"], 2], "looked at again after the loan: the same");
+  t.prs = t.prs.slice(300); // (300 are closed: 900 are left, every one refused before the first look that could take them)
+  const fits = await t.look(1);
+  assert.deepEqual(fits.calls.map((c) => [c[0], c[1].accounts ?? c[1].account ?? null, c[1].items?.length ?? null]), [["mail_ref_due", null, null], ["mail_ref_none", ["bo"], null], ["mail_ref_take", "ada", 900]]);
+  assert.deepEqual([fits.report.sent, t.sent.length, t.acc.get("ada").primed, t.acc.get("ada").seen.size, t.logs.length], [0, 0, true, 900, 2], "all 900 written down, none told");
+  t.prs.push(pr(7000));
+  const news = await t.look(1);
+  assert.deepEqual([news.sent.map((m) => m.subject), prsOf(news.sent[0])], [["Your proof was refused: P7000"], [7000]], "from then on, what is refused is told");
+  // looked at before, then over the limit for a while: left alone meanwhile, and what was refused meanwhile is told once the list fits again
+  t.prs = t.prs.concat(Array.from({ length: 200 }, (_, k) => pr(8000 + k)));
+  const grown = await t.look(25);
+  assert.deepEqual([grown.calls.map((c) => c[0]), t.sent.length, t.logs.at(-1)], [["mail_ref_due", "mail_ref_none"], 1, { event: "mail_refused_too_many", count: 1101 }]);
+  t.prs = t.prs.slice(400);
+  const back = await t.look(1);
+  assert.deepEqual([back.calls.at(-1)[1].items.length, back.sent.map((m) => m.subject)], [701, ["200 of your proofs were refused"]]);
+  // exactly 1,000 is the most the database takes: handed over whole
+  const edge = book(["ada"]);
+  edge.prs = Array.from({ length: REFUSED_ITEMS }, (_, k) => pr(1 + k));
+  assert.deepEqual([(await edge.look()).calls.map((c) => c[0]), edge.acc.get("ada").seen.size, edge.logs], [["mail_ref_due", "mail_ref_take"], 1000, []]);
+  assert.equal(REFUSED_ITEMS, 1000);
+  assert.match(source("supabase/migrations/064_mail_refused.sql"), /if json_array_length\(coalesce\(p_items, '\[\]'::json\)\) > 1000 then return json_build_object\('error', 'too_many'\); end if;/, "the database's own limit, which answers before it writes or ends the loan");
+  assert.match(source("supabase/migrations/064_mail_refused.sql"), /update oma_mail_refs set leased_until = null, primed = true, next_at = now\(\) \+ interval '1 hour'\s+where account_id in/, "'nothing refused' marks the account as looked at: it is never said of a list that was not read whole");
+});
+
+test("nothing refused, then refused, told, corrected, and refused again with a new commit: once for each commit, and one thing named twice counts once", async () => {
+  const t = book(["ada"]);
+  const none = await t.look();
+  assert.deepEqual([none.calls.map((c) => c[0]), t.acc.get("ada").primed], [["mail_ref_due", "mail_ref_none"], true], "nothing refused at the first look: from here on everything is news");
+  t.prs = [pr(7)];
+  assert.deepEqual((await t.look(1)).sent.map((m) => m.subject), ["Your proof was refused: P7"]);
+  assert.deepEqual((await t.look(25)).report, NOTHING, "the same commit: never twice");
+  t.prs = [pr(7, { st: "checking" })]; // (a new commit, being checked)
+  assert.deepEqual((await t.look(1)).calls.map((c) => c[0]), ["mail_ref_due", "mail_ref_none"]);
+  t.prs = [pr(7, { reasonHead: HEAD2 })];
+  const again = await t.look(1);
+  assert.deepEqual([again.sent.map((m) => m.subject), again.calls[1][1].items], [["Your proof was refused: P7"], [{ key: "pr:7", mark: HEAD2 }]], "the new commit refused: told again");
+  assert.deepEqual((await t.look(25)).report, NOTHING);
+  t.prs = [pr(7, { reasonHead: HEAD2 }), pr(8), pr(8)];
+  const twice = await t.look(1);
+  assert.deepEqual([twice.sent.map((m) => m.subject), twice.report.items, prsOf(twice.sent[0])], [["Your proof was refused: P8"], 1, [8]], "the list names #8 twice: one refusal, said as one");
+});
+
+test("a list that could not be read whole is nobody's whole list: that person is left alone, even when nothing shows", async () => {
+  const t = book(["ada", "bo"]);
+  t.prs = [pr(1)]; t.cut = ["ada"];
+  const one = await t.look();
+  assert.deepEqual([one.calls.map((c) => c[0]), one.calls[1][1], t.logs], [["mail_ref_due", "mail_ref_none"], { accounts: ["bo"] }, [{ event: "mail_refused_too_many", count: 1, cut: true }]]);
+  t.prs = [];
+  const two = await t.look(0.5);
+  assert.deepEqual([two.calls.map((c) => c[0]), t.logs[1], t.acc.get("ada").primed], [["mail_ref_due"], { event: "mail_refused_too_many", count: 0, cut: true }, false], "not 'nothing refused': that would say all was seen");
+  t.prs = [pr(1)]; t.cut = null;
+  const three = await t.look(0.5);
+  assert.deepEqual([three.calls.at(-1)[0], three.calls.at(-1)[1].items, t.sent.length, t.acc.get("ada").seen.size], ["mail_ref_take", [{ key: "pr:1", mark: HEAD }], 0, 1], "read whole: written down, and not told");
+});
+
+test("the queue's answer stops at its limit: whoever it may have cut short is asked about alone, and only who is still cut is left alone", async () => {
+  const row = (handle, seq, days) => ({ handle, seq, reason: "timeout", at: ago(days), path: `proofs/F${seq}.lean` });
+  const full = Array.from({ length: REFUSED_ROWS }, (_, k) => row("ada", k + 1, 1));
+  const people = [{ handle: "Ada", since: ago(2) }, { handle: "bo", since: ago(10) }, { handle: "cy", since: ago(0.5) }, { handle: "di", since: "x" }];
+  assert.deepEqual([...refusedCut(full.slice(1), people, NOW)], [], "fewer rows than the limit: everybody's list is whole");
+  assert.deepEqual([...refusedCut(full, people, NOW)].sort(), ["ada", "bo", "di"], "full: whoever could have a row as old as its last one; cy's box is younger than that row");
+  assert.deepEqual([...refusedCut(full.map((r) => ({ ...r, at: ago(0.5) })), people, NOW)].sort(), ["ada", "bo", "cy", "di"], "the same time as the last row: not known whole");
+  assert.deepEqual([...refusedCut(full.map((r) => ({ ...r, at: "?" })), people, NOW)].sort(), ["ada", "bo", "cy", "di"], "a time that cannot be read: nobody is called whole");
+  assert.match(REFUSED_FILES_SQL, new RegExp(`ORDER BY q\\.updated_at DESC, q\\.seq DESC LIMIT ${REFUSED_ROWS}$`), "the newest first, and no more: what refusedCut reads from the last row rests on it");
+  // on the real query: ada alone fills the answer, and bo's two older files are not in it
+  const q = queue();
+  for (let k = 0; k < REFUSED_ROWS + 5; k++) q.add("ada", "rejected", "timeout", 1);
+  const b1 = q.add("bo", "rejected", "timeout", 5), b2 = q.add("Bo", "rejected", "does not compile: x", 6);
+  const found = await refusedNow(q.d1, [pr(9, { by: "bo" })], people.slice(0, 3), NOW);
+  assert.deepEqual([[...found.cut], found.get("ada").length, found.has("cy")], [["ada"], REFUSED_ROWS, false]);
+  assert.deepEqual(found.get("bo").map((i) => i.key), ["pr:9", `r:${b1}`, `r:${b2}`], "bo's list is whole after the question about bo alone");
+  assert.equal(q.asked.length, 2, "one question for everybody and one for bo; none for ada, who alone has more rows than a run handles");
+  // the run: ada is left alone, bo's whole list goes to the database, cy has nothing
+  const logs = [], calls = [];
+  const m = mailer({ cfg: mailConfig(ENV), now: () => NOW, log: (e) => logs.push(e), send: async () => assert.fail("no message"),
+    db: async (fn, a) => { calls.push([fn, a]); return fn === "mail_ref_due" ? [who("ada"), who("bo"), who("cy")] : fn === "mail_ref_take" ? { next: "told" } : { ok: true }; } });
+  await m.runRefused(async () => found);
+  assert.deepEqual(calls.slice(1).map((c) => [c[0], c[1].accounts ?? c[1].account, c[1].items?.length ?? null]), [["mail_ref_none", ["cy"], null], ["mail_ref_take", "bo", 3]]);
+  assert.deepEqual(logs, [{ event: "mail_refused_too_many", count: REFUSED_ROWS, cut: true }]);
+  // somebody whose own answer is full again stays cut; so does who was not asked again; an answer that is not full costs one question and cuts nobody
+  const asked = [], rows = (name, n, from) => Array.from({ length: n }, (_, k) => row(name, from + k, 1));
+  const fake = (answers) => ({ prepare: () => ({ bind: (names) => ({ all: async () => { asked.push(names); return { results: answers[names] ?? [] }; } }) }) });
+  const both = await refusedNow(fake({ '["ada","bo"]': [...rows("ada", 500, 1), ...rows("bo", REFUSED_ROWS - 500, 10_000)], '["ada"]': rows("ada", REFUSED_ROWS, 1) }), [], people.slice(0, 2), NOW);
+  assert.deepEqual([asked, [...both.cut].sort(), both.get("ada").length], [['["ada","bo"]', '["ada"]'], ["ada", "bo"], REFUSED_ROWS]);
+  asked.length = 0;
+  const whole = await refusedNow(fake({ '["ada","bo"]': rows("ada", REFUSED_ROWS - 1, 1) }), [], people.slice(0, 2), NOW);
+  assert.deepEqual([asked.length, whole.cut, whole.get("ada").length], [1, undefined, REFUSED_ROWS - 1]);
 });

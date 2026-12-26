@@ -128,7 +128,7 @@ jobs:
           bash tests/test_unread_group_head.sh
           bash tests/test_unread_head_api.sh
       - name: Credit retry recovery
-        run: python3 -I tests/test_credit_retries.py && python3 -I tests/test_writer_credit.py && python3 -I tests/test_credit_backfill.py && python3 -I tests/test_credit_batch.py && python3 -I tests/test_credit_hold.py && bash tests/test_merger_late_credit.sh
+        run: python3 -I tests/test_credit_retries.py && python3 -I tests/test_writer_credit.py && python3 -I tests/test_credit_backfill.py && python3 -I tests/test_credit_batch.py && python3 -I tests/test_unregistered_reductions.py && python3 -I tests/test_credit_hold.py && bash tests/test_merger_late_credit.sh
       - name: Credit check (credited exactly once) and its 15-minute snapshot writer, fail closed, codes only
         run: python3 -I tests/test_credit_check.py && python3 -I tests/test_credit_drain.py && python3 -I tests/test_status_snapshot.py
       - name: PR ledger and PR intake (the ledger credit at acceptance reads; its workflow starts without git)
@@ -477,7 +477,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Submissions through the site (signed manifests, door checks, receipt chain, D1 store, the queue)
-        run: node --experimental-strip-types --no-warnings --test tests/submit.test.mjs tests/withdraw.test.mjs tests/prereqhold.test.mjs tests/hzreceipt.test.mjs tests/acceptshadow.test.mjs tests/mirror-points.test.mjs tests/acceptroute.test.mjs tests/acceptaudit.test.mjs tests/acceptledger9.test.mjs tests/acceptledger10.test.mjs tests/acceptledger12.test.mjs tests/acceptadmit.test.mjs tests/acceptenv.test.mjs tests/acceptlane.test.mjs tests/pathreserve.test.mjs tests/leaseref.test.mjs tests/hfblob.test.mjs tests/hfbackfill.test.mjs tests/r2mirror.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/submit.test.mjs tests/withdraw.test.mjs tests/prereqhold.test.mjs tests/filewait.test.mjs tests/hzreceipt.test.mjs tests/acceptshadow.test.mjs tests/mirror-points.test.mjs tests/acceptroute.test.mjs tests/acceptaudit.test.mjs tests/acceptledger9.test.mjs tests/acceptledger10.test.mjs tests/acceptledger12.test.mjs tests/acceptadmit.test.mjs tests/acceptenv.test.mjs tests/acceptlane.test.mjs tests/pathreserve.test.mjs tests/leaseref.test.mjs tests/hfblob.test.mjs tests/hfbackfill.test.mjs tests/r2mirror.test.mjs
       - name: The site's index of main (lib/mainindex.ts, tools/main_sync.py, the main_sync queue action, --main-observe)
         run: node --experimental-strip-types --no-warnings --test tests/mainindex.test.mjs tests/acceptadmit.test.mjs && bash tests/test_main_sync.sh && bash tests/test_main_sync_facts.sh && bash tests/test_main_observe.sh
       - name: Status and queue pages (rules, collector, alerts)

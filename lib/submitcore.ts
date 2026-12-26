@@ -1101,6 +1101,11 @@ export function openPrNumbers(prs: unknown[]): number[] {
  * The set app/api/queue/route.ts hands the claim from a published list's `open` (none on an older list: no hold), less
  * the claim's `dead` (deadBatchSet): open batches the job's map found cannot land, which hold nothing at the claim.
  */
+/** A claim body's fileWait (app/api/queue/route.ts; the job's SITE_CLAIM_FILE_WAIT): true or 1 only, anything else off. */
+export function claimFileWait(v: unknown): boolean {
+  return v === true || v === 1;
+}
+
 export function openPrSet(open: unknown, dead: ReadonlySet<number> = new Set()): Set<number> {
   const out = new Set<number>();
   if (Array.isArray(open)) for (const n of open) if (Number.isSafeInteger(n) && (n as number) > 0 && !dead.has(n as number)) out.add(n as number);
