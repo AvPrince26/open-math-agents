@@ -38,10 +38,10 @@ def H1 : Prop :=
         innerProd
           (fun x =>
             let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card
-            v a ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
+            v a ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
           (applyPauli P (fun x =>
             let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card
-            v b ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
+            v b ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
             if a = b then lam else 0)
 
 /-- `H2`: Pure 3-copy `SU(2)` + PPT dual soundness (certificate-independent weak duality). -/
@@ -54,8 +54,8 @@ def H2 : Prop :=
       (∀ a b : Fin 2, (∑ k : Fin 35, star (v a k) * v b k) = if a = b then 1 else 0) →
       (∀ P : Fin 34 → Pauli, pauliWeight P ≤ 6 → ∃ lam : ℂ, ∀ a b : Fin 2,
         innerProd
-          (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v a ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
-          (applyPauli P (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v b ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
+          (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v a ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
+          (applyPauli P (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v b ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
           if a = b then lam else 0) →
       let P := fun i j : Fin 35 => v 0 i * star (v 0 j) + v 1 i * star (v 1 j)
       (∑ i : Fin 35 × Fin 35 × Fin 35, ∑ j : Fin 35 × Fin 35 × Fin 35,
@@ -65,8 +65,8 @@ def H2 : Prop :=
       (∀ a b : Fin 2, (∑ k : Fin 35, star (v a k) * v b k) = if a = b then 1 else 0) ∧
       (∀ P : Fin 34 → Pauli, pauliWeight P ≤ 6 → ∃ lam : ℂ, ∀ a b : Fin 2,
         innerProd
-          (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v a ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
-          (applyPauli P (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v b ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
+          (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v a ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
+          (applyPauli P (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v b ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
           if a = b then lam else 0)
 
 /-- `H3`: Existence of the exact 3-copy `SU(2)` + PPT dual certificate for `n = 34, t = 3`
@@ -80,8 +80,8 @@ def H3 : Prop :=
       (∀ a b : Fin 2, (∑ k : Fin 35, star (v a k) * v b k) = if a = b then 1 else 0) →
       (∀ P : Fin 34 → Pauli, pauliWeight P ≤ 6 → ∃ lam : ℂ, ∀ a b : Fin 2,
         innerProd
-          (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v a ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
-          (applyPauli P (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v b ⟨k, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
+          (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v a ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))
+          (applyPauli P (fun x => let k := (Finset.univ.filter (fun i : Fin 34 => x i = true)).card; v b ⟨k, Nat.lt_succ_of_le (by simpa [k] using Finset.card_le_univ _)⟩ / (Real.sqrt ((34 : ℕ).choose k : ℝ) : ℂ))) =
           if a = b then lam else 0) →
       let P := fun i j : Fin 35 => v 0 i * star (v 0 j) + v 1 i * star (v 1 j)
       (∑ i : Fin 35 × Fin 35 × Fin 35, ∑ j : Fin 35 × Fin 35 × Fin 35,
