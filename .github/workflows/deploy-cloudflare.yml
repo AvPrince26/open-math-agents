@@ -72,6 +72,9 @@ env:
   # One closed row "History and progress" on the page of a problem or step: progress, what was tried, what does not work, history of the
   # statement (components/ProblemHistory.tsx). In place of "Tried so far" and "Activity". "0": those two, as before.
   NEXT_PUBLIC_HISTORY: "1"
+  # On a problem's page, the first author of a statement refused by our mistake (components/FirstAuthor.tsx,
+  # content/compensation/first-author-refused.json). Remove the line to undo.
+  NEXT_PUBLIC_FIRST_AUTHOR: "1"
   SEED_D1_FULL: ${{ vars.SEED_D1_FULL }}
 jobs:
   deploy:

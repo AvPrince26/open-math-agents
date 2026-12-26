@@ -2,9 +2,7 @@ import OMAStatements.S_oeis_a192379
 
 def OMA.u : ℕ → ℤ × ℤ × ℤ × ℤ
   | 0 => (1, 0, 0, 0)
-  | n+1 => ((u n).2.1 + (u n).2.2.2 + 2*(u n).2.2.1,
-      (u n).1 + (u n).2.1 + (u n).2.2.1 + 3*(u n).2.2.2,
-      (u n).1 + (u n).2.2.2, (u n).2.1 + (u n).2.2.1 + (u n).2.2.2)
+  | n+1 => let (a,b,c,d) := u n; (b + d + 2*c, a + b + c + 3*d, a + d, b + c + d)
 
 open Polynomial OMA OMA.S_oeis_a192379 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a192379.main := by
@@ -21,7 +19,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a192379.main := by
       (div_modByMonic_unique t _ (by monicity!) ⟨ht.symm,
         degree_linear_lt.trans_eq (Eq.symm (by compute_degree!))⟩).2]
     simp
-  intro n hn
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hn
+  rintro (_|_|_|_|_|k) _ <;> try omega
   simp [A, u]
   ring

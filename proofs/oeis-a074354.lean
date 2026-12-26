@@ -5,6 +5,7 @@ import Mathlib.Tactic.LinearCombination
 open OMA.S_oeis_a074354 PowerSeries
 open scoped PowerSeries
 
+set_option maxHeartbeats 1200000 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a074354.main := by
   let c (j n : ℕ) : ℤ := (nu 1 2 n).coeff j
   let s (j : ℕ) : ℤ⟦X⟧ := mk (c j)
@@ -35,25 +36,19 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a074354.main := by
             Polynomial.coeff_mul, Finset.sum_range_succ, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
       · obtain ⟨k, rfl⟩ : ∃ k, n = (k + 3) + 2 := ⟨n - 5, by omega⟩
         simp (disch := omega) only [if_neg, dm, coeff_C_mul, coeff_X_pow_mul, map_add, map_sub, s, coeff_mk, coeff_one, coeff_X, coeff_X_pow]
-        first
-          | have hs := step 0 (k + 3) (by omega); simp at hs; omega
-          | have hs := step 1 (k + 3) (by omega); norm_num [Finset.sum_range_succ] at hs; omega
-          | have hs := step 2 (k + 3) (by omega); norm_num [Finset.sum_range_succ] at hs; omega
-          | have hs := step 3 (k + 3) (by omega); norm_num [Finset.sum_range_succ] at hs; omega
+        have t0 := step 0 (k+3) (by omega)
+        have t1 := step 1 (k+3) (by omega)
+        have t2 := step 2 (k+3) (by omega)
+        have t3 := step 3 (k+3) (by omega)
+        norm_num [Finset.sum_range_succ] at t0 t1 t2 t3
+        omega
   have hgf : ((1 + X) ^ 4 * (1 - 2 * X) ^ 4 : ℤ⟦X⟧) * mk a = 2 * X ^ 5 * (1 + 2 * X) * (7 - 10 * X - 13 * X ^ 2 + 12 * X ^ 3 + 12 * X ^ 4) := by
     change ((1 + X) ^ 4 * (1 - 2 * X) ^ 4 : ℤ⟦X⟧) * s 3 = _
     obtain ⟨h0, h1, h2, h3⟩ := ids
-    have hd : d = 1 - X - 2 * X ^ 2 := by simp [d]
-    simp only [show (C 1 : ℤ⟦X⟧) = 1 by norm_num, show (C 2 : ℤ⟦X⟧) = 2 by norm_num,
-      show (C 3 : ℤ⟦X⟧) = 3 by norm_num, one_mul] at h1 h2 h3
-    rw [show ((1 + X) ^ 4 * (1 - 2 * X) ^ 4 : ℤ⟦X⟧) = d ^ 4 by rw [hd]; ring]
-    have h01 : d ^ 2 * s 1 = 2 * X ^ 2 * (1 - d) := by linear_combination d * h1 + 2 * X ^ 2 * h0
-    have h02 : d ^ 3 * s 2 = 2 * X ^ 2 * (2 * X ^ 2 * (1 - d) + d - d ^ 2 * (1 + X)) := by
-      linear_combination d ^ 2 * h2 + 2 * X ^ 2 * h01 + (2 * X ^ 2 * d) * h0
-    have h03 : d ^ 4 * s 3 = 2 * X ^ 2 * (2 * X ^ 2 * (2 * X ^ 2 * (1 - d) + d - d ^ 2 * (1 + X)) +
-        d * 2 * X ^ 2 * (1 - d) + d ^ 2 - d ^ 3 * (1 + X + 3 * X ^ 2)) := by
-      linear_combination d ^ 3 * h3 + 2 * X ^ 2 * h02 + (2 * X ^ 2 * d) * h01 + (2 * X ^ 2 * d ^ 2) * h0
-    rw [h03, hd]; ring
+    -- Eliminate the first three series by a single triangular combination.
+    linear_combination (norm := (simp only [d,map_one,map_ofNat]; ring))
+      d^3 * h3 + (2*X^2*d^2) * h2 + (2*X^2*d*(d+2*X^2)) * h1 +
+      (2*X^2*(d+2*X^2)^2) * h0
   refine ⟨hgf, fun n hn => ?_⟩
   have h := hgf
   rw [show ((1 + X) ^ 4 * (1 - 2 * X) ^ 4 : ℤ⟦X⟧) =

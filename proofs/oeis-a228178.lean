@@ -27,7 +27,7 @@ theorem ode (S A : PowerSeries ℚ) (hS : S ^ 2 = 1 - 4 * X)
   have hS1 := sq_step S _ hS
   have L0 := hL
   have E1 := th_step _ _ _ _ _ L0
-  simp only [nC, Derivation.leibniz, Derivation.leibniz_pow, derivative_X, derivative_C, smul_eq_mul, nsmul_eq_mul, map_add, map_sub, map_neg, Derivation.map_one_eq_zero, Derivation.map_natCast, mul_one, mul_zero, add_zero, zero_add, map_zero] at hS1 E1
+  simp [nC] at hS1 E1
   simp only [map_ofNat] at hS1 E1
   have L1 : (2 * X ^ 2 - 12 * X ^ 3 + 18 * X ^ 4 - 8 * X ^ 5) * (X * d⁄dX ℚ A) = (-4 + 30 * X - 72 * X ^ 2 + 69 * X ^ 3 - 20 * X ^ 4) + (4 - 22 * X + 36 * X ^ 2 - 23 * X ^ 3 + 2 * X ^ 4) * S := by
     apply mul_left_cancel₀ (show (2 : PowerSeries ℚ) ≠ 0 by simp [nC])
@@ -50,7 +50,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a228178.main := by
   have e := congrArg (coeff (k + 5)) (Pa228178.ode _ G hS hL')
   simp only [show k + 4 + 1 = k + 5 by omega, show k + 4 - 1 = k + 3 by omega,
     show k + 4 - 2 = k + 2 by omega, show k + 4 - 3 = k + 1 by omega]
-  norm_num only at e ⊢
   simp only [Pa228178.nC, sub_mul, add_mul, pow_succ, pow_zero, one_mul, mul_assoc, map_add,
     map_sub, coeff_C_mul, coeff_succ_X_mul, coeff_derivative, coeff_X] at e
   simp at e

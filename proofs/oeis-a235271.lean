@@ -203,56 +203,17 @@ private lemma A235271_small :
   have h4 : (A235271 4 : ℤ) = 520 := by rw [A235271_eq_sum_rowCount, rowCount_4_eq]; decide
   exact ⟨by exact_mod_cast h1, by exact_mod_cast h2, by exact_mod_cast h3, by exact_mod_cast h4⟩
 
-private lemma coeff_X_pow_mul_eq (k : ℕ) (f : PowerSeries ℤ) (n : ℕ) :
-    PowerSeries.coeff n (PowerSeries.X ^ k * f) =
-      if k ≤ n then PowerSeries.coeff (n - k) f else 0 := by
-  rw [PowerSeries.coeff_mul]
-  split_ifs with hk
-  · rw [Finset.sum_eq_single (k, n - k)]
-    · rw [PowerSeries.coeff_X_pow, if_pos rfl, one_mul]
-    · intro p hp hne
-      rw [Finset.mem_antidiagonal] at hp
-      have hne1 : p.1 ≠ k := fun h => hne (Prod.ext h (by omega))
-      rw [PowerSeries.coeff_X_pow, if_neg hne1, zero_mul]
-    · intro hnot; exfalso; apply hnot; rw [Finset.mem_antidiagonal]; omega
-  · apply Finset.sum_eq_zero
-    intro p hp; rw [Finset.mem_antidiagonal] at hp
-    rw [PowerSeries.coeff_X_pow, if_neg (by omega), zero_mul]
-
+open PowerSeries in
+set_option maxHeartbeats 1200000 in
 private lemma A235271_gf :
-    (1 - 2 * PowerSeries.X) * (1 + 2 * PowerSeries.X) * (1 - 6 * PowerSeries.X ^ 2) *
-      PowerSeries.mk (fun n => if n = 0 then (0 : ℤ) else (A235271 n : ℤ)) =
-      4 * PowerSeries.X * (2 + 5 * PowerSeries.X) * (5 - 24 * PowerSeries.X ^ 2) := by
-  set F : PowerSeries ℤ := PowerSeries.mk (fun n => if n = 0 then (0 : ℤ) else (A235271 n : ℤ))
-  have hlhs : (1 - 2 * PowerSeries.X) * (1 + 2 * PowerSeries.X) * (1 - 6 * PowerSeries.X ^ 2) * F =
-      F - PowerSeries.C 10 * (PowerSeries.X ^ 2 * F) + PowerSeries.C 24 * (PowerSeries.X ^ 4 * F) := by
-    have h10 : PowerSeries.C (10 : ℤ) = (10 : PowerSeries ℤ) := rfl
-    have h24 : PowerSeries.C (24 : ℤ) = (24 : PowerSeries ℤ) := rfl
-    rw [h10, h24]; ring
-  have hrhs : 4 * (PowerSeries.X : PowerSeries ℤ) * (2 + 5 * PowerSeries.X) *
-        (5 - 24 * PowerSeries.X ^ 2) =
-      PowerSeries.C 40 * PowerSeries.X + PowerSeries.C 100 * PowerSeries.X ^ 2 -
-      PowerSeries.C 192 * PowerSeries.X ^ 3 - PowerSeries.C 480 * PowerSeries.X ^ 4 := by
-    have h40 : PowerSeries.C (40 : ℤ) = (40 : PowerSeries ℤ) := rfl
-    have h100 : PowerSeries.C (100 : ℤ) = (100 : PowerSeries ℤ) := rfl
-    have h192 : PowerSeries.C (192 : ℤ) = (192 : PowerSeries ℤ) := rfl
-    have h480 : PowerSeries.C (480 : ℤ) = (480 : PowerSeries ℤ) := rfl
-    rw [h40, h100, h192, h480]; ring
-  rw [hlhs, hrhs]
-  ext n
-  simp only [map_add, map_sub, PowerSeries.coeff_C_mul, coeff_X_pow_mul_eq,
-    PowerSeries.coeff_X_pow, PowerSeries.coeff_X]
+    (1 - 2 * X) * (1 + 2 * X) * (1 - 6 * X ^ 2) *
+      mk (fun n => if n = 0 then (0 : ℤ) else (A235271 n : ℤ)) =
+      4 * X * (2 + 5 * X) * (5 - 24 * X ^ 2) := by
   obtain ⟨h1, h2, h3, h4⟩ := A235271_small
-  by_cases hn4 : n ≤ 4
-  · interval_cases n <;> simp [F, h1, h2, h3, h4]
-  · simp only [F, PowerSeries.coeff_mk, show n ≠ 0 by omega, show n ≠ 1 by omega,
-      show n ≠ 2 by omega, show n ≠ 3 by omega, show n ≠ 4 by omega, show 2 ≤ n by omega,
-      show 4 ≤ n by omega, show n - 2 ≠ 0 by omega, show n - 4 ≠ 0 by omega,
-      ↓reduceIte, mul_zero, sub_zero, add_zero]
-    have hrec := A235271_rec (n - 5)
-    simp only [show n - 5 + 5 = n by omega, show n - 5 + 3 = n - 2 by omega,
-      show n - 5 + 1 = n - 4 by omega] at hrec
-    linarith
+  ext (_|_|_|_|_|m) <;>
+    simp [h1,h2,h3,h4,pow_succ,mul_add,mul_sub,add_mul,sub_mul,mul_assoc,coeff_succ_X_mul,
+      coeff_X,coeff_C_mul,coeff_mul_C,-eq_intCast,← map_ofNat (C : ℤ →+* _)]
+  linear_combination A235271_rec m
 
 private lemma A235271_closed_int (n : ℕ) (hn : 1 ≤ n) :
     (A235271 n : ℤ) =

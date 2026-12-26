@@ -4,6 +4,7 @@ import OMAStatements.S_oeis_a178295
 -- Credit: @ahrazzle
 -- Credit: @StarrySky123123
 -- Source: https://oeis.org/A178295
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/374453 (related A178297)
 -- Source: https://github.com/Foundation-0/math0/pull/1
 
 /- Prior ordered-column proof adapted from Foundation-0/math0 (Apache-2.0).
@@ -35,8 +36,7 @@ private lemma options_iff (a b : Fin k) (ab : a ≠ b) {u : Col m k}
     (hu : Function.Injective u) (v : Col m k) :
     v ∈ options a b u ↔ affine (fun i => (u i : ℝ)) v := by
   rw [options, mem_filter, and_iff_right (mem_univ _)]
-  have hd : (u b : ℝ) - u a ≠ 0 := by
-    exact sub_ne_zero.mpr (by exact_mod_cast show (u b).val ≠ (u a).val from fun h => ab.symm (hu (Fin.ext h)))
+  have hd : (u b : ℝ) - u a ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast (Fin.val_ne_of_ne (hu.ne ab).symm))
   constructor
   · intro h
     let t := ((v b : ℝ) - v a) / ((u b : ℝ) - u a)
@@ -107,9 +107,7 @@ private lemma option_card (a b : Fin k) (ab : a ≠ b) {u v : Col m k}
     (hu : Function.Injective u) (hv : Function.Injective v)
     (he : univ.image u = univ.image v) : (options a b u).card = (options a b v).card := by
   have hx (i : Fin k) : ∃ j, u j = v i := by
-    have ht : v i ∈ univ.image u := he.symm ▸ mem_image_of_mem v (mem_univ i)
-    obtain ⟨j,_,e⟩ := mem_image.mp ht
-    exact ⟨j,e⟩
+    simpa using (he.symm ▸ mem_image_of_mem v (mem_univ i) : v i ∈ univ.image u)
   choose g hg using hx
   have hi : Function.Injective g := fun i j h => hv (by rw [← hg, ← hg, h])
   let e := Equiv.ofBijective g (Finite.injective_iff_bijective.mp hi)
@@ -125,37 +123,29 @@ private lemma option_card (a b : Fin k) (ab : a ≠ b) {u v : Col m k}
   · intros; ext; simp
 
 set_option maxRecDepth 12000 in
-private lemma five_options (u : Col 5 4) (hu : u ∈ injCols 5 4) :
-    (options 0 1 u).card = if 0 ∈ univ.image u ∧ 4 ∈ univ.image u then 7 else 9 := by
-  have hi : Function.Injective u := fun _ _ => (mem_filter.mp hu).2 _ _
-  have hc : (univ.image u).card = 4 := by rw [card_image_of_injective _ hi]; simp
-  obtain ⟨j,_,hj⟩ := exists_mem_notMem_of_card_lt_card
-    (show (univ.image u).card < (univ : Finset (Fin 5)).card by simp [hc])
-  have sub : univ.image u = univ.erase j :=
-    eq_of_subset_of_card_le (fun i h => mem_erase.mpr ⟨by rintro rfl; exact hj h, mem_univ _⟩)
-      (by simp [hc])
-  have he : univ.image u = univ.image j.succAbove := by
-    rw [sub]
-    symm
-    refine eq_of_subset_of_card_le ?_ ?_
-    · intro i h
-      obtain ⟨y,_,rfl⟩ := mem_image.mp h
-      exact mem_erase.mpr ⟨Fin.succAbove_ne j y, mem_univ _⟩
-    · rw [card_image_of_injective _ Fin.succAbove_right_injective]; simp
-  have ht : ∀ j : Fin 5, (options 0 1 j.succAbove).card =
-      if 0 ∈ univ.image j.succAbove ∧ 4 ∈ univ.image j.succAbove then 7 else 9 := by
-    intro t
-    fin_cases t <;> decide +kernel
-  rw [option_card 0 1 (by decide) hi (Fin.succAbove_right_injective (p:=j)) he, he, ht]
-
-set_option maxRecDepth 12000 in
 private lemma sum_five (n : ℕ) :
     (∑ u ∈ injCols 5 4, (options 0 1 u).card ^ n) = 72 * 7^n + 48 * 9^n := by
   let p := fun u : Col 5 4 => 0 ∈ univ.image u ∧ 4 ∈ univ.image u
   have he (u : Col 5 4) (hu : u ∈ injCols 5 4) :
       (options 0 1 u).card ^ n = if p u then 7^n else 9^n := by
-    rw [five_options u hu]
+    have hi : Function.Injective u := fun _ _ => (mem_filter.mp hu).2 _ _
+    have hc : (univ.image u).card = 4 := by rw [card_image_of_injective _ hi]; simp
+    obtain ⟨j,_,hj⟩ := exists_mem_notMem_of_card_lt_card
+      (show (univ.image u).card < (univ : Finset (Fin 5)).card by simp [hc])
+    have sub : univ.image u = univ.erase j :=
+      eq_of_subset_of_card_le (fun i h => mem_erase.mpr ⟨by rintro rfl; exact hj h, mem_univ _⟩)
+        (by simp [hc])
+    have he : univ.image u = univ.image j.succAbove := by
+      rw [sub]
+      apply Finset.coe_injective
+      simp [Set.compl_eq_univ_sdiff]
+    have ht : ∀ j : Fin 5, (options 0 1 j.succAbove).card =
+        if 0 ∈ univ.image j.succAbove ∧ 4 ∈ univ.image j.succAbove then 7 else 9 := by
+      intro t
+      fin_cases t <;> decide +kernel
+    rw [option_card 0 1 (by decide) hi (Fin.succAbove_right_injective (p:=j)) he, ht]
     unfold p
+    rw [he]
     split <;> simp
   rw [sum_congr rfl he, sum_ite, sum_const, sum_const, smul_eq_mul, smul_eq_mul]
   have h7 : ((injCols 5 4).filter p).card = 72 := by decide +kernel
@@ -216,8 +206,7 @@ private lemma recurrence (m n : ℕ) (a b : Fin k) (ab : a ≠ b) :
     unfold T
     split_ifs <;> simp [I]
     grind
-  rw [card_eq_sum_card_fiberwise (show (↑(E m k (n+1)) : Set _).MapsTo head
-    (↑(univ : Finset (Col m k)) : Set _) from fun _ _ => mem_univ _)]
+  rw [card_eq_sum_card_fiberwise (f:=head) (t:=univ) (fun _ _ => mem_univ _)]
   simp_rw [he]
   rw [sum_add_distrib, ← sum_filter, ← sum_filter]
   simp [hC]
@@ -252,13 +241,11 @@ private theorem ordered (m k n : ℕ) :
         Collinear ℝ (realPt '' (s : Set (Fin n → Fin m)))}.ncard := by
   let C : Finset (Finset (Fin n → Fin m)) := univ.filter fun s =>
     s.card = k ∧ Collinear ℝ (realPt '' (s : Set (Fin n → Fin m)))
-  have ht : {s : Finset (Fin n → Fin m) | s.card = k ∧
-      Collinear ℝ (realPt '' (s : Set (Fin n → Fin m)))} = (C : Set _) := by ext; simp [C]
   have hm : (E m k n : Set (Pts m k n)).MapsTo (display (m:=m) (k:=k) (n:=n)) (C : Set (Finset (Fin n → Fin m))) := by
     intro G h
     obtain ⟨hi,hc⟩ := (mem_good G).mp h
     exact mem_filter.mpr ⟨mem_univ _, by rw [display, card_image_of_injective _ hi]; simp, hc⟩
-  rw [ht, Set.ncard_coe_finset, card_eq_sum_card_fiberwise hm]
+  rw [card_eq_sum_card_fiberwise hm]
   have hf (s) (hs : s ∈ C) :
       ((E m k n).filter fun G => display G = s).card = k.factorial := by
     obtain ⟨hc,hl⟩ := (mem_filter.mp hs).2
@@ -283,7 +270,9 @@ private theorem ordered (m k n : ℕ) :
       exact ⟨⟨hi,hl⟩,rfl⟩
     · intros; rfl
     · intros; rfl
-  rw [sum_congr rfl hf, sum_const, smul_eq_mul, mul_comm]
+  rw [sum_congr rfl hf, sum_const, smul_eq_mul, mul_comm, ← Set.ncard_coe_finset]
+  simp [C]
+
 
 end OMA.GridCount
 
@@ -305,7 +294,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a178295.main := by
   | succ n ih =>
     have h := recurrence 5 n (0 : Fin 4) 1 (by decide)
     rw [eq, eq, sum_five] at h
-    have h' := congrArg (Nat.cast : ℕ → ℤ) h
-    push_cast at h'
+    zify at h
     simp only [pow_succ]
     linarith
