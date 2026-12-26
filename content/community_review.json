@@ -31949,6 +31949,211 @@
     "mradon1337"
    ],
    "issue": 200980
+  },
+  "mo-156515": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/156515",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-156515.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-156515.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200984"
+   ],
+   "reason": "Community review (issue 200984): https://mathoverflow.net/questions/156515 asks how to estimate edge weights `W` on an arbitrary undirected graph `(V, E)` with cost `F(X) = |X|^k (k 1)` from exact or noisy minimum unit-flow costs `C` (minimizing `L^2` or `L^1` error efficiently). `statements/mo-156515.lean` replaces `(V, E)` with a single hardcoded triangle `(a, b, c)` and replaces `|X|^k` with `edgeCost x = |x| + x ^ 2 / 10`, checking only exact uniqueness `(a, b, c) = (a', b', c')`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-156515.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-156515.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 200984
+  },
+  "mo-157673": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/157673",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-157673.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-157673.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200988"
+   ],
+   "reason": "Community review (issue 200988): https://mathoverflow.net/questions/157673 asks for references on the magnitude of `N(F; X, B) = #{|F(x)| ≤ X, B max|x_i| ≤ 2B}`. `statements/mo-157673.lean` fixes `B 0` before quantifying `∀ X ≥ X₀` and asserts `c * X ^ (n / F.totalDegree) ≤ count F X B`. Because the box `B max|x_i| ≤ 2B` in `ℤ^n` has only finitely many points for fixed `B` (and none for `B 1/2`), `count F X B` cannot grow as `X ^ (n / d)` when `X → ∞`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-157673.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-157673.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 200988
+  },
+  "mo-221751": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/221751",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-221751.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-221751.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200991"
+   ],
+   "reason": "Community review (issue 200991): - `statements/mo-221751.lean` hardcodes `abbrev Mat := Matrix (Fin 2) (Fin 2) ℝ` and `def S : Mat := fun _ _ = 1` and proves only that the infimum for this single 2x2 matrix is `1 / 2`. - Source (https://mathoverflow.net/questions/221751) asks for `min_τ ‖I - S(S+τ)⁻¹‖_∞` subject to `S + τ 0` where `S` is an arbitrary rank-deficient symmetric matrix and `τ` is a non-singular diagonal matrix (for instance, `S = diag(1, 0)` has norm at least `1` for all feasible `τ`, so `1 / 2` is specific to the all-ones 2x2 matrix). Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-221751.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-221751.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 200991
+  },
+  "mo-225408": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/225408",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-225408.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-225408.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200995"
+   ],
+   "reason": "Community review (issue 200995): - Source (https://mathoverflow.net/questions/225408) asks: \"Is it possible to describe this property (of density of homomorphisms) in terms of the category of topological associative algebras?\", comparing with locally convex spaces where density equals being an epimorphism. - `statements/mo-225408.lean` instead states `DenseRange f ↔ ∀ (S : Subalgebra R B), IsClosed (S : Set B) → (∃ g : A →A[R] S, S.valA.comp g = f) → S = ⊤`, which uses the point-set topological predicate `IsClosed` rather than a categorical characterization in terms of objects and morphisms. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-225408.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-225408.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 200995
+  },
+  "mo-227120": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/227120",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-227120.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-227120.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200996"
+   ],
+   "reason": "Community review (issue 200996): - Source: https://mathoverflow.net/questions/227120 - MO asks for an algorithm (or 'good enough' approximation) for minimum Cartesian-product partitioning of finite grid points. - The formalization merely enumerates `(rectangles points).powerset` and checks `Finset.min'` correctness with no complexity or approximation claims. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-227120.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-227120.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200996
+  },
+  "mo-234862": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/234862",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-234862.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-234862.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201002"
+   ],
+   "reason": "Community review (issue 201002): The MathOverflow post https://mathoverflow.net/questions/234862 already states the biadjacency correspondence and asks strictly for terminology and references: \"we get a bijection between the bipartite undirected graph (with biadjacency matrix B) and the arbitrary directed graph (with adjacency matrix B). Does this bijection have a name? Is it discussed somewhere in literature?\" `statements/mo-234862.lean` merely formalizes that obvious prerequisite equivalence `Bipartite V ≃ (V → V → Prop)`. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-234862.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-234862.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201002
+  },
+  "mo-235646": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/235646",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-235646.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-235646.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201007"
+   ],
+   "reason": "Community review (issue 201007): The source https://mathoverflow.net/questions/235646 asks a literature survey question: \"Question: for which classes (or cases) of groups $G$ or $N$ has this Problem been studied?\" Instead of formalizing any theorem characterizing characteristic lifting, `statements/mo-235646.lean` substitutes a trivial direct-product projection on `A × B` (without even requiring `A` to be characteristic) together with a single `ZMod 2 × ZMod 4` counterexample. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-235646.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-235646.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201007
+  },
+  "mo-235777": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/235777",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-235777.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-235777.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201009"
+   ],
+   "reason": "Community review (issue 201009): - Live MO 235777 (https://mathoverflow.net/questions/235777) asks purely: 'I am wondering if there are any nice results on the values of Bernoulli polynomials at roots of unity, besides those at 1 or -1.' - `statements/mo-235777.lean` replaces this with a trivial algebraic regrouping of `(Polynomial.bernoulli n).eval_2 (Rat.castHom C) z` into residue classes `j % m = r` when `z^m = 1`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-235777.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-235777.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201009
+  },
+  "mo-236372": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/236372",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-236372.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-236372.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201011"
+   ],
+   "reason": "Community review (issue 201011): - Live MO 236372 (https://mathoverflow.net/questions/236372) asks: 'Let G=a,b be a finite supersolvable group. Is there any special information about the structure of G when o(a)=2 and o(b)=2^k 2?' - `statements/mo-236372.lean` omits supersolvability completely (its docstring states 'The same conclusion holds for any finite group with the stated generators') and asserts only `Nat.card (Abelianization G) | 2^(k+1)` and `x^(2^k) = 1`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-236372.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-236372.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201011
+  },
+  "mo-250738": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/250738",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-250738.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-250738.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201014"
+   ],
+   "reason": "Community review (issue 201014): - Source (https://mathoverflow.net/questions/250738) already observes that in Rajput-Rosinski's setup `Φ₀` for symmetric `±1` jumps is bounded and omits `(3) lim_{x→∞} f(x) = +∞`, and asks: \"What is the difference? Is there a reference where (3) is not always assumed?\" - `statements/mo-250738.lean` never defines Orlicz/modular spaces or condition `(3)` and states no theorem distinguishing bounded `Φ₀` from classical `φ`-functions; it only computes `∫ min 1 ((u*z)^2) d(δ₁ + δ_{-1}) = 2 * min 1 (u^2) ≤ 2` and splits `∫⁻ min 1 (f^2)` at `|f| ≤ 1`. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-250738.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-250738.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201014
+  },
+  "mo-490333": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/201019"
+   ],
+   "reason": "Community review (issue 201019): Question (MO 490333, no answers): Carathéodory's classical proof *\"constructs the unique Blaschke product B_n such that deg(B_n) ≤ n and B_n^{(j)}(0) = f^{(j)}(0), j = 0,…,n−1\"*. Duren's method gives Blaschke approximants converging uniformly up to an open arc U where |f| → 1. *\"Is this always true for the Blaschke products constructed by the Taylor coefficients method?\"* The formal statement takes the question literally: for **every** sequence B_n of degree ≤ n Blaschke products matching the first n Taylor coefficients, B_n → f uniformly on compacts K with K ∩ 𝕋 ⊆ V. The asker's \"unique\" is false, and the disproof relies on exactly that. Matching n Taylor coefficients with degree ≤ n leaves a free unimodular parameter, the last Schur parameter. Already for n = 1, every B_1 = (½ + γz)/(1 + (γ/2)z) with |γ| = 1 satisfies B_1(0) = ½ = f(0). The disproof chooses this parameter adversarially. Its recursion starts from B_0 ≡ −1 (`PQ 0 = (C (−1), 1)`). At z = 1 the recursion gives P_{n+1}(1) = Q_n(1)/2 + P_n(1) and Q_{n+1}(1) = Q_n(1) + P_n(1)/2, so P = −Q is preserved and B_n(1) = −1 for all n. Meanwhile f(1) = 1/(1 + 1 − 1) = 1. I recomputed this. With the opposite choice (γ = +1 in th…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201019
+  },
+  "mo-124540": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/124540",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-124540.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-124540.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201020"
+   ],
+   "reason": "Community review (issue 201020): On https://mathoverflow.net/questions/124540 , the question asks: 'Is there software which takes such a finite quiver representation Gamma as input and computes a basis for lim(Gamma) as a vector space along with all the matrices lim(Gamma) - K_v expressed in that basis...? And similarly, is there software to compute a basis for colim(Gamma)...?' Web search confirms the truncated closing clause is 'the computations should be tractable and I'm hoping someone has written and tested this already.' In statements/mo-124540.lean, main omits FiniteDimensional, bases, matrices, and computability, asserting only categorical universal properties for (constraints s t f).ker and (forall v, V v) quotient (relations s t f).range. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-124540.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-124540.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201020
+  },
+  "mo-105906": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/201024"
+   ],
+   "reason": "Community review (issue 201024): Question (MO 105906, no answers): for an invertible continuous operator O on an infinite-dimensional, non-normable locally convex space, *\"how can I decide whether it has eigenvalues or not?\"*, and, in a larger framework, *\"is there a common eigenvector for all these operators?\"* for a topological group G of such operators. The asker asks for tools and *\"any suggestion or bibliographical hint\"*. The formal statement exhibits one example. V = finitely supported sequences ℤ → ℂ with the product (pointwise) topology. It is locally convex, infinite-dimensional, and admits no continuous norm-like functional, and it carries a continuous linear automorphism with no eigenvalue (presumably the bilateral shift). This is a degenerate reading of the question: - The question does not ask whether eigenvalue-free automorphisms exist. They obviously do, already on Banach spaces (the bilateral shift on ℓ²(ℤ) has no eigenvalues), and the asker is clearly aware that eigenvalues need not exist, which is why they ask \"how can I decide\". A shift on finitely supported sequences has no eigenvectors for the trivial reason that an eigenvector would need a support invariant under translation. - It gives no c…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "drdedge",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201024
   }
  },
  "known": {
@@ -60096,6 +60301,53 @@
     "mradon1337"
    ],
    "issue": 200969
+  },
+  "mo-158484": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/158484",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-158484.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-158484.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/200989"
+   ],
+   "reason": "Community review (issue 200989): MathOverflow question https://mathoverflow.net/questions/158484 (*Locally constant constructible vs locally constant*) is a terminology question (\"Have I misread the definitions?\") already resolved by its posted answer, which explains that constructibility imposes stalk finiteness (called \"finite locally constant\" in the Stacks Project), whereas general locally constant sheaves may have infinite stalks. Formalizing the existence of a constant sheaf on a geometric point with non-finite fiber (`ℕ`) in `statements/mo-158484.lean` directly restates that answered distinction. [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-158484.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-158484.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200989
+  },
+  "mo-235072": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://mathoverflow.net/questions/235072",
+    "https://arxiv.org/abs/1806.06197",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-235072.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-235072.lean",
+    "https://github.com/lefttosolve2/open-math-agents/issues/201006"
+   ],
+   "reason": "Community review (issue 201006): The post https://mathoverflow.net/questions/235072 asks: \"The question is are there functional equations known about the function, which would allow recursive computation?\" The formalized equations `box (false :: w) = box w / (1 + box w)` and `box (true :: w) = 1 / (2 - box w)` are the classical de Rham system for Conway's box function (the inverse of Minkowski's question-mark function), driven by `f₀(x) = x/2`, `f₁(x) = (x+1)/2` and `g₀(y) = y/(y+1)`, `g₁(y) = 1/(2-y)`, as documented e.g. in https://arxiv.org/abs/1806.06197 . [code] Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-235072.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-235072.lean",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ],
+   "issue": 201006
+  },
+  "mo-381322": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/201013"
+   ],
+   "reason": "Community review (issue 201013): Question (MO 381322): is every M ∈ sp₄(F) conjugate under Sp(4,F) to a block upper triangular [[A', B'],[0, −A'ᵀ]]? The formal statement is faithful. It correctly fixes the question's typo J^TQJ = Q to QᵀJQ = J, quantifies over all fields, and puts no condition on B'. The disproof (43 lines, no sorry) is correct, and I checked it. Over F = 𝔽₃ take M = [[0, I],[C, 0]] with C = [[0,1],[1,2]]. Then C² + C = I gives M⁴ + M² = I. A block-triangular conjugate would force A'⁴ + A'² = I for a 2×2 matrix over 𝔽₃, which an exhaustive check (`decide`) rules out. In effect x⁴ + x² − 1 has no factorization of the shape χ_{A'}(x)χ_{A'}(−x) over 𝔽₃. But the answer \"no\" was already given on MO. The existing answer (score 2) explains that this is the Hamiltonian Schur form problem and that there are spectral obstructions: the eigenvalues of [[A, B],[0, −Aᵀ]] split as spec(A) ∪ spec(−Aᵀ), forcing pairing conditions. It says *\"Examples of structured matrices with 'forbidden' eigenstructures can be constructed. The same kind of reasoning applies to generic fields\"*, and cites C. Mehl, \"On the existence of Schur-like forms for matrices with symmetry structures\", Vietnam J. Math. 48 (2020) 831–845. The…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201013
   }
  },
  "checked": {
@@ -63480,6 +63732,34 @@
     "mradon1337"
    ],
    "issue": 200983
+  },
+  "mo-339532": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/200990"
+   ],
+   "reason": "Community review (issue 200990): Question (MO 339532, pointing to math.SE 3337523): for \"restricted\" Latin squares (every row, column, and both main diagonals contain 1..n once), prove Rob Pratt's conjectured lower bound for the sum of the entries strictly below the main diagonal, or give a better one. Rob Pratt's math.SE answer: *\"The LP relaxation from the linked question appears to yield lower bound (n+1)²(n−1)/6 for odd n\"*, and *\"I don't have a simple proof that works for all n.\"* The only MO answer gives the weaker (n−1)n(n+1)/6 bound. Statement check: `IsRestrictedLatin` requires bijective rows, columns, main diagonal i ↦ L i i and anti-diagonal i ↦ L i (rev i), which is the math.SE definition. Values k : Fin n stand for k+1. `lowerTriangleSum` sums over j i. The claim is (n−1)(n+1)² ≤ 6·sum for every n ≥ 1 and every such L. This is Pratt's bound, and the docstring rightly says it asserts no attainment. Faithful. Proof (248 lines, no sorry). It is a weighted-moment argument: first and second moments of the row/column/diagonal permutations, a per-cell weight vanishing on the diagonal, and a quadratic nonnegativity step (`quadratic_nonneg`, `moment_estimate`). In effect it is an explicit dual certificate vali…",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 200990
+  },
+  "mo-325148": {
+   "date": "2026-12-26",
+   "evidence": [
+    "https://github.com/lefttosolve2/open-math-agents/issues/201000"
+   ],
+   "reason": "Community review (issue 201000): Question (MO 325148, no answers): prove, for all n ≥ 3, the stated identity between two double sums of binomial coefficients weighted by harmonic-type sums. *\"Any help? Is that a new result?\"* Statement check, term by term against the post: - `left`: s ∈ [1,n], j ∈ [n−s+1, n], C(n,j)²C(n+j,n)/(s−n+j) · (Σ_{t=1}^n 1/(j+t) + 2Σ_{t=0..n, t≠j} 1/(t−j)). - `right`: s ∈ [0,n], r ∈ [s+1, n], C(n,r)C(n,s)(−1)^{r+s}/(r−s) · (C(n+r,n) + C(n+s,n)) · Σ_{t=s+1}^r 1/t. All over ℚ, and `main` claims equality for n ≥ 3. The denominators s−n+j ≥ 1 and r−s ≥ 1 never vanish. Faithful. Independent check: I evaluated both sides in exact rational arithmetic (Python fractions, my own code) for n = 1..9. They agree, e.g. n = 3: −793/12; n = 5: −3912019/1200; n = 9: −34668134427391/2116800. The identity in fact also holds for n = 1, 2. The Lean proof (682 lines, no sorry) proves it for all n ≥ 3. I did not reconstruct the proof. On novelty (\"Is that a new result?\") I found no prior proof on MO. A full literature search for this specific harmonic–binomial identity was beyond this check. Confirmation of a faithful statement with a complete formal proof.",
+   "reporter": "asefal",
+   "confirmed_by": [
+    "CydeWeys",
+    "jswiergo",
+    "mradon1337"
+   ],
+   "issue": 201000
   }
  }
 }
