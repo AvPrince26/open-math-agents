@@ -1,309 +1,158 @@
 import OMAReductions.R_wp_overfull_conjecture_R2
-open SimpleGraph OMA.S_wp_overfull_conjecture
-open scoped Classical
-namespace Capacity
-variable {V : Type} [Fintype V] {G : SimpleGraph V} (S : G.Subgraph)
-theorem endpoints (e : S.edgeSet) : ∃ f : Bool → S.verts,
-    Function.Injective f ∧ ∀ i, (f i).val ∈ e.val := by
-  obtain ⟨e,he⟩ := e
-  induction e using Sym2.inductionOn with
-  | _ x y =>
-    have h : S.Adj x y := he
-    let f : Bool → S.verts := fun i => if i then ⟨x,h.fst_mem⟩ else ⟨y,h.snd_mem⟩
-    refine ⟨f,?_,?_⟩
-    · intro i j hij
-      have hh := congrArg Subtype.val hij
-      have hn : x ≠ y := h.adj_sub.ne
-      cases i <;> cases j <;> simp_all [f,Ne.symm hn]
-    · intro i
-      cases i <;> simp [f]
 
-theorem bound {n : ℕ} (C : G.lineGraph.Coloring (Fin n)) (i : Fin n) :
-    Nat.card {e : S.edgeSet // C ⟨e.val,S.edgeSet_subset e.property⟩ = i} ≤ S.verts.ncard/2 := by
-  let T := {e : S.edgeSet // C ⟨e.val,S.edgeSet_subset e.property⟩ = i}
-  choose f inj mem using endpoints S
-  let F : T × Bool → S.verts := fun p => f p.1.val p.2
-  have hi : Function.Injective F := by
-    rintro ⟨a,x⟩ ⟨b,y⟩ h
-    change f a.val x = f b.val y at h
-    have hab : a = b := by
-      by_contra hn
-      have hh := mem a.val x
-      rw [h] at hh
-      apply C.valid (v := ⟨a.val.val,S.edgeSet_subset a.val.property⟩)
-        (w := ⟨b.val.val,S.edgeSet_subset b.val.property⟩) _ (a.property.trans b.property.symm)
-      exact lineGraph_adj_iff_exists.mpr ⟨fun e => hn (Subtype.ext (Subtype.ext (congrArg (fun z : G.edgeSet => z.val) e))),
-        _,hh,mem b.val y⟩
-    subst b
-    rw [inj a.val h]
-  have h := Nat.card_le_card_of_injective F hi
-  rw [Nat.card_prod,Nat.card_eq_fintype_card (α := Bool),Fintype.card_bool] at h
-  exact Nat.le_div_iff_mul_le (by decide : 0 < 2) |>.mpr h
+/-!
+# The overfull criterion at maximum degree two
 
-theorem capacity {n : ℕ} (C : G.lineGraph.Coloring (Fin n)) :
-    S.edgeSet.ncard ≤ n * (S.verts.ncard/2) := by
-  let c : S.edgeSet → Fin n := fun e => C ⟨e.val,S.edgeSet_subset e.property⟩
-  letI := Fintype.ofFinite S.edgeSet
-  have hc : Fintype.card S.edgeSet = ∑ i : Fin n, Fintype.card {e // c e = i} := by
-    rw [← Fintype.card_sigma]
-    exact Fintype.card_congr (Equiv.sigmaFiberEquiv c).symm
-  rw [Set.ncard_eq_toFinset_card',Set.toFinset_card,hc]
-  calc
-    _ ≤ ∑ _i : Fin n, S.verts.ncard/2 := by
-      apply Finset.sum_le_sum
-      intro i _
-      rw [← Nat.card_eq_fintype_card]
-      exact bound S C i
-    _ = _ := by simp
+Credit: @Cameron-Lyons
+The order bound leaves at most five vertices. Five edges force the
+whole graph to be overfull. Otherwise the line graph has at most four
+vertices, so a failure of two-colourability forces a triangle. The
+degree bound rules out three edges through one vertex, hence this
+triangle comes from an overfull triangle in the original graph.
+-/
 
-theorem lower [DecidableRel G.Adj] (ho : IsOverfull S) (he : subMaxDegree S = G.maxDegree) :
-    (G.maxDegree : ℕ∞) < G.lineGraph.chromaticNumber := by
-  by_contra! h
-  obtain ⟨C⟩ := chromaticNumber_le_iff_colorable.mp h
-  unfold IsOverfull at ho
-  rw [he] at ho
-  exact (not_lt_of_ge (capacity S C)) ho
+namespace SmallOverfull
 
-theorem edge_bound [DecidableRel G.Adj] (h : G.maxDegree = 2) :
-    Fintype.card G.edgeSet ≤ Fintype.card V := by
-  have hh : ∑ v : V, G.degree v ≤ ∑ _v : V, 2 := by
-    exact Finset.sum_le_sum fun v _ => (G.degree_le_maxDegree v).trans h.le
-  rw [G.sum_degrees_eq_twice_card_edges,SimpleGraph.edgeFinset_card] at hh
-  rw [Finset.sum_const,Finset.card_univ,smul_eq_mul] at hh
+open Finset SimpleGraph OMA.S_wp_overfull_conjecture
+
+variable {V : Type} [Fintype V]
+
+theorem greedy (H : SimpleGraph V) [DecidableRel H.Adj] {k : ℕ} [NeZero k]
+    (small : ∀ v, #(univ.filter (H.Adj v)) < k) : H.Colorable k := by
+  classical
+  have aux (S : Finset V) : ∃ c : V → Fin k, ∀ x ∈ S, ∀ y ∈ S, H.Adj x y → c x ≠ c y := by
+    induction S using Finset.induction_on with
+    | empty => exact ⟨fun _ => 0, by simp⟩
+    | @insert a S ha ih =>
+      obtain ⟨c, hc⟩ := ih
+      obtain ⟨t, -, ht⟩ := exists_mem_notMem_of_card_lt_card
+        (((card_image_le (f := c)).trans_lt (small a)).trans_eq (Finset.card_fin k).symm)
+      have avoid (x) (h : H.Adj a x) : t ≠ c x := fun e => ht (mem_image.2 ⟨x, by simpa using h, e.symm⟩)
+      refine ⟨fun x => if x ∈ S then c x else t, ?_⟩
+      simp only [mem_insert]
+      rintro x (rfl | hx) y (rfl | hy) h
+      · exact (h.ne rfl).elim
+      · simpa [ha, hy] using avoid _ h
+      · simpa [ha, hx] using (avoid _ h.symm).symm
+      · simpa [hx, hy] using hc x hx y hy h
+  obtain ⟨c, hc⟩ := aux univ
+  exact ⟨Coloring.mk c fun h => hc _ (mem_univ _) _ (mem_univ _) h⟩
+
+lemma triangle (H : SimpleGraph V) [DecidableRel H.Adj] (hv : Fintype.card V ≤ 4)
+    (bad : ¬ H.Colorable 2) : ∃ x y z, H.Adj x y ∧ H.Adj y z ∧ H.Adj z x := by
+  classical
+  by_contra none
+  obtain ⟨v, deg⟩ : ∃ v, 2 ≤ #(univ.filter (H.Adj v)) := by
+    by_contra! low
+    exact bad (greedy H low)
+  refine bad ⟨Coloring.mk (fun a => if H.Adj v a then (1 : Fin 2) else 0) fun {a b} hab => ?_⟩
+  by_cases h : H.Adj v a <;> by_cases g : H.Adj v b <;> simp [h, g]
+  · exact none ⟨v, a, b, h, hab, g.symm⟩
+  have := card_le_univ ({v, a, b} ∪ univ.filter (H.Adj v))
+  rw [card_union_of_disjoint, card_eq_three.2 ⟨v, a, b, fun e => g (e ▸ hab),
+    fun e => h (e ▸ hab.symm), hab.ne, rfl⟩] at this
+  · omega
+  simp [h, g]
+
+variable {G : SimpleGraph V} [DecidableRel G.Adj]
+
+lemma one_other (hg : G.maxDegree = 2) {v : V} {e f g : G.edgeSet}
+    (he : v ∈ e.val) (hf : v ∈ f.val) (hh : v ∈ g.val) (h1 : e ≠ f) (h2 : e ≠ g) :
+    f = g := by
+  classical
+  by_contra h3
+  have : 2 < #(G.incidenceFinset v) := two_lt_card.2 ⟨_, (mem_incidenceFinset ..).2 ⟨e.2, he⟩, _,
+    (mem_incidenceFinset ..).2 ⟨f.2, hf⟩, _, (mem_incidenceFinset ..).2 ⟨g.2, hh⟩,
+    mt Subtype.ext h1, mt Subtype.ext h2, mt Subtype.ext h3⟩
+  rw [card_incidenceFinset_eq_degree] at this
+  have := G.degree_le_maxDegree v
   omega
 
-theorem two [DecidableRel G.Adj] (h : G.maxDegree = 2) {v a b c : V}
-    (ha : G.Adj v a) (hb : G.Adj v b) (hc : G.Adj v c) (hab : a ≠ b) :
-    c = a ∨ c = b := by
+lemma three_colors (hg : G.maxDegree = 2) : G.lineGraph.Colorable 3 := by
   classical
-  by_contra! hh
-  have hs : ({a,b,c} : Finset V) ⊆ G.neighborFinset v := by
-    simp [Finset.insert_subset_iff, ha,hb,hc]
-  have ht := (Finset.card_le_card hs).trans (show (G.neighborFinset v).card ≤ 2 by
-    rw [card_neighborFinset_eq_degree]; exact (G.degree_le_maxDegree v).trans h.le)
-  simp [hab,hh.1.symm,hh.2.symm] at ht
-theorem greedy {W : Type} [Fintype W] (H : SimpleGraph W) (n : ℕ)
-    (miss : ∀ (v : W) (f : W → Fin n), ∃ i, ∀ w, H.Adj v w → i ≠ f w)
-    (hn : 0 < n) : H.Colorable n := by
+  refine greedy _ fun e => ?_
+  obtain ⟨⟨a, b⟩, he⟩ := Sym2.mk_surjective e.val
+  let A (v : V) := univ.filter fun f : G.edgeSet => e ≠ f ∧ v ∈ f.val
+  have atMost (v) (hv : v ∈ e.val) : #(A v) ≤ 1 := card_le_one.2 fun f hf g hg' =>
+    one_other hg hv (mem_filter.1 hf).2.2 (mem_filter.1 hg').2.2 (mem_filter.1 hf).2.1
+      (mem_filter.1 hg').2.1
+  have := atMost a (by simp [← he])
+  have := atMost b (by simp [← he])
+  refine ((card_le_card fun f hf => ?_).trans (card_union_le (A a) (A b))).trans_lt (by omega)
+  obtain ⟨ne, v, ev, fv⟩ := lineGraph_adj_iff_exists.1 (mem_filter.1 hf).2
+  simp [← he] at ev
+  rcases ev with rfl | rfl <;> simp [A, ne, fv]
+
+lemma twice_count (H : SimpleGraph V) [DecidableRel H.Adj] :
+    2 * H.edgeSet.ncard ≤ Fintype.card V * H.maxDegree := by
   classical
-  have aux (s : Finset W) : ∃ f : W → Fin n, ∀ a ∈ s, ∀ b ∈ s, H.Adj a b → f a ≠ f b := by
-    induction s using Finset.induction_on with
-    | empty => exact ⟨fun _ => ⟨0,hn⟩,by simp⟩
-    | @insert v s _ ih =>
-      obtain ⟨f,hf⟩ := ih
-      obtain ⟨i,hi⟩ := miss v f
-      refine ⟨fun w => if w = v then i else f w,?_⟩
-      intro a ha b hb hab
-      dsimp only
-      split_ifs with h1 h2 h3
-      · exact (hab.ne (h1.trans h2.symm)).elim
-      · subst a; exact hi b hab
-      · subst b; exact (hi a hab.symm).symm
-      · exact hf a ((Finset.mem_insert.mp ha).resolve_left h1) b
-          ((Finset.mem_insert.mp hb).resolve_left h3) hab
-  obtain ⟨f,hf⟩ := aux Finset.univ
-  exact ⟨Coloring.mk f (fun {a b} h => hf a (Finset.mem_univ _) b (Finset.mem_univ _) h)⟩
+  rw [← H.coe_edgeFinset, Set.ncard_coe_finset, ← H.sum_degrees_eq_twice_card_edges]
+  exact (sum_le_sum (s := univ) (fun v _ => H.degree_le_maxDegree v)).trans (by simp)
 
-theorem three [DecidableRel G.Adj] (h : G.maxDegree = 2) : G.lineGraph.Colorable 3 := by
-  apply greedy _ _ _ (by decide)
-  rintro ⟨e,he⟩ f
-  induction e using Sym2.inductionOn with
-  | _ x y =>
-    have hxy : G.Adj x y := he
-    have single (v w : V) (hv : G.Adj v w) :
-        ∃ i : Fin 3, ∀ d : G.edgeSet, v ∈ d.val → d.val ≠ s(v,w) → f d = i := by
-      by_cases hex : ∃ d : G.edgeSet, v ∈ d.val ∧ d.val ≠ s(v,w)
-      · obtain ⟨d,hd,nd⟩ := hex
-        obtain ⟨a,ha⟩ := Sym2.mem_iff_exists.mp hd
-        have ea := d.property
-        rw [ha] at ea
-        refine ⟨f d,?_⟩
-        intro b hb nb
-        obtain ⟨c,hc⟩ := Sym2.mem_iff_exists.mp hb
-        have ec := b.property
-        rw [hc] at ec
-        have eq := two h hv (show G.Adj v a from ea) (show G.Adj v c from ec)
-          (by rintro rfl; exact nd ha)
-        rcases eq with rfl|rfl
-        · exact (nb hc).elim
-        · exact congrArg f (Subtype.ext (hc.trans ha.symm))
-      · exact ⟨0,fun d hd nd => (hex ⟨d,hd,nd⟩).elim⟩
-    obtain ⟨i,hi⟩ := single x y hxy
-    obtain ⟨j,hj⟩ := single y x hxy.symm
-    have avail : ∀ a b : Fin 3, ∃ k : Fin 3, k ≠ a ∧ k ≠ b := by decide
-    obtain ⟨k,ki,kj⟩ := avail i j
-    refine ⟨k,?_⟩
-    intro d hd
-    obtain ⟨hn,v,hv,hdv⟩ := lineGraph_adj_iff_exists.mp hd
-    have ne : d.val ≠ s(x,y) := fun h => hn (Subtype.ext h.symm)
-    change v ∈ s(x,y) at hv
-    simp at hv
-    rcases hv with hv|hv <;> subst v
-    · rw [hi d hdv ne]; exact ki
-    · rw [hj d hdv (by rw [show s(y,x) = s(x,y) by simp]; exact ne)]; exact kj
-theorem neighbor [DecidableRel G.Adj] (h : G.maxDegree = 2)
-    (v : V) (hv : v ∈ S.verts) (hs : 2 ≤ (S.neighborSet v).ncard) :
-    subMaxDegree S = 2 := by
-  unfold subMaxDegree
-  apply le_antisymm
-  · refine S.coe.maxDegree_le_of_forall_degree_le 2 ?_
-    intro u
-    rw [Subgraph.coe_degree]
-    exact (S.degree_le _).trans ((G.degree_le_maxDegree _).trans h.le)
-  · apply le_trans _ (S.coe.degree_le_maxDegree ⟨v,hv⟩)
-    rw [Subgraph.coe_degree]
-    rw [Set.ncard_eq_toFinset_card', Subgraph.finset_card_neighborSet_eq_degree] at hs
-    exact hs
-
-theorem triangle [DecidableRel G.Adj] (h : G.maxDegree = 2)
-    {x y z : V} (a : G.Adj x y) (b : G.Adj y z) (c : G.Adj z x) :
-    ∃ S : G.Subgraph, IsOverfull S ∧ subMaxDegree S = G.maxDegree := by
+lemma filled (hg : G.maxDegree = 2) (S : G.Subgraph)
+    (hn : S.verts.ncard = 3 ∨ S.verts.ncard = 5) (he : S.verts.ncard ≤ S.edgeSet.ncard) :
+    IsOverfull S ∧ subMaxDegree S = 2 := by
   classical
-  let T : Set V := {x,y,z}
-  let U := (⊤ : G.Subgraph).induce T
-  have hx : x ∈ T := by simp [T]
-  have hy : y ∈ T := by simp [T]
-  have hz : z ∈ T := by simp [T]
-  have ha : U.Adj x y := ⟨hx,hy,a⟩
-  have hb : U.Adj y z := ⟨hy,hz,b⟩
-  have hc : U.Adj z x := ⟨hz,hx,c⟩
-  have hm : subMaxDegree U = 2 := by
-    apply neighbor U h x hx
-    have hs : ({y,z} : Set V) ⊆ U.neighborSet x := by
-      intro w hw
-      rcases Set.mem_insert_iff.mp hw with rfl|hw
-      · exact ha
-      · rw [Set.mem_singleton_iff.mp hw]; exact hc.symm
-    have hh := Set.ncard_le_ncard hs
-    simpa [b.ne] using hh
-  refine ⟨U,?_,hm.trans h.symm⟩
-  have ht : U.verts.ncard = 3 := by
-    change T.ncard = _
-    simp [T,a.ne,b.ne,c.ne.symm]
-  have hed : ({s(x,y),s(y,z),s(z,x)} : Set (Sym2 V)) ⊆ U.edgeSet := by
-    intro e he
-    simp only [Set.mem_insert_iff,Set.mem_singleton_iff] at he
-    rcases he with rfl|rfl|rfl
-    · exact ha
-    · exact hb
-    · exact hc
-  unfold IsOverfull
-  rw [hm,ht]
-  have hh := Set.ncard_le_ncard hed
-  simp [a.ne,b.ne,c.ne,a.ne.symm,b.ne.symm,c.ne.symm] at hh
-  omega
+  have top : S.coe.maxDegree ≤ G.maxDegree := S.coe_isContained.maxDegree_mono
+  have proj : S.edgeSet.ncard ≤ S.coe.edgeSet.ncard := S.image_coe_edgeSet_coe ▸ Set.ncard_image_le
+  have count := twice_count S.coe
+  rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq] at count
+  have h2 : subMaxDegree S = 2 := by
+    change S.coe.maxDegree = 2
+    rcases hn with h | h <;> rw [h] at count <;> omega
+  exact ⟨by rw [IsOverfull, h2]; omega, h2⟩
 
-theorem four {W : Type} [Fintype W] (H : SimpleGraph W) (hn : Fintype.card W ≤ 4)
-    (ht : ∀ a b c, H.Adj a b → H.Adj b c → H.Adj c a → False) : H.Colorable 2 := by
+/-- Count endpoints in each matching of a colouring. This is the
+matching bound also used in the merged proof of R1.H2. -/
+lemma edge_budget {k : ℕ} (c : G.lineGraph.Coloring (Fin k)) (S : G.Subgraph) :
+    S.edgeSet.ncard ≤ k * (S.verts.ncard / 2) := by
   classical
-  by_cases hex : ∃ v a b, H.Adj v a ∧ H.Adj v b ∧ a ≠ b
-  · obtain ⟨v,a,b,ha,hb,hab⟩ := hex
-    by_cases h3 : ∃ c, H.Adj v c ∧ c ≠ a ∧ c ≠ b
-    · obtain ⟨c,hc,hca,hcb⟩ := h3
-      have all : ∀ w, w ≠ v → H.Adj v w := by
-        intro w hw
-        by_contra h
-        have wa : w ≠ a := by rintro rfl; contradiction
-        have wb : w ≠ b := by rintro rfl; contradiction
-        have wc : w ≠ c := by rintro rfl; contradiction
-        have hh := Finset.card_le_univ ({w,v,c,a,b} : Finset W)
-        simp [hw,wa,wb,wc,ha.ne,hb.ne,hc.ne,hca,hcb,hab] at hh
-        omega
-      refine ⟨Coloring.mk (fun w => if w = v then (0 : Fin 2) else 1) ?_⟩
-      intro x y h
-      split_ifs with hx hy hz
-      · exact (h.ne (hx.trans hy.symm)).elim
-      · decide
-      · decide
-      · exact (ht v x y (all x hx) h (all y hz).symm).elim
-    refine ⟨Coloring.mk (fun w => if H.Adj v w then (0 : Fin 2) else 1) ?_⟩
-    intro x y h
-    split_ifs with hx hy hz
-    · exact (ht v x y hx h hy.symm).elim
-    · decide
-    · decide
-    · have nx : x ≠ v := by rintro rfl; contradiction
-      have ny : y ≠ v := by rintro rfl; exact hx h.symm
-      have xa : x ≠ a := by rintro rfl; contradiction
-      have xb : x ≠ b := by rintro rfl; contradiction
-      have ya : y ≠ a := by rintro rfl; contradiction
-      have yb : y ≠ b := by rintro rfl; contradiction
-      have hh := Finset.card_le_univ ({x,y,v,a,b} : Finset W)
-      simp [h.ne,nx,ny,xa,xb,ya,yb,ha.ne,hb.ne,hab] at hh
-      omega
-  apply greedy _ _ _ (by decide)
-  intro v f
-  by_contra! h
-  obtain ⟨a,ha,ea⟩ := h 0
-  obtain ⟨b,hb,eb⟩ := h 1
-  exact hex ⟨v,a,b,ha,hb,by rintro rfl; exact (by decide : (0 : Fin 2) ≠ 1) (ea.trans eb.symm)⟩
-theorem fromLine [DecidableRel G.Adj] (h : G.maxDegree = 2)
-    (e d t : G.edgeSet) (ed : G.lineGraph.Adj e d) (dt : G.lineGraph.Adj d t)
-    (te : G.lineGraph.Adj t e) :
-    ∃ S : G.Subgraph, IsOverfull S ∧ subMaxDegree S = G.maxDegree := by
-  obtain ⟨ned,v,ev,dv⟩ := lineGraph_adj_iff_exists.mp ed
-  obtain ⟨ndt,w,dw,tw⟩ := lineGraph_adj_iff_exists.mp dt
-  obtain ⟨nte,u,tu,eu⟩ := lineGraph_adj_iff_exists.mp te
-  obtain ⟨a,ea⟩ := Sym2.mem_iff_exists.mp ev
-  obtain ⟨b,db⟩ := Sym2.mem_iff_exists.mp dv
-  have ha := e.property
-  have hb := d.property
-  rw [ea] at ha eu
-  rw [db] at hb dw
-  have hab : a ≠ b := by rintro rfl; exact ned (Subtype.ext (ea.trans db.symm))
-  have tv : v ∉ t.val := by
-    intro ht
-    obtain ⟨c,tc⟩ := Sym2.mem_iff_exists.mp ht
-    have hc := t.property
-    rw [tc] at hc
-    rcases two h (show G.Adj v a from ha) (show G.Adj v b from hb)
-      (show G.Adj v c from hc) hab with rfl|rfl
-    · exact nte (Subtype.ext (tc.trans ea.symm))
-    · exact ndt (Subtype.ext (db.trans tc.symm))
-  simp at eu dw
-  have ua : u = a := eu.resolve_left (by rintro rfl; contradiction)
-  have wb : w = b := dw.resolve_left (by rintro rfl; contradiction)
-  subst u w
-  obtain ⟨c,tc⟩ := Sym2.mem_iff_exists.mp tu
-  rw [tc] at tw
-  simp at tw
-  have bc : b = c := tw.resolve_left hab.symm
-  subst c
-  have hc := t.property
-  rw [tc] at hc
-  exact triangle h (show G.Adj v a from ha) (show G.Adj a b from hc) (show G.Adj v b from hb).symm
+  let col (e : S.edgeSet) := c ⟨e, S.edgeSet_subset e.2⟩
+  have limit (i : Fin k) : #(univ.filter (col · = i)) ≤ S.verts.ncard / 2 := by
+    have := card_le_card (s := (univ.filter (col · = i)).biUnion fun e => e.val.toFinset)
+      (t := S.verts.toFinset) fun v hv => by
+        obtain ⟨e, -, h⟩ := mem_biUnion.1 hv
+        exact Set.mem_toFinset.2 (Subgraph.mem_verts_of_mem_edge e.2 (Sym2.mem_toFinset.1 h))
+    rw [card_biUnion, sum_const_nat fun (e : S.edgeSet) _ => Sym2.card_toFinset_of_not_isDiag _
+      (G.not_isDiag_of_mem_edgeSet (S.edgeSet_subset e.2)), ← Set.ncard_eq_toFinset_card'] at this
+    · omega
+    intro e he f hf ne
+    exact disjoint_left.2 fun v ev fv =>
+      (c.valid · ((mem_filter.1 he).2.trans (mem_filter.1 hf).2.symm)) (lineGraph_adj_iff_exists.2
+        ⟨fun h => ne (Subtype.ext (Subtype.mk.inj h)), v, Sym2.mem_toFinset.1 ev, Sym2.mem_toFinset.1 fv⟩)
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_card, ← card_univ]
+  exact (card_le_mul_card_image_of_maps_to (fun e _ => mem_univ (col e)) _ fun i _ => limit i).trans
+    (by rw [card_fin, mul_comm])
 
-end Capacity
+end SmallOverfull
+
+open SimpleGraph SmallOverfull OMA.S_wp_overfull_conjecture in
 theorem OMA.solution : OMA.R_wp_overfull_conjecture_R2.H1 := by
-  intro V inst G dec hn hd he
-  have h : G.maxDegree = 2 := by omega
-  have hE := Capacity.edge_bound h
-  constructor
-  · intro hc
-    by_cases small : Fintype.card G.edgeSet ≤ 4
-    · by_contra no
-      have c2 := Capacity.four G.lineGraph small (fun e d t ed dt te =>
-        no (Capacity.fromLine h e d t ed dt te))
-      have hh := chromaticNumber_le_iff_colorable.mpr c2
-      unfold IsClassTwo at hc
-      rw [hc,h,Nat.cast_le] at hh
-      omega
-    · haveI : Nonempty V := Fintype.card_pos_iff.mp (by omega)
-      obtain ⟨v,hv⟩ := G.exists_maximal_degree_vertex
-      have hm : subMaxDegree (⊤ : G.Subgraph) = 2 := by
-        apply Capacity.neighbor _ h v (by simp)
-        rw [Subgraph.neighborSet_top, Set.ncard_eq_toFinset_card', Set.toFinset_card,
-            card_neighborSet_eq_degree, ← hv,h]
-      refine ⟨⊤,?_,hm.trans h.symm⟩
-      unfold IsOverfull
-      rw [hm,Subgraph.edgeSet_top,Subgraph.verts_top,Set.ncard_univ,Nat.card_eq_fintype_card,
-        Set.ncard_eq_toFinset_card', Set.toFinset_card]
-      omega
-  · rintro ⟨U,ho,hu⟩
-    have low := Capacity.lower U ho hu
-    unfold IsClassTwo
-    apply le_antisymm
-    · rw [h]
-      exact chromaticNumber_le_iff_colorable.mpr (Capacity.three h)
-    · rw [Nat.cast_add_one]
-      exact Order.add_one_le_of_lt low
+  intro V _ G _ lower alt strict
+  classical
+  have hg : G.maxDegree = 2 := by omega
+  rw [IsClassTwo, Nat.cast_add_one, chromaticNumber_eq_iff_colorable_not_colorable, hg]
+  refine ⟨fun ⟨_, bad⟩ => ?_, fun ⟨S, hS, hmax⟩ => ⟨three_colors hg, fun ⟨c⟩ => ?_⟩⟩
+  · by_cases few : Fintype.card G.edgeSet ≤ 4
+    · obtain ⟨e, f, g, ef, fg, ge⟩ := triangle G.lineGraph few bad
+      obtain ⟨h₁, x, ex, fx⟩ := lineGraph_adj_iff_exists.1 ef
+      obtain ⟨h₂, y, fy, gy⟩ := lineGraph_adj_iff_exists.1 fg
+      obtain ⟨h₃, z, gz, ez⟩ := lineGraph_adj_iff_exists.1 ge
+      have xy : x ≠ y := by rintro rfl; exact h₃ (one_other hg fx gy ex h₂ h₁.symm)
+      have yz : y ≠ z := by rintro rfl; exact h₁ (one_other hg gy ez fy h₃ h₂.symm)
+      have zx : z ≠ x := by rintro rfl; exact h₂ (one_other hg ez fx gz h₁ h₃.symm)
+      have hv : ((⊤ : G.Subgraph).induce {x, y, z}).verts.ncard = 3 :=
+        Set.ncard_eq_three.2 ⟨x, y, z, xy, zx.symm, yz, rfl⟩
+      refine ⟨_, filled hg _ (.inl hv) (hv.trans_le ((Set.ncard_eq_three.2 ⟨e.val, f.val, g.val,
+        mt Subtype.ext h₁, mt Subtype.ext h₃.symm, mt Subtype.ext h₂, rfl⟩).symm.le.trans
+        (Set.ncard_le_ncard ?_)))⟩
+      rintro _ (rfl | rfl | rfl)
+      · simpa [(Sym2.mem_and_mem_iff zx).1 ⟨ez, ex⟩] using e.2
+      · simpa [(Sym2.mem_and_mem_iff xy).1 ⟨fx, fy⟩] using f.2
+      · simpa [(Sym2.mem_and_mem_iff yz).1 ⟨gy, gz⟩] using g.2
+    have many : 5 ≤ G.edgeSet.ncard := by rw [Set.ncard_eq_toFinset_card', Set.toFinset_card]; omega
+    have := hg ▸ twice_count G
+    exact ⟨⊤, filled hg ⊤ (.inr (by simp; omega)) (by simp; omega)⟩
+  · have := edge_budget c S
+    rw [IsOverfull, hmax] at hS
+    omega

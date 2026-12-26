@@ -8,7 +8,9 @@ import type { StoredIdentity } from "@/lib/authcore";
 import { recentQueue } from "@/lib/queueplace";
 import { above, factsOf, KEEP_OPEN, pathOf, plain, provedSay, reductionOf, saysFile, saysPr, spanText, type Say, type WaitCtx } from "@/lib/waitcore";
 import { SITE } from "@/lib/site";
+import { refusal, whyOn } from "@/lib/refusal";
 import { fieldWorkId } from "@/lib/otherprs-core";
+import type { Stays } from "@/lib/withdrawcore";
 
 // --- whose data ---------------------------------------------------------------------------------------------------------
 export const GITHUB_FRESH_MS = 24 * 3600_000;
@@ -73,7 +75,7 @@ export type Waiting = { group: Group; s: Submission; wait: Wait; say: Say };
 /** The group of an open pull request, or null for one that is not waiting (merged, closed, sent without a number). */
 export function groupOf(s: Submission): Group | null {
   if (!s.pr) return null;
-  if (s.state === "rejected") return isFinal(s.reason) ? "close" : "fix";
+  if (s.state === "rejected") return isFinal(s.reason) || (whyOn() && refusal(s.reason).key === "twin") ? "close" : "fix";
   if (s.state !== "queued" && s.state !== "checking" && s.state !== "verdict" && s.state !== "review" && s.state !== "sent") return null;
   if (s.blocker) return "blocked";
   if (s.state === "verdict") return "turn";
@@ -95,7 +97,7 @@ const fixSay = (s: Submission): Say => (s.reason ? { why: [], time: "Waiting for
   : { why: ["Refused. The merger's comment on ", { t: `PR #${s.pr}`, href: s.url ?? "" }, " says why."], time: "Waiting for you, if that is something to fix", range: null });
 
 /** What the page and the file say of the pull requests they cannot show. */
-export const UNLISTED = "Only pull requests whose title is a problem id are listed. Others, such as [batch] ones, are not shown here even when they are open.";
+export const UNLISTED = "Only pull requests titled with a problem id are listed. [batch] ones are not.";
 
 /** Open pull requests with their group, wait and line: first in line first, the others newest first. Only those the published list still has. */
 export function waitingOf(items: Submission[], c: WaitCtx): Waiting[] {
@@ -134,16 +136,18 @@ export function factPaths(prs: { id: string; kind?: string | null; f?: string; s
 export const SITE_BUCKET = 500;
 /** Files waiting per block of SITE_BUCKET receipt numbers, as [block, count]. */
 export type SiteLine = { buckets: [number, number][]; total: number };
-/** busy: a checking server has it now. */
-export type SiteFile = { seq: number; path: string; at: string; reason: string | null; busy?: true };
+/** busy: a checking server has it now. stays: why it cannot be withdrawn, though it waits (lib/withdrawcore.ts). */
+export type SiteFile = { seq: number; path: string; at: string; reason: string | null; busy?: true; stays?: Stays };
 export type SiteMine = {
-  counts: { waiting: number; landed: number; rejected: number; parked: number; owed: number; held: number; withheld: number; refused: number };
+  counts: { waiting: number; landed: number; rejected: number; parked: number; owed: number; held: number; withheld: number; refused: number; withdrawn?: number };
   /** Oldest first. */
   waiting: SiteFile[];
   /** Neither waiting nor decided. */
   parked: SiteFile[];
   /** Latest first. */
   rejected: (SiteFile & { decided: string })[];
+  /** Taken back by the person, latest first; none: not there. */
+  withdrawn?: (SiteFile & { decided: string })[];
   /** Merged, latest first; at: when. credit: what became of it (lib/submitcore.ts CreditState), "" when not recorded. */
   landed: (SiteFile & { credit: string })[];
   /** Not every file is listed (lib/work.ts MINE_ROWS); the counts are always of all. */
@@ -191,11 +195,13 @@ export function creditNote(f: { path: string; credit: string }, known: boolean):
   return (plain ? `${what}. ` : "") + (Object.hasOwn(text, f.credit) ? text[f.credit] : "Credit not recorded");
 }
 export type ProofRow = {
-  key: string; show: Exclude<Show, "all">; id: string; at: string;
+  key: string; show: Exclude<Show, "all"> | "withdrawn"; id: string; at: string;
   /** What the date is: when it was merged, rejected, opened or received. */
-  when: "Merged" | "Rejected" | "Opened" | "Received";
+  when: "Merged" | "Rejected" | "Withdrawn" | "Opened" | "Received";
   state: string; url: string | null; pr: number | null; note: string | null;
   points: number | null; held: number; place: number | null; of: number | null; wait: string | null;
+  /** Rejected, with nothing else to say of it: the reason as recorded ("": none), for lib/refusal.ts. It is in the note too. */
+  refused?: string;
 };
 /**
  * One line per file sent: the credited ones, every other file merged by pull request or through the site, whatever became
@@ -224,6 +230,7 @@ export function proofRows(a: {
   }
   for (const { s, group, wait, say } of a.waiting) out.push({
     ...none, key: `p${s.pr} ${s.id}`, show: group === "fix" || group === "close" ? "rejected" : "waiting", id: s.id, at: s.at, when: "Opened", state: GROUPS[group].label, url: s.url ?? null, pr: s.pr ?? null,
+    ...((group === "fix" || group === "close") && !say.why.length && !s.blocker ? { refused: s.reason ?? "" } : {}),
     note: plain(say.why) || (s.blocker ?? s.reason ?? null), place: s.place ?? null, of: s.queueSize ?? null, wait: wait ? waitText(wait, a.listed, a.now) : say.time,
   });
   const prs = new Set(out.map((r) => r.pr));
@@ -238,7 +245,8 @@ export function proofRows(a: {
     const say = a.ctx ? saysFile(f, a.ctx) : null;
     out.push({ ...file(f), show: "waiting", when: "Received", state: "Site file, waiting", place: a.line ? sitePlace(a.line, f.seq) : null, of: a.line?.total ?? null, ...(say ? { note: plain(say.why), wait: say.time } : {}) });
   }
-  for (const f of a.site?.rejected ?? []) out.push({ ...file(f), show: "rejected", at: f.decided || f.at, when: f.decided ? "Rejected" : "Received", state: isFinal(f.reason ?? "") ? "Site file, rejected, nothing to fix" : "Site file, rejected", note: f.reason ?? "No reason recorded" });
+  for (const f of a.site?.rejected ?? []) out.push({ ...file(f), show: "rejected", at: f.decided || f.at, when: f.decided ? "Rejected" : "Received", state: isFinal(f.reason ?? "") ? "Site file, rejected, nothing to fix" : "Site file, rejected", note: f.reason ?? "No reason recorded", refused: f.reason ?? "" });
+  for (const f of a.site?.withdrawn ?? []) out.push({ ...file(f), show: "withdrawn", at: f.decided || f.at, when: "Withdrawn", state: "Site file, withdrawn by you", note: "You can send it again" });
   for (const f of a.site?.parked ?? []) out.push({ ...file(f), show: "waiting", when: "Received", state: "Site file, set aside" });
   for (const f of a.site?.landed ?? []) if (!receipts.has(f.seq)) out.push({ ...file(f), show: "merged", when: "Merged", state: "Merged", note: creditNote(f, a.known) });
   return out.sort((x, y) => (Date.parse(y.at) || 0) - (Date.parse(x.at) || 0) || x.key.localeCompare(y.key));
@@ -307,6 +315,15 @@ export function wholeProfile(p: { claims: number; firstSeen: string | null } | n
   return p.claims > 0 || (p.firstSeen === null && !!desk && Object.values(desk.counts).every((n) => n === 0));
 }
 
+/**
+ * The same for someone the desk's database says nothing of (no session ever taken, or it did not answer): the ledger was read
+ * whole and gives at least what the list of everybody's credited proofs gives this person, so nothing they were credited is missing.
+ */
+export function wholeByLedger(ledger: boolean, p: { points?: number; compensation?: { points: number }[] } | null, handle: string, ranks: RankHistory | null): boolean {
+  const all = ranks?.points?.[handle.toLowerCase()];
+  return ledger && !!p && all !== undefined && (p.points ?? 0) >= all + (p.compensation ?? []).reduce((a, c) => a + c.points, 0);
+}
+
 /** Both desks as one. */
 export function joinDesks(a: DeskSide, b: DeskSide): DeskSide {
   const counts = zero(), days = new Map<string, [string, number, number]>();
@@ -373,10 +390,10 @@ export function pointsBy<T extends { points: number }>(rows: T[], label: (r: T) 
 export const isFinal = (reason: string | undefined) => /^(accept lane: rejected: )?(already on main(: |$)|already_on_main\b|a shorter proof was merged first)|\bidentical file is on main|\badds nothing\b/.test(reason ?? "");
 
 /** The rejection reasons, most frequent first, each without the name of its file. */
-export function reasonCounts(reasons: string[]): { reason: string; n: number }[] {
+export function reasonCounts(reasons: string[], name: (r: string) => string = shortReason): { reason: string; n: number }[] {
   const m = new Map<string, number>();
   for (const r of reasons) {
-    const k = shortReason(r);
+    const k = name(r);
     m.set(k, (m.get(k) ?? 0) + 1);
   }
   return [...m].map(([reason, n]) => ({ reason, n })).sort((a, b) => b.n - a.n || a.reason.localeCompare(b.reason));
@@ -402,7 +419,9 @@ export function shortReason(r: string): string {
 // --- rank over time ----------------------------------------------------------------------------------------------------
 /** day: the UTC days; ranks: a handle's (lower case) place on each, 0 before its first point; people: how many had points.
  * names: the spellings credited to a handle, only where one is not in lower case. */
-export type RankHistory = { days: string[]; people: number[]; ranks: Record<string, number[]>; names: Record<string, string[]> };
+export type RankHistory = { days: string[]; people: number[]; ranks: Record<string, number[]>; names: Record<string, string[]>;
+  /** What everyone's credited proofs give today (handles in lower case, compensations apart). Not in a copy kept before 24 Dec 2026. */
+  points?: Record<string, number> };
 /**
  * Everyone's place by points at the end of each day, from the credited proofs as they stand now (a point later put on hold or
  * removed is not there). At most `max` days, evenly spaced, the last one today.
@@ -410,7 +429,7 @@ export type RankHistory = { days: string[]; people: number[]; ranks: Record<stri
 export function rankHistory(rows: { handle: string; points: number; created_at: string }[], now: number, max = 30): RankHistory {
   const paid = rows.filter((r) => r.points > 0).map((r) => ({ h: r.handle.toLowerCase(), p: r.points, d: Math.floor(Date.parse(r.created_at) / DAY) }))
     .filter((r) => Number.isFinite(r.d)).sort((a, b) => a.d - b.d);
-  const out: RankHistory = { days: [], people: [], ranks: {}, names: {} };
+  const out: RankHistory = { days: [], people: [], ranks: {}, names: {}, points: {} };
   const typed = new Set(rows.map((r) => r.handle));
   for (const h of typed) if (h !== h.toLowerCase()) (out.names[h.toLowerCase()] ??= typed.has(h.toLowerCase()) ? [h.toLowerCase()] : []).push(h);
   if (!paid.length) return out;
@@ -427,6 +446,7 @@ export function rankHistory(rows: { handle: string; points: number; created_at: 
     out.days.push(new Date(end * DAY).toISOString().slice(0, 10));
     out.people.push(order.length);
   });
+  out.points = Object.fromEntries(total);
   return out;
 }
 
@@ -448,9 +468,14 @@ export function placeOf(handle: string, board: { handle: string }[] | null, rank
 }
 
 // --- the export --------------------------------------------------------------------------------------------------------
+/** When the points and proofs of the page were counted, if that is over 5 minutes ago (the older of the board and the profile's part of the ledger). */
+export function countedAt(w: Pick<Work, "board" | "profile">): number | null {
+  const at = [w.board.ok ? w.board.value.at : null, w.profile.ok && w.profile.value.value?.asOf ? Date.parse(w.profile.value.value.asOf) : null].filter((x): x is number => !!x);
+  return at.length ? Math.min(...at) : null;
+}
 /** Everything the page shows, as one object. A source that could not be read is null here and named in `missing`. */
 export function exportOf(w: Work, flagged?: (id: string) => boolean) {
-  const list = w.list.ok ? w.list.value : null;
+  const list = w.list.ok ? w.list.value : null, old = countedAt(w);
   const ctx = waitCtx(w, flagged);
   const p = w.profile.ok ? w.profile.value.value : null, known = w.profile.ok && w.profile.value.complete;
   const ranks = w.ranks.ok ? w.ranks.value : null, mineRank = ranks?.ranks[w.handle.toLowerCase()];
@@ -459,6 +484,7 @@ export function exportOf(w: Work, flagged?: (id: string) => boolean) {
   return {
     handle: w.handle,
     generated: new Date(w.at).toISOString(),
+    ...(old ? { asOf: new Date(old).toISOString() } : {}), // (the credited proofs and their points)
     missing,
     queue: list ? { listed: list.at, inLine: list.prs.filter((x) => x.st === "verdict").length, verdictsLastHour: list.queue.perHour ?? null } : null,
     openPullRequestsNote: UNLISTED,
@@ -500,6 +526,7 @@ export function exportCsv(x: ReturnType<typeof exportOf>): string {
   for (const f of x.siteFiles?.waiting ?? []) rows.push(["site file", f.path, f.at, "Waiting", null, null, null, null, null, null, null, `${f.why} ${f.wait}`, `${SITE}/r/${f.seq}`]);
   for (const f of x.siteFiles?.parked ?? []) rows.push(["site file", f.path, f.at, "Set aside", null, null, null, null, null, null, null, f.reason, `${SITE}/r/${f.seq}`]);
   for (const f of x.siteFiles?.rejected ?? []) rows.push(["site file", f.path, f.decided, "Rejected", null, null, null, null, null, null, null, f.reason, `${SITE}/r/${f.seq}`]);
+  for (const f of x.siteFiles?.withdrawn ?? []) rows.push(["site file", f.path, f.decided, "Withdrawn", null, null, null, null, null, null, null, f.reason, `${SITE}/r/${f.seq}`]);
   for (const s of x.proofs ?? []) rows.push(["proof", s.problem_id, s.created_at, s.polarity === "disproof" ? "Merged disproof" : "Merged proof", null, null, null, null, null, s.points, s.held ?? 0, null, s.pr_url]);
   for (const c of x.compensation) rows.push(["compensation", c.problem_id, c.created_at, "Points added", null, null, null, null, null, c.points, c.held ?? 0, null, c.pr_url]);
   const paid = new Set((x.proofs ?? []).map((s) => /\/r\/(\d+)(?:#|$)/.exec(s.pr_url)?.[1]));

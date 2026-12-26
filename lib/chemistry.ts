@@ -36,8 +36,11 @@ const NONE: Proved = new Set();
 /** Chemistry questions that another catalogue of the site already has, still open there; existingPath leads to each. */
 export const chemExisting = (proved: Proved = NONE): ChemExisting[] => LINKED.filter((p) => !proved.has(p.id));
 export const chemResults = (id: string): ChemResult[] => RESULTS.filter((r) => r.problem === id);
-const provedAs = (p: ChemProblem, proved: Proved): ChemExtras["proved"] =>
-  p.check !== "lean" || !proved.has(p.id) ? undefined : outcomeOf(getProblem(p.id)?.kind, p.id) === "misstated" ? "misstated" : "settled";
+const provedAs = (p: ChemProblem, proved: Proved): ChemExtras["proved"] => {
+  if (p.check !== "lean" || !proved.has(p.id)) return undefined;
+  const o = outcomeOf(getProblem(p.id)?.kind ?? "open", p.id); // (as lib/cs.ts: out of the catalogue and without a review, the cautious answer)
+  return o === "misstated" || o === "pending" ? o : "settled";
+};
 export const chemStatus = (p: ChemProblem, proved: Proved = NONE): ChemStatus => chemStatusOf(p, chemResults(p.id), provedAs(p, proved));
 /** A Lean problem is a mathematics catalogue problem (scripts/build_data.mjs), as a computer-science one: the desk hands it
  * out as one, first its statement ("unformalized"), then its proof. */

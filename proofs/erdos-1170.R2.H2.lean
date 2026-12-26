@@ -1,480 +1,506 @@
 import OMAReductions.R_erdos_1170_R2
 
--- Step erdos-1170.R2.H2: internal ZFC ordinal-partition downward monotonicity below ω₂
 -- Credit: @GusEllerm
 
-open FirstOrder FirstOrder.Language OMA.S_erdos_1170
+/-!
+# Downward monotonicity of the internal arrow relation `ω₂ → (α)²₂`
 
-namespace OMA_E1170_H2
+Fix a model `E` of ZFC with `ω`, `ω₁`, `ω₂`. Assume `ω₂ → (β)²₂` holds in `E` for every `β`
+with `ω₁ ∈ β ∈ ω₂`. Let `α ∈ ω₂`.
 
-private abbrev BF (n m : ℕ) := setLanguage.BoundedFormula (Fin n) m
-private abbrev Tm (n m : ℕ) := setLanguage.Term (Fin n ⊕ Fin m)
+* The successor `s = ω₁ ∪ {ω₁}` lies in `ω₂`. The ordinal `ω₂` contains `ω₁`, so `s ∈ ω₂` or
+  `s = ω₂` (least element of `ω₂ \ s`, by Separation and Foundation). The second case is
+  impossible: inside the model, `∅ ↦ ω₁`, `n + 1 ↦ n` (for `n ∈ ω`) and `x ↦ x` otherwise is a
+  bijection from `ω₁` onto `s` (built with Replacement), and `ω₂` is a cardinal.
+* If `ω₁ ∈ α`, take `β = α`. Otherwise `α ∈ s`, and we take `β = s`.
+* From `ω₂ → (β)²₂` and `α ∈ β`, restrict the homogeneous set and its order isomorphism to the
+  initial segment indexed by `α` (two more uses of Separation).
+-/
 
-private def vF {n m : ℕ} (i : Fin n) : Tm n m := Term.var (Sum.inl i)
-private def vB {n m : ℕ} (i : Fin m) : Tm n m := Term.var (Sum.inr i)
+open FirstOrder FirstOrder.Language
 
-private def memF {n m : ℕ} (a b : Tm n m) : BF n m :=
-  Relations.boundedFormula MembershipSymbol.mem ![a, b]
+namespace OMA.E1170T
+open OMA.S_erdos_1170
 
-private def iffF {n m : ℕ} (p q : BF n m) : BF n m := (p.imp q) ⊓ (q.imp p)
+/-- Atomic membership between two variables. -/
+def mm {n k : ℕ} (a b : Fin n ⊕ Fin k) : setLanguage.BoundedFormula (Fin n) k :=
+  Relations.boundedFormula₂ (show setLanguage.Relations 2 from MembershipSymbol.mem)
+    (Term.var a) (Term.var b)
 
--- Lift term variables by adding 1 bound variable (shifts Fin m -> Fin (m+1) via Fin.castSucc)
-private def liftTm {n m : ℕ} : Tm n m → Tm n (m + 1)
-  | Term.var (Sum.inl i) => Term.var (Sum.inl i)
-  | Term.var (Sum.inr j) => Term.var (Sum.inr j.castSucc)
-  | Term.func f _ => Empty.elim f
+/-- Equality between two variables. -/
+def ee {n k : ℕ} (a b : Fin n ⊕ Fin k) : setLanguage.BoundedFormula (Fin n) k :=
+  Term.bdEqual (Term.var a) (Term.var b)
 
-private def isPairF {n m : ℕ} (p a b : Tm n m) : BF n m :=
-  BoundedFormula.all (iffF (memF (vB (Fin.last m)) (liftTm p))
-    ((vB (Fin.last m) =' liftTm a) ⊔ (vB (Fin.last m) =' liftTm b)))
+theorem realize_mm (E : Membership) {n k : ℕ} (a b : Fin n ⊕ Fin k) (v : Fin n → ℕ)
+    (xs : Fin k → ℕ) :
+    @BoundedFormula.Realize setLanguage ℕ (setStructure E) (Fin n) k (mm a b) v xs ↔
+      E (Sum.elim v xs a) (Sum.elim v xs b) := Iff.rfl
 
-private def isSuccF {n m : ℕ} (s a : Tm n m) : BF n m :=
-  BoundedFormula.all (iffF (memF (vB (Fin.last m)) (liftTm s))
-    (memF (vB (Fin.last m)) (liftTm a) ⊔ (vB (Fin.last m) =' liftTm a)))
+theorem realize_ee (E : Membership) {n k : ℕ} (a b : Fin n ⊕ Fin k) (v : Fin n → ℕ)
+    (xs : Fin k → ℕ) :
+    @BoundedFormula.Realize setLanguage ℕ (setStructure E) (Fin n) k (ee a b) v xs ↔
+      Sum.elim v xs a = Sum.elim v xs b := Iff.rfl
 
-private def isOrdPairF {n m : ℕ} (p a b : Tm n m) : BF n m :=
-  BoundedFormula.ex (BoundedFormula.ex
-    (isPairF (vB (Fin.castSucc (Fin.last m))) (liftTm (liftTm a)) (liftTm (liftTm a)) ⊓
-     isPairF (vB (Fin.last (m + 1))) (liftTm (liftTm a)) (liftTm (liftTm b)) ⊓
-     isPairF (liftTm (liftTm p)) (vB (Fin.castSucc (Fin.last m))) (vB (Fin.last (m + 1)))))
+/-! ## The formulas used with Separation and Replacement -/
 
-private lemma realize_liftTm {E : Membership} {n m : ℕ} (v : Fin n → ℕ) (xs : Fin m → ℕ)
-    (x : ℕ) (t : Tm n m) :
-    letI := setStructure E
-    Term.realize (Sum.elim v (Fin.snoc xs x)) (liftTm t) =
-      Term.realize (Sum.elim v xs) t := by
-  cases t with
-  | var s =>
-    cases s with
-    | inl i => rfl
-    | inr j => simp [liftTm, Fin.snoc_castSucc]
-  | func f _ => exact Empty.elim f
+/-- `x ∉ s` (variables `x, s`). -/
+def φc : setLanguage.Formula (Fin 2) := ∼ (mm (Sum.inl 0) (Sum.inl 1))
 
-private lemma realize_memF {E : Membership} {n m : ℕ} (v : Fin n → ℕ) (xs : Fin m → ℕ)
-    (a b : Tm n m) :
-    letI := setStructure E
-    (memF a b).Realize v xs ↔
-      E (Term.realize (Sum.elim v xs) a) (Term.realize (Sum.elim v xs) b) := by
-  let _ := setStructure E
-  change E (Term.realize (Sum.elim v xs) a) (Term.realize (Sum.elim v xs) b) ↔ _
+theorem sat_c (E : Membership) (x s : ℕ) :
+    Satisfies E φc (Fin.cons x (fun _ : Fin 1 => s)) ↔ ¬ E x s := Iff.rfl
+
+/-- `x = ∅ ∨ ∃ m ∈ w, x = m ∪ {m}` (variables `x, w`). -/
+def φi : setLanguage.Formula (Fin 2) :=
+  (∀' ∼ (mm (Sum.inr 0) (Sum.inl 0))) ⊔
+    ∃' (mm (Sum.inr 0) (Sum.inl 1) ⊓
+      ∀' ((mm (Sum.inr 1) (Sum.inl 0)).iff
+        (mm (Sum.inr 1) (Sum.inr 0) ⊔ ee (Sum.inr 1) (Sum.inr 0))))
+
+theorem sat_i (E : Membership) (x w : ℕ) :
+    Satisfies E φi (Fin.cons x (fun _ : Fin 1 => w)) ↔
+      ((∀ z, ¬ E z x) ∨ ∃ m, E m w ∧ ∀ z, (E z x ↔ E z m ∨ z = m)) := by
+  simp only [Satisfies, φi, Formula.Realize, BoundedFormula.realize_sup,
+    BoundedFormula.realize_inf, BoundedFormula.realize_all, BoundedFormula.realize_ex,
+    BoundedFormula.realize_not, BoundedFormula.realize_iff, realize_mm, realize_ee,
+    Sum.elim_inl, Sum.elim_inr]
   rfl
 
-private lemma realize_iffF {E : Membership} {n m : ℕ} (v : Fin n → ℕ) (xs : Fin m → ℕ)
-    (p q : BF n m) :
-    letI := setStructure E
-    (iffF p q).Realize v xs ↔ (p.Realize v xs ↔ q.Realize v xs) := by
-  simp [iffF, iff_iff_implies_and_implies]
+/-- `∃ i ∈ α, (i, x) ∈ f` (variables `x, α, f`). -/
+def φh : setLanguage.Formula (Fin 3) :=
+  ∃' (mm (Sum.inr 0) (Sum.inl 1) ⊓
+    ∃' (mm (Sum.inr 1) (Sum.inl 2) ⊓
+      ∃' ∃' ((∀' (mm (Sum.inr 4) (Sum.inr 2)).iff
+              (ee (Sum.inr 4) (Sum.inr 0) ⊔ ee (Sum.inr 4) (Sum.inr 0))) ⊓
+            ((∀' (mm (Sum.inr 4) (Sum.inr 3)).iff
+              (ee (Sum.inr 4) (Sum.inr 0) ⊔ ee (Sum.inr 4) (Sum.inl 0))) ⊓
+             (∀' (mm (Sum.inr 4) (Sum.inr 1)).iff
+              (ee (Sum.inr 4) (Sum.inr 2) ⊔ ee (Sum.inr 4) (Sum.inr 3)))))))
 
-private lemma realize_isPairF {E : Membership} {n m : ℕ} (v : Fin n → ℕ) (xs : Fin m → ℕ)
-    (p a b : Tm n m) :
-    letI := setStructure E
-    (isPairF p a b).Realize v xs ↔
-      IsPair E (Term.realize (Sum.elim v xs) p)
-        (Term.realize (Sum.elim v xs) a)
-        (Term.realize (Sum.elim v xs) b) := by
-  simp only [isPairF, BoundedFormula.realize_all, realize_iffF, realize_memF,
-    BoundedFormula.realize_sup, BoundedFormula.realize_bdEqual, vB, Term.realize_var,
-    Sum.elim_inr, Fin.snoc_last, realize_liftTm]
+theorem sat_h (E : Membership) (x α f : ℕ) :
+    Satisfies E φh (Fin.cons x ![α, f]) ↔ ∃ i, E i α ∧ GraphValue E f i x := by
+  simp only [Satisfies, φh, Formula.Realize, BoundedFormula.realize_sup,
+    BoundedFormula.realize_inf, BoundedFormula.realize_all, BoundedFormula.realize_ex,
+    BoundedFormula.realize_iff, realize_mm, realize_ee,
+    Sum.elim_inl, Sum.elim_inr]
   rfl
 
-private lemma realize_isSuccF {E : Membership} {n m : ℕ} (v : Fin n → ℕ) (xs : Fin m → ℕ)
-    (s a : Tm n m) :
-    letI := setStructure E
-    (isSuccF s a).Realize v xs ↔
-      IsSuccessor E (Term.realize (Sum.elim v xs) s) (Term.realize (Sum.elim v xs) a) := by
-  simp only [isSuccF, BoundedFormula.realize_all, realize_iffF, realize_memF,
-    BoundedFormula.realize_sup, BoundedFormula.realize_bdEqual, vB, Term.realize_var,
-    Sum.elim_inr, Fin.snoc_last, realize_liftTm]
+/-- `∃ i ∈ α, ∃ x, p = (i, x)` (variables `p, α`). -/
+def φf : setLanguage.Formula (Fin 2) :=
+  ∃' (mm (Sum.inr 0) (Sum.inl 1) ⊓
+    ∃' ∃' ∃' ((∀' (mm (Sum.inr 4) (Sum.inr 2)).iff
+              (ee (Sum.inr 4) (Sum.inr 0) ⊔ ee (Sum.inr 4) (Sum.inr 0))) ⊓
+            ((∀' (mm (Sum.inr 4) (Sum.inr 3)).iff
+              (ee (Sum.inr 4) (Sum.inr 0) ⊔ ee (Sum.inr 4) (Sum.inr 1))) ⊓
+             (∀' (mm (Sum.inr 4) (Sum.inl 0)).iff
+              (ee (Sum.inr 4) (Sum.inr 2) ⊔ ee (Sum.inr 4) (Sum.inr 3))))))
+
+theorem sat_f (E : Membership) (p α : ℕ) :
+    Satisfies E φf (Fin.cons p (fun _ : Fin 1 => α)) ↔
+      ∃ i, E i α ∧ ∃ x, IsOrderedPair E p i x := by
+  simp only [Satisfies, φf, Formula.Realize, BoundedFormula.realize_sup,
+    BoundedFormula.realize_inf, BoundedFormula.realize_all, BoundedFormula.realize_ex,
+    BoundedFormula.realize_iff, realize_mm, realize_ee,
+    Sum.elim_inl, Sum.elim_inr]
   rfl
 
-private lemma realize_isOrdPairF {E : Membership} {n m : ℕ} (v : Fin n → ℕ) (xs : Fin m → ℕ)
-    (p a b : Tm n m) :
-    letI := setStructure E
-    (isOrdPairF p a b).Realize v xs ↔
-      IsOrderedPair E (Term.realize (Sum.elim v xs) p)
-        (Term.realize (Sum.elim v xs) a)
-        (Term.realize (Sum.elim v xs) b) := by
-  simp only [isOrdPairF, BoundedFormula.realize_ex, BoundedFormula.realize_inf,
-    realize_isPairF, vB, Term.realize_var, Sum.elim_inr, Fin.snoc_last,
-    Fin.snoc_castSucc, realize_liftTm]
-  simp [IsOrderedPair, and_assoc]
+/-- The value at `x` of the bijection `ω₁ → ω₁ ∪ {ω₁}`. -/
+def gv (E : Membership) (ω ω₁ x w : ℕ) : Prop :=
+  ((∀ z, ¬ E z x) ∧ w = ω₁) ∨
+    ((∃ n, E n ω ∧ IsSuccessor E x n ∧ w = n) ∨
+      (¬ (∀ z, ¬ E z x) ∧ ¬ (∃ n, E n ω ∧ IsSuccessor E x n) ∧ w = x))
 
-private lemma irrefl_of_zfc {E : Membership} (hZ : ModelsZFC E) (x : ℕ) : ¬ E x x := by
-  obtain ⟨p, hp⟩ := hZ.2.2.1 x x
-  have hne : ∃ z, E z p := ⟨x, (hp x).mpr (Or.inl rfl)⟩
-  obtain ⟨m, hm, hmin⟩ := hZ.2.2.2.2.2.2.1 p hne
-  rcases (hp m).mp hm with rfl | rfl <;> exact hmin m hm
+/-- `y = (x, w)` with `w = g x` (variables `x, y, ω, ω₁`). -/
+def φg : setLanguage.Formula (Fin 4) :=
+  ∃' ∃' ∃' ((∀' (mm (Sum.inr 3) (Sum.inr 1)).iff
+              (ee (Sum.inr 3) (Sum.inl 0) ⊔ ee (Sum.inr 3) (Sum.inl 0))) ⊓
+            ((∀' (mm (Sum.inr 3) (Sum.inr 2)).iff
+              (ee (Sum.inr 3) (Sum.inl 0) ⊔ ee (Sum.inr 3) (Sum.inr 0))) ⊓
+             ((∀' (mm (Sum.inr 3) (Sum.inl 1)).iff
+              (ee (Sum.inr 3) (Sum.inr 1) ⊔ ee (Sum.inr 3) (Sum.inr 2))) ⊓
+              (((∀' ∼ (mm (Sum.inr 3) (Sum.inl 0))) ⊓ ee (Sum.inr 0) (Sum.inl 3)) ⊔
+               ((∃' (mm (Sum.inr 3) (Sum.inl 2) ⊓
+                  ((∀' (mm (Sum.inr 4) (Sum.inl 0)).iff
+                    (mm (Sum.inr 4) (Sum.inr 3) ⊔ ee (Sum.inr 4) (Sum.inr 3))) ⊓
+                   ee (Sum.inr 0) (Sum.inr 3)))) ⊔
+                (∼ (∀' ∼ (mm (Sum.inr 3) (Sum.inl 0))) ⊓
+                 (∼ (∃' (mm (Sum.inr 3) (Sum.inl 2) ⊓
+                    ∀' (mm (Sum.inr 4) (Sum.inl 0)).iff
+                      (mm (Sum.inr 4) (Sum.inr 3) ⊔ ee (Sum.inr 4) (Sum.inr 3)))) ⊓
+                  ee (Sum.inr 0) (Sum.inl 0))))))))
 
-private lemma asymm_of_zfc {E : Membership} (hZ : ModelsZFC E) {x y : ℕ}
-    (hxy : E x y) (hyx : E y x) : False := by
-  obtain ⟨p, hp⟩ := hZ.2.2.1 x y
-  have hne : ∃ z, E z p := ⟨x, (hp x).mpr (Or.inl rfl)⟩
-  obtain ⟨m, hm, hmin⟩ := hZ.2.2.2.2.2.2.1 p hne
-  rcases (hp m).mp hm with rfl | rfl
-  · exact hmin y ((hp y).mpr (Or.inr rfl)) hyx
-  · exact hmin x ((hp x).mpr (Or.inl rfl)) hxy
+theorem sat_g (E : Membership) (x y ω ω₁ : ℕ) :
+    Satisfies E φg (Fin.cons x (Fin.cons y ![ω, ω₁])) ↔
+      ∃ w l r, IsPair E l x x ∧ IsPair E r x w ∧ IsPair E y l r ∧ gv E ω ω₁ x w := by
+  simp only [Satisfies, φg, Formula.Realize, BoundedFormula.realize_sup,
+    BoundedFormula.realize_inf, BoundedFormula.realize_all, BoundedFormula.realize_ex,
+    BoundedFormula.realize_not, BoundedFormula.realize_iff, realize_mm, realize_ee,
+    Sum.elim_inl, Sum.elim_inr]
+  rfl
 
-private lemma exists_succ {E : Membership} (hZ : ModelsZFC E) (a : ℕ) :
-    ∃ s, IsSuccessor E s a := by
-  obtain ⟨sa, hsa⟩ := hZ.2.2.1 a a
-  obtain ⟨p, hp⟩ := hZ.2.2.1 a sa
-  obtain ⟨u, hu⟩ := hZ.2.2.2.1 p
+theorem sat_g' (E : Membership) (x y ω ω₁ : ℕ) :
+    Satisfies E φg (Fin.cons x (Fin.cons y ![ω, ω₁])) ↔
+      ∃ w, IsOrderedPair E y x w ∧ gv E ω ω₁ x w := by
+  rw [sat_g]
+  constructor
+  · rintro ⟨w, l, r, h1, h2, h3, h4⟩
+    exact ⟨w, ⟨l, r, h1, h2, h3⟩, h4⟩
+  · rintro ⟨w, ⟨l, r, h1, h2, h3⟩, h4⟩
+    exact ⟨w, l, r, h1, h2, h3, h4⟩
+
+/-! ## Elementary set theory inside the model -/
+
+section
+variable {E : Membership}
+
+theorem irrefl (hz : ModelsZFC E) (x : ℕ) : ¬ E x x := by
+  obtain ⟨-, -, hpair, -, -, -, hfound, -⟩ := hz
+  intro hxx
+  obtain ⟨p, hp⟩ := hpair x x
+  obtain ⟨y, hy, hmin⟩ := hfound p ⟨x, (hp x).2 (Or.inl rfl)⟩
+  have hyx : y = x := by rcases (hp y).1 hy with h | h <;> exact h
+  rw [hyx] at hy hmin
+  exact hmin x hy hxx
+
+theorem asym (hz : ModelsZFC E) {x y : ℕ} (hxy : E x y) (hyx : E y x) : False := by
+  obtain ⟨-, -, hpair, -, -, -, hfound, -⟩ := hz
+  obtain ⟨p, hp⟩ := hpair x y
+  obtain ⟨z, hzp, hmin⟩ := hfound p ⟨x, (hp x).2 (Or.inl rfl)⟩
+  rcases (hp z).1 hzp with h | h
+  · rw [h] at hmin
+    exact hmin y ((hp y).2 (Or.inr rfl)) hyx
+  · rw [h] at hmin
+    exact hmin x ((hp x).2 (Or.inl rfl)) hxy
+
+theorem succ_exists (hz : ModelsZFC E) (a : ℕ) : ∃ s, IsSuccessor E s a := by
+  obtain ⟨-, -, hpair, hunion, -⟩ := hz
+  obtain ⟨p1, hp1⟩ := hpair a a
+  obtain ⟨p2, hp2⟩ := hpair a p1
+  obtain ⟨u, hu⟩ := hunion p2
   refine ⟨u, fun x => ?_⟩
   rw [hu x]
   constructor
-  · rintro ⟨y, hyp, hxy⟩
-    rcases (hp y).mp hyp with rfl | rfl
-    · exact Or.inl hxy
-    · rcases (hsa x).mp hxy with rfl | rfl <;> exact Or.inr rfl
-  · rintro (hxa | rfl)
-    · exact ⟨a, (hp a).mpr (Or.inl rfl), hxa⟩
-    · exact ⟨sa, (hp sa).mpr (Or.inr rfl), (hsa x).mpr (Or.inl rfl)⟩
+  · rintro ⟨y, hy, hxy⟩
+    rcases (hp2 y).1 hy with h | h
+    · rw [h] at hxy
+      exact Or.inl hxy
+    · rw [h] at hxy
+      right
+      rcases (hp1 x).1 hxy with h' | h' <;> exact h'
+  · rintro (h | h)
+    · exact ⟨a, (hp2 a).2 (Or.inl rfl), h⟩
+    · rw [h]
+      exact ⟨p1, (hp2 p1).2 (Or.inr rfl), (hp1 a).2 (Or.inl rfl)⟩
 
-private lemma succ_unique {E : Membership} (hZ : ModelsZFC E) {s₁ s₂ a : ℕ}
-    (h1 : IsSuccessor E s₁ a) (h2 : IsSuccessor E s₂ a) : s₁ = s₂ :=
-  hZ.1 s₁ s₂ fun x => (h1 x).trans (h2 x).symm
+theorem succ_inj (hz : ModelsZFC E) {s a b : ℕ} (ha : IsSuccessor E s a)
+    (hb : IsSuccessor E s b) : a = b := by
+  by_contra hne
+  have h1 : E a b := by
+    rcases (hb a).1 ((ha a).2 (Or.inr rfl)) with h | h
+    · exact h
+    · exact absurd h hne
+  have h2 : E b a := by
+    rcases (ha b).1 ((hb b).2 (Or.inr rfl)) with h | h
+    · exact h
+    · exact absurd h.symm hne
+  exact asym hz h1 h2
 
-private lemma succ_inj {E : Membership} (hZ : ModelsZFC E) {s a b : ℕ}
-    (h1 : IsSuccessor E s a) (h2 : IsSuccessor E s b) : a = b := by
-  have ha : E a b ∨ a = b := (h2 a).mp ((h1 a).mpr (Or.inr rfl))
-  have hb : E b a ∨ b = a := (h1 b).mp ((h2 b).mpr (Or.inr rfl))
-  rcases ha with hab | rfl
-  · rcases hb with hba | rfl
-    · exact False.elim (asymm_of_zfc hZ hab hba)
-    · rfl
-  · rfl
+theorem succ_unique (hz : ModelsZFC E) {s t a : ℕ} (hs : IsSuccessor E s a)
+    (ht : IsSuccessor E t a) : s = t :=
+  hz.1 s t (fun x => (hs x).trans (ht x).symm)
 
-private lemma exists_ordPair {E : Membership} (hZ : ModelsZFC E) (a b : ℕ) :
-    ∃ p, IsOrderedPair E p a b := by
-  obtain ⟨l, hl⟩ := hZ.2.2.1 a a
-  obtain ⟨r, hr⟩ := hZ.2.2.1 a b
-  obtain ⟨p, hp⟩ := hZ.2.2.1 l r
+theorem pair_unique (hz : ModelsZFC E) {p q a b : ℕ} (hp : IsPair E p a b)
+    (hq : IsPair E q a b) : p = q :=
+  hz.1 p q (fun x => (hp x).trans (hq x).symm)
+
+theorem opair_exists (hz : ModelsZFC E) (a b : ℕ) : ∃ p, IsOrderedPair E p a b := by
+  obtain ⟨-, -, hpair, -⟩ := hz
+  obtain ⟨l, hl⟩ := hpair a a
+  obtain ⟨r, hr⟩ := hpair a b
+  obtain ⟨p, hp⟩ := hpair l r
   exact ⟨p, l, r, hl, hr, hp⟩
 
-private lemma ordPair_unique {E : Membership} (hZ : ModelsZFC E) {p₁ p₂ a b : ℕ}
-    (h1 : IsOrderedPair E p₁ a b) (h2 : IsOrderedPair E p₂ a b) : p₁ = p₂ := by
-  rcases h1 with ⟨l₁, r₁, hl₁, hr₁, hp₁⟩
-  rcases h2 with ⟨l₂, r₂, hl₂, hr₂, hp₂⟩
-  have hl : l₁ = l₂ := hZ.1 l₁ l₂ fun x => (hl₁ x).trans (hl₂ x).symm
-  have hr : r₁ = r₂ := hZ.1 r₁ r₂ fun x => (hr₁ x).trans (hr₂ x).symm
-  subst hl; subst hr
-  exact hZ.1 p₁ p₂ fun x => (hp₁ x).trans (hp₂ x).symm
+theorem opair_unique (hz : ModelsZFC E) {p q a b : ℕ} (hp : IsOrderedPair E p a b)
+    (hq : IsOrderedPair E q a b) : p = q := by
+  obtain ⟨l, r, hl, hr, hp⟩ := hp
+  obtain ⟨l', r', hl', hr', hq⟩ := hq
+  have e1 : l' = l := pair_unique hz hl' hl
+  have e2 : r' = r := pair_unique hz hr' hr
+  rw [e1, e2] at hq
+  exact pair_unique hz hp hq
 
-private lemma ordPair_inj {E : Membership} (hZ : ModelsZFC E) {p a b a' b' : ℕ}
-    (h1 : IsOrderedPair E p a b) (h2 : IsOrderedPair E p a' b') : a = a' ∧ b = b' := by
-  rcases h1 with ⟨l₁, r₁, hl₁, hr₁, hp₁⟩
-  rcases h2 with ⟨l₂, r₂, hl₂, hr₂, hp₂⟩
-  have ha : a = a' := by
-    have hl1p : E l₁ p := (hp₁ l₁).mpr (Or.inl rfl)
-    rcases (hp₂ l₁).mp hl1p with rfl | rfl
-    · rcases (hl₂ a).mp ((hl₁ a).mpr (Or.inl rfl)) with rfl | rfl <;> rfl
-    · rcases (hl₁ a').mp ((hr₂ a').mpr (Or.inl rfl)) with rfl | rfl <;> rfl
-  subst ha
-  refine ⟨rfl, ?_⟩
-  by_cases hba : b = a
-  · subst hba
-    have hrl : r₁ = l₁ := hZ.1 r₁ l₁ fun x => (hr₁ x).trans (hl₁ x).symm
-    have hr2p : E r₂ p := (hp₂ r₂).mpr (Or.inr rfl)
-    have hr2l1 : r₂ = l₁ := by
-      rcases (hp₁ r₂).mp hr2p with h | h
-      · exact h
-      · exact h.trans hrl
-    have hb'l1 : E b' l₁ := hr2l1 ▸ (hr₂ b').mpr (Or.inr rfl)
-    rcases (hl₁ b').mp hb'l1 with rfl | rfl <;> rfl
-  · have hr1p : E r₁ p := (hp₁ r₁).mpr (Or.inr rfl)
-    rcases (hp₂ r₁).mp hr1p with heq | heq
-    · exfalso
-      have hbl2 : E b l₂ := heq ▸ (hr₁ b).mpr (Or.inr rfl)
-      rcases (hl₂ b).mp hbl2 with rfl | rfl <;> exact hba rfl
-    · have hbr2 : E b r₂ := heq ▸ (hr₁ b).mpr (Or.inr rfl)
-      rcases (hr₂ b).mp hbr2 with rfl | rfl
-      · exact absurd rfl hba
-      · rfl
+theorem opair_inj (_hz : ModelsZFC E) {p a b c d : ℕ} (h1 : IsOrderedPair E p a b)
+    (h2 : IsOrderedPair E p c d) : a = c ∧ b = d := by
+  obtain ⟨l, r, hl, hr, hp⟩ := h1
+  obtain ⟨l', r', hl', hr', hp'⟩ := h2
+  have hac : a = c := by
+    rcases (hp' l).1 ((hp l).2 (Or.inl rfl)) with h | h
+    · have hal : E a l' := by rw [← h]; exact (hl a).2 (Or.inl rfl)
+      rcases (hl' a).1 hal with h' | h' <;> exact h'
+    · have hcl : E c l := by rw [h]; exact (hr' c).2 (Or.inl rfl)
+      rcases (hl c).1 hcl with h' | h' <;> exact h'.symm
+  rw [← hac] at hl' hr'
+  refine ⟨hac, ?_⟩
+  rcases (hp' r).1 ((hp r).2 (Or.inr rfl)) with h | h
+  · have hbl : E b l' := by rw [← h]; exact (hr b).2 (Or.inr rfl)
+    have hba : b = a := by rcases (hl' b).1 hbl with h' | h' <;> exact h'
+    have hdr : E d r' := (hr' d).2 (Or.inr rfl)
+    rcases (hp r').1 ((hp' r').2 (Or.inr rfl)) with h2 | h2
+    · have hdl : E d l := by rw [← h2]; exact hdr
+      have hda : d = a := by rcases (hl d).1 hdl with h' | h' <;> exact h'
+      rw [hba, hda]
+    · have hdr' : E d r := by rw [← h2]; exact hdr
+      rcases (hr d).1 hdr' with h3 | h3
+      · rw [hba, h3]
+      · exact h3.symm
+  · have hbr : E b r' := by rw [← h]; exact (hr b).2 (Or.inr rfl)
+    rcases (hr' b).1 hbr with h2 | h2
+    · have hdr : E d r := by rw [h]; exact (hr' d).2 (Or.inr rfl)
+      rcases (hr d).1 hdr with h3 | h3
+      · rw [h2, h3]
+      · exact h3.symm
+    · exact h2
 
--- Every element of ω is either empty or a successor of an element of ω
-private lemma omega_zero_or_succ {E : Membership} (hZ : ModelsZFC E) {ω e : ℕ}
-    (hω : IsOmega E ω) (he : IsEmptySet E e) (heω : E e ω) :
-    ∀ y, E y ω → y = e ∨ ∃ z, E z ω ∧ IsSuccessor E y z := by
-  let φ : setLanguage.Formula (Fin 3) :=
-    (vF 0 =' vF 1) ⊔ BoundedFormula.ex (memF (vB (Fin.last 0)) (liftTm (vF 2)) ⊓
-      isSuccF (liftTm (vF 0)) (vB (Fin.last 0)))
-  obtain ⟨I, hI⟩ := hZ.2.2.2.2.2.2.2.1 2 φ ![e, ω] ω
-  have hI_iff : ∀ y, E y I ↔ E y ω ∧ (y = e ∨ ∃ z, E z ω ∧ IsSuccessor E y z) := by
-    intro y
-    rw [hI y]
-    simp only [Satisfies, Formula.Realize, φ, BoundedFormula.realize_sup, BoundedFormula.realize_bdEqual,
-      BoundedFormula.realize_ex, BoundedFormula.realize_inf, realize_memF, realize_isSuccF,
-      vF, vB, liftTm, Term.realize_var, Sum.elim_inl, Sum.elim_inr, Fin.snoc_last]
-    simp
-  have hI_ind : IsInductive E I := by
-    refine ⟨⟨e, he, (hI_iff e).mpr ⟨heω, Or.inl rfl⟩⟩, fun x hx => ?_⟩
-    have hxω : E x ω := ((hI_iff x).mp hx).1
-    obtain ⟨s, hs, hsω⟩ := hω.2.1.2 x hxω
-    exact ⟨s, hs, (hI_iff s).mpr ⟨hsω, Or.inr ⟨x, hxω, hs⟩⟩⟩
-  have hsub : IsSubset E ω I := hω.2.2 I hI_ind
-  intro y hy
-  exact ((hI_iff y).mp (hsub y hy)).2
+/-- The successor of an element of an ordinal `o` is in `o` or equal to `o`. -/
+theorem succ_mem_or_eq (hz : ModelsZFC E) {o x s : ℕ} (ho : IsOrdinal E o) (hx : E x o)
+    (hs : IsSuccessor E s x) : E s o ∨ s = o := by
+  obtain ⟨hext, -, -, -, -, -, hfound, hsep, -⟩ := hz
+  obtain ⟨htr, htrx, htri⟩ := ho
+  have hsub : ∀ z, E z s → E z o := by
+    intro z hzs
+    rcases (hs z).1 hzs with h | h
+    · exact htr x z hx h
+    · rw [h]; exact hx
+  obtain ⟨D, hD⟩ := hsep 1 φc (fun _ => s) o
+  by_cases hne : ∃ z, E z D
+  · obtain ⟨d, hd, hmin⟩ := hfound D hne
+    obtain ⟨hdo, hds'⟩ := (hD d).1 hd
+    have hds : ¬ E d s := (sat_c E d s).1 hds'
+    left
+    have hsd : s = d := by
+      apply hext
+      intro z
+      constructor
+      · intro hzs
+        rcases htri z d (hsub z hzs) hdo with h | h | h
+        · rw [h] at hzs
+          exact absurd hzs hds
+        · exact h
+        · exfalso
+          apply hds
+          rcases (hs z).1 hzs with h' | h'
+          · exact (hs d).2 (Or.inl (htrx x hx z d h' h))
+          · have hdx : E d x := by rw [← h']; exact h
+            exact (hs d).2 (Or.inl hdx)
+      · intro hzd
+        by_contra hzs
+        exact hmin z ((hD z).2 ⟨htr d z hdo hzd, (sat_c E z s).2 hzs⟩) hzd
+    rw [hsd]
+    exact hdo
+  · right
+    apply hext
+    intro z
+    refine ⟨hsub z, fun hzo => ?_⟩
+    by_contra hzs
+    exact hne ⟨z, (hD z).2 ⟨hzo, (sat_c E z s).2 hzs⟩⟩
 
--- Bijection ω₁ → succ(ω₁) using ω ⊆ ω₁
-private lemma hasBijection_succ_of_omega {E : Membership} (hZ : ModelsZFC E) {ω ω₁ β : ℕ}
-    (hω : IsOmega E ω) (hω₁_ord : IsOrdinal E ω₁) (hωω₁ : E ω ω₁) (hβ : IsSuccessor E β ω₁) :
-    HasBijection E ω₁ β := by
-  obtain ⟨e, he, heω⟩ := hω.2.1.1
-  have hωsub : IsSubset E ω ω₁ := fun x hx => hω₁_ord.1 ω x hωω₁ hx
-  have hω₁_not_ω : ¬ E ω₁ ω := fun h => asymm_of_zfc hZ hωω₁ h
-  -- Replacement formula ψ(x, p, e, ω, ω₁): p = (F(x), x)
-  let ψ : setLanguage.Formula (Fin 5) :=
-    ((vF 0 =' vF 4) ⊓ isOrdPairF (vF 1) (vF 2) (vF 0)) ⊔
-    (memF (vF 0) (vF 3) ⊓ BoundedFormula.ex (isSuccF (vB (Fin.last 0)) (liftTm (vF 0)) ⊓
-      isOrdPairF (liftTm (vF 1)) (vB (Fin.last 0)) (liftTm (vF 0)))) ⊔
-    ((vF 0 =' vF 4).not ⊓ (memF (vF 0) (vF 3)).not ⊓ isOrdPairF (vF 1) (vF 0) (vF 0))
-  have hψ_iff : ∀ x p, Satisfies E ψ (Fin.cons x (Fin.cons p ![e, ω, ω₁])) ↔
-      (x = ω₁ ∧ IsOrderedPair E p e x) ∨
-      (E x ω ∧ ∃ s, IsSuccessor E s x ∧ IsOrderedPair E p s x) ∨
-      (x ≠ ω₁ ∧ ¬ E x ω ∧ IsOrderedPair E p x x) := by
-    intro x p
-    simp only [Satisfies, Formula.Realize, ψ, BoundedFormula.realize_sup, BoundedFormula.realize_inf,
-      BoundedFormula.realize_not, BoundedFormula.realize_bdEqual, BoundedFormula.realize_ex,
-      realize_memF, realize_isSuccF, realize_isOrdPairF, vF, vB, liftTm,
-      Term.realize_var, Sum.elim_inl, Sum.elim_inr, Fin.snoc_last]
-    have h0 : (Fin.cons x (Fin.cons p ![e, ω, ω₁]) : Fin 5 → ℕ) 0 = x := rfl
-    have h1 : (Fin.cons x (Fin.cons p ![e, ω, ω₁]) : Fin 5 → ℕ) 1 = p := rfl
-    have h2 : (Fin.cons x (Fin.cons p ![e, ω, ω₁]) : Fin 5 → ℕ) 2 = e := rfl
-    have h3 : (Fin.cons x (Fin.cons p ![e, ω, ω₁]) : Fin 5 → ℕ) 3 = ω := rfl
-    have h4 : (Fin.cons x (Fin.cons p ![e, ω, ω₁]) : Fin 5 → ℕ) 4 = ω₁ := rfl
-    rw [h0, h1, h2, h3, h4]
-    simp only [or_assoc, and_assoc, ne_eq]
-  have hrep_uniq : ∀ x, E x β → ∃! p, Satisfies E ψ (Fin.cons x (Fin.cons p ![e, ω, ω₁])) := by
+/-- Every element of `ω` is empty or a successor of an element of `ω`. -/
+theorem omega_cases (hz : ModelsZFC E) {ω : ℕ} (hω : IsOmega E ω) (n : ℕ) (hn : E n ω) :
+    (∀ z, ¬ E z n) ∨ ∃ m, E m ω ∧ IsSuccessor E n m := by
+  obtain ⟨-, -, -, -, -, -, -, hsep, -⟩ := hz
+  obtain ⟨-, ⟨⟨e, he, heω⟩, hsuc⟩, hmin⟩ := hω
+  obtain ⟨T, hT⟩ := hsep 1 φi (fun _ => ω) ω
+  have hind : IsInductive E T := by
+    refine ⟨⟨e, he, (hT e).2 ⟨heω, (sat_i E e ω).2 (Or.inl he)⟩⟩, fun x hx => ?_⟩
+    have hxω := ((hT x).1 hx).1
+    obtain ⟨s, hs, hsω⟩ := hsuc x hxω
+    exact ⟨s, hs, (hT s).2 ⟨hsω, (sat_i E s ω).2 (Or.inr ⟨x, hxω, hs⟩)⟩⟩
+  exact (sat_i E n ω).1 ((hT n).1 (hmin T hind n hn)).2
+
+theorem gv_total {ω ω₁ : ℕ} (x : ℕ) : ∃ w, gv E ω ω₁ x w := by
+  classical
+  by_cases h1 : ∀ z, ¬ E z x
+  · exact ⟨ω₁, Or.inl ⟨h1, rfl⟩⟩
+  · by_cases h2 : ∃ n, E n ω ∧ IsSuccessor E x n
+    · obtain ⟨n, hn, hs⟩ := h2
+      exact ⟨n, Or.inr (Or.inl ⟨n, hn, hs, rfl⟩)⟩
+    · exact ⟨x, Or.inr (Or.inr ⟨h1, h2, rfl⟩)⟩
+
+theorem gv_func (hz : ModelsZFC E) {ω ω₁ x w w' : ℕ} (h : gv E ω ω₁ x w)
+    (h' : gv E ω ω₁ x w') : w = w' := by
+  rcases h with ⟨he, hw⟩ | ⟨n, hn, hs, hw⟩ | ⟨hne, hns, hw⟩ <;>
+    rcases h' with ⟨he', hw'⟩ | ⟨n', hn', hs', hw'⟩ | ⟨hne', hns', hw'⟩
+  · rw [hw, hw']
+  · exact absurd ((hs' n').2 (Or.inr rfl)) (he n')
+  · exact absurd he hne'
+  · exact absurd ((hs n).2 (Or.inr rfl)) (he' n)
+  · rw [hw, hw', succ_inj hz hs hs']
+  · exact absurd ⟨n, hn, hs⟩ hns'
+  · exact absurd he' hne
+  · exact absurd ⟨n', hn', hs'⟩ hns
+  · rw [hw, hw']
+
+/-- Inside the model, `ω₁` is in bijection with its successor. -/
+theorem bij (hz : ModelsZFC E) {ω ω₁ s : ℕ} (hω : IsOmega E ω)
+    (hω₁ : IsNextCardinal E ω ω₁) (hs : IsSuccessor E s ω₁) : HasBijection E ω₁ s := by
+  have hz0 := hz
+  obtain ⟨hext, -, -, -, -, -, -, -, hrep, -⟩ := hz0
+  have hω' := hω
+  obtain ⟨⟨⟨hω₁tr, -, -⟩, -⟩, hωω₁, -⟩ := hω₁
+  obtain ⟨-, ⟨⟨e, he, heω⟩, hsuc⟩, -⟩ := hω
+  have hsubω : ∀ n, E n ω → E n ω₁ := fun n hn => hω₁tr ω n hωω₁ hn
+  have hR := hrep 2 φg ![ω, ω₁] ω₁ (by
     intro x _
-    by_cases hx1 : x = ω₁
-    · obtain ⟨p, hp⟩ := exists_ordPair hZ e x
-      refine ⟨p, (hψ_iff _ _).mpr (Or.inl ⟨hx1, hp⟩), fun q hq => ?_⟩
-      rcases (hψ_iff _ _).mp hq with ⟨_, hq1⟩ | ⟨hmem, _⟩ | ⟨hne, _⟩
-      · exact ordPair_unique hZ hq1 hp
-      · exact False.elim (hω₁_not_ω (hx1 ▸ hmem))
-      · exact absurd hx1 hne
-    · by_cases hxω : E x ω
-      · obtain ⟨s, hs, _⟩ := hω.2.1.2 x hxω
-        obtain ⟨p, hp⟩ := exists_ordPair hZ s x
-        refine ⟨p, (hψ_iff _ _).mpr (Or.inr (Or.inl ⟨hxω, s, hs, hp⟩)), fun q hq => ?_⟩
-        rcases (hψ_iff _ _).mp hq with ⟨heq, _⟩ | ⟨_, s', hs', hq2⟩ | ⟨_, hnot, _⟩
-        · exact absurd heq hx1
-        · have hs_eq : s' = s := succ_unique hZ hs' hs
-          subst hs_eq
-          exact ordPair_unique hZ hq2 hp
-        · exact absurd hxω hnot
-      · obtain ⟨p, hp⟩ := exists_ordPair hZ x x
-        refine ⟨p, (hψ_iff _ _).mpr (Or.inr (Or.inr ⟨hx1, hxω, hp⟩)), fun q hq => ?_⟩
-        rcases (hψ_iff _ _).mp hq with ⟨heq, _⟩ | ⟨hmem, _⟩ | ⟨_, _, hq3⟩
-        · exact absurd heq hx1
-        · exact absurd hmem hxω
-        · exact ordPair_unique hZ hq3 hp
-  obtain ⟨g, hg⟩ := hZ.2.2.2.2.2.2.2.2.1 3 ψ ![e, ω, ω₁] β hrep_uniq
-  have hgv : ∀ y x, GraphValue E g y x ↔
-      E x β ∧ ((x = ω₁ ∧ y = e) ∨ (E x ω ∧ IsSuccessor E y x) ∨ (x ≠ ω₁ ∧ ¬ E x ω ∧ y = x)) := by
-    intro y x
+    obtain ⟨w, hw⟩ := gv_total (E := E) (ω := ω) (ω₁ := ω₁) x
+    obtain ⟨p, hp⟩ := opair_exists hz x w
+    refine ⟨p, (sat_g' E x p ω ω₁).2 ⟨w, hp, hw⟩, fun y hy => ?_⟩
+    obtain ⟨w', hp', hw'⟩ := (sat_g' E x y ω ω₁).1 hy
+    rw [gv_func hz hw hw'] at hp
+    exact opair_unique hz hp' hp)
+  obtain ⟨f, hf⟩ := hR
+  have hgv : ∀ x w, GraphValue E f x w ↔ E x ω₁ ∧ gv E ω ω₁ x w := by
+    intro x w
     constructor
-    · rintro ⟨p, hpg, hp⟩
-      obtain ⟨x', hx'β, hψ⟩ := (hg p).mp hpg
-      rcases (hψ_iff x' p).mp hψ with ⟨rfl, hp'⟩ | ⟨hx'ω, s, hs, hp'⟩ | ⟨hne, hnot, hp'⟩
-      · obtain ⟨rfl, rfl⟩ := ordPair_inj hZ hp hp'
-        exact ⟨hx'β, Or.inl ⟨rfl, rfl⟩⟩
-      · obtain ⟨rfl, rfl⟩ := ordPair_inj hZ hp hp'
-        exact ⟨hx'β, Or.inr (Or.inl ⟨hx'ω, hs⟩)⟩
-      · obtain ⟨rfl, rfl⟩ := ordPair_inj hZ hp hp'
-        exact ⟨hx'β, Or.inr (Or.inr ⟨hne, hnot, rfl⟩)⟩
-    · rintro ⟨hxβ, (⟨hx1, hy1⟩ | ⟨hxω, hs⟩ | ⟨hne, hnot, hyx⟩)⟩
-      · obtain ⟨p, hp⟩ := exists_ordPair hZ y x
-        exact ⟨p, (hg p).mpr ⟨x, hxβ, (hψ_iff _ _).mpr (Or.inl ⟨hx1, hy1 ▸ hp⟩)⟩, hp⟩
-      · obtain ⟨p, hp⟩ := exists_ordPair hZ y x
-        exact ⟨p, (hg p).mpr ⟨x, hxβ, (hψ_iff _ _).mpr (Or.inr (Or.inl ⟨hxω, y, hs, hp⟩))⟩, hp⟩
-      · obtain ⟨p, hp⟩ := exists_ordPair hZ y x
-        exact ⟨p, (hg p).mpr ⟨x, hxβ, (hψ_iff _ _).mpr (Or.inr (Or.inr ⟨hne, hnot, hyx ▸ hp⟩))⟩, hp⟩
-  refine ⟨g, ⟨?_, ?_⟩, ?_⟩
-  · intro p hpg
-    obtain ⟨x, hxβ, hψ⟩ := (hg p).mp hpg
-    rcases (hψ_iff x p).mp hψ with ⟨hx1, hp⟩ | ⟨hxω, s, hs, hp⟩ | ⟨hne, hnot, hp⟩
-    · exact ⟨e, x, hωsub e heω, hxβ, hp⟩
-    · obtain ⟨s', hs', hs'ω⟩ := hω.2.1.2 x hxω
-      have : s = s' := succ_unique hZ hs hs'
-      subst this
-      exact ⟨s, x, hωsub s hs'ω, hxβ, hp⟩
-    · have hxω₁ : E x ω₁ := ((hβ x).mp hxβ).resolve_right hne
-      exact ⟨x, x, hxω₁, hxβ, hp⟩
-  · intro y hyω₁
-    by_cases hyω : E y ω
-    · rcases omega_zero_or_succ hZ hω he heω y hyω with hye | ⟨z, hzω, hz⟩
-      · refine ⟨ω₁, ⟨(hβ ω₁).mpr (Or.inr rfl), (hgv y ω₁).mpr ⟨(hβ ω₁).mpr (Or.inr rfl), Or.inl ⟨rfl, hye⟩⟩⟩, ?_⟩
-        rintro x' ⟨_, hgv'⟩
-        rcases ((hgv y x').mp hgv').2 with ⟨rfl, _⟩ | ⟨_, hs⟩ | ⟨_, hnot, rfl⟩
-        · rfl
-        · exact False.elim (he x' (hye ▸ (hs x').mpr (Or.inr rfl)))
-        · exact absurd hyω hnot
-      · have hzβ : E z β := (hβ z).mpr (Or.inl (hωsub z hzω))
-        refine ⟨z, ⟨hzβ, (hgv y z).mpr ⟨hzβ, Or.inr (Or.inl ⟨hzω, hz⟩)⟩⟩, ?_⟩
-        rintro x' ⟨_, hgv'⟩
-        rcases ((hgv y x').mp hgv').2 with ⟨_, rfl⟩ | ⟨_, hs'⟩ | ⟨_, hnot, rfl⟩
-        · exact False.elim (he z ((hz z).mpr (Or.inr rfl)))
-        · exact succ_inj hZ hs' hz
-        · exact absurd hyω hnot
-    · have hyβ : E y β := (hβ y).mpr (Or.inl hyω₁)
-      have hyne : y ≠ ω₁ := fun h => irrefl_of_zfc hZ ω₁ (h ▸ hyω₁)
-      refine ⟨y, ⟨hyβ, (hgv y y).mpr ⟨hyβ, Or.inr (Or.inr ⟨hyne, hyω, rfl⟩)⟩⟩, ?_⟩
-      rintro x' ⟨_, hgv'⟩
-      rcases ((hgv y x').mp hgv').2 with ⟨_, rfl⟩ | ⟨hx'ω, hs'⟩ | ⟨_, _, rfl⟩
-      · exact absurd heω hyω
-      · obtain ⟨s', hs'', hs'ω⟩ := hω.2.1.2 x' hx'ω
-        have : y = s' := succ_unique hZ hs' hs''
-        exact absurd (this ▸ hs'ω) hyω
-      · rfl
-  · intro x hxβ
-    by_cases hx1 : x = ω₁
-    · refine ⟨e, ⟨hωsub e heω, (hgv e x).mpr ⟨hxβ, Or.inl ⟨hx1, rfl⟩⟩⟩, ?_⟩
-      rintro y' ⟨_, hgv'⟩
-      rcases ((hgv y' x).mp hgv').2 with ⟨_, rfl⟩ | ⟨hmem, _⟩ | ⟨hne, _⟩
-      · rfl
-      · exact False.elim (hω₁_not_ω (hx1 ▸ hmem))
-      · exact absurd hx1 hne
-    · by_cases hxω : E x ω
-      · obtain ⟨s, hs, hsω⟩ := hω.2.1.2 x hxω
-        refine ⟨s, ⟨hωsub s hsω, (hgv s x).mpr ⟨hxβ, Or.inr (Or.inl ⟨hxω, hs⟩)⟩⟩, ?_⟩
-        rintro y' ⟨_, hgv'⟩
-        rcases ((hgv y' x).mp hgv').2 with ⟨heq, _⟩ | ⟨_, hs'⟩ | ⟨_, hnot, _⟩
-        · exact absurd heq hx1
-        · exact succ_unique hZ hs' hs
-        · exact absurd hxω hnot
-      · have hxω₁ : E x ω₁ := ((hβ x).mp hxβ).resolve_right hx1
-        refine ⟨x, ⟨hxω₁, (hgv x x).mpr ⟨hxβ, Or.inr (Or.inr ⟨hx1, hxω, rfl⟩)⟩⟩, ?_⟩
-        rintro y' ⟨_, hgv'⟩
-        rcases ((hgv y' x).mp hgv').2 with ⟨heq, _⟩ | ⟨hmem, _⟩ | ⟨_, _, rfl⟩
-        · exact absurd heq hx1
-        · exact absurd hmem hxω
-        · rfl
+    · rintro ⟨p, hpf, hp⟩
+      obtain ⟨x', hx', hsat⟩ := (hf p).1 hpf
+      obtain ⟨w', hp', hw'⟩ := (sat_g' E x' p ω ω₁).1 hsat
+      obtain ⟨h1, h2⟩ := opair_inj hz hp hp'
+      rw [h1, h2]
+      exact ⟨hx', hw'⟩
+    · rintro ⟨hx, hw⟩
+      obtain ⟨p, hp⟩ := opair_exists hz x w
+      exact ⟨p, (hf p).2 ⟨x, hx, (sat_g' E x p ω ω₁).2 ⟨w, hp, hw⟩⟩, hp⟩
+  have hgs : ∀ x w, E x ω₁ → gv E ω ω₁ x w → E w s := by
+    intro x w hx hw
+    rcases hw with ⟨-, hw⟩ | ⟨n, hn, -, hw⟩ | ⟨-, -, hw⟩
+    · rw [hw]; exact (hs ω₁).2 (Or.inr rfl)
+    · rw [hw]; exact (hs n).2 (Or.inl (hsubω n hn))
+    · rw [hw]; exact (hs x).2 (Or.inl hx)
+  have hempty_eq : ∀ x, (∀ z, ¬ E z x) → x = e := fun x hx =>
+    hext x e (fun z => ⟨fun h => absurd h (hx z), fun h => absurd h (he z)⟩)
+  have heω₁ := hsubω e heω
+  refine ⟨f, ⟨fun p hp => ?_, fun x hx => ?_⟩, fun y hy => ?_⟩
+  · obtain ⟨x, hx, hsat⟩ := (hf p).1 hp
+    obtain ⟨w, hpw, hw⟩ := (sat_g' E x p ω ω₁).1 hsat
+    exact ⟨x, w, hx, hgs x w hx hw, hpw⟩
+  · obtain ⟨w, hw⟩ := gv_total (E := E) (ω := ω) (ω₁ := ω₁) x
+    refine ⟨w, ⟨hgs x w hx hw, (hgv x w).2 ⟨hx, hw⟩⟩, fun w' hw' => ?_⟩
+    exact gv_func hz ((hgv x w').1 hw'.2).2 hw
+  · rcases (hs y).1 hy with hyω₁ | hyeq
+    · by_cases hyω : E y ω
+      · obtain ⟨t, ht, htω⟩ := hsuc y hyω
+        refine ⟨t, ⟨hsubω t htω, (hgv t y).2 ⟨hsubω t htω,
+          Or.inr (Or.inl ⟨y, hyω, ht, rfl⟩)⟩⟩, ?_⟩
+        rintro x ⟨hx, hgx⟩
+        rcases ((hgv x y).1 hgx).2 with ⟨-, hw⟩ | ⟨n, hn, hxs, hw⟩ | ⟨hne, hns, hw⟩
+        · exfalso
+          have h1 : E ω₁ ω := by rw [← hw]; exact hyω
+          exact asym hz hωω₁ h1
+        · rw [← hw] at hxs
+          exact succ_unique hz hxs ht
+        · exfalso
+          have hxω : E x ω := by rw [← hw]; exact hyω
+          rcases omega_cases hz hω' x hxω with h | ⟨m, hm, hxm⟩
+          · exact hne h
+          · exact hns ⟨m, hm, hxm⟩
+      · refine ⟨y, ⟨hyω₁, (hgv y y).2 ⟨hyω₁, Or.inr (Or.inr ⟨?_, ?_, rfl⟩)⟩⟩, ?_⟩
+        · intro hemp
+          apply hyω
+          rw [hempty_eq y hemp]
+          exact heω
+        · rintro ⟨n, hn, hyn⟩
+          obtain ⟨t, ht, htω⟩ := hsuc n hn
+          apply hyω
+          rw [← succ_unique hz ht hyn]
+          exact htω
+        · rintro x ⟨hx, hgx⟩
+          rcases ((hgv x y).1 hgx).2 with ⟨-, hw⟩ | ⟨n, hn, -, hw⟩ | ⟨-, -, hw⟩
+          · exfalso
+            rw [hw] at hyω₁
+            exact irrefl hz ω₁ hyω₁
+          · exfalso
+            apply hyω
+            rw [hw]
+            exact hn
+          · exact hw.symm
+    · refine ⟨e, ⟨heω₁, (hgv e y).2 ⟨heω₁, Or.inl ⟨he, hyeq⟩⟩⟩, ?_⟩
+      rintro x ⟨hx, hgx⟩
+      rcases ((hgv x y).1 hgx).2 with ⟨hemp, -⟩ | ⟨n, hn, -, hw⟩ | ⟨-, -, hw⟩
+      · exact hempty_eq x hemp
+      · exfalso
+        rw [hyeq] at hw
+        have h1 : E ω₁ ω := by rw [hw]; exact hn
+        exact asym hz hωω₁ h1
+      · exfalso
+        rw [hyeq] at hw
+        have h1 : E ω₁ ω₁ := by rw [hw] at hx ⊢; exact hx
+        exact irrefl hz ω₁ h1
 
--- Restricting a PairPartition from β to any α ⊆ β
-private lemma pairPartition_mono {E : Membership} (hZ : ModelsZFC E) {κ α β : ℕ}
-    (hsub : IsSubset E α β) (hpart : PairPartition E κ β) : PairPartition E κ α := by
+/-- Restriction of a homogeneous set of order type `β` to an initial segment `α ∈ β`. -/
+theorem restrict (hz : ModelsZFC E) {κ α β : ℕ} (hp : PairPartition E κ β) (hαβ : E α β)
+    (hβtr : IsTransitiveSet E β) : PairPartition E κ α := by
+  have hz0 := hz
+  obtain ⟨-, -, -, -, -, -, -, hsep, -⟩ := hz0
   intro red hred
-  obtain ⟨H, hHsub, ⟨f, hf, hf_surj, hf_ord⟩, color, hcol⟩ := hpart red hred
-  -- H' = {x ∈ H | ∃ i ∈ α, ∃ p ∈ f, IsOrderedPair E p i x}
-  let φH : setLanguage.Formula (Fin 3) :=
-    BoundedFormula.ex (memF (vB (Fin.last 0)) (liftTm (vF 1)) ⊓
-      BoundedFormula.ex (memF (vB (Fin.last 1)) (liftTm (liftTm (vF 2))) ⊓
-        isOrdPairF (vB (Fin.last 1)) (vB (Fin.castSucc (Fin.last 0))) (liftTm (liftTm (vF 0)))))
-  obtain ⟨H', hH'⟩ := hZ.2.2.2.2.2.2.2.1 2 φH ![α, f] H
-  have hH'_iff : ∀ x, E x H' ↔ E x H ∧ ∃ i, E i α ∧ GraphValue E f i x := by
-    intro x
-    rw [hH' x]
-    simp only [Satisfies, Formula.Realize, φH, BoundedFormula.realize_ex, BoundedFormula.realize_inf,
-      realize_memF, realize_isOrdPairF, vF, vB, liftTm, Term.realize_var,
-      Sum.elim_inl, Sum.elim_inr, Fin.snoc_last, Fin.snoc_castSucc, GraphValue]
-    simp
-  -- f' = {p ∈ f | ∃ i ∈ α, ∃ x ∈ H, IsOrderedPair E p i x}
-  let φf : setLanguage.Formula (Fin 3) :=
-    BoundedFormula.ex (memF (vB (Fin.last 0)) (liftTm (vF 1)) ⊓
-      BoundedFormula.ex (memF (vB (Fin.last 1)) (liftTm (liftTm (vF 2))) ⊓
-        isOrdPairF (liftTm (liftTm (vF 0))) (vB (Fin.castSucc (Fin.last 0))) (vB (Fin.last 1))))
-  obtain ⟨f', hf'⟩ := hZ.2.2.2.2.2.2.2.1 2 φf ![α, H] f
-  have hf'_iff : ∀ p, E p f' ↔ E p f ∧ ∃ i, E i α ∧ ∃ x, E x H ∧ IsOrderedPair E p i x := by
-    intro p
-    rw [hf' p]
-    simp only [Satisfies, Formula.Realize, φf, BoundedFormula.realize_ex, BoundedFormula.realize_inf,
-      realize_memF, realize_isOrdPairF, vF, vB, liftTm, Term.realize_var,
-      Sum.elim_inl, Sum.elim_inr, Fin.snoc_last, Fin.snoc_castSucc]
-    simp
-  have hgv' : ∀ i x, GraphValue E f' i x ↔ E i α ∧ E x H ∧ GraphValue E f i x := by
+  obtain ⟨H, hHκ, ⟨f, ⟨hf1, hf2⟩, hfinj, hford⟩, color, hcol⟩ := hp red hred
+  have hsubα : ∀ i, E i α → E i β := fun i hi => hβtr α i hαβ hi
+  obtain ⟨H', hH'⟩ := hsep 2 φh ![α, f] H
+  obtain ⟨f', hf'⟩ := hsep 1 φf (fun _ => α) f
+  have hgv' : ∀ i x, GraphValue E f' i x ↔ GraphValue E f i x ∧ E i α := by
     intro i x
     constructor
-    · rintro ⟨p, hpf', hp⟩
-      obtain ⟨hpf, i', hi'α, x', hx'H, hp'⟩ := (hf'_iff p).mp hpf'
-      obtain ⟨rfl, rfl⟩ := ordPair_inj hZ hp hp'
-      exact ⟨hi'α, hx'H, p, hpf, hp⟩
-    · rintro ⟨hiα, hxH, p, hpf, hp⟩
-      exact ⟨p, (hf'_iff p).mpr ⟨hpf, i, hiα, x, hxH, hp⟩, hp⟩
-  refine ⟨H', fun x hx => hHsub x ((hH'_iff x).mp hx).1, ⟨f', ⟨?_, ?_⟩, ?_, ?_⟩, color, ?_⟩
-  · intro p hpf'
-    obtain ⟨hpf, i, hiα, x, hxH, hp⟩ := (hf'_iff p).mp hpf'
-    exact ⟨i, x, hiα, (hH'_iff x).mpr ⟨hxH, i, hiα, p, hpf, hp⟩, hp⟩
-  · intro i hiα
-    obtain ⟨y, ⟨hyH, hgy⟩, hy_uniq⟩ := hf.2 i (hsub i hiα)
-    refine ⟨y, ⟨(hH'_iff y).mpr ⟨hyH, i, hiα, hgy⟩, (hgv' i y).mpr ⟨hiα, hyH, hgy⟩⟩, ?_⟩
-    rintro y' ⟨hy'H', hgy'⟩
-    exact hy_uniq y' ⟨((hH'_iff y').mp hy'H').1, ((hgv' i y').mp hgy').2.2⟩
-  · intro x hxH'
-    obtain ⟨hxH, i, hiα, hgi⟩ := (hH'_iff x).mp hxH'
-    obtain ⟨i0, ⟨hi0β, hgi0⟩, hi0_uniq⟩ := hf_surj x hxH
-    have hi_eq : i = i0 := hi0_uniq i ⟨hsub i hiα, hgi⟩
-    subst hi_eq
-    refine ⟨i, ⟨hiα, (hgv' i x).mpr ⟨hiα, hxH, hgi⟩⟩, ?_⟩
-    rintro i' ⟨hi'α, hgi'⟩
-    exact hi0_uniq i' ⟨hsub i' hi'α, ((hgv' i' x).mp hgi').2.2⟩
-  · intro i j x y hiα hjα hix hjy
-    exact hf_ord i j x y (hsub i hiα) (hsub j hjα)
-      ((hgv' i x).mp hix).2.2 ((hgv' j y).mp hjy).2.2
-  · intro x y hxH' hyH' hne
-    exact hcol x y ((hH'_iff x).mp hxH').1 ((hH'_iff y).mp hyH').1 hne
+    · rintro ⟨p, hpf', hpix⟩
+      obtain ⟨hpf, hsat⟩ := (hf' p).1 hpf'
+      obtain ⟨i', hi', x', hp'⟩ := (sat_f E p α).1 hsat
+      have hii : i = i' := (opair_inj hz hpix hp').1
+      refine ⟨⟨p, hpf, hpix⟩, ?_⟩
+      rw [hii]
+      exact hi'
+    · rintro ⟨⟨p, hpf, hpix⟩, hi⟩
+      exact ⟨p, (hf' p).2 ⟨hpf, (sat_f E p α).2 ⟨i, hi, x, hpix⟩⟩, hpix⟩
+  refine ⟨H', fun x hx => hHκ x ((hH' x).1 hx).1,
+    ⟨f', ⟨fun p hp => ?_, fun i hi => ?_⟩, fun x hx => ?_,
+      fun i j x y hi hj hix hjy => ?_⟩,
+    color, fun x y hx hy hxy => hcol x y ((hH' x).1 hx).1 ((hH' y).1 hy).1 hxy⟩
+  · obtain ⟨hpf, hsat⟩ := (hf' p).1 hp
+    obtain ⟨i, hi, x, hpix⟩ := (sat_f E p α).1 hsat
+    obtain ⟨i', x', -, hx', hp'⟩ := hf1 p hpf
+    obtain ⟨-, e2⟩ := opair_inj hz hpix hp'
+    refine ⟨i, x, hi, (hH' x).2 ⟨?_, (sat_h E x α f).2 ⟨i, hi, p, hpf, hpix⟩⟩, hpix⟩
+    rw [e2]
+    exact hx'
+  · obtain ⟨y, ⟨hyH, hgy⟩, huniq⟩ := hf2 i (hsubα i hi)
+    refine ⟨y, ⟨(hH' y).2 ⟨hyH, (sat_h E y α f).2 ⟨i, hi, hgy⟩⟩, (hgv' i y).2 ⟨hgy, hi⟩⟩,
+      fun y' hy' => ?_⟩
+    exact huniq y' ⟨((hH' y').1 hy'.1).1, ((hgv' i y').1 hy'.2).1⟩
+  · obtain ⟨hxH, hsat⟩ := (hH' x).1 hx
+    obtain ⟨i, hi, hgi⟩ := (sat_h E x α f).1 hsat
+    refine ⟨i, ⟨hi, (hgv' i x).2 ⟨hgi, hi⟩⟩, fun i' hi' => ?_⟩
+    obtain ⟨hgi', hi'α⟩ := (hgv' i' x).1 hi'.2
+    exact (hfinj x hxH).unique ⟨hsubα i' hi'α, hgi'⟩ ⟨hsubα i hi, hgi⟩
+  · exact hford i j x y (hsubα i hi) (hsubα j hj) ((hgv' i x).1 hix).1 ((hgv' j y).1 hjy).1
 
-end OMA_E1170_H2
+end
 
+end OMA.E1170T
+
+open OMA.S_erdos_1170 OMA.E1170T in
 theorem OMA.solution : OMA.R_erdos_1170_R2.H2 := by
-  intro E hZ ω ω₁ ω₂ hω hω₁ hω₂ hpart α hαω₂
-  have hω₂_ord : IsOrdinal E ω₂ := hω₂.1.1
-  have hω₁_ord : IsOrdinal E ω₁ := hω₁.1.1
+  intro E hz ω ω₁ ω₂ hω hω₁ hω₂ hpart α hα
+  obtain ⟨s, hs⟩ := succ_exists hz ω₁
+  have hω₂c : IsCardinal E ω₂ := hω₂.1
   have hω₁ω₂ : E ω₁ ω₂ := hω₂.2.1
-  have hbelow : IsSubset E α ω₁ → PairPartition E ω₂ α := by
-    intro hαsub
-    obtain ⟨β, hβ⟩ := OMA_E1170_H2.exists_succ hZ ω₁
-    have hβsub : IsSubset E β ω₂ := by
-      intro x hx
-      rcases (hβ x).mp hx with hx1 | rfl
-      · exact hω₂_ord.1 ω₁ x hω₁ω₂ hx1
-      · exact hω₁ω₂
-    have hβ_trans : IsTransitiveSet E β := by
-      intro x y hx hy
-      rcases (hβ x).mp hx with hx1 | rfl
-      · exact (hβ y).mpr (Or.inl (hω₁_ord.1 x y hx1 hy))
-      · exact (hβ y).mpr (Or.inl hy)
-    let φS : setLanguage.Formula (Fin 2) :=
-      (OMA_E1170_H2.memF (OMA_E1170_H2.vF 0) (OMA_E1170_H2.vF 1)).not
-    obtain ⟨S, hS⟩ := hZ.2.2.2.2.2.2.2.1 1 φS ![β] ω₂
-    have hS_iff : ∀ x, E x S ↔ E x ω₂ ∧ ¬ E x β := by
-      intro x
-      rw [hS x]
-      simp only [Satisfies, Formula.Realize, φS, BoundedFormula.realize_not,
-        OMA_E1170_H2.realize_memF, OMA_E1170_H2.vF, Term.realize_var, Sum.elim_inl]
-      simp
-    have hβω₂ : E β ω₂ := by
-      by_cases hSne : ∃ x, E x S
-      · obtain ⟨m, hmS, hmin⟩ := hZ.2.2.2.2.2.2.1 S hSne
-        obtain ⟨hmω₂, hm_notβ⟩ := (hS_iff m).mp hmS
-        have hmeq : β = m := by
-          apply hZ.1 β m
-          intro z
-          constructor
-          · intro hzβ
-            have hzω₂ : E z ω₂ := hβsub z hzβ
-            rcases hω₂_ord.2.2 z m hzω₂ hmω₂ with rfl | hzm | hmz
-            · exact absurd hzβ hm_notβ
-            · exact hzm
-            · exact absurd (hβ_trans z m hzβ hmz) hm_notβ
-          · intro hzm
-            have hzω₂ : E z ω₂ := hω₂_ord.1 m z hmω₂ hzm
-            by_contra hz_notβ
-            exact hmin z ((hS_iff z).mpr ⟨hzω₂, hz_notβ⟩) hzm
-        exact hmeq ▸ hmω₂
-      · exfalso
-        have hω₂eq : β = ω₂ := by
-          apply hZ.1 β ω₂
-          intro z
-          exact ⟨hβsub z, fun hz => by
-            by_contra hnot
-            exact hSne ⟨z, (hS_iff z).mpr ⟨hz, hnot⟩⟩⟩
-        have hbij := OMA_E1170_H2.hasBijection_succ_of_omega hZ hω hω₁_ord hω₁.2.1 hβ
-        rw [hω₂eq] at hbij
-        exact hω₂.1.2 ω₁ hω₁ω₂ hbij
-    exact OMA_E1170_H2.pairPartition_mono hZ (fun x hx => (hβ x).mpr (Or.inl (hαsub x hx)))
-      (hpart β ((hβ ω₁).mpr (Or.inr rfl)) hβω₂)
-  rcases hω₂_ord.2.2 α ω₁ hαω₂ hω₁ω₂ with hEq | hαω₁ | hω₁α
-  · exact hbelow (fun x hx => hEq ▸ hx)
-  · exact hbelow (fun x hx => hω₁_ord.1 α x hαω₁ hx)
-  · exact hpart α hω₁α hαω₂
+  have hω₂ord : IsOrdinal E ω₂ := hω₂c.1
+  have hso : E s ω₂ := by
+    rcases succ_mem_or_eq hz hω₂ord hω₁ω₂ hs with h | h
+    · exact h
+    · exfalso
+      apply hω₂c.2 ω₁ hω₁ω₂
+      rw [← h]
+      exact bij hz hω hω₁ hs
+  have hω₁s : E ω₁ s := (hs ω₁).2 (Or.inr rfl)
+  have hstr : IsTransitiveSet E s := hω₂ord.2.1 s hso
+  rcases hω₂ord.2.2 α ω₁ hα hω₁ω₂ with h | h | h
+  · have hαs : E α s := by rw [h]; exact hω₁s
+    exact restrict hz (hpart s hω₁s hso) hαs hstr
+  · exact restrict hz (hpart s hω₁s hso) ((hs α).2 (Or.inl h)) hstr
+  · exact hpart α h hα

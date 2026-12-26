@@ -5,7 +5,7 @@
  * (lib/cs-core.ts). One difference: no checking program exists yet for chemistry answers sent as a file, so such a problem
  * is listed with "Checker not ready yet" and the desk does not hand it out.
  */
-import { CHECK as CS_CHECK, CS_CHECKS, CS_DIFFICULTIES, DIFFICULTY, LEAN_STATE, POINTS as CS_POINTS, csLeanNotes, leanState, onlyLean, type CsCheck, type CsProblem } from "@/lib/cs-core";
+import { CHECK as CS_CHECK, CS_CHECKS, CS_DIFFICULTIES, DIFFICULTY, LEAN_STATE, POINTS as CS_POINTS, CHECKING, PROVED, csLeanNotes, leanState, onlyLean, type CsCheck, type CsProblem } from "@/lib/cs-core";
 
 export type ChemProblem = CsProblem;
 /** A chemistry question that the site already has in another catalogue: linked, not listed twice (content/chemistry/existing.json). */
@@ -14,7 +14,7 @@ export type ChemExisting = { id: string; title: string; section?: "physics" | "b
 export const existingPath = (p: ChemExisting): string => `${p.section ? `/${p.section}` : ""}/p/${encodeURIComponent(p.id)}`;
 /** An accepted answer (content/chemistry/results.json). */
 export type ChemResult = { problem: string; by: string[]; pr: number; date: string; summary: string; signed_off?: boolean };
-export type ChemStatus = "open" | "solved" | "withdrawn";
+export type ChemStatus = "open" | "checking" | "solved" | "withdrawn";
 /** What the site knows about a problem beyond its entry (lib/chemistry.ts chemExtras). */
 export type ChemExtras = {
   results?: ChemResult[];
@@ -22,20 +22,17 @@ export type ChemExtras = {
   onMain?: boolean;
   /** Lean: false while the problem is not on the mathematics desk, which hands Lean problems out */
   listed?: boolean;
-  /** Lean: a proof of its statement (or of the negation) was accepted. "settled" as the mathematics catalogue counts it (lib/catalog.ts
-   * isSolvedHere); "misstated" when the review found that the statement proved is not the problem */
-  proved?: "settled" | "misstated";
+  /** Lean: a proof of its statement (or of the negation) was accepted, as lib/outcome.ts judges it (lib/cs-core.ts has the same). "settled": the
+   * review of the statement is done; "pending": not reviewed yet, so not called solved; "misstated": the statement proved is not the problem */
+  proved?: "settled" | "pending" | "misstated";
 };
 
+/** "checking": Lean accepted a proof and nobody has confirmed its statement yet. Not solved, and not handed out either. */
 export const chemStatusOf = (p: Pick<ChemProblem, "id" | "withdrawn">, results: ChemResult[], proved?: ChemExtras["proved"]): ChemStatus =>
-  p.withdrawn ? "withdrawn" : proved === "settled" || results.some((r) => r.problem === p.id && r.signed_off) ? "solved" : "open";
-export const STATUS: Record<ChemStatus, string> = { open: "Open", solved: "Solved", withdrawn: "Withdrawn" };
+  p.withdrawn ? "withdrawn" : proved === "settled" || results.some((r) => r.problem === p.id && r.signed_off) ? "solved" : proved === "pending" ? "checking" : "open";
+export const STATUS: Record<ChemStatus, string> = { open: "Open", checking: CHECKING, solved: "Solved", withdrawn: "Withdrawn" };
 
-/** What the page and the brief say of a problem that has a Lean proof; its page in the mathematics catalogue (/p/<id>) has the rest. */
-export const PROVED: Record<NonNullable<ChemExtras["proved"]>, { title: string; text: string }> = {
-  settled: { title: "This problem is solved", text: "Lean accepted a proof of its formal statement, or of the negation. The proof, who wrote it and where the review of the statement stands are on its proof page. It is no longer handed out." },
-  misstated: { title: "The problem is still open, but it is not handed out now", text: "Lean accepted a proof, and the review then found that the formal statement does not say what the problem says." },
-};
+export { PROVED };
 
 export const OPEN = {
   title: "Answers are open",

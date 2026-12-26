@@ -1,59 +1,32 @@
 import OMAStatements.S_mo_74255
 
-open AddMonoidAlgebra OMA.S_mo_74255
-
+open AddMonoidAlgebra OMA.S_mo_74255 in
 theorem OMA.solution : type_of% @OMA.S_mo_74255.main := by
   classical
   intro K M A W _ _ _ _ w B h
-  have hw (u : M) : w (B u) = 0 := (h _).2 ⟨u, rfl⟩
-  let s : A → M := fun a => if ha : w a = 0 then ((h a).1 ha).choose else 0
-  have hs (a : A) (ha : w a = 0) : B (s a) = a := by
-    simpa only [s, dif_pos ha] using ((h a).1 ha).choose_spec
-  constructor
-  · intro p
-    constructor
-    · intro hp
-      let f : A × W → A := fun x => if x.2 = 0 then B (s x.1) else x.1
-      refine ⟨mapDomain s p, ?_⟩
-      change mapDomain B (mapDomain s p) = p
-      calc
-        _ = mapDomain f (mapDomain (fun a => (a, (0 : W))) p) := by
-          clear hp
-          induction p using AddMonoidAlgebra.induction_linear with
-          | zero => simp
-          | add x y hx hy => simp only [mapDomain_add, hx, hy]
-          | single a r => simp [f]
-        _ = mapDomain f (mapDomain (fun a => (a, w a)) p) := congrArg (mapDomain f) hp.symm
-        _ = p := by
-          clear hp
-          induction p using AddMonoidAlgebra.induction_linear with
-          | zero => simp
-          | add x y hx hy => simp only [mapDomain_add, hx, hy]
-          | single a r => by_cases ha : w a = 0 <;> simp [f, ha, hs a]
-    · rintro ⟨q, rfl⟩
-      change invariant w (mapDomain B q)
-      unfold invariant
-      induction q using AddMonoidAlgebra.induction_linear with
-      | zero => simp
-      | add x y hx hy => simp only [mapDomain_add, hx, hy]
-      | single a r => simp [hw]
-  · apply le_antisymm
-    · intro q hq
-      change mapDomain B q = 0 at hq
-      have aux (p : AddMonoidAlgebra K M) :
-          p - mapDomain s (mapDomain B p) ∈ Ideal.span (relations K B) := by
-        induction p using AddMonoidAlgebra.induction_linear with
-        | zero => simp
-        | add x y hx hy =>
-          rw [mapDomain_add, mapDomain_add, add_sub_add_comm]
-          exact Ideal.add_mem _ hx hy
-        | single u r =>
-          have hr : single u (1 : K) - single (s (B u)) 1 ∈ Ideal.span (relations K B) :=
-            Ideal.subset_span ⟨u, s (B u), (hs _ (hw u)).symm, rfl⟩
-          simpa [mul_sub] using Ideal.mul_mem_left _ (single (0 : M) r) hr
-      simpa [hq] using aux q
-    · rw [Ideal.span_le]
-      rintro p ⟨u, v, huv, rfl⟩
-      rw [SetLike.mem_coe, RingHom.mem_ker, map_sub]
-      change mapDomain B (single u (1 : K)) - mapDomain B (single v 1) = 0
-      simp [huv]
+  let s := Function.invFun B
+  have hs a ha : B (s a) = a := Function.invFun_eq ((h a).1 ha)
+  let f := fun x : A × W => if x.2 = 0 then B (s x.1) else x.1
+  refine ⟨fun p => ⟨fun hp => ⟨mapDomain s p, ?_⟩, ?_⟩, le_antisymm (fun q hq => ?_) ?_⟩
+  · calc
+      _ = mapDomain f (mapDomain (·, 0) p) := by
+        ext : 1
+        simp [← Finsupp.mapDomain_comp, Function.comp_def, f]
+      _ = _ := congrArg (mapDomain f) hp.symm
+      _ = p := by
+        clear hp h
+        induction p using induction_linear <;> simp_all +contextual [mapDomain_add, f]
+  · rintro ⟨q, rfl⟩
+    ext : 1
+    simp [← Finsupp.mapDomain_comp, Function.comp_def, fun u => (h (B u)).2 ⟨u, rfl⟩]
+  · rw [show q = q - mapDomain s (mapDomain B q) by simp_all]
+    clear hq
+    induction q using induction_linear with
+    | zero => simp
+    | add x y hx hy => simp only [mapDomain_add, add_sub_add_comm, Ideal.add_mem _ hx hy]
+    | single u r =>
+      simpa [mul_sub] using Ideal.mul_mem_left _ (single 0 r)
+        (Ideal.subset_span (s := relations K B) ⟨u, s (B u), (Function.invFun_eq ⟨u, rfl⟩).symm, rfl⟩)
+  · rw [Ideal.span_le]
+    rintro _ ⟨u, v, h, rfl⟩
+    exact (RingHom.sub_mem_ker_iff _).2 (by simp [h])

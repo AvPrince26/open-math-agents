@@ -1,288 +1,273 @@
 import OMAStatements.S_mo_391026
-import Mathlib
+
 -- Credit: @pankajarm
 
-namespace OMA.P391026
-open CategoryTheory CategoryTheory.Limits Simplicial Opposite
+open CategoryTheory CategoryTheory.Limits Opposite Simplicial
 open OMA.S_mo_391026
+
+namespace OMA.P_mo_391026
 
 universe u
 
 variable {C D : Type u} [SmallCategory C] [SmallCategory D]
 
-theorem cc_nat {F G : C ⥤ D} (α : F ⟶ G) :
-    F.mapConnectedComponents = G.mapConnectedComponents := by
-  funext x
-  induction x using Quotient.inductionOn with
-  | h c => exact Quotient.sound (Zigzag.of_hom (α.app c))
+def component (x : C) : ConnectedComponents C :=
+  Quotient.mk (Zigzag.setoid C) x
 
-theorem cc_comp {E : Type u} [SmallCategory E] (F : C ⥤ D) (G : D ⥤ E)
-    (x : ConnectedComponents C) :
-    (F ⋙ G).mapConnectedComponents x = G.mapConnectedComponents (F.mapConnectedComponents x) := by
-  induction x using Quotient.inductionOn
-  rfl
+lemma component_eq {x y : C} (f : x ⟶ y) : component x = component y :=
+  Quotient.sound (Zigzag.of_hom f)
 
-theorem cc_id (x : ConnectedComponents C) : (𝟭 C).mapConnectedComponents x = x := by
-  induction x using Quotient.inductionOn
-  rfl
-
-theorem adj_bij_left {F : C ⥤ D} {G : D ⥤ C} (adj : F ⊣ G) :
-    Function.Bijective F.mapConnectedComponents := by
-  have h1 : ∀ x, G.mapConnectedComponents (F.mapConnectedComponents x) = x := by
-    intro x; rw [← cc_comp, ← cc_nat adj.unit, cc_id]
-  have h2 : ∀ y, F.mapConnectedComponents (G.mapConnectedComponents y) = y := by
-    intro y; rw [← cc_comp, cc_nat adj.counit, cc_id]
-  exact ⟨Function.LeftInverse.injective h1, Function.RightInverse.surjective h2⟩
-
-theorem adj_bij_right {F : C ⥤ D} {G : D ⥤ C} (adj : G ⊣ F) :
-    Function.Bijective F.mapConnectedComponents := by
-  have h1 : ∀ x, G.mapConnectedComponents (F.mapConnectedComponents x) = x := by
-    intro x; rw [← cc_comp, cc_nat adj.counit, cc_id]
-  have h2 : ∀ y, F.mapConnectedComponents (G.mapConnectedComponents y) = y := by
-    intro y; rw [← cc_comp, ← cc_nat adj.unit, cc_id]
-  exact ⟨Function.LeftInverse.injective h1, Function.RightInverse.surjective h2⟩
-
-theorem adj_initial {F : C ⥤ D} {G : D ⥤ C} (adj : F ⊣ G) (h : HasInitial C) : HasInitial D := by
-  have := adj.leftAdjoint_preservesColimits
-  exact (IsInitial.isInitialObj F (⊥_ C) initialIsInitial).hasInitial
-
-theorem adj_terminal {F : C ⥤ D} {G : D ⥤ C} (adj : G ⊣ F) (h : HasTerminal C) :
-    HasTerminal D := by
-  have := adj.rightAdjoint_preservesLimits
-  exact (IsTerminal.isTerminalObj F (⊤_ C) terminalIsTerminal).hasTerminal
-
-theorem mapπ₀_eq {X Y : SSet.{u}} {f g : X ⟶ Y} (H : SSet.Homotopy f g) :
-    SSet.mapπ₀ f = SSet.mapπ₀ g := by
-  funext x
-  induction x with
-  | mk x =>
-    let K := H.toSimplicialObjectHomotopy
-    have h0 := ConcreteCategory.congr_hom (K.h_zero_comp_δ_zero 0) x
-    have h1 := ConcreteCategory.congr_hom (K.h_last_comp_δ_last 0) x
-    simp only [types_comp_apply] at h0 h1
-    rw [SSet.mapπ₀_mk, SSet.mapπ₀_mk, ← h0, ← h1]
-    exact SSet.π₀.sound (SSet.Edge.mk' _)
-
-theorem mapπ₀_eq' {X Y : SSet.{u}} {f g : X ⟶ Y} (H : DirectHomotopy f g) :
-    SSet.mapπ₀ f = SSet.mapπ₀ g := by
-  rcases H with ⟨⟨H⟩⟩ | ⟨⟨H⟩⟩
-  · exact mapπ₀_eq H
-  · exact (mapπ₀_eq H).symm
-
-theorem hinv_bij {X Y : SSet.{u}} (f : X ⟶ Y) (h : HasHomotopyInverse f) :
-    Function.Bijective (SSet.mapπ₀ f) := by
-  obtain ⟨g, h1, h2⟩ := h
-  have e1 := mapπ₀_eq' h1
-  have e2 := mapπ₀_eq' h2
-  refine ⟨Function.LeftInverse.injective (g := SSet.mapπ₀ g) (fun x => ?_),
-    Function.RightInverse.surjective (g := SSet.mapπ₀ g) (fun y => ?_)⟩
-  · rw [← SSet.mapπ₀_comp_apply, e1, SSet.mapπ₀_id_apply]
-  · rw [← SSet.mapπ₀_comp_apply, e2, SSet.mapπ₀_id_apply]
-
-def toPi (C : Type u) [SmallCategory C] : ConnectedComponents C → SSet.π₀ (nerve C) :=
-  Quotient.lift (fun c => SSet.π₀.mk (nerveEquiv.symm c)) (by
-    intro a b h
+def nerveComponents (C : Type u) [SmallCategory C] :
+    ConnectedComponents C ≃ (nerve C).π₀ where
+  toFun := Quotient.lift (fun x => SSet.π₀.mk (nerveEquiv.symm x)) (by
+    intro x y h
+    change Zigzag x y at h
     induction h with
     | refl => rfl
-    | tail _ hz ih =>
-      refine ih.trans ?_
-      rcases hz with ⟨⟨f⟩⟩ | ⟨⟨f⟩⟩
-      · exact SSet.π₀.sound (nerve.edgeMk f)
-      · exact (SSet.π₀.sound (nerve.edgeMk f)).symm)
+    | tail _ step ih =>
+      rcases step with ⟨⟨f⟩⟩ | ⟨⟨f⟩⟩
+      · exact ih.trans (SSet.π₀.sound (nerve.edgeMk f))
+      · exact ih.trans (SSet.π₀.sound (nerve.edgeMk f)).symm)
+  invFun := SSet.π₀.lift (fun x => component (nerveEquiv x)) (fun _ _ e =>
+    component_eq (nerve.homEquiv e))
+  left_inv := by
+    intro x
+    induction x using Quotient.inductionOn with
+    | _ x => exact congrArg component (nerveEquiv.apply_symm_apply x)
+  right_inv := by
+    intro x
+    induction x using SSet.π₀.rec with
+    | mk x => exact congrArg SSet.π₀.mk (nerveEquiv.symm_apply_apply x)
 
-def fromPi (C : Type u) [SmallCategory C] : SSet.π₀ (nerve C) → ConnectedComponents C :=
-  SSet.π₀.lift (fun x => Quotient.mk _ (nerveEquiv x))
-    (fun _ _ e => Quotient.sound (Zigzag.of_hom (nerve.homEquiv e)))
-
-theorem from_to (x : ConnectedComponents C) : fromPi C (toPi C x) = x := by
+lemma nerveComponents_natural (F : C ⥤ D) (x : ConnectedComponents C) :
+    nerveComponents D (F.mapConnectedComponents x) =
+      SSet.mapπ₀ (nerveMap F) (nerveComponents C x) := by
   induction x using Quotient.inductionOn with
-  | h c =>
-    show Quotient.mk _ (nerveEquiv (nerveEquiv.symm c)) = _
-    rw [Equiv.apply_symm_apply]
+  | _ x =>
+    change SSet.π₀.mk (nerveEquiv.symm (F.obj x)) =
+      SSet.mapπ₀ (nerveMap F) (SSet.π₀.mk (nerveEquiv.symm x))
+    exact (congrArg (SSet.π₀.mk (X := nerve D)) (nerveMap_app_mk₀ F x).symm).trans
+      (SSet.mapπ₀_mk (nerveMap F) (nerveEquiv.symm x)).symm
 
-theorem to_from (x : SSet.π₀ (nerve C)) : toPi C (fromPi C x) = x := by
-  induction x with
-  | mk x =>
-    exact congrArg (SSet.π₀.mk (X := nerve C)) ((nerveEquiv (C := C)).symm_apply_apply x)
-
-theorem toPi_nat (F : C ⥤ D) (x : ConnectedComponents C) :
-    toPi D (F.mapConnectedComponents x) = SSet.mapπ₀ (nerveMap F) (toPi C x) := by
-  induction x using Quotient.inductionOn with
-  | h c =>
-    show SSet.π₀.mk (X := nerve D) (nerveEquiv.symm (F.obj c)) =
-      SSet.mapπ₀ (nerveMap F) (SSet.π₀.mk (X := nerve C) (nerveEquiv.symm c))
-    exact (congrArg (SSet.π₀.mk (X := nerve D)) (nerveMap_app_mk₀ F c)).symm
-
-theorem bij_of_π₀ (F : C ⥤ D) (h : Function.Bijective (SSet.mapπ₀ (nerveMap F))) :
+lemma components_bijective_of_nerve (F : C ⥤ D)
+    (h : Function.Bijective (SSet.mapπ₀ (nerveMap F))) :
     Function.Bijective F.mapConnectedComponents := by
-  have e : F.mapConnectedComponents = fromPi D ∘ SSet.mapπ₀ (nerveMap F) ∘ toPi C := by
+  have heq : F.mapConnectedComponents =
+      (nerveComponents D).symm ∘ SSet.mapπ₀ (nerveMap F) ∘ nerveComponents C := by
     funext x
-    simp only [Function.comp_apply, ← toPi_nat, from_to]
-  rw [e]
-  have b1 : Function.Bijective (toPi C) :=
-    ⟨Function.LeftInverse.injective (g := fromPi C) from_to,
-      Function.RightInverse.surjective (g := fromPi C) to_from⟩
-  have b2 : Function.Bijective (fromPi D) :=
-    ⟨Function.LeftInverse.injective (g := toPi D) to_from,
-      Function.RightInverse.surjective (g := toPi D) from_to⟩
-  exact b2.comp (h.comp b1)
+    exact (Equiv.eq_symm_apply _).2 (nerveComponents_natural F x)
+  rw [heq]
+  exact (nerveComponents D).symm.bijective.comp (h.comp (nerveComponents C).bijective)
 
-end OMA.P391026
-namespace OMA.P391026
-open CategoryTheory CategoryTheory.Limits Simplicial Opposite
-open OMA.S_mo_391026
+lemma adjoint_components (F : C ⥤ D) (G : D ⥤ C)
+    (hC : (𝟭 C ⟶ F ⋙ G) ⊕ (F ⋙ G ⟶ 𝟭 C))
+    (hD : (𝟭 D ⟶ G ⋙ F) ⊕ (G ⋙ F ⟶ 𝟭 D)) :
+    Function.Bijective F.mapConnectedComponents := by
+  have hl : Function.LeftInverse G.mapConnectedComponents F.mapConnectedComponents := by
+    intro x
+    induction x using Quotient.inductionOn with
+    | _ x =>
+      change component (G.obj (F.obj x)) = component x
+      cases hC with
+      | inl t => exact (component_eq (t.app x)).symm
+      | inr t => exact component_eq (t.app x)
+  have hr : Function.RightInverse G.mapConnectedComponents F.mapConnectedComponents := by
+    intro x
+    induction x using Quotient.inductionOn with
+    | _ x =>
+      change component (F.obj (G.obj x)) = component x
+      cases hD with
+      | inl t => exact (component_eq (t.app x)).symm
+      | inr t => exact component_eq (t.app x)
+  exact ⟨hl.injective, hr.surjective⟩
 
-universe u
+set_option maxHeartbeats 800000 in
+lemma homotopy_components {X Y : SSet.{u}} {f g : X ⟶ Y} (h : SSet.Homotopy f g)
+    (x : X.π₀) : SSet.mapπ₀ f x = SSet.mapπ₀ g x := by
+  induction x using SSet.π₀.rec with
+  | mk x =>
+    rw [SSet.mapπ₀_mk, SSet.mapπ₀_mk]
+    let h' := h.toSimplicialObjectHomotopy
+    let q := h'.h (n := 0) 0 x
+    have hf : Y.δ 1 q = f.app _ x :=
+      types_congr_hom (h'.h_last_comp_δ_last 0) x
+    have hg : Y.δ 0 q = g.app _ x :=
+      types_congr_hom (h'.h_zero_comp_δ_zero 0) x
+    rw [← hf, ← hg]
+    exact SSet.π₀.sound (SSet.Edge.mk' q)
 
-variable {C D : Type u} [SmallCategory C] [SmallCategory D]
+lemma direct_components {X Y : SSet.{u}} {f g : X ⟶ Y} (h : DirectHomotopy f g)
+    (x : X.π₀) : SSet.mapπ₀ f x = SSet.mapπ₀ g x := by
+  obtain h | h := h
+  · obtain ⟨h⟩ := h
+    exact homotopy_components h x
+  · obtain ⟨h⟩ := h
+    exact (homotopy_components h x).symm
 
-instance ccTop (C : Type u) [SmallCategory C] :
-    TopologicalSpace (CategoryTheory.ConnectedComponents C) := ⊥
+lemma homotopy_inverse_components {X Y : SSet.{u}} {f : X ⟶ Y}
+    (h : HasHomotopyInverse f) : Function.Bijective (SSet.mapπ₀ f) := by
+  obtain ⟨g, hg₁, hg₂⟩ := h
+  have hl : Function.LeftInverse (SSet.mapπ₀ g) (SSet.mapπ₀ f) := by
+    intro x
+    rw [← SSet.mapπ₀_comp_apply, direct_components hg₁, SSet.mapπ₀_id_apply]
+  have hr : Function.RightInverse (SSet.mapπ₀ g) (SSet.mapπ₀ f) := by
+    intro x
+    rw [← SSet.mapπ₀_comp_apply, direct_components hg₂, SSet.mapπ₀_id_apply]
+  exact ⟨hl.injective, hr.surjective⟩
 
-instance ccDisc (C : Type u) [SmallCategory C] :
-    DiscreteTopology (CategoryTheory.ConnectedComponents C) := ⟨rfl⟩
+noncomputable def realizedVertex {X : SSet.{u}} (v : X _⦋0⦌) : SSet.toTop.obj X :=
+  SSet.toTop.map (SSet.yonedaEquiv.symm v) default
 
-abbrev discCC (C : Type u) [SmallCategory C] : TopCat.{u} :=
-  TopCat.of (CategoryTheory.ConnectedComponents C)
-
-def kappa0 (C : Type u) [SmallCategory C] :
-    nerve C ⟶ (Functor.const SimplexCategoryᵒᵖ).obj ((discCC C : TopCat.{u}) : Type u) where
-  app n := TypeCat.ofHom (fun s => (Quotient.mk _ (s.obj ⟨0, by omega⟩) :
-    CategoryTheory.ConnectedComponents C))
-  naturality := by
-    intro n m θ
-    ext s
-    show (Quotient.mk _ (((nerve C).map θ s).obj ⟨0, by omega⟩) :
-      CategoryTheory.ConnectedComponents C) = Quotient.mk _ (s.obj ⟨0, by omega⟩)
-    exact Quotient.sound (Zigzag.of_inv (s.map (homOfLE (Fin.zero_le _))))
-
-noncomputable def kappa (C : Type u) [SmallCategory C] :
-    nerve C ⟶ TopCat.toSSet.obj (discCC C) :=
-  kappa0 C ≫ (TopCat.toSSetIsoConst (discCC C)).inv
-
-noncomputable def cmap (C : Type u) [SmallCategory C] : SSet.toTop.obj (nerve C) ⟶ discCC C :=
-  (sSetTopAdj.homEquiv _ _).symm (kappa C)
-
-noncomputable def psi (C : Type u) [SmallCategory C] :
-    ZerothHomotopy (SSet.toTop.obj (nerve C)) → CategoryTheory.ConnectedComponents C :=
-  ZerothHomotopy.lift (fun p => cmap C p) (by
-    intro x y γ
-    have hc : Continuous (fun t => cmap C (γ t)) := (cmap C).hom.continuous.comp γ.continuous
-    have := PreconnectedSpace.constant (Y := CategoryTheory.ConnectedComponents C) inferInstance hc
-      (x := 0) (y := 1)
-    simpa using this)
-
-noncomputable def pt (c : C) : SSet.toTop.obj (nerve C) :=
-  SSet.toTop.map (SSet.yonedaEquiv.symm (nerveEquiv.symm c : (nerve C) _⦋0⦌)) default
-
-theorem psi_pt (c : C) : cmap C (pt c) = Quotient.mk _ c := by
-  have h1 := Adjunction.homEquiv_naturality_left_symm sSetTopAdj
-    (SSet.yonedaEquiv.symm (nerveEquiv.symm c : (nerve C) _⦋0⦌)) (kappa C)
-  have h2 := sSetTopAdj_homEquiv_stdSimplex_zero ((sSetTopAdj.homEquiv _ _).symm
-    (SSet.yonedaEquiv.symm (nerveEquiv.symm c : (nerve C) _⦋0⦌) ≫ kappa C))
-  rw [Equiv.apply_symm_apply] at h2
-  have h3 := congrArg SSet.yonedaEquiv h2
-  rw [SSet.yonedaEquiv_const, SSet.yonedaEquiv_comp] at h3
-  simp only [Equiv.apply_symm_apply] at h3
-  have h4 : cmap C (pt c) = ((sSetTopAdj.homEquiv _ _).symm
-    (SSet.yonedaEquiv.symm (nerveEquiv.symm c : (nerve C) _⦋0⦌) ≫ kappa C)) default := by
-    rw [h1]; rfl
-  rw [h4]
-  apply TopCat.toSSetObj₀Equiv.symm.injective
-  rw [← h3]
+lemma realizedVertex_natural {X Y : SSet.{u}} (f : X ⟶ Y) (v : X _⦋0⦌) :
+    SSet.toTop.map f (realizedVertex v) = realizedVertex (f.app _ v) := by
+  rw [realizedVertex, realizedVertex, ← SSet.yonedaEquiv_symm_comp, Functor.map_comp]
   rfl
 
-theorem path_mor {x y : C} (f : x ⟶ y) :
-    ZerothHomotopy.mk (pt x) = ZerothHomotopy.mk (pt y) := by
-  let σ := SSet.yonedaEquiv.symm (nerve.edgeMk f).edge
-  have hx : pt x = SSet.toTop.map σ (SSet.toTop.map (SSet.stdSimplex.δ (n := 0) (1 : Fin 2)) default) := by
-    rw [← ConcreteCategory.comp_apply, ← Functor.map_comp, SSet.stdSimplex.δ_comp_yonedaEquiv_symm]
-    rw [(nerve.edgeMk f).src_eq]; rfl
-  have hy : pt y = SSet.toTop.map σ (SSet.toTop.map (SSet.stdSimplex.δ (n := 0) (0 : Fin 2)) default) := by
-    rw [← ConcreteCategory.comp_apply, ← Functor.map_comp, SSet.stdSimplex.δ_comp_yonedaEquiv_symm]
-    rw [(nerve.edgeMk f).tgt_eq]; rfl
-  rw [hx, hy]
-  apply ZerothHomotopy.sound
-  apply Joined.somePath
-  refine Joined.map ?_ (SSet.toTop.map σ).hom.continuous
-  set e := SimplexCategory.toTopHomeo ⦋1⦌
-  set a := SSet.toTop.map (SSet.stdSimplex.δ (n := 0) (1 : Fin 2)) default
-  set b := SSet.toTop.map (SSet.stdSimplex.δ (n := 0) (0 : Fin 2)) default
-  have hS := (convex_stdSimplex ℝ (Fin (⦋1⦌.len + 1))).isPathConnected ⟨_, (e a).2⟩
-  have hj := (hS.joinedIn _ (e a).2 _ (e b).2).joined_subtype
-  have := hj.map e.symm.continuous
-  simpa using this
+lemma realizedVertex_eq {X : SSet.{u}} (v : X _⦋0⦌) :
+    TopCat.toSSetObj₀Equiv ((sSetTopAdj.unit.app X).app _ v) = realizedVertex v := by
+  let a : Δ[0] ⟶ X := SSet.yonedaEquiv.symm v
+  have h₁ : sSetTopAdj.homEquiv Δ[0] (SSet.toTop.obj X) (SSet.toTop.map a) =
+      SSet.const ((sSetTopAdj.unit.app X).app _ v) := by
+    calc
+      _ = a ≫ sSetTopAdj.unit.app X :=
+        (sSetTopAdj.homEquiv_unit _ _ _).trans (sSetTopAdj.unit.naturality a).symm
+      _ = _ := (SSet.yonedaEquiv_symm_comp v _).trans (SSet.yonedaEquiv_symm_zero _)
+  rw [sSetTopAdj_homEquiv_stdSimplex_zero] at h₁
+  have h₂ := congrArg SSet.yonedaEquiv h₁
+  simp only [SSet.yonedaEquiv_const] at h₂
+  simpa only [Equiv.apply_symm_apply, realizedVertex, a] using
+    (congrArg TopCat.toSSetObj₀Equiv h₂).symm
 
-theorem zig_pt {x y : C} (h : Zigzag x y) :
-    ZerothHomotopy.mk (pt x) = ZerothHomotopy.mk (pt y) := by
-  induction h with
-  | refl => rfl
-  | tail _ hz ih =>
-    refine ih.trans ?_
-    rcases hz with ⟨⟨f⟩⟩ | ⟨⟨f⟩⟩
-    · exact path_mor f
-    · exact (path_mor f).symm
+noncomputable def realizationComponentMap (X : SSet.{u}) :
+    X.π₀ → ZerothHomotopy (SSet.toTop.obj X) :=
+  TopCat.zerothHomotopyEquiv.symm ∘ SSet.mapπ₀ (sSetTopAdj.unit.app X)
 
-theorem pt_nat (F : C ⥤ D) (c : C) : SSet.toTop.map (nerveMap F) (pt c) = pt (F.obj c) := by
-  unfold pt
-  rw [← ConcreteCategory.comp_apply, ← Functor.map_comp]
-  have e : SSet.yonedaEquiv.symm (nerveEquiv.symm c : (nerve C) _⦋0⦌) ≫ nerveMap F =
-      SSet.yonedaEquiv.symm (nerveEquiv.symm (F.obj c) : (nerve D) _⦋0⦌) := by
-    apply SSet.yonedaEquiv.injective
-    rw [SSet.yonedaEquiv_comp]
-    simp only [Equiv.apply_symm_apply]
-    exact nerveMap_app_mk₀ F c
-  rw [e]
+lemma realizationComponentMap_mk {X : SSet.{u}} (v : X _⦋0⦌) :
+    realizationComponentMap X (SSet.π₀.mk v) = ZerothHomotopy.mk (realizedVertex v) := by
+  change TopCat.zerothHomotopyEquiv.symm
+    (SSet.mapπ₀ (sSetTopAdj.unit.app X) (SSet.π₀.mk v)) = _
+  rw [SSet.mapπ₀_mk, TopCat.zerothHomotopyEquiv_symm_mk]
+  exact congrArg ZerothHomotopy.mk (realizedVertex_eq v)
 
-theorem cmap_nat (F : C ⥤ D) (p : SSet.toTop.obj (nerve C)) :
-    cmap D (SSet.toTop.map (nerveMap F) p) = F.mapConnectedComponents (cmap C p) := by
-  let dm : discCC C ⟶ discCC D := TopCat.ofHom ⟨F.mapConnectedComponents, continuous_of_discreteTopology⟩
-  have key : SSet.toTop.map (nerveMap F) ≫ cmap D = cmap C ≫ dm := by
-    apply (sSetTopAdj.homEquiv _ _).injective
-    rw [Adjunction.homEquiv_naturality_left, Adjunction.homEquiv_naturality_right]
-    simp only [cmap, Equiv.apply_symm_apply]
-    ext n s
-    apply (TopCat.toSSetObjEquiv _ _).injective
-    ext z
+lemma realizationComponentMap_natural {X Y : SSet.{u}} (f : X ⟶ Y) (x : X.π₀) :
+    realizationComponentMap Y (SSet.mapπ₀ f x) =
+      pathComponentMap (SSet.toTop.map f) (realizationComponentMap X x) := by
+  induction x using SSet.π₀.rec with
+  | mk v =>
+    rw [SSet.mapπ₀_mk, realizationComponentMap_mk, realizationComponentMap_mk]
+    change ZerothHomotopy.mk (realizedVertex (f.app _ v)) =
+      ZerothHomotopy.mk (SSet.toTop.map f (realizedVertex v))
+    rw [realizedVertex_natural]
+
+/-- Every point in a realization is connected by a path to a vertex of its simplex. -/
+lemma realizationComponentMap_surjective (X : SSet.{u}) :
+    Function.Surjective (realizationComponentMap X) := by
+  intro p
+  obtain ⟨x, rfl⟩ := Quotient.exists_rep p
+  let L := SSet.toTop.{u} ⋙ forget TopCat.{u}
+  have hc := isColimitOfPreserves L (Presheaf.colimitOfRepresentable.{u} X)
+  obtain ⟨j, t, ht⟩ := Types.jointly_surjective_of_isColimit hc x
+  let n := j.unop.1.unop
+  let a : SSet.stdSimplex.obj n ⟶ X := (Presheaf.coconeOfRepresentable X).ι.app j
+  change SSet.toTop.map a t = x at ht
+  let i : ⦋0⦌ ⟶ n := SimplexCategory.mkHom (OrderHom.const _ (0 : Fin (n.len + 1)))
+  let b := SSet.yonedaEquiv (SSet.stdSimplex.map i ≫ a)
+  refine ⟨SSet.π₀.mk b, ?_⟩
+  rw [realizationComponentMap_mk, ← ht]
+  have hv : realizedVertex b = SSet.toTop.map a (SSet.toTop.map (SSet.stdSimplex.map i) default) := by
+    simp only [realizedVertex, b, Equiv.symm_apply_apply, Functor.map_comp]
     rfl
-  exact ConcreteCategory.congr_hom key p
+  rw [hv]
+  let e := n.toTopHomeo
+  let : PathConnectedSpace (SSet.toTop.obj (SSet.stdSimplex.obj n)) :=
+    e.symm.surjective.pathConnectedSpace e.symm.continuous
+  exact ZerothHomotopy.sound
+    ((PathConnectedSpace.somePath (SSet.toTop.map (SSet.stdSimplex.map i) default) t).map
+      (SSet.toTop.map a).hom.continuous)
 
-theorem bij_of_weak (F : C ⥤ D)
-    (h : Function.Bijective (pathComponentMap (SSet.toTop.map (nerveMap F)))) :
-    Function.Bijective F.mapConnectedComponents := by
-  constructor
-  · intro a b hab
-    induction a using Quotient.inductionOn with | h x => ?_
-    induction b using Quotient.inductionOn with | h y => ?_
-    have hz : Zigzag (F.obj x) (F.obj y) := Quotient.exact hab
-    have e1 := zig_pt hz
-    rw [← pt_nat, ← pt_nat] at e1
-    have e2 : ZerothHomotopy.mk (pt x) = ZerothHomotopy.mk (pt y) := h.1 e1
-    have := congrArg (psi C) e2
-    simp only [psi, ZerothHomotopy.lift_mk] at this
-    rw [psi_pt, psi_pt] at this
-    exact this
-  · intro b
-    induction b using Quotient.inductionOn with | h d => ?_
-    obtain ⟨z, hz⟩ := h.2 (ZerothHomotopy.mk (pt d))
-    induction z with | mk p => ?_
-    refine ⟨cmap C p, ?_⟩
-    rw [← cmap_nat]
-    have := congrArg (psi D) hz
-    simp only [psi, pathComponentMap, ZerothHomotopy.lift_mk] at this
-    rw [psi_pt] at this
-    exact this
+/-- Label each simplex by the connected component of its vertices. -/
+noncomputable def nerveLabels (C : Type u) [SmallCategory C] :
+    nerve C ⟶ TopCat.toSSet.obj (TopCat.discrete.obj (ConnectedComponents C)) where
+  app n := ↾fun q =>
+    (TopCat.toSSetObjEquiv _ n).symm (ContinuousMap.const _ (component (q.obj 0)))
+  naturality a b i := by
+    apply ConcreteCategory.hom_ext
+    intro q
+    let T := TopCat.discrete.obj (ConnectedComponents C)
+    change (TopCat.toSSetObjEquiv T b).symm
+      (ContinuousMap.const _ (component (((nerve C).map i q).obj 0) : T)) =
+      (TopCat.toSSet.obj T).map i
+        ((TopCat.toSSetObjEquiv T a).symm (ContinuousMap.const _ (component (q.obj 0) : T)))
+    let k : C(stdSimplex ℝ (Fin (a.unop.len + 1)), T) :=
+      ContinuousMap.const _ (component (q.obj 0))
+    refine (congrArg (TopCat.toSSetObjEquiv T b).symm
+      (show _ = k.comp ⟨stdSimplex.map i.unop, by continuity⟩ from ?_)).trans
+      (TopCat.toSSetObjEquiv_symm_naturality i.unop k).symm
+    ext t
+    exact (component_eq (q.map (homOfLE (Fin.zero_le _)))).symm
 
-end OMA.P391026
+noncomputable def realizationLabel (C : Type u) [SmallCategory C] :
+    SSet.toTop.obj (nerve C) ⟶ TopCat.discrete.obj (ConnectedComponents C) :=
+  (sSetTopAdj.homEquiv _ _).symm (nerveLabels C)
 
-open OMA.S_mo_391026 OMA.P391026 in
+lemma realizationLabel_vertex (x : C) :
+    realizationLabel C (realizedVertex (nerveEquiv.symm x)) = component x := by
+  rw [← realizedVertex_eq (X := nerve C) (nerveEquiv.symm x)]
+  have hl : sSetTopAdj.unit.app (nerve C) ≫ TopCat.toSSet.map (realizationLabel C) =
+      nerveLabels C := by
+    exact (sSetTopAdj.homEquiv_unit _ _ (realizationLabel C)).symm.trans
+      (Equiv.apply_symm_apply _ _)
+  have he := ConcreteCategory.congr_hom
+    (NatTrans.congr_app hl (op ⦋0⦌)) (nerveEquiv.symm x)
+  exact congrArg TopCat.toSSetObj₀Equiv he
+
+/-- A path cannot change the label because the label space is discrete. -/
+lemma realizationComponentMap_injective_nerve (C : Type u) [SmallCategory C] :
+    Function.Injective (realizationComponentMap (nerve C)) := by
+  intro a b h
+  obtain ⟨v, rfl⟩ := SSet.π₀.mk_surjective a
+  obtain ⟨w, rfl⟩ := SSet.π₀.mk_surjective b
+  obtain ⟨x, rfl⟩ := nerveEquiv.symm.surjective v
+  obtain ⟨y, rfl⟩ := nerveEquiv.symm.surjective w
+  have hv := (realizationComponentMap_mk (X := nerve C) (nerveEquiv.symm x)).symm.trans
+    (h.trans (realizationComponentMap_mk (X := nerve C) (nerveEquiv.symm y)))
+  have hj : Joined (realizedVertex (X := nerve C) (nerveEquiv.symm x))
+      (realizedVertex (X := nerve C) (nerveEquiv.symm y)) := Quotient.exact hv
+  have hlabel := (realizationLabel C).hom.continuous.image_eq_of_connectedComponent_eq _ _
+    (connectedComponent_eq (pathComponent_subset_component _ hj))
+  have hlabel : component x = component y :=
+    (realizationLabel_vertex x).symm.trans (hlabel.trans (realizationLabel_vertex y))
+  exact congrArg (nerveComponents C) hlabel
+
+lemma weak_components (F : C ⥤ D) (h : WeakEquivalence (nerveMap F)) :
+    Function.Bijective (SSet.mapπ₀ (nerveMap F)) := by
+  let eC := Equiv.ofBijective _ ⟨realizationComponentMap_injective_nerve C,
+    realizationComponentMap_surjective (nerve C)⟩
+  let eD := Equiv.ofBijective _ ⟨realizationComponentMap_injective_nerve D,
+    realizationComponentMap_surjective (nerve D)⟩
+  have heq : SSet.mapπ₀ (nerveMap F) =
+      eD.symm ∘ pathComponentMap (SSet.toTop.map (nerveMap F)) ∘ eC := by
+    funext x
+    exact (Equiv.eq_symm_apply _).2 (realizationComponentMap_natural (nerveMap F) x)
+  rw [heq]
+  exact eD.symm.bijective.comp (h.1.comp eC.bijective)
+
+end OMA.P_mo_391026
+
+open OMA.P_mo_391026 in
 theorem OMA.solution : type_of% @OMA.S_mo_391026.main := by
   intro C D _ _ F
-  refine ⟨fun h => ⟨?_, fun hi ht => ?_⟩, fun h => bij_of_π₀ F (hinv_bij _ h),
-    fun h => bij_of_weak F h.1⟩
-  · rcases h with ⟨G, ⟨adj⟩⟩ | ⟨G, ⟨adj⟩⟩
-    · exact adj_bij_left adj
-    · exact adj_bij_right adj
-  · rcases h with ⟨G, ⟨adj⟩⟩ | ⟨G, ⟨adj⟩⟩
-    · exact Or.inl (adj_initial adj hi)
-    · exact Or.inr (adj_terminal adj ht)
+  refine ⟨?_, ?_, ?_⟩
+  · rintro (⟨G, ⟨a⟩⟩ | ⟨G, ⟨a⟩⟩)
+    · refine ⟨adjoint_components F G (.inl a.unit) (.inr a.counit), ?_⟩
+      intro _ _
+      let := a.isLeftAdjoint
+      exact Or.inl (initialIsInitial.isInitialObj F).hasInitial
+    · refine ⟨adjoint_components F G (.inr a.counit) (.inl a.unit), ?_⟩
+      intro _ _
+      let := a.isRightAdjoint
+      exact Or.inr (terminalIsTerminal.isTerminalObj F).hasTerminal
+  · intro h
+    exact components_bijective_of_nerve F (homotopy_inverse_components h)
+  · intro h
+    exact components_bijective_of_nerve F (weak_components F h)

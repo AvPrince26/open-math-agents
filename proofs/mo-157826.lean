@@ -1,220 +1,168 @@
 import OMAStatements.S_mo_157826
-import Mathlib.Analysis.PSeries
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FunProp
-import Mathlib.Tactic.NormNum
+import Mathlib
 
--- Problem: mo-157826
 -- Credit: @ywb10150011
 -- Source: https://mathoverflow.net/questions/157826
+-- Statement by @samuelmichelich
 
-/-!
-# No weak solution for the backward sign
+open OMA.S_mo_157826
+open MeasureTheory Set
+open scoped ENNReal RealInnerProductSpace
 
-The diagonal inclusion and the initial datum are prescribed by the LTS
-statement by @samuelmichelich (see also desk note 1978470).  We prove its
-counterexample for the sign u' − Au = 0.  Testing one coordinate at a time
-gives a continuous scalar Volterra equation.  The explicit value at a fixed
-positive time grows at least linearly with the index, contradicting the
-norm bound for each coordinate of a single square-summable vector.
--/
+namespace OMA.S_mo_157826
+lemma sqrt_pos' (n : ℕ) : 0 < Real.sqrt ((n : ℝ) + 1) := Real.sqrt_pos.mpr (by positivity)
 
-open OMA.S_mo_157826 MeasureTheory Set Filter
-open scoped ENNReal RealInnerProductSpace Topology
+lemma one_le_sqrt' (n : ℕ) : 1 ≤ Real.sqrt ((n : ℝ) + 1) := by
+  rw [Real.one_le_sqrt]; have : (0:ℝ) ≤ n := Nat.cast_nonneg n; linarith
 
-namespace BackwardEvolution
+lemma scale_norm_le (v : Sequence) (n : ℕ) :
+    ‖v n / Real.sqrt ((n : ℝ) + 1)‖ ≤ ‖v n‖ := by
+  rw [norm_div, Real.norm_of_nonneg (sqrt_pos' n).le]
+  exact div_le_self (norm_nonneg _) (one_le_sqrt' n)
 
-private lemma coord_bound (n : ℕ) (x : ℝ) :
-    ‖x / Real.sqrt ((n : ℝ) + 1)‖ ≤ ‖x‖ := by
-  have h : 1 ≤ Real.sqrt ((n : ℝ) + 1) :=
-    Real.one_le_sqrt.mpr (le_add_of_nonneg_left (Nat.cast_nonneg n))
-  rw [norm_div, Real.norm_eq_abs (Real.sqrt _), abs_of_nonneg (Real.sqrt_nonneg _)]
-  exact div_le_self (norm_nonneg x) h
+noncomputable def jlin : Sequence →ₗ[ℝ] Sequence where
+  toFun v := ⟨fun n => v n / Real.sqrt ((n : ℝ) + 1),
+    (lp.memℓp v).mono' (fun n => scale_norm_le v n)⟩
+  map_add' v w := by
+    ext n
+    show (v + w) n / _ = v n / _ + w n / _
+    rw [lp.coeFn_add, Pi.add_apply, add_div]
+  map_smul' c v := by
+    ext n
+    simp [mul_div_assoc]
 
-private lemma make_inclusion :
-    ∃ j : Sequence →L[ℝ] Sequence,
-      ∀ v : Sequence, ∀ n : ℕ, j v n = v n / Real.sqrt ((n : ℝ) + 1) := by
-  let D (v : Sequence) : Sequence :=
-    ⟨fun n => v n / Real.sqrt ((n : ℝ) + 1), (lp.memℓp v).mono' fun n => coord_bound n (v n)⟩
-  let L : Sequence →ₗ[ℝ] Sequence :=
-    { toFun := D
-      map_add' := by
-        intro v w
-        apply lp.ext
-        funext n
-        exact add_div (v n) (w n) (Real.sqrt ((n : ℝ) + 1))
-      map_smul' := by
-        intro c v
-        apply lp.ext
-        funext n
-        exact mul_div_assoc c (v n) (Real.sqrt ((n : ℝ) + 1)) }
-  have hL : ∀ v, ‖L v‖ ≤ 1 * ‖v‖ := by
-    intro v
+noncomputable def jop : Sequence →L[ℝ] Sequence :=
+  jlin.mkContinuous 1 fun v => by
     rw [one_mul]
-    exact lp.norm_mono (by norm_num) (fun n => coord_bound n (v n))
-  exact ⟨L.mkContinuous 1 hL, fun _ _ => rfl⟩
+    exact lp.norm_mono (by norm_num) (scale_norm_le v)
 
-variable {j : Sequence →L[ℝ] Sequence}
-  (hj : ∀ (v : Sequence) (n : ℕ), j v n = v n / Real.sqrt ((n : ℝ) + 1))
+lemma jop_apply (v : Sequence) (n : ℕ) : jop v n = v n / Real.sqrt ((n : ℝ) + 1) := rfl
 
-include hj in
-private lemma inclusion_injective : Function.Injective j := by
-  intro v w h
-  apply lp.ext
-  funext n
-  have hn := congrArg (fun z : Sequence => z n) h
-  change j v n = j w n at hn
-  rw [hj, hj] at hn
-  exact (div_left_inj' (by positivity : Real.sqrt ((n : ℝ) + 1) ≠ 0)).mp hn
+lemma jop_single (n : ℕ) (a : ℝ) :
+    jop (lp.single 2 n a) = lp.single 2 n (a / Real.sqrt ((n : ℝ) + 1)) := by
+  ext m
+  rw [jop_apply]
+  by_cases h : m = n
+  · subst h; simp
+  · simp [h]
 
-include hj in
-private lemma on_single (n : ℕ) (x : ℝ) :
-    j (lp.single 2 n (x * Real.sqrt ((n : ℝ) + 1))) = lp.single 2 n x := by
-  apply lp.ext
-  funext k
-  rw [hj]
-  by_cases h : k = n
-  · subst k
-    rw [lp.single_apply_self, lp.single_apply_self, mul_div_cancel_right₀ _ (by positivity)]
-  · rw [lp.single_apply_ne _ _ _ h, lp.single_apply_ne _ _ _ h, zero_div]
+lemma inner_single_eq (x : Sequence) (n : ℕ) (a : ℝ) :
+    ⟪x, lp.single 2 n a⟫ = x n * a := by
+  rw [lp.inner_single_right]
+  simp [RCLike.inner_apply, mul_comm]
 
-include hj in
-private lemma inclusion_dense : DenseRange j := by
-  intro v
-  refine mem_closure_of_tendsto (lp.hasSum_single (by norm_num) v) ?_
-  refine Eventually.of_forall fun s => ?_
-  refine ⟨∑ n ∈ s, (lp.single 2 n (v n * Real.sqrt ((n : ℝ) + 1)) : Sequence), ?_⟩
-  rw [map_sum]
-  exact Finset.sum_congr rfl fun n _ => on_single hj n (v n)
-
-/- The scaled initial datum is in the energy space since its squared
-coordinates form a shifted p-series of exponent three. -/
-include hj in
-private lemma initial_datum :
-    ∃ u₀ : Sequence, (∀ n : ℕ, u₀ n = (((n : ℝ) + 1) ^ 2)⁻¹) ∧ u₀ ∈ range j := by
-  let b : ℕ → ℝ := fun n => (((n : ℝ) + 1) ^ 2)⁻¹ * Real.sqrt ((n : ℝ) + 1)
-  have hb : Memℓp b 2 := by
+-- Two applications of the diagonal map turn the reciprocal sequence into u₀.
+noncomputable def reciprocal : Sequence :=
+  ⟨fun n => ((n : ℝ) + 1)⁻¹, by
     apply memℓp_gen
-    have hp : Summable (fun n : ℕ => (((↑(n + 1) : ℝ) ^ 3)⁻¹)) :=
-      (summable_nat_add_iff 1).2 (Real.summable_nat_pow_inv.mpr (by decide : 1 < 3))
-    refine hp.congr fun n => ?_
-    have hn : 0 < (n : ℝ) + 1 := by positivity
-    norm_num [b, Real.norm_eq_abs, Real.rpow_two, sq_abs, mul_pow, Real.sq_sqrt hn.le]
-    field_simp
-  let w : Sequence := ⟨b, hb⟩
-  refine ⟨j w, fun n => ?_, w, rfl⟩
-  rw [hj]
-  exact mul_div_cancel_right₀ _ (by positivity : Real.sqrt ((n : ℝ) + 1) ≠ 0)
+    simpa [Real.norm_eq_abs, Real.rpow_two, sq_abs, one_div] using
+      (summable_nat_add_iff 1).mpr (Real.summable_one_div_nat_pow.mpr one_lt_two)⟩
 
-/-- On the open interval an integrating factor has zero derivative.  Only
-continuity is needed at the two endpoints. -/
-private lemma scalar_mode {a : ℝ → ℝ} {T L c : ℝ} (hT : 0 < T)
-    (hc : ContinuousOn a (Icc 0 T))
-    (he : ∀ t ∈ Icc 0 T, a t = c + L * ∫ r in (0 : ℝ)..t, a r) :
-    a T = c * Real.exp (L * T) := by
-  have h0 : a 0 = c := by simpa using he 0 (left_mem_Icc.mpr hT.le)
-  have hd : ∀ t ∈ Ioo (0 : ℝ) T, HasDerivAt a (L * a t) t := by
-    intro t ht
-    have hmem : Icc (0 : ℝ) T ∈ 𝓝 t := Icc_mem_nhds ht.1 ht.2
-    have hint : IntervalIntegrable a volume 0 t :=
-      (hc.mono (Icc_subset_Icc_right ht.2.le)).intervalIntegrable_of_Icc ht.1.le
-    have hm : StronglyMeasurableAtFilter a (𝓝 t) volume :=
-      ⟨_, hmem, hc.aestronglyMeasurable measurableSet_Icc⟩
-    have hdint := intervalIntegral.integral_hasDerivAt_right hint hm (hc.continuousAt hmem)
-    apply ((hdint.const_mul L).const_add c).congr_of_eventuallyEq
-    exact eventually_of_mem hmem (fun x hx => he x hx)
-  let g : ℝ → ℝ := fun t => a t * Real.exp (-(L * t))
-  have gc : ContinuousOn g (Icc 0 T) :=
-    hc.mul (Real.continuous_exp.comp (continuous_const.mul continuous_id').neg).continuousOn
-  have gd : ∀ t ∈ Ioo 0 T, HasDerivAt g ((fun _ : ℝ => (0 : ℝ)) t) t := by
-    intro t ht
-    have de : HasDerivAt (fun r : ℝ => Real.exp (-(L * r)))
-        (Real.exp (-(L * t)) * -(L * 1)) t := (((hasDerivAt_id' t).const_mul L).neg).exp
-    exact ((hd t ht).mul de).congr_deriv (by ring)
-  have h := intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le hT.le gc gd
-    (intervalIntegrable_const)
-  have h1 : a T * Real.exp (-(L * T)) = c := by
-    apply sub_eq_zero.mp
-    simpa [g, h0] using h.symm
-  rw [Real.exp_neg, ← div_eq_mul_inv] at h1
-  exact (div_eq_iff (Real.exp_pos _).ne').mp h1
+noncomputable def u0 : Sequence := jop (jop reciprocal)
 
-/-- A cubic lower bound that avoids any asymptotics for sequences. -/
-private lemma mode_growth (L T : ℝ) (hL : 0 < L) (hT : 0 < T) :
-    L * T ^ 3 / 27 ≤ (L ^ 2)⁻¹ * Real.exp (L * T) := by
-  have e : L * T / 3 ≤ Real.exp (L * T / 3) :=
-    le_trans (le_add_of_nonneg_right zero_le_one) (Real.add_one_le_exp _)
-  have e3 := pow_le_pow_left₀ (by positivity) e 3
-  have h : Real.exp (L * T / 3) ^ 3 = Real.exp (L * T) := by
-    rw [← Real.exp_nat_mul]
-    congr 1
-    norm_num
-    ring
-  rw [h] at e3
-  calc
-    _ = (L ^ 2)⁻¹ * (L * T / 3) ^ 3 := by
-      field_simp
-      ring
-    _ ≤ _ := mul_le_mul_of_nonneg_left e3 (by positivity)
-
-/-- Test with the preimage of the coordinate vector.  The restriction to
-half the time interval makes (0,t] a subset of the domain of the a.e.
-identity, even at the right endpoint of the shorter interval. -/
-private lemma mode_identity {j : Sequence →L[ℝ] Sequence}
-    (hcoord : ∀ (v : Sequence) (n : ℕ), j v n = v n / Real.sqrt ((n : ℝ) + 1))
-    {u₀ : Sequence} (h0 : ∀ n : ℕ, u₀ n = (((n : ℝ) + 1) ^ 2)⁻¹)
-    {T : ℝ} (hT : 0 < T) {U u : ℝ → Sequence} (hw : weakBackwardSolution T j u₀ U u)
-    (n : ℕ) (t : ℝ) (ht : t ∈ Icc 0 (T / 2)) :
-    U t n = (((n : ℝ) + 1) ^ 2)⁻¹ + ((n : ℝ) + 1) * ∫ r in (0 : ℝ)..t, U r n := by
-  have hlt : t < T := ht.2.trans_lt (half_lt_self hT)
-  have he := hw.2.2.2 (lp.single 2 n (1 * Real.sqrt ((n : ℝ) + 1))) t ⟨ht.1, hlt.le⟩
-  rw [on_single hcoord] at he
-  simp only [lp.inner_single_right, Real.inner_apply, mul_one, one_mul, h0] at he
-  rw [he, ← intervalIntegral.integral_const_mul]
-  apply congrArg (fun x : ℝ => (((n : ℝ) + 1) ^ 2)⁻¹ + x)
-  apply intervalIntegral.integral_congr_ae_restrict
-  rw [uIoc_of_le ht.1]
-  have ha : ∀ᵐ r ∂(volume.restrict (Ioc 0 t)), U r = j (u r) := by
-    have hs : Ioc 0 t ⊆ Ioo 0 T := fun _ hr => ⟨hr.1, hr.2.trans_lt hlt⟩
-    exact ae_restrict_of_ae_restrict_of_subset hs hw.2.2.1
-  filter_upwards [ha] with r hr
-  rw [hr, hcoord]
-  have hp : 0 < Real.sqrt ((n : ℝ) + 1) := by positivity
-  calc
-    _ = Real.sqrt ((n : ℝ) + 1) ^ 2 * (u r n / Real.sqrt ((n : ℝ) + 1)) := by
-      field_simp
-    _ = _ := by rw [Real.sq_sqrt (by positivity)]
-
-private lemma no_solution {j : Sequence →L[ℝ] Sequence}
-    (hcoord : ∀ (v : Sequence) (n : ℕ), j v n = v n / Real.sqrt ((n : ℝ) + 1))
-    {u₀ : Sequence} (h0 : ∀ n : ℕ, u₀ n = (((n : ℝ) + 1) ^ 2)⁻¹)
-    (T : ℝ) (hT : 0 < T) : ¬ ∃ U u : ℝ → Sequence, weakBackwardSolution T j u₀ U u := by
-  rintro ⟨U, u, hw⟩
-  have ht : 0 < T / 2 := half_pos hT
-  obtain ⟨n, hn⟩ := exists_nat_gt (27 * ‖U (T / 2)‖ / (T / 2) ^ 3)
-  have hc : ContinuousOn (fun t => U t n) (Icc 0 (T / 2)) :=
-    (lp.evalCLM ℝ (fun _ : ℕ => ℝ) 2 n).continuous.comp_continuousOn
-      (hw.1.mono (Icc_subset_Icc_right (half_lt_self hT).le))
-  have hex : U (T / 2) n = (((n : ℝ) + 1) ^ 2)⁻¹ * Real.exp (((n : ℝ) + 1) * (T / 2)) :=
-    scalar_mode ht hc (mode_identity hcoord h0 hT hw n)
-  have hupper : U (T / 2) n ≤ ‖U (T / 2)‖ :=
-    (Real.le_norm_self _).trans (lp.norm_apply_le_norm (by norm_num) (U (T / 2)) n)
-  rw [hex] at hupper
-  have hle := (mode_growth ((n : ℝ) + 1) (T / 2) (by positivity) ht).trans hupper
-  have hpow : 0 < (T / 2) ^ 3 := by positivity
-  have hgt := (div_lt_iff₀ hpow).mp hn
-  linarith only [hle, hgt, hpow]
-
-end BackwardEvolution
-
-open BackwardEvolution
-
+lemma u0_apply (n : ℕ) : u0 n = (((n : ℝ) + 1) ^ 2)⁻¹ := by
+  rw [u0, jop_apply, jop_apply, div_div, Real.mul_self_sqrt (by positivity)]
+  change ((n : ℝ) + 1)⁻¹ / _ = _
+  rw [div_eq_mul_inv, sq, mul_inv]
+end OMA.S_mo_157826
 theorem OMA.solution : type_of% @OMA.S_mo_157826.main := by
-  obtain ⟨j, hj⟩ := make_inclusion
-  obtain ⟨u₀, h0, hr⟩ := initial_datum hj
-  exact ⟨j, u₀, inclusion_injective hj, inclusion_dense hj, hj, h0, hr, no_solution hj h0⟩
+  refine ⟨jop, u0, ?_, ?_, fun v n => jop_apply v n, u0_apply, ⟨jop reciprocal, rfl⟩, ?_⟩
+  · intro v w h
+    ext n
+    have := congrArg (fun x : Sequence => x n) h
+    simp only [jop_apply] at this
+    exact (div_left_inj' (sqrt_pos' n).ne').mp this
+  · intro w
+    refine mem_closure_of_tendsto (lp.hasSum_single (by norm_num) w) ?_
+    filter_upwards with s
+    refine ⟨∑ n ∈ s, lp.single 2 n (w n * Real.sqrt (n + 1)), ?_⟩
+    rw [map_sum]
+    exact Finset.sum_congr rfl fun n _ => by
+      rw [jop_single, mul_div_cancel_right₀ _ (sqrt_pos' n).ne']
+  · intro T hT ⟨U, u, hUc, hmem, hae, heq⟩
+    simp only [timeMeasure] at hae
+    have hae0 := (ae_restrict_iff' measurableSet_Ioo).mp hae
+    set t₀ : ℝ := T / 2 with ht₀
+    have ht₀pos : 0 < t₀ := by positivity
+    have ht₀T : t₀ < T := by linarith
+    have key : ∀ n : ℕ, U t₀ n = u0 n * Real.exp (((n:ℝ)+1) * t₀) := by
+      intro n
+      set k : ℝ := (n:ℝ) + 1 with hk
+      set lam := Real.sqrt k with hlam
+      have hlam_pos : 0 < lam := sqrt_pos' n
+      have hlam2 : lam * lam = k := Real.mul_self_sqrt (by positivity)
+      have hφc : ContinuousOn (fun t => U t n) (Icc 0 T) :=
+        (lp.lipschitzWith_one_eval 2 n).continuous.comp_continuousOn hUc
+      have heqn : ∀ t ∈ Icc 0 T, U t n / lam = u0 n / lam + ∫ r in (0:ℝ)..t, u r n := by
+        intro t ht
+        have := heq (lp.single 2 n 1) t ht
+        simp_rw [jop_single, inner_single_eq, mul_one] at this
+        simpa [one_div, div_eq_mul_inv] using this
+      have hae' : ∀ᵐ r, r ∈ Ioo 0 T → u r n = lam * U r n := by
+        filter_upwards [hae0] with r hr hrI
+        rw [hr hrI, jop_apply, ← hk, ← hlam]; field_simp
+      have hint : ∀ t, 0 ≤ t → t < T →
+          ∫ r in (0:ℝ)..t, u r n = lam * ∫ r in (0:ℝ)..t, U r n := by
+        intro t h0 hT'
+        rw [← intervalIntegral.integral_const_mul]
+        apply intervalIntegral.integral_congr_ae
+        filter_upwards [hae'] with r hr hrI
+        rw [uIoc_of_le h0] at hrI
+        exact hr ⟨hrI.1, lt_of_le_of_lt hrI.2 hT'⟩
+      have hode : ∀ t, 0 ≤ t → t < T → U t n = u0 n + k * ∫ r in (0:ℝ)..t, U r n := by
+        intro t h0 hT'
+        have h := heqn t ⟨h0, hT'.le⟩
+        rw [hint t h0 hT'] at h
+        have e1 : U t n = (U t n / lam) * lam := by field_simp
+        have e2 : u0 n = (u0 n / lam) * lam := by field_simp
+        rw [e1, h, add_mul, ← e2, ← hlam2]; ring
+      have hderiv : ∀ x ∈ Ioo 0 T, HasDerivAt (fun t => U t n) (k * U x n) x := by
+        intro x hx
+        have hcont_at : ContinuousAt (fun t => U t n) x :=
+          hφc.continuousAt (Icc_mem_nhds hx.1 hx.2)
+        have hII : IntervalIntegrable (fun t => U t n) MeasureTheory.volume 0 x :=
+          (hφc.mono (by rw [uIcc_of_le hx.1.le]; exact Icc_subset_Icc le_rfl hx.2.le)).intervalIntegrable
+        have hsm : StronglyMeasurableAtFilter (fun t => U t n) (nhds x) MeasureTheory.volume :=
+          (hφc.mono Ioo_subset_Icc_self).stronglyMeasurableAtFilter isOpen_Ioo x hx
+        have hI := intervalIntegral.integral_hasDerivAt_right hII hsm hcont_at
+        have h2 := (hI.const_mul k).const_add (u0 n)
+        refine h2.congr_of_eventuallyEq ?_
+        filter_upwards [Ioo_mem_nhds hx.1 hx.2] with t ht
+        exact hode t ht.1.le ht.2
+      have hg : ∀ x ∈ Ioo 0 t₀, HasDerivAt (fun t => U t n * Real.exp (-(k*t))) 0 x := by
+        intro x hx
+        have h1 := hderiv x ⟨hx.1, hx.2.trans ht₀T⟩
+        have h2 : HasDerivAt (fun t => Real.exp (-(k*t))) (Real.exp (-(k*x)) * (-(k*1))) x :=
+          ((hasDerivAt_id x).const_mul k).neg.exp
+        exact (h1.mul h2).congr_deriv (by ring)
+      have hgc : ContinuousOn (fun t => U t n * Real.exp (-(k*t))) (Icc 0 t₀) :=
+        (hφc.mono (Icc_subset_Icc le_rfl ht₀T.le)).mul (by fun_prop)
+      obtain ⟨c, hc, hc'⟩ := exists_hasDerivAt_eq_slope
+        (fun t => U t n * Real.exp (-(k*t))) (fun _ => 0) ht₀pos hgc hg
+      simp only at hc'
+      rw [eq_div_iff (by linarith), zero_mul, eq_comm, sub_eq_zero] at hc'
+      have h0 : U 0 n = u0 n := by
+        have := hode 0 le_rfl hT; simpa using this
+      rw [h0, mul_zero, neg_zero, Real.exp_zero, mul_one] at hc'
+      calc U t₀ n = U t₀ n * Real.exp (-(k*t₀)) * Real.exp (k*t₀) := by
+            rw [mul_assoc, ← Real.exp_add]; simp
+        _ = u0 n * Real.exp (k * t₀) := by rw [hc']
+    have hb : ∀ n : ℕ, |U t₀ n| ≤ ‖U t₀‖ := fun n => by
+      have := lp.norm_apply_le_norm (by norm_num : (2:ℝ≥0∞) ≠ 0) (U t₀) n
+      simpa [Real.norm_eq_abs] using this
+    obtain ⟨n, hn⟩ := exists_nat_gt (6 * ‖U t₀‖ / t₀ ^ 3)
+    have hk := key n
+    rw [u0_apply] at hk
+    have hkpos : (0:ℝ) < (n:ℝ) + 1 := by positivity
+    have hexp : (((n:ℝ)+1) * t₀) ^ 3 / 6 ≤ Real.exp (((n:ℝ)+1) * t₀) := by
+      have := Real.pow_div_factorial_le_exp (((n:ℝ)+1) * t₀) (by positivity) 3
+      simpa [Nat.factorial] using this
+    have h1 : ((n:ℝ)+1) * t₀ ^ 3 / 6 ≤ U t₀ n := by
+      rw [hk]
+      calc ((n:ℝ)+1) * t₀ ^ 3 / 6 = (((n:ℝ)+1)^2)⁻¹ * ((((n:ℝ)+1)*t₀)^3/6) := by
+            field_simp
+        _ ≤ (((n:ℝ)+1)^2)⁻¹ * Real.exp (((n:ℝ)+1) * t₀) := by gcongr
+    have h2 : ‖U t₀‖ < ((n:ℝ)+1) * t₀ ^ 3 / 6 := by
+      have h3 : 6 * ‖U t₀‖ / t₀ ^ 3 < (n:ℝ) + 1 := by linarith
+      rw [div_lt_iff₀ (by positivity)] at h3; linarith
+    linarith [hb n, le_abs_self (U t₀ n)]

@@ -21,7 +21,8 @@
  * proof on main; an open, not rejected pull request of another author, younger than 36 hours or whose check passed; a
  * batch's file, under tools/pending_items.py's limits). A lease released as "submitted" and a receipt in the site's queue
  * hold it at most SUBMIT_HOLD_MS (2 hours), and a handle whose submit events name more than HANDLE_CAP problems in
- * SUBMIT_HOURS is ignored altogether (overCap). Clients only WARN on any of this (tools/oma.sh never refuses to send).
+ * SUBMIT_HOURS is ignored altogether (overCap). Clients only WARN on any of this (tools/oma.sh never refuses to send on
+ * this answer: told that a twin's proof is on main, it reads upstream main itself and stops on what it finds there).
  *
  * Pure: no Workers imports, so node --test runs it.
  */

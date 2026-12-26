@@ -1,6 +1,7 @@
 import OMAStatements.S_pareto_largest_loss_dominance
 import Mathlib
 
+section
 open MeasureTheory ProbabilityTheory Set
 
 namespace OMA_Helpers
@@ -8,14 +9,11 @@ namespace OMA_Helpers
 lemma tailInt {a q k : ℝ} (ha : 0 < a) (hq : 0 < q) (hk : 0 ≤ k) :
     ∫⁻ z in Ioi a, ENNReal.ofReal (k * z ^ (-(q+1))) = ENNReal.ofReal (k * a ^ (-q) / q) := by
   have h1 : -(q+1) < -1 := by linarith
-  rw [← ofReal_integral_eq_lintegral_ofReal ((integrableOn_Ioi_rpow_of_lt h1 ha).const_mul k)]
-  · rw [integral_const_mul, integral_Ioi_rpow_of_lt h1 ha]
-    congr 1
-    have : -(q+1)+1 = -q := by ring
-    rw [this]; field_simp
-  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with z hz
-    have : 0 < z := ha.trans hz
-    positivity
+  rw [← ofReal_integral_eq_lintegral_ofReal ((integrableOn_Ioi_rpow_of_lt h1 ha).const_mul k),
+    integral_const_mul, integral_Ioi_rpow_of_lt h1 ha, show -(q+1)+1 = -q by ring, neg_div_neg_eq,
+    mul_div_assoc]
+  filter_upwards [ae_restrict_mem measurableSet_Ioi] with z hz
+    using mul_nonneg hk (Real.rpow_nonneg (ha.trans hz).le _)
 
 lemma paretoLint (s α : ℝ) {f : ℝ → ENNReal} (hf : Measurable f) :
     ∫⁻ z, f z ∂(paretoMeasure s α) =
@@ -27,30 +25,17 @@ lemma paretoLint (s α : ℝ) {f : ℝ → ENNReal} (hf : Measurable f) :
   funext z
   by_cases h : s ≤ z <;> simp [paretoPDF, paretoPDFReal, h, Set.indicator]
 
-lemma ae_ge (s α : ℝ) : ∀ᵐ z ∂(paretoMeasure s α), s ≤ z := by
-  have h := paretoLint s α (f := (Iio s).indicator 1) (measurable_one.indicator measurableSet_Iio)
-  rw [lintegral_indicator_one measurableSet_Iio] at h
-  rw [ae_iff]
-  have e : {a | ¬ s ≤ a} = Iio s := by ext; simp
-  rw [e, h]
-  rw [setLIntegral_congr_fun (g := fun _ => 0) measurableSet_Ioi]
-  · simp
-  · intro z hz
-    have : ¬ z < s := not_lt.2 (le_of_lt hz)
-    simp [this]
+lemma ae_ge (s α : ℝ) : ∀ᵐ z ∂(paretoMeasure s α), s ≤ z :=
+  (ae_withDensity_iff (measurable_paretoPDFReal s α).ennreal_ofReal).2
+    (ae_of_all _ fun z h => not_lt.1 fun h' => h (paretoPDF_of_lt h'))
 
 lemma tail {s α t : ℝ} (hs : 0 < s) (hα : 0 < α) (ht : s ≤ t) :
-    paretoMeasure s α (Ioi t) = ENNReal.ofReal (s ^ α * t ^ (-α)) := by
-  have h := paretoLint s α (f := (Ioi t).indicator 1) (measurable_one.indicator measurableSet_Ioi)
-  rw [lintegral_indicator_one measurableSet_Ioi] at h
-  have e : (fun z => ENNReal.ofReal (α * s ^ α * z ^ (-(α+1))) * (Ioi t).indicator 1 z)
-      = (Ioi t).indicator (fun z => ENNReal.ofReal (α * s ^ α * z ^ (-(α+1)))) := by
-    funext z
-    by_cases hz : t < z <;> simp [Set.indicator, hz]
-  rw [h, e, lintegral_indicator measurableSet_Ioi, Measure.restrict_restrict measurableSet_Ioi,
-    inter_eq_left.2 (Ioi_subset_Ioi ht), tailInt (hs.trans_le ht) hα (by positivity)]
-  congr 1
-  field_simp
+    paretoMeasure s α (Ioi t) = ENNReal.ofReal (s ^ α) * ENNReal.ofReal t ^ (-α) := by
+  rw [ENNReal.ofReal_rpow_of_pos (hs.trans_le ht), ← ENNReal.ofReal_mul (by positivity),
+    ← mul_div_cancel_left₀ (s ^ α * t ^ (-α)) hα.ne', ← mul_assoc,
+    ← tailInt (hs.trans_le ht) hα (by positivity), paretoMeasure,
+    withDensity_apply _ measurableSet_Ioi]
+  exact setLIntegral_congr_fun measurableSet_Ioi fun z hz => paretoPDF_of_le (ht.trans (le_of_lt hz))
 
 lemma anti {α a b : ℝ} (hα : 0 < α) (h : a ≤ b) :
     ENNReal.ofReal b ^ (-α) ≤ ENNReal.ofReal a ^ (-α) := by
@@ -62,12 +47,14 @@ lemma tail_le {s α : ℝ} (hs : 0 < s) (hα : 0 < α) (t : ℝ) :
   haveI := isProbabilityMeasure_paretoMeasure hs hα
   rcases le_total s t with h | h
   · have hac : paretoMeasure s α ≪ volume := withDensity_absolutelyContinuous _ _
-    rw [← measure_congr (hac.ae_eq Ioi_ae_eq_Ici), tail hs hα h,
-      ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_rpow_of_pos (hs.trans_le h)]
+    rw [← measure_congr (hac.ae_eq Ioi_ae_eq_Ici), tail hs hα h]
   · refine prob_le_one.trans (le_trans ?_ (mul_le_mul_right (anti hα h) _))
     rw [ENNReal.ofReal_rpow_of_pos hs, ← ENNReal.ofReal_mul (by positivity),
       ← Real.rpow_add hs]
     simp
+
+lemma sq2 {α y : ℝ} (hy : 0 < y) : y ^ (2*α) = (y ^ α)^2 := by
+  rw [mul_comm, Real.rpow_mul hy.le]; norm_num
 
 lemma part1 {s α r a : ℝ} (hs : 0 < s) (hα : 0 < α) (hα' : α ≤ 1/2) (hsa : s < a) (har : a < r) :
     ∫⁻ z in Ioc s a, ENNReal.ofReal (α * s ^ α * z ^ (-(α+1))) * ENNReal.ofReal (r - z) ^ (-α)
@@ -78,41 +65,28 @@ lemma part1 {s α r a : ℝ} (hs : 0 < s) (hα : 0 < α) (hα' : α ≤ 1/2) (hs
     (α * z ^ (-(2*α) - 1) / √(z ^ (-(2*α)) - r ^ (-(2*α)))) with hK'
   have hpos : ∀ z, 0 < z → z < r → 0 < z ^ (-(2*α)) - r ^ (-(2*α)) := fun z h0 h1 =>
     sub_pos.2 (Real.rpow_lt_rpow_of_neg h0 h1 (by linarith))
-  have hd : ∀ z ∈ uIcc s a, HasDerivAt
+  have hd : ∀ z ∈ Icc s a, HasDerivAt
       (fun z => s ^ α * r ^ (-α) * (-√(z ^ (-(2*α)) - r ^ (-(2*α))))) (K' z) z := by
     intro z hz
-    rw [uIcc_of_le hsa.le] at hz
     have h0 : 0 < z := hs.trans_le hz.1
-    have hp := hpos z h0 (hz.2.trans_lt har)
     have := ((((Real.hasDerivAt_rpow_const (p := -(2*α)) (Or.inl h0.ne')).sub_const
-      (r ^ (-(2*α)))).sqrt hp.ne').neg).const_mul (s ^ α * r ^ (-α))
+      (r ^ (-(2*α)))).sqrt (hpos z h0 (hz.2.trans_lt har)).ne').neg).const_mul (s ^ α * r ^ (-α))
     exact this.congr_deriv (by simp only [hK']; ring)
-  have hc : ContinuousOn K' (uIcc s a) := by
-    intro z hz
-    rw [uIcc_of_le hsa.le] at hz
-    have h0 : 0 < z := hs.trans_le hz.1
-    have hp := hpos z h0 (hz.2.trans_lt har)
-    apply ContinuousAt.continuousWithinAt
-    refine continuousAt_const.mul (ContinuousAt.div (continuousAt_const.mul
-      (Real.continuousAt_rpow_const _ _ (Or.inl h0.ne'))) ?_ (Real.sqrt_pos.2 hp).ne')
-    exact ((Real.continuousAt_rpow_const _ _ (Or.inl h0.ne')).sub continuousAt_const).sqrt
-  have hi := hc.intervalIntegrable (μ := volume)
-  have hF := intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi
-  rw [intervalIntegral.integral_of_le hsa.le] at hF
-  have hi' := (intervalIntegrable_iff_integrableOn_Ioc_of_le hsa.le).1 hi
-  have hnn : 0 ≤ᵐ[volume.restrict (Ioc s a)] K' := by
-    filter_upwards [ae_restrict_mem measurableSet_Ioc] with z hz
-    have h0 : 0 < z := hs.trans hz.1
-    simp only [hK', Pi.zero_apply]
+  have hc := HasDerivAt.continuousOn hd
+  have hd' := fun z (hz : z ∈ Ioo s a) => hd z (Ioo_subset_Icc_self hz)
+  have hnn : ∀ z ∈ Ioc s a, 0 ≤ K' z := fun z hz => by
+    have := hs.trans hz.1
+    simp only [hK']
     positivity
-  have hE := ofReal_integral_eq_lintegral_ofReal hi' hnn
+  have hi := intervalIntegral.integrableOn_deriv_of_nonneg hc hd'
+    fun z hz => hnn z (Ioo_subset_Ioc_self hz)
+  have hF := intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le hsa.le hc hd'
+    ((intervalIntegrable_iff_integrableOn_Ioc_of_le hsa.le).2 hi)
+  rw [intervalIntegral.integral_of_le hsa.le] at hF
+  have hE := ofReal_integral_eq_lintegral_ofReal hi (ae_restrict_of_forall_mem measurableSet_Ioc hnn)
   rw [hF] at hE
-  have : s ^ α * r ^ (-α) *
-        (√(s ^ (-(2*α)) - r ^ (-(2*α))) - √(a ^ (-(2*α)) - r ^ (-(2*α)))) =
-     s ^ α * r ^ (-α) * (-√(a ^ (-(2*α)) - r ^ (-(2*α)))) -
-     s ^ α * r ^ (-α) * (-√(s ^ (-(2*α)) - r ^ (-(2*α)))) := by ring
-  rw [this, hE]
-  refine setLIntegral_mono' measurableSet_Ioc fun z hz => ?_
+  refine (setLIntegral_mono' measurableSet_Ioc fun z hz => ?_).trans
+    (hE.symm.trans (congrArg ENNReal.ofReal (by ring))).le
   have h0 : 0 < z := hs.trans hz.1
   have hzr : z < r := hz.2.trans_lt har
   have hp := hpos z h0 hzr
@@ -120,22 +94,19 @@ lemma part1 {s α r a : ℝ} (hs : 0 < s) (hα : 0 < α) (hα' : α ≤ 1/2) (hs
   rw [ENNReal.ofReal_rpow_of_pos hrz, ← ENNReal.ofReal_mul (by positivity)]
   apply ENNReal.ofReal_le_ofReal
   have sub : r ^ (2*α) ≤ z ^ (2*α) + (r - z) ^ (2*α) := by
-    have := Real.rpow_add_le_add_rpow h0.le hrz.le (by linarith : 0 ≤ 2*α) (by linarith)
-    simpa using this
-  have sq : ∀ y : ℝ, 0 < y → y ^ (2*α) = (y ^ α)^2 := fun y hy => by
-    rw [mul_comm, Real.rpow_mul hy.le]; norm_num
+    simpa using Real.rpow_add_le_add_rpow h0.le hrz.le (by linarith : 0 ≤ 2*α) (by linarith)
   have e1 : z ^ (-(2*α) - 1) = ((z ^ α)^2)⁻¹ * z⁻¹ := by
-    rw [Real.rpow_sub h0, Real.rpow_neg h0.le, sq z h0, Real.rpow_one]; rfl
+    rw [Real.rpow_sub h0, Real.rpow_neg h0.le, sq2 h0, Real.rpow_one]; rfl
   have e2 : z ^ (-(α+1)) = (z ^ α)⁻¹ * z⁻¹ := by
     rw [Real.rpow_neg h0.le, Real.rpow_add h0, Real.rpow_one, mul_inv]
-  rw [sq r hr, sq z h0, sq _ hrz] at sub
+  rw [sq2 hr, sq2 h0, sq2 hrz] at sub
   have hA : 0 < r ^ α := by positivity
   have hB : 0 < z ^ α := by positivity
   have hD : 0 < (r - z) ^ α := by positivity
   have hS : 0 < s ^ α := by positivity
   have hsq : √(z ^ (-(2*α)) - r ^ (-(2*α))) ≤ (r ^ α)⁻¹ * (z ^ α)⁻¹ * (r - z) ^ α := by
     apply Real.sqrt_le_iff.2 ⟨by positivity, ?_⟩
-    rw [Real.rpow_neg h0.le, Real.rpow_neg hr.le, sq r hr, sq z h0]
+    rw [Real.rpow_neg h0.le, Real.rpow_neg hr.le, sq2 hr, sq2 h0]
     have : ((z ^ α)^2)⁻¹ - ((r ^ α)^2)⁻¹ =
       ((r ^ α)⁻¹ * (z ^ α)⁻¹)^2 * ((r ^ α)^2 - (z ^ α)^2) := by field_simp
     rw [this, mul_pow _ ((r-z)^α)]
@@ -148,12 +119,13 @@ lemma part1 {s α r a : ℝ} (hs : 0 < s) (hα : 0 < α) (hα' : α ≤ 1/2) (hs
         ((r ^ α)⁻¹ * (z ^ α)⁻¹ * (r - z) ^ α) := mul_le_mul_of_nonneg_left hsq (by positivity)
     _ = _ := by field_simp
 
-lemma part2 {s α b : ℝ} (hs : 0 < s) (hα : 0 < α) (hb : 0 < b) :
-    ∫⁻ z in Ioi b, ENNReal.ofReal (α * s ^ α * z ^ (-(α+1))) * ENNReal.ofReal z ^ (-α)
-     = ENNReal.ofReal (s ^ α * b ^ (-(2*α)) / 2) := by
-  have := tailInt (k := α * s ^ α) hb (by linarith : 0 < 2*α) (by positivity)
-  rw [show s ^ α * b ^ (-(2*α)) / 2 = α * s ^ α * b ^ (-(2*α)) / (2*α) by field_simp, ← this]
-  refine setLIntegral_congr_fun measurableSet_Ioi fun z hz => ?_
+lemma part2 {s α r b : ℝ} (hs : 0 < s) (hα : 0 < α) (hb : 0 < b) :
+    ∫⁻ z in Ioi b, ENNReal.ofReal (α * s ^ α * z ^ (-(α+1))) *
+      ENNReal.ofReal (max z (r - z)) ^ (-α) ≤ ENNReal.ofReal (s ^ α * b ^ (-(2*α)) / 2) := by
+  rw [show s ^ α * b ^ (-(2*α)) / 2 = α * s ^ α * b ^ (-(2*α)) / (2*α) by field_simp,
+    ← tailInt (k := α * s ^ α) hb (by linarith : 0 < 2*α) (by positivity)]
+  refine setLIntegral_mono' measurableSet_Ioi fun z hz =>
+    (mul_le_mul_right (anti hα (le_max_left _ _)) _).trans (le_of_eq ?_)
   have h0 : 0 < z := hb.trans hz
   rw [ENNReal.ofReal_rpow_of_pos h0, ← ENNReal.ofReal_mul (by positivity), mul_assoc,
     ← Real.rpow_add h0]
@@ -162,15 +134,6 @@ lemma part2 {s α b : ℝ} (hs : 0 < s) (hα : 0 < α) (hb : 0 < b) :
 lemma core {s α r : ℝ} (hs : 0 < s) (hα : 0 < α) (hα' : α ≤ 1/2) (hr : 0 < r) :
     ∫⁻ z, ENNReal.ofReal (max z (r - z)) ^ (-α) ∂(paretoMeasure s α)
       ≤ ENNReal.ofReal r ^ (-α) := by
-  haveI := isProbabilityMeasure_paretoMeasure hs hα
-  rcases le_or_gt r s with h | hsr
-  · calc _ ≤ ∫⁻ z, ENNReal.ofReal r ^ (-α) ∂(paretoMeasure s α) := by
-          apply lintegral_mono_ae
-          filter_upwards [ae_ge s α] with z hz
-          exact anti hα ((h.trans hz).trans (le_max_left _ _))
-      _ = _ := by simp
-  have sq : ∀ y : ℝ, 0 < y → y ^ (2*α) = (y ^ α)^2 := fun y hy => by
-    rw [mul_comm, Real.rpow_mul hy.le]; norm_num
   have hA : 0 < r ^ α := by positivity
   have hS : 0 < s ^ α := by positivity
   rw [paretoLint s α (by fun_prop), ENNReal.ofReal_rpow_of_pos hr]
@@ -180,34 +143,24 @@ lemma core {s α r : ℝ} (hs : 0 < s) (hα : 0 < α) (hα' : α ≤ 1/2) (hr : 
     · rw [Real.mul_rpow hr.le (by positivity), ← Real.rpow_mul (by norm_num)]
       have : 1/(2*α)*(2*α) = 1 := by field_simp
       rw [this, Real.rpow_one]; ring
-  have key : ∀ b, 0 < b →
-      ∫⁻ z in Ioi b, ENNReal.ofReal (α * s ^ α * z ^ (-(α+1))) *
-        ENNReal.ofReal (max z (r - z)) ^ (-α) ≤ ENNReal.ofReal (s ^ α * b ^ (-(2*α)) / 2) := by
-    intro b hb
-    rw [← part2 hs hα hb]
-    exact lintegral_mono fun z => mul_le_mul_right (anti hα (le_max_left _ _)) _
   rcases le_or_gt a s with h | hsa
-  · refine (key s hs).trans (ENNReal.ofReal_le_ofReal ?_)
+  · refine (part2 hs hα hs).trans (ENNReal.ofReal_le_ofReal ?_)
     have h2 := Real.rpow_le_rpow ha0.le h (by linarith : 0 ≤ 2*α)
-    rw [hap, sq r hr, sq s hs] at h2
-    rw [Real.rpow_neg hs.le, Real.rpow_neg hr.le, sq s hs]
+    rw [hap, sq2 hr, sq2 hs] at h2
+    rw [Real.rpow_neg hs.le, Real.rpow_neg hr.le, sq2 hs]
     have h3 : r ^ α ≤ 2 * s ^ α := by nlinarith
     rw [show s ^ α * ((s ^ α)^2)⁻¹ / 2 = (2 * s ^ α)⁻¹ by field_simp]
     exact inv_anti₀ hA h3
   · rw [← Ioc_union_Ioi_eq_Ioi hsa.le]
-    refine (lintegral_union_le _ _ _).trans ?_
-    have h1 := part1 hs hα hα' hsa har
-    have h1' := le_trans
-      (lintegral_mono (μ := volume.restrict (Ioc s a)) fun z =>
-        mul_le_mul_right (anti hα (le_max_right z (r - z)))
-          (ENNReal.ofReal (α * s ^ α * z ^ (-(α+1))))) h1
-    refine (add_le_add h1' (key a ha0)).trans ?_
+    refine (lintegral_union_le _ _ _).trans ((add_le_add (le_trans ?_ (part1 hs hα hα' hsa har))
+      (part2 hs hα ha0)).trans ?_)
+    · exact lintegral_mono fun z => mul_le_mul_right (anti hα (le_max_right _ _)) _
     have ea : a ^ (-(2*α)) = 2 * ((r ^ α)⁻¹)^2 := by
-      rw [Real.rpow_neg ha0.le, hap, sq r hr]; field_simp
+      rw [Real.rpow_neg ha0.le, hap, sq2 hr]; field_simp
     have er : r ^ (-(2*α)) = ((r ^ α)⁻¹)^2 := by
-      rw [Real.rpow_neg hr.le, sq r hr, inv_pow]
+      rw [Real.rpow_neg hr.le, sq2 hr, inv_pow]
     have es : s ^ (-(2*α)) = ((s ^ α)⁻¹)^2 := by
-      rw [Real.rpow_neg hs.le, sq s hs, inv_pow]
+      rw [Real.rpow_neg hs.le, sq2 hs, inv_pow]
     have hq1 : √(a ^ (-(2*α)) - r ^ (-(2*α))) = (r ^ α)⁻¹ := by
       rw [ea, er, show 2 * ((r ^ α)⁻¹)^2 - ((r ^ α)⁻¹)^2 = ((r ^ α)⁻¹)^2 by ring]
       exact Real.sqrt_sq (by positivity)
@@ -331,12 +284,6 @@ theorem OMA.solution : type_of% @OMA.S_pareto_largest_loss_dominance.main := by
   · apply measure_mono_ae
     filter_upwards [hge] with ω h _
     exact hx.trans_le (h j)
-  have hx0 : 0 < x := (hs j).trans_le hx
-  have hR : μ {ω | x < X j ω} = ENNReal.ofReal (s j ^ α) * ENNReal.ofReal x ^ (-α) := by
-    have := tail (hs j) hα hx
-    rw [← (hX j).map_eq, Measure.map_apply_of_aemeasurable (hm j) measurableSet_Ioi] at this
-    rw [ENNReal.ofReal_rpow_of_pos hx0, ← ENNReal.ofReal_mul (by have := hs j; positivity), ← this]
-    rfl
   set S := Finset.univ.erase j with hS
   have hjS : j ∉ S := by simp [hS]
   set D : Set ((ℝ × ℝ) × ℝ) := {p | max p.1.1 (x - p.1.2) ≤ p.2} with hD
@@ -360,7 +307,7 @@ theorem OMA.solution : type_of% @OMA.S_pareto_largest_loss_dominance.main := by
           have := NNReal.coe_le_coe.2 this
           rwa [Real.coe_toNNReal _ h0] at this
         · rw [Set.indicator_of_notMem (by exact hj)] at h3
-          linarith
+          linarith [hs j]
     _ = ∫⁻ ω, D.indicator 1 ((M X S ω, ∑ i ∈ S, X i ω), X j ω) ∂μ := by
         rw [← lintegral_indicator_one₀ (((aem hm S).prodMk (hm j)).nullMeasurable hDm)]
         rfl
@@ -373,6 +320,8 @@ theorem OMA.solution : type_of% @OMA.S_pareto_largest_loss_dominance.main := by
         rw [← lintegral_indicator_one measurableSet_Ici]
         rfl
     _ = ENNReal.ofReal (s j ^ α) * _ := lintegral_const_mul' _ _ ENNReal.ofReal_ne_top
-    _ ≤ _ := by
-        rw [hR]
-        exact mul_le_mul_right (ind hα hα' hs hX hind hx0 S) _
+    _ ≤ _ := (mul_le_mul_right (ind hα hα' hs hX hind ((hs j).trans_le hx) S) _).trans_eq (by
+        rw [← tail (hs j) hα hx, ← (hX j).map_eq,
+          Measure.map_apply_of_aemeasurable (hm j) measurableSet_Ioi]; rfl)
+
+end

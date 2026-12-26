@@ -357,6 +357,7 @@ sandbox() {  # $1 work dir, $2 require-cap: only inside a memory cap
 # too little time left, as a check with no verdict, which is made again in full. Two checks of one file that disagree stop reuse for the job.
 # A check made alone (a second try, a last attempt) reuses nothing.
 REUSE_LIMIT=3400   # seconds for one file, as lean_check's own limit
+REUSE_FULL_MIN=3060   # seconds a full check after a rejection with reuse must have: tools/check.sh's 60 + 1200 + 1800
 reuse_store() { printf '%s' "${OMA_PREREQ_STORE:-$BC/prereqs}"; }
 reuse_wanted() {  # $1 work dir
   [[ ${OMA_PREREQ_REUSE:-0} == 1 && -n ${OMA_FC:-} && -s $1/lint.json && -f $1/root/tools/prereq_store.py ]] || return 1
@@ -427,7 +428,9 @@ reuse_check() {  # as lean_check
   with=$(reuse_verdict "$W")
   [[ $with != accepted ]] || return 0
   spent=$(( SECONDS - began ))
-  if (( spent < REUSE_LIMIT / 4 )); then
+  # (checked again in full only with at least check.sh's own time left, REUSE_FULL_MIN: its stages' limits, 60 + 1200
+  # + 1800 s; before 25 Dec up to REUSE_LIMIT / 4 spent, which left a full check as little as 2,550 s)
+  if (( REUSE_LIMIT - spent >= REUSE_FULL_MIN )); then
     local unsettled=0; ! reuse_unsettled "$W" || unsettled=1
     LEAN_LIMIT=$(( REUSE_LIMIT - spent )) lean_check "$@"
     full=$(reuse_verdict "$W")
@@ -716,13 +719,17 @@ PY
 # Retry explicit resource failures alone, or ambiguous failures when another
 # check could have competed for the runner.
 needs_solo_retry() {  # $1 work dir, $2 whether another check overlapped
+  # (a rejection with reuse too late for a full check, reuse_check: its "no verdict (exit 75)" is the limit's, retried
+  # alone, without reuse, as a time limit is)
+  local late=0; grep -qs 'to be checked again in full' "$1/reuse.note" && late=1
   python3 -I -c 'import json,sys
 try: d = json.load(open(sys.argv[1]))
 except Exception: sys.exit(1)
 r = d.get("reason") or ""
 resource = r.startswith(("timeout:", "checker produced no verdict: out of memory", "checker infrastructure:")) or (r.startswith("does not compile (exit ") and r.endswith(": killed)"))
+resource = resource or (sys.argv[3] == "1" and r == "checker produced no verdict (exit 75)")
 ambiguous = r.startswith(("does not compile", "compiler reported errors", "checker produced no verdict", "could not build"))
-sys.exit(0 if d.get("verdict") in ("rejected", "fault") and (resource or (sys.argv[2] == "1" and ambiguous)) else 1)' "$1/verdict.json" "$2"
+sys.exit(0 if d.get("verdict") in ("rejected", "fault") and (resource or (sys.argv[2] == "1" and ambiguous)) else 1)' "$1/verdict.json" "$2" "$late"
 }
 
 # CHECK_MEM_ALONE (default 13G): the memory cap of a check the runner runs alone (a second try, alone), where
@@ -2036,7 +2043,7 @@ once() {  # $1 PR
     hf_route "$BC/w0" "$P" "$H" "$M" single 0 || hf_rc=$?
     case $hf_rc in
       0) : ;;
-      10) sandbox "$BC/w0" ;;
+      10) OMA_PREREQ_REUSE=0 sandbox "$BC/w0" ;;   # (one pull request's own check, as the merger's retries: no reuse, docs/prereq-reuse.md)
       *) echo "#$P: HF review pending" >&2; return 75 ;;
     esac
   fi

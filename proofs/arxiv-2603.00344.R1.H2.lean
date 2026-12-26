@@ -1,28 +1,24 @@
 import OMAReductions.R_arxiv_2603_00344_R1
 import Mathlib
 
-open OMA.S_arxiv_2603_00344 Finset Filter MeasureTheory
-open scoped ENNReal Topology Classical
+section
+open OMA.S_arxiv_2603_00344 Finset MeasureTheory
 
 private theorem return_range (o : Offspring) (n : ℕ) (v : Vertex) :
     0 ≤ returnFrom o n v ∧ returnFrom o n v ≤ 1 := by
   induction n generalizing v with
-  | zero => by_cases hv : v = [] <;> simp [returnFrom,hv]
+  | zero =>
+    rw [returnFrom]
+    split_ifs <;> simp
   | succ n ih =>
     rw [returnFrom]
-    let S := neighbors o v
-    constructor
-    · exact div_nonneg (sum_nonneg (fun j _ => (ih j).1)) (by positivity)
-    · by_cases h : 0 < S.card
-      · rw [div_le_iff₀ (by exact_mod_cast h : (0:ℝ) < S.card),one_mul]
-        exact (sum_le_sum (s := S) (fun j _ => (ih j).2)).trans_eq (by simp)
-      · have : S = ∅ := card_eq_zero.mp (by omega)
-        simp [show neighbors o v = ∅ from this]
+    exact ⟨div_nonneg (sum_nonneg fun j _ => (ih j).1) (by positivity), div_le_one_of_le₀
+      ((sum_le_card_nsmul _ _ 1 fun j _ => (ih j).2).trans (by simp)) (by positivity)⟩
 
 private theorem return_meas (n : ℕ) (v : Vertex) :
     Measurable (fun o => returnFrom o n v) := by
   induction n generalizing v with
-  | zero => simp only [returnFrom]; exact measurable_const
+  | zero => simp [returnFrom]
   | succ n ih =>
     let S (k : ℕ) : Finset Vertex :=
       let ch := (range k).image (fun j => j :: v)
@@ -36,57 +32,32 @@ private theorem return_meas (n : ℕ) (v : Vertex) :
 
 private theorem adjacent (o : Offspring) {v j : Vertex} (h : present o v)
     (hj : j ∈ neighbors o v) : present o j ∧ v ∈ neighbors o j := by
-  cases v with
-  | nil =>
-    obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
-    exact ⟨⟨h,mem_range.mp hi⟩,by simp [neighbors]⟩
-  | cons i p =>
-    have hp : present o p ∧ i < o p := h
-    rcases mem_insert.mp hj with rfl | hj
-    · refine ⟨hp.1,?_⟩
-      cases j <;> simp [neighbors,hp.2]
-    · obtain ⟨k,hk,rfl⟩ := mem_image.mp hj
-      exact ⟨⟨h,mem_range.mp hk⟩,by simp [neighbors]⟩
-
-private theorem root_degree (o : Offspring) (h : survives o) :
-    0 < (neighbors o []).card := by
-  obtain ⟨v,hv,hp⟩ := h 1
-  match v with
-  | [] => simp at hv
-  | i :: p =>
-    have he : p = [] := by simpa using hv
-    subst p
-    have hh : present o [] ∧ i < o [] := hp
-    exact card_pos.mpr ⟨[i],mem_image.mpr ⟨i,mem_range.mpr hh.2,rfl⟩⟩
+  rcases v with _ | ⟨i, p⟩ <;> simp [neighbors] at hj
+  · obtain ⟨i, hi, rfl⟩ := hj
+    exact ⟨⟨h, hi⟩, by simp [neighbors]⟩
+  obtain rfl | ⟨k, hk, rfl⟩ := hj
+  · exact ⟨h.1, by cases j <;> simp [neighbors, h.2]⟩
+  exact ⟨⟨h, hk⟩, by simp [neighbors]⟩
 
 private theorem step_eq (o : Offspring) (n : ℕ) (v : Vertex) :
-    ((neighbors o v).card:ℝ) * returnFrom o (n+1) v =
-      ∑ j ∈ neighbors o v, returnFrom o n j := by
+    (neighbors o v).card * returnFrom o (n+1) v = ∑ j ∈ neighbors o v, returnFrom o n j := by
   rw [returnFrom]
-  by_cases h : (neighbors o v).card = 0
-  · simp [card_eq_zero.mp h]
-  · exact mul_div_cancel₀ _ (by exact_mod_cast h)
+  exact mul_div_cancel_of_imp' fun h => by simp_all
 
 private theorem interchange (o : Offspring) (S T : Finset Vertex)
     (hs : ∀ v ∈ S, present o v) (ht : ∀ v ∈ T, present o v) (f g : Vertex → ℝ) :
-    (∑ v ∈ S, f v * ∑ j ∈ neighbors o v ∩ T, g j) =
-    ∑ j ∈ T, g j * ∑ v ∈ neighbors o j ∩ S, f v := by
-  have swap (v : Vertex) (U : Finset Vertex) : neighbors o v ∩ U =
-      U.filter fun i => i ∈ neighbors o v := by ext; simp [and_comm]
-  simp_rw [swap,sum_filter,mul_sum]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro j hj
-  apply sum_congr rfl
-  intro i hi
-  have he : j ∈ neighbors o i ↔ i ∈ neighbors o j :=
-    ⟨fun h => (adjacent o (hs i hi) h).2,fun h => (adjacent o (ht j hj) h).2⟩
-  simp [he,mul_comm]
+    ∑ v ∈ S, f v * ∑ j ∈ neighbors o v ∩ T, g j =
+    ∑ j ∈ T, (∑ v ∈ neighbors o j ∩ S, f v) * g j := by
+  simp_rw [mul_sum, sum_mul]
+  exact sum_comm' fun v j => by
+    simp only [mem_inter]
+    exact ⟨fun ⟨a, b, c⟩ => ⟨⟨(adjacent o (hs v a) b).2, a⟩, c⟩,
+      fun ⟨⟨a, b⟩, c⟩ => ⟨b, (adjacent o (ht j c) a).2, c⟩⟩
 
 private theorem return_energy (o : Offspring) (n m : ℕ) (S : Finset Vertex)
     (hs : ∀ v ∈ S, present o v) :
-    (∑ v ∈ S, ((neighbors o v).card:ℝ) * returnFrom o n v * returnFrom o m v) ≤
-      ((neighbors o []).card:ℝ) * returnFrom o (n+m) [] := by
+    ∑ v ∈ S, (neighbors o v).card * returnFrom o n v * returnFrom o m v ≤
+      (neighbors o []).card * returnFrom o (n+m) [] := by
   induction n generalizing m S with
   | zero =>
     simp only [returnFrom,zero_add,mul_ite,mul_one,mul_zero,ite_mul,zero_mul,sum_ite_eq']
@@ -98,88 +69,59 @@ private theorem return_energy (o : Offspring) (n m : ℕ) (S : Finset Vertex)
     have ht (j) (hj : j ∈ T) : present o j := by
       obtain ⟨v,hv,he⟩ := mem_biUnion.mp hj
       exact (adjacent o (hs v hv) he).1
-    rw [show n+1+m = n+(m+1) by omega]
-    refine le_trans (le_of_eq (Eq.trans ?_ (interchange o S T hs ht (returnFrom o m)
-      (returnFrom o n)))) (le_trans ?_ (ih (m+1) T ht))
-    · apply sum_congr rfl
-      intro v hv
-      have sub : neighbors o v ⊆ T := fun j hj => mem_biUnion.mpr ⟨v,hv,hj⟩
+    rw [add_right_comm]
+    refine ((sum_congr rfl fun v hv => ?_).trans (interchange o S T hs ht (returnFrom o m)
+      (returnFrom o n))).trans_le ((sum_le_sum fun j _ => ?_).trans (ih (m+1) T ht))
+    · have sub : neighbors o v ⊆ T := fun j hj => mem_biUnion.mpr ⟨v,hv,hj⟩
       rw [step_eq,inter_eq_left.mpr sub,mul_comm]
-    · apply sum_le_sum
-      intro j hj
-      rw [mul_comm _ (returnFrom o n j),mul_assoc,step_eq]
-      exact mul_le_mul_of_nonneg_left (sum_le_sum_of_subset_of_nonneg inter_subset_left
-        (fun v _ _ => (return_range _ _ _).1)) (return_range _ _ _).1
+    · rw [mul_right_comm,step_eq]
+      exact mul_le_mul_of_nonneg_right (sum_le_sum_of_subset_of_nonneg inter_subset_left
+        fun v _ _ => (return_range _ _ _).1) (return_range _ _ _).1
 
-private theorem subsolution (o : Offspring) (ho : survives o) (n : ℕ)
-    (L B : ℝ) (hL : 0 < L) (hB : 0 < B) (S : Finset Vertex) (w : Vertex → ℝ)
-    (hr : [] ∈ S) (h0 : w [] = 1) (hs : ∀ v ∈ S, present o v ∧ 0 ≤ w v)
-    (hw : ∀ v ∈ S, L * (neighbors o v).card * w v ≤ ∑ j ∈ neighbors o v ∩ S, w j)
-    (hm : (∑ v ∈ S, (neighbors o v).card * (w v)^2) ≤ B) :
-    L^(2*n)/B ≤ returnFrom o (2*n) [] := by
+theorem OMA.solution : OMA.R_arxiv_2603_00344_R1.H2 := by
+  intro μ n L B hL hB E me hE he
+  let P := treeLaw μ
+  have : IsProbabilityMeasure P := by unfold P treeLaw; infer_instance
+  have hi : Integrable (fun o => returnFrom o (2*n) []) P :=
+    .of_bound (return_meas _ _).aestronglyMeasurable 1 (ae_of_all _ fun o =>
+      (Real.norm_of_nonneg (return_range _ _ _).1).trans_le (return_range _ _ _).2)
+  rw [div_mul_eq_mul_div, mul_comm]
+  refine div_le_div_of_nonneg_right ((setIntegral_ge_of_const_le_real me (measure_ne_top _ _)
+    (fun o ho => ?_) hi.integrableOn).trans (setIntegral_mono_set hi.integrableOn
+    (ae_of_all _ fun o => (return_range _ _ _).1) (ae_of_all _ hE))) (by positivity)
+  obtain ⟨S,w,hr,h0,hs,hw,hm⟩ := he o ho
   let d (v) : ℝ := (neighbors o v).card
-  have hd (v) : 0 ≤ d v := by unfold d; positivity
-  have hroot : 1 ≤ d [] := by unfold d; exact_mod_cast root_degree o ho
-  have d0 : 0 < d [] := by linarith
+  have hd (v) : 0 ≤ d v := Nat.cast_nonneg _
+  have hroot : 1 ≤ d [] := by
+    obtain ⟨_|⟨i,_|_⟩,hv,hp⟩ := hE ho 1 <;> simp at hv
+    exact Nat.one_le_cast.2 (card_pos.2 ⟨_, mem_image_of_mem _ (mem_range.2 hp.2)⟩)
   have pr (v) (hv : v ∈ S) := (hs v hv).1
   have a (k : ℕ) : d [] * L^k ≤ ∑ v ∈ S, d v * returnFrom o k v * w v := by
     induction k with
-    | zero => simp [returnFrom,ite_mul,mul_ite,sum_ite_eq',hr,h0]
+    | zero => simp [returnFrom,ite_mul,mul_ite,hr,h0]
     | succ k ih =>
       rw [pow_succ,← mul_assoc]
-      refine le_trans (mul_le_mul_of_nonneg_right ih hL.le) ?_
+      refine (mul_le_mul_of_nonneg_right ih hL.le).trans ?_
       rw [sum_mul]
-      refine le_trans ?_ (le_trans (le_of_eq
-        (interchange o S S pr pr (returnFrom o k) w)) ?_)
-      · apply sum_le_sum
-        intro v hv
-        exact le_trans (le_of_eq (by unfold d; ring))
+      refine (sum_le_sum fun v hv => ?_).trans ((interchange o S S pr pr (returnFrom o k)
+        w).trans_le (sum_le_sum fun v hv => ?_))
+      · exact Eq.trans_le (by unfold d; ring)
           (mul_le_mul_of_nonneg_left (hw v hv) (return_range _ _ _).1)
-      · apply sum_le_sum
-        intro v hv
-        unfold d
-        rw [step_eq,mul_comm _ (w v)]
-        exact mul_le_mul_of_nonneg_left (sum_le_sum_of_subset_of_nonneg inter_subset_left
-          (fun i _ _ => (return_range _ _ _).1)) (hs v hv).2
-  have cs := sum_mul_sq_le_sq_mul_sq S
-    (fun v => Real.sqrt (d v) * returnFrom o n v) (fun v => Real.sqrt (d v) * w v)
-  simp_rw [mul_pow,Real.sq_sqrt (hd _),
-    show ∀ v, Real.sqrt (d v) * returnFrom o n v * (Real.sqrt (d v) * w v) =
-      d v * returnFrom o n v * w v from fun v => by
-        rw [mul_mul_mul_comm,← pow_two,Real.sq_sqrt (hd _),← mul_assoc]] at cs
-  have e : (∑ v ∈ S, d v * (returnFrom o n v)^2) ≤ d [] * returnFrom o (2*n) [] := by
-    simp_rw [pow_two,← mul_assoc,two_mul]
-    exact return_energy o n n S pr
-  have pos := (return_range o (2*n) []).1
-  have aux : d [] * (L^(2*n)) ≤ d [] * (returnFrom o (2*n) [] * B) := by
-    calc
-      _ ≤ (d [] * L^n)^2 := by
-        rw [Nat.mul_comm,pow_mul,mul_pow]
-        exact mul_le_mul_of_nonneg_right (by nlinarith) (sq_nonneg _)
-      _ ≤ _ := by
-        refine le_trans (pow_le_pow_left₀ (by positivity) (a n) 2) (le_trans cs ?_)
-        rw [← mul_assoc]
-        exact mul_le_mul e hm (sum_nonneg fun v _ => mul_nonneg (hd v) (sq_nonneg _))
-          (mul_nonneg d0.le pos)
-  exact (div_le_iff₀ hB).mpr (le_of_mul_le_mul_left aux d0)
+      · unfold d
+        rw [step_eq]
+        exact mul_le_mul_of_nonneg_right (sum_le_sum_of_subset_of_nonneg inter_subset_left
+          fun i _ _ => (return_range _ _ _).1) (hs v hv).2
+  rw [two_mul, div_le_iff₀ hB]
+  refine (le_mul_of_one_le_left (by positivity) hroot).trans
+    (le_of_mul_le_mul_left ?_ (one_pos.trans_le hroot))
+  calc d [] * (d [] * L^(n+n)) = (d [] * L^n)^2 := by ring
+    _ ≤ _ := pow_le_pow_left₀ (by positivity) (a n) 2
+    _ ≤ _ := sum_sq_le_sum_mul_sum_of_sq_le_mul S (fun v _ => mul_nonneg (mul_nonneg (hd v)
+        (return_range o n v).1) (return_range o n v).1) (fun v _ => mul_nonneg (hd v)
+        (sq_nonneg (w v))) fun v _ => le_of_eq (by ring)
+    _ ≤ d [] * returnFrom o (n+n) [] * B := mul_le_mul (return_energy o n n S pr) hm
+        (sum_nonneg fun v _ => mul_nonneg (hd v) (sq_nonneg _))
+        (mul_nonneg (hd _) (return_range _ _ _).1)
+    _ = _ := mul_assoc ..
 
-theorem OMA.solution : OMA.R_arxiv_2603_00344_R1.H2 := by
-  intro μ n L B hL hB E me hs he
-  let P := treeLaw μ
-  have hp : IsProbabilityMeasure P := by unfold P treeLaw; infer_instance
-  let F (o) := returnFrom o (2*n) []
-  have hi : Integrable F P := by
-    refine (integrable_const (1:ℝ)).mono' (return_meas _ _).aestronglyMeasurable ?_
-    filter_upwards with o
-    rw [Real.norm_eq_abs,abs_of_nonneg (return_range _ _ _).1]
-    exact (return_range _ _ _).2
-  have hl : P.real E * (L^(2*n)/B) ≤ ∫ o in {o | survives o}, F o ∂P := by
-    rw [← smul_eq_mul,← setIntegral_const]
-    apply le_trans _ (setIntegral_mono_set hi.integrableOn
-      (Eventually.of_forall fun o => (return_range _ _ _).1) (Eventually.of_forall hs))
-    apply setIntegral_mono_on (integrableOn_const) hi.integrableOn me
-    intro o ho
-    obtain ⟨S,w,hr,h0,hv,hw,hm⟩ := he o ho
-    exact subsolution o (hs ho) n L B hL hB S w hr h0 hv hw hm
-  rw [div_mul_eq_mul_div]
-  exact div_le_div_of_nonneg_right hl ENNReal.toReal_nonneg
+end

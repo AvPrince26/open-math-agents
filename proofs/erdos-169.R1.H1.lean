@@ -1,1212 +1,1108 @@
 import OMAReductions.R_erdos_169_R1
 
-/-!
-# A power lower bound for the reciprocal sum in Erdős problem 169
+-- Step erdos-169.R1.H1: hypothesis H1 of reduction erdos-169.R1
+-- Credit: @marksbuild
+-- H1 := ∃ c : ℝ, 0 < c ∧ ∀ᶠ k : ℕ in atTop,     ENNReal.ofReal (c * ((k : ℝ) * Real.sqrt (k : ℝ))) ≤ OMA.S_erdos_169.f k
+-- Source: https://github.com/darbybailey/open-math-agents/blob/45fe72e259d501c2e3827b128f33651f6901907f/erdos169-reciprocal-bounds/asymptotic/Golden_bootstrap.md
+/- The manuscript of darbybailey cited in the parent reduction inspired the
+   digital unwrapping and translation arguments. Here we only need the
+   exponent 3/2. A two-colour count on quadratic words suffices for this.
 
-We prove the first step of Darby Bailey's reduction. The construction specializes
-the digit unwrapping and quadratic norm methods in Bailey's manuscripts to the
-exponent 3/2. Bailey's golden-bootstrap manuscript states a stronger exponent.
-The cyclic lifting argument is also related to Fox and Hunter, Lemma 2.10.
+   We remove a small fraction of digits so modular progressions lift.
+   Then colour squared norms to destroy every nonconstant lifted progression.
+   Average over translates of the surviving words to get a reciprocal sum.
+   The final estimate makes the constant and the threshold explicit. -/
 
-For lengths k = 2r² with r = 4^t, we delete O(1/r) of the digits to make every
-modular progression among the surviving digits an ordinary affine line.
-A quadratic norm restriction then removes all k-term progressions from a box
-of dimension proportional to r, while retaining at least one quarter of its
-points. Averaging translates gives the reciprocal-sum bound. Monotonicity of
-progression avoidance fills the gaps between successive lengths.
+namespace APBound
+open Finset OMA.S_erdos_169
 
-Statement credited to @shc261392 and reduction to @darbybailey.
-https://github.com/lefttosolve2/open-math-agents/pull/169846
-https://github.com/darbybailey/open-math-agents/blob/45fe72e259d501c2e3827b128f33651f6901907f/erdos169-reciprocal-bounds/asymptotic/Golden_bootstrap.md
-https://arxiv.org/abs/2606.02541
--/
-
-/-
-The finite hitting argument used in Darby Bailey's construction for the power bound in
-OMA erdos-169.R1.H1. Counting ordered samples works for both progression rows and
-quadratic value sets. No independence assumptions about different rows are needed.
--/
-namespace Erdos169Hitting
-open Finset
-theorem exists_of_count {α β:Type*}[Fintype α][Fintype β][DecidableEq α]
-    (row:β→Finset α)(s L:ℕ)(size:∀i,s≤(row i).card)
-    (budget:Fintype.card β*(Fintype.card α-s)^L<(Fintype.card α)^L):
-    ∃H:Finset α,H.card≤L ∧ ∀i:β,∃x∈row i,x∈H:=by
-  classical
-  let misses (i:β):Finset (Fin L→α):=univ.filter (fun w=>∀j,w j∉row i)
-  have localBound (i:β):(misses i).card≤(Fintype.card α-s)^L:=by
-    let restrict (w:↥(misses i)) (j:Fin L):↥((row i)ᶜ):=⟨w.val j,Finset.mem_compl.mpr ((Finset.mem_filter.mp w.property).2 j)⟩
-    have inj:Function.Injective restrict:=by
-      intro w v eq
-      apply Subtype.ext;funext j
-      exact congrArg Subtype.val (congrFun eq j)
-    have bound:=Fintype.card_le_of_injective restrict inj
-    simp only [Fintype.card_coe,Fintype.card_fun,Fintype.card_fin,Finset.card_compl] at bound
-    exact bound.trans (Nat.pow_le_pow_left (Nat.sub_le_sub_left (size i) _) _)
-  let all:=univ.biUnion misses
-  have small:all.card<(univ:Finset (Fin L→α)).card:=by
-    calc
-      _ ≤ ∑i:β,(misses i).card:=card_biUnion_le
-      _ ≤ ∑_i:β,(Fintype.card α-s)^L:=sum_le_sum (fun i _=>localBound i)
-      _ = Fintype.card β*(Fintype.card α-s)^L:=by simp
-      _ < _:=by simpa using budget
-  obtain ⟨w,_,good⟩:=Finset.exists_mem_notMem_of_card_lt_card small
-  refine ⟨univ.image w,(card_image_le.trans_eq (by simp)),?_⟩
-  intro i
-  by_contra! fail
-  apply good
-  refine mem_biUnion.mpr ⟨i,mem_univ _,mem_filter.mpr ⟨mem_univ _,?_⟩⟩
-  intro j yes
-  exact fail (w j) yes (mem_image_of_mem _ (mem_univ j))
-theorem first_two_terms (a b j:ℕ):
-    a^(j+1)+(j+1)*b*a^j≤(a+b)^(j+1):=by
-  induction j with
-  | zero=>simp
-  | succ j ih=>
-    calc
-      a^(j+1+1)+(j+1+1)*b*a^(j+1)≤(a^(j+1)+(j+1)*b*a^j)*(a+b):=by
-        rw [show (a^(j+1)+(j+1)*b*a^j)*(a+b)=a^(j+1+1)+(j+1+1)*b*a^(j+1)+(j+1)*b^2*a^j by ring]
-        omega
-      _≤(a+b)^(j+1)*(a+b):=Nat.mul_le_mul_right _ ih
-      _=_:=(pow_succ ..).symm
-theorem one_block {N s:ℕ}(sp:0<s)(fits:s≤N):
-    2*(N-s)^(N/s+1)≤N^(N/s+1):=by
-  have cap:N-s≤(N/s+1)*s:=by
-    have d:=Nat.mod_add_div N s
-    have r:=Nat.mod_lt N sp
-    rw [Nat.succ_mul,Nat.mul_comm (N/s) s]
-    omega
-  calc
-    2*(N-s)^(N/s+1)=(N-s)^(N/s+1)+(N-s)*(N-s)^(N/s):=by ring
-    _≤(N-s)^(N/s+1)+(N/s+1)*s*(N-s)^(N/s):=Nat.add_le_add_left (Nat.mul_le_mul_right _ cap) _
-    _≤_:=by simpa [Nat.sub_add_cancel fits] using first_two_terms (N-s) s (N/s)
-theorem exists_small {α β:Type*}[Fintype α][Fintype β][DecidableEq α]
-    (row:β→Finset α){s t:ℕ}(sp:0<s)(fits:s≤Fintype.card α)(size:∀i,s≤(row i).card)
-    (logRows:Fintype.card β<2^t):
-    ∃H:Finset α,H.card≤(Fintype.card α/s+1)*t ∧ ∀i:β,∃x∈row i,x∈H:=by
-  apply exists_of_count row s _ size
-  let N:=Fintype.card α
-  let B:=N/s+1
-  change Fintype.card β*(N-s)^(B*t)<N^(B*t)
-  rw [pow_mul,pow_mul]
-  by_cases zero:((N-s)^B)^t=0
-  · rw [zero,Nat.mul_zero];have np:0<N:=sp.trans_le fits;positivity
-  calc
-    _<2^t*((N-s)^B)^t:=Nat.mul_lt_mul_of_pos_right logRows (Nat.pos_of_ne_zero zero)
-    _=(2*(N-s)^B)^t:=(mul_pow ..).symm
-    _≤_:=Nat.pow_le_pow_left (one_block sp fits) _
-end Erdos169Hitting
-
-/- A logarithmic hitting set for all nonconstant quadratic polynomials over a prime field. -/
-namespace Erdos169Hitting
-open Finset
-def quadratic {p:ℕ} (a b c x:ZMod p):ZMod p:=a+b*x+c*x^2
-def HitsQuadratics (p:ℕ)(H:Finset (ZMod p)):Prop:=
-  ∀a b c:ZMod p,b≠0 ∨ c≠0 → ∃x:ZMod p,quadratic a b c x∈H
-theorem quadratic_image {p:ℕ}[Fact p.Prime](a b c:ZMod p)(nc:b≠0 ∨ c≠0):
-    p≤2*(univ.image (quadratic a b c)).card:=by
-  classical
-  have collision {x y:ZMod p}(same:quadratic a b c x=quadratic a b c y):
-      x=y ∨ b+c*(x+y)=0:=by
-    have prod:(x-y)*(b+c*(x+y))=0:=by unfold quadratic at same;linear_combination same
-    exact (mul_eq_zero.mp prod).imp sub_eq_zero.mp id
-  have bound:=Finset.card_le_mul_card_image (f:=quadratic a b c) univ 2 (by
-    intro v hv
-    obtain ⟨y,_,rfl⟩:=Finset.mem_image.mp hv
-    let w:ZMod p:=-b/c-y
-    have sub:univ.filter (fun x=>quadratic a b c x=quadratic a b c y)⊆{y,w}:=by
-      intro x hx;rcases collision (mem_filter.mp hx).2 with eq|z
-      · simp [eq]
-      · have cn:c≠0:=by intro ez;rw [ez,zero_mul,add_zero] at z;exact nc.elim (fun hn=>hn z) (fun hn=>hn ez)
-        have h:x+y=-b/c:=(eq_div_iff cn).mpr (by linear_combination z)
-        exact Finset.mem_insert.mpr (Or.inr (Finset.mem_singleton.mpr (show x=w by dsimp [w];linear_combination h)))
-    exact (card_le_card sub).trans (Finset.card_le_two))
-  simpa using bound
-theorem small_quadratic_hits (p:ℕ)[Fact p.Prime]:
-    ∃H:Finset (ZMod p),H.card≤12*(Nat.log 2 p+1) ∧ HitsQuadratics p H:=by
-  classical
-  let Q:=ZMod p × ZMod p × ZMod p
-  let row (t:Q):Finset (ZMod p):=if t.2.1=0 ∧ t.2.2=0 then univ else univ.image (quadratic t.1 t.2.1 t.2.2)
-  have prime:Nat.Prime p:=Fact.out
-  have pos:0<p/2:=by have v:=prime.two_le;omega
-  have size(t:Q):p/2≤(row t).card:=by
-    dsimp [row];split_ifs with same
-    · simp;omega
-    · have h:=quadratic_image t.1 t.2.1 t.2.2 (by tauto)
+/-- Average all interval translations of a dense finite witness.
+The translation argument is from section D of the Golden bootstrap
+manuscript by darbybailey. -/
+theorem harmonic_transfer {m k D : ℕ} (hm : 0 < m) (hk : 0 < k) (hD : 0 < D)
+    (s : Finset ℕ) (sub : s ⊆ range m) (dense : m ≤ D*s.card)
+    (free : ¬ HasAP (s : Set ℕ) k) :
+    ENNReal.ofReal (Real.log m / (2 * D)) ≤ f k := by
+  let hit := fun i t : ℕ => m ≤ i+t ∧ i+t-m ∈ s
+  let : DecidableRel hit := fun i t => inferInstanceAs (Decidable (m ≤ i+t ∧ i+t-m ∈ s))
+  let wt := fun i : ℕ => (1 : ℝ) / ↑(i+1)
+  have nonneg (i) : 0 ≤ wt i := by unfold wt; positivity
+  let val := fun t i => if hit i t then wt i else 0
+  have byRow (i : ℕ) (hi : i ∈ range m) :
+      (s.card : ℝ) * wt i ≤ ∑ t ∈ range (2*m), val t i := by
+    have him := mem_range.mp hi
+    let j := fun a : ℕ => a+m-i
+    have incl : s.image j ⊆ range (2*m) := by
+      intro t ht
+      obtain ⟨a,ha,rfl⟩ := mem_image.mp ht
+      have := mem_range.mp (sub ha)
+      rw [mem_range]
+      unfold j
       omega
-  let l:=Nat.log 2 p+1
-  have hp:p<2^l:=Nat.lt_pow_succ_log_self (by decide) p
-  have rooms:Fintype.card Q<2^(l*3):=by
-    have cub:=Nat.pow_lt_pow_left hp (by decide:3≠0)
-    simpa [Q,pow_mul,pow_succ,Nat.mul_assoc] using cub
-  obtain ⟨H,cost,hit⟩:=exists_small row pos (by rw [ZMod.card];omega) size rooms
-  have ratio:p/(p/2)<4:=(Nat.div_lt_iff_lt_mul pos).mpr (by omega)
-  refine ⟨H,?_,?_⟩
-  · rw [ZMod.card] at cost
-    exact cost.trans (by change _≤12*l;nlinarith [Nat.mul_le_mul_right (l*3) (show p/(p/2)+1≤4 by omega)])
-  · intro a b c nc
-    obtain ⟨v,hv,hH⟩:=hit (a,b,c)
-    have neg:¬(b=0 ∧ c=0):=by tauto
-    change v∈(if b=0 ∧ c=0 then univ else univ.image (quadratic a b c)) at hv
-    rw [if_neg neg] at hv
-    obtain ⟨x,_,rfl⟩:=Finset.mem_image.mp hv
-    exact ⟨x,hH⟩
-end Erdos169Hitting
-
-/- Least nonconstant base-p digit of an integer quadratic along a grid line.
-The digit restriction applies to every translate of the squared norm. -/
-namespace Erdos169Hitting
-open Finset
-def clear {p:ℕ}(H:Finset (ZMod p)):ℕ→ℤ→Prop
-  | 0,_=>True
-  | h+1,n=>(n:ZMod p)∉H ∧ clear H h (n/p)
-theorem divide_quadratic {p:ℕ}(pp:0<p)(A b c i:ℤ):
-    (A+(p:ℤ)*b*i+p*c*i^2)/p=A/p+b*i+c*i^2:=by
-  rw [show A+(p:ℤ)*b*i+p*c*i^2=A+(b*i+c*i^2)*p by ring,Int.add_mul_ediv_right _ _ (by exact_mod_cast pp.ne')]
-  ring
-theorem clear_quadratic {p:ℕ}[Fact p.Prime](H:Finset (ZMod p))(hit:HitsQuadratics p H)
-    (h:ℕ)(A B C:ℤ)(ok:∀i:ℕ,i<p → clear H h (A+B*i+C*i^2)):
-    (p:ℤ)^h∣B ∧ (p:ℤ)^h∣C:=by
-  induction h generalizing A B C with
-  | zero=>simp
-  | succ h ih=>
-    have base:(B:ZMod p)=0 ∧ (C:ZMod p)=0:=by
-      by_contra! present
-      have nonconstant:(B:ZMod p)≠0 ∨ (C:ZMod p)≠0:=by tauto
-      obtain ⟨x,hx⟩:=hit A B C nonconstant
-      have avoid:((A+B*(x.val:ℤ)+C*x.val^2:ℤ):ZMod p)∉H:=(ok x.val (ZMod.val_lt x)).1
-      apply avoid
-      simpa [quadratic] using hx
-    obtain ⟨b,rb⟩:=(ZMod.intCast_zmod_eq_zero_iff_dvd ..).mp base.1
-    obtain ⟨c,rc⟩:=(ZMod.intCast_zmod_eq_zero_iff_dvd ..).mp base.2
-    have rest:∀i:ℕ,i<p→clear H h (A/p+b*i+c*i^2):=by
-      intro i hi
-      have go:=(ok i hi).2
-      rw [rb,rc,divide_quadratic (Fact.out:p.Prime).pos] at go
-      exact go
-    obtain ⟨bf,cf⟩:=ih _ _ _ rest
-    rw [pow_succ',rb,rc]
-    exact ⟨mul_dvd_mul_left _ bf,mul_dvd_mul_left _ cf⟩
-theorem clear_periodic {p:ℕ}(pp:0<p)(H:Finset (ZMod p))(h:ℕ)(n t:ℤ):
-    clear H h (n+(p:ℤ)^h*t) ↔ clear H h n:=by
-  induction h generalizing n t with
-  | zero=>rfl
-  | succ h ih=>
-    have eq:n+(p:ℤ)^(h+1)*t=n+((p:ℤ)^h*t)*p:=by ring
-    rw [eq]
-    unfold clear
-    rw [Int.add_mul_ediv_right _ _ (by exact_mod_cast pp.ne'),ih]
-    simp
-theorem no_grid_line {p:ℕ}[Fact p.Prime](H:Finset (ZMod p))(hit:HitsQuadratics p H)
-    {ι:Type*}[Fintype ι](u v:ι→ℤ)(θ:ℤ){k h:ℕ}(enough:p≤k)(moves:∃j,v j≠0)
-    (height:∑j,v j^2<(p:ℤ)^h):
-    ¬∀i:ℕ,i<k→clear H h (θ+∑j,(u j+(i:ℤ)*v j)^2):=by
-  intro all
-  let A:=θ+∑j,u j^2
-  let B:=∑j,2*u j*v j
-  let C:=∑j,v j^2
-  have expand (i:ℕ):θ+∑j,(u j+(i:ℤ)*v j)^2=A+B*i+C*i^2:=by
-    rw [show ∑j,(u j+(i:ℤ)*v j)^2=∑j,(u j^2+2*u j*v j*i+v j^2*(i:ℤ)^2) from Finset.sum_congr rfl (fun _ _=>by ring)]
-    simp only [Finset.sum_add_distrib,←Finset.sum_mul,A,B,C];ring
-  have dv:=(clear_quadratic H hit h A B C (fun i hi=>expand i ▸ all i (hi.trans_le enough))).2
-  obtain ⟨j,nz⟩:=moves
-  have pos:0<C:=Finset.sum_pos' (fun j _=>sq_nonneg (v j)) ⟨j,Finset.mem_univ _,sq_pos_of_ne_zero nz⟩
-  exact height.not_ge (Int.le_of_dvd pos dv)
-end Erdos169Hitting
-
-/- Counting good base-p digits and choosing a translate by a finite average. -/
-namespace Erdos169Hitting
-open Finset
-noncomputable def clearRange {p:ℕ}(H:Finset (ZMod p))(h:ℕ):Finset ℕ:=by
-  classical exact (range (p^h)).filter (fun n=>clear H h (n:ℤ))
-theorem mem_clearRange {p n:ℕ}{H:Finset (ZMod p)}{h:ℕ}:
-    n∈clearRange H h ↔ n<p^h ∧ clear H h (n:ℤ):=by classical simp [clearRange]
-theorem good_low_digit {p:ℕ}(pp:0<p)(H:Finset (ZMod p)):
-    ((range p).filter (fun n:ℕ=>(n:ZMod p)∉H)).card=p-H.card:=by
-  let _ : NeZero p:=⟨pp.ne'⟩
-  suffices eq:((Hᶜ):Finset (ZMod p)).card=((range p).filter (fun n:ℕ=>(n:ZMod p)∉H)).card by rw [←eq,Finset.card_compl,ZMod.card]
-  apply Finset.card_bij (fun x _=>x.val)
-  · intro x hx;simp [ZMod.val_lt x,Finset.mem_compl.mp hx]
-  · intro x hx y hy eq;exact ZMod.val_injective p eq
-  · intro n hn;obtain ⟨lt,nH⟩:=Finset.mem_filter.mp hn
-    exact ⟨(n:ZMod p),Finset.mem_compl.mpr nH,by simp [ZMod.val_natCast,Nat.mod_eq_of_lt (Finset.mem_range.mp lt)]⟩
-theorem digit_step {p:ℕ}(pp:0<p)(H:Finset (ZMod p))(h r q:ℕ)(low:r<p):
-    clear H (h+1) ((r:ℤ)+(q:ℤ)*p) ↔ (r:ZMod p)∉H ∧ clear H h q:=by
-  change _∉H ∧ clear H h (((r:ℤ)+q*p)/p) ↔ _
-  rw [Int.add_mul_ediv_right _ _ (by exact_mod_cast pp.ne'),Int.ediv_eq_zero_of_lt (by positivity) (by exact_mod_cast low),zero_add]
-  simp
-theorem count_clear {p:ℕ}(pp:0<p)(H:Finset (ZMod p))(h:ℕ):(clearRange H h).card=(p-H.card)^h:=by
-  classical
-  induction h with
-  | zero=>simp [clearRange,clear]
-  | succ h ih=>
-    let L:=(range p).filter (fun n:ℕ=>(n:ZMod p)∉H)
-    have eq:(L×ˢclearRange H h).card=(clearRange H (h+1)).card:=by
-      apply Finset.card_bij (fun a _=>a.1+a.2*p)
-      · rintro ⟨r,q⟩ mem
-        obtain ⟨rl,rg⟩:=Finset.mem_filter.mp (Finset.mem_product.mp mem).1
-        obtain ⟨ql,qg⟩:=mem_clearRange.mp (Finset.mem_product.mp mem).2
-        have low:=Finset.mem_range.mp rl
-        apply mem_clearRange.mpr
-        refine ⟨?_,?_⟩
-        · change r+q*p<p^(h+1);rw [pow_succ]
-          have step: (q+1)*p≤p^h*p:=Nat.mul_le_mul_right _ ql
-          nlinarith only [step,low]
-        · push_cast;exact (digit_step pp H h r q low).mpr ⟨rg,qg⟩
-      · rintro ⟨r,q⟩ mem ⟨s,t⟩ other eq
-        have lr:=Finset.mem_range.mp (Finset.mem_filter.mp (Finset.mem_product.mp mem).1).1
-        have ls:=Finset.mem_range.mp (Finset.mem_filter.mp (Finset.mem_product.mp other).1).1
-        change r+q*p=s+t*p at eq
-        have rr:=congrArg (·%p) eq
-        simp [Nat.add_mul_mod_self_right,Nat.mod_eq_of_lt lr,Nat.mod_eq_of_lt ls] at rr
-        have mult:q*p=t*p:=by omega
-        exact Prod.ext rr (Nat.eq_of_mul_eq_mul_right pp mult)
-      · intro n hn
-        obtain ⟨cap,ok⟩:=mem_clearRange.mp hn
-        have low:=Nat.mod_lt n pp
-        have id:n%p+n/p*p=n:=by rw [Nat.mul_comm (n/p) p,Nat.mod_add_div]
-        have el:= (digit_step pp H h (n%p) (n/p) low).1 (by
-          rw [←id] at ok
-          simpa only [Nat.cast_add,Nat.cast_mul] using ok)
-        refine ⟨(n%p,n/p),Finset.mem_product.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_range.mpr low,el.1⟩,
-          mem_clearRange.mpr ⟨(Nat.div_lt_iff_lt_mul pp).mpr (by simpa only [pow_succ] using cap),el.2⟩⟩,id⟩
-    rw [←eq,Finset.card_product,ih,show L.card=p-H.card from good_low_digit pp H,pow_succ']
-theorem shift_average {α G:Type*}[Fintype G][AddGroup G][DecidableEq G](S:Finset α)(φ:α→G)(B:Finset G):
-    ∃θ:G,((S.filter (fun a=>θ+φ a∈B)).card)*Fintype.card G≤S.card*B.card:=by
-  classical
-  let cost(θ:G):ℕ:=(S.filter (fun a=>θ+φ a∈B)).card
-  have row (a:α): (∑θ:G,if θ+φ a∈B then 1 else 0)=B.card:=by
-    calc _ = ∑x:G,if x∈B then 1 else 0:=Fintype.sum_equiv (Equiv.addRight (φ a)) _ _ (fun _=>rfl)
-         _ = _:=by simp
-  have total:(∑θ:G,cost θ)=S.card*B.card:=by
-    calc _ = ∑θ:G,∑a∈S,if θ+φ a∈B then 1 else 0:=by simp [cost]
-         _ = ∑a∈S,∑θ:G,if θ+φ a∈B then 1 else 0:=Finset.sum_comm
-         _ = _:=by simp_rw [row];simp
-  by_contra! fail
-  have strict:=Finset.sum_lt_sum_of_nonempty (s:=(univ:Finset G)) Finset.univ_nonempty
-    (f:=fun _=>S.card*B.card) (g:=fun θ=>cost θ*Fintype.card G) (fun θ _=>fail θ)
-  have rhs:(∑θ:G,cost θ*Fintype.card G)=(S.card*B.card)*Fintype.card G:=by rw [←Finset.sum_mul,total]
-  rw [rhs] at strict
-  simp [Nat.mul_comm] at strict
-end Erdos169Hitting
-
-/- A quantitative, non-probabilistic version of the wraparound hitting argument of
-Fox and Hunter, Lemma 2.10 (arXiv:2606.02541). Here only a single hit is needed. -/
-namespace Erdos169Cyclic
-
-theorem small_lift {N M a b s:ℤ} (la:M≤a)(ua:a<N)(lb:M≤b)(ub:b<N)
-    (small:|s|≤M)(h:b-a≡s [ZMOD N]):b-a=s:=by
-  have mag:=abs_le.mp small
-  have z:=Int.eq_zero_of_abs_lt_dvd h.dvd (abs_lt.mpr (by constructor <;> omega))
-  omega
-
-theorem unfold_path (N M:ℤ)(x:ℕ→ℤ)(J:ℕ)(s:ℤ)(small:|s|≤M)
-    (bounds:∀j≤J,M≤x j ∧ x j<N)(steps:∀j<J,x (j+1)-x j≡s [ZMOD N]):
-    ∀j≤J,x j=x 0+j*s:=by
-  intro j
-  induction j with
-  | zero=>simp
-  | succ j ih=>
-    intro le
-    have prev:=ih (by omega)
-    have ⟨a,b⟩:=bounds j (by omega)
-    have ⟨c,d⟩:=bounds _ le
-    have gap:=small_lift a b c d small (steps j (by omega))
-    push_cast
-    linarith only [prev,gap]
-
-end Erdos169Cyclic
-
-/- A reduced rational approximation to the step of a cyclic progression gives a small
-representative among its first q points. Integer form of the localization in Darby Bailey's
-Golden_bootstrap, section B. -/
-namespace Erdos169Localized
-theorem choose_index {q:ℕ}(qp:0<q)(a t:ℤ)(cop:IsCoprime a (q:ℤ)):
-    ∃j:ℕ,j<q ∧ (j:ℤ)*a≡t [ZMOD (q:ℤ)]:=by
-  obtain ⟨u,v,ev⟩:=cop
-  let z:=(t*u)%(q:ℤ)
-  have qz:0<(q:ℤ):=by exact_mod_cast qp
-  have z0:0≤z:=Int.emod_nonneg _ qz.ne'
-  have zq:z<q:=Int.emod_lt_of_pos _ qz
-  refine ⟨z.toNat,(by omega),?_⟩
-  rw [Int.toNat_of_nonneg z0]
-  have eq:z≡t*u [ZMOD (q:ℤ)]:=by simp [z,Int.ModEq]
-  refine (eq.mul_right a).trans (Int.modEq_iff_dvd.mpr ⟨t*v,?_⟩)
-  linear_combination -t*ev
-theorem first_low {q:ℕ}{N:ℤ}(qp:0<q)(np:0<N)(a D e:ℤ)(cop:IsCoprime a (q:ℤ))
-    (relation:(q:ℤ)*D=a*N+e)(error:(q:ℤ)*|e|≤N)
-    (X:ℕ→ℤ)(res:∀j<q,0≤X j ∧ X j<N)(mx:∀j<q,X j≡X 0+(j:ℤ)*D [ZMOD N]):
-    ∃j:ℕ,j<q ∧ (q:ℤ)*X j≤3*N:=by
-  let t:=((q:ℤ)*X 0)/N
-  let r:=((q:ℤ)*X 0)%N
-  have div:r+N*t=(q:ℤ)*X 0:=Int.emod_add_mul_ediv _ _
-  have r0:0≤r:=Int.emod_nonneg _ np.ne'
-  have rN:r<N:=Int.emod_lt_of_pos _ np
-  obtain ⟨j,jq,grid⟩:=choose_index qp a (1-t) cop
-  have jle:(j:ℤ)≤q:=by exact_mod_cast jq.le
-  have height:(j:ℤ)*|e|≤N:=(mul_le_mul_of_nonneg_right jle (abs_nonneg _)).trans error
-  have absj:|(j:ℤ)*e|≤N:=by rwa [abs_mul,abs_of_nonneg (Int.natCast_nonneg j)]
-  have both:=abs_le.mp absj
-  have low:0≤r+N+(j:ℤ)*e:=by omega
-  have cap:r+N+(j:ℤ)*e≤3*N:=by omega
-  obtain ⟨u,hu⟩:=(mx j jq).dvd
-  obtain ⟨v,hv⟩:=grid.dvd
-  have exactValue:r+N+(j:ℤ)*e-(q:ℤ)*X j=(q:ℤ)*N*(u+v):=by
-    linear_combination div + (q:ℤ)*hu + N*hv - (j:ℤ)*relation
-  have range: (q:ℤ)*X j<(q:ℤ)*N:=mul_lt_mul_of_pos_left (res j jq).2 (by exact_mod_cast qp)
-  have period:0≤(q:ℤ)*N:=by positivity
-  have nonneg:0≤u+v:=by
-    by_contra! neg
-    have bound:=mul_le_mul_of_nonneg_left (show u+v≤-1 by omega) period
-    rw [mul_neg_one] at bound;omega
-  have h:=mul_nonneg period nonneg
-  exact ⟨j,jq,by omega⟩
-end Erdos169Localized
-
-/- An integral, reduced denominator and a small signed increment for any cyclic step. -/
-namespace Erdos169Localized
-theorem approximate {R N:ℕ}(rp:0<R)(np:0<N)(D:ℤ):
-    ∃q:ℕ,0<q ∧ q≤R ∧ ∃a e:ℤ,IsCoprime a (q:ℤ) ∧
-      (q:ℤ)*D=a*N+e ∧ ((R:ℤ)+1)*|e|≤N:=by
-  obtain ⟨z,ap,cap⟩:=Real.exists_rat_abs_sub_le_and_den_le ((D:ℝ)/N) rp
-  let q:=z.den
-  let a:=z.num
-  let e:=(q:ℤ)*D-a*N
-  have qp:0<q:=z.den_pos
-  have cop:IsCoprime a (q:ℤ):=Int.isCoprime_iff_nat_coprime.mpr (by simpa [a,q] using z.reduced)
-  refine ⟨q,qp,cap,a,e,cop,by dsimp [e];ring,?_⟩
-  have nz:0<(N:ℝ):=by exact_mod_cast np
-  have qz:0<(q:ℝ):=by exact_mod_cast qp
-  have rz:0<(R:ℝ)+1:=by positivity
-  have scaled: |(D:ℝ)/N-(z:ℝ)| *((R:ℝ)+1)*q≤1:=by
-    rw [mul_assoc]
-    exact (le_div_iff₀ (mul_pos rz qz)).mp ap
-  have id:(e:ℝ)=((D:ℝ)/N-(z:ℝ))*(N:ℝ)*q:=by
-    dsimp [e,a,q];push_cast
-    rw [Rat.cast_def]
-    field_simp [(by exact_mod_cast z.den_ne_zero : (z.den:ℝ)≠0),nz.ne']
-  have mag:|(e:ℝ)|=|(D:ℝ)/N-(z:ℝ)| *N*q:=by rw [id,abs_mul,abs_mul,abs_of_pos nz,abs_of_pos qz]
-  have bound:((R:ℝ)+1)*|(e:ℝ)|≤(N:ℝ):=by rw [mag];nlinarith only [mul_le_mul_of_nonneg_right scaled nz.le]
-  exact_mod_cast bound
-theorem increment_coprime {q N a D e:ℤ}(ca:IsCoprime a q)(cn:IsCoprime N q)(rel:q*D=a*N+e):
-    IsCoprime e q:=by
-  obtain ⟨u,v,good⟩:=ca.mul_left cn
-  refine ⟨-u,v+u*D,?_⟩
-  linear_combination good + u*rel
-end Erdos169Localized
-
-/- One auxiliary period per scale. The eighth power of lcm(1,...,T) detects every
-step coprime to some p≤ T for at least T^4 consecutive positions. -/
-namespace Erdos169Localized
-open Finset Erdos169Hitting
-def aux (T:ℕ):ℕ:=(Nat.lcmUpto T)^8
-theorem aux_pos (T:ℕ):0< aux T:=pow_pos (Nat.lcmUpto_pos _) _
-theorem separated_mod {T p K:ℕ}(prime:p.Prime)(fits:p≤ T)(len:K≤ T^4)
-    (e:ℤ)(cp:IsCoprime (p:ℤ) e)(a:ZMod (aux T)):
-    Function.Injective (fun j:Fin K=>a+(j.val:ZMod (aux T))*(e:ZMod (aux T))):=by
-  let m:=p^(Nat.log p T)
-  have tp:0< T:=prime.pos.trans_le fits
-  have mp:0< m:=pow_pos prime.pos _
-  have mT:m≤ T:=Nat.pow_log_le_self p tp.ne'
-  have pm:p≤ m:=by
-    simpa [m] using Nat.pow_le_pow_right prime.pos (show 1≤ Nat.log p T from Nat.log_pos prime.one_lt fits)
-  have Tm:T< m^2:=by
-    have upper:=Nat.lt_pow_succ_log_self prime.one_lt T
-    rw [pow_succ] at upper
-    exact upper.trans_le (by change m*p≤ m^2;rw [pow_two];gcongr)
-  have reach:K≤ m^8:=by
-    have h:=Nat.pow_le_pow_left Tm.le 4
-    rw [←pow_mul] at h;exact len.trans h
-  have dl:m∣Nat.lcmUpto T:=Finset.dvd_lcm (Finset.mem_Icc.mpr ⟨mp,mT⟩) (f:=id)
-  have div:(m:ℤ)^8∣(aux T:ℤ):=by exact_mod_cast (pow_dvd_pow_of_dvd dl 8)
-  have cop:IsCoprime ((m:ℤ)^8) e:=by
-    apply IsCoprime.pow_left
-    dsimp [m];exact cp.pow_left
-  intro i j eq
-  have zero:(((((i.val:ℤ)-j.val)*e):ℤ):ZMod (aux T))=0:=by
-    have v:=add_left_cancel eq;push_cast;linear_combination v
-  have dz: (m:ℤ)^8∣(i.val:ℤ)-j.val:=cop.dvd_of_dvd_mul_right (div.trans ((ZMod.intCast_zmod_eq_zero_iff_dvd ..).mp zero))
-  have hi: (i.val:ℤ)<(m:ℤ)^8:=by exact_mod_cast i.isLt.trans_le reach
-  have hj: (j.val:ℤ)<(m:ℤ)^8:=by exact_mod_cast j.isLt.trans_le reach
-  have same:=Int.eq_zero_of_abs_lt_dvd dz (abs_lt.mpr ⟨by omega,by omega⟩)
-  exact Fin.ext (by omega)
-theorem cyclic_hits (M K:ℕ)(mp:0< M)(kp:0< K)(fits:K≤ M):
-    ∃H:Finset (ZMod M),H.card≤(M/K+1)*(2*(Nat.log 2 M+1)) ∧
-      ∀a e:ZMod M,Function.Injective (fun j:Fin K=>a+(j.val:ZMod M)*e) →
-        ∃j:Fin K,a+(j.val:ZMod M)*e∈H:=by
-  classical
-  let _ : NeZero M:=⟨mp.ne'⟩
-  let f (t:ZMod M×ZMod M)(j:Fin K):=t.1+(j.val:ZMod M)*t.2
-  let row (t:ZMod M×ZMod M):Finset (ZMod M):=if Function.Injective (f t) then univ.image (f t) else univ
-  have size(t):K≤(row t).card:=by
-    dsimp [row];split_ifs with inject
-    · simp [Finset.card_image_of_injective _ inject]
-    · simpa using fits
-  have hp:=Nat.lt_pow_succ_log_self (by decide:1< 2) M
-  have rooms:Fintype.card (ZMod M×ZMod M)< 2^(2*(Nat.log 2 M+1)):=by
-    rw [Nat.mul_comm 2 _,pow_mul,Fintype.card_prod,ZMod.card]
-    simpa [pow_two] using Nat.pow_lt_pow_left hp (by decide:2≠0)
-  obtain ⟨H,cost,hit⟩:=exists_small row kp (by simpa using fits) size rooms
-  refine ⟨H,by simpa using cost,?_⟩
-  intro a e inject
-  obtain ⟨v,hv,hH⟩:=hit (a,e)
-  change v∈(if Function.Injective (f (a,e)) then univ.image (f (a,e)) else univ) at hv
-  rw [if_pos inject] at hv
-  obtain ⟨j,_,rfl⟩:=Finset.mem_image.mp hv
-  exact ⟨j,hH⟩
-end Erdos169Localized
-
-/- Size of the modular obstructions across one localized denominator band. -/
-namespace Erdos169Localized
-open Finset Erdos169Hitting
-theorem aux_log (T:ℕ):Nat.log 2 (aux T)≤96*T:=by
-  let L:=Nat.lcmUpto T
-  have ps:=Chebyshev.psi_le_const_mul_self (show 0≤(T:ℝ) by positivity)
-  have l4:Real.log 4≤2:=by
-    rw [show (4:ℝ)=2*2 by norm_num,Real.log_mul (by norm_num) (by norm_num)]
-    linarith [Real.log_le_sub_one_of_pos (by norm_num:0<(2:ℝ))]
-  have ul:Real.log (L:ℝ)≤6*T:=by
-    rw [←Chebyshev.psi_eq_log_lcmUpto]
-    exact ps.trans (mul_le_mul_of_nonneg_right (by linarith [Real.log_le_sub_one_of_pos (by norm_num:0<(2:ℝ))]) (by positivity))
-  let l:=Nat.log 2 (aux T)
-  have le:((2:ℝ)^l)≤(L:ℝ)^8:=by exact_mod_cast Nat.pow_log_le_self 2 (aux_pos T).ne'
-  have bound:=Real.log_le_log (by positivity) le
-  rw [Real.log_pow,Real.log_pow] at bound
-  have lo:1/2≤Real.log 2:=by linarith [Real.log_two_gt_d9]
-  have base:=mul_le_mul_of_nonneg_left lo (show 0≤(l:ℝ) by positivity)
-  change l≤96*T
-  exact_mod_cast (show (l:ℝ)≤96*(T:ℝ) by push_cast at bound;linarith)
-def band (b S:ℕ):Finset ℕ:=(range b).filter (fun n=>S*n≤3*b)
-def holes (b S P:ℕ)(θ:ZMod P)(H:Finset (ZMod P)):Finset ℕ:=(band b S).filter (fun n:ℕ=>θ+(n:ZMod P)∈H)
-theorem band_size {b S:ℕ}(sp:0<S)(fits:S≤b):(band b S).card*S≤4*b:=by
-  have contained:band b S⊆range (3*b/S+1):=by
-    intro x hx
-    apply mem_range.mpr
-    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le sp).mpr (by simpa [Nat.mul_comm] using (mem_filter.mp hx).2))
-  have cap:(band b S).card≤3*b/S+1:=by simpa using card_le_card contained
-  have h:=Nat.mul_le_mul_right S cap
-  rw [Nat.succ_mul] at h
-  have frac:=Nat.div_mul_le_self (3*b) S
-  omega
-theorem specific_band (b S T K:ℕ)(sp:0<S)(fits:S≤b)(tp:0<T)(kp:0<K)(kt:K≤T^4):
-    ∃H:Finset (ZMod (aux T)),∃θ:ZMod (aux T),
-      (holes b S (aux T) θ H).card*(K*S)≤16*b*(96*T+1) ∧
-      ∀p:ℕ,p.Prime→p≤T→∀e:ℤ,IsCoprime (p:ℤ) e→∀a:ZMod (aux T),∃j:Fin K,a+(j.val:ZMod (aux T))*e∈H:=by
-  let P:=aux T
-  let _ : NeZero P:=⟨(aux_pos T).ne'⟩
-  have Tp:T≤Nat.lcmUpto T:=Nat.le_of_dvd (Nat.lcmUpto_pos _) (Finset.dvd_lcm (f:=id) (Finset.mem_Icc.mpr ⟨tp,le_rfl⟩))
-  have pk:K≤P:=kt.trans ((Nat.pow_le_pow_left Tp 4).trans (Nat.pow_le_pow_right (Nat.lcmUpto_pos _) (by decide:4≤8)))
-  obtain ⟨H,hsize,hit⟩:=cyclic_hits P K (aux_pos T) kp pk
-  obtain ⟨θ,shift⟩:=shift_average (band b S) (fun n:ℕ=>(n:ZMod P)) H
-  rw [ZMod.card] at shift
-  change (holes b S P θ H).card*P≤(band b S).card*H.card at shift
-  refine ⟨H,θ,?_,fun p prime fits e cop a=>hit a e (separated_mod prime fits kt e cop a)⟩
-  let l:=Nat.log 2 P+1
-  have hmul:H.card*K ≤ (4*l)*P:=by
-    have div:=Nat.div_mul_le_self P K
-    have small:(P/K+1)*K≤2*P:=by rw [Nat.succ_mul];omega
-    have first:=Nat.mul_le_mul_right K hsize
-    have last:=Nat.mul_le_mul_right (2*l) small
-    change H.card*K≤(P/K+1)*(2*l)*K at first
-    nlinarith only [first,last]
-  have bandCap:=band_size sp fits
-  have tmp:((holes b S P θ H).card*(K*S))*P≤(16*b*l)*P:=by
     calc
-      _ = ((holes b S P θ H).card*P)*(K*S):=by ring
-      _ ≤ ((band b S).card*H.card)*(K*S):=Nat.mul_le_mul_right _ shift
-      _ = ((band b S).card*S)*(H.card*K):=by ring
-      _ ≤ (4*b)*((4*l)*P):=Nat.mul_le_mul bandCap hmul
-      _ = _:=by ring
-  have ln:l≤96*T+1:=Nat.add_le_add_right (aux_log T) 1
-  exact (Nat.le_of_mul_le_mul_right tmp (aux_pos T)).trans (Nat.mul_le_mul_left _ ln)
-end Erdos169Localized
-
-/- The rational grid gives an ordinary progression entirely inside the low band. -/
-namespace Erdos169Localized
-structure Track (N M k:ℕ)(D:ℤ)(X:ℕ→ℤ):Prop where
-  bounds : ∀i<k,(M:ℤ)≤X i ∧ X i<N
-  congruent : ∀i<k,X i≡X 0+(i:ℤ)*D [ZMOD (N:ℤ)]
-theorem reverse_track {N M k:ℕ}{D:ℤ}{X:ℕ→ℤ}(h:Track N M k D X):
-    Track N M k (-D) (fun i=>X (k-1-i)):=by
-  constructor
-  · intro i hi;exact h.bounds _ (by omega)
-  · intro i hi
-    have hp:=h.congruent (k-1-i) (by omega)
-    have endpt:=h.congruent (k-1) (by omega)
-    have lo:((k-1-i:ℕ):ℤ)=((k-1:ℕ):ℤ)-i:=Int.ofNat_sub (by omega)
-    simp only [Nat.sub_zero]
+      _ = ∑ _a ∈ s, wt i := by simp
+      _ = ∑ t ∈ s.image j, val t i := by
+        rw [sum_image (by intro a _ b _ eq; dsimp only [j] at eq; omega)]
+        refine sum_congr rfl ?_
+        intro a ha
+        have h : hit i (j a) := by
+          unfold hit j
+          exact ⟨by omega,by rwa [show i+(a+m-i)-m=a by omega]⟩
+        exact (if_pos h).symm
+      _ ≤ _ := sum_le_sum_of_subset_of_nonneg incl (by
+        intro t _ _
+        dsimp only [val]
+        split <;> first | exact nonneg i | exact le_rfl)
+  let score := fun t => ∑ i ∈ range m, val t i
+  have large : (s.card : ℝ) * (harmonic m : ℝ) ≤ ∑ t ∈ range (2*m), score t := by
+    have he : (harmonic m : ℝ) = ∑ i ∈ range m, wt i := by
+      simp [harmonic,wt,one_div]
+    rw [he,mul_sum]
+    dsimp only [score]
+    rw [sum_comm (s:=range (2*m))]
+    exact sum_le_sum byRow
+  have threshold : (2*(m:ℝ)) * (Real.log m / (2*D)) ≤ (s.card : ℝ) * (harmonic m : ℝ) := by
+    have hlog := log_le_harmonic_floor (m : ℝ) (by positivity)
+    rw [Nat.floor_natCast] at hlog
+    have hlo := Real.log_nonneg (show (1:ℝ) ≤ m by exact_mod_cast hm)
+    have hden : (m:ℝ) ≤ D*(s.card:ℝ) := by exact_mod_cast dense
+    have pos : 0 < (D:ℝ) := by exact_mod_cast hD
     calc
-      _ ≡ X 0+((k-1-i:ℕ):ℤ)*D [ZMOD (N:ℤ)] := hp
-      _ = X 0+((k-1:ℕ):ℤ)*D+(i:ℤ)*(-D):=by rw [lo];ring
-      _ ≡ _ [ZMOD (N:ℤ)] := endpt.symm.add_right _
-theorem localized_negative {N M k q K:ℕ}{D a e:ℤ}{X:ℕ→ℤ}(track:Track N M k D X)
-    (np:0<N)(qp:0<q)(kp:0<K)(fit:q*K≤k)(cop:IsCoprime a (q:ℤ))
-    (relation:(q:ℤ)*D=a*N+e)(error:(q:ℤ)*|e|≤N)(seam:|e|≤M)(sign:e≤0):
-    ∃j:ℕ,j<q ∧ ∀t<K,j+t*q<k ∧ (q:ℤ)*X (j+t*q)≤3*N ∧ X (j+t*q)=X j+(t:ℤ)*e:=by
-  have qk:q≤k:=(Nat.le_mul_of_pos_right q kp).trans fit
-  obtain ⟨j,jq,low⟩:=first_low qp (by exact_mod_cast np) a D e cop relation error X
-    (fun i hi=>⟨(Int.natCast_nonneg M).trans (track.bounds i (hi.trans_le qk)).1,(track.bounds i (hi.trans_le qk)).2⟩)
-    (fun i hi=>track.congruent i (hi.trans_le qk))
-  have index(t:ℕ)(ht:t<K):j+t*q<k:=by
-    have endpt:=Nat.mul_le_mul_right q (show t+1≤K from ht)
-    rw [Nat.succ_mul] at endpt
-    have fit':K*q≤k:=by simpa only [Nat.mul_comm] using fit
+      _ = ((m:ℝ)/D) * Real.log m := by field_simp
+      _ ≤ _ := mul_le_mul ((div_le_iff₀ pos).mpr (by rwa [mul_comm])) hlog hlo (by positivity)
+  obtain ⟨t,ht⟩ : ∃ t, Real.log m / (2*(D:ℝ)) ≤ score t := by
+    by_contra h
+    have lt : ∑ t ∈ range (2*m), score t < ∑ _t ∈ range (2*m), Real.log m / (2*(D:ℝ)) :=
+      sum_lt_sum_of_nonempty ⟨0,mem_range.mpr (by omega)⟩
+        (fun t _ => lt_of_not_ge (fun hh => h ⟨t,hh⟩))
+    simp only [sum_const,card_range,nsmul_eq_mul,Nat.cast_mul,Nat.cast_ofNat] at lt
+    exact (not_lt_of_ge (threshold.trans large)) lt
+  let U := (range m).filter (fun i => hit i t)
+  let F := U.image (fun i => i+1)
+  have pos (x : ℕ) (hx : x ∈ F) : 0 < x := by
+    obtain ⟨i,_,rfl⟩ := mem_image.mp hx
     omega
-  have step(t:ℕ)(ht:t+1<K):X (j+(t+1)*q)-X (j+t*q)=e:=by
-    have right:=track.congruent _ (index (t+1) ht)
-    have left:=track.congruent _ (index t (by omega))
-    have gap:=right.sub left
-    have eq:X 0+((j+(t+1)*q:ℕ):ℤ)*D-(X 0+((j+t*q:ℕ):ℤ)*D)=(q:ℤ)*D:=by push_cast;ring
-    rw [eq,relation] at gap
-    have trivial:a*(N:ℤ)+e≡e [ZMOD (N:ℤ)]:=Int.modEq_iff_dvd.mpr ⟨-a,by ring⟩
-    exact Erdos169Cyclic.small_lift (track.bounds _ (index t (by omega))).1 (track.bounds _ (index t (by omega))).2
-      (track.bounds _ (index (t+1) ht)).1 (track.bounds _ (index (t+1) ht)).2 seam (gap.trans trivial)
-  have affine(t:ℕ)(ht:t<K):X (j+t*q)=X j+(t:ℤ)*e:=by
-    induction t with
-    | zero=>simp
-    | succ t ih=>have eq:=step t ht;have prev:=ih (by omega);push_cast;linear_combination eq+prev
-  refine ⟨j,jq,fun t ht=>⟨index t ht,?_,affine t ht⟩⟩
-  apply le_trans _ low
-  apply mul_le_mul_of_nonneg_left _ (Int.natCast_nonneg q)
-  rw [affine t ht];have less:=mul_nonpos_of_nonneg_of_nonpos (Int.natCast_nonneg t) sign;omega
-end Erdos169Localized
+  have back (x : ℕ) (hx : x ∈ F) : m+1 ≤ x+t ∧ x+t-(m+1) ∈ s := by
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hx
+    have hc : hit i t := (mem_filter.mp hi).2
+    unfold hit at hc
+    exact ⟨by omega, by rw [show i+1+t-(m+1)=i+t-m by omega]; exact hc.2⟩
+  have no : ¬ HasAP (F : Set ℕ) k := by
+    rintro ⟨a,d,hd,ap⟩
+    have start := (back _ (ap 0 hk)).1
+    simp only [zero_mul,add_zero] at start
+    refine free ⟨a+t-(m+1),d,hd,?_⟩
+    intro i hi
+    have h := (back _ (ap i hi)).2
+    rw [show a+t-(m+1)+i*d=a+i*d+t-(m+1) by omega]
+    exact h
+  have sumEq : score t = ∑ x ∈ F, (1:ℝ)/x := by
+    dsimp only [score,val,F,U]
+    rw [sum_image (by intro a _ b _ eq; simp only [Nat.add_right_cancel_iff] at eq; exact eq),sum_filter]
+  refine (ENNReal.ofReal_le_ofReal ht).trans ?_
+  unfold f
+  refine le_iSup_of_le (F : Set ℕ) (le_iSup_of_le ⟨pos,no⟩ ?_)
+  rw [sumEq, ENNReal.ofReal_sum_of_nonneg (by intro i hi; positivity)]
+  let : Fintype (F : Set ℕ) := F.fintypeCoeSort
+  rw [tsum_fintype]
+  change _ ≤ ∑ x : F, (1:ENNReal) / (x.val : ℕ)
+  rw [sum_coe_sort F (fun i => (1:ENNReal) / (i : ℕ))]
+  apply le_of_eq
+  refine sum_congr rfl ?_
+  intro x hx
+  rw [ENNReal.ofReal_div_of_pos (by exact_mod_cast pos x hx), ENNReal.ofReal_one,
+      ENNReal.ofReal_natCast]
 
-/- Transfer the local finite cyclic hitting sets to ordinary digits. -/
-namespace Erdos169Localized
+end APBound
+
+namespace APBound
 open Finset
-structure BandData (b:ℕ) where
-  S : ℕ
-  T : ℕ
-  K : ℕ
-  H : Finset (ZMod (aux T))
-  θ : ZMod (aux T)
-  nonempty : 0<K
-  hit : ∀p:ℕ,p.Prime→p≤T→∀e:ℤ,IsCoprime (p:ℤ) e→∀a:ZMod (aux T),∃j:Fin K,a+(j.val:ZMod (aux T))*e∈H
-def BandData.excluded {b:ℕ}(B:BandData b):Finset ℕ:=holes b B.S (aux B.T) B.θ B.H
-theorem localized_conflict {b M k q p:ℕ}{D a e:ℤ}{X:ℕ→ℤ}(B:BandData b)(bn:0<b)(qp:0<q)
-    (tr:Track b M k D X)(avoid:∀i<k,(X i).toNat∉B.excluded)(fit:q*B.K≤k)(sq:B.S≤q)
-    (cop:IsCoprime a (q:ℤ))(rel:(q:ℤ)*D=a*b+e)(small:(q:ℤ)*|e|≤b)(seam:|e|≤M)(sign:e≤0)
-    (prime:p.Prime)(pt:p≤B.T)(unit:IsCoprime (p:ℤ) e):False:=by
-  obtain ⟨l,lq,part⟩:=localized_negative tr bn qp B.nonempty fit cop rel small seam sign
-  obtain ⟨j,ok⟩:=B.hit p prime pt e unit (B.θ+(X l:ZMod (aux B.T)))
-  let i:=l+j.val*q
-  obtain ⟨ik,low,eq⟩:=part _ j.isLt
-  have bx:=tr.bounds i ik
-  have pos:0≤X i:=(Int.natCast_nonneg M).trans bx.1
-  have nat:((X i).toNat:ℤ)=X i:=Int.toNat_of_nonneg pos
-  have smallBand:(B.S:ℤ)*X i≤3*b:=(mul_le_mul_of_nonneg_right (by exact_mod_cast sq) pos).trans low
-  apply avoid i ik
-  apply Finset.mem_filter.mpr
-  constructor
-  · apply Finset.mem_filter.mpr
-    exact ⟨Finset.mem_range.mpr (by omega),by exact_mod_cast (nat ▸ smallBand)⟩
-  · have id: (B.θ+((X i).toNat:ZMod (aux B.T)))=B.θ+X l+(j.val:ZMod (aux B.T))*e:=by
-      have same:X i=X l+(j.val:ℤ)*e:=eq
-      rw [←Int.cast_natCast,nat,same];push_cast;ring
-    rw [id];exact ok
-def Unwrap (b k:ℕ)(U:Finset ℕ):Prop:=
-  ∀(X:ℕ→ℕ)(D:ℤ),(∀i<k,X i∈U)→(∀i<k,(X i:ℤ)≡X 0+(i:ℤ)*D [ZMOD (b:ℤ)])→
-    ∃s:ℤ,∀i<k,(X i:ℤ)=(X 0:ℤ)+i*s
-theorem unwrap_criterion {b k R M:ℕ}(prime:b.Prime)(rp:0<R)(rb:R<b)
-    (U:Finset ℕ)(bounds:∀x∈U,M≤x ∧ x<b)(cut: b/(R+1)≤M)
-    (charts:∀q:ℕ,2≤q→q≤R→∃B:BandData b,B.S≤q ∧ q≤B.T ∧ q*B.K≤k ∧ ∀x∈U,x∉B.excluded):
-    Unwrap b k U:=by
-  intro X D inc mx
-  obtain ⟨q,qp,qr,a,e,cop,rel,err⟩:=approximate rp prime.pos D
-  have tr:Track b M k D (fun i=>(X i:ℤ)):=⟨fun i hi=>by exact_mod_cast bounds _ (inc i hi),mx⟩
-  have seam:|e|≤(M:ℤ):=by
-    have ec: (e.natAbs:ℤ)=|e|:=Int.natCast_natAbs ..
-    rw [←ec] at err
-    have v: (R+1)*e.natAbs≤b:=by exact_mod_cast err
-    have nat:e.natAbs≤b/(R+1):=(Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (by simpa only [Nat.mul_comm] using v)
-    rw [←ec];exact_mod_cast nat.trans cut
-  have localErr:(q:ℤ)*|e|≤b:=(mul_le_mul_of_nonneg_right (by exact_mod_cast (by omega:q≤R+1)) (abs_nonneg e)).trans err
-  by_cases one:q=1
+
+/-- A nonconstant strictly convex quadratic takes each value at most twice.
+The sign of the derivative distinguishes the two branches. -/
+theorem quad_card {k M : ℕ} (p : Fin k → Fin M) (u v w : ℤ)
+    (hw : 0 < w)
+    (eval : ∀ i, (p i).val = u + v*(i.val : ℤ) + w*(i.val : ℤ)^2) :
+    k ≤ 2 * (univ.image p).card := by
+  let J := univ.image p
+  let g : Fin k → Bool × J := fun i =>
+    (decide (0 ≤ v+2*w*(i.val:ℤ)), ⟨p i,mem_image_of_mem _ (mem_univ i)⟩)
+  have ginj : Function.Injective g := by
+    intro i j h
+    have eq : p i = p j := congrArg (fun q => q.2.val) h
+    have sign : (0 ≤ v+2*w*(i.val:ℤ)) ↔ (0 ≤ v+2*w*(j.val:ℤ)) := by
+      have hh := congrArg Prod.fst h
+      simpa only [g,decide_eq_decide] using hh
+    have fac : ((i.val:ℤ)-j.val) * (v+w*(i.val+j.val:ℤ)) = 0 := by
+      have same := (eval i).symm.trans ((congrArg (fun x : Fin M => (x.val:ℤ)) eq).trans (eval j))
+      linear_combination same
+    have hij : (i.val:ℤ) = j.val := by
+      rcases mul_eq_zero.mp fac with ha|hb
+      · omega
+      have hc : v+2*w*(i.val:ℤ) + (v+2*w*(j.val:ℤ)) = 0 := by linear_combination 2 * hb
+      have hz : v+2*w*(i.val:ℤ) = 0 := by omega
+      have mul : w*((i.val:ℤ)-j.val)=0 := by linear_combination hz - hb
+      have := (mul_eq_zero.mp mul).resolve_left hw.ne'
+      omega
+    exact Fin.ext (by omega)
+  simpa only [Fintype.card_fin,Fintype.card_prod,Fintype.card_bool,Fintype.card_coe,J]
+    using Fintype.card_le_of_injective g ginj
+
+/-- An elementary union bound. There are exactly 2^M unrestricted colorings.
+A forbidden pattern fixes one bit on each member of S. -/
+theorem mono_bound {M : ℕ} (S : Finset (Fin M)) (b : Bool) :
+    (univ.filter (fun c : Fin M → Bool => ∀ x ∈ S, c x = b)).card ≤ 2^(M-S.card) := by
+  classical
+  let bad := univ.filter (fun c : Fin M → Bool => ∀ x ∈ S, c x = b)
+  let g : bad → (↥(univ \ S) → Bool) := fun c i => c.val i.val
+  have inj : Function.Injective g := by
+    intro c d h
+    apply Subtype.ext
+    funext x
+    by_cases mem : x ∈ S
+    · exact ((mem_filter.mp c.property).2 x mem).trans ((mem_filter.mp d.property).2 x mem).symm
+    · exact congrFun h ⟨x, mem_sdiff.mpr ⟨mem_univ _,mem⟩⟩
+  have le := Fintype.card_le_of_injective g inj
+  rw [Fintype.card_coe,Fintype.card_fun,Fintype.card_bool,Fintype.card_coe,
+    card_sdiff_of_subset (subset_univ _),card_univ,Fintype.card_fin] at le
+  exact le
+
+/-- One coloring simultaneously breaks every monochromatic quadratic word of
+length k with values in [0,M). Only the first three values specify a word. -/
+theorem quad_color {k M : ℕ} (hk : 3 ≤ k) (hm : k ≤ M)
+    (slack : 2*M^3 < 2^(k/2)) :
+    ∃ c : Fin M → Bool, ∀ p : Fin k → Fin M, ∀ u v w : ℤ, 0 < w →
+      (∀ i, (p i).val = u + v*(i.val : ℤ) + w*(i.val : ℤ)^2) →
+      ∀ b : Bool, ¬ ∀ i, c (p i) = b := by
+  classical
+  let good := fun p : Fin k → Fin M => ∃ u v w : ℤ, 0 < w ∧
+    ∀ i, (p i).val = u + v*(i.val : ℤ) + w*(i.val : ℤ)^2
+  let P := univ.filter good
+  let r : Fin k := ⟨0,by omega⟩
+  let s : Fin k := ⟨1,by omega⟩
+  let t : Fin k := ⟨2,by omega⟩
+  let code : P → Fin M × Fin M × Fin M := fun p => (p.val r,p.val s,p.val t)
+  have unique : Function.Injective code := by
+    intro p q eq
+    obtain ⟨a,b,d,_,hp⟩ := (mem_filter.mp p.property).2
+    obtain ⟨a',b',d',_,hq⟩ := (mem_filter.mp q.property).2
+    have h (i : Fin k) (he : p.val i = q.val i) :=
+      (hp i).symm.trans ((congrArg (fun x : Fin M => (x.val:ℤ)) he).trans (hq i))
+    have z := h r (congrArg Prod.fst eq)
+    have o := h s (congrArg (fun u => u.2.1) eq)
+    have two := h t (congrArg (fun u => u.2.2) eq)
+    norm_num [r,s,t] at z o two
+    have bb : b = b' := by omega
+    have dd : d = d' := by omega
+    subst a'
+    subst b'
+    subst d'
+    apply Subtype.ext
+    funext i
+    exact Fin.ext (by exact_mod_cast (hp i).trans (hq i).symm)
+  have count : P.card ≤ M^3 := by
+    have h := Fintype.card_le_of_injective code unique
+    simpa only [Fintype.card_coe,Fintype.card_prod,Fintype.card_fin,
+      show M^3 = M*(M*M) by ring] using h
+  let pairs := (univ : Finset Bool) ×ˢ P
+  let bad := fun q : Bool × (Fin k → Fin M) =>
+    univ.filter (fun c : Fin M → Bool => ∀ x ∈ univ.image q.2, c x = q.1)
+  have per (q) (hq : q ∈ pairs) : (bad q).card ≤ 2^(M-k/2) := by
+    obtain ⟨a,b,d,pos,eval⟩ := (mem_filter.mp (mem_product.mp hq).2).2
+    have le := quad_card q.2 a b d pos eval
+    exact (mono_bound _ _).trans (Nat.pow_le_pow_right (by decide) (by omega))
+  have small : (pairs.biUnion bad).card < (univ : Finset (Fin M → Bool)).card := by
+    apply lt_of_le_of_lt (card_biUnion_le_card_mul pairs bad _ per)
+    have card : pairs.card ≤ 2*M^3 := by
+      dsimp only [pairs]
+      rw [card_product,card_univ,Fintype.card_bool]
+      exact Nat.mul_le_mul_left 2 count
+    rw [card_univ,Fintype.card_fun,Fintype.card_bool,Fintype.card_fin]
+    calc
+      _ < 2^(k/2) * 2^(M-k/2) :=
+        Nat.mul_lt_mul_of_pos_right (card.trans_lt slack) (by positivity)
+      _ = 2^M := by rw [← pow_add,show k/2+(M-k/2)=M by omega]
+  obtain ⟨c,_,hc⟩ := exists_mem_notMem_of_card_lt_card small
+  refine ⟨c,?_⟩
+  intro p u v w hw eval b mono
+  have mem : p ∈ P := mem_filter.mpr ⟨mem_univ _,u,v,w,hw,eval⟩
+  apply hc
+  refine mem_biUnion.mpr ⟨(b,p),mem_product.mpr ⟨mem_univ _,mem⟩,mem_filter.mpr ⟨mem_univ _,?_⟩⟩
+  intro x hx
+  obtain ⟨i,_,rfl⟩ := mem_image.mp hx
+  exact mono i
+end APBound
+
+namespace APBound
+open Finset OMA.S_erdos_169
+
+/-- All modular progressions on the chosen digits lift to ordinary ones.
+The resulting common difference can be negative. -/
+def Unwrap (b k : ℕ) (T : Finset ℕ) : Prop :=
+  ∀ (z : ℕ → ℕ) (d : ℤ), (∀ i < k, z i ∈ T) →
+    (∀ i < k, (b:ℤ) ∣ (z i : ℤ) - z 0 - (i:ℤ)*d) →
+    ∃ r : ℤ, ∀ i < k, (z i : ℤ) = z 0 + (i:ℤ)*r
+
+/-- Build the grid and the squared norm together. The projection property
+is stated for signed slopes, including zero, so it composes by induction. -/
+theorem grid {b k : ℕ} (T : Finset ℕ) (sub : T ⊆ range b) (hb : 0 < b)
+    (hk : 2 ≤ k) (unwrap : Unwrap b k T) (D : ℕ) :
+    ∃ (s : Finset ℕ) (F : ℕ → ℕ), s ⊆ range (b^D) ∧ s.card = T.card^D ∧
+      (∀ a ∈ s, F a ≤ D*b^2) ∧
+      ∀ (x : ℕ → ℕ) (d : ℤ), (∀ i < k, x i ∈ s) →
+        (∀ i < k, (x i : ℤ) = x 0 + (i:ℤ)*d) →
+      ∃ u v w : ℤ, 0 ≤ w ∧ (w = 0 → d = 0) ∧
+        ∀ i < k, (F (x i) : ℤ) = u + v*i + w*(i:ℤ)^2 := by
+  induction D with
+  | zero =>
+    refine ⟨{0}, fun _ => 0, by simp, by simp, by simp, ?_⟩
+    intro x d mem ap
+    have h₀ : x 0 = 0 := mem_singleton.mp (mem 0 (by omega))
+    have h₁ : x 1 = 0 := mem_singleton.mp (mem 1 (by omega))
+    have := ap 1 (by omega)
+    simp only [Nat.cast_one,one_mul] at this
+    exact ⟨0,0,0,le_rfl,fun _ => by omega,by simp⟩
+  | succ D ih =>
+    obtain ⟨s,F,rangeS,cardS,small,proj⟩ := ih
+    let enc := fun p : ℕ × ℕ => p.2+b*p.1
+    let A := (s ×ˢ T).image enc
+    let G := fun n : ℕ => F (n/b) + (n%b)^2
+    have unpack {n : ℕ} (hn : n ∈ A) : n / b ∈ s ∧ n % b ∈ T := by
+      obtain ⟨⟨a,t⟩,hp,rfl⟩ := mem_image.mp hn
+      obtain ⟨ha,ht⟩ := mem_product.mp hp
+      have h := mem_range.mp (sub ht)
+      simp only [enc,Nat.add_mul_div_left _ _ hb,Nat.div_eq_of_lt h,zero_add,
+        Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt h]
+      exact ⟨ha,ht⟩
+    have inj : Set.InjOn enc (s ×ˢ T : Finset (ℕ × ℕ)) := by
+      rintro ⟨a,t⟩ hp ⟨a',t'⟩ hq eq
+      have ht : t < b := mem_range.mp (sub (mem_product.mp hp).2)
+      have ht' : t' < b := mem_range.mp (sub (mem_product.mp hq).2)
+      have eq₁ := congrArg (fun x => x/b) eq
+      simp only [enc,Nat.add_mul_div_left _ _ hb,Nat.div_eq_of_lt ht,
+        Nat.div_eq_of_lt ht',zero_add] at eq₁
+      change t+b*a=t'+b*a' at eq
+      subst a'
+      exact Prod.ext rfl (Nat.add_right_cancel eq)
+    refine ⟨A,G,?_,?_,?_,?_⟩
+    · intro n hn
+      have ha := mem_range.mp (rangeS (unpack hn).1)
+      exact mem_range.mpr (by rw [pow_succ]; exact (Nat.div_lt_iff_lt_mul hb).mp ha)
+    · rw [show A=(s ×ˢ T).image enc from rfl,card_image_iff.mpr inj,card_product,cardS,pow_succ]
+    · intro a ha
+      have val := small _ (unpack ha).1
+      have rem := Nat.pow_le_pow_left (Nat.le_of_lt (Nat.mod_lt a hb)) 2
+      unfold G
+      rw [Nat.succ_mul]
+      exact Nat.add_le_add val rem
+    · intro x d mem ap
+      let y := fun i => x i / b
+      let z := fun i => x i % b
+      have hmem (i) (hi : i < k) : y i ∈ s ∧ z i ∈ T := unpack (mem i hi)
+      have split (i : ℕ) : (x i:ℤ) = z i + (b:ℤ) * y i := by
+        exact_mod_cast (Nat.mod_add_div (x i) b).symm
+      have div (i) (hi : i < k) : (b:ℤ) ∣ (z i:ℤ) - z 0 - (i:ℤ)*d := by
+        refine ⟨(y 0:ℤ)-y i, ?_⟩
+        linear_combination ap i hi - split i + split 0
+      obtain ⟨r,zline⟩ := unwrap z d (fun i hi => (hmem i hi).2) div
+      let t := (y 1:ℤ) - y 0
+      have slope : d = r+(b:ℤ)*t := by
+        have h₁ := ap 1 (by omega)
+        have h₂ := zline 1 (by omega)
+        simp only [Nat.cast_one,one_mul] at h₁ h₂
+        unfold t
+        linear_combination split 1 - split 0 - h₁ + h₂
+      have yline (i) (hi : i < k) : (y i:ℤ) = y 0 + (i:ℤ)*t := by
+        apply mul_left_cancel₀ (show (b:ℤ) ≠ 0 by omega)
+        linear_combination ap i hi - split i + split 0 - zline i hi + (i:ℤ)*slope
+      obtain ⟨u,v,w,hw,zero,form⟩ := proj y t (fun i hi => (hmem i hi).1) yline
+      refine ⟨u+(z 0:ℤ)^2,v+2*(z 0:ℤ)*r,w+r^2,by positivity,?_,?_⟩
+      · intro he
+        have hzero : w = 0 := by nlinarith [sq_nonneg r]
+        have hr : r = 0 := by nlinarith
+        rw [slope,zero hzero,hr,mul_zero,add_zero]
+      · intro i hi
+        change ((F (y i)+(z i)^2:ℕ):ℤ) = _
+        rw [Nat.cast_add,Nat.cast_pow,form i hi,zline i hi]
+        ring
+end APBound
+
+namespace APBound
+open Finset OMA.S_erdos_169
+
+theorem pow_density {a b d : ℕ} (h : a ≤ b) (pos : 0 < b)
+    (loss : 2*d*(b-a) ≤ b) : b^d ≤ 2*a^d := by
+  have bound (n : ℕ) : b^n*b ≤ a^n*b + n*(b-a)*b^n := by
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      have le := Nat.mul_le_mul_right (b*b^n) (Nat.sub_add_cancel h).le
+      have ha := Nat.mul_le_mul_right (b*(b-a)) (Nat.pow_le_pow_left h n)
+      have eq := Nat.sub_add_cancel h
+      rw [pow_succ,pow_succ]
+      nlinarith only [Nat.mul_le_mul_right b ih,ha,congrArg (fun z => z*(a^n*b)) eq]
+  have pay := Nat.mul_le_mul_right (b^d) loss
+  apply Nat.le_of_mul_le_mul_right _ pos
+  nlinarith only [pay,bound d]
+
+/-- The good digit set supplies an interval with a progression-free quarter. -/
+theorem dense_grid {b k D : ℕ} (T : Finset ℕ) (sub : T ⊆ range b)
+    (hb : 0 < b) (hk : 3 ≤ k) (unwrap : Unwrap b k T)
+    (loss : 2*D*(b-T.card) ≤ b) (room : k ≤ D*b^2+1)
+    (slack : 2*(D*b^2+1)^3 < 2^(k/2)) :
+    ∃ B : Finset ℕ, B ⊆ range (b^D) ∧ b^D ≤ 4*B.card ∧ ¬ HasAP (B : Set ℕ) k := by
+  classical
+  obtain ⟨s,F,inc,size,bound,proj⟩ := grid T sub hb (by omega) unwrap D
+  let M := D*b^2+1
+  obtain ⟨c,avoid⟩ := quad_color hk room slack
+  let code := fun i : ℕ => (⟨F i % M,Nat.mod_lt _ (by unfold M; omega)⟩ : Fin M)
+  let cell := fun u : Bool => s.filter fun i => c (code i) = u
+  have count : (cell true).card + (cell false).card = s.card := by
+    simpa [cell] using card_filter_add_card_filter_not (s:=s) (fun i => c (code i) = true)
+  have pick : ∃ u, s.card ≤ 2 * (cell u).card := by
+    by_cases h : s.card ≤ 2*(cell true).card
+    · exact ⟨true,h⟩
+    · exact ⟨false,by omega⟩
+  obtain ⟨u,big⟩ := pick
+  have ok := pow_density (by simpa using card_le_card sub : T.card ≤ b) hb loss
+  refine ⟨cell u,(filter_subset _ _).trans inc,by omega,?_⟩
+  rintro ⟨a,d,hd,ap⟩
+  let x := fun i => a+i*d
+  have h (i) (hi : i < k) : x i ∈ s ∧ c (code (x i)) = u := mem_filter.mp (ap i hi)
+  have line (i) (_hi : i < k) : (x i:ℤ) = x 0 + (i:ℤ)*d := by simp [x]
+  obtain ⟨u₀,v,w,hw,hzero,form⟩ := proj x d (fun i hi => (h i hi).1) line
+  have wp : 0 < w := by
+    by_contra fail
+    have := hzero (by omega)
+    omega
+  apply avoid (fun i => code (x i.val)) u₀ v w wp _ u
+  · exact fun i => (h i.val i.isLt).2
+  · intro i
+    change ((F (x i.val) % M : ℕ):ℤ) = _
+    rw [Nat.mod_eq_of_lt (show F (x i.val) < M from Nat.lt_succ_of_le
+      (bound _ (h i.val i.isLt).1))]
+    exact form i.val i.isLt
+
+theorem bound_of_digits {b k D : ℕ} (T : Finset ℕ) (sub : T ⊆ range b)
+    (hb : 0 < b) (hk : 3 ≤ k) (unwrap : Unwrap b k T)
+    (loss : 2*D*(b-T.card) ≤ b) (room : k ≤ D*b^2+1)
+    (slack : 2*(D*b^2+1)^3 < 2^(k/2)) :
+    ENNReal.ofReal (D * Real.log b / 8) ≤ f k := by
+  obtain ⟨B,hB,hsize,hfree⟩ := dense_grid T sub hb hk unwrap loss room slack
+  have th := harmonic_transfer (by positivity : 0 < b^D) (by omega : 0 < k)
+    (by decide : 0 < 4) B hB hsize hfree
+  rw [Nat.cast_pow,Real.log_pow] at th
+  norm_num at th
+  exact th
+end APBound
+
+namespace APBound
+
+/-- An arithmetic progression of representatives modulo b. -/
+def Modular (b k : ℕ) (z : ℕ → ℕ) (d : ℤ) : Prop :=
+  ∀ i < k, (b:ℤ) ∣ (z i : ℤ) - z 0 - (i:ℤ)*d
+
+variable {b k Q q E : ℕ} {d : ℤ} {z : ℕ → ℕ}
+
+/-- Dirichlet pigeonholing, using the representatives themselves. -/
+theorem short_step (hb : 0 < b) (pos : 0 < Q) (hQ : Q < k) (sz : ∀ i < k, z i < b)
+    (modu : Modular b k z d) :
+    ∃ r : ℕ, 0 < r ∧ r ≤ Q ∧
+      ∃ e : ℤ, Q * e.natAbs < b ∧ (b:ℤ) ∣ (r:ℤ)*d-e := by
+  let cell : Fin (Q+1) → Fin Q := fun i =>
+    ⟨Q*z i.val/b,(Nat.div_lt_iff_lt_mul hb).mpr
+      (Nat.mul_lt_mul_of_pos_left (sz i.val (by omega)) (by omega))⟩
+  obtain ⟨x,y,ne,eq⟩ := Fintype.exists_ne_map_eq_of_card_lt cell (by simp)
+  have pair : ∃ i j : ℕ, i < j ∧ j ≤ Q ∧ Q*z i/b = Q*z j/b := by
+    have eq' : Q*z x.val/b = Q*z y.val/b := congrArg Fin.val eq
+    rcases lt_or_gt_of_ne (show x.val ≠ y.val from fun h => ne (Fin.ext h)) with l|l
+    · exact ⟨x.val,y.val,l,by omega,eq'⟩
+    · exact ⟨y.val,x.val,l,by omega,eq'.symm⟩
+  obtain ⟨i,j,ij,jq,h⟩ := pair
+  refine ⟨j-i,by omega,by omega,(z j:ℤ)-z i,?_,?_⟩
+  · have hi := Nat.div_add_mod (Q*z i) b
+    have hj := Nat.div_add_mod (Q*z j) b
+    rw [h] at hi
+    have li := Nat.mod_lt (Q*z i) hb
+    have lj := Nat.mod_lt (Q*z j) hb
+    by_cases hle : z i ≤ z j
+    · rw [show ((z j:ℤ)-z i).natAbs=z j-z i by omega, Nat.mul_sub]
+      omega
+    · rw [show ((z j:ℤ)-z i).natAbs=z i-z j by omega, Nat.mul_sub]
+      omega
+  · rw [Nat.cast_sub ij.le]
+    have div := dvd_sub (modu i (by omega)) (modu j (by omega))
+    rw [show ((j:ℤ)-i)*d - ((z j:ℤ)-z i) =
+      ((z i:ℤ)-z 0-i*d) - ((z j:ℤ)-z 0-j*d) by ring]
+    exact div
+
+/-- The least denominator has numerator coprime to it. -/
+theorem reduced_step (prime : Nat.Prime b) (hQ : Q < k) (pos : 0 < Q)
+    (less : Q < b) (sz : ∀ i < k, z i < b) (modu : Modular b k z d) :
+    ∃ r : ℕ, 0 < r ∧ r ≤ Q ∧
+      ∃ e : ℤ, Q * e.natAbs < b ∧ (b:ℤ) ∣ (r:ℤ)*d-e ∧ r.Coprime e.natAbs := by
+  classical
+  let P := fun r : ℕ => 0 < r ∧ r ≤ Q ∧
+      ∃ e : ℤ, Q * e.natAbs < b ∧ (b:ℤ) ∣ (r:ℤ)*d-e
+  have someP : ∃ r, P r := short_step prime.pos pos hQ sz modu
+  let r := Nat.find someP
+  obtain ⟨hr,rq,e,small,div⟩ := (show P r from Nat.find_spec someP)
+  refine ⟨r,hr,rq,e,small,div,Nat.coprime_of_dvd' ?_⟩
+  intro p hp pr pe
+  obtain ⟨a,ra⟩ := pr
+  obtain ⟨w,ew⟩ := Int.natCast_dvd.mpr pe
+  have ap : 0 < a := Nat.pos_of_mul_pos_left (ra ▸ hr : 0 < p*a)
+  have pa : p ≤ r := Nat.le_of_dvd hr ⟨a,ra⟩
+  have ar : a < r := by
+    have := Nat.mul_lt_mul_of_pos_right hp.one_lt ap
+    rw [one_mul] at this
+    omega
+  have cp : b.Coprime p := prime.coprime_iff_not_dvd.mpr
+    (fun h => (by omega : p < b).not_ge (Nat.le_of_dvd hp.pos h))
+  have small' : Q*w.natAbs < b := by
+    rw [ew,Int.natAbs_mul,Int.natAbs_natCast] at small
+    exact lt_of_le_of_lt (Nat.mul_le_mul_left Q
+      (Nat.le_mul_of_pos_left _ hp.pos)) small
+  have div' : (b:ℤ) ∣ (a:ℤ)*d-w := by
+    rw [ra,ew,Nat.cast_mul,mul_assoc,← mul_sub] at div
+    rw [Int.natCast_dvd,Int.natAbs_mul,Int.natAbs_natCast] at div
+    exact Int.natCast_dvd.mpr (cp.dvd_of_dvd_mul_left div)
+  have le : r ≤ a := Nat.find_min' someP ⟨ap,by omega,w,small',div'⟩
+  omega
+
+end APBound
+
+namespace APBound
+
+variable {b k Q q E : ℕ} {d : ℤ} {z : ℕ → ℕ}
+
+theorem stride (modu : Modular b k z d) (e : ℤ)
+    (wide : ∀ i < k, z i + e.natAbs < b) (div : (b:ℤ) ∣ (q:ℤ)*d-e)
+    (i : ℕ) (hi : i+q < k) : (z (i+q) : ℤ) - z i = e := by
+  have dv := dvd_add (dvd_sub (modu _ hi) (modu i (by omega))) div
+  rw [Nat.cast_add,add_mul] at dv
+  have hd : (b:ℤ) ∣ (z (i+q):ℤ)-z i-e := by
+    rw [show (z (i+q):ℤ)-z i-e =
+      ((z (i+q):ℤ)-z 0-(i*d+q*d)-((z i:ℤ)-z 0-i*d)) + (q*d-e) by ring]
+    exact dv
+  have ha := wide (i+q) hi
+  have hb := wide i (by omega)
+  exact sub_eq_zero.mp (Int.eq_zero_of_dvd_of_natAbs_lt_natAbs hd (by omega))
+
+/-- The q corrected coordinates q*z(i)+i*E are congruent modulo b. Their
+quotients by b are distinct and below q, so one is zero. This avoids
+any rounding of the rotated q-grid in the localization argument. -/
+theorem first_small (modu : Modular b k z d) (wide : ∀ i < k, z i + E < b)
+    (hq : 0 < q) (qk : q < k) (cp : q.Coprime E)
+    (div : (b:ℤ) ∣ (q:ℤ)*d+E) : ∃ i < q, q*z i < b := by
+  have hb : 0 < b := by have := wide 0 (by omega); omega
+  let val := fun i : ℕ => q*z i+i*E
+  have rem (i : ℕ) (hi : i < q) : val i % b = (q*z 0) % b := by
+    apply (show val i ≡ q*z 0 [MOD b] from ?_)
+    apply Nat.modEq_iff_dvd.mpr
+    dsimp only [val]
+    push_cast
+    have h₁ := dvd_mul_of_dvd_right (modu i (by omega)) (q:ℤ)
+    have h₂ := dvd_mul_of_dvd_right div (i:ℤ)
+    rw [show (q:ℤ)*z 0 - (q*z i+i*E) =
+        -(q*((z i:ℤ)-z 0-i*d)+i*(q*d+E)) by ring]
+    exact dvd_neg.mpr (dvd_add h₁ h₂)
+  let cell : Fin q → Fin q := fun i => ⟨val i.val/b, by
+    apply (Nat.div_lt_iff_lt_mul hb).mpr
+    have lt := Nat.mul_lt_mul_of_pos_left (wide i.val (by omega)) hq
+    rw [Nat.mul_add] at lt
+    exact lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right E i.isLt.le) _) lt⟩
+  have inj : Function.Injective cell := by
+    intro i j h
+    have eq : val i.val/b=val j.val/b := congrArg Fin.val h
+    have vi := Nat.div_add_mod (val i.val) b
+    have vj := Nat.div_add_mod (val j.val) b
+    rw [eq,rem i.val i.isLt] at vi
+    rw [rem j.val j.isLt] at vj
+    have equal : q*z i.val+i.val*E=q*z j.val+j.val*E := vi.symm.trans vj
+    have dv : (q:ℤ) ∣ ((i.val:ℤ)-j.val) * E := by
+      refine ⟨(z j.val:ℤ)-z i.val, ?_⟩
+      have ei : (q:ℤ)*z i.val+i.val*E=(q:ℤ)*z j.val+j.val*E := by exact_mod_cast equal
+      linear_combination ei
+    rw [Int.natCast_dvd,Int.natAbs_mul,Int.natAbs_natCast] at dv
+    have small : ((i.val:ℤ)-j.val).natAbs < q := by omega
+    have hzero := cp.dvd_of_dvd_mul_right dv
+    have := Int.eq_zero_of_dvd_of_natAbs_lt_natAbs (Int.natCast_dvd.mpr hzero)
+      (by simpa only [Int.natAbs_natCast] using small)
+    exact Fin.ext (by omega)
+  obtain ⟨i,hi⟩ := Finite.surjective_of_injective inj ⟨0,hq⟩
+  have zero : val i.val / b = 0 := congrArg Fin.val hi
+  have small : val i.val < 1*b := (Nat.div_lt_iff_lt_mul hb).mp (by omega)
+  rw [one_mul] at small
+  exact ⟨i.val,i.isLt,lt_of_le_of_lt (Nat.le_add_right _ _) small⟩
+
+/-- If q>1 then one q-spaced strand is a decreasing ordinary progression
+entirely contained in the first 1/q fraction of the interval. -/
+theorem localized (modu : Modular b k z d) (wide : ∀ i < k, z i+E < b)
+    (hq : 0 < q) (qk : q < k) (cp : q.Coprime E)
+    (div : (b:ℤ) ∣ (q:ℤ)*d+E) :
+    ∃ a : ℕ, q*a < b ∧ ∀ j : ℕ, (j+1)*q ≤ k →
+      ∃ i < k, z i+j*E = a := by
+  obtain ⟨i,hi,lt⟩ := first_small modu wide hq qk cp div
+  have hdiv : (b:ℤ) ∣ q*d - (-(E:ℤ)) := by rwa [sub_neg_eq_add]
+  have hw : ∀ t < k, z t + (-(E:ℤ)).natAbs < b := by simpa using wide
+  have line (j : ℕ) (h : i+j*q < k) : z (i+j*q)+j*E = z i := by
+    induction j with
+    | zero => simp
+    | succ j ih =>
+      rw [Nat.succ_mul,← Nat.add_assoc] at h
+      have hs := stride modu _ hw hdiv (i+j*q) h
+      have := ih (by omega)
+      rw [Nat.succ_mul,Nat.succ_mul,← Nat.add_assoc i (j*q) q]
+      omega
+  refine ⟨z i,lt,?_⟩
+  intro j hj
+  rw [Nat.succ_mul] at hj
+  exact ⟨i+j*q,by omega,line j (by omega)⟩
+
+/-- A sufficient hitting condition. Small denominators are excluded by
+hitting only short initial intervals. -/
+theorem unwrap_of_hits (prime : Nat.Prime b) (hQ : Q < k) (pos : 0 < Q)
+    (less : Q < b) (T : Finset ℕ)
+    (seam : ∀ a ∈ T, a + b/Q < b)
+    (hits : ∀ q : ℕ, 2 ≤ q → q ≤ Q → ∀ E : ℕ, q.Coprime E →
+      ∀ a : ℕ, q*a < b → (∀ j : ℕ, (j+1)*q ≤ k → ∃ t ∈ T, t+j*E = a) → False) :
+    Unwrap b k T := by
+  intro z d mem modu
+  have sz (i : ℕ) (hi : i < k) : z i < b := lt_of_le_of_lt (Nat.le_add_right _ _) (seam _ (mem _ hi))
+  obtain ⟨q,hq,hmax,e,small,div,cp⟩ := reduced_step prime hQ pos less sz modu
+  have short : e.natAbs ≤ b/Q := (Nat.le_div_iff_mul_le pos).mpr (by rw [mul_comm]; omega)
+  have wide (i : ℕ) (hi : i < k) : z i + e.natAbs < b := by
+    have := seam _ (mem _ hi)
+    omega
+  by_cases one : q=1
   · subst q
-    simp only [Int.natCast_one,one_mul] at rel
     refine ⟨e,?_⟩
     intro i hi
-    apply Erdos169Cyclic.unfold_path (b:ℤ) M (fun j=>(X j:ℤ)) i e seam
-      (fun j le=>tr.bounds j (le.trans_lt hi)) _ i le_rfl
-    intro j le
-    have z:=(mx (j+1) (by omega)).sub (mx j (by omega))
-    have gap:(X 0:ℤ)+(j+1:ℕ)*D-((X 0:ℤ)+j*D)=D:=by push_cast;ring
-    rw [gap,rel] at z
-    exact z.trans (Int.modEq_iff_dvd.mpr ⟨-a,by ring⟩)
-  obtain ⟨B,sq,qt,fit,avoid⟩:=charts q (by omega) qr
-  obtain ⟨p,pp,pd⟩:=Nat.exists_prime_and_dvd one
-  have small:q<b:=qr.trans_lt rb
-  have bn:Nat.Coprime b q:=prime.coprime_iff_not_dvd.mpr (fun d=>small.not_ge (Nat.le_of_dvd qp d))
-  have copb:IsCoprime (b:ℤ) (q:ℤ):=Int.isCoprime_iff_nat_coprime.mpr (by simpa using bn)
-  have unit:IsCoprime (p:ℤ) e:=(increment_coprime cop copb rel).symm.of_isCoprime_of_dvd_left (by exact_mod_cast pd)
-  have fitp:p≤B.T:=(Nat.le_of_dvd qp pd).trans qt
-  exfalso
-  rcases le_or_gt e 0 with neg|pos
-  · exact localized_conflict B prime.pos qp tr (fun i hi=>by simpa using avoid _ (inc i hi)) fit sq cop rel localErr seam neg pp fitp unit
-  · apply localized_conflict B prime.pos qp (reverse_track tr) (fun i hi=>by simpa using avoid _ (inc (k-1-i) (by omega)))
-      fit sq (a:=-a) (e:=-e) cop.neg_left ?_ (by simpa using localErr) (by simpa using seam) (by omega) pp fitp unit.neg_right
-    linear_combination -rel
-end Erdos169Localized
-
-/- A uniform digit loss of order 1/sqrt(k) for the power-bound subsequence k=2·2^(4t). -/
-namespace Erdos169Localized
-open Finset
-def radius (t:ℕ):ℕ:=2^(2*t)
-def length (t:ℕ):ℕ:=2*radius t^2
-def bandScale (i:ℕ):ℕ:=2^i
-def bandLength (t i:ℕ):ℕ:=2^(4*t-i)
-def bandParameter (t i:ℕ):ℕ:=2^t+2*bandScale i
-theorem radius_pos (t:ℕ):0< radius t:=by unfold radius;positivity
-theorem radius_double (t:ℕ):radius t=(2^t)^2:=by unfold radius;rw [←pow_mul,Nat.mul_comm]
-theorem band_area {t i:ℕ}(it:i≤ 2*t):bandLength t i*bandScale i=radius t^2:=by
-  simp only [bandLength,bandScale,radius,←pow_add,←pow_mul];congr 1;omega
-theorem total_budget (t:ℕ):(∑i:Fin (2*t+1),(96*bandParameter t i+1))≤ 1000*radius t:=by
-  let J:=2*t+1
-  let r:=radius t
-  let n:=2^t
-  have geom:(∑i:Fin J,bandScale i)+1=2*r:=by
-    rw [Fin.sum_univ_eq_sum_range]
-    simpa [bandScale,J,r,radius,pow_succ,Nat.mul_comm] using geom_sum_mul_add (1:ℕ) (2*t+1)
-  have nt:t≤ n:=by change t≤ 2^t;exact (Nat.lt_two_pow_self ..).le
-  have np:0< n:=by dsimp [n];positivity
-  have jle:J≤ 3*n:=by dsimp [J];omega
-  have sq:r=n^2:=radius_double t
-  have prod:=Nat.mul_le_mul_right n jle
-  have boundJ:J≤ 3*r:=by nlinarith only [jle,sq,Nat.mul_le_mul_left n (show 1≤ n from np)]
-  change (∑i:Fin J,(96*(n+2*bandScale i)+1))≤ 1000*r
-  simp only [Nat.mul_add,Finset.sum_add_distrib,Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul,←Finset.mul_sum,Nat.mul_one]
-  nlinarith only [prod,boundJ,geom,sq]
-theorem band_exists (t b:ℕ)(prime:b.Prime)(large:radius t< b):
-    ∃U:Finset ℕ,U⊆range b ∧ Unwrap b (length t) U ∧
-      (b-U.card)*radius t≤ 16001*b:=by
-  classical
-  let r:=radius t
-  let J:=2*t+1
-  have rp:0< r:=radius_pos t
-  have sfit(i:Fin J):bandScale i≤ r:=Nat.pow_le_pow_right (by decide) (show i.val≤ 2*t from Nat.le_of_lt_succ i.isLt)
-  have tpos(i:Fin J):0< bandParameter t i:=by unfold bandParameter;positivity
-  have limits(i:Fin J):bandLength t i≤(bandParameter t i)^4:=by
-    calc 2^(4*t-i.val)≤ 2^(4*t):=Nat.pow_le_pow_right (by decide) (Nat.sub_le ..)
-         _ = (2^t)^4:=by rw [←pow_mul,Nat.mul_comm t 4]
-         _ ≤ _:=Nat.pow_le_pow_left (Nat.le_add_right ..) _
-  have obtainBand(i:Fin J):∃B:BandData b,B.S=bandScale i ∧ B.T=bandParameter t i ∧ B.K=bandLength t i ∧
-      B.excluded.card*r^2≤ 16*b*(96*bandParameter t i+1):=by
-    have sp:0< bandScale i:=by unfold bandScale;positivity
-    have kp:0< bandLength t i:=by unfold bandLength;positivity
-    obtain ⟨H,θ,cost,hit⟩:=specific_band b _ _ _ sp ((sfit i).trans large.le) (tpos i) kp (limits i)
-    refine ⟨⟨_,_,_,H,θ,kp,hit⟩,rfl,rfl,rfl,?_⟩
-    rwa [←band_area (Nat.le_of_lt_succ i.isLt)]
-  choose B spec using obtainBand
-  let M:=b/(r+1)
-  let bad:Finset ℕ:=(range M)∪univ.biUnion (fun i:Fin J=>(B i).excluded)
-  let U:=range b\bad
-  have outside(x:ℕ)(m:x∈U):x∉bad:=(Finset.mem_sdiff.mp m).2
-  have safe(i:Fin J){x:ℕ}(m:x∈U):x∉(B i).excluded:=fun bad=>outside x m
-    (mem_union_right _ (mem_biUnion.mpr ⟨i,mem_univ _,bad⟩))
-  refine ⟨U,sdiff_subset,unwrap_criterion prime rp large U ?_ le_rfl ?_,?_⟩
-  · intro x hx
-    refine ⟨?_,mem_range.mp (mem_sdiff.mp hx).1⟩
-    by_contra! low;exact outside x hx (mem_union_left _ (mem_range.mpr low))
-  · intro q qtwo qr
-    have qpos:0< q:=by omega
-    let i:Fin J:=⟨Nat.log 2 q,by
-      have le:=Nat.log_mono_right (b:=2) qr
-      rw [show r=2^(2*t) from rfl,Nat.log_pow (by decide)] at le
-      exact Nat.lt_succ_of_le le⟩
-    have low:bandScale i≤ q:=Nat.pow_log_le_self 2 qpos.ne'
-    have hi:q< 2*bandScale i:=by simpa [bandScale,i,pow_succ,Nat.mul_comm] using Nat.lt_pow_succ_log_self (by decide:1< 2) q
-    obtain ⟨es,et,ek,_⟩:=spec i
-    refine ⟨B i,es ▸ low,(by rw [et];exact hi.le.trans (Nat.le_add_left ..) : q≤ (B i).T),?_,fun _ hx=>safe i hx⟩
-    rw [ek]
-    calc q*bandLength t i≤(2*bandScale i)*bandLength t i:=Nat.mul_le_mul_right _ hi.le
-         _ = _:=by rw [show 2*bandScale i*bandLength t i=2*(bandLength t i*bandScale i) by ring,
-           band_area (Nat.le_of_lt_succ i.isLt)];rfl
-  · have sumcost:(∑i:Fin J,(B i).excluded.card)*r^2≤ 16000*b*r:=by
-      rw [Finset.sum_mul]
-      have bound:=Finset.sum_le_sum (s:=(univ:Finset (Fin J))) (fun i _=>(spec i).2.2.2)
-      rw [←Finset.mul_sum] at bound
-      exact bound.trans ((Nat.mul_le_mul_left (16*b) (total_budget t)).trans_eq (by ring))
-    have cancel:(∑i:Fin J,(B i).excluded.card)*r≤ 16000*b:=
-      Nat.le_of_mul_le_mul_right (by simpa [pow_two,Nat.mul_assoc] using sumcost) rp
-    have bound:bad.card≤ M+∑i:Fin J,(B i).excluded.card:=
-      (card_union_le ..).trans (Nat.add_le_add (by simp) card_biUnion_le)
-    have left:b-U.card≤ bad.card:=by
-      have cover:(range b)⊆U∪bad:=by intro x hx;by_cases h:x∈bad;exact mem_union_right _ h;exact mem_union_left _ (mem_sdiff.mpr ⟨hx,h⟩)
-      have card: b≤ U.card+bad.card:=by simpa using (card_le_card cover).trans (card_union_le ..)
+    induction i with
+    | zero => simp
+    | succ i ih =>
+      have step := stride (show Modular b k z d from modu) e wide div i hi
+      have := ih (by omega)
+      rw [Nat.cast_succ,add_mul,one_mul]
       omega
-    have head:M*r≤ b:=(Nat.mul_le_mul_left _ (Nat.le_succ r)).trans (Nat.div_mul_le_self b (r+1))
-    exact (Nat.mul_le_mul_right r (left.trans bound)).trans (by rw [Nat.add_mul];omega)
-end Erdos169Localized
+  exfalso
+  have bad (y : ℕ → ℕ) (r : ℤ)
+      (hm : ∀ i < k, y i ∈ T) (md : Modular b k y r)
+      (div' : (b:ℤ) ∣ (q:ℤ)*r+e.natAbs) : False := by
+    have wide' (i : ℕ) (hi : i < k) : y i + e.natAbs < b := by
+      have := seam _ (hm _ hi)
+      omega
+    obtain ⟨a,lt,ap⟩ := localized md wide' hq (by omega) cp div'
+    refine hits q (by omega) hmax e.natAbs cp a lt ?_
+    intro j hj
+    obtain ⟨i,hi,eq⟩ := ap j hj
+    exact ⟨y i,hm _ hi,eq⟩
+  by_cases neg : e ≤ 0
+  · exact bad z d mem modu (by rw [show (e.natAbs:ℤ) = -e by omega,← sub_eq_add_neg]; exact div)
+  · let rev := fun i : ℕ => z (k-1-i)
+    have md : Modular b k rev (-d) := by
+      intro i hi
+      have h := dvd_sub (modu (k-1-i) (by omega)) (modu (k-1) (by omega))
+      dsimp only [rev,Nat.sub_zero]
+      rw [Nat.cast_sub (by omega : i ≤ k-1)] at h
+      rw [show (z (k-1-i):ℤ)-z (k-1)-i*(-d) =
+        ((z (k-1-i):ℤ)-z 0-((↑(k-1):ℤ)-i)*d)-((z (k-1):ℤ)-z 0-↑(k-1)*d) by ring]
+      exact h
+    apply bad rev (-d) (fun i hi => mem _ (by omega)) md
+    rw [Int.natAbs_of_nonneg (by omega : 0 ≤ e),show (q:ℤ)*(-d)+e= -(q*d-e) by ring]
+    exact dvd_neg.mpr div
 
-/- A progression in an ordinary interval unwraps into affine lines in every
-coordinate of a restricted radix box. -/
-namespace Erdos169Grid
-open Finset Erdos169Localized
-def digit (b:ℕ):ℕ→ℕ→ℕ
-  | 0,n=>n%b
-  | j+1,n=>digit b j (n/b)
-def box (b:ℕ)(U:Finset ℕ):ℕ→Finset ℕ
-  | 0=>{0}
-  | d+1=>(U×ˢbox b U d).image (fun x=>x.1+b*x.2)
-theorem split_nat {b:ℕ}(_hb:0< b)(n:ℕ): (n%b:ℕ)+(b*(n/b))=n:=Nat.mod_add_div n b
-theorem box_parts {b d n:ℕ}{U:Finset ℕ}(hb:0< b)(sub:U⊆range b)(hn:n∈box b U (d+1)):
-    n%b∈U ∧ n/b∈box b U d:=by
-  obtain ⟨⟨x,y⟩,h,rfl⟩:=mem_image.mp hn
-  have ⟨hx,hy⟩:=mem_product.mp h
-  have cap:=mem_range.mp (sub hx)
-  simp only [Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt cap,Nat.add_mul_div_left _ _ hb,Nat.div_eq_of_lt cap,zero_add]
-  exact ⟨hx,hy⟩
-theorem box_card {b:ℕ}{U:Finset ℕ}(hb:0< b)(sub:U⊆range b)(d:ℕ):(box b U d).card=U.card^d:=by
-  induction d with
-  | zero=>simp [box]
-  | succ d ih=>
-    rw [box,card_image_of_injOn,card_product,ih,pow_succ']
-    rintro ⟨x,y⟩ h ⟨s,t⟩ g eq
-    have xl:=mem_range.mp (sub (mem_product.mp h).1)
-    have sl:=mem_range.mp (sub (mem_product.mp g).1)
-    change x+b*y=s+b*t at eq
-    have a:=congrArg (·%b) eq
-    simp only [Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt xl,Nat.mod_eq_of_lt sl] at a
-    have tails:b*y=b*t:=by omega
-    exact Prod.ext a (Nat.eq_of_mul_eq_mul_left hb tails)
-theorem box_bounded {b:ℕ}{U:Finset ℕ}(hb:0< b)(sub:U⊆range b)(d:ℕ):box b U d⊆range (b^d):=by
-  induction d with
-  | zero=>simp [box]
-  | succ d ih=>
-    intro n hn
-    obtain ⟨_,h⟩:=box_parts hb sub hn
-    exact mem_range.mpr ((Nat.div_lt_iff_lt_mul hb).mp (by exact mem_range.mp (ih h)) |>.trans_eq (pow_succ b d).symm)
-theorem digits_determine {b:ℕ}(hb:0< b)(d x y:ℕ)(hx:x< b^d)(hy:y< b^d)
-    (same:∀j< d,digit b j x=digit b j y):x=y:=by
-  induction d generalizing x y with
-  | zero=>simp at hx hy;omega
-  | succ d ih=>
-    have low:=same 0 (Nat.succ_pos d)
-    change x%b=y%b at low
-    have hi:=ih (x/b) (y/b) ((Nat.div_lt_iff_lt_mul hb).mpr (by simpa only [pow_succ] using hx))
-      ((Nat.div_lt_iff_lt_mul hb).mpr (by simpa only [pow_succ] using hy)) (fun j hj=>same (j+1) (by omega))
-    rw [←split_nat hb x,←split_nat hb y,low,hi]
-def Affine (k:ℕ)(Y:ℕ→ℕ):Prop:=∃v:ℤ,∀i< k,(Y i:ℤ)=Y 0+(i:ℤ)*v
-theorem split_affine {b k:ℕ}{U:Finset ℕ}(bp:0< b)(two:2≤ k)(unwrap:Unwrap b k U)(Y:ℕ→ℕ)
-    (aff:Affine k Y)(allowed:∀i< k,Y i%b∈U):
-    Affine k (fun i=>Y i%b) ∧ Affine k (fun i=>Y i/b):=by
-  obtain ⟨v,line⟩:=aff
-  have mod (i:ℕ):((Y i%b:ℕ):ℤ)≡Y i [ZMOD (b:ℤ)]:=by exact_mod_cast Int.mod_modEq (Y i:ℤ) (b:ℤ)
-  obtain ⟨w,low⟩:=unwrap _ v allowed (fun i hi=>(mod i).trans (by
-    rw [line i hi];exact (mod 0).symm.add_right _))
-  refine ⟨⟨w,low⟩,⟨((Y 1/b:ℕ):ℤ)-(Y 0/b:ℕ),?_⟩⟩
-  have decomp(i:ℕ):((Y i%b:ℕ):ℤ)+b*((Y i/b:ℕ):ℤ)=Y i:=by exact_mod_cast split_nat bp (Y i)
-  have rel(i:ℕ)(hi:i< k):(b:ℤ)*(((Y i/b:ℕ):ℤ)-(Y 0/b:ℕ))=(i:ℤ)*(v-w):=by
-    have l:=low i hi
-    change ((Y i%b:ℕ):ℤ)=((Y 0%b:ℕ):ℤ)+i*w at l
-    linarith only [decomp i,decomp 0,line i hi,l]
-  have one:=rel 1 (by omega)
-  simp only [Nat.cast_one,one_mul] at one
-  intro i hi
-  change ((Y i/b:ℕ):ℤ)=((Y 0/b:ℕ):ℤ)+i*_
-  apply mul_left_cancel₀ (by exact_mod_cast bp.ne' : (b:ℤ)≠0)
-  have step:=rel i hi
-  rw [←one] at step
-  linarith only [step]
-theorem all_affine {b k:ℕ}{U:Finset ℕ}(bp:0< b)(two:2≤ k)(sub:U⊆range b)(unwrap:Unwrap b k U)
-    (d:ℕ)(Y:ℕ→ℕ)(aff:Affine k Y)(allowed:∀i< k,Y i∈box b U d):
-    ∀j< d,Affine k (fun i=>digit b j (Y i)):=by
-  induction d generalizing Y with
-  | zero=>omega
-  | succ d ih=>
-    have parts(i:ℕ)(hi:i< k):=box_parts bp sub (allowed i hi)
-    obtain ⟨lo,hi⟩:=split_affine bp two unwrap Y aff (fun i h=>(parts i h).1)
-    intro j bound
-    cases j with
-    | zero=>exact lo
-    | succ j=>exact ih (fun i=>Y i/b) hi (fun i h=>(parts i h).2) j (by omega)
-theorem digit_lt {b:ℕ}(bp:0< b)(j n:ℕ):digit b j n< b:=by
-  induction j generalizing n with
-  | zero=>exact Nat.mod_lt n bp
-  | succ j ih=>exact ih (n/b)
-end Erdos169Grid
+end APBound
 
-/- Dense translates of a radix norm restriction on any finite box. -/
-namespace Erdos169Grid
-open Finset Erdos169Hitting
-theorem power_loss (b c d:ℕ)(cb:c≤ b):
-    b^d*b ≤ c^d*b+d*(b-c)*b^d:=by
-  have sum:c+(b-c)=b:=by omega
-  induction d with
-  | zero=>simp
-  | succ d ih=>
-    have old:=Nat.mul_le_mul_right b ih
-    have gap:=Nat.mul_le_mul_right (b-c) (Nat.pow_le_pow_left cb d)
-    have extra:=Nat.mul_le_mul_right b gap
-    simp only [pow_succ]
-    nlinarith only [old,extra,congrArg (fun x:ℕ=>c^d*b*x) sum]
-theorem half_power {b c d:ℕ}(bp:0< b)(cb:c≤ b)(loss:2*d*(b-c)≤ b):b^d≤ 2*c^d:=by
-  refine Nat.le_of_mul_le_mul_right (c:=b) ?_ bp
-  · have estimate:=power_loss b c d cb
-    have small:=Nat.mul_le_mul_right (b^d) loss
-    nlinarith only [estimate,small]
-theorem half_clear {p h:ℕ}(pp:0< p)(H:Finset (ZMod p))(loss:2*h*H.card≤ p):
-    p^h≤ 2*(clearRange H h).card:=by
-  let _ : NeZero p:=⟨pp.ne'⟩
-  have sub:H.card≤ p:=by simpa only [ZMod.card] using card_le_univ H
-  rw [count_clear pp]
-  apply half_power pp (Nat.sub_le ..)
-  simpa only [Nat.sub_sub_self sub] using loss
-theorem shifted_norm {p h:ℕ}(pp:0< p)(H:Finset (ZMod p))(loss:2*h*H.card≤ p)
-    (S:Finset ℕ)(F:ℕ→ℤ):
-    ∃θ:ℤ,∃A:Finset ℕ,A⊆S ∧ S.card≤ 2*A.card ∧ ∀n∈A,clear H h (θ+F n):=by
-  classical
-  let P:=p^h
-  have pos:0< P:=pow_pos pp h
-  let _ : NeZero P:=⟨pos.ne'⟩
-  let C:=clearRange H h
-  let G:Finset (ZMod P):=C.image (fun n:ℕ=>(n:ZMod P))
-  have cap {n:ℕ}(hn:n∈C):n< P:=(mem_clearRange.mp hn).1
-  have gc:G.card=C.card:=by
-    apply card_image_of_injOn;intro x hx y hy eq
-    simpa only [ZMod.val_natCast,Nat.mod_eq_of_lt (cap hx),Nat.mod_eq_of_lt (cap hy)] using congrArg ZMod.val eq
-  obtain ⟨v,small⟩:=Erdos169Hitting.shift_average S (fun n=>(F n:ZMod P)) Gᶜ
-  let bad:=S.filter (fun n=>v+(F n:ZMod P)∈Gᶜ)
-  let A:=S\bad
-  have size:A.card=S.card-bad.card:=card_sdiff_of_subset (filter_subset ..)
-  have bc:bad.card≤ S.card:=card_le_card (filter_subset ..)
-  have loose:bad.card*P≤ S.card*(P-G.card):=by simpa only [Finset.card_compl,ZMod.card] using small
-  have large:P≤ 2*G.card:=gc ▸ half_clear pp H loss
-  have gcap:G.card≤ P:=by simpa only [ZMod.card] using card_le_univ G
-  have lb:2*(P-G.card)≤ P:=by omega
-  refine ⟨v.val,A,sdiff_subset,?_,?_⟩
-  · have bound:=Nat.mul_le_mul_left S.card lb
-    have twice:2*bad.card*P≤ S.card*P:=by nlinarith only [loose,bound]
-    have:=Nat.le_of_mul_le_mul_right twice pos
-    omega
-  · intro n hn
-    have hx:=mem_sdiff.mp hn
-    have good:v+(F n:ZMod P)∈G:=by
-      by_contra notGood
-      exact hx.2 (mem_filter.mpr ⟨hx.1,mem_compl.mpr notGood⟩)
-    obtain ⟨x,cx,id⟩:=mem_image.mp good
-    have eq:((x:ℤ):ZMod P)=(((v.val:ℤ)+F n:ℤ):ZMod P):=by
-      push_cast;rw [ZMod.natCast_zmod_val];exact id
-    obtain ⟨a,ha⟩:=(ZMod.intCast_eq_intCast_iff_dvd_sub ..).mp eq
-    have val:(v.val:ℤ)+F n=(x:ℤ)+(p:ℤ)^h*a:=by
-      change (v.val:ℤ)+F n-x=(p^h:ℕ)*a at ha
-      push_cast at ha;omega
-    rw [val,clear_periodic pp]
-    exact (mem_clearRange.mp cx).2
-end Erdos169Grid
-
-/- A dense finite interval set avoiding long progressions. -/
-namespace Erdos169Grid
-open Finset Erdos169Localized Erdos169Hitting
-def energy (b d n:ℕ):ℤ:=∑j:Fin d,((digit b j n:ℕ):ℤ)^2
-theorem no_progression_in_box {b k d p h:ℕ}[Fact p.Prime]{U:Finset ℕ}(bp:0< b)
-    (sub:U⊆range b)(unwrap:Unwrap b k U)(enough:p≤ k)(height:d*b^2< p^h)
-    (H:Finset (ZMod p))(hit:HitsQuadratics p H)(θ:ℤ)(A:Finset ℕ)(inside:A⊆box b U d)
-    (safe:∀n∈A,clear H h (θ+energy b d n)):
-    ¬∃a e:ℕ,0< e ∧ ∀i< k,a+i*e∈A:=by
-  rintro ⟨a,e,ep,all⟩
-  have two:2≤ k:=(Fact.out:p.Prime).two_le.trans enough
-  let Y(i:ℕ):=a+i*e
-  have line:Affine k Y:=⟨e,fun i _=>by simp [Y]⟩
-  have bx(i:ℕ)(hi:i< k):Y i∈box b U d:=inside (all i hi)
-  have byDigit(j:Fin d):Affine k (fun i=>digit b j (Y i)):=all_affine bp two sub unwrap d Y line bx _ j.isLt
-  choose v spec using byDigit
-  let u(j:Fin d):ℤ:=digit b j (Y 0)
-  have eq(j:Fin d)(i:ℕ)(hi:i< k):((digit b j (Y i):ℕ):ℤ)=u j+i*v j:=spec j i hi
-  have moves:∃j,v j≠0:=by
-    by_contra! zeros
-    have digitEq(j:ℕ)(lt:j< d):digit b j (Y 1)=digit b j (Y 0):=by
-      have rel:=eq ⟨j,lt⟩ 1 (by omega)
-      rw [zeros,mul_zero,add_zero] at rel
-      change ((digit b j (Y 1):ℕ):ℤ)=((digit b j (Y 0):ℕ):ℤ) at rel
-      exact_mod_cast rel
-    have bounded(i:ℕ)(ik:i< k):Y i< b^d:=mem_range.mp (box_bounded bp sub _ (bx i ik))
-    have bad:=digits_determine bp d (Y 1) (Y 0) (bounded _ (by omega)) (bounded _ (by omega)) digitEq
-    simp [Y] at bad;omega
-  have bound(j:Fin d):(v j)^2≤(b:ℤ)^2:=by
-    have first:=eq j 1 (by omega)
-    simp only [Nat.cast_one,one_mul,u] at first
-    have high0:((digit b j (Y 0):ℕ):ℤ)< b:=by exact_mod_cast digit_lt bp (j:ℕ) (Y 0)
-    have high1:((digit b j (Y 1):ℕ):ℤ)< b:=by exact_mod_cast digit_lt bp (j:ℕ) (Y 1)
-    exact sq_le_sq' (by omega) (by omega)
-  have total:(∑j:Fin d,(v j)^2)<(p:ℤ)^h:=by
-    have crit:(d:ℤ)*b^2<(p:ℤ)^h:=by exact_mod_cast height
-    refine lt_of_le_of_lt ?_ crit
-    simpa only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul] using sum_le_sum (s:=(univ:Finset (Fin d))) (fun j _=>bound j)
-  apply no_grid_line H hit u v θ enough moves total
-  intro i hi
-  have norm:energy b d (Y i)=∑j:Fin d,(u j+(i:ℤ)*v j)^2:=Finset.sum_congr rfl (fun j _=>congrArg (·^2) (eq j i hi))
-  rw [←norm]
-  exact safe _ (all i hi)
-theorem dense_free {b k d p h:ℕ}[Fact p.Prime]{U:Finset ℕ}
-    (bp:0< b)(sub:U⊆range b)(unwrap:Unwrap b k U)(enough:p≤ k)
-    (dim:2*d*(b-U.card)≤ b)(depth:2*h*(12*(Nat.log 2 p+1))≤ p)(height:d*b^2< p^h):
-    ∃A:Finset ℕ,A⊆range (b^d) ∧ b^d≤ 4*A.card ∧ ¬∃a e:ℕ,0< e ∧ ∀i< k,a+i*e∈A:=by
-  obtain ⟨H,hsize,hit⟩:=small_quadratic_hits p
-  obtain ⟨θ,A,bs,duplicate,ok⟩:=shifted_norm (Fact.out:p.Prime).pos H ((Nat.mul_le_mul_left (2*h) hsize).trans depth)
-    (box b U d) (energy b d)
-  have count:=half_power bp (by simpa using card_le_card sub : U.card≤ b) dim
-  rw [box_card bp sub] at duplicate
-  exact ⟨A,fun _ hx=>box_bounded bp sub d (bs hx),by omega,no_progression_in_box bp sub unwrap enough height H hit θ A bs ok⟩
-end Erdos169Grid
-
-/- Explicit parameter choices for the quadratic-digit construction. -/
-namespace Erdos169Grid
-open Erdos169Localized Finset
-theorem scaled_box (t:ℕ)(start:16≤ t):
-    ∃b d:ℕ,0< b ∧ (radius t:ℝ)^3*Real.log 2≤ 800000000*((d:ℝ)*Real.log b) ∧
-      ∃S:Finset ℕ,S⊆range (b^d) ∧ b^d≤ 4*S.card ∧
-        ¬∃a e:ℕ,0< e ∧ ∀i< length t,a+i*e∈S:=by
-  let r:=radius t
-  let d:=r/100000
-  let W:=2000*(t+1)
-  let a:=r^2/W
-  let h:=2*a+4
-  have rp:0< r:=radius_pos t
-  have base:200000≤ r:=by
-    have le:=Nat.pow_le_pow_right (n:=2) (by decide) (show 18≤ 2*t by omega)
-    exact (by decide:200000≤ 2^18).trans le
-  have dr:d*100000≤ r:=Nat.div_mul_le_self ..
-  have wide:r≤ 200000*d:=by dsimp [d];omega
-  have dp:d≤ r:=by omega
-  have wp:0< W:=by dsimp [W];omega
-  have capacity:W≤ r^2:=by
-    have n1:t+1≤ 2^t:=Nat.lt_two_pow_self
-    have n2:2000≤ 2^t:=(by decide:2000≤ 2^16).trans (Nat.pow_le_pow_right (by decide) start)
-    have nr:=Nat.mul_le_mul n2 n1
-    change 2000*(t+1)≤ r^2
-    exact nr.trans ((show 2^t*2^t=r by dsimp [r];rw [radius_double t,pow_two]).le.trans (by nlinarith only [rp]))
-  have ap:0< a:=(Nat.div_pos capacity wp)
-  have aw:a*W≤ r^2:=Nat.div_mul_le_self ..
-  have lower:r^2≤ 2*a*W:=by
-    have next:r^2<(a+1)*W:=by
-      exact (Nat.div_lt_iff_lt_mul wp).mp (Nat.lt_succ_self a)
-    exact next.le.trans (Nat.mul_le_mul_right W (by omega))
-  have rs: r^2=2^(4*t):=by dsimp [r,radius];rw [←pow_mul];congr 1;omega
-  have ks:length t=2^(4*t+1):=by change 2*r^2=_;rw [rs,pow_succ,Nat.mul_comm]
-  obtain ⟨p,prime,pl,pr⟩:=Nat.exists_prime_lt_and_le_two_mul (r^2) (by positivity)
-  have : Fact p.Prime:=⟨prime⟩
-  have big:3≤ p:=by nlinarith only [pl,base]
-  have fit:p≤ length t:=pr
-  have lg:Nat.log 2 p≤ 4*t+1:=by
-    have := Nat.log_mono_right (b:=2) fit
-    rwa [ks,Nat.log_pow (by decide)] at this
-  have deep:2*h*(12*(Nat.log 2 p+1))≤ p:=by
-    have estimate:=Nat.mul_le_mul_left (2*h*12) (show Nat.log 2 p+1≤ 4*(t+1) by omega)
-    dsimp [W] at aw capacity
-    dsimp [h] at estimate ⊢
-    nlinarith only [estimate,aw,capacity,pl]
-  obtain ⟨b,br,bl,bu⟩:=Nat.exists_prime_lt_and_le_two_mul (p^a) (by positivity)
-  have pb:p≤ p^a:=by simpa using Nat.pow_le_pow_right (n:=p) prime.pos (show 1≤ a from ap)
-  have high:r< b:=lt_of_le_of_lt ((show r≤ r^2 by nlinarith only [rp]).trans (pl.le.trans pb)) bl
-  obtain ⟨U,sub,unwrap,loss⟩:=band_exists t b br high
-  have dim:2*d*(b-U.card)≤ b:=by
-    apply Nat.le_of_mul_le_mul_right (c:=r) _ rp
-    change (b-U.card)*r≤16001*b at loss
-    have upper:=Nat.mul_le_mul_left (2*d) loss
-    have upper':=Nat.mul_le_mul_right b (show 2*d*16001≤ r by linarith only [dr])
-    nlinarith only [upper,upper']
-  have depth:d*b^2< p^h:=by
-    have dsmall:d≤ p:=dp.trans ((show r≤ r^2 by nlinarith only [rp]).trans pl.le)
-    have bs:=Nat.pow_le_pow_left bu 2
-    have dn:=Nat.mul_le_mul dsmall bs
-    have extra:4*p< p^4:=by nlinarith only [big,Nat.pow_le_pow_left big 3,Nat.mul_le_mul_left p (Nat.pow_le_pow_left big 3)]
-    have strict:=Nat.mul_lt_mul_of_pos_left extra (pow_pos prime.pos (2*a))
-    change _< p^(2*a+4)
-    rw [pow_add]
-    rw [mul_comm 2 a,pow_mul] at strict ⊢
-    nlinarith only [dn,strict]
-  refine ⟨b,d,br.pos,?_,dense_free br.pos sub unwrap fit dim deep depth⟩
-  have lp:(4*(t:ℝ))*Real.log 2≤ Real.log p:=by
-    have nat:2^(4*t)≤ p:=rs ▸ pl.le
-    have real:(2:ℝ)^(4*t)≤ p:=by exact_mod_cast nat
-    have le:=Real.log_le_log (by positivity) real
-    simpa [Real.log_pow] using le
-  have lb:(a:ℝ)*Real.log p≤ Real.log b:=by
-    have cmp:(p:ℝ)^a≤ b:=by exact_mod_cast bl.le
-    simpa only [Real.log_pow] using Real.log_le_log (by positivity) cmp
-  have count:(r:ℝ)^2≤ 4000*(a:ℝ)*((t:ℝ)+1):=by
-    have out:r^2≤ 4000*a*(t+1):=by dsimp [W] at lower;nlinarith only [lower]
-    exact_mod_cast out
-  have one:(1:ℝ)≤ t:=by exact_mod_cast (show 1≤ t by omega)
-  have bound1:(r:ℝ)^2≤ 4000*(a:ℝ)*(4*(t:ℝ)):=by nlinarith only [count,mul_nonneg (Nat.cast_nonneg a) (sub_nonneg.mpr one)]
-  have l0:0≤ Real.log 2:=Real.log_nonneg (by norm_num)
-  have r2:(r:ℝ)^2*Real.log 2≤ 4000*Real.log b:=by
-    have s:=mul_le_mul_of_nonneg_right bound1 l0
-    have m:=mul_le_mul_of_nonneg_left lp (Nat.cast_nonneg a)
-    linarith
-  have dc:(r:ℝ)≤ 200000*(d:ℝ):=by exact_mod_cast wide
-  have L:=mul_le_mul_of_nonneg_left r2 (Nat.cast_nonneg r)
-  have R:=mul_le_mul_of_nonneg_right dc (Real.log_nonneg (by exact_mod_cast br.pos : (1:ℝ)≤b))
-  change (r:ℝ)^3*Real.log 2≤_
-  nlinarith only [L,R]
-end Erdos169Grid
-
-/- Moving a finite digit set through a fixed harmonic window. -/
-namespace Erdos169Languages
+namespace APBound
 open Finset
-open scoped ENNReal
-variable {k M N:ℕ}
 
-def moving (S:Finset ℕ)(M N h:ℕ):Finset ℕ:=
-  (Finset.Icc (N+1) M).filter (fun d=>∃i∈S,M+i=h+d)
+/-- After floor(m/K)+1 trials, at most half the words have avoided a
+specified block of size K. This version needs no real-valued probability. -/
+theorem miss_half {m K : ℕ} (h : K ≤ m) (pos : 0 < K) :
+    2 * (m-K)^(m/K+1) ≤ m^(m/K+1) := by
+  let a := m-K
+  have eq : a+K = m := Nat.sub_add_cancel h
+  have bern (n : ℕ) : (a+n*K)*a^n ≤ a*m^n := by
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      have step : (a+(n+1)*K)*a ≤ (a+n*K)*m := by
+        rw [← eq]
+        nlinarith [Nat.zero_le (n*K*K)]
+      calc
+        _ = (a+(n+1)*K)*a*a^n := by ring
+        _ ≤ (a+n*K)*m*a^n := Nat.mul_le_mul_right _ step
+        _ = (a+n*K)*a^n*m := by ring
+        _ ≤ a*m^n*m := Nat.mul_le_mul_right _ ih
+        _ = a*m^(n+1) := by ring
+  by_cases ha : a = 0
+  · change 2*a^(m/K+1) ≤ _
+    simp [ha]
+  have lt : m < (m/K+1)*K := (Nat.div_lt_iff_lt_mul pos).mp (by omega)
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < a by omega)
+  change a * (2*a^(m/K+1)) ≤ _
+  rw [← mul_assoc]
+  exact (Nat.mul_le_mul_right _ (show a*2 ≤ a+(m/K+1)*K by omega)).trans (bern _)
 
-theorem moving_free {S:Finset ℕ}(hk:3 ≤ k)(good:¬OMA.S_erdos_169.HasAP (S:Set ℕ) k)(h:ℕ):
-    ¬OMA.S_erdos_169.HasAP (moving S M N h:Set ℕ) k:=by
-  rintro ⟨a,e,ep,seq⟩
-  have elem(j:ℕ)(hj:j<k):∃i∈S,M+i=h+(a+j*e):=
-    (Finset.mem_filter.mp (seq j hj)).2
-  obtain ⟨i,hi,id⟩:=elem 0 (by omega)
-  simp only [Nat.zero_mul,Nat.add_zero] at id
-  apply good
-  refine ⟨i,e,ep,fun j hj=>?_⟩
-  obtain ⟨v,hv,eq⟩:=elem j hj
-  have vj:v=i+j*e:=by omega
-  exact vj ▸ hv
-
-theorem moving_columns {S:Finset ℕ}(sub:S⊆Finset.range M){d:ℕ}(di:d∈Finset.Icc (N+1) M):
-    ((Finset.range (2*M)).filter fun h=>d∈moving S M N h).card=S.card:=by
+theorem misses {m n : ℕ} (S : Finset (Fin m)) :
+    (univ.filter (fun c : Fin n → Fin m => ∀ i, c i ∉ S)).card ≤ (m-S.card)^n := by
   classical
-  obtain ⟨lo,hi⟩:=Finset.mem_Icc.mp di
-  let f(i:ℕ):=M+i-d
-  have eq:((Finset.range (2*M)).filter fun h=>d∈moving S M N h)=S.image f:=by
-    ext h
-    constructor
-    · intro hh
-      obtain ⟨i,ih,id⟩:=(Finset.mem_filter.mp (Finset.mem_filter.mp hh).2).2
-      exact Finset.mem_image.mpr ⟨i,ih,by dsimp [f];omega⟩
-    · intro hh
-      obtain ⟨i,ih,rfl⟩:=Finset.mem_image.mp hh
-      have it:=Finset.mem_range.mp (sub ih)
-      exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by dsimp [f];omega),
-        Finset.mem_filter.mpr ⟨di,i,ih,by dsimp [f];omega⟩⟩
-  rw [eq]
-  apply Finset.card_image_of_injective
-  intro x y eq
-  dsimp [f] at eq
+  let bad := univ.filter (fun c : Fin n → Fin m => ∀ i, c i ∉ S)
+  let g : bad → (Fin n → ↥(univ \ S)) :=
+    fun c i => ⟨c.val i,mem_sdiff.mpr ⟨mem_univ _,(mem_filter.mp c.property).2 i⟩⟩
+  have inj : Function.Injective g := by
+    intro c d h
+    apply Subtype.ext
+    funext i
+    exact congrArg Subtype.val (congrFun h i)
+  have le := Fintype.card_le_of_injective g inj
+  rw [Fintype.card_coe,Fintype.card_fun,Fintype.card_fin,Fintype.card_coe,
+    card_sdiff_of_subset (subset_univ _),card_univ,Fintype.card_fin] at le
+  exact le
+
+theorem hit_unit_steps {m K B : ℕ} (hk : 0 < K) (le : K ≤ m) (count : m^2 < 2^B) :
+    ∃ U : Finset ℕ, U ⊆ range m ∧ U.card * K ≤ 2*B*m ∧
+       ∀ a d : ℕ, m.Coprime d → ∃ j < K, (a+j*d)%m ∈ U := by
+  classical
+  have hm : 0 < m := by omega
+  let n := (m/K+1)*B
+  have sparse : m^2*(m-K)^n < m^n := by
+    by_cases zero : (m-K)^n = 0
+    · rw [zero,mul_zero]
+      exact pow_pos hm n
+    have le' := Nat.pow_le_pow_left (miss_half le hk) B
+    rw [mul_pow,← pow_mul,← pow_mul] at le'
+    exact (Nat.mul_lt_mul_of_pos_right count (Nat.pos_of_ne_zero zero)).trans_le le'
+  let word := fun (q : Fin m × Fin m) (i : Fin K) =>
+    (⟨(q.1.val+i.val*q.2.val)%m,Nat.mod_lt _ hm⟩ : Fin m)
+  let S := fun q => univ.image (word q)
+  let pairs := univ.filter (fun q => (S q).card = K)
+  let bad := fun q => univ.filter (fun c : Fin n → Fin m => ∀ i, c i ∉ S q)
+  have per (q) (hq : q ∈ pairs) : (bad q).card ≤ (m-K)^n := by
+    have h := misses (n:=n) (S q)
+    rw [(mem_filter.mp hq).2] at h
+    exact h
+  have size : (pairs.biUnion bad).card < (univ : Finset (Fin n → Fin m)).card := by
+    apply lt_of_le_of_lt (card_biUnion_le_card_mul pairs bad _ per)
+    rw [card_univ,Fintype.card_fun,Fintype.card_fin,Fintype.card_fin]
+    have cap : pairs.card ≤ m^2 := by
+      have := card_le_univ pairs
+      rw [Fintype.card_prod,Fintype.card_fin,← pow_two] at this
+      exact this
+    exact (Nat.mul_le_mul_right _ cap).trans_lt sparse
+  obtain ⟨c,_,good⟩ := exists_mem_notMem_of_card_lt_card size
+  let U := univ.image (fun i => (c i).val)
+  refine ⟨U,?_,?_,?_⟩
+  · intro x hx
+    obtain ⟨i,_,rfl⟩ := mem_image.mp hx
+    exact mem_range.mpr (c i).isLt
+  · have card : U.card ≤ n := by
+      simpa only [card_univ,Fintype.card_fin] using
+        (card_image_le (s:=univ) (f:=fun i => (c i).val))
+    apply (Nat.mul_le_mul_right _ card).trans
+    have step : (m/K+1)*K ≤ 2*m := by
+      rw [Nat.add_mul,one_mul]
+      have := Nat.div_mul_le_self m K
+      omega
+    calc
+      _ = ((m/K+1)*K)*B := by unfold n; ring
+      _ ≤ 2*m*B := Nat.mul_le_mul_right B step
+      _ = 2*B*m := by ring
+  · intro a d cop
+    let q : Fin m × Fin m := (⟨a%m,Nat.mod_lt _ hm⟩,⟨d%m,Nat.mod_lt _ hm⟩)
+    have rep (i : Fin K) : (word q i).val = (a+i.val*d)%m := by
+      change (a%m+i.val*(d%m))%m = _
+      rw [Nat.mod_add_mod,Nat.add_mod a (i.val*(d%m)),Nat.mul_mod_mod,← Nat.add_mod]
+    have inj : Function.Injective (word q) := by
+      intro i j h
+      have eq := congrArg Fin.val h
+      rw [rep,rep] at eq
+      have h' := Nat.ModEq.add_left_cancel' a (show a+i.val*d ≡ a+j.val*d [MOD m] from eq)
+      exact Fin.ext ((Nat.ModEq.cancel_right_of_coprime cop h').eq_of_lt_of_lt
+        (i.isLt.trans_le le) (j.isLt.trans_le le))
+    have mem : q ∈ pairs := mem_filter.mpr ⟨mem_univ _,by
+      dsimp only [S]
+      rw [card_image_of_injective _ inj,card_univ,Fintype.card_fin]⟩
+    by_contra no
+    apply good
+    refine mem_biUnion.mpr ⟨q,mem,mem_filter.mpr ⟨mem_univ _,?_⟩⟩
+    intro i hi
+    obtain ⟨j,_,hj⟩ := mem_image.mp hi
+    apply no
+    exact ⟨j.val,j.isLt,mem_image.mpr ⟨i,mem_univ _,(congrArg Fin.val hj).symm.trans (rep j)⟩⟩
+
+end APBound
+
+namespace APBound
+open Finset
+
+/-- A modulus in [K,p*K] which is a power of p. -/
+theorem power_window {K p : ℕ} (hK : 0 < K) (hp : 1 < p) :
+    ∃ h : ℕ, K ≤ p^h ∧ p^h ≤ p*K := by
+  have large : ∃ h : ℕ, K ≤ p^h := ⟨K,(Nat.lt_pow_self hp).le⟩
+  let h := Nat.find large
+  refine ⟨h,Nat.find_spec large,?_⟩
+  by_cases zero : h = 0
+  · rw [zero,pow_zero]
+    exact Nat.one_le_iff_ne_zero.mpr (by positivity)
+  have prev : p^(h-1) < K := lt_of_not_ge (Nat.find_min large (show h-1<h by omega))
+  calc
+    _ = p*p^(h-1) := by rw [← pow_succ',Nat.sub_add_cancel (by omega)]
+    _ ≤ _ := Nat.mul_le_mul_left _ prev.le
+
+/-- A hitting set localized at the start of the digit range. Its cost
+does not depend on S or p within the denominator band. -/
+theorem prime_band {b Q S K p B : ℕ} (hp : Nat.Prime p) (ps : p ≤ S)
+    (sq : S ≤ Q) (scale : K*S = Q^2) (big : Q^3 ≤ b) (entropy : (Q^2)^2 < 2^B) :
+    ∃ H : Finset ℕ, H.card * Q^2 ≤ 6*B*b ∧
+      ∀ a E : ℕ, p.Coprime E → S*a < 2*b → (K-1)*E ≤ a →
+        ∃ j < K, a-j*E ∈ H := by
+  have sp := hp.pos.trans_le ps
+  have qp := sp.trans_le sq
+  have kp : 0 < K := Nat.pos_of_mul_pos_right (show 0 < K*S by rw [scale]; positivity)
+  obtain ⟨h,hK,hi⟩ := power_window kp hp.one_lt
+  let m := p^h
+  have mp : 0 < m := kp.trans_le hK
+  have mq : m ≤ Q^2 := hi.trans (by rw [← scale,mul_comm K]; exact Nat.mul_le_mul_right _ ps)
+  have fit : m*S ≤ b := by
+    calc
+      _ ≤ Q^2*Q := Nat.mul_le_mul mq sq
+      _ = Q^3 := by ring
+      _ ≤ b := big
+  obtain ⟨U,sub,loss,hit⟩ := hit_unit_steps kp (show K ≤ m from hK)
+    ((Nat.pow_le_pow_left mq 2).trans_lt entropy)
+  let N := 2*b/S/m+1
+  let H := ((range N) ×ˢ U).image (fun x => x.2+m*x.1)
+  have nbound : N*m*S ≤ 3*b := by
+    dsimp only [N]
+    rw [Nat.add_mul,one_mul,Nat.add_mul]
+    have first := (Nat.mul_le_mul_right S (Nat.div_mul_le_self (2*b/S) m)).trans
+      (Nat.div_mul_le_self (2*b) S)
+    omega
+  have contain (x : ℕ) (hx : S*x < 2*b) (mem : x%m ∈ U) : x ∈ H := by
+    have le : x ≤ 2*b/S := (Nat.le_div_iff_mul_le sp).mpr (by rw [mul_comm]; omega)
+    have h : x/m < N := Nat.lt_succ_of_le (Nat.div_le_div_right le)
+    exact mem_image.mpr ⟨(x/m,x%m),mem_product.mpr ⟨mem_range.mpr h,mem⟩,Nat.mod_add_div x m⟩
+  refine ⟨H,?_,?_⟩
+  · have card : H.card ≤ N*U.card := by
+      exact card_image_le.trans (by rw [card_product,card_range])
+    apply Nat.le_of_mul_le_mul_right _ mp
+    calc
+      _ ≤ N*U.card*Q^2*m := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ card)
+      _ = (U.card*K)*(N*m*S) := by rw [← scale]; ring
+      _ ≤ (2*B*m)*(3*b) := Nat.mul_le_mul loss nbound
+      _ = _ := by ring
+  · intro a E cp lo bottom
+    obtain ⟨i,hi,mem⟩ := hit (a-(K-1)*E) E (cp.pow_left h)
+    let j := K-1-i
+    have eq : j*E+i*E = (K-1)*E := by rw [← Nat.add_mul,show j+i=K-1 by unfold j; omega]
+    have hlt : S*(a-j*E) < 2*b :=
+      lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.sub_le _ _)) lo
+    refine ⟨j,by unfold j; omega,contain _ hlt ?_⟩
+    rw [show a-j*E = a-(K-1)*E+i*E by omega]
+    exact mem
+
+end APBound
+
+namespace APBound
+open Finset
+
+theorem raw_prime_count (n : ℕ) : (Nat.primesLE (2^n)).card ≤ 2*2^n := by
+  have sub : Nat.primesLE (2^n) ⊆ range (2^n+1) :=
+    fun p h => mem_range.mpr (Nat.lt_succ_of_le (Nat.mem_primesLE.mp h).1)
+  have := card_le_card sub
+  rw [card_range] at this
+  have : 0 < 2^n := by positivity
   omega
 
-theorem shift_average {S:Finset ℕ}(sub:S⊆Finset.range M)(N:ℕ)(g:ℕ→ℝ):
-    (S.card:ℝ)*(∑d∈Finset.Icc (N+1) M,g d)=
-    ∑h∈Finset.range (2*M),∑d∈moving S M N h,g d:=by
+/-- An elementary dyadic prime count obtained from the primorial bound. -/
+theorem prime_count (n : ℕ) : n * (Nat.primesLE (2^n)).card ≤ 8*2^n := by
+  let P := Nat.primesLE (2^n)
+  let r := n/2
+  let A := P.filter (fun p => 2^r ≤ p)
+  let B := P.filter (fun p => ¬ 2^r ≤ p)
+  have eq : A.card + B.card = P.card := card_filter_add_card_filter_not _
+  have small : r*B.card ≤ 2^n := by
+    have sub : B ⊆ range (2^r) := fun p h =>
+      mem_range.mpr (lt_of_not_ge (mem_filter.mp h).2)
+    have card := card_le_card sub
+    rw [card_range] at card
+    calc
+      _ ≤ 2^r * 2^r := Nat.mul_le_mul Nat.lt_two_pow_self.le card
+      _ = 2^(r+r) := (pow_add _ _ _).symm
+      _ ≤ 2^n := Nat.pow_le_pow_right (by decide) (by unfold r; omega)
+  have big : r*A.card ≤ 2*2^n := by
+    apply (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp
+    calc
+      _ = ∏ _i ∈ A, 2^r := by rw [prod_const,pow_mul]
+      _ ≤ ∏ i ∈ A, i :=
+        prod_le_prod (by intros; exact Nat.zero_le _) (by intro i h; exact (mem_filter.mp h).2)
+      _ ≤ ∏ i ∈ P, i :=
+        prod_le_prod_of_subset_of_one_le (filter_subset _ _) (by intros; omega)
+          (by intro p hp _; exact (Nat.prime_of_mem_primesLE hp).one_lt.le)
+      _ = primorial (2^n) := (primorial_eq_prod_primesLE _).symm
+      _ ≤ 4^(2^n) := primorial_le_four_pow _
+      _ = 2^(2*2^n) := by rw [pow_mul]; rfl
+  have both : r * P.card ≤ 3*2^n := by rw [← eq, Nat.mul_add]; omega
+  have le : n ≤ 2*r+1 := by unfold r; omega
+  have bound : P.card ≤ 2*2^n := raw_prime_count _
+  exact (Nat.mul_le_mul_right P.card le).trans (by nlinarith only [both,bound])
+
+theorem price_count (t : ℕ) :
+    (4*t+1) * (∑ i ∈ range (t+1), (Nat.primesLE (2^i)).card) ≤ 84 * 2^t := by
+  let price := fun n => ∑ i ∈ range (n+1), (Nat.primesLE (2^i)).card
+  have step (n : ℕ) : price (n+1) = price n + (Nat.primesLE (2^(n+1))).card :=
+    sum_range_succ _ _
+  have bounds (n : ℕ) : price n ≤ 4 * 2^n ∧ n * price n ≤ 20 * 2^n := by
+    induction n with
+    | zero => decide
+    | succ n ih =>
+      have raw := raw_prime_count (n+1)
+      have good := prime_count (n+1)
+      rw [pow_succ] at raw good
+      rw [step,pow_succ]
+      constructor
+      · omega
+      · nlinarith only [good,ih.1,ih.2]
+  change (4*t+1) * price t ≤ 84*2^t
+  nlinarith only [(bounds t).1,(bounds t).2]
+end APBound
+
+namespace APBound
+open Finset
+
+/-- Each denominator q in (2^(i-1),2^i] has a prime divisor p≤2^i.
+Only the prefix of length about 2b/2^i needs protection. -/
+theorem one_band (t b i : ℕ) (big : (2^t)^3 ≤ b) (hi : i ≤ t) :
+    ∃ U : Finset ℕ, U.card * (2^t)^2 ≤
+        (Nat.primesLE (2^i)).card * (6*(4*t+1)*b) ∧
+      ∀ q : ℕ, 2 ≤ q → q ≤ 2^i → 2^i ≤ 2*q → ∀ E : ℕ, q.Coprime E →
+        ∀ a : ℕ, q*a < b →
+          (∀ j : ℕ, (j+1)*q ≤ (2^t)^2 → ∃ z ∉ U, z+j*E = a) → False := by
   classical
-  symm
-  calc _ = ∑h∈Finset.range (2*M),∑d∈Finset.Icc (N+1) M,if d∈moving S M N h then g d else 0:=by
-            apply sum_congr rfl
-            intro h _
-            rw [←Finset.sum_filter]
-            apply sum_congr _ (by intros;rfl)
-            ext d
-            simp [moving, and_assoc]; tauto
-       _ = ∑d∈Finset.Icc (N+1) M,∑h∈Finset.range (2*M),if d∈moving S M N h then g d else 0:=sum_comm
-       _ = ∑d∈Finset.Icc (N+1) M,(S.card:ℝ)*g d:=by
-            apply sum_congr rfl
-            intro d dd
-            rw [←Finset.sum_filter,Finset.sum_const,moving_columns sub dd,nsmul_eq_mul]
-       _ = _:= (Finset.mul_sum ..).symm
+  let S := 2^i
+  let Q := 2^t
+  let K := 2^(2*t-i)
+  let B := 4*t+1
+  have sq : S ≤ Q := Nat.pow_le_pow_right (by decide) hi
+  have scale : K*S = Q^2 := by
+    unfold K S Q
+    rw [← pow_add, ← pow_mul,show 2*t-i+i=t*2 by omega]
+  have entropy : (Q^2)^2 < 2^B := by
+    unfold Q B
+    rw [← pow_mul,← pow_mul]
+    exact Nat.pow_lt_pow_right (by decide) (by omega)
+  let P := Nat.primesLE S
+  have witness (p : ℕ) (hp : p ∈ P) := prime_band (Nat.mem_primesLE.mp hp).2
+    (Nat.mem_primesLE.mp hp).1 sq scale big entropy
+  choose! H bounds blocks using witness
+  let U := P.biUnion H
+  refine ⟨U,?_,?_⟩
+  · have le := (card_biUnion_le (s:=P) (t:=H))
+    calc
+      _ ≤ (∑ p ∈ P, (H p).card) * Q^2 := Nat.mul_le_mul_right _ le
+      _ = ∑ p ∈ P, (H p).card*Q^2 := sum_mul ..
+      _ ≤ ∑ _p ∈ P, 6*B*b := sum_le_sum bounds
+      _ = _ := by rw [sum_const,nsmul_eq_mul]; rfl
+  · intro q low upper band E cp a small ap
+    obtain ⟨p,hp,pq⟩ := Nat.exists_prime_and_dvd (by omega : q ≠ 1)
+    have mem : p ∈ P := Nat.mem_primesLE.mpr ⟨(Nat.le_of_dvd (by omega) pq).trans upper,hp⟩
+    have cop : p.Coprime E := Nat.Coprime.of_dvd_left pq cp
+    have start : S*a < 2*b :=
+      (Nat.mul_le_mul_right a band).trans_lt (by rw [mul_assoc]; exact Nat.mul_lt_mul_of_pos_left small (by decide))
+    have step (j : ℕ) (hj : j < K) : ∃ z ∉ U, z+j*E = a :=
+      ap j ((Nat.mul_le_mul hj upper).trans scale.le)
+    have pos : 0 < K := by unfold K; positivity
+    obtain ⟨z,_,eq⟩ := step (K-1) (by omega)
+    obtain ⟨j,hj,memH⟩ := blocks p mem a E cop start (by omega)
+    obtain ⟨y,hy,ey⟩ := step j hj
+    apply hy
+    refine mem_biUnion.mpr ⟨p,mem,?_⟩
+    rwa [show a-j*E=y by omega] at memH
 
-end Erdos169Languages
-
-/- Extract a finite harmonic-sum witness from a dense interval set by translation. -/
-namespace Erdos169Grid
-open Finset Erdos169Languages
-theorem harmonic_window (M:ℕ):Real.log M≤∑n∈Icc 1 M,(n:ℝ)⁻¹:=by
-  have log:=log_le_harmonic_floor (M:ℝ) (Nat.cast_nonneg M)
-  rw [Nat.floor_natCast] at log
-  convert log using 1
-  rw [harmonic]
-  push_cast
-  symm
-  apply Finset.sum_bij (fun i _=>i+1)
-  · intro i hi;exact mem_Icc.mpr ⟨by omega,mem_range.mp hi⟩
-  · intro i _ j _ eq;omega
-  · intro n hn;obtain ⟨lo,hi⟩:=mem_Icc.mp hn;exact ⟨n-1,mem_range.mpr (by omega),by omega⟩
-  · intro i _;push_cast;rfl
-theorem harmonic_witness {k M:ℕ}(mp:0< M)(hk:3≤ k)(S:Finset ℕ)(sub:S⊆range M)
-    (frac:M≤ 4*S.card)(free:¬∃a e:ℕ,0< e ∧ ∀i< k,a+i*e∈S):
-    ∃A:Finset ℕ,0∉A ∧ (¬∃a e:ℕ,0< e ∧ ∀i< k,a+i*e∈A) ∧
-      Real.log M≤ 8*(∑n∈A,(n:ℝ)⁻¹):=by
+theorem all_bands (t b : ℕ) (big : (2^t)^3 ≤ b) :
+    ∃ U : Finset ℕ, U.card * 2^t ≤ 504*b ∧
+      ∀ q : ℕ, 2 ≤ q → q ≤ 2^t → ∀ E : ℕ, q.Coprime E →
+        ∀ a : ℕ, q*a < b →
+          (∀ j : ℕ, (j+1)*q ≤ (2^t)^2 → ∃ z ∉ U, z+j*E = a) → False := by
   classical
-  let mass(h:ℕ):ℝ:=∑n∈moving S M 0 h,(n:ℝ)⁻¹
-  obtain ⟨h,_,large⟩:∃h∈range (2*M),Real.log M≤ 8*mass h:=by
-    by_contra! small
-    have pos:(0:ℝ)< M:=by exact_mod_cast mp
-    have nonneg:0≤ Real.log (M:ℝ):=Real.log_nonneg (by exact_mod_cast mp)
-    have compare:=(mul_le_mul_of_nonneg_right (by exact_mod_cast frac : (M:ℝ)≤ 4*S.card) nonneg)
-    have lower:=mul_le_mul_of_nonneg_left (harmonic_window M) (Nat.cast_nonneg S.card)
-    have avg:=Erdos169Languages.shift_average sub 0 (fun n:ℕ=>(n:ℝ)⁻¹)
-    change (S.card:ℝ)*(∑n∈Icc 1 M,(n:ℝ)⁻¹)=∑h∈range (2*M),mass h at avg
-    have upper:=Finset.sum_lt_sum_of_nonempty (s:=range (2*M)) (nonempty_range_iff.mpr (by omega))
-      (f:=fun h=>8*mass h) (g:=fun _=>Real.log (M:ℝ)) small
-    rw [←Finset.mul_sum,←avg] at upper
-    simp only [sum_const,card_range,nsmul_eq_mul,Nat.cast_mul,Nat.cast_ofNat] at upper
-    linarith
-  refine ⟨moving S M 0 h,?_,moving_free hk free h,large⟩
-  intro z
-  have:= (mem_Icc.mp (mem_filter.mp z).1).1
-  omega
-end Erdos169Grid
+  have witness (i : ℕ) (hi : i ∈ range (t+1)) :=
+    one_band t b i big (Nat.le_of_lt_succ (mem_range.mp hi))
+  choose! H bounds blocks using witness
+  let U := (range (t+1)).biUnion H
+  refine ⟨U,?_,?_⟩
+  · apply Nat.le_of_mul_le_mul_right _ (show 0 < 2^t by positivity)
+    have le := (card_biUnion_le (s:=range (t+1)) (t:=H))
+    calc
+      _ = U.card * (2^t)^2 := by ring
+      _ ≤ (∑ i ∈ range (t+1), (H i).card) * (2^t)^2 := Nat.mul_le_mul_right _ le
+      _ = ∑ i ∈ range (t+1), (H i).card*(2^t)^2 := sum_mul ..
+      _ ≤ ∑ i ∈ range (t+1), (Nat.primesLE (2^i)).card * (6*(4*t+1)*b) :=
+        sum_le_sum bounds
+      _ = ((4*t+1) * (∑ i ∈ range (t+1), (Nat.primesLE (2^i)).card)) * (6*b) := by
+        rw [← sum_mul]
+        ring
+      _ ≤ 84 * 2^t * (6*b) := Nat.mul_le_mul_right _ (price_count t)
+      _ = _ := by ring
+  · intro q hq hmax E cp a small ap
+    have ex : ∃ i : ℕ, q ≤ 2^i := ⟨t,hmax⟩
+    let i := Nat.find ex
+    have qi : q ≤ 2^i := Nat.find_spec ex
+    have it : i ≤ t := Nat.find_min' ex hmax
+    have pos : 0 < i := by
+      by_contra fail
+      rw [show i=0 by omega,pow_zero] at qi
+      omega
+    have low : 2^(i-1) < q := lt_of_not_ge (Nat.find_min ex (show i-1 < i by omega))
+    have band : 2^i ≤ 2*q := by
+      rw [show i=(i-1)+1 by omega,pow_succ]
+      omega
+    have mem : i ∈ range (t+1) := mem_range.mpr (by omega)
+    refine blocks i mem q hq qi band E cp a small ?_
+    intro j hj
+    obtain ⟨z,hz,eq⟩ := ap j hj
+    exact ⟨z,fun h => hz (mem_biUnion.mpr ⟨i,mem,h⟩),eq⟩
 
-/- The finite harmonic witnesses imply the power lower bound for every large length. -/
-namespace Erdos169Grid
-open Erdos169Localized Finset Filter
-open scoped ENNReal
-theorem all_lengths {k:ℕ}(start:2^65≤ k):
-    ∃A:Finset ℕ,0∉A ∧ (¬∃a e:ℕ,0< e ∧ ∀i< k,a+i*e∈A) ∧
-      (Real.log 2/1280000000000)*((k:ℝ)*Real.sqrt k)≤∑n∈A,(n:ℝ)⁻¹:=by
-  let m:=Nat.log 2 k
-  let t:=(m-1)/4
-  let r:=radius t
-  have km:65≤ m:=by
-    have v:=Nat.log_mono_right (b:=2) start
-    rwa [Nat.log_pow (by decide)] at v
-  have t16:16≤ t:=by dsimp [t];omega
-  have index:4*t+1≤ m:=by dsimp [t];omega
-  have next:m+1≤ 4*t+5:=by dsimp [t];omega
-  have kp:0< k:=by omega
-  have id:length t=2^(4*t+1):=by
-    change 2*(2^(2*t))^2=_
-    rw [←pow_mul,pow_succ,Nat.mul_comm 2];congr 2;omega
-  have below:length t≤ k:=by
-    rw [id];exact (Nat.pow_le_pow_right (by decide) index).trans (Nat.pow_log_le_self 2 kp.ne')
-  have above:k≤ 32*r^2:=by
-    calc k ≤ 2^(m+1):=(Nat.lt_pow_succ_log_self (by decide:1< 2) k).le
-         _ ≤ 2^(4*t+5):=Nat.pow_le_pow_right (by decide) next
-         _ = 32*r^2:=by
-           dsimp [r,radius];rw [pow_add,←pow_mul];norm_num;ring_nf
-  have minK:3≤ length t:=by
-    rw [id];exact (by decide:3≤ 2^2).trans (Nat.pow_le_pow_right (by decide) (by omega))
-  obtain ⟨b,d,bpos,size,S,sub,dense,free⟩:=scaled_box t t16
-  obtain ⟨A,pos,avoid,mass⟩:=harmonic_witness (pow_pos bpos d) minK S sub dense free
-  refine ⟨A,pos,fun ⟨a,e,ep,rows⟩=>avoid ⟨a,e,ep,fun i hi=>rows i (hi.trans_le below)⟩,?_⟩
-  have large:(k:ℝ)≤ 32*(r:ℝ)^2:=by exact_mod_cast above
-  have root:Real.sqrt k≤ 6*(r:ℝ):=by
-    apply Real.sqrt_le_iff.mpr
-    exact ⟨by positivity,by linarith only [large,sq_nonneg (r:ℝ)]⟩
-  have product: (k:ℝ)*Real.sqrt k≤ 200*(r:ℝ)^3:=by
-    have prod:=mul_le_mul large root (Real.sqrt_nonneg _) (by positivity)
-    nlinarith only [prod,pow_nonneg (Nat.cast_nonneg (α:=ℝ) r) 3]
-  have mp:=mul_le_mul_of_nonneg_left product (Real.log_nonneg (by norm_num : (1:ℝ)≤ 2))
-  push_cast at mass
-  rw [Real.log_pow] at mass
-  change (r:ℝ)^3*Real.log 2≤_ at size
-  linarith only [mp,size,mass]
-end Erdos169Grid
+/-- The good digits lose at most a fraction 505/2^t. -/
+theorem good_digits (b k t : ℕ) (prime : Nat.Prime b) (big : (2^t)^3 ≤ b)
+    (wide : 2^t < b) (long : (2^t)^2 ≤ k) (gt : 2^t < k) :
+    ∃ T : Finset ℕ, T ⊆ range b ∧ (b-T.card)*2^t ≤ 505*b ∧ Unwrap b k T := by
+  obtain ⟨U,cost,hit⟩ := all_bands t b big
+  let T := range (b-b/2^t) \ U
+  have pos : 0 < 2^t := by positivity
+  refine ⟨T,?_,?_,?_⟩
+  · exact (sdiff_subset).trans (range_mono (Nat.sub_le _ _))
+  · have le : b-T.card ≤ b/2^t+U.card := by
+      have h := le_card_sdiff U (range (b-b/2^t))
+      rw [card_range] at h
+      unfold T
+      have h₀ := Nat.zero_le (b/2^t)
+      omega
+    apply (Nat.mul_le_mul_right (2^t) le).trans
+    rw [Nat.add_mul]
+    have := Nat.div_mul_le_self b (2^t)
+    omega
+  · apply unwrap_of_hits prime gt pos wide
+    · intro a ha
+      have := mem_range.mp (mem_sdiff.mp ha).1
+      omega
+    · intro q lo hi E cp a small ap
+      refine hit q lo hi E cp a small ?_
+      intro j hj
+      obtain ⟨z,hz,eq⟩ := ap j (hj.trans long)
+      exact ⟨z,(mem_sdiff.mp hz).2,eq⟩
 
-open scoped ENNReal
-open Filter
+end APBound
+
+namespace APBound
+open Finset OMA.S_erdos_169
+
+theorem dyadic_choice (k : ℕ) (large : 16384*16384 ≤ k) :
+    ∃ t : ℕ, 1024 ≤ 2^t ∧ 64*(2^t)^2 ≤ k ∧ k ≤ 256*(2^t)^2 := by
+  have sq : 16384 ≤ k.sqrt := Nat.le_sqrt.mpr large
+  let t := Nat.log 2 (k.sqrt/8)
+  let Q := 2^t
+  have low : Q ≤ k.sqrt/8 := Nat.pow_log_le_self _ (by omega)
+  have high : k.sqrt/8 < Q*2 := by
+    have := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (k.sqrt/8)
+    rw [pow_succ] at this
+    exact this
+  refine ⟨t,by change 1024 ≤ Q; omega,?_,?_⟩
+  · have le : 8*Q ≤ k.sqrt := by omega
+    calc
+      _ = 8*Q*(8*Q) := by change 64*Q^2=_; ring
+      _ ≤ k.sqrt*k.sqrt := Nat.mul_le_mul le le
+      _ ≤ k := Nat.sqrt_le _
+  · have le : k.sqrt.succ ≤ 16*Q := by omega
+    calc
+      _ ≤ k.sqrt.succ*k.sqrt.succ := (Nat.lt_succ_sqrt _).le
+      _ ≤ 16*Q*(16*Q) := Nat.mul_le_mul le le
+      _ = 256*Q^2 := by ring
+
+/-- Enough entropy remains after reducing the norm coloring problem to
+its first three values. -/
+theorem slack {Q k b : ℕ} (size : 1024 ≤ Q) (low : 64*Q^2 ≤ k)
+    (hi : b ≤ 2*2^(Q^2)) :
+    2*((Q/1024)*b^2+1)^3 < 2^(k/2) := by
+  have qsq : Q ≤ Q^2 := by nlinarith
+  have bound : Q/1024 + 1 ≤ 2^(Q^2) := by
+    have h := (Nat.lt_two_pow_self (n:=Q^2))
+    omega
+  have bp : 0 < 2*2^(Q^2) := by positivity
+  have step : Q/1024*b^2+1 ≤ 2^(4*Q^2) := by
+    calc
+      _ ≤ (Q/1024+1)*(2*2^(Q^2))^2 := by
+        rw [Nat.add_mul,one_mul]
+        exact Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hi _))
+          (Nat.pow_pos bp)
+      _ ≤ 2^(Q^2)*(2*2^(Q^2))^2 := Nat.mul_le_mul_right _ bound
+      _ = 2^(Q^2+(Q^2+1)*2) := by rw [pow_add 2 (Q^2),pow_mul 2 (Q^2+1) 2,pow_succ' 2 (Q^2)]
+      _ ≤ 2^(4*Q^2) := Nat.pow_le_pow_right (by decide) (by omega)
+  calc
+    _ ≤ 2*(2^(4*Q^2))^3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left step 3)
+    _ = 2^(4*Q^2*3+1) := by rw [pow_succ' 2 (4*Q^2*3),pow_mul 2 (4*Q^2) 3]
+    _ < 2^(k/2) := Nat.pow_lt_pow_right (by decide) (by omega)
+
+theorem scale_real {k Q b : ℕ} (size : 1024 ≤ Q) (hi : k ≤ 256*Q^2)
+    (lo : 2^(Q^2) < b) :
+    Real.log 2 / 67108864 * ((k:ℝ) * Real.sqrt k) ≤ (↑(Q/1024) : ℝ) * Real.log b / 8 := by
+  have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have h : (k:ℝ) ≤ 256*(Q:ℝ)^2 := by exact_mod_cast hi
+  have sq : Real.sqrt k ≤ 16*(Q:ℝ) :=
+    Real.sqrt_le_iff.mpr ⟨by positivity,by nlinarith⟩
+  have logb : (Q:ℝ)^2 * Real.log 2 ≤ Real.log b := by
+    have bound : (2:ℝ)^(Q^2) ≤ b := by exact_mod_cast lo.le
+    have l := Real.log_le_log (by positivity) bound
+    rw [Real.log_pow,Nat.cast_pow] at l
+    exact l
+  have sc : (Q:ℝ) ≤ 2048*(↑(Q/1024):ℝ) := by
+    exact_mod_cast (show Q ≤ 2048*(Q/1024) by omega)
+  calc
+    _ ≤ Real.log 2 / 67108864 * ((256*(Q:ℝ)^2)*(16*Q)) := by gcongr
+    _ = (Q:ℝ)/2048 * ((Q:ℝ)^2*Real.log 2) / 8 := by ring
+    _ ≤ _ := by
+      have ds : (Q:ℝ)/2048 ≤ (↑(Q/1024):ℝ) := by linarith
+      gcongr
+
+theorem lower_bound (k : ℕ) (large : 16384*16384 ≤ k) :
+    ENNReal.ofReal (Real.log 2 / 67108864 * ((k:ℝ)*Real.sqrt k)) ≤ f k := by
+  obtain ⟨t,size,lo,hi⟩ := dyadic_choice k large
+  let Q := 2^t
+  change 1024 ≤ Q at size
+  change 64*Q^2 ≤ k at lo
+  change k ≤ 256*Q^2 at hi
+  obtain ⟨b,prime,lb,ub⟩ := Nat.exists_prime_lt_and_le_two_mul (2^(Q^2)) (by positivity)
+  have sq : Q ≤ Q^2 := by nlinarith
+  have cb : Q^3 ≤ b := by
+    calc
+      _ ≤ (2^Q)^3 := Nat.pow_le_pow_left Nat.lt_two_pow_self.le _
+      _ = 2^(Q*3) := (pow_mul ..).symm
+      _ ≤ 2^(Q^2) := Nat.pow_le_pow_right (by decide) (by nlinarith)
+      _ ≤ _ := lb.le
+  have kb : k ≤ b := by
+    apply hi.trans
+    apply le_trans _ cb
+    rw [pow_succ]
+    exact (by rw [mul_comm]; exact Nat.mul_le_mul_left _ (by omega : 256 ≤ Q))
+  obtain ⟨T,sub,pay,good⟩ := good_digits b k t prime cb
+    (by change Q < b; omega) (by change Q^2 ≤ k; omega) (by change Q < k; omega)
+  let D := Q/1024
+  have dp : 0 < D := by unfold D; omega
+  have loss : 2*D*(b-T.card) ≤ b := by
+    change (b-T.card)*Q ≤ 505*b at pay
+    have l : 1010*D ≤ Q := by unfold D; omega
+    have le := (Nat.mul_le_mul_left (b-T.card) l).trans pay
+    nlinarith only [le]
+  have room : k ≤ D*b^2+1 := by
+    have one : b ≤ b^2 := by have := prime.pos; nlinarith
+    exact kb.trans (one.trans ((Nat.le_mul_of_pos_left _ dp).trans (Nat.le_succ _)))
+  exact (ENNReal.ofReal_le_ofReal (scale_real size hi lb)).trans
+    (bound_of_digits T sub prime.pos (by omega) good loss room (slack size lo ub))
+
+end APBound
+
 theorem OMA.solution : OMA.R_erdos_169_R1.H1 := by
-  refine ⟨Real.log 2 / 1280000000000, by positivity, ?_⟩
-  filter_upwards [eventually_ge_atTop (2^65 : ℕ)] with k hk
-  obtain ⟨A, pos, good, bound⟩ := Erdos169Grid.all_lengths hk
-  have eligible : (∀ n ∈ (A : Set ℕ), 0 < n) ∧ ¬ OMA.S_erdos_169.HasAP (A : Set ℕ) k :=
-    ⟨fun n hn => Nat.pos_of_ne_zero (fun eq => pos (eq ▸ hn)), good⟩
-  have cap : (∑' n : ↥A, (1 : ENNReal) / (n.val : ℕ)) ≤ OMA.S_erdos_169.f k :=
-    le_iSup_of_le (A : Set ℕ) (le_iSup_of_le eligible le_rfl)
-  refine (ENNReal.ofReal_le_ofReal bound).trans (le_trans ?_ cap)
-  rw [tsum_fintype, Finset.sum_coe_sort A (fun n : ℕ => (1 : ENNReal) / n),
-    ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity)]
-  apply Finset.sum_le_sum
-  intro n hn
-  rw [ENNReal.ofReal_inv_of_pos (by exact_mod_cast eligible.1 n hn), one_div]
-  simp
+  refine ⟨Real.log 2 / 67108864, div_pos (Real.log_pos (by norm_num)) (by norm_num), ?_⟩
+  exact Filter.eventually_atTop.mpr ⟨16384 * 16384, fun k hk => APBound.lower_bound k hk⟩

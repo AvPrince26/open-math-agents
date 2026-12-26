@@ -1,359 +1,162 @@
 import OMAReductions.R_opg_giugas_conjecture_on_primality_R1_H2_R1_H1_R1
+import Mathlib
 
--- Step opg-giugas-conjecture-on-primality.R1.H2.R1.H1.R1.H1: hypothesis H1 of reduction opg-giugas-conjecture-on-primality.R1.H2.R1.H1.R1
 -- Credit: @Smart-turtle
 
-/-!
-Assign each prime q the integer demand ceil(99700/q) - 100.
-Each row pays equal amounts at two incompatible primes, or pays a
-single prime. The kernel checks the divisibility of all pairs, total
-cost, and coverage of each candidate. Summing the payments over any
-admissible set uses each row at most once.
--/
+/-! Finite certificate for `opg-giugas-conjecture-on-primality.R1.H2.R1.H1.R1.H1`.
 
+Scale the weight `997 / q - 1` up to the integer `gW q / 100`. Every edge `(q, r)` of the list
+`gE` has `q ∣ r - 1` (or `q = r`), so an admissible set `S` meets it at most once. The list is an
+integer dual solution of the edge LP: each prime `q` in `[5, 997)` has `gW q` at most the sum of
+the edge values at `q`, and the edge values sum to 74439 ≤ 79700. The kernel
+checks both facts. -/
 
-open Finset
+section GiugaProof
 
-private abbrev Row26 := ℕ × ℕ × ℕ
+namespace OMA.P_opg_giugas_conjecture_on_primality_R1_H2_R1_H1_R1_H1
 
--- A row (p,r,w) pays w for either endpoint. A zero second endpoint
--- encodes a single payment, since zero cannot belong to the prime set.
-private def rows26 : List Row26 :=
-  [(5,991,1), (491,983,2), (61,977,3), (5,971,3), (7,967,4), (7,953,5),
-    (11,947,6), (5,941,6), (13,937,7), (29,929,8), (17,919,9), (5,911,10),
-    (151,907,10), (443,887,13), (7,883,13), (5,881,14), (73,877,14), (431,863,16),
-    (11,859,17), (107,857,17), (71,853,17), (419,839,19), (23,829,21), (7,827,21),
-    (137,823,22), (5,821,22), (5,811,23), (101,809,24), (199,797,26), (131,787,27),
-    (193,773,29), (5,761,32), (7,757,32), (5,751,33), (7,743,35), (41,739,35),
-    (61,733,37), (11,727,38), (359,719,39), (59,709,41), (5,701,43), (5,691,45),
-    (11,683,46), (13,677,48), (7,673,49), (5,661,51), (7,659,52), (163,653,53),
-    (17,647,55), (107,643,56), (5,641,56), (5,631,59), (103,619,62), (7,617,62),
-    (17,613,63), (101,607,65), (5,601,66), (13,599,67), (37,593,69), (293,587,70),
-    (5,571,75), (71,569,76), (281,563,78), (139,557,79), (7,547,83), (5,541,85),
-    (29,523,91), (5,521,92), (127,509,96), (251,503,99), (83,499,100), (5,491,102),
-    (239,479,109), (233,467,114), (7,463,116), (5,461,117), (19,457,119), (7,449,123),
-    (13,443,113), (73,439,128), (5,431,116), (5,421,137), (11,419,119), (17,409,144),
-    (5,401,149), (11,397,152), (97,389,157), (191,383,161), (7,379,164), (31,373,168),
-    (61,367,172), (179,359,139), (11,353,183), (29,349,186), (173,347,188), (7,337,196),
-    (5,331,202), (79,317,215), (13,313,219), (5,311,221), (17,307,225), (73,293,171),
-    (47,283,253), (5,281,177), (23,277,260), (5,271,268), (67,269,271), (131,263,280),
-    (5,251,199), (5,241,314), (7,239,209), (29,233,214), (19,229,336), (113,227,340),
-    (37,223,348), (5,211,373), (11,199,376), (7,197,407), (5,191,261), (5,181,451),
-    (89,179,318), (43,173,289), (83,167,498), (13,157,536), (5,151,551), (37,149,570),
-    (23,139,539), (17,137,606), (5,131,355), (7,127,590), (7,113,443), (53,107,759),
-    (17,103,806), (5,101,799), (11,89,703), (41,83,504), (13,79,948), (5,71,1212),
-    (11,67,1118), (5,61,1323), (29,59,1549), (13,53,1023), (23,47,1769), (7,43,1930),
-    (5,41,1793), (5,31,2949), (7,29,1290), (11,23,1646), (5,11,4560), (5,0,2495),
-    (7,0,8319), (13,0,4609), (17,0,3857), (19,0,4693), (37,0,1608), (73,0,953),
-    (97,0,771), (109,0,815), (163,0,459), (193,0,388), (257,0,288), (433,0,131),
-    (487,0,105), (577,0,73), (769,0,30)]
+/-- Scaled weight: `(997 / q - 1) ≤ gW q / 100` for `5 ≤ q < 997`. -/
+def gW (q : ℕ) : ℕ := 99700 / q + 1 - 100
 
-private def charge26 (L : List Row26) (q : ℕ) : ℕ :=
-  (L.map fun t => (if q = t.1 then t.2.2 else 0) +
-    (if q = t.2.1 then t.2.2 else 0)).sum
+/-- Dual certificate: `(q, r, value)`; `q = r` marks a single vertex. -/
+def gE : List (ℕ × ℕ × ℕ) :=
+  [(5, 11, 4769), (5, 31, 2949), (5, 41, 4901), (5, 61, 1323), (5, 71, 1212), (5, 101, 799), (5,
+   131, 355), (5, 151, 551), (5, 181, 451), (5, 191, 261), (5, 241, 314), (5, 251, 199), (5,
+   271, 268), (5, 281, 177), (5, 311, 221), (5, 331, 202), (5, 401, 149), (5, 431, 116), (5,
+   461, 117), (5, 491, 102), (5, 541, 85), (5, 601, 66), (5, 641, 56), (5, 661, 51), (5, 691,
+   45), (5, 751, 33), (5, 811, 23), (5, 821, 22), (5, 881, 14), (5, 941, 6), (5, 971, 3), (5,
+   991, 1), (7, 29, 2839), (7, 43, 1924), (7, 113, 443), (7, 127, 590), (7, 197, 407), (7, 211,
+   373), (7, 239, 209), (7, 337, 196), (7, 379, 164), (7, 421, 137), (7, 449, 123), (7, 463,
+   116), (7, 547, 83), (7, 617, 62), (7, 631, 59), (7, 659, 52), (7, 673, 49), (7, 701, 43), (7,
+   743, 35), (7, 757, 32), (7, 883, 13), (7, 911, 6190), (7, 967, 4), (11, 23, 1579), (11, 67,
+   1118), (11, 89, 703), (11, 199, 376), (11, 353, 183), (11, 397, 152), (11, 683, 46), (11,
+   727, 38), (13, 53, 1023), (13, 79, 948), (13, 157, 536), (13, 313, 219), (13, 521, 4772),
+   (13, 677, 48), (13, 859, 17), (13, 937, 7), (17, 103, 806), (17, 137, 606), (17, 307, 225),
+   (17, 409, 144), (17, 443, 113), (17, 613, 63), (17, 647, 55), (17, 919, 9), (17, 953, 3744),
+   (19, 229, 336), (19, 419, 119), (19, 457, 119), (19, 571, 4542), (19, 761, 32), (23, 47,
+   1769), (23, 139, 539), (23, 277, 260), (23, 599, 67), (23, 829, 21), (29, 233, 214), (29,
+   349, 186), (29, 523, 91), (29, 929, 8), (31, 373, 168), (37, 149, 2178), (37, 223, 348), (37,
+   593, 69), (41, 83, 504), (41, 739, 35), (43, 173, 289), (43, 947, 6), (47, 283, 253), (53,
+   107, 759), (59, 709, 41), (59, 827, 1549), (61, 367, 172), (61, 733, 37), (61, 977, 3), (67,
+   269, 271), (71, 569, 76), (71, 853, 17), (73, 293, 1124), (73, 439, 128), (73, 877, 14), (79,
+   317, 215), (83, 167, 498), (83, 499, 100), (89, 179, 318), (97, 389, 928), (101, 607, 65),
+   (101, 809, 24), (103, 619, 62), (107, 643, 56), (107, 857, 17), (113, 227, 340), (127, 509,
+   96), (131, 263, 280), (131, 787, 27), (137, 823, 22), (139, 557, 79), (151, 907, 10), (163,
+   653, 512), (173, 347, 188), (179, 359, 139), (191, 383, 161), (193, 773, 417), (199, 797,
+   26), (233, 467, 114), (239, 479, 109), (251, 503, 99), (281, 563, 78), (293, 587, 70), (359,
+   719, 39), (419, 839, 19), (431, 863, 16), (443, 887, 13), (491, 983, 2), (109, 109, 815),
+   (257, 257, 288), (433, 433, 131), (487, 487, 105), (577, 577, 73), (769, 769, 30)]
 
-private def cost26 (L : List Row26) : ℕ :=
-  (L.map fun t => t.2.2).sum
+/-- Value charged to `q` by the edge `e`. -/
+def gF (q : ℕ) (e : ℕ × ℕ × ℕ) : ℕ := if q = e.1 ∨ q = e.2.1 then e.2.2 else 0
 
-private theorem budget26 (S : Finset ℕ)
-    (hi : ∀ q ∈ S, ∀ r ∈ S, ¬ q ∣ r - 1)
-    (L : List Row26) (he : ∀ t ∈ L, t.1 ∣ t.2.1 - 1) :
-    (∑ q ∈ S, charge26 L q) ≤ cost26 L := by
+/-- `q` has a proper factor `d ≥ 2`. -/
+def gHasFactor (q : ℕ) : Bool := (List.range q).any (fun d => decide (2 ≤ d) && decide (q % d = 0))
+
+theorem g_cover : (List.range 997).all (fun q => decide (q < 5) || gHasFactor q ||
+    decide (gW q ≤ (gE.map (gF q)).sum)) = true := by
+  decide +kernel
+
+theorem g_edges : gE.all (fun e => decide (e.1 = e.2.1) || decide ((e.2.1 - 1) % e.1 = 0)) = true := by
+  decide +kernel
+
+theorem g_total : (gE.map (fun e => e.2.2)).sum ≤ 79700 := by
+  decide +kernel
+
+theorem list_swap (L : List (ℕ × ℕ × ℕ)) (S : Finset ℕ) (g : ℕ → ℕ × ℕ × ℕ → ℕ) :
+    ∑ q ∈ S, (L.map (g q)).sum = (L.map (fun e => ∑ q ∈ S, g q e)).sum := by
   induction L with
-  | nil => simp [charge26, cost26]
-  | cons t L ih =>
-    have tail := ih (fun r hr => he r (List.mem_cons_of_mem _ hr))
-    have step : ∀ q, charge26 (t :: L) q =
-        ((if q = t.1 then t.2.2 else 0) + (if q = t.2.1 then t.2.2 else 0)) +
-        charge26 L q := by
-      intro q
-      simp [charge26]
-    have cost : cost26 (t :: L) = t.2.2 + cost26 L := by simp [cost26]
-    simp only [step, Finset.sum_add_distrib, Finset.sum_ite_eq', cost]
-    apply Nat.add_le_add _ tail
-    by_cases h : t.1 ∈ S
-    · have hr : t.2.1 ∉ S := fun hr => hi _ h _ hr (he t (by simp))
-      simp [h, hr]
-    · by_cases hr : t.2.1 ∈ S <;> simp [h, hr]
+  | nil => simp
+  | cons a L ih => simp [List.map_cons, List.sum_cons, Finset.sum_add_distrib, ih]
 
-set_option maxRecDepth 4096 in
-private theorem rows26_valid : ∀ t ∈ rows26, t.1 ∣ t.2.1 - 1 := by
-  decide +kernel
+theorem list_mono (L : List (ℕ × ℕ × ℕ)) (f g : ℕ × ℕ × ℕ → ℕ) (h : ∀ e ∈ L, f e ≤ g e) :
+    (L.map f).sum ≤ (L.map g).sum := by
+  induction L with
+  | nil => simp
+  | cons a L ih =>
+    simp only [List.map_cons, List.sum_cons]
+    exact Nat.add_le_add (h a (by simp)) (ih (fun e he => h e (by simp [he])))
 
-set_option maxRecDepth 4096 in
-private theorem rows26_cost : cost26 rows26 = 74574 := by
-  decide +kernel
+theorem cover_of_prime (q : ℕ) (hp : q.Prime) (h5 : 5 ≤ q) (h997 : q < 997) :
+    gW q ≤ (gE.map (gF q)).sum := by
+  have h := List.all_eq_true.mp g_cover q (List.mem_range.mpr h997)
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at h
+  rcases h with (h | h) | h
+  · omega
+  · exfalso
+    unfold gHasFactor at h
+    rw [List.any_eq_true] at h
+    obtain ⟨d, hd, hd2⟩ := h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hd2
+    have hdq : d < q := List.mem_range.mp hd
+    rcases hp.eq_one_or_self_of_dvd d (Nat.dvd_of_mod_eq_zero hd2.2) with h1 | h1 <;> omega
+  · exact h
 
-private def check26 (q : ℕ) : Bool :=
-  if 5 ≤ q ∧ q.Prime then decide ((99700 + q - 1) / q - 100 ≤ charge26 rows26 q)
-  else true
+theorem edge_le (S : Finset ℕ) (hS2 : ∀ q ∈ S, ∀ r ∈ S, ¬ q ∣ r - 1) (e : ℕ × ℕ × ℕ)
+    (he : e ∈ gE) : ∑ q ∈ S, gF q e ≤ e.2.2 := by
+  have hv := List.all_eq_true.mp g_edges e he
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at hv
+  unfold gF
+  rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, smul_eq_mul, add_zero]
+  have hc : (S.filter (fun q => q = e.1 ∨ q = e.2.1)).card ≤ 1 := by
+    rw [Finset.card_le_one]
+    intro a ha b hb
+    simp only [Finset.mem_filter] at ha hb
+    rcases ha with ⟨haS, ha | ha⟩ <;> rcases hb with ⟨hbS, hb | hb⟩ <;> subst ha <;> subst hb
+    · rfl
+    · rcases hv with hv | hv
+      · exact hv
+      · exact absurd (Nat.dvd_of_mod_eq_zero hv) (hS2 _ haS _ hbS)
+    · rcases hv with hv | hv
+      · exact hv.symm
+      · exact absurd (Nat.dvd_of_mod_eq_zero hv) (hS2 _ hbS _ haS)
+    · rfl
+  calc (S.filter (fun q => q = e.1 ∨ q = e.2.1)).card * e.2.2 ≤ 1 * e.2.2 :=
+        Nat.mul_le_mul_right _ hc
+    _ = e.2.2 := one_mul _
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_0 : (List.range' 0 32).all check26 = true := by
-  decide +kernel
+theorem nat_bound (S : Finset ℕ) (hS1 : ∀ q ∈ S, q.Prime ∧ 5 ≤ q ∧ q < 997)
+    (hS2 : ∀ q ∈ S, ∀ r ∈ S, ¬ q ∣ r - 1) : ∑ q ∈ S, gW q ≤ 79700 := by
+  calc ∑ q ∈ S, gW q ≤ ∑ q ∈ S, (gE.map (gF q)).sum :=
+        Finset.sum_le_sum (fun q hq => cover_of_prime q (hS1 q hq).1 (hS1 q hq).2.1 (hS1 q hq).2.2)
+    _ = (gE.map (fun e => ∑ q ∈ S, gF q e)).sum := list_swap gE S gF
+    _ ≤ (gE.map (fun e => e.2.2)).sum := list_mono gE _ _ (fun e he => edge_le S hS2 e he)
+    _ ≤ 79700 := g_total
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_32 : (List.range' 32 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_64 : (List.range' 64 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_96 : (List.range' 96 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_128 : (List.range' 128 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_160 : (List.range' 160 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_192 : (List.range' 192 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_224 : (List.range' 224 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_256 : (List.range' 256 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_288 : (List.range' 288 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_320 : (List.range' 320 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_352 : (List.range' 352 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_384 : (List.range' 384 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_416 : (List.range' 416 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_448 : (List.range' 448 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_480 : (List.range' 480 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_512 : (List.range' 512 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_544 : (List.range' 544 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_576 : (List.range' 576 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_608 : (List.range' 608 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_640 : (List.range' 640 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_672 : (List.range' 672 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_704 : (List.range' 704 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_736 : (List.range' 736 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_768 : (List.range' 768 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_800 : (List.range' 800 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_832 : (List.range' 832 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_864 : (List.range' 864 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_896 : (List.range' 896 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_928 : (List.range' 928 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_960 : (List.range' 960 32).all check26 = true := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem block26_992 : (List.range' 992 5).all check26 = true := by
-  decide +kernel
-
-private theorem cover26 (q : ℕ) (hp : q.Prime) (hl : 5 ≤ q) (hu : q < 997) :
-    (99700 + q - 1) / q - 100 ≤ charge26 rows26 q := by
-  have h : check26 q = true := by
-    by_cases h0 : q < 32
-    · exact List.all_eq_true.mp block26_0 q (List.mem_range'_1.mpr (by omega))
-    by_cases h32 : q < 64
-    · exact List.all_eq_true.mp block26_32 q (List.mem_range'_1.mpr (by omega))
-    by_cases h64 : q < 96
-    · exact List.all_eq_true.mp block26_64 q (List.mem_range'_1.mpr (by omega))
-    by_cases h96 : q < 128
-    · exact List.all_eq_true.mp block26_96 q (List.mem_range'_1.mpr (by omega))
-    by_cases h128 : q < 160
-    · exact List.all_eq_true.mp block26_128 q (List.mem_range'_1.mpr (by omega))
-    by_cases h160 : q < 192
-    · exact List.all_eq_true.mp block26_160 q (List.mem_range'_1.mpr (by omega))
-    by_cases h192 : q < 224
-    · exact List.all_eq_true.mp block26_192 q (List.mem_range'_1.mpr (by omega))
-    by_cases h224 : q < 256
-    · exact List.all_eq_true.mp block26_224 q (List.mem_range'_1.mpr (by omega))
-    by_cases h256 : q < 288
-    · exact List.all_eq_true.mp block26_256 q (List.mem_range'_1.mpr (by omega))
-    by_cases h288 : q < 320
-    · exact List.all_eq_true.mp block26_288 q (List.mem_range'_1.mpr (by omega))
-    by_cases h320 : q < 352
-    · exact List.all_eq_true.mp block26_320 q (List.mem_range'_1.mpr (by omega))
-    by_cases h352 : q < 384
-    · exact List.all_eq_true.mp block26_352 q (List.mem_range'_1.mpr (by omega))
-    by_cases h384 : q < 416
-    · exact List.all_eq_true.mp block26_384 q (List.mem_range'_1.mpr (by omega))
-    by_cases h416 : q < 448
-    · exact List.all_eq_true.mp block26_416 q (List.mem_range'_1.mpr (by omega))
-    by_cases h448 : q < 480
-    · exact List.all_eq_true.mp block26_448 q (List.mem_range'_1.mpr (by omega))
-    by_cases h480 : q < 512
-    · exact List.all_eq_true.mp block26_480 q (List.mem_range'_1.mpr (by omega))
-    by_cases h512 : q < 544
-    · exact List.all_eq_true.mp block26_512 q (List.mem_range'_1.mpr (by omega))
-    by_cases h544 : q < 576
-    · exact List.all_eq_true.mp block26_544 q (List.mem_range'_1.mpr (by omega))
-    by_cases h576 : q < 608
-    · exact List.all_eq_true.mp block26_576 q (List.mem_range'_1.mpr (by omega))
-    by_cases h608 : q < 640
-    · exact List.all_eq_true.mp block26_608 q (List.mem_range'_1.mpr (by omega))
-    by_cases h640 : q < 672
-    · exact List.all_eq_true.mp block26_640 q (List.mem_range'_1.mpr (by omega))
-    by_cases h672 : q < 704
-    · exact List.all_eq_true.mp block26_672 q (List.mem_range'_1.mpr (by omega))
-    by_cases h704 : q < 736
-    · exact List.all_eq_true.mp block26_704 q (List.mem_range'_1.mpr (by omega))
-    by_cases h736 : q < 768
-    · exact List.all_eq_true.mp block26_736 q (List.mem_range'_1.mpr (by omega))
-    by_cases h768 : q < 800
-    · exact List.all_eq_true.mp block26_768 q (List.mem_range'_1.mpr (by omega))
-    by_cases h800 : q < 832
-    · exact List.all_eq_true.mp block26_800 q (List.mem_range'_1.mpr (by omega))
-    by_cases h832 : q < 864
-    · exact List.all_eq_true.mp block26_832 q (List.mem_range'_1.mpr (by omega))
-    by_cases h864 : q < 896
-    · exact List.all_eq_true.mp block26_864 q (List.mem_range'_1.mpr (by omega))
-    by_cases h896 : q < 928
-    · exact List.all_eq_true.mp block26_896 q (List.mem_range'_1.mpr (by omega))
-    by_cases h928 : q < 960
-    · exact List.all_eq_true.mp block26_928 q (List.mem_range'_1.mpr (by omega))
-    by_cases h960 : q < 992
-    · exact List.all_eq_true.mp block26_960 q (List.mem_range'_1.mpr (by omega))
-    exact List.all_eq_true.mp block26_992 q (List.mem_range'_1.mpr (by omega))
-  simpa [check26, hp, hl] using h
-
-private theorem entire26 (S : Finset ℕ)
-    (hp : ∀ q ∈ S, q.Prime ∧ 5 ≤ q ∧ q < 997)
-    (hi : ∀ q ∈ S, ∀ r ∈ S, ¬ q ∣ r - 1) :
-    (∑ q ∈ S, ((99700 + q - 1) / q - 100)) ≤ 79700 := by
-  refine le_trans (b := ∑ q ∈ S, charge26 rows26 q) (Finset.sum_le_sum ?_) ?_
-  · intro q hq
-    exact cover26 q (hp q hq).1 (hp q hq).2.1 (hp q hq).2.2
-  · exact (budget26 S hi rows26 rows26_valid).trans (by rw [rows26_cost]; decide)
-
-private theorem lift26 (S : Finset ℕ) (hp : ∀ q ∈ S, q.Prime ∧ 5 ≤ q ∧ q < 997)
-    (h : ∑ q ∈ S, ((99700 + q - 1) / q - 100) ≤ 79700) :
-    (∑ q ∈ S, ((997 : ℚ) / q - 1)) ≤ 797 := by
-  have hsum : 100 * (∑ q ∈ S, ((997 : ℚ) / q - 1)) ≤
-      ((∑ q ∈ S, ((99700 + q - 1) / q - 100) : ℕ) : ℚ) := by
-    rw [mul_sum, Nat.cast_sum]
-    refine sum_le_sum fun q hq => ?_
-    have hpos : 0 < q := (hp q hq).1.pos
-    have hqpos : (0 : ℚ) < q := by exact_mod_cast hpos
-    let d := (99700 + q - 1) / q
-    have hd : 99700 ≤ q * d := by
-      have hdm := Nat.div_add_mod (99700 + q - 1) q
-      have hm := Nat.mod_lt (99700 + q - 1) hpos
-      unfold d
-      omega
-    have hbound : (99700 : ℚ) / q ≤ (d : ℚ) := by
-      apply (div_le_iff₀ hqpos).mpr
-      rw [mul_comm]
-      exact_mod_cast hd
-    have hsub : (d : ℚ) ≤ ((d - 100 : ℕ) : ℚ) + 100 := by
-      exact_mod_cast (show d ≤ d - 100 + 100 by omega)
-    change 100 * (997 / (q : ℚ) - 1) ≤ ((d - 100 : ℕ) : ℚ)
-    rw [mul_sub, ← mul_div_assoc, mul_one]
-    norm_num
-    linarith
-  have h' : ((∑ q ∈ S, ((99700 + q - 1) / q - 100) : ℕ) : ℚ) ≤ 79700 := by
-    exact_mod_cast h
+theorem weight_le (q : ℕ) (h5 : 5 ≤ q) (h997 : q < 997) :
+    (997 : ℚ) / q - 1 ≤ (gW q : ℚ) / 100 := by
+  have hq : 0 < q := by omega
+  have hm : 100 ≤ 99700 / q := (Nat.le_div_iff_mul_le hq).mpr (by omega)
+  have key : 99700 < q * (99700 / q + 1) := Nat.lt_mul_div_succ 99700 hq
+  have hW : (gW q : ℚ) = ((99700 / q : ℕ) : ℚ) + 1 - 100 := by
+    unfold gW
+    rw [Nat.cast_sub (by omega)]
+    push_cast
+    ring
+  rw [hW]
+  have hqQ : (0 : ℚ) < q := by exact_mod_cast hq
+  have keyQ : (99700 : ℚ) < (q : ℚ) * (((99700 / q : ℕ) : ℚ) + 1) := by exact_mod_cast key
+  have h1 : (997 : ℚ) / q ≤ (((99700 / q : ℕ) : ℚ) + 1) / 100 := by
+    rw [div_le_div_iff₀ hqQ (by norm_num)]
+    nlinarith
   linarith
 
+theorem main (S : Finset ℕ) (hS1 : ∀ q ∈ S, q.Prime ∧ 5 ≤ q ∧ q < 997)
+    (hS2 : ∀ q ∈ S, ∀ r ∈ S, ¬ q ∣ r - 1) :
+    (∑ q ∈ S, ((997 : ℚ) / q - 1)) ≤ 797 := by
+  have hN := nat_bound S hS1 hS2
+  calc (∑ q ∈ S, ((997 : ℚ) / q - 1)) ≤ ∑ q ∈ S, (gW q : ℚ) / 100 :=
+        Finset.sum_le_sum (fun q hq => weight_le q (hS1 q hq).2.1 (hS1 q hq).2.2)
+    _ = ((∑ q ∈ S, gW q : ℕ) : ℚ) / 100 := by rw [Nat.cast_sum, Finset.sum_div]
+    _ ≤ 797 := by
+        rw [div_le_iff₀ (by norm_num)]
+        have : ((∑ q ∈ S, gW q : ℕ) : ℚ) ≤ 79700 := by exact_mod_cast hN
+        linarith
+
+end OMA.P_opg_giugas_conjecture_on_primality_R1_H2_R1_H1_R1_H1
+
 theorem OMA.solution : OMA.R_opg_giugas_conjecture_on_primality_R1_H2_R1_H1_R1.H1 := by
-  intro S hp hi
-  exact lift26 S hp (entire26 S hp hi)
+  intro S hS1 hS2
+  exact OMA.P_opg_giugas_conjecture_on_primality_R1_H2_R1_H1_R1_H1.main S hS1 hS2
+
+end GiugaProof

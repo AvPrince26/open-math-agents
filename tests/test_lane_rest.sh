@@ -140,6 +140,21 @@ got && [[ $(ref refs/batch/main) == "$now" ]] || fail "4: main went back"
 new() { git -C "$T/seed" checkout -qb eight "$now~1"; say statements/eight.lean "statement 8"; commit "[batch] eight"; publish refs/pull/8/head; h8=$(git -C "$T/seed" rev-parse HEAD); git -C "$T/seed" checkout -q main; }
 setup; new; refuse; take 8 "$h8"; [[ $rc != 0 && -z $(ref refs/batch/head) && -z $(ref "$h8^{commit}") ]] || fail "4: a newer main: taken (rc $rc)"
 setup; new; git -C "$WS" fetch -q origin refs/pull/8/head; refuse; take 8 "$h8"; [[ $rc != 0 && -z $(ref refs/batch/head) ]] || fail "4: a newer main, the head here: taken (rc $rc)"
+# BATCH_READ_LOCAL=1: a head already here (as the open-batch map leaves it) is not asked for again, only main; it is taken
+# as when Git reads both (proved: the pull request's ref is gone from GitHub, and it is still taken). Its head not here:
+# both read, negotiated from main (also with LANES_REST=0). Refused: nothing taken, no ref set, as above. Off: as before
+setup; git -C "$WS" fetch -q origin "+refs/pull/7/head:refs/batch/open/7"; O update-ref -d refs/pull/7/head; BATCH_READ_LOCAL=1 take
+got && grep -q 'its head was here: main alone read' "$T/err" || fail "4b: head here: not taken from main alone (rc $rc): $(cat "$T/err")"
+setup; BATCH_READ_LOCAL=1 take; got && ! grep -q 'its head was here' "$T/err" || fail "4b: head not here: not taken (rc $rc): $(cat "$T/err")"
+setup; BATCH_READ_LOCAL=1 LANES_REST=0 take; got || fail "4b: head not here, LANES_REST=0: not taken (rc $rc): $(cat "$T/err")"
+setup; git -C "$WS" fetch -q origin "+refs/pull/7/head:refs/batch/open/7"; O update-ref -d refs/pull/7/head; BATCH_READ_LOCAL=1 LANES_REST=0 take
+got || fail "4b: head here, LANES_REST=0: not taken (rc $rc): $(cat "$T/err")"
+setup; new; git -C "$WS" fetch -q origin refs/pull/8/head; refuse; BATCH_READ_LOCAL=1 take 8 "$h8"; [[ $rc != 0 && -z $(ref refs/batch/head) ]] || fail "4b: a newer main, the head here: taken (rc $rc)"
+! grep -q 'its head was here' "$T/err" || fail "4b: said read when nothing was"
+setup; git -C "$WS" fetch -q origin "+refs/pull/7/head:refs/batch/open/7"; O update-ref -d refs/pull/7/head; take; [[ $rc != 0 ]] || fail "4b: off: taken without the pull request's ref"
+# its commit here but not as the map's ref of this pull request (another ref, an older read): both read as before
+setup; git -C "$WS" fetch -q origin "+refs/pull/7/head:refs/batch/other"; BATCH_READ_LOCAL=1 take; got && ! grep -q 'its head was here' "$T/err" || fail "4b: head here under another ref: taken from main alone"
+setup; git -C "$WS" fetch -q origin "+refs/pull/7/head:refs/batch/open/7"; git -C "$WS" update-ref refs/batch/open/7 "$base"; BATCH_READ_LOCAL=1 take; got && ! grep -q 'its head was here' "$T/err" || fail "4b: the map's ref at an older head: taken from main alone"
 
 # 5. Long ways: commits over several pages, more files than one comparison lists, a list with no patches.
 setup; refuse; export STUB_COMMITS=1; take; got || fail "5: pages: $(cat "$T/err")"

@@ -1244,8 +1244,9 @@ BOP_PY
 _map_throttled() {  # $1 git's stderr: 0 when GitHub refused for want of capacity (not a missing ref, a cut or a 5xx)
   grep -qiE '(returned error: |HTTP )429|gitmon refuses|fail-fast:network|rate limit|too many requests' "$1" 2>/dev/null
 }
-_git_broke() {  # $1 git's stderr: 0 when GitHub failed or its answer was cut (a 5xx, a dropped connection), whatever was asked
-  grep -qiE '(returned error: |HTTP )5[0-9][0-9]|RPC failed|unexpected disconnect|early EOF|hung up|connection (was )?reset' "$1" 2>/dev/null
+_git_broke() {  # $1 git's stderr: 0 when GitHub failed or its answer was cut (a 5xx, a dropped connection, a transfer ended by
+  # git's stall limit: GIT_HTTP_LOW_SPEED_*, batch-pr.yml), whatever was asked
+  grep -qiE '(returned error: |HTTP )5[0-9][0-9]|RPC failed|unexpected disconnect|early EOF|hung up|connection (was )?reset|Operation too slow' "$1" 2>/dev/null
 }
 # How the loops that read GitHub with Git wait before they ask again (GitHub's request, 23 Dec: a wait after each 429, no
 # repeated reads). One rule for all of them; what a loop does when it gives up stays its own.
@@ -3079,7 +3080,7 @@ catalogue_changed() {  # $1 a statement, reduction or proof path, $2 the paths c
 }
 prerequisite_of() {  # the statement or reduction a submission is checked against (none for a statement)
   local p=$1 id target
-  id=$(basename "$p" .lean)
+  id=${p##*/}; id=${id%.lean}
   case "$p" in
     statements/*) return 1 ;;
     reductions/*)

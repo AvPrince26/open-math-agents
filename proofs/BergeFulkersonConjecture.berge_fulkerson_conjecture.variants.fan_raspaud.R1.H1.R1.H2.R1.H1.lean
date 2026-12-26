@@ -9,198 +9,116 @@ of the reduction, part of the oddness-two argument for Fan–Raspaud.
 
 The cycle coordinates, the matching construction and the assembly of the
 triple adapt @shtorin's joined case (#165526). The parity choice below
-handles both even cycles and odd cycles minus the base vertex. The switch
-uses the other neighbor on the middle cycle when the initial matching misses
-the prescribed edge. The degree and Plesník lemmas are from @shtorin (#118897)
-under the oddness split of @LordMike. For the general oddness-two result
-see E. Máčajová and M. Škoviera, Sparsely intersecting perfect matchings
-in cubic graphs, Combinatorica 34 (2014), 61–94.
+handles both even cycles and odd cycles minus the base vertex. On the middle
+cycle the base is the first middle vertex and the cycle is oriented along the
+middle edge, so the matching contains it. The degree and Plesník lemmas are
+from @shtorin (#118897) under the oddness split of @LordMike. For the general
+oddness-two result see E. Máčajová and M. Škoviera, Sparsely intersecting
+perfect matchings in cubic graphs, Combinatorica 34 (2014), 61–94.
 -/
-
-open SimpleGraph
-open OMA.R_BergeFulkersonConjecture_berge_fulkerson_conjecture_variants_fan_raspaud_R1_H1_R1
 
 namespace FanRaspaudShortPath
 
+open SimpleGraph OMA.R_BergeFulkersonConjecture_berge_fulkerson_conjecture_variants_fan_raspaud_R1_H1_R1
+
 variable {V : Type}
 
-/-- Every vertex of a cycle sits at a position below its length. -/
-private lemma cycle_index {G : SimpleGraph V} {r : V} {p : G.Walk r r} (hp : p.IsCycle) {v : V}
-    (hv : v ∈ p.support) : ∃ i, i < p.length ∧ p.getVert i = v := by
-  obtain ⟨n, hn, hnl⟩ := Walk.mem_support_iff_exists_getVert.mp hv
-  rcases Nat.lt_or_ge n p.length with h | h
-  · exact ⟨n, h, hn⟩
-  · refine ⟨0, by have := hp.three_le_length; omega, ?_⟩
-    have : n = p.length := by omega
-    rw [Walk.getVert_zero, ← hn, this, Walk.getVert_length]
-
-/-- A map on positions of a cycle descends to a map on its vertices. -/
-private lemma cycle_partner_of_index {G : SimpleGraph V} {r : V} {p : G.Walk r r} (hp : p.IsCycle)
-    (D : ℕ → Prop) (j : ℕ → ℕ) (hD : ∀ i, D i → i < p.length) :
-    ∃ g : V → V, ∀ i, D i → g (p.getVert i) = p.getVert (j i) := by
+/-- On the cycle of a component through `r` with second vertex `w`, pair consecutive positions,
+starting at one exactly when the cycle is odd. -/
+private theorem cycle_pairs [Fintype V] {F : SimpleGraph V} (hcyc : F.IsCycles)
+    {c : F.ConnectedComponent} {r w : V} (hr : r ∈ c.supp) (hw : F.Adj r w) :
+    ∃ g : V → V, (Even c.supp.ncard → g r = w) ∧ ∀ z ∈ c.supp, (Odd c.supp.ncard → z ≠ r) →
+      g z ∈ c.supp ∧ (Odd c.supp.ncard → g z ≠ r) ∧ g (g z) = z ∧ F.Adj z (g z) := by
   classical
-  refine ⟨fun v => if h : ∃ i, D i ∧ p.getVert i = v then p.getVert (j (Nat.find h)) else v,
-    fun i hi => ?_⟩
-  have h : ∃ k, D k ∧ p.getVert k = p.getVert i := ⟨i, hi, rfl⟩
-  have hk : Nat.find h = i := by
-    have hs := Nat.find_spec h
-    have h1 := hD _ hs.1
-    have h2 := hD i hi
-    exact hp.getVert_injOn' (by simp only [Set.mem_ofPred_eq]; omega)
-      (by simp only [Set.mem_ofPred_eq]; omega) hs.2
-  simp only [dif_pos h, hk]
-
-/-- Pair consecutive positions, starting at one exactly when the cycle is odd. -/
-private theorem cycle_pairs {F : SimpleGraph V} {r : V} {p : F.Walk r r} (hp : p.IsCycle) :
-    ∃ g : V → V, ∀ z ∈ p.support, (Odd p.length → z ≠ r) →
-      g z ∈ p.support ∧ (Odd p.length → g z ≠ r) ∧ g (g z) = z ∧ F.Adj z (g z) := by
-  let D (i : ℕ) := p.length % 2 ≤ i ∧ i < p.length
+  obtain ⟨p, hp, hv⟩ := hcyc.exists_cycle_toSubgraph_verts_eq_connectedComponentSupp hr ⟨w, hw⟩
+  obtain ⟨p, hp, rfl, h⟩ := hp.exists_isCycle_snd_verts_eq
+    ((hp.adj_toSubgraph_iff_of_isCycles hcyc p.start_mem_verts_toSubgraph w).2 hw)
+  rw [← hv, ← h, IsCycle_ncard_verts hp]
+  simp only [Walk.mem_verts_toSubgraph]
+  have := hp.three_le_length
   let j (i : ℕ) := if i % 2 = p.length % 2 then i + 1 else i - 1
-  obtain ⟨g, hg⟩ := cycle_partner_of_index hp D j (fun _ h => h.2)
-  have hj : ∀ i, D i → D (j i) ∧ j (j i) = i := by
-    intro i hi
-    simp only [D, j] at hi ⊢
-    split_ifs <;> omega
-  have hadj : ∀ i, D i → F.Adj (p.getVert i) (p.getVert (j i)) := by
-    intro i hi
-    unfold j
-    split
-    · exact p.adj_getVert_succ hi.2
-    · have hpos : 1 ≤ i := by unfold D at hi; omega
-      have h := p.adj_getVert_succ (i := i - 1) (by have := hi.2; omega)
-      rw [Nat.sub_add_cancel hpos] at h
-      exact h.symm
-  refine ⟨g, fun z hz he => ?_⟩
-  obtain ⟨i, hi, rfl⟩ := cycle_index hp hz
-  have hD : D i := by
-    refine ⟨?_, hi⟩
+  obtain ⟨g, hg⟩ : ∃ g : V → V, ∀ i < p.length, g (p.getVert i) = p.getVert (j i) :=
+    ⟨fun z => p.getVert (j (Function.invFunOn p.getVert {i | i ≤ p.length - 1} z)),
+      fun i hi => by simp only [hp.getVert_injOn'.leftInvOn_invFunOn (Nat.le_sub_one_of_lt hi)]⟩
+  have h0 := hg 0 (by omega)
+  simp only [j, Walk.getVert_zero] at h0
+  refine ⟨g, fun he => by simpa [Nat.even_iff.1 he] using h0, fun z hz he => ?_⟩
+  obtain ⟨i, hi, rfl⟩ : ∃ i < p.length, p.getVert i = z := by
+    obtain ⟨i, rfl, hi⟩ := Walk.mem_support_iff_exists_getVert.1 hz
+    rcases hi.lt_or_eq with h | rfl
+    exacts [⟨i, h, rfl⟩, ⟨0, by omega, by simp⟩]
+  have hD : p.length % 2 ≤ i := by
     by_contra! h
-    have h0 : i = 0 := by omega
-    exact he (Nat.odd_iff.mpr (by omega)) (by rw [h0, Walk.getVert_zero])
-  rw [hg i hD]
-  obtain ⟨hDj, hji⟩ := hj i hD
-  refine ⟨p.getVert_mem_support _, ?_, by rw [hg _ hDj, hji], hadj i hD⟩
-  intro ho hr
-  have eq : p.getVert (j i) = p.getVert 0 := hr.trans (Walk.getVert_zero p).symm
-  have hzero := hp.getVert_injOn' (by simp only [Set.mem_ofPred_eq]; have := hDj.2; omega)
-    (by simp only [Set.mem_ofPred_eq]; omega) eq
-  have := Nat.odd_iff.mp ho
-  unfold D at hDj
-  omega
+    exact he (Nat.odd_iff.2 (by omega)) (by rw [show i = 0 by omega, Walk.getVert_zero])
+  have hj : j i < p.length ∧ j (j i) = i := by simp only [j]; split_ifs <;> omega
+  rw [hg i hi]
+  refine ⟨p.getVert_mem_support _, fun ho h => he ho ?_, by rw [hg _ hj.1, hj.2], ?_⟩
+  · rw [← hj.2, ← hg _ hj.1, h]
+    simpa [Nat.odd_iff.1 ho] using h0
+  · simp only [j]
+    split_ifs
+    · exact p.adj_getVert_succ hi
+    · obtain ⟨k, rfl⟩ : ∃ k, i = k + 1 := ⟨i - 1, by omega⟩
+      exact (p.adj_getVert_succ (by omega)).symm
 
 private def Away (x y z : V) := z ≠ x ∧ z ≠ y
 
-/-- The 2-factor admits a matching leaving just the two chosen endpoints exposed. -/
-private theorem matching_except [Fintype V] {F : SimpleGraph V} {x y : V}
+/-- The 2-factor admits a matching leaving just the two chosen endpoints exposed and containing
+the middle edge `uv`. -/
+private theorem matching_except [Fintype V] {F : SimpleGraph V} {x y u v : V}
     (hcyc : F.IsCycles) (hnb : ∀ z, (F.neighborSet z).Nonempty)
     (h2 : {c : F.ConnectedComponent | Odd c.supp.ncard}.ncard = 2)
     (hox : Odd (F.connectedComponentMk x).supp.ncard)
     (hoy : Odd (F.connectedComponentMk y).supp.ncard)
-    (hne : F.connectedComponentMk x ≠ F.connectedComponentMk y) :
-    ∃ g : V → V, ∀ z, Away x y z → Away x y (g z) ∧ g (g z) = z ∧ F.Adj z (g z) := by
+    (hne : F.connectedComponentMk x ≠ F.connectedComponentMk y) (huv : F.Adj u v)
+    (hux : F.connectedComponentMk u ≠ F.connectedComponentMk x)
+    (huy : F.connectedComponentMk u ≠ F.connectedComponentMk y) (hu : Away x y u) :
+    ∃ g : V → V, g u = v ∧ ∀ z, Away x y z →
+      Away x y (g z) ∧ g (g z) = z ∧ F.Adj z (g z) := by
   classical
   set cx := F.connectedComponentMk x
   set cy := F.connectedComponentMk y
-  have hodd_only : ∀ c : F.ConnectedComponent, Odd c.supp.ncard → c = cx ∨ c = cy := by
-    intro c hc
-    by_contra h
-    push Not at h
-    have hsub : ({cx, cy, c} : Set F.ConnectedComponent) ⊆
-        {c : F.ConnectedComponent | Odd c.supp.ncard} := by
-      intro d hd
-      rcases hd with rfl | rfl | rfl
-      · exact hox
-      · exact hoy
-      · exact hc
-    have h3 : ({cx, cy, c} : Set F.ConnectedComponent).ncard = 3 :=
-      Set.ncard_eq_three.mpr ⟨cx, cy, c, hne, h.1.symm, h.2.symm, rfl⟩
-    have := Set.ncard_le_ncard hsub (Set.toFinite _)
-    omega
-  have hmem : ∀ v, v ∈ (F.connectedComponentMk v).supp :=
-    fun v => (ConnectedComponent.mem_supp_iff _ _).mpr rfl
+  have hS : {cx, cy} = {c : F.ConnectedComponent | Odd c.supp.ncard} :=
+    Set.eq_of_subset_of_ncard_le (Set.pair_subset hox hoy) (h2.trans_le (Set.ncard_pair hne).ge)
   have misses : ∀ (c : F.ConnectedComponent) w, c ≠ F.connectedComponentMk w →
       ∀ z ∈ c.supp, z ≠ w := by
     rintro c w h z hz rfl
-    exact h ((ConnectedComponent.mem_supp_iff _ _).mp hz).symm
-  have base : ∀ c : F.ConnectedComponent, ∃ r ∈ c.supp, ∀ z ∈ c.supp,
+    exact h (Eq.symm hz)
+  have base : ∀ c : F.ConnectedComponent, ∃ r ∈ c.supp, (u ∈ c.supp → r = u) ∧ ∀ z ∈ c.supp,
       (Odd c.supp.ncard → z ≠ r) ↔ Away x y z := by
     intro c
     by_cases hx : c = cx
     · subst c
-      refine ⟨x, hmem x, fun z hz => ?_⟩
+      refine ⟨x, rfl, fun h => (hux h).elim, fun z hz => ?_⟩
       have h : Odd cx.supp.ncard := hox
       simp [Away, h, misses cx y hne z hz]
     by_cases hy : c = cy
     · subst c
-      refine ⟨y, hmem y, fun z hz => ?_⟩
+      refine ⟨y, rfl, fun h => (huy h).elim, fun z hz => ?_⟩
       have h : Odd cy.supp.ncard := hoy
       simp [Away, h, misses cy x hne.symm z hz]
     obtain ⟨r, hr⟩ := c.nonempty_supp
-    have he : ¬ Odd c.supp.ncard := fun h => (hodd_only c h).elim hx hy
-    exact ⟨r, hr, fun z hz => iff_of_true (fun h => (he h).elim)
-      ⟨misses c x hx z hz, misses c y hy z hz⟩⟩
-  have part : ∀ c : F.ConnectedComponent, ∃ g : V → V, ∀ z ∈ c.supp, Away x y z →
-      g z ∈ c.supp ∧ Away x y (g z) ∧ g (g z) = z ∧ F.Adj z (g z) := by
+    have he : ¬ Odd c.supp.ncard := fun h => Or.elim (hS.symm.subset h) hx hy
+    exact ⟨if u ∈ c.supp then u else r, by split_ifs <;> assumption, fun h => if_pos h,
+      fun z hz => iff_of_true (fun h => (he h).elim) ⟨misses c x hx z hz, misses c y hy z hz⟩⟩
+  have part : ∀ c : F.ConnectedComponent, ∃ g : V → V, (u ∈ c.supp → g u = v) ∧
+      ∀ z ∈ c.supp, Away x y z →
+        g z ∈ c.supp ∧ Away x y (g z) ∧ g (g z) = z ∧ F.Adj z (g z) := by
     intro c
-    obtain ⟨r, hr, hrz⟩ := base c
-    obtain ⟨p, hp, hverts⟩ := hcyc.exists_cycle_toSubgraph_verts_eq_connectedComponentSupp hr (hnb r)
-    have hlen : p.length = c.supp.ncard := by rw [← IsCycle_ncard_verts hp, hverts]
-    have hsupp : ∀ z, z ∈ p.support ↔ z ∈ c.supp := by
-      intro z
-      rw [← Walk.mem_verts_toSubgraph, hverts]
-    obtain ⟨g, hg⟩ := cycle_pairs hp
-    simp only [hlen, hsupp] at hg
-    refine ⟨g, fun z hz ha => ?_⟩
-    obtain ⟨hc, h, hi, hadj⟩ := hg z hz ((hrz z hz).mpr ha)
-    exact ⟨hc, (hrz _ hc).mp h, hi, hadj⟩
+    obtain ⟨r, hr, hru, hrz⟩ := base c
+    obtain ⟨g, hgr, hg⟩ := cycle_pairs hcyc hr (w := if r = u then v else (hnb r).some)
+      (by split_ifs with h; exacts [h ▸ huv, (hnb r).some_mem])
+    refine ⟨g, fun h => ?_, fun z hz ha => ?_⟩
+    · obtain rfl := hru h
+      simpa using hgr (Nat.not_odd_iff_even.1 fun ho => (hrz _ h).2 hu ho rfl)
+    · obtain ⟨hc, h, hi, hadj⟩ := hg z hz ((hrz z hz).mpr ha)
+      exact ⟨hc, (hrz _ hc).mp h, hi, hadj⟩
   choose g hg using part
-  refine ⟨fun z => g (F.connectedComponentMk z) z, fun z ha => ?_⟩
-  obtain ⟨hc, h, hi, hadj⟩ := hg _ z (hmem z) ha
+  refine ⟨fun z => g (F.connectedComponentMk z) z, (hg _).1 rfl, fun z ha => ?_⟩
+  obtain ⟨hc, h, hi, hadj⟩ := (hg _).2 z rfl ha
   refine ⟨h, ?_, hadj⟩
   dsimp only
   rw [(ConnectedComponent.mem_supp_iff _ _).mp hc, hi]
-
-/-- In the even component carrying the middle edge, interchange the two
-alternating matchings if needed. All other components are unchanged. -/
-private theorem use_middle {F : SimpleGraph V} {x y u v : V}
-    (hcyc : F.IsCycles) (huv : F.Adj u v)
-    (hux : F.connectedComponentMk u ≠ F.connectedComponentMk x)
-    (huy : F.connectedComponentMk u ≠ F.connectedComponentMk y)
-    (g : V → V) (hg : ∀ z, Away x y z → Away x y (g z) ∧ g (g z) = z ∧ F.Adj z (g z)) :
-    ∃ f : V → V, f u = v ∧ ∀ z, Away x y z →
-      Away x y (f z) ∧ f (f z) = z ∧ F.Adj z (f z) := by
-  classical
-  by_cases h : g u = v
-  · exact ⟨g, h, hg⟩
-  let c := F.connectedComponentMk u
-  have away : ∀ z ∈ c.supp, Away x y z := by
-    intro z hz
-    have he : F.connectedComponentMk z = c := (ConnectedComponent.mem_supp_iff _ _).mp hz
-    exact ⟨fun h => hux (he.symm.trans (congrArg F.connectedComponentMk h)),
-      fun h => huy (he.symm.trans (congrArg F.connectedComponentMk h))⟩
-  have alt : ∀ z ∈ c.supp, ∃ w, g z ≠ w ∧ F.Adj z w :=
-    fun z hz => hcyc.other_adj_of_adj (hg z (away z hz)).2.2
-  let f (z : V) := if hz : z ∈ c.supp then Classical.choose (alt z hz) else g z
-  have hf : ∀ z ∈ c.supp, g z ≠ f z ∧ F.Adj z (f z) := by
-    intro z hz
-    simp only [f, dif_pos hz]
-    exact Classical.choose_spec (alt z hz)
-  have unique : ∀ z ∈ c.supp, ∀ w, g z ≠ w → F.Adj z w → f z = w :=
-    fun z hz w hne hadj =>
-      (hcyc.existsUnique_ne_adj (hg z (away z hz)).2.2).unique (hf z hz) ⟨hne, hadj⟩
-  refine ⟨f, unique u ((ConnectedComponent.mem_supp_iff _ _).mpr rfl) _ h huv, ?_⟩
-  intro z hz
-  by_cases ht : z ∈ c.supp
-  · obtain ⟨hne, hadj⟩ := hf z ht
-    have hft := (c.mem_supp_congr_adj hadj).mp ht
-    refine ⟨away _ hft, unique (f z) hft _ ?_ hadj.symm, hadj⟩
-    intro he
-    apply hne
-    exact (congrArg g he).symm.trans (hg _ (away _ hft)).2.1
-  · obtain ⟨h1, h2, h3⟩ := hg z hz
-    have hgt : g z ∉ c.supp := fun h => ht ((c.mem_supp_congr_adj h3).mpr h)
-    simpa only [f, dif_neg ht, dif_neg hgt] using
-      (show Away x y (g z) ∧ g (g z) = z ∧ F.Adj z (g z) from ⟨h1, h2, h3⟩)
 
 /-- A short alternating walk starts with a matching edge. After it there
 is either at most one cycle edge or exactly a cycle edge and a matching edge. -/
@@ -220,11 +138,8 @@ private theorem short_edges {G : SimpleGraph V} {N : G.Subgraph} {x y : V}
     | nil => exact Or.inl rfl
     | cons huv p =>
       rename_i v
-      have hf : (G.deleteEdges N.edgeSet).Adj u v := by
-        refine deleteEdges_adj.mpr ⟨huv, ?_⟩
-        intro h
-        have hodd : Even (1 : ℕ) := (halt ⟨1, by simp⟩).mp h
-        exact (by decide : ¬ Even (1 : ℕ)) hodd
+      have hf : (G.deleteEdges N.edgeSet).Adj u v :=
+        deleteEdges_adj.mpr ⟨huv, fun h => by simpa using (halt ⟨1, by simp⟩).mp h⟩
       cases p with
       | nil => exact Or.inl (ConnectedComponent.connectedComponentMk_eq_of_adj hf)
       | cons hvw r =>
@@ -265,9 +180,8 @@ private theorem switch [Fintype V] [DecidableEq V] {G : SimpleGraph V} [Decidabl
     · obtain ⟨hpz, he⟩ := hspecial z hz
       simp only [f, if_pos hz, if_pos hpz]
       exact ⟨(hn _).unique (hp _) (hp z).symm, N.adj_sub (hp z), fun _ => he⟩
-    · have ha : Away x y z := by
-        exact ⟨fun he => hz (by simp [D, he]), fun he => hz (by simp [D, he])⟩
-      obtain ⟨⟨h1, h2⟩, hi, hadj⟩ := hg z ha
+    · obtain ⟨⟨h1, h2⟩, hi, hadj⟩ :=
+        hg z ⟨fun he => hz (by simp [D, he]), fun he => hz (by simp [D, he])⟩
       have hgz : g z ∉ D := by
         simp only [D, Finset.mem_insert, Finset.mem_singleton] at hz ⊢
         rintro (h | h | h | h)
@@ -285,54 +199,33 @@ private theorem switch [Fintype V] [DecidableEq V] {G : SimpleGraph V} [Decidabl
       adj_sub := fun h => h ▸ (hf _).2.1
       edge_vert := fun _ => Set.mem_univ _
       symm := ⟨fun a b h => by rw [h, (hf a).1]⟩ }
-  have hM₁ : M₁.IsPerfectMatching := by
-    rw [Subgraph.isPerfectMatching_iff]
-    intro z
-    exact ⟨f z, rfl, fun _ h => h⟩
-  have hE : E.card ≤ 2 := by
-    exact (Finset.card_insert_le s(x, u) {s(v, y)}).trans (by simp)
-  obtain ⟨M₂, hM₂, havoid⟩ := plesnik hcub hbr E hE
-  refine ⟨![N, M₁, M₂], fun i => by fin_cases i <;> simpa, fun e he => ?_⟩
-  obtain ⟨h0, h1, h2⟩ := he
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-    Matrix.tail_cons, Matrix.head_cons] at h0 h1 h2
-  induction e using Sym2.ind with
+  have hM₁ : M₁.IsPerfectMatching :=
+    Subgraph.isPerfectMatching_iff.2 fun z => ⟨f z, rfl, fun _ h => h⟩
+  obtain ⟨M₂, hM₂, havoid⟩ := plesnik hcub hbr E Finset.card_le_two
+  refine ⟨![N, M₁, M₂], fun i => by fin_cases i <;> simpa, fun e ⟨h0, h1, h2⟩ => ?_⟩
+  induction e with
   | _ a b =>
-    have hb : b = f a := Subgraph.mem_edgeSet.mp h1
-    subst b
+    obtain rfl : b = f a := h1
     exact havoid _ ((hf a).2.2 h0) h2
 
 private theorem result : OMA.R_BergeFulkersonConjecture_berge_fulkerson_conjecture_variants_fan_raspaud_R1_H1_R1_H2_R1.H1 := by
   intro V _ _ G _ hcub hbr N hN h2 hno x y Q hxy _hpath hox hoy hne halt hlen
   classical
   obtain ⟨u, hxu, htail⟩ := short_edges (N := N) Q hxy halt hlen
-  set F := G.deleteEdges N.edgeSet with hF
-  have huy : F.connectedComponentMk u ≠ F.connectedComponentMk y := by
-    intro he
-    have ho : Odd (F.connectedComponentMk u).supp.ncard := by rw [he]; exact hoy
-    exact hno ⟨x, u, hxu, hox, ho, fun h => hne (h.trans he)⟩
+  set F := G.deleteEdges N.edgeSet
+  have huy : F.connectedComponentMk u ≠ F.connectedComponentMk y := fun he =>
+    hno ⟨x, u, hxu, hox, he ▸ hoy, fun h => hne (h.trans he)⟩
   obtain ⟨v, huv, hvy⟩ := htail.resolve_left huy
-  have huv' := ConnectedComponent.connectedComponentMk_eq_of_adj huv
-  have hux : F.connectedComponentMk u ≠ F.connectedComponentMk x := by
-    intro he
-    have he' : F.connectedComponentMk v = F.connectedComponentMk x := huv'.symm.trans he
-    have ho : Odd (F.connectedComponentMk v).supp.ncard := by rw [he']; exact hox
-    exact hno ⟨v, y, hvy, ho, hoy, fun h => hne (he'.symm.trans h)⟩
-  have hdeg : ∀ z, F.degree z = 2 := degree_deleteEdges_eq_two hcub hN
-  have hcyc : F.IsCycles := by
-    intro z _
-    rw [Set.ncard_eq_toFinset_card', ← neighborFinset_def, card_neighborFinset_eq_degree, hdeg]
-  have hnb : ∀ z, (F.neighborSet z).Nonempty := by
-    intro z
-    obtain ⟨w, hw⟩ : (F.neighborFinset z).Nonempty := by
-      rw [← Finset.card_pos, card_neighborFinset_eq_degree, hdeg]
-      decide
-    exact ⟨w, (mem_neighborFinset _ _ _).mp hw⟩
-  obtain ⟨g, hg⟩ := matching_except hcyc hnb h2 hox hoy hne
-  obtain ⟨f, hfu, hf⟩ := use_middle hcyc huv hux huy g hg
-  have hu : Away x y u :=
-    ⟨fun h => hux (congrArg F.connectedComponentMk h), fun h => huy (congrArg F.connectedComponentMk h)⟩
-  exact switch hcub hbr hN hxu hvy hu f hfu hf
+  have hux : F.connectedComponentMk u ≠ F.connectedComponentMk x := fun he => by
+    have e := (ConnectedComponent.connectedComponentMk_eq_of_adj huv).symm.trans he
+    exact hno ⟨v, y, hvy, e ▸ hox, hoy, e ▸ hne⟩
+  have hn2 : ∀ z, (F.neighborSet z).ncard = 2 := fun z => by
+    rw [Set.ncard_eq_toFinset_card', ← neighborFinset_def, card_neighborFinset_eq_degree,
+      degree_deleteEdges_eq_two hcub hN]
+  have hu : Away x y u := ⟨fun h => hux (h ▸ rfl), fun h => huy (h ▸ rfl)⟩
+  obtain ⟨g, hgu, hg⟩ := matching_except (fun z _ => hn2 z)
+    (fun z => Set.nonempty_of_ncard_ne_zero (by simp [hn2])) h2 hox hoy hne huv hux huy hu
+  exact switch hcub hbr hN hxu hvy hu g hgu hg
 
 end FanRaspaudShortPath
 

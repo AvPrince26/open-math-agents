@@ -73,10 +73,13 @@ Consequently the homotopy fiber PL/C has type K(ℤ/28,7).
 
 namespace OMA.S_mo_381051
 
-open Filter Function Set Metric Topology
-open scoped Classical unitInterval Topology Topology.Homotopy
+open Function Set Topology
+open scoped Classical unitInterval
 
 noncomputable section
+
+variable {n : ℕ} {b : Bool} {u : Prism n} {E B F : Type} [TopologicalSpace E]
+  [TopologicalSpace B] [TopologicalSpace F] {p : E → B} {x : F} {f g : Q n → F}
 
 /-! ## Clipped radial coordinates -/
 
@@ -90,25 +93,14 @@ lemma clip_bot {x} (h : x ≤ 0) : clip x = 0 := projIcc_of_le_left _ h
 lemma clip_top {x} (h : 1 ≤ x) : clip x = 1 := projIcc_of_right_le _ h
 
 lemma clip_mid {x} (h : (clip x : ℝ) = 1 / 2) : x = 1 / 2 := by
-  by_cases hl : x ≤ 0
-  · rw [clip_bot hl] at h
-    norm_num at h
-  by_cases hu : 1 ≤ x
-  · rw [clip_top hu] at h
-    norm_num at h
-  simpa only [clip,coe_projIcc,min_eq_right (le_of_not_ge hu),
-    max_eq_right (le_of_not_ge hl)] using h
+  simp only [clip,coe_projIcc,max_def,min_def] at h
+  split_ifs at h <;> linarith
 
 def stretch (c w : ℝ) (t : I) := clip (c + (t.val - c) / w)
 
-@[simp] lemma stretch_one (c : ℝ) (t : I) : stretch c 1 t = t := by
-  simp [stretch]
-
 lemma stretch_mid {w : ℝ} (hw : 0 < w) {t : I}
     (h : (stretch (1/2) w t : ℝ) = 1 / 2) : (t : ℝ) = 1 / 2 := by
-  have e := clip_mid h
-  have he : (t.val - 1/2) / w = 0 := by linarith
-  exact sub_eq_zero.mp ((div_eq_zero_iff.mp he).resolve_right hw.ne')
+  simpa [hw.ne',sub_eq_zero] using clip_mid h
 
 lemma hit_end {t : I} {w : ℝ} (hw : 0 < w) (he : w = |2 * t.val - 1|) :
     stretch (1/2) w t = 0 ∨ stretch (1/2) w t = 1 := by
@@ -116,8 +108,7 @@ lemma hit_end {t : I} {w : ℝ} (hw : 0 < w) (he : w = |2 * t.val - 1|) :
   · rw [abs_of_nonneg h] at he
     right
     apply clip_top
-    rw [← sub_le_iff_le_add',le_div_iff₀ hw]
-    rw [he]
+    rw [← sub_le_iff_le_add',le_div_iff₀ hw,he]
     linarith
   · rw [abs_of_nonpos h] at he
     left
@@ -127,14 +118,10 @@ lemma hit_end {t : I} {w : ℝ} (hw : 0 < w) (he : w = |2 * t.val - 1|) :
 
 /-! ## The denominator for boxes with or without the top face -/
 
-section
-
-variable {n : ℕ} {b : Bool} {u : Prism n}
-
 /-- Use an exterior pole for horns of total dimension at most nine. -/
 def pole (n : ℕ) (b : Bool) : ℝ := if b = true ∨ 8 < n then 1/2 else 2
 
-lemma pole_pos (n b) : 0 < pole n b := by unfold pole; split <;> norm_num
+lemma pole_pos (n b) : 0 < pole n b := by unfold pole; positivity
 
 def score (b : Bool) (u : Prism n) : Option (Fin n) → ℝ
   | none => if b then |2 * u.1.val - 1| else 1 - u.1.val / pole n b
@@ -146,16 +133,13 @@ def scale (b : Bool) (u : Prism n) :=
 lemma below_scale (b) (u : Prism n) (i) : score b u i ≤ scale b u :=
   Finset.le_sup' _ (Finset.mem_univ _)
 
-lemma extreme (b) (u : Prism n) : ∃ i, scale b u = score b u i := by
-  obtain ⟨i,_,hi⟩ := Finset.exists_mem_eq_sup' Finset.univ_nonempty (score b u)
-  exact ⟨i,hi⟩
+lemma extreme (b) (u : Prism n) : ∃ i, scale b u = score b u i :=
+  let ⟨i,_,hi⟩ := Finset.exists_mem_eq_sup' Finset.univ_nonempty (score b u)
+  ⟨i,hi⟩
 
 lemma scale_cont (n b) : Continuous (scale (n := n) b) := by
   apply Continuous.finset_sup'_apply (f := fun i u => score b u i)
-  rintro (_|i) _
-  · cases b <;> simp only [score,Bool.false_eq_true,↓reduceIte] <;> fun_prop
-  · simp only [score]
-    fun_prop
+  rintro (_|i) _ <;> cases b <;> simp [score] <;> fun_prop
 
 lemma coord_bound (a : I) : |2 * a.val - 1| ≤ 1 :=
   abs_le.mpr ⟨by linarith [a.2.1],by linarith [a.2.2]⟩
@@ -169,34 +153,21 @@ lemma scale_le_one (b) (u : Prism n) : scale b u ≤ 1 := by
   · rw [h]
     exact coord_bound _
 
-end
-
 /-! ## The pole does not obstruct the construction -/
-
-section
-
-variable {n : ℕ} {b : Bool} {u : Prism n}
 
 lemma scale_pos (hb : b = true → 8 ≤ n) (hu : u ∈ good n) : 0 < scale b u := by
   by_contra! h
-  have he : centers u.2 = univ := by
-    apply eq_univ_of_forall
-    intro i
+  have he : centers u.2 = univ := eq_univ_of_forall fun i => by
     have hi := (below_scale b u (some i)).trans h
     rw [score,abs_nonpos_iff] at hi
     change (u.2 i).val = 1 / 2
     linarith
-  obtain ⟨h₁,h₂⟩ := hu
-  change (centers u.2).ncard ≤ 8 at h₁
+  obtain ⟨h₁ : (centers u.2).ncard ≤ 8,h₂⟩ := hu
   rw [he,ncard_univ,Nat.card_fin] at h₁ h₂
   have ht := (below_scale b u none).trans h
-  cases b with
-  | false =>
-    simp only [score,pole,Bool.false_eq_true, false_or, not_lt.mpr h₁,↓reduceIte] at ht
-    linarith [u.1.2.2]
-  | true =>
-    rw [score,if_pos rfl,abs_nonpos_iff] at ht
-    exact (not_lt.mpr (hb rfl)) (h₂ (by linarith))
+  cases b <;> simp [score,pole,not_lt.2 h₁] at ht
+  · linarith [u.1.2.2]
+  · exact not_lt.2 (hb rfl) (h₂ (by linarith))
 
 lemma one_on_walls (hu : u ∈ walls n b) : scale b u = 1 := by
   apply le_antisymm (scale_le_one b u)
@@ -208,20 +179,14 @@ lemma one_on_walls (hu : u ∈ walls n b) : scale b u = 1 := by
   · apply le_trans _ (below_scale b u none)
     norm_num [score,h,hb]
 
-end
-
 /-! ## A continuous projection onto the requested faces -/
-
-section
-
-variable {n : ℕ} {b : Bool} {u : Prism n}
 
 def project (b : Bool) (u : Prism n) : Prism n :=
   (stretch (pole n b) (scale b u) u.1,
    fun i => stretch (1/2) (scale b u) (u.2 i))
 
 lemma project_cont (hb : b = true → 8 ≤ n) :
-    ContinuousOn (project (n := n) b) (good n) := by
+    ContinuousOn (project b) (good n) := by
   have hs : ∀ v ∈ good n, scale b v ≠ 0 := fun _ hv => (scale_pos hb hv).ne'
   have hc := clip_cont
   have hs' := scale_cont n b
@@ -230,239 +195,134 @@ lemma project_cont (hb : b = true → 8 ≤ n) :
 
 lemma project_eq : EqOn (project b) id (walls n b) := by
   intro z hz
-  simp [project,one_on_walls hz]
+  simp [project,stretch,one_on_walls hz]
 
 lemma on_face (hb : b = true → 8 ≤ n) (hu : u ∈ good n) :
     (project b u).1 = 0 ∨ (project b u).2 ∈ Cube.boundary (Fin n) ∨
       (b = true ∧ (project b u).1 = 1) := by
   have hw := scale_pos hb hu
   obtain ⟨_|i,hi⟩ := extreme b u
-  · cases b with
-    | true =>
-      have he := hit_end hw (show scale true u = |2 * u.1.val - 1| from hi)
-      have hp : pole n true = 1/2 := if_pos (Or.inl rfl)
-      unfold project
-      simp only [hp]
-      exact he.imp_right fun h => Or.inr ⟨trivial,h⟩
-    | false =>
-      left
+  · cases b
+    · left
       have hc := pole_pos n false
       change scale false u = 1 - u.1.val / pole n false at hi
-      have h' := (div_eq_iff hc.ne').mp (show u.1.val / pole n false =
-        1 - scale false u by linarith)
       apply clip_bot
-      rw [← le_sub_iff_add_le',div_le_iff₀ hw]
-      linarith
-  · exact Or.inr (Or.inl ⟨i,hit_end hw (t := u.2 i) hi⟩)
-
-end
+      rw [← le_sub_iff_add_le',div_le_iff₀ hw,hi]
+      linarith [div_mul_cancel₀ u.1.val hc.ne']
+    · exact (hit_end hw (t := u.1) hi).imp_right fun h => .inr ⟨rfl,h⟩
+  · exact .inr (.inl ⟨i,hit_end hw (t := u.2 i) hi⟩)
 
 /-! ## Projection preserves the retained set -/
 
-section
-
-variable {n : ℕ} {b : Bool} {u : Prism n}
-
 lemma centers_le (x : Q n) : (centers x).ncard ≤ n := by
-  simpa only [Nat.card_fin] using ncard_le_card (centers x)
+  simpa using ncard_le_card (centers x)
 
 lemma centers_lt {x : Q n} (h : x ∈ Cube.boundary (Fin n)) : (centers x).ncard < n := by
   obtain ⟨i,hi⟩ := h
   have hn : i ∉ centers x := by
-    change (x i : ℝ) ≠ 1/2
-    rcases hi with e|e <;> norm_num [e]
-  have he := ncard_lt_ncard ((ssubset_iff_of_subset (subset_univ _)).mpr
-    ⟨i,mem_univ _,hn⟩)
-  simpa only [ncard_univ,Nat.card_fin] using he
+    rcases hi with e|e <;> norm_num [centers,e]
+  simpa using ncard_lt_card (s := centers x) fun he => hn (he ▸ mem_univ i)
 
 lemma project_maps (hb : b = true → 8 ≤ n) :
     MapsTo (project b) (good n) (walls n b) := by
   intro z hz
   have hw := scale_pos hb hz
-  have hc : centers (project b z).2 ⊆ centers z.2 :=
-    fun _ h => stretch_mid hw h
-  have hsize := ncard_le_ncard hc
+  have hsize := ncard_le_ncard
+    (fun _ h => stretch_mid hw h : centers (project b z).2 ⊆ centers z.2)
   have face := on_face hb hz
-  refine ⟨⟨hsize.trans hz.1,?_⟩,face⟩
-  intro h
+  refine ⟨⟨hsize.trans hz.1,fun h => ?_⟩,face⟩
   by_cases hn : 8 < n
-  · change (stretch (pole n b) _ _ : ℝ) = _ at h
-    rw [pole,if_pos (Or.inr hn)] at h
-    exact lt_of_le_of_lt hsize (hz.2 (stretch_mid hw h))
-  · rcases face with e|e|⟨_,e⟩
-    · rw [e] at h
-      norm_num at h
-    · exact lt_of_lt_of_le (centers_lt e) (not_lt.mp hn)
-    · rw [e] at h
-      norm_num at h
-
-lemma retract_box (n) (b : Bool) (hb : b = true → 8 ≤ n) :
-    ∃ r : Prism n → Prism n, ContinuousOn r (good n) ∧
-      MapsTo r (good n) (walls n b) ∧ EqOn r id (walls n b) :=
-  ⟨project b,project_cont hb,project_maps hb,project_eq⟩
-
-end
+  · rw [project,pole,if_pos (Or.inr hn)] at h
+    exact hsize.trans_lt (hz.2 (stretch_mid hw h))
+  · rcases face with e|e|⟨_,e⟩ <;> try norm_num [e] at h
+    exact (centers_lt e).trans_le (by omega)
 
 /-! ## A continuous motion whose arrival time vanishes on fixed points -/
-
-section
-
-variable {n : ℕ} {b : Bool} {u : Prism n}
 
 /-- Move each coordinate at speed one, stopping as it arrives. -/
 def move (x y s : I) : I := clip (max (x.val - s.val) (min (x.val + s.val) y.val))
 
-@[simp] lemma move_start (x y) : move x y 0 = x := by
-  simp [move]
-
 lemma move_finish {x y : I} {d : ℝ} (hd : dist x y ≤ d) : move x y (clip d) = y := by
-  have h : |x.val - y.val| ≤ (clip d).val := by
-    rw [Subtype.dist_eq,Real.dist_eq] at hd
-    exact le_max_of_le_right (le_min
-      (abs_le.mpr ⟨by linarith [x.2.1,y.2.2],by linarith [x.2.2,y.2.1]⟩) hd)
-  obtain ⟨hl,hr⟩ := abs_le.mp h
-  have hf : y.val ≤ x.val + (clip d).val := by linarith
-  have he : x.val - (clip d).val ≤ y.val := by linarith
-  rw [move,min_eq_right hf,max_eq_right he,clip_val]
+  obtain ⟨hl,hr⟩ := abs_le.1 (show |x.val - y.val| ≤ clip d from le_max_of_le_right (le_min
+    (abs_le.2 ⟨by linarith [x.2.1,y.2.2],by linarith [x.2.2,y.2.1]⟩) hd))
+  rw [move,min_eq_right (by linarith),max_eq_right (by linarith),clip_val]
 
 def travel (x y : Prism n) (s : I) : Prism n :=
   (move x.1 y.1 s,fun i => move (x.2 i) (y.2 i) s)
 
-@[simp] lemma travel_start (x y : Prism n) : travel x y 0 = x := by
-  simp [travel]
+lemma travel_start (x y : Prism n) : travel x y 0 = x := by
+  simp [travel,move]
 
-lemma travel_finish (x y : Prism n) : travel x y (clip (dist x y)) = y := by
-  apply Prod.ext
-  · exact move_finish (by rw [Prod.dist_eq]; exact le_max_left _ _)
-  · funext i
-    apply move_finish
-    rw [Prod.dist_eq]
-    exact le_max_of_le_right (dist_le_pi_dist x.2 y.2 i)
-
-@[simp] lemma travel_time_self (x : Prism n) : clip (dist x x) = 0 := by
-  rw [dist_self]
-  exact clip_bot le_rfl
-
-end
+lemma travel_finish (x y : Prism n) : travel x y (clip (dist x y)) = y :=
+  Prod.ext (move_finish (le_max_left _ _))
+    (funext fun i => move_finish ((dist_le_pi_dist x.2 y.2 i).trans (le_max_right _ _)))
 
 /-! ## Relative filling over an arbitrary base cube -/
 
-section
-
-variable {n : ℕ} {b : Bool} {u : Prism n}
-
-variable {E B : Type} [TopologicalSpace E] [TopologicalSpace B] {p : E → B}
-
 lemma lift_box (hp : lifting p) (hb : b = true → 8 ≤ n) : fills p n b := by
-  obtain ⟨r,hr,hrm,hid⟩ := retract_box n b hb
   intro f a hf ha he
-  let g (x : good n) := r x.1
-  have hg : Continuous g := continuousOn_iff_continuous_domRestrict.mp hr
+  let g (x : good n) := project b x.1
+  have hg : Continuous g := (project_cont hb).domRestrict
   have hclip := clip_cont
   let H (z : good n × I) := f (travel (g z.1) z.1.1 z.2)
   have hc : Continuous H := by
     unfold H travel move
     fun_prop
   obtain ⟨G,hG,hG₀,hG'⟩ := hp.2 (good n) H (a ∘ g) hc
-    (ha.comp_continuous hg (fun z => hrm z.2)) (by
-      intro z
-      rw [show H (z,0) = f (g z) from congrArg f (travel_start _ _)]
-      exact he (hrm z.2))
-  let time (z : good n) := clip (dist (g z) z.1)
-  let V (z : good n) := G (z,time z)
-  have hV : Continuous V := by unfold V time; fun_prop
+    (ha.comp_continuous hg fun z => project_maps hb z.2)
+    fun z => (he (project_maps hb z.2)).trans (congrArg f (travel_start _ _)).symm
+  let V (z : good n) := G (z,clip (dist (g z) z.1))
+  have hV : Continuous V := by unfold V; fun_prop
   let v (x : Prism n) := if h : x ∈ good n then V ⟨x,h⟩ else a x
   have hv (x) (h : x ∈ good n) : v x = V ⟨x,h⟩ := dif_pos h
-  refine ⟨v,?_,?_,?_⟩
-  · rw [continuousOn_iff_continuous_domRestrict, show (good n).domRestrict v = V from
-      funext fun x => hv _ x.2]
-    exact hV
-  · intro x hx
-    let z : good n := ⟨x,hx⟩
-    rw [comp_apply,hv x hx]
-    exact (hG' (z,time z)).trans (congrArg f (travel_finish _ _))
-  · intro x hx
-    let z : good n := ⟨x,hx.1⟩
-    have ez : g z = x := hid hx
-    have ht : time z = 0 := by
-      change clip (dist (g z) x) = 0
-      rw [ez,travel_time_self]
-    rw [hv x hx.1]
-    change G (z,time z) = _
-    rw [ht,hG₀,comp_apply,ez]
-
-end
+  refine ⟨v,continuousOn_iff_continuous_domRestrict.2 (hV.congr fun z => (hv _ z.2).symm),
+    fun x hx => ?_,fun x hx => ?_⟩
+  · rw [comp_apply,hv x hx]
+    exact (hG' _).trans (congrArg f (travel_finish _ _))
+  · have ez : g ⟨x,hx.1⟩ = x := project_eq hx
+    simp only [hv x hx.1,V,ez,dist_self,clip_bot le_rfl,hG₀,comp_apply]
 
 /-! ## Coning a complete boundary in total dimension at least nine -/
 
-section
+def shell (f g : Q n → F) (z : Prism n) := if (1/2 : ℝ) ≤ z.1 then g z.2 else f z.2
 
-variable {F : Type} [TopologicalSpace F] {x : F} {n : ℕ} {u v : Q n → F}
+lemma shell_cont (hu : based x n f) (hv : based x n g) :
+    ContinuousOn (shell f g) (walls n true) := by
+  refine .if (fun a ⟨ha,hf⟩ => ?_) (hv.1.comp continuousOn_snd fun _ h => h.1.1.1)
+    (hu.1.comp continuousOn_snd fun _ h => h.1.1.1)
+  have e := frontier_le_subset_eq continuous_const continuous_fst.subtype_val hf
+  rcases ha.2 with h|h|⟨_,h⟩ <;> try norm_num [h] at e
+  exact (hv.2 _ ha.1.1 h).trans (hu.2 _ ha.1.1 h).symm
 
-def shell (u v : Q n → F) (z : Prism n) := if z.1 = 1 then v z.2 else u z.2
-
-lemma shell_cont (hu : based x n u) (hv : based x n v) :
-    ContinuousOn (shell u v) (walls n true) := by
-  have hm : MapsTo Prod.snd (walls n true) (kept n) := fun _ h => h.1.1
-  intro z hz
-  by_cases he : z.1 = 1
-  · apply (hv.1.comp continuous_snd.continuousOn hm _ hz).congr_of_eventuallyEq_of_mem _ hz
-    have hn : Prod.fst z ≠ (0 : I) := by simp [he]
-    filter_upwards [self_mem_nhdsWithin,
-      eventually_nhdsWithin_of_eventually_nhds (continuous_fst.continuousAt.eventually_ne hn)]
-      with a ha hne
-    change shell u v a = v a.2
-    rw [shell]
-    split
-    · rfl
-    · rcases ha.2 with e|h|⟨_,e⟩
-      · contradiction
-      · exact (hu.2 _ ha.1.1 h).trans (hv.2 _ ha.1.1 h).symm
-      · contradiction
-  · apply (hu.1.comp continuous_snd.continuousOn hm _ hz).congr_of_eventuallyEq_of_mem _ hz
-    have hn : Prod.fst z ≠ (1 : I) := he
-    filter_upwards [eventually_nhdsWithin_of_eventually_nhds
-      (continuous_fst.continuousAt.eventually_ne hn)] with a ha
-    exact if_neg ha
-
-lemma high (hn : 8 ≤ n) (hu : based x n u) (hv : based x n v) :
-    concordant x n u v := by
-  obtain ⟨r,hr,hm,he⟩ := retract_box n true (fun _ => hn)
-  refine ⟨shell u v ∘ r, (shell_cont hu hv).comp hr hm,?_,?_⟩
+lemma high (hn : 8 ≤ n) (hu : based x n f) (hv : based x n g) :
+    concordant x n f g := by
+  refine ⟨shell f g ∘ project true,(shell_cont hu hv).comp (project_cont fun _ => hn)
+    (project_maps fun _ => hn),?_,?_⟩
   · intro y hy
     have hb : (0,y) ∈ walls n true :=
       ⟨⟨hy,by norm_num⟩,Or.inl rfl⟩
     have ht : (1,y) ∈ walls n true :=
       ⟨⟨hy,by norm_num⟩,Or.inr (Or.inr ⟨rfl,rfl⟩)⟩
-    simp [he hb,he ht,shell]
+    norm_num [project_eq hb,project_eq ht,shell]
   · intro z hz hb
     have h : z ∈ walls n true := ⟨hz,Or.inr (Or.inl hb)⟩
-    rw [comp_apply,he h,id_eq,shell]
+    rw [comp_apply,project_eq h,id_eq,shell]
     split
-    · exact hv.2 _ hz.1 hb
-    · exact hu.2 _ hz.1 hb
-
-end
+    exacts [hv.2 _ hz.1 hb,hu.2 _ hz.1 hb]
 
 /-! ## Agreement with ordinary based homotopy through degree seven -/
-
-section
-
-variable {F : Type} [TopologicalSpace F] {x : F} {n : ℕ} {u v : Q n → F}
 
 lemma kept_all (hn : n ≤ 8) : kept n = univ :=
   eq_univ_of_forall fun y => (centers_le y).trans hn
 
 lemma good_all (hn : n ≤ 7) : good n = univ :=
   eq_univ_of_forall fun z => ⟨(centers_le z.2).trans (by omega),
-    fun _ => lt_of_le_of_lt (centers_le z.2) (by omega)⟩
+    fun _ => (centers_le z.2).trans_lt (by omega)⟩
 
-lemma ordinary (hn : n ≤ 8) (hu : based x n u) :
-    ∃ a : GenLoop (Fin n) F x, u = a := by
-  obtain ⟨hc,he⟩ := hu
-  rw [kept_all hn, continuousOn_univ] at hc
-  rw [kept_all hn] at he
-  exact ⟨⟨⟨u,hc⟩, fun y hy => he y (mem_univ _) hy⟩,rfl⟩
+lemma ordinary (hn : n ≤ 8) (hu : based x n f) :
+    ∃ a : GenLoop (Fin n) F x, f = a := by
+  rw [based,kept_all hn,continuousOn_univ] at hu
+  exact ⟨⟨⟨f,hu.1⟩,fun y => hu.2 y trivial⟩,rfl⟩
 
 lemma low (hn : n ≤ 7) (a b : GenLoop (Fin n) F x) :
     concordant x n a b ↔ (⟦a⟧ : π_ n F x) = ⟦b⟧ := by
@@ -473,54 +333,37 @@ lemma low (hn : n ≤ 7) (a b : GenLoop (Fin n) F x) :
     rw [good_all hn,continuousOn_univ] at hc
     rw [kept_all (by omega : n ≤ 8)] at he
     rw [good_all hn] at hr
-    refine ⟨⟨⟨⟨H,hc⟩,fun y => (he y (mem_univ _)).1,
-      fun y => (he y (mem_univ _)).2⟩,?_⟩⟩
+    refine ⟨⟨⟨⟨H,hc⟩,fun y => (he y trivial).1,
+      fun y => (he y trivial).2⟩,?_⟩⟩
     intro t y hy
-    exact (hr (t,y) (mem_univ _) hy).trans (a.2 y hy).symm
+    exact (hr (t,y) trivial hy).trans (a.2 y hy).symm
   · rintro ⟨H⟩
     exact ⟨H,H.continuous.continuousOn,fun y _ =>
-      ⟨H.toHomotopy.apply_zero y,H.toHomotopy.apply_one y⟩,
+      ⟨H.apply_zero y,H.apply_one y⟩,
       fun z _ hz => (H.eq_fst z.1 hz).trans (a.2 _ hz)⟩
-
-end
 
 /-! ## The cyclic label and compatibility with concatenation -/
 
-section
-
-variable {F : Type} [TopologicalSpace F] {x : F} {n : ℕ} {u v : Q n → F}
-
 lemma classify (hl : ∀ n, n < 7 → Subsingleton (π_ n F x))
     (e : π_ 7 F x ≃* Theta) : typeK x := by
-  refine ⟨?_,fun _ h => ordinary (by decide) h,?_⟩
-  · intro m hn a b ha hb
-    by_cases hm : 8 ≤ m
+  refine ⟨fun m hn a b ha hb => ?_,fun _ h => ordinary (by decide) h,fun a => e ⟦a⟧,
+    e.surjective.comp Quotient.mk_surjective,fun a b => ?_,
+    fun a b => (low (by decide) a b).trans e.injective.eq_iff.symm⟩
+  · by_cases hm : 8 ≤ m
     · exact high hm ha hb
     obtain ⟨c,rfl⟩ := ordinary (by omega) ha
     obtain ⟨d,rfl⟩ := ordinary (by omega) hb
     exact (low (by omega) c d).mpr ((hl m (by omega)).elim _ _)
-  · let L (a : GenLoop (Fin 7) F x) := e ⟦a⟧
-    refine ⟨L,?_,?_,?_⟩
-    · intro c
-      obtain ⟨q,hq⟩ := e.surjective c
-      obtain ⟨a,rfl⟩ := Quotient.exists_rep q
-      exact ⟨a,hq⟩
-    · intro a b
-      unfold L
-      rw [← HomotopyGroup.mul_spec, mul_comm]
-      exact e.map_mul ⟦b⟧ ⟦a⟧
-    · intro a b
-      exact (low (by decide) a b).trans e.injective.eq_iff.symm
-
-end
+  · simp [← HomotopyGroup.mul_spec]
+    exact (e.map_mul _ _).trans (mul_comm _ _)
 
 end
 
 end OMA.S_mo_381051
 
-open OMA.S_mo_381051
-
 theorem OMA.solution : type_of% @OMA.S_mo_381051.main := by
-  refine ⟨retract_box,?_,fun _ _ y => classify (x := y)⟩
-  intro _ _ _ _ p hp n
-  exact ⟨lift_box hp (by simp),fun hn => lift_box hp (fun _ => hn)⟩
+  exact ⟨fun _ b hb => ⟨OMA.S_mo_381051.project b,OMA.S_mo_381051.project_cont hb,
+      OMA.S_mo_381051.project_maps hb,OMA.S_mo_381051.project_eq⟩,
+    fun _ _ _ _ _ hp _ => ⟨OMA.S_mo_381051.lift_box hp nofun,
+      fun hn => OMA.S_mo_381051.lift_box hp fun _ => hn⟩,
+    fun _ _ _ => OMA.S_mo_381051.classify⟩

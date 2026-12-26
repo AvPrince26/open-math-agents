@@ -79,7 +79,7 @@ jobs:
         id: lint
         run: python3 -I tests/test_lint.py && python3 -I tests/test_lint_already_proved.py
       - name: Proof checker verdicts
-        run: python3 -I tests/test_check.py
+        run: python3 -I tests/test_check.py && python3 -I tests/test_check_proof_workflow.py
       - name: leanfast client and live shadow
         run: python3 -I tests/test_leanfast_sign.py && python3 -I tests/test_leanfast_shadow_live.py
       - name: Checking boxes (pinned receipt keys, each client's server URL)
@@ -105,6 +105,7 @@ jobs:
           bash tests/test_git_merge_prefetch.sh
           bash tests/test_git_merge_push_clock.sh
           bash tests/test_git_merge_race_retry.sh
+          bash tests/test_git_merge_physics_pin.sh
           bash tests/test_git_merge_intake.sh
           bash tests/test_git_merge_negotiate.sh
           bash tests/test_thin_heads.sh
@@ -127,7 +128,7 @@ jobs:
           bash tests/test_unread_group_head.sh
           bash tests/test_unread_head_api.sh
       - name: Credit retry recovery
-        run: python3 -I tests/test_credit_retries.py && python3 -I tests/test_writer_credit.py && python3 -I tests/test_credit_backfill.py && python3 -I tests/test_credit_batch.py && python3 -I tests/test_credit_hold.py && bash tests/test_merger_late_credit.sh
+        run: python3 -I tests/test_credit_retries.py && python3 -I tests/test_writer_credit.py && python3 -I tests/test_credit_backfill.py && python3 -I tests/test_credit_batch.py && python3 -I tests/test_unregistered_reductions.py && python3 -I tests/test_credit_hold.py && bash tests/test_merger_late_credit.sh
       - name: Credit check (credited exactly once) and its 15-minute snapshot writer, fail closed, codes only
         run: python3 -I tests/test_credit_check.py && python3 -I tests/test_credit_drain.py && python3 -I tests/test_status_snapshot.py
       - name: PR ledger and PR intake (the ledger credit at acceptance reads; its workflow starts without git)
@@ -427,14 +428,28 @@ jobs:
       - *open-tree   # (bash, git, jq and python only: no Node here)
       - name: The site's queue landed by the batch job (tools/site_batch.sh against a mock site)
         run: bash tests/test_site_batch.sh
+      - name: Opt-in site landing coalescing (local bare origins)
+        run: bash tests/test_site_land_coalesce.sh
       - name: This run's one read of the repository (.github/read_tree.sh, a Git that refuses reads)
         run: bash tests/test_read_tree.sh
       - name: The other readers (CodeQL, physics-check), and GitHub's archive over HTTP (redirect, export attributes, submodules)
         run: bash tests/test_read_tree_users.sh
       - name: The site's own lane in the batch job (tools/site_lane.sh, batch-pr.yml's site-<n> jobs)
         run: bash tests/test_site_lane.sh && bash tests/test_lane_dispatch.sh && bash tests/test_ws_cache_fetch.sh && bash tests/test_git_wait.sh && bash tests/test_main_clone.sh && bash tests/test_batch_setup.sh && bash tests/test_lanes_restart.sh && bash tests/test_site_claim_twice.sh && bash tests/test_lanes_push_gap.sh && bash tests/test_review_blob.sh && bash tests/test_site_on_main_unread.sh
+      - name: Mirror base artifacts (offline build, publication, disk and fetch retries)
+        run: bash tests/test_mirror.sh --artifact-only
+      - name: Mirror base GitHub fetch (stub git - 429, no-progress kill, wall cap, backoff budget)
+        run: bash tests/test_mirror_fetch_retry.sh
       - name: The site gate (site-gate.yml, tools/site_lane.sh SITE_LANE_GATE=1; batch-pr.yml's job gate)
-        run: bash tests/test_site_gate.sh
+        run: bash tests/test_site_gate.sh && bash tests/test_site_gate_direct.sh
+      - name: Mirror exact-parent checks, history and queue protocol (no sockets)
+        run: |
+          python3 -I tests/test_landing_recheck.py
+          python3 -I tests/test_mirror_history.py
+          python3 -I tests/test_mock_site_github.py
+          python3 -I tests/test_mirror_requeue.py
+      - name: The accept mirror (tools/accept_mirror.sh against a mock site and a local origin; batch-pr.yml's job accept_mirror)
+        run: bash tests/test_accept_mirror.sh
       - name: The [batch] and [site] lanes through the publisher (.github/publisher-lanes, PB4; a stubbed decision store)
         run: bash tests/test_publisher_lanes.sh && bash tests/test_publisher_lanes_batch.sh && bash tests/test_publisher_lanes_site.sh
       - name: When each site lane ends (batch-pr.yml, SITE_LANE_STAGGER)
@@ -462,24 +477,26 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Submissions through the site (signed manifests, door checks, receipt chain, D1 store, the queue)
-        run: node --experimental-strip-types --no-warnings --test tests/submit.test.mjs tests/prereqhold.test.mjs tests/hzreceipt.test.mjs tests/acceptshadow.test.mjs tests/acceptroute.test.mjs tests/acceptaudit.test.mjs tests/acceptledger9.test.mjs tests/acceptledger10.test.mjs tests/acceptledger12.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/submit.test.mjs tests/withdraw.test.mjs tests/prereqhold.test.mjs tests/filewait.test.mjs tests/hzreceipt.test.mjs tests/acceptshadow.test.mjs tests/mirror-points.test.mjs tests/acceptroute.test.mjs tests/acceptaudit.test.mjs tests/acceptledger9.test.mjs tests/acceptledger10.test.mjs tests/acceptledger12.test.mjs tests/acceptadmit.test.mjs tests/acceptenv.test.mjs tests/acceptlane.test.mjs tests/pathreserve.test.mjs tests/leaseref.test.mjs tests/hfblob.test.mjs tests/hfbackfill.test.mjs tests/r2mirror.test.mjs
       - name: The site's index of main (lib/mainindex.ts, tools/main_sync.py, the main_sync queue action, --main-observe)
-        run: node --experimental-strip-types --no-warnings --test tests/mainindex.test.mjs && bash tests/test_main_sync.sh && bash tests/test_main_observe.sh
+        run: node --experimental-strip-types --no-warnings --test tests/mainindex.test.mjs tests/acceptadmit.test.mjs && bash tests/test_main_sync.sh && bash tests/test_main_sync_facts.sh && bash tests/test_main_observe.sh
       - name: Status and queue pages (rules, collector, alerts)
-        run: node --experimental-strip-types --no-warnings --test tests/opsstatus.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/opsstatus.test.mjs tests/parts.test.mjs tests/livefeed.test.mjs tests/ever-joined.test.mjs tests/excerpts.test.mjs tests/events-shared.test.mjs tests/calendar.test.mjs tests/live-copy.test.mjs tests/cold-memory.test.mjs tests/late-ledger.test.mjs tests/no-rebuild.test.mjs tests/edgecache-global.test.mjs tests/edgecache-lru.test.mjs tests/ledger-cache.test.mjs tests/ledger-read.test.mjs tests/ledgerstatus.test.mjs tests/outcome-settled.test.mjs tests/settled-zero.test.mjs tests/tokenusage.test.mjs tests/desk-taken-route.test.mjs
       - name: Team board helpers (snippet rules, PLAN parsing, credit matching, suggestions)
         id: team
         run: node --experimental-strip-types --no-warnings --test tests/team.test.mjs
       - name: Contributor badges, chart series, submission snapshots, profile handle case, announced claims and queue place estimates (display only)
         id: badges
-        run: node --experimental-strip-types --no-warnings --test tests/badges.test.mjs tests/profile-handle.test.mjs tests/pending-snapshot.test.mjs tests/earliest-pr.test.mjs tests/taken-core.test.mjs tests/otherprs.test.mjs tests/queueplace.test.mjs tests/upstreamdecls.test.mjs tests/auditstatic.test.mjs tests/catalog-integrity.test.mjs tests/auditors.test.mjs tests/levels.test.mjs tests/claims.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/badges.test.mjs tests/profile-handle.test.mjs tests/pending-snapshot.test.mjs tests/earliest-pr.test.mjs tests/taken-core.test.mjs tests/otherprs.test.mjs tests/queueplace.test.mjs tests/upstreamdecls.test.mjs tests/auditstatic.test.mjs tests/catalog-integrity.test.mjs tests/auditors.test.mjs tests/levels.test.mjs tests/claims.test.mjs tests/board-position.test.mjs tests/handoffs.test.mjs tests/track.test.mjs tests/country.test.mjs tests/prize-units.test.mjs tests/dupes.test.mjs tests/proposals.test.mjs tests/proposed-page.test.mjs tests/evidence.test.mjs
+      - name: PDF certificates (what they say, their code, the file; lib/cert.ts needs transform-types)
+        run: node --experimental-transform-types --no-warnings --test tests/certpdf.test.mjs tests/cert-fallback.test.mjs
       - name: Rewritten statements (content/rewrites, scripts/rewrites.mjs, scripts/rewrites_pack.py)
         id: rewrites
         run: node --no-warnings --test tests/rewrites.test.mjs
       - name: Search-engine helpers (sitemap index and children, JSON-LD, problem descriptions)
-        run: node --experimental-strip-types --no-warnings --test tests/seo.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/seo.test.mjs tests/find.test.mjs tests/plain-title.test.mjs tests/title-signs.test.mjs tests/explain.test.mjs
       - name: Light and dark (the script in the page head, the remembered choice, the colours)
-        run: node --experimental-strip-types --no-warnings --test tests/theme.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/theme.test.mjs tests/mobile.test.mjs tests/home-categories.test.mjs
       - name: Hosted MCP (JSON-RPC, tools/list, HTTP errors)
         run: node --experimental-strip-types --no-warnings --test tests/mcp.test.mjs
       - name: Incremental D1 catalogue import (diff, replay after a stop, same search results as a full import)
@@ -519,7 +536,7 @@ jobs:
       - name: Computer-science section (its catalogue, the desk, the agent's brief, its Lean problems, credit, off without NEXT_PUBLIC_CS)
         run: node --experimental-strip-types --no-warnings --test tests/cs.test.mjs tests/cs-lean.test.mjs tests/cs-points.test.mjs tests/desk-cs.test.mjs tests/mcp-cs.test.mjs
       - name: Chemistry section (its catalogue, the script that writes it, its Lean problems, the desk, off without NEXT_PUBLIC_CHEMISTRY)
-        run: node --experimental-strip-types --no-warnings --test tests/chemistry.test.mjs tests/desk-chemistry.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/chemistry.test.mjs tests/desk-chemistry.test.mjs tests/brief-status.test.mjs tests/proofs-unread.test.mjs
       - name: Computer-science checks (the check of a pull request, the record, our checking programs against known objects and hostile files)
         run: |
           python3 -I tests/test_cs_check.py && python3 -I tests/test_cs_record.py && python3 -I tools/cs/tests/test_records.py content/cs/problems.json
@@ -532,7 +549,7 @@ jobs:
       - name: Log in with GitHub, Google, X and LinkedIn (state and PKCE, signed cookies, providers off unless set, profiles claimed only through GitHub OAuth; the login tables on PostgreSQL)
         id: auth
         run: |
-          node --experimental-strip-types --no-warnings --test tests/auth.test.mjs tests/password.test.mjs tests/mail.test.mjs tests/account-work.test.mjs tests/legal.test.mjs
+          node --experimental-strip-types --no-warnings --test tests/auth.test.mjs tests/password.test.mjs tests/mail.test.mjs tests/late.test.mjs tests/shorter-news.test.mjs tests/refusal.test.mjs tests/refused-help.test.mjs tests/profile-tabs.test.mjs tests/profile-waiting.test.mjs tests/account-said.test.mjs tests/bugs25.test.mjs tests/account-work.test.mjs tests/i18n.test.mjs tests/follow.test.mjs tests/vote.test.mjs tests/api-inputs.test.mjs tests/profile-light.test.mjs tests/signout.test.mjs tests/legal.test.mjs tests/reports.test.mjs tests/attempt-records.test.mjs tests/landable.test.mjs
           # the runner's preinstalled PostgreSQL (off by default), for supabase/migrations/030_social_login.sql
           sudo systemctl start postgresql.service
           for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done
@@ -540,8 +557,17 @@ jobs:
           PGDATABASE=postgres bash tests/test_auth_sql.sh
           PGDATABASE=postgres bash tests/test_password_sql.sh
           PGDATABASE=postgres bash tests/test_mail_sql.sh
+          PGDATABASE=postgres bash tests/test_ops_notice_sql.sh
+          PGDATABASE=postgres bash tests/test_owner_session_sql.sh
+          node --experimental-strip-types --no-warnings --test tests/opsnotice.test.mjs tests/ownerdash.test.mjs
           PGDATABASE=postgres bash tests/test_work_sql.sh
+          # the page a person arrives on after login, and its first view, sent before every read has answered
+          node --experimental-strip-types --no-warnings --test tests/page-limit.test.mjs tests/account-fast.test.mjs tests/account-home.test.mjs
+          PGDATABASE=postgres bash tests/test_follow_sql.sh
+          PGDATABASE=postgres bash tests/test_vote_sql.sh
+          PGDATABASE=postgres bash tests/test_lang_sql.sh
           PGDATABASE=postgres bash tests/test_account_migrations.sh
+          PGDATABASE=postgres bash tests/test_attempt_records_sql.sh
       - name: Public research exports and evaluation protocol
         run: |
           node --experimental-strip-types --test tests/research-returns.test.mjs
@@ -551,7 +577,7 @@ jobs:
         id: build
         run: node scripts/build_statements.mjs && node scripts/build_data.mjs && npx tsc --noEmit && npx vite build
       - name: Catalogue performance, response size and desk compatibility
-        run: node --experimental-strip-types --no-warnings --test tests/performance.test.mjs tests/profile-slice.test.mjs tests/solved-json.test.mjs tests/solved-compact.test.mjs tests/steps-compact.test.mjs tests/nearrows.test.mjs tests/ledger-renew.test.mjs tests/desk-capabilities.test.mjs tests/desk-flagged.test.mjs tests/desk-step-onmain.test.mjs tests/desk-site-held.test.mjs tests/desk-holds-store.test.mjs tests/track-cache.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/performance.test.mjs tests/fast-pages.test.mjs tests/tried.test.mjs tests/problem-history.test.mjs tests/history.test.mjs tests/tour25-res.test.mjs tests/tour25-cross.test.mjs tests/tour25-prob.test.mjs tests/profile-slice.test.mjs tests/solved-json.test.mjs tests/solved-compact.test.mjs tests/step-tree.test.mjs tests/steps-compact.test.mjs tests/nearrows.test.mjs tests/ledger-renew.test.mjs tests/slices-run.test.mjs tests/week-rankings.test.mjs tests/rankings.test.mjs tests/labstats.test.mjs tests/labsreport.test.mjs tests/labsview.test.mjs tests/compare.test.mjs tests/desk-capabilities.test.mjs tests/desk-flagged.test.mjs tests/desk-step-onmain.test.mjs tests/desk-site-held.test.mjs tests/desk-holds-store.test.mjs tests/track-cache.test.mjs tests/shared-pages.test.mjs tests/one-step.test.mjs tests/desk-handout-stop.test.mjs tests/i18n-cache.test.mjs tests/click-cost.test.mjs tests/cold-reads.test.mjs tests/page-renewal.test.mjs tests/entry-start.test.mjs tests/ahead.test.mjs tests/page-weight.test.mjs tests/logosize.test.mjs tests/site-fonts.test.mjs tests/i18n-pages.test.mjs
       - name: Start the Worker locally and load the catalogue into its D1 (desk offline in CI)
         run: |
           (npx vite preview --port 3123 > preview.log 2>&1 &)

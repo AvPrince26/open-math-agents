@@ -4,17 +4,22 @@
 //   data/gen/cards.json     what lists, filters and sorts need, kept in memory (no statement text)
 //   data/gen/cards.txt      the same, column by column, as lib/catalog.ts imports it
 //   data/gen/site_meta.json the few numbers app/layout.tsx shows on every page, so that it need not load the catalogue
+//   data/gen/page_counts.json the numbers of /map and /live/queue that change only with a build, for the same reason
 //   data/gen/catalog.sql    core sources: statements, Lean, full-text index, upstream Lean files (one row per problem)
 //   data/gen/catalog-mo.sql the MathOverflow long tail, packed ~20 questions per row with a contentless full-text
 //                           index, so loading 20,000+ questions writes about 2,000 rows instead of 70,000
 //   public/map-data.json    the map's static layer, served as a static file (no Worker request)
+//   public/map-squares.json, map-titles.json: the same in two files, the squares first (lib/mapdata.ts)
 // Run after scripts/build_statements.mjs. Usage: node scripts/build_data.mjs
+import { oneByteJson } from "./onebyte.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { levels } from "../lib/levelcore.ts";
+import { countReviews } from "../lib/reviewcounts.ts";
+import { mapFiles } from "../lib/mapdata.ts";
 import { csLeanRows } from "./cs_lean_rows.mjs";
 import { chemistryRows } from "./chemistry_rows.mjs";
 import { applyRewrites, loadRewrites } from "./rewrites.mjs";
@@ -334,7 +339,8 @@ fs.writeFileSync(path.join(ROOT, "data", "gen", "cards.json"), JSON.stringify({
     for (let k = 2; k < 9; k++) nums.push(r[k]);
     if (r.length > 9) tails[i] = r.slice(9);
   });
-  const text = [head, ids, titles, nums, tails].map((v) => JSON.stringify(v)).join("\n");
+  // (letters beyond Latin-1 escaped: half the memory for the text, scripts/onebyte.mjs)
+  const text = oneByteJson([head, ids, titles, nums, tails].map((v) => JSON.stringify(v)).join("\n"));
   // Self-check: decode the way lib/catalog.ts does and compare with cards.json, so a bad file never ships.
   const [h2, i2, t2, n2, x2] = text.split("\n", 5).map((l) => JSON.parse(l));
   const back = i2.map((id, i) => [id, t2[i], ...n2.slice(i * 7, i * 7 + 7), ...(x2[i] ?? [])]);
@@ -381,6 +387,20 @@ for (const [i, p] of all.entries()) {
   mapRows.push([p.id, prefix(p.title, 70), sources.indexOf(p.source), KINDS.indexOf(p.kind), mapLevels[i]]);
 }
 fs.writeFileSync(path.join(ROOT, "public", "map-data.json"), JSON.stringify({ sources, rows: mapRows }));
+{
+  const files = mapFiles(createHash("sha256").update(JSON.stringify([sources, mapRows])).digest("hex").slice(0, 12), sources, mapRows);
+  for (const [name, file] of Object.entries(files)) fs.writeFileSync(path.join(ROOT, "public", `map-${name}.json`), JSON.stringify(file));
+}
+
+// ---- page_counts.json: total and community as lib/catalog.ts counts them (META.total, sourceProblems), reviews as lib/outcome.ts does
+// (statementReviews): tests/fast-pages.test.mjs compares.
+{
+  const read = (f) => (fs.existsSync(path.join(ROOT, "content", f)) ? JSON.parse(fs.readFileSync(path.join(ROOT, "content", f), "utf8")) : {});
+  fs.writeFileSync(path.join(ROOT, "data", "gen", "page_counts.json"), JSON.stringify({
+    total: mapRows.length, community: mapRows.filter((r) => sources[r[2]] === "Community proposals").length,
+    reviews: countReviews(read("open_review.json"), read("community_review.json")),
+  }) + "\n");
+}
 
 // ---- catalog.sql ---------------------------------------------------------------------------------------
 // D1 caps one SQL statement at 100 KB, so long values are split into parts of at most 12,000 characters (36 KB of UTF-8 at worst).
@@ -466,3 +486,9 @@ fs.writeFileSync(path.join(ROOT, "data", "gen", "version-mo.txt"), moVersion + "
 
 const mb = (f) => (fs.statSync(path.join(ROOT, "data", "gen", f)).size / 1e6).toFixed(1);
 console.log(`cards.json ${mb("cards.json")} MB (${rows.length} problems: ${core.length} core + ${mo.length} MathOverflow) · catalog.sql ${mb("catalog.sql")} MB (${out.length} statements, version ${version}) · catalog-mo.sql ${mb("catalog-mo.sql")} MB (${buckets.size} buckets, largest ${biggest} B, version ${moVersion})`);
+
+// The other languages of the site: one static file each (docs/languages.md).
+if (fs.existsSync("content/i18n")) (await import("./build_i18n.mjs")).build();
+
+// The dates of each statement's changes, for the panel "History and progress" (scripts/history.mjs, lib/historyread.ts).
+if (process.env.NEXT_PUBLIC_HISTORY === "1") (await import("./history_shards.mjs")).build(ROOT, [...new Map([...core, ...mo, ...all].map((p) => [p.id, p])).values()]);

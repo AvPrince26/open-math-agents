@@ -1,126 +1,112 @@
 import OMAStatements.S_mo_326218
-import Mathlib
+import Mathlib.Topology.Algebra.Module.FiniteDimension
+import Mathlib.Topology.Baire.LocallyCompactRegular
+import Mathlib.Topology.Baire.Lemmas
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Push
+
 -- Credit: @pankajarm
 
 open OMA.S_mo_326218
+open Set
 
-namespace OMA.X243w3_326218
+namespace OMA.P_mo_326218
 
-theorem triples_fits (u v x : Seq) (h : triples u v x) : fits u v x := by
-  by_cases hC : ∃ i j, u i * v j - v i * u j ≠ 0
-  · obtain ⟨i, j, hD⟩ := hC
-    obtain ⟨a, b, hi, hj, -⟩ := h i j i
+lemma fits_of_pivot {u v x : Seq} (h : triples u v x) {i : ℕ}
+    (hi : u i ≠ 0) (hd : ∀ n, u i * v n - u n * v i = 0) : fits u v x := by
+  refine ⟨x i / u i, 0, fun n => ?_⟩
+  obtain ⟨a, b, ha, hb, _⟩ := h i n i
+  have hx : x i * u n = x n * u i := by
+    linear_combination u i * hb - u n * ha - b * hd n
+  apply mul_right_cancel₀ hi
+  rw [zero_mul, add_zero, mul_assoc, mul_comm (u n) (u i), ← mul_assoc,
+    div_mul_cancel₀ _ hi, hx]
+
+lemma fits_of_triples {u v x : Seq} (h : triples u v x) : fits u v x := by
+  classical
+  by_cases H : ∃ i j, u i * v j - u j * v i ≠ 0
+  · obtain ⟨i, j, hij⟩ := H
+    obtain ⟨a, b, hi, hj, _⟩ := h i j i
     refine ⟨a, b, fun n => ?_⟩
-    obtain ⟨a', b', hi', hj', hn'⟩ := h i j n
-    have ha : (a - a') * (u i * v j - v i * u j) = 0 := by
-      linear_combination v j * hi - v j * hi' - v i * hj + v i * hj'
-    have hb : (b - b') * (u i * v j - v i * u j) = 0 := by
-      linear_combination -(u j) * hi + u j * hi' + u i * hj - u i * hj'
-    have ha' : a = a' := sub_eq_zero.mp ((mul_eq_zero.mp ha).resolve_right hD)
-    have hb' : b = b' := sub_eq_zero.mp ((mul_eq_zero.mp hb).resolve_right hD)
-    rw [ha', hb']
-    exact hn'
-  push Not at hC
-  by_cases hB : ∃ i, u i ≠ 0 ∨ v i ≠ 0
-  · obtain ⟨i, hi0⟩ := hB
-    obtain ⟨a, b, hi, -, -⟩ := h i i i
-    refine ⟨a, b, fun n => ?_⟩
-    obtain ⟨a', b', hi', hn', -⟩ := h i n n
-    have hdet := hC i n
-    have t1 : (a * u n + b * v n - x n) * u i = 0 := by
-      linear_combination (u n) * hi - (u n) * hi' + u i * hn' + (b - b') * hdet
-    have t2 : (a * u n + b * v n - x n) * v i = 0 := by
-      linear_combination (v n) * hi - (v n) * hi' + v i * hn' - (a - a') * hdet
-    rcases hi0 with h0 | h0
-    · exact sub_eq_zero.mp ((mul_eq_zero.mp t1).resolve_right h0)
-    · exact sub_eq_zero.mp ((mul_eq_zero.mp t2).resolve_right h0)
-  · push Not at hB
-    refine ⟨0, 0, fun n => ?_⟩
-    obtain ⟨a, b, hn, -, -⟩ := h n n n
-    rw [(hB n).1, (hB n).2] at hn
-    simpa using hn
+    obtain ⟨c, d, ci, cj, cn⟩ := h i j n
+    have hca : c = a := by
+      apply mul_right_cancel₀ hij
+      linear_combination v j * (ci - hi) - v i * (cj - hj)
+    have hdb : d = b := by
+      apply mul_right_cancel₀ hij
+      linear_combination u i * (cj - hj) - u j * (ci - hi)
+    simpa only [hca, hdb] using cn
+  · push_neg at H
+    by_cases hu : ∃ i, u i ≠ 0
+    · obtain ⟨i, hi⟩ := hu
+      exact fits_of_pivot h hi (H i)
+    · push_neg at hu
+      by_cases hv : ∃ i, v i ≠ 0
+      · obtain ⟨i, hi⟩ := hv
+        have hs : triples v u x := by
+          intro i j k
+          obtain ⟨a, b, ha, hb, hc⟩ := h i j k
+          exact ⟨b, a, by rw [add_comm, ha], by rw [add_comm, hb], by rw [add_comm, hc]⟩
+        obtain ⟨a, b, hab⟩ := fits_of_pivot hs hi (by simp [hu])
+        exact ⟨b, a, fun n => by rw [add_comm, hab]⟩
+      · push_neg at hv
+        refine ⟨0, 0, fun n => ?_⟩
+        obtain ⟨a, b, ha, _, _⟩ := h n n n
+        simpa [hu, hv] using ha
 
-theorem part_one (u v x : Seq) : fits u v x ↔ triples u v x := by
+lemma fits_iff_mem_span {E : Submodule ℂ Seq} (u v x : E) :
+    fits u v x ↔ x ∈ Submodule.span ℂ ({u, v} : Set E) := by
+  rw [Submodule.mem_span_pair]
   constructor
-  · rintro ⟨a, b, hab⟩ i j k
-    exact ⟨a, b, hab i, hab j, hab k⟩
-  · exact triples_fits u v x
+  · rintro ⟨a, b, h⟩
+    exact ⟨a, b, Subtype.ext (funext h)⟩
+  · rintro ⟨a, b, h⟩
+    exact ⟨a, b, fun n => congrArg (fun y : E => (y : Seq) n) h⟩
 
-section E
-
-variable (E : Submodule ℂ Seq) [FiniteDimensional ℂ E] (P : ℕ → E)
-
-noncomputable def S (i j : ℕ) : Submodule ℂ E :=
-  LinearMap.range (LinearMap.coprod (LinearMap.toSpanSingleton ℂ E (P i))
-    (LinearMap.toSpanSingleton ℂ E (P j)))
-
-omit [FiniteDimensional ℂ E] in
-theorem mem_S (i j : ℕ) (x : E) : x ∈ S E P i j ↔ fits (P i) (P j) x := by
-  simp only [S, LinearMap.mem_range, Prod.exists, LinearMap.coprod_apply,
-    LinearMap.toSpanSingleton_apply]
-  constructor
-  · rintro ⟨a, b, hab⟩
-    refine ⟨a, b, fun n => ?_⟩
-    rw [← hab]
-    rfl
-  · rintro ⟨a, b, hab⟩
-    refine ⟨a, b, ?_⟩
-    apply Subtype.ext
-    funext n
-    exact hab n
-
-theorem finrank_S (i j : ℕ) : Module.finrank ℂ (S E P i j) ≤ 2 := by
-  calc Module.finrank ℂ (S E P i j) ≤ Module.finrank ℂ (ℂ × ℂ) := LinearMap.finrank_range_le _
-    _ = 2 := by simp
-
-theorem baire : BaireSpace E := by
-  haveI := LocallyCompactSpace.of_finiteDimensional_of_complete ℂ E
-  exact BaireSpace.of_t2Space_locallyCompactSpace
-
-theorem closed_S (i j : ℕ) : IsClosed (S E P i j : Set E) :=
-  Submodule.closed_of_finiteDimensional _
-
-theorem part_two (h : ∀ x : E, ∃ i j, fits (P i) (P j) x) :
-    ∃ i j, ∀ x : E, fits (P i) (P j) x := by
-  have := baire E
-  have hU : ⋃ p : ℕ × ℕ, (S E P p.1 p.2 : Set E) = Set.univ := by
-    apply Set.eq_univ_of_forall
-    intro x
-    obtain ⟨i, j, hij⟩ := h x
-    exact Set.mem_iUnion.mpr ⟨(i, j), (mem_S E P i j x).mpr hij⟩
-  obtain ⟨p, hp⟩ := nonempty_interior_of_iUnion_of_closed
-    (f := fun p : ℕ × ℕ => (S E P p.1 p.2 : Set E)) (fun p => closed_S E P p.1 p.2) hU
-  have htop := Submodule.eq_top_of_nonempty_interior' (S E P p.1 p.2) hp
-  refine ⟨p.1, p.2, fun x => (mem_S E P p.1 p.2 x).mp ?_⟩
-  rw [htop]
-  trivial
-
-theorem part_three (hd : 2 < Module.finrank ℂ E) :
+lemma dense_misses (E : Submodule ℂ Seq) [FiniteDimensional ℂ E] (P : ℕ → E)
+    (h : ∀ i j, Submodule.span ℂ ({P i, P j} : Set E) ≠ ⊤) :
     Dense {x : E | ∀ i j, ¬ fits (P i) (P j) x} := by
-  have := baire E
-  have hset : {x : E | ∀ i j, ¬ fits (P i) (P j) x} =
-      ⋂ p : ℕ × ℕ, (S E P p.1 p.2 : Set E)ᶜ := by
-    ext x
-    simp only [Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_compl_iff, SetLike.mem_coe, mem_S,
-      Prod.forall]
-  rw [hset]
-  apply dense_iInter_of_isOpen
-  · intro p
-    exact (closed_S E P p.1 p.2).isOpen_compl
-  · intro p
-    rw [← interior_eq_empty_iff_dense_compl]
-    by_contra hne
-    have htop := Submodule.eq_top_of_nonempty_interior' (S E P p.1 p.2)
-      (Set.nonempty_iff_ne_empty.mpr hne)
-    have h2 := finrank_S E P p.1 p.2
-    rw [htop, finrank_top] at h2
-    omega
+  letI := LocallyCompactSpace.of_finiteDimensional_of_complete ℂ E
+  let S (p : ℕ × ℕ) := Submodule.span ℂ ({P p.1, P p.2} : Set E)
+  have hd : Dense (⋂ p : ℕ × ℕ, ((S p : Submodule ℂ E) : Set E)ᶜ) := by
+    refine dense_iInter_of_isOpen (fun p => (S p).closed_of_finiteDimensional.isOpen_compl) ?_
+    intro p
+    apply interior_eq_empty_iff_dense_compl.mp
+    exact Set.not_nonempty_iff_eq_empty.mp (fun hp =>
+      h p.1 p.2 ((S p).eq_top_of_nonempty_interior' hp))
+  apply hd.mono
+  intro x hx i j hf
+  exact Set.mem_iInter.mp hx (i, j) ((fits_iff_mem_span _ _ _).mp hf)
 
-end E
+end OMA.P_mo_326218
 
-end OMA.X243w3_326218
+open OMA.P_mo_326218
 
-theorem OMA.solution : type_of% @OMA.S_mo_326218.main :=
-  ⟨OMA.X243w3_326218.part_one, fun E _ P =>
-    ⟨⟨OMA.X243w3_326218.part_two E P, fun ⟨i, j, h⟩ x => ⟨i, j, h x⟩⟩,
-     OMA.X243w3_326218.part_three E P⟩⟩
+theorem OMA.solution : type_of% @OMA.S_mo_326218.main := by
+  classical
+  constructor
+  · intro u v x
+    exact ⟨fun ⟨a, b, h⟩ i j k => ⟨a, b, h i, h j, h k⟩, fits_of_triples⟩
+  · intro E _ P
+    constructor
+    · constructor
+      · intro h
+        by_contra hn
+        have proper : ∀ i j, Submodule.span ℂ ({P i, P j} : Set E) ≠ ⊤ := by
+          intro i j htop
+          exact hn ⟨i, j, fun x => (fits_iff_mem_span _ _ _).mpr
+            (by rw [htop]; exact Submodule.mem_top)⟩
+        obtain ⟨x, hx⟩ := (dense_misses E P proper).nonempty
+        obtain ⟨i, j, hfit⟩ := h x
+        exact hx i j hfit
+      · rintro ⟨i, j, h⟩ x
+        exact ⟨i, j, h x⟩
+    · intro h
+      apply dense_misses E P
+      intro i j htop
+      have hdim := (finrank_span_finset_le_card
+        (R := ℂ) ({P i, P j} : Finset E)).trans Finset.card_le_two
+      change Module.finrank ℂ (Submodule.span ℂ
+        (↑({P i, P j} : Finset E) : Set E)) ≤ 2 at hdim
+      rw [Finset.coe_insert, Finset.coe_singleton, htop, finrank_top] at hdim
+      exact (not_le_of_gt h) hdim

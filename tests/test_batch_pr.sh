@@ -626,6 +626,26 @@ grep -q 'blockers: 1 listed by the site cannot land (no head, or unrelated to ma
 grep -q 'blockers first: 1 open batches hold site receipts (1 listed by the site; at most 4 a pass)' "$fx/err" || fail "dead blocker: $(grep -m2 'blockers first' "$fx/err")"
 l8=$(grep -n '#8 checked' "$fx/err" | head -1 | cut -d: -f1); l9=$(grep -n 'cannot read pull request #9' "$fx/err" | head -1 | cut -d: -f1)
 [[ -n $l8 && -n $l9 ]] && (( l8 < l9 )) || fail "dead blocker: taken before the one that can land: #8 ${l8:-none}, #9 ${l9:-none}"
+# BATCH_SKIP_DEAD=1: the batch the pass's map found dead (#9, no head on GitHub) is passed over, not tried, and the
+# others are still checked (#8, #7); off (the default, above): it is tried as before
+setup; git -C "$fx/seed" checkout -q -B batch8d main
+echo "eight" > "$fx/seed/statements/eight.lean"
+git -C "$fx/seed" add -A && git -C "$fx/seed" commit -qm batch8d && git -C "$fx/seed" push -q -f "file://$fx/origin.git" "HEAD:refs/pull/8/head"
+jq -n --arg h "$(git -C "$fx/seed" rev-parse HEAD)" '{number: 8, state: "open", title: "[batch] eight", user: {login: "Alice"}, base: {ref: "main"}, head: {sha: $h}, html_url: "https://github.com/o/r/pull/8", created_at: "2026-12-01T00:00:00Z", body: ""}' > "$fx/pr8.json"
+printf '7 Alice\n8 Alice\n9 Bob\n' > "$fx/search.txt"
+echo '{"blockers": [{"pr": 9, "files": 40, "authors": 9}, {"pr": 8, "files": 12, "authors": 3}]}' > "$fx/blockers.dead.json"
+WS="$fx/ws" BC="$fx/bc" BATCH_LOOP_SECONDS=20 BATCH_PASS_MIN_LEFT=2 BATCH_IDLE_SLEEP=1 BATCH_PUSH_GAP=0 BATCH_PASS_SECONDS=600 BATCH_BLOCKERS_FILE="$fx/blockers.dead.json" BATCH_SKIP_DEAD=1 \
+  bash "$fx/repo/tools/batch_pr.sh" --loop > "$fx/out" 2> "$fx/err" || fail "skip dead loop: $(tail -5 "$fx/err")"
+grep -q 'dead batches (no head on GitHub, or no history with main) passed over this pass (BATCH_SKIP_DEAD=1)' "$fx/err" || fail "skip dead: not logged: $(grep -m3 dead "$fx/err")"
+! grep -q 'cannot read pull request #9\|#9: cannot fetch' "$fx/err" || fail "skip dead: #9 tried: $(grep -m2 '#9' "$fx/err")"
+grep -q '#8 checked' "$fx/err" && grep -q '#7 checked' "$fx/err" || fail "skip dead: #8 and #7 not both checked: $(tail -5 "$fx/err")"
+# ... and a dead batch does not take its author's turn of the pass: #9 (dead) and #7 both from Alice, #9 first in the
+# order; #7 is checked in the first pass (before the second pass's map), not one pass later
+setup; printf '9 Alice\n7 Alice\n' > "$fx/search.txt"
+WS="$fx/ws" BC="$fx/bc" BATCH_LOOP_SECONDS=20 BATCH_PASS_MIN_LEFT=2 BATCH_IDLE_SLEEP=1 BATCH_PUSH_GAP=0 BATCH_PASS_SECONDS=600 BATCH_BLOCKERS_FIRST=0 BATCH_SKIP_DEAD=1 \
+  bash "$fx/repo/tools/batch_pr.sh" --loop > "$fx/out" 2> "$fx/err" || fail "skip dead turn loop: $(tail -5 "$fx/err")"
+l7=$(grep -n '#7 checked' "$fx/err" | head -1 | cut -d: -f1 || :); m2=$(grep -n 'open batches with no head on GitHub' "$fx/err" | sed -n 2p | cut -d: -f1 || :)
+[[ -n $l7 ]] && { [[ -z $m2 ]] || (( l7 < m2 )); } || fail "skip dead: #7 waited for the next pass behind dead #9 (#7 at ${l7:-none}, second map at ${m2:-none})"
 rm -f "$fx/blockers.dead.json"
 # a blocker that runs past the whole pass does not end it before one batch in the order as before is taken (#9, Bob)
 setup; git -C "$fx/seed" checkout -q -B batch8d main

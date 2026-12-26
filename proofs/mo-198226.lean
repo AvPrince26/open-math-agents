@@ -1,217 +1,210 @@
 import OMAStatements.S_mo_198226
-import Mathlib
+open OMA.S_mo_198226
 
-namespace OMA_H_C
+open CategoryTheory CategoryTheory.Limits MO198226
+open CategoryTheory.Category Preadditive
 
-open CategoryTheory CategoryTheory.Limits OMA.S_mo_198226 OMA.S_mo_198226.MO198226
-
+noncomputable section
+namespace Construction
 variable {C : Type 1} [Category.{0} C] [Abelian C]
+variable (d : ∀ X : C, Splitting X)
 
-theorem vanish {X : C} (S : Splitting X) (Y : Red C) (f : X ⟶ Y.obj) :
-    S.p ≫ S.s ≫ f = f := by
-  have h := congrArg (fun k => k ≫ f) S.ab
-  rw [Preadditive.sub_comp, Category.id_comp, Category.assoc, Category.assoc,
-    (Y.property _ S.inj (S.b ≫ f)), comp_zero] at h
-  exact (sub_eq_zero.mp h).symm
+lemma fixed {X : C} {Y : Red C} (k : X ⟶ Y.obj) :
+    (d X).p ≫ (d X).s ≫ k = k := by
+  have h := congrArg (fun u : X ⟶ X => u ≫ k) (d X).ab
+  rw [sub_comp, id_comp, assoc, assoc, Y.property _ (d X).inj ((d X).b ≫ k),
+    comp_zero, sub_eq_zero] at h
+  exact h.symm
 
-noncomputable def equiv (S : ∀ X : C, Splitting X) (X : C) (Y : Red C) :
-    ((S X).R ⟶ Y) ≃ (X ⟶ Y.obj) where
-  toFun f := (S X).p ≫ f.hom
-  invFun f := ObjectProperty.homMk ((S X).s ≫ f)
-  left_inv f := by
-    apply (reduced C).ι.map_injective
-    change (S X).s ≫ (S X).p ≫ f.hom = f.hom
-    rw [← Category.assoc, (S X).sp, Category.id_comp]
-  right_inv f := vanish (S X) Y f
+def e (X : C) (Y : Red C) : ((d X).R ⟶ Y) ≃ (X ⟶ (reduced C).ι.obj Y) where
+  toFun h := (d X).p ≫ h.hom
+  invFun k := ObjectProperty.homMk ((d X).s ≫ k)
+  left_inv h := by
+    apply ObjectProperty.hom_ext
+    change (d X).s ≫ (d X).p ≫ h.hom = h.hom
+    rw [← assoc, (d X).sp, id_comp]
+  right_inv k := fixed d (Y := Y) k
 
-theorem general : GeneralCase := by
-  intro C _ _ _ _ _ H
-  classical
-  let S := fun X => (H X).some
-  have zC : IsZero (⊤_ C) := (IsZero.iff_id_eq_zero _).mpr (terminalIsTerminal.hom_ext _ _)
-  let G := (reduced C).ι
-  let E : ∀ X Y, ((S X).R ⟶ Y) ≃ (X ⟶ G.obj Y) := equiv S
-  have hn : ∀ X Y Y' g h, E X Y' (h ≫ g) = E X Y h ≫ G.map g := by
-    intros
-    exact (Category.assoc _ _ _).symm
-  let Q := Adjunction.leftAdjointOfEquiv E hn
-  let adj : Q ⊣ G := Adjunction.adjunctionOfEquivLeft E hn
-  have hm {X Y : C} (f : X ⟶ Y) : (Q.map f).hom = (S X).s ≫ f ≫ (S Y).p := by
-    change (S X).s ≫ f ≫ (S Y).p ≫ 𝟙 _ = _
-    simp
-  haveI : Reflective G := { L := Q, adj := adj }
-  haveI : Q.IsLeftAdjoint := adj.isLeftAdjoint
-  haveI : HasColimits (Red C) := hasColimits_of_reflective G
-  haveI : HasLimits (Red C) := by
-    constructor
-    intro K _
-    constructor
-    intro F
-    have h : reduced C (limit (F ⋙ G)) := by
-      intro J hJ u
-      apply limit.hom_ext
-      intro j
-      simpa using (F.obj j).property J hJ (u ≫ limit.π (F ⋙ G) j)
-    haveI := createsLimitFullSubcategoryInclusion F h
-    exact hasLimit_of_created F G
-  haveI : HasZeroObject (Red C) := by
-    let Z : Red C := ⟨⊤_ C, fun _ _ _ => zC.eq_of_tgt _ _⟩
-    exact ⟨⟨Z, IsZero.of_full_of_faithful_of_isZero G Z zC⟩⟩
-  haveI : Q.Additive := ⟨by
-    intros
-    apply G.map_injective
-    change (Q.map (_ + _)).hom = (Q.map _).hom + (Q.map _).hom
-    simp only [hm, Preadditive.add_comp, Preadditive.comp_add]⟩
-  have hz (I : C) (hi : Injective I) : IsZero (Q.obj I) := by
-    apply IsZero.of_full_of_faithful_of_isZero G
-    apply (IsZero.iff_id_eq_zero _).mpr
-    change 𝟙 (S I).R.obj = 0
-    rw [← (S I).sp, (S I).R.property I hi (S I).p, comp_zero]
-  refine ⟨⟨inferInstance, inferInstance, inferInstance, fun A B _ _ u F =>
-    ⟨fun _ => inferInstance, fun _ => inferInstance⟩⟩, Q, ?_, ?_, ?_⟩
-  · refine ⟨⟨?_⟩, ⟨?_⟩, inferInstance, ?_⟩
-    · intro X Y f
-      refine ⟨(S X).p ≫ f.hom ≫ (S Y).s, G.map_injective ?_⟩
-      change (Q.map _).hom = f.hom
-      simp only [hm, Category.assoc]
-      rw [← Category.assoc (S X).s, (S X).sp, Category.id_comp, (S Y).sp]
-      exact Category.comp_id (obj := C) f.hom
-    · intro Y
-      exact ⟨Y.obj, ⟨asIso (adj.counit.app Y)⟩⟩
-    · intro X Y f g
-      rw [← sub_eq_zero, ← Q.map_sub]
-      constructor
-      · intro h
-        have h' : (S X).s ≫ (f - g) ≫ (S Y).p = 0 := by
-          have hh := congrArg (fun k => G.map k) h
-          change (Q.map (f - g)).hom = 0 at hh
-          simpa only [hm] using hh
-        have he : (f - g) ≫ (S Y).p = 0 := by
-          rw [← vanish (S X) (S Y).R ((f - g) ≫ (S Y).p), h', comp_zero]
-        refine ⟨(S Y).J, (S Y).inj, (f - g) ≫ (S Y).a, (S Y).b, ?_⟩
-        rw [Category.assoc, ← (S Y).ab, Preadditive.comp_sub, Category.comp_id,
-          ← Category.assoc, he, zero_comp, sub_zero]
-      · rintro ⟨J, hJ, a, b, h⟩
-        apply G.map_injective
-        change (Q.map (f - g)).hom = 0
-        rw [hm, h, Category.assoc, (S Y).R.property J hJ (b ≫ (S Y).p),
-          comp_zero, comp_zero]
-  · intro W X Y Z f g h i p
-    exact p.map Q
-  · intro X I f hX hI hf
-    have z := hz I hI
-    refine ⟨?_, z, ?_⟩
-    · intro e
-      have zx := (asIso (Q.map f)).isZero_iff.mpr z
-      have hp : (S X).p = 0 := by
-        have zz := zx.eq_of_src (𝟙 (Q.obj X)) 0
-        have hh : 𝟙 (S X).R.obj = 0 := congrArg (fun k => G.map k) zz
-        calc
-          (S X).p = (S X).p ≫ 𝟙 _ := (Category.comp_id _).symm
-          _ = 0 := by rw [hh, comp_zero]
-      have hh := (S X).ab
-      rw [hp, zero_comp, sub_zero] at hh
-      letI := (S X).inj
-      apply hX.1
-      constructor
-      intro U V g m _
-      obtain ⟨k, hk⟩ := (S X).inj.factors (g ≫ (S X).a) m
-      exact ⟨k ≫ (S X).b, by rw [← Category.assoc, hk, Category.assoc, ← hh, Category.comp_id]⟩
-    · apply IsPushout.mk' (z.eq_of_tgt _ _)
-      · intros; apply z.eq_of_src
-      · intro T a b _
-        exact ⟨a, Category.id_comp _, z.eq_of_src _ _⟩
+lemma nat (X : C) (Y Z : Red C) (g : Y ⟶ Z) (h : (d X).R ⟶ Y) :
+    e d X Z (h ≫ g) = e d X Y h ≫ (reduced C).ι.map g :=
+  (assoc _ _ _).symm
 
-theorem roots (J : AddCommGrpCat.{0}) (hJ : Injective J) (x : J) (n : ℤ) (hn : n ≠ 0) :
-    ∃ y : J, n • y = x := by
-  let f : AddCommGrpCat.of ℤ ⟶ AddCommGrpCat.of ℤ := AddCommGrpCat.ofHom
-    { toFun := fun k => k * n, map_zero' := zero_mul _, map_add' := fun _ _ => add_mul _ _ _ }
-  let g : AddCommGrpCat.of ℤ ⟶ J := AddCommGrpCat.ofHom
-    { toFun := fun k => k • x, map_zero' := zero_zsmul _, map_add' := fun _ _ => add_zsmul _ _ _ }
-  letI : Mono f := (AddCommGrpCat.mono_iff_injective _).mpr (fun a b h =>
-    mul_right_cancel₀ hn h)
-  obtain ⟨k, hk⟩ := hJ.factors g f
-  refine ⟨k 1, ?_⟩
-  have e := DFunLike.congr_fun (congrArg AddCommGrpCat.Hom.hom hk) (1 : ℤ)
-  change k (1 * n) = (1 : ℤ) • x at e
-  rw [one_mul, one_zsmul] at e
-  change n • k.hom (1 : ℤ) = x
-  rw [← map_zsmul, zsmul_one]
-  exact e
+abbrev Q := Adjunction.leftAdjointOfEquiv (G := (reduced C).ι)
+  (F_obj := fun X => (d X).R) (e d) (nat d)
 
-noncomputable def divisible (A : Type) [AddCommGroup A]
-    (h : ∀ (a : A) (n : ℤ), n ≠ 0 → ∃ b : A, n • b = a) : DivisibleBy A ℤ := by
-  classical
-  exact ⟨fun a n => if e : n = 0 then 0 else (h a n e).choose, by simp,
-    fun {n} a hn => by simpa [hn] using (h a n hn).choose_spec⟩
+def adj : Q d ⊣ (reduced C).ι := Adjunction.adjunctionOfEquivLeft (e d) (nat d)
 
-theorem splitAb (X : AddCommGrpCat.{0}) : Nonempty (Splitting X) := by
-  classical
-  let T : Set X := {x | ∃ (J : AddCommGrpCat.{0}), Injective J ∧ ∃ (u : J ⟶ X) (j : J), u j = x}
-  let D := AddSubgroup.closure T
-  have hd (x : D) (n : ℤ) (hn : n ≠ 0) : ∃ y : D, n • y = x := by
-    obtain ⟨x, hx⟩ := x
-    suffices ∃ y ∈ D, n • y = x by
-      obtain ⟨y, hy, e⟩ := this
-      exact ⟨⟨y, hy⟩, Subtype.ext e⟩
-    refine AddSubgroup.closure_induction (p := fun x _ => ∃ y ∈ D, n • y = x) ?_ ?_ ?_ ?_ hx
-    · rintro _ ⟨J, hJ, u, j, rfl⟩
-      obtain ⟨y, hy⟩ := roots J hJ j n hn
-      exact ⟨u y, AddSubgroup.subset_closure ⟨J, hJ, u, y, rfl⟩, by rw [← map_zsmul, hy]⟩
-    · exact ⟨0, D.zero_mem, smul_zero _⟩
-    · rintro x y _ _ ⟨a, ha, rfl⟩ ⟨b, hb, rfl⟩
-      exact ⟨a + b, D.add_mem ha hb, smul_add _ _ _⟩
-    · rintro x _ ⟨a, ha, rfl⟩
-      exact ⟨-a, D.neg_mem ha, smul_neg _ _⟩
-  letI := divisible D hd
-  let J := AddCommGrpCat.of D
-  let b : J ⟶ X := AddCommGrpCat.ofHom D.subtype
-  letI : Mono b := (AddCommGrpCat.mono_iff_injective _).mpr Subtype.val_injective
-  let a := Injective.factorThru (𝟙 J) b
-  have ba : b ≫ a = 𝟙 J := Injective.comp_factorThru _ _
-  let R : Red AddCommGrpCat := ⟨kernel a, by
-    intro I hI u
-    apply (cancel_mono (kernel.ι a)).mp
-    rw [zero_comp]
-    ext x
-    let v := u ≫ kernel.ι a
-    let y : D := ⟨v x, AddSubgroup.subset_closure ⟨I, hI, v, x, rfl⟩⟩
-    have hy : a (v x) = 0 := by
-      have e : v ≫ a = 0 := by simp [v, Category.assoc]
-      exact DFunLike.congr_fun (congrArg AddCommGrpCat.Hom.hom e) x
-    have he := DFunLike.congr_fun (congrArg AddCommGrpCat.Hom.hom ba) y
-    change a (v x) = y at he
-    exact congrArg Subtype.val (he.symm.trans hy)⟩
-  let s : R.obj ⟶ X := kernel.ι a
-  let p : X ⟶ R.obj := kernel.lift a (𝟙 X - a ≫ b) (by
-    rw [Preadditive.sub_comp, Category.id_comp, Category.assoc, ba, Category.comp_id, sub_self])
-  have ps : p ≫ s = 𝟙 X - a ≫ b := kernel.lift_ι _ _ _
-  exact ⟨⟨R, J, inferInstance, p, s, a, b, (cancel_mono s).mp (by
-    rw [Category.assoc, ps, Preadditive.comp_sub, Category.comp_id, ← Category.assoc]
-    simp [s]), by rw [ps, sub_sub_cancel]⟩⟩
+lemma formula {X Y : C} (f : X ⟶ Y) :
+    ((Q d).map f).hom = (d X).s ≫ f ≫ (d Y).p := by
+  change (d X).s ≫ f ≫ (d Y).p ≫ 𝟙 _ = _
+  rw [comp_id]
 
-end OMA_H_C
+lemma fullQ : (Q d).Full where
+  map_surjective {X Y} h := by
+    refine ⟨(d X).p ≫ h.hom ≫ (d Y).s, ObjectProperty.hom_ext _ ?_⟩
+    simp only [formula, assoc, (d Y).sp]
+    rw [← assoc, (d X).sp, id_comp]
+    exact Category.comp_id h.hom
 
-open CategoryTheory CategoryTheory.Limits OMA.S_mo_198226 OMA.S_mo_198226.MO198226 in
+lemma addQ : (Q d).Additive where
+  map_add := by
+    intro X Y f g
+    apply ObjectProperty.hom_ext
+    change _ = ((Q d).map f).hom + ((Q d).map g).hom
+    rw [formula, formula, formula, add_comp, comp_add]
+
+lemma kernelQ {X Y : C} (f : X ⟶ Y) : (Q d).map f = 0 ↔ ThroughInj f := by
+  constructor
+  · intro h
+    have t : (d X).s ≫ f ≫ (d Y).p = 0 := by
+      rw [← formula, h]
+      rfl
+    have hp : f ≫ (d Y).p = 0 := by
+      rw [← fixed d (Y := (d Y).R) (f ≫ (d Y).p), t, comp_zero]
+    refine ⟨(d Y).J, (d Y).inj, f ≫ (d Y).a, (d Y).b, ?_⟩
+    rw [assoc, ← (d Y).ab, comp_sub, comp_id, ← assoc, hp, zero_comp, sub_zero]
+  · rintro ⟨J, hj, a, b, rfl⟩
+    apply ObjectProperty.hom_ext
+    rw [formula, assoc, (d Y).R.property J hj (b ≫ (d Y).p), comp_zero, comp_zero]
+    rfl
+
+lemma stable : StableQuotient (Q d) := by
+  have := addQ d
+  refine ⟨fullQ d, ⟨fun Y => ⟨Y.obj, ⟨asIso ((adj d).counit.app Y)⟩⟩⟩,
+    addQ d, ?_⟩
+  intro X Y f g
+  rw [← kernelQ d, (Q d).map_sub, sub_eq_zero]
+
+lemma zero_iff (X : C) : IsZero ((Q d).obj X) ↔ Injective X := by
+  rw [IsZero.iff_id_eq_zero, ← (Q d).map_id, kernelQ]
+  constructor
+  · rintro ⟨J, hj, a, b, hab⟩
+    refine ⟨?_⟩
+    intro U V g f hf
+    obtain ⟨k, hk⟩ := Injective.factors (g ≫ a) f
+    exact ⟨k ≫ b, by rw [← assoc, hk, assoc, ← hab, comp_id]⟩
+  · intro h
+    exact ⟨X, h, 𝟙 _, 𝟙 _, by simp⟩
+
+lemma cone : ExampleCone (Q d) := by
+  intro X I f hx hi _
+  have z := (zero_iff d I).mpr hi
+  refine ⟨fun h => hx.1 ((zero_iff d X).mp (z.of_iso (asIso ((Q d).map f)))), z, ?_⟩
+  have : Epi ((Q d).map f) := ⟨fun _ _ _ => z.eq_of_src _ _⟩
+  exact IsPushout.of_horiz_isIso_epi ⟨z.eq_of_tgt _ _⟩
+end Construction
+
+open Construction
+theorem generalResult : GeneralCase := by
+  intro C _ _ _ _ _ hd
+  let d := fun X => Classical.choice (hd X)
+  let : Reflective (reduced C).ι := { L := Q d, adj := adj d }
+  have : HasLimits (Red C) := hasLimits_of_reflective (reduced C).ι
+  have : HasColimits (Red C) := hasColimits_of_reflective (reduced C).ι
+  have := (adj d).isLeftAdjoint
+  refine ⟨⟨hasZeroObject_of_hasInitial_object, inferInstance, inferInstance, ?_⟩,
+    Q d, stable d, ?_, cone d⟩
+  · intro A B _ _ u F
+    constructor <;> intro Y <;> infer_instance
+  · intro W X Y Z f g h i sq
+    exact (Q d).map_isPushout sq
+
+namespace Groups
+open AddCommGrpCat
+lemma monoZ : Mono integersInRationals :=
+  (AddCommGrpCat.mono_iff_injective _).mpr (Int.cast_injective (α := ℚ))
+
+lemma extend (J : AddCommGrpCat.{0}) [Injective J] (x : J) :
+    ∃ g : ℚ →+ J, g 1 = x := by
+  have := monoZ
+  obtain ⟨g, hg⟩ := Injective.factors (ofHom (zmultiplesHom J x)) integersInRationals
+  refine ⟨g.hom, ?_⟩
+  have h := ConcreteCategory.congr_hom hg (1 : ℤ)
+  change g.hom ((1 : ℤ) : ℚ) = (1 : ℤ) • x at h
+  simpa using h
+
+def rad (X : AddCommGrpCat.{0}) : AddSubgroup X where
+  carrier := {x | ∃ g : ℚ →+ X, g 1 = x}
+  zero_mem' := ⟨0, rfl⟩
+  add_mem' := by
+    rintro _ _ ⟨f, rfl⟩ ⟨g, rfl⟩
+    exact ⟨f + g, rfl⟩
+  neg_mem' := by
+    rintro _ ⟨f, rfl⟩
+    exact ⟨-f, rfl⟩
+
+lemma divRad (X : AddCommGrpCat.{0}) : Nonempty (DivisibleBy (rad X) ℤ) := by
+  refine ⟨divisibleByOfSMulRightSurj _ _ ?_⟩
+  intro n hn x
+  obtain ⟨g, hg⟩ := x.property
+  let q : ℚ := (n : ℚ)⁻¹
+  let m : ℚ →+ ℚ := ⟨⟨fun t => q * t, mul_zero _⟩, mul_add q⟩
+  refine ⟨⟨g q, g.comp m, by change g (q * 1) = _; rw [mul_one]⟩, ?_⟩
+  apply Subtype.ext
+  change n • g q = x.val
+  rw [← map_zsmul, zsmul_eq_mul, mul_inv_cancel₀ (by exact_mod_cast hn), hg]
+
+lemma split (X : AddCommGrpCat.{0}) : Nonempty (Splitting X) := by
+  let := Classical.choice (divRad X)
+  let b : of (rad X) ⟶ X := ofHom (rad X).subtype
+  have : Mono b := (AddCommGrpCat.mono_iff_injective _).mpr Subtype.val_injective
+  obtain ⟨a, ha⟩ := Injective.factors (𝟙 (of (rad X))) b
+  have ret (x : rad X) : a.hom x.val = x := ConcreteCategory.congr_hom ha x
+  let K := a.hom.ker
+  have red : reduced AddCommGrpCat.{0} (of K) := by
+    intro J hj u
+    apply AddCommGrpCat.hom_ext
+    apply AddMonoidHom.ext
+    intro x
+    obtain ⟨g, hg⟩ := extend J x
+    let y : K := u.hom x
+    have hy : y.val ∈ rad X := ⟨K.subtype.comp (u.hom.comp g), by
+      change (u.hom (g 1) : K).val = _
+      rw [hg]⟩
+    have h : a.hom y.val = 0 := y.property
+    have hz : (⟨y.val, hy⟩ : rad X) = 0 := (ret _).symm.trans h
+    have hz' : y.val = (0 : X) := congrArg (fun t : rad X => t.val) hz
+    exact Subtype.ext hz'
+  let p : X →+ K := (AddMonoidHom.id X - (rad X).subtype.comp a.hom).codRestrict K
+    (by
+      intro x
+      change a.hom (x - (a.hom x).val) = 0
+      rw [map_sub, ret, sub_self])
+  refine ⟨⟨⟨of K, red⟩, of (rad X), inferInstance, ofHom p, ofHom K.subtype, a, b, ?_, ?_⟩⟩
+  · apply AddCommGrpCat.hom_ext
+    apply AddMonoidHom.ext
+    intro x
+    apply Subtype.ext
+    change x.val - (a.hom x.val).val = x.val
+    have hx : a.hom x.val = 0 := x.property
+    rw [hx]
+    exact sub_zero _
+  · apply AddCommGrpCat.hom_ext
+    apply AddMonoidHom.ext
+    intro x
+    change x - (x - (a.hom x).val) = (a.hom x).val
+    abel
+
+lemma dim : DimensionOne (of ℤ) := by
+  refine ⟨?_, of ℚ, inferInstance, integersInRationals, monoZ, ?_⟩
+  · intro h
+    obtain ⟨g, hg⟩ := extend (of ℤ) 1
+    have he : g (1/2) + g (1/2) = (1 : ℤ) := by
+      rw [← map_add, show (1:ℚ)/2 + 1/2 = 1 by norm_num]
+      exact hg
+    change (g (1/2) : ℤ) + g (1/2) = 1 at he
+    exact (show ∀ a : ℤ, a + a ≠ 1 by omega) _ he
+  · let π := cokernel.π integersInRationals
+    let : DivisibleBy (↥(cokernel (C := AddCommGrpCat.{0}) integersInRationals)) ℤ :=
+      divisibleByOfSMulRightSurj _ _ (by
+        intro n hn x
+        obtain ⟨y, rfl⟩ := (AddCommGrpCat.epi_iff_surjective π).mp inferInstance x
+        obtain ⟨z, hz⟩ := DivisibleBy.surjective_smul ℚ ℤ hn y
+        exact ⟨π.hom z, (map_zsmul π.hom n (z : of ℚ)).symm.trans (congrArg π.hom hz)⟩)
+    exact injective_of_divisible (↥(cokernel (C := AddCommGrpCat.{0}) integersInRationals))
+end Groups
+
 theorem OMA.solution : type_of% @OMA.S_mo_198226.main := by
-  have hQ : Injective (AddCommGrpCat.of ℚ) := inferInstance
-  have hm : Mono integersInRationals := (AddCommGrpCat.mono_iff_injective _).mpr Int.cast_injective
-  have hd : DimensionOne (AddCommGrpCat.of ℤ) := by
-    refine ⟨?_, AddCommGrpCat.of ℚ, hQ, integersInRationals, hm, ?_⟩
-    · intro h
-      obtain ⟨y, hy⟩ := OMA_H_C.roots _ h 1 2 (by decide)
-      change (2 : ℤ) • y = 1 at hy
-      rw [zsmul_eq_mul] at hy
-      have he : (2 : ℤ) * (show ℤ from y) = 1 := hy
-      omega
-    · letI := OMA_H_C.divisible (ℚ ⧸ integersInRationals.hom.range) (by
-        intro a n hn
-        induction a using QuotientAddGroup.induction_on with
-        | _ x =>
-          obtain ⟨y, hy⟩ := DivisibleBy.surjective_smul ℚ ℤ hn x
-          change n • y = x at hy
-          exact ⟨QuotientAddGroup.mk' _ y, by rw [← map_zsmul, hy]; rfl⟩)
-      exact Injective.of_iso (AddCommGrpCat.cokernelIsoQuotient integersInRationals).symm inferInstance
-  obtain ⟨hr, F, hs, hp, he⟩ := OMA_H_C.general AddCommGrpCat OMA_H_C.splitAb
-  exact ⟨OMA_H_C.general, OMA_H_C.splitAb, hd, hQ, hm, hr, F, hs, hp,
-    he integersInRationals hd hQ hm⟩
+    obtain ⟨hr, F, hs, hp, hc⟩ := generalResult AddCommGrpCat.{0} Groups.split
+    exact ⟨generalResult, Groups.split, Groups.dim, inferInstance, Groups.monoZ,
+      hr, F, hs, hp, hc integersInRationals Groups.dim inferInstance Groups.monoZ⟩

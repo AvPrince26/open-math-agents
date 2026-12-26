@@ -384,6 +384,11 @@ case "${1:-}" in
       if (( sweep_only )); then cp -f "$BC.queue" "$BC.order"; BLOCKERS=0   # (it takes no batch: no blockers asked for)
       else blockers_order "$BC.queue" "$BC.order"; fi
       did=0; declare -A this_pass=(); li=0; blk_taken=0; ord_taken=0
+      unset skip_dead; declare -A skip_dead=()
+      if [[ ${BATCH_SKIP_DEAD:-0} == 1 ]] && (( ! NOLOCAL && ! sweep_only )) && [[ $BATCH_OPEN_PATHS != unavailable && -s $BC.open-paths.nohead ]]; then
+        while read -r dn _; do [[ $dn =~ ^[1-9][0-9]*$ ]] && skip_dead[$dn]=1; done < "$BC.open-paths.nohead"
+        (( ${#skip_dead[@]} == 0 )) || echo "$(date -u +%H:%M:%S) ${#skip_dead[@]} dead batches (no head on GitHub, or no history with main) passed over this pass (BATCH_SKIP_DEAD=1)" >&2
+      fi
       # Leave the blocker prefix and the filing-order map intact. Rank only
       # the normal work of this shard after a complete, fresh map. The dead batches (the map's .nohead: no head, cannot
       # land, never blockers) are set aside and keep their places (tools/batch_lib.sh order_live, order_put_back): the
@@ -415,6 +420,12 @@ case "${1:-}" in
         # of the pass, so slow blockers never take a whole pass; after that each keeps its place below)
         (( ! isblk || ($(date +%s) - pass_start) * 100 < pass_len * blk_share )) || continue
         (( $(date +%s) - ${tried[$n]:-0} >= ${BATCH_RETRY_MINUTES:-20} * 60 )) || continue
+        # a batch this pass's map found dead (its .nohead: no head on GitHub, or one sharing no history with main) cannot
+        # be read or land: BATCH_SKIP_DEAD=1 (repository variable; off by default) passes over it here, before it is held
+        # behind an unread batch (held_n) or takes its author's turn of the pass. 24 Dec loop runs: 1,171 such tries
+        # ("cannot fetch main and the pull request's head"), ~5 s each. Its head pushed again is unread in the next map,
+        # not dead, and is taken as before
+        [[ -z ${skip_dead[$n]:-} ]] || continue
         if [[ -n $unread ]] && open_unread_before "$unread" "$BC.open-paths" "$n" "${author:-}" "${_opened:-}"; then
           held_n=$(( held_n + 1 )); held_by=${held_by:-$OPEN_UNREAD_BY}; continue
         fi

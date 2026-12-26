@@ -60,6 +60,8 @@
 #   publisher's heartbeat keeps ahead of now): closed, unreadable or no decision store at all, the worker claims
 #   nothing and stops once it has stayed so for SITE_GATE_PUBLISHER_GRACE_SECONDS (600; a publisher's handover), looking
 #   again every SITE_LANE_ERROR_SECONDS ("publisher").
+# SITE_GATE_DIRECT=1 (unset/0: off) skips only the publisher switch/admission and clears SITE_PUBLISHER_ONLY:
+# the same stock checks land through the ordinary [site] push path, still gated by .github/site-gate.
 # and, to spare GitHub and the store with many workers at once:
 # - a claim with nothing to check (exit 6) is followed by the next only SITE_LANE_EMPTY_CLAIMS (3 here) times in a row;
 #   then, and after a claim that found nothing to claim, the worker backs off: SITE_GATE_BACKOFF_SECONDS (60) doubled
@@ -123,7 +125,9 @@ gate=0; gate_backs=0; adm_since=0
 # SITE_LAND_AFTER). 0 (the default): one claim at a time, as before.
 overlap=0
 if [[ ${SITE_LANE_GATE:-0} == 1 ]]; then
-  gate=1; export SITE_PUBLISHER_ONLY=1
+  gate=1
+  if [[ ${SITE_GATE_DIRECT:-0} == 1 ]]; then export SITE_PUBLISHER_ONLY=0
+  else export SITE_PUBLISHER_ONLY=1; fi
   empty_max=$(num "${SITE_LANE_EMPTY_CLAIMS:-}" 3)
   back_base=$(num "${SITE_GATE_BACKOFF_SECONDS:-}" 60); (( back_base >= 1 )) || back_base=1
   back_max=$(num "${SITE_GATE_BACKOFF_MAX_SECONDS:-}" 1800); (( back_max >= back_base )) || back_max=$back_base
@@ -232,6 +236,8 @@ pre_claim() {
     fi
     gm=$("${G[@]}" rev-parse -q --verify refs/batch/main) || gm=""
     if ! site_gate_on "$gm"; then log "gate: .github/site-gate on main (${gm:0:12}) is not \"use <expiry>\": the worker stops"; why=off; return 2; fi
+  fi
+  if (( gate )) && [[ ${SITE_GATE_DIRECT:-0} != 1 ]]; then
     plo=0; publisher_lanes_on "$gm" || plo=$?
     if (( plo )); then
       log "gate: .github/publisher-lanes on main (${gm:0:12}) is not \"use <expiry>\": the worker stops (it lands only through the publisher, never pushing to main itself, and frees its runner)"; why=publisher; return 2
@@ -282,6 +288,11 @@ pre_claim() {
     return 1
   fi
   ax_claim
+  if (( gate )) && [[ ${SITE_GATE_DIRECT:-0} == 1 ]] &&
+    [[ ${SITE_NO_LOCAL_LEAN:-0} != 0 || ${OMA_NO_LOCAL_CHECKS:-0} != 0 || ${SITE_REMOTE_WAVES:-0} != 0 ]]; then
+    log "gate direct: stock Lean here only; SITE_NO_LOCAL_LEAN, OMA_NO_LOCAL_CHECKS or remote waves are on: the worker stops"
+    why=config; return 2
+  fi
   return 0
 }
 # post_claim <the claim's exit> <its log>: what follows a claim (its files landed counted; the lane stopped; the pause

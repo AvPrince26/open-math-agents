@@ -42,6 +42,36 @@ env:
   # "Submit a problem" (/submit, /proposed, the home band; /propose redirects to /submit): the owner's go, 11 Dec 2026.
   # Needs the PROPOSALS_DB binding (cloudflare.config.ts); "0" hides it all again (docs/problem-proposals.md).
   NEXT_PUBLIC_SUBMIT: "1"
+  # "Report an error" under each problem's statement and the owner's private list /owner/reports (docs/problem-proposals.md).
+  # Closed by itself while OMA_IP_SALT or PROPOSALS_OWNER_KEY is missing. "0": none, what was sent is kept.
+  NEXT_PUBLIC_REPORTS: "1"
+  # The site in other languages, chosen in one's account (docs/languages.md): "0" turns it off again. Needs migration 049.
+  NEXT_PUBLIC_LANGS: "1"
+  # Search by plain words (/search, /api/search, lib/find.ts) and a link to it under the search box of the home page. "0": none.
+  NEXT_PUBLIC_SEARCH: "1"
+  # The rankings of /contributors by week, field and AI model (lib/weekrank.ts), made by the minute job every 10 minutes. "0": none.
+  NEXT_PUBLIC_RANKINGS: "1"
+  # The PDF certificates (lib/certsheet.ts): the links of the profile and of /account/work, and the check of a printed code. "0": none.
+  NEXT_PUBLIC_CERT_PDF: "1"
+  # The votes for the next fields (/vote, the block of the home page, docs/vote.md). Needs migrations 054 and 060. "0": none, no vote is lost.
+  NEXT_PUBLIC_VOTE: "1"
+  # /compare: two people or two AI models side by side (lib/compare.ts), and the links to it. The models need NEXT_PUBLIC_RANKINGS. "0": none.
+  NEXT_PUBLIC_COMPARE: "1"
+  # A click on a page stored before a deploy that changed no script takes the data instead of loading the page twice, and the shared
+  # text pages are stored from their first render (scripts/stable_compat_id.mjs, worker/entry.ts). "0": as before.
+  NEXT_PUBLIC_FAST_CLICKS: "1"
+  # "One step left" (/board/one-step, its block on /board, a line on the home page, a tag on the problem's page; lib/onestep-list.ts,
+  # a list kept by hand). "0": none.
+  NEXT_PUBLIC_ONE_STEP: "1"
+  # The folded block "In plain words" on the page of a solved problem or step (components/PlainWords.tsx). Before the build,
+  # scripts/explain.mjs copies the comments of the Lean files into public/explain (4,096 small files). "0": none.
+  NEXT_PUBLIC_EXPLAIN: "1"
+  # "Tried so far" on the page of an unsolved problem or step: what was already tried, counted (components/Tried.tsx, lib/triedcore.ts).
+  # "0": the Activity panel, as before.
+  NEXT_PUBLIC_TRIED: "1"
+  # One closed row "History and progress" on the page of a problem or step: progress, what was tried, what does not work, history of the
+  # statement (components/ProblemHistory.tsx). In place of "Tried so far" and "Activity". "0": those two, as before.
+  NEXT_PUBLIC_HISTORY: "1"
   SEED_D1_FULL: ${{ vars.SEED_D1_FULL }}
 jobs:
   deploy:
@@ -120,7 +150,13 @@ jobs:
           NEXT_PUBLIC_BIOLOGY: ${{ steps.biodesk.outputs.biology == '1' && '1' || '0' }}
         # --force: the repository is the source of truth; it overrides edits made in the dashboard or the API
         # (secrets are separate and are kept).
-        run: npx vite build && npx cf deploy --mode production --force
+        # explain.mjs reads every Lean file (some 5 GB, a few minutes). When it fails or is slow, this deploy goes on without its block.
+        run: |
+          if [[ $NEXT_PUBLIC_EXPLAIN == 1 ]] && ! timeout 600 node --experimental-strip-types --no-warnings scripts/explain.mjs; then
+            echo "::warning::scripts/explain.mjs failed: this deploy has no 'In plain words'"
+            rm -rf public/explain; export NEXT_PUBLIC_EXPLAIN=0
+          fi
+          npx vite build && npx cf deploy --mode production --force
       - name: Smoke test
         id: smoke
         if: steps.inputs.outputs.deploy == 'true'
@@ -145,8 +181,9 @@ jobs:
         if: success() && steps.inputs.outputs.deploy == 'true'
         continue-on-error: true
         run: |
-          for round in 1 2; do
-            for p in / /solved /live /prizes /labs /contributors; do
-              curl -s -o /dev/null -m 30 -w "round $round $p %{http_code} %{time_total}s\n" "https://lefttosolve.com$p" || true
-            done
+          # (24 Dec: every main page once, one at a time and a second apart: a cold isolate is never asked for two of them together)
+          for p in / /search /live /solved /prizes /labs /contributors /board /programs /review /status /graveyard /join /about /faq /map /feed /calendar \
+            /research /papers /news /live/labs /live/tokens /live/countries /physics /biology /cs /chemistry /impact /contributors/hardest; do
+            curl -s -o /dev/null -m 30 -w "$p %{http_code} %{time_total}s\n" "https://lefttosolve.com$p" || true
+            sleep 1
           done

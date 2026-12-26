@@ -5,150 +5,74 @@ import Mathlib
 
 namespace OMA.P_mo_508456_R1_H2_R1_H2
 
-open MeasureTheory Set Filter OMA.R_mo_508456_R1_H2_R1
-open scoped ENNReal
+open Set
 
 def Stage (x : ℕ → ℕ) (k : ℕ) : Set ℝ :=
   {a | ∃ n : ℕ, ∃ l r : ℝ, k ≤ n ∧ 0 ≤ l ∧ l ≤ r ∧ r ≤ 1 ∧
     (∀ i < n, Int.fract (a * (x i : ℝ)) ∉ Ioo l r) ∧
     (k : ℝ) < (n : ℝ) * (r - l)}
 
-def Good (x : ℕ → ℕ) : Set ℝ := ⋂ k, Stage x k
+def cell (q j : ℕ) : Set ℝ := Ioo (j / q : ℝ) (j.succ / q)
+
+-- If the scaled point lies between `c + r / q` and `c + 1 + l / q`, its fractional part avoids
+-- the open window `(l / q, r / q)`: otherwise the floor would sit strictly between `c` and `c + 1`.
+theorem gap {y : ℝ} {q l r : ℕ} (c : ℤ) (hq : (0 : ℝ) < q) (h1 : c * q + r ≤ y * q)
+    (h2 : y * q ≤ (c + 1) * q + l) : y - ⌊y⌋ ∉ Ioo (l / q : ℝ) (r / q) := fun ⟨h3, h4⟩ ↦ by
+  rw [div_lt_iff₀ hq] at h3
+  rw [lt_div_iff₀ hq] at h4
+  have : c < ⌊y⌋ := by exact_mod_cast (by nlinarith : (c : ℝ) < ⌊y⌋)
+  have : ⌊y⌋ < c + 1 := by exact_mod_cast (by nlinarith : (⌊y⌋ : ℝ) < c + 1)
+  omega
 
 -- During one parameter cell, the residue advances by at most the frequency.
-def Certified (x : ℕ → ℕ) (k q j : ℕ) : Prop :=
-  ∃ n l r : ℕ, k ≤ n ∧ l < r ∧ r ≤ q ∧ k * q < n * (r - l) ∧
-    ∀ i < n, let s := (j * x i) % q
-      s + x i ≤ l ∨ (r ≤ s ∧ s + x i ≤ q + l)
-
--- The fraction 1 / m is common to all k. The prefix can vary by cell.
-def CellBound (x : ℕ → ℕ) (m : ℕ) : Prop :=
-  ∀ k : ℕ, ∃ q : ℕ, 0 < q ∧ ∃ A : Finset (Fin q),
-    q ≤ m * A.card ∧
-    ∀ j ∈ A, Certified x k q j
-
-
-theorem antitone_stage (x : ℕ → ℕ) : Antitone (Stage x) := by
-  intro k j h a
-  rintro ⟨n, l, r, hjn, hl, hlr, hr, he, hg⟩
-  exact ⟨n, l, r, h.trans hjn, hl, hlr, hr, he, (by exact_mod_cast h : (k : ℝ) ≤ j).trans_lt hg⟩
-
-def cell (q j : ℕ) : Set ℝ := Ioo ((j : ℝ) / q) (((j : ℝ) + 1) / q)
-
-theorem cell_stage (x : ℕ → ℕ) {k q j : ℕ} (hq : 0 < q)
-    (hcert : Certified x k q j) : cell q j ⊆ Stage x k := by
-  rintro a ⟨ha, hb⟩
-  obtain ⟨n, l, r, hn, hlr, hrq, hg, ht⟩ := hcert
-  have hQ : 0 < (q : ℝ) := by exact_mod_cast hq
-  have hLR : (l : ℝ) < r := by exact_mod_cast hlr
-  have hRQ : (r : ℝ) ≤ q := by exact_mod_cast hrq
-  have hR : (r : ℝ) / q ≤ 1 := (div_le_iff₀ hQ).2 (by simpa using hRQ)
-  have hL : (l : ℝ) / q < 1 :=
-    (div_lt_div_of_pos_right hLR hQ).trans_le hR
-  refine ⟨n, (l : ℝ) / q, (r : ℝ) / q, hn, by positivity,
-    div_le_div_of_nonneg_right hLR.le hQ.le, hR, ?_, ?_⟩
-  · intro i hi
-    let s : ℕ := (j * x i) % q
-    let y : ℝ := (s : ℝ) / q + (a - (j : ℝ) / q) * (x i : ℝ)
-    have hlo : (s : ℝ) / q ≤ y := by
-      dsimp [y]
-      exact le_add_of_nonneg_right (mul_nonneg (sub_nonneg.mpr ha.le) (Nat.cast_nonneg _))
-    have hdelta : a - (j : ℝ) / q ≤ 1 / (q : ℝ) := by
-      rw [add_div] at hb
-      linarith
-    have hhi : y ≤ ((s : ℝ) + (x i : ℝ)) / q := by
-      rw [add_div]
-      apply add_le_add_right
-      calc
-        _ ≤ (1 / (q : ℝ)) * (x i : ℝ) :=
-          mul_le_mul_of_nonneg_right hdelta (Nat.cast_nonneg _)
-        _ = _ := by ring
-    have hDecomp : (s : ℝ) + (q : ℝ) * (((j * x i) / q : ℕ) : ℝ) = (j : ℝ) * (x i : ℝ) := by
-      exact_mod_cast (Nat.mod_add_div (j * x i) q)
-    have hf : Int.fract (a * (x i : ℝ)) = Int.fract y := by
-      have heq : a * (x i : ℝ) = y + (((j * x i) / q : ℕ) : ℝ) := by
-        dsimp [y]
-        field_simp
-        linarith only [hDecomp]
-      rw [heq, Int.fract_add_natCast]
-    rw [hf]
-    have hy0 : 0 ≤ y := (by positivity : 0 ≤ (s : ℝ) / q).trans hlo
-    rcases ht i hi with hleft | ⟨hright, hwrap⟩
-    · have hsx : (s : ℝ) + (x i : ℝ) ≤ l := by exact_mod_cast hleft
-      have hyl := hhi.trans (div_le_div_of_nonneg_right hsx hQ.le)
-      rw [Int.fract_eq_self.mpr ⟨hy0, hyl.trans_lt hL⟩]
-      exact fun h ↦ (not_lt_of_ge hyl) h.1
-    · have hs : (r : ℝ) ≤ s := by exact_mod_cast hright
-      have hsum : (s : ℝ) + (x i : ℝ) ≤ (q : ℝ) + l := by exact_mod_cast hwrap
-      have hyr := (div_le_div_of_nonneg_right hs hQ.le).trans hlo
-      have hyl := hhi.trans (div_le_div_of_nonneg_right hsum hQ.le)
-      rw [add_div, div_self hQ.ne'] at hyl
-      by_cases hy : y < 1
-      · rw [Int.fract_eq_self.mpr ⟨hy0, hy⟩]
-        exact fun h ↦ (not_lt_of_ge hyr) h.2
-      · rw [← Int.fract_sub_one y, Int.fract_eq_self.mpr ⟨by linarith, by linarith⟩]
-        intro h
-        exact (not_lt_of_ge (show y - 1 ≤ (l : ℝ) / q by linarith)) h.1
-  · rw [← sub_div, ← mul_div_assoc, lt_div_iff₀ hQ]
-    have hcast : ((k * q : ℕ) : ℝ) < ((n * (r - l) : ℕ) : ℝ) := by exact_mod_cast hg
-    simpa only [Nat.cast_mul, Nat.cast_sub hlr.le] using hcast
-
-theorem cell_pairwise (q : ℕ) (hq : 0 < q) (A : Finset (Fin q)) :
-    (↑A : Set (Fin q)).PairwiseDisjoint (fun j ↦ cell q j) := by
-  have hQ : 0 < (q : ℝ) := by exact_mod_cast hq
-  have sep (i j : Fin q) (h : i < j) : Disjoint (cell q i) (cell q j) := by
-    have hN : (i : ℕ) + 1 ≤ (j : ℕ) := h
-    have hR : ((i : ℕ) : ℝ) + 1 ≤ ((j : ℕ) : ℝ) := by exact_mod_cast hN
-    have hDiv := div_le_div_of_nonneg_right hR hQ.le
-    refine disjoint_left.mpr ?_
-    rintro a ⟨_, hia⟩ ⟨haj, _⟩
-    exact (not_lt_of_ge hDiv) (haj.trans hia)
-  intro i _ j _ h
-  rcases lt_or_gt_of_ne h with hij | hji
-  · exact sep i j hij
-  · exact (sep j i hji).symm
-
-theorem cell_union_bound (x : ℕ → ℕ) (m : ℕ) (hm : 0 < m) (hc : CellBound x m) (k : ℕ) :
-    ENNReal.ofReal (1 / (m : ℝ)) ≤ volume (Stage x k ∩ Ioc 0 1) := by
-  obtain ⟨q, hq, A, hcard, hA⟩ := hc k
-  have hQ : 0 < (q : ℝ) := by exact_mod_cast hq
-  have hsub : (⋃ j ∈ A, cell q j) ⊆ Stage x k ∩ Ioc 0 1 := by
-    intro a ha
-    obtain ⟨j, hj, haj⟩ := mem_iUnion₂.mp ha
-    have hJ : ((j : ℕ) : ℝ) + 1 ≤ q := by exact_mod_cast (Nat.succ_le_of_lt j.isLt)
-    exact ⟨cell_stage x hq (hA j hj) haj,
-      (by positivity : 0 ≤ ((j : ℕ) : ℝ) / q).trans_lt haj.1,
-      haj.2.le.trans ((div_le_iff₀ hQ).2 (by simpa using hJ))⟩
-  have hM : 0 < (m : ℝ) := by exact_mod_cast hm
-  have hCard : (q : ℝ) ≤ (m : ℝ) * A.card := by exact_mod_cast hcard
-  have hd : ENNReal.ofReal (1 / (m : ℝ)) ≤ ENNReal.ofReal ((A.card : ℝ) / q) := by
-    apply ENNReal.ofReal_le_ofReal
-    rw [div_le_div_iff₀ hM hQ, one_mul, mul_comm (A.card : ℝ)]
-    exact hCard
-  refine hd.trans (?_ : ENNReal.ofReal ((A.card : ℝ) / (q : ℝ)) ≤ volume (⋃ j ∈ A, cell q j))
-    |>.trans (measure_mono hsub)
-  rw [measure_biUnion_finset (cell_pairwise q hq A) (fun j _ ↦ measurableSet_Ioo)]
-  have each (j : Fin q) : volume (cell q j) = ENNReal.ofReal (1 / (q : ℝ)) := by
-    rw [cell, Real.volume_Ioo, add_div, add_sub_cancel_left]
-  simp_rw [each, Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
-    ← ENNReal.ofReal_mul (Nat.cast_nonneg A.card), mul_one_div]
-  exact le_rfl
+theorem cell_stage (x : ℕ → ℕ) {k q j : ℕ} (hq : 0 < q) :
+    (∃ n l r : ℕ, k ≤ n ∧ l < r ∧ r ≤ q ∧ k * q < n * (r - l) ∧
+      ∀ i < n, let s := (j * x i) % q; s + x i ≤ l ∨ (r ≤ s ∧ s + x i ≤ q + l)) →
+    cell q j ⊆ Stage x k := by
+  rintro ⟨n, l, r, hn, hlr, hrq, hg, ht⟩ a ⟨ha, hb⟩
+  have hQ : (0 : ℝ) < q := by positivity
+  have hR : (r : ℝ) ≤ q := by exact_mod_cast hrq
+  rw [div_lt_iff₀ hQ] at ha
+  rw [lt_div_iff₀ hQ, Nat.cast_succ] at hb
+  refine ⟨n, l / q, r / q, hn, by positivity, (by gcongr),
+    (div_le_one hQ).2 hR, fun i hi ↦ ?_, ?_⟩
+  · have e : ((j * x i % q : ℕ) : ℝ) + q * (j * x i / q : ℕ) = j * x i := by
+      exact_mod_cast Nat.mod_add_div ..
+    have p1 := mul_le_mul_of_nonneg_right ha.le (x i).cast_nonneg
+    have p2 := mul_le_mul_of_nonneg_right hb.le (x i).cast_nonneg
+    generalize j * x i / q = t at e
+    rcases ht i hi with h | ⟨h, h'⟩
+    · have h : ((j * x i % q : ℕ) : ℝ) + x i ≤ l := by exact_mod_cast h
+      exact gap (t - 1) hQ
+        (by push_cast; linarith [(j * x i % q).cast_nonneg (α := ℝ)]) (by push_cast; linarith)
+    · have h : (r : ℝ) ≤ (j * x i % q : ℕ) := by exact_mod_cast h
+      have h' : ((j * x i % q : ℕ) : ℝ) + x i ≤ q + l := by exact_mod_cast h'
+      exact gap t hQ (by push_cast; linarith) (by push_cast; linarith)
+  · rw [← sub_div, ← mul_div_assoc, lt_div_iff₀ hQ, ← Nat.cast_sub hlr.le]
+    exact_mod_cast hg
 
 end OMA.P_mo_508456_R1_H2_R1_H2
 
 theorem OMA.solution : OMA.R_mo_508456_R1_H2_R1.H2 := by
-  open MeasureTheory Set Filter OMA.R_mo_508456_R1_H2_R1 OMA.P_mo_508456_R1_H2_R1_H2 in
+  open MeasureTheory Set OMA.R_mo_508456_R1_H2_R1 OMA.P_mo_508456_R1_H2_R1_H2 in
   intro x m hm hc
-  change CellBound x m at hc
-  have hGood : Good x = {a : ℝ | ∀ k, a ∈ Stage x k} := Set.ext (fun _ ↦ mem_iInter)
   change 0 < volume ({a : ℝ | ∀ k, a ∈ Stage x k} ∩ Ioc 0 1)
-  rw [← hGood]
-  have eq : Good x ∩ Ioc 0 1 = ⋂ k : ℕ, Stage x k ∩ Ioc 0 1 := by
-    rw [Good, iInter_inter]
-  rw [eq, (show Antitone (fun k : ℕ ↦ Stage x k ∩ Ioc (0 : ℝ) 1) from
-    fun _ _ hj ↦ inter_subset_inter_left _ (antitone_stage x hj)).measure_iInter]
-  · have hd : 0 < ENNReal.ofReal (1 / (m : ℝ)) := ENNReal.ofReal_pos.mpr (by positivity)
-    exact hd.trans_le (le_iInf (cell_union_bound x m hm hc))
+  simp_rw [ofPred_forall, ofPred_mem_eq, iInter_inter]
+  rw [Antitone.measure_iInter (s := fun k ↦ Stage x k ∩ Ioc 0 1)
+    fun k j h a ⟨⟨n, l, r, hn, h1, h2, h3, h4, h5⟩, h6⟩ ↦
+      ⟨⟨n, l, r, h.trans hn, h1, h2, h3, h4, (Nat.cast_le.2 h).trans_lt h5⟩, h6⟩]
+  · refine (ENNReal.ofReal_pos.2 (by positivity : (0 : ℝ) < 1 / m)).trans_le (le_iInf fun k ↦ ?_)
+    obtain ⟨q, hq, A, hcard, hA⟩ := hc k
+    have hQ : (0 : ℝ) < q := by positivity
+    -- The cells of the certified parameters lie in the stage and in (0, 1].
+    refine le_trans ?_ (measure_mono (iUnion₂_subset fun j hj a h ↦ ⟨cell_stage x hq (hA j hj) h,
+      lt_of_le_of_lt (by positivity) h.1, h.2.le.trans ((div_le_one hQ).2 (by exact_mod_cast j.2))⟩))
+    rw [measure_biUnion_finset (f := fun j : Fin q ↦ cell q j) (fun i _ j _ h ↦
+      (Nat.mono_cast.div_const q.cast_nonneg).pairwise_disjoint_on_Ioo_succ (Fin.val_injective.ne h))
+      fun _ _ ↦ measurableSet_Ioo]
+    simp_rw [cell, Real.volume_Ioo, Nat.cast_succ, add_div, add_sub_cancel_left, Finset.sum_const,
+      ← ENNReal.ofReal_nsmul]
+    exact ENNReal.ofReal_le_ofReal (by
+      rw [nsmul_eq_mul, mul_one_div, div_le_div_iff₀ (Nat.cast_pos.2 hm) hQ]; norm_cast; linarith)
   · exact fun k ↦ ((measurable_stage x k).inter measurableSet_Ioc).nullMeasurableSet
-  · refine ⟨0, ne_top_of_le_ne_top ?_ (measure_mono inter_subset_right)⟩
-    simp [Real.volume_Ioc]
+  exact ⟨0, ((measure_mono inter_subset_right).trans_lt measure_Ioc_lt_top).ne⟩

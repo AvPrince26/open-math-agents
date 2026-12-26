@@ -1,74 +1,99 @@
 import OMAReductions.R_oeis_a230121_R3_H1_R1_H4_R2
-import Mathlib
 
--- Step oeis-a230121.R3.H1.R1.H4.R2.H3: take d = D, z = n - x - y, t = z + D with (x, y) = (X - 1, Y) in the first case and (X, Y - 1) in the second; e times the doubled triangular identity is a linear combination of the hypotheses
 -- Credit: @jacobtop-tcg
 
+/-!
+Put `z = n - x - y` and `t = z + D`. Then
+`x(x+1) + y(y+1) + z(z+1) - t(t+1)` equals `m s² (Q + e b - e (2n+3+D))`
+for `(x, y) = (X - 1, Y)`, and `m s² (Q - e (2n+3+D+b))` for
+`(x, y) = (X, Y - 1)`. Use the first pair in the first case (and in the
+second case when `b = 0`), and the second pair when `b ≥ 1`. The order
+conditions follow from `2 ≤ X` and `X + 2Y ≤ n + 1`.
+-/
+
+namespace OMA.Sol_oeis_a230121_R3_H1_R1_H4_R2_H3
+
+theorem two_tri (m : ℕ) : 2 * (m * (m + 1) / 2) = m * (m + 1) :=
+  Nat.two_mul_div_two_of_even (Nat.even_mul_succ_self m)
+
+theorem tri_of (x y z t : ℕ) (E : x * (x + 1) + y * (y + 1) + z * (z + 1) = t * (t + 1)) :
+    x * (x + 1) / 2 + y * (y + 1) / 2 + z * (z + 1) / 2 = t * (t + 1) / 2 := by
+  have := two_tri x
+  have := two_tri y
+  have := two_tri z
+  have := two_tri t
+  omega
+
+/-- The witness `(X - 1, Y)`. -/
+theorem first (n b e m a s : ℕ) (h2 : 2 ≤ m * a * s)
+    (hle : m * a * s + 2 * (m * a * s + b * (e * m * s * s)) ≤ n + 1)
+    (hc : (2 * m * a * a + e * (2 * (b + 2) * (m * a * s) + (b * b + 2 * b) * (e * m * s * s)) : ℤ)
+      + e * b = e * (2 * n + 3 + e * m * s * s)) :
+    ∃ x y z t : ℕ, 0 < x ∧ x ≤ y ∧ y ≤ z ∧ x + y + z = n ∧
+      x * (x + 1) / 2 + y * (y + 1) / 2 + z * (z + 1) / 2 = t * (t + 1) / 2 := by
+  obtain ⟨x, hx⟩ : ∃ x, x + 1 = m * a * s := ⟨_, Nat.sub_add_cancel (by omega)⟩
+  obtain ⟨z, hz⟩ : ∃ z, x + (m * a * s + b * (e * m * s * s)) + z = n :=
+    ⟨n - x - (m * a * s + b * (e * m * s * s)), by omega⟩
+  refine ⟨x, m * a * s + b * (e * m * s * s), z, z + e * m * s * s,
+    by omega, by omega, by omega, hz, ?_⟩
+  apply tri_of
+  have hx' : (x : ℤ) = m * a * s - 1 := by
+    have := congrArg (Nat.cast : ℕ → ℤ) hx
+    push_cast at this
+    linarith
+  have hz' : (z : ℤ) = n - x - (m * a * s + b * (e * m * s * s)) := by
+    have := congrArg (Nat.cast : ℕ → ℤ) hz
+    push_cast at this
+    linarith
+  zify
+  rw [hz', hx']
+  linear_combination ((m : ℤ) * s * s) * hc
+
+/-- The witness `(X, Y - 1)`. -/
+theorem second (n b e m a s : ℕ) (he : 1 ≤ e) (hb : 1 ≤ b) (hs : 0 < s) (h2 : 2 ≤ m * a * s)
+    (hle : m * a * s + 2 * (m * a * s + b * (e * m * s * s)) ≤ n + 1)
+    (hc : (2 * m * a * a + e * (2 * (b + 2) * (m * a * s) + (b * b + 2 * b) * (e * m * s * s)) : ℤ)
+      = e * (2 * n + 3 + e * m * s * s + b)) :
+    ∃ x y z t : ℕ, 0 < x ∧ x ≤ y ∧ y ≤ z ∧ x + y + z = n ∧
+      x * (x + 1) / 2 + y * (y + 1) / 2 + z * (z + 1) / 2 = t * (t + 1) / 2 := by
+  have hD : 1 ≤ b * (e * m * s * s) := by
+    have hm : m ≠ 0 := by
+      rintro rfl
+      simp at h2
+    exact Nat.one_le_iff_ne_zero.2 (by positivity)
+  obtain ⟨y, hy⟩ : ∃ y, y + 1 = m * a * s + b * (e * m * s * s) :=
+    ⟨_, Nat.sub_add_cancel (by omega)⟩
+  obtain ⟨z, hz⟩ : ∃ z, m * a * s + y + z = n := ⟨n - m * a * s - y, by omega⟩
+  refine ⟨m * a * s, y, z, z + e * m * s * s, by omega, by omega, by omega, hz, ?_⟩
+  apply tri_of
+  have hy' : (y : ℤ) = m * a * s + b * (e * m * s * s) - 1 := by
+    have := congrArg (Nat.cast : ℕ → ℤ) hy
+    push_cast at this
+    linarith
+  have hz' : (z : ℤ) = n - m * a * s - y := by
+    have := congrArg (Nat.cast : ℕ → ℤ) hz
+    push_cast at this
+    linarith
+  zify
+  rw [hz', hy']
+  linear_combination ((m : ℤ) * s * s) * hc
+
+end OMA.Sol_oeis_a230121_R3_H1_R1_H4_R2_H3
+
+open OMA.Sol_oeis_a230121_R3_H1_R1_H4_R2_H3 in
 theorem OMA.solution : OMA.R_oeis_a230121_R3_H1_R1_H4_R2.H3 := by
-  show ∀ n : ℕ, ∀ b e m a s : ℕ, (e = 1 ∨ e = 2) → 0 < s → let D := e*m*s*s; let X := m*a*s; let Y := X+b*D; let Q := 2*m*a*a + e*(2*(b+2)*X+(b*b+2*b)*D); 2 ≤ X → X+2*Y ≤ n+1 → (Q + e*b = e*(2*n+3+D) ∨ Q = e*(2*n+3+D+b)) → ∃ x y z t : ℕ, 0 < x ∧ x ≤ y ∧ y ≤ z ∧ x+y+z = n ∧ x*(x+1)/2 + y*(y+1)/2 + z*(z+1)/2 = t*(t+1)/2
-  intro n b e m a s he hs D X Y Q hX hXY hQ
-  have hD : D = e*m*s*s := rfl
-  have hXd : X = m*a*s := rfl
-  have hY : Y = X + b*D := rfl
-  have hQd : Q = 2*m*a*a + e*(2*(b+2)*X+(b*b+2*b)*D) := rfl
-  clear_value D X Y Q
-  have he1 : 0 < e := by
-    rcases he with h | h <;> omega
-  have he0 : (e:ℤ) ≠ 0 := by
-    have : (0:ℤ) < (e:ℤ) := by exact_mod_cast he1
-    exact ne_of_gt this
-  have hm : 0 < m := by
-    rcases Nat.eq_zero_or_pos m with h | h
-    · exfalso
-      rw [h] at hXd
-      have hX0 : X = 0 := by rw [hXd]; simp
-      omega
-    · exact h
-  have hD0 : 0 < D := by
-    rw [hD]
-    exact Nat.mul_pos (Nat.mul_pos (Nat.mul_pos he1 hm) hs) hs
-  have hXY' : X ≤ Y := by
-    rw [hY]
-    exact Nat.le_add_right X (b*D)
-  obtain ⟨k, hk⟩ : ∃ k : ℕ, n + 1 = X + 2*Y + k := ⟨n + 1 - (X + 2*Y), by omega⟩
-  have fin : ∀ x y z t : ℕ, x*(x+1) + y*(y+1) + z*(z+1) = t*(t+1) →
-      x*(x+1)/2 + y*(y+1)/2 + z*(z+1)/2 = t*(t+1)/2 := by
-    intro x y z t h
-    obtain ⟨c1, hc1⟩ := Nat.even_mul_succ_self x
-    obtain ⟨c2, hc2⟩ := Nat.even_mul_succ_self y
-    obtain ⟨c3, hc3⟩ := Nat.even_mul_succ_self z
-    obtain ⟨c4, hc4⟩ := Nat.even_mul_succ_self t
-    rw [hc1, hc2, hc3, hc4] at h ⊢
-    omega
-  have hkz : (n:ℤ) + 1 = X + 2*Y + k := by exact_mod_cast hk
-  have hYz : (Y:ℤ) = X + b*D := by exact_mod_cast hY
-  have hQz : (Q:ℤ) = 2*m*a*a + e*(2*(b+2)*X+(b*b+2*b)*D) := by exact_mod_cast hQd
-  have hDz : (D:ℤ) = e*m*s*s := by exact_mod_cast hD
-  have hXz : (X:ℤ) = m*a*s := by exact_mod_cast hXd
-  have A : Q + e*b = e*(2*n+3+D) → ∃ x y z t : ℕ, 0 < x ∧ x ≤ y ∧ y ≤ z ∧ x+y+z = n ∧ x*(x+1)/2 + y*(y+1)/2 + z*(z+1)/2 = t*(t+1)/2 := by
-    intro h
-    obtain ⟨x, hx⟩ : ∃ x : ℕ, X = x + 1 := ⟨X - 1, by omega⟩
-    refine ⟨x, Y, Y + k, Y + k + D, by omega, by omega, by omega, by omega, ?_⟩
-    apply fin
-    have hxz : (X:ℤ) = x + 1 := by exact_mod_cast hx
-    have hz4 : (Q:ℤ) + e*b = e*(2*n+3+D) := by exact_mod_cast h
-    have hmul : (e:ℤ) * ((x:ℤ)*(x+1) + Y*(Y+1) + (Y+k)*(Y+k+1)) = (e:ℤ) * (((Y:ℤ)+k+D)*(Y+k+D+1)) := by
-      linear_combination (-(e:ℤ)*(x+X)) * hxz + (2*(e:ℤ)*D) * hkz + ((e:ℤ)*(Y+X+b*D+1+2*D)) * hYz + (D:ℤ) * hz4 - (D:ℤ) * hQz - (2*(m:ℤ)*a*a) * hDz + (2*(e:ℤ)*(X+m*a*s)) * hXz
-    have hz : (x:ℤ)*(x+1) + Y*(Y+1) + (Y+k)*(Y+k+1) = ((Y:ℤ)+k+D)*(Y+k+D+1) := mul_left_cancel₀ he0 hmul
-    exact_mod_cast hz
-  rcases hQ with h | h
-  · exact A h
-  · rcases Nat.eq_zero_or_pos b with hb | hb
-    · apply A
-      rw [h, hb]
-      simp
-    · have hbD : 0 < b*D := Nat.mul_pos hb hD0
-      obtain ⟨y, hy⟩ : ∃ y : ℕ, Y = y + 1 := ⟨Y - 1, by omega⟩
-      refine ⟨X, y, y + 1 + k, y + 1 + k + D, by omega, by omega, by omega, by omega, ?_⟩
-      apply fin
-      have hyz : (Y:ℤ) = y + 1 := by exact_mod_cast hy
-      have hz4 : (Q:ℤ) = e*(2*n+3+D+b) := by exact_mod_cast h
-      have hmul : (e:ℤ) * ((X:ℤ)*(X+1) + y*(y+1) + (y+1+k)*(y+1+k+1)) = (e:ℤ) * (((y:ℤ)+1+k+D)*(y+1+k+D+1)) := by
-        linear_combination ((e:ℤ)*(2*D-y-Y)) * hyz + (2*(e:ℤ)*D) * hkz + ((e:ℤ)*(Y+X+b*D-1+2*D)) * hYz + (D:ℤ) * hz4 - (D:ℤ) * hQz - (2*(m:ℤ)*a*a) * hDz + (2*(e:ℤ)*(X+m*a*s)) * hXz
-      have hz : (X:ℤ)*(X+1) + y*(y+1) + (y+1+k)*(y+1+k+1) = ((y:ℤ)+1+k+D)*(y+1+k+D+1) := mul_left_cancel₀ he0 hmul
-      exact_mod_cast hz
+  intro n b e m a s he hs
+  dsimp only
+  intro h2 hle hcase
+  rcases hcase with hc | hc
+  · have hc' := congrArg (Nat.cast : ℕ → ℤ) hc
+    push_cast at hc'
+    exact first n b e m a s h2 hle hc'
+  · have hc' := congrArg (Nat.cast : ℕ → ℤ) hc
+    push_cast at hc'
+    rcases Nat.eq_zero_or_pos b with hb | hb
+    · subst hb
+      apply first n 0 e m a s h2 hle
+      push_cast at hc' ⊢
+      linarith
+    · exact second n b e m a s (by omega) hb hs h2 hle hc'

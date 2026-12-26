@@ -1,110 +1,68 @@
 import OMAReductions.R_oeis_a284785_R1
 
-open OMA.S_oeis_a284785
+theorem stopRun {f : ℕ → ℕ} (hf : OMA.S_oeis_a284785.Valid f) {p : ℕ} (hp : p.Prime) :
+    ∀ i, p ∣ f i → p ∣ f (i+1) → ¬ p ∣ f (i+2)
+  | 0, h, _ => (hf.2.2 p hp 0 h (.inl rfl)).2
+  | i+1, h, j => (hf.2.2 p hp _ h (.inr fun o => stopRun hf hp i o h j)).2
 
-private theorem stopRun {f : ℕ → ℕ} (hf : Valid f) {p : ℕ} (hp : p.Prime)
-    (i : ℕ) (h : p ∣ f i) (j : p ∣ f (i+1)) : ¬ p ∣ f (i+2) := by
-  induction i with
-  | zero => exact (hf.2.2 p hp 0 h (.inl rfl)).2
-  | succ i ih =>
-    by_cases old : p ∣ f i
-    · exact (ih old h j).elim
-    exact (hf.2.2 p hp (i+1) h (.inr old)).2
-
-private theorem late {f : ℕ → ℕ} (h : Function.Injective f) (M : ℕ) :
-    ∃ N : ℕ, ∀ j, N < j → M < f j := by
-  have fin := (Set.finite_Iic M).preimage h.injOn
-  obtain ⟨N,hN⟩ := fin.bddAbove
-  exact ⟨N,fun j hj => lt_of_not_ge (fun l => hj.not_ge (hN (show j ∈ f ⁻¹' Set.Iic M from l)))⟩
+theorem late {f : ℕ → ℕ} (h : f.Injective) (M c : ℕ) (hc : 1 < c) :
+    ∃ k ≠ 0, ∀ i, f i = c^k → M < f i ∧ M < f (i+1) := by
+  obtain ⟨N, hN⟩ := Filter.tendsto_atTop_atTop.1 h.nat_tendsto_atTop (M+1)
+  obtain ⟨B, hB⟩ := ((Set.finite_Iio N).image f).bddAbove
+  refine ⟨B+1, by omega, fun i hi => ?_⟩
+  have : N ≤ i := by
+    by_contra! l
+    have := hB ⟨i, l, rfl⟩
+    have := Nat.lt_pow_self (n := B+1) hc
+    omega
+  exact ⟨hN _ this, hN _ (by omega)⟩
 
 theorem OMA.solution : OMA.R_oeis_a284785_R1.H3 := by
   intro greedy even f hf
-  have directed (a b : ℕ) (ha : 0 < a) (hb : 0 < b)
+  have G := fun i u hu (m : u ∉ Set.range f) => greedy f hf i u hu fun j _ e => m ⟨j,e⟩
+  have D (a b : ℕ) (ha : 0 < a) (hb : 0 < b)
       (ma : a ∉ Set.range f) (mb : b ∉ Set.range f) :
       a.primeFactors ⊆ b.primeFactors := by
     intro q hq
-    obtain ⟨pq,qa,_⟩ := Nat.mem_primeFactors.mp hq
-    by_contra absent
-    have qb : ¬q ∣ b := fun d => absent (Nat.mem_primeFactors.mpr ⟨pq,d,hb.ne'⟩)
-    have nb : ¬2 ∣ b := fun d => mb (even f hf b hb d)
-    have ne : q ≠ 2 := by
-      intro eq
-      rw [eq] at qa
-      exact ma (even f hf a ha qa)
-    obtain ⟨N,high⟩ := late hf.1.2.1 (a+b)
-    let k := (Finset.range (N+1)).sup f + 1
+    rw [Nat.mem_primeFactors] at hq ⊢
+    obtain ⟨pq,qa,-⟩ := hq
+    refine ⟨pq, ?_, hb.ne'⟩
+    by_contra qb
+    obtain ⟨k,k0,hk⟩ := late hf.1.2.1 (a+b) q pq.one_lt
+    have pk (p : ℕ) (hp : p.Prime) (d : p ∣ q^k) : p = q :=
+      (Nat.prime_dvd_prime_iff_eq hp pq).1 (hp.dvd_of_dvd_pow d)
     have miss : q^k ∉ Set.range f := by
       rintro ⟨i,hi⟩
-      have gt : N < i := by
-        by_contra! h
-        have small : f i < k := Nat.lt_succ_of_le
-          (Finset.le_sup (f := f) (Finset.mem_range.mpr (by omega)))
-        rw [hi] at small
-        exact small.not_ge (Nat.lt_pow_self pq.one_lt).le
-      have only (p : ℕ) (hp : p.Prime) (d : p ∣ f i) : p = q := by
-        rw [hi] at d
-        exact (Nat.prime_dvd_prime_iff_eq hp pq).mp (hp.dvd_of_dvd_pow d)
-      have bound := high (i+1) (by omega)
+      have := hk i hi
       by_cases d : q ∣ f (i+1)
-      · have := greedy f hf i a ha (fun j _ e => ma ⟨j,e⟩) (by
-          intro p pp dp
-          rw [only p pp dp]
-          exact iff_of_true qa d)
+      · have := G i a ha ma fun p pp dp => pk p pp (hi ▸ dp) ▸ iff_of_true qa d
         omega
-      · have := greedy f hf i b hb (fun j _ e => mb ⟨j,e⟩) (by
-          intro p pp dp
-          rw [only p pp dp]
-          exact iff_of_false qb d)
+      · have := G i b hb mb fun p pp dp => pk p pp (hi ▸ dp) ▸ iff_of_false qb d
         omega
-    obtain ⟨M,hi⟩ := late hf.1.2.1 (q^k+b)
-    let t := (Finset.range (M+1)).sup f + 1
-    have tw : 2 ∣ 2^t*q := dvd_mul_of_dvd_left (dvd_pow_self _ (Nat.succ_ne_zero _)) _
-    obtain ⟨i,eq⟩ := even f hf _ (Nat.mul_pos (by positivity) pq.pos) tw
-    have gt : M < i := by
-      by_contra! h
-      have small : f i < t := Nat.lt_succ_of_le
-        (Finset.le_sup (f := f) (Finset.mem_range.mpr (by omega)))
-      rw [eq] at small
-      exact small.not_ge (Nat.lt_two_pow_self.le.trans (Nat.le_mul_of_pos_right _ pq.pos))
-    obtain ⟨j,rfl⟩ : ∃ j, i = j+1 := ⟨i-1,by omega⟩
-    have two : 2 ∣ f (j+1) := eq.symm ▸ tw
-    have only (p : ℕ) (hp : p.Prime) (d : p ∣ f (j+1)) : p = 2 ∨ p = q := by
-      rw [eq] at d
-      rcases hp.dvd_mul.mp d with h|h
-      · exact .inl ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp (hp.dvd_of_dvd_pow h))
-      · exact .inr ((Nat.prime_dvd_prime_iff_eq hp pq).mp h)
-    have old : 2 ∣ f j := by
+    have := pq.two_le
+    obtain ⟨t,t0,ht⟩ := late hf.1.2.1 (q^k+b+f 0) (2*q) (by omega)
+    have tw : 2 ∣ (2*q)^t := dvd_pow (dvd_mul_right 2 q) t0
+    obtain ⟨_|j,eq⟩ := even f hf _ (pow_pos (by omega) _) tw <;> have := ht _ eq
+    · omega
+    have only (p : ℕ) (hp : p.Prime) (d : p ∣ f (j+1)) : p = 2 ∨ p = q :=
+      (hp.dvd_mul.1 (hp.dvd_of_dvd_pow (eq ▸ d))).imp (Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).1
+        (Nat.prime_dvd_prime_iff_eq hp pq).1
+    have qk := pow_pos pq.pos k
+    have out := stopRun hf.1 Nat.prime_two j (by
       by_contra new
-      have g := greedy f hf j (q^k) (pow_pos pq.pos _) (fun l _ e => miss ⟨l,e⟩) (by
-        intro p pp dp
-        constructor
-        · intro h
-          rw [(Nat.prime_dvd_prime_iff_eq pp pq).mp (pp.dvd_of_dvd_pow h),eq]
-          exact dvd_mul_left _ _
-        · intro h
-          rcases only _ pp h with rfl|e
-          · exact (new dp).elim
-          · rw [e]
-            exact dvd_pow_self _ (Nat.succ_ne_zero _))
-      have := hi _ gt
-      omega
-    have out := stopRun hf.1 Nat.prime_two j old two
-    have bound := hi (j+1+1) (by omega)
+      have := G j (q^k) qk miss fun p pp dp =>
+        ⟨fun h => pk p pp h ▸ eq ▸ dvd_pow (dvd_mul_left q 2) t0,
+         fun h => by rcases only _ pp h with rfl|rfl; exacts [(new dp).elim, dvd_pow_self _ k0]⟩
+      omega) (eq ▸ tw)
     by_cases next : q ∣ f (j+2)
-    · have := greedy f hf (j+1) (q^k) (pow_pos pq.pos _) (fun l _ e => miss ⟨l,e⟩) (by
-        intro p pp dp
-        rcases only _ pp dp with e|e
-        · rw [e]
-          exact iff_of_false (fun h => ne ((Nat.prime_dvd_prime_iff_eq Nat.prime_two pq).mp
-            (Nat.prime_two.dvd_of_dvd_pow h)).symm) out
-        · rw [e]
-          exact iff_of_true (dvd_pow_self _ (Nat.succ_ne_zero _)) next)
+    · have := G (j+1) (q^k) qk miss fun p pp dp => by
+        rcases only _ pp dp with rfl|rfl
+        exacts [iff_of_false (fun h => ma (even f hf a ha (pk _ pp h ▸ qa))) out,
+          iff_of_true (dvd_pow_self _ k0) next]
       omega
-    · have := greedy f hf (j+1) b hb (fun l _ e => mb ⟨l,e⟩) (by
-        intro p pp dp
-        rcases only _ pp dp with e|e
-        · rw [e]; exact iff_of_false nb out
-        · rw [e]; exact iff_of_false qb next)
+    · have := G (j+1) b hb mb fun p pp dp => by
+        rcases only _ pp dp with rfl|rfl
+        exacts [iff_of_false (mb ∘ even f hf b hb) out, iff_of_false qb next]
       omega
   intro a b ha hb ma mb
-  exact Finset.Subset.antisymm (directed a b ha hb ma mb) (directed b a hb ha mb ma)
+  exact (D a b ha hb ma mb).antisymm (D b a hb ha mb ma)

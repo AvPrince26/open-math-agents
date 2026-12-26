@@ -897,8 +897,22 @@ exec {sys.executable} "$@"
 
     def test_the_saver_and_the_check_agree(self):
         steps = SAVER["jobs"]["save"]["steps"]
+        here = "github.repository == 'lefttosolve2/open-math-agents'"
+        on_main = "github.ref == 'refs/heads/main'"
+        after_pace = "!cancelled() && (needs.pace.result == 'success' || needs.pace.result == 'skipped')"
+        # (the chain, CHECK_SOURCE_CHAIN=1: save waits for pace, which is skipped unless the run was started by the chain;
+        # every condition starts with the repository, as tests/test_workflow_repository_guard.py asks)
         self.assertEqual(SAVER["jobs"]["save"]["if"],
-                         "github.repository == 'lefttosolve2/open-math-agents' && github.ref == 'refs/heads/main'")
+                         "${{ " + here + " && (" + on_main + " && " + after_pace + ") }}")
+        self.assertEqual(SAVER["jobs"]["save"]["needs"], "pace")
+        self.assertEqual(SAVER["jobs"]["pace"]["if"],
+                         "${{ " + here + " && " + on_main + " && inputs.chain == '1' && vars.CHECK_SOURCE_CHAIN == '1' }}")
+        self.assertEqual(SAVER["jobs"]["next"]["if"],
+                         "${{ " + here + " && (" + on_main + " && vars.CHECK_SOURCE_CHAIN == '1' && " + after_pace + ") }}")
+        self.assertTrue(SAVER["jobs"]["next"]["continue-on-error"])  # a refused dispatch leaves the copy usable
+        self.assertEqual(SAVER["jobs"]["next"]["permissions"], {"actions": "write"})
+        self.assertEqual(SAVER["jobs"]["next"]["env"]["CHAIN"], "${{ inputs.chain }}")  # a failed listing: chain runs only
+        self.assertLessEqual(sum(s.get("timeout-minutes", 0) for s in steps), SAVER["jobs"]["save"]["timeout-minutes"])
         upload, = [s["with"] for s in steps if s.get("uses", "").startswith("actions/upload-artifact")]
         source = (ROOT / ".github/check_source.py").read_text(encoding="utf-8")
         self.assertIn(f'main_artifact("{upload["name"]}", "check-source.yml")', source)

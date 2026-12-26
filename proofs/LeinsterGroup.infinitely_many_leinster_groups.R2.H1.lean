@@ -20,66 +20,35 @@ namespace SL2
 variable {F : Type} [CommRing F]
 
 lemma ext {x y : SL2 F} (ha : x.a = y.a) (hb : x.b = y.b) (hc : x.c = y.c) (hd : x.d = y.d) : x = y := by
-  cases x; cases y; simp only at ha hb hc hd; subst ha hb hc hd; rfl
-
-def one : SL2 F := ⟨1, 0, 0, 1, by ring⟩
+  cases x; cases y; simp_all
 
 def negOne : SL2 F := ⟨-1, 0, 0, -1, by ring⟩
 
-def mul (x y : SL2 F) : SL2 F :=
-  ⟨x.a * y.a + x.b * y.c,
-   x.a * y.b + x.b * y.d,
-   x.c * y.a + x.d * y.c,
-   x.c * y.b + x.d * y.d,
-   by linear_combination y.det * (x.a * x.d - x.b * x.c) + x.det⟩
+instance : Mul (SL2 F) := ⟨fun x y => ⟨x.a * y.a + x.b * y.c, x.a * y.b + x.b * y.d,
+  x.c * y.a + x.d * y.c, x.c * y.b + x.d * y.d,
+  by linear_combination y.det * (x.a * x.d - x.b * x.c) + x.det⟩⟩
 
-def inv (x : SL2 F) : SL2 F :=
-  ⟨x.d, -x.b, -x.c, x.a, by linear_combination x.det⟩
+instance : One (SL2 F) := ⟨⟨1, 0, 0, 1, by ring⟩⟩
 
-instance : Group (SL2 F) where
-  mul := mul
-  one := one
-  inv := inv
-  mul_assoc x y z := by
-    change mul (mul x y) z = mul x (mul y z)
-    apply SL2.ext <;> dsimp [mul] <;> ring
-  one_mul x := by
-    change mul one x = x
-    apply SL2.ext <;> dsimp [mul, one] <;> ring
-  mul_one x := by
-    change mul x one = x
-    apply SL2.ext <;> dsimp [mul, one] <;> ring
-  inv_mul_cancel x := by
-    change mul (inv x) x = one
-    apply SL2.ext <;> dsimp [mul, inv, one]
-    · linear_combination x.det
-    · ring
-    · ring
-    · linear_combination x.det
+instance : Inv (SL2 F) := ⟨fun x => ⟨x.d, -x.b, -x.c, x.a, by linear_combination x.det⟩⟩
 
-noncomputable instance instFintype [Fintype F] : Fintype (SL2 F) := by
-  classical
-  let e : SL2 F ≃ {q : F × F × F × F // q.1 * q.2.2.2 - q.2.1 * q.2.2.1 = 1} :=
-    { toFun := fun M => ⟨(M.a, M.b, M.c, M.d), M.det⟩
-      invFun := fun q => ⟨q.1.1, q.1.2.1, q.1.2.2.1, q.1.2.2.2, q.2⟩
-      left_inv := fun M => by apply SL2.ext <;> rfl
-      right_inv := fun q => by rcases q with ⟨⟨a, b, c, d⟩, h⟩; rfl }
-  exact Fintype.ofEquiv _ e.symm
+@[simp] lemma one_e : (1 : SL2 F).a = 1 ∧ (1 : SL2 F).b = 0 ∧ (1 : SL2 F).c = 0 ∧
+    (1 : SL2 F).d = 1 := ⟨rfl, rfl, rfl, rfl⟩
 
-@[simp] lemma one_a : (1 : SL2 F).a = 1 := rfl
-@[simp] lemma one_b : (1 : SL2 F).b = 0 := rfl
-@[simp] lemma one_c : (1 : SL2 F).c = 0 := rfl
-@[simp] lemma one_d : (1 : SL2 F).d = 1 := rfl
+@[simp] lemma mul_e (x y : SL2 F) : (x * y).a = x.a * y.a + x.b * y.c ∧
+    (x * y).b = x.a * y.b + x.b * y.d ∧ (x * y).c = x.c * y.a + x.d * y.c ∧
+    (x * y).d = x.c * y.b + x.d * y.d := ⟨rfl, rfl, rfl, rfl⟩
 
-@[simp] lemma mul_a (x y : SL2 F) : (x * y).a = x.a * y.a + x.b * y.c := rfl
-@[simp] lemma mul_b (x y : SL2 F) : (x * y).b = x.a * y.b + x.b * y.d := rfl
-@[simp] lemma mul_c (x y : SL2 F) : (x * y).c = x.c * y.a + x.d * y.c := rfl
-@[simp] lemma mul_d (x y : SL2 F) : (x * y).d = x.c * y.b + x.d * y.d := rfl
+@[simp] lemma inv_e (x : SL2 F) : x⁻¹.a = x.d ∧ x⁻¹.b = -x.b ∧ x⁻¹.c = -x.c ∧ x⁻¹.d = x.a :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
-@[simp] lemma inv_a (x : SL2 F) : x⁻¹.a = x.d := rfl
-@[simp] lemma inv_b (x : SL2 F) : x⁻¹.b = -x.b := rfl
-@[simp] lemma inv_c (x : SL2 F) : x⁻¹.c = -x.c := rfl
-@[simp] lemma inv_d (x : SL2 F) : x⁻¹.d = x.a := rfl
+instance : Group (SL2 F) := Group.ofLeftAxioms (fun _ _ _ => by apply SL2.ext <;> simp <;> ring)
+  (fun _ => by apply SL2.ext <;> simp) fun x => by
+    apply SL2.ext <;> simp <;> first | ring1 | linear_combination x.det
+
+noncomputable instance [Fintype F] : Fintype (SL2 F) :=
+  Fintype.ofInjective (fun M : SL2 F => (M.a, M.b, M.c, M.d)) fun x y h => by
+    cases x; cases y; simp_all
 
 /-- Upper-triangular transvection `[[1, x], [0, 1]]`. -/
 def U (x : F) : SL2 F := ⟨1, x, 0, 1, by ring⟩
@@ -98,7 +67,7 @@ def D {K : Type} [Field K] (a : K) (ha : a ≠ 0) : SL2 K :=
 lemma U_zero : U (0 : F) = 1 := by apply SL2.ext <;> rfl
 
 lemma U_mul (x y : F) : U x * U y = U (x + y) := by
-  apply SL2.ext <;> simp [U] <;> ring
+  apply SL2.ext <;> simp [U]; ring
 
 lemma U_pow (x : F) (k : ℕ) : (U x) ^ k = U ((k : F) * x) := by
   induction k with
@@ -107,12 +76,6 @@ lemma U_pow (x : F) (k : ℕ) : (U x) ^ k = U ((k : F) * x) := by
     rw [pow_succ, ih, U_mul, Nat.cast_succ]
     congr 1; ring
 
-lemma negOne_mul (x : SL2 F) : negOne * x = ⟨-x.a, -x.b, -x.c, -x.d, by linear_combination x.det⟩ := by
-  apply SL2.ext <;> simp [negOne]
-
-lemma mul_negOne (x : SL2 F) : x * negOne = ⟨-x.a, -x.b, -x.c, -x.d, by linear_combination x.det⟩ := by
-  apply SL2.ext <;> simp [negOne]
-
 lemma negOne_mul_negOne : (negOne : SL2 F) * negOne = 1 := by
   apply SL2.ext <;> simp [negOne]
 
@@ -120,22 +83,15 @@ lemma negOne_inv : (negOne : SL2 F)⁻¹ = negOne := by
   apply SL2.ext <;> simp [negOne]
 
 lemma conj_negOne (g : SL2 F) : g * negOne * g⁻¹ = negOne := by
-  rw [mul_negOne, ← negOne_mul, mul_assoc, mul_inv_cancel, mul_one]
+  rw [show g * negOne = negOne * g by apply SL2.ext <;> simp [negOne], mul_assoc, mul_inv_cancel,
+    mul_one]
 
 /-- The central subgroup `{I, -I}` of `SL2 F`. -/
 def Z (F : Type) [CommRing F] : Subgroup (SL2 F) where
   carrier := {x | x = 1 ∨ x = negOne}
-  mul_mem' := by
-    rintro x y (rfl | rfl) (rfl | rfl)
-    · left; simp
-    · right; simp
-    · right; simp
-    · left; exact negOne_mul_negOne
+  mul_mem' := by rintro x y (rfl | rfl) (rfl | rfl) <;> simp [negOne_mul_negOne]
   one_mem' := Or.inl rfl
-  inv_mem' := by
-    rintro x (rfl | rfl)
-    · left; simp
-    · right; exact negOne_inv
+  inv_mem' := by rintro x (rfl | rfl) <;> simp [negOne_inv]
 
 instance Z_normal : (Z F).Normal where
   conj_mem x hx g := by
@@ -148,7 +104,7 @@ section Field
 variable {K : Type} [Field K]
 
 lemma W_eq_UL (t : K) (ht : t ≠ 0) : W t ht = U t * L (-t⁻¹) * U t := by
-  apply SL2.ext <;> simp only [W, U, L, mul_a, mul_b, mul_c, mul_d] <;> field_simp <;> ring
+  apply SL2.ext <;> simp only [W, U, L, mul_e] <;> field_simp <;> ring
 
 lemma D_eq_WW (a : K) (ha : a ≠ 0) : D a ha = W a ha * (W 1 one_ne_zero)⁻¹ := by
   apply SL2.ext <;> simp [D, W]
@@ -198,284 +154,99 @@ open scoped Classical
 
 variable {p : ℕ} [Fact p.Prime]
 
+lemma two_ne (hp5 : 5 ≤ p) : (2 : ZMod p) ≠ 0 := fun h => by
+  simpa [h] using ZMod.val_ofNat_of_lt (show 2 < p by omega)
+
+lemma three_ne (hp5 : 5 ≤ p) : (3 : ZMod p) ≠ 0 := fun h => by
+  simpa [h] using ZMod.val_ofNat_of_lt (show 3 < p by omega)
+
 lemma card_SL2_zmod : Fintype.card (SL2 (ZMod p)) = p * (p ^ 2 - 1) := by
-  classical
+  have hb (M : SL2 (ZMod p)) (ha : M.a = 0) : M.b ≠ 0 := fun h => by simpa [ha, h] using M.det
   let e : SL2 (ZMod p) ≃
-      (({a : ZMod p // a ≠ 0} × (ZMod p × ZMod p)) ⊕ ({b : ZMod p // b ≠ 0} × ZMod p)) :=
+      ({a : ZMod p // a ≠ 0} × ZMod p × ZMod p) ⊕ ({b : ZMod p // b ≠ 0} × ZMod p) :=
     { toFun := fun M =>
-        if ha : M.a ≠ 0 then
-          Sum.inl (⟨M.a, ha⟩, (M.b, M.c))
-        else
-          have hb : M.b ≠ 0 := by
-            intro h0
-            have h1 := M.det
-            rw [not_not.mp ha, h0] at h1
-            norm_num at h1
-          Sum.inr (⟨M.b, hb⟩, M.d)
-      invFun := fun s =>
-        match s with
-        | Sum.inl (⟨a, ha⟩, (b, c)) =>
-            ⟨a, b, c, a⁻¹ * (1 + b * c), by field_simp; ring⟩
-        | Sum.inr (⟨b, hb⟩, d) =>
-            ⟨0, b, -b⁻¹, d, by field_simp; ring⟩
+        if ha : M.a = 0 then .inr (⟨M.b, hb M ha⟩, M.d) else .inl (⟨M.a, ha⟩, M.b, M.c)
+      invFun := fun
+        | .inl (⟨a, ha⟩, b, c) => ⟨a, b, c, a⁻¹ * (1 + b * c), by field_simp; ring⟩
+        | .inr (⟨b, hb⟩, d) => ⟨0, b, -b⁻¹, d, by field_simp; ring⟩
       left_inv := fun M => by
-        by_cases ha : M.a ≠ 0
-        · simp only [dif_pos ha]
-          apply SL2.ext <;> simp
-          have h1 := M.det
+        by_cases ha : M.a = 0
+        · have := hb M ha
+          apply SL2.ext <;> simp [ha]
           field_simp
-          linear_combination -h1
-        · simp only [dif_neg ha]
-          have ha0 : M.a = 0 := not_not.mp ha
-          have hb : M.b ≠ 0 := by
-            intro h0
-            have h1 := M.det
-            rw [ha0, h0] at h1
-            norm_num at h1
-          apply SL2.ext <;> simp [ha0]
-          have h1 := M.det
-          rw [ha0] at h1
+          linear_combination M.det - M.d * ha
+        · apply SL2.ext <;> simp [ha]
           field_simp
-          linear_combination h1
-      right_inv := fun s => by
-        rcases s with ⟨⟨a, ha⟩, ⟨b, c⟩⟩ | ⟨⟨b, hb⟩, d⟩
-        · simp [ha]
-        · simp }
+          linear_combination -M.det
+      right_inv := by rintro (⟨⟨a, h⟩, b, c⟩ | ⟨⟨b, h⟩, d⟩) <;> simp [h] }
   rw [Fintype.card_congr e, Fintype.card_sum, Fintype.card_prod, Fintype.card_prod,
-      Fintype.card_prod]
-  have hne : Fintype.card {x : ZMod p // x ≠ 0} = p - 1 := by
-    rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq, ZMod.card]
-  rw [hne, ZMod.card]
+    Fintype.card_prod, Fintype.card_subtype_compl, Fintype.card_subtype_eq, ZMod.card]
   have hp1 : 1 ≤ p := (Fact.out : p.Prime).one_le
   have h1 : 1 ≤ p ^ 2 := by nlinarith
   zify [hp1, h1]
   ring
 
-lemma card_Z_zmod (hp5 : 5 ≤ p) : Fintype.card (Z (ZMod p)) = 2 := by
-  classical
-  have h2ne : (2 : ZMod p) ≠ 0 := by
-    intro h
-    have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using h)
-    have hle : p ≤ 2 := Nat.le_of_dvd (by omega) hdvd
-    omega
-  have h1ne : (1 : SL2 (ZMod p)) ≠ negOne := by
-    intro h
-    have ha : (1 : ZMod p) = -1 := congrArg SL2.a h
-    apply h2ne
-    linear_combination ha
-  let e : Bool ≃ Z (ZMod p) :=
-    { toFun := fun b => if b then ⟨1, Or.inl rfl⟩ else ⟨negOne, Or.inr rfl⟩
-      invFun := fun x => decide (x.1 = 1)
-      left_inv := fun b => by cases b <;> simp [h1ne.symm]
-      right_inv := fun ⟨x, hx⟩ => by
-        rcases hx with rfl | rfl
-        · simp
-        · simp [h1ne.symm] }
-  rw [← Fintype.card_congr e, Fintype.card_bool]
+lemma card_Z_zmod (hp5 : 5 ≤ p) : Fintype.card (Z (ZMod p)) = 2 :=
+  (Fintype.card_of_subtype {1, negOne} (by simp [Z])).trans (Finset.card_pair fun h =>
+    two_ne hp5 (by have : (1 : ZMod p) = -1 := congrArg SL2.a h; linear_combination this))
 
 /-- If a normal subgroup `N` of `SL2 (ZMod p)` contains `U t` for some `t ≠ 0`, then `N = ⊤`. -/
-lemma eq_top_of_U_mem (N : Subgroup (SL2 (ZMod p))) [N.Normal]
+lemma eq_top_of_U_mem (N : Subgroup (SL2 (ZMod p))) [hN : N.Normal]
     {t : ZMod p} (ht : t ≠ 0) (hmem : U t ∈ N) : N = ⊤ := by
-  have hU : ∀ x : ZMod p, U x ∈ N := fun x => by
-    let k : ℕ := (x * t⁻¹).val
-    have hk : ((k : ZMod p) * t) = x := by
-      simp only [k, ZMod.natCast_zmod_val]
-      field_simp
-    rw [← hk, ← U_pow]
-    exact N.pow_mem hmem k
-  have hL : ∀ y : ZMod p, L y ∈ N := fun y => by
-    rw [← conj_W1_U y]
-    exact Subgroup.Normal.conj_mem inferInstance (U (-y)) (hU (-y)) (W 1 one_ne_zero)
-  rw [eq_top_iff]
-  intro M _
-  exact mem_of_U_L_mem N hU hL M
+  have hU (x : ZMod p) : U x ∈ N := by
+    have := N.pow_mem hmem (x * t⁻¹).val
+    rwa [U_pow, ZMod.natCast_zmod_val, inv_mul_cancel_right₀ ht] at this
+  exact eq_top_iff.2 fun M _ => mem_of_U_L_mem N hU (fun y => conj_W1_U y ▸ hN.conj_mem _ (hU _) _) M
 
-/-- Upper-triangular non-central element yields a non-trivial `U t ∈ N`. -/
-lemma exists_U_mem_of_c_eq_zero (hp5 : 5 ≤ p) (N : Subgroup (SL2 (ZMod p))) [N.Normal]
-    (M : SL2 (ZMod p)) (hM : M ∈ N) (hc : M.c = 0) (hnotZ : M ∉ Z (ZMod p)) :
-    ∃ t : ZMod p, t ≠ 0 ∧ U t ∈ N := by
-  have h2ne : (2 : ZMod p) ≠ 0 := by
-    intro h
-    have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using h)
-    have hle : p ≤ 2 := Nat.le_of_dvd (by omega) hdvd
-    omega
-  have ha0 : M.a ≠ 0 := by
-    intro h0
-    have h1 := M.det
-    rw [h0, hc] at h1
-    norm_num at h1
-  have hd : M.d = M.a⁻¹ := by
-    have h1 := M.det
-    rw [hc] at h1
-    field_simp at h1 ⊢
-    linear_combination h1
-  by_cases ha2 : M.a ^ 2 = 1
-  · have hb : M.b ≠ 0 := by
-      intro hb0
-      apply hnotZ
-      have ha_pm : M.a = 1 ∨ M.a = -1 := by
-        have hfac : (M.a - 1) * (M.a + 1) = 0 := by linear_combination ha2
-        rcases mul_eq_zero.mp hfac with h | h
-        · left; linear_combination h
-        · right; linear_combination h
-      rcases ha_pm with ha1 | ha1
-      · left; apply SL2.ext <;> simp [ha1, hb0, hc, hd]
-      · right; apply SL2.ext <;> simp [negOne, ha1, hb0, hc, hd]
-    refine ⟨2 * M.a * M.b, mul_ne_zero (mul_ne_zero h2ne ha0) hb, ?_⟩
-    have hsq : M * M = U (2 * M.a * M.b) := by
-      apply SL2.ext <;> simp [U, hc, hd]
-      · simpa [sq] using ha2
-      · have hinv : M.a⁻¹ = M.a := by
-          field_simp
-          exact ha2.symm
-        rw [hinv]; ring
-      · field_simp; exact ha2.symm
-    rw [← hsq]
-    exact N.mul_mem hM hM
-  · refine ⟨M.a ^ 2 - 1, sub_ne_zero.mpr ha2, ?_⟩
-    have hcomm : M * U 1 * M⁻¹ * (U 1)⁻¹ = U (M.a ^ 2 - 1) := by
-      apply SL2.ext <;> simp [U, hc, hd]
-      · field_simp
-      · field_simp; ring
-      · field_simp
-    rw [← hcomm]
-    have h1 : U 1 * M⁻¹ * (U 1)⁻¹ ∈ N :=
-      Subgroup.Normal.conj_mem inferInstance M⁻¹ (N.inv_mem hM) (U 1)
-    simpa [mul_assoc] using N.mul_mem hM h1
+/-- An upper-triangular non-central element of `N` forces `N = ⊤`. -/
+lemma exists_U_mem_of_c_eq_zero (hp5 : 5 ≤ p) (N : Subgroup (SL2 (ZMod p))) [hN : N.Normal]
+    (M : SL2 (ZMod p)) (hM : M ∈ N) (hc : M.c = 0) (hnotZ : M ∉ Z (ZMod p)) : N = ⊤ := by
+  have hd : M.a * M.d = 1 := by simpa [hc] using M.det
+  have ha := left_ne_zero_of_mul_eq_one hd
+  have hd := eq_inv_of_mul_eq_one_right hd
+  by_cases h2 : M.a ^ 2 = 1
+  · have hb : M.b ≠ 0 := fun hb => hnotZ <| by
+      rcases sq_eq_one_iff.1 h2 with h | h
+      · left; apply SL2.ext <;> simp [h, hb, hc, hd]
+      · right; apply SL2.ext <;> simp [negOne, h, hb, hc, hd]
+    have : M * M = U (2 * M.a * M.b) := by
+      rcases sq_eq_one_iff.1 h2 with h | h <;> apply SL2.ext <;> simp [U, h, hc, hd] <;> ring
+    exact eq_top_of_U_mem N (mul_ne_zero (mul_ne_zero (two_ne hp5) ha) hb) (this ▸ N.mul_mem hM hM)
+  · have : M * (U 1 * M⁻¹ * (U 1)⁻¹) = U (M.a ^ 2 - 1) := by
+      apply SL2.ext <;> simp [U, hc, hd] <;> field_simp; ring
+    exact eq_top_of_U_mem N (sub_ne_zero.2 h2) (this ▸ N.mul_mem hM (hN.conj_mem _ (N.inv_mem hM) _))
 
-/-- Non-zero `c` and non-zero trace `a + d` yield a lower-triangular non-central element in `N`,
-hence a non-trivial `U t ∈ N`. -/
-lemma exists_U_mem_of_c_ne_zero_trace_ne_zero (hp5 : 5 ≤ p) (N : Subgroup (SL2 (ZMod p))) [N.Normal]
-    (M : SL2 (ZMod p)) (hM : M ∈ N) (hc : M.c ≠ 0) (hs : M.a + M.d ≠ 0) :
-    ∃ t : ZMod p, t ≠ 0 ∧ U t ∈ N := by
-  have h2ne : (2 : ZMod p) ≠ 0 := by
-    intro h
-    have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using h)
-    have hle : p ≤ 2 := Nat.le_of_dvd (by omega) hdvd
-    omega
-  have h3ne : (3 : ZMod p) ≠ 0 := by
-    intro h
-    have hdvd : p ∣ 3 := (ZMod.natCast_eq_zero_iff 3 p).mp (by simpa using h)
-    have hle : p ≤ 3 := Nat.le_of_dvd (by omega) hdvd
-    omega
-  let M1 : SL2 (ZMod p) := U (-M.a * M.c⁻¹) * M * (U (-M.a * M.c⁻¹))⁻¹
-  have hM1 : M1 ∈ N := Subgroup.Normal.conj_mem inferInstance M hM _
-  have hM1_a : M1.a = 0 := by
-    simp [M1, U]; field_simp; ring
-  have hM1_c : M1.c = M.c := by
-    simp [M1, U]
-  have hM1_d : M1.d = M.a + M.d := by
-    simp [M1, U]; field_simp
-  have hM1_b : M1.b = -M.c⁻¹ := by
-    have h1 := M1.det
-    rw [hM1_a, hM1_c] at h1
-    field_simp at h1 ⊢
-    linear_combination -h1
-  let D2 : SL2 (ZMod p) := D (2 : ZMod p) h2ne
-  let M2 : SL2 (ZMod p) := M1 * (D2 * M1⁻¹ * D2⁻¹)
-  have hM2 : M2 ∈ N :=
-    N.mul_mem hM1 (Subgroup.Normal.conj_mem inferInstance M1⁻¹ (N.inv_mem hM1) D2)
-  have hM2_b : M2.b = 0 := by
-    simp [M2, D2, D, hM1_a, hM1_b, hM1_c, hM1_d]
-  have hM2_c : M2.c = (M.a + M.d) * M.c * (1 - (4 : ZMod p)⁻¹) := by
-    simp only [M2, D2, D, mul_a, mul_b, mul_c, mul_d, inv_a, inv_b, inv_c, inv_d,
-               hM1_a, hM1_b, hM1_c, hM1_d]
-    have h4 : (4 : ZMod p) ≠ 0 := by
-      have : (4 : ZMod p) = 2 * 2 := by ring
-      rw [this]; exact mul_ne_zero h2ne h2ne
-    field_simp
-    ring
-  have h1m4 : (1 : ZMod p) - (4 : ZMod p)⁻¹ ≠ 0 := by
-    intro h
-    have h4 : (4 : ZMod p) ≠ 0 := by
-      have : (4 : ZMod p) = 2 * 2 := by ring
-      rw [this]; exact mul_ne_zero h2ne h2ne
-    apply h3ne
-    have h41 : (4 : ZMod p) = 1 := by
-      field_simp at h
-      linear_combination h
-    linear_combination h41
-  have hM2_c_ne : M2.c ≠ 0 := by
-    rw [hM2_c]
-    exact mul_ne_zero (mul_ne_zero hs hc) h1m4
-  let M3 : SL2 (ZMod p) := W 1 one_ne_zero * M2 * (W 1 one_ne_zero)⁻¹
-  have hM3 : M3 ∈ N := Subgroup.Normal.conj_mem inferInstance M2 hM2 _
-  have hM3_c : M3.c = 0 := by
-    simp [M3, W, hM2_b]
-  have hM3_b : M3.b = -M2.c := by
-    simp [M3, W]
-  have hM3_notZ : M3 ∉ Z (ZMod p) := by
-    rintro (h | h)
-    · have hb := congrArg SL2.b h
-      rw [hM3_b, one_b] at hb
-      exact hM2_c_ne (by linear_combination -hb)
-    · have hb := congrArg SL2.b h
-      rw [hM3_b] at hb
-      simp only [negOne] at hb
-      exact hM2_c_ne (by linear_combination -hb)
-  exact exists_U_mem_of_c_eq_zero hp5 N M3 hM3 hM3_c hM3_notZ
+/-- An element of `N` with non-zero `c` and non-zero trace forces `N = ⊤`: conjugate it so that
+`d = 0`, then its commutator with `D 2` is upper triangular and non-central. -/
+lemma exists_U_mem_of_c_ne_zero_trace_ne_zero (hp5 : 5 ≤ p) (N : Subgroup (SL2 (ZMod p)))
+    [hN : N.Normal] (M : SL2 (ZMod p)) (hM : M ∈ N) (hc : M.c ≠ 0) (hs : M.a + M.d ≠ 0) :
+    N = ⊤ := by
+  have h2 := two_ne hp5
+  let M1 := U (M.d * M.c⁻¹) * M * (U (M.d * M.c⁻¹))⁻¹
+  have hM1 : M1 ∈ N := hN.conj_mem M hM _
+  have hd : M1.d = 0 := by simp [M1, U]; field_simp; ring
+  have ha : M1.a = M.a + M.d := by simp [M1, U]; field_simp
+  have hb : M1.b ≠ 0 := fun h => by simpa [hd, h] using M1.det
+  let M2 := D 2 h2 * M1 * (D 2 h2)⁻¹ * M1⁻¹
+  have hb2 : M2.b = 3 * M1.a * M1.b := by simp [M2, D]; field_simp; ring
+  exact exists_U_mem_of_c_eq_zero hp5 N M2 (N.mul_mem (hN.conj_mem _ hM1 _) (N.inv_mem hM1))
+    (by simp [M2, D, hd]) fun h => mul_ne_zero (mul_ne_zero (three_ne hp5) (ha ▸ hs)) hb
+      (hb2 ▸ by rcases h with h | h <;> simp [h, negOne])
 
 /-- Every normal subgroup of `SL2 (ZMod p)` for prime `p ≥ 5` is either `≤ Z` or `= ⊤`. -/
-lemma normal_le_Z_or_eq_top (hp5 : 5 ≤ p) (N : Subgroup (SL2 (ZMod p))) [N.Normal] :
+lemma normal_le_Z_or_eq_top (hp5 : 5 ≤ p) (N : Subgroup (SL2 (ZMod p))) [hN : N.Normal] :
     N ≤ Z (ZMod p) ∨ N = ⊤ := by
-  by_cases hle : N ≤ Z (ZMod p)
-  · exact Or.inl hle
-  · right
-    rw [SetLike.not_le_iff_exists] at hle
-    obtain ⟨M, hM, hnotZ⟩ := hle
-    by_cases hc : M.c = 0
-    · obtain ⟨t, ht, hUt⟩ := exists_U_mem_of_c_eq_zero hp5 N M hM hc hnotZ
-      exact eq_top_of_U_mem N ht hUt
-    · by_cases hs : M.a + M.d ≠ 0
-      · obtain ⟨t, ht, hUt⟩ := exists_U_mem_of_c_ne_zero_trace_ne_zero hp5 N M hM hc hs
-        exact eq_top_of_U_mem N ht hUt
-      · have hs0 : M.a + M.d = 0 := not_not.mp hs
-        let M1 : SL2 (ZMod p) := U (-M.a * M.c⁻¹) * M * (U (-M.a * M.c⁻¹))⁻¹
-        have hM1 : M1 ∈ N := Subgroup.Normal.conj_mem inferInstance M hM _
-        have hM1_a : M1.a = 0 := by simp [M1, U]; field_simp; ring
-        have hM1_c : M1.c = M.c := by simp [M1, U]
-        have hM1_d : M1.d = 0 := by
-          have h1 : M1.d = M.a + M.d := by simp [M1, U]; field_simp
-          rw [h1, hs0]
-        have hM1_b : M1.b = -M.c⁻¹ := by
-          have h1 := M1.det
-          rw [hM1_a, hM1_c] at h1
-          field_simp at h1 ⊢
-          linear_combination -h1
-        have h2ne : (2 : ZMod p) ≠ 0 := by
-          intro h
-          have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using h)
-          have hle : p ≤ 2 := Nat.le_of_dvd (by omega) hdvd
-          omega
-        have h3ne : (3 : ZMod p) ≠ 0 := by
-          intro h
-          have hdvd : p ∣ 3 := (ZMod.natCast_eq_zero_iff 3 p).mp (by simpa using h)
-          have hle : p ≤ 3 := Nat.le_of_dvd (by omega) hdvd
-          omega
-        have hstep : ∀ x : ZMod p, x ≠ 0 → (2 : ZMod p) + x ^ 2 * M.c ^ 2 ≠ 0 → N = ⊤ := by
-          intro x hx htr
-          let K : SL2 (ZMod p) := U x * M1 * (U x)⁻¹ * M1⁻¹
-          have hK : K ∈ N :=
-            N.mul_mem (Subgroup.Normal.conj_mem inferInstance M1 hM1 (U x)) (N.inv_mem hM1)
-          have hK_c : K.c = x * M.c ^ 2 := by
-            simp [K, U, hM1_a, hM1_b, hM1_c, hM1_d]; ring
-          have hK_tr : K.a + K.d = 2 + x ^ 2 * M.c ^ 2 := by
-            simp [K, U, hM1_a, hM1_b, hM1_c, hM1_d]
-            field_simp; ring
-          have hKc_ne : K.c ≠ 0 := by
-            rw [hK_c]; exact mul_ne_zero hx (pow_ne_zero 2 hc)
-          have hKtr_ne : K.a + K.d ≠ 0 := by rw [hK_tr]; exact htr
-          obtain ⟨t, ht, hUt⟩ := exists_U_mem_of_c_ne_zero_trace_ne_zero hp5 N K hK hKc_ne hKtr_ne
-          exact eq_top_of_U_mem N ht hUt
-        by_cases htr1 : (2 : ZMod p) + (1 : ZMod p) ^ 2 * M.c ^ 2 ≠ 0
-        · exact hstep 1 one_ne_zero htr1
-        · apply hstep 2 h2ne
-          intro htr2
-          have h1 : (2 : ZMod p) + M.c ^ 2 = 0 := by simpa using not_not.mp htr1
-          have h3c : (3 : ZMod p) * M.c ^ 2 = 0 := by linear_combination htr2 - h1
-          rcases mul_eq_zero.mp h3c with h30 | hc0
-          · exact h3ne h30
-          · exact hc (by simpa [sq] using hc0)
+  refine or_iff_not_imp_left.2 fun hle => ?_
+  obtain ⟨M, hM, hnotZ⟩ := SetLike.not_le_iff_exists.1 hle
+  by_cases hc : M.c = 0
+  · exact exists_U_mem_of_c_eq_zero hp5 N M hM hc hnotZ
+  let K := U M.c⁻¹ * M * (U M.c⁻¹)⁻¹ * M⁻¹
+  have h1 := inv_mul_cancel₀ hc
+  have hKc : K.c = M.c := by simp [K, U]; linear_combination M.c * h1
+  have hKt : K.a + K.d = 3 := by
+    simp [K, U]; linear_combination 2 * M.det + (M.c⁻¹ * M.c + 1) * h1
+  exact exists_U_mem_of_c_ne_zero_trace_ne_zero hp5 N K
+    (N.mul_mem (hN.conj_mem M hM _) (N.inv_mem hM)) (hKc ▸ hc) (hKt ▸ three_ne hp5)
 
 end PrimeField
 
@@ -488,52 +259,21 @@ theorem OMA.solution : OMA.R_LeinsterGroup_infinitely_many_leinster_groups_R2.H1
   intro p hp5 hp
   classical
   have : Fact p.Prime := ⟨hp⟩
-  let G := SL2 (ZMod p)
   let Z := SL2.Z (ZMod p)
-  let S := G ⧸ Z
-  have hcardG : Fintype.card G = p * (p ^ 2 - 1) := SL2.card_SL2_zmod
-  have hcardZ : Fintype.card Z = 2 := SL2.card_Z_zmod hp5
-  have hcardS : Fintype.card S = p * (p ^ 2 - 1) / 2 := by
-    have hlag := Subgroup.card_eq_card_quotient_mul_card_subgroup Z
-    rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card] at hlag
-    change Fintype.card G = Fintype.card S * Fintype.card Z at hlag
-    rw [hcardG, hcardZ] at hlag
+  have hnonab : ¬ ∀ a b : SL2 (ZMod p) ⧸ Z, a * b = b * a := fun h => by
+    have := h (SL2.U (1 : ZMod p)) (SL2.L (1 : ZMod p))
+    rw [← QuotientGroup.mk_mul, ← QuotientGroup.mk_mul, QuotientGroup.eq] at this
+    rcases this with h | h <;> simpa [SL2.U, SL2.L, SL2.negOne] using congrArg SL2.b h
+  have : Nontrivial (SL2 (ZMod p) ⧸ Z) :=
+    not_subsingleton_iff_nontrivial.1 fun _ => hnonab fun _ _ => Subsingleton.elim _ _
+  refine ⟨SL2 (ZMod p) ⧸ Z, inferInstance, inferInstance, ⟨fun H hH => ?_⟩, hnonab, ?_⟩
+  · rcases SL2.normal_le_Z_or_eq_top hp5 (H.comap (QuotientGroup.mk' Z)) with h | h
+    · refine Or.inl (eq_bot_iff.2 fun x hx => ?_)
+      obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective Z x
+      exact Subgroup.mem_bot.2 ((QuotientGroup.eq_one_iff g).2 (h hx))
+    · exact Or.inr (Subgroup.comap_injective (QuotientGroup.mk'_surjective Z)
+        (h.trans (Subgroup.comap_top _).symm))
+  · have := Subgroup.card_eq_card_quotient_mul_card_subgroup Z
+    rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
+      SL2.card_SL2_zmod, (SL2.card_Z_zmod hp5 : Fintype.card Z = 2)] at this
     omega
-  have hnonab : ¬ ∀ a b : S, a * b = b * a := by
-    intro hcomm
-    have h := hcomm (QuotientGroup.mk (SL2.U 1)) (QuotientGroup.mk (SL2.L 1))
-    rw [← QuotientGroup.mk_mul, ← QuotientGroup.mk_mul, QuotientGroup.eq] at h
-    have hmem : (SL2.U (1 : ZMod p) * SL2.L 1)⁻¹ * (SL2.L 1 * SL2.U 1) ∈ Z := h
-    rcases hmem with h1 | hneg
-    · have hb := congrArg SL2.b h1
-      simp [SL2.U, SL2.L] at hb
-    · have hb := congrArg SL2.b hneg
-      simp [SL2.U, SL2.L, SL2.negOne] at hb
-  have hnontriv : Nontrivial S := by
-    refine ⟨QuotientGroup.mk (SL2.U 1), 1, ?_⟩
-    intro h
-    have hmem : SL2.U (1 : ZMod p) ∈ Z := (QuotientGroup.eq_one_iff _).mp h
-    rcases hmem with h1 | hneg
-    · have hb := congrArg SL2.b h1
-      simp [SL2.U] at hb
-    · have hb := congrArg SL2.b hneg
-      simp [SL2.U, SL2.negOne] at hb
-  have hsimp : IsSimpleGroup S := by
-    refine ⟨fun H hH => ?_⟩
-    let N : Subgroup G := H.comap (QuotientGroup.mk' Z)
-    have : N.Normal := Subgroup.Normal.comap hH (QuotientGroup.mk' Z)
-    rcases SL2.normal_le_Z_or_eq_top hp5 N with hle | htop
-    · left
-      rw [eq_bot_iff]
-      intro x hx
-      obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective Z x
-      have hg : g ∈ Z := hle hx
-      rw [Subgroup.mem_bot]
-      exact (QuotientGroup.eq_one_iff g).mpr hg
-    · right
-      rw [eq_top_iff]
-      intro x _
-      obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective Z x
-      have hg : g ∈ N := by rw [htop]; trivial
-      exact hg
-  exact ⟨S, inferInstance, inferInstance, hsimp, hnonab, hcardS⟩

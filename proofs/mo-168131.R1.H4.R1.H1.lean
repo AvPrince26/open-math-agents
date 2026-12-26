@@ -1,5 +1,13 @@
 import OMAReductions.R_mo_168131_R1_H4_R1
 
+/-!
+Factor the Cauchy product at the omitted index. Its initial denominator
+is a signed falling factorial, and the remaining factors telescope.
+-/
+
+-- Credit: @dzako (original proof)
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/337291
+-- Credit: @gaogentleman-beep (shortening)
 open Finset Polynomial
 
 private theorem stepC (j k : ℕ) :
@@ -27,16 +35,8 @@ private theorem baseFactor (i : ℕ) :
     push_cast
     ring
   have bot : (∏ h ∈ range i, ((h : ℝ)-i)) = (-1 : ℝ)^i * i.factorial := by
-    have e := congrArg (Nat.cast : ℕ → ℝ) (Nat.ascFactorial_eq_factorial_mul_choose 0 i)
-    rw [Nat.ascFactorial_eq_prod_range,Nat.cast_prod,zero_add i,Nat.choose_self,mul_one] at e
-    rw [← prod_range_reflect (fun h => (h : ℝ)-i), ← e]
-    have cc : (-1 : ℝ)^i = ∏ _ ∈ range i, (-1 : ℝ) := by simp
-    rw [cc,← prod_mul_distrib]
-    refine prod_congr rfl fun h hh => ?_
-    have lt := mem_range.mp hh
-    rw [Nat.cast_sub (by omega),Nat.cast_sub (by omega)]
-    push_cast
-    ring
+    rw [← Nat.descFactorial_self i, Nat.descFactorial_eq_prod_range, ← prod_range_natCast_sub]
+    simpa only [neg_sub, card_range] using prod_neg (s := range i) (fun h => (i : ℝ) - h)
   rw [prod_div_distrib,top,bot]
   have z : (i.factorial : ℝ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero i
   rw [div_eq_iff (mul_ne_zero (by exact pow_ne_zero i (by norm_num)) z)]

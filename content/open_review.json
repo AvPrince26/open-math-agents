@@ -79703,6 +79703,17 @@
   "monostable-homogeneous-simplex-dimension-nine": {
    "date": "2026-12-23",
    "reason": "Order of filing being settled, not a fault found in the statement: finished proofs were filed before this statement was on main, and they are considered in the order they were filed. New proofs wait meanwhile."
+  },
+  "mo-507473": {
+   "date": "2026-12-25",
+   "pr": 345300,
+   "evidence": [
+    "https://mathoverflow.net/questions/507473",
+    "https://github.com/lefttosolve2/open-math-agents/issues/350885",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/statements/mo-507473.lean",
+    "https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/mo-507473.lean"
+   ],
+   "reason": "The question asks for the homotopy type of the quotient A(n,k)/U(n). The Lean statement says nothing about that space: its matrices are a structure with one empty field, its norm is always 0, its set A is everything, and none of these definitions is used in main. main writes the word 'empty' as False and 'contractible' as True, so for n = k = 1 it contradicts itself. The accepted refutation uses exactly this case (h 1 1, then rfl). It is correct and keeps its credit, but it refutes the faulty formula, not the MathOverflow question, which stays open. Reported by @Tachy in issue 350885."
   }
  },
  "known": {

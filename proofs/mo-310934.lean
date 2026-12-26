@@ -1,156 +1,123 @@
 import OMAStatements.S_mo_310934
-import Mathlib
+open OMA.S_mo_310934 MeasureTheory Metric Submodule
+open scoped Pointwise RealInnerProductSpace ENNReal MatrixOrder
 
-namespace OMA_H_C
-open OMA.S_mo_310934 MeasureTheory Metric Set
-open scoped RealInnerProductSpace MatrixOrder Pointwise
+namespace Angular
 variable {n : ℕ}
 
-theorem align (u v : Fin n → Space n) (h : Matrix.gram ℝ u = Matrix.gram ℝ v) :
+private theorem matchGram (u v : Fin n → Space n)
+    (h : Matrix.gram ℝ u = Matrix.gram ℝ v) :
     ∃ e : Space n ≃ₗᵢ[ℝ] Space n, ∀ i, e (u i) = v i := by
   classical
-  let f := (LinearEquiv.piRing ℝ (Space n) (Fin n) ℝ).symm u
-  let g := (LinearEquiv.piRing ℝ (Space n) (Fin n) ℝ).symm v
-  have hn (x : Fin n → ℝ) : ‖f x‖ = ‖g x‖ := by
-    have hh : ⟪f x, f x⟫ = ⟪g x, g x⟫ := by
-      simpa only [f, g, LinearEquiv.piRing_symm_apply, ← Matrix.star_dotProduct_gram_mulVec, h]
-    rw [real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq] at hh
-    simpa using congrArg Real.sqrt hh
-  have hk : LinearMap.ker f ≤ LinearMap.ker g := by
-    intro x hx
-    apply LinearMap.mem_ker.mpr
-    apply norm_eq_zero.mp
-    rw [← hn, LinearMap.mem_ker.mp hx, norm_zero]
-  let L := ((LinearMap.ker f).liftQ g hk).comp f.quotKerEquivRange.symm.toLinearMap
-  have hl (x : Fin n → ℝ) (hx : f x ∈ LinearMap.range f) : L ⟨f x, hx⟩ = g x := by
-    simp [L, LinearMap.quotKerEquivRange_symm_apply_image, Submodule.mkQ_apply]
-  let I : LinearMap.range f →ₗᵢ[ℝ] Space n :=
-    ⟨L, by
-      intro y
-      obtain ⟨x, hx⟩ := y.property
-      have hy : y = ⟨f x, ⟨x, rfl⟩⟩ := Subtype.ext hx.symm
-      rw [hy]
-      exact (congrArg norm (hl x _)).trans (hn x).symm⟩
-  let J := I.extend
-  refine ⟨LinearIsometryEquiv.ofSurjective J
-    (LinearMap.surjective_of_injective J.injective), fun i => ?_⟩
-  let x : Fin n → ℝ := Pi.single i 1
-  have hf : f x = u i := by simp [f, x, Pi.single_apply]
-  have hg : g x = v i := by simp [g, x, Pi.single_apply]
-  change J (u i) = v i
-  rw [← hf, ← hg]
-  exact (I.extend_apply ⟨f x, ⟨x, rfl⟩⟩).trans (hl x _)
+  have hg (i j) : ⟪u i, u j⟫ = ⟪v i, v j⟫ := congrArg (fun A => A i j) h
+  suffices H : ∀ s : Finset (Fin n), ∃ e : Space n ≃ₗᵢ[ℝ] Space n,
+      ∀ i ∈ s, e (u i) = v i by
+    simpa using H Finset.univ
+  intro s
+  induction s using Finset.induction_on with
+  | empty => exact ⟨LinearIsometryEquiv.refl ℝ _, by simp⟩
+  | @insert i s _ ih =>
+    obtain ⟨e, he⟩ := ih
+    let r := (ℝ ∙ (e (u i) - v i))ᗮ.reflection
+    refine ⟨e.trans r, ?_⟩
+    intro j hj
+    change r (e (u j)) = v j
+    rcases Finset.mem_insert.mp hj with rfl | hj
+    · apply reflection_sub
+      rw [e.norm_map]
+      have hn := hg j j
+      rw [real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq] at hn
+      nlinarith [norm_nonneg (u j), norm_nonneg (v j)]
+    · refine Eq.trans (reflection_mem_subspace_eq_self ?_) (he j hj)
+      rw [mem_orthogonal_singleton_iff_inner_right, inner_sub_left, e.inner_map_map,
+        he j hj, hg, sub_self]
 
-theorem cellClosed (u : Fin n → Space n) : IsClosed (cell u) := by
-  rw [show cell u = ⋂ i, {x : Sphere n | 0 ≤ ⟪u i, (x : Space n)⟫} by
-    ext x; simp [cell]]
-  exact isClosed_iInter fun i => isClosed_le continuous_const
-    ((innerSL ℝ (u i)).continuous.comp continuous_subtype_val)
+private theorem cellMeas (u : Fin n → Space n) : MeasurableSet (cell u) := by
+  unfold cell
+  simp only [Set.ofPred_forall]
+  exact (isClosed_iInter fun i => isClosed_le continuous_const
+    (continuous_const.inner continuous_subtype_val)).measurableSet
 
-theorem cellArea (u v : Fin n → Space n) (h : Matrix.gram ℝ u = Matrix.gram ℝ v) :
-    area n (cell u) = area n (cell v) := by
-  obtain ⟨e, he⟩ := align u v h
+private theorem sameArea (u v : Fin n → Space n)
+    (h : Matrix.gram ℝ u = Matrix.gram ℝ v) : area n (cell u) = area n (cell v) := by
+  obtain ⟨e, he⟩ := matchGram u v h
   unfold area
-  rw [Measure.toSphere_apply' _ (cellClosed u).measurableSet,
-    Measure.toSphere_apply' _ (cellClosed v).measurableSet]
+  rw [Measure.toSphere_apply' _ (cellMeas u), Measure.toSphere_apply' _ (cellMeas v)]
   congr 1
-  let S (w : Fin n → Space n) : Set (Space n) :=
-    Ioo (0 : ℝ) 1 • ((Subtype.val : Sphere n → Space n) '' cell w)
-  change volume (S u) = volume (S v)
-  have him : ∀ (a b : Fin n → Space n) (d : Space n ≃ₗᵢ[ℝ] Space n),
-      (∀ i, d (a i) = b i) → MapsTo d (S a) (S b) := by
-    intro a b d hd z hz
-    change z ∈ Ioo (0 : ℝ) 1 • ((Subtype.val : Sphere n → Space n) '' cell a) at hz
-    obtain ⟨r, hr, _, ⟨x, hx, rfl⟩, rfl⟩ := Set.mem_smul.mp hz
-    have hs : d (x : Space n) ∈ sphere (0 : Space n) 1 := by
-      simpa [mem_sphere, dist_zero_right] using x.property
-    apply Set.mem_smul.mpr
-    refine ⟨r, hr, d (x : Space n), ⟨⟨d x, hs⟩, ?_, rfl⟩, (d.map_smul r _).symm⟩
-    intro i
-    change 0 ≤ ⟪b i, d (x : Space n)⟫
-    rw [← hd i, d.inner_map_map]
-    exact hx i
-  have hi : e '' S u = S v := by
-    refine Subset.antisymm (image_subset_iff.mpr (him u v e he)) ?_
-    intro z hz
-    exact ⟨e.symm z, him v u e.symm (fun i => by rw [← he i, e.symm_apply_apply]) hz,
-      e.apply_symm_apply z⟩
-  rw [← hi]
-  have hm := e.toHomeomorph.measurableEmbedding.map_apply (volume : Measure (Space n)) (e '' S u)
-  change (volume : Measure (Space n)).map e (e '' S u) = volume (e ⁻¹' (e '' S u)) at hm
-  rw [e.measurePreserving.map_eq, e.injective.preimage_image] at hm
-  exact hm.symm
+  rw [← e.measurePreserving.measure_preimage_emb e.toHomeomorph.measurableEmbedding
+    (Set.Ioo (0 : ℝ) 1 • (Subtype.val '' cell v))]
+  congr 1
+  ext x
+  constructor
+  · rintro ⟨r, hr, _, ⟨y, hy, rfl⟩, rfl⟩
+    refine ⟨r, hr, e y, ⟨⟨e y, ?_⟩, ?_, rfl⟩, (map_smul e r (y : Space n)).symm⟩
+    · simp
+    · intro i
+      change 0 ≤ ⟪v i, e (y : Space n)⟫
+      rw [← he, e.inner_map_map]
+      exact hy i
+  · rintro ⟨r, hr, _, ⟨y, hy, rfl⟩, hxy⟩
+    refine ⟨r, hr, e.symm y, ⟨⟨e.symm y, ?_⟩, ?_, rfl⟩, ?_⟩
+    · simp
+    · intro i
+      change 0 ≤ ⟪u i, e.symm (y : Space n)⟫
+      rw [← e.inner_map_map, he, e.apply_symm_apply]
+      exact hy i
+    · apply e.injective
+      rw [map_smul, e.apply_symm_apply]
+      exact hxy
 
-theorem formula (u : Fin n → Space n) (hu : ∀ i, ‖u i‖ = 1) :
+private theorem formula (u : Fin n → Space n) (hu : ∀ i, ‖u i‖ = 1) :
     area n (cell u) = angleFormula (angles u) := by
-  classical
-  unfold angleFormula
-  have hG : (Matrix.of fun i j => -Real.cos (angles u i j)) = Matrix.gram ℝ u := by
+  let G := Matrix.gram ℝ u
+  have hG : (Matrix.of fun i j => -Real.cos (angles u i j)) = G := by
     ext i j
-    simp [angles, Real.cos_pi_sub, InnerProductGeometry.cos_angle, hu]
-  simp only [hG]
-  apply cellArea
-  let B := CFC.sqrt (Matrix.gram ℝ u)
-  have hb : B.IsHermitian := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).1
-  have hh : B * B = Matrix.gram ℝ u := by
-    simpa [B, pow_two] using CFC.sq_sqrt (Matrix.gram ℝ u) (Matrix.posSemidef_gram ℝ u).nonneg
-  change Matrix.gram ℝ u = Matrix.gram ℝ (fun i : Fin n => (WithLp.toLp 2 (fun k => B k i) : Space n))
-  refine hh.symm.trans ?_
-  ext i j
-  change (B * B) i j = ⟪(WithLp.toLp 2 (fun k => B k i) : Space n),
-    (WithLp.toLp 2 (fun k => B k j) : Space n)⟫
-  rw [Matrix.mul_apply, PiLp.inner_apply]
-  apply Finset.sum_congr rfl
-  intro k _
-  have ht : B k i = B i k := by
-    have ht := congrFun (congrFun hb.eq i) k
-    simpa [Matrix.conjTranspose_apply] using ht
-  simp [ht, real_inner_comm, Real.inner_apply, mul_comm]
+    simp [angles, Real.cos_pi_sub, InnerProductGeometry.cos_angle, hu, G, Matrix.gram_apply]
+  unfold angleFormula
+  rw [hG]
+  apply sameArea
+  rw [Matrix.gram_eq_conjTranspose_mul (EuclideanSpace.basisFun (Fin n) ℝ)
+    (fun i => WithLp.toLp 2 (fun j => CFC.sqrt G j i))]
+  change G = (CFC.sqrt G).conjTranspose * CFC.sqrt G
+  rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg G)).isHermitian.eq,
+    CFC.sqrt_mul_sqrt_self G (Matrix.nonneg_iff_posSemidef.mpr (Matrix.posSemidef_gram ℝ u))]
 
-theorem nullPlane (a : Space n) (ha : a ≠ 0) :
-    area n {x | ⟪a, (x : Space n)⟫ = 0} = 0 := by
-  let K := LinearMap.ker (innerSL ℝ a).toLinearMap
-  have hk : K ≠ ⊤ := by
-    intro h
-    have hm : a ∈ K := by rw [h]; trivial
-    exact ha (inner_self_eq_zero.mp (LinearMap.mem_ker.mp hm))
-  unfold area
-  have hm : MeasurableSet {x : Sphere n | ⟪a, (x : Space n)⟫ = 0} :=
-    (isClosed_eq ((innerSL ℝ a).continuous.comp continuous_subtype_val) continuous_const).measurableSet
-  rw [Measure.toSphere_apply' _ hm]
-  have hz : volume (Ioo (0 : ℝ) 1 • ((Subtype.val : Sphere n → Space n) '' {x : Sphere n | ⟪a, (x : Space n)⟫ = 0})) = 0 := by
-    apply measure_mono_null _ (Measure.addHaar_submodule volume K hk)
-    intro z hz
-    obtain ⟨r, _, _, ⟨x, hx, rfl⟩, rfl⟩ := Set.mem_smul.mp hz
-    exact K.smul_mem r (LinearMap.mem_ker.mpr hx)
-  rw [hz, mul_zero]
-
-theorem total (V : Finset (Space n)) (hV : V.Nonempty) :
-    ∑ v ∈ V, defect V v = area n univ := by
-  classical
-  unfold defect
-  have hc (v : Space n) : IsClosed (normals V v) := by
-    rw [show normals V v = ⋂ w, ⋂ (_ : w ∈ V),
-        {x : Sphere n | ⟪w, (x : Space n)⟫ ≤ ⟪v, (x : Space n)⟫} by
-      ext x; simp [normals]]
-    exact isClosed_iInter fun w => isClosed_iInter fun _ : w ∈ V =>
-      isClosed_le ((innerSL ℝ w).continuous.comp continuous_subtype_val)
-        ((innerSL ℝ v).continuous.comp continuous_subtype_val)
-  rw [← measure_biUnion_finset₀ (μ := area n) (f := normals V) (s := V)
-    (fun v hv w hw hne => ?_) (fun v _ => (hc v).measurableSet.nullMeasurableSet)]
-  · congr 1
-    apply eq_univ_of_forall
+private theorem total (V : Finset (Space n)) (hV : V.Nonempty) :
+    ∑ v ∈ V, defect V v = area n Set.univ := by
+  have hm (v) : MeasurableSet (normals V v) := by
+    unfold normals
+    simp only [Set.ofPred_forall]
+    exact (isClosed_iInter fun w => isClosed_iInter fun _ => isClosed_le
+      (continuous_const.inner continuous_subtype_val)
+      (continuous_const.inner continuous_subtype_val)).measurableSet
+  have hu : (⋃ v ∈ V, normals V v) = Set.univ := by
+    apply Set.eq_univ_of_forall
     intro x
-    obtain ⟨v, hv, hm⟩ := V.exists_max_image (fun w => ⟪w, (x : Space n)⟫) hV
-    exact mem_iUnion.mpr ⟨v, mem_iUnion.mpr ⟨hv, hm⟩⟩
-  · apply measure_mono_null _ (nullPlane (v - w) (sub_ne_zero.mpr hne))
-    intro x hx
-    change ⟪v - w, (x : Space n)⟫ = 0
-    rw [inner_sub_left, sub_eq_zero]
-    exact le_antisymm (hx.2 v hv) (hx.1 w hw)
+    obtain ⟨v, hv, hmax⟩ := V.exists_max_image (fun w => ⟪w, (x : Space n)⟫) hV
+    exact Set.mem_iUnion₂.mpr ⟨v, hv, hmax⟩
+  unfold defect
+  rw [← hu]
+  symm
+  refine measure_biUnion_finset₀ ?_ (fun v _ => (hm v).nullMeasurableSet)
+  intro v hv w hw hne
+  let K := LinearMap.ker (innerₗ (Space n) (v - w))
+  have hK : K ≠ ⊤ := by
+    intro hk
+    have h : v - w ∈ K := by rw [hk]; trivial
+    change ⟪v - w, v - w⟫ = 0 at h
+    exact hne (sub_eq_zero.mp (inner_self_eq_zero.mp h))
+  change (volume : Measure (Space n)).toSphere (normals V v ∩ normals V w) = 0
+  rw [Measure.toSphere_apply' _ ((hm v).inter (hm w)), mul_eq_zero]
+  right
+  refine measure_mono_null ?_ (Measure.addHaar_submodule volume K hK)
+  rintro _ ⟨r, _, _, ⟨x, ⟨hx, hy⟩, rfl⟩, rfl⟩
+  apply K.smul_mem
+  change ⟪v - w, (x : Space n)⟫ = 0
+  rw [inner_sub_left, sub_eq_zero]
+  exact le_antisymm (hy v hv) (hx w hw)
 
-end OMA_H_C
+end Angular
 
 theorem OMA.solution : type_of% @OMA.S_mo_310934.main := by
   intro n _
-  exact ⟨OMA_H_C.formula, OMA_H_C.total⟩
+  exact ⟨Angular.formula, Angular.total⟩

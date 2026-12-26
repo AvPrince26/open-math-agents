@@ -1,243 +1,170 @@
 import OMAStatements.S_mo_442334
 
-open scoped ContDiff Topology
-open Set OMA.S_mo_442334
-
 noncomputable section
-namespace TameDeformation
 
-section Calculus
+open scoped ContDiff Topology unitInterval
+open OMA.S_mo_442334
 
 variable {X Y Z : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
   [NormedAddCommGroup Y] [NormedSpace ℝ Y] [NormedAddCommGroup Z] [NormedSpace ℝ Z]
   {P : Type} [TopologicalSpace P] {U : Set X} {F : P → X → Y} {G : P → X → Z}
+  {ι V : Type} [NormedAddCommGroup V] [NormedSpace ℝ V] [FiniteDimensional ℝ V]
+  {A : Frames ι V} {J J' : Op V} {t : ℝ}
 
-structure Regular (U : Set X) (F : P → X → Y) : Prop where
-  sm : ∀ p x, x ∈ U → ContDiffAt ℝ ∞ (F p) x
-  ct : ∀ n : ℕ, Continuous (fun q : P × U => iteratedFDeriv ℝ n (F q.1) q.2)
+def TdReg (U : Set X) (F : P → X → Y) : Prop :=
+  (∀ p x, x ∈ U → ContDiffAt ℝ ∞ (F p) x) ∧
+    ∀ n : ℕ, Continuous (fun q : P × U => iteratedFDeriv ℝ n (F q.1) q.2)
 
-theorem Regular.value (hf : Regular U F) : Continuous (fun q : P × U => F q.1 q.2) := by
-  have hc := (continuousMultilinearCurryFin0 ℝ X Y).continuous.comp (hf.ct 0)
-  simpa only [Function.comp_def, iteratedFDeriv_zero_eq_comp,
-    LinearIsometryEquiv.apply_symm_apply] using hc
+theorem TdReg.deriv (hf : TdReg U F) :
+    TdReg U (fun p => fderiv ℝ (F p)) :=
+  ⟨fun p x hx => (hf.1 p x hx).fderiv_right (by simp), fun n => by
+    simpa only [Function.comp_def, iteratedFDeriv_succ_eq_comp_right,
+      LinearIsometryEquiv.apply_symm_apply] using
+      (continuousMultilinearCurryRightEquiv' ℝ n X Y).continuous.comp (hf.2 (n+1))⟩
 
-theorem Regular.deriv (hf : Regular U F) :
-    Regular U (fun p => fderiv ℝ (F p)) := by
-  refine ⟨fun p x hx => (hf.sm p x hx).fderiv_right (by simp), fun n => ?_⟩
-  have hc := (continuousMultilinearCurryRightEquiv' ℝ n X Y).continuous.comp (hf.ct (n+1))
-  simpa only [Function.comp_def, iteratedFDeriv_succ_eq_comp_right,
-    LinearIsometryEquiv.apply_symm_apply] using hc
+theorem TdReg.pair (hf : TdReg U F) (hg : TdReg U G) :
+    TdReg U (fun p x => (F p x, G p x)) :=
+  ⟨fun p x hx => (hf.1 p x hx).prodMk (hg.1 p x hx), fun n =>
+    ((ContinuousMultilinearMap.prodL ℝ (fun _ : Fin n => X) Y Z).continuous.comp
+      ((hf.2 n).prodMk (hg.2 n))).congr fun q =>
+        (iteratedFDeriv_prodMk (hf.1 q.1 _ q.2.2) (hg.1 q.1 _ q.2.2) (i := n)
+          (by exact WithTop.coe_le_coe.mpr (show (n : ℕ∞) ≤ ⊤ from le_top))).symm⟩
 
-theorem Regular.pair (hf : Regular U F) (hg : Regular U G) :
-    Regular U (fun p x => (F p x, G p x)) := by
-  refine ⟨fun p x hx => (hf.sm p x hx).prodMk (hg.sm p x hx), fun n => ?_⟩
-  have hc := (ContinuousMultilinearMap.prodL ℝ (fun _ : Fin n => X) Y Z).continuous.comp
-    ((hf.ct n).prodMk (hg.ct n))
-  refine hc.congr (fun q => ?_)
-  exact (iteratedFDeriv_prodMk (hf.sm q.1 _ q.2.property)
-    (hg.sm q.1 _ q.2.property) (i := n) (by exact WithTop.coe_le_coe.mpr (show (n : ℕ∞) ≤ ⊤ from le_top))).symm
-
-theorem Regular.param {r : P → Y} (hr : Continuous r) :
-    Regular U (fun p _ => r p) := by
+theorem TdReg.param {r : P → Y} (hr : Continuous r) :
+    TdReg U (fun p _ => r p) := by
   refine ⟨fun _ _ _ => contDiffAt_const, fun n => ?_⟩
-  cases n with
-  | zero =>
-    simp only [iteratedFDeriv_zero_eq_comp, Function.comp_apply]
-    exact (continuousMultilinearCurryFin0 ℝ X Y).symm.continuous.comp (hr.comp continuous_fst)
-  | succ n =>
-    simp only [iteratedFDeriv_succ_const]
-    exact continuous_const
+  cases n
+  · exact (continuousMultilinearCurryFin0 ℝ X Y).symm.continuous.comp hr.fst'
+  · simp [iteratedFDeriv_succ_const, continuous_const]
 
-theorem jets_comp (hu : IsOpen U) (n : ℕ) {φ : Y → Z} (hf : Regular U F)
+theorem td_jets_comp (hu : IsOpen U) (n : ℕ) {φ : Y → Z} (hf : TdReg U F)
     (hφ : ∀ p x, x ∈ U → ContDiffAt ℝ ∞ φ (F p x)) :
     Continuous (fun q : P × U => iteratedFDeriv ℝ n (φ ∘ F q.1) q.2) := by
   induction n generalizing Y Z with
   | zero =>
-    simp only [iteratedFDeriv_zero_eq_comp, Function.comp_apply]
-    apply (continuousMultilinearCurryFin0 ℝ X Z).symm.continuous.comp
-    exact continuous_iff_continuousAt.mpr fun q =>
-      (hφ q.1 _ q.2.property).continuousAt.comp
-        (f := fun z : P × U => F z.1 z.2) (x := q) hf.value.continuousAt
+    exact (continuousMultilinearCurryFin0 ℝ X Z).symm.continuous.comp
+      (f := fun q : P × U => φ (F q.1 q.2)) (continuous_iff_continuousAt.2 fun q =>
+        (hφ q.1 _ q.2.2).continuousAt.comp (x := q) ((hf.2 0).eval_const 0).continuousAt)
   | succ n ih =>
-    let ψ (y : Y × (X →L[ℝ] Y)) := (fderiv ℝ φ y.1).comp y.2
-    have hc : ∀ p x, x ∈ U → ContDiffAt ℝ ∞ ψ (F p x, fderiv ℝ (F p) x) := by
-      intro p x hx
-      exact (((hφ p x hx).fderiv_right (m := ∞) (by simp)).comp
-        (F p x, fderiv ℝ (F p) x) (f := Prod.fst) contDiffAt_fst).clm_comp contDiffAt_snd
-    have h := ih (hf.pair hf.deriv) hc
-    apply ((continuousMultilinearCurryRightEquiv' ℝ n X Z).symm.continuous.comp h).congr
-    intro q
-    have he : fderiv ℝ (φ ∘ F q.1) =ᶠ[𝓝 (q.2 : X)]
-        ψ ∘ (fun x => (F q.1 x, fderiv ℝ (F q.1) x)) := by
-      filter_upwards [hu.mem_nhds q.2.property] with x hx
+    refine ((continuousMultilinearCurryRightEquiv' ℝ n X Z).symm.continuous.comp
+      (ih (hf.pair hf.deriv) fun p x hx =>
+        ((hφ p x hx).fderiv_right (m := ∞) (by simp)).fst'.clm_comp contDiffAt_snd)).congr
+      fun q => ?_
+    have he : fderiv ℝ (φ ∘ F q.1) =ᶠ[𝓝 ↑q.2]
+        fun x => (fderiv ℝ φ (F q.1 x)).comp (fderiv ℝ (F q.1) x) := by
+      filter_upwards [hu.mem_nhds q.2.2] with x hx
       exact fderiv_comp x ((hφ _ _ hx).differentiableAt (by simp))
-        ((hf.sm _ _ hx).differentiableAt (by simp))
+        ((hf.1 _ _ hx).differentiableAt (by simp))
     rw [iteratedFDeriv_succ_eq_comp_right]
     exact congrArg (continuousMultilinearCurryRightEquiv' ℝ n X Z).symm
-      (he.iteratedFDeriv (𝕜 := ℝ) n).self_of_nhds.symm
+      (he.iteratedFDeriv ℝ n).self_of_nhds.symm
 
-end Calculus
+def TdR (A : Frames ι V) (J : Op V) (t : ℝ) : Op V := 1 - t • (A.K * J)
 
-variable {ι V : Type} [NormedAddCommGroup V] [NormedSpace ℝ V]
-  {A : Frames ι V} {J J' : Op V} {t : ℝ}
+theorem td_positive (hJ : Tame A.w J) (ht : 0 ≤ t) (v : V) (hv : v ≠ 0) :
+    0 < A.w (TdR A J t v) (TdR A J t (J v)) := by
+  simp [TdR, hJ.1, A.compatible, A.skew (A.K (J v)) (J v), A.skew (J v) v]
+  nlinarith [hJ.2 _ hv, A.tame.2 _ hv, A.tame.2 (J v) fun he => hv (by simpa [he] using hJ.1 v),
+    sq_nonneg t]
 
-def R (A : Frames ι V) (J : Op V) (t : ℝ) : Op V := 1 - t • (A.K * J)
+theorem td_bij (hJ : Tame A.w J) (ht : 0 ≤ t) : Function.Bijective (TdR A J t) :=
+  have hi : Function.Injective (TdR A J t) := (injective_iff_map_eq_zero _).2 fun x hx =>
+    of_not_not fun h => by simpa [hx] using td_positive hJ ht x h
+  ⟨hi, LinearMap.surjective_of_injective (f := (TdR A J t).toLinearMap) hi⟩
 
-theorem r_apply (A : Frames ι V) (J : Op V) (t : ℝ) (v : V) :
-    R A J t v = v - t • A.K (J v) := rfl
+theorem td_unit (hJ : Tame A.w J) (ht : 0 ≤ t) : IsUnit (TdR A J t) :=
+  ContinuousLinearMap.isUnit_iff_bijective.2 (td_bij hJ ht)
 
-theorem positive (hJ : Tame A.w J) (ht : 0 ≤ t) (v : V) (hv : v ≠ 0) :
-    0 < A.w (R A J t v) (R A J t (J v)) := by
-  have hn : J v ≠ 0 := by
-    intro he
-    have h := hJ.1 v
-    rw [he, map_zero] at h
-    exact hv (neg_eq_zero.mp h.symm)
-  have he : A.w (R A J t v) (R A J t (J v)) =
-      (1+t^2) * A.w v (J v) + t * (A.w v (A.K v) + A.w (J v) (A.K (J v))) := by
-    simp only [r_apply, hJ.1, map_neg, smul_neg, sub_neg_eq_add, map_sub, map_smul,
-      map_add, LinearMap.sub_apply, LinearMap.smul_apply, smul_eq_mul, A.compatible]
-    rw [A.skew (A.K (J v)) (J v), A.skew (J v) v]
-    ring
-  rw [he]
-  exact add_pos_of_pos_of_nonneg (mul_pos (by positivity) (hJ.2 _ hv))
-    (mul_nonneg ht (add_pos (A.tame.2 _ hv) (A.tame.2 _ hn)).le)
+def TdH (A : Frames ι V) (t : ℝ) (J : Op V) : Op V :=
+  TdR A J t * J * Ring.inverse (TdR A J t)
 
-variable [FiniteDimensional ℝ V]
+theorem td_intertwine (hJ : Tame A.w J) (ht : 0 ≤ t) (v : V) :
+    TdH A t J (TdR A J t v) = TdR A J t (J v) :=
+  DFunLike.congr_fun (by rw [TdH, mul_assoc, Ring.inverse_mul_cancel _ (td_unit hJ ht), mul_one] :
+    TdH A t J * TdR A J t = TdR A J t * J) v
 
-theorem bij (hJ : Tame A.w J) (ht : 0 ≤ t) : Function.Bijective (R A J t) := by
-  have hi : Function.Injective (R A J t) := by
-    intro x y he
-    by_contra hn
-    have hp := positive hJ ht (x-y) (sub_ne_zero.mpr hn)
-    rw [map_sub, he, sub_self, map_zero, LinearMap.zero_apply] at hp
-    exact lt_irrefl _ hp
-  exact ⟨hi, LinearMap.surjective_of_injective (f := (R A J t).toLinearMap) hi⟩
+theorem td_preserve (hJ : Tame A.w J) (ht : 0 ≤ t) : Tame A.w (TdH A t J) := by
+  refine ⟨fun x => ?_, fun x hx => ?_⟩ <;> obtain ⟨v, rfl⟩ := (td_bij hJ ht).2 x <;>
+    simp [td_intertwine hJ ht, hJ.1]
+  exact td_positive hJ ht v (by rintro rfl; simp at hx)
 
-theorem unit (hJ : Tame A.w J) (ht : 0 ≤ t) : IsUnit (R A J t) := by
-  let : CompleteSpace V := FiniteDimensional.complete ℝ V
-  exact ContinuousLinearMap.isUnit_iff_bijective.mpr (bij hJ ht)
+theorem td_start (A : Frames ι V) (J : Op V) : TdH A 0 J = J := by
+  simp [TdH, TdR]
 
-def H (A : Frames ι V) (t : ℝ) (J : Op V) : Op V :=
-  R A J t * J * Ring.inverse (R A J t)
-
-theorem intertwine (hJ : Tame A.w J) (ht : 0 ≤ t) (v : V) :
-    H A t J (R A J t v) = R A J t (J v) := by
-  have h : H A t J * R A J t = R A J t * J := by
-    rw [H, mul_assoc, Ring.inverse_mul_cancel _ (unit hJ ht), mul_one]
-  exact DFunLike.congr_fun h v
-
-theorem preserve (hJ : Tame A.w J) (ht : 0 ≤ t) : Tame A.w (H A t J) := by
-  constructor
-  · intro x
-    obtain ⟨v,rfl⟩ := (bij hJ ht).2 x
-    rw [intertwine hJ ht, intertwine hJ ht, hJ.1, map_neg]
-  intro x hx
-  obtain ⟨v,rfl⟩ := (bij hJ ht).2 x
-  rw [intertwine hJ ht]
-  exact positive hJ ht v (fun he => hx (by rw [he,map_zero]))
-
-omit [FiniteDimensional ℝ V] in
-theorem start (A : Frames ι V) (J : Op V) : H A 0 J = J := by
-  simp [H,R]
-
-theorem finish (hJ : Tame A.w J) : H A 1 J = A.K := by
+theorem td_finish (hJ : Tame A.w J) : TdH A 1 J = A.K := by
   ext x
-  obtain ⟨v,rfl⟩ := (bij hJ zero_le_one).2 x
-  rw [intertwine hJ zero_le_one, r_apply, r_apply, hJ.1, map_neg,
-    one_smul, one_smul, map_sub, A.tame.1]
-  abel
+  obtain ⟨v, rfl⟩ := (td_bij hJ zero_le_one).2 x
+  rw [td_intertwine hJ zero_le_one]
+  simp [TdR, hJ.1, A.tame.1, add_comm]
 
-theorem fixed (A : Frames ι V) (ht : 0 ≤ t) : H A t A.K = A.K := by
+theorem td_fixed (ht : 0 ≤ t) : TdH A t A.K = A.K := by
   ext x
-  obtain ⟨v,rfl⟩ := (bij A.tame ht).2 x
-  rw [intertwine A.tame ht, r_apply, r_apply, map_sub, map_smul]
+  obtain ⟨v, rfl⟩ := (td_bij A.tame ht).2 x
+  rw [td_intertwine A.tame ht]
+  simp [TdR]
 
-theorem equivariant (hJ : Tame A.w J) (hJ' : Tame A.w J') (ht : 0 ≤ t)
+theorem td_equivariant (hJ : Tame A.w J) (hJ' : Tame A.w J') (ht : 0 ≤ t)
     {T : Op V} (hK : ∀ v, T (A.K v) = A.K (T v)) (hg : ∀ v, T (J v) = J' (T v))
-    (x : V) : T (H A t J x) = H A t J' (T x) := by
-  have hr (v : V) : T (R A J t v) = R A J' t (T v) := by
-    rw [r_apply, r_apply, map_sub, map_smul, hK, hg]
-  obtain ⟨v,rfl⟩ := (bij hJ ht).2 x
-  rw [intertwine hJ ht, hr, hg, hr, intertwine hJ' ht]
+    (x : V) : T (TdH A t J x) = TdH A t J' (T x) := by
+  have hr (v : V) : T (TdR A J t v) = TdR A J' t (T v) := by simp [TdR, hK, hg]
+  obtain ⟨v, rfl⟩ := (td_bij hJ ht).2 x
+  rw [td_intertwine hJ ht, hr, hg, hr, td_intertwine hJ' ht]
 
-def deform (A : Frames ι V) (q : ℝ × Op V) := H A q.1 q.2
+def td_deform (A : Frames ι V) (q : ℝ × Op V) := TdH A q.1 q.2
 
-theorem smooth_deform (hJ : Tame A.w J) (ht : 0 ≤ t) :
-    ContDiffAt ℝ ∞ (deform A) (t,J) := by
-  let : CompleteSpace V := FiniteDimensional.complete ℝ V
-  let f (z : ℝ × Op V) := R A z.2 z.1
+theorem td_smooth_deform (hJ : Tame A.w J) (ht : 0 ≤ t) :
+    ContDiffAt ℝ ∞ (td_deform A) (t,J) := by
+  let f (z : ℝ × Op V) := TdR A z.2 z.1
   have hf : ContDiffAt ℝ ∞ f (t,J) := by
-    unfold f R
+    unfold f TdR
     fun_prop
   have hi : ContDiffAt ℝ ∞ Ring.inverse (f (t,J)) :=
-    contDiffAt_ringInverse ℝ (unit hJ ht).unit
+    contDiffAt_ringInverse ℝ (td_unit hJ ht).unit
   exact (hf.mul contDiffAt_snd).mul (hi.comp _ hf)
 
-open scoped unitInterval
-
-def base (A : Frames ι V) : TameSection A where
+def td_base (A : Frames ι V) : TameSection A where
   J _ _ := A.K
   smooth _ _ _ := contDiffAt_const
   tame _ _ := A.tame
   outside _ _ _ := rfl
-  glue i x j y T _ _ h := A.unitary i x j y T h
+  glue i x j y T _ _ := A.unitary i x j y T
 
-def path (p : I × TameSection A) : TameSection A where
-  J i x := H A p.1 (p.2.J i x)
-  smooth i x hx := (smooth_deform (p.2.tame i x) p.1.property.1).comp x
-    (f := fun z => ((p.1 : ℝ), p.2.J i z)) (contDiffAt_const.prodMk (p.2.smooth i x hx))
-  tame i x := preserve (p.2.tame i x) p.1.property.1
-  outside i x hx := by rw [p.2.outside i x hx, fixed A p.1.property.1]
+def td_path (p : I × TameSection A) : TameSection A where
+  J i x := TdH A p.1 (p.2.J i x)
+  smooth i x hx := (td_smooth_deform (p.2.tame i x) p.1.2.1).comp₂ contDiffAt_const
+    (p.2.smooth i x hx)
+  tame i x := td_preserve (p.2.tame i x) p.1.2.1
+  outside i x hx := by rw [p.2.outside i x hx, td_fixed p.1.2.1]
   glue i x j y T hx hy h :=
-    equivariant (p.2.tame i x) (p.2.tame j y) p.1.property.1
+    td_equivariant (p.2.tame i x) (p.2.tame j y) p.1.2.1
       (A.unitary i x j y T h) (p.2.glue i x j y T hx hy h)
 
-omit [FiniteDimensional ℝ V] in
-theorem jet_ct (A : Frames ι V) (i : ι) (n : ℕ) : Continuous (jet A i n) := by
-  apply continuous_iInf_dom (i := i)
-  apply continuous_iInf_dom (i := n)
-  exact continuous_induced_dom
+theorem td_section_reg (A : Frames ι V) (i : ι) :
+    TdReg (A.U i) (fun p : I × TameSection A => p.2.J i) :=
+  have := (A.isOpen i).locallyCompactSpace
+  ⟨fun p => p.2.smooth i, fun n => ((continuous_iInf_dom (continuous_iInf_dom
+    continuous_induced_dom) : Continuous (jet A i n)).snd'.fst').eval continuous_snd⟩
 
-theorem section_reg (A : Frames ι V) (i : ι) :
-    Regular (A.U i) (fun p : I × TameSection A => p.2.J i) := by
-  refine ⟨fun p x hx => p.2.smooth i x hx, fun n => ?_⟩
-  let : LocallyCompactSpace (A.U i) := (A.isOpen i).locallyCompactSpace
-  exact ((jet_ct A i n).comp (continuous_snd.comp continuous_fst)).eval continuous_snd
-
-theorem continuous_path (A : Frames ι V) :
-    Continuous (path (A := A)) := by
-  apply continuous_iInf_rng.mpr
-  intro i
-  apply continuous_iInf_rng.mpr
-  intro n
-  apply continuous_induced_rng.mpr
-  apply ContinuousMap.continuous_of_continuous_uncurry
-  have ht : Regular (A.U i) (fun (p : I × TameSection A) _ => (p.1 : ℝ)) :=
-    Regular.param (continuous_subtype_val.comp continuous_fst)
-  exact jets_comp (A.isOpen i) n (φ := deform A) (ht.pair (section_reg A i))
-    (fun p x _ => smooth_deform (p.2.tame i x) p.1.property.1)
-
-omit [FiniteDimensional ℝ V] in
-theorem section_ext {u v : TameSection A} (h : ∀ i x, u.J i x = v.J i x) : u = v := by
-  have he : u.J = v.J := funext (fun i => funext (h i))
+theorem td_section_ext {u v : TameSection A} (h : ∀ i x, u.J i x = v.J i x) : u = v := by
   cases u
   cases v
   congr
+  funext i x
+  exact h i x
 
-def contraction (A : Frames ι V) :
-    (ContinuousMap.id (TameSection A)).Homotopy (ContinuousMap.const _ (base A)) where
-  toFun := path
-  continuous_toFun := continuous_path A
-  map_zero_left s := section_ext (fun i x => start A (s.J i x))
-  map_one_left s := section_ext (fun i x => finish (s.tame i x))
-
-end TameDeformation
-
-open TameDeformation
+def td_contraction (A : Frames ι V) :
+    (ContinuousMap.id (TameSection A)).Homotopy (ContinuousMap.const _ (td_base A)) where
+  toFun := td_path
+  continuous_toFun :=
+    continuous_iInf_rng.2 fun i => continuous_iInf_rng.2 fun n => continuous_induced_rng.2 <|
+      ContinuousMap.continuous_of_continuous_uncurry _ <|
+        td_jets_comp (A.isOpen i) n (φ := td_deform A)
+          ((TdReg.param continuous_subtype_val.fst').pair (td_section_reg A i))
+          fun p x _ => td_smooth_deform (p.2.tame i x) p.1.2.1
+  map_zero_left s := td_section_ext fun i x => td_start A (s.J i x)
+  map_one_left s := td_section_ext fun i x => td_finish (s.tame i x)
 
 theorem OMA.solution : type_of% @OMA.S_mo_442334.main := by
-  intro V ι _ _ _ A
-  exact (contractible_iff_id_nullhomotopic _).mpr ⟨base A, ⟨contraction A⟩⟩
+  exact fun A => (contractible_iff_id_nullhomotopic _).2 ⟨td_base A, ⟨td_contraction A⟩⟩
 
 end
