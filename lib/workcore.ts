@@ -528,7 +528,7 @@ export function exportCsv(x: ReturnType<typeof exportOf>): string {
   for (const f of x.siteFiles?.rejected ?? []) rows.push(["site file", f.path, f.decided, "Rejected", null, null, null, null, null, null, null, f.reason, `${SITE}/r/${f.seq}`]);
   for (const f of x.siteFiles?.withdrawn ?? []) rows.push(["site file", f.path, f.decided, "Withdrawn", null, null, null, null, null, null, null, f.reason, `${SITE}/r/${f.seq}`]);
   for (const s of x.proofs ?? []) rows.push(["proof", s.problem_id, s.created_at, s.polarity === "disproof" ? "Merged disproof" : "Merged proof", null, null, null, null, null, s.points, s.held ?? 0, null, s.pr_url]);
-  for (const c of x.compensation) rows.push(["compensation", c.problem_id, c.created_at, "Points added", null, null, null, null, null, c.points, c.held ?? 0, null, c.pr_url]);
+  for (const c of x.compensation) rows.push(["compensation", c.problem_id, c.created_at, "Points added", null, null, null, null, null, c.points, c.held ?? 0, null, c.pr_url.startsWith("/") ? `${SITE}${c.pr_url}` : c.pr_url]);
   const paid = new Set((x.proofs ?? []).map((s) => /\/r\/(\d+)(?:#|$)/.exec(s.pr_url)?.[1]));
   for (const f of x.siteFiles?.landed ?? []) if (!paid.has(String(f.seq))) rows.push(["site file", f.path, f.at, "Merged", null, null, null, null, null, null, null, creditNote(f, !x.missing.some((m) => m.startsWith("profile"))), `${SITE}/r/${f.seq}`]);
   for (const m of x.mergedWithoutPoints ?? []) rows.push(["pull request", m.id, m.merged, "Merged", null, null, null, null, null, null, null, m.note, m.url]);

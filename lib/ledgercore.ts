@@ -313,7 +313,8 @@ export function computeWorld(
       own.points = 0;
     }
     credit(own);
-    firsts.set(`${own.problem_id}#${own.handle.toLowerCase()}`, own);
+    // (a first author's record has its own key: the same person may also be an earlier filer of a proof of that problem)
+    firsts.set(`${own.problem_id}#${own.handle.toLowerCase()}${r.firstAuthor ? "#first-author" : ""}`, own);
   }
   const escrowTable = (): EscrowRow[] =>
     [...reductions.values()].map((r) => [r.id, r.steps.length, isReleased(r.id) ? 1 : 0, r.handle.toLowerCase()]);
@@ -346,16 +347,31 @@ const isResultCredit = (id: string) => id.startsWith(PHYSICS_PREFIX) || id.start
  *  - escrow: held (shown as on hold) exactly while the merged proof's points are held (ESCROW_FROM, its landed_at);
  *  - idempotent: one credit per (handle, problem) and one per pull request, whatever the files repeat; an invalid
  *    record is skipped, never fixed. Removing a record is the only way to undo one.
+ * A record of kind "first-author-refused" (owner's decision, 26 Dec 2026; content/compensation/first-author-refused.json)
+ * pays the first author of a statement the site refused by mistake: { kind, problem (the statement), first_account,
+ * receipt (the site's receipt of that submission), filed_at, published_pr (the pull request that published the
+ * statement later, or null), points, added_on (the day the record is added) }. Its own rules (firstAuthorCredit):
+ *  - paid at once: never held, whatever published_pr is (merged or not; the problem page's mention alone waits for it);
+ *  - dated added_on (00:00 UTC), never filed_at, and never before FIRST_AUTHOR_FROM: a record added today counts in
+ *    this week, so no past week's ranking moves;
+ *  - one per (statement, account) and per receipt; not a proof, not a solve (as every compensation);
+ *  - never lowered, never moved: a record on main is never removed or changed (its points, its day); only published_pr
+ *    may be set later. firstAuthorTakenBack lists any such change, and tests/firstauthor-comp.test.mjs fails on it
+ *    against the base commit, and on a new record whose added_on is not in the week of its commit (or later than it).
  */
 export const COMPENSATION_PREFIX = "compensation:";
+/** The kind of a compensation record for the first author of a statement refused by our mistake (compensationRecords). */
+export const FIRST_AUTHOR_REFUSED = "first-author-refused";
+/** The earliest added_on of such a record: none is dated in a week whose rankings were already shown. */
+export const FIRST_AUTHOR_FROM = "2026-12-26";
 export const isCompensation = (id: string) => id.startsWith(COMPENSATION_PREFIX);
 export type CompensationRecord = Record<string, unknown>;
 /** A valid compensation record (compensationRecords): its credit, the compensated problem and the merged proof's time. */
-export type CompensationCredit = { credit: Credit; problem: string; landedAt: string };
+export type CompensationCredit = { credit: Credit; problem: string; landedAt: string; firstAuthor?: { receipt: number; publishedPr: number | null } };
 /** Whether a compensation is held: exactly when a proof of its problem merged at the record's landed_at would be (the
  * same `held` as the world's, or heldFromTable of its escrow table, so every path gives the same answer). */
 export const compensationHeld = (held: World["held"], r: CompensationCredit) =>
-  held({ problem_id: r.problem, handle: r.credit.handle, polarity: "proof", created_at: r.landedAt });
+  !r.firstAuthor && held({ problem_id: r.problem, handle: r.credit.handle, polarity: "proof", created_at: r.landedAt });
 /** One person's compensations for the profile (Profile["compensation"]), newest first; held as compensationHeld. Made
  * from the bundled records on every read, never from a profile slice, so a slice written before the records existed
  * (or by older code) can never hide one. */
@@ -363,9 +379,12 @@ export function compensationRows(comp: CompensationCredit[], handle: string, hel
   const k = handle.toLowerCase();
   return comp.filter((r) => r.credit.handle.toLowerCase() === k).map((r) => {
     const h = r.credit.points > 0 && compensationHeld(held, r);
-    return { problem_id: r.problem, pr_url: r.credit.pr_url, points: h ? 0 : r.credit.points, ...(h ? { held: r.credit.points } : {}), created_at: r.credit.created_at };
-  }).sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : Number(prKey(b.pr_url)) - Number(prKey(a.pr_url))));
+    return { problem_id: r.problem, pr_url: r.credit.pr_url, points: h ? 0 : r.credit.points, ...(h ? { held: r.credit.points } : {}), created_at: r.credit.created_at,
+      ...(r.firstAuthor ? { kind: FIRST_AUTHOR_REFUSED, receipt: r.firstAuthor.receipt } : {}) };
+  }).sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : rowNumber(b) - rowNumber(a)));
 }
+/** A compensation row's number for ties: its pull request, or its receipt (a first author's record); 0 otherwise. */
+const rowNumber = (r: { pr_url: string; receipt?: number }) => r.receipt ?? (Number(prKey(r.pr_url)) || 0);
 const COMPENSATION_MAX = 500;
 const PROBLEM_ID_RE = /^[A-Za-z0-9_.'\-]{1,300}$/;
 
@@ -374,8 +393,19 @@ export function compensationRecords(records: CompensationRecord[], repo: string)
   const out: CompensationCredit[] = [];
   const keys = new Set<string>();
   const prs = new Set<number>();
+  const firstKeys = new Set<string>(), receipts = new Set<number>();
   for (const r of Array.isArray(records) ? records : []) {
     if (!r || typeof r !== "object") continue;
+    if (r.kind === FIRST_AUTHOR_REFUSED) {
+      const c = firstAuthorCredit(r);
+      if (!c) continue;
+      const key = `${c.problem} ${c.credit.handle.toLowerCase()}`;
+      if (firstKeys.has(key) || receipts.has(c.firstAuthor!.receipt)) continue; // once per (statement, account) and per receipt
+      firstKeys.add(key);
+      receipts.add(c.firstAuthor!.receipt);
+      out.push(c);
+      continue;
+    }
     const handle = typeof r.handle === "string" && HANDLE_RE.test(r.handle) ? r.handle : null;
     const problem = typeof r.problem === "string" && PROBLEM_ID_RE.test(r.problem) ? r.problem : null;
     const pr = Number(r.pr), landedPr = Number(r.landed_pr), points = Number(r.points);
@@ -393,6 +423,52 @@ export function compensationRecords(records: CompensationRecord[], repo: string)
         pr_url: `https://github.com/${repo}/pull/${pr}`, points, contributors: null, created_at: new Date(at).toISOString(), first: true,
       },
     });
+  }
+  return out;
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A calendar day that exists, as YYYY-MM-DD (2026-02-31 does not, though Date.parse rolls it over). */
+const isDay = (d: unknown): d is string => typeof d === "string" && DAY_RE.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+const isId = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 99_999_999;
+
+/** A first-author-refused record as a credit (compensationRecords), or null when invalid (skipped, never fixed). Its
+ * pr_url is the site's receipt (/r/<receipt>): the person's own submission, never another person's pull request. */
+function firstAuthorCredit(r: CompensationRecord): CompensationCredit | null {
+  // (a person's handle: no [bot] account; filed_at begins with a real day, as the problem page's mention reads it)
+  const handle = typeof r.first_account === "string" && HANDLE_RE.test(r.first_account) && !r.first_account.endsWith("[bot]") ? r.first_account : null;
+  const problem = typeof r.problem === "string" && PROBLEM_ID_RE.test(r.problem) ? r.problem : null;
+  const pub = r.published_pr ?? null, points = r.points;
+  const filed = typeof r.filed_at === "string" && isDay(r.filed_at.slice(0, 10)) ? Date.parse(r.filed_at) : NaN;
+  if (!handle || !problem || !isId(r.receipt) || (pub !== null && !isId(pub))) return null;
+  if (typeof points !== "number" || !Number.isInteger(points) || points < 1 || points > COMPENSATION_MAX) return null;
+  if (!isDay(r.added_on) || r.added_on < FIRST_AUTHOR_FROM || !Number.isFinite(filed) || filed < EARLIEST) return null;
+  const at = `${r.added_on}T00:00:00.000Z`;
+  if (filed >= Date.parse(at) + 86_400_000) return null; // (filed after the day it was added: a mistyped record)
+  return {
+    problem, landedAt: at, firstAuthor: { receipt: r.receipt, publishedPr: pub },
+    credit: {
+      problem_id: COMPENSATION_PREFIX + problem, handle, agent: "compensation", model: null, polarity: "proof",
+      pr_url: `/r/${r.receipt}`, points, contributors: null, created_at: at, first: true,
+    },
+  };
+}
+
+/**
+ * What a change of the compensation files would take back or move from the first-author-refused records of `before`:
+ * each one must stay valid in `after`, for the same (statement, account), with the same points and day (a raise would
+ * change a past week's total too; only published_pr may change). A record added is fine. Empty when nothing changed.
+ */
+export function firstAuthorTakenBack(before: CompensationRecord[], after: CompensationRecord[], repo: string): string[] {
+  const key = (c: CompensationCredit) => `${c.problem} ${c.credit.handle.toLowerCase()}`;
+  const now = new Map(compensationRecords(after, repo).filter((c) => c.firstAuthor).map((c) => [key(c), c]));
+  const out: string[] = [];
+  for (const b of compensationRecords(before, repo)) {
+    if (!b.firstAuthor) continue;
+    const a = now.get(key(b));
+    if (!a) out.push(`${key(b)}: removed or made invalid`);
+    else if (a.credit.points !== b.credit.points) out.push(`${key(b)}: points ${b.credit.points} -> ${a.credit.points}`);
+    else if (a.credit.created_at !== b.credit.created_at) out.push(`${key(b)}: added_on changed`);
   }
   return out;
 }
