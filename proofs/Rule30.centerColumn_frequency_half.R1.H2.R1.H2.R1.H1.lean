@@ -143,41 +143,23 @@ private theorem residues (n : ℕ) (hn : 26 ≤ n) (h : allWhite n = true) :
     rw [strip_mod]
     exact hw 13 0 (by omega)
   have hs := sound 1024 0 (m % 1024) (by omega) (by omega) checked w
-  have heq : n % 2048 = 2 * (m % 1024) := by omega
-  rw [heq]
-  rcases hs with h0 | h4 | h256 | h260 <;> omega
+  omega
 
 /- Each floor counts one residue class in [0,N). Allow every n < 26
    as a possible exception, since we used 13 tests. -/
-private def visits (n r : ℕ) : ℕ := (n + (2047-r)) / 2048
-
-private theorem visits_mono (n r : ℕ) : visits n r ≤ visits (n+1) r := by
-  unfold visits
-  omega
-
-private theorem visits_strict (n r : ℕ) (h : n % 2048 = r) :
-    visits n r < visits (n+1) r := by
-  unfold visits
-  omega
-
 private def budget (N : ℕ) : ℕ :=
-  min N 26 + visits N 0 + visits N 8 + visits N 512 + visits N 520
+  min N 26 + (N+2047)/2048 + (N+2039)/2048 + (N+1535)/2048 + (N+1527)/2048
 
 private theorem budgetStep (n : ℕ) :
     (budget n : ℤ) + (if allWhite n then (1 : ℤ) else 0) ≤ (budget (n+1) : ℤ) := by
-  have a := visits_mono n 0
-  have b := visits_mono n 8
-  have c := visits_mono n 512
-  have d := visits_mono n 520
   unfold budget
-  by_cases h : allWhite n = true
-  · rw [if_pos h]
-    by_cases hn : 26 ≤ n
-    · rcases residues n hn h with h' | h' | h' | h' <;>
-        have := visits_strict n _ h' <;> omega
-    · omega
-  · rw [if_neg h]
-    omega
+  split
+  · next h =>
+      by_cases hn : 26 ≤ n
+      · have := residues n hn h
+        omega
+      · omega
+  · omega
 
 private theorem countBound (k : ℕ) (hk : k ≤ 301) (N : ℕ) (hN : 30000 ≤ N)
     (s : ℤ) (hs : s ≤ (budget N : ℤ)) : (k : ℤ) * s ≤ (N : ℤ) := by
@@ -185,13 +167,6 @@ private theorem countBound (k : ℕ) (hk : k ≤ 301) (N : ℕ) (hN : 30000 ≤ 
   have b := Int.mul_le_mul_of_nonneg_right (by omega : (k : ℤ) ≤ 301)
     (by omega : (0 : ℤ) ≤ budget N)
   have c : (301 : ℤ) * budget N ≤ N := by
-    have upper (r : ℕ) : visits N r ≤ N/2048 + 1 := by
-      unfold visits
-      omega
-    have hu := upper 0
-    have hv := upper 8
-    have hw := upper 512
-    have hz := upper 520
     unfold budget
     omega
   exact Int.le_trans a (Int.le_trans b c)
