@@ -1,3 +1,4 @@
+-- Credit: @ordinarybob
 -- Credit: @longvvy
 import OMAReductions.R_WeaklyFirstCountable_cardinalMk_le_continuum_of_weaklyFirstCountable_of_countableSouslinNumber_R1_H2_R2_H2_R1
 

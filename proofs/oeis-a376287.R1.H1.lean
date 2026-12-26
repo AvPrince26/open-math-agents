@@ -2,6 +2,7 @@ import OMAReductions.R_oeis_a376287_R1
 
 -- Step oeis-a376287.R1.H1: hypothesis H1 of reduction oeis-a376287.R1
 -- Credit: @din-G-ZHen
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/191392
 -- H1 := ∀ n : ℕ, n ≤ 100 → ∃ k : ℕ, 1 ≤ k ∧ c k = n
 
 namespace OMA.P_oeis_a376287_R1_H1
@@ -344,64 +345,14 @@ def extractTwins (tm : ℕ) : ℕ → List ℕ → List ℕ
   | 0, acc => acc
   | n + 1, acc => extractTwins tm n (if tm.testBit n then n :: acc else acc)
 
-lemma mem_extractTwins (tm : ℕ) :
-    ∀ n acc x, x ∈ extractTwins tm n acc ↔ (x < n ∧ tm.testBit x = true) ∨ x ∈ acc := by
-  intro n
-  induction n with
-  | zero =>
-    intro acc x
-    simp [extractTwins]
-  | succ n ih =>
-    intro acc x
-    simp only [extractTwins, ih]
-    cases htb : tm.testBit n
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      constructor
-      · rintro (⟨hlt, hx⟩ | hacc)
-        · exact Or.inl ⟨by omega, hx⟩
-        · exact Or.inr hacc
-      · rintro (⟨hlt, hx⟩ | hacc)
-        · have hxn : x ≠ n := by rintro rfl; rw [htb] at hx; exact Bool.false_ne_true hx
-          exact Or.inl ⟨by omega, hx⟩
-        · exact Or.inr hacc
-    · simp only [↓reduceIte, List.mem_cons]
-      constructor
-      · rintro (⟨hlt, hx⟩ | rfl | hacc)
-        · exact Or.inl ⟨by omega, hx⟩
-        · exact Or.inl ⟨by omega, htb⟩
-        · exact Or.inr hacc
-      · rintro (⟨hlt, hx⟩ | hacc)
-        · by_cases hxn : x = n
-          · exact Or.inr (Or.inl hxn)
-          · exact Or.inl ⟨by omega, hx⟩
-        · exact Or.inr (Or.inr hacc)
 
-lemma pairwise_lt_extractTwins (tm : ℕ) :
-    ∀ m acc, (∀ y ∈ acc, m ≤ y) → acc.Pairwise (· < ·) →
-      (extractTwins tm m acc).Pairwise (· < ·) := by
-  intro m
-  induction m with
-  | zero =>
-    intro acc _ hpw
-    exact hpw
-  | succ m ih =>
-    intro acc hbound hpw
-    simp only [extractTwins]
-    cases htb : tm.testBit m
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      apply ih
-      · intro y hy
-        have := hbound y hy; omega
-      · exact hpw
-    · simp only [↓reduceIte]
-      apply ih
-      · intro y hy
-        simp only [List.mem_cons] at hy
-        rcases hy with hEq | hy
-        · omega
-        · have := hbound y hy; omega
-      · rw [List.pairwise_cons]
-        exact ⟨fun y hy => by have := hbound y hy; omega, hpw⟩
+/-- Extracting into an accumulator prepends the marked indices in increasing order. -/
+lemma extractTwins_eq (tm n : ℕ) (acc : List ℕ) :
+    extractTwins tm n acc = ((List.range n).filter (fun x => tm.testBit x)) ++ acc := by
+  induction n generalizing acc with
+  | zero => simp [extractTwins]
+  | succ n ih =>
+    cases h : tm.testBit n <;> simp [extractTwins, ih, List.range_succ, h]
 
 def countPairs (tm k : ℕ) : List ℕ → ℕ → ℕ
   | [], acc => acc
@@ -452,7 +403,9 @@ lemma countPairs_extractTwins_eq_c_aux (N : ℕ) (hN : N = maxK + 1) {k : ℕ} (
     countPairs twinMask k (extractTwins twinMask N []) 0 = c k := by
   classical
   have hpw : (extractTwins twinMask N []).Pairwise (· < ·) :=
-    pairwise_lt_extractTwins twinMask N [] (by simp) List.Pairwise.nil
+    by
+      rw [extractTwins_eq, List.append_nil]
+      exact List.pairwise_lt_range.filter _
   rw [countPairs_eq twinMask k _ 0 hpw, Nat.zero_add]
   have hnd : (extractTwins twinMask N []).Nodup :=
     hpw.imp (fun h => ne_of_lt h)
@@ -463,8 +416,9 @@ lemma countPairs_extractTwins_eq_c_aux (N : ℕ) (hN : N = maxK + 1) {k : ℕ} (
   unfold c
   congr 1
   ext p
-  rw [List.mem_toFinset, List.mem_filter, mem_extractTwins, Finset.mem_filter, Finset.mem_range]
-  simp only [List.not_mem_nil, or_false, Bool.and_eq_true, Nat.ble_eq]
+  rw [List.mem_toFinset, List.mem_filter, extractTwins_eq, List.append_nil,
+    List.mem_filter, List.mem_range, Finset.mem_filter, Finset.mem_range]
+  simp only [Bool.and_eq_true, Nat.ble_eq]
   constructor
   · rintro ⟨⟨_, htp⟩, hpk, htkp⟩
     refine ⟨by omega, ?_, ?_⟩

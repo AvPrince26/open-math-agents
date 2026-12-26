@@ -44,27 +44,27 @@ private theorem cl (n : ℕ) : 1800 * a (n + 1) =
   rw [a, if_neg (by omega), len _ _ (by decide)]
   exact_mod_cast (cf _).2.2.2.2.2
 
+-- Source: the coefficient argument from proofs/oeis-a243515.lean (original solver @eliayousf).
+set_option maxHeartbeats 500000 in
 theorem solve : type_of% @main := by
-  refine ⟨?_, fun n hn => ?_⟩
+  refine ⟨?_,?_⟩
   · have h := fun n => congrArg (Nat.cast (R := ℤ)) (cl n)
     push_cast at h
-    ext n
-    rw [show ((1 : ℤ⟦X⟧) - X) ^ 2 * (1 - 2 * X) * (1 - 3 * X) * (1 - 4 * X) * (1 - 6 * X) =
-      1 - C 17 * X ^ 1 + C 111 * X ^ 2 - C 355 * X ^ 3 + C 584 * X ^ 4 - C 468 * X ^ 5 + C 144 * X ^ 6
-      by norm_num; ring, show (X : ℤ⟦X⟧) * (3 - 46 * X + 258 * X ^ 2 - 655 * X ^ 3 + 739 * X ^ 4 - 288 * X ^ 5) =
-      C 3 * X ^ 1 - C 46 * X ^ 2 + C 258 * X ^ 3 - C 655 * X ^ 4 + C 739 * X ^ 5 - C 288 * X ^ 6 by norm_num; ring]
-    simp only [sub_mul, add_mul, one_mul, mul_assoc, map_add, map_sub, coeff_C_mul, coeff_X_pow_mul', coeff_mk, coeff_X_pow]
+    have z : a 0 = 0 := rfl
+    generalize a = f at z h ⊢
     have := h 0; have := h 1; have := h 2; have := h 3; have := h 4; have := h 5
-    rcases n with _|_|_|_|_|_|_|n <;> simp [show a 0 = 0 from rfl, -CharP.cast_eq_zero]
+    ring_nf
+    ext (_|_|_|_|_|_|_|k) <;>
+      simp [-eq_intCast,← map_ofNat C,coeff_mul_C,z,coeff_X_pow_mul',coeff_X]
     iterate 6 norm_num at *; omega
-    have := h n; have := h (n + 1); have := h (n + 2); have := h (n + 3); have := h (n + 4); have := h (n + 5)
-    have := h (n + 6)
-    simp only [pow_succ, add_assoc, Nat.reduceAdd] at *
+    have := h k; have := h (k+1); have := h (k+2); have := h (k+3)
+    have := h (k+4); have := h (k+5); have := h (k+6)
+    simp only [pow_succ, Nat.add_assoc, Nat.reduceAdd] at *
     omega
-  · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn
+  · rintro (_|n) hn <;> try omega
     rw [cl]
     ring_nf
-    simp only [pow_mul', ← mul_pow]
+    simp only [pow_mul',← mul_pow]
     ring
 
 end A243516

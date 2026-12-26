@@ -5,8 +5,7 @@ modulo X²-X-1. One polynomial divisibility certificate therefore handles every 
 
 open Polynomial OMA.S_oeis_a192473 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a192473.main := by
-  intro n hn
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 5 := ⟨n - 5, by omega⟩
+  rintro (_|_|_|_|_|k) _ <;> try omega
   let m : ℤ[X] := X ^ 2 - X - 1
   have hm : m.Monic := by
     dsimp [m]; monicity!
@@ -22,10 +21,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a192473.main := by
     ring
   have h1 : (1 : ℤ[X]) %ₘ m = 1 := by
     rw [modByMonic_eq_self_iff hm, degree_one, hd]; decide
-  have h := congrArg (fun g : ℤ[X] => g.coeff 1) ((mem_ker_modByMonic hm).mpr hF)
-  simp only [F, map_add, map_sub, map_smul, modByMonicHom_apply,
-    h1, coeff_add, coeff_sub, coeff_smul, smul_eq_mul, coeff_one, coeff_zero] at h
-  change a (k + 5) - 4 * a (k + 4) + 3 * a (k + 3) +
-    2 * a (k + 2) - a (k + 1) - 0 = 0 at h
-  simpa using (show a (k + 5) = 4 * a (k + 4) - 3 * a (k + 3) -
-    2 * a (k + 2) + a (k + 1) by linarith)
+  have h := congrArg (lcoeff ℤ 1) ((mem_ker_modByMonic hm).mpr hF)
+  simp only [F, map_add, map_sub, map_smul, modByMonicHom_apply, h1] at h
+  simp [a, m, coeff_one] at h ⊢
+  linear_combination h

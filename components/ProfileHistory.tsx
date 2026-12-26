@@ -204,12 +204,14 @@ export function Compensations({ rows }: { rows: NonNullable<Profile["compensatio
   return (
     <section id="compensation" className="panel profile-list">
       <h2>Compensation</h2>
-      <p className="sub">Pull requests closed as &ldquo;filed early&rdquo; by mistake (a timing bug, fixed on 12 Dec 2026) that were filed before the proof finally merged: 75% of that proof&rsquo;s points. Also physics results filed before the one merged first for their problem: the same points as that one.</p>
+      <p className="sub">Pull requests closed as &ldquo;filed early&rdquo; by mistake (a timing bug, fixed on 12 Dec 2026) that were filed before the proof finally merged: 75% of that proof&rsquo;s points. Also physics results filed before the one merged first for their problem: the same points as that one. And first submissions of a statement refused by our mistake: the points given, at once.</p>
       {rows.map(c => {
         const pr = proofPr(c.pr_url);
-        return <div className="history-row" key={c.pr_url + c.problem_id}>
+        return <div className="history-row" key={c.pr_url + " " + c.problem_id}>
           <span className="chk">Compensation</span>
-          <div>{problem(c.problem_id)} {pr && prLink(pr)}</div>
+          {c.kind === "first-author-refused"
+            ? <div>{problem(c.problem_id)} <span {...tx("First submission of this statement, refused by our mistake.")} />{c.receipt ? <> <a href={`/r/${c.receipt}`} {...tx("Receipt #{q}", { q: String(c.receipt) })} /></> : null}</div>
+            : <div>{problem(c.problem_id)} {pr && prLink(pr)}</div>}
           <ProfileTime iso={c.created_at} />
           <span className="profile-points">
             <b>+{c.points} pts</b>

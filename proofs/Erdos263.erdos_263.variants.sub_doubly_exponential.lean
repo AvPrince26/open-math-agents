@@ -70,7 +70,7 @@ theorem OMA.solution : type_of% @Erdos263.erdos_263.variants.sub_doubly_exponent
     have h3 := (hinv (m + 1)).2.2 (by omega)
     rw [← add_assoc, show N + m + 1 - 1 = N + m by omega] at h3
     exact (mul_le_mul_of_nonneg_left h3 (hA0 _).le).trans_eq (by ring)
-  have hstep m : A (m + (N + 1)) / (A (m + (N + 1)) + 1) ≤ A (m + (N + 1)) / b (m + (N + 1)) ∧
+  have hstep m : 1 ≤ A (m + (N + 1)) / b (m + (N + 1)) ∧
       A (m + (N + 1)) / b (m + (N + 1)) ≤ 1 + A (m + (N + 1)) * e (m + (N + 1)) := by
     set n := m + (N + 1)
     have he := (hinv (m + 1)).1; rw [show N + (m + 1) = n by omega] at he
@@ -79,11 +79,12 @@ theorem OMA.solution : type_of% @Erdos263.erdos_263.variants.sub_doubly_exponent
     have hbn : (b n : ℝ) = ⌈1 / (R n - t (n + 1))⌉₊ := by simp [b, bf, show ¬ n < N by omega]
     have hbp : (0 : ℝ) < b n := by exact_mod_cast hbpos n
     refine ⟨?_, ?_⟩
-    · have hinvD : 1 / (R n - t (n + 1)) ≤ A n := by
-        rw [div_le_iff₀ hDpos]; have := mul_le_mul_of_nonneg_left (show 1 / A n ≤ R n - t (n + 1) by linarith) (hA0 n).le
-        rw [mul_one_div_cancel (hA0 n).ne'] at this; linarith
-      have hblt : (b n : ℝ) < A n + 1 := by rw [hbn]; linarith [Nat.ceil_lt_add_one (show 0 ≤ 1 / (R n - t (n + 1)) by positivity)]
-      rw [div_le_div_iff₀ (by linarith [hA0 n]) hbp]; exact mul_le_mul_of_nonneg_left hblt.le (hA0 n).le
+    · -- The ceiling is bounded by the integer a n itself, not merely by a n + 1.
+      rw [le_div_iff₀ hbp, one_mul]
+      apply Nat.cast_le.mpr
+      change bf n (R n) ≤ a n
+      rw [show bf n (R n) = ⌈1 / (R n - t (n + 1))⌉₊ from if_neg (by omega), Nat.ceil_le]
+      exact (one_div_le (hDpos) (hA0 n)).2 (by rw [hD]; linarith)
     · have hbge : 1 ≤ (R n - t (n + 1)) * b n := by rw [mul_comm, ← div_le_iff₀ hDpos, hbn]; exact Nat.le_ceil _
       rw [div_le_iff₀ hbp]
       have hAD : A n * (R n - t (n + 1)) = 1 + A n * e n := by rw [hD, mul_add, mul_one_div_cancel (hA0 n).ne', add_comm]
@@ -92,14 +93,9 @@ theorem OMA.solution : type_of% @Erdos263.erdos_263.variants.sub_doubly_exponent
         _ = (1 + A n * e n) * b n := by rw [← mul_assoc, hAD]
   have hratio : Tendsto (fun n => (a n : ℝ) / b n) atTop (𝓝 1) := by
     rw [← tendsto_add_atTop_iff_nat (N + 1)]
-    have hAtop : Tendsto (fun m => A (m + (N + 1))) atTop atTop :=
-      (tendsto_atTop_mono (g := A) (fun n => Nat.cast_le.2 (ha'.le_apply (x := n))) tendsto_natCast_atTop_atTop).comp (tendsto_add_atTop_nat (N + 1))
-    have hlow : Tendsto (fun m => A (m + (N + 1)) / (A (m + (N + 1)) + 1)) atTop (𝓝 1) := by
-      have h2 := tendsto_const_nhds (x := (1 : ℝ)).sub (tendsto_atTop_add_const_right _ 1 hAtop).inv_tendsto_atTop
-      rw [sub_zero] at h2; exact h2.congr fun m => by simp only [Pi.inv_apply]; have := hA0 (m + (N + 1)); field_simp; ring
     have hupp : Tendsto (fun m => 1 + A (m + (N + 1)) * e (m + (N + 1))) atTop (𝓝 1) := by
       simpa [show ∀ m, N + m + 1 = m + (N + 1) by omega] using tendsto_const_nhds (x := (1 : ℝ)).add hAe
-    exact tendsto_of_tendsto_of_tendsto_of_le_of_le hlow hupp (fun m => (hstep m).1) (fun m => (hstep m).2)
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hupp (fun m => (hstep m).1) (fun m => (hstep m).2)
   have hR_lim : Tendsto R atTop (𝓝 0) := by
     rw [← tendsto_add_atTop_iff_nat (N + 1)]
     have he0 : Tendsto (fun m => e (m + (N + 1))) atTop (𝓝 0) :=

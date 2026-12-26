@@ -186,10 +186,16 @@ if [ -z "${MERGER_RESUME:-}" ] && [ -n "${GITHUB_RUN_ID:-}" ]; then
     # pass, and a job started after it waits on standby for that instead of leaving
     [ "$(date -u -d "$OSTART" +%s)" -lt "$TKO" ] && [ "$(date -u -d "$MINE" +%s)" -ge "$TKO" ] && [ "$OTHERS" = 0 ] && LEFT=1
     if [ "$OTHERS" -gt 0 ] || [ "$LEFT" -gt 4500 ]; then
+      if declare -F standby_prebuild_stop >/dev/null; then standby_prebuild_stop "$ROOT"; fi
       echo "merger: another merger is running (${LEFT}s left, $OTHERS on standby): nothing to do"; exit 0
+    fi
+    # slot copies made while waiting (tools/merger_standby.sh; switch .github/merger-standby-copies, off by default)
+    if [[ -z ${STANDBY_PID:-} && -r base/tools/merger_standby.sh ]] && source base/tools/merger_standby.sh; then
+      standby_prebuild_start "$ROOT" "$(date -u +%s)"
     fi
     echo "merger: standby, the running merger ends in about ${LEFT}s"; TOOK_OVER=1; sleep 60
   done
+  if declare -F standby_prebuild_stop >/dev/null; then standby_prebuild_stop "$ROOT"; fi
   # taking over from a merger that just ended: it handled everything but the last minutes
   [ "$TOOK_OVER" = 1 ] && INITIAL_BACK=2400
 fi
@@ -693,12 +699,31 @@ for line in sys.stdin.buffer:
     cp "$ROOT/publisher-finalized.cursor" "$D/publisher-finalized.cursor" || return 1
     FINAL_CURSOR=(publisher-finalized.cursor)
   fi
+  # Filing-order holds (batch_hold_save: batchhold/<head>) and when each batch file was first seen (verdict_one.sh
+  # refresh_map: open-batches-seen.json), so a hand-over neither restarts a hold's longest wait nor dates every batch
+  # file from the new runner (review, 26 Dec). Each file only when there is something (else the checkpoint is as before).
+  local BH_STATE=()
+  if [[ -d "$ROOT/batchhold" ]]; then
+    (cd "$ROOT/batchhold" || exit 0
+     shopt -s nullglob
+     for F in [0-9a-f]*; do
+       [[ $F =~ ^[0-9a-f]{40}$ && -f $F ]] || continue
+       X=""; IFS= read -r X < "$F" || continue
+       printf '%s\t%s\n' "$F" "$X"
+     done; exit 0) > "$D/batchhold.tsv" 2>/dev/null || : > "$D/batchhold.tsv"
+    [[ ! -s "$D/batchhold.tsv" ]] || BH_STATE+=(batchhold.tsv)
+  fi
+  local BYW=""; { read -r BYW _ < "$ROOT/base/.github/merger-batch-yield"; } 2>/dev/null || :
+  if [[ $BYW == on || $BYW == shadow ]] && [[ -s "$ROOT/open-batches-seen.json" ]] &&
+     cp "$ROOT/open-batches-seen.json" "$D/batch-seen.json" 2>/dev/null; then
+    BH_STATE+=(batch-seen.json)
+  fi
   local RETRY_STATE=()
   if [[ -f "$ROOT/base/.github/merger-retry" ]]; then
     OMA_RETRY_ROOT="$ROOT" python3 -I "$ROOT/base/tools/merger_retry.py" snapshot "$D" || return 1
     RETRY_STATE=(merger-retry.jsonl merger-retry-quarantine.jsonl)
   fi
-  T=$(for F in queue.tsv publications.tsv done.list remerge.tsv rejected.txt credit_retry.txt credit_tries.txt credit_backfill.state writer-receipt.cursor writer-turns.tsv credit-intents.tsv flaghold.tsv saved vlog.txt status.txt writer-decisions.log writer-selection.json "${INTAKE_OFF[@]}" "${VOTE_STATE[@]}" "${FINAL_CURSOR[@]}" "${RETRY_STATE[@]}"; do
+  T=$(for F in queue.tsv publications.tsv done.list remerge.tsv rejected.txt credit_retry.txt credit_tries.txt credit_backfill.state writer-receipt.cursor writer-turns.tsv credit-intents.tsv flaghold.tsv saved vlog.txt status.txt writer-decisions.log writer-selection.json "${INTAKE_OFF[@]}" "${VOTE_STATE[@]}" "${FINAL_CURSOR[@]}" "${RETRY_STATE[@]}" "${BH_STATE[@]}"; do
         printf '100644 blob %s\t%s\n' "$($G hash-object -w "$D/$F")" "$F"; done | $G mktree) || return 1
   C=$($G -c user.name=oma-merger -c user.email=oma-merger@users.noreply.github.com commit-tree "$T" -m "merger state") || return 1
   # Round 8: a failed push is a failed save (it returned 0, so no caller's "could not save" line ever fired). The
@@ -779,6 +804,22 @@ state_load() {  # a new merger (not a restart in place): what the previous one l
   done < "$D/flaghold.tsv"
   if [[ -s "$D/writer-decisions.log" ]]; then
     mv "$D/writer-decisions.log" "$ROOT/writer-decisions.log" || return 1
+  fi
+  # filing-order holds and first-seen times of batch files (state_save; absent from most checkpoints); a line or a file
+  # that fails its checks is left out
+  if grep -Fqx batchhold.tsv <<< "$files" && $G show "$ref:batchhold.tsv" > "$D/batchhold.tsv" 2>/dev/null; then
+    local BK BV BP BN BT BF BE
+    while IFS=$'\t' read -r BK BV; do
+      read -r BP BN BT BF BE <<< "$BV"
+      [[ $BK =~ ^[0-9a-f]{40}$ && $BP =~ ^[1-9][0-9]{0,11}$ && $BN =~ ^[1-9][0-9]{0,3}$ && $BT =~ ^(0|[1-9][0-9]{9})$ &&
+         $BF =~ ^[1-9][0-9]{9}$ && -z $BE ]] || continue
+      mkdir -p "$ROOT/batchhold" && printf '%s %s %s %s\n' "$BP" "$BN" "$BT" "$BF" > "$ROOT/batchhold/$BK" || :
+    done < "$D/batchhold.tsv"
+  fi
+  if grep -Fqx batch-seen.json <<< "$files" && $G show "$ref:batch-seen.json" > "$D/batch-seen.json" 2>/dev/null &&
+     jq -e 'type == "object" and all(.[]; type == "number")' "$D/batch-seen.json" >/dev/null 2>&1 &&
+     [[ ! -e "$ROOT/open-batches-seen.json" ]]; then
+    mv -f "$D/batch-seen.json" "$ROOT/open-batches-seen.json" || :
   fi
   # intake markers of heads whose reviews gave up their record (state_save; absent from most checkpoints)
   if grep -Fqx intake-off.tsv <<< "$files" && declare -F intake_off_load >/dev/null; then
@@ -1419,6 +1460,60 @@ site_hold_save() {
   fi
   return 0
 }
+# batch_hold_save <pr> <head> <worker dir>: after a worker, the wait before a single pull request verdict_one.sh held for
+# an older open batch of another author with its file (.github/merger-batch-yield) is reviewed again: as the site hold's
+# (OMA_BATCH_YIELD_RECHECK, 600 s, doubled at each hold of the same head up to OMA_BATCH_YIELD_RECHECK_MAX, 3600), in
+# batchhold/<head> "<pr> <holds> <until> <first hold>", never past the first hold's time plus the longest wait. Any other
+# outcome only ends the wait (until 0): the first hold's time stays with the head, so a retry after a failed or
+# unsettled worker, or after the longest wait released it, is not held for a whole new wait (review, 26 Dec). Kept two
+# days, and across a hand-over (state_save, batchhold.tsv).
+batch_yield_max_s() {  # <switch file>: the longest wait in seconds ("on <minutes 30-1440>", else 360 minutes)
+  local w="" m=""; [[ -r $1 ]] && read -r w m _ < "$1" 2>/dev/null
+  if [[ $m =~ ^[1-9][0-9]{1,3}$ ]] && (( 10#$m >= 30 && 10#$m <= 1440 )); then echo $(( 10#$m * 60 )); else echo 21600; fi
+}
+batch_hold_save() {
+  local f="$ROOT/batchhold/$2" n=0 base=${OMA_BATCH_YIELD_RECHECK:-600} max=${OMA_BATCH_YIELD_RECHECK_MAX:-3600} wait p t first="" now lim
+  now=$(date -u +%s)
+  { [[ -r $f ]] && read -r p n t first < "$f"; } 2>/dev/null && [[ $n =~ ^[1-9][0-9]{0,3}$ ]] || n=0
+  if [[ -e $3/order_hold.flag ]] && grep -qE '^held: older batch #[1-9][0-9]* of another author has ' "$3/log.txt" 2>/dev/null; then
+    [[ $base =~ ^[0-9]{1,5}$ ]] || base=600; [[ $max =~ ^[0-9]{1,6}$ ]] || max=3600
+    # (the first hold's time, kept: verdict_one.sh ends the hold once merger-batch-yield's longest wait has passed since)
+    [[ $n != 0 && ${first:-} =~ ^[1-9][0-9]{9}$ ]] || first=$now
+    (( n < 1000 )) && n=$(( n + 1 ))
+    wait=$base; for (( t = 1; t < n && wait < max; t++ )); do wait=$(( wait * 2 )); done
+    (( wait > max )) && wait=$max
+    lim=$(( first + $(batch_yield_max_s "$ROOT/base/.github/merger-batch-yield") ))
+    (( now + wait > lim )) && wait=$(( lim > now ? lim - now : 0 ))
+    mkdir -p "$ROOT/batchhold" && printf '%s %s %s %s\n' "$1" "$n" "$(( now + wait ))" "$first" > "$f.tmp" && mv -f "$f.tmp" "$f" ||
+      rm -f "$f.tmp"
+    echo "$(date -u +%H:%M:%S) #$1: held for an older open batch (hold $n), asked again in ${wait}s" >> "$ROOT/vlog.txt"
+  elif [[ $n != 0 && ${first:-} =~ ^[1-9][0-9]{9}$ && ${t:-} != 0 ]]; then
+    printf '%s %s 0 %s\n' "$p" "$n" "$first" > "$f.tmp" && mv -f "$f.tmp" "$f" || rm -f "$f.tmp"
+  fi
+  find "$ROOT/batchhold" -maxdepth 1 -type f -mmin +2880 -delete 2>/dev/null || :
+  return 0
+}
+# batch_yield_on <file>: .github/merger-batch-yield on main says "on" (its first word); else off.
+batch_yield_on() { local w=""; [[ -r $1 ]] && read -r w _ < "$1" 2>/dev/null; [[ $w == on ]]; }
+# step_hold_save <pr> <head> <worker dir>: a step verdict_one.sh held for its reduction in its author's own open pull
+# request (.github/merger-step-wait) is asked again once that file is on this merger's main (a local test of base, no
+# API read), or after OMA_STEP_WAIT_RECHECK (1800 s) anyway, so a closed parent is noticed: stephold/<head> "<pr> <path>
+# <until>". Any other outcome forgets it.
+step_hold_save() {
+  local f="$ROOT/stephold/$2" path="" wait=${OMA_STEP_WAIT_RECHECK:-1800}
+  [[ $wait =~ ^[0-9]{1,5}$ ]] && wait=$(( 10#$wait )) || wait=1800
+  if [[ -e $3/order_hold.flag ]] && grep -qE '^held: step waits for its ' "$3/log.txt" 2>/dev/null &&
+     { read -r path < "$3/stepwait.path"; } 2>/dev/null && [[ $path =~ ^reductions/[A-Za-z0-9_.\'-]+\.lean$ ]]; then
+    mkdir -p "$ROOT/stephold" && printf '%s %s %s\n' "$1" "$path" "$(( $(date -u +%s) + wait ))" > "$f.tmp" && mv -f "$f.tmp" "$f" ||
+      rm -f "$f.tmp"
+    echo "$(date -u +%H:%M:%S) #$1: step held for $path, asked again once it is on main (or in ${wait}s)" >> "$ROOT/vlog.txt"
+  else
+    rm -f "$f"
+  fi
+  [[ ! -d "$ROOT/stephold" ]] || find "$ROOT/stephold" -maxdepth 1 -type f -mmin +2880 -delete 2>/dev/null || :
+  return 0
+}
+step_wait_switch_on() { local w="" rest=""; [[ -r $1 ]] && read -r w rest < "$1" 2>/dev/null; [[ $w == own && -z $rest ]]; }
 pin_batch_verdict() {
   local dir=$1 id=$2 head=$3 when=$4 pr=$5
   # Both mergers can read the locked ticket. The worker below consumes this very
@@ -1478,6 +1573,17 @@ late_credit_without_artifact() {
 verdict() {  # $1 run id, $2 head sha, $3 attempt, $4 url, $5 old (1/0), $6 slot, $7 conclusion, $8 title, $9 mode
   local ID="$1" SHA="$2" ATT="$3" URL="$4" OLD="$5" B="$ROOT/base_$6" W="$ROOT/work_$6" CONC="$7" TITLE="$8" MODE="${9:-}" PR
   rm -rf "$W" && mkdir -p "$W" && ln -s "$B" "$W/base" || return 1
+  # A step held for its reduction (verdict_one.sh, .github/merger-step-wait) at this head: no worker until that file is
+  # on base's main or the wait in stephold/<head> has passed (step_hold_save); the switch off ends every such wait.
+  local STP STF STT
+  if [[ -e "$ROOT/stephold/$SHA" ]] && step_wait_switch_on "$ROOT/base/.github/merger-step-wait" &&
+     read -r STP STF STT < "$ROOT/stephold/$SHA" 2>/dev/null &&
+     [[ $STP =~ ^[1-9][0-9]{0,11}$ && $STF =~ ^reductions/[A-Za-z0-9_.\'-]+\.lean$ && $STT =~ ^[1-9][0-9]{9}$ ]] &&
+     (( $(date -u +%s) < STT )) && ! git -C "$ROOT/base" cat-file -e "HEAD:$STF" 2>/dev/null; then
+    echo "$(date -u +%H:%M:%S) #$STP run $ID.$ATT: step held for $STF, not on main yet, no verdict yet" >> "$ROOT/vlog.txt"
+    keep_tracked_credit_intent
+    rm -f "$ROOT/done/$ID.$ATT"; return 0
+  fi
   # Held for an earlier site receipt (verdict_one.sh, tools/site_receipt.sh) at this head: no worker, no API read and
   # no site read until the wait saved in sitehold/<head> has passed (site_hold_save below); then verdict_one.sh asks the
   # site again. The switch turned off on main (.github/merger-site-yield) ends every wait at once.
@@ -1488,6 +1594,17 @@ verdict() {  # $1 run id, $2 head sha, $3 attempt, $4 url, $5 old (1/0), $6 slot
      [[ $SHP =~ ^[1-9][0-9]{0,11}$ && $SHN =~ ^[0-9]{1,4}$ && $SHT =~ ^[1-9][0-9]{9}$ ]] &&
      (( $(date -u +%s) < SHT )); then
     echo "$(date -u +%H:%M:%S) #$SHP run $ID.$ATT: held for an earlier site receipt (hold $SHN), asked again in $(( SHT - $(date -u +%s) ))s, no verdict yet" >> "$ROOT/vlog.txt"
+    keep_tracked_credit_intent
+    rm -f "$ROOT/done/$ID.$ATT"; return 0
+  fi
+  # Held for an older open batch (verdict_one.sh, .github/merger-batch-yield) at this head: the same, until the wait in
+  # batchhold/<head> has passed (batch_hold_save); the switch off on main ends every such wait at once.
+  local SHF
+  if [[ -e "$ROOT/batchhold/$SHA" ]] && batch_yield_on "$ROOT/base/.github/merger-batch-yield" &&
+     read -r SHP SHN SHT SHF < "$ROOT/batchhold/$SHA" 2>/dev/null &&
+     [[ $SHP =~ ^[1-9][0-9]{0,11}$ && $SHN =~ ^[0-9]{1,4}$ && $SHT =~ ^[1-9][0-9]{9}$ && $SHF =~ ^[1-9][0-9]{9}$ ]] &&
+     (( $(date -u +%s) < SHT && $(date -u +%s) < SHF + $(batch_yield_max_s "$ROOT/base/.github/merger-batch-yield") )); then
+    echo "$(date -u +%H:%M:%S) #$SHP run $ID.$ATT: held for an older open batch (hold $SHN), asked again in $(( SHT - $(date -u +%s) ))s, no verdict yet" >> "$ROOT/vlog.txt"
     keep_tracked_credit_intent
     rm -f "$ROOT/done/$ID.$ATT"; return 0
   fi
@@ -1682,7 +1799,9 @@ verdict() {  # $1 run id, $2 head sha, $3 attempt, $4 url, $5 old (1/0), $6 slot
     fi
   fi
   echo "$SUM"
+  if declare -F step_hold_save >/dev/null; then step_hold_save "$PR" "$SHA" "$W"; fi
   if declare -F site_hold_save >/dev/null; then site_hold_save "$PR" "$SHA" "$W"; fi
+  if declare -F batch_hold_save >/dev/null; then batch_hold_save "$PR" "$SHA" "$W"; fi
   # readable while the job runs (the job log is not): the last lines of each verdict go to the saved state (state_save)
   { echo "$(date -u +%H:%M:%S) $SUM"; [ "$RC" = 0 ] || tail -n 4 "$W/log.txt" | cut -c1-300 | sed 's/^/    /'; } >> "$ROOT/vlog.txt"
   if [[ -e "$W/writer-pending.flag" ]]; then
@@ -1799,6 +1918,17 @@ LAST_WRITER_SNAPSHOT=0
 # As many slots as the disk holds (each has a full copy of main), keeping 3 GB free.
 SZ=$(du -sm "$ROOT/base" 2>/dev/null | cut -f1); SZ=$(( ${SZ:-500} + 20 ))
 HAVE=$(ls -d "$ROOT"/base_* 2>/dev/null | wc -l); FREE=$(review_disk_free) || FREE=""
+# Copies made on standby (tools/merger_standby.sh; none while its switch is off) are sparse and share their packs: not
+# counted here at a full copy (review, 26 Dec: that put MAXS above what the disk holds), only by review_slot_budget at
+# their real size. Until the merger copies each again they don't count as slots refreshing (resyncing_slots) either.
+declare -A STANDBY_MADE=()
+if [[ -s $ROOT/standby-made ]]; then
+  while read -r s; do [[ $s =~ ^[1-9][0-9]?$ && -d $ROOT/base_$s ]] && STANDBY_MADE[$s]=1; done < "$ROOT/standby-made"
+  HAVE=$(( HAVE - ${#STANDBY_MADE[@]} )); (( HAVE >= 0 )) || HAVE=0
+  echo "merger: ${#STANDBY_MADE[@]} slot copies made on standby"
+fi
+# (the file stays, so a restart in place reads it again; resyncing_slots drops each slot's mark once the merger has copied
+# it, and a slot reclaimed since is no longer a directory)
 MAXS=$(( (${FREE:-0} + HAVE * SZ - 3072) / SZ )); [ "$MAXS" -lt 1 ] && MAXS=1
 # Sparse slot copies leave proofs/ out: count them at their real size (see review_slot_budget).
 # A new sparse slot copy at its real size (proofs/ left out), with review_slot_budget's 25% growth allowance.
@@ -1807,6 +1937,15 @@ if [[ $SPARSE_SZ =~ ^[1-9][0-9]*$ ]] && (( (SPARSE_SZ + 20) * 5 / 4 < SZ )); the
 SPARSE_MAXS=$(review_slot_budget "$ROOT/base" "${FREE:-0}" "$SZ") && (( SPARSE_MAXS > MAXS )) && {
   echo "merger: disk for $SPARSE_MAXS sparse slots (full-copy estimate $MAXS)"; MAXS=$SPARSE_MAXS; }
 [ "$SLOTS" -gt "$MAXS" ] && { echo "merger: disk for $MAXS slots only (copy of main ${SZ} MB, ${FREE} MB free)"; SLOTS=$MAXS; }
+# Standby copies past the slots this merger can ever use (MAXS) are removed now: nothing would reclaim them, and the
+# slot budget counts their room as available (review, 26 Dec).
+if (( ${#STANDBY_MADE[@]} )); then
+  for s in "${!STANDBY_MADE[@]}"; do
+    (( s > MAXS )) || continue
+    rm -rf -- "$ROOT/base_$s" && unset 'STANDBY_MADE[$s]' && echo "merger: standby copy of slot $s removed (past $MAXS slots)"
+  done
+  standby_marks_save || :
+fi
 echo "merger: $SLOTS slots"
 prepare_writer_checkout() {
   local dir=$1 tmp

@@ -287,7 +287,7 @@ test("the edge: the page is stored a minute, never served older, and apart when 
   const now = read("supabase/migrations/060_vote_every_account.sql").replace(/^--.*$/gm, "");
   assert.deepEqual([...now.matchAll(/create or replace function (\w+)/g)].map((m) => m[1]), ["oma_vote_state", "oma_vote_totals"]);
   assert.ok(!/interval|created_at [<>]|oma_accounts/.test(now), "no age");
-  for (const f of ["components/VoteBoard.tsx", "components/VoteHomeCards.tsx", "lib/votecore.ts", "lib/voteclient.ts", "app/api/account/votes/route.ts", ...["es", "fr", "hi", "pt", "zh"].map((l) => `content/i18n/${l}.json`)])
+  for (const f of ["components/VoteBoard.tsx", "components/VoteHomeCards.tsx", "lib/votecore.ts", "lib/voteclient.ts", "app/api/account/votes/route.ts", ...["es", "fr", "hi", "it", "pt", "zh"].map((l) => `content/i18n/${l}.json`)])
     assert.ok(!/\byoung\b|VOTE_AGE|less than a day old/i.test(read(f)), f);
   assert.match(read("lib/backto.ts"), /location\.search \+ location\.hash/, "back to the field after the login");
 });

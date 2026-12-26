@@ -904,9 +904,20 @@ def naming(number):
 
 
 def record_of(repo, number, node, root, budget, read, listed_at, sleep):
-    """by_number(), with the PR's number in the log when it fails."""
-    with naming(number):
-        return by_number(repo, number, node, root, budget, read, listed_at, sleep)
+    """by_number(), with the PR's number in the log when it fails. A failed read is tried again after a pause, READ_TRIES
+    in all, from the PR's node read anew (it may have moved meanwhile). 26 Dec: one HTTP 502 on one PR ended a first
+    catch-up, which then listed 22,600 PRs again (13 min). A stop of the run (Throttled, OverBudget, Deadline) stays one."""
+    for attempt in range(READ_TRIES):
+        try:
+            with naming(number):
+                if attempt:
+                    node = read_nodes(repo, [number], root, budget, read, sleep)[number]
+                return by_number(repo, number, node, root, budget, read, listed_at, sleep)
+        except READ_ERRORS:
+            if attempt + 1 == READ_TRIES:
+                raise
+        sleep(retry_delay())
+    raise AssertionError('unreachable')
 
 
 def by_number(repo, number, node, root, budget, read, listed_at, sleep):

@@ -14,16 +14,7 @@ private lemma cast_add {p : ℕ} [Fact p.Prime] {q1 q2 : ℚ} (h1 : ¬ p ∣ q1.
     ¬ p ∣ (q1 + q2).den ∧ (Rat.cast (q1 + q2) : ZMod p) = Rat.cast q1 + Rat.cast q2 := by
   have hd : ¬ p ∣ (q1 + q2).den := fun h =>
     ((Fact.out : p.Prime).dvd_mul.1 (h.trans (Rat.add_den_dvd q1 q2))).elim h1 h2
-  refine ⟨hd, ?_⟩
-  have hz : (q1 + q2).num * (q1.den * q2.den : ℤ) =
-      (q1.num * q2.den + q2.num * q1.den) * (q1 + q2).den := by
-    exact_mod_cast (by
-      rw [← (q1 + q2).mul_den_eq_num, ← q1.mul_den_eq_num, ← q2.mul_den_eq_num]; ring :
-      ((q1 + q2).num : ℚ) * (q1.den * q2.den) = (q1.num * q2.den + q2.num * q1.den) * (q1 + q2).den)
-  rw [Rat.cast_def, Rat.cast_def, Rat.cast_def]
-  field_simp [nz h1, nz h2, nz hd]
-  have hcm := congrArg (Int.cast (R := ZMod p)) hz
-  push_cast at hcm; linear_combination hcm
+  exact ⟨hd, Rat.cast_add_of_ne_zero (nz h1) (nz h2)⟩
 
 private lemma add_G {p : ℕ} [Fact p.Prime] {q1 q2 : ℚ} (h1 : G p q1) (h2 : G p q2) :
     G p (q1 + q2) :=
@@ -43,15 +34,9 @@ private lemma sum_cast {ι : Type*} {p : ℕ} [Fact p.Prime] (s : Finset ι) (f 
 private lemma inv_good {p n : ℕ} [Fact p.Prime] (hn : ¬ p ∣ n) :
     ¬ p ∣ ((n : ℚ)⁻¹).den ∧ (Rat.cast (n : ℚ)⁻¹ : ZMod p) = (n : ZMod p)⁻¹ := by
   have hd : ((n : ℚ)⁻¹).den ∣ n := by rw [Rat.inv_def]; simpa using Int.ofNat_dvd.1 (Rat.den_dvd 1 n)
-  have hdn : ¬ p ∣ ((n : ℚ)⁻¹).den := fun h => hn (h.trans hd)
-  have hn0 : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.2 fun h0 => hn (h0 ▸ dvd_zero p)
-  have hz : ((n : ℚ)⁻¹).num * (n : ℤ) = ((n : ℚ)⁻¹).den := by
-    exact_mod_cast (by rw [← ((n : ℚ)⁻¹).mul_den_eq_num, mul_right_comm, inv_mul_cancel₀ hn0, one_mul] :
-      (((n : ℚ)⁻¹).num : ℚ) * n = ((n : ℚ)⁻¹).den)
-  refine ⟨hdn, ?_⟩
-  rw [Rat.cast_def, div_eq_iff (nz hdn), eq_inv_mul_iff_mul_eq₀ (nz hn), mul_comm (n : ZMod p)]
-  have hcm := congrArg (Int.cast (R := ZMod p)) hz
-  push_cast at hcm; exact hcm
+  refine ⟨fun h => hn (h.trans hd), ?_⟩
+  rw [Rat.cast_inv_of_ne_zero, Rat.cast_natCast]
+  simpa using nz hn
 
 private lemma inv_sum_G {p : ℕ} [Fact p.Prime] (s : Finset ℕ) (b : ℕ → ℕ)
     (hb : ∀ r ∈ s, ¬ p ∣ b r) (hz : ∑ r ∈ s, (b r : ZMod p)⁻¹ = 0) :

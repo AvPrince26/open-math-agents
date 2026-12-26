@@ -1,33 +1,16 @@
 import OMAStatements.S_oeis_a214799
-open Finset
 
 /-!
 Robert Israel's conjecture for OEIS A214799 was first disproved by xor2k in
 PR #45414, using 52 point-line incidences. Here a direct search among smooth
-integers gives a smaller witness. We certify all unordered pairs at once:
-their gcd image has the same cardinality as their domain.
+integers gives a smaller witness. Lean checks all pairs of unordered
+pairs directly.
 -/
 
-namespace A214799
 open OMA.S_oeis_a214799
 
 private def S : Finset ℕ := {1760, 1800, 2400, 2673, 2772, 2800, 2835, 2970, 3402, 3696, 3780}
 
-def pairs := (S ×ˢ S).filter (fun e => e.1 < e.2)
-def gcdPair (e : ℕ × ℕ) := e.1.gcd e.2
-
-lemma good : Good S := by
-  have inj : Set.InjOn gcdPair pairs := card_image_iff.1 (by decide +kernel)
-  refine ⟨by decide +kernel, ?_⟩
-  intro a ha b hb c hc d hd hab hcd he
-  have mem {x y : ℕ} (hx : x ∈ S) (hy : y ∈ S) (h : x < y) : (x, y) ∈ pairs :=
-    mem_filter.2 ⟨mem_product.2 ⟨hx, hy⟩, h⟩
-  exact Prod.mk.inj (inj (mem ha hb hab) (mem hc hd hcd) he)
-
-end A214799
-
-open A214799 in
-theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a214799.main) := by
-  intro h
-  exact (by decide : ¬ 3840 ≤ (3780 : ℕ))
-    ((h 11 (by decide)).2 ⟨S, by decide +kernel, good, by decide +kernel, by decide +kernel⟩)
+theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a214799.main) := λ h ↦
+  absurd (@(h 11 (by decide)).2 3780
+    ⟨S, by decide, by unfold Good; decide +kernel, by decide, by decide⟩) (by decide)

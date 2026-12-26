@@ -72,22 +72,17 @@ theorem OMA.solution : type_of% @LamLitt.lam_litt.variants.eisenstein := by
         have := congrArg (PowerSeries.coeff k) hy'
         rw [map_sub, hcg, if_neg (lt_irrefl k), sub_zero, PowerSeries.coeff_X_pow_mul'] at this
         simpa using this.symm
-      obtain ⟨K, hK⟩ := binomExpansion Pm g (f - g)
-      rw [add_sub_cancel, hP] at hK
-      have hDc : ∀ i < k, coeff i (Pm.derivative.eval g) = coeff i D :=
-        fun i hi => by
-          have := X_pow_dvd_iff.mp
-            (dvd_trans ⟨y', hy'⟩ (sub_dvd_eval_sub f g Pm.derivative)) i hi
-          rw [map_sub, sub_eq_zero] at this; exact this.symm
+      -- Taylor-expand at the actual root: the derivative is D, not a truncation.
+      obtain ⟨K, hK⟩ := binomExpansion Pm f (g - f)
+      rw [add_sub_cancel, hP, zero_add, ← neg_sub f g, mul_neg, neg_sq] at hK
       have h2 := congrArg (PowerSeries.coeff (k + m)) hK
-      rw [map_zero, map_add, map_add] at h2
-      have e1 : coeff (k + m) (Pm.derivative.eval g * (f - g)) = u0 * coeff k f := by
-        obtain ⟨z, hz⟩ : (X : ℚ⟦X⟧)^m ∣ Pm.derivative.eval g :=
-          X_pow_dvd_iff.2 fun i hi => (hDc i (hi.trans hk)).trans (coeff_of_lt_order_toNat i hi)
-        have hz0 : coeff 0 z = u0 := by simpa [hz, PowerSeries.coeff_X_pow_mul'] using hDc m hk
-        rw [hy', hz, mul_mul_mul_comm, ← pow_add, add_comm m k, PowerSeries.coeff_X_pow_mul',
+      rw [map_add, map_neg] at h2
+      have e1 : coeff (k + m) (D * (f - g)) = u0 * coeff k f := by
+        have hD' : D = (X : ℚ⟦X⟧) ^ m * divXPowOrder D := X_pow_order_mul_divXPowOrder.symm
+        rw [hy', hD', mul_mul_mul_comm, ← pow_add, add_comm m k, PowerSeries.coeff_X_pow_mul',
           if_pos (by omega), Nat.sub_self]
-        simpa [coeff_zero_eq_constantCoeff] using congrArg₂ (· * ·) hz0 hy0
+        rw [coeff_zero_eq_constantCoeff, map_mul, constantCoeff_divXPowOrder,
+          ← coeff_zero_eq_constantCoeff, hy0] <;> rfl
       have e2 : coeff (k + m) (K * (f - g) ^ 2) = 0 :=
         X_pow_dvd_iff.mp (dvd_mul_of_dvd_right (by
           rw [hy', mul_pow, ← pow_mul, mul_comm k 2]; exact dvd_mul_right _ _) _) _ (by omega)

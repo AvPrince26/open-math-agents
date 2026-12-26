@@ -1,6 +1,6 @@
 # The site in other languages
 
-English, French, Spanish, Chinese (simplified), Hindi and Portuguese (Brazil). Anyone chooses, signed in or not: the globe in the header or the footer (`components/LangPicker.tsx`), and the account settings. Until then the site is in English; a browser set to one of these languages is offered it once (`components/LangSync.tsx`), and nothing changes by itself.
+English, French, Spanish, Italian, Chinese (simplified), Hindi and Portuguese (Brazil). Anyone chooses, signed in or not: the globe in the header or the footer (`components/LangPicker.tsx`), and the account settings. Until then the site is in English; a browser set to one of these languages is offered it once (`components/LangSync.tsx`), and nothing changes by itself.
 Off while `NEXT_PUBLIC_LANGS` is `"0"` in `.github/workflows/deploy-cloudflare.yml` (read at build time). Before `"1"`, apply `supabase/migrations/049_account_lang.sql`: the choice is kept there.
 To undo: `"0"` and a deploy; then, only if the table must go too, `supabase/pending-review/049_account_lang_rollback.sql` (it deletes the choices).
 
@@ -48,4 +48,4 @@ A changed English sentence is a new sentence: the old translation is dropped, so
 
 ## Adding a language
 
-One line in `LANGS` (`lib/i18n.ts`), its file and its glossary in `content/i18n/`, its import in `app/layout.tsx`, and its code in `LANG_READER` (`worker/entry.ts`). No migration.
+Add a line to `LANGS` (`lib/i18n.ts`), its file and glossary to `content/i18n/`, its import and entry in `langHead` to `app/layout.tsx`, its invitation to `OFFER` (`components/LangSync.tsx`) and its code to `LANG_READER` (`worker/entry.ts`). No migration.

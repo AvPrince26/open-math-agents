@@ -1,419 +1,327 @@
 import OMAStatements.S_oeis_a250082
-import Mathlib
+
 
 /-!
-# Counting six entries with equal second and third order statistics
+A250082: arrays x of length 6 with entries 0..n, where every window of 6 consecutive terms has 2 terms whose
+maximum is the minimum of the other 4. Only the level sets, the positions where x is below v, matter: such a
+split exists exactly when some level set has fewer than 2 positions in the window and the next one more than
+2 (ord). So the arrays are counted by chains of sets of positions (F, card_Y), one step for each value. The count
+is linear in the previous one, so the recurrence only needs a finite check at the start of the chain (rec), and
+the generating function follows from it.
 
-Credit: @jacklarmer
-
-The window condition is invariant under increasing relabelings of the
-alphabet. Split a word into its range and the surjective word obtained by
-replacing those values with their ranks. All rank patterns with a fixed
-range size are counted once for every subset of that size. The finite
-rank counts yield a binomial expansion, which gives the recurrence and
-the generating series after correcting its constant coefficient.
+It replaces a longer proof of the same statement in this repository. Apache License 2.0.
 -/
 
-namespace RankCount
+open OMA.S_oeis_a250082 PowerSeries
 
-def Good {d : ℕ} (x : Fin 6 → Fin d) : Prop :=
-  ∃ S ∈ (Finset.univ : Finset (Fin 6)).powersetCard 2,
-    ∃ j ∈ S, ∃ k ∉ S, x j = x k ∧ (∀ i ∈ S, x i ≤ x j) ∧ (∀ i ∉ S, x k ≤ x i)
+/-- Sum of g (2 ^ k * u + s) over all k-bit numbers s whose bits are contained in those of t. -/
+private noncomputable def z (g : ℕ → ℕ) (t k : ℕ) : ℕ → ℕ :=
+  k.rec g fun k f u => Nat.add (f (Nat.mul 2 u)) (bif t.testBit k then f (Nat.succ (Nat.mul 2 u)) else 0)
 
-theorem good_comp_iff {d e : ℕ} (f : Fin d ↪o Fin e) (x : Fin 6 → Fin d) :
-    Good (f ∘ x) ↔ Good x := by
-  simp [Good]
+private theorem z_eq (g : ℕ → ℕ) (t k u : ℕ) :
+    z g t k u = ∑ s ∈ Finset.range (2 ^ k), if ∀ i < k, s.testBit i → t.testBit i then g (2 ^ k * u + s) else 0 := by
+  induction k generalizing u with
+  | zero => simp [z]
+  | succ k ih =>
+    rw [show z g t (k + 1) u = z g t k (2 * u) + bif t.testBit k then z g t k (2 * u + 1) else 0 from rfl, ih, ih, pow_succ, mul_two, Finset.sum_range_add]
+    congr 1
+    · refine Finset.sum_congr rfl fun s hs => ?_
+      have hs := Finset.mem_range.1 hs
+      simp only [Nat.forall_lt_succ_right]
+      simp [Nat.testBit_lt_two_pow hs, show (2 ^ k + 2 ^ k) * u = 2 ^ k * (2 * u) by ring]
+    · cases h : t.testBit k
+      · refine (Finset.sum_eq_zero fun s hs => if_neg fun q => ?_).symm
+        have := q k (by omega)
+        rw [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow (Finset.mem_range.1 hs), h] at this
+        simp at this
+      · refine Finset.sum_congr rfl fun s hs => ?_
+        rw [show (2 ^ k + 2 ^ k) * u + (2 ^ k + s) = 2 ^ k * (2 * u + 1) + s by ring]
+        refine if_congr ?_ rfl rfl
+        rw [Nat.forall_lt_succ_right, h]
+        simp only [implies_true, and_true]
+        exact forall₂_congr fun i hi => by rw [Nat.testBit_two_pow_add_gt hi]
 
-open OMA.S_oeis_a250082 in
-theorem good_iff {n : ℕ} (x : Fin 6 → Fin (n + 1)) :
-    good x = true ↔ Good x := by
-  have entry (t : Fin 6) : OMA.S_oeis_a250082.get x t = (x t : ℕ) := by
-    simp [OMA.S_oeis_a250082.get, t.isLt]
-  rw [good, decide_eq_true_eq]
+/-- How many of the 6 positions of window i lie in the set s (a set of positions is a number, read in binary). -/
+private def c (i s : ℕ) : ℕ := (Finset.univ.filter fun t : Fin 6 => s.testBit (i + t)).card
+
+/-- The condition on two consecutive level sets. -/
+private def ok (s t : ℕ) : Prop := ∀ i < 1, c i s ≠ 2
+
+private instance (s t : ℕ) : Decidable (ok s t) := by
+  unfold ok
+  infer_instance
+
+/-- Zero exactly when the condition holds. -/
+private def w (s t : ℕ) : ℕ := (Finset.univ.filter fun i : Fin 1 => c i s = 2).card
+
+private theorem w_eq (s t : ℕ) : w s t = 0 ↔ ok s t := by
+  simp [w, ok, Finset.filter_eq_empty_iff, Fin.forall_iff]
+
+/-- The number of chains of n + 1 level sets that end in t. -/
+private noncomputable def F (n : ℕ) : ℕ → ℕ :=
+  n.rec (fun t => if t = 0 then 1 else 0) fun _ f t => z (fun s => Nat.mul (f s) (Nat.sub 1 (w s t))) t 6 0
+
+private theorem F_succ (k : ℕ) (hk : k = 6) (n t : ℕ) : F (n + 1) t =
+    ∑ s ∈ Finset.range (2 ^ k), if ∀ i < k, s.testBit i → t.testBit i then if ok s t then F n s else 0 else 0 := by
+  subst hk
+  have e (s) : F n s * (1 - w s t) = if ok s t then F n s else 0 := by
+    split_ifs with h
+    · simp [(w_eq s t).2 h]
+    · rw [Nat.sub_eq_zero_of_le (Nat.one_le_iff_ne_zero.2 fun g => h ((w_eq s t).1 g)), mul_zero]
+  rw [show F (n + 1) t = z (fun s => F n s * (1 - w s t)) t 6 0 from rfl, z_eq]
+  simp only [e, mul_zero, zero_add]
+
+/-- The positions where x is below v. -/
+private def lev (x : Fin 6 → ℕ) (v : ℕ) : ℕ := Nat.ofBits fun k => decide (x k < v)
+
+private theorem lev_bit (x : Fin 6 → ℕ) (v : ℕ) (k : Fin 6) : (lev x v).testBit k = decide (x k < v) :=
+  Nat.testBit_ofBits_lt _ _ k.2
+
+private theorem ext {s t : ℕ} (hs : s < 2 ^ 6) (ht : t < 2 ^ 6) (h : ∀ k : Fin 6, s.testBit k = t.testBit k) : s = t :=
+  Nat.eq_of_testBit_eq fun i => if hi : i < 6 then h ⟨i, hi⟩ else by
+    have := Nat.pow_le_pow_right two_pos (not_lt.1 hi)
+    rw [Nat.testBit_lt_two_pow (hs.trans_le this), Nat.testBit_lt_two_pow (ht.trans_le this)]
+
+/-- The arrays with values below n on t and equal to n elsewhere whose level sets satisfy the condition. -/
+private def Y (n t : ℕ) : Finset (Fin 6 → ℕ) :=
+  (Fintype.piFinset fun k : Fin 6 => if t.testBit k then Finset.range n else {n}).filter fun x => ∀ v < n, ok (lev x v) (lev x (v + 1))
+
+private theorem mem (n t : ℕ) (x : Fin 6 → ℕ) : x ∈ Y n t ↔ (∀ k : Fin 6, if t.testBit k then x k < n else x k = n) ∧
+    ∀ v < n, ok (lev x v) (lev x (v + 1)) := by
+  rw [Y, Finset.mem_filter, Fintype.mem_piFinset]
+  exact and_congr_left fun _ => forall_congr' fun k => by split_ifs <;> simp
+
+private theorem lt (x : Fin 6 → ℕ) (v : ℕ) : lev x v < 2 ^ 6 := Nat.ofBits_lt_two_pow _
+
+private theorem up {a b : Bool} {y n : ℕ} (h : b = true → a = true) (hy : if b then y < n else y = n) :
+    min (if a then y else n + 1) n = min y n ∧ decide ((if a then y else n + 1) < n) = b ∧
+      (if a then (if a then y else n + 1) < n + 1 else (if a then y else n + 1) = n + 1) ∧ decide ((if a then y else n + 1) < n + 1) = a := by
+  cases a <;> cases b <;> simp at * <;> omega
+
+private theorem down {a : Bool} {x n : ℕ} (h : if a then x < n + 1 else x = n + 1) :
+    (if decide (x < n) then min x n < n else min x n = n) ∧ (if a then min x n else n + 1) = x := by
+  cases a <;> simp at * <;> omega
+
+private theorem key {x y : Fin 6 → ℕ} {n v : ℕ} (e : ∀ k, min (x k) n = min (y k) n) (hv : v ≤ n) : lev x v = lev y v := by
+  refine ext (lt _ _) (lt _ _) fun k => ?_
+  rw [lev_bit, lev_bit, decide_eq_decide]
+  have := e k
+  omega
+
+private theorem top {n t : ℕ} (ht : t < 2 ^ 6) {x : Fin 6 → ℕ} (hx : x ∈ Y (n + 1) t) : lev x (n + 1) = t := ext (lt _ _) ht fun k => by
+  have := ((mem _ _ _).1 hx).1 k
+  rw [lev_bit]
+  cases h : t.testBit k <;> rw [h] at this <;> simp at * <;> omega
+
+private theorem fib {n s t : ℕ} (hs : s < 2 ^ 6) (ht : t < 2 ^ 6) (h : ∀ k < 6, s.testBit k → t.testBit k) (o : ok s t) :
+    ((Y (n + 1) t).filter fun x => lev x n = s).card = (Y n s).card := by
+  refine Finset.card_nbij' (fun x k => min (x k) n) (fun y k => if t.testBit k then y k else n + 1) ?_ ?_ ?_ ?_
+  · intro x hx
+    obtain ⟨g, rfl⟩ := Finset.mem_filter.1 (Finset.mem_coe.1 hx)
+    have hx := (mem _ _ _).1 g
+    refine (mem _ _ _).2 ⟨fun k => ?_, fun v hv => ?_⟩
+    · rw [lev_bit]
+      exact (down (hx.1 k)).1
+    · rw [key (y := x) (n := n) (by simp) hv.le, key (y := x) (n := n) (by simp) hv]
+      exact hx.2 v (by omega)
+  · intro y hy
+    have hy := (mem _ _ _).1 (Finset.mem_coe.1 hy)
+    have e (k : Fin 6) := up (h k k.2) (hy.1 k)
+    have l : lev (fun k => if t.testBit k then y k else n + 1) n = s := ext (lt _ _) hs fun k => (lev_bit _ _ _).trans (e k).2.1
+    have u : lev (fun k => if t.testBit k then y k else n + 1) (n + 1) = t := ext (lt _ _) ht fun k => (lev_bit _ _ _).trans (e k).2.2.2
+    refine Finset.mem_filter.2 ⟨(mem _ _ _).2 ⟨fun k => (e k).2.2.1, fun v hv => ?_⟩, l⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hv with hv | rfl
+    · rw [key (y := y) (fun k => (e k).1) hv.le, key (y := y) (fun k => (e k).1) hv]
+      exact hy.2 v hv
+    · rwa [l, u]
+  · intro x hx
+    have hx := (mem _ _ _).1 (Finset.mem_filter.1 (Finset.mem_coe.1 hx)).1
+    exact funext fun k => (down (hx.1 k)).2
+  · intro y hy
+    have hy := (mem _ _ _).1 (Finset.mem_coe.1 hy)
+    refine funext fun k => (up (h k k.2) (hy.1 k)).1.trans (min_eq_left ?_)
+    have := hy.1 k
+    split_ifs at this <;> omega
+
+private theorem card_Y (n t : ℕ) (ht : t < 2 ^ 6) : (Y n t).card = F n t := by
+  induction n generalizing t with
+  | zero =>
+    change _ = if t = 0 then 1 else 0
+    split_ifs with h
+    · refine Finset.card_eq_one.2 ⟨0, Finset.ext fun x => ?_⟩
+      simp [mem, h, funext_iff]
+    · refine Finset.card_eq_zero.2 (Finset.eq_empty_of_forall_notMem fun x hx => h (ext ht (by norm_num) fun k => ?_))
+      have := ((mem _ _ _).1 hx).1 k
+      by_contra e
+      simp_all
+  | succ n ih =>
+    rw [F_succ _ rfl, Finset.card_eq_sum_card_fiberwise (f := fun x => lev x n) (t := Finset.range (2 ^ 6)) fun x _ => by simpa using lt x n]
+    refine Finset.sum_congr rfl fun s hs => ?_
+    have hs := Finset.mem_range.1 hs
+    split_ifs with h o
+    · rw [fib hs ht h o, ih s hs]
+    · refine Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 fun x hx e => o ?_)
+      rw [← e, ← top ht hx]
+      exact ((mem _ _ _).1 hx).2 n (by omega)
+    · refine Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 fun x hx e => h fun i hi q => ?_)
+      rw [← e, lev_bit x n ⟨i, hi⟩] at q
+      rw [← top ht hx, lev_bit x _ ⟨i, hi⟩]
+      simp at *
+      omega
+
+/-- The order statistic behind the window condition. -/
+private theorem ord (f : Fin 6 → ℕ) (v : ℕ) : (∃ S ∈ (Finset.univ : Finset (Fin 6)).powersetCard 2, (∀ t ∈ S, f t ≤ v) ∧ (∃ t ∈ S, f t = v) ∧
+    (∀ t ∉ S, v ≤ f t) ∧ ∃ t ∉ S, f t = v) ↔ (Finset.univ.filter (f · < v)).card < 2 ∧ 2 < (Finset.univ.filter (f · < v + 1)).card := by
   constructor
-  · intro h
-    specialize h 0 (by decide)
-    simp only [Nat.zero_add, entry] at h
-    obtain ⟨S, hS, v, _, hle, ⟨j, hj, hjv⟩, hge, k, hk, hkv⟩ := h
-    refine ⟨S, hS, j, hj, k, hk, Fin.ext (hjv.trans hkv.symm), ?_, ?_⟩
-    · intro i hi
-      exact (hle i hi).trans_eq hjv.symm
-    · intro i hi
-      exact hkv.trans_le (hge i hi)
-  · rintro ⟨S, hS, j, hj, k, hk, hjk, hle, hge⟩ i hi
-    have : i = 0 := by omega
-    subst i
-    simp only [Nat.zero_add, entry]
-    exact ⟨S, hS, (x k : ℕ), (x k).isLt, fun t ht => (hle t ht).trans_eq hjk,
-      ⟨j, hj, congrArg Fin.val hjk⟩, hge, k, hk, rfl⟩
+  · rintro ⟨S, hS, h1, ⟨a, ha, ea⟩, h2, b, hb, eb⟩
+    rw [← (Finset.mem_powersetCard.1 hS).2]
+    refine ⟨Finset.card_lt_card ⟨fun t ht => ?_, fun h => ?_⟩, Finset.card_lt_card ⟨fun t ht => ?_, fun h => hb (h ?_)⟩⟩
+    · by_contra g
+      have := h2 t g
+      simp at ht
+      omega
+    · have := h ha
+      simp at this
+      omega
+    · simpa [Nat.lt_succ_iff] using h1 t ht
+    · simp [eb]
+  · rintro ⟨h1, h2⟩
+    obtain ⟨S, a, b, e⟩ := Finset.exists_subsuperset_card_eq
+      (Finset.monotone_filter_right _ fun t _ (h : f t < v) => show f t < v + 1 by omega) h1.le h2.le
+    have b' (t) (ht : t ∈ S) : f t ≤ v := by simpa [Nat.lt_succ_iff] using b ht
+    have a' (t) (ht : t ∉ S) : v ≤ f t := by
+      by_contra g
+      exact ht (a (by simpa using g))
+    refine ⟨S, Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, e⟩, b', ?_, a', ?_⟩
+    · by_contra! g
+      exact absurd (Finset.card_le_card (s := S) (t := Finset.univ.filter (f · < v)) fun t ht => by simpa using lt_of_le_of_ne (b' t ht) (g t ht)) (by omega)
+    · by_contra! g
+      refine absurd (Finset.card_le_card (s := Finset.univ.filter (f · < v + 1)) (t := S) fun t ht => ?_) (e ▸ h2).not_ge
+      by_contra q
+      have := a' t q
+      have := g t q
+      simp at ht
+      omega
 
-end RankCount
-
-namespace RankCount
-
-theorem good_iff_fastRank {d : ℕ} (x : Fin 6 → Fin d) :
-    Good x ↔ ∃ v : Fin d,
-      (Finset.univ.filter fun i => x i < v).card ≤ 1 ∧
-      3 ≤ (Finset.univ.filter fun i => x i ≤ v).card := by
+private theorem good_iff (n : ℕ) (x : Fin 6 → Fin (n + 1)) :
+    good x = true ↔ ∀ v < n + 1, ok (lev (fun k => x k) v) (lev (fun k => x k) (v + 1)) := by
+  have cc (i v) (hi : i < 1) : c i (lev (fun k => x k) v) = (Finset.univ.filter fun t : Fin 6 => get x (i + t) < v).card := by
+    refine congrArg _ (Finset.filter_congr fun t _ => ?_)
+    have h : i + t < 6 := by omega
+    rw [OMA.S_oeis_a250082.get, dif_pos h, lev_bit _ v ⟨i + t, h⟩, decide_eq_true_iff]
+  have w (i) (hi : i < 1) : (∃ S ∈ (Finset.univ : Finset (Fin 6)).powersetCard 2, ∃ v < n + 1, (∀ t ∈ S, get x (i + t) ≤ v) ∧
+      (∃ t ∈ S, get x (i + t) = v) ∧ (∀ t ∉ S, v ≤ get x (i + t)) ∧ (∃ t ∉ S, get x (i + t) = v)) ↔
+      ∃ v < n + 1, c i (lev (fun k => x k) v) < 2 ∧ 2 < c i (lev (fun k => x k) (v + 1)) := by
+    simp only [cc i _ hi, ← ord]
+    exact ⟨fun ⟨S, h, v, hv, r⟩ => ⟨v, hv, S, h, r⟩, fun ⟨v, hv, S, h, r⟩ => ⟨S, h, v, hv, r⟩⟩
+  have mono (i) : Monotone fun v => c i (lev (fun k => x k) v) := fun u v h => Finset.card_le_card fun t ht => by
+    rw [Finset.mem_filter] at *
+    refine ⟨ht.1, ?_⟩
+    have g : i + (t : ℕ) < 6 := by
+      by_contra g
+      rw [lev, Nat.testBit_ofBits_ge _ _ (not_lt.1 g)] at ht
+      simp at ht
+    rw [lev_bit _ _ ⟨_, g⟩] at *
+    simp at *
+    omega
+  have e0 (i) : c i (lev (fun k => (x k : ℕ)) 0) = 0 := by simp [c, lev, Nat.testBit_ofBits]
+  have e1 (i) (hi : i < 1) : c i (lev (fun k => (x k : ℕ)) (n + 1)) = 6 := by
+    rw [cc i _ hi, Finset.filter_true_of_mem, Finset.card_univ, Fintype.card_fin]
+    intro t _
+    rw [OMA.S_oeis_a250082.get]
+    split_ifs <;> omega
+  simp only [good, decide_eq_true_iff, ok]
   constructor
-  · rintro ⟨S, hS, j, hj, k, hk, hjk, hle, hge⟩
-    have hcard : S.card = 2 := (Finset.mem_powersetCard.mp hS).2
-    refine ⟨x j, ?_, ?_⟩
-    · have hsub : (Finset.univ.filter fun i => x i < x j) ⊆ S.erase j := by
-        intro i hi
-        have hlt := (Finset.mem_filter.mp hi).2
-        apply Finset.mem_erase.mpr
-        refine ⟨fun h => (ne_of_lt hlt) (congrArg x h), ?_⟩
-        by_contra hnot
-        exact hlt.not_ge (hjk.trans_le (hge i hnot))
-      simpa [Finset.card_erase_of_mem hj, hcard] using Finset.card_le_card hsub
-    · have hsub : insert k S ⊆ Finset.univ.filter fun i => x i ≤ x j := by
-        intro i hi
-        apply Finset.mem_filter.mpr
-        refine ⟨Finset.mem_univ _, ?_⟩
-        rcases Finset.mem_insert.mp hi with rfl | h
-        · exact hjk.symm.le
-        · exact hle i h
-      simpa [Finset.card_insert_of_notMem hk, hcard] using Finset.card_le_card hsub
-  · rintro ⟨v, hl, hu⟩
-    let L := Finset.univ.filter fun i => x i < v
-    let U := Finset.univ.filter fun i => x i ≤ v
-    change L.card ≤ 1 at hl
-    change 3 ≤ U.card at hu
-    have hLU : L ⊆ U := by
-      intro i hi
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hi).2.le⟩
-    obtain ⟨S, hLS, hSU, hS⟩ := Finset.exists_subsuperset_card_eq hLU (show L.card ≤ 2 by omega) (show 2 ≤ U.card by omega)
-    obtain ⟨j, hj, hjL⟩ := Finset.exists_mem_notMem_of_card_lt_card (show L.card < S.card by omega)
-    obtain ⟨k, hkU, hk⟩ := Finset.exists_mem_notMem_of_card_lt_card (show S.card < U.card by omega)
-    have inside (i) (hi : i ∈ S) : x i ≤ v := (Finset.mem_filter.mp (hSU hi)).2
-    have outside (i) (hi : i ∉ S) : v ≤ x i := by
-      apply le_of_not_gt
-      exact fun h => hi (hLS (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩))
-    have hjv : x j = v := le_antisymm (inside j hj) (le_of_not_gt fun h => hjL (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩))
-    have hkv : x k = v := le_antisymm (Finset.mem_filter.mp hkU).2 (outside k hk)
-    exact ⟨S, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hS⟩, j, hj, k, hk, hjv.trans hkv.symm,
-      fun i hi => (inside i hi).trans_eq hjv.symm, fun i hi => hkv.trans_le (outside i hi)⟩
+  · intro h v hv i hi
+    obtain ⟨u, -, h1, h2⟩ := (w i hi).1 (h i hi)
+    rcases le_or_gt v u with g | g
+    · exact ((mono i g).trans_lt h1).ne
+    · exact (h2.trans_le (mono i g)).ne'
+  · intro h i hi
+    refine (w i hi).2 ?_
+    have ex : ∃ v, 2 ≤ c i (lev (fun k => (x k : ℕ)) v) := ⟨n + 1, by rw [e1 i hi]; norm_num⟩
+    obtain ⟨u, hu⟩ := Nat.exists_eq_succ_of_ne_zero (n := Nat.find ex) fun q => by
+      have := Nat.find_spec ex
+      rw [q, e0] at this
+      omega
+    have h1 := Nat.find_min ex (m := u) (by omega)
+    have h2 := Nat.find_spec ex
+    have h3 : Nat.find ex ≤ n + 1 := Nat.find_min' ex (by rw [e1 i hi]; norm_num)
+    rw [hu] at h2 h3
+    refine ⟨u, by omega, by omega, lt_of_le_of_ne h2 fun q => ?_⟩
+    rcases Nat.lt_or_ge (u + 1) (n + 1) with g | g
+    · exact h _ g i hi q.symm
+    · rw [show u + 1 = n + 1 by omega, e1 i hi] at q
+      omega
 
-theorem good_iff_fast {d : ℕ} (x : Fin 6 → Fin d) :
-    Good x ↔ ∃ j : Fin 6,
-      (Finset.univ.filter fun i => x i < x j).card ≤ 1 ∧
-      3 ≤ (Finset.univ.filter fun i => x i ≤ x j).card := by
-  rw [good_iff_fastRank]
-  constructor
-  · rintro ⟨v, hl, hu⟩
-    obtain ⟨j, hjU, hjL⟩ := Finset.exists_mem_notMem_of_card_lt_card (lt_of_le_of_lt hl (lt_of_lt_of_le (by decide : 1 < 3) hu))
-    have hj : x j = v := le_antisymm (Finset.mem_filter.mp hjU).2 (le_of_not_gt fun h => hjL (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩))
-    exact ⟨j, hj ▸ hl, hj ▸ hu⟩
-  · rintro ⟨j, hl, hu⟩
-    exact ⟨x j, hl, hu⟩
+private theorem full : ∀ k : Fin 6, (63 : ℕ).testBit k = true := by decide
 
-end RankCount
+private theorem a_eq (n : ℕ) : a n = F (n + 1) 63 := by
+  rw [← card_Y _ _ (by norm_num), a]
+  norm_cast
+  refine Finset.card_nbij (fun x k => (x k : ℕ)) ?_ ?_ ?_
+  · intro x hx
+    rw [Finset.mem_coe, mem]
+    refine ⟨fun k => ?_, (good_iff n x).1 (by simpa using hx)⟩
+    rw [if_pos (full k)]
+    exact (x k).2
+  · intro x _ y _ h
+    funext k
+    exact Fin.ext (congrFun h k)
+  · intro y hy
+    have hy := (mem _ _ _).1 hy
+    have l (k : Fin 6) : y k < n + 1 := by
+      have := hy.1 k
+      rwa [if_pos (full k)] at this
+    exact ⟨fun k => ⟨y k, l k⟩, by simpa [good_iff] using hy.2, rfl⟩
 
+set_option maxHeartbeats 2000000 in
+private theorem rec (n t : ℕ) (ht : t < 2 ^ 6) : (F (n + 7) t - 6 * F (n + 6) t + 15 * F (n + 5) t - 20 * F (n + 4) t + 15 * F (n + 3) t - 6 * F (n + 2) t + F (n + 1) t : ℤ) = 0 := by
+  induction n generalizing t with
+  | zero => revert t; decide +kernel
+  | succ n ih =>
+    simp only [add_right_comm n 1, F_succ _ rfl _ t, Nat.cast_sum, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+    refine Finset.sum_eq_zero fun s hs => ?_
+    split_ifs
+    · exact ih s (Finset.mem_range.1 hs)
+    all_goals simp
 
-namespace RankCount
+private def v : List ℤ := [0, 49, 444, 2086, 6835, 17871, 40054]
 
-def histogramList (d : ℕ) (xs : List ℕ) : Bool :=
-  (List.range d).all (fun v => xs.contains v) &&
-    (List.range (min d 2)).any fun v =>
-      decide (xs.countP (fun z => decide (z < v)) ≤ 1) &&
-      decide (3 ≤ xs.countP (fun z => decide (z ≤ v)))
+private theorem v_eq : ∀ n < 7, 0 < n → (F (n + 1) 63 : ℤ) = v[n]! := by decide +kernel
 
-def histogramTest {d : ℕ} (x : Fin 6 → Fin d) : Bool :=
-  histogramList d ((List.ofFn x).map Fin.val)
+private theorem a_rec (m : ℕ) : a (m + 7) = 6 * a (m + 6) - 15 * a (m + 5) + 20 * a (m + 4) - 15 * a (m + 3) + 6 * a (m + 2) - a (m + 1) := by
+  have := rec (m + 1) 63 (by norm_num)
+  simp only [a_eq, Nat.add_assoc, Nat.reduceAdd] at *
+  linear_combination this
 
-lemma histogram_count {d : ℕ} (x : Fin 6 → Fin d) (p : ℕ → Prop) [DecidablePred p] :
-    (((List.ofFn x).map Fin.val).countP (fun z => decide (p z))) =
-      (Finset.univ.filter (fun i => p (x i).val)).card := by
-  rw [List.ofFn_eq_map, List.countP_map, List.countP_map, List.countP_eq_length_filter]
-  rfl
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 2000000 in
+private theorem gf : mk (fun n => if n < 1 then 0 else (a n : ℚ)) * (X ^ 6 - 6 * X ^ 5 + 15 * X ^ 4 - 20 * X ^ 3 + 15 * X ^ 2 - 6 * X + 1) = -X ^ 6 + 6 * X ^ 5 - X ^ 4 + 157 * X ^ 3 + 150 * X ^ 2 + 49 * X := by
+  have e (k n : ℕ) [k.AtLeastTwo] (φ : PowerSeries ℚ) :
+      coeff n ((OfNat.ofNat k : PowerSeries ℚ) * φ) = OfNat.ofNat k * coeff n φ := by
+    rw [← map_ofNat C, coeff_C_mul]
+  have x (n : ℕ) (φ : PowerSeries ℚ) : coeff n (X * φ) = if 1 ≤ n then coeff (n - 1) φ else 0 := by
+    simpa using coeff_X_pow_mul' φ 1 n
+  ext n
+  simp only [mul_comm (mk _), sub_mul, add_mul, one_mul, mul_assoc, map_sub, map_add, map_neg, neg_mul, e, x, coeff_X_pow_mul', coeff_mk,
+    coeff_X_pow, coeff_X, coeff_one]
+  by_cases h : n < 7
+  · have w (k) (hk : k < 7) : (if k < 1 then 0 else (a k : ℚ)) = ((v[k]! : ℤ) : ℚ) := by
+      split_ifs with g
+      · rw [show k = 0 by omega]; rfl
+      · exact congrArg _ ((a_eq k).trans (v_eq k hk (by omega)))
+    simp only [w _ h, w _ ((Nat.sub_le n _).trans_lt h)]
+    clear w
+    norm_cast
+    revert n
+    decide +kernel
+  · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' (not_lt.1 h)
+    simp [a_rec m] <;> ring
 
-theorem histogramTest_iff {d : ℕ} (x : Fin 6 → Fin d) :
-    histogramTest x = true ↔ Function.Surjective x ∧ ∃ j : Fin 6,
-      (Finset.univ.filter (fun i => x i < x j)).card ≤ 1 ∧
-      3 ≤ (Finset.univ.filter (fun i => x i ≤ x j)).card := by
-  have hmem (v : ℕ) : v ∈ (List.ofFn x).map Fin.val ↔ ∃ i, (x i).val = v := by
-    simp only [List.mem_map, List.mem_ofFn]
-    constructor
-    · rintro ⟨_, ⟨i, rfl⟩, hv⟩
-      exact ⟨i, hv⟩
-    · rintro ⟨i, hv⟩
-      exact ⟨_, ⟨i, rfl⟩, hv⟩
-  simp only [histogramTest, histogramList, Bool.and_eq_true, List.all_eq_true,
-    List.any_eq_true, List.mem_range, List.contains_iff_mem, hmem, decide_eq_true_eq,
-    histogram_count]
-  constructor
-  · rintro ⟨hs, v, hv, hlo, hhi⟩
-    have hvd : v < d := lt_of_lt_of_le hv (min_le_left _ _)
-    obtain ⟨j, hj⟩ := hs v hvd
-    refine ⟨fun z => ?_, j, ?_, ?_⟩
-    · obtain ⟨i, hi⟩ := hs z.val z.isLt
-      exact ⟨i, Fin.ext hi⟩
-    · change (Finset.univ.filter (fun i => (x i).val < (x j).val)).card ≤ 1
-      simpa only [hj] using hlo
-    · change 3 ≤ (Finset.univ.filter (fun i => (x i).val ≤ (x j).val)).card
-      simpa only [hj] using hhi
-  · rintro ⟨hs, j, hlo, hhi⟩
-    refine ⟨fun v hv => ?_, (x j).val, ?_, hlo, hhi⟩
-    · obtain ⟨i, hi⟩ := hs ⟨v, hv⟩
-      exact ⟨i, congrArg Fin.val hi⟩
-    · apply lt_min (x j).isLt
-      by_contra! h
-      have hlt := (x j).isLt
-      obtain ⟨a, ha⟩ := hs ⟨0, by omega⟩
-      obtain ⟨b, hb⟩ := hs ⟨1, by omega⟩
-      have ha' : (x a).val = 0 := congrArg Fin.val ha
-      have hb' : (x b).val = 1 := congrArg Fin.val hb
-      apply (Nat.not_lt_of_ge hlo)
-      refine Finset.one_lt_card.mpr ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩,
-        b, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, ?_⟩
-      · change (x a).val < (x j).val
-        omega
-      · change (x b).val < (x j).val
-        omega
-      · intro hab
-        subst b
-        omega
-
-end RankCount
-
-
-namespace RankCount
-
-def foldWords (d : ℕ) : ℕ → (List ℕ → ℕ) → ℕ
-  | 0, f => f []
-  | r+1, f => (List.ofFn fun a : Fin d => foldWords d r (fun xs => f (a.val :: xs))).sum
-
-theorem sum_words (d r : ℕ) (f : List ℕ → ℕ) :
-    (∑ x : Fin r → Fin d, f ((List.ofFn x).map Fin.val)) = foldWords d r f := by
-  induction r generalizing f with
-  | zero => simp [foldWords]
-  | succ r ih =>
-    rw [foldWords, List.sum_ofFn]
-    let e := Fin.consEquiv (fun _ : Fin (r+1) => Fin d)
-    rw [← e.sum_comp (fun x => f ((List.ofFn x).map Fin.val)), Fintype.sum_prod_type]
-    apply Finset.sum_congr rfl
-    intro a _
-    rw [← ih]
-    apply Finset.sum_congr rfl
-    intro b _
-    simp [e, Fin.consEquiv, List.ofFn_succ]
-
-end RankCount
-
-namespace RankCount
-
-noncomputable def patternCount (d : ℕ) := Nat.card {x : Fin 6 → Fin d // Function.Surjective x ∧ Good x}
-
-theorem patternCount_eq_words (d : ℕ) : patternCount d =
-    foldWords d 6 (fun xs => if histogramList d xs then 1 else 0) := by
-  classical
-  rw [patternCount, Nat.card_eq_fintype_card, Fintype.card_subtype]
-  rw [← sum_words]
-  calc
-    _ = ∑ x : Fin 6 → Fin d, if Function.Surjective x ∧ Good x then 1 else 0 := by simp
-    _ = _ := by
-      apply Finset.sum_congr rfl
-      intro x _
-      change _ = if histogramTest x = true then 1 else 0
-      simp only [histogramTest_iff, ← good_iff_fast]
-
-theorem counts0 : patternCount 0 = 0 := by rw [patternCount_eq_words]; rfl
-
-theorem counts1 : patternCount 1 = 1 := by rw [patternCount_eq_words]; rfl
-
-theorem counts2 : patternCount 2 = 47 := by rw [patternCount_eq_words]; rfl
-
-set_option maxHeartbeats 5000000 in
-theorem counts3 : patternCount 3 = 300 := by rw [patternCount_eq_words]; rfl
-
-set_option maxHeartbeats 5000000 in
-theorem counts4 : patternCount 4 = 600 := by rw [patternCount_eq_words]; rfl
-
-set_option maxHeartbeats 10000000 in
-theorem counts5 : patternCount 5 = 360 := by rw [patternCount_eq_words]; rfl
-
-theorem counts6 : patternCount 6 = 0 := by
-  have : IsEmpty {x : Fin 6 → Fin 6 // Function.Surjective x ∧ Good x} := by
-    constructor
-    rintro ⟨x, hs, S, _, j, hj, k, hk, hjk, _⟩
-    have hjk' : j = k := Finite.injective_iff_surjective.mpr hs hjk
-    exact hk (hjk' ▸ hj)
-  exact Nat.card_of_isEmpty
-
-end RankCount
-
-namespace RankCount
-
-/-- The words whose set of entries is `S` correspond to surjective words on its ranks. -/
-theorem count_one_range (P : (d : ℕ) → (Fin 6 → Fin d) → Prop)
-    (hP : ∀ {d e} (f : Fin d ↪o Fin e) (x : Fin 6 → Fin d), P e (f ∘ x) ↔ P d x)
-    {N : ℕ} (S : Finset (Fin N)) :
-    Nat.card {x : {x : Fin 6 → Fin N // P N x} // Finset.univ.image x.1 = S} =
-      Nat.card {y : Fin 6 → Fin S.card // Function.Surjective y ∧ P S.card y} := by
-  classical
-  let e := S.orderEmbOfFin rfl
-  let pack (y : {y : Fin 6 → Fin S.card // Function.Surjective y ∧ P S.card y}) :
-      {x : {x : Fin 6 → Fin N // P N x} // Finset.univ.image x.1 = S} :=
-    ⟨⟨e ∘ y.1, (hP e _).2 y.2.2⟩, by
-      change Finset.univ.image (e ∘ y.1) = S
-      have hy : Finset.univ.image y.1 = Finset.univ := by
-        ext j
-        simp [Finset.mem_image, y.2.1 j]
-      rw [← Finset.image_image, hy]
-      exact S.image_orderEmbOfFin_univ rfl⟩
-  symm
-  apply Nat.card_congr (Equiv.ofBijective pack ?_)
-  constructor
-  · intro a b h
-    apply Subtype.ext
-    funext i
-    apply e.injective
-    exact congrFun (congrArg (fun z => z.1.1) h) i
-  · intro x
-    let cut (i : Fin 6) : S := ⟨x.1.1 i, by
-      exact (Finset.ext_iff.mp x.2 _).mp (Finset.mem_image_of_mem _ (Finset.mem_univ i))⟩
-    have hcut : Function.Surjective cut := by
-      intro t
-      have ht := (Finset.ext_iff.mp x.2 t.1).mpr t.2
-      obtain ⟨i, -, hi⟩ := Finset.mem_image.mp ht
-      exact ⟨i, Subtype.ext hi⟩
-    let y := (S.orderIsoOfFin rfl).symm ∘ cut
-    have hy : e ∘ y = x.1.1 := by
-      funext i
-      change ((S.orderIsoOfFin rfl ((S.orderIsoOfFin rfl).symm (cut i)) : S) : Fin N) = _
-      simp [cut]
-    refine ⟨⟨y, (S.orderIsoOfFin rfl).symm.surjective.comp hcut, (hP e y).1 ?_⟩, ?_⟩
-    · rw [hy]; exact x.1.2
-    · exact Subtype.ext (Subtype.ext hy)
-
-/-- Partition the words by their set of entries. -/
-theorem count_by_subset (P : (d : ℕ) → (Fin 6 → Fin d) → Prop)
-    (hP : ∀ {d e} (f : Fin d ↪o Fin e) (x : Fin 6 → Fin d), P e (f ∘ x) ↔ P d x)
-    (N : ℕ) : Nat.card {x : Fin 6 → Fin N // P N x} =
-      ∑ S : Finset (Fin N), Nat.card {y : Fin 6 → Fin S.card // Function.Surjective y ∧ P S.card y} := by
-  classical
-  let rangeOf (x : {x : Fin 6 → Fin N // P N x}) := Finset.univ.image x.1
-  rw [Nat.card_congr (Equiv.sigmaFiberEquiv rangeOf).symm, Nat.card_sigma]
-  exact Finset.sum_congr rfl (fun S _ => count_one_range P hP S)
-
-theorem group_by_card (N : ℕ) (A : ℕ → ℕ) (hz : ∀ d, 6 < d → A d = 0) :
-    (∑ S : Finset (Fin N), A S.card) = ∑ d ∈ Finset.range 7, N.choose d * A d := by
-  calc
-    (∑ S : Finset (Fin N), A S.card) = ∑ d ∈ Finset.range (N + 1), N.choose d * A d := by
-      rw [← Finset.powerset_univ, Finset.sum_powerset]
-      simp_rw [Finset.sum_powersetCard]
-      simp
-    _ = _ := by
-      rcases le_total (N + 1) 7 with h | h
-      · apply Finset.sum_subset (Finset.range_mono h)
-        intro d _ hd
-        simp only [Finset.mem_range, not_lt] at hd
-        rw [Nat.choose_eq_zero_of_lt (by omega), zero_mul]
-      · symm
-        apply Finset.sum_subset (Finset.range_mono h)
-        intro d _ hd
-        simp only [Finset.mem_range, not_lt] at hd
-        rw [hz d (by omega), mul_zero]
-
-/-- Count words by choosing their values, then filling them with an onto rank pattern. -/
-theorem count_by_rank (P : (d : ℕ) → (Fin 6 → Fin d) → Prop)
-    (hP : ∀ {d e} (f : Fin d ↪o Fin e) (x : Fin 6 → Fin d), P e (f ∘ x) ↔ P d x)
-    (N : ℕ) : Nat.card {x : Fin 6 → Fin N // P N x} =
-      ∑ d ∈ Finset.range 7, N.choose d * Nat.card {y : Fin 6 → Fin d // Function.Surjective y ∧ P d y} := by
-  rw [count_by_subset P hP N]
-  apply group_by_card N (fun d => Nat.card {y : Fin 6 → Fin d // Function.Surjective y ∧ P d y})
-  intro d hd
-  have : IsEmpty {y : Fin 6 → Fin d // Function.Surjective y ∧ P d y} :=
-    ⟨fun y => by
-      have hcard := Fintype.card_le_of_surjective y.1 y.2.1
-      simp only [Fintype.card_fin] at hcard
-      omega⟩
-  exact Nat.card_of_isEmpty
-
-end RankCount
-
-namespace RankCount
-
-theorem upstream_card (n : ℕ) : OMA.S_oeis_a250082.a n =
-    (Nat.card {x : Fin 6 → Fin (n + 1) // Good x} : ℤ) := by
-  classical
-  unfold OMA.S_oeis_a250082.a
-  rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-  congr 1
-  apply congrArg Finset.card
-  ext x
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, good_iff]
-
-end RankCount
-
-namespace RankSeries
-
-open PowerSeries
-
-/-- Every binomial column of degree at most five has zero sixth finite difference. -/
-theorem choose_column (k d : ℕ) (hd : d ≤ 5) : ((k + 8).choose d : ℚ) =
-    6 * ((k + 7).choose d : ℚ) - 15 * ((k + 6).choose d : ℚ) +
-    20 * ((k + 5).choose d : ℚ) - 15 * ((k + 4).choose d : ℚ) +
-    6 * ((k + 3).choose d : ℚ) - ((k + 2).choose d : ℚ) := by
-  interval_cases d <;>
-    simp only [Nat.add_choose_eq k, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk,
-      Finset.sum_range_succ, Finset.sum_range_zero] <;>
-    norm_num [Nat.choose] <;> ring
-
-/-- The five binomial columns determine both the offset-one series and the recurrence. -/
-theorem of_binomials (s : ℕ → ℤ) (hs : ∀ n : ℕ, (s n : ℚ) =
-    ((n + 1).choose 1 : ℚ) + 47 * ((n + 1).choose 2 : ℚ) +
-    300 * ((n + 1).choose 3 : ℚ) + 600 * ((n + 1).choose 4 : ℚ) +
-    360 * ((n + 1).choose 5 : ℚ)) :
-    (PowerSeries.mk (fun n => if n < 1 then 0 else (s n : ℚ)) * ((1 - X) ^ 6 : PowerSeries ℚ) =
-      X * (49 + 150 * X + 157 * X ^ 2 - X ^ 3 + 6 * X ^ 4 - X ^ 5)) ∧
-    (∀ n : ℕ, 7 ≤ n → (s n : ℚ) = 6 * s (n - 1) - 15 * s (n - 2) +
-      20 * s (n - 3) - 15 * s (n - 4) + 6 * s (n - 5) - s (n - 6)) := by
-  have recu (n : ℕ) (hn : 7 ≤ n) : (s n : ℚ) =
-      6 * (s (n - 1) : ℚ) - 15 * (s (n - 2) : ℚ) + 20 * (s (n - 3) : ℚ) -
-      15 * (s (n - 4) : ℚ) + 6 * (s (n - 5) : ℚ) - (s (n - 6) : ℚ) := by
-    obtain ⟨k, rfl⟩ : ∃ k, n = k + 7 := ⟨n - 7, by omega⟩
-    simp only [hs]
-    simp (disch := decide) only [Nat.add_sub_assoc, Nat.add_assoc, Nat.reduceSub, Nat.reduceAdd]
-    linear_combination choose_column k 1 (by decide) + 47 * choose_column k 2 (by decide) +
-      300 * choose_column k 3 (by decide) + 600 * choose_column k 4 (by decide) +
-      360 * choose_column k 5 (by decide)
-  refine ⟨?_, recu⟩
-  let p := PowerSeries.mk fun n => if n < 1 then 0 else (s n : ℚ)
-  change p * (1 - X) ^ 6 = _
-  rw [show p * (1 - X) ^ 6 = p - 6 • (p * X ^ 1) + 15 • (p * X ^ 2) -
-      20 • (p * X ^ 3) + 15 • (p * X ^ 4) - 6 • (p * X ^ 5) + p * X ^ 6 by
-        simp only [nsmul_eq_mul]; ring]
-  rw [show (X : PowerSeries ℚ) * (49 + 150 * X + 157 * X ^ 2 - X ^ 3 + 6 * X ^ 4 - X ^ 5) =
-      49 • X ^ 1 + 150 • X ^ 2 + 157 • X ^ 3 - X ^ 4 + 6 • X ^ 5 - X ^ 6 by
-        simp only [nsmul_eq_mul]; ring]
-  apply PowerSeries.ext
-  intro n
-  simp only [map_add, map_sub, map_nsmul, coeff_mul_X_pow', coeff_X_pow, p, coeff_mk]
-  by_cases hn : n < 7
-  · interval_cases n <;> norm_num [hs, Nat.choose]
-  · simp (disch := omega) only [if_pos, if_neg, nsmul_eq_mul, Nat.cast_ofNat]
-    linear_combination recu n (by omega)
-
-end RankSeries
-
-namespace RankCount
-
-theorem rank_formula (n : ℕ) : (OMA.S_oeis_a250082.a n : ℚ) =
-    ((n + 1).choose 1 : ℚ) + 47 * ((n + 1).choose 2 : ℚ) +
-    300 * ((n + 1).choose 3 : ℚ) + 600 * ((n + 1).choose 4 : ℚ) +
-    360 * ((n + 1).choose 5 : ℚ) := by
-  have count := count_by_rank (fun _ x => Good x) (fun f x => good_comp_iff f x) (n + 1)
-  change Nat.card {x : Fin 6 → Fin (n + 1) // Good x} =
-    ∑ d ∈ Finset.range 7, (n+1).choose d * patternCount d at count
-  simp only [Finset.sum_range_succ, Finset.sum_range_zero, counts0, counts1, counts2,
-    counts3, counts4, counts5, counts6, mul_zero, mul_one, zero_add, add_zero] at count
-  rw [upstream_card, count]
-  push_cast
-  ring
-
-end RankCount
-
-theorem OMA.solution : type_of% @OMA.S_oeis_a250082.main :=
-  RankSeries.of_binomials OMA.S_oeis_a250082.a RankCount.rank_formula
+theorem OMA.solution : type_of% @OMA.S_oeis_a250082.main := by
+  refine ⟨?_, ?_⟩
+  · linear_combination gf
+  · intro n h
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' h
+    exact_mod_cast a_rec m

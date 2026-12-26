@@ -10,6 +10,7 @@ import { langHead, N, ta, tas, tr, tx } from "@/lib/i18n";
 // One static file per language (scripts/build_i18n.mjs), loaded only by the browser of someone who chose it: here, their addresses.
 import fr from "@/data/gen/i18n/fr.js?url";
 import es from "@/data/gen/i18n/es.js?url";
+import it from "@/data/gen/i18n/it.js?url";
 import zh from "@/data/gen/i18n/zh.js?url";
 import hi from "@/data/gen/i18n/hi.js?url";
 import pt from "@/data/gen/i18n/pt.js?url";
@@ -53,7 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       {/* Before the first paint, so a dark page never flashes white. The same text for everyone: pages stay cacheable. */}
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        {LANGS_ENABLED && <script {...langHead({ fr, es, zh, hi, pt })} />}
+        {LANGS_ENABLED && <script {...langHead({ fr, es, it, zh, hi, pt })} />}
       </head>
       <body>
         <a href="#main" className="skip" {...tx("Skip to content")} />

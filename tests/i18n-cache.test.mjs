@@ -100,6 +100,9 @@ test("one more copy of a page, for all the languages together, and only once one
   const fr = await w.get("/", FR), hi = await w.get("/", HI);
   assert.deepEqual([w.stored.size, w.renders(), hi.res.headers.get("x-page-cache")], [2, 2, "HIT"]);
   assert.equal(fr.text, hi.text);
+  const it = await w.get("/", { cookie: "lts_lang=it" });
+  assert.equal(it.text, fr.text);
+  assert.deepEqual([w.stored.size, w.renders(), it.res.headers.get("x-page-cache")], [2, 2, "HIT"]);
   // out of date: each copy is made again as what it is
   for (const e of w.stored.values()) e.headers["x-page-cache-fresh-until"] = "1";
   const before = [...w.stored.values()].map((e) => e.body);
