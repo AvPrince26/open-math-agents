@@ -24,7 +24,7 @@ private theorem crossing {V : Type} {G : SimpleGraph V} (S : Set V)
     · refine ⟨s(a, b), ?_, ?_, a, ha, b, hb, rfl⟩
       · rw [SimpleGraph.Walk.edges_cons]
         exact List.mem_cons.mpr (Or.inl rfl)
-      · exact SimpleGraph.mem_edgeSet.mpr hab
+      · exact hab
 
 /-- Pack disjoint terminal cut covers in an inclusion-minimal edge set. -/
 def H1 : Prop :=
@@ -68,7 +68,7 @@ theorem main : H1 → H2 → type_of% @OMA.S_opg_kriesells_conjecture.main := by
     intro i j eq
     by_contra ne
     have hmem : f i ∈ (P j).edges := eq.symm ▸ (hf j).1
-    first | exact (hd i j ne) (hf i).1 hmem | exact (hd i j ne) _ (hf i).1 hmem
+    exact (hd i j ne) (hf i).1 hmem
   let sizeOK : ℕ → Prop := fun n =>
     ∃ E : Set (Sym2 V), E ⊆ G.edgeSet ∧ good E ∧ E.ncard = n
   have existsSize : ∃ n, sizeOK n :=
