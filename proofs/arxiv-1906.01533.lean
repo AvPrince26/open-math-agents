@@ -1,21 +1,4 @@
 import OMAStatements.S_arxiv_1906_01533
-import Mathlib.Probability.Moments.Variance
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.FunProp
-import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Successive minimum spanning trees, Conjecture 1.8 of Janson and Sorkin
@@ -108,7 +91,7 @@ def score (m : ℕ) (d : ℝ) (F q : ℕ → ℝ) : ℝ :=
 def caps (m : ℕ) (F p : ℕ → ℝ) (x : ℝ) : ℝ :=
   ∑ i ∈ range m, (p i - p (i+1)) * min x (F i)
 
-lemma capstep {m : ℕ} {F : ℕ → ℝ} (hm : Monotone F) (p : ℕ → ℝ)
+lemma capstep {m : ℕ} {F : ℕ → ℝ} (_hm : Monotone F) (p : ℕ → ℝ)
     (j : ℕ) (hj : j ≤ m) {x y : ℝ}
     (hl : ∀ i < j, F i ≤ x) (hr : ∀ i, j ≤ i → i < m → y ≤ F i) (h : x ≤ y) :
     caps m F p y - caps m F p x = (p j - p m) * (y-x) := by
@@ -210,7 +193,7 @@ lemma gap_eq {m : ℕ} {F q : ℕ → ℝ} (hm : Monotone F) (h0 : q m = 0)
   unfold gap
   linear_combination b - q i * a
 
-lemma gap_sum {m : ℕ} {F q : ℕ → ℝ} (h0 : q m = 0)
+lemma gap_sum {m : ℕ} {F q : ℕ → ℝ} (_h0 : q m = 0)
     (hf : ∀ i, 0 ≤ F i) (G w : ℕ → ℝ) (hw : w m = 0) :
     (∑ i ∈ range m, (G i * (pot (w i) - pot (w (i+1))) -
       (w i-w (i+1)) * caps m F (surv ∘ q) (G i))) =
@@ -884,7 +867,7 @@ lemma surv_lip {x y : ℝ} (hx : 0 ≤ x) (h : x ≤ y) : surv y - surv x ≤ y-
   unfold surv
   nlinarith [Real.exp_le_one_iff.mpr (neg_nonpos.mpr hx)]
 
-lemma pot_slope {x y : ℝ} (h : x ≤ y) :
+lemma pot_slope {x y : ℝ} (_h : x ≤ y) :
     (y-x)*surv x ≤ pot y-pot x ∧ pot y-pot x ≤ (y-x)*surv y := by
   have a := cost_line x y
   have b := cost_line y x
@@ -1034,7 +1017,7 @@ lemma Flow.back {d η : ℝ} (hd : 0 < d) (he : 0 < η) (s : ℝ) (m : ℕ) :
       d * speed (F (tick s d (i+1))) (H (tick s d (i+1)) (q (i+1)+η)) (q (i+1)+η) := by
     unfold q
     rw [show m-i = (m-(i+1))+1 by omega]
-    simp only [r,Nat.rec,show m-(m-(i+1))=i+1 by omega]
+    simp only [r,show m-(m-(i+1))=i+1 by omega]
     ring
   refine ⟨q,⟨by simp [q,r],fun i hi => ?_⟩,eq⟩
   rw [eq i hi]
@@ -1345,7 +1328,7 @@ lemma hit_mono {A C : Partn n} (h : A ≤ C) (i j) : hit A i j ≤ hit C i j := 
   · rw [hit_yes A e,hit_yes C (h e)]
   · rw [hit_no A e]; exact hit_nn _ _ _
 lemma sz_mono {A C : Partn n} (h : A ≤ C) (i) : sz A i ≤ sz C i :=
-  sum_le_sum fun j _ => hit_mono h _ _
+  sum_le_sum fun _ _ => hit_mono h _ _
 lemma sz_one (i) : 1 ≤ sz A i := by
   have h := single_le_sum (f:=hit A i) (fun j _ => hit_nn A i j) (mem_univ i)
   rwa [hit_yes A (A.refl i)] at h
@@ -1391,7 +1374,7 @@ lemma exp_mul_bound (a : ℝ) : a * Real.exp (-a) ≤ 1 := by
   have h := mul_le_mul_of_nonneg_right (Real.add_one_le_exp a) (Real.exp_pos (-a)).le
   rw [← Real.exp_add,add_neg_cancel,Real.exp_zero] at h
   linarith [Real.exp_pos (-a)]
-lemma sz_mark {x : ℝ} (hx : 0 < x) (i) : x*sz A i*(1-mark A x i) ≤ 1 := by
+lemma sz_mark {x : ℝ} (_hx : 0 < x) (i) : x*sz A i*(1-mark A x i) ≤ 1 := by
   rw [mark,surv,sub_sub_cancel]; exact exp_mul_bound _
 lemma mark_lip {x y : ℝ} (hx : 0 < x) (h : x ≤ y) (i) :
     x*(mark A y i-mark A x i) ≤ y-x := by
@@ -1466,7 +1449,7 @@ lemma quad_loss (f : Fin n → ℝ) : quad A f + loss A f = (av f)^2 := by
   rw [← pairs_add,sq,← pairs_prod]
   congr 1;funext i j;ring
 lemma loss_nn {f : Fin n → ℝ} (h : ∀ i, 0 ≤ f i) : 0 ≤ loss A f :=
-  pairs_nn fun i j => mul_nonneg (sub_nonneg.mpr (hit_le A _ _)) (mul_nonneg (h _) (h _))
+  pairs_nn fun _ _ => mul_nonneg (sub_nonneg.mpr (hit_le A _ _)) (mul_nonneg (h _) (h _))
 lemma quad_le_gain {x : ℝ} (hx : 0 ≤ x) : quad A (mark D x) ≤ pairs (gain A D x) := by
   apply pairs_le
   intro i j
@@ -1759,7 +1742,7 @@ lemma bias_bot [NeZero n] (x : ℝ) : bias (⊥ : Partn n) x = 2*pot x := by
   field_simp;ring
 lemma massH_bot [NeZero n] (x : ℝ) : massH (⊥ : Partn n) x = surv x := by
   change av (fun i : Fin n => mark ⊥ x i) = _
-  simp [massH,mark,sz_bot,av_const]
+  simp [mark,sz_bot,av_const]
 lemma rem_bot (A : Partn n) (q : ℝ) : remMass A ⊥ q = 0 := by
   simp [remMass,av,remV,touch,sz_bot]
 lemma count_top [NeZero n] : countB (⊤ : Partn n) = 1 := by
@@ -2398,8 +2381,8 @@ def TestFn (f : Fin n → Fin n → ℝ) : Prop :=
 lemma sum_onE (f : Fin n → Fin n → ℝ) :
     (∑ e, onE f e) = ∑ i, ∑ j, if i < j then f i j else 0 := by
   let p (a : Fin n × Fin n) := a.1 < a.2
-  letI : DecidablePred p := fun a => inferInstanceAs (Decidable (a.1 < a.2))
-  letI : Fintype (Subtype p) := Edge.fintype n
+  let : DecidablePred p := fun a => inferInstanceAs (Decidable (a.1 < a.2))
+  let : Fintype (Subtype p) := Edge.fintype n
   let F (a : Fin n × Fin n) := f a.1 a.2
   have h := sum_subtype (p:=p) (F:=Edge.fintype n) (univ.filter p) (fun i => by simp) F
   change (∑ e : {a // p a}, F e.1) = _
@@ -2415,9 +2398,9 @@ lemma sum_all (f : Fin n → Fin n → ℝ) (hf : ∀ i j, f i j = f j i) :
     ← sum_add_distrib]
   refine sum_congr rfl fun j _ => ?_
   rcases lt_trichotomy i j with e|e|e
-  · simp [e,e.not_gt,e.ne,Ne.symm e.ne]
+  · simp [e,e.not_gt,Ne.symm e.ne]
   · subst j; simp
-  · simp [e,e.not_gt,e.ne,Ne.symm e.ne,hf j i]
+  · simp [e,e.not_gt,e.ne,hf j i]
 
 lemma total_eq (n : ℕ) : 2*(total n:ℝ) + n = (n:ℝ)^2 := by
   have a := sum_all (n:=n) (fun _ _ => 1) (fun _ _ => rfl)
@@ -2615,11 +2598,11 @@ lemma safe_drift (σ : ℕ → Edge n) (k m : ℕ) :
         mul_le_mul_of_nonneg_left ((safe_le a k).trans (a.short_coll _)) (by positivity)
       _ = 2*k*n*((n:ℝ)^2*(1-coll (lvl (run σ m) k))/4) := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_left h (by positivity)
-  · simp [safe_on,safe_off c,safe_change_off c]
+  · simp [safe_off c,safe_change_off c]
 
 variable [Nonempty (Edge n)]
 def Zsum (n : ℕ) [Nonempty (Edge n)] (k m : ℕ) := ∑ s : Draw n, safeZ k (run (deal s) m)
-lemma Zsum_nn (k m) : 0 ≤ Zsum n k m := sum_nonneg fun s _ => safe_nn (run_good _ _) _
+lemma Zsum_nn (k m) : 0 ≤ Zsum n k m := sum_nonneg fun _ _ => safe_nn (run_good _ _) _
 lemma Zsum_step (k : ℕ) {m} (hm : m < total n) :
     Zsum n k m ≤ 2*k*n*(Zsum n k m - Zsum n k (m+1)) := by
   let f (s : Draw n) (e : Edge n) := safeZ k (run (deal s) m) - safeZ k (push (run (deal s) m) e)
@@ -2665,7 +2648,7 @@ def burden (k : ℕ) (s : Draw n) :=
   ∑ i ∈ range (total n), (i+1:ℝ)*safeZ k (run (deal s) i)
 def pop (n : ℕ) : ℝ := Fintype.card (Draw n)
 lemma pop_pos (n : ℕ) : 0 < pop n := by
-  letI : Nonempty (Draw n) := ⟨canonical n⟩
+  let : Nonempty (Draw n) := ⟨canonical n⟩
   unfold pop;exact_mod_cast Fintype.card_pos
 variable [NeZero n]
 lemma burden_nn (k) (s : Draw n) : 0 ≤ burden k s :=
@@ -3438,7 +3421,7 @@ lemma ranked_strict [Nonempty (Edge n)] {s : Draw n} {ω} (h : InOrder s ω) :
 def chamber (s : Draw n) := {ω | InOrder s ω}
 lemma chamber_meas (s : Draw n) : MeasurableSet (chamber s) := by
   have e : chamber s = ⋂ i, ⋂ j, ⋂ (_ : i < j), {ω : Weights n | ω (s i) < ω (s j)} := by
-    ext ω; simp only [chamber,InOrder,StrictMono,Set.mem_setOf_eq,Set.mem_iInter,Function.comp_apply]
+    ext ω; simp only [chamber,InOrder,StrictMono,Set.mem_ofPred_eq,Set.mem_iInter,Function.comp_apply]
   rw [e]
   exact MeasurableSet.iInter fun i => MeasurableSet.iInter fun j => MeasurableSet.iInter fun _ =>
     measurableSet_lt (measurable_pi_apply _) (measurable_pi_apply _)
@@ -3520,7 +3503,7 @@ lemma Typical.holds {L : WF} (h : Typical L) {P} (a : Likely P) :
 lemma Typical.freq {P : World → Prop} (h : ∃ᶠ w in typical, P w) :
     ∃ L : WF, Typical L ∧ ∀ᶠ w in (L : Filter World), P w := by
   let U := typical ⊓ 𝓟 {w|P w}
-  haveI : U.NeBot := frequently_iff_neBot.mp h
+  have : U.NeBot := frequently_iff_neBot.mp h
   have a := Ultrafilter.of_le U
   exact ⟨Ultrafilter.of U,a.trans inf_le_left,a (show {w|P w} ∈ U from
     (inf_le_right : U ≤ 𝓟 {w|P w}) (mem_principal_self _))⟩
@@ -3578,7 +3561,7 @@ lemma Typical.load {L : WF} (h : Typical L) {t : ℝ} (ht : 0 ≤ t) :
   apply h.holds
   apply likely_O (C:=8*t/ε^2)
   filter_upwards [nat_gt t,nat_gt (t/ε)] with n hn hu h2
-  haveI : NeZero n := ⟨by omega⟩
+  have : NeZero n := ⟨by omega⟩
   have np := npos n
   have b := (div_lt_iff₀ he).mp hu
   apply le_trans _ (show ((n:ℝ)-1)*t/2/(ε*n/4)^2 ≤ 8*t/ε^2/n by
@@ -3613,13 +3596,13 @@ lemma bulk_dev {n : ℕ} [NeZero n] (hn : 2 ≤ (n:ℝ)) (i : ℕ) :
       have hp : 0 < (2:ℝ)^i := by positivity
       field_simp
       nlinarith
-  · simp only [a,false_and,Set.setOf_false,measureReal_empty];positivity
+  · simp only [a,false_and,Set.ofPred_false,measureReal_empty];positivity
 
 lemma Typical.bulk {L : WF} (h : Typical L) : ∀ᶠ w in (L : Filter World), Bulk w := by
   apply h.holds
   apply likely_O (C:=64)
   apply Eventually.of_forall;intro n hn
-  haveI : NeZero n := ⟨by omega⟩
+  have : NeZero n := ⟨by omega⟩
   obtain ⟨l,hl⟩ := pow_unbounded_of_one_lt (n:ℝ) (by norm_num : (1:ℝ)<2)
   let bad (i : ℕ) := {ω : Weights n | (2:ℝ)^i ≤ n ∧
       ((under ω (2^i/n)).card:ℝ) < (2:ℝ)^i*n/8}
@@ -3686,7 +3669,7 @@ lemma Typical.small_deg {L : WF} (h : Typical L) {t : ℝ} (ht : 0 ≤ t) :
   apply h.holds
   apply likely_O (C:=1024*t)
   filter_upwards [nat_gt (32*t)] with n hn a
-  haveI : NeZero n := ⟨by omega⟩
+  have : NeZero n := ⟨by omega⟩
   let bad (i : Fin n) := {ω : Weights n | (n:ℝ)/16 < degree (under ω (t/n)) i}
   apply le_trans _ ((measureReal_biUnion_finset_le (μ:=prob n) univ bad).trans ?_)
   · refine measureReal_mono ?_ (measure_ne_top _ _)
@@ -3707,8 +3690,8 @@ lemma Typical.accurate {L : WF} (h : Typical L) : Accurate L := by
   apply h.holds
   apply likely_O (C:=max t 0 / ε^2)
   filter_upwards [nat_gt (max t 0+1)] with n hn a
-  haveI : NeZero n := ⟨by omega⟩
-  haveI : Nonempty (Edge n) := edges_exist a
+  have : NeZero n := ⟨by omega⟩
+  have : Nonempty (Edge n) := edges_exist a
   have np := npos n
   have u := order_markov (fun s => err (f n) (idx n t) s ^ 2) (fun _ => sq_nonneg _)
     (err_bound (hf n) (idx_lt hn).le) (by positivity : 0 < (ε*n:ℝ)^2)
@@ -3724,8 +3707,8 @@ lemma Typical.accurate {L : WF} (h : Typical L) : Accurate L := by
 def SmallTail (w : World) (k : ℕ) (C : ℝ) := burden k w.s ≤ C*sizeR w^3
 lemma tail_prob {n : ℕ} (a : 2 ≤ n) (k : ℕ) {C} (hc : 0 < C) :
     (prob n).real {ω | ¬SmallTail (sample a ω) k C} ≤ 4*(k:ℝ)^3/C := by
-  haveI : NeZero n := ⟨by omega⟩
-  haveI : Nonempty (Edge n) := edges_exist a
+  have : NeZero n := ⟨by omega⟩
+  have : Nonempty (Edge n) := edges_exist a
   have np := npos n
   have g := order_markov (burden k (n:=n)) (burden_nn k) (sum_burden k)
     (by positivity : 0 < C*(n:ℝ)^3)
