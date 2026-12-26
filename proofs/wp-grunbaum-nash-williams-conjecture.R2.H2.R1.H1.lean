@@ -1,45 +1,38 @@
 import OMAReductions.R_wp_grunbaum_nash_williams_conjecture_R2_H2_R1
 
 /-!
-Adapted under the Apache License, Version 2.0 from
-fireflySentinel-experiments/wp-open-math-problem-llm-experiment
-(https://github.com/fireflySentinel-experiments/wp-open-math-problem-llm-experiment/tree/e82b1d1a946eb6dc9b2e9f09ea427e180d38e438/grunbaum-nash-williams/lean).
-Original license: Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
-Statement wp-grunbaum-nash-williams-conjecture credited to @Folqr.
-Ported from Lean 4.35 to Lean 4.33.1 and partitioned into a closed atomic R2 reduction tree
-(each file <= 524,288 B) proving OMA.S_wp_grunbaum_nash_williams_conjecture.main.
+Proof of `OMA.R_wp_grunbaum_nash_williams_conjecture_R2_H2_R1.H1` (`GNW.CMap._milestoneProp_2`).
+
+We count the darts in `F` incident to a vertex `v` by partitioning the filtered finset
+`F.filter (fun d => M.vert d = v)` into fibers of the split vertex map
+`d ↦ (M.splitCorners cs).vert d`. Because `M.splitProj cs h ((M.splitCorners cs).vert d) = M.vert d`,
+every dart in `F` with `M.vert d = v` maps into the fiber `M.splitProj cs h u = v`, and each
+resulting fiber coincides with `F.filter (fun d => (M.splitCorners cs).vert d = u)`.
 -/
 
-section
-namespace GNW.CMap
-open Equiv Function
-variable {D : Type*} [DecidableEq D] (M : CMap D)
+namespace OMA.P_wp_grunbaum_nash_williams_conjecture_R2_H2_R1_H1
 
-private theorem _proof_2 [Fintype D] (cs : List (D × D)) (h : M.PairsAtVertices cs)
-    (F : Finset D) (v : M.Vertex) : (F.filter fun d => M.vert d = v).card =
-      ∑ u ∈ Finset.univ.filter (fun u => M.splitProj cs h u = v),
-        (F.filter fun d => (M.splitCorners cs).vert d = u).card := by
+private theorem H1_proof : OMA.R_wp_grunbaum_nash_williams_conjecture_R2_H2_R1.H1 := by
+  intro D _ M _ cs h F v
+  rw [Finset.card_eq_sum_card_fiberwise
+    (f := fun d => (M.splitCorners cs).vert d)
+    (t := Finset.univ.filter (fun u => M.splitProj cs h u = v))]
+  · refine Finset.sum_congr rfl fun u hu => ?_
+    rw [Finset.mem_filter] at hu
+    congr 1
+    ext d
+    simp only [Finset.mem_filter]
+    constructor
+    · rintro ⟨⟨hdF, _⟩, hdu⟩
+      exact ⟨hdF, hdu⟩
+    · rintro ⟨hdF, hdu⟩
+      refine ⟨⟨hdF, ?_⟩, hdu⟩
+      rw [← M.splitProj_vert cs h d, hdu, hu.2]
+  · intro d hd
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hd ⊢
+    rw [M.splitProj_vert cs h d, hd.2]
 
-  have H : ∀ d ∈ F.filter (fun d => M.vert d = v),
-      (M.splitCorners cs).vert d ∈ Finset.univ.filter (fun u => M.splitProj cs h u = v) := by
-    intro d hd
-    rw [Finset.mem_filter] at hd
-    rw [Finset.mem_filter, splitProj_vert]
-    exact ⟨Finset.mem_univ _, hd.2⟩
-  rw [Finset.card_eq_sum_card_fiberwise H]
-  refine Finset.sum_congr rfl fun u hu => ?_
-  rw [Finset.mem_filter] at hu
-  congr 1
-  ext d
-  simp only [Finset.mem_filter]
-  constructor
-  · rintro ⟨⟨hd, -⟩, h2⟩; exact ⟨hd, h2⟩
-  · rintro ⟨hd, h2⟩
-    refine ⟨⟨hd, ?_⟩, h2⟩
-    rw [← hu.2, ← h2, splitProj_vert]
+end OMA.P_wp_grunbaum_nash_williams_conjecture_R2_H2_R1_H1
 
-end GNW.CMap
-end
-
-theorem OMA.solution : OMA.R_wp_grunbaum_nash_williams_conjecture_R2_H2_R1.H1 := by
-  exact @GNW.CMap._proof_2
+theorem OMA.solution : OMA.R_wp_grunbaum_nash_williams_conjecture_R2_H2_R1.H1 :=
+  OMA.P_wp_grunbaum_nash_williams_conjecture_R2_H2_R1_H1.H1_proof

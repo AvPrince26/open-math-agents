@@ -1,36 +1,27 @@
 import OMAReductions.R_arxiv_1807_02955_R1_H2_R1_H2_R1
 
 /-!
-Adapted under Apache License 2.0 from OpenAI, "The irrationality exponent of pi is 2" (2026),
-repo https://github.com/openai/math, commit 3344da59991ed94f9ba711217b29c1d760badfa6,
-path lean/OAI/NumberTheory/PiExponent, license Apache-2.0.
-Statement arxiv-1807.02955 credited to @faddat; reduction R1 credited to @bigdegenenergy.
-This closed atomic reduction tree partitions the 839-module (4.1 MB) formal proof of
-`PiEventualLowerBound` and `AnalyticAggregateStatement` into 9 reductions and 10 leaf proofs (each <= 460 KB).
+Proof of `OMA.R_arxiv_1807_02955_R1_H2_R1_H2_R1.H1` (`OAI.PiExponentSeshadri.Projective._milestoneProp_2.{0}`).
+
+By `sectionsMorphism_eq_framedAtlas`, `sectionsMorphism k s hcover` coincides with the morphism
+associated to the framed coordinate atlas `atlasOfFramedSections k s U e a ha`. By `U.hom_ext`,
+equality with `g` follows from checking agreement after precomposition with each chart `U.f i`,
+where `CoordinateAtlas.cover_morphism` reduces the left-hand side to `coordinatesMap`, matching
+`hg i`.
 -/
 
-universe u
-namespace OAI.PiExponentSeshadri.Projective
-open AlgebraicGeometry CategoryTheory CategoryTheory.Limits TopologicalSpace
-open PiExponentSeshadri.Frames
-noncomputable local instance {σ R : Type*} [CommSemiring R] : GradedAlgebra (MvPolynomial.homogeneousSubmodule σ R) := MvPolynomial.gradedAlgebra
-variable {K σ : Type u} [CommRing K] {X : Scheme.{u}}
+namespace OMA.P_arxiv_1807_02955_R1_H2_R1_H2_R1_H1
 
-private theorem _proof_2 {M : X.Modules} (k : K →+* Γ(X,⊤))
-    (s : σ → (O X ⟶ M)) (hcover : (⨆ i, SectionOpens.isoOpen (s i)) = ⊤)
-    (U : Scheme.OpenCover.{u,u} X) (e : ∀ i, M.restrict (U.f i) ≅ O (U.X i))
-    (a : U.I₀ → σ)
-    (ha : ∀ i, coefficient (e i) (restrictSection (U.f i) (s (a i))) = 1)
-    (g : X ⟶ Proj (MvPolynomial.homogeneousSubmodule σ K))
-    (hg : ∀ i, coordinatesMap (U.X i) ((U.f i).appTop.hom.comp k)
-      (fun j => coefficient (e i) (restrictSection (U.f i) (s j))) (a i) (ha i) = U.f i ≫ g) : sectionsMorphism k s hcover = g := by
+open OAI.PiExponentSeshadri.Projective
 
-  refine (sectionsMorphism_eq_framedAtlas k s hcover U e a ha).trans ?_
+private theorem H1_proof : OMA.R_arxiv_1807_02955_R1_H2_R1_H2_R1.H1 := by
+  intro K σ _ X M k s hcover U e a ha g hg
+  rw [sectionsMorphism_eq_framedAtlas k s hcover U e a ha]
   apply U.hom_ext
   intro i
   exact (CoordinateAtlas.cover_morphism (atlasOfFramedSections k s U e a ha) i).trans (hg i)
 
-end OAI.PiExponentSeshadri.Projective
+end OMA.P_arxiv_1807_02955_R1_H2_R1_H2_R1_H1
 
-theorem OMA.solution : OMA.R_arxiv_1807_02955_R1_H2_R1_H2_R1.H1 := by
-  exact @OAI.PiExponentSeshadri.Projective._proof_2.{0}
+theorem OMA.solution : OMA.R_arxiv_1807_02955_R1_H2_R1_H2_R1.H1 :=
+  OMA.P_arxiv_1807_02955_R1_H2_R1_H2_R1_H1.H1_proof

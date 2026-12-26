@@ -19,7 +19,5 @@ theorem OMA.A (n : ℕ) : a (n + 1) = (w n).2 := by
 
 open PowerSeries OMA in
 theorem OMA.solution : type_of% @OMA.S_oeis_a192748.main := by
-  rw [show ((X ^ 2 + X - 1) * (X - 1) ^ 2 : ℚ⟦X⟧) = X ^ 4 - X ^ 3 - 2 * X ^ 2 + 3 * X - 1 by ring,
-    show ((1 - X) * (1 - X - X ^ 2) : ℚ⟦X⟧) = 1 - 2 * X + X ^ 3 by ring]
-  constructor <;> ext (_ | _ | _ | _ | _ | n) <;> simp [pow_succ, mul_sub, mul_add, add_mul, ← mul_assoc,
-    coeff_succ_mul_X, coeff_succ_X_mul, coeff_X, coeff_mul_C, ← map_ofNat (C : ℚ →+* _), A, w] <;> ring
+  constructor <;> ext (_ | _ | _ | _ | _ | n) <;> simp [pow_succ, mul_sub, mul_add, add_mul, sub_mul, ← mul_assoc,
+    coeff_succ_mul_X, coeff_succ_X_mul, coeff_X, A, w] <;> ring
