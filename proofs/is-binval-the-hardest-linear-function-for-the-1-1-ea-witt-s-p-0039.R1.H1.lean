@@ -200,6 +200,14 @@ private lemma bs_ne_all_true (b0 b1 b2 : Bool) (h : (b0, b1, b2) ≠ (true, true
   dsimp [bs] at h0 h1 h2
   simp [h0, h1, h2]
 
+private lemma bs_eq_all_true_iff (b0 b1 b2 : Bool) :
+    bs b0 b1 b2 = (fun _ => true) ↔ b0 = true ∧ b1 = true ∧ b2 = true := by
+  constructor
+  · intro h
+    exact ⟨congrFun h 0, congrFun h 1, congrFun h 2⟩
+  · rintro ⟨rfl, rfl, rfl⟩
+    exact bs_true_eq
+
 private lemma sum_fin3_bool {α : Type*} [AddCommMonoid α] (g : (Fin 3 → Bool) → α) :
     ∑ x : Fin 3 → Bool, g x =
       g (bs false false false) + g (bs true false false) +
@@ -386,23 +394,25 @@ private lemma surv_eq_om3 {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ w 1
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       rw [hx]
       cases x 0 <;> cases x 1 <;> cases x 2 <;>
-        simp [surv, om3, hw3, bs_true_eq, bs_ne_all_true _ _ _ (by decide)]
+        simp [surv, om3, hw3, bs, bs_eq_all_true_iff]
   | t + 1, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       rw [hx]
       simp only [surv, sum_fin3_bool, mut3]
       simp_rw [surv_eq_om3 hw0 h01 h12 hc t, hw3_step_eq_max hw0 h01 h12 hc]
-      cases x 0 <;> cases x 1 <;> cases x 2 <;>
-        (simp only [hw3, bs, om3, om3_three, Bool.false_eq_true, if_false, if_true]
-         norm_num
-         ring)
+      cases x 0 <;> cases x 1 <;> cases x 2
+      all_goals simp only [hw3, bs, Bool.false_eq_true, if_false, if_true]
+      all_goals norm_num [om3_three]
+      all_goals rw [show 1 + t = t + 1 from Nat.add_comm 1 t]
+      all_goals dsimp only [om3]
+      all_goals ring
 
 private lemma om3_le_bv3 : ∀ t x, om3 t (hw3 x) ≤ surv (binVal (n := 3)) (1 / 3) t x
   | 0, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       rw [hx]
       cases x 0 <;> cases x 1 <;> cases x 2 <;>
-        simp [surv, om3, hw3, bs_true_eq, bs_ne_all_true _ _ _ (by decide)]
+        simp [surv, om3, hw3, bs, bs_eq_all_true_iff]
   | t + 1, x => by
       have hx : x = bs (x 0) (x 1) (x 2) := by funext i; fin_cases i <;> rfl
       have ih : ∀ y, om3 t (hw3 y) ≤ surv (binVal (n := 3)) (1 / 3) t y :=
@@ -410,7 +420,9 @@ private lemma om3_le_bv3 : ∀ t x, om3 t (hw3 x) ≤ surv (binVal (n := 3)) (1 
       rcases surv_bv3_props t with ⟨h7, h5, h6, h12, _, _, h34⟩
       obtain ⟨_, h21, _⟩ := om3_mono t
       have h5' : om3 t 2 ≤ (23 / 27 : ℝ) ^ t := by
-        simpa [hw3, bs, h5] using ih (bs true false true)
+        have h := ih (bs true false true)
+        rw [show hw3 (bs true false true) = 2 by rfl, h5] at h
+        exact h
       have h0' : om3 t 0 ≤ surv (binVal (n := 3)) (1 / 3) t (bs false false false) := by
         simpa [hw3, bs] using ih (bs false false false)
       have h1' : om3 t 1 ≤ surv (binVal (n := 3)) (1 / 3) t (bs true false false) := by
@@ -468,34 +480,58 @@ private lemma case_n3_sorted {w : Fin 3 → ℝ} (hw0 : 0 < w 0) (h01 : w 0 ≤ 
         repeat' apply add_le_add
         all_goals exact hterm _ _ _ _ _ _
 
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/5dfc339dcea0c21f1dbbb7929338923da412da9b/proofs/mo-161481.lean#L432-L474 (via LTS Wiki)
+private lemma exists_sort_fin3 (u : Fin 3 → ℝ) :
+    ∃ π : Equiv.Perm (Fin 3), u (π.symm 2) ≤ u (π.symm 1) ∧ u (π.symm 1) ≤ u (π.symm 0) := by
+  by_cases h01 : u 1 ≤ u 0
+  · by_cases h12 : u 2 ≤ u 1
+    · exact ⟨1, h12, h01⟩
+    · by_cases h02 : u 2 ≤ u 0
+      · refine ⟨Equiv.swap 1 2, ?_, ?_⟩
+        · have e2 : (Equiv.swap (1 : Fin 3) 2).symm 2 = 1 := by decide
+          have e1 : (Equiv.swap (1 : Fin 3) 2).symm 1 = 2 := by decide
+          rw [e2, e1]; linarith
+        · have e1 : (Equiv.swap (1 : Fin 3) 2).symm 1 = 2 := by decide
+          have e0 : (Equiv.swap (1 : Fin 3) 2).symm 0 = 0 := by decide
+          rw [e1, e0]; exact h02
+      · refine ⟨Equiv.swap 0 1 * Equiv.swap 1 2, ?_, ?_⟩
+        · have e2 : (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2).symm 2 = 1 := by decide
+          have e1 : (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2).symm 1 = 0 := by decide
+          rw [e2, e1]; exact h01
+        · have e1 : (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2).symm 1 = 0 := by decide
+          have e0 : (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2).symm 0 = 2 := by decide
+          rw [e1, e0]; linarith
+  · by_cases h02 : u 2 ≤ u 0
+    · refine ⟨Equiv.swap 0 1, ?_, ?_⟩
+      · have e2 : (Equiv.swap (0 : Fin 3) 1).symm 2 = 2 := by decide
+        have e1 : (Equiv.swap (0 : Fin 3) 1).symm 1 = 0 := by decide
+        rw [e2, e1]; exact h02
+      · have e1 : (Equiv.swap (0 : Fin 3) 1).symm 1 = 0 := by decide
+        have e0 : (Equiv.swap (0 : Fin 3) 1).symm 0 = 1 := by decide
+        rw [e1, e0]; linarith
+    · by_cases h12 : u 2 ≤ u 1
+      · refine ⟨Equiv.swap 1 2 * Equiv.swap 0 1, ?_, ?_⟩
+        · have e2 : (Equiv.swap (1 : Fin 3) 2 * Equiv.swap 0 1).symm 2 = 0 := by decide
+          have e1 : (Equiv.swap (1 : Fin 3) 2 * Equiv.swap 0 1).symm 1 = 2 := by decide
+          rw [e2, e1]; linarith
+        · have e1 : (Equiv.swap (1 : Fin 3) 2 * Equiv.swap 0 1).symm 1 = 2 := by decide
+          have e0 : (Equiv.swap (1 : Fin 3) 2 * Equiv.swap 0 1).symm 0 = 1 := by decide
+          rw [e1, e0]; exact h12
+      · refine ⟨Equiv.swap 0 2, ?_, ?_⟩
+        · have e2 : (Equiv.swap (0 : Fin 3) 2).symm 2 = 0 := by decide
+          have e1 : (Equiv.swap (0 : Fin 3) 2).symm 1 = 1 := by decide
+          rw [e2, e1]; linarith
+        · have e1 : (Equiv.swap (0 : Fin 3) 2).symm 1 = 1 := by decide
+          have e0 : (Equiv.swap (0 : Fin 3) 2).symm 0 = 2 := by decide
+          rw [e1, e0]; linarith
+
 /-- Dimension 3: sort the weights and apply `case_n3_sorted`. -/
 private lemma case_n3 (w : Fin 3 → ℝ) (hw : ∀ i, 0 < w i) (t : ℕ) :
     tail (linear w) (1 / (3 : ℕ)) t ≤ tail (binVal (n := 3)) (1 / (3 : ℕ)) t := by
-  have hex_perm : ∃ σ : Equiv.Perm (Fin 3), w (σ 0) ≤ w (σ 1) ∧ w (σ 1) ≤ w (σ 2) := by
-    by_cases h01 : w 0 ≤ w 1
-    · by_cases h12 : w 1 ≤ w 2
-      · exact ⟨Equiv.refl _, h01, h12⟩
-      · by_cases h02 : w 0 ≤ w 2
-        · exact ⟨Equiv.swap 1 2, h02, le_of_not_ge h12⟩
-        · refine ⟨Equiv.swap 0 1 * Equiv.swap 0 2, ?_, ?_⟩
-          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 0 = 2 by decide,
-                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 1 = 0 by decide]
-            exact le_of_not_ge h02
-          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 1 = 0 by decide,
-                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 0 2) 2 = 1 by decide]
-            exact h01
-    · by_cases h02 : w 0 ≤ w 2
-      · exact ⟨Equiv.swap 0 1, le_of_not_ge h01, h02⟩
-      · by_cases h12 : w 1 ≤ w 2
-        · refine ⟨Equiv.swap 0 1 * Equiv.swap 1 2, ?_, ?_⟩
-          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 0 = 1 by decide,
-                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 1 = 2 by decide]
-            exact h12
-          · rw [show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 1 = 2 by decide,
-                show (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) 2 = 0 by decide]
-            exact le_of_not_ge h02
-        · exact ⟨Equiv.swap 0 2, le_of_not_ge h12, le_of_not_ge h01⟩
-  obtain ⟨σ, h01, h12⟩ := hex_perm
+  obtain ⟨π, h21, h10⟩ := exists_sort_fin3 (fun i => -w i)
+  let σ : Equiv.Perm (Fin 3) := π.symm
+  have h01 : w (σ 0) ≤ w (σ 1) := by dsimp [σ]; linarith
+  have h12 : w (σ 1) ≤ w (σ 2) := by dsimp [σ]; linarith
   rw [← tail_comp_perm w σ (1 / (3 : ℕ)) t, tail_eq_sum_surv, tail_eq_sum_surv]
   gcongr with x _
   have h := case_n3_sorted (w := w ∘ σ) (hw (σ 0)) h01 h12 t x
