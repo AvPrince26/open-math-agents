@@ -1,105 +1,70 @@
+-- Credit: @ZenimXD
+-- Source: https://en.wikipedia.org/wiki/Online_matrix-vector_multiplication_problem
+
 import OMAReductions.R_wpc_omv_conjecture_R3
-
-/-!
-# Proof of `OMA.R_wpc_omv_conjecture_R3.H1`
-
-Finite sampling / Chernoff-type counting lemma (purely integral):
-assign weight `w(r) = 2` if `p x r = false` and `1` otherwise.
-For each `x`, `∑ u : Fin (2 * k) → R, ∏ i, w (u i) = (N + q)^(2k)`, where `3q ≤ N`,
-so `9^k * |bad x| ≤ 8^k * N^(2k)`. Summing over `x : X` with `|X| * 8^k < 9^k` yields
-`|⋃ x, bad x| < N^(2k)`, hence a good tuple `u` exists.
--/
-
-theorem OMA.solution : OMA.R_wpc_omv_conjecture_R3.H1 := by
+open Finset
+private theorem sample
+    (X R : Type) [Fintype X] [Fintype R] [Nonempty R]
+    (p : X → R → Bool) (k : ℕ)
+    (hk : Fintype.card X * 8^k < 9^k)
+    (hp : ∀ x, 2 * Fintype.card R ≤ 3 * (univ.filter fun r => p x r = true).card) :
+    ∃ u : Fin (2*k) → R, ∀ x, (univ.filter fun i => p x (u i) = false).card < k := by
   classical
-  intro X R _ _ _ p k hX hp
-  let U := Fin (2 * k) → R
-  let bad (x : X) : Finset U :=
-    Finset.univ.filter fun u => k ≤ (Finset.univ.filter fun i => p x (u i) = false).card
-  have hbad_le : ∀ x : X, 9 ^ k * (bad x).card ≤ 8 ^ k * (Fintype.card R) ^ (2 * k) := by
-    intro x
-    let N := Fintype.card R
-    let q := (Finset.univ.filter fun r => p x r = false).card
-    have hq_add : (Finset.univ.filter fun r => p x r = true).card + q = N := by
-      have hpart := Finset.sum_filter_add_sum_filter_not (Finset.univ : Finset R)
-        (fun r => p x r = true) (fun _ => (1 : ℕ))
-      have hfilt : (Finset.univ.filter fun r => ¬ p x r = true) =
-          Finset.univ.filter fun r => p x r = false := by
-        ext r; simp
-      rw [hfilt] at hpart
-      simpa [q, N] using hpart
-    have h3q : 3 * q ≤ N := by
-      have := hp x
-      omega
-    let w : R → ℕ := fun r => if p x r = false then 2 else 1
-    have hsum_w : ∑ r : R, w r = N + q := by
-      calc ∑ r : R, w r
-          = ∑ r : R, (1 + if p x r = false then 1 else 0) :=
-            Finset.sum_congr rfl fun r _ => by dsimp [w]; split_ifs <;> rfl
-        _ = (∑ _r : R, 1) + ∑ r : R, (if p x r = false then 1 else 0) := Finset.sum_add_distrib
-        _ = N + q := by simp [N, q]
-    have hprod_eq : ∀ u : U,
-        ∏ i : Fin (2 * k), w (u i) = 2 ^ (Finset.univ.filter fun i => p x (u i) = false).card := by
-      intro u
-      rw [← Finset.prod_filter_mul_prod_filter_not (s := (Finset.univ : Finset (Fin (2 * k))))
-        (p := fun i => p x (u i) = false)]
-      have h1 : ∏ i ∈ Finset.univ.filter (fun i => p x (u i) = false), w (u i) =
-          2 ^ (Finset.univ.filter fun i => p x (u i) = false).card := by
-        rw [Finset.prod_congr rfl (g := fun _ => (2 : ℕ))
-          (fun i hi => by simp [w, (Finset.mem_filter.mp hi).2])]
-        simp
-      have h2 : ∏ i ∈ Finset.univ.filter (fun i => ¬ p x (u i) = false), w (u i) = 1 :=
-        Finset.prod_eq_one fun i hi => by simp [w, (Finset.mem_filter.mp hi).2]
-      rw [h1, h2, mul_one]
-    have hsum_all : ∑ u : U, ∏ i : Fin (2 * k), w (u i) = (N + q) ^ (2 * k) := by
-      rw [← Fintype.prod_sum (fun (_ : Fin (2 * k)) (r : R) => w r)]
-      simp [hsum_w]
-    have hmarkov : 2 ^ k * (bad x).card ≤ (N + q) ^ (2 * k) := by
-      rw [← hsum_all]
-      calc 2 ^ k * (bad x).card
-          = ∑ _u ∈ bad x, 2 ^ k := by simp [mul_comm]
-        _ ≤ ∑ u ∈ bad x, ∏ i : Fin (2 * k), w (u i) := by
-            refine Finset.sum_le_sum fun u hu => ?_
-            rw [hprod_eq u]
-            exact Nat.pow_le_pow_right (by omega) (Finset.mem_filter.mp hu).2
-        _ ≤ ∑ u : U, ∏ i : Fin (2 * k), w (u i) :=
-            Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-    have h9 : 9 ^ k * (2 ^ k * (bad x).card) ≤ 2 ^ k * (8 ^ k * N ^ (2 * k)) := by
-      calc 9 ^ k * (2 ^ k * (bad x).card)
-          ≤ 9 ^ k * (N + q) ^ (2 * k) := Nat.mul_le_mul_left _ hmarkov
-        _ = (3 * (N + q)) ^ (2 * k) := by
-            rw [mul_pow, pow_mul 3, show (3 : ℕ) ^ 2 = 9 by decide]
-        _ ≤ (4 * N) ^ (2 * k) := Nat.pow_le_pow_left (by omega) _
-        _ = 2 ^ k * (8 ^ k * N ^ (2 * k)) := by
-            rw [mul_pow, pow_mul 4, show (4 : ℕ) ^ 2 = 2 * 8 by decide, mul_pow, mul_assoc]
-    have h2pos : 0 < 2 ^ k := by positivity
-    exact Nat.le_of_mul_le_mul_left (by linarith) h2pos
-  have hunion : (Finset.univ.biUnion bad).card < Fintype.card U := by
-    have hNpos : 0 < (Fintype.card R) ^ (2 * k) := by positivity
-    have hle : 9 ^ k * (Finset.univ.biUnion bad).card ≤
-        Fintype.card X * 8 ^ k * (Fintype.card R) ^ (2 * k) := by
-      calc 9 ^ k * (Finset.univ.biUnion bad).card
-          ≤ 9 ^ k * ∑ x : X, (bad x).card :=
-            Nat.mul_le_mul_left _ Finset.card_biUnion_le
-        _ = ∑ x : X, 9 ^ k * (bad x).card := Finset.mul_sum ..
-        _ ≤ ∑ _x : X, 8 ^ k * (Fintype.card R) ^ (2 * k) :=
-            Finset.sum_le_sum fun x _ => hbad_le x
-        _ = Fintype.card X * 8 ^ k * (Fintype.card R) ^ (2 * k) := by
-            simp [mul_assoc]
-    have hlt : 9 ^ k * (Finset.univ.biUnion bad).card < 9 ^ k * (Fintype.card R) ^ (2 * k) :=
-      lt_of_le_of_lt hle (Nat.mul_lt_mul_of_pos_right hX hNpos)
-    have hcardU : Fintype.card U = (Fintype.card R) ^ (2 * k) := by
-      simp [U]
-    rw [hcardU]
-    exact Nat.lt_of_mul_lt_mul_left hlt
-  have hne : (Finset.univ \ Finset.univ.biUnion bad).Nonempty := by
-    rw [Finset.nonempty_iff_ne_empty]
-    intro hemp
-    have hsub : (Finset.univ : Finset U) ⊆ Finset.univ.biUnion bad :=
-      Finset.sdiff_eq_empty_iff_subset.mp hemp
-    exact hunion.not_ge (Finset.card_le_card hsub)
-  obtain ⟨u, hu⟩ := hne
-  refine ⟨u, fun x => ?_⟩
-  have hnot : u ∉ bad x := fun h =>
-    (Finset.mem_sdiff.mp hu).2 (Finset.mem_biUnion.mpr ⟨x, Finset.mem_univ x, h⟩)
-  simpa [bad] using hnot
+  let w (x : X) (r : R) : ℚ := if p x r = false then 2 else 1
+  have wn x r : 0 ≤ w x r := by dsimp [w]; split <;> norm_num
+  have ws (x : X) : (∑ r, w x r) ≤ (4 / 3 : ℚ) * Fintype.card R := by
+    have eqw (r) : w x r = 2 - (if p x r = true then 1 else 0) := by
+      cases h : p x r <;> simp [w, h] ; norm_num
+    simp_rw [eqw, Finset.sum_sub_distrib]
+    rw [← Finset.sum_filter]
+    simp only [sum_const, card_univ, nsmul_eq_mul, mul_one]
+    have hh : (2 : ℚ) * Fintype.card R ≤ 3 * (univ.filter fun r => p x r = true).card := by
+      exact_mod_cast hp x
+    linarith
+  let W (x : X) (u : Fin (2*k) → R) : ℚ := ∏ i, w x (u i)
+  have Wn x u : 0 ≤ W x u := Finset.prod_nonneg (fun i _ => wn x (u i))
+  have Wbad x u (h : k ≤ (univ.filter fun i => p x (u i) = false).card) :
+      (2 : ℚ)^k ≤ W x u := by
+    have eqw (i) : w x (u i) = if p x (u i) = false then (2 : ℚ) else 1 := rfl
+    simp only [W, eqw, Finset.prod_ite, prod_const, one_pow, mul_one]
+    exact pow_le_pow_right₀ (by norm_num) h
+  have Wsum x : (∑ u, W x u) ≤ ((4 / 3 : ℚ) * Fintype.card R)^(2*k) := by
+    rw [show (∑ u, W x u) = (∑ r, w x r)^(2*k) by
+      simp [W, ← Fintype.prod_sum]]
+    exact pow_le_pow_left₀ (Finset.sum_nonneg (fun r _ => wn x r)) (ws x) _
+  by_contra! h
+  have low : (Fintype.card (Fin (2*k) → R) : ℚ) * 2^k ≤ ∑ u, ∑ x, W x u := by
+    calc
+      _ = ∑ _u : Fin (2*k) → R, (2 : ℚ)^k := by simp
+      _ ≤ _ := Finset.sum_le_sum (by
+        intro u _
+        obtain ⟨x, hx⟩ := h u
+        exact (Wbad x u hx).trans (Finset.single_le_sum (fun y _ => Wn y u) (mem_univ x)))
+  rw [Finset.sum_comm] at low
+  have up : (∑ x, ∑ u, W x u) ≤ (Fintype.card X : ℚ) *
+      ((4 / 3 : ℚ) * Fintype.card R)^(2*k) := by
+    calc
+      _ ≤ ∑ _x : X, ((4 / 3 : ℚ) * Fintype.card R)^(2*k) :=
+        Finset.sum_le_sum (fun x _ => Wsum x)
+      _ = _ := by simp
+  have hh := low.trans up
+  simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at hh
+  have hr : (0 : ℚ) < Fintype.card R := by exact_mod_cast Fintype.card_pos
+  have hk' : (Fintype.card X : ℚ) * 8^k < 9^k := by exact_mod_cast hk
+  exfalso
+  have : (Fintype.card X : ℚ) * ((4 / 3 : ℚ) * Fintype.card R)^(2*k) <
+      (Fintype.card R : ℚ)^(2*k) * 2^k := by
+    have hh' : (Fintype.card X : ℚ) * (16 / 9 : ℚ)^k < 2^k := by
+      rw [div_pow]
+      rw [← mul_div_assoc, div_lt_iff₀ (by positivity : (0 : ℚ) < 9^k)]
+      rw [show (16 : ℚ)^k = 2^k * 8^k by rw [← mul_pow]; norm_num]
+      nlinarith [mul_lt_mul_of_pos_left hk' (by positivity : (0 : ℚ) < 2^k)]
+    have := mul_lt_mul_of_pos_right hh' (pow_pos hr (2*k))
+    calc
+      _ = (Fintype.card X : ℚ) * (16/9 : ℚ)^k * (Fintype.card R : ℚ)^(2*k) := by
+        rw [mul_pow, pow_mul (4 / 3 : ℚ), show (4 / 3 : ℚ)^2 = 16/9 by norm_num]
+        ring
+      _ < _ := by simpa [mul_comm, mul_left_comm, mul_assoc] using this
+  exact (not_lt_of_ge hh) this
+
+theorem OMA.solution : OMA.R_wpc_omv_conjecture_R3.H1 := sample
