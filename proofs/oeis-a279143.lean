@@ -85,17 +85,17 @@ lemma translate (a:ℕ->ℤ) (s:List ℤ) (d:Den) (p:Num)
  apply congrArg (fun z:ℤ => (z:ℚ))
  by_cases hn:n<16
  · have hm (j:ℕ):lag a n j=lag (fun i => (s[i]?).getD 0) n j:=by
-   simp only [lag,ha (n-j) (by omega)]
-  unfold Den.action
-  simp only [hm,ha n hn]
-  exact hp ⟨n,hn⟩
+    simp only [lag,ha (n-j) (by omega)]
+   unfold Den.action
+   simp only [hm,ha n hn]
+   exact hp ⟨n,hn⟩
  · have hm (j:ℕ) (hj:j≤12):lag a n j=a (n-j):=
-   if_pos (by omega)
-  have hz (j:ℕ) (hj:j≤15):delta n j=0:=
-   if_neg (by omega)
-  simp (disch:=decide) only [Den.action,Num.atIndex,hm,hz,mul_zero,add_zero,
-   sub_zero,hr n (by omega)]
-  ring
+    if_pos (by omega)
+   have hz (j:ℕ) (hj:j≤15):delta n j=0:=
+    if_neg (by omega)
+   simp (disch:=decide) only [Den.action,Num.atIndex,hm,hz,mul_zero,add_zero,
+    sub_zero,hr n (by omega)]
+   ring
 set_option maxHeartbeats 800000 in
 lemma gf143 (a:ℕ->ℤ)
   (ha:∀ n:ℕ,n<16->a n=(start143[n]?).getD 0)
@@ -202,13 +202,13 @@ lemma correction_eq (i:Row) (n:ℕ) (hn:4≤ n):
  | ind n ih =>
   by_cases h:n<16
   · have ht:=correction_table i ⟨n-4,by omega⟩
-   change correction i (n-4+4)=c i (n-4+4+8) at ht
-   rwa [show n-4+4=n by omega] at ht
+    change correction i (n-4+4)=c i (n-4+4+8) at ht
+    rwa [show n-4+4=n by omega] at ht
   · have ht:=correction_period i (n-6) (by omega)
-   rw [show n-6+6=n by omega,ih (n-6) (by omega) (by omega)] at ht
-   rw [ht]
-   unfold c
-   rw [show (n-6+8)%6=(n+8)%6 by omega]
+    rw [show n-6+6=n by omega,ih (n-6) (by omega) (by omega)] at ht
+    rw [ht]
+    unfold c
+    rw [show (n-6+8)%6=(n+8)%6 by omega]
 lemma weight_tail (i:Row) (n x:ℕ):
   weight i (n+8) (9+x)=(v i)^8*weight i n (x+1):=by
  unfold weight
@@ -298,7 +298,7 @@ structure Rules (a:Field):Prop where
 def cell (code:Nat):Nat->Int->Int->Bool
  | 0 => fun i j => decide (i=0∧j=0)
  | t+1 => fun i j => code.testBit ((cell code t i j).toNat+2*((cell code t (i+1) j).toNat +
-  (cell code t (i-1) j).toNat+(cell code t i (j+1)).toNat+(cell code t i (j-1)).toNat))
+          (cell code t (i-1) j).toNat+(cell code t i (j+1)).toNat+(cell code t i (j-1)).toNat))
 abbrev A:=cell 137
 def raw (b l r u v:Bool):=Nat.testBit 137
  (b.toNat+2*(r.toNat+l.toNat+u.toNat+v.toNat))
@@ -442,9 +442,9 @@ lemma L_step (n:Nat) (v:Int):
  rw [L_step_raw]
  by_cases h:v%2=(n:Int)%2
  · rw [L_parity n (v-1) (by omega),L_parity n (v+1) (by omega)]
-  simp
+   simp
  · rw [L_parity n v h]
-  simp
+   simp
 set_option maxHeartbeats 1000000 in
 lemma L_pow (k n:Nat) (v:Int):
   L (n+2^k) v=(L n (v-↑(2^k:Nat))^^L n (v+↑(2^k:Nat))):=by
@@ -471,9 +471,9 @@ lemma L_full (k:Nat) (v:Int)
   rw [show 2^k*2-1=2^k-1+2^k by omega,L_pow]
   by_cases hv:0< v
   · rw [ih _ (by omega) (by omega) (by omega),L_ext _ _ (by omega)]
-   decide
+    decide
   · rw [L_ext _ (v-↑(2^k:Nat)) (by omega),ih _ (by omega) (by omega) (by omega)]
-   decide
+    decide
 set_option maxHeartbeats 1000000 in
 lemma start_row (k K:Nat) (hk:K=2^(k+1)) (v:Int)
   (h:v≤ K) (j:-(K:Int)≤ v):
@@ -482,12 +482,12 @@ lemma start_row (k K:Nat) (hk:K=2^(k+1)) (v:Int)
  have ht:0< K:=by rw [hk];exact Nat.pow_pos (by decide)
  by_cases ho:v%2=0
  · have hp:=L_parity (K-1) v (by omega)
-  simp only [L,Bool.not_eq_false'] at hp
-  rw [hp,B,decide_eq_true ho]
+   simp only [L,Bool.not_eq_false'] at hp
+   rw [hp,B,decide_eq_true ho]
  · have hp:=L_full (k+1) v (by omega) (by omega) (by omega)
-  rw [← hk] at hp
-  simp only [L,Bool.not_eq_true'] at hp
-  rw [hp,B,decide_eq_false ho]
+   rw [← hk] at hp
+   simp only [L,Bool.not_eq_true'] at hp
+   rw [hp,B,decide_eq_false ho]
 set_option maxHeartbeats 1000000 in
 lemma quiet (t:Nat) (u v:Int)
   (hm:(D t u v&&D t u (v-1))=false)
@@ -822,8 +822,8 @@ lemma cycle_bit {p w:Nat} (hp:0< p) (hw:w<2^p) (m t:Nat) (ht:t< m*p):
   by_cases h:t< p
   · rw [if_pos h,Nat.mod_eq_of_lt h]
   · rw [if_neg h,Nat.mod_eq_sub_mod (show t≥ p by omega)]
-   rw [Nat.succ_mul] at ht
-   exact ih _ (by omega)
+    rw [Nat.succ_mul] at ht
+    exact ih _ (by omega)
 structure Wave where
  cut:Nat
  period:Nat
@@ -840,12 +840,12 @@ lemma Wave.word_bit (v:Wave) (hp:0< v.period) (n t:Nat) (ht:t< n):
  by_cases h:t< v.cut
  · rw [if_pos h,if_pos h,Nat.testBit_mod_two_pow,decide_eq_true h,Bool.true_and]
  · have ht':t-v.cut< (n/v.period+1)*v.period:=by
-   have hdiv:=Nat.mod_add_div' n v.period
-   have hm:=Nat.mod_lt n hp
-   rw [Nat.succ_mul]
-   omega
-  rw [if_neg h,if_neg h,cycle_bit hp (Nat.mod_lt _ (Nat.two_pow_pos _)) _ _ ht',
-   Nat.testBit_mod_two_pow,decide_eq_true (Nat.mod_lt _ hp),Bool.true_and,Nat.testBit_shiftRight]
+    have hdiv:=Nat.mod_add_div' n v.period
+    have hm:=Nat.mod_lt n hp
+    rw [Nat.succ_mul]
+    omega
+   rw [if_neg h,if_neg h,cycle_bit hp (Nat.mod_lt _ (Nat.two_pow_pos _)) _ _ ht',
+    Nat.testBit_mod_two_pow,decide_eq_true (Nat.mod_lt _ hp),Bool.true_and,Nat.testBit_shiftRight]
 lemma Wave.periodic (v:Wave) {t L:Nat} (ht:v.cut≤ t) (hd:v.period ∣ L):
   v.bit (t+L)=v.bit t:=by
  rcases hd with ⟨k,rfl⟩
@@ -859,7 +859,7 @@ lemma of_period {H L:Nat} (hL:0< L) (P:Nat->Prop)
   by_cases h:t< H+L
   · exact init t h
   · have h':=step (t-L) (by omega) (ih _ (by omega))
-   rwa [Nat.sub_add_cancel (by omega:L≤ t)] at h'
+    rwa [Nat.sub_add_cancel (by omega:L≤ t)] at h'
 def Wave.compat (H L:Nat) (v:Wave):Bool:=
  decide (v.cut≤ H∧0< v.period∧v.period ∣ L)
 def checkWaves (H L:Nat) (a b c d e f g h i:Wave):Bool:=
@@ -879,23 +879,23 @@ lemma checkWaves_sound {H L:Nat} {a b c d e f g h i:Wave}
    rule (a.bit u) (b.bit u) (c.bit u) (d.bit u) (e.bit u)
     (f.bit u) (g.bit u) (h.bit u) (i.bit u) (e.bit (u+1))) ?_ ?_ t
  · intro u hu
-  have ht:=check_prefix hz u hu
-  have h0:u< H+L+2:=by omega
-  rw [e.word_bit he.2.1 (H+L+2) (u+2) (by omega),a.word_bit ha.2.1 _ _ h0,
-   b.word_bit hb.2.1 _ _ h0,c.word_bit hc.2.1 _ _ h0,d.word_bit hd.2.1 _ _ h0,
-   e.word_bit he.2.1 _ _ h0,f.word_bit hf.2.1 _ _ h0,g.word_bit hg.2.1 _ _ h0,
-   h.word_bit hh.2.1 _ _ h0,i.word_bit hi.2.1 _ _ h0,
-   e.word_bit he.2.1 (H+L+2) (u+1) (by omega)] at ht
-  exact ht
+   have ht:=check_prefix hz u hu
+   have h0:u< H+L+2:=by omega
+   rw [e.word_bit he.2.1 (H+L+2) (u+2) (by omega),a.word_bit ha.2.1 _ _ h0,
+    b.word_bit hb.2.1 _ _ h0,c.word_bit hc.2.1 _ _ h0,d.word_bit hd.2.1 _ _ h0,
+    e.word_bit he.2.1 _ _ h0,f.word_bit hf.2.1 _ _ h0,g.word_bit hg.2.1 _ _ h0,
+    h.word_bit hh.2.1 _ _ h0,i.word_bit hi.2.1 _ _ h0,
+    e.word_bit he.2.1 (H+L+2) (u+1) (by omega)] at ht
+   exact ht
  · intro u hu hstep
-  rw [show u+L+2=u+2+L by omega,show u+L+1=u+1+L by omega,
-   e.periodic (by omega:e.cut≤ u+2) he.2.2,a.periodic (Nat.le_trans ha.1 hu) ha.2.2,
-   b.periodic (Nat.le_trans hb.1 hu) hb.2.2,c.periodic (Nat.le_trans hc.1 hu) hc.2.2,
-   d.periodic (Nat.le_trans hd.1 hu) hd.2.2,e.periodic (Nat.le_trans he.1 hu) he.2.2,
-   f.periodic (Nat.le_trans hf.1 hu) hf.2.2,g.periodic (Nat.le_trans hg.1 hu) hg.2.2,
-   h.periodic (Nat.le_trans hh.1 hu) hh.2.2,i.periodic (Nat.le_trans hi.1 hu) hi.2.2,
-   e.periodic (by omega:e.cut≤ u+1) he.2.2]
-  exact hstep
+   rw [show u+L+2=u+2+L by omega,show u+L+1=u+1+L by omega,
+    e.periodic (by omega:e.cut≤ u+2) he.2.2,a.periodic (Nat.le_trans ha.1 hu) ha.2.2,
+    b.periodic (Nat.le_trans hb.1 hu) hb.2.2,c.periodic (Nat.le_trans hc.1 hu) hc.2.2,
+    d.periodic (Nat.le_trans hd.1 hu) hd.2.2,e.periodic (Nat.le_trans he.1 hu) he.2.2,
+    f.periodic (Nat.le_trans hf.1 hu) hf.2.2,g.periodic (Nat.le_trans hg.1 hu) hg.2.2,
+    h.periodic (Nat.le_trans hh.1 hu) hh.2.2,i.periodic (Nat.le_trans hi.1 hu) hi.2.2,
+    e.periodic (by omega:e.cut≤ u+1) he.2.2]
+   exact hstep
 def trajectory (mask:Nat) (correction:Nat->Nat):Nat->Nat × Nat:=
  Nat.rec (motive:=fun _ => Nat × Nat) (mask,0) fun t pair =>
   (pair.2,advance mask pair.1 pair.2 0 ^^^ correction t)
@@ -959,15 +959,15 @@ lemma isolate (x y k n:Nat) (hk:k<324):
   Nat.testBit_two_pow_mul_add (reps 325 n) h1 j,Nat.testBit_two_pow_mul_add ((x >>> k) &&& reps 325 n) hd j]
  by_cases h:j<325
  · rw [if_pos h,if_pos h]
-  by_cases hz:j=0
-  · subst j
-   simp only [Nat.add_zero,if_pos (show k<325 by omega),Nat.testBit_mod_two_pow,
-    decide_eq_true hk,Bool.true_and,Nat.testBit_one_zero,Bool.and_true,
-    Nat.testBit_bool_toNat,decide_true]
-  · have hj:Nat.testBit 1 j=false:=by
-    apply Bool.eq_false_iff.mpr
-    exact fun e => hz (Nat.testBit_one_eq_true_iff_self_eq_zero.mp e)
-   rw [hj,Bool.and_false,Nat.testBit_bool_toNat,decide_eq_false hz,Bool.false_and]
+   by_cases hz:j=0
+   · subst j
+     simp only [Nat.add_zero,if_pos (show k<325 by omega),Nat.testBit_mod_two_pow,
+      decide_eq_true hk,Bool.true_and,Nat.testBit_one_zero,Bool.and_true,
+      Nat.testBit_bool_toNat,decide_true]
+   · have hj:Nat.testBit 1 j=false:=by
+      apply Bool.eq_false_iff.mpr
+      exact fun e => hz (Nat.testBit_one_eq_true_iff_self_eq_zero.mp e)
+     rw [hj,Bool.and_false,Nat.testBit_bool_toNat,decide_eq_false hz,Bool.false_and]
  · rw [if_neg h,if_neg h,if_neg (show ¬ k+j<325 by omega),Nat.testBit_and,
    Nat.testBit_shiftRight,show k+j-325=k+(j-325) by omega]
 lemma fold_step {A M:Nat} (ha:A%M=2) (hb:2%M=2) (x d:Nat):
@@ -1053,8 +1053,8 @@ lemma quad_shift (g i r:Int) (hi:8≤ i):
   seamQuad g i r=seamQuad g (8+i%8) r∧sWord i r=sWord (8+i%8) r:=by
  constructor
  · have eq:small (8+i%8)=small i:=by unfold small;split<;>split<;>omega
-  have eq':small (8+i%8+1)=small (i+1):=by unfold small;split<;>split<;>omega
-  simp only [seamQuad,low,eq,eq']
+   have eq':small (8+i%8+1)=small (i+1):=by unfold small;split<;>split<;>omega
+   simp only [seamQuad,low,eq,eq']
  · simp only [sWord,show (8+i%8)%2=i%2 by omega,show (8+i%8)%4=i%4 by omega,
    show (8+i%8)%8=i%8 by omega]
 lemma quad_six (g i r:Int) (hg:32≤ g) (hi:8≤ i):
@@ -1081,25 +1081,25 @@ lemma quad_value (i r:Int) (hi:8≤ i) (hl:2≤ r) (hu:r≤3) (g:Nat):
  | ind g ih =>
   by_cases hg:g<38
   · obtain ⟨ha,hb⟩:=quad_shift g i r hi
-   rw [ha,hb]
-   have ht:=quad_table ⟨(i%8).toNat,by omega⟩ ⟨(r-2).toNat,by omega⟩ ⟨g,hg⟩
-   simp only [show (↑(i%8).toNat:Int)=i%8 by omega,
-    show 2+(↑(r-2).toNat:Int)=r by omega] at ht
-   exact ht
+    rw [ha,hb]
+    have ht:=quad_table ⟨(i%8).toNat,by omega⟩ ⟨(r-2).toNat,by omega⟩ ⟨g,hg⟩
+    simp only [show (↑(i%8).toNat:Int)=i%8 by omega,
+     show 2+(↑(r-2).toNat:Int)=r by omega] at ht
+    exact ht
   · have hp:=quad_six (↑(g-6:Nat)) i r (by omega) hi
-   rw [show (↑(g-6:Nat):Int)+6=g by omega,ih (g-6) (by omega),seam_done _ _ _ (by omega)] at hp
-   rw [hp,seam_done _ _ _ (by omega)]
+    rw [show (↑(g-6:Nat):Int)+6=g by omega,ih (g-6) (by omega),seam_done _ _ _ (by omega)] at hp
+    rw [hp,seam_done _ _ _ (by omega)]
 lemma seam_ref (s i j:Int) (hj:j ≤ -7) (hl:2≤ i+j) (hu:i+j≤3):
   face (refGrid P) s i j =
    if s<2*i then B s else (sWord i (i+j)).testBit (s-2*i).toNat:=by
  rw [ref_quad s i j hj hl]
  split
  · simp only [seamQuad,low,if_pos (show s-2*i<0 by omega),
-   if_pos (show s-2*i-2<0 by omega),
-   B_same (s:=s-2*i) (z:=s) (by omega),B_same (s:=s-2*i-2) (z:=s) (by omega)]
-  cases B s<;>rfl
+    if_pos (show s-2*i-2<0 by omega),
+    B_same (s:=s-2*i) (z:=s) (by omega),B_same (s:=s-2*i-2) (z:=s) (by omega)]
+   cases B s<;>rfl
  · have hh:=quad_value i _ (by omega) hl hu (s-2*i).toNat
-  rwa [show (↑(s-2*i).toNat:Int)=s-2*i by omega] at hh
+   rwa [show (↑(s-2*i).toNat:Int)=s-2*i by omega] at hh
 end ABr
 namespace ACmp
 def atoms (i:Nat):Nat:=
@@ -1312,17 +1312,17 @@ lemma square (P:β->Prop) (tab:β->Int->Int->α) (edge:β->Bool × Bool)
   obtain ⟨r,hr,hd,he⟩:=step q hq (h%2) (i%2) (bit2 h) (bit2 i)
   refine ⟨r,hr,?_,?_⟩
   · have edge_eq (s:Int):
-       (decide (s/2+1=2^k)&&decide (s%2=1))=decide (s+1=2^(k+1)):=by
-     rw [Int.pow_succ]
-     apply Bool.eq_iff_iff.mpr
-     simp only [Bool.and_eq_true,decide_eq_true_eq]
-     omega
-   rw [hd,hed]
-   exact Prod.ext (edge_eq _) (edge_eq _)
+        (decide (s/2+1=2^k)&&decide (s%2=1))=decide (s+1=2^(k+1)):=by
+      rw [Int.pow_succ]
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.and_eq_true,decide_eq_true_eq]
+      omega
+    rw [hd,hed]
+    exact Prod.ext (edge_eq _) (edge_eq _)
   · intro u v hu hv
-   rw [show h+u=2*(h/2)+(h%2+u) by omega,show i+v=2*(i/2)+(i%2+v) by omega,
-       read_add,hb _ _ (halfBit (bit2 h) hu) (halfBit (bit2 i) hv)]
-   exact he _ _ hu hv
+    rw [show h+u=2*(h/2)+(h%2+u) by omega,show i+v=2*(i/2)+(i%2+v) by omega,
+        read_add,hb _ _ (halfBit (bit2 h) hu) (halfBit (bit2 i) hv)]
+    exact he _ _ hu hv
 end Dfa137
 end ADfa
 namespace ADfa
@@ -1364,15 +1364,15 @@ lemma every_of_forall {g:Nat->Bool}:∀ (d l:Nat),
   simp only [every,Bool.and_eq_true]
   constructor
   · apply ih (l*2)
-   intro i hi1 hi2
-   apply h i
-   · rw [Nat.pow_succ];nlinarith
-   · rw [Nat.pow_succ];nlinarith
+    intro i hi1 hi2
+    apply h i
+    · rw [Nat.pow_succ];nlinarith
+    · rw [Nat.pow_succ];nlinarith
   · apply ih (l*2+1)
-   intro i hi1 hi2
-   apply h i
-   · rw [Nat.pow_succ];nlinarith
-   · rw [Nat.pow_succ];nlinarith
+    intro i hi1 hi2
+    apply h i
+    · rw [Nat.pow_succ];nlinarith
+    · rw [Nat.pow_succ];nlinarith
 lemma allLt_of_forall {d n:Nat} {f:Nat->Bool}
  (hn:n≤2^d) (h:∀ i,i<n-> f i=true):allLt d n f=true:=by
  apply every_of_forall d 0
@@ -1381,7 +1381,7 @@ lemma allLt_of_forall {d n:Nat} {f:Nat->Bool}
  by_cases hin:i<n
  · simp [h i hin]
  · have :n≤ i:=Nat.le_of_not_lt hin
-  simp [this]
+   simp [this]
 
 def pairs (f:Nat->Nat->Bool):=
  f 0 0&&f 0 1&&f 1 0&&f 1 1
@@ -1452,27 +1452,27 @@ lemma packed_windows {m t c n d:Nat} (hn:0< n) (hsize:n≤2^d)
   ∃ q,q< n∧(machine m).Shows k h i (view t q):=by
  apply Dfa137.windows (machine m) (fun q => q< n) (view t) _ _ k h i hin
  · refine ⟨0,hn,?_⟩
-  intro u v hu hv
-  unfold view
-  unfold Off at hu hv
-  rcases (show u= -1∨u=0∨u=1 by omega) with rfl|rfl|rfl <;>
-   rcases (show v= -1∨v=0∨v=1 by omega) with rfl|rfl|rfl<;>rfl
+   intro u v hu hv
+   unfold view
+   unfold Off at hu hv
+   rcases (show u= -1∨u=0∨u=1 by omega) with rfl|rfl|rfl <;>
+    rcases (show v= -1∨v=0∨v=1 by omega) with rfl|rfl|rfl<;>rfl
  · intro q hq a b ha hb
-  have hstep:=lt_ok hsize ok hq
-  rw [check,forceN_eq] at hstep
-  have hs:=pair_ok hstep ha hb
-  rw [Bool.and_eq_true] at hs
-  refine ⟨_,of_decide_eq_true hs.1,?_⟩
-  intro u v hu hv
-  have hz:=beq_iff_eq.mp (nine_ok hs.2 hu hv)
-  unfold Off at hu hv
-  unfold Bit at ha hb
-  simp only [view,machine,map_advance]
-  rw [show ((a+u)/2+1).toNat=(a.toNat+(u+1).toNat+1)/2 by omega,
-    show ((b+v)/2+1).toNat=(b.toNat+(v+1).toNat+1)/2 by omega,
-    show ((a+u)%2).toNat=(a.toNat+(u+1).toNat+1)%2 by omega,
-    show ((b+v)%2).toNat=(b.toNat+(v+1).toNat+1)%2 by omega]
-  exact congrArg decode hz
+   have hstep:=lt_ok hsize ok hq
+   rw [check,forceN_eq] at hstep
+   have hs:=pair_ok hstep ha hb
+   rw [Bool.and_eq_true] at hs
+   refine ⟨_,of_decide_eq_true hs.1,?_⟩
+   intro u v hu hv
+   have hz:=beq_iff_eq.mp (nine_ok hs.2 hu hv)
+   unfold Off at hu hv
+   unfold Bit at ha hb
+   simp only [view,machine,map_advance]
+   rw [show ((a+u)/2+1).toNat=(a.toNat+(u+1).toNat+1)/2 by omega,
+     show ((b+v)/2+1).toNat=(b.toNat+(v+1).toNat+1)/2 by omega,
+     show ((a+u)%2).toNat=(a.toNat+(u+1).toNat+1)%2 by omega,
+     show ((b+v)%2).toNat=(b.toNat+(v+1).toNat+1)%2 by omega]
+   exact congrArg decode hz
 end Pck
 open Pck
 def contexts:Nat:=0x8a58908a78a189c89b89789289388e88b88488688188387e87987487386e86986086686184e85d84485a83e85584885785384f84a84784283f83883983083782e83182482f82a82582082181c81d8188157f07e48177f27e57d88088127fc81380a7fd7f880980480f7c28057b880b8068077ba7b48037fe7f17ec7ff7fa7ed7f47f37ee7d97d47ef7d57ea7eb7e67e07e77da7e17cc7e27e37ce7dd7c67db7d67cd7c87d77c97d07cf7ca7c57c77c37be7b97ac7ad7a87bb7ae7b57b07af7aa7a97a47ab7a67a179c79d7a379e79f79a79178879779278c79378a78d77878978b78677977477577078077a78176c78376e77d76477b77676d76877777276f76a76576776375a75d75475f75675b75575775374f74a7447467477417436fe71870873f71a7096f473072572073b73272171c73172c7376ae72d6a473372e71d72872f6a672969472772271971472371e71b7166f56f071771269670f70a70470b6f67056e87076ea7016ff6d56f86f76f26e96e46f36e56ec6eb6e66dd6e76e36df6db6d66d36c66cd6bc6cf6be6b46c86c76c26bd6b86bf6ba6b56b06af6aa6a56a069a6a76a269569c69b69768468567c67d67467567069168868f68668968068767e68167867f67667966c67767266d66866966666165464866365664963c65f65a65565065b61e65161065765263d63865361263960064f64a64b63e64563064763264162463f63a63162863b60262963463362a62562c62b62762261f61a61160c61b61660d60861360e6015fc60f60a5fd5f460960b6065f55f06075f16035fe5f85ff5f65f95e85fa5fb5ea5d45f75f25e95e45f35ee5e55eb5e65d55e05b05d94f85df5da5b15a85db4fa5a94e05d65d75d05d15bc5d25d35be5c95a05cc5ce5cf58d5cb5a25c55945c75965645bd5b85c35b25b95a45bf5ba5a15985bb5a65995b45b35aa5a55ac5ab5a75a359a59559c59b59756556056155455549459358e58f58258957c58b57e58557458357d57f57a57557057154857757257354a56954056f56a56b54252151456756256355a55054954455f55254553855b55655154c55749654d48c55354e53953454f48e53547854b54654154753a53d53054353e51551053f5325114fc53b53653152c53747a52d53352e4fd52852551c52351651d50c51e51f50e51950450651751250d5085134fe50950f50a5055004ff4f94f44fb4f64e14dc4f74f24dd4d44d54ec4ed4e84ef4ea4e54b04b14e34de4d84df4d64d94cc4db4ce4c44d74d24cd4c84c94b84cf4ca4c54c04cb4ba4c14ac4954904914804c74c24bc4c34ae4bd4a44be48147c4bf4a647d49c4b94b44b24b54bb4b64ad4a84b74b34af4aa4a54a04a74a249d49849749248d48449348248548f48647948848748347e47f47b44d44447747244543c47146c47346e43d43443546941941446b46046745e46145445f45a45545045144844f44644944044743e44143843f43643942c43743242d42842942442542042141c41d41041b41641140c40d4084004073fa4013f04033f23fd3ec3fb3f63f13e83e93dc3f33ea3ed3eb3de3e73e23dd3d83e33c63d93b83df3da3d53cc3db3ba3cd3a83d73ce3d13c83cf3aa3c93a03ca3843cb3a238537c3c73c23b93b43c33be3b53b03bb3b63a93a43b73b23a53983b13ac3ad33c3b33ae3993943af33e3953243ab3a63a139c3a739a39d3903a339e37d37839f39237936c39b39639138c39732638d31c39338e36d36838f31e3692f038938038737e38137438337635c35e37f37a37537037b36e37136437737235d35837336635934c36f36a36536036b2f23612e836736234d3483632ea3492e035f35a35435b34e3553443573463512d034f34a34534034b2e23473422d133d33833933033f33a32532033b33232131433633132c32d32833332e31531032f32a31130032732231d31832331631930c31f31a2f12ec31b30e2ed2d831731230d30831330230930f30a2d92d430b3013042fc2fd2f83032fe2f42ff2fa2f52f62f72f32ee2e92e42ef2da2eb2e62e12dc2db2d62d22d32ce2c02cf2ca2c12c42c226c26d2642bf2ba2b52b02bb2ae2b12a42b72b226525c2b32a625d2542af2aa2a52a02a72a225524c24d24429a29d29029b29629128c29227c29328e27d27828a28428b28228527428624523c28727623d23428327e27527027f27a27127727223522c27326e26f26626926026725e26125825f25625925025724e25124824f24624924024723e24123823f23623923023722e23122422f22a22522021e21821f21621920c21b20e1f41f621721220d2082132062091fc20f20a1f51ec20b1fe1ed1e02072021fd1f82031d21f91c81ff1fa1e11dc1fb1ca1dd1a81f71ee1f11e81ef1e21e91d81ea1eb1da1e51801e31de1d91d41df1aa1d519c1db1d618117c1d719e17d1641d31ce1c91c41cf1c21c51b41cb1c61a91a41c71b61a51a01c31be1b51b01bf1ba1b11ac1b71b21901b31ae19118c1ab1a619d1981a71a219f19a16516019b19616119218419318e18518818618317e17817f16617915c17a17017b15e17717216d16817314616913c16f16a11d11816b13e11911016716215d15816315915015f15a14515b15214113415715114c14d14815314e13513014f14a13112c14714213d13814313613912813f13a11110813b12a10910013713212912413312e12512012b1261010f81271220f90f411f11a11411b11211510c11310a10d10410b1021050fc1030fa0fd0f00fb0f60f10ec0ea0e40eb0de0e50d40e70d60e10b40b60df0da0d50d00db0ce0d10c00d70d20b50b00d30c20b10a80cf0ca0c10bc0cb0c60bd0b80c30be0a90a40bf0ba0a50a00b70b20ac0b30aa0ad09c0ae0900af09e0910880ab0a609d0980a70a209909409f09a08908009b09608107c09209308a08d08408b08208507808307e07907407206c07306a06d05c06f05e04c06b06605d05806706205905405f05a04d04805b05604904404e03805303a04f04a03904004b04604103c03b03503302e02501c02f02a01d01802701e02101401f01a01501000f00a005000000
@@ -1576,11 +1576,11 @@ def depth (id:Nat):Int:=delay id
 lemma delay_bound (id:Nat):delay id≤4:=by
  by_cases hi:id<884
  · have ok:allLt 10 884 (fun j => decide (delay j≤4))=true:=by decide +kernel
-  exact of_decide_eq_true (lt_ok (by decide) ok hi)
+   exact of_decide_eq_true (lt_ok (by decide) ok hi)
  · have hs:metaData >>>8840=0:=by decide +kernel
-  change ((metaData >>> (10*id)) &&& 1023) >>>6 &&& 7≤4
-  rw [show 10*id=8840+(10*id-8840) by omega,Nat.shiftRight_add,hs]
-  simp
+   change ((metaData >>> (10*id)) &&& 1023) >>>6 &&& 7≤4
+   rw [show 10*id=8840+(10*id-8840) by omega,Nat.shiftRight_add,hs]
+   simp
 lemma depth_bound (id:Nat):0≤ depth id∧depth id≤4:=by
  have h:=delay_bound id
  unfold depth
@@ -1590,19 +1590,19 @@ lemma outside_iff (k:Nat) (h i:Int) (hin:Ins k h i):
  have hg:=block_geo k h i hin
  by_cases ls:h< i
  · rw [geo,if_pos ls] at hg
-  have hn:block k h i=2:=by
-   by_cases hne:block k h i=2
-   · exact hne
-   unfold shape at hg
-   rw [if_neg hne] at hg
-   split at hg<;>contradiction
-  simp [ls,hn]
+   have hn:block k h i=2:=by
+    by_cases hne:block k h i=2
+    · exact hne
+    unfold shape at hg
+    rw [if_neg hne] at hg
+    split at hg<;>contradiction
+   simp [ls,hn]
  · rw [geo,if_neg ls] at hg
-  have hn:block k h i≠2:=by
-   intro he
-   rw [he] at hg
-   contradiction
-  simp [hn,ls]
+   have hn:block k h i≠2:=by
+    intro he
+    rw [he] at hg
+    contradiction
+   simp [hn,ls]
 lemma block_shape (k:Nat) (h i:Int) (hin:Ins k h i) (hi:i≤ h):
   shape (block k h i) =
    some ⟨decide (h=0),decide (h+1=2^k),decide (i=0),decide (i+1=2^k),min 2 (h-i)⟩:=by
@@ -1780,20 +1780,20 @@ lemma tables:Tables P Q where
  origin t ht:=by
   refine extend6 0 (by decide) (fun s => P s 0 0=!B s) ?_ ?_ t ht
   · intro s hs hS
-   obtain ⟨k,rfl⟩:=asFin 52 s hs (by omega)
-   exact origin_tab k
+    obtain ⟨k,rfl⟩:=asFin 52 s hs (by omega)
+    exact origin_tab k
   · intro s hs he
-   rw [P_per _ _ _ hs,B_same (s:=s+6) (z:=s) (by omega)]
-   exact he
+    rw [P_per _ _ _ hs,B_same (s:=s+6) (z:=s) (by omega)]
+    exact he
  zero t i ht hi hi':=by
   refine extend6 0 (by decide) (fun s => P s i 0=B s) ?_ ?_ t ht
   · intro s hs hS
-   obtain ⟨k,rfl⟩:=asFin 52 s hs (by omega)
-   obtain ⟨u,rfl⟩:=asFin 15 i (by omega) (by omega)
-   exact zero_tab k u hi
+    obtain ⟨k,rfl⟩:=asFin 52 s hs (by omega)
+    obtain ⟨u,rfl⟩:=asFin 15 i (by omega) (by omega)
+    exact zero_tab k u hi
   · intro s hs he
-   rw [P_per _ _ _ hs,B_same (s:=s+6) (z:=s) (by omega)]
-   exact he
+    rw [P_per _ _ _ hs,B_same (s:=s+6) (z:=s) (by omega)]
+    exact he
  start t i j ht ht' hj hji hi:=by
   obtain ⟨k,rfl⟩:=asFin 2 t ht (by omega)
   obtain ⟨u,rfl⟩:=asFin 15 i (by omega) (by omega)
@@ -1809,14 +1809,14 @@ lemma tables:Tables P Q where
  edge t j ht hj hj':=by
   refine extend6 0 (by decide) (fun s => P s 15 j=if s<30 then B s else B (s+j)) ?_ ?_ t ht
   · intro s hs hS
-   obtain ⟨k,rfl⟩:=asFin 52 s hs (by omega)
-   obtain ⟨v,rfl⟩:=asFin 15 j hj (by omega)
-   exact edge_tab k v
+    obtain ⟨k,rfl⟩:=asFin 52 s hs (by omega)
+    obtain ⟨v,rfl⟩:=asFin 15 j hj (by omega)
+    exact edge_tab k v
   · intro s hs he
-   rw [if_neg (show ¬s<30 by omega)] at he
-   rw [P_per _ _ _ hs,if_neg (show ¬s+6<30 by omega),
-    B_same (s:=s+6+j) (z:=s+j) (by omega)]
-   exact he
+    rw [if_neg (show ¬s<30 by omega)] at he
+    rw [P_per _ _ _ hs,if_neg (show ¬s+6<30 by omega),
+     B_same (s:=s+6+j) (z:=s+j) (by omega)]
+    exact he
  diag t ht ht':=by
   obtain ⟨k,rfl⟩:=asFin 30 t ht (by omega)
   exact diag_tab k
@@ -1833,23 +1833,23 @@ lemma tables:Tables P Q where
  cap g i h hg hi hh hh' hih:=by
   refine extend6 0 (by decide) (fun r => Q (2*i+r) i (i-h)=low P r (16+i) h) ?_ ?_ g hg
   · intro r hr hR
-   obtain ⟨k,rfl⟩:=asFin 52 r hr (by omega)
-   obtain ⟨u,rfl⟩:=asFin 5 i hi (by omega)
-   obtain ⟨v,rfl⟩:=asFin 6 h hh (by omega)
-   exact cap_tab k u v hih
+    obtain ⟨k,rfl⟩:=asFin 52 r hr (by omega)
+    obtain ⟨u,rfl⟩:=asFin 5 i hi (by omega)
+    obtain ⟨v,rfl⟩:=asFin 6 h hh (by omega)
+    exact cap_tab k u v hih
   · intro r hr he
-   rw [← Int.add_assoc,Q_per _ _ _ (by omega),low_per _ _ _ hr (by omega)]
-   exact he
+    rw [← Int.add_assoc,Q_per _ _ _ (by omega),low_per _ _ _ hr (by omega)]
+    exact he
  lift g i h hg hi hi' hh hh' hih:=by
   refine extend6 0 (by decide) (fun r => low P r i h=low P r (16+i) h) ?_ ?_ g hg
   · intro r hr hR
-   obtain ⟨k,rfl⟩:=asFin 52 r hr (by omega)
-   obtain ⟨u,rfl⟩:=asFin 8 i hi (by omega)
-   obtain ⟨v,rfl⟩:=asFin 6 h hh (by omega)
-   exact lift_tab k u v hih
+    obtain ⟨k,rfl⟩:=asFin 52 r hr (by omega)
+    obtain ⟨u,rfl⟩:=asFin 8 i hi (by omega)
+    obtain ⟨v,rfl⟩:=asFin 6 h hh (by omega)
+    exact lift_tab k u v hih
   · intro r hr he
-   rw [low_per _ _ _ hr hi,low_per _ _ _ hr (by omega)]
-   exact he
+    rw [low_per _ _ _ hr hi,low_per _ _ _ hr (by omega)]
+    exact he
 end ABr
 namespace ABr
 open Front137
@@ -1899,7 +1899,7 @@ lemma wrap_right (R:Int->Gr) (K s j:Int) (hK:Scale K) (hj:j≤6-K):
  rw [wrap_eq _ _ _ _ _ (by omega),if_neg (by omega)]
  by_cases h:j=-K
  · rw [if_pos h,B_same (s:=s+j) (z:=s) (by omega)]
-  simp
+   simp
  · rw [if_neg h,if_pos rfl]
 lemma wrap_top (R:Int->Gr) (K s i j:Int) (hi:i≤ K-2)
   (hj:j≤ i) (hc:4≤ i+j):wrap R K s i j=refGrid P s i j:=by
@@ -1997,7 +1997,7 @@ lemma raw_lookup (R:Nat->Gr) (k:Nat) (s h i:Int)
   show (-6 ≤ -h)↔(h≤6) by omega,Int.neg_neg]
  by_cases hc:4≤ i-h
  · rw [if_pos hc,if_pos hc]
-  simp only [refGrid,if_pos (show -h<0 by omega),Int.neg_neg,if_neg (show ¬ i< h by omega)]
+   simp only [refGrid,if_pos (show -h<0 by omega),Int.neg_neg,if_neg (show ¬ i< h by omega)]
  · rw [if_neg hc,if_neg hc]
 end ABr
 namespace ABr
@@ -2058,9 +2058,9 @@ lemma grow_gap (r:Rg) (i:Int) {b:Int} (hb:Bit b):
  simp only [gap,grow]
  by_cases e:i< r.x
  · have f:2*i+b<2*r.x:=by omega
-  simp only [if_pos e];omega
+   simp only [if_pos e];omega
  · have f:¬ 2*i+b<2*r.x:=by omega
-  simp only [if_neg e];omega
+   simp only [if_neg e];omega
 lemma grow_bias (r:Rg) (h i a:Int) {b:Int} (hb:Bit b):
   r.grow.bias (2*h+a) (2*i+b) =
    2*r.bias h i-(if i< r.x then -b else b)-a:=by
@@ -2078,17 +2078,17 @@ lemma depth_bounds {r:Rg} {n:Nat} {h i:Int}
   unfold p
   by_cases hk:r.k<3
   · have hq:r.k=0∨r.k=1∨r.k=2:=by omega
-   rcases hq with hq|hq|hq<;>rw [hq]<;>decide
+    rcases hq with hq|hq|hq<;>rw [hq]<;>decide
   · let d:=r.k-3
-   have hd:r.k=3+d:=by unfold d;omega
-   have ht:(0:Int)<2^d:=Int.pow_pos (by decide)
-   rw [hd,Int.pow_add,show (2:Int)^3=8 by decide]
-   omega
+    have hd:r.k=3+d:=by unfold d;omega
+    have ht:(0:Int)<2^d:=Int.pow_pos (by decide)
+    rw [hd,Int.pow_add,show (2:Int)^3=8 by decide]
+    omega
  by_cases he:i< r.x
  · simp only [if_pos he] at hr hc ⊢
-  omega
+   omega
  · simp only [if_neg he] at hr hc ⊢
-  omega
+   omega
 end Rg
 structure Tag where
  side:Int
@@ -2292,9 +2292,9 @@ lemma consistent (k:Nat) (h i:Int):
   rw [Dfa137.read,Dfa137.read,show (i-1)%2=1-(i%2) by omega]
   by_cases e:i%2=0
   · rw [if_pos e] at ht
-   rw [show (i-1)/2=i/2-1 by omega];exact ht
+    rw [show (i-1)/2=i/2-1 by omega];exact ht
   · rw [if_neg e] at ht
-   rw [show (i-1)/2=i/2 by omega];exact ht
+    rw [show (i-1)/2=i/2 by omega];exact ht
 lemma mark_shift (k:Nat) (h i:Int):
  mark k h i 0=mark k h (i-1) 1:=(pair_table _ _ (consistent k h i)).1
 lemma mark_bit (k:Nat) (h i:Int) {b:Int} (hb:Bit b):
@@ -2331,24 +2331,24 @@ lemma actual_active {n:Nat} {h i:Int} {r:Rg}
   rw [actual] at he
   split at he
   · rename_i hin
-   split at he
-   · rename_i hm
-    obtain rfl:=Option.some.inj he
-    have hp:=(splitInside _ _ _).mp hin
-    obtain ⟨hl,hu⟩:=mark_bounds hp (bit2 i) hm.2
-    have ht:=Rg.fresh_active hp (bit2 i) hl hu
-    rwa [show 2*(h/2)+1=h by omega,show 2*(i/2)+i%2=i by omega] at ht
-   · cases hx:actual n (h/2) (i/2) with
-    | none => simp [hx] at he
-    | some z =>
-     simp only [hx,Option.bind] at he
-     unfold advance at he
-     split at he
-     · rename_i hv
+    split at he
+    · rename_i hm
       obtain rfl:=Option.some.inj he
-      have ht:=Rg.grow_active (ih hx) (bit2 h) (bit2 i) hv
-      rwa [show 2*(h/2)+h%2=h by omega,show 2*(i/2)+i%2=i by omega] at ht
-     · contradiction
+      have hp:=(splitInside _ _ _).mp hin
+      obtain ⟨hl,hu⟩:=mark_bounds hp (bit2 i) hm.2
+      have ht:=Rg.fresh_active hp (bit2 i) hl hu
+      rwa [show 2*(h/2)+1=h by omega,show 2*(i/2)+i%2=i by omega] at ht
+    · cases hx:actual n (h/2) (i/2) with
+      | none => simp [hx] at he
+      | some z =>
+       simp only [hx,Option.bind] at he
+       unfold advance at he
+       split at he
+       · rename_i hv
+         obtain rfl:=Option.some.inj he
+         have ht:=Rg.grow_active (ih hx) (bit2 h) (bit2 i) hv
+         rwa [show 2*(h/2)+h%2=h by omega,show 2*(i/2)+i%2=i by omega] at ht
+       · contradiction
   · contradiction
 lemma core_iff {k:Nat} {H I:Int} {r:Rg}:
   coreR k H I=some r↔actual k H I=some r∧r.core H I:=by
@@ -2365,21 +2365,21 @@ lemma walker_read (k:Nat) (H I:Int) (hin:Ins k H I):
   simp only [walker,mark,Prod.mk.injEq,true_and]
   split
   · rename_i h₁
-   erw [if_pos h₁]
-   have ht:=Rg.fresh_tag (H/2) (I/2) (bit2 I)
-   rw [show 2*(H/2)+1=H by omega,show 2*(I/2)+I%2=I by omega] at ht
-   exact congrArg some ht.symm
+    erw [if_pos h₁]
+    have ht:=Rg.fresh_tag (H/2) (I/2) (bit2 I)
+    rw [show 2*(H/2)+1=H by omega,show 2*(I/2)+I%2=I by omega] at ht
+    exact congrArg some ht.symm
   · rename_i h₂
-   erw [if_neg h₂]
-   cases hx:actual k (H/2) (I/2) with
-   | none => rfl
-   | some z =>
-    have hh:=(actual_active hx).2.1
-    have ht:=z.tag_grow (H/2) (I/2) hh (bit2 H) (bit2 I)
-    rw [show 2*(H/2)+H%2=H by omega,show 2*(I/2)+I%2=I by omega] at ht
-    change guardGrow (z.tag _ _) _ _=(advance z _ _ _ _).map _
-    simp only [guardGrow,advance]
-    split<;>simp [ht]
+    erw [if_neg h₂]
+    cases hx:actual k (H/2) (I/2) with
+    | none => rfl
+    | some z =>
+     have hh:=(actual_active hx).2.1
+     have ht:=z.tag_grow (H/2) (I/2) hh (bit2 H) (bit2 I)
+     rw [show 2*(H/2)+H%2=H by omega,show 2*(I/2)+I%2=I by omega] at ht
+     change guardGrow (z.tag _ _) _ _=(advance z _ _ _ _).map _
+     simp only [guardGrow,advance]
+     split<;>simp [ht]
 end AEx
 namespace ABr
 open Front137 AEx
@@ -2469,17 +2469,17 @@ lemma contract_next (q:Tag) {a b:Int} (ha:Bit a) (hb:Bit b):
  unfold Bit at ha hb
  by_cases e:7≤ q.g
  · have hs (s:Tag) (he:7≤ s.g):
-    (guardGrow s a b).map contract=some ⟨0,7,0,false⟩:=by
-   have hl:7≤ (s.grow a b).g:=by
-    simp only [Tag.grow]
-    split<;>omega
-   have hv:(s.grow a b).valid:=by
-    unfold Tag.valid
-    split<;>omega
-   simp only [guardGrow,if_pos hv,Option.map,contract,if_pos hl]
-  rw [hs q e,hs (contract q) (by simp [contract,e])]
+     (guardGrow s a b).map contract=some ⟨0,7,0,false⟩:=by
+    have hl:7≤ (s.grow a b).g:=by
+     simp only [Tag.grow]
+     split<;>omega
+    have hv:(s.grow a b).valid:=by
+     unfold Tag.valid
+     split<;>omega
+    simp only [guardGrow,if_pos hv,Option.map,contract,if_pos hl]
+   rw [hs q e,hs (contract q) (by simp [contract,e])]
  · simp only [contract,e,↓reduceIte,guardGrow,Tag.valid,Tag.grow]
-  by_cases hc:q.side<0<;>simp only [hc,↓reduceIte]<;>split<;>rfl
+   by_cases hc:q.side<0<;>simp only [hc,↓reduceIte]<;>split<;>rfl
 lemma shrink_next (q:AEx.Q × Option Tag) {a b:Int} (ha:Bit a) (hb:Bit b):
   shrink (walker.next q a b)=shrink (walker.next (shrink q) a b):=by
  rcases q with ⟨p,_|t⟩
@@ -2556,7 +2556,7 @@ lemma smaller {k:Nat} {h i:Int} {r:Rg} (hc:crAt k h i=some r):r.k< k:=by
  have hz:=r.pos
  by_cases he:r.k=k
  · have:r.p=2^k:=by rw [Rg.p,he]
-  omega
+   omega
  omega
 lemma core_bounds {k:Nat} {h i:Int} {r:Rg} (hc:crAt k h i=some r):
   DCell k h i∧0≤ lY r h∧7≤ r.lo∧90≤ h-i:=by
@@ -2600,48 +2600,48 @@ lemma predictions {G:Nat->Gr} (bg:CBg G):
   rw [rInside _ _ _ _ _ a b c d e]
   split
   · have hg:s-32*(row k h+(ADfa.delay (lId k h i):Int))+4<0:=by omega
-   simp only [eView,ACmp.point,if_pos hg]
-   exact B_same (by omega)
+    simp only [eView,ACmp.point,if_pos hg]
+    exact B_same (by omega)
   · rw [prediction]
-   split
-   · rfl
-   · rename_i hq
-    rw [he] at hq
-    contradiction
+    split
+    · rfl
+    · rename_i hq
+      rw [he] at hq
+      contradiction
  rot k s h i r hc hn:=by
   obtain ⟨⟨a,b,c,d,e⟩,_,hl,_⟩:=core_bounds hc
   obtain ⟨f,g,l,m,n⟩:=child_bounds hc hn
   rw [rInside _ _ _ _ _ a b c d e,rInside _ _ _ _ _ f g l m n]
   by_cases hs:s<0
   · rw [if_pos hs,if_pos (show lT r s<0 by unfold lT;omega)]
-   exact B_same (by unfold lT;omega)
+    exact B_same (by unfold lT;omega)
   rw [if_neg hs,prediction]
   unfold mid at hn
   split
   · rename_i hq
-   rw [hc] at hq
-   contradiction
+    rw [hc] at hq
+    contradiction
   · rename_i hq
-   rw [hc] at hq
-   cases hq
-   rw [if_neg hn]
+    rw [hc] at hq
+    cases hq
+    rw [if_neg hn]
  band k s h i r hc hm:=by
   obtain ⟨⟨a,b,c,d,e⟩,hy,hl,_⟩:=core_bounds hc
   rw [rInside _ _ _ _ _ a b c d e]
   split
   · have hp:0< size r.k:=(show 0< size r.k from by have:=(size_scale r.k).1;omega)
-   rw [bg r.k _ _ _ (by unfold lT;omega) hy]
-   exact B_same (by unfold lT;omega)
+    rw [bg r.k _ _ _ (by unfold lT;omega) hy]
+    exact B_same (by unfold lT;omega)
   · rw [prediction]
-   unfold mid at hm
-   split
-   · rename_i hq
-    rw [hc] at hq
-    contradiction
-   · rename_i hq
-    rw [hc] at hq
-    cases hq
-    rw [if_pos hm]
+    unfold mid at hm
+    split
+    · rename_i hq
+      rw [hc] at hq
+      contradiction
+    · rename_i hq
+      rw [hc] at hq
+      cases hq
+      rw [if_pos hm]
 end ABr
 namespace ABr
 open Front137
@@ -2718,55 +2718,55 @@ lemma corner_step (s i j:Int) (hs:-2≤ s) (hi:0≤ i) (hj:-5≤ j)
   (hji:j≤ i) (hz:i+j≤3):Step corner s i j:=by
  refine extend6 (-2) (by decide) (fun t => Step corner t i j) ?_ ?_ s hs
  · intro t ht ht'
-  obtain ⟨a,rfl⟩:=asShift 54 t ht (by omega)
-  obtain ⟨u,rfl⟩:=asFin 9 i hi (by omega)
-  obtain ⟨v,hv⟩:=asFin 7 (j+5) (by omega) (by omega)
-  have he:j=(v.val:Int)-5:=by omega
-  subst j
-  exact corner_step_tab a u v hji hz
+   obtain ⟨a,rfl⟩:=asShift 54 t ht (by omega)
+   obtain ⟨u,rfl⟩:=asFin 9 i hi (by omega)
+   obtain ⟨v,hv⟩:=asFin 7 (j+5) (by omega) (by omega)
+   have he:j=(v.val:Int)-5:=by omega
+   subst j
+   exact corner_step_tab a u v hji hz
  · intro t ht he
-  refine step_box ?_ ?_ ?_ he
-  · intro a b ha ha' hb hb'
-   apply corner_per<;>omega
-  · rw [show t+6+1=t+1+6 by omega]
-   apply corner_per<;>omega
-  · rw [show t+6+2=t+2+6 by omega]
-   apply corner_per<;>omega
+   refine step_box ?_ ?_ ?_ he
+   · intro a b ha ha' hb hb'
+     apply corner_per<;>omega
+   · rw [show t+6+1=t+1+6 by omega]
+     apply corner_per<;>omega
+   · rw [show t+6+2=t+2+6 by omega]
+     apply corner_per<;>omega
 lemma corner_seam (s i j:Int) (hs:-2≤ s) (hj:-6≤ j) (hji:j≤ i)
   (hz:2≤ i+j) (hz':i+j≤3):
   face corner s i j=face (refGrid P) s i j:=by
  refine extend6 (-2) (by decide) (fun t => face corner t i j=face (refGrid P) t i j)
   ?_ ?_ s hs
  · intro t ht ht'
-  obtain ⟨a,rfl⟩:=asShift 54 t ht (by omega)
-  obtain ⟨u,rfl⟩:=asFin 10 i (by omega) (by omega)
-  obtain ⟨v,hv⟩:=asFin 8 (j+6) (by omega) (by omega)
-  have he:j=(v.val:Int)-6:=by omega
-  subst j
-  exact corner_seam_tab a u v hji hz hz'
+   obtain ⟨a,rfl⟩:=asShift 54 t ht (by omega)
+   obtain ⟨u,rfl⟩:=asFin 10 i (by omega) (by omega)
+   obtain ⟨v,hv⟩:=asFin 8 (j+6) (by omega) (by omega)
+   have he:j=(v.val:Int)-6:=by omega
+   subst j
+   exact corner_seam_tab a u v hji hz hz'
  · intro t ht he
-  have hf:face corner (t+6) i j=face corner t i j:=by
+   have hf:face corner (t+6) i j=face corner t i j:=by
+    apply face_box
+    intro a b ha ha' hb hb'
+    apply corner_per<;>omega
+   rw [hf,he]
+   symm
    apply face_box
    intro a b ha ha' hb hb'
-   apply corner_per<;>omega
-  rw [hf,he]
-  symm
-  apply face_box
-  intro a b ha ha' hb hb'
-  apply ref_per_short<;>omega
+   apply ref_per_short<;>omega
 lemma chambers_of_deep {R:Int->Gr} (h:Deep R):Chambers P Q (wrap R) where
  swap K s i j _ _:=wrap_swap R K s i j
  start K s i j _ hs hs' hc:=by
   rw [wrap_inside _ _ _ _ _ hc]
   split
   · rename_i hj
-   unfold Chamber at hc
-   obtain ⟨a,rfl⟩:=asShift 2 s hs (by omega)
-   obtain ⟨u,rfl⟩:=asFin 10 i (by omega) (by omega)
-   obtain ⟨v,hv⟩:=asFin 8 (j+6) (by omega) (by omega)
-   have he:j=(v.val:Int)-6:=by omega
-   rw [he]
-   exact Q_init_tab a u v (by omega) (by omega)
+    unfold Chamber at hc
+    obtain ⟨a,rfl⟩:=asShift 2 s hs (by omega)
+    obtain ⟨u,rfl⟩:=asFin 10 i (by omega) (by omega)
+    obtain ⟨v,hv⟩:=asFin 8 (j+6) (by omega) (by omega)
+    have he:j=(v.val:Int)-6:=by omega
+    rw [he]
+    exact Q_init_tab a u v (by omega) (by omega)
   · rw [if_pos (by omega)]
  evolve K s i j hK hs hc:=by
   by_cases hj:j ≤ -6
@@ -2774,7 +2774,7 @@ lemma chambers_of_deep {R:Int->Gr} (h:Deep R):Chambers P Q (wrap R) where
   unfold Chamber at hc
   refine step_box ?_ ?_ ?_ (corner_step s i j hs (by omega) (by omega) (by omega) (by omega))
   · intro a b ha ha' hb hb'
-   apply wrap_corner _ hK<;>omega
+    apply wrap_corner _ hK<;>omega
   · apply wrap_corner _ hK<;>omega
   · apply wrap_corner _ hK<;>omega
  left K s j _ _ _ hj:=wrap_left R K s j hj
@@ -2808,12 +2808,12 @@ lemma small_ref {P:Gr} {s:Nat} (h:Small P s) {i j:Int}
  simp only [refGrid]
  by_cases hn:j<0
  · rw [if_pos hn,if_neg (show ¬ i < -j by omega),← D_neg_v s i j]
-  exact aux _ _ (by omega) (by omega) (by omega)
- · rw [if_neg hn]
-  split
-  · rw [D_swap s j i]
    exact aux _ _ (by omega) (by omega) (by omega)
-  · exact aux _ _ (by omega) (by omega) (by omega)
+ · rw [if_neg hn]
+   split
+   · rw [D_swap s j i]
+     exact aux _ _ (by omega) (by omega) (by omega)
+   · exact aux _ _ (by omega) (by omega) (by omega)
 lemma match_extended {P Q:Gr} {W:Int->Gr} {t:Nat}
   (c:Chambers P Q W) (h:Stage P W t) (ih:∀ s< t,Stage P W s)
   {K:Int} (hk:Scale K) (hs:-2≤ (t:Int)-2*K)
@@ -2823,32 +2823,32 @@ lemma match_extended {P Q:Gr} {W:Int->Gr} {t:Nat}
  have h8:=hk.2.1
  by_cases hl:i=-1
  · subst i
-  rw [c.left _ _ _ hk hs hj hj',show K+(-1)=K-1 by omega]
-  exact h.row _ _ hk hj hj'
+   rw [c.left _ _ _ hk hs hj hj',show K+(-1)=K-1 by omega]
+   exact h.row _ _ hk hj hj'
  by_cases hb:j=-K
  · subst j
-  rw [c.bottom _ _ _ hk hs (by omega) hu,show K + -K=0 by omega,D_zero_v _ _ (by omega)]
-  exact B_same (by omega)
+   rw [c.bottom _ _ _ hk hs (by omega) hu,show K + -K=0 by omega,D_zero_v _ _ (by omega)]
+   exact B_same (by omega)
  by_cases hr:i=K-1
  · subst i
-  rw [c.right _ _ _ hk hs hj (by omega),
-    show K+(K-1)=2*K-1 by omega,show K+j=2*K+(j-K) by omega,
-    h.row _ _ (grow hk) (by omega) (by omega)]
-  unfold rowV
-  rw [if_neg (show j-K ≠ -1 by omega)]
-  split<;>split<;>first | omega | exact B_same (by omega)
+   rw [c.right _ _ _ hk hs hj (by omega),
+     show K+(K-1)=2*K-1 by omega,show K+j=2*K+(j-K) by omega,
+     h.row _ _ (grow hk) (by omega) (by omega)]
+   unfold rowV
+   rw [if_neg (show j-K ≠ -1 by omega)]
+   split<;>split<;>first | omega | exact B_same (by omega)
  by_cases hd:i+j≤3
  · exact h.matchesW K i j hk (by unfold Chamber;omega) hs
  rw [c.top _ _ _ _ hk hs (by omega) (by omega) hj' (by omega) hz]
  by_cases ht:2*K≤ (t:Int)
  · have hm:=small_ref (ih ((t:Int)-2*K).toNat (by omega)).small
-   (i:=i) (j:=j) (by omega) (by omega) (by omega) hz
-  rw [h.translates K i j hk (by unfold Copy;omega) ht,hm]
-  rw [show (↑((t:Int)-2*K).toNat:Int)=(t:Int)-2*K by omega]
+    (i:=i) (j:=j) (by omega) (by omega) (by omega) hz
+   rw [h.translates K i j hk (by unfold Copy;omega) ht,hm]
+   rw [show (↑((t:Int)-2*K).toNat:Int)=(t:Int)-2*K by omega]
  · rw [exterior _ _ _ (by omega)]
-  simp only [refGrid]
-  split<;>split<;>simp only [low] <;>
-   rw [if_pos (by omega)]<;>exact B_same (by omega)
+   simp only [refGrid]
+   split<;>split<;>simp only [low] <;>
+    rw [if_pos (by omega)]<;>exact B_same (by omega)
 lemma match_box {P Q:Gr} {W:Int->Gr} {t:Nat}
   (c:Chambers P Q W) (h:Stage P W t) (ih:∀ s< t,Stage P W s)
   {K:Int} (hk:Scale K) (hs:-2≤ (t:Int)-2*K)
@@ -2887,22 +2887,22 @@ lemma closeAt {P Q:Gr} {W:Int->Gr} (c:Chambers P Q W)
  unfold close
  split
  · rename_i e
-  subst a
-  have he:small (K + -2)=14:=by
-   rw [small,if_neg (by omega)]
-   omega
-  have hp:=st.small (K + -2) (-2-b) (by omega) (by omega) (by omega)
-  rw [show K + -2-(-2-b)=K+b by omega,
-   show (t:Int)-2*(K + -2)=(t:Int)-2*K+4 by omega] at hp
-  rw [hp]
-  simp only [low,he,show small 14=14 by decide]
+   subst a
+   have he:small (K + -2)=14:=by
+    rw [small,if_neg (by omega)]
+    omega
+   have hp:=st.small (K + -2) (-2-b) (by omega) (by omega) (by omega)
+   rw [show K + -2-(-2-b)=K+b by omega,
+    show (t:Int)-2*(K + -2)=(t:Int)-2*K+4 by omega] at hp
+   rw [hp]
+   simp only [low,he,show small 14=14 by decide]
  split
  · rename_i e
-  subst a
-  rw [show K + -1=K-1 by omega,st.row K b hk (by omega) hba,
-   rowV,if_neg (by omega)]
+   subst a
+   rw [show K + -1=K-1 by omega,st.row K b hk (by omega) hba,
+    rowV,if_neg (by omega)]
  · have hch:Chamber K a b:=by unfold Chamber;omega
-  rw [st.matchesW K a b hk hch hs,c.cap K _ a b hk hs hch (by omega)]
+   rw [st.matchesW K a b hk hch hs,c.cap K _ a b hk hs hch (by omega)]
 lemma nearAt {P Q:Gr} {W:Int->Gr} (c:Chambers P Q W)
   {t:Nat} (st:Stage P W t) {K:Int} (hk:Scale K) (hs:-2≤ (t:Int)-2*K)
   {a b:Int} (ha:-2≤ a) (ha':a≤0) (hb:-3≤ b) (hb':b≤0):
@@ -2911,7 +2911,7 @@ lemma nearAt {P Q:Gr} {W:Int->Gr} (c:Chambers P Q W)
  split
  · apply closeAt c st hk hs<;>omega
  · rw [D_swap t (K+b) (K+a)]
-  apply closeAt c st hk hs<;>omega
+   apply closeAt c st hk hs<;>omega
 lemma showRow {P Q:Gr} {W:Int->Gr} (h:Tables P Q) (c:Chambers P Q W)
   (t:Nat) (ih:∀ t'< t,Stage P W t'):Row P t:=by
  intro K j hk hmin hmax
@@ -2920,39 +2920,39 @@ lemma showRow {P Q:Gr} {W:Int->Gr} (h:Tables P Q) (c:Chambers P Q W)
  obtain ⟨k,hk2⟩:=hk.2.2
  by_cases hout:(t:Int)-2*K < -2
  · rw [rowV,if_pos hout,exterior _ _ _ (by omega)]
-  exact B_same (by omega)
+   exact B_same (by omega)
  by_cases hinit:(t:Int)-2*K ≤ -1
  · let N:=2^(k+1)
-  have hn:K=(N:Int):=hk2
-  have hfront:D t (K-1) (K+j)=B ((t:Int)-2*K+j):=by
-   rw [show K-1=↑(N-1:Nat) by omega]
-   by_cases ht:(t:Int)-2*K=-2
-   · rw [show t=2*(N-1) by omega,start_row k N rfl _ (by omega) (by omega)]
-    exact B_same (by omega)
-   · rw [show t=2*(N-1)+1 by omega,next_row k N rfl _ (by omega) (by omega)]
-    exact (B_opp (by omega)).symm
-  rw [hfront,rowV,if_neg hout]
-  split
-  · rw [h.first _ (by omega) hinit]
-   exact B_same (by omega)
-  · rfl
+   have hn:K=(N:Int):=hk2
+   have hfront:D t (K-1) (K+j)=B ((t:Int)-2*K+j):=by
+    rw [show K-1=↑(N-1:Nat) by omega]
+    by_cases ht:(t:Int)-2*K=-2
+    · rw [show t=2*(N-1) by omega,start_row k N rfl _ (by omega) (by omega)]
+      exact B_same (by omega)
+    · rw [show t=2*(N-1)+1 by omega,next_row k N rfl _ (by omega) (by omega)]
+      exact (B_opp (by omega)).symm
+   rw [hfront,rowV,if_neg hout]
+   split
+   · rw [h.first _ (by omega) hinit]
+     exact B_same (by omega)
+   · rfl
  obtain ⟨m,rfl⟩:∃ m,t=m+2:=⟨t-2,by omega⟩
  by_cases hj:-2≤ j
  · have hb:=h.border ((m:Int)-2*K) j (by omega) hj hmax
-  have hm:=nearAt c (ih (m+1) (by omega)) hk (by omega)
-   (a:= -1) (b:=j) (by omega) (by omega) (by omega) (by omega)
-  rw [show (↑(m+1:Nat):Int)-2*K=(m:Int)-2*K+1 by omega] at hm
-  have ht:=stepAt hb hm (by
-   intro a b ha ha' hb hb'
-   exact nearAt c (ih m (by omega)) hk (by omega) (by omega) (by omega)
-    (by omega) (by omega))
-  rw [show K + -1=K-1 by omega,
-   show (m:Int)-2*K+2=(↑(m+2:Nat):Int)-2*K by omega] at ht
-  rw [ht,near,if_pos hmax,close,if_neg (by decide),if_pos rfl,rowV,if_neg hout]
+   have hm:=nearAt c (ih (m+1) (by omega)) hk (by omega)
+    (a:= -1) (b:=j) (by omega) (by omega) (by omega) (by omega)
+   rw [show (↑(m+1:Nat):Int)-2*K=(m:Int)-2*K+1 by omega] at hm
+   have ht:=stepAt hb hm (by
+    intro a b ha ha' hb hb'
+    exact nearAt c (ih m (by omega)) hk (by omega) (by omega) (by omega)
+     (by omega) (by omega))
+   rw [show K + -1=K-1 by omega,
+    show (m:Int)-2*K+2=(↑(m+2:Nat):Int)-2*K by omega] at ht
+   rw [ht,near,if_pos hmax,close,if_neg (by decide),if_pos rfl,rowV,if_neg hout]
  rw [rowV,if_neg hout,if_neg (by omega)]
  by_cases hv:K+j=0
  · rw [hv,D_zero_v _ _ (by omega)]
-  exact B_same (by omega)
+   exact B_same (by omega)
  have he (n:Nat) (a:Int) (hn:m≤ n) (hn':n< m+2) (ha:-K≤ a) (ha':a ≤ -2):
    D n (K-1) (K+a)=B ((n:Int)-2*K+a):=by
   rw [(ih n hn').row K a hk ha (by omega),rowV,if_neg (by omega),if_neg (by omega)]
@@ -2974,29 +2974,29 @@ lemma showCentral {P Q:Gr} {W:Int->Gr} (h:Tables P Q)
  intro i j hj hji hi
  by_cases hi15:i=15
  · subst i
-  have hk:Scale 16:=⟨by decide,by decide,3,by decide⟩
-  have hr:=r 16 (j-16) hk (by omega) (by omega)
-  rw [show (16:Int)-1=15 by decide,show 16+(j-16)=j by omega] at hr
-  rw [hr,rowV]
-  by_cases hj15:j=15
-  · subst j
-   split
-   · rw [h.diag t (by omega) (by omega)]
-    exact B_same (by omega)
-   · rw [if_pos (by decide),low,if_neg (by omega),show small 15=15 by decide,
-     show 2*15+((t:Int)-2*16+2)=(t:Int) by omega,show (15:Int)-0=15 by decide]
-  · rw [h.edge t j (by omega) hj (by omega)]
-   split
-   · rw [if_pos (by omega)]
-    exact B_same (by omega)
-   · rw [if_neg (by omega),if_neg (by omega)]
-    exact B_same (by omega)
+   have hk:Scale 16:=⟨by decide,by decide,3,by decide⟩
+   have hr:=r 16 (j-16) hk (by omega) (by omega)
+   rw [show (16:Int)-1=15 by decide,show 16+(j-16)=j by omega] at hr
+   rw [hr,rowV]
+   by_cases hj15:j=15
+   · subst j
+     split
+     · rw [h.diag t (by omega) (by omega)]
+       exact B_same (by omega)
+     · rw [if_pos (by decide),low,if_neg (by omega),show small 15=15 by decide,
+       show 2*15+((t:Int)-2*16+2)=(t:Int) by omega,show (15:Int)-0=15 by decide]
+   · rw [h.edge t j (by omega) hj (by omega)]
+     split
+     · rw [if_pos (by omega)]
+       exact B_same (by omega)
+     · rw [if_neg (by omega),if_neg (by omega)]
+       exact B_same (by omega)
  by_cases hi0:i=0
  · subst i
-  rw [show j=0 by omega,D_origin,h.origin _ (by omega)]
+   rw [show j=0 by omega,D_origin,h.origin _ (by omega)]
  by_cases hj0:j=0
  · subst j
-  rw [D_zero_v _ _ hi0,h.zero _ _ (by omega) (by omega) (by omega)]
+   rw [D_zero_v _ _ hi0,h.zero _ _ (by omega) (by omega) (by omega)]
  by_cases ht:t≤1
  · rw [exterior _ _ _ (by omega),h.start _ _ _ (by omega) (by omega) (by omega) hji (by omega)]
  obtain ⟨m,rfl⟩:∃ m,t=m+2:=⟨t-2,by omega⟩
@@ -3010,7 +3010,7 @@ lemma showCentral {P Q:Gr} {W:Int->Gr} (h:Tables P Q)
   by_cases ba:b≤ a
   · exact (ih m (by omega)).central a b (by omega) ba (by omega)
   · rw [D_swap m b a,h.swap m a b]
-   exact (ih m (by omega)).central b a (by omega) (by omega) (by omega))
+    exact (ih m (by omega)).central b a (by omega) (by omega) (by omega))
  rw [Int.zero_add,Int.zero_add,← show (↑(m+2:Nat):Int)=m+2 by omega] at hs
  exact hs
 end ABr
@@ -3023,9 +3023,9 @@ lemma showMatches (c:Chambers P Q W) (t:Nat)
  have hK:=hk.1
  by_cases ht:(t:Int)<2*K
  · rw [c.start _ _ _ _ hk hs (by omega) hd]
-  have hx:=hd.1
-  rw [exterior _ _ _ (by omega)]
-  exact B_same (by omega)
+   have hx:=hd.1
+   rw [exterior _ _ _ (by omega)]
+   exact B_same (by omega)
  obtain _|_|t:=t
  · omega
  · omega
@@ -3061,9 +3061,9 @@ lemma move_row {K j:Int} (hk:Scale K) (hj:4≤ K-1+j) (hj':j≤ K-1)
  by_cases hx:j=K-1
  · rw [if_pos (show j-K=-1 by omega),if_pos (show v-K=-1 by omega)]
  · rw [if_neg (show j-K ≠ -1 by omega),if_neg (show v-K ≠ -1 by omega)]
-  split
-  · rfl
-  · exact B_same (by omega)
+   split
+   · rfl
+   · exact B_same (by omega)
 lemma translated_pair {K:Int} (hk:Scale K) {t s:Nat} (hs:(s:Int)=(t:Int)-2*K)
   (ht:Translates t) (i j:Int) (hi:i≤ K-1) (hj:j≤ K-1) (hz:4≤ i+j):
   D t (K+i) (K+j)=D s i j:=by
@@ -3106,9 +3106,9 @@ lemma move_face (c:Chambers P Q W) {K:Int} (hk:Scale K)
   (hz:2≤ i+j):F t (K+i) (K+j)=F s i j:=by
  by_cases hd:i+j≤3
  · by_cases hy:j≤ i
-  · exact move_seam c hk hs h ih i j hi hy hz hd
-  rw [F_swap t (K+j) (K+i),F_swap s j i]
-  exact move_seam c hk hs h ih j i hj (by omega) (by omega) (by omega)
+   · exact move_seam c hk hs h ih i j hi hy hz hd
+   rw [F_swap t (K+j) (K+i),F_swap s j i]
+   exact move_seam c hk hs h ih j i hj (by omega) (by omega) (by omega)
  have m:=translated_pair hk hs h.translates
  rw [F,F,show K+i+1=K+(i+1) by omega,show K+j+1=K+(j+1) by omega,
   m i j (by omega) (by omega) (by omega),
@@ -3138,11 +3138,11 @@ lemma showSmall {P Q:Gr} {W:Int->Gr} (h:Tables P Q) (c:Chambers P Q W)
  intro a m hm0 hm5 hma
  by_cases hg:(t:Int)-2*a<0
  · rw [exterior _ _ _ (by omega),low,if_pos hg]
-  exact B_same (by omega)
+   exact B_same (by omega)
  by_cases ha:a<16
  · have sm:small a=a:=by unfold small;split<;>omega
-  rw [low,if_neg hg,sm,show 2*a+((t:Int)-2*a)=t by omega]
-  exact cen _ _ (by omega) (by omega) (by omega)
+   rw [low,if_neg hg,sm,show 2*a+((t:Int)-2*a)=t by omega]
+   exact cen _ _ (by omega) (by omega) (by omega)
  obtain ⟨K,hK,h₁,h₂⟩:=scale_for a (by omega)
  have h16:=hK.1
  have h8:=hK.2.1
@@ -3157,20 +3157,20 @@ lemma showSmall {P Q:Gr} {W:Int->Gr} (h:Tables P Q) (c:Chambers P Q W)
  rw [heq]
  by_cases hc:2*i-m≤3
  · have hch:Chamber K i (i-m):=by unfold Chamber;omega
-  have hh:=hw K i (i-m) hK hch (by omega)
-  rw [he,hj,c.cap K _ _ _ hK (by omega) hch (by omega),
-   show (t:Int)-2*K=2*i+g by unfold g;omega,
-   h.cap g i m hn (by omega) hm0 hm5 hc] at hh
-  exact hh
+   have hh:=hw K i (i-m) hK hch (by omega)
+   rw [he,hj,c.cap K _ _ _ hK (by omega) hch (by omega),
+    show (t:Int)-2*K=2*i+g by unfold g;omega,
+    h.cap g i m hn (by omega) hm0 hm5 hc] at hh
+   exact hh
  · have hcp:Copy K i (i-m):=by unfold Copy;omega
-  have hh:=ht K i (i-m) hK hcp (by omega)
-  have hsmall:=(ih ((t:Int)-2*K).toNat (by omega)).small i m hm0 hm5 (by omega)
-  rw [he,hj,hsmall,show (↑((t:Int)-2*K).toNat:Int)-2*i=g by unfold g;omega] at hh
-  rw [hh]
-  by_cases hi:i<8
-  · exact h.lift g i m hn (by omega) hi hm0 hm5 (by omega)
-  · have sm:small i=small (16+i):=by unfold small;split<;>split<;>omega
-   simp only [low,sm]
+   have hh:=ht K i (i-m) hK hcp (by omega)
+   have hsmall:=(ih ((t:Int)-2*K).toNat (by omega)).small i m hm0 hm5 (by omega)
+   rw [he,hj,hsmall,show (↑((t:Int)-2*K).toNat:Int)-2*i=g by unfold g;omega] at hh
+   rw [hh]
+   by_cases hi:i<8
+   · exact h.lift g i m hn (by omega) hi hm0 hm5 (by omega)
+   · have sm:small i=small (16+i):=by unfold small;split<;>split<;>omega
+     simp only [low,sm]
 end ABr
 namespace ABr
 open Front137 R137
@@ -3225,14 +3225,14 @@ lemma all_pairs (u g:Nat):AxialPair u g:=by
  | ind u ih =>
   by_cases hu:u<16
   · clear ih
-   induction g using Nat.strongRecOn with
-   | ind g step =>
-    by_cases hg:g<54
-    · exact pair_table ⟨u,hu⟩ ⟨g,hg⟩
-    · have ht:=pair_late u (g-6) (by omega) (step (g-6) (by omega))
-     rwa [show g-6+6=g by omega] at ht
+    induction g using Nat.strongRecOn with
+    | ind g step =>
+     by_cases hg:g<54
+     · exact pair_table ⟨u,hu⟩ ⟨g,hg⟩
+     · have ht:=pair_late u (g-6) (by omega) (step (g-6) (by omega))
+       rwa [show g-6+6=g by omega] at ht
   · have ht:=pair_repeat (u-8) g (by omega) (ih (u-8) (by omega))
-   rwa [show u-8+8=u by omega] at ht
+    rwa [show u-8+8=u by omega] at ht
 lemma axis_of_low (hp:LowProfile P):Prof cell:=by
  intro n x hx
  let u:=x/2
@@ -3243,18 +3243,18 @@ lemma axis_of_low (hp:LowProfile P):Prof cell:=by
  change A n x 0=axis n x
  rcases show x=2*u∨x=2*u+1 by unfold u;omega with he|ho
  · rw [show n=g+2*u by unfold g;omega,he,
-   show (↑(2*u:Nat):Int)=2*u by omega,axis_even,d0]
-  exact (all_pairs u g).1
+    show (↑(2*u:Nat):Int)=2*u by omega,axis_even,d0]
+   exact (all_pairs u g).1
  · have d1:=hp (g+2*u) ((u:Int)+1) 1 (by omega) (by omega) (by omega)
-  have d2:=hp (g+2*u) ((u:Int)+1) 0 (by omega) (by omega) (by omega)
-  rw [show (u:Int)+1-1=u by omega,
-   show (↑(g+2*u:Nat):Int)-2*(u+1)=(g:Int)-2 by omega] at d1
-  rw [show (u:Int)+1-0=u+1 by omega,
-   show (↑(g+2*u:Nat):Int)-2*(u+1)=(g:Int)-2 by omega] at d2
-  rw [show n=g+2*u+1 by unfold g;omega,ho,
-   show (↑(2*u+1:Nat):Int)=2*u+1 by omega,axis_odd,F_diag,d0,d1,d2,
-   show g+2*u+1=g+(2*u+1) by omega]
-  exact (all_pairs u g).2
+   have d2:=hp (g+2*u) ((u:Int)+1) 0 (by omega) (by omega) (by omega)
+   rw [show (u:Int)+1-1=u by omega,
+    show (↑(g+2*u:Nat):Int)-2*(u+1)=(g:Int)-2 by omega] at d1
+   rw [show (u:Int)+1-0=u+1 by omega,
+    show (↑(g+2*u:Nat):Int)-2*(u+1)=(g:Int)-2 by omega] at d2
+   rw [show n=g+2*u+1 by unfold g;omega,ho,
+    show (↑(2*u+1:Nat):Int)=2*u+1 by omega,axis_odd,F_diag,d0,d1,d2,
+    show g+2*u+1=g+(2*u+1) by omega]
+   exact (all_pairs u g).2
 end ABr
 namespace ABr
 open Front137
@@ -3265,17 +3265,17 @@ lemma showTranslates {P Q:Gr} {W:Int->Gr} (c:Chambers P Q W)
  obtain ⟨hi,hj,hs⟩:=hd
  by_cases he:i=K-1
  · subst i
-  exact move_row hk hs hj (by omega) hr (ih _ (by omega)).row
+   exact move_row hk hs hj (by omega) hr (ih _ (by omega)).row
  by_cases hz:(t:Int)<2*K+2
  · rw [exterior _ _ _ (by omega),exterior _ _ _ (by omega)]
-  exact B_same (by omega)
+   exact B_same (by omega)
  obtain ⟨m,rfl⟩:∃ m,t=m+2:=⟨t-2,by omega⟩
  let s:=((m:Int)-2*K).toNat
  have hs0:(s:Int)=(m:Int)-2*K:=by unfold s;omega
  rw [show ((↑(m+2:Nat):Int)-2*K).toNat=s+2 by omega]
  apply evolve_congr
  · have h1:=(ih (m+1) (by omega)).translates K i j hk ⟨hi,hj,hs⟩ (by omega)
-  rwa [show ((↑(m+1:Nat):Int)-2*K).toNat=s+1 by omega] at h1
+   rwa [show ((↑(m+1:Nat):Int)-2*K).toNat=s+1 by omega] at h1
  intro a b ha ha' hb hb'
  rw [show K+i+a=K+(i+a) by omega,show K+j+b=K+(j+b) by omega]
  apply move_face c hk hs0 (ih m (by omega)) (fun n hn => ih n (by omega))<;>omega
@@ -3398,9 +3398,9 @@ lemma combine (i m g:Int) (a b c d:Bool) (hl:2≤ m) (hu:m≤3)
   (a&&b&&c&&d)=if g<0 then B g else (sWord i m).testBit g.toNat:=by
  split
  · simp only [fits,if_pos (show g<0 by omega),if_pos (show g-2<0 by omega),
-   beq_iff_eq,B_same (s:=g-2) (z:=g) (by omega)] at ha hb hc hd
-  rw [ha,hb,hc,hd]
-  cases B g<;>rfl
+    beq_iff_eq,B_same (s:=g-2) (z:=g) (by omega)] at ha hb hc hd
+   rw [ha,hb,hc,hd]
+   cases B g<;>rfl
  · exact faces i m g a b c d hl hu (by omega) ha hb hc hd
 lemma right_table:∀ m:Fin 3,∀ g:Fin 12,
  fits 7 (3+(m.val:Int)) g.val (B ((g.val:Int)+7-(3+(m.val:Int))))=true:=by decide +kernel
@@ -3409,14 +3409,14 @@ lemma fit_right (s i m:Int) (hi:i%8=7) (hl:3≤ m) (hu:m≤5):
  split
  · exact fits_bg _ _ _ _ (by omega) (by omega)
  · let g:=phase (s-2*i)
-  have ht:s-2*i=g∨10≤ s-2*i∧10≤ g∧(s-2*i)%2=g%2:=by
-   unfold g phase;split<;>omega
-  have hg:0≤ g∧g<12:=by unfold g phase;split<;>omega
-  rw [congr_fits _ _ (show i%8=7%8 by omega) ht,
-   B_same (s:=s+(i-m)) (z:=g+7-m) (by omega)]
-  have ht':=right_table ⟨(m-3).toNat,by omega⟩ ⟨g.toNat,by omega⟩
-  simp only [show 3+(↑(m-3).toNat:Int)=m by omega,show (↑g.toNat:Int)=g by omega] at ht'
-  exact ht'
+   have ht:s-2*i=g∨10≤ s-2*i∧10≤ g∧(s-2*i)%2=g%2:=by
+    unfold g phase;split<;>omega
+   have hg:0≤ g∧g<12:=by unfold g phase;split<;>omega
+   rw [congr_fits _ _ (show i%8=7%8 by omega) ht,
+    B_same (s:=s+(i-m)) (z:=g+7-m) (by omega)]
+   have ht':=right_table ⟨(m-3).toNat,by omega⟩ ⟨g.toNat,by omega⟩
+   simp only [show 3+(↑(m-3).toNat:Int)=m by omega,show (↑g.toNat:Int)=g by omega] at ht'
+   exact ht'
 lemma corner_table:∀ u:Fin 36,
  fits 9 3 ((u.val:Int)-2-18) (Q ((u.val:Int)-2) 9 (-6))=true:=by decide +kernel
 lemma fit_corner (s:Int) (hs:-2≤ s):fits 9 3 (s-18) (Q s 9 (-6))=true:=by
@@ -3438,7 +3438,7 @@ lemma fit_top (i m g:Int) (hi:8≤ i) (hl:4≤ m) (hu:m≤5):
   fits i m g (low P g i m)=true:=by
  by_cases hg:g<0
  · rw [low,if_pos hg]
-  exact fits_bg _ _ _ _ hg rfl
+   exact fits_bg _ _ _ _ hg rfl
  let j:=8+i%8
  let t:=if g<30 then g else 30+(g-30)%6
  have hj:i%8=j%8:=by unfold j;omega
@@ -3483,23 +3483,23 @@ lemma sample_fit {id:Nat} {z:Shape} (ok:test id z=true)
  | ind t ih =>
   by_cases ht:t< cut (record id)+p
   · have hv:=lt_ok (by omega) hw ht
-   simp only [slice] at hv
-   have hb:=lt_ok (by decide) hv (show (c-1).toNat<16 by omega)
-   simp only [show (↑(c-1).toNat:Int)+1=c by omega,Bool.and_eq_true] at hb
-   have hs:sample z t (state (record id) t) c m=true:=by
-    rcases (show m=2∨m=3 by omega) with rfl | rfl
-    · exact hb.1
-    · exact hb.2
-   rw [sample,if_pos hrel] at hs
-   exact hs
+    simp only [slice] at hv
+    have hb:=lt_ok (by decide) hv (show (c-1).toNat<16 by omega)
+    simp only [show (↑(c-1).toNat:Int)+1=c by omega,Bool.and_eq_true] at hb
+    have hs:sample z t (state (record id) t) c m=true:=by
+     rcases (show m=2∨m=3 by omega) with rfl | rfl
+     · exact hb.1
+     · exact hb.2
+    rw [sample,if_pos hrel] at hs
+    exact hs
   · have hh:cut (record id)≤ t-p:=by omega
-   have hr:=state_periodic hper (t-p) (by omega)
-   rw [show t-p+per (record id)=t by change t-p+p=t;omega] at hr
-   have ht':((t:Int)-2*c-4+32*z.f=(↑(t-p:Nat):Int)-2*c-4+32*z.f) ∨
-     (10≤ (t:Int)-2*c-4+32*z.f∧10≤ (↑(t-p:Nat):Int)-2*c-4+32*z.f ∧
-      ((t:Int)-2*c-4+32*z.f)%2=((↑(t-p:Nat):Int)-2*c-4+32*z.f)%2):=by omega
-   rw [atCell,hr,congr_fits _ _ (show c%8=c%8 by rfl) ht']
-   exact ih (t-p) (by omega)
+    have hr:=state_periodic hper (t-p) (by omega)
+    rw [show t-p+per (record id)=t by change t-p+p=t;omega] at hr
+    have ht':((t:Int)-2*c-4+32*z.f=(↑(t-p:Nat):Int)-2*c-4+32*z.f) ∨
+      (10≤ (t:Int)-2*c-4+32*z.f∧10≤ (↑(t-p:Nat):Int)-2*c-4+32*z.f ∧
+       ((t:Int)-2*c-4+32*z.f)%2=((↑(t-p:Nat):Int)-2*c-4+32*z.f)%2):=by omega
+    rw [atCell,hr,congr_fits _ _ (show c%8=c%8 by rfl) ht']
+    exact ih (t-p) (by omega)
 lemma fit_point {id:Nat} {z:Shape} (ok:test id z=true)
   (c m:Int) (hc:1≤ c) (hcu:c≤16) (hl:2≤ m) (hu:m≤3)
   (hrel:relevant z c m) (hf:0≤ z.f) (g:Int):
@@ -3507,9 +3507,9 @@ lemma fit_point {id:Nat} {z:Shape} (ok:test id z=true)
  rw [point]
  split
  · have hr:0≤ c+2-m-16*z.f:=hrel.1
-  exact fits_bg _ _ _ g (by omega) (by omega)
+   exact fits_bg _ _ _ g (by omega) (by omega)
  · have hh:=sample_fit ok c m hc hcu hl hu hrel hf g.toNat
-  rwa [show (↑g.toNat:Int)=g by omega] at hh
+   rwa [show (↑g.toNat:Int)=g by omega] at hh
 lemma point_inner (k:Nat) (s h i:Int) (hh:7≤ h) (hi:i≤ size k-2)
   (hl:2≤ i-h) (hu:i-h≤3):fits i (i-h) (s-2*i) (eView k s h i)=true:=by
  let R:=row k h
@@ -3537,16 +3537,16 @@ lemma vertex (k:Nat) (s h i:Int) (hs:-2≤ s) (hh:6≤ h) (hi:9≤ i)
   fits i (i-h) (s-2*i) (rView eView k s h i)=true:=by
  by_cases hr:i=size k-1
  · rw [hr,raw_right _ _ _ _ (by omega),show 2*size k-2=2*(size k-1) by omega]
-  have hv:=fit_right s (size k-1) (size k-1-h) (by unfold size;omega) (by omega) (by omega)
-  rwa [show size k-1-(size k-1-h)=h by omega] at hv
+   have hv:=fit_right s (size k-1) (size k-1-h) (by unfold size;omega) (by omega) (by omega)
+   rwa [show size k-1-(size k-1-h)=h by omega] at hv
  by_cases ht:4≤ i-h
  · rw [raw_top _ _ _ _ _ (by omega) (by omega) ht]
-  exact fit_top _ _ _ (by omega) ht hu
+   exact fit_top _ _ _ (by omega) ht hu
  by_cases hb:h=6
  · have he:i=9:=by omega
-  subst h;subst i
-  rw [raw_cap _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
-  exact fit_corner s hs
+   subst h;subst i
+   rw [raw_cap _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
+   exact fit_corner s hs
  rw [rInside _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega)]
  split
  · exact fits_bg _ _ _ _ (by omega) (by omega)
@@ -3576,8 +3576,8 @@ lemma predict_outside (G:Nat->Gr) (k:Nat) (s h i:Int)
   split
   · rfl
   · rename_i hw
-   rw [hc] at hw
-   contradiction
+    rw [hc] at hw
+    contradiction
  rw [raw_lookup _ _ _ _ _ hs hh hi,raw_lookup eView _ _ _ _ hs hh hi,he]
 lemma predict_wall (G:Nat->Gr) (k:Nat) (s h i:Int)
   (hs:-2≤ s) (hh:7≤ h) (_hi:1≤ i) (hl:2≤ i-h):
@@ -3614,12 +3614,12 @@ lemma predict_rule {G:Nat->Gr} (bg:CBg G)
   · exact hm hg k s h i hs hd hM
   by_cases hC:HasC k h i
   · by_cases hE:HasE k h i
-   · exact hx hg k s h i ih (fun l _ t a ht ha => raw_left _ l t a ha ht) hs hd hE hC hM
-   apply hc hg k s h i ih hs hd
-   intro a b ha
-   cases hr:crAt k a b with
-   | none => exact (hE ⟨a,b,ha,hr⟩).elim
-   | some r => exact ⟨r,hr,fun hn => hM ⟨a,b,ha,r,hr,hn⟩⟩
+    · exact hx hg k s h i ih (fun l _ t a ht ha => raw_left _ l t a ha ht) hs hd hE hC hM
+    apply hc hg k s h i ih hs hd
+    intro a b ha
+    cases hr:crAt k a b with
+    | none => exact (hE ⟨a,b,ha,hr⟩).elim
+    | some r => exact ⟨r,hr,fun hn => hM ⟨a,b,ha,r,hr,hn⟩⟩
   have hn:∀ a b,Near h i a b->crAt k a b=none:=by
    intro a b ha
    cases hr:crAt k a b with
@@ -3648,10 +3648,10 @@ lemma complete {G:Nat->Gr} (bg:CBg G)
  apply deep_of_cert
  constructor
  · intro k s h i ht hh hh' hi hi' hz
-  exact predict_rule bg he hc hx hm hb k s h i ht ⟨hh,hh',hi,hi',hz⟩
+   exact predict_rule bg he hc hx hm hb k s h i ht ⟨hh,hh',hi,hi',hz⟩
  · intro k s h i ht hh hh' hi hi' hl hu
-  rw [predict_wall _ _ _ _ _ ht hh hi hl]
-  exact hs k s h i ht hh hh' hi hi' hl hu
+   rw [predict_wall _ _ _ _ _ ht hh hi hl]
+   exact hs k s h i ht hh hh' hi hi' hl hu
 lemma completeChecks {G:Nat->Gr} (bg:CBg G)
   (he:CheckE) (hc:CheckC) (hx:CheckCrossIH) (hm:CheckM G):
   R137.Prof cell:=
@@ -3674,21 +3674,21 @@ lemma live_grow {q:Q} {s:Tag} {a b:Int}
  unfold Tag.valid at hv
  rcases hl with rfl|⟨hx,hy,hq⟩|⟨hx,hy⟩
  · left;change transition 1 a b=1
-  have ht:∀ a b:Fin 2,transition 1 (F a) (F b)=1:=by decide
-  obtain ⟨c,ec⟩:=asFin (show Bit a from ha)
-  obtain ⟨d,ed⟩:=asFin (show Bit b from hb)
-  rw [ec,ed];exact ht _ _
+   have ht:∀ a b:Fin 2,transition 1 (F a) (F b)=1:=by decide
+   obtain ⟨c,ec⟩:=asFin (show Bit a from ha)
+   obtain ⟨d,ed⟩:=asFin (show Bit b from hb)
+   rw [ec,ed];exact ht _ _
  · rcases hq with rfl|rfl <;>
    rcases (show a=0∨a=1 by omega) with rfl|rfl <;>
    rcases (show b=0∨b=1 by omega) with rfl|rfl <;>
    simp only [Live,seed,Tag.grow,hx,hy] at hv ⊢<;>first | decide | omega
  · rcases hy with ⟨hg,rfl⟩ | rfl
-  · rcases (show a=0∨a=1 by omega) with rfl|rfl <;>
-    rcases (show b=0∨b=1 by omega) with rfl|rfl <;>
-    simp only [Live,seed,Tag.grow,hx,hg] at hv ⊢<;>first | decide | omega
-  · rcases (show a=0∨a=1 by omega) with rfl|rfl <;>
-    rcases (show b=0∨b=1 by omega) with rfl|rfl <;>
-    simp only [Live,seed,Tag.grow,hx]<;>first | left;decide | right;right;exact ⟨True.intro,Or.inr (by decide)⟩
+   · rcases (show a=0∨a=1 by omega) with rfl|rfl <;>
+     rcases (show b=0∨b=1 by omega) with rfl|rfl <;>
+     simp only [Live,seed,Tag.grow,hx,hg] at hv ⊢<;>first | decide | omega
+   · rcases (show a=0∨a=1 by omega) with rfl|rfl <;>
+     rcases (show b=0∨b=1 by omega) with rfl|rfl <;>
+     simp only [Live,seed,Tag.grow,hx]<;>first | left;decide | right;right;exact ⟨True.intro,Or.inr (by decide)⟩
 lemma live_closed {q:Q} {s:Tag} (hl:Live q s) (b:Int):
   marked q b=false:=by
  rcases hl with rfl|⟨_,_,rfl|rfl⟩|⟨_,⟨_,rfl⟩|rfl⟩ <;>
@@ -3702,27 +3702,27 @@ lemma actual_live {k:Nat} {h i:Int} {r:Rg}
   rw [actual] at he
   split at he
   · split at he
-   · rename_i hm
-    obtain rfl:=Option.some.inj he
-    have hx:=Rg.fresh_tag (h/2) (i/2) (bit2 i)
-    rw [show 2*(h/2)+1=h by omega,show 2*(i/2)+i%2=i by omega] at hx
-    rw [hx,hm.1]
-    obtain ⟨b,hb⟩:=asFin (bit2 i)
-    rw [hb]
-    apply live_table
-    rw [← hb];exact hm.2
-   · cases hx:actual n (h/2) (i/2) with
-    | none => simp [hx] at he
-    | some z =>
-     simp only [hx,Option.bind,advance] at he
-     split at he
-     · rename_i hv
+    · rename_i hm
       obtain rfl:=Option.some.inj he
-      have ht:=live_grow (ih hx) (bit2 h) (bit2 i) hv
-      rw [Rg.tag_grow _ _ _ (actual_active hx).2.1 (bit2 h) (bit2 i),
-       show 2*(h/2)+h%2=h by omega,show 2*(i/2)+i%2=i by omega] at ht
-      exact ht
-     · contradiction
+      have hx:=Rg.fresh_tag (h/2) (i/2) (bit2 i)
+      rw [show 2*(h/2)+1=h by omega,show 2*(i/2)+i%2=i by omega] at hx
+      rw [hx,hm.1]
+      obtain ⟨b,hb⟩:=asFin (bit2 i)
+      rw [hb]
+      apply live_table
+      rw [← hb];exact hm.2
+    · cases hx:actual n (h/2) (i/2) with
+      | none => simp [hx] at he
+      | some z =>
+       simp only [hx,Option.bind,advance] at he
+       split at he
+       · rename_i hv
+         obtain rfl:=Option.some.inj he
+         have ht:=live_grow (ih hx) (bit2 h) (bit2 i) hv
+         rw [Rg.tag_grow _ _ _ (actual_active hx).2.1 (bit2 h) (bit2 i),
+          show 2*(h/2)+h%2=h by omega,show 2*(i/2)+i%2=i by omega] at ht
+         exact ht
+       · contradiction
   · contradiction
 lemma fresh_fill {k:Nat} {h i b h' i':Int} (hb:Bit b)
   (hm:mark k h i b=true)
@@ -3747,9 +3747,9 @@ lemma shrink {r:Rg} {n:Nat} {h i:Int} (hg:r.Geometry n)
  · unfold Rg.ci;omega
  · unfold Rg.ci;omega
  · unfold Rg.bias Rg.ch Rg.ci Rg.gap
-  by_cases he:i<2*r.x
-  · omega
-  · omega
+   by_cases he:i<2*r.x
+   · omega
+   · omega
 lemma actual_fill {k:Nat} {h i h' i':Int} {r:Rg}
   (he:actual k h i=some r) (hv:r.active k h' i'):
   actual k h' i'=some r:=by
@@ -3759,26 +3759,26 @@ lemma actual_fill {k:Nat} {h i h' i':Int} {r:Rg}
   rw [actual] at he
   split at he
   · split at he
-   · rename_i hm
-    obtain rfl:=Option.some.inj he
-    exact fresh_fill (bit2 i) hm.2 hv
-   · cases hx:actual n (h/2) (i/2) with
-    | none => simp [hx] at he
-    | some z =>
-     simp only [hx,Option.bind,advance] at he
-     split at he
-     · obtain rfl:=Option.some.inj he
-      have hp:=shrink (actual_active hx).1 hv
-      have hy:=ih hx hp
-      have hm:mark n (h'/2) (i'/2) (i'%2)=false:=
-       live_closed (actual_live hy) _
-      rw [actual,if_pos (Rg.active_inside hv),
-       if_neg (show ¬(h'%2=1∧mark n (h'/2) (i'/2) (i'%2)=true) by simp [hm])]
-      simp only [hy,Option.bind,advance]
-      rw [Rg.tag_grow _ _ _ hp.2.1 (bit2 h') (bit2 i'),
-       show 2*(h'/2)+h'%2=h' by omega,show 2*(i'/2)+i'%2=i' by omega,
-       if_pos ((Rg.tag_valid _ _ _).mpr hv.2.2.2)]
-     · contradiction
+    · rename_i hm
+      obtain rfl:=Option.some.inj he
+      exact fresh_fill (bit2 i) hm.2 hv
+    · cases hx:actual n (h/2) (i/2) with
+      | none => simp [hx] at he
+      | some z =>
+       simp only [hx,Option.bind,advance] at he
+       split at he
+       · obtain rfl:=Option.some.inj he
+         have hp:=shrink (actual_active hx).1 hv
+         have hy:=ih hx hp
+         have hm:mark n (h'/2) (i'/2) (i'%2)=false:=
+          live_closed (actual_live hy) _
+         rw [actual,if_pos (Rg.active_inside hv),
+          if_neg (show ¬(h'%2=1∧mark n (h'/2) (i'/2) (i'%2)=true) by simp [hm])]
+         simp only [hy,Option.bind,advance]
+         rw [Rg.tag_grow _ _ _ hp.2.1 (bit2 h') (bit2 i'),
+          show 2*(h'/2)+h'%2=h' by omega,show 2*(i'/2)+i'%2=i' by omega,
+          if_pos ((Rg.tag_valid _ _ _).mpr hv.2.2.2)]
+       · contradiction
   · contradiction
 lemma Rg.near {n:Nat} {r:Rg} {H I H' I':Int}
   (hr:r.active n H I) (hc:r.core H I)
@@ -3791,9 +3791,9 @@ lemma Rg.near {n:Nat} {r:Rg} {H I H' I':Int}
  · unfold Rg.ci;omega
  · unfold Rg.ci;omega
  · unfold Rg.bias Rg.ci Rg.ch Rg.gap
-  by_cases he:I< r.x
-  · simp only [if_pos he] at hp;omega
-  · simp only [if_neg he] at hp;omega
+   by_cases he:I< r.x
+   · simp only [if_pos he] at hp;omega
+   · simp only [if_neg he] at hp;omega
 lemma actual_neighbor {n:Nat} {r r':Rg} {H I H' I':Int}
   (h:actual n H I=some r) (h':actual n H' I'=some r')
   (hc:r.core H I) (hc':r'.core H' I')
@@ -3802,15 +3802,15 @@ lemma actual_neighbor {n:Nat} {r r':Rg} {H I H' I':Int}
  have hr':=actual_active h'
  by_cases he:H≤ H'
  · have ht:=hr.2.1
-  unfold Rg.ci at ht
-  have hd:=actual_fill h (Rg.near hr hc hh hi (by omega))
-  exact Option.some.inj (hd.symm.trans h')
+   unfold Rg.ci at ht
+   have hd:=actual_fill h (Rg.near hr hc hh hi (by omega))
+   exact Option.some.inj (hd.symm.trans h')
  · have ht:=hr'.2.1
-  unfold Rg.ci at ht
-  unfold Off at hh hi
-  have hd:=actual_fill h' (Rg.near hr' hc'
-   (show Off (H-H') by unfold Off;omega) (show Off (I-I') by unfold Off;omega) (by omega))
-  exact Option.some.inj (h.symm.trans hd)
+   unfold Rg.ci at ht
+   unfold Off at hh hi
+   have hd:=actual_fill h' (Rg.near hr' hc'
+    (show Off (H-H') by unfold Off;omega) (show Off (I-I') by unfold Off;omega) (by omega))
+   exact Option.some.inj (h.symm.trans hd)
 lemma core_neighbor {k:Nat} {H I H' I':Int} {r r':Rg}
   (he:coreR k H I=some r) (he':coreR k H' I'=some r')
   (hh:Off (H'-H)) (hi:Off (I'-I)):r=r':=
@@ -3916,13 +3916,13 @@ lemma cVerified:CheckC:=by
   unfold lX;unfold mid col at hm;omega
  by_cases hj:lX r i<0
  · rw [show rotH r (i-1)=rotH r i-1 by unfold rotH lX;unfold lX at hj;split<;>omega,
-    show rotH r (i+1)=rotH r i+1 by unfold rotH lX;unfold lX at hj;split<;>omega,
-    (rule_flip _ _ _ _ _ _ _ _ _ _).1]
-  exact child
+     show rotH r (i+1)=rotH r i+1 by unfold rotH lX;unfold lX at hj;split<;>omega,
+     (rule_flip _ _ _ _ _ _ _ _ _ _).1]
+   exact child
  · rw [show rotH r (i-1)=rotH r i+1 by unfold rotH lX;unfold lX at hj hn;split<;>omega,
-    show rotH r (i+1)=rotH r i-1 by unfold rotH lX;unfold lX at hj hn;split<;>omega,
-    (rule_flip _ _ _ _ _ _ _ _ _ _).2]
-  exact child
+     show rotH r (i+1)=rotH r i-1 by unfold rotH lX;unfold lX at hj hn;split<;>omega,
+     (rule_flip _ _ _ _ _ _ _ _ _ _).2]
+   exact child
 end ABr
 namespace ACtr
 open ABit
@@ -4086,10 +4086,10 @@ lemma read_state (k:Nat) (j:Int) (hj:0≤ j) (hu:j<2^k):
   refine ⟨hb,hc,he,?_,?_,?_⟩
   · rw [hi];omega
   · rw [ho]
-   by_cases h0:j/2=0
-   · simp only [h0,decide_true,Bool.true_and]
-    exact decide_eq_decide.mpr (by omega)
-   · simp [h0,show j≠0 by omega]
+    by_cases h0:j/2=0
+    · simp only [h0,decide_true,Bool.true_and]
+      exact decide_eq_decide.mpr (by omega)
+    · simp [h0,show j≠0 by omega]
   · rw [hw];omega
 def Adj (a b:Nat):= ∃ e,e<69∧edgeL e=a∧edgeR e=b
 lemma adj_of_check {e a b:Nat} (h:edgeCheck e a b=true):Adj a b:=by
@@ -4104,13 +4104,13 @@ lemma adjacent (k:Nat) (j:Int) (hj:0≤ j) (hu:j+1<2^k):
   simp only [state]
   rcases (show j%2=0∨j%2=1 by omega) with h|h
   · have hq:=(read_state k (j/2) (by omega) (by omega)).1
-   rw [h,show (j+1)/2=j/2 by omega,show (j+1)%2=1 by omega]
-   exact adj_of_check (vert_ok hq).2
+    rw [h,show (j+1)/2=j/2 by omega,show (j+1)%2=1 by omega]
+    exact adj_of_check (vert_ok hq).2
   · obtain ⟨e,he,hl,hr⟩:=ih (j/2) (by omega) (by omega)
-   have ht:=Pck.lt_ok (by decide) edges he
-   simp only [pairCheck,Bool.and_eq_true,hl,hr] at ht
-   rw [h,show (j+1)/2=j/2+1 by omega,show (j+1)%2=0 by omega]
-   exact adj_of_check ht.1
+    have ht:=Pck.lt_ok (by decide) edges he
+    simp only [pairCheck,Bool.and_eq_true,hl,hr] at ht
+    rw [h,show (j+1)/2=j/2+1 by omega,show (j+1)%2=0 by omega]
+    exact adj_of_check ht.1
 end Word
 lemma colors_sound {k:Nat} {j:Int} (hk:3≤ k) (hj:0≤ j)
   (hj':j≤ (2:Int)^k-7):
@@ -4150,9 +4150,9 @@ lemma centerBG:CBg grid:=by
  split
  · rfl
  · have hw:=wave_init (color k (group k y)) (y-16*group k y).toNat (x+33).toNat
-  rcases show t=-194∨t=-193 by omega with rfl|rfl
-  · exact hw.1
-  · exact hw.2
+   rcases show t=-194∨t=-193 by omega with rfl|rfl
+   · exact hw.1
+   · exact hw.2
 end ACtr
 namespace ACtr
 open ABit ADfa.Pck
@@ -4202,11 +4202,11 @@ lemma line_update {a b d:Nat->Wave} (ht:Ready a b d)
  rw [Bool.and_eq_true,Bool.or_eq_true] at h
  rcases h with ⟨h|h,hz⟩
  · apply checkWaves_sound (H:=400) (L:=360)
-  simpa only [checkWaves,show decide (0<360)=true by decide,Bool.true_and,Bool.and_eq_true]
-   using And.intro h hz
+   simpa only [checkWaves,show decide (0<360)=true by decide,Bool.true_and,Bool.and_eq_true]
+    using And.intro h hz
  · apply checkWaves_sound (H:=442) (L:=318)
-  simpa only [checkWaves,show decide (0<318)=true by decide,Bool.true_and,Bool.and_eq_true]
-   using And.intro h hz
+   simpa only [checkWaves,show decide (0<318)=true by decide,Bool.true_and,Bool.and_eq_true]
+    using And.intro h hz
 end ACtr
 namespace ACtr
 open ABr ADfa
@@ -4258,16 +4258,16 @@ lemma within {a:Nat} (h:entry a=true):
  obtain ⟨⟨⟨hm,ht⟩,hb⟩,hp⟩:=h
  refine ⟨?_,?_,?_,?_⟩
  · intro r hr
-  have hh:=lt_ok (d:=4) (n:=14) (by decide) hm hr
-  simpa only [fastWave,norm_eq,Ready] using hh
+   have hh:=lt_ok (d:=4) (n:=14) (by decide) hm hr
+   simpa only [fastWave,norm_eq,Ready] using hh
  · intro ho
-  simpa only [ho,Bool.not_true,Bool.false_or,Bool.and_eq_true,fastWave,norm_eq,Ready] using ht
+   simpa only [ho,Bool.not_true,Bool.false_or,Bool.and_eq_true,fastWave,norm_eq,Ready] using ht
  · intro hs
-  simpa only [hs,bne_self_eq_false,Bool.false_or,fastWave,norm_eq,Ready] using hb
+   simpa only [hs,bne_self_eq_false,Bool.false_or,fastWave,norm_eq,Ready] using hb
  · intro b h1 h2 he
-  have hw:=lt_ok (by decide) hp (i:=b-1) (by omega)
-  simpa only [show b-1+1=b by omega,he,Bool.not_true,Bool.false_or,joinOK,
-   Bool.and_eq_true,fastWave,norm_eq,Ready] using hw
+   have hw:=lt_ok (by decide) hp (i:=b-1) (by omega)
+   simpa only [show b-1+1=b by omega,he,Bool.not_true,Bool.false_or,joinOK,
+    Bool.and_eq_true,fastWave,norm_eq,Ready] using hw
 set_option maxHeartbeats 1200000 in
 def series (k:Nat) (y:Int):Nat->Wave:=
  if y=-1 then topWave else wave (color k (group k y)) (y-16*group k y).toNat
@@ -4296,36 +4296,36 @@ lemma trace_ready (ok:Complete) (k:Nat) (y:Int)
  obtain ⟨hm,ht,he,hp⟩:=within (ok _ ha hb)
  by_cases h0:y=16*j
  · rw [show y-1=-1 by omega,show series k (-1)=topWave by simp [series],
-   trace_at (y:=y) 0 hj hj' (by omega) (by omega) (by omega),
-   trace_at (y:=y+1) 1 hj hj' (by omega) (by omega) (by omega)]
-  exact (ht (by rw [hc];exact decide_eq_true (by omega))).1
+    trace_at (y:=y) 0 hj hj' (by omega) (by omega) (by omega),
+    trace_at (y:=y+1) 1 hj hj' (by omega) (by omega) (by omega)]
+   exact (ht (by rw [hc];exact decide_eq_true (by omega))).1
  by_cases h1:y=16*j+1
  · rw [trace_at (y:=y) 1 hj hj' (by omega) (by omega) (by omega),
-   trace_at (y:=y+1) 2 hj hj' (by omega) (by omega) (by omega)]
-  by_cases hz:j=0
-  · rw [trace_at (y:=y-1) 0 hj hj' (by omega) (by omega) (by omega)]
-   exact (ht (by rw [hc];exact decide_eq_true hz)).2
-  · have hs:0≤ j-1:=by omega
-   have hs':j-1≤ (2:Int)^k-7:=by omega
-   rw [trace_at (y:=y-1) 16 hs hs' (by omega) (by omega) (by omega)]
-   obtain ⟨ha',hb',_⟩:=colors_sound hk hs hs'
-   have hw:=pairs_sound hk hs (by omega)
-   rw [show j-1+1=j by omega] at hw
-   exact ((within (ok _ ha' hb')).2.2.2 _ ha hb hw).2
+    trace_at (y:=y+1) 2 hj hj' (by omega) (by omega) (by omega)]
+   by_cases hz:j=0
+   · rw [trace_at (y:=y-1) 0 hj hj' (by omega) (by omega) (by omega)]
+     exact (ht (by rw [hc];exact decide_eq_true hz)).2
+   · have hs:0≤ j-1:=by omega
+     have hs':j-1≤ (2:Int)^k-7:=by omega
+     rw [trace_at (y:=y-1) 16 hs hs' (by omega) (by omega) (by omega)]
+     obtain ⟨ha',hb',_⟩:=colors_sound hk hs hs'
+     have hw:=pairs_sound hk hs (by omega)
+     rw [show j-1+1=j by omega] at hw
+     exact ((within (ok _ ha' hb')).2.2.2 _ ha hb hw).2
  by_cases h2:y=16*j+16
  · rw [trace_at (y:=y-1) 15 hj hj' (by omega) (by omega) (by omega),
-   trace_at (y:=y) 16 hj hj' (by omega) (by omega) (by omega)]
-  by_cases hz:j=(2:Int)^k-7
-  · rw [trace_at (y:=y+1) 17 hj hj' (by omega) (by omega) (by omega)]
-   apply he
-   rw [hc]
-   change (min 11 ((2:Int)^k-j)).toNat=7
-   omega
-  · have hs:0≤ j+1:=by omega
-   have hs':j+1≤ (2:Int)^k-7:=by omega
-   rw [trace_at (y:=y+1) 1 hs hs' (by omega) (by omega) (by omega)]
-   obtain ⟨ha',hb',_⟩:=colors_sound hk hs hs'
-   exact (hp _ ha' hb' (pairs_sound hk hj (by omega))).1
+    trace_at (y:=y) 16 hj hj' (by omega) (by omega) (by omega)]
+   by_cases hz:j=(2:Int)^k-7
+   · rw [trace_at (y:=y+1) 17 hj hj' (by omega) (by omega) (by omega)]
+     apply he
+     rw [hc]
+     change (min 11 ((2:Int)^k-j)).toNat=7
+     omega
+   · have hs:0≤ j+1:=by omega
+     have hs':j+1≤ (2:Int)^k-7:=by omega
+     rw [trace_at (y:=y+1) 1 hs hs' (by omega) (by omega) (by omega)]
+     obtain ⟨ha',hb',_⟩:=colors_sound hk hs hs'
+     exact (hp _ ha' hb' (pairs_sound hk hj (by omega))).1
  let r:=(y-16*j-2).toNat
  have hr:(r:Int)=y-16*j-2:=by unfold r;omega
  rw [trace_at (y:=y-1) (r+1) hj hj' (by omega) (by omega) (by omega),
@@ -4339,13 +4339,13 @@ lemma series_eq (k:Nat) (t y x:Int)
  unfold grid series
  by_cases h:y=-1
  · have hp:=eight hk
-  simp only [if_pos h,if_neg (show ¬t+32*((2:Int)^k+1)<30 by omega),
-   B,topWave,Wave.bit,Nat.not_lt_zero,↓reduceIte,Nat.zero_add,Nat.sub_zero]
-  rcases show (t+194).toNat%2=0∨(t+194).toNat%2=1 by omega with h0 | h0 <;>
-   rw [h0]<;>split
-  all_goals
-   first | rw [decide_eq_true (show (t+x)%2=0 by omega)] | rw [decide_eq_false (show ¬(t+x)%2=0 by omega)]
-   decide
+   simp only [if_pos h,if_neg (show ¬t+32*((2:Int)^k+1)<30 by omega),
+    B,topWave,Wave.bit,Nat.not_lt_zero,↓reduceIte,Nat.zero_add,Nat.sub_zero]
+   rcases show (t+194).toNat%2=0∨(t+194).toNat%2=1 by omega with h0 | h0 <;>
+    rw [h0]<;>split
+   all_goals
+    first | rw [decide_eq_true (show (t+x)%2=0 by omega)] | rw [decide_eq_false (show ¬(t+x)%2=0 by omega)]
+    decide
  · rw [if_neg h,if_neg h,if_neg (by omega)]
 set_option maxHeartbeats 1200000 in
 lemma early (k:Nat) (t y x:Int) (ht:t < -194) (hy:0≤ y):
@@ -4353,9 +4353,9 @@ lemma early (k:Nat) (t y x:Int) (ht:t < -194) (hy:0≤ y):
  have hh:grid k t (y-1) (x-1)=grid k t (y-1) (x+1):=by
   by_cases h:y-1=-1
   · rw [h,grid_wall,grid_wall]
-   split
-   · rfl
-   · exact B_same (by omega)
+    split
+    · rfl
+    · exact B_same (by omega)
   · rw [centerBG _ _ _ _ (by omega) (by omega),centerBG _ _ _ _ (by omega) (by omega)]
  have one (i:Int):=centerBG k t y i (by omega) hy
  have two (i:Int):=centerBG k t (y+1) i (by omega) (by omega)
@@ -4422,37 +4422,37 @@ lemma eWave_get (id:Nat) (r c lag:Int) (ok:ptOK id r c lag=true)
  refine of_period (H:=H) hL (fun u => (eWave id r c lag).bit u =
   point id ((u:Int)-lag) r c) ?_ ?_ t
  · intro u hu
-  change u< H+L at hu
-  have hidx:(if u< H then u else H+(u-H)%L)=u:=by
-   split
-   · rfl
-   · rw [Nat.mod_eq_of_lt (show u-H< L by omega)]
-    omega
-  change ((esource q (18*r.toNat+c.toNat) <<< lag.toNat) +
-   preword lag.toNat).testBit (if u< H then u else H+(u-H)%L)=_
-  have hpre:preword lag.toNat<2^lag.toNat:=by
-   unfold preword
-   rw [Nat.shiftLeft_eq,Nat.one_mul]
-   exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  rw [hidx,Nat.shiftLeft_eq,Nat.mul_comm _ (2^lag.toNat),
-   Nat.testBit_two_pow_mul_add _ hpre,point]
-  by_cases h:u< lag.toNat
-  · rw [if_pos h,if_pos (by omega:(u:Int)-lag<0),preword_bit _ _ h,
-    Int.toNat_of_nonneg hlag]
-  · have hlen:u-lag.toNat< ((cut q+per q)/256+1)*256:=by
-    unfold H L at hu
-    omega
-   rw [if_neg h,if_neg (by omega:¬ (u:Int)-lag<0),esource,
-    gather_bit _ _ _ _ _ hk hlen,Nat.zero_add,atCell,show ((u:Int)-lag).toNat=u-lag.toNat by omega]
+   change u< H+L at hu
+   have hidx:(if u< H then u else H+(u-H)%L)=u:=by
+    split
+    · rfl
+    · rw [Nat.mod_eq_of_lt (show u-H< L by omega)]
+      omega
+   change ((esource q (18*r.toNat+c.toNat) <<< lag.toNat) +
+    preword lag.toNat).testBit (if u< H then u else H+(u-H)%L)=_
+   have hpre:preword lag.toNat<2^lag.toNat:=by
+    unfold preword
+    rw [Nat.shiftLeft_eq,Nat.one_mul]
+    exact Nat.mod_lt _ (Nat.two_pow_pos _)
+   rw [hidx,Nat.shiftLeft_eq,Nat.mul_comm _ (2^lag.toNat),
+    Nat.testBit_two_pow_mul_add _ hpre,point]
+   by_cases h:u< lag.toNat
+   · rw [if_pos h,if_pos (by omega:(u:Int)-lag<0),preword_bit _ _ h,
+     Int.toNat_of_nonneg hlag]
+   · have hlen:u-lag.toNat< ((cut q+per q)/256+1)*256:=by
+      unfold H L at hu
+      omega
+     rw [if_neg h,if_neg (by omega:¬ (u:Int)-lag<0),esource,
+      gather_bit _ _ _ _ _ hk hlen,Nat.zero_add,atCell,show ((u:Int)-lag).toNat=u-lag.toNat by omega]
  · intro u hu ih
-  rw [Wave.periodic _ (show (eWave id r c lag).cut≤ u from hu)
-   (show (eWave id r c lag).period ∣ per (record id) from Nat.dvd_refl _),ih]
-  change point id ((u:Int)-lag) r c=point id (↑(u+per q:Nat)-lag) r c
-  unfold H at hu
-  simp only [point,if_neg (by omega:¬ (u:Int)-lag<0),
-   if_neg (by omega:¬ (↑(u+per q:Nat):Int)-lag<0),atCell]
-  rw [show (↑(u+per q:Nat)-lag:Int).toNat=((u:Int)-lag).toNat+per q by omega,
-   state_periodic (r:=q) hp _ (by omega)]
+   rw [Wave.periodic _ (show (eWave id r c lag).cut≤ u from hu)
+    (show (eWave id r c lag).period ∣ per (record id) from Nat.dvd_refl _),ih]
+   change point id ((u:Int)-lag) r c=point id (↑(u+per q:Nat)-lag) r c
+   unfold H at hu
+   simp only [point,if_neg (by omega:¬ (u:Int)-lag<0),
+    if_neg (by omega:¬ (↑(u+per q:Nat):Int)-lag<0),atCell]
+   rw [show (↑(u+per q:Nat)-lag:Int).toNat=((u:Int)-lag).toNat+per q by omega,
+    state_periodic (r:=q) hp _ (by omega)]
 end ABr
 namespace ACtr
 open ABr ABit ADfa Front137
@@ -4467,14 +4467,14 @@ lemma agree_get (a b:Wave) (h:agree a b=true) (n:Nat):
  refine of_period (H:=max a.cut b.cut) (Nat.lcm_pos ha hb)
   (fun t => a.bit t=b.bit t) ?_ ?_ n
  · intro t ht
-  have h':=congrArg (fun z:Nat => z.testBit t) hw
-  simp only [Nat.shiftLeft_eq,Nat.one_mul,Nat.testBit_mod_two_pow,
-   decide_eq_true ht,Bool.true_and,a.word_bit ha _ _ ht,b.word_bit hb _ _ ht] at h'
-  exact h'
+   have h':=congrArg (fun z:Nat => z.testBit t) hw
+   simp only [Nat.shiftLeft_eq,Nat.one_mul,Nat.testBit_mod_two_pow,
+    decide_eq_true ht,Bool.true_and,a.word_bit ha _ _ ht,b.word_bit hb _ _ ht] at h'
+   exact h'
  · intro t ht h'
-  rw [a.periodic (by omega) (Nat.dvd_lcm_left _ _),b.periodic (by omega)
-   (Nat.dvd_lcm_right _ _)]
-  exact h'
+   rw [a.periodic (by omega) (Nat.dvd_lcm_left _ _),b.periodic (by omega)
+    (Nat.dvd_lcm_right _ _)]
+   exact h'
 def fixId (id:Nat) (f:Nat->Bool):=match id*1 with
  | 0 => f 0
  | k+1 => f (k+1)
@@ -4493,9 +4493,9 @@ lemma sideOK_get (w:Wave) (id:Nat) (r c shift t:Int)
  obtain ⟨⟨he,hg⟩,ha⟩:=h
  split
  · have hz:=hg
-  simp only [ptOK,Bool.and_eq_true,decide_eq_true_eq] at hz
-  rw [ACmp.point,if_pos (show t+shift<0 by omega)]
-  exact B_same (by omega)
+   simp only [ptOK,Bool.and_eq_true,decide_eq_true_eq] at hz
+   rw [ACmp.point,if_pos (show t+shift<0 by omega)]
+   exact B_same (by omega)
  · rw [agree_get _ _ ha,eWave_get _ _ _ _ hg,
    show (((t+194).toNat:Int)-(194-shift))=t+shift by omega]
 def sideTest (c r i:Nat):Bool:=
@@ -4553,22 +4553,22 @@ lemma grid_side (k:Nat) (t y x:Int) (hk:3≤ k) (hxl:-33≤ x) (hxu:x≤34)
  rw [grid,if_neg (show y ≠ -1 by omega)]
  by_cases hcore:Cores k y x
  · have hb:¬ (-31≤ x∧x≤32):=fun a => hz ⟨a.1,a.2,hyl,hcore⟩
-  rw [if_pos hcore]
-  unfold Cores at hcore
-  have hl:7+mag (dx x)≤ (n:Int)-(r:Int)/16:=by omega
-  rw [if_pos hl,if_neg hb] at h
-  have hm1:1≤ mag (dx x):=by unfold mag dx;split<;>omega
-  have hjc:col y=j:=by unfold col j group;omega
-  have hrc:locC y=(r:Int):=by rw [locC,hjc,hri]
-  rw [readC,hrc,hjc]
-  exact sideOK_get _ _ _ _ _ _ h
+   rw [if_pos hcore]
+   unfold Cores at hcore
+   have hl:7+mag (dx x)≤ (n:Int)-(r:Int)/16:=by omega
+   rw [if_pos hl,if_neg hb] at h
+   have hm1:1≤ mag (dx x):=by unfold mag dx;split<;>omega
+   have hjc:col y=j:=by unfold col j group;omega
+   have hrc:locC y=(r:Int):=by rw [locC,hjc,hri]
+   rw [readC,hrc,hjc]
+   exact sideOK_get _ _ _ _ _ _ h
  · rw [if_neg hcore]
-  unfold Cores at hcore
-  have hl:¬ 7+mag (dx x)≤ (n:Int)-(r:Int)/16:=by omega
-  have heq:(n:Int)-(r:Int)/16=2^k-y/16:=by omega
-  rw [if_neg hl] at h
-  rw [heq,hm] at h
-  exact sideOK_get _ _ _ _ _ _ h
+   unfold Cores at hcore
+   have hl:¬ 7+mag (dx x)≤ (n:Int)-(r:Int)/16:=by omega
+   have heq:(n:Int)-(r:Int)/16=2^k-y/16:=by omega
+   rw [if_neg hl] at h
+   rw [heq,hm] at h
+   exact sideOK_get _ _ _ _ _ _ h
 lemma grid_C (k:Nat) (t y x:Int) (hk:3≤ k) (hxl:-33≤ x) (hxu:x≤34)
   (hyl:0≤ y) (hyu:y≤16*2^k-95) (hc:Cores k y x) (hz:¬ Zone k y x):
   grid k t y x=readC k t y x:=by
@@ -4767,32 +4767,32 @@ lemma opening {n:Nat} {h i:Int} {r:Rg}
   rw [actual] at he
   split at he
   · rename_i hin
-   split at he
-   · rename_i hm
-    obtain rfl:=Option.some.inj he
-    have hp:=(splitInside _ _ _).mp hin
-    have hl:=mark_bounds hp (bit2 i) hm.2
-    have hz:=hm.2
-    rw [mark_bit _ _ _ (bit2 i)] at hz
-    refine ⟨n,h/2,i/2+i%2,rfl,?_,?_,?_,hz⟩
-    · simp [Rg.fresh,Rg.p]
-    · simp [Rg.fresh,Rg.p]
-    · unfold Ins at *
-     omega
-   · cases hx:actual n (h/2) (i/2) with
-    | none => simp [hx] at he
-    | some z =>
-     simp only [hx,Option.bind,advance] at he
-     split at he
-     · obtain rfl:=Option.some.inj he
-      obtain ⟨m,a,b,hn,hl,hx,hi,hm⟩:=ih hx
-      refine ⟨m,a,b,?_,?_,?_,hi,hm⟩
-      · simp [Rg.grow,hn,Nat.add_assoc]
-      · rw [Rg.grow_p,Int.mul_left_comm _ 2]
-       simp only [Rg.grow,hl]
-      · rw [Rg.grow_p,Int.mul_left_comm (2*b) 2]
-       simp only [Rg.grow,hx]
-     · contradiction
+    split at he
+    · rename_i hm
+      obtain rfl:=Option.some.inj he
+      have hp:=(splitInside _ _ _).mp hin
+      have hl:=mark_bounds hp (bit2 i) hm.2
+      have hz:=hm.2
+      rw [mark_bit _ _ _ (bit2 i)] at hz
+      refine ⟨n,h/2,i/2+i%2,rfl,?_,?_,?_,hz⟩
+      · simp [Rg.fresh,Rg.p]
+      · simp [Rg.fresh,Rg.p]
+      · unfold Ins at *
+        omega
+    · cases hx:actual n (h/2) (i/2) with
+      | none => simp [hx] at he
+      | some z =>
+       simp only [hx,Option.bind,advance] at he
+       split at he
+       · obtain rfl:=Option.some.inj he
+         obtain ⟨m,a,b,hn,hl,hx,hi,hm⟩:=ih hx
+         refine ⟨m,a,b,?_,?_,?_,hi,hm⟩
+         · simp [Rg.grow,hn,Nat.add_assoc]
+         · rw [Rg.grow_p,Int.mul_left_comm _ 2]
+           simp only [Rg.grow,hl]
+         · rw [Rg.grow_p,Int.mul_left_comm (2*b) 2]
+           simp only [Rg.grow,hx]
+       · contradiction
   · contradiction
 def Room (n:Nat) (r:Rg):Prop:=r.Geometry n∧3≤ r.k
 lemma room {n:Nat} {h i:Int} {r:Rg}
@@ -4949,15 +4949,15 @@ lemma side (m k:Nat) (h i b:Int) (hin:Ins m h i) (hm:mark m h i 0=true)
  obtain ⟨u,h₁⟩:=walls_ok hw hk hb
  constructor
  · refine ⟨u,fun j => ?_⟩
-  have p:=power8 hk
-  simpa only [Int.add_zero] using (part m k h i b 0 1 j hk hb (by unfold Bit;decide) (by omega)).trans (h₁ j)
+   have p:=power8 hk
+   simpa only [Int.add_zero] using (part m k h i b 0 1 j hk hb (by unfold Bit;decide) (by omega)).trans (h₁ j)
  · intro e h6 h9 hep j
-  rw [show (2*h+1)*2^k+2^k=(2*h+1+1)*2^k by rw [Int.add_mul (2*h+1) 1,Int.one_mul],
-   part m k h i b 1 e j hk hb (by unfold Bit;decide) (by omega)]
-  let l:Fin 4:=⟨(e-6).toNat,by omega⟩
-  have he:e=6+(l.val:Int):=by dsimp [l];omega
-  rw [he]
-  exact tq j l (by omega)
+   rw [show (2*h+1)*2^k+2^k=(2*h+1+1)*2^k by rw [Int.add_mul (2*h+1) 1,Int.one_mul],
+    part m k h i b 1 e j hk hb (by unfold Bit;decide) (by omega)]
+   let l:Fin 4:=⟨(e-6).toNat,by omega⟩
+   have he:e=6+(l.val:Int):=by dsimp [l];omega
+   rw [he]
+   exact tq j l (by omega)
 lemma labels {n:Nat} {r:Rg} (ho:Opening n r) (hk:3≤ r.k):
   (∃ alt,WallLabels n r alt)∧EndLabels n r:=by
  obtain ⟨m,h,i,rfl,hl,hx,hin,hm⟩:=ho
@@ -4965,26 +4965,26 @@ lemma labels {n:Nat} {r:Rg} (ho:Opening n r) (hk:3≤ r.k):
  obtain ⟨⟨s,sh⟩,se⟩:=side m r.k h i 0 hin hm hk (by unfold Bit;decide)
  constructor
  · refine ⟨(l,s),?_⟩
-  intro d hd hd'
-  rw [hl,hx,Rg.p]
-  by_cases hh:d<0
-  · have he:=lh ⟨(d+3).toNat,by omega⟩
-   rw [show colD 1 ⟨(d+3).toNat,by omega⟩=d by unfold colD;simp only;omega] at he
-   rw [he]
-   simp [wallId,hh]
-  · have he:=sh ⟨d.toNat,by omega⟩
-   rw [show colD 0 ⟨d.toNat,by omega⟩=d by unfold colD;simp only;omega] at he
-   rw [he]
-   simp [wallId,hh]
+   intro d hd hd'
+   rw [hl,hx,Rg.p]
+   by_cases hh:d<0
+   · have he:=lh ⟨(d+3).toNat,by omega⟩
+     rw [show colD 1 ⟨(d+3).toNat,by omega⟩=d by unfold colD;simp only;omega] at he
+     rw [he]
+     simp [wallId,hh]
+   · have he:=sh ⟨d.toNat,by omega⟩
+     rw [show colD 0 ⟨d.toNat,by omega⟩=d by unfold colD;simp only;omega] at he
+     rw [he]
+     simp [wallId,hh]
  · intro e d h6 h9 hp hd hd'
-  rw [hl,hx,Rg.p]
-  by_cases hh:d<0
-  · have he:=le e h6 h9 hp ⟨(d+3).toNat,by omega⟩
-   rw [show colD 1 ⟨(d+3).toNat,by omega⟩=d by unfold colD;simp only;omega] at he
-   exact he
-  · have he:=se e h6 h9 hp ⟨d.toNat,by omega⟩
-   rw [show colD 0 ⟨d.toNat,by omega⟩=d by unfold colD;simp only;omega] at he
-   exact he
+   rw [hl,hx,Rg.p]
+   by_cases hh:d<0
+   · have he:=le e h6 h9 hp ⟨(d+3).toNat,by omega⟩
+     rw [show colD 1 ⟨(d+3).toNat,by omega⟩=d by unfold colD;simp only;omega] at he
+     exact he
+   · have he:=se e h6 h9 hp ⟨d.toNat,by omega⟩
+     rw [show colD 0 ⟨d.toNat,by omega⟩=d by unfold colD;simp only;omega] at he
+     exact he
 end ACtr
 namespace ACtr
 open AEx ADfa ABr
@@ -5036,7 +5036,7 @@ lemma to_core {n:Nat} {r:Rg} {H I:Int} (ha:actual n H I=some r)
  rw [crAt,core_iff]
  constructor
  · apply actual_fill ha
-  exact ⟨hr,h₁,by unfold Rg.bias Rg.ch Rg.gap at h₂;omega,by split<;>omega⟩
+   exact ⟨hr,h₁,by unfold Rg.bias Rg.ch Rg.gap at h₂;omega,by split<;>omega⟩
  · unfold Rg.core Rg.depth;omega
 lemma to_side {n:Nat} {r:Rg} {h i:Int} (hl:Local n r h i):
   mid r i ↔ -31≤ lX r i∧lX r i≤32:=by
@@ -5159,27 +5159,27 @@ lemma match_local (HV:Interp V G) (hg:GridCert G) (hw:WallCert)
   V n s h i=G r.k (epoch r s) (lY r h) (lX r i):=by
  by_cases hu:lY r h=-1
  · rw [wall_local HV A.hr A.hw s h i (by omega) (by omega) hx hx',hu,hg.grid_wall,
-   show (16:Int)+ -1=15 by decide,hw.spec _ _ _ hx hx']
-  have eq:lT r s+32=epoch r s+32*((2:Int)^r.k+1):=by
-   unfold epoch size;omega
-  rw [eq]
-  split<;>apply B_same<;>omega
+    show (16:Int)+ -1=15 by decide,hw.spec _ _ _ hx hx']
+   have eq:lT r s+32=epoch r s+32*((2:Int)^r.k+1):=by
+    unfold epoch size;omega
+   rw [eq]
+   split<;>apply B_same<;>omega
  have hy0:0≤ lY r h:=by omega
  have hk:=A.hr.2
  by_cases hc:Cores r.k (lY r h) (lX r i)
  · have l:=to_local A.hr (by omega) hy' hx hx'
-  obtain ⟨a,b,ha⟩:=A.ha
-  have hcore:=to_core ha l hy0 hc
-  by_cases hm:mid r i
-  · exact HV.band _ _ _ _ _ hcore hm
-  rw [to_side l] at hm
-  have hnot:¬ Zone r.k (lY r h) (lX r i):=fun z => hm ⟨z.1,z.2.1⟩
-  rw [hg.grid_C _ _ _ _ hk hx hx' hy0 hy' hc hnot,
-   HV.rot _ _ _ _ r hcore (by rwa [to_side l])]
-  exact read_source HV hk _ _ _ hy0 hy' (by unfold mag;split<;>omega)
-   (by unfold mag;split<;>omega)
+   obtain ⟨a,b,ha⟩:=A.ha
+   have hcore:=to_core ha l hy0 hc
+   by_cases hm:mid r i
+   · exact HV.band _ _ _ _ _ hcore hm
+   rw [to_side l] at hm
+   have hnot:¬ Zone r.k (lY r h) (lX r i):=fun z => hm ⟨z.1,z.2.1⟩
+   rw [hg.grid_C _ _ _ _ hk hx hx' hy0 hy' hc hnot,
+    HV.rot _ _ _ _ r hcore (by rwa [to_side l])]
+   exact read_source HV hk _ _ _ hy0 hy' (by unfold mag;split<;>omega)
+    (by unfold mag;split<;>omega)
  · rw [hg.grid_E _ _ _ _ hk hx hx' hy0 hy' hc]
-  exact end_local HV A.hr A.he s h i hy0 hy' hx hx' hc
+   exact end_local HV A.hr A.he s h i hy0 hy' hx hx' hc
 lemma from_hits (HV:Interp V G) (hg:GridCert G) (hw:WallCert)
   (A:Around n r alt) (s h i:Int) (hy:0≤ lY r h)
   (hy':lY r h≤ size r.k-96) (hx:-32≤ lX r i) (hx':lX r i≤33)
@@ -5292,13 +5292,13 @@ lemma checked {q:Nat} (hq:good q=true) (g:Nat):
   extract (ACmp.state q g) 15=expect15 g ∧
   (g≤28->extract (ACmp.state q g) 14=expect14 g)) ?_ ?_ g
  · intro t ht
-  have h:=Pck.lt_ok hb ha ht
-  simpa only [checkAt,decide_eq_true_eq] using h
+   have h:=Pck.lt_ok hb ha ht
+   simpa only [checkAt,decide_eq_true_eq] using h
  · intro t ht ho
-  rw [state_periodic hp t (by omega),ho.1]
-  simp only [expect15,if_neg (show ¬ t<30 by omega),
-   if_neg (show ¬ t+per q<30 by omega),show (t+per q)%2=t%2 by omega]
-  exact ⟨True.intro,by omega⟩
+   rw [state_periodic hp t (by omega),ho.1]
+   simp only [expect15,if_neg (show ¬ t<30 by omega),
+    if_neg (show ¬ t+per q<30 by omega),show (t+per q)%2=t%2 by omega]
+   exact ⟨True.intro,by omega⟩
 end ACtr.WallProof
 namespace ACtr
 open Front137 ABit ACmp
@@ -5321,24 +5321,24 @@ lemma ordinary {g:Int} (x:Int) (hg:0≤ g):
  unfold B
  by_cases he:g.toNat%2=0
  · rw [if_pos he,decide_eq_true (show g%2=0 by omega)]
-  exact h
+   exact h
  · rw [if_neg he,decide_eq_false (show ¬g%2=0 by omega)]
-  simp
+   simp
 lemma get14 (id:Nat) (g x:Int) (hq:good (record id)=true)
   (hg:g≤28):point id g 14 (1+(x-1)%16)=if g=28 then decide (x%4≠2) else B g:=by
  by_cases hn:g<0
  · rw [point,if_pos hn,if_neg (show g≠28 by omega)]
-  rfl
+   rfl
  have hr:=(checked hq g.toNat).2 (by omega)
  rw [point,if_neg hn,atCell]
  change (ACmp.state (record id) g.toNat).testBit (18*14+(1+(x-1)%16).toNat)=_
  rw [direct,hr,expect14]
  by_cases he:g=28
  · rw [if_pos (show g.toNat=28 by omega),if_pos he,
-   (tests ⟨((x-1)%16).toNat,by omega⟩).2.2.2]
-  exact decide_eq_decide.mpr (by simp only;omega)
+    (tests ⟨((x-1)%16).toNat,by omega⟩).2.2.2]
+   exact decide_eq_decide.mpr (by simp only;omega)
  · rw [if_neg (show ¬g.toNat=28 by omega),if_neg he]
-  exact ordinary x (by omega)
+   exact ordinary x (by omega)
 lemma stop28 (x:Int):
   B (30+x)=rule (decide ((x-1)%4≠2)) (decide (x%4≠2)) (decide ((x+1)%4≠2))
    (B 28) (B 28) (B 28) (B 28) (B 28) (B 28) (B 29):=by
@@ -5355,22 +5355,22 @@ lemma get15 (id:Nat) (g x:Int) (hq:good (record id)=true):
   point id g 15 (1+(x-1)%16)=if g<30 then B g else B (g+x):=by
  by_cases hn:g<0
  · rw [point,if_pos hn,if_pos (show g<30 by omega)]
-  rfl
+   rfl
  have hr:=(checked hq g.toNat).1
  rw [point,if_neg hn,atCell]
  change (ACmp.state (record id) g.toNat).testBit (18*15+(1+(x-1)%16).toNat)=_
  rw [direct,hr,expect15]
  by_cases he:g<30
  · rw [if_pos (show g.toNat<30 by omega),if_pos he]
-  exact ordinary x (by omega)
+   exact ordinary x (by omega)
  · rw [if_neg (show ¬g.toNat<30 by omega),if_neg he]
-  have h:=tests ⟨((x-1)%16).toNat,by omega⟩
-  unfold B
-  by_cases hp:g.toNat%2=0
-  · rw [if_pos hp,h.2.1]
-   exact decide_eq_decide.mpr (by simp only;omega)
-  · rw [if_neg hp,h.2.2.1]
-   exact decide_eq_decide.mpr (by simp only;omega)
+   have h:=tests ⟨((x-1)%16).toNat,by omega⟩
+   unfold B
+   by_cases hp:g.toNat%2=0
+   · rw [if_pos hp,h.2.1]
+     exact decide_eq_decide.mpr (by simp only;omega)
+   · rw [if_neg hp,h.2.2.1]
+     exact decide_eq_decide.mpr (by simp only;omega)
 lemma general (W:Int->Int->Int->Bool) (g x:Int)
   (h14:∀ u,x-1≤ u->u≤ x+1-> g≤28 ->
    W g 14 u=if g=28 then decide (u%4≠2) else B g)
@@ -5387,27 +5387,27 @@ lemma general (W:Int->Int->Int->Bool) (g x:Int)
    h15 (g+1) x (by omega) (by omega)]
  by_cases he:g≤28
  · rw [h14 (x-1) (by omega) (by omega) he,
-    h14 x (by omega) (by omega) he,
-    h14 (x+1) (by omega) (by omega) he]
-  simp only [if_pos (show g<30 by omega),if_pos (show g+1<30 by omega)]
-  by_cases h28:g=28
-  · subst g
-   exact stop28 x
-  · simp only [if_pos (show g+2<30 by omega),if_neg h28,
-    show B (g+2)=B g from B_same (by omega),
-    show B (g+1)=(!B g) from B_opp (by omega)]
-   cases B g<;>rfl
+     h14 x (by omega) (by omega) he,
+     h14 (x+1) (by omega) (by omega) he]
+   simp only [if_pos (show g<30 by omega),if_pos (show g+1<30 by omega)]
+   by_cases h28:g=28
+   · subst g
+     exact stop28 x
+   · simp only [if_pos (show g+2<30 by omega),if_neg h28,
+      show B (g+2)=B g from B_same (by omega),
+      show B (g+1)=(!B g) from B_opp (by omega)]
+     cases B g<;>rfl
  · simp only [if_neg (show ¬g+2<30 by omega),if_neg (show ¬g+1<30 by omega),
-   show B (g+2+x)=(!B (g+1+x)) from B_opp (by omega)]
-  by_cases h29:g=29
-  · subst g
-   exact (by decide +kernel :
-    ∀ a b c z:Bool,(!z)=rule a b c false false false false false false z) _ _ _ _
-  · simp only [if_neg (show ¬g<30 by omega),
-    show B (g+(x-1))=(!B (g+x)) from B_opp (by omega),
-    show B (g+(x+1))=(!B (g+x)) from B_opp (by omega)]
-   exact (by decide +kernel :
-    ∀ a b c d e z:Bool,(!z)=rule a b c (!d) d (!d) e e e z) _ _ _ _ _ _
+    show B (g+2+x)=(!B (g+1+x)) from B_opp (by omega)]
+   by_cases h29:g=29
+   · subst g
+     exact (by decide +kernel :
+      ∀ a b c z:Bool,(!z)=rule a b c false false false false false false z) _ _ _ _
+   · simp only [if_neg (show ¬g<30 by omega),
+      show B (g+(x-1))=(!B (g+x)) from B_opp (by omega),
+      show B (g+(x+1))=(!B (g+x)) from B_opp (by omega)]
+     exact (by decide +kernel :
+      ∀ a b c d e z:Bool,(!z)=rule a b c (!d) d (!d) e e e z) _ _ _ _ _ _
 end WallProof
 open WallProof
 lemma wall_spec (alt:Bool × Bool) (g x:Int) (hx:-33≤ x) (hx':x≤34):
@@ -5420,9 +5420,9 @@ lemma wall_step (alt:Bool × Bool) (g x:Int) (hx:-32≤ x) (hx':x≤33):
     (B g) (B g) (B g) (wall alt (g+1) 15 x):=by
  apply WallProof.general (wall alt) g x
  · intro u hu hv hg
-  exact get14 _ g u (ok alt (dx u) (by unfold dx;omega) (by unfold dx;omega)) hg
+   exact get14 _ g u (ok alt (dx u) (by unfold dx;omega) (by unfold dx;omega)) hg
  · intro t u hu hv
-  exact wall_spec alt t u (by omega) (by omega)
+   exact wall_spec alt t u (by omega) (by omega)
 end ACtr
 namespace ACtr
 open AEx ADfa ABr Front137
@@ -5456,24 +5456,24 @@ lemma from_wall (HV:Interp V G) (hg:GridCert G) (hw:WallCert)
   xu,xv,ht,ht,hw.step alt g x xp xq]
  by_cases he:g<30
  · have p:=power8 A.hr.2
-  have be (b:Int) (hp:i-1≤ b) (hq:b≤ i+1):
-    V n s (h+1) b=B g:=by
-   have z:lY r (h+1)=0:=by unfold lY at *;omega
-   rw [match_local HV hg hw A _ _ _ (by omega) (by unfold size;omega)
-    (by unfold lX at *;omega) (by unfold lX at *;omega),
-    hg.centerBG _ _ _ _ (by unfold epoch size;unfold g at he;omega) (by omega)]
-   unfold epoch g size
-   apply B_same;omega
-  rw [be _ (by omega) (by omega),be _ (by omega) (by omega),be _ (by omega) (by omega)]
+   have be (b:Int) (hp:i-1≤ b) (hq:b≤ i+1):
+     V n s (h+1) b=B g:=by
+    have z:lY r (h+1)=0:=by unfold lY at *;omega
+    rw [match_local HV hg hw A _ _ _ (by omega) (by unfold size;omega)
+     (by unfold lX at *;omega) (by unfold lX at *;omega),
+     hg.centerBG _ _ _ _ (by unfold epoch size;unfold g at he;omega) (by omega)]
+    unfold epoch g size
+    apply B_same;omega
+   rw [be _ (by omega) (by omega),be _ (by omega) (by omega),be _ (by omega) (by omega)]
  · have hn (b:Int) (hp:-33≤ b) (hq:b≤34):
-    wall alt g 15 b=B (g+b):=by rw [hw.spec _ _ _ hp hq,if_neg he]
-  have eq1:B (g+(x-1))=!B (g+x):=B_opp (by omega)
-  have eq2:B (g+(x+1))=!B (g+x):=B_opp (by omega)
-  change ABit.rule _ _ _ (wall alt g 15 (x-1)) (wall alt g 15 x) (wall alt g 15 (x+1))
-   _ _ _ _=ABit.rule _ _ _ (wall alt g 15 (x-1)) (wall alt g 15 x)
-   (wall alt g 15 (x+1)) _ _ _ _
-  rw [hn _ (by omega) (by omega),hn _ (by omega) (by omega),hn _ (by omega) (by omega),eq1,eq2]
-  cases B (g+x)<;>simp [ABit.rule,x]
+     wall alt g 15 b=B (g+b):=by rw [hw.spec _ _ _ hp hq,if_neg he]
+   have eq1:B (g+(x-1))=!B (g+x):=B_opp (by omega)
+   have eq2:B (g+(x+1))=!B (g+x):=B_opp (by omega)
+   change ABit.rule _ _ _ (wall alt g 15 (x-1)) (wall alt g 15 x) (wall alt g 15 (x+1))
+    _ _ _ _=ABit.rule _ _ _ (wall alt g 15 (x-1)) (wall alt g 15 x)
+    (wall alt g 15 (x+1)) _ _ _ _
+   rw [hn _ (by omega) (by omega),hn _ (by omega) (by omega),hn _ (by omega) (by omega),eq1,eq2]
+   cases B (g+x)<;>simp [ABit.rule,x]
 lemma mVerified {G:Nat->Gr} (hg:GridCert G) (hw:WallCert):CheckM G:=by
  intro V HV n s h i _ _ hz
  obtain ⟨a,b,hab,r,he,hm⟩:=hz
@@ -5574,9 +5574,9 @@ lemma child_coord {k:Nat} {H I h i:Int} {r:Rg}
   rw [hh]
   by_cases he:I< r.x
   · simp only [if_pos he,if_pos (show i-16*r.x<0 by omega),Int.neg_mul,Int.one_mul]
-   omega
+    omega
   · simp only [if_neg he,if_neg (show ¬i-16*r.x<0 by omega),Int.one_mul]
-   omega
+    omega
  have hi:-16≤ side r I*(i-16*I)∧side r I*(i-16*I)≤16:=by
   unfold side;split<;>simp only [Int.neg_mul,Int.one_mul]<;>omega
  have hp:row r.k (rotH r i)=r.ch I+du (side r I) (i-16*I):=by
@@ -5617,11 +5617,11 @@ lemma kind_at {k:Nat} {H I y x:Int} (hw:Wide k H I)
  | some r =>
   by_cases ht:-2≤ I+(x-1)/16-r.x∧I+(x-1)/16-r.x≤1
   · simp only [fromRegion,if_pos ht,Tile.kind]
-   simp
-   omega
+    simp
+    omega
   · simp only [fromRegion,if_neg ht,Tile.kind]
-   simp
-   omega
+    simp
+    omega
 lemma at_corner (s:Sq) {y x r c:Int} (hn:Near y x r c)
   (j:Nat) (he:(s.get r c).kind=j):
   (s.get (y-1) (x-1)).kind=j∨(s.get (y-1) (x+1)).kind=j ∨
@@ -5630,15 +5630,15 @@ lemma at_corner (s:Sq) {y x r c:Int} (hn:Near y x r c)
  unfold Sq.get at *
  by_cases hr:r<16
  · rw [if_pos hr] at he
-  rw [if_pos (show y-1<16 by omega),if_pos (show y-1<16 by omega)]
-  split at he
-  · left;rwa [if_pos (by omega)]
-  · right;left;rwa [if_neg (by omega)]
+   rw [if_pos (show y-1<16 by omega),if_pos (show y-1<16 by omega)]
+   split at he
+   · left;rwa [if_pos (by omega)]
+   · right;left;rwa [if_neg (by omega)]
  · rw [if_neg hr] at he
-  rw [if_neg (show ¬ y+1<16 by omega),if_neg (show ¬ y+1<16 by omega)]
-  split at he
-  · right;right;left;rwa [if_pos (by omega)]
-  · right;right;right;rwa [if_neg (by omega)]
+   rw [if_neg (show ¬ y+1<16 by omega),if_neg (show ¬ y+1<16 by omega)]
+   split at he
+   · right;right;left;rwa [if_pos (by omega)]
+   · right;right;right;rwa [if_neg (by omega)]
 lemma combine {a b c d:Nat} (ha:a=1∨a=2) (hb:b=1∨b=2)
   (hc:c=1∨c=2) (hd:d=1∨d=2)
   (he:a=1∨b=1∨c=1∨d=1) (hf:a=2∨b=2∨c=2∨d=2):
@@ -5659,22 +5659,22 @@ lemma patch (hw:Wide k H I) (hy:1≤ y∧y≤30) (hx:2≤ x∧x≤31)
   (hm:¬ HasM k (16*H-2+y) (16*I+x)):Patch k H I y x:=by
  refine ⟨hw,hy,hx,?_,?_,?_⟩
  · obtain ⟨a,b,hn,he⟩:=he
-  unfold Near at hn
-  refine ⟨a-(16*H-2),b-16*I,by unfold Near;omega,?_⟩
-  apply (kind_at hw (by omega) (by omega)).1.mpr
-  rwa [show 16*H-2+(a-(16*H-2))=a by omega,show 16*I+(b-16*I)=b by omega]
+   unfold Near at hn
+   refine ⟨a-(16*H-2),b-16*I,by unfold Near;omega,?_⟩
+   apply (kind_at hw (by omega) (by omega)).1.mpr
+   rwa [show 16*H-2+(a-(16*H-2))=a by omega,show 16*I+(b-16*I)=b by omega]
  · obtain ⟨a,b,hn,hc⟩:=hc
-  unfold Near at hn
-  refine ⟨a-(16*H-2),b-16*I,by unfold Near;omega,?_⟩
-  apply (kind_at hw (by omega) (by omega)).2.1.mpr
-  rwa [show 16*H-2+(a-(16*H-2))=a by omega,show 16*I+(b-16*I)=b by omega]
+   unfold Near at hn
+   refine ⟨a-(16*H-2),b-16*I,by unfold Near;omega,?_⟩
+   apply (kind_at hw (by omega) (by omega)).2.1.mpr
+   rwa [show 16*H-2+(a-(16*H-2))=a by omega,show 16*I+(b-16*I)=b by omega]
  · intro r c hn
-  unfold Near at hn
-  have hb:((window k H I).get r c).kind≠4:=by
-   intro ht
-   exact hm ⟨_,_,by unfold Near;omega,
-    (kind_at hw (y:=r) (x:=c) (by omega) (by omega)).2.2.mp ht⟩
-  cases hq:(window k H I).get r c<;>simp [hq,Tile.kind] at hb ⊢
+   unfold Near at hn
+   have hb:((window k H I).get r c).kind≠4:=by
+    intro ht
+    exact hm ⟨_,_,by unfold Near;omega,
+     (kind_at hw (y:=r) (x:=c) (by omega) (by omega)).2.2.mp ht⟩
+   cases hq:(window k H I).get r c<;>simp [hq,Tile.kind] at hb ⊢
 lemma Patch.cross (hp:Patch k H I y x):(window k H I).cross y x=true:=by
  obtain ⟨a,b,hn,he⟩:=hp.ext
  obtain ⟨c,d,hm,hc⟩:=hp.rot
@@ -5717,7 +5717,7 @@ def Tile.side:Tile->Int
  | _ =>0
 def Tile.Wall:Tile->Prop
  | .E j => ADfa.delay j=0 ∧ ∀ g c:Int,1≤ c->c≤16 ->
-  point j g 15 c=B (if g<30 then g else g+c)
+           point j g 15 c=B (if g<30 then g else g+c)
  | _ => False
 def walls:List Nat:=[291,292,293,76,173,174,175,294,176,409,410]
 open ACtr.WallProof in
@@ -5869,13 +5869,13 @@ lemma choose_eq (r:Rg) (H I u v z:Int)
  dsimp only [pick]
  by_cases h:u=0
  · rw [if_pos h,show r.ch I+u=r.ch I by omega]
-  split
-  · congr 1;omega
-  · rw [if_neg (by omega:¬r.ci H=0)];congr 1;omega
+   split
+   · congr 1;omega
+   · rw [if_neg (by omega:¬r.ci H=0)];congr 1;omega
  · rw [if_neg h,show r.ch I+u=r.ch I-side r I by omega]
-  split
-  · congr 1;omega
-  · rw [if_neg (by omega:¬r.ci H=0)];congr 1;omega
+   split
+   · congr 1;omega
+   · rw [if_neg (by omega:¬r.ci H=0)];congr 1;omega
 lemma from_good (r:Rg) (H I:Int) (hg:(fromRegion r H I).Good)
   (hm:¬(-2≤ I-r.x∧I-r.x≤1)) (u v:Int):GoodId (pick r H I u v):=by
  simp only [fromRegion,if_neg hm,Tile.Good] at hg
@@ -5929,8 +5929,8 @@ lemma full_trim (k:Nat) (H I:Int) (hn:(view k H I).kind≠4)
   split at hn
   · exact False.elim (hn rfl)
   · rename_i h
-   simp only [if_neg h,Tile.depth] at hd ⊢
-   omega
+    simp only [if_neg h,Tile.depth] at hd ⊢
+    omega
 end AEC
 namespace AEC
 open ABr ADfa Front137 AEx
@@ -6075,21 +6075,21 @@ lemma right_side (hv:Interp V G) (hp:Patch k H I y x) (hs:(window k H I).Valid)
    (source V k H I y x t 1) (target (window k H I) y x t 1):=by
  by_cases h:(window k H I).top=true∧y=15
  · obtain ⟨ht,rfl⟩:=h
-  by_cases he:t+orig k H I 15-32*H+4<30
-  · left
-   intro c h h'
-   rw [floor_bg hv hp hs ht t (by decide) he h h']
-   simp only [target,Sq.sig,ht,decide_true,Bool.and_true,↓reduceIte,
-    show (15:Int)+1 ≥16 by decide,SigE.get,Int.add_zero]
-  · have ha:alt (source V k H I 15 x t 0):=by
-    apply checkerboard (t+x)
-    intro c h h'
-    rw [roof hv hp hs ht t (by decide) h h',if_neg he]
-   exact Or.inr ⟨Or.inl ha,Or.inl ha⟩
+   by_cases he:t+orig k H I 15-32*H+4<30
+   · left
+     intro c h h'
+     rw [floor_bg hv hp hs ht t (by decide) he h h']
+     simp only [target,Sq.sig,ht,decide_true,Bool.and_true,↓reduceIte,
+      show (15:Int)+1 ≥16 by decide,SigE.get,Int.add_zero]
+   · have ha:alt (source V k H I 15 x t 0):=by
+      apply checkerboard (t+x)
+      intro c h h'
+      rw [roof hv hp hs ht t (by decide) h h',if_neg he]
+     exact Or.inr ⟨Or.inl ha,Or.inl ha⟩
  · left
-  apply aligned hv hp hs t (by decide) (by decide)
-  intro ht
-  exact False.elim (h ⟨ht,htop ht⟩)
+   apply aligned hv hp hs t (by decide) (by decide)
+   intro ht
+   exact False.elim (h ⟨ht,htop ht⟩)
 lemma by_valid (hv:Interp V G) (hp:Patch k H I y x)
   (hs:(window k H I).Valid) (htop:(window k H I).top=true->y=15) (s:Int)
   (ht:∀ t:Int,stn (target (window k H I) y x) t 0 0):
@@ -6098,9 +6098,9 @@ lemma by_valid (hv:Interp V G) (hp:Patch k H I y x)
  refine transfer (X:=source V k H I y x) (Y:=target (window k H I) y x) ?_
   ?_ (right_side hv hp hs htop _) (ht _)
  · intro z
-  exact aligned hv hp hs z (by decide) (by decide) (by intro hw;have:=htop hw;omega)
+   exact aligned hv hp hs z (by decide) (by decide) (by intro hw;have:=htop hw;omega)
  · left
-  exact aligned hv hp hs _ (by decide) (by decide) (by intro hw;have:=htop hw;omega)
+   exact aligned hv hp hs _ (by decide) (by decide) (by intro hw;have:=htop hw;omega)
 end AEC
 namespace AEC
 open ABr Front137 AEx ADfa
@@ -6127,22 +6127,22 @@ lemma down_of_patch (hp:Patch k H I 16 x) (hs:(window k H I).Valid)
   (a:=16*H-2+16) (b:=16*I+x) (by unfold Near;omega) (by omega)
  refine ⟨r,?_,?_⟩
  · intro a b hn hl
-  obtain ⟨z,hz,hnot⟩:=down_at hp ht hn hl
-  have:=coreAt_neighbor hr hz hn
-  subst z
-  exact ⟨hz,hnot⟩
+   obtain ⟨z,hz,hnot⟩:=down_at hp ht hn hl
+   have:=coreAt_neighbor hr hz hn
+   subst z
+   exact ⟨hz,hnot⟩
  · have hm':=hp.hx
-  have hx:1≤ x∧x≤32:=by omega
-  have hy:0≤ (16:Int)∧(16:Int)≤31:=by decide
-  obtain ⟨_,ha,hb⟩:=hp.wide.loc hy hx
-  rw [crAt,ha,hb] at hr
-  rw [mid,hb] at hm
-  have hq:=(Sq.shape hs 16 x).2.2 ht
-  simp only [if_neg (by decide:¬ (16:Int)<16),get_window hy hx,view,hr,fromRegion,if_neg hm,Tile.Start] at hq
-  have h₀:r.ci (H+16/16)=0:=of_decide_eq_true hq
-  unfold Rg.ci at h₀
-  unfold lY
-  omega
+   have hx:1≤ x∧x≤32:=by omega
+   have hy:0≤ (16:Int)∧(16:Int)≤31:=by decide
+   obtain ⟨_,ha,hb⟩:=hp.wide.loc hy hx
+   rw [crAt,ha,hb] at hr
+   rw [mid,hb] at hm
+   have hq:=(Sq.shape hs 16 x).2.2 ht
+   simp only [if_neg (by decide:¬ (16:Int)<16),get_window hy hx,view,hr,fromRegion,if_neg hm,Tile.Start] at hq
+   have h₀:r.ci (H+16/16)=0:=of_decide_eq_true hq
+   unfold Rg.ci at h₀
+   unfold lY
+   omega
 lemma ceiling_of_patch (hv:Interp V G) (hp:Patch k H I 16 x)
   (hs:(window k H I).Valid) (ht:(window k H I).top=true):
   Ceiling V k (16*H-2+16) (16*I+x):=by
@@ -6180,13 +6180,13 @@ lemma before_child (hv:Interp V G) (s:Int) (r:Rg)
  have hu:silent (X s 0) (X s (-1)):=by
   by_cases hh:s<2*h-2
   · right;right;refine ⟨hmid,?_⟩
-   apply uniform (B s)
-   intro b hb hb'
-   simp only [X,Int.add_zero,show h+ -1=h-1 by omega,hw s (i+b) (by omega) (by omega),if_pos hh]
+    apply uniform (B s)
+    intro b hb hb'
+    simp only [X,Int.add_zero,show h+ -1=h-1 by omega,hw s (i+b) (by omega) (by omega),if_pos hh]
   · right;left;apply checkerboard (s+i)
-   intro b hb hb'
-   simp only [X,Int.add_zero,show h+ -1=h-1 by omega,hw s (i+b) (by omega) (by omega),
-    if_neg hh,Int.add_assoc]
+    intro b hb hb'
+    simp only [X,Int.add_zero,show h+ -1=h-1 by omega,hw s (i+b) (by omega) (by omega),
+     if_neg hh,Int.add_assoc]
  rw [by_shift _ _ _ _ 0,Int.sub_zero]
  change stn X s 0 0
  rw [by_rows,pair_zero hu,pair_zero (show silent (X s 0) (X s 1) from
@@ -6233,13 +6233,13 @@ lemma at_child (hv:Interp V G) (s:Int) (r:Rg)
   unfold lX;unfold mid col at hm;omega
  by_cases hj:lX r i<0
  · rw [show rotH r (i-1)=rotH r i-1 by unfold rotH lX;unfold lX at hj;split<;>omega,
-    show rotH r (i+1)=rotH r i+1 by unfold rotH lX;unfold lX at hj;split<;>omega,
-    (rule_flip _ _ _ _ _ _ _ _ _ _).1]
-  exact child
+     show rotH r (i+1)=rotH r i+1 by unfold rotH lX;unfold lX at hj;split<;>omega,
+     (rule_flip _ _ _ _ _ _ _ _ _ _).1]
+   exact child
  · rw [show rotH r (i-1)=rotH r i+1 by unfold rotH lX;unfold lX at hj hn;split<;>omega,
-    show rotH r (i+1)=rotH r i-1 by unfold rotH lX;unfold lX at hj hn;split<;>omega,
-    (rule_flip _ _ _ _ _ _ _ _ _ _).2]
-  exact child
+     show rotH r (i+1)=rotH r i-1 by unfold rotH lX;unfold lX at hj hn;split<;>omega,
+     (rule_flip _ _ _ _ _ _ _ _ _ _).2]
+   exact child
 end AEC
 namespace AEC
 open ABr
@@ -6265,7 +6265,7 @@ lemma verified
   rcases hp.row_top ht with rfl|rfl
   · exact by_valid hv hp hs (fun _ => rfl) s (upper hs ht x hp.hx hp.cross)
   · obtain ⟨z,hz,hy⟩:=down_of_patch hp hs ht
-   exact at_child hv s z hz (ceiling_of_patch hv hp hs ht) hy ih left
+    exact at_child hv s z hz (ceiling_of_patch hv hp hs ht) hy ih left
 end AEC
 namespace AEx
 def DEEP:Nat:=437
@@ -6353,23 +6353,23 @@ lemma coverage (d:Directory) (m:Dfa137 Nat)
    ∀ a b,Bit a->Bit b->m.read k (H+a) (I+b)=d.tab q a b:=by
  refine m.square (fun q => q< d.count) d.tab d.edges ?_ ?_ k H I hi
  · refine ⟨0,hb.1,hb.2.1,?_⟩
-  intro a b ha hb'
-  have e:=of_decide_eq_true (pair_ok hb.2.2 ha hb')
-  unfold Bit at *
-  simpa only [Int.toNat_of_nonneg ha.1,Int.toNat_of_nonneg hb'.1] using e
+   intro a b ha hb'
+   have e:=of_decide_eq_true (pair_ok hb.2.2 ha hb')
+   unfold Bit at *
+   simpa only [Int.toNat_of_nonneg ha.1,Int.toNat_of_nonneg hb'.1] using e
  intro q hq a b ha hb
  have hh:=pair_ok (ht q hq) ha hb
  simp only [Bool.and_eq_true] at hh
  refine ⟨_,of_decide_eq_true hh.1.1,?_,?_⟩
  · have h:=of_decide_eq_true hh.1.2
-  unfold Bit at ha hb
-  simpa only [show a.toNat=1↔a=1 by omega,show b.toNat=1↔b=1 by omega] using h
+   unfold Bit at ha hb
+   simpa only [show a.toNat=1↔a=1 by omega,show b.toNat=1↔b=1 by omega] using h
  · intro i j hi' hj'
-  have h:=of_decide_eq_true (pair_ok hh.2 hi' hj')
-  exact (by
-   simp only [Int.toNat_of_nonneg ha.1,Int.toNat_of_nonneg hb.1,
-    Int.toNat_of_nonneg hi'.1,Int.toNat_of_nonneg hj'.1] at h
-   exact h)
+   have h:=of_decide_eq_true (pair_ok hh.2 hi' hj')
+   exact (by
+    simp only [Int.toNat_of_nonneg ha.1,Int.toNat_of_nonneg hb.1,
+     Int.toNat_of_nonneg hi'.1,Int.toNat_of_nonneg hj'.1] at h
+    exact h)
 def pairSquare (a b c d:Tile):Sq:=⟨a,b,c,d,relative a b c d⟩
 def hits (s:Sq) (i:Nat):Bool:=
  s.a.kind.testBit i||s.b.kind.testBit i||s.c.kind.testBit i||s.d.kind.testBit i
@@ -6544,13 +6544,13 @@ lemma slot_step (r:Rg) (h i:Int) {a b u v:Int}
  apply congrArg (fun z => tiles.next z (y%2) (x%2))
  by_cases e:y/2=0
  · rw [if_pos e,e]
-  by_cases f:x/2=0
-  · rw [if_pos f,f];simp
-  · rw [if_neg f,hv'.resolve_left f];simp [Int.sub_eq_add_neg]
+   by_cases f:x/2=0
+   · rw [if_pos f,f];simp
+   · rw [if_neg f,hv'.resolve_left f];simp [Int.sub_eq_add_neg]
  · rw [if_neg e,hu'.resolve_left e]
-  by_cases f:x/2=0
-  · rw [if_pos f,f];simp [w,Int.sub_eq_add_neg]
-  · rw [if_neg f,hv'.resolve_left f];simp [w,Int.sub_eq_add_neg]
+   by_cases f:x/2=0
+   · rw [if_pos f,f];simp [w,Int.sub_eq_add_neg]
+   · rw [if_neg f,hv'.resolve_left f];simp [w,Int.sub_eq_add_neg]
 lemma slots_step (r:Rg) (h i:Int) {a b:Int} (ha:Bit a) (hb:Bit b):
   slots r.grow (2*h+a) (2*i+b) =
   collect (moveSlot (slots r h i) (r.tag h i).side a b):=by
@@ -6577,9 +6577,9 @@ lemma concrete_step (k:Nat) (h i:Int) {a b:Int} (ha:Bit a) (hb:Bit b)
   simp only [chanStep,Option.bind]
   by_cases he:a=1∧marked (seed.read k h i) b=true
   · simp only [if_pos he]
-   rw [he.1,Rg.fresh_tag _ _ hb]
-   simp only [compress,openTag,Bool.true_eq_false,false_and,if_false]
-   rfl
+    rw [he.1,Rg.fresh_tag _ _ hb]
+    simp only [compress,openTag,Bool.true_eq_false,false_and,if_false]
+    rfl
   · simp only [if_neg he]
  | some r =>
   have hy:=live_closed (actual_live hx) b
@@ -6588,18 +6588,18 @@ lemma concrete_step (k:Nat) (h i:Int) {a b:Int} (ha:Bit a) (hb:Bit b)
   simp only [hy,Bool.false_eq_true,and_false,if_false,Option.bind,advance]
   by_cases hd:(r.tag h i).t=false∧9≤ (r.tag h i).g
   · have hd':((r.tag h i).grow a b).t=false∧9≤ ((r.tag h i).grow a b).g:=by
-    simp only [Tag.grow,hd.1,Bool.false_and,true_and]
-    unfold Bit at ha hb;split<;>omega
-   have hv:((r.tag h i).grow a b).valid:=by unfold Tag.valid;split<;>omega
-   rw [if_pos hv]
-   rw [ht] at hd'
-   simp only [compress,if_pos hd,if_pos hd',chanStep]
+     simp only [Tag.grow,hd.1,Bool.false_and,true_and]
+     unfold Bit at ha hb;split<;>omega
+    have hv:((r.tag h i).grow a b).valid:=by unfold Tag.valid;split<;>omega
+    rw [if_pos hv]
+    rw [ht] at hd'
+    simp only [compress,if_pos hd,if_pos hd',chanStep]
   · rw [compress,if_neg hd]
-   simp only [chanStep,hy,Bool.false_eq_true,and_false,if_false]
-   by_cases hv:((r.tag h i).grow a b).valid
-   · simp only [if_pos hv]
-    rw [ht,hu]
-   · simp only [if_neg hv]
+    simp only [chanStep,hy,Bool.false_eq_true,and_false,if_false]
+    by_cases hv:((r.tag h i).grow a b).valid
+    · simp only [if_pos hv]
+      rw [ht,hu]
+    · simp only [if_neg hv]
 lemma chan_read (k:Nat) (h i:Int) (hi:Ins k h i):
   ECWalker.read k h i<768∧decodeChan (ECWalker.read k h i)=concrete k h i:=by
  induction k generalizing h i with
@@ -6643,23 +6643,23 @@ lemma ECWalker_view (k:Nat) (H I:Int) (hin:Ins k H I):
   simp only [concrete,he,compress] at hs
   split at hs
   · rename_i hd
-   right
-   have hc:r.core H I:=by
-    simp only [Rg.tag] at hd
-    unfold Rg.core Rg.depth;omega
-   have hr:=core_iff.mpr ⟨he,hc⟩
-   constructor
-   · by_cases dz:ECWalker.read k H I=DEEP
-    · exact dz
-    · rw [decodeChan,if_neg dz] at hs;contradiction
-   · rw [AEC.view,hr]
-    simp only [AEC.fromRegion]
-    split<;>simp [AEC.Tile.kind]
+    right
+    have hc:r.core H I:=by
+     simp only [Rg.tag] at hd
+     unfold Rg.core Rg.depth;omega
+    have hr:=core_iff.mpr ⟨he,hc⟩
+    constructor
+    · by_cases dz:ECWalker.read k H I=DEEP
+      · exact dz
+      · rw [decodeChan,if_neg dz] at hs;contradiction
+    · rw [AEC.view,hr]
+      simp only [AEC.fromRegion]
+      split<;>simp [AEC.Tile.kind]
   · left
-   rw [toTile,hs,chanTile_eq]
-   by_cases hc:5≤ r.depth H I
-   · rw [AEC.view,core_iff.mpr ⟨he,hc⟩,if_pos hc]
-   · simp [AEC.view,coreR,he,hc,block,Option.filter]
+    rw [toTile,hs,chanTile_eq]
+    by_cases hc:5≤ r.depth H I
+    · rw [AEC.view,core_iff.mpr ⟨he,hc⟩,if_pos hc]
+    · simp [AEC.view,coreR,he,hc,block,Option.filter]
 end AEx
 namespace AEC
 lemma cover (k:Nat) (H I:Int) (h:0≤ H∧H+1<2^k) (i:0≤ I∧I+1<2^k)
@@ -6722,14 +6722,14 @@ lemma wallJoin_bit (a:Wave) (n:Nat) (b:Wave) (ha:0< a.period) (t:Nat):
  rw [Nat.mul_comm _ (2^n),Nat.testBit_two_pow_mul_add _ (Nat.mod_lt _ (Nat.two_pow_pos _))]
  by_cases h:t< n
  · rw [if_pos (show t< n+b.cut by omega),if_pos h,if_pos h,
-   Nat.testBit_mod_two_pow,decide_eq_true h,Bool.true_and]
-  exact a.word_bit ha n t h
+    Nat.testBit_mod_two_pow,decide_eq_true h,Bool.true_and]
+   exact a.word_bit ha n t h
  · rw [if_neg h]
-  have he:(if t< n+b.cut then t else n+b.cut+(t-(n+b.cut))%b.period) =
-    n+(if t-n< b.cut then t-n else b.cut+(t-n-b.cut)%b.period):=by
-   rw [show t-(n+b.cut)=t-n-b.cut by omega]
-   split<;>split<;>omega
-  rw [he,if_neg (by omega),Nat.add_sub_cancel_left]
+   have he:(if t< n+b.cut then t else n+b.cut+(t-(n+b.cut))%b.period) =
+     n+(if t-n< b.cut then t-n else b.cut+(t-n-b.cut)%b.period):=by
+    rw [show t-(n+b.cut)=t-n-b.cut by omega]
+    split<;>split<;>omega
+   rw [he,if_neg (by omega),Nat.add_sub_cancel_left]
 def wallPhase (p:Int):Wave:=⟨0,2,if p%2=0 then 1 else 2⟩
 lemma wallPhase_bit (p:Int) (t:Nat):(wallPhase p).bit t=B (t+p):=by
  simp only [wallPhase,Wave.bit,Nat.not_lt_zero,if_false,Nat.sub_zero,Nat.zero_add]
@@ -6756,9 +6756,9 @@ lemma wallLow_bit (i d:Int) (hi:0≤ i) (t:Nat):
  congr 1
  by_cases ht:t<46-(2*small i).toNat
  · rw [if_pos ht,if_pos (by omega)]
-  omega
+   omega
  · rw [if_neg ht,if_neg (by omega)]
-  omega
+   omega
 def wallCap (h i:Int) (k:Nat):Wave:=
  ⟨29-k,6,Qdata >>> (35*(8*i + -h+6).toNat+k)⟩
 lemma wallCap_bit (h i:Int) (k:Nat) (hk:k≤2) (t:Nat):
@@ -6768,9 +6768,9 @@ lemma wallCap_bit (h i:Int) (k:Nat) (hk:k≤2) (t:Nat):
  congr 1
  by_cases ht:t<29-k
  · rw [if_pos ht,if_pos (by omega)]
-  omega
+   omega
  · rw [if_neg ht,if_neg (by omega)]
-  omega
+   omega
 lemma Q_before (s i j:Int) (hs:s ≤ -2):Q s i j=Q (-2) i j:=by
  unfold Q Qtime
  rw [if_pos (by omega),if_pos (by decide),show (s+2).toNat=(-2+2:Int).toNat by omega]
@@ -6786,7 +6786,7 @@ def wall:SigE->Wave
  | .bg phase => wallPhase phase
  | .right lag phase => wallJoin (wallPhase 0) lag.toNat (wallPhase (lag+phase))
  | .cap h i lag => wallJoin (wallConst (Q (-2) i (-h))) (lag-2).toNat
-  (wallCap h i (2-lag).toNat)
+                   (wallCap h i (2-lag).toNat)
 lemma wall_get (s:SigE) (ok:wallGood s=true) (t:Nat):
   (wall s).bit t=s.get t:=by
  cases s with
@@ -6798,7 +6798,7 @@ lemma wall_get (s:SigE) (ok:wallGood s=true) (t:Nat):
   rw [wallJoin_bit _ _ _ (by exact Nat.zero_lt_succ 1)]
   split
   · rw [wallPhase_bit,low,if_pos (by omega)]
-   exact B_same (by omega)
+    exact B_same (by omega)
   · rw [wallLow_bit i d ok.1,show (↑(t-lag.toNat:Nat):Int)=t-lag by omega]
  | right lag phase =>
   simp only [wallGood,decide_eq_true_eq] at ok
@@ -6807,7 +6807,7 @@ lemma wall_get (s:SigE) (ok:wallGood s=true) (t:Nat):
   split
   · rw [wallPhase_bit,if_pos (by omega),Int.add_zero]
   · rw [wallPhase_bit,if_neg (by omega)]
-   exact B_same (by omega)
+    exact B_same (by omega)
  | cap h i lag =>
   simp only [wallGood,decide_eq_true_eq] at ok
   simp only [wall,SigE.get]
@@ -6815,8 +6815,8 @@ lemma wall_get (s:SigE) (ok:wallGood s=true) (t:Nat):
   split
   · rw [wallConst_bit,Q_before (t-lag) _ _ (by omega)]
   · rw [wallCap_bit _ _ _ (by omega)]
-   congr 1
-   omega
+    congr 1
+    omega
 lemma wall_before (s:SigE) (ok:wallGood s=true) (t:Int) (ht:t<0):
   s.get (t-2)=s.get t:=by
  cases s with
@@ -6842,22 +6842,22 @@ lemma crop_bit (w:Wave) (n t:Nat) (hp:0< w.period):
   (crop w n).bit t=w.bit (t+n):=by
  by_cases hn:n=0
  · subst n
-  rfl
+   rfl
  refine of_period (H:=w.cut-n) hp (fun u => (crop w n).bit u=w.bit (u+n)) ?_ ?_ t
  · intro u hu
-  have hi:(if u< w.cut-n then u else w.cut-n+(u-(w.cut-n))%w.period)=u:=by
-   split
-   · rfl
-   · rw [Nat.mod_eq_of_lt (show u-(w.cut-n)< w.period by omega)]
-    omega
-  rw [crop,if_neg hn,Wave.bit]
-  simp only [Nat.testBit_shiftRight,hi]
-  rw [Wave.word_bit w hp _ _ (by omega),Nat.add_comm n u]
+   have hi:(if u< w.cut-n then u else w.cut-n+(u-(w.cut-n))%w.period)=u:=by
+    split
+    · rfl
+    · rw [Nat.mod_eq_of_lt (show u-(w.cut-n)< w.period by omega)]
+      omega
+   rw [crop,if_neg hn,Wave.bit]
+   simp only [Nat.testBit_shiftRight,hi]
+   rw [Wave.word_bit w hp _ _ (by omega),Nat.add_comm n u]
  · intro u hu he
-  have h1:(crop w n).cut≤ u:=by rw [crop,if_neg hn];exact hu
-  have h2:(crop w n).period ∣ w.period:=by simpa only [crop,if_neg hn] using Nat.dvd_refl w.period
-  rw [Wave.periodic _ h1 h2,he,show u+w.period+n=u+n+w.period by omega,
-   w.periodic (show w.cut≤ u+n by omega) (Nat.dvd_refl _)]
+   have h1:(crop w n).cut≤ u:=by rw [crop,if_neg hn];exact hu
+   have h2:(crop w n).period ∣ w.period:=by simpa only [crop,if_neg hn] using Nat.dvd_refl w.period
+   rw [Wave.periodic _ h1 h2,he,show u+w.period+n=u+n+w.period by omega,
+    w.periodic (show w.cut≤ u+n by omega) (Nat.dvd_refl _)]
 end ABr
 namespace ABr
 open ABit
@@ -6932,27 +6932,27 @@ lemma eEarly {s:Int->Int->SigE} (good:eNine s=true)
  | ind n ih =>
   by_cases h:n<4
   · rw [← eStep_true]
-   rcases (show n=0∨n=1∨n=2∨n=3 by omega) with rfl|rfl|rfl|rfl
-   · exact early.2
-   · exact early.1.2
-   · exact early.1.1.2
-   · exact early.1.1.1
+    rcases (show n=0∨n=1∨n=2∨n=3 by omega) with rfl|rfl|rfl|rfl
+    · exact early.2
+    · exact early.1.2
+    · exact early.1.1.2
+    · exact early.1.1.1
   · let u:Int:= -(↑(n-2:Nat):Int)-1
-   have prev:EStencil s u:=ih (n-2) (by omega)
-   have hu:u < -2:=by unfold u;omega
-   rw [show -(n:Int)-1=u-2 by unfold u;omega,← eStep_true,eStep,
-    show u-2+2=u+2-2 by omega,show u-2+1=u+1-2 by omega,
-    sigB _ he (u+2) (by omega),sigB _ he (u+1) (by omega),
-    sigB (s (-1) (-1)) ha u (by omega),
-    sigB (s (-1) 0) hb u (by omega),
-    sigB (s (-1) 1) hc u (by omega),
-    sigB (s 0 (-1)) hd u (by omega),
-    sigB (s 0 0) he u (by omega),
-    sigB (s 0 1) hf u (by omega),
-    sigB (s 1 (-1)) hg u (by omega),
-    sigB (s 1 0) hh u (by omega),
-    sigB (s 1 1) hi u (by omega)]
-   exact (eStep_true _ _).mpr prev
+    have prev:EStencil s u:=ih (n-2) (by omega)
+    have hu:u < -2:=by unfold u;omega
+    rw [show -(n:Int)-1=u-2 by unfold u;omega,← eStep_true,eStep,
+     show u-2+2=u+2-2 by omega,show u-2+1=u+1-2 by omega,
+     sigB _ he (u+2) (by omega),sigB _ he (u+1) (by omega),
+     sigB (s (-1) (-1)) ha u (by omega),
+     sigB (s (-1) 0) hb u (by omega),
+     sigB (s (-1) 1) hc u (by omega),
+     sigB (s 0 (-1)) hd u (by omega),
+     sigB (s 0 0) he u (by omega),
+     sigB (s 0 1) hf u (by omega),
+     sigB (s 1 (-1)) hg u (by omega),
+     sigB (s 1 0) hh u (by omega),
+     sigB (s 1 1) hi u (by omega)]
+    exact (eStep_true _ _).mpr prev
 def alignWave (h0:Bool) (s:SigE):Wave:=
  if h0 then crop (signalWave s) 34 else signalWave s
 lemma aligned (h0:Bool) (s:SigE) (hs:sigOk s=true) (t:Nat):
@@ -6960,8 +6960,8 @@ lemma aligned (h0:Bool) (s:SigE) (hs:sigOk s=true) (t:Nat):
  cases h0
  · exact signalBit s hs t
  · simp only [alignWave,↓reduceIte,crop_bit _ _ _ (signalPos s hs),signalBit s hs,
-   Int.natCast_add]
-  rfl
+    Int.natCast_add]
+   rfl
 def checkAligned (a b c d e f g h i:Wave):Bool:=
  let H:=(max (max (max (max (max (max (max (max a.cut b.cut) c.cut) d.cut) e.cut) f.cut) g.cut) h.cut) i.cut)
  let L:=(Nat.lcm (Nat.lcm (Nat.lcm (Nat.lcm (Nat.lcm (Nat.lcm (Nat.lcm (Nat.lcm a.period b.period) c.period) d.period) e.period) f.period) g.period) h.period) i.period)
@@ -6982,17 +6982,17 @@ lemma checkPoint_ok (h0:Bool) (s:Int->Int->SigE)
  rw [checkPoint,Bool.and_eq_true,Bool.and_eq_true] at ok
  by_cases h:t<0
  · have hf:h0=false:=by
-   cases h0
-   · rfl
-   · have:=ht rfl;omega
-  rw [hf,Bool.false_or] at ok
-  exact eEarly ok.1.1 ok.1.2 _ h
+    cases h0
+    · rfl
+    · have:=ht rfl;omega
+   rw [hf,Bool.false_or] at ok
+   exact eEarly ok.1.1 ok.1.2 _ h
  let n:=(t-if h0 then 34 else 0).toNat
  have hn:(n:Int)+(if h0 then 34 else 0)=t:=by
   cases h0
   · simp [n,Int.toNat_of_nonneg (show 0≤ t by omega)]
   · have hl:=ht rfl
-   simp [n,Int.toNat_of_nonneg (show 0≤ t-34 by omega)]
+    simp [n,Int.toNat_of_nonneg (show 0≤ t-34 by omega)]
  have good:=ok.1.1
  simp only [eNine,Bool.and_eq_true] at good
  obtain ⟨⟨⟨⟨⟨⟨⟨⟨ha,hb⟩,hc⟩,hd⟩,he⟩,hf⟩,hg⟩,hh⟩,hi⟩:=good
@@ -7382,7 +7382,7 @@ lemma first_point {k:Nat} {h i s:Int} (hh:7≤ h) (hh':h≤ size k-1)
   by_cases h0:k=0
   · subst k;simp only [Int.pow_zero] at hh';omega
   · have h1:b=1:=if_neg h0
-   omega
+    omega
  have hb2:i≤16:=by unfold col at hc;omega
  have hp:=first_points ⟨b,by omega⟩ ⟨(h-7).toNat,by omega⟩ ⟨i.toNat,by
   omega⟩ (by change b=0->i.toNat≤14;omega) (by change b=1->(h-7).toNat≤6;omega)
@@ -7402,14 +7402,14 @@ lemma raw_signal {k:Nat} {h i s:Int} (hh:7≤ h) (hh':h≤ size k-1)
  rw [rInside eView k s h i hh hh' hi hi' hd]
  split
  · rename_i hs'
-  by_cases hz:row k h=0
-  · exact (first_point hh hh' hi hi' hd hs hs' hz).symm
-  · have hp:1≤ row k h:=by
-    have hpos:(0:Int)<2^k:=Int.pow_pos (by decide)
-    unfold row at *
-    omega
-   simp only [eView,point,if_pos (show s-32*(row k h+(delay (lId k h i):Int))+4<0 by omega)]
-   exact B_same (by omega)
+   by_cases hz:row k h=0
+   · exact (first_point hh hh' hi hi' hd hs hs' hz).symm
+   · have hp:1≤ row k h:=by
+      have hpos:(0:Int)<2^k:=Int.pow_pos (by decide)
+      unfold row at *
+      omega
+     simp only [eView,point,if_pos (show s-32*(row k h+(delay (lId k h i):Int))+4<0 by omega)]
+     exact B_same (by omega)
  · rfl
 end ABr
 namespace ABr
@@ -7438,36 +7438,36 @@ lemma eAt_lookup {k q:Nat} {a b r c H I s:Int}
  have cap:(ctr q).h0=true∧r≤8↔a≤6:=by rw [h0];omega
  by_cases l:b=-1
  · rw [l,raw_left _ _ _ _ (by omega) hs]
-  simp only [eAt,if_pos (left.mpr l),SigE.get]
-  exact B_same (by omega)
+   simp only [eAt,if_pos (left.mpr l),SigE.get]
+   exact B_same (by omega)
  by_cases dn:a=size k
  · rw [dn,raw_bottom _ _ _ _ (by omega)]
-  simp only [eAt,left,if_neg l,if_pos (down.mpr dn),SigE.get]
-  exact B_same (by omega)
+   simp only [eAt,left,if_neg l,if_pos (down.mpr dn),SigE.get]
+   exact B_same (by omega)
  by_cases ri:b=size k-1
  · rw [raw_lookup _ _ _ _ _ hs ha hb,if_neg l,if_neg dn,if_pos ri]
-  simp only [eAt,left,if_neg l,down,if_neg dn,if_pos (right.mpr ri),SigE.get]
-  have hj:H+1=2^k:=by omega
-  split<;>split<;>first | omega | exact B_same (by omega)
+   simp only [eAt,left,if_neg l,down,if_neg dn,if_pos (right.mpr ri),SigE.get]
+   have hj:H+1=2^k:=by omega
+   split<;>split<;>first | omega | exact B_same (by omega)
  by_cases tp:4≤ b-a
  · rw [raw_top _ _ _ _ _ (by omega) (by omega) tp]
-  have hi:(ctr q).f=H-I:=by omega
-  have hd':c+2-r-16*(ctr q).f=b-a:=by omega
-  have hs':small (if (ctr q).i0 then c else 8+c%8)=small b:=by
-   rw [show (if (ctr q).i0 then c else 8+c%8) =
-    (if I=0 then c else 8+c%8) by simp only [i0]]
-   by_cases hm:I=0
-   · rw [if_pos hm,show b=c by omega]
-   · rw [if_neg hm,small,small,if_neg (by omega),if_neg (by omega)]
-    omega
-  simp only [eAt,left,if_neg l,down,if_neg dn,right,if_neg ri,if_pos tp,
-   SigE.get,hd',show s-32*H+36-(36+2*c-32*(ctr q).f)=s-2*b by omega,
-   low,hs']
+   have hi:(ctr q).f=H-I:=by omega
+   have hd':c+2-r-16*(ctr q).f=b-a:=by omega
+   have hs':small (if (ctr q).i0 then c else 8+c%8)=small b:=by
+    rw [show (if (ctr q).i0 then c else 8+c%8) =
+     (if I=0 then c else 8+c%8) by simp only [i0]]
+    by_cases hm:I=0
+    · rw [if_pos hm,show b=c by omega]
+    · rw [if_neg hm,small,small,if_neg (by omega),if_neg (by omega)]
+      omega
+   simp only [eAt,left,if_neg l,down,if_neg dn,right,if_neg ri,if_pos tp,
+    SigE.get,hd',show s-32*H+36-(36+2*c-32*(ctr q).f)=s-2*b by omega,
+    low,hs']
  by_cases ca:a≤6
  · rw [raw_cap _ _ _ _ _ (by omega) ca (by omega) (by omega)]
-  simp only [eAt,left,if_neg l,down,if_neg dn,right,if_neg ri,top,if_neg tp,
-   if_pos (cap.mpr ca),SigE.get]
-  rw [show s-32*H+36-36=s by omega,show r-2=a by omega,show c=b by omega]
+   simp only [eAt,left,if_neg l,down,if_neg dn,right,if_neg ri,top,if_neg tp,
+    if_pos (cap.mpr ca),SigE.get]
+   rw [show s-32*H+36-36=s by omega,show r-2=a by omega,show c=b by omega]
  rw [raw_signal (by omega) (by omega) (by omega) (by omega) (by omega) hs]
  simp only [eAt,left,if_neg l,down,if_neg dn,right,if_neg ri,top,if_neg tp,
   cap,if_neg ca,SigE.get,hid,depth,eView]
@@ -7518,10 +7518,10 @@ lemma track_frame (q k:Nat) (g:Int) (h:(mask q).testBit k=true)
   track q g k=(ABit.frame (mask q) (drive q) (g+2).toNat).testBit k:=by
  by_cases hg:g<0
  · rw [track,if_pos hg]
-  rcases (show g=-2∨g=-1 by omega) with rfl | rfl
-  · exact h.symm
-  · change false=(0:Nat).testBit k
-   simp
+   rcases (show g=-2∨g=-1 by omega) with rfl | rfl
+   · exact h.symm
+   · change false=(0:Nat).testBit k
+     simp
  · rw [track,if_neg hg,state,show (g+2).toNat=g.toNat+2 by omega]
 lemma track_inside (q k:Nat) (g:Int) (hk:19≤ k)
   (hmid:(middle (mask q)).testBit k=true):
@@ -7532,30 +7532,30 @@ lemma track_inside (q k:Nat) (g:Int) (hk:19≤ k)
   (track q (g+1) k):=by
  by_cases h2:-2≤ g
  · obtain ⟨ha,hb,hc,hd,he,hf,hg,hh,hi⟩:=(middle_spec _ _ hk).mp hmid
-  have hz:(drive q (g+2).toNat).testBit k=false:=by
-    simp only [drive,Nat.testBit_and,Nat.testBit_xor,he,hmid,Bool.true_xor,
-     Bool.not_true,Bool.false_and]
-  rw [track_frame q k (g+2) he (by omega),
-  track_frame q (k-19) g ha h2,
-  track_frame q (k-18) g hb h2,
-  track_frame q (k-17) g hc h2,
-  track_frame q (k-1) g hd h2,
-  track_frame q k g he h2,
-  track_frame q (k+1) g hf h2,
-  track_frame q (k+17) g hg h2,
-  track_frame q (k+18) g hh h2,
-  track_frame q (k+19) g hi h2,
-  track_frame q k (g+1) he (by omega),
-  show (g+2+2).toNat=(g+2).toNat+2 by omega,
-  show (g+1+2).toNat=(g+2).toNat+1 by omega]
-  exact ABit.frame_inside _ k he hk hz
+   have hz:(drive q (g+2).toNat).testBit k=false:=by
+     simp only [drive,Nat.testBit_and,Nat.testBit_xor,he,hmid,Bool.true_xor,
+      Bool.not_true,Bool.false_and]
+   rw [track_frame q k (g+2) he (by omega),
+   track_frame q (k-19) g ha h2,
+   track_frame q (k-18) g hb h2,
+   track_frame q (k-17) g hc h2,
+   track_frame q (k-1) g hd h2,
+   track_frame q k g he h2,
+   track_frame q (k+1) g hf h2,
+   track_frame q (k+17) g hg h2,
+   track_frame q (k+18) g hh h2,
+   track_frame q (k+19) g hi h2,
+   track_frame q k (g+1) he (by omega),
+   show (g+2+2).toNat=(g+2).toNat+2 by omega,
+   show (g+1+2).toNat=(g+2).toNat+1 by omega]
+   exact ABit.frame_inside _ k he hk hz
  · have h₀:g<0:=by omega
-  have h₁:g+1<0:=by omega
-  have h₂:g+2<0:=by omega
-  simp only [track,if_pos h₀,if_pos h₁,if_pos h₂]
-  rcases (show g%2=0∨g%2=1 by omega) with hg | hg
-  · simp only [hg,show (g+2)%2=0 by omega,show (g+1)%2=1 by omega];rfl
-  · simp only [hg,show (g+2)%2=1 by omega,show (g+1)%2=0 by omega];rfl
+   have h₁:g+1<0:=by omega
+   have h₂:g+2<0:=by omega
+   simp only [track,if_pos h₀,if_pos h₁,if_pos h₂]
+   rcases (show g%2=0∨g%2=1 by omega) with hg | hg
+   · simp only [hg,show (g+2)%2=0 by omega,show (g+1)%2=1 by omega];rfl
+   · simp only [hg,show (g+2)%2=1 by omega,show (g+1)%2=0 by omega];rfl
 def Ins (id:Nat) (r c:Int):Prop:=
  1≤ r∧1≤ c∧(middle (mask (record id))).testBit (18*r.toNat+c.toNat)=true
 lemma point_inside (id:Nat) (g r c:Int) (hi:Ins id r c):
@@ -7634,19 +7634,19 @@ lemma eView_bg (k:Nat) (s h i:Int) (hs:-2≤ s) (hn:s<0) (hh:Here k h i)
  simp only [eView]
  by_cases hg:row k h+(ADfa.delay (lId k h i):Int)=0
  · have h0:row k h=0:=by omega
-  have hc:col i=0:=by unfold row at h0;unfold col;omega
-  have fi:=hfirst h0
-  unfold locR locC
-  rw [hg,h0,hc,show s-32*0+4=(s+2).toNat+2 by omega,
-   show h-16*0+2=(h.toNat:Int)+2 by omega,
-   show i-16*0=(i.toNat:Int) by omega]
-  rw [show B s=B ((↑(s+2).toNat:Int)-2) from B_same (by omega)]
-  unfold row at h0
-  split at fi<;>exact eZero ⟨lId k h i,by omega⟩ ⟨h.toNat,by omega⟩
-   ⟨i.toNat,by omega⟩ ⟨(s+2).toNat,by omega⟩ (by simp only;omega) (by simp only;omega)
-    (by simp only;omega) (by simp only;omega)
+   have hc:col i=0:=by unfold row at h0;unfold col;omega
+   have fi:=hfirst h0
+   unfold locR locC
+   rw [hg,h0,hc,show s-32*0+4=(s+2).toNat+2 by omega,
+    show h-16*0+2=(h.toNat:Int)+2 by omega,
+    show i-16*0=(i.toNat:Int) by omega]
+   rw [show B s=B ((↑(s+2).toNat:Int)-2) from B_same (by omega)]
+   unfold row at h0
+   split at fi<;>exact eZero ⟨lId k h i,by omega⟩ ⟨h.toNat,by omega⟩
+    ⟨i.toNat,by omega⟩ ⟨(s+2).toNat,by omega⟩ (by simp only;omega) (by simp only;omega)
+     (by simp only;omega) (by simp only;omega)
  · simp only [ACmp.point,if_pos (show s-32*(row k h+(ADfa.delay (lId k h i):Int))+4<0 by omega)]
-  exact B_same (by omega)
+   exact B_same (by omega)
 set_option maxHeartbeats 4000000 in
 lemma middle_test:∀ g:Fin 8,∀ r:Fin 18,∀ c:Fin 17,
   1≤ r.val-> r.val<15+2*(g.val%2) ->
@@ -7818,9 +7818,9 @@ lemma checkE_of_main (test:TestedMain) (extra:TestedSpecial checkPoint):CheckE:=
  apply stencil_e w hs
  by_cases spec:Special (ctr q) (locR k h) (locC i)
  · apply checkPoint_ok _ _ (extra q w.lt hn hne _ _ w.range hcl hns spec)
-  rw [w.label]
-  simp only [decide_eq_true_eq]
-  omega
+   rw [w.label]
+   simp only [decide_eq_true_eq]
+   omega
  · exact test q w.lt hn hne _ _ w.range (clean_of_clear w hcl spec) hns spec _
 end ABr
 namespace ABr.EGrid
@@ -7872,11 +7872,11 @@ lemma bit_move (x:Nat) (t:Nat) (r c a b:Int) (hr:0≤ r) (hc:0≤ c)
  simp only [move,slot]
  split
  · rw [Nat.testBit_shiftRight]
-  congr 1
-  omega
+   congr 1
+   omega
  · rw [Nat.testBit_shiftLeft,decide_eq_true (by omega),Bool.true_and]
-  congr 1
-  omega
+   congr 1
+   omega
 def patch (arr:Int->Int->Nat) (g:Shape) (n:Nat) (u v:Int):Nat:=
  let source:=fun a b => move (arr a b) (u-16*a) (v-16*b)
  let stripe:=fun a => select (reps 325 n*colSelector g v) (source a v) (source a 0)
@@ -7985,21 +7985,21 @@ lemma movie_bit (q:Nat) (hp:periodic q=true) (hl:0< per q)
  refine of_period (H:=cut q) hl (fun u => (movie q).bit (325*u+k)=(state q u).testBit k)
   ?_ ?_ t
  · intro u hu
-  have hi:(if 325*u+k<325*cut q then 325*u+k else
-    325*cut q+(325*u+k-325*cut q)%(325*per q))=325*u+k:=by
-   split
-   · rfl
-   · rw [Nat.mod_eq_of_lt (show 325*u+k-325*cut q<325*per q by omega)]
-    omega
-  unfold movie
-  simp only [Wave.bit,hi]
-  rw [full,straight_eq]
-  exact (stack_bit (state q) 0 _ _ k hu hk).trans (by rw [Nat.zero_add])
+   have hi:(if 325*u+k<325*cut q then 325*u+k else
+     325*cut q+(325*u+k-325*cut q)%(325*per q))=325*u+k:=by
+    split
+    · rfl
+    · rw [Nat.mod_eq_of_lt (show 325*u+k-325*cut q<325*per q by omega)]
+      omega
+   unfold movie
+   simp only [Wave.bit,hi]
+   rw [full,straight_eq]
+   exact (stack_bit (state q) 0 _ _ k hu hk).trans (by rw [Nat.zero_add])
  · intro u hu he
-  rw [show 325*(u+per q)+k=325*u+k+325*per q by omega,
-   Wave.periodic _ (show (movie q).cut≤325*u+k by change 325*cut q≤ _;omega)
-    (show (movie q).period ∣ 325*per q from Nat.dvd_refl _),
-   state_periodic hp _ (by omega),he]
+   rw [show 325*(u+per q)+k=325*u+k+325*per q by omega,
+    Wave.periodic _ (show (movie q).cut≤325*u+k by change 325*cut q≤ _;omega)
+     (show (movie q).period ∣ 325*per q from Nat.dvd_refl _),
+    state_periodic hp _ (by omega),he]
 def blank:Wave:=⟨0,650,lowMask 324⟩
 lemma blank_bit (t k:Nat) (hk:k<324):
   blank.bit (325*t+k)=decide (t%2=0):=by
@@ -8036,11 +8036,11 @@ lemma image_bit (id:Nat) (u:Int) (n t:Nat) (r c:Int)
   wallJoin_bit _ _ _ (by decide),point]
  by_cases h:(t:Int)< lag
  · rw [if_pos (by omega),if_pos (by omega),blank_bit _ _ hk]
-  exact decide_eq_decide.mpr (by omega)
+   exact decide_eq_decide.mpr (by omega)
  · rw [if_neg (by omega),if_neg (by omega),
-   show 325*t+k-325*lag.toNat=325*((t:Int)-lag).toNat+k by omega,
-   movie_bit _ hp hper _ _ hk]
-  rfl
+    show 325*t+k-325*lag.toNat=325*((t:Int)-lag).toNat+k by omega,
+    movie_bit _ hp hper _ _ hk]
+   rfl
 end ABr.EGrid
 namespace ABr.EGrid
 open ACmp ADfa
@@ -8137,12 +8137,12 @@ lemma guarded_bit {q p:Nat} (hp:gmbox.testBit p=true)
  rw [guarded]
  split
  · rename_i hs
-  have he:erase.testBit p=false:=by
-   cases hc:erase.testBit p with
-   | false => rfl
-   | true => have hh:=h hc;omega
-  rw [Nat.testBit_xor,he,hp]
-  rfl
+   have he:erase.testBit p=false:=by
+    cases hc:erase.testBit p with
+    | false => rfl
+    | true => have hh:=h hc;omega
+   rw [Nat.testBit_xor,he,hp]
+   rfl
  · exact hp
 lemma gateMask_bit {q:Nat} {r c:Int} (hr:cellRange (ctr q) r c)
   (hsp:¬ Special (ctr q) r c) (hcl:clean q r c):
@@ -8188,22 +8188,22 @@ lemma gateMask_bit {q:Nat} {r c:Int} (hr:cellRange (ctr q) r c)
   unfold p
   split
   · rename_i h
-   have ht:=ge h
-   exact hlo.trans (decide_eq_true (by omega))
+    have ht:=ge h
+    exact hlo.trans (decide_eq_true (by omega))
   · exact hb
  have h₁:(if g.h1 then gmbox else gmhigh).testBit p=true:=by
   unfold p
   split
   · exact hb
   · rename_i h
-   have ht:=r2 ((show ∀ b:Bool,b≠true->b=false from by decide) g.h1 h)
-   exact hhi.trans (decide_eq_true (by omega))
+    have ht:=r2 ((show ∀ b:Bool,b≠true->b=false from by decide) g.h1 h)
+    exact hhi.trans (decide_eq_true (by omega))
  have h₂:(if g.i1 then gmlast else gmbox).testBit p=true:=by
   unfold p
   split
   · rename_i h
-   have ht:=gi h
-   exact hls.trans (decide_eq_true (by omega))
+    have ht:=gi h
+    exact hls.trans (decide_eq_true (by omega))
   · exact hb
  have h₃:(if g.f≤0 then gmdiag else if g.f=1 then gmnear else gmbox).testBit p=true:=by
   unfold p
@@ -8411,7 +8411,7 @@ lemma hit_some (n k:Nat) (h:(hits n).testBit k=true):
    Nat.testBit_two_pow,Bool.or_eq_true,decide_eq_true_eq] at h
   rcases h with h|h
   · obtain ⟨j,hj,he⟩:=ih h
-   exact ⟨j,by omega,he⟩
+    exact ⟨j,by omega,he⟩
   · exact ⟨n,by omega,h⟩
 set_option maxRecDepth 5000 in
 set_option maxHeartbeats 3000000 in
@@ -8543,7 +8543,7 @@ lemma has_special {g:Shape} {r c:Int} (hr:cellRange g r c) (hs:Special g r c):
  · exact Or.inl (Or.inl (Or.inl (Or.inl h.1)))
  · exact Or.inl (Or.inl (Or.inl (Or.inr h.1)))
  · have hi:g.i0=true:=by cases he:g.i0<;>simp [he] at h0 ⊢<;>omega
-  exact Or.inl (Or.inl (Or.inr hi))
+   exact Or.inl (Or.inl (Or.inr hi))
  · exact Or.inl (Or.inr h.1)
  · exact Or.inr (by omega)
 lemma allSpecial (f:Bool->(Int->Int->SigE)->Bool)
@@ -8561,25 +8561,25 @@ lemma allSpecial (f:Bool->(Int->Int->SigE)->Bool)
  simp only [Int.toNat_of_nonneg ha,specialRow,if_pos hm] at he
  split at he
  · have hz:=lt_ok (by decide) he (i:=c.toNat) (by omega)
-  simpa only [Int.toNat_of_nonneg hb] using hz
+   simpa only [Int.toNat_of_nonneg hb] using hz
  · rename_i hw
-  rw [Bool.and_eq_true,Bool.and_eq_true] at he
-  rcases hs with h1|h2|h3|⟨hi,h4⟩|h5
-  · exact False.elim (hw (Or.inl h1))
-  · exact False.elim (hw (Or.inr h2))
-  · have hi:(ctr q).i0=true:=by
-    have hb':=hr.2.2.2.2.2.2.1
-    cases he:(ctr q).i0<;>simp [he] at hb' ⊢<;>omega
-   simpa only [h3,if_pos hi] using he.1.1
-  · have hu:=hr.2.2.2.2.2.2.2.1 hi
-   rw [show c=14 by omega]
-   simpa only [if_pos hi] using he.1.2
-  · have hdia:=he.2
-   have hd':=hr.2.2.2.2.2.2.2.2
-   rw [if_pos (by omega),Bool.and_eq_true] at hdia
-   rcases (show c=r+16*(ctr q).f∨c=r+16*(ctr q).f+1 by omega) with he|he
-   · rw [he];exact hdia.1
-   · rw [he];exact hdia.2
+   rw [Bool.and_eq_true,Bool.and_eq_true] at he
+   rcases hs with h1|h2|h3|⟨hi,h4⟩|h5
+   · exact False.elim (hw (Or.inl h1))
+   · exact False.elim (hw (Or.inr h2))
+   · have hi:(ctr q).i0=true:=by
+      have hb':=hr.2.2.2.2.2.2.1
+      cases he:(ctr q).i0<;>simp [he] at hb' ⊢<;>omega
+     simpa only [h3,if_pos hi] using he.1.1
+   · have hu:=hr.2.2.2.2.2.2.2.1 hi
+     rw [show c=14 by omega]
+     simpa only [if_pos hi] using he.1.2
+   · have hdia:=he.2
+     have hd':=hr.2.2.2.2.2.2.2.2
+     rw [if_pos (by omega),Bool.and_eq_true] at hdia
+     rcases (show c=r+16*(ctr q).f∨c=r+16*(ctr q).f+1 by omega) with he|he
+     · rw [he];exact hdia.1
+     · rw [he];exact hdia.2
 end ABr
 namespace ABr
 open ADfa.Pck
