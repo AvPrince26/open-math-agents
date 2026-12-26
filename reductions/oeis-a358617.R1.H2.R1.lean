@@ -31,7 +31,7 @@ private theorem odd_column (j : ℕ) (hj : 0 < j) : gil 0 j % 2 = 1 := by
 private theorem column_parity (k j : ℕ) (hj : 0 < j) :
     gil k j % 2 = if k = 0 then 1 else 0 := by
   induction k generalizing j with
-  | zero => simpa only [if_pos rfl] using odd_column j hj
+  | zero => exact odd_column j hj
   | succ k ih =>
     rw [gil, if_neg (Nat.succ_ne_zero k)]
     have h := ih j hj
@@ -45,7 +45,15 @@ private theorem first_odd (k : ℕ) : gil (k+1) 0 % 2 = 1 := by
     rw [gil]
     have h := column_parity (k+1) 1 (by decide)
     rw [if_neg (Nat.succ_ne_zero k)] at h
-    omega
+    rw [Nat.zero_add]
+    cases e : ((gil (k+1) 1 : ℤ) - (gil (k+1) 0 : ℤ)) with
+    | ofNat m =>
+      change m % 2 = 1
+      rw [Int.ofNat_eq_natCast] at e
+      omega
+    | negSucc m =>
+      change (m+1) % 2 = 1
+      omega
 
 private theorem bit_step (k j : ℕ) (hj : 0 < j) :
     gil (k+1) j / 2 % 2 = (gil k j / 2 + gil k (j+1) / 2) % 2 := by
