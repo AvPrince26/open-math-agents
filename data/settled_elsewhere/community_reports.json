@@ -9052,6 +9052,17 @@
     "drdedge",
     "nlhoahiep"
    ]
+  },
+  "PoincareConjecture.poincare_conjecture.variants.smooth_dimension_four": {
+   "reason": "Community review (issue 195313): OpenAI’s December 4 release contains a Lean proof of the negation of this exact statement. Please record the published disproof for the smooth four-dimensional entry. [Problem page](https://lefttosolve.com/p/PoincareConjecture.poincare_conjecture.variants.smooth_dimension_four) · [Published proof, lines 71–79](https://github.com/openai/math/blob/231fff3d84657fd4e36282e32c099d048bbe6b68/lean/OAI/Geometry/SmoothPoincare.lean#L71-L79) The site quantifies over every `M : Type u` with a Hausdorff topology, a four-dimensional charted structure and a smooth manifold instance. It takes a homotopy equivalence to the unit sphere in ℝ⁵ and concludes that a diffeomorphism to it exists. OpenAI’s `SmoothConjectureFor` has the same binders, model, sphere and conclusion. Its theorem `OAI.Geometry.SmoothPoincare.smooth_dimension_four_false : ¬ SmoothConjectureFor.{u} 4` negates that predicate at every universe level. [Site definition and declaration](https://github.com/google-deepmind/formal-conjectures/blob/9097e2f90e66d2f6244209cb1c07f7120d17ec53/FormalConjectures/Millennium/Poincare.lean#L81-L110) · [Release definition](https://github.com/openai/math/blob/231fff3d84657fd4e36282e32c099d048bbe6b68…",
+   "source": "https://lefttosolve.com/p/PoincareConjecture.poincare_conjecture.variants.smooth_dimension_four",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/195313",
+   "date": "2026-12-26",
+   "reporter": "thomas-gif44",
+   "confirmed_by": [
+    "drdedge",
+    "jswiergo"
+   ]
   }
  }
 }
