@@ -1,5 +1,4 @@
 import OMAStatements.S_arxiv_1903_10072
-import Mathlib
 
 /-!
 # No arbitrarily accurate scalar adjoint Markov strategy in Krylov's Example 2.1
@@ -13,7 +12,8 @@ exit the state X must stay close to h(Y) with high probability, and the strategy
 p(Y) must usually have the sign of X. The first part of this file includes those
 results, sharing the common stochastic estimates across the subsidiary proofs.
 
-The new argument starts in namespace Krylov. Brownian paths tracking opposite
+The new argument is in namespace Krylov. We also use its Euler estimates
+to replace the general barrier argument with fixed-time comparisons. Brownian paths tracking opposite
 linear functions order the auxiliary states, up to a small error. A path that
 alternates between both sides excludes zeros of the diffusion coefficient in
 the central interval by the one-way crossing lemma. Orient the auxiliary line
@@ -26,7 +26,6 @@ are ordered, so Euler comparison rules out this reversal. A stopped error bound
 for the Euler scheme and the martingale identities quantify the exceptional sets.
 The last step is Krylov.obstruction.
 -/
-
 
 -- Credit for the reductions and their three subsidiary lemmas: @bigdegenenergy
 -- Uses: #351482, #352114, #352254, #352257, #352259
@@ -342,7 +341,7 @@ private theorem Good.link {κ δ : ℝ} (hκ : κ < δ) {h : ℝ → ℝ} {x y :
     · have hcl : u ∈ closure (Set.Iio u) := by
         have := closure_Iio' (a := u) ⟨0, h0⟩
         rw [this]; exact Set.mem_Iic.mpr le_rfl
-      exact closure_minimal (fun r hr => below r hr)
+      exact closure_minimal (fun r hr => below r hr) 
         (isClosed_le H.cy continuous_const) hcl
   have yu : y u = c := le_antisymm y2 y1
   have ue : (u : ENNReal) < e := (ENNReal.coe_le_coe.mpr ut).trans_lt te
@@ -655,7 +654,6 @@ theorem euler {g : ℝ → ℝ} {K : ℝ} (hK : 0 ≤ K) (cg : Continuous g)
     rw [hy]; simp only [hI, τn]; ring
   exact (congrArg abs h4).trans_lt h3
 
-
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
   {F : Filtration ℝ≥0 m}
@@ -804,13 +802,6 @@ theorem tib {q : ℝ → ℝ} {C u v : ℝ} (huv : u ≤ v) (h : ∀ r, |q r| �
 
 theorem ibd {φ : Ω → ℝ} {C : ℝ} (hφ : Measurable φ) (hb : ∀ ω, |φ ω| ≤ C) : Integrable φ P :=
   Integrable.of_bound hφ.aestronglyMeasurable C (Filter.Eventually.of_forall hb)
-
-theorem wbd {w φ : Ω → ℝ} {C : ℝ} (hw : ∀ ω, |w ω| ≤ 1) (hi : Integrable φ P)
-    (hwm : AEStronglyMeasurable w P) (h : ∫ ω, |φ ω| ∂P ≤ C) : |∫ ω, w ω * φ ω ∂P| ≤ C := by
-  refine (abs_integral_le_integral_abs).trans (le_trans ?_ h)
-  refine integral_mono (bmul hwm hw hi).abs hi.abs fun ω => ?_
-  simp only [abs_mul]
-  exact mul_le_of_le_one_left (abs_nonneg _) (hw ω)
 
 theorem ju {Y : ℝ≥0 → Ω → ℝ} (cY : ∀ ω, Continuous fun t => Y t ω) (Ym : ∀ t, Measurable (Y t)) :
     Measurable (Function.uncurry fun (r : ℝ) ω => Y r.toNNReal ω) :=
@@ -1098,7 +1089,6 @@ theorem mk {W X Y : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t
     exact ⟨fun t => ⟨XV ω hω t, YV ω hω t⟩, (Ng ω hω).1.1, (Ng ω hω).2.1⟩
 
 end
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -2278,7 +2268,6 @@ theorem BM.stepdown (h : BM P F X) (s H : ℝ≥0) {A : Set Ω}
   have := b u hu hu'
   rwa [show -X u ω - -X s ω = -(X u ω - X s ω) by ring, abs_neg] at this
 
-
 end
 
 theorem ofIto {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -2294,12 +2283,10 @@ theorem ofIto {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabili
   simp only [e1, e2, sub_zero] at h2 h3
   exact ⟨⟨h2, h3, h1.mono fun ω hω => hω.2⟩, h1.mono fun ω hω => hω.1⟩
 
-
 end B
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -2521,7 +2508,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 namespace B
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -2657,7 +2643,6 @@ end B
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -2848,7 +2833,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 theorem lt_exit {Ω : Type} {X : ℝ≥0 → Ω → ℝ} {ω : Ω} (cX : Continuous fun t => X t ω) {t : ℝ≥0}
     (h : ∀ u ≤ t, |X u ω| < 1) : (t : ENNReal) < exitTime X ω := by
   have hO : IsOpen {r | |X r ω| < 1} := isOpen_lt cX.abs continuous_const
@@ -2936,7 +2920,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
 
@@ -2986,7 +2969,7 @@ theorem lawL {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t))
   have key : ∀ q : ℝ≥0, ∫ ω, Λ (fun u => W (q + u) ω - W q ω) ∂P =
       ∫ x, Λ (ext x) ∂(BrownianReal.projectiveFamily I) := fun q => by
     have l := (hB.toIsPreBrownianReal.shift q).hasLaw I
-    rw [← l.map_eq, integral_map l.aemeasurable
+    rw [← l.map_eq, integral_map l.aemeasurable 
       (show Measurable fun x => Λ (ext x) from mΛ.comp mext).aestronglyMeasurable]
     refine integral_congr_ae (Filter.Eventually.of_forall fun ω => ?_)
     refine hI _ _ fun i hi => ?_
@@ -2997,7 +2980,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -3138,7 +3120,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 theorem lipc {ψ : ℝ → ℝ} {L : ℝ} (L0 : 0 ≤ L) (h : ∀ a b, |ψ a - ψ b| ≤ L * |a - b|) :
     Continuous ψ := by
@@ -3417,7 +3398,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
   {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ}
@@ -3583,7 +3563,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 /-- The tube cut-off on finitely many points. -/
 noncomputable def rh (B x : ℝ) : ℝ := max 0 ((|x| - 2 * B) / B)
@@ -3792,7 +3771,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 /-- A sign rule is close in mean square to a Lipschitz rule. -/
 theorem lipA {p : ℝ → ℝ} (pm : Measurable p) (hp : ∀ y, p y = -1 ∨ p y = 1) (μ : Measure ℝ)
     [IsFiniteMeasure μ] {η : ℝ} (hη : 0 < η) : ∃ (φ : ℝ → ℝ) (L : ℝ), 0 ≤ L ∧
@@ -3860,7 +3838,6 @@ theorem lipA {p : ℝ → ℝ} (pm : Measurable p) (hp : ∀ y, p y = -1 ∨ p y
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 theorem amg {a δ : ℝ} (hδ : 0 < δ) : |a| ≤ δ + a ^ 2 / δ := by
   have e : δ + a ^ 2 / δ = (δ ^ 2 + a ^ 2) / δ := by field_simp
@@ -4065,7 +4042,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
   {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ}
@@ -4129,7 +4105,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -4199,11 +4174,9 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
   {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ}
-
 
 /-- The replacement functional after the random time. -/
 theorem lamS (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P) (cf : Continuous f)
@@ -4248,7 +4221,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -4353,7 +4325,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -4579,7 +4550,6 @@ end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-
 theorem fina {c a P1 P2 e1 e2 : ℝ} (hc : 0 < c) (ha : 0 < a) (p1 : 0 < P1) (p2 : 0 < P2)
     (h1 : e1 ≤ a * c / 8 * P1) (h2 : e2 ≤ a * c / 8 * P2)
     (h : ∀ η : ℝ, 0 < η → ∃ l : ℝ, c * P1 ≤ (P1 * l + η) + (2 / a * e1 + η) ∧
@@ -4735,7 +4705,6 @@ end
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
 namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-
 
 section
 variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
@@ -4963,1925 +4932,6 @@ theorem fin1 : OMA.R_arxiv_1903_10072_R1_H1_R1.H1 := by
   rw [eX]; exact lt_of_exit hs r hr
 end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
 
-namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-namespace Gt
-
-theorem orth {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {M : ℝ≥0 → Ω → ℝ} (hM : Martingale M F P)
-    (h2 : ∀ t, MemLp (M t) 2 P) {u v : ℝ≥0} (huv : u ≤ v) {φ : Ω → ℝ}
-    (hφ : StronglyMeasurable[F u] φ) (φ2 : MemLp φ 2 P) :
-    ∫ ω, φ ω * (M v ω - M u ω) ∂P = 0 := by
-  have hi : Integrable (φ * (M v - M u)) P := φ2.integrable_mul ((h2 v).sub (h2 u))
-  have h1 := condExp_mul_of_stronglyMeasurable_left (m := F u) hφ hi
-    ((hM.integrable v).sub (hM.integrable u))
-  have h3 : P[M v - M u | F u] =ᵐ[P] 0 := by
-    refine (condExp_sub (hM.integrable v) (hM.integrable u) _).trans ?_
-    filter_upwards [hM.condExp_ae_eq huv, hM.condExp_ae_eq (le_refl u)] with ω a b
-    simp [a, b]
-  have h4 : ∫ ω, (P[φ * (M v - M u) | F u]) ω ∂P = ∫ ω, (φ * (M v - M u)) ω ∂P :=
-    integral_condExp (F.le u)
-  have h5 : ∫ ω, (P[φ * (M v - M u) | F u]) ω ∂P = 0 := by
-    rw [integral_congr_ae (g := fun _ => (0 : ℝ))]
-    · simp
-    · filter_upwards [h1, h3] with ω a b
-      rw [a]; simp [b]
-  rw [h5] at h4
-  exact h4.symm
-
-theorem psi_step (x y η : ℝ) (h : |y - x| ≤ η) :
-    (min y 0) ^ 2 ≤ (if x ≤ η then 1 else 0) *
-      ((min x 0) ^ 2 + 2 * min x 0 * (y - x) + (y - x) ^ 2) := by
-  have h' := abs_le.mp h
-  split_ifs with hx
-  · rw [one_mul]
-    rcases le_total x 0 with h0 | h0 <;> rcases le_total y 0 with h1 | h1
-    · rw [min_eq_left h0, min_eq_left h1]; nlinarith
-    · rw [min_eq_left h0, min_eq_right h1]; nlinarith [sq_nonneg y]
-    · rw [min_eq_right h0, min_eq_left h1]; nlinarith
-    · rw [min_eq_right h0, min_eq_right h1]; nlinarith [sq_nonneg (y - x)]
-  · push Not at hx
-    rw [min_eq_right (by linarith)]; simp
-
-/-- Pathwise estimates on one time step. -/
-theorem path_step {f g : ℝ → ℝ} {K : ℝ} (hK : 0 ≤ K) (cf : Continuous f) (cg : Continuous g)
-    (lf : ∀ a b, |f a - f b| ≤ K * |a - b|) (lg : ∀ a b, |g a - g b| ≤ K * |a - b|)
-    (bg : ∀ a, |g a| ≤ K) {z : ℝ} (fz : f z = 0) (gz : 0 ≤ g z)
-    {y : ℝ → ℝ} (cy : Continuous y) {u v : ℝ} (huv : u ≤ v) :
-    (2 * min (y u - z) 0 * (∫ r in u..v, g (y r)) ≤
-      3 * K * (v - u) * (min (y u - z) 0) ^ 2 + K * ∫ r in u..v, (y r - y u) ^ 2) ∧
-    (∫ r in u..v, g (y r)) ^ 2 ≤ K ^ 2 * (v - u) ^ 2 ∧
-    (∫ r in u..v, (f (y r)) ^ 2) ≤ 2 * K ^ 2 * (v - u) * (y u - z) ^ 2 +
-      2 * K ^ 2 * ∫ r in u..v, (y r - y u) ^ 2 := by
-  have i1 : IntervalIntegrable (fun r => (y r - y u) ^ 2) volume u v :=
-    (by fun_prop : Continuous fun r => (y r - y u) ^ 2).intervalIntegrable _ _
-  have i2 : IntervalIntegrable (fun r => g (y r)) volume u v :=
-    (cg.comp cy).intervalIntegrable _ _
-  refine ⟨?_, ?_, ?_⟩
-  · rw [← intervalIntegral.integral_const_mul]
-    have : 3 * K * (v - u) * (min (y u - z) 0) ^ 2 + K * ∫ r in u..v, (y r - y u) ^ 2 =
-        ∫ r in u..v, (3 * K * (min (y u - z) 0) ^ 2 + K * (y r - y u) ^ 2) := by
-      rw [intervalIntegral.integral_add (by simp) (i1.const_mul K),
-        intervalIntegral.integral_const, intervalIntegral.integral_const_mul, smul_eq_mul]
-      ring
-    rw [this]
-    refine intervalIntegral.integral_mono_on huv (i2.const_mul _)
-      ((by simp : IntervalIntegrable (fun _ => 3 * K * (min (y u - z) 0) ^ 2) volume u v).add
-        (i1.const_mul K)) fun r _ => ?_
-    have h1 := (abs_le.mp (lg (y r) z)).1
-    have h2 : |y r - z| ≤ |y u - z| + |y r - y u| := by
-      calc |y r - z| = |(y u - z) + (y r - y u)| := by ring_nf
-        _ ≤ _ := abs_add_le _ _
-    rcases le_total (y u - z) 0 with h0 | h0
-    · rw [min_eq_left h0]
-      rw [abs_of_nonpos h0] at h2
-      have h3 : -(K * (-(y u - z) + |y r - y u|)) ≤ g (y r) := by
-        have := mul_le_mul_of_nonneg_left h2 hK; linarith
-      have h4 : 2 * (y u - z) * g (y r) ≤ 2 * (y u - z) * -(K * (-(y u - z) + |y r - y u|)) :=
-        mul_le_mul_of_nonpos_left h3 (by linarith)
-      have h5 : 0 ≤ K * ((y u - z) + |y r - y u|) ^ 2 := mul_nonneg hK (sq_nonneg _)
-      have h6 := sq_abs (y r - y u)
-      nlinarith
-    · rw [min_eq_right h0]
-      have := mul_nonneg hK (sq_nonneg (y r - y u))
-      simpa using this
-  · have h1 := intervalIntegral.norm_integral_le_of_norm_le_const (a := u) (b := v) (C := K)
-      (f := fun r => g (y r)) (fun r _ => bg (y r))
-    rw [Real.norm_eq_abs, abs_of_nonneg (sub_nonneg.mpr huv)] at h1
-    calc _ = |∫ r in u..v, g (y r)| ^ 2 := (sq_abs _).symm
-      _ ≤ (K * (v - u)) ^ 2 := pow_le_pow_left₀ (abs_nonneg _) h1 2
-      _ = _ := by ring
-  · have : 2 * K ^ 2 * (v - u) * (y u - z) ^ 2 + 2 * K ^ 2 * ∫ r in u..v, (y r - y u) ^ 2 =
-        ∫ r in u..v, (2 * K ^ 2 * (y u - z) ^ 2 + 2 * K ^ 2 * (y r - y u) ^ 2) := by
-      rw [intervalIntegral.integral_add (by simp) (i1.const_mul _),
-        intervalIntegral.integral_const, intervalIntegral.integral_const_mul, smul_eq_mul]
-      ring
-    rw [this]
-    refine intervalIntegral.integral_mono_on huv
-      ((by fun_prop : Continuous fun r => (f (y r)) ^ 2).intervalIntegrable _ _)
-      ((by simp : IntervalIntegrable (fun _ => 2 * K ^ 2 * (y u - z) ^ 2) volume u v).add
-        (i1.const_mul _)) fun r _ => ?_
-    have h1 := lf (y r) z
-    rw [fz, sub_zero] at h1
-    have h2 : (f (y r)) ^ 2 ≤ (K * |y r - z|) ^ 2 := by
-      rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) h1 2
-    rw [mul_pow, sq_abs] at h2
-    have h3 : (y r - z) ^ 2 ≤ 2 * (y u - z) ^ 2 + 2 * (y r - y u) ^ 2 := by
-      nlinarith [sq_nonneg ((y u - z) - (y r - y u))]
-    nlinarith [mul_le_mul_of_nonneg_left h3 (sq_nonneg K)]
-
-theorem int5 {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {a b c d : Ω → ℝ} (ha : Integrable a P) (hb : Integrable b P) (hc : Integrable c P)
-    (hd : Integrable d P) (α β γ δ e : ℝ) :
-    Integrable (fun ω => α * a ω + β * b ω + γ * c ω + δ * d ω + e) P ∧
-    ∫ ω, (α * a ω + β * b ω + γ * c ω + δ * d ω + e) ∂P =
-      α * ∫ ω, a ω ∂P + β * ∫ ω, b ω ∂P + γ * ∫ ω, c ω ∂P + δ * ∫ ω, d ω ∂P + e := by
-  have h1 : Integrable (fun ω => α * a ω + β * b ω) P := (ha.const_mul α).add (hb.const_mul β)
-  have h2 : Integrable (fun ω => α * a ω + β * b ω + γ * c ω) P := h1.add (hc.const_mul γ)
-  have h3 : Integrable (fun ω => α * a ω + β * b ω + γ * c ω + δ * d ω) P :=
-    h2.add (hd.const_mul δ)
-  refine ⟨h3.add (integrable_const e), ?_⟩
-  rw [integral_add h3 (integrable_const e), integral_add h2 (hd.const_mul δ),
-    integral_add h1 (hc.const_mul γ), integral_add (ha.const_mul α) (hb.const_mul β),
-    integral_const_mul, integral_const_mul, integral_const_mul, integral_const_mul]
-  simp
-
-theorem fub {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {G : ℝ → Ω → ℝ} (hG : Measurable (Function.uncurry G)) (h0 : ∀ r ω, 0 ≤ G r ω)
-    {u v c : ℝ} (huv : u ≤ v)
-    (hi : ∀ r ∈ Set.Ioc u v, Integrable (G r) P ∧ ∫ ω, G r ω ∂P ≤ c) :
-    Integrable (fun ω => ∫ r in u..v, G r ω) P ∧
-      ∫ ω, (∫ r in u..v, G r ω) ∂P ≤ c * (v - u) := by
-  have hm : AEStronglyMeasurable (Function.uncurry G) ((volume.restrict (Set.Ioc u v)).prod P) :=
-    hG.aestronglyMeasurable
-  have hint : IntegrableOn (fun r => ∫ ω, G r ω ∂P) (Set.Ioc u v) := by
-    refine Measure.integrableOn_of_bounded (M := c) (by simp) ?_ ?_
-    · exact (hG.stronglyMeasurable.integral_prod_right).aestronglyMeasurable
-    · filter_upwards [ae_restrict_mem measurableSet_Ioc] with r hr
-      rw [Real.norm_eq_abs, abs_of_nonneg (integral_nonneg (h0 r))]
-      exact (hi r hr).2
-  have hp : Integrable (Function.uncurry G) ((volume.restrict (Set.Ioc u v)).prod P) := by
-    rw [integrable_prod_iff hm]
-    refine ⟨?_, ?_⟩
-    · filter_upwards [ae_restrict_mem measurableSet_Ioc] with r hr using (hi r hr).1
-    · refine hint.congr (ae_of_all _ fun r => ?_)
-      exact integral_congr_ae (ae_of_all _ fun ω => (Real.norm_of_nonneg (h0 r ω)).symm)
-  simp only [intervalIntegral.integral_of_le huv]
-  refine ⟨hp.integral_prod_right, ?_⟩
-  rw [← integral_integral_swap hp]
-  calc ∫ r in Set.Ioc u v, ∫ ω, G r ω ∂P ≤ ∫ r in Set.Ioc u v, c :=
-        setIntegral_mono_on hint (by simp) measurableSet_Ioc fun r hr => (hi r hr).2
-    _ = c * (v - u) := by
-        rw [setIntegral_const, Measure.real, Real.volume_Ioc, ENNReal.toReal_ofReal (sub_nonneg.mpr huv),
-          smul_eq_mul, mul_comm]
-
-set_option maxHeartbeats 1000000 in
-theorem step {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {M Y Z : ℝ≥0 → Ω → ℝ} (hM : Martingale M F P)
-    (M2 : ∀ t, MemLp (M t) 2 P) (Y2 : ∀ t, MemLp (Y t) 2 P)
-    (Yc : ∀ ω, Continuous fun t => Y t ω) (Ym : ∀ t, Measurable (Y t))
-    (Zm : ∀ t, StronglyMeasurable[F t] (Z t)) (ZY : ∀ t, Z t =ᵐ[P] Y t)
-    {f g : ℝ → ℝ} {K : ℝ} (hK : 0 ≤ K) (cf : Continuous f) (cg : Continuous g)
-    (lf : ∀ a b, |f a - f b| ≤ K * |a - b|) (lg : ∀ a b, |g a - g b| ≤ K * |a - b|)
-    (bf : ∀ a, |f a| ≤ K) (bg : ∀ a, |g a| ≤ K) {z : ℝ} (fz : f z = 0) (gz : 0 ≤ g z)
-    (hinc : ∀ u v : ℝ≥0, u ≤ v → ∀ᵐ ω ∂P, Y v ω - Y u ω =
-      M v ω - M u ω + ∫ r in (u : ℝ)..v, g (Y r.toNNReal ω))
-    (hqv : ∀ u v : ℝ≥0, u ≤ v → ∀ φ : Ω → ℝ, StronglyMeasurable[F u] φ →
-      (∀ ω, 0 ≤ φ ω ∧ φ ω ≤ 1) → ∫ ω, φ ω * (M v ω - M u ω) ^ 2 ∂P =
-        ∫ ω, φ ω * (∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2) ∂P)
-    {u v : ℝ≥0} (huv : u ≤ v) (hv1 : (v : ℝ) - u ≤ 1) {η : ℝ} (hη : 0 < η)
-    {b : Ω → ℝ} (bm : StronglyMeasurable[F u] b) (b01 : ∀ ω, 0 ≤ b ω ∧ b ω ≤ 1) :
-    ∫ ω, b ω * (if |Z v ω - Z u ω| ≤ η then 1 else 0) * (min (Z v ω - z) 0) ^ 2 ∂P ≤
-      (1 + (3 * K + 6 * K ^ 2 + (K + 4 * K ^ 2) * (4 * K ^ 2)) * ((v : ℝ) - u)) *
-        ∫ ω, b ω * (min (Z u ω - z) 0) ^ 2 ∂P +
-      (3 * K + 6 * K ^ 2 + (K + 4 * K ^ 2) * (4 * K ^ 2)) * ((v : ℝ) - u) *
-        (η ^ 2 + ((v : ℝ) - u)) := by
-  have huv' : (u : ℝ) ≤ v := by exact_mod_cast huv
-  set H : ℝ := (v : ℝ) - u with hH
-  have H0 : 0 ≤ H := sub_nonneg.mpr huv'
-  have ab : ∀ {a : ℝ}, |a| ≤ K → a ^ 2 ≤ K ^ 2 := fun {a} ha => by
-    rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) ha 2
-  have yc : ∀ ω, Continuous fun r : ℝ => Y r.toNNReal ω := fun ω =>
-    (Yc ω).comp continuous_real_toNNReal
-  have ju : Measurable (Function.uncurry fun (r : ℝ) ω => Y r.toNNReal ω) :=
-    measurable_uncurry_of_continuous_of_measurable yc fun r => Ym _
-  -- quadratic oscillation in one step
-  set Q : Ω → ℝ := fun ω => ∫ r in (u : ℝ)..v, (Y r.toNNReal ω - Y u ω) ^ 2 with hQ
-  have Q0 : ∀ ω, 0 ≤ Q ω := fun ω =>
-    intervalIntegral.integral_nonneg huv' fun r _ => sq_nonneg _
-  have dM2 : ∀ s t : ℝ≥0, Integrable (fun ω => (M t ω - M s ω) ^ 2) P := fun s t =>
-    ((M2 t).sub (M2 s)).integrable_sq
-  have hQi : Integrable Q P ∧ ∫ ω, Q ω ∂P ≤ 4 * K ^ 2 * H * H := by
-    refine fub (G := fun r ω => (Y r.toNNReal ω - Y u ω) ^ 2) ?_ (fun _ _ => sq_nonneg _) huv' ?_
-    · exact (ju.sub ((Ym u).comp measurable_snd)).pow_const 2
-    · intro r hr
-      have hr0 : 0 ≤ r := u.2.trans hr.1.le
-      have hur : u ≤ r.toNNReal := by
-        rw [← NNReal.coe_le_coe, Real.coe_toNNReal _ hr0]; exact hr.1.le
-      have hrc : ((r.toNNReal : ℝ≥0) : ℝ) = r := Real.coe_toNNReal _ hr0
-      refine ⟨((Y2 _).sub (Y2 u)).integrable_sq, ?_⟩
-      have q1 := hqv u r.toNNReal hur (fun _ => 1) stronglyMeasurable_const (fun _ => by simp)
-      simp only [one_mul] at q1
-      have q2 : ∫ ω, (∫ s in (u : ℝ)..r.toNNReal, (f (Y s.toNNReal ω)) ^ 2) ∂P ≤ K ^ 2 * H := by
-        have : ∀ ω, (∫ s in (u : ℝ)..r.toNNReal, (f (Y s.toNNReal ω)) ^ 2) ≤ K ^ 2 * H := fun ω => by
-          rw [hrc]
-          calc _ ≤ ∫ s in (u : ℝ)..r, K ^ 2 := intervalIntegral.integral_mono_on hr.1.le
-                (((cf.comp (yc ω)).pow 2).intervalIntegrable _ _) (by simp) fun s _ => ab (bf _)
-            _ = (r - u) * K ^ 2 := by simp
-            _ ≤ _ := by nlinarith [hr.2, sq_nonneg K]
-        by_cases hi : Integrable (fun ω => ∫ s in (u : ℝ)..r.toNNReal, (f (Y s.toNNReal ω)) ^ 2) P
-        · calc _ ≤ ∫ ω, K ^ 2 * H ∂P := integral_mono hi (integrable_const _) this
-            _ = _ := by simp
-        · rw [integral_undef hi]; positivity
-      calc ∫ ω, (Y r.toNNReal ω - Y u ω) ^ 2 ∂P
-          ≤ ∫ ω, (2 * (M r.toNNReal ω - M u ω) ^ 2 + 2 * (K ^ 2 * H)) ∂P := by
-            refine integral_mono_ae ((Y2 _).sub (Y2 u)).integrable_sq
-              (((dM2 _ _).const_mul 2).add (integrable_const _)) ?_
-            filter_upwards [hinc u r.toNNReal hur] with ω hω
-            rw [hω]
-            have h3 := (path_step hK cf cg lf lg bg fz gz (yc ω)
-              (u := u) (v := r.toNNReal) (by exact_mod_cast hur)).2.1
-            have h4 : (((r.toNNReal : ℝ≥0) : ℝ) - u) ^ 2 ≤ H := by
-              rw [hrc]
-              have : r - u ≤ H := by rw [hH]; linarith [hr.2]
-              have h5 : 0 ≤ r - u := by linarith [hr.1]
-              nlinarith
-            nlinarith [mul_le_mul_of_nonneg_left h4 (sq_nonneg K),
-              sq_nonneg ((M r.toNNReal ω - M u ω) - ∫ r in (u : ℝ)..r.toNNReal, g (Y r.toNNReal ω))]
-        _ = 2 * ∫ ω, (M r.toNNReal ω - M u ω) ^ 2 ∂P + 2 * (K ^ 2 * H) := by
-            rw [integral_add ((dM2 _ _).const_mul 2) (integrable_const _), integral_const_mul]
-            simp
-        _ ≤ 4 * K ^ 2 * H := by rw [q1]; linarith
-  -- the weight
-  set c : Ω → ℝ := fun ω => b ω * (if Z u ω - z ≤ η then 1 else 0) with hc
-  have cm : StronglyMeasurable[F u] c := by
-    refine bm.mul (StronglyMeasurable.ite ?_ stronglyMeasurable_const stronglyMeasurable_const)
-    have hZ : StronglyMeasurable[F u] (fun ω => Z u ω - z) := (Zm u).sub stronglyMeasurable_const
-    exact hZ.measurable measurableSet_Iic
-  have c01 : ∀ ω, 0 ≤ c ω ∧ c ω ≤ 1 := fun ω => by
-    simp only [hc]; split_ifs <;> simp [(b01 ω).1, (b01 ω).2]
-  have cb : ∀ ω, c ω ≤ b ω := fun ω => by
-    simp only [hc]; split_ifs <;> simp [(b01 ω).1]
-  have Z2 : ∀ t, MemLp (fun ω => Z t ω - z) 2 P := fun t =>
-    ((memLp_congr_ae (ZY t)).mpr (Y2 t)).sub (memLp_const z)
-  have N2 : ∀ t, MemLp (fun ω => min (Z t ω - z) 0) 2 P := fun t =>
-    (Z2 t).mono (((Z2 t).1.inf aestronglyMeasurable_const)) (ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, Real.norm_eq_abs]
-      rcases le_total (Z t ω - z) 0 with h | h
-      · rw [min_eq_left h]
-      · rw [min_eq_right h]; simp)
-  have bdd : ∀ {a : Ω → ℝ} {φ : Ω → ℝ}, StronglyMeasurable[F u] a → (∀ ω, 0 ≤ a ω ∧ a ω ≤ 1) →
-      Integrable φ P → Integrable (fun ω => a ω * φ ω) P := fun {a φ} am a01 hφ =>
-    hφ.bdd_mul (c := 1) (am.mono (F.le u)).aestronglyMeasurable (ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, abs_of_nonneg (a01 ω).1]; exact (a01 ω).2)
-  have cmin2 : MemLp (fun ω => c ω * min (Z u ω - z) 0) 2 P :=
-    (N2 u).mono ((cm.mono (F.le u)).aestronglyMeasurable.mul (N2 u).1) (ae_of_all _ fun ω => by
-      rw [norm_mul, Real.norm_eq_abs, abs_of_nonneg (c01 ω).1]
-      exact mul_le_of_le_one_left (norm_nonneg _) (c01 ω).2)
-  have hmnm : StronglyMeasurable[F u] (fun ω => min (Z u ω - z) 0) := by
-    have hZ : StronglyMeasurable[F u] (fun ω => Z u ω - z) := (Zm u).sub stronglyMeasurable_const
-    exact (continuous_id.min continuous_const).comp_stronglyMeasurable hZ
-  have I2 : ∫ ω, c ω * min (Z u ω - z) 0 * (M v ω - M u ω) ∂P = 0 :=
-    orth hM M2 huv (cm.mul hmnm) cmin2
-  have J1 := bdd cm c01 (N2 u).integrable_sq
-  have J1' := bdd bm b01 (N2 u).integrable_sq
-  have J2 : Integrable (fun ω => c ω * min (Z u ω - z) 0 * (M v ω - M u ω)) P :=
-    cmin2.integrable_mul ((M2 v).sub (M2 u))
-  have J4 := bdd cm c01 (dM2 u v)
-  -- the bracket
-  have I4 : ∫ ω, c ω * (M v ω - M u ω) ^ 2 ∂P ≤
-      2 * K ^ 2 * H * ∫ ω, c ω * (min (Z u ω - z) 0) ^ 2 ∂P + 2 * K ^ 2 * H * η ^ 2 +
-        2 * K ^ 2 * ∫ ω, Q ω ∂P := by
-    rw [hqv u v huv c cm c01]
-    have hR : Integrable (fun ω => 2 * K ^ 2 * H * (c ω * (min (Z u ω - z) 0) ^ 2) +
-        2 * K ^ 2 * H * η ^ 2 + 2 * K ^ 2 * Q ω) P :=
-      ((J1.const_mul _).add (integrable_const _)).add (hQi.1.const_mul _)
-    have hle : ∀ᵐ ω ∂P, c ω * (∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2) ≤
-        2 * K ^ 2 * H * (c ω * (min (Z u ω - z) 0) ^ 2) +
-        2 * K ^ 2 * H * η ^ 2 + 2 * K ^ 2 * Q ω := by
-      filter_upwards [ZY u] with ω hω
-      have h3 := (path_step hK cf cg lf lg bg fz gz (yc ω) huv').2.2
-      simp only [Real.toNNReal_coe] at h3
-      rw [← hH, ← hω] at h3
-      have h4 : c ω * (Z u ω - z) ^ 2 ≤ c ω * (min (Z u ω - z) 0) ^ 2 + η ^ 2 := by
-        by_cases hle : Z u ω - z ≤ η
-        · rcases le_total (Z u ω - z) 0 with h0 | h0
-          · rw [min_eq_left h0]; nlinarith
-          · have : (Z u ω - z) ^ 2 ≤ η ^ 2 := pow_le_pow_left₀ h0 hle 2
-            have h7 := mul_le_mul (c01 ω).2 this (sq_nonneg _) zero_le_one
-            have h8 := mul_nonneg (c01 ω).1 (sq_nonneg (min (Z u ω - z) 0))
-            linarith
-        · have : c ω = 0 := by simp only [hc, if_neg hle, mul_zero]
-          rw [this]; nlinarith
-      have h5 := mul_le_mul_of_nonneg_left h3 (c01 ω).1
-      have hQe : Q ω = ∫ r in (u : ℝ)..v, (Y r.toNNReal ω - Z u ω) ^ 2 := by
-        simp only [hQ]; rw [hω]
-      rw [← hQe] at h5
-      have h6 : c ω * (2 * K ^ 2 * Q ω) ≤ 2 * K ^ 2 * Q ω :=
-        mul_le_of_le_one_left (mul_nonneg (by positivity) (Q0 ω)) (c01 ω).2
-      have h7 := mul_le_mul_of_nonneg_left h4 (show 0 ≤ 2 * K ^ 2 * H by positivity)
-      nlinarith
-    have : ∫ ω, c ω * (∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2) ∂P ≤
-        ∫ ω, (2 * K ^ 2 * H * (c ω * (min (Z u ω - z) 0) ^ 2) +
-        2 * K ^ 2 * H * η ^ 2 + 2 * K ^ 2 * Q ω) ∂P :=
-      integral_mono_of_nonneg (ae_of_all _ fun ω => mul_nonneg (c01 ω).1
-        (intervalIntegral.integral_nonneg huv' fun r _ => sq_nonneg _)) hR hle
-    refine this.trans (le_of_eq ?_)
-    have e := (int5 J1 hQi.1 (integrable_zero Ω ℝ P) (integrable_zero Ω ℝ P) (2 * K ^ 2 * H)
-      (2 * K ^ 2) 0 0 (2 * K ^ 2 * H * η ^ 2)).2
-    simp only [zero_mul, add_zero] at e
-    rw [show (2 * K ^ 2 * H * ∫ ω, c ω * (min (Z u ω - z) 0) ^ 2 ∂P + 2 * K ^ 2 * H * η ^ 2 +
-        2 * K ^ 2 * ∫ ω, Q ω ∂P) = (2 * K ^ 2 * H * ∫ ω, c ω * (min (Z u ω - z) 0) ^ 2 ∂P +
-        2 * K ^ 2 * ∫ ω, Q ω ∂P + 2 * K ^ 2 * H * η ^ 2) by ring, ← e]
-    exact integral_congr_ae (ae_of_all _ fun ω => by ring)
-  have I1 : ∫ ω, c ω * (min (Z u ω - z) 0) ^ 2 ∂P ≤ ∫ ω, b ω * (min (Z u ω - z) 0) ^ 2 ∂P :=
-    integral_mono J1 J1' fun ω => mul_le_mul_of_nonneg_right (cb ω) (sq_nonneg _)
-  have hR : Integrable (fun ω => (1 + 3 * K * H) * (c ω * (min (Z u ω - z) 0) ^ 2) +
-      2 * (c ω * min (Z u ω - z) 0 * (M v ω - M u ω)) + K * Q ω +
-      2 * (c ω * (M v ω - M u ω) ^ 2) + 2 * K ^ 2 * H ^ 2) P :=
-    (int5 J1 J2 hQi.1 J4 _ _ _ _ _).1
-  have hfin : ∫ ω, b ω * (if |Z v ω - Z u ω| ≤ η then 1 else 0) * (min (Z v ω - z) 0) ^ 2 ∂P ≤
-      ∫ ω, ((1 + 3 * K * H) * (c ω * (min (Z u ω - z) 0) ^ 2) +
-      2 * (c ω * min (Z u ω - z) 0 * (M v ω - M u ω)) + K * Q ω +
-      2 * (c ω * (M v ω - M u ω) ^ 2) + 2 * K ^ 2 * H ^ 2) ∂P := by
-    refine integral_mono_of_nonneg (ae_of_all _ fun ω => mul_nonneg (mul_nonneg (b01 ω).1
-      (by split_ifs <;> norm_num)) (sq_nonneg _)) hR ?_
-    filter_upwards [ZY u, ZY v, hinc u v huv] with ω h1 h2 h3
-    obtain ⟨h4, h5, -⟩ := path_step hK cf cg lf lg bg fz gz (yc ω) huv'
-    simp only [Real.toNNReal_coe] at h4 h5
-    have hQe : Q ω = ∫ r in (u : ℝ)..v, (Y r.toNNReal ω - Y u ω) ^ 2 := rfl
-    rw [← hQe, ← hH, ← h1] at h4
-    rw [← hH] at h5
-    rw [← h1, ← h2] at h3
-    set A := ∫ r in (u : ℝ)..v, g (Y r.toNNReal ω) with hA
-    set dM := M v ω - M u ω with hdM
-    set mn := min (Z u ω - z) 0 with hmn
-    have key : b ω * (if |Z v ω - Z u ω| ≤ η then 1 else 0) * (min (Z v ω - z) 0) ^ 2 ≤
-        c ω * (mn ^ 2 + 2 * mn * (dM + A) + (dM + A) ^ 2) := by
-      by_cases hle : |Z v ω - Z u ω| ≤ η
-      · have := psi_step (Z u ω - z) (Z v ω - z) η (by simpa using hle)
-        rw [sub_sub_sub_cancel_right, h3, ← hmn] at this
-        have := mul_le_mul_of_nonneg_left this (b01 ω).1
-        simp only [hc, if_pos hle, mul_one]
-        rw [mul_assoc]; exact this
-      · rw [if_neg hle, mul_zero, zero_mul]
-        refine mul_nonneg (c01 ω).1 ?_
-        nlinarith [sq_nonneg (mn + (dM + A))]
-    refine key.trans ?_
-    have hc0 := (c01 ω).1
-    have e1 : mn ^ 2 + 2 * mn * (dM + A) + (dM + A) ^ 2 ≤
-        (1 + 3 * K * H) * mn ^ 2 + 2 * (mn * dM) + K * Q ω + 2 * dM ^ 2 + 2 * K ^ 2 * H ^ 2 := by
-      linarith [sq_nonneg (dM - A)]
-    have e2 := mul_le_mul_of_nonneg_left e1 hc0
-    have e3 : c ω * (K * Q ω) ≤ K * Q ω :=
-      mul_le_of_le_one_left (mul_nonneg hK (Q0 ω)) (c01 ω).2
-    have e4 : c ω * (2 * K ^ 2 * H ^ 2) ≤ 2 * K ^ 2 * H ^ 2 :=
-      mul_le_of_le_one_left (by positivity) (c01 ω).2
-    have e5 : c ω * ((1 + 3 * K * H) * mn ^ 2 + 2 * (mn * dM) + K * Q ω + 2 * dM ^ 2 +
-        2 * K ^ 2 * H ^ 2) = (1 + 3 * K * H) * (c ω * mn ^ 2) + 2 * (c ω * mn * dM) +
-        c ω * (K * Q ω) + 2 * (c ω * dM ^ 2) + c ω * (2 * K ^ 2 * H ^ 2) := by ring
-    linarith
-  have hval : ∫ ω, ((1 + 3 * K * H) * (c ω * (min (Z u ω - z) 0) ^ 2) +
-      2 * (c ω * min (Z u ω - z) 0 * (M v ω - M u ω)) + K * Q ω +
-      2 * (c ω * (M v ω - M u ω) ^ 2) + 2 * K ^ 2 * H ^ 2) ∂P =
-      (1 + 3 * K * H) * ∫ ω, c ω * (min (Z u ω - z) 0) ^ 2 ∂P + K * ∫ ω, Q ω ∂P +
-      2 * ∫ ω, c ω * (M v ω - M u ω) ^ 2 ∂P + 2 * K ^ 2 * H ^ 2 := by
-    rw [(int5 J1 J2 hQi.1 J4 _ _ _ _ _).2, I2, mul_zero, add_zero]
-  rw [hval] at hfin
-  set a := ∫ ω, c ω * (min (Z u ω - z) 0) ^ 2 ∂P
-  set a' := ∫ ω, b ω * (min (Z u ω - z) 0) ^ 2 ∂P
-  set q := ∫ ω, Q ω ∂P
-  have a0 : 0 ≤ a' := integral_nonneg fun ω => mul_nonneg (b01 ω).1 (sq_nonneg _)
-  have k1 : (K + 4 * K ^ 2) * q ≤ (K + 4 * K ^ 2) * (4 * K ^ 2 * H * H) :=
-    mul_le_mul_of_nonneg_left hQi.2 (by positivity)
-  have k2 : (1 + 3 * K * H + 4 * K ^ 2 * H) * a ≤ (1 + 3 * K * H + 4 * K ^ 2 * H) * a' :=
-    mul_le_mul_of_nonneg_left I1 (by positivity)
-  have k3 : 0 ≤ (2 * K ^ 2 + (K + 4 * K ^ 2) * (4 * K ^ 2)) * H * a' := by positivity
-  have k4 : 0 ≤ (3 * K + 2 * K ^ 2 + (K + 4 * K ^ 2) * (4 * K ^ 2)) * H * η ^ 2 := by positivity
-  have k5 : 0 ≤ (3 * K + 4 * K ^ 2) * H * H := by positivity
-  linarith
-
-/-- Iteration of a one-step estimate over a fine grid. -/
-theorem iter {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {Y Z : ℝ≥0 → Ω → ℝ} {z C : ℝ} (hC : 0 ≤ C)
-    (Yc : ∀ ω, Continuous fun t => Y t ω)
-    (Zm : ∀ t, StronglyMeasurable[F t] (Z t)) (ZY : ∀ t, Z t =ᵐ[P] Y t)
-    (Zi : ∀ t, Integrable (fun ω => (min (Z t ω - z) 0) ^ 2) P)
-    (hstep : ∀ u v : ℝ≥0, u ≤ v → (v : ℝ) - u ≤ 1 → ∀ η : ℝ, 0 < η → ∀ b : Ω → ℝ,
-      StronglyMeasurable[F u] b → (∀ ω, 0 ≤ b ω ∧ b ω ≤ 1) →
-      ∫ ω, b ω * (if |Z v ω - Z u ω| ≤ η then 1 else 0) * (min (Z v ω - z) 0) ^ 2 ∂P ≤
-      (1 + C * ((v : ℝ) - u)) * ∫ ω, b ω * (min (Z u ω - z) 0) ^ 2 ∂P +
-        C * ((v : ℝ) - u) * (η ^ 2 + ((v : ℝ) - u)))
-    {s t : ℝ≥0} (hst : s ≤ t) {b : Ω → ℝ} (bm : StronglyMeasurable[F s] b)
-    (b01 : ∀ ω, 0 ≤ b ω ∧ b ω ≤ 1) :
-    ∫ ω, b ω * (min (Z t ω - z) 0) ^ 2 ∂P ≤
-      Real.exp (C * ((t : ℝ) - s)) * ∫ ω, b ω * (min (Z s ω - z) 0) ^ 2 ∂P := by
-  set T : ℝ := (t : ℝ) - s with hT
-  have T0 : 0 ≤ T := sub_nonneg.mpr (by exact_mod_cast hst)
-  set a := ∫ ω, b ω * (min (Z s ω - z) 0) ^ 2 ∂P with ha
-  have a0 : 0 ≤ a := integral_nonneg fun ω => mul_nonneg (b01 ω).1 (sq_nonneg _)
-  let U : ℕ → ℕ → ℝ≥0 := fun n i => s + i * ((t - s) / n)
-  have Uc : ∀ n i, ((U n i : ℝ≥0) : ℝ) = s + i * (T / n) := fun n i => by
-    simp only [U]; push_cast [NNReal.coe_sub hst]; rfl
-  have U0 : ∀ n, U n 0 = s := fun n => by simp [U]
-  have Un : ∀ n, 0 < n → U n n = t := fun n hn => by
-    rw [← NNReal.coe_inj, Uc]
-    have : (n : ℝ) ≠ 0 := by exact_mod_cast hn.ne'
-    field_simp; rw [hT]; ring
-  have Um : ∀ n i j, i ≤ j → U n i ≤ U n j := fun n i j hij => by
-    simp only [U]; gcongr
-  have main_est : ∀ η : ℝ, 0 < η →
-      ∫ ω, b ω * (min (Z t ω - z) 0) ^ 2 ∂P ≤ Real.exp (C * T) * (a + C * T * η ^ 2) := by
-    intro η hη
-    let w : ℕ → ℕ → Ω → ℝ := fun n i ω =>
-      b ω * ∏ k ∈ Finset.range i, (if |Z (U n (k + 1)) ω - Z (U n k) ω| ≤ η then (1 : ℝ) else 0)
-    have w01 : ∀ n i ω, 0 ≤ w n i ω ∧ w n i ω ≤ 1 := fun n i ω => by
-      have h1 : 0 ≤ ∏ k ∈ Finset.range i,
-          (if |Z (U n (k + 1)) ω - Z (U n k) ω| ≤ η then (1 : ℝ) else 0) :=
-        Finset.prod_nonneg fun k _ => by split_ifs <;> norm_num
-      have h2 : ∏ k ∈ Finset.range i,
-          (if |Z (U n (k + 1)) ω - Z (U n k) ω| ≤ η then (1 : ℝ) else 0) ≤ 1 :=
-        Finset.prod_le_one (fun k _ => by split_ifs <;> norm_num)
-          fun k _ => by split_ifs <;> norm_num
-      exact ⟨mul_nonneg (b01 ω).1 h1, mul_le_one₀ (b01 ω).2 h1 h2⟩
-    have ws : ∀ n i ω, w n (i + 1) ω = w n i ω *
-        (if |Z (U n (i + 1)) ω - Z (U n i) ω| ≤ η then (1 : ℝ) else 0) := fun n i ω => by
-      simp only [w]; rw [Finset.prod_range_succ, mul_assoc]
-    have wm : ∀ n i, StronglyMeasurable[F (U n i)] (w n i) := by
-      intro n i
-      induction i with
-      | zero =>
-        have e : w n 0 = b := by funext ω; simp [w]
-        rw [e, U0]; exact bm
-      | succ i ih =>
-        have e : w n (i + 1) = fun ω => w n i ω *
-          (if |Z (U n (i + 1)) ω - Z (U n i) ω| ≤ η then (1 : ℝ) else 0) := funext (ws n i)
-        rw [e]
-        refine (ih.mono (F.mono (Um n i (i + 1) (Nat.le_succ i)))).mul
-          (StronglyMeasurable.ite ?_ stronglyMeasurable_const stronglyMeasurable_const)
-        have h1 : StronglyMeasurable[F (U n (i + 1))]
-            (fun ω => |Z (U n (i + 1)) ω - Z (U n i) ω|) := by
-          have h2 := (Zm (U n (i + 1))).sub
-            ((Zm (U n i)).mono (F.mono (Um n i (i + 1) (Nat.le_succ i))))
-          exact continuous_abs.comp_stronglyMeasurable h2
-        exact h1.measurable measurableSet_Iic
-    have est : ∀ n : ℕ, 0 < n → T / n ≤ 1 → ∀ i,
-        ∫ ω, w n i ω * (min (Z (U n i) ω - z) 0) ^ 2 ∂P ≤
-          (1 + C * (T / n)) ^ i * (a + i * (C * (T / n) * (η ^ 2 + T / n))) := by
-      intro n hn hn1 i
-      have hh : 0 ≤ T / n := by positivity
-      induction i with
-      | zero => simp [w, U0, ha]
-      | succ i ih =>
-        have hd : ((U n (i + 1) : ℝ≥0) : ℝ) - U n i = T / n := by
-          rw [Uc, Uc]; push_cast; ring
-        have h1 := hstep (U n i) (U n (i + 1)) (Um n i (i + 1) (Nat.le_succ i))
-          (by rw [hd]; exact hn1) η hη (w n i) (wm n i) (w01 n i)
-        rw [hd] at h1
-        simp only [ws]
-        refine h1.trans ?_
-        set q := 1 + C * (T / n) with hq
-        have q1 : 1 ≤ q := by rw [hq]; linarith [mul_nonneg hC hh]
-        set e := C * (T / n) * (η ^ 2 + T / n) with he
-        have e0 : 0 ≤ e := by positivity
-        have h2 := mul_le_mul_of_nonneg_left ih (zero_le_one.trans q1)
-        have h3 : e ≤ q ^ (i + 1) * e := le_mul_of_one_le_left e0 (one_le_pow₀ q1)
-        calc _ ≤ q * (q ^ i * (a + i * e)) + q ^ (i + 1) * e := add_le_add h2 h3
-          _ = _ := by push_cast; ring
-    have bound : ∀ n : ℕ, 0 < n → T / n ≤ 1 →
-        ∫ ω, w n n ω * (min (Z t ω - z) 0) ^ 2 ∂P ≤
-          Real.exp (C * T) * (a + C * T * (η ^ 2 + T / n)) := by
-      intro n hn hn1
-      have h1 := est n hn hn1 n
-      rw [Un n hn] at h1
-      have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast hn.ne'
-      have h2 : (1 + C * (T / n)) ^ n ≤ Real.exp (C * T) := by
-        have h3 : 1 + C * (T / n) ≤ Real.exp (C * (T / n)) := by
-          have := Real.add_one_le_exp (C * (T / n)); linarith
-        calc _ ≤ (Real.exp (C * (T / n))) ^ n := pow_le_pow_left₀ (by positivity) h3 n
-          _ = _ := by rw [← Real.exp_nat_mul]; congr 1; field_simp
-      refine h1.trans ?_
-      have h4 : (n : ℝ) * (C * (T / n) * (η ^ 2 + T / n)) = C * T * (η ^ 2 + T / n) := by
-        field_simp
-      rw [h4]
-      exact mul_le_mul_of_nonneg_right h2 (by positivity)
-    have lim1 : Filter.Tendsto (fun n : ℕ => ∫ ω, w n n ω * (min (Z t ω - z) 0) ^ 2 ∂P)
-        Filter.atTop (nhds (∫ ω, b ω * (min (Z t ω - z) 0) ^ 2 ∂P)) := by
-      refine tendsto_integral_of_dominated_convergence (fun ω => (min (Z t ω - z) 0) ^ 2)
-        (fun n => ?_) (Zi t) (fun n => ae_of_all _ fun ω => ?_) ?_
-      · exact ((wm n n).mono (F.le _)).aestronglyMeasurable.mul (Zi t).1
-      · rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (w01 n n ω).1 (sq_nonneg _))]
-        exact mul_le_of_le_one_left (sq_nonneg _) (w01 n n ω).2
-      · have hall : ∀ᵐ ω ∂P, ∀ n k, Z (U n k) ω = Y (U n k) ω :=
-          ae_all_iff.mpr fun n => ae_all_iff.mpr fun k => ZY _
-        filter_upwards [hall] with ω hω
-        have uc := (isCompact_Icc (a := s) (b := t)).uniformContinuousOn_of_continuous
-          (Yc ω).continuousOn
-        obtain ⟨d, hd, hd'⟩ := Metric.uniformContinuousOn_iff.mp uc η hη
-        have ev : ∀ᶠ n : ℕ in Filter.atTop, T / n < d ∧ 0 < n :=
-          ((tendsto_const_div_atTop_nhds_zero_nat T).eventually_lt_const hd).and
-            (Filter.eventually_gt_atTop 0)
-        refine tendsto_const_nhds.congr' ?_
-        filter_upwards [ev] with n hn
-        have : w n n ω = b ω := by
-          simp only [w]
-          rw [Finset.prod_eq_one, mul_one]
-          intro k hk
-          rw [if_pos]
-          rw [hω, hω]
-          have hk' := Finset.mem_range.mp hk
-          have m1 : ∀ j ≤ n, U n j ∈ Set.Icc s t := fun j hj =>
-            ⟨by rw [← U0 n]; exact Um n 0 j (Nat.zero_le _), by rw [← Un n hn.2]; exact Um n j n hj⟩
-          have := hd' _ (m1 (k + 1) hk') _ (m1 k hk'.le) (by
-            rw [NNReal.dist_eq, Uc, Uc]
-            have e : (s : ℝ) + ((k + 1 : ℕ) : ℝ) * (T / n) - (s + k * (T / n)) = T / n := by
-              push_cast; ring
-            rw [e, abs_of_nonneg (by positivity)]; exact hn.1)
-          rw [Real.dist_eq] at this
-          exact this.le
-        rw [this]
-    have lim2 : Filter.Tendsto (fun n : ℕ => Real.exp (C * T) * (a + C * T * (η ^ 2 + T / n)))
-        Filter.atTop (nhds (Real.exp (C * T) * (a + C * T * (η ^ 2 + 0)))) :=
-      ((((tendsto_const_div_atTop_nhds_zero_nat T).const_add _).const_mul _).const_add _).const_mul _
-    rw [add_zero] at lim2
-    refine le_of_tendsto_of_tendsto lim1 lim2 ?_
-    filter_upwards [(tendsto_const_div_atTop_nhds_zero_nat T).eventually_lt_const zero_lt_one,
-      Filter.eventually_gt_atTop 0] with n h1 h2 using bound n h2 h1.le
-  have lim : Filter.Tendsto (fun η : ℝ => Real.exp (C * T) * (a + C * T * η ^ 2))
-      (nhdsWithin 0 (Set.Ioi 0)) (nhds (Real.exp (C * T) * (a + C * T * 0 ^ 2))) :=
-    ((by fun_prop : Continuous fun η : ℝ => Real.exp (C * T) * (a + C * T * η ^ 2)).tendsto
-      0).mono_left nhdsWithin_le_nhds
-  have := ge_of_tendsto lim (Filter.eventually_of_mem self_mem_nhdsWithin fun η hη => main_est η hη)
-  simpa using this
-
-/-- A weighted contraction of the negative part forces absorption above the level. -/
-theorem absorb {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {Y Z : ℝ≥0 → Ω → ℝ} {z C : ℝ} (hC : 0 ≤ C)
-    (Yc : ∀ ω, Continuous fun t => Y t ω)
-    (Zm : ∀ t, StronglyMeasurable[F t] (Z t)) (ZY : ∀ t, Z t =ᵐ[P] Y t)
-    (Zi : ∀ t, Integrable (fun ω => (min (Z t ω - z) 0) ^ 2) P)
-    (hit : ∀ s t : ℝ≥0, s ≤ t → ∀ b : Ω → ℝ, StronglyMeasurable[F s] b →
-      (∀ ω, 0 ≤ b ω ∧ b ω ≤ 1) →
-      ∫ ω, b ω * (min (Z t ω - z) 0) ^ 2 ∂P ≤
-        Real.exp (C * ((t : ℝ) - s)) * ∫ ω, b ω * (min (Z s ω - z) 0) ^ 2 ∂P) :
-    ∀ᵐ ω ∂P, ∀ s t : ℝ≥0, s ≤ t → z ≤ Y s ω → z ≤ Y t ω := by
-  have claim : ∀ t : ℝ≥0, ∀ᵐ ω ∂P, ∀ s ≤ t, z ≤ Y s ω → z ≤ Y t ω := by
-    intro t
-    let τ : ℕ → ℕ → ℝ≥0 := fun n j => j * (t / n)
-    let χ : ℕ → ℕ → ℕ → Ω → ℝ := fun k n j ω =>
-      if (min (Z (τ n j) ω - z) 0) ^ 2 ≤ 1 / ((k : ℝ) + 1) then 1 else 0
-    let R : ℕ → ℕ → ℕ → Ω → ℝ := fun k n j ω => ∏ i ∈ Finset.range j, (1 - χ k n i ω)
-    have χ01 : ∀ k n j ω, 0 ≤ χ k n j ω ∧ χ k n j ω ≤ 1 := fun k n j ω => by
-      simp only [χ]; split_ifs <;> norm_num
-    have R01 : ∀ k n j ω, 0 ≤ R k n j ω ∧ R k n j ω ≤ 1 := fun k n j ω =>
-      ⟨Finset.prod_nonneg fun i _ => by linarith [(χ01 k n i ω).2],
-        Finset.prod_le_one (fun i _ => by linarith [(χ01 k n i ω).2])
-          fun i _ => by linarith [(χ01 k n i ω).1]⟩
-    have Rs : ∀ k n j ω, R k n (j + 1) ω = R k n j ω * (1 - χ k n j ω) := fun k n j ω => by
-      simp only [R]; rw [Finset.prod_range_succ]
-    have τm : ∀ n i j, i ≤ j → τ n i ≤ τ n j := fun n i j hij => by simp only [τ]; gcongr
-    have τt : ∀ n j, 0 < n → j ≤ n → τ n j ≤ t := fun n j hn hj => by
-      simp only [τ]
-      have h1 : (0 : ℝ≥0) < n := by exact_mod_cast hn
-      rw [mul_div_assoc', div_le_iff₀ h1, mul_comm]
-      gcongr
-    have ψm : ∀ r, StronglyMeasurable[F r] (fun ω => (min (Z r ω - z) 0) ^ 2) := fun r =>
-      ((by fun_prop : Continuous fun x : ℝ => (min (x - z) 0) ^ 2)).comp_stronglyMeasurable (Zm r)
-    have χm : ∀ k n j, StronglyMeasurable[F (τ n j)] (χ k n j) := fun k n j =>
-      StronglyMeasurable.ite ((ψm (τ n j)).measurable measurableSet_Iic)
-        stronglyMeasurable_const stronglyMeasurable_const
-    have Rm : ∀ k n j l, (∀ i < j, i ≤ l) → StronglyMeasurable[F (τ n l)] (R k n j) := by
-      intro k n j l
-      induction j with
-      | zero =>
-        intro _
-        have e : R k n 0 = fun _ => 1 := by funext ω; simp [R]
-        rw [e]; exact stronglyMeasurable_const
-      | succ j ih =>
-        intro hj
-        have e : R k n (j + 1) = fun ω => R k n j ω * (1 - χ k n j ω) := funext (Rs k n j)
-        rw [e]
-        exact (ih fun i hi => hj i (hi.trans (Nat.lt_succ_self j))).mul
-          (stronglyMeasurable_const.sub ((χm k n j).mono (F.mono (τm n j l (hj j (Nat.lt_succ_self j))))))
-    have bi : ∀ {a : Ω → ℝ}, StronglyMeasurable a → (∀ ω, 0 ≤ a ω ∧ a ω ≤ 1) →
-        Integrable a P ∧ ∀ r, Integrable (fun ω => a ω * (min (Z r ω - z) 0) ^ 2) P :=
-      fun {a} am a01 => by
-        have hb : ∀ᵐ ω ∂P, ‖a ω‖ ≤ 1 := ae_of_all _ fun ω => by
-          rw [Real.norm_eq_abs, abs_of_nonneg (a01 ω).1]; exact (a01 ω).2
-        exact ⟨Integrable.of_bound am.aestronglyMeasurable 1 hb,
-          fun r => (Zi r).bdd_mul (c := 1) am.aestronglyMeasurable hb⟩
-    have est : ∀ k n, 0 < n → ∀ j ≤ n + 1,
-        ∫ ω, (1 - R k n j ω) * (min (Z t ω - z) 0) ^ 2 ∂P ≤
-          Real.exp (C * t) * (1 / ((k : ℝ) + 1)) * ∫ ω, (1 - R k n j ω) ∂P := by
-      intro k n hn j
-      induction j with
-      | zero => intro _; simp [R]
-      | succ j ih =>
-        intro hj
-        have hj' : j ≤ n := Nat.le_of_succ_le_succ hj
-        have h1 := ih (hj'.trans (Nat.le_succ n))
-        set β : Ω → ℝ := fun ω => R k n j ω * χ k n j ω with hβ
-        have βm : StronglyMeasurable[F (τ n j)] β := (Rm k n j j fun i hi => hi.le).mul (χm k n j)
-        have β01 : ∀ ω, 0 ≤ β ω ∧ β ω ≤ 1 := fun ω =>
-          ⟨mul_nonneg (R01 k n j ω).1 (χ01 k n j ω).1,
-            mul_le_one₀ (R01 k n j ω).2 (χ01 k n j ω).1 (χ01 k n j ω).2⟩
-        have e : ∀ ω, 1 - R k n (j + 1) ω = (1 - R k n j ω) + β ω := fun ω => by
-          rw [Rs]; simp only [hβ]; ring
-        have r1 := bi (a := fun ω => 1 - R k n j ω)
-          (stronglyMeasurable_const.sub ((Rm k n j j fun i hi => hi.le).mono (F.le _)))
-          (fun ω => ⟨by linarith [(R01 k n j ω).2], by linarith [(R01 k n j ω).1]⟩)
-        have r2 := bi (βm.mono (F.le _)) β01
-        have h2 := hit (τ n j) t (τt n j hn hj') β βm β01
-        have h3 : ∫ ω, β ω * (min (Z (τ n j) ω - z) 0) ^ 2 ∂P ≤
-            1 / ((k : ℝ) + 1) * ∫ ω, β ω ∂P := by
-          rw [← integral_const_mul]
-          refine integral_mono (r2.2 _) (r2.1.const_mul _) fun ω => ?_
-          simp only [hβ, χ]
-          split_ifs with hle
-          · rw [mul_one, mul_comm]
-            exact mul_le_mul_of_nonneg_right hle (R01 k n j ω).1
-          · simp
-        have h4 : Real.exp (C * ((t : ℝ) - τ n j)) ≤ Real.exp (C * t) :=
-          Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (by linarith [(τ n j).2]) hC)
-        have hk : (0 : ℝ) ≤ 1 / ((k : ℝ) + 1) := by positivity
-        have hβ0 : 0 ≤ ∫ ω, β ω ∂P := integral_nonneg fun ω => (β01 ω).1
-        have h5 : ∫ ω, β ω * (min (Z t ω - z) 0) ^ 2 ∂P ≤
-            Real.exp (C * t) * (1 / ((k : ℝ) + 1)) * ∫ ω, β ω ∂P := by
-          refine h2.trans ((mul_le_mul_of_nonneg_left h3 (Real.exp_pos _).le).trans ?_)
-          rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_right h4 (mul_nonneg hk hβ0)
-        simp only [e, add_mul]
-        rw [integral_add (r1.2 t) (r2.2 t), integral_add r1.1 r2.1, mul_add]
-        exact add_le_add h1 h5
-    let X : ℕ → ℕ → Ω → ENNReal := fun k n ω =>
-      ENNReal.ofReal ((1 - R k (n + 1) (n + 2) ω) * (min (Z t ω - z) 0) ^ 2)
-    have Rm' : ∀ k n j, StronglyMeasurable (fun ω => 1 - R k n j ω) := fun k n j =>
-      stronglyMeasurable_const.sub ((Rm k n j j fun i hi => hi.le).mono (F.le _))
-    have Xm : ∀ k n, Measurable (X k n) := fun k n =>
-      (((Rm' k (n + 1) (n + 2)).mul ((ψm t).mono (F.le _))).measurable).ennreal_ofReal
-    have R01' : ∀ k n j ω, 0 ≤ 1 - R k n j ω ∧ 1 - R k n j ω ≤ 1 := fun k n j ω =>
-      ⟨by linarith [(R01 k n j ω).2], by linarith [(R01 k n j ω).1]⟩
-    have XI : ∀ k n, ∫⁻ ω, X k n ω ∂P ≤ ENNReal.ofReal (Real.exp (C * t) * (1 / ((k : ℝ) + 1))) := by
-      intro k n
-      have r := bi (Rm' k (n + 1) (n + 2)) (R01' k (n + 1) (n + 2))
-      simp only [X]
-      rw [← ofReal_integral_eq_lintegral_ofReal (r.2 t)
-        (ae_of_all _ fun ω => mul_nonneg (R01' k (n + 1) (n + 2) ω).1 (sq_nonneg _))]
-      refine ENNReal.ofReal_le_ofReal ((est k (n + 1) (Nat.succ_pos n) (n + 2) le_rfl).trans ?_)
-      refine mul_le_of_le_one_right (by positivity) ?_
-      calc _ ≤ ∫ ω, (1 : ℝ) ∂P := integral_mono r.1 (integrable_const _)
-            fun ω => (R01' k (n + 1) (n + 2) ω).2
-        _ = 1 := by simp
-    let Φ : Ω → ENNReal := fun ω => ⨅ k, Filter.liminf (fun n => X k n ω) Filter.atTop
-    have Φm : Measurable Φ := Measurable.iInf fun k => Measurable.liminf (Xm k)
-    have ΦI : ∫⁻ ω, Φ ω ∂P = 0 := by
-      have h1 : ∀ k : ℕ, ∫⁻ ω, Φ ω ∂P ≤ ENNReal.ofReal (Real.exp (C * t) * (1 / ((k : ℝ) + 1))) := by
-        intro k
-        calc ∫⁻ ω, Φ ω ∂P ≤ ∫⁻ ω, Filter.liminf (fun n => X k n ω) Filter.atTop ∂P :=
-              lintegral_mono fun ω => iInf_le _ k
-          _ ≤ Filter.liminf (fun n => ∫⁻ ω, X k n ω ∂P) Filter.atTop := lintegral_liminf_le (Xm k)
-          _ ≤ Filter.liminf (fun _ : ℕ => ENNReal.ofReal (Real.exp (C * t) * (1 / ((k : ℝ) + 1))))
-              Filter.atTop := Filter.liminf_le_liminf (Filter.Eventually.of_forall (XI k))
-          _ = _ := Filter.liminf_const _
-      have h2 : Filter.Tendsto (fun k : ℕ => ENNReal.ofReal (Real.exp (C * t) * (1 / ((k : ℝ) + 1))))
-          Filter.atTop (nhds (ENNReal.ofReal (Real.exp (C * t) * 0))) :=
-        ENNReal.tendsto_ofReal (tendsto_one_div_add_atTop_nhds_zero_nat.const_mul _)
-      rw [mul_zero, ENNReal.ofReal_zero] at h2
-      exact le_antisymm (ge_of_tendsto h2 (Filter.Eventually.of_forall h1)) zero_le
-    have Φ0 := (lintegral_eq_zero_iff Φm).mp ΦI
-    have hall : ∀ᵐ ω ∂P, ∀ n j, Z (τ n j) ω = Y (τ n j) ω :=
-      ae_all_iff.mpr fun n => ae_all_iff.mpr fun k => ZY _
-    filter_upwards [Φ0, hall, ZY t] with ω h0 hω ht s hs hz
-    by_contra hneg
-    push Not at hneg
-    have hst : s < t := lt_of_le_of_ne hs (by rintro rfl; exact absurd hz (not_le.mpr hneg))
-    have t0 : (0 : ℝ) < t := by exact_mod_cast (zero_le.trans_lt hst)
-    have key : ∀ k, Filter.liminf (fun n => X k n ω) Filter.atTop =
-        ENNReal.ofReal ((min (Z t ω - z) 0) ^ 2) := by
-      intro k
-      have cψ : Continuous fun r : ℝ≥0 => (min (Y r ω - z) 0) ^ 2 :=
-        (by fun_prop : Continuous fun x : ℝ => (min (x - z) 0) ^ 2).comp (Yc ω)
-      have h1 : (min (Y s ω - z) 0) ^ 2 < 1 / ((k : ℝ) + 1) := by
-        rw [min_eq_right (by linarith)]
-        have : (0 : ℝ) < 1 / ((k : ℝ) + 1) := by positivity
-        simpa using this
-      obtain ⟨d, hd, hd'⟩ := Metric.eventually_nhds_iff.mp
-        (cψ.continuousAt.eventually_lt continuousAt_const h1)
-      have ev : ∀ᶠ n : ℕ in Filter.atTop, (t : ℝ) / ((n : ℝ) + 1) < d := by
-        have := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul (t : ℝ)
-        rw [mul_zero] at this
-        filter_upwards [this.eventually_lt_const hd] with n hn
-        rwa [mul_one_div] at hn
-      have : (fun n => X k n ω) =ᶠ[Filter.atTop] fun _ =>
-          ENNReal.ofReal ((min (Z t ω - z) 0) ^ 2) := by
-        filter_upwards [ev] with n hn
-        have hN : (0 : ℝ) < (n : ℝ) + 1 := by positivity
-        set j := ⌊(s : ℝ) * ((n : ℝ) + 1) / t⌋₊ with hj
-        have j1 : (j : ℝ) ≤ (s : ℝ) * ((n : ℝ) + 1) / t := Nat.floor_le (by positivity)
-        have j2 : (s : ℝ) * ((n : ℝ) + 1) / t < j + 1 := Nat.lt_floor_add_one _
-        rw [le_div_iff₀ t0] at j1
-        rw [div_lt_iff₀ t0] at j2
-        have hst' : (s : ℝ) < t := by exact_mod_cast hst
-        have j3 : j < n + 2 := by
-          have : (j : ℝ) < (n : ℝ) + 2 := by
-            by_contra hc
-            push Not at hc
-            nlinarith
-          exact_mod_cast this
-        have hτ : ((τ (n + 1) j : ℝ≥0) : ℝ) = j * t / ((n : ℝ) + 1) := by
-          simp only [τ]; push_cast; ring
-        have h2 := hd' (y := τ (n + 1) j) (by
-          rw [NNReal.dist_eq, hτ, abs_lt]
-          constructor
-          · have : (s : ℝ) - t / ((n : ℝ) + 1) < j * t / ((n : ℝ) + 1) := by
-              rw [lt_div_iff₀ hN, sub_mul, div_mul_cancel₀ _ hN.ne']; linarith
-            linarith
-          · have : j * t / ((n : ℝ) + 1) ≤ (s : ℝ) := by rw [div_le_iff₀ hN]; exact j1
-            linarith)
-        have h3 : χ k (n + 1) j ω = 1 := by
-          simp only [χ]; rw [if_pos]; rw [hω]; exact h2.le
-        have h4 : R k (n + 1) (n + 2) ω = 0 := by
-          simp only [R]
-          exact Finset.prod_eq_zero (Finset.mem_range.mpr j3) (by rw [h3, sub_self])
-        simp only [X]; rw [h4]; simp
-      rw [Filter.liminf_congr this]; exact Filter.liminf_const _
-    have h5 : Φ ω = ENNReal.ofReal ((min (Z t ω - z) 0) ^ 2) := by
-      simp only [Φ, key]; exact ciInf_const
-    rw [h5] at h0
-    have h6 := ENNReal.ofReal_eq_zero.mp h0
-    rw [ht, min_eq_left (by linarith)] at h6
-    nlinarith
-  have hd : ∀ᵐ ω ∂P, ∀ n : ℕ, ∀ s ≤ TopologicalSpace.denseSeq ℝ≥0 n, z ≤ Y s ω →
-      z ≤ Y (TopologicalSpace.denseSeq ℝ≥0 n) ω := ae_all_iff.mpr fun n => claim _
-  filter_upwards [hd] with ω hω s t hst hz
-  by_contra hneg
-  push Not at hneg
-  have hlt : s < t := lt_of_le_of_ne hst (by rintro rfl; exact absurd hz (not_le.mpr hneg))
-  have ho : IsOpen ({r : ℝ≥0 | Y r ω < z} ∩ Set.Ioi s) :=
-    (isOpen_lt (Yc ω) continuous_const).inter isOpen_Ioi
-  obtain ⟨r, ⟨h1, h2⟩, n, rfl⟩ := (TopologicalSpace.denseRange_denseSeq ℝ≥0).exists_mem_open ho
-    ⟨t, hneg, hlt⟩ |>.elim fun n hn => (⟨_, hn, n, rfl⟩ : ∃ r, r ∈ ({r : ℝ≥0 | Y r ω < z} ∩ Set.Ioi s) ∧
-      ∃ n, TopologicalSpace.denseSeq ℝ≥0 n = r)
-  exact absurd (hω n s (le_of_lt h2) hz) (not_le.mpr h1)
-
-theorem orthg {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {M : ℝ≥0 → Ω → ℝ} (hM : Martingale M F P)
-    {u v : ℝ≥0} (huv : u ≤ v) {φ : Ω → ℝ}
-    (hφ : StronglyMeasurable[F u] φ) (hi : Integrable (φ * (M v - M u)) P) :
-    ∫ ω, φ ω * (M v ω - M u ω) ∂P = 0 := by
-  have h1 := condExp_mul_of_stronglyMeasurable_left (m := F u) hφ hi
-    ((hM.integrable v).sub (hM.integrable u))
-  have h3 : P[M v - M u | F u] =ᵐ[P] 0 := by
-    refine (condExp_sub (hM.integrable v) (hM.integrable u) _).trans ?_
-    filter_upwards [hM.condExp_ae_eq huv, hM.condExp_ae_eq (le_refl u)] with ω a b
-    simp [a, b]
-  have h4 : ∫ ω, (P[φ * (M v - M u) | F u]) ω ∂P = ∫ ω, (φ * (M v - M u)) ω ∂P :=
-    integral_condExp (F.le u)
-  have h5 : ∫ ω, (P[φ * (M v - M u) | F u]) ω ∂P = 0 := by
-    rw [integral_congr_ae (g := fun _ => (0 : ℝ))]
-    · simp
-    · filter_upwards [h1, h3] with ω a b
-      rw [a]; simp [b]
-  rw [h5] at h4
-  exact h4.symm
-
-/-- The Euler scheme read from the martingale part. -/
-theorem euler {g : ℝ → ℝ} {K : ℝ} (hK : 0 ≤ K) (cg : Continuous g)
-    (lg : ∀ a b, |g a - g b| ≤ K * |a - b|) {y μ : ℝ≥0 → ℝ} (cy : Continuous y) {x : ℝ}
-    (hy : ∀ t : ℝ≥0, μ t = y t - x - ∫ r in (0 : ℝ)..t, g (y r.toNNReal)) (t : ℝ≥0) :
-    Filter.Tendsto (fun n : ℕ => μ t + x + Nat.rec (motive := fun _ => ℝ) 0
-      (fun k S => S + (t : ℝ) / (n + 1 : ℕ) * g (μ (k * (t / (n + 1 : ℕ))) + x + S)) (n + 1))
-      Filter.atTop (nhds (y t)) := by
-  have cyr : Continuous fun r : ℝ => y r.toNNReal := cy.comp continuous_real_toNNReal
-  rw [Metric.tendsto_atTop]
-  intro ε hε
-  set E := Real.exp (K * t) with hE
-  have E0 : 0 < E := Real.exp_pos _
-  set e := ε / (2 * E) with he
-  have e0 : 0 < e := by positivity
-  have uc := (isCompact_Icc (a := (0 : ℝ≥0)) (b := t)).uniformContinuousOn_of_continuous
-    cy.continuousOn
-  obtain ⟨d, hd, hd'⟩ := Metric.uniformContinuousOn_iff.mp uc e e0
-  have ev : ∀ᶠ n : ℕ in Filter.atTop, (t : ℝ) / ((n : ℝ) + 1) < d := by
-    have := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul (t : ℝ)
-    rw [mul_zero] at this
-    filter_upwards [this.eventually_lt_const hd] with n hn
-    rwa [mul_one_div] at hn
-  obtain ⟨n0, hn0⟩ := Filter.eventually_atTop.mp ev
-  refine ⟨n0, fun n hn => ?_⟩
-  have hnd := hn0 n hn
-  set h : ℝ := (t : ℝ) / (n + 1 : ℕ) with hh
-  have hh' : h = (t : ℝ) / ((n : ℝ) + 1) := by rw [hh]; push_cast; ring
-  have h0 : 0 ≤ h := by positivity
-  set τ : ℕ → ℝ≥0 := fun k => k * (t / (n + 1 : ℕ)) with hτ
-  have τc : ∀ k, ((τ k : ℝ≥0) : ℝ) = k * h := fun k => by simp only [hτ, hh]; push_cast; ring
-  have τn : τ (n + 1) = t := by
-    rw [← NNReal.coe_inj, τc, hh]; push_cast; field_simp
-  set S : ℕ → ℝ := fun k => Nat.rec (motive := fun _ => ℝ) 0
-      (fun k S => S + h * g (μ (τ k) + x + S)) k with hS
-  have Ss : ∀ k, S (k + 1) = S k + h * g (μ (τ k) + x + S k) := fun k => rfl
-  set I : ℕ → ℝ := fun k => ∫ r in (0 : ℝ)..τ k, g (y r.toNNReal) with hI
-  have ii : ∀ a b : ℝ, IntervalIntegrable (fun r : ℝ => g (y r.toNNReal)) volume a b :=
-    fun a b => (cg.comp cyr).intervalIntegrable _ _
-  have err : ∀ k ≤ n + 1, |S k - I k| + e ≤ (1 + K * h) ^ k * e := by
-    intro k
-    induction k with
-    | zero => intro _; simp [hS, hI, hτ]
-    | succ k ih =>
-      intro hk
-      have h1 := ih (Nat.le_of_succ_le hk)
-      have τs : ((τ k : ℝ≥0) : ℝ) + h = τ (k + 1) := by rw [τc, τc]; push_cast; ring
-      have h2 : I (k + 1) - I k = ∫ r in (τ k : ℝ)..τ (k + 1), g (y r.toNNReal) := by
-        simp only [hI]; rw [intervalIntegral.integral_interval_sub_left (ii _ _) (ii _ _)]
-      have h3 : μ (τ k) + x + S k = y (τ k) + (S k - I k) := by rw [hy]; simp only [hI]; ring
-      have h4 : S (k + 1) - I (k + 1) = (S k - I k) -
-          ∫ r in (τ k : ℝ)..τ (k + 1), (g (y r.toNNReal) - g (μ (τ k) + x + S k)) := by
-        rw [intervalIntegral.integral_sub (ii _ _) (by simp), intervalIntegral.integral_const,
-          ← h2, Ss, ← τs, smul_eq_mul]; ring
-      have h5 : ‖∫ r in (τ k : ℝ)..τ (k + 1), (g (y r.toNNReal) - g (μ (τ k) + x + S k))‖ ≤
-          K * (e + |S k - I k|) * |((τ (k + 1) : ℝ≥0) : ℝ) - τ k| := by
-        refine intervalIntegral.norm_integral_le_of_norm_le_const fun r hr => ?_
-        rw [Set.uIoc_of_le (by rw [← τs]; linarith)] at hr
-        rw [Real.norm_eq_abs]
-        refine (lg _ _).trans (mul_le_mul_of_nonneg_left ?_ hK)
-        rw [h3]
-        have r0 : 0 ≤ r := (τ k).2.trans hr.1.le
-        have hkn : ((τ (k + 1) : ℝ≥0) : ℝ) ≤ t := by
-          rw [← τn, τc, τc]
-          exact mul_le_mul_of_nonneg_right (by exact_mod_cast hk) h0
-        have m1 : r.toNNReal ∈ Set.Icc 0 t := ⟨zero_le, by
-          rw [← NNReal.coe_le_coe, Real.coe_toNNReal _ r0]; exact hr.2.trans hkn⟩
-        have m2 : τ k ∈ Set.Icc 0 t := ⟨zero_le, by
-          rw [← NNReal.coe_le_coe]; linarith [τs]⟩
-        have h6 := hd' _ m1 _ m2 (by
-          rw [NNReal.dist_eq, Real.coe_toNNReal _ r0, abs_of_nonneg (by linarith [hr.1])]
-          linarith [hr.2, τs])
-        rw [Real.dist_eq] at h6
-        calc |y r.toNNReal - (y (τ k) + (S k - I k))|
-            = |(y r.toNNReal - y (τ k)) - (S k - I k)| := by ring_nf
-          _ ≤ |y r.toNNReal - y (τ k)| + |S k - I k| := abs_sub _ _
-          _ ≤ _ := by linarith
-      rw [← τs, add_sub_cancel_left, abs_of_nonneg h0, Real.norm_eq_abs] at h5
-      rw [← τs] at h4
-      have h7 : |S (k + 1) - I (k + 1)| ≤ |S k - I k| + K * (e + |S k - I k|) * h := by
-        rw [h4]; exact (abs_sub _ _).trans (by linarith)
-      calc |S (k + 1) - I (k + 1)| + e ≤ (1 + K * h) * (|S k - I k| + e) := by linarith
-        _ ≤ (1 + K * h) * ((1 + K * h) ^ k * e) := mul_le_mul_of_nonneg_left h1 (by positivity)
-        _ = _ := by ring
-  have h1 := err (n + 1) le_rfl
-  have h2 : (1 + K * h) ^ (n + 1) ≤ E := by
-    have h3 : 1 + K * h ≤ Real.exp (K * h) := by linarith [Real.add_one_le_exp (K * h)]
-    calc _ ≤ (Real.exp (K * h)) ^ (n + 1) := pow_le_pow_left₀ (by positivity) h3 _
-      _ = _ := by rw [← Real.exp_nat_mul, hE, hh]; congr 1; field_simp
-  have h3 : |S (n + 1) - I (n + 1)| < ε := by
-    have : (1 + K * h) ^ (n + 1) * e ≤ E * e := mul_le_mul_of_nonneg_right h2 e0.le
-    have h4 : E * e = ε / 2 := by rw [he]; field_simp
-    linarith
-  rw [Real.dist_eq]
-  have h4 : μ t + x + S (n + 1) - y t = S (n + 1) - I (n + 1) := by
-    rw [hy]; simp only [hI, τn]; ring
-  exact (congrArg abs h4).trans_lt h3
-
-set_option maxHeartbeats 1000000 in
-theorem up {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {M V : ℝ≥0 → Ω → ℝ} {f g : ℝ → ℝ} {K : ℝ} (hK : 0 ≤ K)
-    (cf : Continuous f) (cg : Continuous g)
-    (lf : ∀ a b, |f a - f b| ≤ K * |a - b|) (lg : ∀ a b, |g a - g b| ≤ K * |a - b|)
-    (bf : ∀ a, |f a| ≤ K) (bg : ∀ a, |g a| ≤ K) {z : ℝ} (fz : f z = 0) (gz : 0 ≤ g z)
-    (hM : Martingale M F P)
-    (hN : Martingale (fun t ω => M t ω ^ 2 - ∫ r in (0 : ℝ)..t, (f (V r.toNNReal ω)) ^ 2) F P)
-    (hV : ∀ᵐ ω ∂P, Continuous fun t => V t ω)
-    (hdef : ∀ t ω, M t ω = V t ω - 0 - ∫ r in (0 : ℝ)..t, g (V r.toNNReal ω)) :
-    ∀ᵐ ω ∂P, ∀ s t : ℝ≥0, s ≤ t → z ≤ V s ω → z ≤ V t ω := by
-  -- adapted versions
-  let S : ℝ≥0 → ℕ → ℕ → Ω → ℝ := fun t n k ω => Nat.rec (motive := fun _ => ℝ) 0
-      (fun k S => S + (t : ℝ) / (n + 1 : ℕ) * g (M (k * (t / (n + 1 : ℕ))) ω + 0 + S)) k
-  have Sm : ∀ t n k, k ≤ n + 1 → StronglyMeasurable[F t] (S t n k) := by
-    intro t n k
-    induction k with
-    | zero => intro _; exact stronglyMeasurable_const
-    | succ k ih =>
-      intro hk
-      have h1 := ih (Nat.le_of_succ_le hk)
-      have h2 : (k : ℝ≥0) * (t / (n + 1 : ℕ)) ≤ t := by
-        have h3 : (0 : ℝ≥0) < (n + 1 : ℕ) := by exact_mod_cast Nat.succ_pos n
-        rw [mul_div_assoc', div_le_iff₀ h3, mul_comm]
-        gcongr
-        exact Nat.le_of_succ_le hk
-      have h3 : StronglyMeasurable[F t] (M (k * (t / (n + 1 : ℕ)))) :=
-        (hM.stronglyAdapted _).mono (F.mono h2)
-      exact h1.add (stronglyMeasurable_const.mul
-        (cg.comp_stronglyMeasurable ((h3.add stronglyMeasurable_const).add h1)))
-  let Z : ℝ≥0 → Ω → ℝ := fun t ω =>
-    Filter.limsup (fun n : ℕ => M t ω + 0 + S t n (n + 1) ω) Filter.atTop
-  have Zm : ∀ t, StronglyMeasurable[F t] (Z t) := fun t => by
-    have h1 : ∀ n : ℕ, Measurable[F t] (fun ω => M t ω + 0 + S t n (n + 1) ω) := fun n =>
-      (((hM.stronglyAdapted t).add stronglyMeasurable_const).add (Sm t n (n + 1) le_rfl)).measurable
-    have h2 : Measurable[F t] (Z t) := Measurable.limsup h1
-    exact h2.stronglyMeasurable
-  have ZV : ∀ ω, (Continuous fun t => V t ω) → ∀ t, Z t ω = V t ω := fun ω cω t =>
-    (euler hK cg lg cω (x := 0) (fun t => hdef t ω) t).limsup_eq
-  -- an everywhere continuous version
-  set bad : Set Ω := {ω | ¬ Continuous fun t => V t ω} with hbad
-  set N := toMeasurable P bad with hNN
-  have N0 : P N = 0 := by rw [hNN, measure_toMeasurable]; exact ae_iff.mp hV
-  have Nm : MeasurableSet N := measurableSet_toMeasurable _ _
-  have Nc : ∀ ω, ω ∉ N → Continuous fun t => V t ω := fun ω hω => by
-    by_contra hc; exact hω (subset_toMeasurable P bad hc)
-  have Nae : ∀ᵐ ω ∂P, ω ∉ N := measure_eq_zero_iff_ae_notMem.mp N0
-  classical
-  let Y : ℝ≥0 → Ω → ℝ := fun t ω => if ω ∈ N then 0 else V t ω
-  have YV : ∀ ω, ω ∉ N → ∀ t, Y t ω = V t ω := fun ω hω t => if_neg hω
-  have Yc : ∀ ω, Continuous fun t => Y t ω := fun ω => by
-    by_cases hω : ω ∈ N
-    · simp only [Y, if_pos hω]; exact continuous_const
-    · simp only [Y, if_neg hω]; exact Nc ω hω
-  have Ym : ∀ t, Measurable (Y t) := fun t => by
-    have : Y t = fun ω => if ω ∈ N then 0 else Z t ω := by
-      funext ω
-      by_cases hω : ω ∈ N
-      · simp only [Y, if_pos hω]
-      · simp only [Y, if_neg hω]; exact (ZV ω (Nc ω hω) t).symm
-    rw [this]
-    exact Measurable.ite Nm measurable_const ((Zm t).mono (F.le t)).measurable
-  have ZY : ∀ t, Z t =ᵐ[P] Y t := fun t => by
-    filter_upwards [Nae] with ω hω
-    rw [YV ω hω, ZV ω (Nc ω hω)]
-  have yc : ∀ ω, Continuous fun r : ℝ => Y r.toNNReal ω := fun ω =>
-    (Yc ω).comp continuous_real_toNNReal
-  have ju : Measurable (Function.uncurry fun (r : ℝ) ω => Y r.toNNReal ω) :=
-    measurable_uncurry_of_continuous_of_measurable yc fun r => Ym _
-  have ab : ∀ {a : ℝ}, |a| ≤ K → a ^ 2 ≤ K ^ 2 := fun {a} ha => by
-    rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) ha 2
-  -- integrability of time integrals
-  have Af : ∀ u v : ℝ≥0, u ≤ v →
-      Integrable (fun ω => ∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2) P := fun u v huv => by
-    refine (fub (G := fun r ω => (f (Y r.toNNReal ω)) ^ 2) (c := K ^ 2) ?_ (fun _ _ => sq_nonneg _)
-      (by exact_mod_cast huv) fun r _ => ?_).1
-    · exact (cf.measurable.comp ju).pow_const 2
-    · have hi : Integrable (fun ω => (f (Y r.toNNReal ω)) ^ 2) P :=
-        Integrable.of_bound ((cf.measurable.comp (Ym _)).pow_const 2).aestronglyMeasurable (K ^ 2)
-          (ae_of_all _ fun ω => by
-            rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]; exact ab (bf _))
-      refine ⟨hi, ?_⟩
-      calc _ ≤ ∫ ω, K ^ 2 ∂P := integral_mono hi (integrable_const _) fun ω => ab (bf _)
-        _ = _ := by simp
-  have Ag : ∀ t : ℝ≥0, MemLp (fun ω => ∫ r in (0 : ℝ)..t, g (Y r.toNNReal ω)) 2 P := fun t => by
-    have h1 : Integrable (fun ω => ∫ r in (0 : ℝ)..t, (g (Y r.toNNReal ω) + K)) P := by
-      refine (fub (G := fun r ω => g (Y r.toNNReal ω) + K) (c := 2 * K) ?_
-        (fun r ω => by linarith [(abs_le.mp (bg (Y r.toNNReal ω))).1]) t.2 fun r _ => ?_).1
-      · exact (cg.measurable.comp ju).add_const K
-      · have hi : Integrable (fun ω => g (Y r.toNNReal ω) + K) P :=
-          (Integrable.of_bound (cg.measurable.comp (Ym _)).aestronglyMeasurable K
-            (ae_of_all _ fun ω => bg _)).add (integrable_const K)
-        refine ⟨hi, ?_⟩
-        calc _ ≤ ∫ ω, 2 * K ∂P := integral_mono hi (integrable_const _) fun ω => by
-              have := (abs_le.mp (bg (Y r.toNNReal ω))).2
-              simp only; linarith
-          _ = _ := by simp
-    have h2 : (fun ω => ∫ r in (0 : ℝ)..t, g (Y r.toNNReal ω)) =
-        fun ω => (∫ r in (0 : ℝ)..t, (g (Y r.toNNReal ω) + K)) - t * K := by
-      funext ω
-      have ii : IntervalIntegrable (fun r : ℝ => g (Y r.toNNReal ω)) volume 0 t :=
-        (cg.comp (yc ω)).intervalIntegrable _ _
-      rw [intervalIntegral.integral_add ii (by simp)]
-      simp
-    refine MemLp.of_bound (by rw [h2]; exact (h1.sub (integrable_const _)).1) (K * |(t : ℝ) - 0|)
-      (ae_of_all _ fun ω => ?_)
-    exact intervalIntegral.norm_integral_le_of_norm_le_const fun r _ => bg _
-  have hN' : ∀ t : ℝ≥0, (fun ω => M t ω ^ 2 - ∫ r in (0 : ℝ)..t, (f (V r.toNNReal ω)) ^ 2) =ᵐ[P]
-      fun ω => M t ω ^ 2 - ∫ r in (0 : ℝ)..t, (f (Y r.toNNReal ω)) ^ 2 := fun t => by
-    filter_upwards [Nae] with ω hω
-    simp only [YV ω hω]
-  have Af0 : ∀ t : ℝ≥0, Integrable (fun ω => ∫ r in (0 : ℝ)..t, (f (Y r.toNNReal ω)) ^ 2) P :=
-    fun t => by simpa using Af 0 t zero_le
-  have Msm : ∀ t, AEStronglyMeasurable (M t) P := fun t => (hM.integrable t).1
-  have M2 : ∀ t, MemLp (M t) 2 P := fun t => by
-    rw [memLp_two_iff_integrable_sq (Msm t)]
-    have h1 := ((hN.integrable t).congr (hN' t)).add (Af0 t)
-    refine h1.congr (ae_of_all _ fun ω => ?_)
-    simp
-  have hdY : ∀ᵐ ω ∂P, ∀ t : ℝ≥0, Y t ω = M t ω + ∫ r in (0 : ℝ)..t, g (Y r.toNNReal ω) := by
-    filter_upwards [Nae] with ω hω t
-    simp only [YV ω hω]
-    rw [hdef]; ring
-  have Y2 : ∀ t, MemLp (Y t) 2 P := fun t => by
-    refine (memLp_congr_ae ?_).mpr ((M2 t).add (Ag t))
-    filter_upwards [hdY] with ω hω using hω t
-  have hinc : ∀ u v : ℝ≥0, u ≤ v → ∀ᵐ ω ∂P, Y v ω - Y u ω =
-      M v ω - M u ω + ∫ r in (u : ℝ)..v, g (Y r.toNNReal ω) := fun u v _ => by
-    filter_upwards [hdY] with ω hω
-    have ii : ∀ a b : ℝ, IntervalIntegrable (fun r : ℝ => g (Y r.toNNReal ω)) volume a b :=
-      fun a b => (cg.comp (yc ω)).intervalIntegrable _ _
-    rw [hω v, hω u, ← intervalIntegral.integral_add_adjacent_intervals (ii 0 u) (ii u v)]
-    ring
-  have hqv : ∀ u v : ℝ≥0, u ≤ v → ∀ φ : Ω → ℝ, StronglyMeasurable[F u] φ →
-      (∀ ω, 0 ≤ φ ω ∧ φ ω ≤ 1) → ∫ ω, φ ω * (M v ω - M u ω) ^ 2 ∂P =
-        ∫ ω, φ ω * (∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2) ∂P := by
-    intro u v huv φ φm φ01
-    have φm' : AEStronglyMeasurable φ P := (φm.mono (F.le u)).aestronglyMeasurable
-    have φb : ∀ᵐ ω ∂P, ‖φ ω‖ ≤ 1 := ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, abs_of_nonneg (φ01 ω).1]; exact (φ01 ω).2
-    have φM : MemLp (fun ω => φ ω * M u ω) 2 P :=
-      (M2 u).mono (φm'.mul (Msm u)) (by
-        filter_upwards [φb] with ω hω
-        rw [norm_mul]; exact mul_le_of_le_one_left (norm_nonneg _) hω)
-    have o1 : ∫ ω, φ ω * M u ω * (M v ω - M u ω) ∂P = 0 := orth hM M2 huv (φm.mul (hM.stronglyAdapted u)) φM
-    have i1 : Integrable (fun ω => φ ω * M u ω * (M v ω - M u ω)) P :=
-      φM.integrable_mul ((M2 v).sub (M2 u))
-    have i2' : Integrable (fun ω => φ ω * ((M v ω ^ 2 - ∫ r in (0 : ℝ)..v, (f (V r.toNNReal ω)) ^ 2) -
-          (M u ω ^ 2 - ∫ r in (0 : ℝ)..u, (f (V r.toNNReal ω)) ^ 2))) P :=
-      ((hN.integrable v).sub (hN.integrable u)).bdd_mul (c := 1) φm' φb
-    have o2 : ∫ ω, φ ω * ((M v ω ^ 2 - ∫ r in (0 : ℝ)..v, (f (V r.toNNReal ω)) ^ 2) -
-          (M u ω ^ 2 - ∫ r in (0 : ℝ)..u, (f (V r.toNNReal ω)) ^ 2)) ∂P = 0 :=
-      orthg hN huv φm i2'
-    have i3 : Integrable (fun ω => φ ω * (∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2)) P :=
-      (Af u v huv).bdd_mul (c := 1) φm' φb
-    have e : (fun ω => φ ω * (M v ω - M u ω) ^ 2) =ᵐ[P] fun ω =>
-        1 * (φ ω * ((M v ω ^ 2 - ∫ r in (0 : ℝ)..v, (f (V r.toNNReal ω)) ^ 2) -
-          (M u ω ^ 2 - ∫ r in (0 : ℝ)..u, (f (V r.toNNReal ω)) ^ 2))) +
-        (-2) * (φ ω * M u ω * (M v ω - M u ω)) +
-        1 * (φ ω * (∫ r in (u : ℝ)..v, (f (Y r.toNNReal ω)) ^ 2)) + 0 * 0 + 0 := by
-      filter_upwards [Nae] with ω hω
-      have ii : ∀ a b : ℝ, IntervalIntegrable (fun r : ℝ => (f (Y r.toNNReal ω)) ^ 2) volume a b :=
-        fun a b => ((cf.comp (yc ω)).pow 2).intervalIntegrable _ _
-      simp only [← YV ω hω]
-      rw [← intervalIntegral.integral_add_adjacent_intervals (ii 0 u) (ii u v)]
-      ring
-    refine (integral_congr_ae e).trans
-      ((int5 (P := P) i2' i1 i3 (integrable_zero Ω ℝ P) 1 (-2) 1 0 0).2.trans ?_)
-    rw [o1]
-    rw [o2]; simp
-  have Zi : ∀ t, Integrable (fun ω => (min (Z t ω - z) 0) ^ 2) P := fun t => by
-    have Z2 : MemLp (fun ω => Z t ω - z) 2 P :=
-      ((memLp_congr_ae (ZY t)).mpr (Y2 t)).sub (memLp_const z)
-    exact (Z2.mono (Z2.1.inf aestronglyMeasurable_const) (ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, Real.norm_eq_abs]
-      change |min (Z t ω - z) 0| ≤ _
-      rcases le_total (Z t ω - z) 0 with h | h
-      · rw [min_eq_left h]
-      · rw [min_eq_right h]; simp)).integrable_sq
-  have hC : 0 ≤ 3 * K + 6 * K ^ 2 + (K + 4 * K ^ 2) * (4 * K ^ 2) := by positivity
-  have fin := absorb hC Yc Zm ZY Zi fun s t hst b bm b01 =>
-    iter hC Yc Zm ZY Zi (fun u v huv hv η hη b bm b01 =>
-      step hM M2 Y2 Yc Ym Zm ZY hK cf cg lf lg bf bg fz gz hinc hqv huv hv hη bm b01) hst bm b01
-  filter_upwards [fin, Nae] with ω h1 h2 s t hst hz
-  rw [← YV ω h2] at hz ⊢
-  exact h1 s t hst hz
-
-theorem gate :
-  ∀ {Ω : Type} [m : MeasurableSpace Ω] (P : Measure Ω) [IsProbabilityMeasure P]
-    (W : Time → Ω → ℝ) (hW : ∀ t, StronglyMeasurable (W t)),
-    IsBrownianReal W P →
-      ∀ (f g : ℝ → ℝ),
-        (∃ K : NNReal, LipschitzWith K f ∧ LipschitzWith K g ∧
-          ∀ y, |f y| ≤ K ∧ |g y| ≤ K) →
-        ∀ Y : Time → Ω → ℝ,
-          SolvesItô P (Filtration.natural W hW) W Y (fun t ω => f (Y t ω))
-            (fun t ω => g (Y t ω)) 0 →
-          ∀ z : ℝ, f z = 0 →
-            (0 ≤ g z → ∀ᵐ ω ∂P, ∀ s t : Time, s ≤ t → z ≤ Y s ω → z ≤ Y t ω) ∧
-            (g z ≤ 0 → ∀ᵐ ω ∂P, ∀ s t : Time, s ≤ t → Y s ω ≤ z → Y t ω ≤ z) := by
-  intro Ω mΩ P _ W hW _ f g hLip Y hY z fz
-  obtain ⟨K, Lf, Lg, hb⟩ := hLip
-  have lf : ∀ a b, |f a - f b| ≤ (K : ℝ) * |a - b| := fun a b => by
-    simpa [Real.dist_eq] using Lf.dist_le_mul a b
-  have lg : ∀ a b, |g a - g b| ≤ (K : ℝ) * |a - b| := fun a b => by
-    simpa [Real.dist_eq] using Lg.dist_le_mul a b
-  obtain ⟨h1, h2, h3, -⟩ := hY
-  have hc : ∀ᵐ ω ∂P, Continuous fun t => Y t ω := h1.mono fun ω h => h.2
-  refine ⟨fun gz => ?_, fun gz => ?_⟩
-  · exact up K.2 Lf.continuous Lg.continuous lf lg (fun a => (hb a).1) (fun a => (hb a).2) fz gz
-      h2 h3 hc fun t ω => rfl
-  · have h2' : Martingale (fun t ω => -(Y t ω - 0 - integrateTime (fun t ω => g (Y t ω)) t ω))
-        (Filtration.natural W hW) P := h2.neg
-    have h3' : Martingale (fun t ω => (-(Y t ω - 0 - integrateTime (fun t ω => g (Y t ω)) t ω)) ^ 2 -
-        ∫ r in (0 : ℝ)..t, (f (- -(Y r.toNNReal ω))) ^ 2) (Filtration.natural W hW) P := by
-      simp only [neg_sq, neg_neg]; exact h3
-    have := up (V := fun t ω => -(Y t ω)) (f := fun y => f (-y)) (g := fun y => -g (-y)) (z := -z)
-      K.2 (Lf.continuous.comp continuous_neg) (Lg.continuous.comp continuous_neg).neg
-      (fun a b => by
-        refine (lf _ _).trans (le_of_eq ?_)
-        rw [← abs_neg (a - b)]; congr 2; ring)
-      (fun a b => by
-        rw [show -g (-a) - -g (-b) = g (-b) - g (-a) by ring]
-        refine (lg _ _).trans (le_of_eq ?_)
-        congr 2; ring)
-      (fun a => (hb _).1) (fun a => by rw [abs_neg]; exact (hb _).2) (by rw [neg_neg]; exact fz)
-      (by rw [neg_neg]; linarith) h2' h3' (hc.mono fun ω h => h.neg) (fun t ω => by
-        simp only [neg_neg, intervalIntegral.integral_neg, integrateTime]; ring)
-    filter_upwards [this] with ω hω s t hst hs
-    have := hω s t hst (by linarith)
-    linarith
-
-
-end Gt
-section
-variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-
-/-- The increment of the driver is independent of the past. -/
-theorem indW {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P)
-    {u v : ℝ≥0} (huv : u ≤ v) {w : Ω → ℝ} (h1 : StronglyMeasurable[Filtration.natural W hW u] w) :
-    IndepFun w (fun ω => W v ω - W u ω) P := by
-  have ind := hB.toIsPreBrownianReal.indepFun_shift u
-  have hle : Filtration.natural W hW u ≤
-      MeasurableSpace.comap (fun ω (t : Set.Iic u) => W t ω) inferInstance := by
-    refine iSup₂_le fun j hj => ?_
-    rintro s ⟨t, ht, rfl⟩
-    refine ⟨(fun x : Set.Iic u → ℝ => x ⟨j, hj⟩) ⁻¹' t, measurable_pi_apply _ ?_, rfl⟩
-    exact ht
-  have h3 : IndepFun (fun ω t => W (u + t) ω - W u ω) w P := by
-    rw [IndepFun_iff_Indep] at ind ⊢
-    exact indep_of_indep_of_le_right ind (h1.measurable.comap_le.trans hle)
-  have h4 := h3.comp (φ := fun x : ℝ≥0 → ℝ => x (v - u)) (ψ := id)
-    (show Measurable fun x : ℝ≥0 → ℝ => x (v - u) from measurable_pi_apply (v - u)) measurable_id
-  have : ((fun x : ℝ≥0 → ℝ => x (v - u)) ∘ fun ω t => W (u + t) ω - W u ω) =
-      fun ω => W v ω - W u ω := by
-    funext ω; simp [add_tsub_cancel_of_le huv]
-  rw [this] at h4
-  exact h4.symm
-
-/-- The driver is not affine on two adjacent steps. -/
-theorem naff {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P)
-    (u : ℝ≥0) {h : ℝ≥0} (h0 : 0 < h) :
-    ∀ᵐ ω ∂P, W (u + h) ω - W u ω ≠ W (u + h + h) ω - W (u + h) ω := by
-  have aW := Filtration.stronglyAdapted_natural hW
-  have ind := indW hW hB (u := u + h) (v := u + h + h) le_self_add
-    (w := fun ω => W (u + h) ω - W u ω)
-    ((aW (u + h)).sub ((aW u).mono ((Filtration.natural W hW).mono le_self_add)))
-  have m1 : Measurable fun ω => W (u + h) ω - W u ω := (hW _).measurable.sub (hW _).measurable
-  have m2 : Measurable fun ω => W (u + h + h) ω - W (u + h) ω := (hW _).measurable.sub (hW _).measurable
-  have e := (indepFun_iff_map_prod_eq_prod_map_map m1.aemeasurable m2.aemeasurable).mp ind
-  have law : P.map (fun ω => W (u + h + h) ω - W (u + h) ω) =
-      gaussianReal 0 (nndist (u + h + h).1 (u + h).1) :=
-    (hB.toIsPreBrownianReal.hasLaw_sub (u + h + h) (u + h)).map_eq
-  have hv : nndist (u + h + h).1 (u + h).1 ≠ 0 := by
-    rw [ne_eq, nndist_eq_zero]
-    intro h1
-    have h2 : ((u + h + h : ℝ≥0) : ℝ) = ((u + h : ℝ≥0) : ℝ) := h1
-    push_cast at h2
-    have : (0 : ℝ) < h := h0
-    linarith
-  have : NullSingletonClass (P.map (fun ω => W (u + h + h) ω - W (u + h) ω)) := by
-    rw [law]; exact nullSingletonClass_gaussianReal hv
-  have md : MeasurableSet {x : ℝ × ℝ | x.1 = x.2} := measurableSet_eq_fun measurable_fst measurable_snd
-  have : IsProbabilityMeasure (P.map (fun ω => W (u + h + h) ω - W (u + h) ω)) :=
-    Measure.isProbabilityMeasure_map m2.aemeasurable
-  have z : (P.map fun ω => (W (u + h) ω - W u ω, W (u + h + h) ω - W (u + h) ω))
-      {x : ℝ × ℝ | x.1 = x.2} = 0 := by
-    rw [e, Measure.measure_prod_null md]
-    refine Filter.Eventually.of_forall fun x => ?_
-    have : Prod.mk x ⁻¹' {x : ℝ × ℝ | x.1 = x.2} = {x} := by
-      ext y; simp [eq_comm]
-    beta_reduce
-    rw [this]; simp
-  rw [Measure.map_apply (m1.prodMk m2) md] at z
-  exact measure_eq_zero_iff_ae_notMem.mp z
-
-/-- A level at which both coefficients vanish is absorbing, for all such levels at once. -/
-theorem froze {W Y : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P)
-    {f g : ℝ → ℝ}
-    (hL : ∃ K : NNReal, LipschitzWith K f ∧ LipschitzWith K g ∧ ∀ y, |f y| ≤ K ∧ |g y| ≤ K)
-    (hY : SolvesItô P (Filtration.natural W hW) W Y (fun t ω => f (Y t ω)) (fun t ω => g (Y t ω)) 0) :
-    ∀ᵐ ω ∂P, ∀ s t : ℝ≥0, s ≤ t → f (Y s ω) = 0 → g (Y s ω) = 0 → Y t ω = Y s ω := by
-  have G := Gt.gate P W hW hB f g hL Y hY
-  obtain ⟨K, Lf, Lg, -⟩ := hL
-  let N : Set ℝ := {z | f z = 0 ∧ g z = 0}
-  have cN : IsClosed N := (isClosed_eq Lf.continuous continuous_const).inter
-    (isClosed_eq Lg.continuous continuous_const)
-  have am : ∀ r : ℝ, (N ∩ Set.Iic r).Nonempty → sSup (N ∩ Set.Iic r) ∈ N ∩ Set.Iic r := fun r h =>
-    (cN.inter isClosed_Iic).csSup_mem h ⟨r, fun x hx => hx.2⟩
-  have bm : ∀ r : ℝ, (N ∩ Set.Ici r).Nonempty → sInf (N ∩ Set.Ici r) ∈ N ∩ Set.Ici r := fun r h =>
-    (cN.inter isClosed_Ici).csInf_mem h ⟨r, fun x hx => hx.2⟩
-  have a1 : ∀ᵐ ω ∂P, ∀ r : ℚ, (N ∩ Set.Iic (r : ℝ)).Nonempty → ∀ s t : ℝ≥0, s ≤ t →
-      Y s ω ≤ sSup (N ∩ Set.Iic (r : ℝ)) → Y t ω ≤ sSup (N ∩ Set.Iic (r : ℝ)) := by
-    refine ae_all_iff.mpr fun r => ?_
-    by_cases h : (N ∩ Set.Iic (r : ℝ)).Nonempty
-    · have h2 := (am r h).1
-      filter_upwards [(G _ h2.1).2 h2.2.le] with ω hω _ using hω
-    · exact Filter.Eventually.of_forall fun ω h' => absurd h' h
-  have a2 : ∀ᵐ ω ∂P, ∀ r : ℚ, (N ∩ Set.Ici (r : ℝ)).Nonempty → ∀ s t : ℝ≥0, s ≤ t →
-      sInf (N ∩ Set.Ici (r : ℝ)) ≤ Y s ω → sInf (N ∩ Set.Ici (r : ℝ)) ≤ Y t ω := by
-    refine ae_all_iff.mpr fun r => ?_
-    by_cases h : (N ∩ Set.Ici (r : ℝ)).Nonempty
-    · have h2 := (bm r h).1
-      filter_upwards [(G _ h2.1).1 h2.2.ge] with ω hω _ using hω
-    · exact Filter.Eventually.of_forall fun ω h' => absurd h' h
-  filter_upwards [a1, a2] with ω h1 h2 s t hst hf hg
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with h | h
-  · obtain ⟨r, r1, r2⟩ := exists_rat_btwn h
-    have hm : Y s ω ∈ N ∩ Set.Ici (r : ℝ) := ⟨⟨hf, hg⟩, r2.le⟩
-    have h3 := h2 r ⟨_, hm⟩ s t hst (csInf_le ⟨r, fun x hx => hx.2⟩ hm)
-    have h4 : (r : ℝ) ≤ sInf (N ∩ Set.Ici (r : ℝ)) := (bm r ⟨_, hm⟩).2
-    linarith
-  · obtain ⟨r, r1, r2⟩ := exists_rat_btwn h
-    have hm : Y s ω ∈ N ∩ Set.Iic (r : ℝ) := ⟨⟨hf, hg⟩, r1.le⟩
-    have h3 := h1 r ⟨_, hm⟩ s t hst (le_csSup ⟨r, fun x hx => hx.2⟩ hm)
-    have h4 : sSup (N ∩ Set.Iic (r : ℝ)) ≤ (r : ℝ) := (am r ⟨_, hm⟩).2
-    linarith
-
-/-- The auxiliary state is constant on an interval only at a level where both coefficients vanish. -/
-theorem constN {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ}
-    (D : Dt P F W M X Y f g p K) (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P) :
-    ∀ᵐ ω ∂P, ∀ q s : ℝ≥0, q < s → (∀ u, q ≤ u → u ≤ s → Y u ω = Y q ω) →
-      f (Y q ω) = 0 ∧ g (Y q ω) = 0 := by
-  let d := TopologicalSpace.denseSeq ℝ≥0
-  let e : ℕ → ℝ≥0 := fun j => 1 / ((j : ℝ≥0) + 1)
-  have e0 : ∀ j, 0 < e j := fun j => by positivity
-  have a1 : ∀ᵐ ω ∂P, ∀ k j, (∀ r, d k ≤ r → r ≤ d k + e j → Y r ω = Y (d k) ω) →
-      M (d k + e j) ω - M (d k) ω = f (Y (d k) ω) * (W (d k + e j) ω - W (d k) ω) :=
-    ae_all_iff.mpr fun k => ae_all_iff.mpr fun j => D.rep le_self_add
-  have a2 : ∀ᵐ ω ∂P, ∀ k j, (∀ r, d k + e j ≤ r → r ≤ d k + e j + e j → Y r ω = Y (d k + e j) ω) →
-      M (d k + e j + e j) ω - M (d k + e j) ω =
-        f (Y (d k + e j) ω) * (W (d k + e j + e j) ω - W (d k + e j) ω) :=
-    ae_all_iff.mpr fun k => ae_all_iff.mpr fun j => D.rep le_self_add
-  have a3 : ∀ᵐ ω ∂P, ∀ k j, W (d k + e j) ω - W (d k) ω ≠
-      W (d k + e j + e j) ω - W (d k + e j) ω :=
-    ae_all_iff.mpr fun k => ae_all_iff.mpr fun j => naff hW hB _ (e0 j)
-  filter_upwards [a1, a2, a3] with ω h1 h2 h3 q s hqs hc
-  obtain ⟨k, hk⟩ := (TopologicalSpace.denseRange_denseSeq ℝ≥0).exists_mem_open isOpen_Ioo
-    (Set.nonempty_Ioo.mpr hqs)
-  have hk' : (d k : ℝ) < s := by exact_mod_cast hk.2
-  obtain ⟨j, hj⟩ := exists_nat_one_div_lt (show (0 : ℝ) < (s - d k) / 2 by linarith)
-  have ej : (e j : ℝ) = 1 / ((j : ℝ) + 1) := by simp [e]
-  have hs : d k + e j + e j ≤ s := by
-    rw [← NNReal.coe_le_coe]; push_cast; rw [ej]; linarith
-  have cst : ∀ r, d k ≤ r → r ≤ d k + e j + e j → Y r ω = Y q ω := fun r r1 r2 =>
-    hc r (hk.1.le.trans r1) (r2.trans hs)
-  have c0 := cst (d k) le_rfl (le_self_add.trans le_self_add)
-  have c1 := cst (d k + e j) le_self_add le_self_add
-  have c2 := cst (d k + e j + e j) (le_self_add.trans le_self_add) le_rfl
-  have b1 := h1 k j fun r r1 r2 => by rw [cst r r1 (r2.trans le_self_add), c0]
-  have b2 := h2 k j fun r r1 r2 => by rw [cst r (le_self_add.trans r1) r2, c1]
-  rw [c0] at b1
-  rw [c1] at b2
-  have ig : ∀ u v : ℝ≥0, d k ≤ u → u ≤ v → v ≤ d k + e j + e j →
-      (∫ r in (u : ℝ)..v, g (Y r.toNNReal ω)) = g (Y q ω) * ((v : ℝ) - u) := fun u v h1 h2 h3 => by
-    have : ∀ r ∈ Set.uIcc (u : ℝ) v, g (Y r.toNNReal ω) = g (Y q ω) := fun r hr => by
-      rw [Set.uIcc_of_le (by exact_mod_cast h2)] at hr
-      have r0 : 0 ≤ r := u.2.trans hr.1
-      rw [cst r.toNNReal (h1.trans (by rw [← NNReal.coe_le_coe, Real.coe_toNNReal r r0]; exact hr.1))
-        (le_trans (by rw [← NNReal.coe_le_coe, Real.coe_toNNReal r r0]; exact hr.2) h3)]
-    rw [intervalIntegral.integral_congr this, intervalIntegral.integral_const, smul_eq_mul, mul_comm]
-  have k1 := D.dY ω (d k) (d k + e j)
-  have k2 := D.dY ω (d k + e j) (d k + e j + e j)
-  rw [c0, c1, b1, ig _ _ le_rfl le_self_add le_self_add] at k1
-  rw [c1, c2, b2, ig _ _ le_self_add le_self_add le_rfl] at k2
-  push_cast at k1 k2
-  have ff : f (Y q ω) = 0 := by
-    have : f (Y q ω) * ((W (d k + e j) ω - W (d k) ω) -
-        (W (d k + e j + e j) ω - W (d k + e j) ω)) = 0 := by linarith
-    rcases mul_eq_zero.mp this with h | h
-    · exact h
-    · exact absurd (sub_eq_zero.mp h) (h3 k j)
-  refine ⟨ff, ?_⟩
-  rw [ff] at k1
-  have : g (Y q ω) * (e j : ℝ) = 0 := by linarith
-  rcases mul_eq_zero.mp this with h | h
-  · exact h
-  · exact absurd (by exact_mod_cast h) (e0 j).ne'
-
-end
-
-
-/-- After the auxiliary state is frozen the payoff has a uniform lower bound. -/
-theorem frozGain {κ : ℝ} (hκ : 0 < κ) : ∃ c : ℝ, 0 < c ∧
-    ∀ {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-      {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)), IsBrownianReal W P →
-      ∀ {M X' Y' X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ},
-      Dt P (Filtration.natural W hW) W M X' Y' f g p K →
-      (∀ᵐ ω ∂P, ∀ t, X' t ω = X t ω ∧ Y' t ω = Y t ω) →
-      B.BM P (Filtration.natural W hW) X →
-      (∀ᵐ ω ∂P, ∀ s t : ℝ≥0, s ≤ t → f (Y s ω) = 0 → g (Y s ω) = 0 → Y t ω = Y s ω) →
-      ∀ (q : ℝ≥0) (A : Ω → Prop), Ae P (Filtration.natural W hW) q A →
-      (∀ ω, A ω → (f (Y' q ω) = 0 ∧ g (Y' q ω) = 0) ∧ |X' q ω| ≤ 1 - κ / 2 ∧
-        ∀ r ≤ q, |X' r ω| < 1) →
-      ENNReal.ofReal c * P {ω | A ω} ≤ ∫⁻ ω in {ω | A ω}, Pay X Y p ω ∂P := by
-  set B : ℝ := min κ 1 / 16 with hB
-  have mk0 : 0 < min κ 1 := lt_min hκ one_pos
-  have B0 : 0 < B := by positivity
-  have B1 : 16 * B ≤ κ := by rw [hB]; linarith [min_le_left κ 1]
-  have B2 : 16 * B ≤ 1 := by rw [hB]; linarith [min_le_right κ 1]
-  obtain ⟨c0, hc0, tube⟩ := OMA.P_arxiv_1903_10072_R1_H1_R1_H1.B.tubeC (K := 6) (B := B) (by norm_num) B0
-  refine ⟨1 / 8 * c0, by positivity, ?_⟩
-  intro Ω m P _ W hW _ M X' Y' X Y f g p K D hae bmX hfr q A hA hAp
-  classical
-  refine pieces (fun ω => ((⌊X' q ω / B⌋ : ℤ), decide (p (Y' q ω) = 1))) ?_ ?_
-  all_goals rintro ⟨z, b⟩
-  all_goals
-    have hT : Ae P (Filtration.natural W hW) q fun ω => A ω ∧
-        ((⌊X' q ω / B⌋ : ℤ), decide (p (Y' q ω) = 1)) = (z, b) := by
-      have s1 : MeasurableSet {x : ℝ | ⌊x / B⌋ = z} :=
-        (Int.measurable_floor.comp (measurable_id.div_const B)) (measurableSet_singleton z)
-      have s2 : MeasurableSet {y : ℝ | decide (p y = 1) = b} := by
-        have s3 : MeasurableSet {y : ℝ | p y = 1} := D.dX.cm (measurableSet_singleton 1)
-        cases b
-        · convert s3.compl using 1
-          ext y; simp
-        · convert s3 using 1
-          ext y; simp
-      refine (hA.and ((Ae.pre (D.dX.aN q) s1).and (Ae.pre (D.aY q) s2))).congr fun ω => ?_
-      simp only [Set.mem_setOf_eq, Prod.mk.injEq]
-  · exact hT.nm
-  · set T : Ω → Prop := fun ω => A ω ∧
-        ((⌊X' q ω / B⌋ : ℤ), decide (p (Y' q ω) = 1)) = (z, b) with hTd
-    by_cases hne : ∃ ω, T ω
-    swap
-    · have : {ω | T ω} = ∅ := by
-        ext ω; simp only [Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
-        exact fun h => hne ⟨ω, h⟩
-      rw [this]; simp
-    set x : ℝ := z * B with hx
-    set σ : ℝ := if b then 1 else -1 with hσ
-    have σ1 : σ = -1 ∨ σ = 1 := by cases b <;> simp [hσ]
-    have cell : ∀ ω, T ω → x ≤ X' q ω ∧ X' q ω < x + B ∧ p (Y' q ω) = σ := by
-      rintro ω ⟨-, h⟩
-      obtain ⟨h1, h2⟩ := Prod.mk.inj h
-      obtain ⟨h3, h4⟩ := Int.floor_eq_iff.mp h1
-      rw [le_div_iff₀ B0] at h3
-      rw [div_lt_iff₀ B0] at h4
-      refine ⟨h3, by rw [hx]; linarith, ?_⟩
-      cases b
-      · have : p (Y' q ω) ≠ 1 := by simpa using h2
-        rw [hσ]; simpa using (D.hp (Y' q ω)).resolve_right this
-      · rw [hσ]; simpa using h2
-    have xb : |x| ≤ 1 - 7 * B := by
-      obtain ⟨ω, hω⟩ := hne
-      obtain ⟨h1, h2, -⟩ := cell ω hω
-      have h3 := abs_le.mp (hAp ω hω.1).2.1
-      exact abs_le.mpr ⟨by linarith, by linarith⟩
-    have xb' := abs_le.mp xb
-    let ψ : ℝ≥0 → ℝ := fun u => min (2 * (u : ℝ)) 1 * (-σ / 2 - x)
-    have dl : |-σ / 2 - x| ≤ 3 := by
-      rcases σ1 with h | h <;> rw [h] <;> exact abs_le.mpr ⟨by linarith, by linarith⟩
-    obtain ⟨A0, mA0, eA0⟩ := hT
-    have PT : P {ω | T ω} = P A0 := measure_congr (by
-      filter_upwards [eA0] with ω hω using propext hω)
-    obtain ⟨A1, s1, m1, p1, t1⟩ := tube bmX q mA0 ψ (by simp [ψ]) (fun u v huv hv => by
-      have h1 : (u : ℝ) ≤ v := by exact_mod_cast huv
-      have h2 : |min (2 * (v : ℝ)) 1 - min (2 * (u : ℝ)) 1| ≤ 2 * ((v : ℝ) - u) := by
-        rcases le_total (2 * (v : ℝ)) 1 with h | h <;> rcases le_total (2 * (u : ℝ)) 1 with h' | h'
-        all_goals first
-          | rw [min_eq_left h] | rw [min_eq_right h]
-        all_goals first
-          | rw [min_eq_left h'] | rw [min_eq_right h']
-        all_goals exact abs_le.mpr ⟨by linarith, by linarith⟩
-      simp only [ψ]
-      rw [← sub_mul, abs_mul]
-      calc _ ≤ 2 * ((v : ℝ) - u) * 3 := mul_le_mul h2 dl (abs_nonneg _) (by linarith)
-        _ = _ := by ring)
-    have good : ∀ᵐ ω ∂P, ω ∈ A1 → T ω ∧ ENNReal.ofReal (1 / 8) ≤ Pay X Y p ω := by
-      filter_upwards [eA0, hae, hfr, bmX.cont] with ω h1 h2 h3 h4 hω
-      have hTω : T ω := h1.mpr (s1 hω)
-      refine ⟨hTω, ?_⟩
-      have tb := t1 ω hω h4
-      obtain ⟨c1, c2, c3⟩ := cell ω hTω
-      obtain ⟨d1, d2, d3⟩ := hAp ω hTω.1
-      rw [(h2 q).1] at c1 c2
-      rw [(h2 q).2] at c3 d1
-      have cY : Continuous fun t => Y t ω := by
-        have : (fun t => Y t ω) = fun t => Y' t ω := funext fun t => (h2 t).2.symm
-        rw [this]; exact D.cY ω
-      have pos : ∀ u ≤ (1 : ℝ≥0), |X (q + u) ω - (x + ψ u)| ≤ 3 * B := fun u hu => by
-        have := abs_le.mp (tb u hu)
-        exact abs_le.mpr ⟨by linarith, by linarith⟩
-      have key := payLow (p := p) (X := X) (Y := Y) D.dX.cm D.hp (ω := ω) (q := q) (s := -σ) (a := 1 / 4)
-        (by rcases σ1 with h | h <;> rw [h] <;> norm_num) (by norm_num) h4 cY
-        (fun r hr => by rw [← (h2 r).1]; exact d3 r hr)
-        (fun u hu => by
-          have h5 := abs_le.mp (pos u hu)
-          have m0 : 0 ≤ min (2 * (u : ℝ)) 1 := le_min (by positivity) zero_le_one
-          have m1 : min (2 * (u : ℝ)) 1 ≤ 1 := min_le_right _ _
-          have h6 : |x + ψ u| ≤ 1 - 7 * B := by
-            simp only [ψ]
-            set t := min (2 * (u : ℝ)) 1
-            have e : x + t * (-σ / 2 - x) = (1 - t) * x + t * (-σ / 2) := by ring
-            have y1 : -(1 - 7 * B) ≤ -σ / 2 ∧ -σ / 2 ≤ 1 - 7 * B := by
-              rcases σ1 with h | h <;> rw [h] <;> constructor <;> linarith
-            rw [e]
-            exact abs_le.mpr ⟨by nlinarith [mul_le_mul_of_nonneg_left xb'.1 (sub_nonneg.mpr m1),
-              mul_le_mul_of_nonneg_left y1.1 m0], by
-              nlinarith [mul_le_mul_of_nonneg_left xb'.2 (sub_nonneg.mpr m1),
-              mul_le_mul_of_nonneg_left y1.2 m0]⟩
-          have h7 := abs_le.mp h6
-          exact abs_lt.mpr ⟨by linarith, by linarith⟩)
-        (fun u hu hu' => by
-          have h5 := abs_le.mp (pos u hu')
-          have : ψ u = -σ / 2 - x := by
-            simp only [ψ]; rw [min_eq_right (by linarith), one_mul]
-          rw [this] at h5
-          rcases σ1 with h | h <;> rw [h] at h5 ⊢ <;> linarith)
-      refine le_trans (ENNReal.ofReal_le_ofReal (le_of_eq ?_)) key
-      have ee : ∀ t ∈ Set.uIcc ((q : ℝ) + 1 / 2) ((q : ℝ) + 1),
-          1 / 4 * ((1 - -σ * p (Y t.toNNReal ω)) / 2) = 1 / 4 := fun t ht => by
-        rw [Set.uIcc_of_le (by linarith)] at ht
-        have q0 : (0 : ℝ) ≤ q := q.2
-        have t0 : 0 ≤ t := by linarith [ht.1]
-        have hqt : q ≤ t.toNNReal := by
-          rw [← NNReal.coe_le_coe, Real.coe_toNNReal t t0]; linarith [ht.1]
-        rw [h3 q t.toNNReal hqt d1.1 d1.2, c3]
-        rcases σ1 with h | h <;> rw [h] <;> norm_num
-      rw [intervalIntegral.integral_congr ee, intervalIntegral.integral_const, smul_eq_mul]
-      ring
-    calc ENNReal.ofReal (1 / 8 * c0) * P {ω | T ω}
-        = ENNReal.ofReal (1 / 8) * ENNReal.ofReal (c0 * P.real A0) := by
-          rw [PT, ← ofReal_measureReal, ← ENNReal.ofReal_mul (by positivity),
-            ← ENNReal.ofReal_mul (by positivity), mul_assoc]
-      _ ≤ ENNReal.ofReal (1 / 8) * P A1 := by
-          gcongr
-          rw [← ofReal_measureReal (μ := P) (s := A1)]
-          exact ENNReal.ofReal_le_ofReal p1
-      _ = ∫⁻ _ in A1, ENNReal.ofReal (1 / 8) ∂P := by rw [setLIntegral_const]
-      _ ≤ ∫⁻ ω in A1, Pay X Y p ω ∂P := by
-          refine lintegral_mono_ae ?_
-          rw [ae_restrict_iff' m1]
-          filter_upwards [good] with ω hω h using (hω h).2
-      _ ≤ ∫⁻ ω in {ω | T ω}, Pay X Y p ω ∂P := by
-          refine lintegral_mono_set' ?_
-          filter_upwards [good] with ω hω h using (hω h).1
-
-theorem fin2 : OMA.R_arxiv_1903_10072_R1_H1_R1.H2 := by
-  intro Ω m P _ W hW hB κ hκ
-  obtain ⟨c, hc, gain⟩ := frozGain hκ
-  refine ⟨ENNReal.ofReal c * ENNReal.ofReal κ,
-    ENNReal.mul_pos (ENNReal.ofReal_pos.mpr hc).ne' (ENNReal.ofReal_pos.mpr hκ).ne',
-    ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top, ?_⟩
-  intro p f g pm hp hL X Y hY hX hpay
-  obtain ⟨K, M, X', Y', D, hae⟩ := mk hW hB pm hp hL hY hX
-  have hfr := froze hW hB hL hY
-  obtain ⟨bmX, -⟩ := OMA.P_arxiv_1903_10072_R1_H1_R1_H1.B.ofIto (fun t ω => hp (Y t ω)) hX
-  have cN := constN D hW hB
-  have cf : Continuous f := hL.choose_spec.1.continuous
-  have cg : Continuous g := hL.choose_spec.2.1.continuous
-  let d := TopologicalSpace.denseSeq ℝ≥0
-  let A : ℕ → Ω → Prop := fun i ω => (f (Y' (d i) ω) = 0 ∧ g (Y' (d i) ω) = 0) ∧
-    |X' (d i) ω| ≤ 1 - κ / 2 ∧ ∀ r ≤ d i, |X' r ω| < 1
-  have aeA : ∀ i, Ae P (Filtration.natural W hW) (d i) (A i) := by
-    intro i
-    have s1 : MeasurableSet {y : ℝ | f y = 0 ∧ g y = 0} :=
-      ((isClosed_eq cf continuous_const).inter (isClosed_eq cg continuous_const)).measurableSet
-    have s2 : MeasurableSet {x : ℝ | |x| ≤ 1 - κ / 2} := measurableSet_le measurable_abs measurable_const
-    exact (Ae.pre (D.aY _) s1).and ((Ae.pre (D.dX.aN _) s2).and (aeIn D.cX D.dX.aN _))
-  have adA : ∀ (i : ℕ) (B : Ω → Prop), Ae P (Filtration.natural W hW) (d i) B →
-      Ad P (Filtration.natural W hW) (fun _ => d i) B := by
-    intro i B hB t
-    by_cases h : d i ≤ t
-    · exact (hB.mono h).congr fun ω => by simp [h]
-    · exact (Ae.const False).congr fun ω => by simp [h]
-  have main := firstU (P := P) (F := Filtration.natural W hW) (S := fun i _ => d i) (A := A)
-    (G := Pay X Y p) (c := ENNReal.ofReal c) (fun i => adA i _ (aeA i)) (by
-      intro i A' hA' ad
-      refine gain hW hB D (hae.mono fun ω h => h.1) bmX hfr (d i) A' ?_ fun ω h => hA' ω h
-      exact (ad (d i)).congr fun ω => by simp)
-  have e : payoff P X (fun _ _ => 1) (fun t ω => p (Y t ω)) = ∫⁻ ω, Pay X Y p ω ∂P := rfl
-  rw [e] at hpay
-  have h1 : P {ω | ∃ i, A i ω} ≤ ENNReal.ofReal κ :=
-    (ENNReal.mul_le_mul_iff_right (ENNReal.ofReal_pos.mpr hc).ne' ENNReal.ofReal_ne_top).mp
-      (main.trans hpay)
-  refine (measure_mono_ae ?_).trans h1
-  filter_upwards [hae, cN] with ω h2 h3
-  rintro ⟨q, s, hqs, hs, hx, hy⟩
-  have eY : ∀ t, Y' t ω = Y t ω := fun t => (h2.1 t).2
-  have eX : ∀ t, X' t ω = X t ω := fun t => (h2.1 t).1
-  have hc : ∀ u, q ≤ u → u ≤ s → Y' u ω = Y' q ω := fun u a b => by rw [eY, eY]; exact hy u a b
-  have hO : IsOpen {r | |X' r ω| < 1 - κ / 2} := isOpen_lt (D.cX ω).abs continuous_const
-  obtain ⟨u, hu, hsub⟩ := exists_Ico_subset_of_mem_nhds
-    (hO.mem_nhds (show |X' q ω| < 1 - κ / 2 by rw [eX]; linarith)) ⟨s, hqs⟩
-  obtain ⟨i, hi⟩ := (TopologicalSpace.denseRange_denseSeq ℝ≥0).exists_mem_open
-    isOpen_Ioo (Set.nonempty_Ioo.mpr (lt_min hu hqs) : (Set.Ioo q (min u s)).Nonempty)
-  have i1 : d i < u := hi.2.trans_le (min_le_left _ _)
-  have i2 : d i < s := hi.2.trans_le (min_le_right _ _)
-  refine ⟨i, ?_, (hsub ⟨hi.1.le, i1⟩).le, fun r hr => ?_⟩
-  · have : Y' (d i) ω = Y' q ω := hc _ hi.1.le i2.le
-    change f (Y' (d i) ω) = 0 ∧ g (Y' (d i) ω) = 0
-    rw [this]
-    exact h3 q s hqs hc
-  · rw [eX]; exact lt_of_exit hs r (hr.trans i2.le)
-
-
-end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
-namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H3
-
-private theorem grid_n (H : ℝ≥0) (n : ℕ) : ((2 ^ n : ℕ) : ℝ≥0) * (H / ((2 ^ n : ℕ) : ℝ≥0)) = H := by
-  have : ((2 ^ n : ℕ) : ℝ≥0) ≠ 0 := by positivity
-  field_simp
-
-private theorem mesh (H : ℝ≥0) :
-    Filter.Tendsto (fun n : ℕ => ((H / ((2 ^ n : ℕ) : ℝ≥0) : ℝ≥0) : ℝ)) Filter.atTop (nhds 0) := by
-  have h1 := (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (1 / 2 : ℝ)) (by norm_num)
-    (by norm_num)).const_mul (H : ℝ)
-  rw [mul_zero] at h1
-  refine h1.congr fun n => ?_
-  push_cast
-  rw [one_div, inv_pow]; rfl
-
-private theorem uc {f : ℝ≥0 → ℝ} (hf : Continuous f) (s H : ℝ≥0) {ε : ℝ} (he : 0 < ε) :
-    ∀ᶠ n : ℕ in Filter.atTop, ∀ j < 2 ^ n, |f (s + (j + 1 : ℕ) * (H / ((2 ^ n : ℕ) : ℝ≥0))) -
-      f (s + j * (H / ((2 ^ n : ℕ) : ℝ≥0)))| ≤ ε := by
-  have h1 := (isCompact_Icc (a := s) (b := s + H)).uniformContinuousOn_of_continuous
-    hf.continuousOn
-  rw [Metric.uniformContinuousOn_iff] at h1
-  obtain ⟨η, hη, h2⟩ := h1 ε he
-  filter_upwards [(mesh H).eventually (gt_mem_nhds hη)] with n hn j hj
-  have g := grid_n H n
-  set δ := H / ((2 ^ n : ℕ) : ℝ≥0) with hδ
-  have b : ∀ k : ℕ, k ≤ 2 ^ n → s + k * δ ∈ Set.Icc s (s + H) := fun k hk => by
-    refine ⟨le_self_add, ?_⟩
-    conv_rhs => rw [← g]
-    gcongr
-  have h3 := h2 _ (b (j + 1) hj) _ (b j hj.le) (by
-    rw [NNReal.dist_eq]
-    push_cast
-    rw [show (s : ℝ) + (j + 1) * δ - (s + j * δ) = δ by ring, abs_of_nonneg (NNReal.coe_nonneg δ)]
-    exact hn)
-  rw [Real.dist_eq] at h3
-  exact h3.le
-
-section disc
-private theorem mslt {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
-    MeasurableSet {ω | |f ω| < c} := measurableSet_lt hf.abs measurable_const
-
-private theorem msle {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
-    MeasurableSet {ω | |f ω| ≤ c} := measurableSet_le hf.abs measurable_const
-
-variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-  {G : Filtration ℕ m} {ξ : ℕ → Ω → ℝ}
-
-private theorem msgt {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
-    MeasurableSet {ω | c < f ω} := measurableSet_lt measurable_const hf
-
-private theorem msge {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
-    MeasurableSet {ω | c ≤ f ω} := measurableSet_le measurable_const hf
-
-private theorem split {A S D : Set Ω} {φ : Ω → ℝ} {δ : ℝ} (hδ : 0 < δ) (hS : MeasurableSet S)
-    (hφ : Integrable φ P)
-    (h1 : δ * P.real ((A ∩ S) ∩ D) ≤ ∫ ω in A ∩ S, φ ω ∂P)
-    (h2 : δ * P.real ((A \ S) ∩ D) ≤ ∫ ω in A \ S, φ ω ∂P) :
-    δ * P.real (A ∩ D) ≤ ∫ ω in A, φ ω ∂P := by
-  have e1 := integral_inter_add_sdiff (μ := P) (s := A) hS hφ.integrableOn
-  have e2 : A ∩ D ⊆ ((A ∩ S) ∩ D) ∪ ((A \ S) ∩ D) := by
-    rintro ω ⟨a, b⟩
-    by_cases h : ω ∈ S
-    · exact Or.inl ⟨⟨a, h⟩, b⟩
-    · exact Or.inr ⟨⟨a, h⟩, b⟩
-  have e3 : P.real (A ∩ D) ≤ P.real ((A ∩ S) ∩ D) + P.real ((A \ S) ∩ D) :=
-    (measureReal_mono e2).trans (measureReal_union_le _ _)
-  have := mul_le_mul_of_nonneg_left e3 hδ.le
-  rw [mul_add] at this
-  linarith
-
-private theorem swap (hξ : Martingale ξ G P) {i j : ℕ} (hij : i ≤ j) {A : Set Ω}
-    (hA : MeasurableSet[G i] A) {r : Ω → ℝ} (hr : Integrable r P) (σ : ℝ) :
-    ∫ ω in A, (1 - σ * ξ i ω + r ω) ∂P = ∫ ω in A, (1 - σ * ξ j ω + r ω) ∂P := by
-  have h1 := hξ.setIntegral_eq hij hA
-  have key : ∀ k, ∫ ω in A, (1 - σ * ξ k ω + r ω) ∂P =
-      (∫ ω in A, (1 + r ω) ∂P) - σ * ∫ ω in A, ξ k ω ∂P := fun k => by
-    rw [← integral_const_mul, ← integral_sub]
-    · exact integral_congr_ae (Filter.Eventually.of_forall fun ω => by beta_reduce; ring)
-    · exact ((integrable_const 1).add hr).integrableOn
-    · exact ((hξ.integrable k).const_mul σ).integrableOn
-  rw [key, key, h1]
-
-private theorem ruinL (hξ : Martingale ξ G P) {δ η σ : ℝ} (hδ : 0 < δ) (hη : 0 < η)
-    (hσ : |σ| = 1) {n : ℕ} {C : Set Ω} (mC : MeasurableSet C)
-    (hC : ∀ k < n, ∀ ω, η < |ξ (k + 1) ω - ξ k ω| → ω ∈ C) (q : ℕ) :
-    ∀ i, i + q = n → ∀ A : Set Ω, MeasurableSet[G i] A → (∀ ω ∈ A, |ξ i ω| < 1) →
-      δ * P.real (A ∩ {ω | ∃ j, i ≤ j ∧ j ≤ n ∧ |ξ j ω| ≤ 1 - δ ∧
-        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤
-      ∫ ω in A, (1 - σ * ξ i ω + (η + C.indicator (fun ω => 1 + |ξ n ω|) ω)) ∂P := by
-  set r : Ω → ℝ := fun ω => η + C.indicator (fun ω => 1 + |ξ n ω|) ω with hr
-  have r0 : ∀ ω, η ≤ r ω := fun ω => le_add_of_nonneg_right
-    (Set.indicator_nonneg (fun _ _ => by positivity) _)
-  have ir : Integrable r P := (integrable_const η).add
-    (((integrable_const (1 : ℝ)).add (hξ.integrable n).abs).indicator mC)
-  have sx : ∀ k ω, σ * ξ k ω ≤ |ξ k ω| := fun k ω => by
-    have := le_abs_self (σ * ξ k ω); rwa [abs_mul, hσ, one_mul] at this
-  have ii : ∀ k, Integrable (fun ω => 1 - σ * ξ k ω + r ω) P := fun k =>
-    ((integrable_const 1).sub ((hξ.integrable k).const_mul σ)).add ir
-  have mm : ∀ k, StronglyMeasurable[G k] (ξ k) := fun k => hξ.1 k
-  have mle : ∀ k c, MeasurableSet[G k] {ω | |ξ k ω| ≤ c} := fun k c =>
-    msle (mm k).measurable c
-  have mlt : ∀ k c, MeasurableSet[G k] {ω | |ξ k ω| < c} := fun k c =>
-    mslt (mm k).measurable c
-  induction q with
-  | zero =>
-    intro i hi A hA hA1
-    have hin : i = n := by omega
-    subst hin
-    refine split hδ (G.le i _ (mle i (1 - δ))) (ii i) ?_ ?_
-    · have mA := G.le i _ (hA.inter (mle i (1 - δ)))
-      calc _ ≤ δ * P.real (A ∩ {ω | |ξ i ω| ≤ 1 - δ}) :=
-            mul_le_mul_of_nonneg_left (measureReal_mono Set.inter_subset_left) hδ.le
-        _ = ∫ ω in A ∩ {ω | |ξ i ω| ≤ 1 - δ}, δ ∂P := by
-            rw [setIntegral_const, smul_eq_mul, mul_comm]
-        _ ≤ _ := setIntegral_mono_on (integrable_const δ).integrableOn (ii i).integrableOn mA
-            fun ω hω => by
-              have h1 : |ξ i ω| ≤ 1 - δ := hω.2
-              linarith [sx i ω, r0 ω]
-    · have mA := G.le i _ (hA.diff (mle i (1 - δ)))
-      have : (A \ {ω | |ξ i ω| ≤ 1 - δ}) ∩ {ω | ∃ j, i ≤ j ∧ j ≤ i ∧ |ξ j ω| ≤ 1 - δ ∧
-        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1} = ∅ := by
-        ext ω
-        simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
-        rintro ⟨⟨-, a⟩, j, b, c, d, -⟩
-        exact a (by rw [le_antisymm c b] at d; exact d)
-      rw [this, measureReal_empty, mul_zero]
-      exact setIntegral_nonneg mA fun ω hω => by
-        linarith [sx i ω, r0 ω, hA1 ω hω.1]
-  | succ q ih =>
-    intro i hi A hA hA1
-    refine split hδ (G.le i _ (mle i (1 - δ))) (ii i) ?_ ?_
-    · have mA := G.le i _ (hA.inter (mle i (1 - δ)))
-      calc _ ≤ δ * P.real (A ∩ {ω | |ξ i ω| ≤ 1 - δ}) :=
-            mul_le_mul_of_nonneg_left (measureReal_mono Set.inter_subset_left) hδ.le
-        _ = ∫ ω in A ∩ {ω | |ξ i ω| ≤ 1 - δ}, δ ∂P := by
-            rw [setIntegral_const, smul_eq_mul, mul_comm]
-        _ ≤ _ := setIntegral_mono_on (integrable_const δ).integrableOn (ii i).integrableOn mA
-            fun ω hω => by
-              have h1 : |ξ i ω| ≤ 1 - δ := hω.2
-              linarith [sx i ω, r0 ω]
-    · have hB : MeasurableSet[G i] (A \ {ω | |ξ i ω| ≤ 1 - δ}) := hA.diff (mle i (1 - δ))
-      set B := A \ {ω | |ξ i ω| ≤ 1 - δ} with hBd
-      have hB' : MeasurableSet[G (i + 1)] B := G.mono (Nat.le_succ i) _ hB
-      rw [swap hξ (Nat.le_succ i) hB ir σ]
-      refine split hδ (G.le (i + 1) _ (mlt (i + 1) 1)) (ii (i + 1)) ?_ ?_
-      · refine le_trans (mul_le_mul_of_nonneg_left (measureReal_mono ?_) hδ.le)
-          (ih (i + 1) (by omega) (B ∩ {ω | |ξ (i + 1) ω| < 1}) (hB'.inter (mlt _ 1))
-            fun ω hω => hω.2)
-        rintro ω ⟨a, j, b, c, d, e⟩
-        have hij : i ≠ j := by
-          rintro rfl
-          exact a.1.2 d
-        exact ⟨a, j, by omega, c, d, fun k h1 h2 => e k (by omega) h2⟩
-      · have hE : MeasurableSet[G (i + 1)] (B \ {ω | |ξ (i + 1) ω| < 1}) := hB'.diff (mlt _ 1)
-        set E := B \ {ω | |ξ (i + 1) ω| < 1} with hEd
-        have : E ∩ {ω | ∃ j, i ≤ j ∧ j ≤ n ∧ |ξ j ω| ≤ 1 - δ ∧
-            ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1} = ∅ := by
-          ext ω
-          simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
-          rintro ⟨a, j, b, c, d, e⟩
-          have hij : i ≠ j := by
-            rintro rfl
-            exact a.1.2 d
-          exact a.2 (e (i + 1) (by omega) (by omega))
-        rw [this, measureReal_empty, mul_zero]
-        have mS : MeasurableSet[G (i + 1)] {ω | 1 + η < σ * ξ (i + 1) ω} :=
-          msgt ((mm (i + 1)).measurable.const_mul σ) _
-        rw [← integral_inter_add_sdiff (μ := P) (s := E) (G.le (i + 1) _ mS) (ii (i + 1)).integrableOn]
-        refine add_nonneg ?_ ?_
-        · rw [swap hξ (show i + 1 ≤ n by omega) (hE.inter mS) ir σ]
-          refine setIntegral_nonneg (G.le _ _ (hE.inter mS)) fun ω hω => ?_
-          have h1 : 1 + η < σ * ξ (i + 1) ω := hω.2
-          have h2 : ω ∈ C := hC i (by omega) ω (by
-            have h3 := sx i ω
-            have h4 := hA1 ω hω.1.1.1
-            have h5 : σ * (ξ (i + 1) ω - ξ i ω) ≤ |ξ (i + 1) ω - ξ i ω| := by
-              have := le_abs_self (σ * (ξ (i + 1) ω - ξ i ω)); rwa [abs_mul, hσ, one_mul] at this
-            linarith)
-          simp only [r, Set.indicator_of_mem h2]
-          linarith [sx n ω]
-        · refine setIntegral_nonneg (G.le _ _ (hE.diff mS)) fun ω hω => ?_
-          have h1 : σ * ξ (i + 1) ω ≤ 1 + η := not_lt.mp hω.2
-          linarith [r0 ω]
-
-private theorem ruinR (hξ : Martingale ξ G P) {κ δ η : ℝ} (hκ : 0 < κ) (hδ : 0 < δ) (hη : 0 < η)
-    {n : ℕ} {C : Set Ω} (mC : MeasurableSet C)
-    (hC : ∀ k < n, ∀ ω, η < |ξ (k + 1) ω - ξ k ω| → ω ∈ C) (q : ℕ) :
-    ∀ i, i + q = n → ∀ A : Set Ω, MeasurableSet[G i] A →
-      δ * P.real (A ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
-        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤
-      ∫ ω in A, (κ + (η + C.indicator (fun ω => 1 + |ξ n ω|) ω)) ∂P := by
-  set r : Ω → ℝ := fun ω => η + C.indicator (fun ω => 1 + |ξ n ω|) ω with hr
-  have r0 : ∀ ω, η ≤ r ω := fun ω => le_add_of_nonneg_right
-    (Set.indicator_nonneg (fun _ _ => by positivity) _)
-  have ir : Integrable r P := (integrable_const η).add
-    (((integrable_const (1 : ℝ)).add (hξ.integrable n).abs).indicator mC)
-  have ii : ∀ (σ : ℝ) k, Integrable (fun ω => 1 - σ * ξ k ω + r ω) P := fun σ k =>
-    ((integrable_const 1).sub ((hξ.integrable k).const_mul σ)).add ir
-  have ik : Integrable (fun ω => κ + r ω) P := (integrable_const κ).add ir
-  have mm : ∀ k, StronglyMeasurable[G k] (ξ k) := fun k => hξ.1 k
-  have mlt : ∀ k c, MeasurableSet[G k] {ω | |ξ k ω| < c} := fun k c =>
-    mslt (mm k).measurable c
-  -- the part of the event that starts close to the boundary
-  have near : ∀ i, i ≤ n → ∀ A : Set Ω, MeasurableSet[G i] A →
-      (∀ ω ∈ A, |ξ i ω| < 1 ∧ 1 - κ ≤ |ξ i ω|) →
-      δ * P.real (A ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
-        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in A, (κ + r ω) ∂P := by
-    intro i hi A hA hA1
-    have mp : MeasurableSet[G i] {ω | 0 ≤ ξ i ω} :=
-      msge (mm i).measurable 0
-    have one : ∀ σ : ℝ, |σ| = 1 → ∀ B : Set Ω, MeasurableSet[G i] B → B ⊆ A →
-        (∀ ω ∈ B, σ * ξ i ω = |ξ i ω|) →
-        δ * P.real (B ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
-          ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in B, (κ + r ω) ∂P := by
-      intro σ hσ B hB hBA hs
-      have h1 := ruinL hξ hδ hη hσ mC hC (n - i) i (by omega) B hB fun ω hω => (hA1 ω (hBA hω)).1
-      refine le_trans (mul_le_mul_of_nonneg_left (measureReal_mono ?_) hδ.le) (h1.trans ?_)
-      · rintro ω ⟨a, s, j, b, c, d, -, e, g⟩
-        exact ⟨a, j, by omega, d, e, g⟩
-      · refine setIntegral_mono_on (ii σ i).integrableOn ik.integrableOn (G.le i _ hB) fun ω hω => ?_
-        have := (hA1 ω (hBA hω)).2
-        rw [hs ω hω]
-        linarith
-    refine split hδ (G.le i _ mp) ik ?_ ?_
-    · exact one 1 (by norm_num) _ (hA.inter mp) Set.inter_subset_left fun ω hω => by
-        rw [one_mul, abs_of_nonneg hω.2]
-    · exact one (-1) (by norm_num) _ (hA.diff mp) Set.diff_subset fun ω hω => by
-        rw [abs_of_neg (not_le.mp hω.2)]; ring
-  have pos : ∀ B : Set Ω, MeasurableSet B → 0 ≤ ∫ ω in B, (κ + r ω) ∂P := fun B hB =>
-    setIntegral_nonneg hB fun ω _ => by linarith [r0 ω]
-  have all : ∀ i, i ≤ n → (∀ B : Set Ω, MeasurableSet[G i] B → (∀ ω ∈ B, |ξ i ω| < 1 - κ) →
-      δ * P.real (B ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
-        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in B, (κ + r ω) ∂P) →
-      ∀ A : Set Ω, MeasurableSet[G i] A →
-      δ * P.real (A ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
-        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in A, (κ + r ω) ∂P := by
-    intro i hi hlow A hA
-    refine split hδ (G.le i _ (mlt i (1 - κ))) ik ?_ ?_
-    · exact hlow _ (hA.inter (mlt i (1 - κ))) fun ω hω => hω.2
-    refine split hδ (G.le i _ (mlt i 1)) ik ?_ ?_
-    · exact near i hi _ ((hA.diff (mlt i (1 - κ))).inter (mlt i 1)) fun ω hω =>
-        ⟨hω.2, not_lt.mp hω.1.2⟩
-    · have hE := (hA.diff (mlt i (1 - κ))).diff (mlt i 1)
-      refine le_of_eq_of_le ?_ (pos _ (G.le i _ hE))
-      convert mul_zero δ
-      convert measureReal_empty (μ := P)
-      ext ω
-      simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
-      rintro ⟨a, s, j, b, c, d, -, -, g⟩
-      exact a.2 (g i le_rfl (by omega))
-  induction q with
-  | zero =>
-    intro i hi A hA
-    refine all i (by omega) (fun B hB hB1 => ?_) A hA
-    refine le_of_eq_of_le ?_ (pos _ (G.le i _ hB))
-    convert mul_zero δ
-    convert measureReal_empty (μ := P)
-    ext ω
-    simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
-    rintro ⟨a, s, j, b, c, d, e, -, -⟩
-    have : s = i := by omega
-    rw [this] at e
-    linarith [hB1 ω a]
-  | succ q ih =>
-    intro i hi A hA
-    refine all i (by omega) (fun B hB hB1 => ?_) A hA
-    refine le_trans (mul_le_mul_of_nonneg_left (measureReal_mono ?_) hδ.le)
-      (ih (i + 1) (by omega) B (G.mono (Nat.le_succ i) _ hB))
-    rintro ω ⟨a, s, j, b, c, d, e, f, g⟩
-    have : s ≠ i := by
-      rintro rfl
-      linarith [hB1 ω a]
-    exact ⟨a, s, j, by omega, c, d, e, f, fun k h1 h2 => g k (by omega) h2⟩
-
-end disc
-
-private theorem lt_of_exit {Ω : Type} {X : ℝ≥0 → Ω → ℝ} {ω : Ω} {t : ℝ≥0}
-    (h : (t : ENNReal) < exitTime X ω) (u : ℝ≥0) (hu : u ≤ t) : |X u ω| < 1 := by
-  by_contra hc
-  have hle : exitTime X ω ≤ (u : ENNReal) := sInf_le ⟨u, rfl, not_lt.mp hc⟩
-  exact absurd (hle.trans (ENNReal.coe_le_coe.mpr hu)) (not_le.mpr h)
-
-private theorem floorg {N s : ℝ≥0} (hN : 0 < N) (n : ℕ) :
-    ⌊s / (N / ((2 ^ n : ℕ) : ℝ≥0))⌋₊ * (N / ((2 ^ n : ℕ) : ℝ≥0)) ≤ s ∧
-    (s : ℝ) - (⌊s / (N / ((2 ^ n : ℕ) : ℝ≥0))⌋₊ * (N / ((2 ^ n : ℕ) : ℝ≥0)) : ℝ≥0) ≤
-      ((N / ((2 ^ n : ℕ) : ℝ≥0) : ℝ≥0) : ℝ) := by
-  have h0 : 0 < N / ((2 ^ n : ℕ) : ℝ≥0) := div_pos hN (by positivity)
-  set d := N / ((2 ^ n : ℕ) : ℝ≥0) with hd
-  have a := Nat.floor_le (show 0 ≤ s / d from zero_le)
-  have b := (Nat.lt_floor_add_one (s / d)).le
-  rw [le_div_iff₀ h0] at a
-  rw [div_le_iff₀ h0] at b
-  refine ⟨a, ?_⟩
-  have b' : (s : ℝ) ≤ ((⌊s / d⌋₊ : ℝ) + 1) * d := by exact_mod_cast b
-  push_cast
-  linarith
-
-private theorem conv {x : ℝ≥0 → ℝ} (cx : Continuous x) {N : ℝ≥0} (hN : 0 < N) (s : ℝ≥0) :
-    Filter.Tendsto (fun n : ℕ => x (⌊s / (N / ((2 ^ n : ℕ) : ℝ≥0))⌋₊ * (N / ((2 ^ n : ℕ) : ℝ≥0))))
-      Filter.atTop (𝓝 (x s)) := by
-  refine (cx.tendsto s).comp ?_
-  rw [tendsto_iff_dist_tendsto_zero]
-  refine squeeze_zero (fun _ => dist_nonneg) (fun n => ?_) (mesh N)
-  obtain ⟨a, b⟩ := floorg (s := s) hN n
-  rw [NNReal.dist_eq, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr a))]
-  exact b
-
-private theorem horizon {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
-    {F : Filtration ℝ≥0 m} {X : ℝ≥0 → Ω → ℝ} (hX : Martingale X F P)
-    (hc : ∀ᵐ ω ∂P, Continuous fun t => X t ω) {κ δ e : ℝ} (hκ : 0 < κ) (he : 0 < e) (heδ : e < δ)
-    {N : ℝ≥0} (hN : 0 < N) :
-    P {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ N ∧ (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧
-      |X t ω| ≤ 1 - δ} ≤ ENNReal.ofReal ((κ + 3 * e) / (δ - e)) := by
-  let d : ℕ → ℝ≥0 := fun n => N / ((2 ^ n : ℕ) : ℝ≥0)
-  have dN : ∀ n, ((2 ^ n : ℕ) : ℝ≥0) * d n = N := fun n => grid_n N n
-  have d0 : ∀ n, 0 < d n := fun n => div_pos hN (by positivity)
-  let C : ℕ → Set Ω := fun n => {ω | ∃ k < 2 ^ n, e < |X ((k + 1 : ℕ) * d n) ω - X (k * d n) ω|}
-  have Xm : ∀ t, Measurable (X t) := fun t => ((hX.1 t).mono (F.le t)).measurable
-  have mC : ∀ n, MeasurableSet (C n) := fun n => by
-    have : C n = ⋃ k ∈ Finset.range (2 ^ n),
-        {ω | e < |X ((k + 1 : ℕ) * d n) ω - X (k * d n) ω|} := by
-      ext ω; simp [C]
-    rw [this]
-    exact Finset.measurableSet_biUnion _ fun k _ =>
-      measurableSet_lt measurable_const ((Xm _).sub (Xm _)).abs
-  have iN : Integrable (fun ω => 1 + |X N ω|) P := (integrable_const 1).add (hX.integrable N).abs
-  have lim : Filter.Tendsto (fun n => ∫ ω, (C n).indicator (fun ω => 1 + |X N ω|) ω ∂P)
-      Filter.atTop (𝓝 0) := by
-    have := tendsto_integral_of_dominated_convergence (μ := P)
-      (F := fun n ω => (C n).indicator (fun ω => 1 + |X N ω|) ω) (f := fun _ => (0 : ℝ))
-      (fun ω => 1 + |X N ω|) (fun n => (iN.indicator (mC n)).aestronglyMeasurable) iN
-      (fun n => Filter.Eventually.of_forall fun ω => by
-        rw [Real.norm_eq_abs, abs_of_nonneg (Set.indicator_nonneg (fun _ _ => by positivity) _)]
-        exact Set.indicator_le_self' (fun _ _ => by positivity) _) (by
-        filter_upwards [hc] with ω cω
-        refine tendsto_const_nhds.congr' ?_
-        filter_upwards [uc cω 0 N he] with n hn
-        rw [Set.indicator_of_notMem]
-        rintro ⟨k, hk, hk'⟩
-        have := hn k hk
-        rw [zero_add, zero_add] at this
-        exact absurd this (not_le.mpr hk'))
-    simpa using this
-  let D : ℕ → Set Ω := fun n => {ω | ∃ s j, 0 ≤ s ∧ s ≤ j ∧ j ≤ 2 ^ n ∧
-    1 - (κ + e) ≤ |X ((s : ℕ) * d n) ω| ∧ |X ((j : ℕ) * d n) ω| ≤ 1 - (δ - e) ∧
-        ∀ k : ℕ, 0 ≤ k → k ≤ j → |X (k * d n) ω| < 1}
-  have bD : ∀ᶠ n in Filter.atTop, P (D n) ≤ ENNReal.ofReal ((κ + 3 * e) / (δ - e)) := by
-    filter_upwards [lim.eventually (gt_mem_nhds he)] with n hn
-    have tm : Monotone fun k : ℕ => (k : ℝ≥0) * d n := fun a b hab => by
-      beta_reduce; gcongr
-    let G : Filtration ℕ m := ⟨fun k => F (k * d n), fun a b hab => F.mono (tm hab), fun k => F.le _⟩
-    have hξ : Martingale (fun (k : ℕ) ω => X (k * d n) ω) G P :=
-      ⟨fun k => hX.1 _, fun a b hab => hX.2 _ _ (tm hab)⟩
-    have key := ruinR hξ (κ := κ + e) (δ := δ - e) (η := e) (by linarith) (by linarith) he
-      (n := 2 ^ n) (mC n) (fun k hk ω h => ⟨k, hk, h⟩) (2 ^ n) 0 (by omega) Set.univ
-      MeasurableSet.univ
-    rw [Set.univ_inter, setIntegral_univ] at key
-    simp only [dN] at key
-    have eI : ∫ ω, (κ + e + (e + (C n).indicator (fun ω => 1 + |X N ω|) ω)) ∂P =
-        κ + e + (e + ∫ ω, (C n).indicator (fun ω => 1 + |X N ω|) ω ∂P) := by
-      have i2 := iN.indicator (mC n)
-      have i1 : Integrable (fun ω => e + (C n).indicator (fun ω => 1 + |X N ω|) ω) P :=
-        (integrable_const e).add i2
-      rw [integral_add (integrable_const _) i1, integral_add (integrable_const _) i2]
-      simp only [integral_const, probReal_univ, smul_eq_mul, one_mul]
-    rw [eI] at key
-    rw [← ofReal_measureReal]
-    refine ENNReal.ofReal_le_ofReal ?_
-    rw [le_div_iff₀ (by linarith), mul_comm]
-    refine le_trans key ?_
-    linarith
-  obtain ⟨n0, hn0⟩ := Filter.eventually_atTop.mp bD
-  have sub : {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ N ∧ (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧
-      |X t ω| ≤ 1 - δ} ≤ᵐ[P] ⋃ l : ℕ, ⋂ n ∈ Set.Ici l, D n := by
-    filter_upwards [hc] with ω cω
-    rintro ⟨s, t, h1, h2, h3, h4, h5⟩
-    have a1 := (conv cω.abs hN s).eventually (lt_mem_nhds (show 1 - (κ + e) < |X s ω| by linarith))
-    have a2 := (conv cω.abs hN t).eventually (gt_mem_nhds (show |X t ω| < 1 - (δ - e) by linarith))
-    obtain ⟨l, hl⟩ := Filter.eventually_atTop.mp (a1.and a2)
-    refine Set.mem_iUnion.mpr ⟨l, Set.mem_iInter₂.mpr fun n hn => ?_⟩
-    obtain ⟨b1, b2⟩ := hl n hn
-    have ft := (floorg (s := t) hN n).1
-    refine ⟨⌊s / d n⌋₊, ⌊t / d n⌋₊, Nat.zero_le _, ?_, ?_, b1.le, b2.le, fun k _ hk => ?_⟩
-    · exact Nat.floor_mono (by gcongr)
-    · refine Nat.floor_le_of_le ?_
-      rw [div_le_iff₀ (d0 n), dN]
-      exact h2
-    · refine lt_of_exit h3 _ (le_trans ?_ ft)
-      change (k : ℝ≥0) * d n ≤ ⌊t / d n⌋₊ * d n
-      gcongr
-  refine (measure_mono_ae sub).trans ?_
-  have mono : Monotone fun l : ℕ => ⋂ n ∈ Set.Ici l, D n := fun a b hab =>
-    Set.biInter_subset_biInter_left (Set.Ici_subset_Ici.mpr hab)
-  rw [mono.measure_iUnion]
-  refine iSup_le fun l => ?_
-  exact (measure_mono (Set.biInter_subset_of_mem (Set.mem_Ici.mpr (le_max_left l n0)))).trans
-    (hn0 _ (le_max_right l n0))
-
-private theorem fin : OMA.R_arxiv_1903_10072_R1_H1_R1.H3 := by
-  intro Ω m P _ F X hX hx κ δ hκ hδ
-  have hc : ∀ᵐ ω ∂P, Continuous fun t => X t ω := hx.mono fun ω h => h.2
-  have main : ∀ N : ℕ, P {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ ((N + 1 : ℕ) : ℝ≥0) ∧
-      (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧ |X t ω| ≤ 1 - δ} ≤
-      ENNReal.ofReal (κ / δ) := by
-    intro N
-    have lim : Filter.Tendsto (fun e : ℝ => ENNReal.ofReal ((κ + 3 * e) / (δ - e))) (𝓝[>] 0)
-        (𝓝 (ENNReal.ofReal (κ / δ))) := by
-      have h1 : ContinuousAt (fun e : ℝ => (κ + 3 * e) / (δ - e)) 0 :=
-        ContinuousAt.div (by fun_prop) (by fun_prop) (by simpa using hδ.ne')
-      have h2 := (ENNReal.continuous_ofReal.tendsto _).comp h1.tendsto
-      simp only [mul_zero, add_zero, sub_zero] at h2
-      exact h2.mono_left nhdsWithin_le_nhds
-    refine ge_of_tendsto lim ?_
-    filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (gt_mem_nhds hδ)] with e he he'
-    exact horizon hX hc hκ he he' (by positivity)
-  have cov : {ω | ∃ s t : Time, s < t ∧ (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧
-      |X t ω| ≤ 1 - δ} ⊆ ⋃ N : ℕ, {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ ((N + 1 : ℕ) : ℝ≥0) ∧
-      (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧ |X t ω| ≤ 1 - δ} := by
-    rintro ω ⟨s, t, h1, h2, h3, h4⟩
-    obtain ⟨N, hN⟩ := exists_nat_ge t
-    refine Set.mem_iUnion.mpr ⟨N, s, t, h1, hN.trans ?_, h2, h3, h4⟩
-    exact_mod_cast Nat.le_succ N
-  have mono : Monotone fun N : ℕ => {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ ((N + 1 : ℕ) : ℝ≥0) ∧
-      (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧ |X t ω| ≤ 1 - δ} := by
-    rintro a b hab ω ⟨s, t, h1, h2, h3⟩
-    refine ⟨s, t, h1, h2.trans ?_, h3⟩
-    exact_mod_cast Nat.succ_le_succ hab
-  refine (measure_mono cov).trans ?_
-  rw [mono.measure_iUnion]
-  exact iSup_le main
-
-end OMA.P_arxiv_1903_10072_R1_H1_R1_H3
-
-
-namespace OMA.R_arxiv_1903_10072_R1
-theorem track : H1 :=
-  OMA.R_arxiv_1903_10072_R1_H1_R1.main
-    OMA.P_arxiv_1903_10072_R1_H1_R1_H1.fin1
-    OMA.P_arxiv_1903_10072_R1_H1_R1_H1.fin2
-    OMA.P_arxiv_1903_10072_R1_H1_R1_H3.fin
-end OMA.R_arxiv_1903_10072_R1
-
 namespace Krylov
 open MeasureTheory ProbabilityTheory
 open scoped NNReal Topology ENNReal
@@ -6926,7 +4976,6 @@ theorem flip_law {H : ℝ≥0} (h : 0 < H) {B : ℝ≥0 → Ω → ℝ} (hB : Is
     (Y := B) ((flip_m H).comp bm).aemeasurable bm.aemeasurable).mpr
   intro I
   exact ((flip_pre h hB).hasLaw I).map_eq.trans (hB.hasLaw I).map_eq.symm
-
 
 noncomputable def inc (W : ℝ≥0 → Ω → ℝ) (q : ℝ≥0) (ω : Ω) : Path :=
   fun u => W (q + u) ω - W q ω
@@ -7213,7 +5262,7 @@ theorem fine (D : Dt P F W M X Y f g p K) (cW : ∀ᵐ ω ∂P, Continuous (fun 
   have r0 : 0 < r := by unfold r; positivity
   let J (n : ℕ) := {ω | ∃ i < 2^n, r < |W (q+(i+1 : ℕ)*h n) ω - W (q+i*h n) ω|}
   have jm (n) : MeasurableSet (J n) := by
-    simp only [J, Set.setOf_exists, Set.setOf_and]
+    simp only [J, Set.ofPred_exists, Set.ofPred_and]
     apply MeasurableSet.iUnion
     intro i
     have wm (t) := ((D.dW.aW t).mono (F.le t)).measurable
@@ -7264,6 +5313,820 @@ theorem fine (D : Dt P F W M X Y f g p K) (cW : ∀ᵐ ω ∂P, Continuous (fun 
 
 end Krylov
 
+namespace Krylov
+open MeasureTheory ProbabilityTheory OMA.P_arxiv_1903_10072_R1_H1_R1_H1
+open scoped NNReal Topology ENNReal
+variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K d : ℝ}
+
+/-- The one-step comparison with a barrier also works with a random initial level.
+No uniform null set over starting times is needed. -/
+theorem barrier (D : Dt P F W M X Y f g p K) (cW : ∀ᵐ ω ∂P, Continuous (fun t => W t ω))
+    (q : ℝ≥0) (z : Ω → ℝ) (hd : Sign d) (H : ℝ≥0) (h1 : H ≤ 1) :
+    ∀ᵐ ω ∂P, f (z ω) = 0 → 0 ≤ d * g (z ω) → d * z ω ≤ d * Y q ω →
+      d * z ω ≤ d * Y (q+H) ω := by
+  rcases eq_or_lt_of_le (show 0 ≤ H by positivity) with h|h
+  · subst H; simp
+  have aux (η : ℝ) (hη : 0 < η) : ∀ᵐ ω ∂P, f (z ω) = 0 → 0 ≤ d * g (z ω) →
+      d * z ω ≤ d * Y q ω → d * z ω ≤ d * Y (q+H) ω + η := by
+    rw [ae_iff, ← measureReal_eq_zero_iff (measure_ne_top _ _)]
+    refine le_antisymm (le_of_forall_pos_le_add ?_) measureReal_nonneg
+    intro ε he
+    rw [zero_add]
+    obtain ⟨l,n,J,nl,pj,good⟩ := fine D cW q h h1 hη he
+    refine le_trans (measureReal_mono ?_) pj
+    intro ω bad
+    by_contra ho
+    apply bad
+    intro fz gz hz
+    have bound (k : ℕ) (hk : k ≤ n) : d * z ω ≤ d * yp f g W Y q l k ω := by
+      induction k with
+      | zero => exact hz
+      | succ i ih =>
+        rw [yp_succ]
+        refine le_trans ?_ (up hd D.lf D.lg (ih (by omega)) le_rfl
+          (by rw [fz,mul_zero]) l.coe_nonneg ((good ω ho).2 i hk))
+        rw [fz,zero_mul,add_zero,mul_add,← mul_assoc]
+        exact le_add_of_nonneg_right (mul_nonneg gz l.coe_nonneg)
+    have err := (good ω ho).1 n le_rfl
+    rw [nl,abs_sub_comm] at err
+    have a := mul_le_mul_of_nonneg_left err (abs_nonneg d)
+    rw [← abs_mul,hd.abs,one_mul,mul_sub] at a
+    linarith only [bound n le_rfl, (abs_le.mp a).2]
+  have a := ae_all_iff.mpr fun i : ℕ =>
+    aux (1 / ((i : ℝ)+1)) (by positivity)
+  filter_upwards [a] with ω hw hf hg hz
+  refine le_of_forall_pos_le_add fun ε he => ?_
+  obtain ⟨i, hi⟩ := exists_nat_one_div_lt he
+  exact (hw i hf hg hz).trans (by gcongr)
+
+theorem frozen (D : Dt P F W M X Y f g p K) (cW : ∀ᵐ ω ∂P, Continuous (fun t => W t ω))
+    (q : ℝ≥0) :
+    ∀ᵐ ω ∂P, ∀ t : ℝ≥0, q ≤ t → t ≤ q+1 → f (Y q ω) = 0 → g (Y q ω) = 0 → Y t ω = Y q ω := by
+  let u (i : ℕ) := min (TopologicalSpace.denseSeq ℝ≥0 i) 1
+  have a : ∀ᵐ ω ∂P, ∀ i : ℕ, f (Y q ω) = 0 → g (Y q ω) = 0 → Y (q + u i) ω = Y q ω := by
+    refine ae_all_iff.mpr fun i => ?_
+    filter_upwards [barrier D cW q (Y q) (d := 1) (Or.inr rfl) (u i) (min_le_right _ _),
+      barrier D cW q (Y q) (d := -1) (Or.inl rfl) (u i) (min_le_right _ _)] with ω b c hf hg
+    linarith [b hf (by simp [hg]) le_rfl, c hf (by simp [hg]) le_rfl]
+  filter_upwards [a] with ω hw t lo hi hf hg
+  have same : (fun r : ℝ≥0 => Y (q + min r 1) ω) = (fun _ => Y q ω) :=
+    (TopologicalSpace.denseRange_denseSeq ℝ≥0).equalizer
+      ((D.cY ω).comp (continuous_const.add (continuous_id.min continuous_const)))
+      continuous_const (funext fun i => hw i hf hg)
+  have hh := congrFun same (t-q)
+  simpa only [min_eq_left (show t-q ≤ 1 by exact tsub_le_iff_right.mpr (by rwa [add_comm])),
+    add_tsub_cancel_of_le lo] using hh
+
+end Krylov
+
+namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H1
+section
+variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+
+/-- The increment of the driver is independent of the past. -/
+theorem indW {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P)
+    {u v : ℝ≥0} (huv : u ≤ v) {w : Ω → ℝ} (h1 : StronglyMeasurable[Filtration.natural W hW u] w) :
+    IndepFun w (fun ω => W v ω - W u ω) P := by
+  have ind := hB.toIsPreBrownianReal.indepFun_shift u
+  have hle : Filtration.natural W hW u ≤
+      MeasurableSpace.comap (fun ω (t : Set.Iic u) => W t ω) inferInstance := by
+    refine iSup₂_le fun j hj => ?_
+    rintro s ⟨t, ht, rfl⟩
+    refine ⟨(fun x : Set.Iic u → ℝ => x ⟨j, hj⟩) ⁻¹' t, measurable_pi_apply _ ?_, rfl⟩
+    exact ht
+  have h3 : IndepFun (fun ω t => W (u + t) ω - W u ω) w P := by
+    rw [IndepFun_iff_Indep] at ind ⊢
+    exact indep_of_indep_of_le_right ind (h1.measurable.comap_le.trans hle)
+  have h4 := h3.comp (φ := fun x : ℝ≥0 → ℝ => x (v - u)) (ψ := id)
+    (show Measurable fun x : ℝ≥0 → ℝ => x (v - u) from measurable_pi_apply (v - u)) measurable_id
+  have : ((fun x : ℝ≥0 → ℝ => x (v - u)) ∘ fun ω t => W (u + t) ω - W u ω) =
+      fun ω => W v ω - W u ω := by
+    funext ω; simp [add_tsub_cancel_of_le huv]
+  rw [this] at h4
+  exact h4.symm
+
+/-- The driver is not affine on two adjacent steps. -/
+theorem naff {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P)
+    (u : ℝ≥0) {h : ℝ≥0} (h0 : 0 < h) :
+    ∀ᵐ ω ∂P, W (u + h) ω - W u ω ≠ W (u + h + h) ω - W (u + h) ω := by
+  have aW := Filtration.stronglyAdapted_natural hW
+  have ind := indW hW hB (u := u + h) (v := u + h + h) le_self_add
+    (w := fun ω => W (u + h) ω - W u ω)
+    ((aW (u + h)).sub ((aW u).mono ((Filtration.natural W hW).mono le_self_add)))
+  have m1 : Measurable fun ω => W (u + h) ω - W u ω := (hW _).measurable.sub (hW _).measurable
+  have m2 : Measurable fun ω => W (u + h + h) ω - W (u + h) ω := (hW _).measurable.sub (hW _).measurable
+  have e := (indepFun_iff_map_prod_eq_prod_map_map m1.aemeasurable m2.aemeasurable).mp ind
+  have law : P.map (fun ω => W (u + h + h) ω - W (u + h) ω) =
+      gaussianReal 0 (nndist (u + h + h).1 (u + h).1) :=
+    (hB.toIsPreBrownianReal.hasLaw_sub (u + h + h) (u + h)).map_eq
+  have hv : nndist (u + h + h).1 (u + h).1 ≠ 0 := by
+    rw [ne_eq, nndist_eq_zero]
+    intro h1
+    have h2 : ((u + h + h : ℝ≥0) : ℝ) = ((u + h : ℝ≥0) : ℝ) := h1
+    push_cast at h2
+    have : (0 : ℝ) < h := h0
+    linarith
+  have : NullSingletonClass (P.map (fun ω => W (u + h + h) ω - W (u + h) ω)) := by
+    rw [law]; exact nullSingletonClass_gaussianReal hv
+  have md : MeasurableSet {x : ℝ × ℝ | x.1 = x.2} := measurableSet_eq_fun measurable_fst measurable_snd
+  have : IsProbabilityMeasure (P.map (fun ω => W (u + h + h) ω - W (u + h) ω)) :=
+    Measure.isProbabilityMeasure_map m2.aemeasurable
+  have z : (P.map fun ω => (W (u + h) ω - W u ω, W (u + h + h) ω - W (u + h) ω))
+      {x : ℝ × ℝ | x.1 = x.2} = 0 := by
+    rw [e, Measure.measure_prod_null md]
+    refine Filter.Eventually.of_forall fun x => ?_
+    have : Prod.mk x ⁻¹' {x : ℝ × ℝ | x.1 = x.2} = {x} := by
+      ext y; simp [eq_comm]
+    beta_reduce
+    rw [this]; simp
+  rw [Measure.map_apply (m1.prodMk m2) md] at z
+  exact measure_eq_zero_iff_ae_notMem.mp z
+
+/-- The auxiliary state is constant on an interval only at a level where both coefficients vanish. -/
+theorem constN {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ}
+    (D : Dt P F W M X Y f g p K) (hW : ∀ t, StronglyMeasurable (W t)) (hB : IsBrownianReal W P) :
+    ∀ᵐ ω ∂P, ∀ q s : ℝ≥0, q < s → (∀ u, q ≤ u → u ≤ s → Y u ω = Y q ω) →
+      f (Y q ω) = 0 ∧ g (Y q ω) = 0 := by
+  let d := TopologicalSpace.denseSeq ℝ≥0
+  let e : ℕ → ℝ≥0 := fun j => 1 / ((j : ℝ≥0) + 1)
+  have e0 : ∀ j, 0 < e j := fun j => by positivity
+  have a1 : ∀ᵐ ω ∂P, ∀ k j, (∀ r, d k ≤ r → r ≤ d k + e j → Y r ω = Y (d k) ω) →
+      M (d k + e j) ω - M (d k) ω = f (Y (d k) ω) * (W (d k + e j) ω - W (d k) ω) :=
+    ae_all_iff.mpr fun k => ae_all_iff.mpr fun j => D.rep le_self_add
+  have a2 : ∀ᵐ ω ∂P, ∀ k j, (∀ r, d k + e j ≤ r → r ≤ d k + e j + e j → Y r ω = Y (d k + e j) ω) →
+      M (d k + e j + e j) ω - M (d k + e j) ω =
+        f (Y (d k + e j) ω) * (W (d k + e j + e j) ω - W (d k + e j) ω) :=
+    ae_all_iff.mpr fun k => ae_all_iff.mpr fun j => D.rep le_self_add
+  have a3 : ∀ᵐ ω ∂P, ∀ k j, W (d k + e j) ω - W (d k) ω ≠
+      W (d k + e j + e j) ω - W (d k + e j) ω :=
+    ae_all_iff.mpr fun k => ae_all_iff.mpr fun j => naff hW hB _ (e0 j)
+  filter_upwards [a1, a2, a3] with ω h1 h2 h3 q s hqs hc
+  obtain ⟨k, hk⟩ := (TopologicalSpace.denseRange_denseSeq ℝ≥0).exists_mem_open isOpen_Ioo
+    (Set.nonempty_Ioo.mpr hqs)
+  have hk' : (d k : ℝ) < s := by exact_mod_cast hk.2
+  obtain ⟨j, hj⟩ := exists_nat_one_div_lt (show (0 : ℝ) < (s - d k) / 2 by linarith)
+  have ej : (e j : ℝ) = 1 / ((j : ℝ) + 1) := by simp [e]
+  have hs : d k + e j + e j ≤ s := by
+    rw [← NNReal.coe_le_coe]; push_cast; rw [ej]; linarith
+  have cst : ∀ r, d k ≤ r → r ≤ d k + e j + e j → Y r ω = Y q ω := fun r r1 r2 =>
+    hc r (hk.1.le.trans r1) (r2.trans hs)
+  have c0 := cst (d k) le_rfl (le_self_add.trans le_self_add)
+  have c1 := cst (d k + e j) le_self_add le_self_add
+  have c2 := cst (d k + e j + e j) (le_self_add.trans le_self_add) le_rfl
+  have b1 := h1 k j fun r r1 r2 => by rw [cst r r1 (r2.trans le_self_add), c0]
+  have b2 := h2 k j fun r r1 r2 => by rw [cst r (le_self_add.trans r1) r2, c1]
+  rw [c0] at b1
+  rw [c1] at b2
+  have ig : ∀ u v : ℝ≥0, d k ≤ u → u ≤ v → v ≤ d k + e j + e j →
+      (∫ r in (u : ℝ)..v, g (Y r.toNNReal ω)) = g (Y q ω) * ((v : ℝ) - u) := fun u v h1 h2 h3 => by
+    have : ∀ r ∈ Set.uIcc (u : ℝ) v, g (Y r.toNNReal ω) = g (Y q ω) := fun r hr => by
+      rw [Set.uIcc_of_le (by exact_mod_cast h2)] at hr
+      have r0 : 0 ≤ r := u.2.trans hr.1
+      rw [cst r.toNNReal (h1.trans (by rw [← NNReal.coe_le_coe, Real.coe_toNNReal r r0]; exact hr.1))
+        (le_trans (by rw [← NNReal.coe_le_coe, Real.coe_toNNReal r r0]; exact hr.2) h3)]
+    rw [intervalIntegral.integral_congr this, intervalIntegral.integral_const, smul_eq_mul, mul_comm]
+  have k1 := D.dY ω (d k) (d k + e j)
+  have k2 := D.dY ω (d k + e j) (d k + e j + e j)
+  rw [c0, c1, b1, ig _ _ le_rfl le_self_add le_self_add] at k1
+  rw [c1, c2, b2, ig _ _ le_self_add le_self_add le_rfl] at k2
+  push_cast at k1 k2
+  have ff : f (Y q ω) = 0 := by
+    have : f (Y q ω) * ((W (d k + e j) ω - W (d k) ω) -
+        (W (d k + e j + e j) ω - W (d k + e j) ω)) = 0 := by linarith
+    rcases mul_eq_zero.mp this with h | h
+    · exact h
+    · exact absurd (sub_eq_zero.mp h) (h3 k j)
+  refine ⟨ff, ?_⟩
+  rw [ff] at k1
+  have : g (Y q ω) * (e j : ℝ) = 0 := by linarith
+  rcases mul_eq_zero.mp this with h | h
+  · exact h
+  · exact absurd (by exact_mod_cast h) (e0 j).ne'
+
+end
+
+/-- After the auxiliary state is frozen the payoff has a uniform lower bound. -/
+theorem frozGain {κ : ℝ} (hκ : 0 < κ) : ∃ c : ℝ, 0 < c ∧
+    ∀ {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+      {W : ℝ≥0 → Ω → ℝ} (hW : ∀ t, StronglyMeasurable (W t)), IsBrownianReal W P →
+      ∀ {M X' Y' X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ},
+      Dt P (Filtration.natural W hW) W M X' Y' f g p K →
+      (∀ᵐ ω ∂P, ∀ t, X' t ω = X t ω ∧ Y' t ω = Y t ω) →
+      B.BM P (Filtration.natural W hW) X →
+      (∀ s : ℝ≥0, ∀ᵐ ω ∂P, ∀ t : ℝ≥0, s ≤ t → t ≤ s+1 → f (Y s ω) = 0 → g (Y s ω) = 0 → Y t ω = Y s ω) →
+      ∀ (q : ℝ≥0) (A : Ω → Prop), Ae P (Filtration.natural W hW) q A →
+      (∀ ω, A ω → (f (Y' q ω) = 0 ∧ g (Y' q ω) = 0) ∧ |X' q ω| ≤ 1 - κ / 2 ∧
+        ∀ r ≤ q, |X' r ω| < 1) →
+      ENNReal.ofReal c * P {ω | A ω} ≤ ∫⁻ ω in {ω | A ω}, Pay X Y p ω ∂P := by
+  set B : ℝ := min κ 1 / 16 with hB
+  have mk0 : 0 < min κ 1 := lt_min hκ one_pos
+  have B0 : 0 < B := by positivity
+  have B1 : 16 * B ≤ κ := by rw [hB]; linarith [min_le_left κ 1]
+  have B2 : 16 * B ≤ 1 := by rw [hB]; linarith [min_le_right κ 1]
+  obtain ⟨c0, hc0, tube⟩ := OMA.P_arxiv_1903_10072_R1_H1_R1_H1.B.tubeC (K := 6) (B := B) (by norm_num) B0
+  refine ⟨1 / 8 * c0, by positivity, ?_⟩
+  intro Ω m P _ W hW _ M X' Y' X Y f g p K D hae bmX hfr q A hA hAp
+  classical
+  refine pieces (fun ω => ((⌊X' q ω / B⌋ : ℤ), decide (p (Y' q ω) = 1))) ?_ ?_
+  all_goals rintro ⟨z, b⟩
+  all_goals
+    have hT : Ae P (Filtration.natural W hW) q fun ω => A ω ∧
+        ((⌊X' q ω / B⌋ : ℤ), decide (p (Y' q ω) = 1)) = (z, b) := by
+      have s1 : MeasurableSet {x : ℝ | ⌊x / B⌋ = z} :=
+        (Int.measurable_floor.comp (measurable_id.div_const B)) (measurableSet_singleton z)
+      have s2 : MeasurableSet {y : ℝ | decide (p y = 1) = b} := by
+        have s3 : MeasurableSet {y : ℝ | p y = 1} := D.dX.cm (measurableSet_singleton 1)
+        cases b
+        · convert s3.compl using 1
+          ext y; simp
+        · convert s3 using 1
+          ext y; simp
+      refine (hA.and ((Ae.pre (D.dX.aN q) s1).and (Ae.pre (D.aY q) s2))).congr fun ω => ?_
+      simp only [Set.mem_setOf_eq, Prod.mk.injEq]
+  · exact hT.nm
+  · set T : Ω → Prop := fun ω => A ω ∧
+        ((⌊X' q ω / B⌋ : ℤ), decide (p (Y' q ω) = 1)) = (z, b) with hTd
+    by_cases hne : ∃ ω, T ω
+    swap
+    · have : {ω | T ω} = ∅ := by
+        ext ω; simp only [Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
+        exact fun h => hne ⟨ω, h⟩
+      rw [this]; simp
+    set x : ℝ := z * B with hx
+    set σ : ℝ := if b then 1 else -1 with hσ
+    have σ1 : σ = -1 ∨ σ = 1 := by cases b <;> simp [hσ]
+    have cell : ∀ ω, T ω → x ≤ X' q ω ∧ X' q ω < x + B ∧ p (Y' q ω) = σ := by
+      rintro ω ⟨-, h⟩
+      obtain ⟨h1, h2⟩ := Prod.mk.inj h
+      obtain ⟨h3, h4⟩ := Int.floor_eq_iff.mp h1
+      rw [le_div_iff₀ B0] at h3
+      rw [div_lt_iff₀ B0] at h4
+      refine ⟨h3, by rw [hx]; linarith, ?_⟩
+      cases b
+      · have : p (Y' q ω) ≠ 1 := by simpa using h2
+        rw [hσ]; simpa using (D.hp (Y' q ω)).resolve_right this
+      · rw [hσ]; simpa using h2
+    have xb : |x| ≤ 1 - 7 * B := by
+      obtain ⟨ω, hω⟩ := hne
+      obtain ⟨h1, h2, -⟩ := cell ω hω
+      have h3 := abs_le.mp (hAp ω hω.1).2.1
+      exact abs_le.mpr ⟨by linarith, by linarith⟩
+    have xb' := abs_le.mp xb
+    let ψ : ℝ≥0 → ℝ := fun u => min (2 * (u : ℝ)) 1 * (-σ / 2 - x)
+    have dl : |-σ / 2 - x| ≤ 3 := by
+      rcases σ1 with h | h <;> rw [h] <;> exact abs_le.mpr ⟨by linarith, by linarith⟩
+    obtain ⟨A0, mA0, eA0⟩ := hT
+    have PT : P {ω | T ω} = P A0 := measure_congr (by
+      filter_upwards [eA0] with ω hω using propext hω)
+    obtain ⟨A1, s1, m1, p1, t1⟩ := tube bmX q mA0 ψ (by simp [ψ]) (fun u v huv hv => by
+      have h1 : (u : ℝ) ≤ v := by exact_mod_cast huv
+      have h2 : |min (2 * (v : ℝ)) 1 - min (2 * (u : ℝ)) 1| ≤ 2 * ((v : ℝ) - u) := by
+        rcases le_total (2 * (v : ℝ)) 1 with h | h <;> rcases le_total (2 * (u : ℝ)) 1 with h' | h'
+        all_goals first
+          | rw [min_eq_left h] | rw [min_eq_right h]
+        all_goals first
+          | rw [min_eq_left h'] | rw [min_eq_right h']
+        all_goals exact abs_le.mpr ⟨by linarith, by linarith⟩
+      simp only [ψ]
+      rw [← sub_mul, abs_mul]
+      calc _ ≤ 2 * ((v : ℝ) - u) * 3 := mul_le_mul h2 dl (abs_nonneg _) (by linarith)
+        _ = _ := by ring)
+    have good : ∀ᵐ ω ∂P, ω ∈ A1 → T ω ∧ ENNReal.ofReal (1 / 8) ≤ Pay X Y p ω := by
+      filter_upwards [eA0, hae, hfr q, bmX.cont] with ω h1 h2 h3 h4 hω
+      have hTω : T ω := h1.mpr (s1 hω)
+      refine ⟨hTω, ?_⟩
+      have tb := t1 ω hω h4
+      obtain ⟨c1, c2, c3⟩ := cell ω hTω
+      obtain ⟨d1, d2, d3⟩ := hAp ω hTω.1
+      rw [(h2 q).1] at c1 c2
+      rw [(h2 q).2] at c3 d1
+      have cY : Continuous fun t => Y t ω := by
+        have : (fun t => Y t ω) = fun t => Y' t ω := funext fun t => (h2 t).2.symm
+        rw [this]; exact D.cY ω
+      have pos : ∀ u ≤ (1 : ℝ≥0), |X (q + u) ω - (x + ψ u)| ≤ 3 * B := fun u hu => by
+        have := abs_le.mp (tb u hu)
+        exact abs_le.mpr ⟨by linarith, by linarith⟩
+      have key := payLow (p := p) (X := X) (Y := Y) D.dX.cm D.hp (ω := ω) (q := q) (s := -σ) (a := 1 / 4)
+        (by rcases σ1 with h | h <;> rw [h] <;> norm_num) (by norm_num) h4 cY
+        (fun r hr => by rw [← (h2 r).1]; exact d3 r hr)
+        (fun u hu => by
+          have h5 := abs_le.mp (pos u hu)
+          have m0 : 0 ≤ min (2 * (u : ℝ)) 1 := le_min (by positivity) zero_le_one
+          have m1 : min (2 * (u : ℝ)) 1 ≤ 1 := min_le_right _ _
+          have h6 : |x + ψ u| ≤ 1 - 7 * B := by
+            simp only [ψ]
+            set t := min (2 * (u : ℝ)) 1
+            have e : x + t * (-σ / 2 - x) = (1 - t) * x + t * (-σ / 2) := by ring
+            have y1 : -(1 - 7 * B) ≤ -σ / 2 ∧ -σ / 2 ≤ 1 - 7 * B := by
+              rcases σ1 with h | h <;> rw [h] <;> constructor <;> linarith
+            rw [e]
+            exact abs_le.mpr ⟨by nlinarith [mul_le_mul_of_nonneg_left xb'.1 (sub_nonneg.mpr m1),
+              mul_le_mul_of_nonneg_left y1.1 m0], by
+              nlinarith [mul_le_mul_of_nonneg_left xb'.2 (sub_nonneg.mpr m1),
+              mul_le_mul_of_nonneg_left y1.2 m0]⟩
+          have h7 := abs_le.mp h6
+          exact abs_lt.mpr ⟨by linarith, by linarith⟩)
+        (fun u hu hu' => by
+          have h5 := abs_le.mp (pos u hu')
+          have : ψ u = -σ / 2 - x := by
+            simp only [ψ]; rw [min_eq_right (by linarith), one_mul]
+          rw [this] at h5
+          rcases σ1 with h | h <;> rw [h] at h5 ⊢ <;> linarith)
+      refine le_trans (ENNReal.ofReal_le_ofReal (le_of_eq ?_)) key
+      have ee : ∀ t ∈ Set.uIcc ((q : ℝ) + 1 / 2) ((q : ℝ) + 1),
+          1 / 4 * ((1 - -σ * p (Y t.toNNReal ω)) / 2) = 1 / 4 := fun t ht => by
+        rw [Set.uIcc_of_le (by linarith)] at ht
+        have q0 : (0 : ℝ) ≤ q := q.2
+        have t0 : 0 ≤ t := by linarith [ht.1]
+        have hqt : q ≤ t.toNNReal := by
+          rw [← NNReal.coe_le_coe, Real.coe_toNNReal t t0]; linarith [ht.1]
+        have hut : t.toNNReal ≤ q+1 := by
+          rw [← NNReal.coe_le_coe, Real.coe_toNNReal t t0]; push_cast; exact ht.2
+        rw [h3 t.toNNReal hqt hut d1.1 d1.2, c3]
+        rcases σ1 with h | h <;> rw [h] <;> norm_num
+      rw [intervalIntegral.integral_congr ee, intervalIntegral.integral_const, smul_eq_mul]
+      ring
+    calc ENNReal.ofReal (1 / 8 * c0) * P {ω | T ω}
+        = ENNReal.ofReal (1 / 8) * ENNReal.ofReal (c0 * P.real A0) := by
+          rw [PT, ← ofReal_measureReal, ← ENNReal.ofReal_mul (by positivity),
+            ← ENNReal.ofReal_mul (by positivity), mul_assoc]
+      _ ≤ ENNReal.ofReal (1 / 8) * P A1 := by
+          gcongr
+          rw [← ofReal_measureReal (μ := P) (s := A1)]
+          exact ENNReal.ofReal_le_ofReal p1
+      _ = ∫⁻ _ in A1, ENNReal.ofReal (1 / 8) ∂P := by rw [setLIntegral_const]
+      _ ≤ ∫⁻ ω in A1, Pay X Y p ω ∂P := by
+          refine lintegral_mono_ae ?_
+          rw [ae_restrict_iff' m1]
+          filter_upwards [good] with ω hω h using (hω h).2
+      _ ≤ ∫⁻ ω in {ω | T ω}, Pay X Y p ω ∂P := by
+          refine lintegral_mono_set' ?_
+          filter_upwards [good] with ω hω h using (hω h).1
+
+theorem fin2 : OMA.R_arxiv_1903_10072_R1_H1_R1.H2 := by
+  intro Ω m P _ W hW hB κ hκ
+  obtain ⟨c, hc, gain⟩ := frozGain hκ
+  refine ⟨ENNReal.ofReal c * ENNReal.ofReal κ,
+    ENNReal.mul_pos (ENNReal.ofReal_pos.mpr hc).ne' (ENNReal.ofReal_pos.mpr hκ).ne',
+    ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top, ?_⟩
+  intro p f g pm hp hL X Y hY hX hpay
+  obtain ⟨K, M, X', Y', D, hae⟩ := mk hW hB pm hp hL hY hX
+  have hfr (s : ℝ≥0) : ∀ᵐ ω ∂P, ∀ t : ℝ≥0, s ≤ t → t ≤ s+1 →
+      f (Y s ω) = 0 → g (Y s ω) = 0 → Y t ω = Y s ω := by
+    filter_upwards [hae, Krylov.frozen D hB.cont s] with ω ew he
+    simpa only [(ew.1 _).2] using he
+  obtain ⟨bmX, -⟩ := OMA.P_arxiv_1903_10072_R1_H1_R1_H1.B.ofIto (fun t ω => hp (Y t ω)) hX
+  have cN := constN D hW hB
+  have cf : Continuous f := hL.choose_spec.1.continuous
+  have cg : Continuous g := hL.choose_spec.2.1.continuous
+  let d := TopologicalSpace.denseSeq ℝ≥0
+  let A : ℕ → Ω → Prop := fun i ω => (f (Y' (d i) ω) = 0 ∧ g (Y' (d i) ω) = 0) ∧
+    |X' (d i) ω| ≤ 1 - κ / 2 ∧ ∀ r ≤ d i, |X' r ω| < 1
+  have aeA : ∀ i, Ae P (Filtration.natural W hW) (d i) (A i) := by
+    intro i
+    have s1 : MeasurableSet {y : ℝ | f y = 0 ∧ g y = 0} :=
+      ((isClosed_eq cf continuous_const).inter (isClosed_eq cg continuous_const)).measurableSet
+    have s2 : MeasurableSet {x : ℝ | |x| ≤ 1 - κ / 2} := measurableSet_le measurable_abs measurable_const
+    exact (Ae.pre (D.aY _) s1).and ((Ae.pre (D.dX.aN _) s2).and (aeIn D.cX D.dX.aN _))
+  have adA : ∀ (i : ℕ) (B : Ω → Prop), Ae P (Filtration.natural W hW) (d i) B →
+      Ad P (Filtration.natural W hW) (fun _ => d i) B := by
+    intro i B hB t
+    by_cases h : d i ≤ t
+    · exact (hB.mono h).congr fun ω => by simp [h]
+    · exact (Ae.const False).congr fun ω => by simp [h]
+  have main := firstU (P := P) (F := Filtration.natural W hW) (S := fun i _ => d i) (A := A)
+    (G := Pay X Y p) (c := ENNReal.ofReal c) (fun i => adA i _ (aeA i)) (by
+      intro i A' hA' ad
+      refine gain hW hB D (hae.mono fun ω h => h.1) bmX hfr (d i) A' ?_ fun ω h => hA' ω h
+      exact (ad (d i)).congr fun ω => by simp)
+  have e : payoff P X (fun _ _ => 1) (fun t ω => p (Y t ω)) = ∫⁻ ω, Pay X Y p ω ∂P := rfl
+  rw [e] at hpay
+  have h1 : P {ω | ∃ i, A i ω} ≤ ENNReal.ofReal κ :=
+    (ENNReal.mul_le_mul_iff_right (ENNReal.ofReal_pos.mpr hc).ne' ENNReal.ofReal_ne_top).mp
+      (main.trans hpay)
+  refine (measure_mono_ae ?_).trans h1
+  filter_upwards [hae, cN] with ω h2 h3
+  rintro ⟨q, s, hqs, hs, hx, hy⟩
+  have eY : ∀ t, Y' t ω = Y t ω := fun t => (h2.1 t).2
+  have eX : ∀ t, X' t ω = X t ω := fun t => (h2.1 t).1
+  have hc : ∀ u, q ≤ u → u ≤ s → Y' u ω = Y' q ω := fun u a b => by rw [eY, eY]; exact hy u a b
+  have hO : IsOpen {r | |X' r ω| < 1 - κ / 2} := isOpen_lt (D.cX ω).abs continuous_const
+  obtain ⟨u, hu, hsub⟩ := exists_Ico_subset_of_mem_nhds
+    (hO.mem_nhds (show |X' q ω| < 1 - κ / 2 by rw [eX]; linarith)) ⟨s, hqs⟩
+  obtain ⟨i, hi⟩ := (TopologicalSpace.denseRange_denseSeq ℝ≥0).exists_mem_open
+    isOpen_Ioo (Set.nonempty_Ioo.mpr (lt_min hu hqs) : (Set.Ioo q (min u s)).Nonempty)
+  have i1 : d i < u := hi.2.trans_le (min_le_left _ _)
+  have i2 : d i < s := hi.2.trans_le (min_le_right _ _)
+  refine ⟨i, ?_, (hsub ⟨hi.1.le, i1⟩).le, fun r hr => ?_⟩
+  · have : Y' (d i) ω = Y' q ω := hc _ hi.1.le i2.le
+    change f (Y' (d i) ω) = 0 ∧ g (Y' (d i) ω) = 0
+    rw [this]
+    exact h3 q s hqs hc
+  · rw [eX]; exact lt_of_exit hs r (hr.trans i2.le)
+
+end OMA.P_arxiv_1903_10072_R1_H1_R1_H1
+namespace OMA.P_arxiv_1903_10072_R1_H1_R1_H3
+open OMA.P_arxiv_1903_10072_R1_H1_R1_H1.B (grid_n mesh uc)
+open OMA.P_arxiv_1903_10072_R1_H1_R1_H1 (lt_of_exit)
+
+section disc
+private theorem mslt {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
+    MeasurableSet {ω | |f ω| < c} := measurableSet_lt hf.abs measurable_const
+
+private theorem msle {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
+    MeasurableSet {ω | |f ω| ≤ c} := measurableSet_le hf.abs measurable_const
+
+variable {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+  {G : Filtration ℕ m} {ξ : ℕ → Ω → ℝ}
+
+private theorem msgt {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
+    MeasurableSet {ω | c < f ω} := measurableSet_lt measurable_const hf
+
+private theorem msge {Ω : Type} {m0 : MeasurableSpace Ω} {f : Ω → ℝ} (hf : Measurable f) (c : ℝ) :
+    MeasurableSet {ω | c ≤ f ω} := measurableSet_le measurable_const hf
+
+private theorem split {A S D : Set Ω} {φ : Ω → ℝ} {δ : ℝ} (hδ : 0 < δ) (hS : MeasurableSet S)
+    (hφ : Integrable φ P)
+    (h1 : δ * P.real ((A ∩ S) ∩ D) ≤ ∫ ω in A ∩ S, φ ω ∂P)
+    (h2 : δ * P.real ((A \ S) ∩ D) ≤ ∫ ω in A \ S, φ ω ∂P) :
+    δ * P.real (A ∩ D) ≤ ∫ ω in A, φ ω ∂P := by
+  have e1 := integral_inter_add_sdiff (μ := P) (s := A) hS hφ.integrableOn
+  have e2 : A ∩ D ⊆ ((A ∩ S) ∩ D) ∪ ((A \ S) ∩ D) := by
+    rintro ω ⟨a, b⟩
+    by_cases h : ω ∈ S
+    · exact Or.inl ⟨⟨a, h⟩, b⟩
+    · exact Or.inr ⟨⟨a, h⟩, b⟩
+  have e3 : P.real (A ∩ D) ≤ P.real ((A ∩ S) ∩ D) + P.real ((A \ S) ∩ D) :=
+    (measureReal_mono e2).trans (measureReal_union_le _ _)
+  have := mul_le_mul_of_nonneg_left e3 hδ.le
+  rw [mul_add] at this
+  linarith
+
+private theorem swap (hξ : Martingale ξ G P) {i j : ℕ} (hij : i ≤ j) {A : Set Ω}
+    (hA : MeasurableSet[G i] A) {r : Ω → ℝ} (hr : Integrable r P) (σ : ℝ) :
+    ∫ ω in A, (1 - σ * ξ i ω + r ω) ∂P = ∫ ω in A, (1 - σ * ξ j ω + r ω) ∂P := by
+  have h1 := hξ.setIntegral_eq hij hA
+  have key : ∀ k, ∫ ω in A, (1 - σ * ξ k ω + r ω) ∂P =
+      (∫ ω in A, (1 + r ω) ∂P) - σ * ∫ ω in A, ξ k ω ∂P := fun k => by
+    rw [← integral_const_mul, ← integral_sub]
+    · exact integral_congr_ae (Filter.Eventually.of_forall fun ω => by beta_reduce; ring)
+    · exact ((integrable_const 1).add hr).integrableOn
+    · exact ((hξ.integrable k).const_mul σ).integrableOn
+  rw [key, key, h1]
+
+private theorem ruinL (hξ : Martingale ξ G P) {δ η σ : ℝ} (hδ : 0 < δ) (hη : 0 < η)
+    (hσ : |σ| = 1) {n : ℕ} {C : Set Ω} (mC : MeasurableSet C)
+    (hC : ∀ k < n, ∀ ω, η < |ξ (k + 1) ω - ξ k ω| → ω ∈ C) (q : ℕ) :
+    ∀ i, i + q = n → ∀ A : Set Ω, MeasurableSet[G i] A → (∀ ω ∈ A, |ξ i ω| < 1) →
+      δ * P.real (A ∩ {ω | ∃ j, i ≤ j ∧ j ≤ n ∧ |ξ j ω| ≤ 1 - δ ∧
+        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤
+      ∫ ω in A, (1 - σ * ξ i ω + (η + C.indicator (fun ω => 1 + |ξ n ω|) ω)) ∂P := by
+  set r : Ω → ℝ := fun ω => η + C.indicator (fun ω => 1 + |ξ n ω|) ω with hr
+  have r0 : ∀ ω, η ≤ r ω := fun ω => le_add_of_nonneg_right
+    (Set.indicator_nonneg (fun _ _ => by positivity) _)
+  have ir : Integrable r P := (integrable_const η).add
+    (((integrable_const (1 : ℝ)).add (hξ.integrable n).abs).indicator mC)
+  have sx : ∀ k ω, σ * ξ k ω ≤ |ξ k ω| := fun k ω => by
+    have := le_abs_self (σ * ξ k ω); rwa [abs_mul, hσ, one_mul] at this
+  have ii : ∀ k, Integrable (fun ω => 1 - σ * ξ k ω + r ω) P := fun k =>
+    ((integrable_const 1).sub ((hξ.integrable k).const_mul σ)).add ir
+  have mm : ∀ k, StronglyMeasurable[G k] (ξ k) := fun k => hξ.1 k
+  have mle : ∀ k c, MeasurableSet[G k] {ω | |ξ k ω| ≤ c} := fun k c =>
+    msle (mm k).measurable c
+  have mlt : ∀ k c, MeasurableSet[G k] {ω | |ξ k ω| < c} := fun k c =>
+    mslt (mm k).measurable c
+  induction q with
+  | zero =>
+    intro i hi A hA hA1
+    have hin : i = n := by omega
+    subst hin
+    refine split hδ (G.le i _ (mle i (1 - δ))) (ii i) ?_ ?_
+    · have mA := G.le i _ (hA.inter (mle i (1 - δ)))
+      calc _ ≤ δ * P.real (A ∩ {ω | |ξ i ω| ≤ 1 - δ}) :=
+            mul_le_mul_of_nonneg_left (measureReal_mono Set.inter_subset_left) hδ.le
+        _ = ∫ ω in A ∩ {ω | |ξ i ω| ≤ 1 - δ}, δ ∂P := by
+            rw [setIntegral_const, smul_eq_mul, mul_comm]
+        _ ≤ _ := setIntegral_mono_on (integrable_const δ).integrableOn (ii i).integrableOn mA
+            fun ω hω => by
+              have h1 : |ξ i ω| ≤ 1 - δ := hω.2
+              linarith [sx i ω, r0 ω]
+    · have mA := G.le i _ (hA.diff (mle i (1 - δ)))
+      have : (A \ {ω | |ξ i ω| ≤ 1 - δ}) ∩ {ω | ∃ j, i ≤ j ∧ j ≤ i ∧ |ξ j ω| ≤ 1 - δ ∧
+        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1} = ∅ := by
+        ext ω
+        simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
+        rintro ⟨⟨-, a⟩, j, b, c, d, -⟩
+        exact a (by rw [le_antisymm c b] at d; exact d)
+      rw [this, measureReal_empty, mul_zero]
+      exact setIntegral_nonneg mA fun ω hω => by
+        linarith [sx i ω, r0 ω, hA1 ω hω.1]
+  | succ q ih =>
+    intro i hi A hA hA1
+    refine split hδ (G.le i _ (mle i (1 - δ))) (ii i) ?_ ?_
+    · have mA := G.le i _ (hA.inter (mle i (1 - δ)))
+      calc _ ≤ δ * P.real (A ∩ {ω | |ξ i ω| ≤ 1 - δ}) :=
+            mul_le_mul_of_nonneg_left (measureReal_mono Set.inter_subset_left) hδ.le
+        _ = ∫ ω in A ∩ {ω | |ξ i ω| ≤ 1 - δ}, δ ∂P := by
+            rw [setIntegral_const, smul_eq_mul, mul_comm]
+        _ ≤ _ := setIntegral_mono_on (integrable_const δ).integrableOn (ii i).integrableOn mA
+            fun ω hω => by
+              have h1 : |ξ i ω| ≤ 1 - δ := hω.2
+              linarith [sx i ω, r0 ω]
+    · have hB : MeasurableSet[G i] (A \ {ω | |ξ i ω| ≤ 1 - δ}) := hA.diff (mle i (1 - δ))
+      set B := A \ {ω | |ξ i ω| ≤ 1 - δ} with hBd
+      have hB' : MeasurableSet[G (i + 1)] B := G.mono (Nat.le_succ i) _ hB
+      rw [swap hξ (Nat.le_succ i) hB ir σ]
+      refine split hδ (G.le (i + 1) _ (mlt (i + 1) 1)) (ii (i + 1)) ?_ ?_
+      · refine le_trans (mul_le_mul_of_nonneg_left (measureReal_mono ?_) hδ.le)
+          (ih (i + 1) (by omega) (B ∩ {ω | |ξ (i + 1) ω| < 1}) (hB'.inter (mlt _ 1))
+            fun ω hω => hω.2)
+        rintro ω ⟨a, j, b, c, d, e⟩
+        have hij : i ≠ j := by
+          rintro rfl
+          exact a.1.2 d
+        exact ⟨a, j, by omega, c, d, fun k h1 h2 => e k (by omega) h2⟩
+      · have hE : MeasurableSet[G (i + 1)] (B \ {ω | |ξ (i + 1) ω| < 1}) := hB'.diff (mlt _ 1)
+        set E := B \ {ω | |ξ (i + 1) ω| < 1} with hEd
+        have : E ∩ {ω | ∃ j, i ≤ j ∧ j ≤ n ∧ |ξ j ω| ≤ 1 - δ ∧
+            ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1} = ∅ := by
+          ext ω
+          simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
+          rintro ⟨a, j, b, c, d, e⟩
+          have hij : i ≠ j := by
+            rintro rfl
+            exact a.1.2 d
+          exact a.2 (e (i + 1) (by omega) (by omega))
+        rw [this, measureReal_empty, mul_zero]
+        have mS : MeasurableSet[G (i + 1)] {ω | 1 + η < σ * ξ (i + 1) ω} :=
+          msgt ((mm (i + 1)).measurable.const_mul σ) _
+        rw [← integral_inter_add_sdiff (μ := P) (s := E) (G.le (i + 1) _ mS) (ii (i + 1)).integrableOn]
+        refine add_nonneg ?_ ?_
+        · rw [swap hξ (show i + 1 ≤ n by omega) (hE.inter mS) ir σ]
+          refine setIntegral_nonneg (G.le _ _ (hE.inter mS)) fun ω hω => ?_
+          have h1 : 1 + η < σ * ξ (i + 1) ω := hω.2
+          have h2 : ω ∈ C := hC i (by omega) ω (by
+            have h3 := sx i ω
+            have h4 := hA1 ω hω.1.1.1
+            have h5 : σ * (ξ (i + 1) ω - ξ i ω) ≤ |ξ (i + 1) ω - ξ i ω| := by
+              have := le_abs_self (σ * (ξ (i + 1) ω - ξ i ω)); rwa [abs_mul, hσ, one_mul] at this
+            linarith)
+          simp only [r, Set.indicator_of_mem h2]
+          linarith [sx n ω]
+        · refine setIntegral_nonneg (G.le _ _ (hE.diff mS)) fun ω hω => ?_
+          have h1 : σ * ξ (i + 1) ω ≤ 1 + η := not_lt.mp hω.2
+          linarith [r0 ω]
+
+private theorem ruinR (hξ : Martingale ξ G P) {κ δ η : ℝ} (hκ : 0 < κ) (hδ : 0 < δ) (hη : 0 < η)
+    {n : ℕ} {C : Set Ω} (mC : MeasurableSet C)
+    (hC : ∀ k < n, ∀ ω, η < |ξ (k + 1) ω - ξ k ω| → ω ∈ C) (q : ℕ) :
+    ∀ i, i + q = n → ∀ A : Set Ω, MeasurableSet[G i] A →
+      δ * P.real (A ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
+        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤
+      ∫ ω in A, (κ + (η + C.indicator (fun ω => 1 + |ξ n ω|) ω)) ∂P := by
+  set r : Ω → ℝ := fun ω => η + C.indicator (fun ω => 1 + |ξ n ω|) ω with hr
+  have r0 : ∀ ω, η ≤ r ω := fun ω => le_add_of_nonneg_right
+    (Set.indicator_nonneg (fun _ _ => by positivity) _)
+  have ir : Integrable r P := (integrable_const η).add
+    (((integrable_const (1 : ℝ)).add (hξ.integrable n).abs).indicator mC)
+  have ii : ∀ (σ : ℝ) k, Integrable (fun ω => 1 - σ * ξ k ω + r ω) P := fun σ k =>
+    ((integrable_const 1).sub ((hξ.integrable k).const_mul σ)).add ir
+  have ik : Integrable (fun ω => κ + r ω) P := (integrable_const κ).add ir
+  have mm : ∀ k, StronglyMeasurable[G k] (ξ k) := fun k => hξ.1 k
+  have mlt : ∀ k c, MeasurableSet[G k] {ω | |ξ k ω| < c} := fun k c =>
+    mslt (mm k).measurable c
+  -- the part of the event that starts close to the boundary
+  have near : ∀ i, i ≤ n → ∀ A : Set Ω, MeasurableSet[G i] A →
+      (∀ ω ∈ A, |ξ i ω| < 1 ∧ 1 - κ ≤ |ξ i ω|) →
+      δ * P.real (A ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
+        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in A, (κ + r ω) ∂P := by
+    intro i hi A hA hA1
+    have mp : MeasurableSet[G i] {ω | 0 ≤ ξ i ω} :=
+      msge (mm i).measurable 0
+    have one : ∀ σ : ℝ, |σ| = 1 → ∀ B : Set Ω, MeasurableSet[G i] B → B ⊆ A →
+        (∀ ω ∈ B, σ * ξ i ω = |ξ i ω|) →
+        δ * P.real (B ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
+          ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in B, (κ + r ω) ∂P := by
+      intro σ hσ B hB hBA hs
+      have h1 := ruinL hξ hδ hη hσ mC hC (n - i) i (by omega) B hB fun ω hω => (hA1 ω (hBA hω)).1
+      refine le_trans (mul_le_mul_of_nonneg_left (measureReal_mono ?_) hδ.le) (h1.trans ?_)
+      · rintro ω ⟨a, s, j, b, c, d, -, e, g⟩
+        exact ⟨a, j, by omega, d, e, g⟩
+      · refine setIntegral_mono_on (ii σ i).integrableOn ik.integrableOn (G.le i _ hB) fun ω hω => ?_
+        have := (hA1 ω (hBA hω)).2
+        rw [hs ω hω]
+        linarith
+    refine split hδ (G.le i _ mp) ik ?_ ?_
+    · exact one 1 (by norm_num) _ (hA.inter mp) Set.inter_subset_left fun ω hω => by
+        rw [one_mul, abs_of_nonneg hω.2]
+    · exact one (-1) (by norm_num) _ (hA.diff mp) Set.diff_subset fun ω hω => by
+        rw [abs_of_neg (not_le.mp hω.2)]; ring
+  have pos : ∀ B : Set Ω, MeasurableSet B → 0 ≤ ∫ ω in B, (κ + r ω) ∂P := fun B hB =>
+    setIntegral_nonneg hB fun ω _ => by linarith [r0 ω]
+  have all : ∀ i, i ≤ n → (∀ B : Set Ω, MeasurableSet[G i] B → (∀ ω ∈ B, |ξ i ω| < 1 - κ) →
+      δ * P.real (B ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
+        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in B, (κ + r ω) ∂P) →
+      ∀ A : Set Ω, MeasurableSet[G i] A →
+      δ * P.real (A ∩ {ω | ∃ s j, i ≤ s ∧ s ≤ j ∧ j ≤ n ∧ 1 - κ ≤ |ξ s ω| ∧ |ξ j ω| ≤ 1 - δ ∧
+        ∀ k, i ≤ k → k ≤ j → |ξ k ω| < 1}) ≤ ∫ ω in A, (κ + r ω) ∂P := by
+    intro i hi hlow A hA
+    refine split hδ (G.le i _ (mlt i (1 - κ))) ik ?_ ?_
+    · exact hlow _ (hA.inter (mlt i (1 - κ))) fun ω hω => hω.2
+    refine split hδ (G.le i _ (mlt i 1)) ik ?_ ?_
+    · exact near i hi _ ((hA.diff (mlt i (1 - κ))).inter (mlt i 1)) fun ω hω =>
+        ⟨hω.2, not_lt.mp hω.1.2⟩
+    · have hE := (hA.diff (mlt i (1 - κ))).diff (mlt i 1)
+      refine le_of_eq_of_le ?_ (pos _ (G.le i _ hE))
+      convert mul_zero δ
+      convert measureReal_empty (μ := P)
+      ext ω
+      simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
+      rintro ⟨a, s, j, b, c, d, -, -, g⟩
+      exact a.2 (g i le_rfl (by omega))
+  induction q with
+  | zero =>
+    intro i hi A hA
+    refine all i (by omega) (fun B hB hB1 => ?_) A hA
+    refine le_of_eq_of_le ?_ (pos _ (G.le i _ hB))
+    convert mul_zero δ
+    convert measureReal_empty (μ := P)
+    ext ω
+    simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false]
+    rintro ⟨a, s, j, b, c, d, e, -, -⟩
+    have : s = i := by omega
+    rw [this] at e
+    linarith [hB1 ω a]
+  | succ q ih =>
+    intro i hi A hA
+    refine all i (by omega) (fun B hB hB1 => ?_) A hA
+    refine le_trans (mul_le_mul_of_nonneg_left (measureReal_mono ?_) hδ.le)
+      (ih (i + 1) (by omega) B (G.mono (Nat.le_succ i) _ hB))
+    rintro ω ⟨a, s, j, b, c, d, e, f, g⟩
+    have : s ≠ i := by
+      rintro rfl
+      linarith [hB1 ω a]
+    exact ⟨a, s, j, by omega, c, d, e, f, fun k h1 h2 => g k (by omega) h2⟩
+
+end disc
+
+private theorem floorg {N s : ℝ≥0} (hN : 0 < N) (n : ℕ) :
+    ⌊s / (N / ((2 ^ n : ℕ) : ℝ≥0))⌋₊ * (N / ((2 ^ n : ℕ) : ℝ≥0)) ≤ s ∧
+    (s : ℝ) - (⌊s / (N / ((2 ^ n : ℕ) : ℝ≥0))⌋₊ * (N / ((2 ^ n : ℕ) : ℝ≥0)) : ℝ≥0) ≤
+      ((N / ((2 ^ n : ℕ) : ℝ≥0) : ℝ≥0) : ℝ) := by
+  have h0 : 0 < N / ((2 ^ n : ℕ) : ℝ≥0) := div_pos hN (by positivity)
+  set d := N / ((2 ^ n : ℕ) : ℝ≥0) with hd
+  have a := Nat.floor_le (show 0 ≤ s / d from zero_le)
+  have b := (Nat.lt_floor_add_one (s / d)).le
+  rw [le_div_iff₀ h0] at a
+  rw [div_le_iff₀ h0] at b
+  refine ⟨a, ?_⟩
+  have b' : (s : ℝ) ≤ ((⌊s / d⌋₊ : ℝ) + 1) * d := by exact_mod_cast b
+  push_cast
+  linarith
+
+private theorem conv {x : ℝ≥0 → ℝ} (cx : Continuous x) {N : ℝ≥0} (hN : 0 < N) (s : ℝ≥0) :
+    Filter.Tendsto (fun n : ℕ => x (⌊s / (N / ((2 ^ n : ℕ) : ℝ≥0))⌋₊ * (N / ((2 ^ n : ℕ) : ℝ≥0))))
+      Filter.atTop (𝓝 (x s)) := by
+  refine (cx.tendsto s).comp ?_
+  rw [tendsto_iff_dist_tendsto_zero]
+  refine squeeze_zero (fun _ => dist_nonneg) (fun n => ?_) (mesh N)
+  obtain ⟨a, b⟩ := floorg (s := s) hN n
+  rw [NNReal.dist_eq, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr a))]
+  exact b
+
+private theorem horizon {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {F : Filtration ℝ≥0 m} {X : ℝ≥0 → Ω → ℝ} (hX : Martingale X F P)
+    (hc : ∀ᵐ ω ∂P, Continuous fun t => X t ω) {κ δ e : ℝ} (hκ : 0 < κ) (he : 0 < e) (heδ : e < δ)
+    {N : ℝ≥0} (hN : 0 < N) :
+    P {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ N ∧ (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧
+      |X t ω| ≤ 1 - δ} ≤ ENNReal.ofReal ((κ + 3 * e) / (δ - e)) := by
+  let d : ℕ → ℝ≥0 := fun n => N / ((2 ^ n : ℕ) : ℝ≥0)
+  have dN : ∀ n, ((2 ^ n : ℕ) : ℝ≥0) * d n = N := fun n => grid_n N n
+  have d0 : ∀ n, 0 < d n := fun n => div_pos hN (by positivity)
+  let C : ℕ → Set Ω := fun n => {ω | ∃ k < 2 ^ n, e < |X ((k + 1 : ℕ) * d n) ω - X (k * d n) ω|}
+  have Xm : ∀ t, Measurable (X t) := fun t => ((hX.1 t).mono (F.le t)).measurable
+  have mC : ∀ n, MeasurableSet (C n) := fun n => by
+    have : C n = ⋃ k ∈ Finset.range (2 ^ n),
+        {ω | e < |X ((k + 1 : ℕ) * d n) ω - X (k * d n) ω|} := by
+      ext ω; simp [C]
+    rw [this]
+    exact Finset.measurableSet_biUnion _ fun k _ =>
+      measurableSet_lt measurable_const ((Xm _).sub (Xm _)).abs
+  have iN : Integrable (fun ω => 1 + |X N ω|) P := (integrable_const 1).add (hX.integrable N).abs
+  have lim : Filter.Tendsto (fun n => ∫ ω, (C n).indicator (fun ω => 1 + |X N ω|) ω ∂P)
+      Filter.atTop (𝓝 0) := by
+    have := tendsto_integral_of_dominated_convergence (μ := P)
+      (F := fun n ω => (C n).indicator (fun ω => 1 + |X N ω|) ω) (f := fun _ => (0 : ℝ))
+      (fun ω => 1 + |X N ω|) (fun n => (iN.indicator (mC n)).aestronglyMeasurable) iN
+      (fun n => Filter.Eventually.of_forall fun ω => by
+        rw [Real.norm_eq_abs, abs_of_nonneg (Set.indicator_nonneg (fun _ _ => by positivity) _)]
+        exact Set.indicator_le_self' (fun _ _ => by positivity) _) (by
+        filter_upwards [hc] with ω cω
+        refine tendsto_const_nhds.congr' ?_
+        filter_upwards [uc cω 0 N he] with n hn
+        rw [Set.indicator_of_notMem]
+        rintro ⟨k, hk, hk'⟩
+        have := hn k hk
+        rw [zero_add, zero_add] at this
+        exact absurd this (not_le.mpr hk'))
+    simpa using this
+  let D : ℕ → Set Ω := fun n => {ω | ∃ s j, 0 ≤ s ∧ s ≤ j ∧ j ≤ 2 ^ n ∧
+    1 - (κ + e) ≤ |X ((s : ℕ) * d n) ω| ∧ |X ((j : ℕ) * d n) ω| ≤ 1 - (δ - e) ∧
+        ∀ k : ℕ, 0 ≤ k → k ≤ j → |X (k * d n) ω| < 1}
+  have bD : ∀ᶠ n in Filter.atTop, P (D n) ≤ ENNReal.ofReal ((κ + 3 * e) / (δ - e)) := by
+    filter_upwards [lim.eventually (gt_mem_nhds he)] with n hn
+    have tm : Monotone fun k : ℕ => (k : ℝ≥0) * d n := fun a b hab => by
+      beta_reduce; gcongr
+    let G : Filtration ℕ m := ⟨fun k => F (k * d n), fun a b hab => F.mono (tm hab), fun k => F.le _⟩
+    have hξ : Martingale (fun (k : ℕ) ω => X (k * d n) ω) G P :=
+      ⟨fun k => hX.1 _, fun a b hab => hX.2 _ _ (tm hab)⟩
+    have key := ruinR hξ (κ := κ + e) (δ := δ - e) (η := e) (by linarith) (by linarith) he
+      (n := 2 ^ n) (mC n) (fun k hk ω h => ⟨k, hk, h⟩) (2 ^ n) 0 (by omega) Set.univ
+      MeasurableSet.univ
+    rw [Set.univ_inter, setIntegral_univ] at key
+    simp only [dN] at key
+    have eI : ∫ ω, (κ + e + (e + (C n).indicator (fun ω => 1 + |X N ω|) ω)) ∂P =
+        κ + e + (e + ∫ ω, (C n).indicator (fun ω => 1 + |X N ω|) ω ∂P) := by
+      have i2 := iN.indicator (mC n)
+      have i1 : Integrable (fun ω => e + (C n).indicator (fun ω => 1 + |X N ω|) ω) P :=
+        (integrable_const e).add i2
+      rw [integral_add (integrable_const _) i1, integral_add (integrable_const _) i2]
+      simp only [integral_const, probReal_univ, smul_eq_mul, one_mul]
+    rw [eI] at key
+    rw [← ofReal_measureReal]
+    refine ENNReal.ofReal_le_ofReal ?_
+    rw [le_div_iff₀ (by linarith), mul_comm]
+    refine le_trans key ?_
+    linarith
+  obtain ⟨n0, hn0⟩ := Filter.eventually_atTop.mp bD
+  have sub : {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ N ∧ (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧
+      |X t ω| ≤ 1 - δ} ≤ᵐ[P] ⋃ l : ℕ, ⋂ n ∈ Set.Ici l, D n := by
+    filter_upwards [hc] with ω cω
+    rintro ⟨s, t, h1, h2, h3, h4, h5⟩
+    have a1 := (conv cω.abs hN s).eventually (lt_mem_nhds (show 1 - (κ + e) < |X s ω| by linarith))
+    have a2 := (conv cω.abs hN t).eventually (gt_mem_nhds (show |X t ω| < 1 - (δ - e) by linarith))
+    obtain ⟨l, hl⟩ := Filter.eventually_atTop.mp (a1.and a2)
+    refine Set.mem_iUnion.mpr ⟨l, Set.mem_iInter₂.mpr fun n hn => ?_⟩
+    obtain ⟨b1, b2⟩ := hl n hn
+    have ft := (floorg (s := t) hN n).1
+    refine ⟨⌊s / d n⌋₊, ⌊t / d n⌋₊, Nat.zero_le _, ?_, ?_, b1.le, b2.le, fun k _ hk => ?_⟩
+    · exact Nat.floor_mono (by gcongr)
+    · refine Nat.floor_le_of_le ?_
+      rw [div_le_iff₀ (d0 n), dN]
+      exact h2
+    · refine lt_of_exit h3 _ (le_trans ?_ ft)
+      change (k : ℝ≥0) * d n ≤ ⌊t / d n⌋₊ * d n
+      gcongr
+  refine (measure_mono_ae sub).trans ?_
+  have mono : Monotone fun l : ℕ => ⋂ n ∈ Set.Ici l, D n := fun a b hab =>
+    Set.biInter_subset_biInter_left (Set.Ici_subset_Ici.mpr hab)
+  rw [mono.measure_iUnion]
+  refine iSup_le fun l => ?_
+  exact (measure_mono (Set.biInter_subset_of_mem (Set.mem_Ici.mpr (le_max_left l n0)))).trans
+    (hn0 _ (le_max_right l n0))
+
+private theorem fin : OMA.R_arxiv_1903_10072_R1_H1_R1.H3 := by
+  intro Ω m P _ F X hX hx κ δ hκ hδ
+  have hc : ∀ᵐ ω ∂P, Continuous fun t => X t ω := hx.mono fun ω h => h.2
+  have main : ∀ N : ℕ, P {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ ((N + 1 : ℕ) : ℝ≥0) ∧
+      (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧ |X t ω| ≤ 1 - δ} ≤
+      ENNReal.ofReal (κ / δ) := by
+    intro N
+    have lim : Filter.Tendsto (fun e : ℝ => ENNReal.ofReal ((κ + 3 * e) / (δ - e))) (𝓝[>] 0)
+        (𝓝 (ENNReal.ofReal (κ / δ))) := by
+      have h1 : ContinuousAt (fun e : ℝ => (κ + 3 * e) / (δ - e)) 0 :=
+        ContinuousAt.div (by fun_prop) (by fun_prop) (by simpa using hδ.ne')
+      have h2 := (ENNReal.continuous_ofReal.tendsto _).comp h1.tendsto
+      simp only [mul_zero, add_zero, sub_zero] at h2
+      exact h2.mono_left nhdsWithin_le_nhds
+    refine ge_of_tendsto lim ?_
+    filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (gt_mem_nhds hδ)] with e he he'
+    exact horizon hX hc hκ he he' (by positivity)
+  have cov : {ω | ∃ s t : Time, s < t ∧ (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧
+      |X t ω| ≤ 1 - δ} ⊆ ⋃ N : ℕ, {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ ((N + 1 : ℕ) : ℝ≥0) ∧
+      (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧ |X t ω| ≤ 1 - δ} := by
+    rintro ω ⟨s, t, h1, h2, h3, h4⟩
+    obtain ⟨N, hN⟩ := exists_nat_ge t
+    refine Set.mem_iUnion.mpr ⟨N, s, t, h1, hN.trans ?_, h2, h3, h4⟩
+    exact_mod_cast Nat.le_succ N
+  have mono : Monotone fun N : ℕ => {ω | ∃ s t : ℝ≥0, s < t ∧ t ≤ ((N + 1 : ℕ) : ℝ≥0) ∧
+      (t : ENNReal) < exitTime X ω ∧ 1 - κ ≤ |X s ω| ∧ |X t ω| ≤ 1 - δ} := by
+    rintro a b hab ω ⟨s, t, h1, h2, h3⟩
+    refine ⟨s, t, h1, h2.trans ?_, h3⟩
+    exact_mod_cast Nat.succ_le_succ hab
+  refine (measure_mono cov).trans ?_
+  rw [mono.measure_iUnion]
+  exact iSup_le main
+
+end OMA.P_arxiv_1903_10072_R1_H1_R1_H3
+
+namespace OMA.R_arxiv_1903_10072_R1
+theorem track : H1 :=
+  OMA.R_arxiv_1903_10072_R1_H1_R1.main
+    OMA.P_arxiv_1903_10072_R1_H1_R1_H1.fin1
+    OMA.P_arxiv_1903_10072_R1_H1_R1_H1.fin2
+    OMA.P_arxiv_1903_10072_R1_H1_R1_H3.fin
+end OMA.R_arxiv_1903_10072_R1
 namespace Krylov
 open scoped NNReal Topology ENNReal
 noncomputable def e : ℝ := 1 / 100000000000
@@ -7434,7 +6297,7 @@ open scoped NNReal Topology ENNReal
 variable {f h : ℝ → ℝ} {s d : ℝ}
 
 def Gate (z : ℝ) (y : ℝ≥0 → ℝ) : Prop :=
-  (∀ u v, u ≤ v → z ≤ y u → z ≤ y v) ∨ (∀ u v, u ≤ v → y u ≤ z → y v ≤ z)
+  ∃ d, Sign d ∧ (d*z ≤ d*y (1/3) → d*z ≤ d*y (2/3)) ∧ (d*z ≤ d*y (2/3) → d*z ≤ d*y 1)
 
 def Supply (h f : ℝ → ℝ) : Prop :=
   (∀ σ : ℝ, Sign σ → ∃ y : ℝ → ℝ, Continuous y ∧ y 0 = 0 ∧
@@ -7466,13 +6329,12 @@ lemma axes (hs : Supply h f) (hd : Sign d) :
 
 lemma Gate.impossible {z : ℝ} {y : ℝ≥0 → ℝ} (g : Gate z y) (hd : Sign d)
     (a : d*y (1/3) < d*z) (b : d*z < d*y (2/3)) (c : d*y 1 < d*z) : False := by
-  have u : (1/3 : ℝ≥0) ≤ 2/3 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
-  have v : (2/3 : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
-  rcases hd with rfl|rfl <;> rcases g with g|g
-  · linarith [g _ _ u (by linarith)]
-  · linarith [g _ _ v (by linarith)]
-  · linarith [g _ _ v (by linarith)]
-  · linarith [g _ _ u (by linarith)]
+  obtain ⟨w,hw,a1,a2⟩ := g
+  rcases hd with rfl|rfl <;> rcases hw with rfl|rfl
+  · linarith [a2 (by linarith)]
+  · linarith [a1 (by linarith)]
+  · linarith [a1 (by linarith)]
+  · linarith [a2 (by linarith)]
 
 theorem orient_nonzero (hs : Supply h f) (hd : Sign d) (hs' : Sign s)
     {L R : ℝ → ℝ} (p : Oriented (fun z => s*h (d*z)) L R)
@@ -7531,6 +6393,26 @@ theorem calibrate (hs : Supply h f) (cf : Continuous f) {K : ℝ} (kp : 0 < K)
   unfold F at le
   linarith [le_abs_self (d * (f (y u) - f a))]
 
+end Krylov
+
+namespace Krylov
+open MeasureTheory ProbabilityTheory OMA.P_arxiv_1903_10072_R1_H1_R1_H1
+open scoped NNReal Topology ENNReal
+
+theorem fixed {Ω : Type} [m : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {F : Filtration ℝ≥0 m} {W M X Y : ℝ≥0 → Ω → ℝ} {f g p : ℝ → ℝ} {K : ℝ}
+    (D : Dt P F W M X Y f g p K) (cW : ∀ᵐ ω ∂P, Continuous (fun t => W t ω))
+    (z : ℝ) (hz : f z = 0) : ∀ᵐ ω ∂P, Gate z (fun t => Y t ω) := by
+  obtain ⟨d,hd,hg⟩ : ∃ d, Sign d ∧ 0 ≤ d * g z := by
+    rcases le_total 0 (g z) with h|h
+    · exact ⟨1,Or.inr rfl,by linarith⟩
+    · exact ⟨-1,Or.inl rfl,by linarith⟩
+  have hh : (1/3 : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  have a : (1/3 + 1/3 : ℝ≥0) = 2/3 := by rw [← NNReal.coe_inj]; push_cast; norm_num
+  have b : (2/3 + 1/3 : ℝ≥0) = 1 := by rw [← NNReal.coe_inj]; push_cast; norm_num
+  filter_upwards [barrier D cW (1/3) (fun _ => z) hd (1/3) hh,
+    barrier D cW (2/3) (fun _ => z) hd (1/3) hh] with ω h k
+  exact ⟨d,hd,by simpa only [a] using h hz hg,by simpa only [b] using k hz hg⟩
 end Krylov
 
 namespace Krylov
@@ -7996,10 +6878,8 @@ theorem obstruction : OMA.R_arxiv_1903_10072_R1.H2 := by
   have small : P.real (Lost X Y h δ) ≤ δ :=
     (ENNReal.toReal_mono ENNReal.ofReal_ne_top lost).trans_eq (ENNReal.toReal_ofReal d0.le)
   have gt (z : ℝ) (hz : f z = 0) : ∀ᵐ ω ∂P, Gate z (fun t => Y t ω) := by
-    have b := Gt.gate P W hW hB f g hL Y hY z hz
-    rcases le_total 0 (g z) with l|l
-    · exact (b.1 l).mono fun ω hω => Or.inl hω
-    · exact (b.2 l).mono fun ω hω => Or.inr hω
+    filter_upwards [fixed D hB.cont z hz, eq] with ω hω eω
+    simpa only [(eω.1 _).2] using hω
   have hsupply := supply paths (by linarith : δ < c) de bx x0 small hY.1 gt
   have cf : Continuous f := by obtain ⟨_,hf,_⟩ := hL; exact hf.continuous
   obtain ⟨s,d,b,η,hs,hd,hη,cal⟩ := calibrate hsupply cf kp D.lf
@@ -8055,7 +6935,6 @@ theorem obstruction : OMA.R_arxiv_1903_10072_R1.H2 := by
       (measureReal_union_le _ _)
   linarith only [lower,pu,pc,pe,ap]
 end Krylov
-
 namespace OMA.R_arxiv_1903_10072_R1
 open OMA.S_arxiv_1903_10072 (Action)
 theorem conclude : H1 → H2 → type_of% @OMA.S_arxiv_1903_10072.main := by
@@ -8084,7 +6963,5 @@ theorem conclude : H1 → H2 → type_of% @OMA.S_arxiv_1903_10072.main := by
     ENNReal.ofReal_ne_top).mp hlow
 
 end OMA.R_arxiv_1903_10072_R1
-
 theorem OMA.solution : type_of% @OMA.S_arxiv_1903_10072.main :=
   OMA.R_arxiv_1903_10072_R1.conclude OMA.R_arxiv_1903_10072_R1.track Krylov.obstruction
-
