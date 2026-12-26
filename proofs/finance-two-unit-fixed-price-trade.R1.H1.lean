@@ -134,6 +134,7 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
   -- Rewrite optimalWelfare = S + L + H + G2.
   have hOW : I.optimalWelfare = S + L + H + G2 := by
     rw [Instance.optimalWelfare, h_dirac_prod _ hint_opt_joint]
+    dsimp only
     have hpt : ∀ b : ℝ × ℝ,
         max b.1 s.1 + max b.2 s.2 = S + fL b + fH b + fG2 b := by
       intro b
@@ -143,26 +144,37 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
         have h1b : ¬ s.2 ≤ b.1 := by linarith
         simp only [h1a, h1b, if_false, max_eq_right h1.le]
         by_cases h2 : s.2 ≤ b.2
-        · simp [h2, max_eq_left h2]; ring
-        · push_neg at h2; simp [not_le.mpr h2, max_eq_right h2.le]
-      · push_neg at h1
+        · simp [h2]; ring
+        · have h2' : b.2 < s.2 := not_le.mp h2
+          simp [h2, max_eq_right h2'.le]
+      · have h1' : s.1 ≤ b.1 := not_lt.mp h1
         by_cases h12 : b.1 < s.2
-        · simp only [show s.1 ≤ b.1 ∧ b.1 < s.2 from ⟨h1, h12⟩, not_le.mpr h12,
-            if_true, if_false, max_eq_left h1]
+        · simp only [show s.1 ≤ b.1 ∧ b.1 < s.2 from ⟨h1', h12⟩, not_le.mpr h12,
+            if_false, max_eq_left h1']
           by_cases h2 : s.2 ≤ b.2
-          · simp [h2, max_eq_left h2]; ring
-          · push_neg at h2; simp [not_le.mpr h2, max_eq_right h2.le]; ring
-        · push_neg at h12
+          · simp [h2]; ring
+          · have h2' : b.2 < s.2 := not_le.mp h2
+            simp [h2, max_eq_right h2'.le]; ring
+        · have h12' : s.2 ≤ b.1 := not_lt.mp h12
           simp only [show ¬ (s.1 ≤ b.1 ∧ b.1 < s.2) from fun h => by linarith,
-            h12, if_false, if_true, max_eq_left h1]
+            h12', if_false, if_true, max_eq_left h1']
           by_cases h2 : s.2 ≤ b.2
-          · simp [h2, max_eq_left h2]; ring
-          · push_neg at h2; simp [not_le.mpr h2, max_eq_right h2.le]; ring
+          · simp [h2]; ring
+          · have h2' : b.2 < s.2 := not_le.mp h2
+            simp [h2, max_eq_right h2'.le]; ring
     simp_rw [hpt]
-    rw [integral_add (((integrable_const S).add hintL).add hintH) hintG2,
-        integral_add ((integrable_const S).add hintL) hintH,
-        integral_add (integrable_const S) hintL]
-    simp [L, H, G2]
+    have hintSL : Integrable (fun b : ℝ × ℝ => S + fL b) I.buyer :=
+      (integrable_const S).add hintL
+    have hintSLH : Integrable (fun b : ℝ × ℝ => S + fL b + fH b) I.buyer :=
+      hintSL.add hintH
+    calc ∫ b, (S + fL b + fH b + fG2 b) ∂I.buyer
+        = ∫ b, (S + fL b + fH b) ∂I.buyer + ∫ b, fG2 b ∂I.buyer :=
+          integral_add hintSLH hintG2
+      _ = (∫ b, (S + fL b) ∂I.buyer + ∫ b, fH b ∂I.buyer) + G2 := by
+          rw [integral_add hintSL hintH]
+      _ = ((∫ _b, S ∂I.buyer + ∫ b, fL b ∂I.buyer) + H) + G2 := by
+          rw [integral_add (integrable_const S) hintL]
+      _ = S + L + H + G2 := by simp [L]
   -- Key structural bounds: L ≤ S and G2 ≤ H.
   have hLS : L ≤ S := by
     calc L = ∫ b, fL b ∂I.buyer := rfl
@@ -183,6 +195,7 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
   -- Lower bound priceGain at s.1 and s.2.
   have hpg1 : L + H ≤ I.priceGain s.1 := by
     rw [Instance.priceGain, h_dirac_prod _ (hint_ug_joint s.1)]
+    dsimp only
     have hpt : ∀ b : ℝ × ℝ,
         fL b + fH b ≤ unitGain b.1 s.1 s.1 + unitGain b.2 s.2 s.1 := by
       intro b
@@ -194,20 +207,22 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
         by_cases h1 : s.1 ≤ b.1
         · by_cases h12 : b.1 < s.2
           · simp [h1, h12, not_le.mpr h12]
-          · push_neg at h12; simp [h1, h12, not_lt.mpr h12]
-        · simp [h1, show ¬ (s.1 ≤ b.1 ∧ b.1 < s.2) from fun h => h1 h.1,
-            show ¬ s.2 ≤ b.1 from fun h => h1 (le_trans hs12 h)]
+          · have h12' : s.2 ≤ b.1 := not_lt.mp h12
+            simp [h1, h12', not_lt.mpr h12']
+        · simp [h1, show ¬ s.2 ≤ b.1 from fun h => h1 (le_trans hs12 h)]
       linarith
     calc L + H = ∫ b, (fL b + fH b) ∂I.buyer := (integral_add hintL hintH).symm
       _ ≤ ∫ b, (unitGain b.1 s.1 s.1 + unitGain b.2 s.2 s.1) ∂I.buyer :=
         integral_mono (hintL.add hintH) (hint_ug_buyer s.1) hpt
   have hpg2 : H + G2 ≤ I.priceGain s.2 := by
     rw [Instance.priceGain, h_dirac_prod _ (hint_ug_joint s.2)]
+    dsimp only
     have hpt : ∀ b : ℝ × ℝ,
         fH b + fG2 b = unitGain b.1 s.1 s.2 + unitGain b.2 s.2 s.2 := by
       intro b
       dsimp [fH, fG2, unitGain]
       simp [hs12]
+    apply le_of_eq
     calc H + G2 = ∫ b, (fH b + fG2 b) ∂I.buyer := (integral_add hintH hintG2).symm
       _ = ∫ b, (unitGain b.1 s.1 s.2 + unitGain b.2 s.2 s.2) ∂I.buyer := by
         simp_rw [hpt]
@@ -217,6 +232,7 @@ theorem OMA.solution : OMA.R_finance_two_unit_fixed_price_trade_R1.H1 := by
     rintro _ ⟨z, _, rfl⟩
     rw [Instance.priceGain, Instance.optimalWelfare,
         h_dirac_prod _ (hint_ug_joint z), h_dirac_prod _ hint_opt_joint]
+    dsimp only
     refine integral_mono_ae (hint_ug_buyer z) hint_opt_buyer (hBsupp.mono fun b hb => ?_)
     have h1 : unitGain b.1 s.1 z ≤ max b.1 s.1 := by
       dsimp [unitGain]
