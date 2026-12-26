@@ -1,31 +1,10 @@
 import OMAReductions.R_OeisA83753_conjecture_R1_H2_R1_H3_R1
-
--- Step OeisA83753.conjecture.R1.H2.R1.H3.R1.H1: hypothesis H1 of reduction OeisA83753.conjecture.R1.H2.R1.H3.R1
--- Credit: @MattGaiser
--- H1 := ∀ x e : ℕ, x ≤ 300 → 100 < x → (e = 6 ∨ e = 8 ∨ e = 9) →     Odd (Nat.digits 10 (x ^ e)).length → ¬ IsDecimalPalindrome (x ^ e)
-
 open OeisA83753
 
-private def decimal : ℕ → ℕ → List ℕ
-  | 0, _ => []
-  | n+1, x => if x = 0 then [] else x % 10 :: decimal n (x / 10)
-
-private lemma decimal_eq (n x : ℕ) (h : x < 10^n) : decimal n x = Nat.digits 10 x := by
-  induction n generalizing x with
-  | zero =>
-    have : x = 0 := by simp at h; omega
-    simp [this, decimal]
-  | succ n ih =>
-    by_cases hx : x = 0
-    · simp [hx, decimal]
-    rw [decimal, if_neg hx, Nat.digits_eq_cons_digits_div (by decide) hx, ih]
-    rw [pow_succ] at h
-    exact (Nat.div_lt_iff_lt_mul (by decide : 0 < 10)).mpr h
-
 private theorem verified : ∀ i : Fin 200,
-    (decimal 23 ((i.val+101)^6)).reverse ≠ decimal 23 ((i.val+101)^6) ∧
-    (decimal 23 ((i.val+101)^8)).reverse ≠ decimal 23 ((i.val+101)^8) ∧
-    (decimal 23 ((i.val+101)^9)).reverse ≠ decimal 23 ((i.val+101)^9) := by
+    (Nat.digits 10 ((i.val+101)^6)).reverse ≠ Nat.digits 10 ((i.val+101)^6) ∧
+    (Nat.digits 10 ((i.val+101)^8)).reverse ≠ Nat.digits 10 ((i.val+101)^8) ∧
+    (Nat.digits 10 ((i.val+101)^9)).reverse ≠ Nat.digits 10 ((i.val+101)^9) := by
   decide +kernel
 
 theorem OMA.solution : OMA.R_OeisA83753_conjecture_R1_H2_R1_H3_R1.H1 := by
@@ -33,13 +12,8 @@ theorem OMA.solution : OMA.R_OeisA83753_conjecture_R1_H2_R1_H3_R1.H1 := by
   let i : Fin 200 := ⟨x-101, by omega⟩
   have h := verified i
   rw [show i.val + 101 = x by dsimp [i]; omega] at h
-  have hb : x^e < 10^23 := by
-    have h1 : x^e ≤ 300^9 :=
-      (Nat.pow_le_pow_left hx e).trans (Nat.pow_le_pow_right (by decide) (by omega))
-    exact h1.trans_lt (by decide)
   unfold IsDecimalPalindrome at hp
   symm at hp
-  rw [← decimal_eq 23 _ hb] at hp
   rcases he with rfl|rfl|rfl
   · exact h.1 hp
   · exact h.2.1 hp
