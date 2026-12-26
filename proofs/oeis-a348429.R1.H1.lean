@@ -1,19 +1,13 @@
 import OMAReductions.R_oeis_a348429_R1
 
 theorem OMA.solution : OMA.R_oeis_a348429_R1.H1 := by
-  intro N hN hDiv hPal
-  change (Nat.digits 10 N).reverse = Nat.digits 10 N at hPal
-  have hNonempty : Nat.digits 10 N ≠ [] :=
-    Nat.digits_ne_nil_iff_ne_zero.mpr (Nat.ne_of_gt hN)
-  have hUnits : (Nat.digits 10 N).head! = 0 :=
-    (Nat.head!_digits (by decide)).trans (Nat.mod_eq_zero_of_dvd hDiv)
-  apply Nat.getLast_digit_ne_zero 10 (Nat.ne_of_gt hN)
-  calc
-    (Nat.digits 10 N).getLast hNonempty =
-        ((Nat.digits 10 N).getLast?).getD 0 := by
-          rw [List.getLast?_eq_some_getLast hNonempty]
-          rfl
-    _ = (Nat.digits 10 N).head! := by
-      rw [← List.head?_reverse, hPal, List.head!_eq_head?_getD]
-      rfl
-    _ = 0 := hUnits
+  intro n hn hd hpal
+  change (Nat.digits 10 n).reverse = Nat.digits 10 n at hpal
+  have hne : Nat.digits 10 n ≠ [] := Nat.digits_ne_nil_iff_ne_zero.mpr hn.ne'
+  have hhead : (Nat.digits 10 n).head! = 0 := by
+    rw [Nat.head!_digits (by decide), Nat.mod_eq_zero_of_dvd hd]
+  have hends := congrArg List.head? hpal
+  rw [List.head?_reverse, List.getLast?_eq_getLast hne, List.head?_eq_head hne] at hends
+  apply Nat.getLast_digit_ne_zero 10 hn.ne'
+  rw [Option.some.inj hends, ← hhead]
+  simp [List.head!_eq_head?_getD, List.head?_eq_head hne]
