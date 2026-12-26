@@ -758,6 +758,26 @@ class ListingModeTest(unittest.TestCase):
         self.assertEqual(self.store.pages, [])
         self.assertIn('#2: no file list, and the REST read failed', out.getvalue())   # the log names the PR
 
+    def test_a_closed_pr_whose_files_github_does_not_give_does_not_stop_the_catch_up(self):
+        # 26 Dec, #184590 again, closed by then: HTTP 500 where it had been 422 diff not_available
+        self.gh.add(2, T0 - timedelta(hours=1), [], no_list=True)
+
+        def read(errors):
+            left = list(errors)
+            self.gh.fail = lambda v: left.pop() if left and 'page' in v else None
+            with redirect_stdout(io.StringIO()):
+                return ledger.by_number('o/r', 2, self.gh.node(2), self.root, ledger.LedgerBudget(), self.gh, T0,
+                                        no_sleep)
+        failed = [RuntimeError('GitHub REST read failed')] * ledger.READ_TRIES
+        with self.assertRaises(RuntimeError):   # open: still a read error
+            read(failed)
+        self.gh.prs[2].update(open=False, updated=T0)
+        row = read(failed)
+        self.assertEqual((row['reason'], row['files'], row['gone']['state']), ('diff-unavailable', [], 'CLOSED'))
+        for stop in (ledger.Deadline('x'), ledger.ingest.Throttled('x'), ledger.ingest.OverBudget('x')):
+            with self.assertRaises(type(stop)):   # the run stops: nothing is recorded
+                read([stop])
+
     def test_only_githubs_own_diff_error_counts_as_no_diff(self):
         real = ('{"message":"Server Error: Sorry, this diff is taking too long to generate.","errors":[{"resource":'
                 '"PullRequest","field":"diff","code":"not_available"}],"status":"422"}')

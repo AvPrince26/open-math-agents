@@ -787,16 +787,25 @@ def at_file_cap(repo, node, root, budget, read):
 def without_diff(repo, node, root, budget, read, sleep):
     """at_file_cap(), or 'diff-unavailable' when GitHub answers READ_TRIES times that it cannot work out the diff of a
     PR it lists no files for. 26 Dec: #184590 deletes the whole repository; GitHub shows 0 changed files, files: null
-    and that error, and every sweep page that listed it failed. Its paths stay unknown: hidden (no put) while open."""
+    and that error, and every sweep page that listed it failed. Its paths stay unknown: hidden (no put) while open.
+    A closed one (closed, not merged: it holds nothing) is recorded so after any READ_TRIES failed reads: the same day
+    GitHub answered #184590, by then closed, with HTTP 500 instead, and every first catch-up stopped at it. Reopened,
+    it is listed and read again (its updatedAt moves); a stop of the run (Throttled, OverBudget, Deadline) stays one."""
+    closed = node.get('state') == 'CLOSED' and node.get('files') is None and type(node.get('changedFiles')) is int
     for attempt in range(READ_TRIES):
         try:
             return 'too-many-files' if at_file_cap(repo, node, root, budget, read) else None
-        except DiffUnavailable:
-            if attempt + 1 < READ_TRIES:
-                sleep(retry_delay())
-        except READ_ERRORS:
+        except READ_ERRORS as error:
+            if closed or isinstance(error, DiffUnavailable):
+                if attempt + 1 < READ_TRIES:
+                    sleep(retry_delay())
+                continue
             print(f"PR ledger: #{node['number']}: no file list, and the REST read failed", flush=True)
             raise
+    if closed:
+        print(f"PR ledger: #{node['number']}: closed, and GitHub gives no file list; recorded as diff-unavailable",
+              flush=True)
+        return 'diff-unavailable'
     print(f"ALERT PR ledger: #{node['number']}: GitHub cannot work out its diff; recorded as diff-unavailable, which "
           'blocks every put while it is open', flush=True)
     return 'diff-unavailable'
