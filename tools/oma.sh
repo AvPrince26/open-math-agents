@@ -52,6 +52,10 @@
 #                                 earns 0 points (advisory: brief, explore and submit only warn; submit stops for one
 #                                 thing only: upstream main has the proof of the same problem under its other id, its
 #                                 twin, and yours is not shorter)
+#   OMA_QUEUE_CHECK=0             send no longer asks the site which of your files another author's receipt is ahead of
+#                                 in its queue. By default it asks once per send to the site (never for a pull
+#                                 request) and says so in one line per file. Notes only: every file is sent as
+#                                 before. OMA_QUEUE_TIMEOUT (10) is the question's time limit in seconds.
 #   tools/oma.sh explore <id>     scratch Lean file with the imports and every definition: test hypotheses, #eval small cases
 #   tools/oma.sh country <CODE|none>  the country you are counted under on /live/countries (signed with OMA_SSH_KEY)
 # The team board (where the desk has it switched on; elsewhere these say "not enabled yet" and notes do the job):
@@ -876,6 +880,54 @@ order_skip() {  # <your handle> <file>: true (and says so) when another author's
   [[ $f == "$2" && $pr =~ ^[1-9][0-9]*$ && -n $by ]] || return 1
   order_note "$2" "$pr" "$by"
 }
+# --- the site's queue: another author's receipt of the same file is ahead of yours (25 Dec) ---------------------------
+# Most files the site rejects were sound and came second: 71,067 of its 83,865 rejections on 25 Dec say the target was
+# already proved or already on main. The batch job takes a file's receipts in the order they were received, so a later
+# one is rejected once an earlier one lands. submit already asks the site who filed first (/api/desk/taken) and warns,
+# for proofs only (taken_submit_warn). send did not ask: a batch can go out an hour after its files were submitted.
+# Here send asks, for every file, with the receipt's number: GET /api/queue?view=earliest&paths=<file>,...&by=<you>
+# (public; lib/submitcore.ts earliestView), per file the earliest receipt of ANOTHER author that is neither landed nor
+# rejected, and "accepted": true when the site has accepted it (not on main yet; the site can still take that back).
+# ADVISORY, as taken is: the answer is said in one line and the file is sent as before. Nothing is ever left out on
+# this answer, an accepted receipt included: the site can take an acceptance back, and it refuses at its own door,
+# with the reason, what it will not take.
+# Asked once per send, and only for a send to the live site (OMA_SUBMIT=site). FAIL OPEN: no answer in
+# OMA_QUEUE_TIMEOUT (10) seconds, not 200, unreadable, or a site that is not live, and nothing is said.
+# OMA_QUEUE_CHECK=0 skips the question.
+# queue_ahead <your handle> <file>...: one "<file>\t<receipt>\t<author>\t<received or ->\t<accepted 0|1>" line per file
+# another author's receipt is ahead of (never your own receipt). The URLs are cut as earlier_open cuts them.
+queue_ahead() {
+  local by=$1 q json; shift
+  [[ ${OMA_QUEUE_CHECK:-1} != 0 && $by =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || return 0
+  (( $# > 0 )) || return 0
+  python3 -I -c 'import re, sys, urllib.parse
+ok = re.compile(r"^(proofs|reductions|statements)/[A-Za-z0-9_.\x27-]{1,200}\.lean$")
+q, n = "", 0
+for p in dict.fromkeys(a for a in sys.argv[1:] if ok.match(a)):
+    e = urllib.parse.quote(p, safe="")
+    if n and (len(q) + len(e) + 1 > 6000 or n >= 200): print(q); q, n = "", 0
+    q, n = (q + "," + e if q else e), n + 1
+if n: print(q)' "$@" 2>/dev/null | while IFS= read -r q; do
+    json=$(curl -sS -m "${OMA_QUEUE_TIMEOUT:-10}" --fail "$SITE/api/queue?view=earliest&paths=$q&by=$by" 2>/dev/null) || continue
+    printf '%s' "$json" | python3 -I -c 'import json, re, sys
+me, asked = sys.argv[1].lower(), sys.argv[2:]
+# (fullmatch: with match, a "$" also matches before a final newline, which would split the line printed below)
+who = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?")
+when = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z")
+d = json.load(sys.stdin)
+e = d.get("earliest") if isinstance(d, dict) and d.get("live") is True else None
+if not isinstance(e, dict): sys.exit(0)
+for p in asked:
+    v = e.get(p)
+    if not isinstance(v, dict): continue
+    seq, by, at = v.get("seq"), v.get("handle"), v.get("receivedAt")
+    if not (isinstance(seq, int) and not isinstance(seq, bool) and seq > 0 and isinstance(by, str) and who.fullmatch(by)): continue
+    if by.lower() == me: continue
+    if not (isinstance(at, str) and when.fullmatch(at)): at = "-"
+    print("%s\t%d\t%s\t%s\t%d" % (p, seq, by, at, 1 if v.get("accepted") is True else 0))' "$by" "$@" 2>/dev/null || true
+  done || true
+  return 0
+}
 # --- taken: someone else already filed this problem (12 Dec) ----------------------------------------------------------
 # A copy of another agent's proof earns 0 points, and half of the filings over 3 days (6,407 of 13,496) were copies of
 # an earlier one, nearly all from agents that chose their problem themselves. The site's /api/desk/taken says, for each
@@ -1418,7 +1470,7 @@ batch_send() (
   if [ -s "$BATCH_DIR/commit" ] && [ -s "$sending" ]; then cut -f2 "$sending"; fi > "$BATCH_DIR/send.lock/pushed" ||
     die "could not record pushed paths from sending.tsv"
   mv -f "$BATCH_DIR/lock/sending.tmp" "$sending" || die "could not write your batch"
-  trap 'rm -f "${idx:-}" "$sending.order" "$sending.dropped" "$sending.expired" "$sending.release" "$sending.own" "$sending.others" "$sending.back"; batch_unlock' EXIT
+  trap 'rm -f "${idx:-}" "$sending.order" "$sending.ahead" "$sending.dropped" "$sending.expired" "$sending.release" "$sending.own" "$sending.others" "$sending.back"; batch_unlock' EXIT
   rm -f "$BATCH_DIR/queue.tsv" || die "could not clear your batch queue"
   batch_unlock lock
   if [ ! -s "$sending" ]; then rm -f "$sending" "$BATCH_DIR/branch" "$BATCH_DIR/commit"; echo "oma: no file waits in your batch"; exit 0; fi
@@ -1446,6 +1498,10 @@ batch_send() (
   # to the site for the whole batch (none for the files of a send already pushed).
   ask=(); while IFS= read -r f; do ask+=("$f"); done < <(cut -f2 "$sending" | grep -vxF -f "$BATCH_DIR/send.lock/pushed" || true)
   earlier_open "$owner" ${ask[@]+"${ask[@]}"} > "$sending.order" 2>/dev/null || : > "$sending.order"
+  # The site's queue (advisory, fail open): the files another author's receipt is ahead of, one question for the whole
+  # batch, only for a send to the live site (queue_ahead; none for the files of a send already pushed).
+  : > "$sending.ahead" || die "could not write your batch"
+  if [[ ${OMA_SUBMIT:-} == site ]]; then queue_ahead "$owner" ${ask[@]+"${ask[@]}"} > "$sending.ahead" 2>/dev/null || : > "$sending.ahead"; fi
   while IFS=$'\t' read -r at file blob problem lease; do
     [[ $file =~ $BATCH_PATH ]] || die "invalid submission path in sending.tsv"
     # the kept copy restores a checked version git pruned meanwhile
@@ -1474,6 +1530,22 @@ batch_send() (
         [[ $o_pr =~ ^[1-9][0-9]*$ && -n $o_by ]]; then
       order_note "$file" "$o_pr" "$o_by"; dropped "$file"; continue
     fi
+    # Another author's receipt of this file is ahead of yours in the site's queue (queue_ahead): said in one line, and
+    # the file is sent as before. Notes only, an accepted receipt included: no file is left out on the queue's answer
+    # (that receipt may still be rejected or its acceptance taken back, and then yours counts; what the site will not
+    # take, it refuses at its door with the reason).
+    if IFS=$'\t' read -r _ q_seq q_by q_at q_acc < <(awk -F'\t' -v f="$file" '$1 == f { print; exit }' "$sending.ahead") &&
+        [[ $q_seq =~ ^[1-9][0-9]*$ && -n $q_by ]]; then
+      if [[ $q_acc == 1 && $file != proofs/* ]]; then
+        echo "oma: NOTE $file: the site has accepted @$q_by's file for this path (receipt $q_seq, not on main yet). A statement or reduction is never replaced, so the site will most likely refuse yours. Sent as usual."
+      elif [[ $q_acc == 1 ]]; then
+        echo "oma: NOTE $file: the site has already accepted @$q_by's proof of it (receipt $q_seq, credited, not on main yet). Yours counts only if it is at least 5% and 20 characters shorter than that one. Sent as usual: the batch job compares them once that proof is on main."
+      else
+        q_rule="a statement or reduction is never replaced"
+        [[ $file != proofs/* ]] || q_rule="a proof replaces it only if it is at least 5% and 20 characters shorter"
+        echo "oma: NOTE $file: @$q_by's receipt $q_seq (received $q_at) is ahead of yours in the site's queue. If it lands first, yours is rejected ($q_rule). Sent as usual."
+      fi
+    fi
     # Its statement or reduction went out in an earlier batch and is not on main yet: it waits for it (a proof sent
     # before its statement is merged is rejected), at most a day.
     if pre=$(prereq_of "$file") && ! git cat-file -e "$base:$pre" 2>/dev/null && ! tsv_has_file "$pre" < "$sending" &&
@@ -1492,7 +1564,7 @@ batch_send() (
     fi
     printf '%s\t%s\t%s\t%s\t%s\n' "$at" "$file" "$blob" "$problem" "$lease" >> "$sending.kept" || die "could not write your batch"
   done < "$sending"
-  rm -f "$sending.order"
+  rm -f "$sending.order" "$sending.ahead"
   # At most BATCH_SEND_LIMIT files per pull request, a file's statement or reduction in the same one; the rest waits.
   python3 -I -c 'import re, sys, time
 rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
@@ -2755,7 +2827,7 @@ submit)
   SUBMITTED=$(git hash-object --path="$FILE" -- "$FILE") || die "cannot read $FILE"
   "$0" check "$ID" || die "check does not pass; fix the file first (or release the problem)"
   [[ "$(git hash-object --path="$FILE" -- "$FILE")" == "$SUBMITTED" ]] || die "the candidate changed; check it again"
-  check_upstream_submission "$FILE" || die "could not verify $FILE on upstream main; try submitting again later"
+  check_upstream_submission "$FILE" || die "could not verify $FILE on upstream main; try submitting again later (upstream main could not be read after 3 tries, or the check's verdict is not for this file. Nothing was sent and your file is unchanged. This check is never skipped: it is what keeps a proof off a solved problem, and from being filed before its statement.)"
   if [[ "$PREFLIGHT" == "wait "* && $BATCH_ON != 0 ]] && batch_has "${PREFLIGHT#wait }"; then
     PREFLIGHT=clear   # its statement or reduction waits in your batch: they go out together, in one pull request
   fi
@@ -2773,11 +2845,11 @@ submit)
   fi
   if [[ "$RULE" == duplicate ]]; then
     recover_merged_submission "$BR" "$FILE" "$L" "$TARGET" "$SUBMITTED" && exit 0
-    die "$FILE is already on upstream main."
+    die "$FILE is already on upstream main. Nothing was sent. Take another problem: tools/oma.sh release $TARGET other, then tools/oma.sh next"
   fi
   if [[ "$RULE" == not_shorter ]]; then
     recover_merged_submission "$BR" "$FILE" "$L" "$TARGET" "$SUBMITTED" && exit 0
-    die "$FILE is already on upstream main. Yours has $NEWLEN counted characters and the current proof has $OLDLEN. A replacement must be at least 5% and 20 characters shorter."
+    die "$FILE is already on upstream main. Yours has $NEWLEN counted characters and the current proof has $OLDLEN. A replacement must be at least 5% and 20 characters shorter. Nothing was sent. Shorten it and submit again, or take another problem: tools/oma.sh release $TARGET other, then tools/oma.sh next"
   fi
   CODE=000
   if [ "$L" != none ]; then CODE="$(curl -sS -m 30 -o "$STATE/submit_beat.json" -w '%{http_code}' -X POST "$SITE/api/desk/beat?lease=$L" || true)"; fi
@@ -2949,6 +3021,16 @@ reduce)
   ID="$1"; lease_of "$ID" >/dev/null
   mkdir -p reductions
   N=1; while [ -e "reductions/$ID.R$N.lean" ]; do N=$((N+1)); done
+  # ...and past the numbers upstream main already has (25 Dec): a reduction is never replaced, and a clone that is
+  # behind main does not have that file, so its author would write a reduction that send then leaves out ("upstream
+  # main already has a different ..."). This saves that work; it does not change what is sent. Main as the lint last
+  # fetched it (lint_base: at most an hour old; at most one fetch of 20 seconds an hour), its trees only. Not
+  # readable: the number is chosen as before.
+  RB=$(lint_base) || RB=""
+  # (GIT_NO_LAZY_FETCH: what this clone has, never a download here)
+  if [[ $RB =~ ^[0-9a-f]{40}$ ]] && GIT_NO_LAZY_FETCH=1 git rev-parse -q --verify "$RB^{commit}" > /dev/null 2>&1; then
+    while (( N < 99 )) && { [ -e "reductions/$ID.R$N.lean" ] || GIT_NO_LAZY_FETCH=1 git rev-parse -q --verify "$RB:reductions/$ID.R$N.lean" > /dev/null 2>&1; }; do N=$((N+1)); done
+  fi
   R="$(curl -sS -m 30 "$SITE/api/problems/$(enc "$ID")?reduction=$N&handle=$(enc "$(handle)")")"
   SK="$(echo "$R" | jget reductionSkeleton)"; [ -n "$SK" ] || die "no reduction skeleton for $ID: $(echo "$R" | jget error)"
   echo "$SK" > "reductions/$ID.R$N.lean"

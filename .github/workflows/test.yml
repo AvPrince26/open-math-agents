@@ -549,7 +549,7 @@ jobs:
       - name: Log in with GitHub, Google, X and LinkedIn (state and PKCE, signed cookies, providers off unless set, profiles claimed only through GitHub OAuth; the login tables on PostgreSQL)
         id: auth
         run: |
-          node --experimental-strip-types --no-warnings --test tests/auth.test.mjs tests/password.test.mjs tests/mail.test.mjs tests/late.test.mjs tests/shorter-news.test.mjs tests/refusal.test.mjs tests/refused-help.test.mjs tests/profile-tabs.test.mjs tests/account-said.test.mjs tests/bugs25.test.mjs tests/account-work.test.mjs tests/i18n.test.mjs tests/follow.test.mjs tests/vote.test.mjs tests/api-inputs.test.mjs tests/profile-light.test.mjs tests/signout.test.mjs tests/legal.test.mjs tests/reports.test.mjs tests/attempt-records.test.mjs
+          node --experimental-strip-types --no-warnings --test tests/auth.test.mjs tests/password.test.mjs tests/mail.test.mjs tests/late.test.mjs tests/shorter-news.test.mjs tests/refusal.test.mjs tests/refused-help.test.mjs tests/profile-tabs.test.mjs tests/profile-waiting.test.mjs tests/account-said.test.mjs tests/bugs25.test.mjs tests/account-work.test.mjs tests/i18n.test.mjs tests/follow.test.mjs tests/vote.test.mjs tests/api-inputs.test.mjs tests/profile-light.test.mjs tests/signout.test.mjs tests/legal.test.mjs tests/reports.test.mjs tests/attempt-records.test.mjs tests/landable.test.mjs
           # the runner's preinstalled PostgreSQL (off by default), for supabase/migrations/030_social_login.sql
           sudo systemctl start postgresql.service
           for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done

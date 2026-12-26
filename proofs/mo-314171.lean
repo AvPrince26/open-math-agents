@@ -1,207 +1,147 @@
 import OMAStatements.S_mo_314171
+import Mathlib
 
-namespace OMA.P_mo_314171
-
+namespace OMA_Helpers
 open OMA.S_mo_314171
 
-section
-variable {M : Type} {E : M → M → Prop}
+def imp (p q : Fm) : Fm := .neg (.and p (.neg q))
 
-def D (E : M → M → Prop) (P : (ℕ → M) → Prop) : Prop := ∃ p : Fm, ∀ v, Sat E v p ↔ P v
+theorem sat_imp {M : Type} (E : M → M → Prop) (v : ℕ → M) (p q : Fm) :
+    Sat E v (imp p q) ↔ (Sat E v p → Sat E v q) := by
+  simp only [imp, Sat]; tauto
 
-lemma D.congr {P Q} (h : D E P) (h' : ∀ v, P v ↔ Q v) : D E Q := by
-  obtain ⟨p, hp⟩ := h
-  exact ⟨p, fun v => (hp v).trans (h' v)⟩
-lemma D.fm (p : Fm) : D E fun v => Sat E v p := ⟨p, fun _ => Iff.rfl⟩
-lemma D.mem (i j : ℕ) : D E fun v => E (v i) (v j) := ⟨.mem i j, fun _ => Iff.rfl⟩
-lemma D.not {P} (h : D E P) : D E fun v => ¬ P v := by
-  obtain ⟨p, hp⟩ := h
-  exact ⟨.neg p, fun v => not_congr (hp v)⟩
-lemma D.and {P Q} (h : D E P) (h' : D E Q) : D E fun v => P v ∧ Q v := by
-  obtain ⟨p, hp⟩ := h
-  obtain ⟨q, hq⟩ := h'
-  exact ⟨.and p q, fun v => and_congr (hp v) (hq v)⟩
-lemma D.or {P Q} (h : D E P) (h' : D E Q) : D E fun v => P v ∨ Q v :=
-  (h.not.and h'.not).not.congr fun v => by tauto
-lemma D.imp {P Q} (h : D E P) (h' : D E Q) : D E fun v => P v → Q v :=
-  (h.and h'.not).not.congr fun v => by tauto
-lemma D.all {P} (h : D E P) : D E fun v => ∀ x, P (cons x v) := by
-  obtain ⟨p, hp⟩ := h
-  exact ⟨.all p, fun v => forall_congr' fun x => hp _⟩
+def ordF : Fm :=
+  .and (.all (imp (.mem 0 1) (.all (imp (.mem 0 1) (.mem 0 2)))))
+    (.all (imp (.mem 0 1) (.all (imp (.mem 0 1) (.all (imp (.mem 0 1) (.mem 0 2)))))))
 
-lemma D.ord (i : ℕ) : D E fun v => Ord E (v i) :=
-  (((D.mem 0 (i + 1)).imp ((D.mem 0 1).imp (D.mem 0 (i + 2))).all).all.and
-    ((D.mem 0 (i + 1)).imp ((D.mem 0 1).imp ((D.mem 0 1).imp (D.mem 0 2)).all).all).all).congr fun _ => Iff.rfl
+theorem sat_ordF {M : Type} (E : M → M → Prop) (v : ℕ → M) (x : M) :
+    Sat E (cons x v) ordF ↔ Ord E x := by
+  simp only [ordF, Sat, sat_imp]
+  exact Iff.rfl
 
-/-- The set of natural numbers of a model of ZF is contained in a set. -/
-lemma nat_bound (h : IsZF E) : ∃ w, ∀ n, Nat' E n → E n w := by
-  obtain ⟨x, ⟨e, he, he0⟩, hx⟩ := h.infinity
-  refine ⟨x, fun n hn => ?_⟩
-  by_contra hcon
-  -- the elements of n and n itself which are not in x
-  obtain ⟨nn, hnn⟩ := h.pair n n
-  obtain ⟨p, hp⟩ := h.pair n nn
-  obtain ⟨s, hs⟩ := h.union p
-  have hs' : ∀ w, E w s ↔ E w n ∨ w = n := by
-    intro w
-    rw [hs]
-    constructor
-    · rintro ⟨y, hy, hw⟩
-      rcases (hp y).1 hy with rfl | rfl
-      · exact Or.inl hw
-      · exact Or.inr (by simpa using (hnn w).1 hw)
-    · rintro (hw | rfl)
-      · exact ⟨n, (hp n).2 (Or.inl rfl), hw⟩
-      · exact ⟨nn, (hp nn).2 (Or.inr rfl), (hnn _).2 (Or.inl rfl)⟩
-  obtain ⟨b, hb⟩ := h.separation (.neg (.mem 0 1)) (cons x fun _ => x) s
-  have hb' : ∀ w, E w b ↔ (E w n ∨ w = n) ∧ ¬ E w x := fun w => by rw [hb, hs']; exact Iff.rfl
-  obtain ⟨y, hy, hmin⟩ := h.foundation b ⟨n, (hb' n).2 ⟨Or.inr rfl, hcon⟩⟩
-  obtain ⟨hyn, hyx⟩ := (hb' y).1 hy
-  rcases hn.2 y (hyn.elim Or.inr Or.inl) with h0 | ⟨k, hk⟩
-  · exact hyx (by rw [h.ext y e fun z => ⟨fun a => absurd a (h0 z), fun a => absurd a (he0 z)⟩]; exact he)
-  · have hky : E k y := (hk k).2 (Or.inr rfl)
-    have hkn : E k n := by
-      rcases hyn with hyn | rfl
-      · exact hn.1.1 y hyn k hky
-      · exact hky
-    have hkx : E k x := by
-      by_contra hkx
-      exact hmin k hky ((hb' k).2 ⟨Or.inl hkn, hkx⟩)
-    obtain ⟨s', hs1, hs2⟩ := hx k hkx
-    exact hyx (by rw [h.ext y s' fun z => by rw [hk, hs2]]; exact hs1)
+theorem ord_mem {M : Type} {E : M → M → Prop} {x y : M} (h : Ord E x) (hy : E y x) : Ord E y :=
+  ⟨fun z hz w hw => h.2 y hy z hz w hw, fun z hz => h.2 z (h.1 y hy z hz)⟩
 
-lemma D.eq (i j : ℕ) : D E fun v => v i = v j := ⟨.eq i j, fun _ => Iff.rfl⟩
-lemma D.iff {P Q} (h : D E P) (h' : D E Q) : D E fun v => (P v ↔ Q v) :=
-  ((h.imp h').and (h'.imp h)).congr fun v => by tauto
-lemma D.ex {P} (h : D E P) : D E fun v => ∃ x, P (cons x v) :=
-  h.not.all.not.congr fun v => by push Not; rfl
-
-lemma D.nat (i : ℕ) : D E fun v => Nat' E (v i) :=
-  ((D.ord i).and (((D.eq 0 (i + 1)).or (D.mem 0 (i + 1))).imp ((D.mem 0 1).not.all.or
-    ((D.mem 0 2).iff ((D.mem 0 1).or (D.eq 0 1))).all.ex)).all).congr fun _ => Iff.rfl
-
-lemma ord_mem {a b : M} (ha : Ord E a) (hb : E b a) : Ord E b :=
-  ⟨ha.2 b hb, fun c hc => ha.2 c (ha.1 b hb c hc)⟩
-
-lemma not_allNamed [Nonempty M] (h : IsZF E) {phi : Fm} (hf : Functional E phi) : ¬ AllNamed E phi := by
-  intro hall
-  obtain ⟨m⟩ := ‹Nonempty M›
-  let v : ℕ → M := fun _ => m
-  obtain ⟨w, hw⟩ := nat_bound h
-  -- the terms which have a value
-  obtain ⟨p, hp⟩ := (D.nat (E := E) 0).and ((D.ord (E := E) 0).and (D.fm phi)).ex
-  obtain ⟨w', hw'⟩ := h.separation p v w
-  -- the set of their values
-  obtain ⟨p', hp'⟩ := (D.ord (E := E) 0).and (D.fm phi)
-  obtain ⟨b, hb⟩ := h.replacement p' v w' (by
-    intro t ht
-    obtain ⟨_, a, ha⟩ := (hp _).1 ((hw' t).1 ht).2
-    exact ⟨a, (hp' _).2 ha⟩)
-  -- all ordinals form a set
-  obtain ⟨p'', hp''⟩ := D.ord (E := E) 0
-  obtain ⟨X, hX⟩ := h.separation p'' v b
-  have hX' : ∀ a, E a X ↔ Ord E a := by
-    intro a
-    rw [hX, hp'']
-    refine ⟨fun h => h.2, fun ha => ⟨?_, ha⟩⟩
-    obtain ⟨t, ht, hta⟩ := hall v a ha
-    obtain ⟨c, hc, hc'⟩ := hb t ((hw' t).2 ⟨hw t ht, (hp _).2 ⟨ht, a, ha, hta⟩⟩)
-    obtain ⟨h1, h2⟩ := (hp' _).1 hc'
-    rwa [hf v t a c ht ha h1 hta h2]
-  have hXo : Ord E X :=
-    ⟨fun y hy z hz => (hX' z).2 (ord_mem ((hX' y).1 hy) hz), fun y hy => ((hX' y).1 hy).1⟩
-  have hXX : E X X := (hX' X).2 hXo
-  obtain ⟨s, hs⟩ := h.pair X X
-  obtain ⟨y, hy, hmin⟩ := h.foundation s ⟨X, (hs X).2 (Or.inl rfl)⟩
-  have : y = X := by simpa using (hs y).1 hy
+theorem not_self {M : Type} {E : M → M → Prop} (h : IsZF E) (c : M) : ¬ E c c := by
+  intro hc
+  obtain ⟨s, hs⟩ := h.pair c c
+  obtain ⟨y, hy, hy2⟩ := h.foundation s ⟨c, (hs c).2 (Or.inl rfl)⟩
+  have : y = c := by simpa using (hs y).1 hy
   subst this
-  exact hmin y hXX hy
+  exact hy2 y hc hy
 
-end
+theorem omega_ex {M : Type} {E : M → M → Prop} (h : IsZF E) : ∃ I, ∀ t, Nat' E t → E t I := by
+  obtain ⟨I, ⟨e, heI, he⟩, hI⟩ := h.infinity
+  refine ⟨I, fun t ht => ?_⟩
+  have step : ∀ y, (y = t ∨ E y t) → (∀ k, E k y → E k I) → E y I := by
+    intro y hy hk
+    rcases ht.2 y hy with h0 | ⟨k, hk'⟩
+    · have : y = e := h.ext _ _ fun z => ⟨fun hz => (h0 z hz).elim, fun hz => (he z hz).elim⟩
+      exact this ▸ heI
+    · obtain ⟨s, hs, hs2⟩ := hI k (hk k ((hk' k).2 (Or.inr rfl)))
+      have : y = s := h.ext _ _ fun z => (hk' z).trans (hs2 z).symm
+      exact this ▸ hs
+  refine step t (Or.inl rfl) ?_
+  by_contra hcon
+  push Not at hcon
+  obtain ⟨k, hk, hkI⟩ := hcon
+  obtain ⟨d, hd⟩ := h.separation (.neg (.mem 0 1)) (fun _ => I) t
+  have hd' : ∀ x, E x d ↔ E x t ∧ ¬ E x I := hd
+  obtain ⟨y, hy, hmin⟩ := h.foundation d ⟨k, (hd' k).2 ⟨hk, hkI⟩⟩
+  obtain ⟨hyt, hyI⟩ := (hd' y).1 hy
+  refine hyI (step y (Or.inr hyt) fun k hk => ?_)
+  by_contra hkI
+  exact hmin k hk ((hd' k).2 ⟨ht.1.1 y hyt k hk, hkI⟩)
 
-/-! ### Recursive order types -/
+theorem not_named {M : Type} {E : M → M → Prop} (hne : Nonempty M) (h : IsZF E) (phi : Fm)
+    (hf : Functional E phi) : ¬ AllNamed E phi := by
+  intro hn
+  obtain ⟨m⟩ := hne
+  let v : ℕ → M := fun _ => m
+  obtain ⟨I, hI⟩ := omega_ex h
+  obtain ⟨N, hN⟩ := h.separation (.neg (.all (.neg (.and ordF phi)))) v I
+  have hN' : ∀ x, E x N ↔ E x I ∧ ∃ y, Ord E y ∧ Sat E (cons y (cons x v)) phi := by
+    intro x
+    rw [hN x]
+    simp only [Sat, sat_ordF, not_forall, not_not]
+  obtain ⟨b, hb⟩ := h.replacement (.and ordF phi) v N (fun x hx => by
+    obtain ⟨y, hy⟩ := ((hN' x).1 hx).2
+    exact ⟨y, (sat_ordF E _ y).2 hy.1, hy.2⟩)
+  obtain ⟨c, hc⟩ := h.separation ordF v b
+  have hc' : ∀ x, E x c ↔ Ord E x := by
+    intro x
+    rw [hc x, sat_ordF]
+    refine ⟨fun h => h.2, fun hx => ⟨?_, hx⟩⟩
+    obtain ⟨t, ht, hs⟩ := hn v x hx
+    obtain ⟨y, hy, hy1, hy2⟩ := hb t ((hN' t).2 ⟨hI t ht, x, hx, hs⟩)
+    exact hf v t x y ht hx ((sat_ordF E _ y).1 hy1) hs hy2 ▸ hy
+  exact not_self h c ((hc' c).2 ⟨fun y hy z hz => (hc' z).2 (ord_mem ((hc' y).1 hy) hz),
+    fun y hy => ((hc' y).1 hy).1⟩)
 
-lemma comp_and {p q : ℕ → Prop} (hp : ComputablePred p) (hq : ComputablePred q) : ComputablePred fun n => p n ∧ q n := by
-  obtain ⟨_, hp⟩ := hp
-  obtain ⟨_, hq⟩ := hq
-  refine ⟨inferInstance, ?_⟩
-  refine (Primrec.and.to_comp.comp hp hq).of_eq fun n => ?_
-  simp
+theorem rec_le (D : ℕ → Prop) (r : ℕ → ℕ → Prop) (hD : ComputablePred D)
+    (hr : ComputablePred (fun p : ℕ × ℕ => r p.1 p.2))
+    (hw : IsWellOrder {n // D n} (fun a b => r a.1 b.1)) (o : Ordinal.{0})
+    (ho : o ≤ Ordinal.type (fun a b : {n // D n} => r a.1 b.1)) : Recursive o := by
+  rcases ho.eq_or_lt with rfl | hlt
+  · exact ⟨D, r, hD, hr, hw, rfl⟩
+  obtain ⟨d, hd⟩ := Ordinal.typein_surj _ hlt
+  have hD' : ComputablePred (fun n => D n ∧ r n d.1) := by
+    obtain ⟨f, hf, hf'⟩ := ComputablePred.computable_iff.1 hD
+    obtain ⟨g, hg, hg'⟩ := ComputablePred.computable_iff.1 hr
+    refine ComputablePred.computable_iff.2 ⟨fun n => f n && g (n, d.1), ?_, ?_⟩
+    · exact Primrec.and.to_comp.comp hf (hg.comp (Computable.id.pair (Computable.const _)))
+    · funext n
+      have h1 := congrFun hf' n
+      have h2 := congrFun hg' (n, d.1)
+      simp only at h1 h2
+      simp [h1, h2]
+  let e : (fun a b : {n // D n ∧ r n d.1} => r a.1 b.1) ≃r
+      Subrel (fun a b : {n // D n} => r a.1 b.1) (fun x => r x.1 d.1) :=
+    { toFun := fun a => ⟨⟨a.1, a.2.1⟩, a.2.2⟩
+      invFun := fun a => ⟨a.1.1, a.1.2, a.2⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl
+      map_rel_iff' := Iff.rfl }
+  have hwo : IsWellOrder _ (fun a b : {n // D n ∧ r n d.1} => r a.1 b.1) :=
+    e.toRelEmbedding.isWellOrder
+  refine ⟨_, r, hD', hr, hwo, ?_⟩
+  rw [← hd, ← Ordinal.type_subrel]
+  exact Ordinal.type_eq.2 ⟨e⟩
 
-lemma recursive_le {D : ℕ → Prop} {r : ℕ → ℕ → Prop} (hD : ComputablePred D)
-    (hr : ComputablePred fun p : ℕ × ℕ => r p.1 p.2) [wo : IsWellOrder {n // D n} (fun a b => r a.1 b.1)]
-    {o : Ordinal.{0}} (ho : o ≤ Ordinal.type (fun a b : {n // D n} => r a.1 b.1)) : Recursive o := by
-  rcases ho.lt_or_eq with h | rfl
-  · obtain ⟨t, rfl⟩ := Ordinal.typein_surj (fun a b : {n // D n} => r a.1 b.1) h
-    have hc : ComputablePred fun n => r n t.1 := by
-      obtain ⟨_, hr⟩ := hr
-      exact ⟨fun n => inferInstanceAs (Decidable ((fun p : ℕ × ℕ => r p.1 p.2) (n, t.1))),
-        hr.comp (Computable.id.pair (Computable.const t.1))⟩
-    let f : {n // D n ∧ r n t.1} ≃ {b : {n // D n} | r b.1 t.1} :=
-      ⟨fun x => ⟨⟨x.1, x.2.1⟩, x.2.2⟩, fun x => ⟨x.1.1, x.1.2, x.2⟩, fun _ => rfl, fun _ => rfl⟩
-    let g : (fun a b : {n // D n ∧ r n t.1} => r a.1 b.1) ≃r
-        Subrel (fun a b : {n // D n} => r a.1 b.1) (fun b => r b.1 t.1) := ⟨f, Iff.rfl⟩
-    have w2 : IsWellOrder {n // D n ∧ r n t.1} (fun a b => r a.1 b.1) := g.toRelEmbedding.isWellOrder
-    refine ⟨_, r, comp_and hD hc, hr, w2, ?_⟩
-    exact Ordinal.type_eq.2 ⟨g⟩
-  · exact ⟨D, r, hD, hr, wo, rfl⟩
+end OMA_Helpers
 
-lemma standard {M : Type} {E : M → M → Prop} (has : ∀ x y, E x y → ¬ E y x) {phi : Fm} (hf : Functional E phi)
-    (hall : AllNamed E phi) (num : ℕ → M) (hnum : ∀ t, Nat' E t → ∃ n, t = num n) (hnat : ∀ n, Nat' E (num n))
-    (D : ℕ → Prop) (r : ℕ → ℕ → Prop) (hD : ComputablePred D) (hr : ComputablePred fun p : ℕ × ℕ => r p.1 p.2)
-    [wo : IsWellOrder {n // D n} (fun a b => r a.1 b.1)]
-    (hdom : ∀ v n a, Ord E a → Sat E (cons a (cons (num n) v)) phi → D n)
-    (hmon : ∀ v m n a b, D m → D n → r m n → Ord E a → Ord E b → Sat E (cons a (cons (num m) v)) phi →
-      Sat E (cons b (cons (num n) v)) phi → E a b) (a : M) (ha : Ord E a) :
-    ∃ _ : IsWellOrder {b // E b a} (fun b c => E b.1 c.1), Recursive (Ordinal.type fun b c : {b // E b a} => E b.1 c.1) := by
-  let v : ℕ → M := fun _ => a
-  have h1 : ∀ b : {b // E b a}, ∃ n : {n // D n}, Sat E (cons b.1 (cons (num n.1) v)) phi := by
-    intro b
-    have hb := ord_mem ha b.2
-    obtain ⟨t, ht, h⟩ := hall v b.1 hb
-    obtain ⟨n, rfl⟩ := hnum t ht
-    exact ⟨⟨n, hdom v n _ hb h⟩, h⟩
-  choose T hT using h1
-  have inj : Function.Injective T := by
-    intro b c h
-    refine Subtype.ext (hf v _ _ _ (hnat (T b).1) (ord_mem ha b.2) (ord_mem ha c.2) (hT b) ?_)
-    rw [h]; exact hT c
-  have key : ∀ b c : {b // E b a}, r (T b).1 (T c).1 ↔ E b.1 c.1 := by
-    intro b c
-    have h2 : ∀ b c : {b // E b a}, r (T b).1 (T c).1 → E b.1 c.1 := fun b c h =>
-      hmon v _ _ _ _ (T b).2 (T c).2 h (ord_mem ha b.2) (ord_mem ha c.2) (hT b) (hT c)
-    refine ⟨h2 b c, fun h => ?_⟩
-    rcases trichotomous_of (fun a b : {n // D n} => r a.1 b.1) (T b) (T c) with h3 | h3 | h3
-    · exact h3
-    · rw [inj h3] at h; exact absurd h (has _ _ h)
-    · exact absurd (h2 c b h3) (has _ _ h)
-  let g : (fun b c : {b // E b a} => E b.1 c.1) ↪r (fun a b : {n // D n} => r a.1 b.1) := ⟨⟨T, inj⟩, key _ _⟩
-  have w2 : IsWellOrder {b // E b a} (fun b c => E b.1 c.1) := g.isWellOrder
-  exact ⟨w2, recursive_le hD hr (Ordinal.type_le_iff'.2 ⟨g⟩)⟩
-
-theorem main :
-    (∀ (T : Set Fm) (phi : Fm),
-      (∀ (M : Type) (E : M → M → Prop), Nonempty M → Models E T → IsZF E ∧ Functional E phi) →
-      (∀ (M : Type) (E : M → M → Prop), Nonempty M → Models E T → ¬ AllNamed E phi) ∧
-      ∀ C : Set Fm, Conservative T phi C →
-        ∀ p ∈ C, ∀ (M : Type) (E : M → M → Prop), Nonempty M → Models E T → True' E p) ∧
-    (∀ (M : Type) (E : M → M → Prop), (∀ x y, E x y → ¬ E y x) →
-      ∀ phi : Fm, Functional E phi → AllNamed E phi →
-      ∀ num : ℕ → M, (∀ t, Nat' E t ↔ ∃ n, t = num n) →
-      ∀ (D : ℕ → Prop) (r : ℕ → ℕ → Prop), ComputablePred D → ComputablePred (fun p : ℕ × ℕ => r p.1 p.2) →
-      IsWellOrder {n // D n} (fun a b => r a.1 b.1) →
-      (∀ v n a, Ord E a → Sat E (cons a (cons (num n) v)) phi → D n) →
-      (∀ v m n a b, D m → D n → r m n → Ord E a → Ord E b → Sat E (cons a (cons (num m) v)) phi →
-        Sat E (cons b (cons (num n) v)) phi → E a b) →
-      ∀ a, Ord E a → ∃ _ : IsWellOrder {b // E b a} (fun b c => E b.1 c.1),
-        Recursive (Ordinal.type fun b c : {b // E b a} => E b.1 c.1)) := by
-  refine ⟨fun T phi h => ?_, fun M E has phi hf hall num hnum D r hD hr wo hdom hmon a ha => ?_⟩
-  · have h1 : ∀ (M : Type) (E : M → M → Prop), Nonempty M → Models E T → ¬ AllNamed E phi :=
-      fun M E hM hT => not_allNamed (h M E hM hT).1 (h M E hM hT).2
-    exact ⟨h1, fun C hC p hp => hC p hp fun M E hM hT ha => absurd ha (h1 M E hM hT)⟩
-  · exact standard has hf hall num (fun t ht => (hnum t).1 ht) (fun n => (hnum _).2 ⟨n, rfl⟩) D r hD hr hdom hmon a ha
-
-end OMA.P_mo_314171
-
+open OMA.S_mo_314171 OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_314171.main := by
-  exact OMA.P_mo_314171.main
+  refine ⟨fun T phi hT => ?_, ?_⟩
+  · have key : ∀ (M : Type) (E : M → M → Prop), Nonempty M → Models E T → ¬ AllNamed E phi :=
+      fun M E hM hE => not_named hM (hT M E hM hE).1 phi (hT M E hM hE).2
+    exact ⟨key, fun C hC p hp => hC p hp fun M E hM hE hA => (key M E hM hE hA).elim⟩
+  · intro M E has phi hf hn num hnum D r hD hr hw hdom hord a ha
+    have hex : ∀ b : {b // E b a}, ∃ n, Sat E (cons b.1 (cons (num n) (fun _ => a))) phi := by
+      intro b
+      obtain ⟨t, ht, hs⟩ := hn (fun _ => a) b.1 (ord_mem ha b.2)
+      obtain ⟨n, rfl⟩ := (hnum t).1 ht
+      exact ⟨n, hs⟩
+    choose g hg using hex
+    have hO : ∀ b : {b // E b a}, Ord E b.1 := fun b => ord_mem ha b.2
+    have hgD : ∀ b, D (g b) := fun b => hdom _ _ _ (hO b) (hg b)
+    have hinj : ∀ b c, g b = g c → b = c := fun b c h =>
+      Subtype.ext (hf (fun _ => a) (num (g c)) b.1 c.1 ((hnum _).2 ⟨_, rfl⟩) (hO b) (hO c)
+        (h ▸ hg b) (hg c))
+    have hmono : ∀ b c, r (g b) (g c) → E b.1 c.1 := fun b c h =>
+      hord _ _ _ _ _ (hgD b) (hgD c) h (hO b) (hO c) (hg b) (hg c)
+    let e : (fun b c : {b // E b a} => E b.1 c.1) ↪r (fun a b : {n // D n} => r a.1 b.1) :=
+      { toFun := fun b => ⟨g b, hgD b⟩
+        inj' := fun b c h => hinj b c (congrArg Subtype.val h)
+        map_rel_iff' := by
+          intro b c
+          refine ⟨hmono b c, fun h => ?_⟩
+          rcases trichotomous_of (fun a b : {n // D n} => r a.1 b.1) ⟨g b, hgD b⟩ ⟨g c, hgD c⟩
+            with h1 | h1 | h1
+          · exact h1
+          · have := hinj b c (congrArg Subtype.val h1)
+            subst this
+            exact (has _ _ h h).elim
+          · exact (has _ _ h (hmono c b h1)).elim }
+    have hwo : IsWellOrder _ (fun b c : {b // E b a} => E b.1 c.1) := e.isWellOrder
+    exact ⟨hwo, rec_le D r hD hr hw _ (Ordinal.type_le_iff'.2 ⟨e⟩)⟩

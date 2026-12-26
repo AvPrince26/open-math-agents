@@ -670,7 +670,7 @@ class ListingModeTest(unittest.TestCase):
         self.gh.fail = lambda v: next(fails, None) if 'n' in v else None
         self.assertEqual(self.page()[0], 'page')
         self.assertEqual([c['n'] for c in self.gh.calls], [25, 12, 6])   # halved twice, then read
-        self.assertEqual(self.pager.n, 11)                                 # +5 after a good read
+        self.assertEqual(self.pager.n, 9)                                  # +5, but below the 12 that failed
         self.assertEqual(len(self.slept), 2)                               # finding 7: a pause before each retry
         self.assertTrue(all(15 <= s <= 30 for s in self.slept), self.slept)
         self.assertEqual(len(self.store.pages[0]['prs']), 6)
@@ -4720,6 +4720,47 @@ class SwitchTest(unittest.TestCase):
             self.assertNotIn('pr_ingest.py', intake)
             return
         self.assertIn('[[ $mode == blobs ]] || return 0', intake)
+
+
+class PagerRemembersTheSizeThatFailed(unittest.TestCase):
+    """26 Dec: GitHub answers 502 when a page's file lists take it over 10 s; the sweep of 25 Dec grew back into that
+    size every few pages (62 failed reads for 113 good ones)."""
+    def run_pages(self, pages, limit):
+        slept, asked = [], []
+
+        def read(repo, query, variables, root, budget):
+            asked.append(variables['n'])
+            if variables['n'] > limit():
+                raise RuntimeError('HTTP 502')
+            return {}
+        pager = ledger.Pager(sleep=slept.append)
+        for _ in range(pages):
+            pager.list(read, 'o/r', None, None, 'q', {})
+        return pager, slept, asked
+
+    def test_few_failures_at_a_steady_limit(self):
+        _, slept, asked = self.run_pages(200, lambda: 16)
+        self.assertLessEqual(len(slept), 25)                                   # before: one per two or three pages
+        self.assertGreaterEqual(sum(n for n in asked if n <= 16) / 200, 11)    # and the pages stay large
+
+    def test_the_size_comes_back_when_github_is_faster_again(self):
+        reads = [0]
+
+        def limit():
+            reads[0] += 1
+            return 16 if reads[0] < 100 else 50
+        pager, _, _ = self.run_pages(400, limit)
+        self.assertEqual(pager.n, ledger.PAGE_MAX)
+
+    def test_never_below_the_smallest_page(self):
+        pager = ledger.Pager(sleep=lambda s: None)
+
+        def read(*_):
+            raise RuntimeError('HTTP 502')
+        for _ in range(4):
+            with self.assertRaises(RuntimeError):
+                pager.list(read, 'o/r', None, None, 'q', {})
+        self.assertEqual((pager.n, pager.cap), (ledger.PAGE_MIN, ledger.PAGE_MIN))
 
 
 if __name__ == '__main__':

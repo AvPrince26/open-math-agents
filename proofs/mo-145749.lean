@@ -1,116 +1,73 @@
 import OMAStatements.S_mo_145749
+import Mathlib
 
-open OMA.S_mo_145749 CategoryTheory CategoryTheory.Limits
+open CategoryTheory CategoryTheory.Limits
 open scoped TensorProduct
 
-universe u v
+namespace OMA_Helpers
+
+lemma tmul_inv_natCast (R : Type) [Ring R] (n : ℕ) (hn : 0 < n) :
+    ((n : ℚ)⁻¹ ⊗ₜ[ℤ] (n : R) : ℚ ⊗[ℤ] R) = 1 := by
+  have h0 : (n : ℚ) ≠ 0 := by exact_mod_cast hn.ne'
+  have h1 : (n : R) = (n : ℤ) • (1 : R) := by simp
+  rw [h1, ← TensorProduct.smul_tmul]
+  have h2 : (n : ℤ) • (n : ℚ)⁻¹ = 1 := by
+    simp [h0]
+  rw [h2]
+  rfl
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_145749.main := by
   refine ⟨?_, ?_, ?_⟩
-  · -- (1a) Q-linearization preserves bijectivity
-    intro H₁ H₂ _ _ φ hbij
-    let e : H₁ ≃ₗ[ℤ] H₂ :=
-      LinearEquiv.ofBijective φ.toIntLinearMap hbij
-    have heq : LinearMap.lTensor ℚ φ.toIntLinearMap =
-        (LinearEquiv.lTensor ℚ e).toLinearMap := by
-      ext q h
-      rfl
-    rw [heq]
-    exact (LinearEquiv.lTensor ℚ e).bijective
-  · -- (1b) Isogenies become two-sided units in Q ⊗_Z R
-    intro R _ f g n hn hfg hgf
-    have hn0 : (n : ℚ) ≠ 0 := by exact_mod_cast hn.ne'
+  · intro H₁ H₂ _ _ φ hφ
+    exact (LinearEquiv.lTensor ℚ (LinearEquiv.ofBijective φ.toIntLinearMap hφ)).bijective
+  · intro R _ f g n hn hfg hgf
     constructor
     · rw [Algebra.TensorProduct.tmul_mul_tmul, one_mul, hfg]
-      have hcast : (n : R) = (n : ℤ) • (1 : R) := by simp
-      rw [hcast, TensorProduct.tmul_smul]
-      change ((n : ℤ) • (n : ℚ)⁻¹) ⊗ₜ[ℤ] (1 : R) = (1 : ℚ) ⊗ₜ[ℤ] (1 : R)
-      rw [zsmul_eq_mul, Int.cast_natCast, mul_inv_cancel₀ hn0]
+      exact OMA_Helpers.tmul_inv_natCast R n hn
     · rw [Algebra.TensorProduct.tmul_mul_tmul, mul_one, hgf]
-      have hcast : (n : R) = (n : ℤ) • (1 : R) := by simp
-      rw [hcast, TensorProduct.tmul_smul]
-      change ((n : ℤ) • (n : ℚ)⁻¹) ⊗ₜ[ℤ] (1 : R) = (1 : ℚ) ⊗ₜ[ℤ] (1 : R)
-      rw [zsmul_eq_mul, Int.cast_natCast, mul_inv_cancel₀ hn0]
-  · -- (2) Kernel closure ↔ Idempotent-completeness ↔ Cokernel closure
-    intro B _ _ _ _ hsplitK hsplitC P hIso
-    constructor
-    · -- ClosedUnderKernels P ↔ IdempotentComplete P
-      constructor
-      · intro hK X e hX he
-        let ι : kernel (𝟙 X - e) ⟶ X := kernel.ι (𝟙 X - e)
-        have hcomp : e ≫ (𝟙 X - e) = 0 := by
-          rw [Preadditive.comp_sub, Category.comp_id, he, sub_self]
-        let r : X ⟶ kernel (𝟙 X - e) := kernel.lift (𝟙 X - e) e hcomp
-        have hri : r ≫ ι = e := kernel.lift_ι (𝟙 X - e) e hcomp
-        have hir : ι ≫ r = 𝟙 (kernel (𝟙 X - e)) := by
-          rw [← cancel_mono ι, Category.assoc, hri, Category.id_comp]
-          have h0 : ι ≫ (𝟙 X - e) = 0 := kernel.condition (𝟙 X - e)
-          rw [Preadditive.comp_sub, Category.comp_id] at h0
-          exact (sub_eq_zero.mp h0).symm
-        exact ⟨kernel (𝟙 X - e), ι, r, hK (𝟙 X - e) hX hX, hir, hri⟩
-      · intro hId X Y f hX hY
-        haveI : IsSplitMono (kernel.ι f) := hsplitK f
-        let ι : kernel f ⟶ X := kernel.ι f
-        let ret : X ⟶ kernel f := retraction ι
-        have hret : ι ≫ ret = 𝟙 (kernel f) := IsSplitMono.id ι
-        let e : X ⟶ X := ret ≫ ι
-        have he : e ≫ e = e := by
-          simp only [e, Category.assoc]
-          rw [← Category.assoc ι ret ι, hret, Category.id_comp]
-        obtain ⟨K, s, r, hK, hsr, hrs⟩ := hId e hX he
-        have hiso : K ≅ kernel f :=
-          { hom := s ≫ ret
-            inv := ι ≫ r
-            hom_inv_id := by
-              calc (s ≫ ret) ≫ (ι ≫ r)
-                  = s ≫ (ret ≫ ι) ≫ r := by simp only [Category.assoc]
-                _ = s ≫ (r ≫ s) ≫ r := by rw [hrs]
-                _ = (s ≫ r) ≫ (s ≫ r) := by simp only [Category.assoc]
-                _ = 𝟙 K := by rw [hsr, Category.id_comp]
-            inv_hom_id := by
-              calc (ι ≫ r) ≫ (s ≫ ret)
-                  = ι ≫ (r ≫ s) ≫ ret := by simp only [Category.assoc]
-                _ = ι ≫ (ret ≫ ι) ≫ ret := by rw [hrs]
-                _ = (ι ≫ ret) ≫ (ι ≫ ret) := by simp only [Category.assoc]
-                _ = 𝟙 (kernel f) := by rw [hret, Category.id_comp] }
-        exact hIso hiso hK
-    · -- ClosedUnderCokernels P ↔ IdempotentComplete P
-      constructor
-      · intro hC X e hX he
-        let π : X ⟶ cokernel (𝟙 X - e) := cokernel.π (𝟙 X - e)
-        have hcomp : (𝟙 X - e) ≫ e = 0 := by
-          rw [Preadditive.sub_comp, Category.id_comp, he, sub_self]
-        let s : cokernel (𝟙 X - e) ⟶ X := cokernel.desc (𝟙 X - e) e hcomp
-        have hps : π ≫ s = e := cokernel.π_desc (𝟙 X - e) e hcomp
-        have hsp : s ≫ π = 𝟙 (cokernel (𝟙 X - e)) := by
-          rw [← cancel_epi π, ← Category.assoc, hps, Category.comp_id]
-          have h0 : (𝟙 X - e) ≫ π = 0 := cokernel.condition (𝟙 X - e)
-          rw [Preadditive.sub_comp, Category.id_comp] at h0
-          exact (sub_eq_zero.mp h0).symm
-        exact ⟨cokernel (𝟙 X - e), s, π, hC (𝟙 X - e) hX hX, hsp, hps⟩
-      · intro hId X Y f hX hY
-        haveI : IsSplitEpi (cokernel.π f) := hsplitC f
-        let π : Y ⟶ cokernel f := cokernel.π f
-        let sec : cokernel f ⟶ Y := section_ π
-        have hsec : sec ≫ π = 𝟙 (cokernel f) := IsSplitEpi.id π
-        let e : Y ⟶ Y := π ≫ sec
-        have he : e ≫ e = e := by
-          simp only [e, Category.assoc]
-          rw [← Category.assoc sec π sec, hsec, Category.id_comp]
-        obtain ⟨K, s, r, hK, hsr, hrs⟩ := hId e hY he
-        have hiso : K ≅ cokernel f :=
-          { hom := s ≫ π
-            inv := sec ≫ r
-            hom_inv_id := by
-              calc (s ≫ π) ≫ (sec ≫ r)
-                  = s ≫ (π ≫ sec) ≫ r := by simp only [Category.assoc]
-                _ = s ≫ (r ≫ s) ≫ r := by rw [hrs]
-                _ = (s ≫ r) ≫ (s ≫ r) := by simp only [Category.assoc]
-                _ = 𝟙 K := by rw [hsr, Category.id_comp]
-            inv_hom_id := by
-              calc (sec ≫ r) ≫ (s ≫ π)
-                  = sec ≫ (r ≫ s) ≫ π := by simp only [Category.assoc]
-                _ = sec ≫ (π ≫ sec) ≫ π := by rw [hrs]
-                _ = (sec ≫ π) ≫ (sec ≫ π) := by simp only [Category.assoc]
-                _ = 𝟙 (cokernel f) := by rw [hsec, Category.id_comp] }
-        exact hIso hiso hK
+      exact OMA_Helpers.tmul_inv_natCast R n hn
+  · intro B _ _ _ _ hK hC P hP
+    refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
+    · intro h X e hX he
+      have hs : kernel.ι (𝟙 X - e) ≫ e = kernel.ι (𝟙 X - e) := by
+        have := kernel.condition (𝟙 X - e)
+        rw [Preadditive.comp_sub, Category.comp_id, sub_eq_zero] at this
+        exact this.symm
+      refine ⟨kernel (𝟙 X - e), kernel.ι _, kernel.lift _ e (by simp [he]), h _ hX hX, ?_, ?_⟩
+      · rw [← cancel_mono (kernel.ι (𝟙 X - e))]
+        simp [hs]
+      · simp
+    · intro h X Y f hX _
+      obtain ⟨⟨r, hr⟩⟩ := hK f
+      obtain ⟨K, s, t, hPK, hst, hts⟩ := h (r ≫ kernel.ι f) hX (by
+        rw [Category.assoc, reassoc_of% hr])
+      refine hP ⟨s ≫ r, kernel.ι f ≫ t, ?_, ?_⟩ hPK
+      · calc (s ≫ r) ≫ kernel.ι f ≫ t = s ≫ (r ≫ kernel.ι f) ≫ t := by simp
+          _ = (s ≫ t) ≫ (s ≫ t) := by rw [← hts]; simp
+          _ = 𝟙 K := by rw [hst, Category.comp_id]
+      · calc (kernel.ι f ≫ t) ≫ s ≫ r = kernel.ι f ≫ (t ≫ s) ≫ r := by simp
+          _ = (kernel.ι f ≫ r) ≫ (kernel.ι f ≫ r) := by rw [hts]; simp
+          _ = 𝟙 _ := by rw [hr, Category.comp_id]
+    · intro h X e hX he
+      have hs : e ≫ cokernel.π (𝟙 X - e) = cokernel.π (𝟙 X - e) := by
+        have := cokernel.condition (𝟙 X - e)
+        rw [Preadditive.sub_comp, Category.id_comp, sub_eq_zero] at this
+        exact this.symm
+      refine ⟨cokernel (𝟙 X - e), cokernel.desc _ e (by simp [he]), cokernel.π _,
+        h _ hX hX, ?_, ?_⟩
+      · rw [← cancel_epi (cokernel.π (𝟙 X - e))]
+        simp [hs]
+      · simp
+    · intro h X Y f _ hY
+      obtain ⟨⟨r, hr⟩⟩ := hC f
+      obtain ⟨K, s, t, hPK, hst, hts⟩ := h (cokernel.π f ≫ r) hY (by
+        rw [Category.assoc, reassoc_of% hr])
+      refine hP ⟨s ≫ cokernel.π f, r ≫ t, ?_, ?_⟩ hPK
+      · calc (s ≫ cokernel.π f) ≫ r ≫ t = s ≫ (cokernel.π f ≫ r) ≫ t := by simp
+          _ = (s ≫ t) ≫ (s ≫ t) := by rw [← hts]; simp
+          _ = 𝟙 K := by rw [hst, Category.comp_id]
+      · calc (r ≫ t) ≫ s ≫ cokernel.π f = r ≫ (t ≫ s) ≫ cokernel.π f := by simp
+          _ = (r ≫ cokernel.π f) ≫ (r ≫ cokernel.π f) := by rw [hts]; simp
+          _ = 𝟙 _ := by rw [hr, Category.comp_id]

@@ -1,739 +1,583 @@
 import OMAStatements.S_mo_290292
+import Mathlib
 
-/-!
-# Well-orderability along the critical sequence of an embedding of V_{λ+2}
-
-Source: https://mathoverflow.net/questions/290292
-Credit: @Kay0k1
-
-The calculus of definable relations and the facts on ordered pairs are those of the proof for mo-133684 by
-the same author.
--/
-
-namespace Mo290292
-
+namespace OMA_Helpers
 open OMA.S_mo_290292 Function
 
-
-/-! ### Uniformly definable relations -/
-
-/-- The assignment with `x` in front of `e`. -/
-def cons {M : Type} (x : M) (e : ℕ → M) : ℕ → M
-  | 0 => x
-  | n + 1 => e n
-
-lemma upd_cons {M : Type} (x q : M) (e : ℕ → M) : update (cons x e) 0 q = cons q e := by
-  funext n
-  cases n with
-  | zero => simp [cons]
-  | succ n => simp [cons]
-
-/-- A bound for the variables of a formula. -/
-def bd : Fm → ℕ
-  | .mem i j => max i j + 1
-  | .eq i j => max i j + 1
-  | .neg φ => bd φ
-  | .and φ ψ => max (bd φ) (bd ψ)
-  | .all _ φ => bd φ
-
-lemma sat_congr {M : Type} (E : M → M → Prop) (φ : Fm) :
-    ∀ e e' : ℕ → M, (∀ n < bd φ, e n = e' n) → (Sat E φ e ↔ Sat E φ e') := by
-  induction φ with
-  | mem i j =>
-    intro e e' h
-    have h1 : bd (.mem i j) = max i j + 1 := rfl
-    show E (e i) (e j) ↔ E (e' i) (e' j)
-    rw [h _ (by omega), h _ (by omega)]
-  | eq i j =>
-    intro e e' h
-    have h1 : bd (.eq i j) = max i j + 1 := rfl
-    show e i = e j ↔ e' i = e' j
-    rw [h _ (by omega), h _ (by omega)]
-  | neg φ ih => exact fun e e' h => not_congr (ih e e' h)
-  | and φ ψ ih ih' =>
-    intro e e' h
-    have h1 : bd (.and φ ψ) = max (bd φ) (bd ψ) := rfl
-    exact and_congr (ih e e' fun n hn => h n (by omega)) (ih' e e' fun n hn => h n (by omega))
-  | all i φ ih =>
-    intro e e' h
-    refine forall_congr' fun x => ih _ _ fun n hn => ?_
-    rw [update_apply, update_apply, h n hn]
-
-/-- Substitution of variables. -/
-lemma ren (φ : Fm) : ∀ σ : ℕ → ℕ, ∃ φ' : Fm, ∀ (M : Type) (E : M → M → Prop) (e : ℕ → M),
-    Sat E φ' e ↔ Sat E φ (e ∘ σ) := by
-  induction φ with
-  | mem i j => exact fun σ => ⟨.mem (σ i) (σ j), fun _ _ _ => Iff.rfl⟩
-  | eq i j => exact fun σ => ⟨.eq (σ i) (σ j), fun _ _ _ => Iff.rfl⟩
-  | neg φ ih =>
-    intro σ
-    obtain ⟨φ', h⟩ := ih σ
-    exact ⟨.neg φ', fun M E e => not_congr (h M E e)⟩
-  | and φ ψ ih ih' =>
-    intro σ
-    obtain ⟨φ', h⟩ := ih σ
-    obtain ⟨ψ', h'⟩ := ih' σ
-    exact ⟨.and φ' ψ', fun M E e => and_congr (h M E e) (h' M E e)⟩
-  | all i φ ih =>
-    intro σ
-    obtain ⟨k, hk⟩ : ∃ k, ∀ n < bd φ, σ n ≠ k := by
-      refine ⟨(Finset.range (bd φ)).sup σ + 1, fun n hn h => ?_⟩
-      have := Finset.le_sup (f := σ) (Finset.mem_range.2 hn)
-      omega
-    obtain ⟨φ', h⟩ := ih (update σ i k)
-    refine ⟨.all k φ', fun M E e => forall_congr' fun x => (h M E _).trans ?_⟩
-    refine sat_congr E φ _ _ fun n hn => ?_
-    by_cases hi : n = i
-    · subst hi; simp
-    · simp [hi, hk n hn]
-
-abbrev Rl := ∀ M : Type, (M → M → Prop) → (ℕ → M) → Prop
-
-/-- The relation is defined by one formula in all structures. -/
-def D (R : Rl) : Prop := ∃ φ : Fm, ∀ M E e, Sat E φ e ↔ R M E e
-
-abbrev R1 := ∀ M : Type, (M → M → Prop) → M → Prop
-abbrev R2 := ∀ M : Type, (M → M → Prop) → M → M → Prop
-abbrev R3 := ∀ M : Type, (M → M → Prop) → M → M → M → Prop
-
-abbrev D1 (P : R1) : Prop := ∀ i, D fun M E e => P M E (e i)
-abbrev D2 (P : R2) : Prop := ∀ i j, D fun M E e => P M E (e i) (e j)
-abbrev D3 (P : R3) : Prop := ∀ i j k, D fun M E e => P M E (e i) (e j) (e k)
-
-variable {R Q : Rl}
-
-lemma dC (h : D R) (h' : ∀ M E e, R M E e ↔ Q M E e) : D Q := by
-  obtain ⟨φ, hφ⟩ := h
-  exact ⟨φ, fun M E e => (hφ M E e).trans (h' M E e)⟩
-
-lemma dR (h : D R) (σ : ℕ → ℕ) : D fun M E e => R M E (e ∘ σ) := by
-  obtain ⟨φ, hφ⟩ := h
-  obtain ⟨φ', h'⟩ := ren φ σ
-  exact ⟨φ', fun M E e => (h' M E e).trans (hφ M E _)⟩
-
-lemma mk1 {P : R1} (h : D fun M E e => P M E (e 0)) : D1 P := fun i =>
-  dR h (fun _ => i)
-lemma mk2 {P : R2} (h : D fun M E e => P M E (e 0) (e 1)) : D2 P := fun i j =>
-  dR h (cons i fun _ => j)
-lemma mk3 {P : R3} (h : D fun M E e => P M E (e 0) (e 1) (e 2)) : D3 P := fun i j k =>
-  dR h (cons i (cons j fun _ => k))
-
-lemma dMem (i j : ℕ) : D fun _ E e => E (e i) (e j) := ⟨.mem i j, fun _ _ _ => Iff.rfl⟩
-lemma dEq (i j : ℕ) : D fun _ _ e => e i = e j := ⟨.eq i j, fun _ _ _ => Iff.rfl⟩
-
-lemma dNot (h : D R) : D fun M E e => ¬ R M E e := by
-  obtain ⟨φ, hφ⟩ := h
-  exact ⟨.neg φ, fun M E e => not_congr (hφ M E e)⟩
-
-lemma dAnd (h : D R) (h' : D Q) : D fun M E e => R M E e ∧ Q M E e := by
-  obtain ⟨φ, hφ⟩ := h
-  obtain ⟨ψ, hψ⟩ := h'
-  exact ⟨.and φ ψ, fun M E e => and_congr (hφ M E e) (hψ M E e)⟩
-
-lemma dOr (h : D R) (h' : D Q) : D fun M E e => R M E e ∨ Q M E e :=
-  dC (dNot (dAnd (dNot h) (dNot h'))) fun _ _ _ => by tauto
-
-lemma dImp (h : D R) (h' : D Q) : D fun M E e => R M E e → Q M E e :=
-  dC (dNot (dAnd h (dNot h'))) fun _ _ _ => by tauto
-
-lemma dIff (h : D R) (h' : D Q) : D fun M E e => (R M E e ↔ Q M E e) :=
-  dC (dAnd (dImp h h') (dImp h' h)) fun _ _ _ => by tauto
-
-/-- Quantifiers: the new variable has number `0`, and the other numbers are shifted. -/
-lemma dAll (h : D R) : D fun M E e => ∀ x, R M E (cons x e) := by
-  obtain ⟨φ, hφ⟩ := h
-  obtain ⟨φ', h'⟩ := ren φ (cons (bd φ) id)
-  refine ⟨.all (bd φ) φ', fun M E e => forall_congr' fun x => ((h' M E _).trans ?_).trans
-    (hφ M E _)⟩
-  refine sat_congr E φ _ _ fun n hn => ?_
-  cases n with
-  | zero => simp [cons]
-  | succ n =>
-    have h1 : n ≠ bd φ := by omega
-    simp [cons, h1]
-
-lemma dEx (h : D R) : D fun M E e => ∃ x, R M E (cons x e) :=
-  dC (dNot (dAll (dNot h))) fun _ _ _ => by push Not; rfl
-
-lemma dP : D3 fun _ E x y p => IsP E x y p :=
-  mk3 (dC (dAll (dIff (dMem 0 3) (dOr (dEq 0 1) (dEq 0 2)))) fun _ _ _ => Iff.rfl)
-lemma dOP : D3 fun _ E x y z => OP E x y z :=
-  mk3 (dC (dEx (dEx (dAnd (dP 2 2 1) (dAnd (dP 2 3 0) (dP 1 0 4))))) fun _ _ _ => Iff.rfl)
-lemma dIn : D3 fun _ E f i x => In E f i x :=
-  mk3 (dC (dEx (dAnd (dOP 2 3 0) (dMem 0 1))) fun _ _ _ => Iff.rfl)
-
-/-! ### Well-orders given by chains of initial segments -/
-
-/-- `c` is a family of subsets of `u` that separates points, such that each nonempty subset of `u` has
-a least element for the order given by `c`. -/
-def Ch {M : Type} (E : M → M → Prop) (c u : M) : Prop :=
-  ((∀ a, E a c → ∀ x, E x a → E x u) ∧ ∀ x, E x u → ∃ a, E a c ∧ E x a) ∧
-  (∀ x y, E x u → E y u → ¬ x = y → ∃ a, E a c ∧ (E x a ∧ ¬ E y a ∨ E y a ∧ ¬ E x a)) ∧
-  ∀ s, (∃ x, E x s) → (∀ x, E x s → E x u) →
-    ∃ x, E x s ∧ ∀ y, E y s → ∀ a, E a c → E y a → E x a
-
-def Tr {M : Type} (E : M → M → Prop) (v : M) : Prop := ∀ x, E x v → ∀ y, E y x → E y v
-
-/-- The universe of the well-order `x` contains `z`. -/
-def At {M : Type} (E : M → M → Prop) (x z : M) : Prop := ∃ a, Ch E x a ∧ E z a
-
-/-- The universe of `x` is an element of the universe of `y`. -/
-def Comp {M : Type} (E : M → M → Prop) (N x y : M) : Prop :=
-  ∃ a b, E a N ∧ E b N ∧ Ch E x a ∧ Ch E y b ∧ E a b
-
-/-- `x` is the first element of `O` whose universe contains `z`. -/
-def Lev {M : Type} (E : M → M → Prop) (N O x z : M) : Prop :=
-  E x O ∧ At E x z ∧ ∀ y, E y O → Comp E N y x → ¬ At E y z
-
-/-- The order on the union of the universes. -/
-def LT' {M : Type} (E : M → M → Prop) (N O z z' : M) : Prop :=
-  ∃ x x', Lev E N O x z ∧ Lev E N O x' z' ∧
-    (Comp E N x x' ∨ x = x' ∧ ∃ a, E a x ∧ E z a ∧ ¬ E z' a)
-
-lemma dCh : D2 fun _ E c u => Ch E c u :=
-  mk2 (dC (dAnd
-    (dAnd (dAll (dImp (dMem 0 1) (dAll (dImp (dMem 0 1) (dMem 0 3)))))
-      (dAll (dImp (dMem 0 2) (dEx (dAnd (dMem 0 2) (dMem 1 0))))))
-    (dAnd
-      (dAll (dAll (dImp (dMem 1 3) (dImp (dMem 0 3) (dImp (dNot (dEq 1 0)) (dEx (dAnd (dMem 0 3)
-        (dOr (dAnd (dMem 2 0) (dNot (dMem 1 0))) (dAnd (dMem 1 0) (dNot (dMem 2 0)))))))))))
-      (dAll (dImp (dEx (dMem 0 1)) (dImp (dAll (dImp (dMem 0 1) (dMem 0 3)))
-        (dEx (dAnd (dMem 0 1) (dAll (dImp (dMem 0 2) (dAll (dImp (dMem 0 4)
-          (dImp (dMem 1 0) (dMem 2 0)))))))))))))
-    fun _ _ _ => Iff.rfl)
-lemma dTr : D1 fun _ E v => Tr E v :=
-  mk1 (dC (dAll (dImp (dMem 0 1) (dAll (dImp (dMem 0 1) (dMem 0 2))))) fun _ _ _ => Iff.rfl)
-lemma dAt : D2 fun _ E x z => At E x z :=
-  mk2 (dC (dEx (dAnd (dCh 1 0) (dMem 2 0))) fun _ _ _ => Iff.rfl)
-lemma dComp : D3 fun _ E N x y => Comp E N x y :=
-  mk3 (dC (dEx (dEx (dAnd (dMem 1 2) (dAnd (dMem 0 2) (dAnd (dCh 3 1) (dAnd (dCh 4 0)
-    (dMem 1 0))))))) fun _ _ _ => Iff.rfl)
-lemma dLev (i j k l : ℕ) : D fun _ E e => Lev E (e i) (e j) (e k) (e l) := by
-  have h : D fun _ E e => Lev E (e 0) (e 1) (e 2) (e 3) :=
-    dC (dAnd (dMem 2 1) (dAnd (dAt 2 3) (dAll (dImp (dMem 0 2) (dImp (dComp 1 0 3)
-      (dNot (dAt 0 4))))))) fun _ _ _ => Iff.rfl
-  exact dR h (cons i (cons j (cons k fun _ => l)))
-
-/-! ### Set theory in an arbitrary model of ZF -/
-
-/-- The class `X` is definable with parameters. -/
-def Cl {M : Type} (E : M → M → Prop) (X : M → Prop) : Prop :=
-  ∃ (φ : Fm) (e : ℕ → M), ∀ q, Sat E φ (cons q e) ↔ X q
+def fimp (a b : Fm) : Fm := .neg (.and a (.neg b))
+def fex (i : ℕ) (a : Fm) : Fm := .neg (.all i (.neg a))
+def fo (a b : Fm) : Fm := fimp (.neg a) b
+def fiff (a b : Fm) : Fm := .and (fimp a b) (fimp b a)
 
 section
-
 variable {M : Type} {E : M → M → Prop}
 
-lemma cl (h : D R) (e : ℕ → M) : Cl E fun q => R M E (cons q e) := by
-  obtain ⟨φ, hφ⟩ := h
-  exact ⟨φ, e, fun q => hφ M E _⟩
+@[simp] lemma sat_mem (i j e) : Sat E (.mem i j) e ↔ E (e i) (e j) := Iff.rfl
+@[simp] lemma sat_eq (i j e) : Sat E (.eq i j) e ↔ e i = e j := Iff.rfl
+@[simp] lemma sat_neg (a e) : Sat E (.neg a) e ↔ ¬ Sat E a e := Iff.rfl
+@[simp] lemma sat_and (a b e) : Sat E (.and a b) e ↔ Sat E a e ∧ Sat E b e := Iff.rfl
+@[simp] lemma sat_all (i a e) : Sat E (.all i a) e ↔ ∀ x, Sat E a (update e i x) := Iff.rfl
+@[simp] lemma sat_fimp (a b e) : Sat E (fimp a b) e ↔ (Sat E a e → Sat E b e) := by
+  simp [fimp]
+@[simp] lemma sat_fex (i a e) : Sat E (fex i a) e ↔ ∃ x, Sat E a (update e i x) := by
+  simp [fex]
+@[simp] lemma sat_fo (a b e) : Sat E (fo a b) e ↔ (Sat E a e ∨ Sat E b e) := by
+  simp only [fo, sat_fimp, sat_neg]; tauto
+@[simp] lemma sat_fiff (a b e) : Sat E (fiff a b) e ↔ (Sat E a e ↔ Sat E b e) := by
+  simp only [fiff, sat_fimp, sat_and]; tauto
 
-variable (h : ZF E)
-include h
+def fP (x y p k : ℕ) : Fm := .all k (fiff (.mem k p) (fo (.eq k x) (.eq k y)))
+lemma sat_fP {x y p k : ℕ} (e) (hx : x ≠ k) (hy : y ≠ k) (hp : p ≠ k) :
+    Sat E (fP x y p k) e ↔ IsP E (e x) (e y) (e p) := by
+  simp [fP, IsP, hx, hy, hp]
 
-lemma sep {X : M → Prop} (hX : Cl E X) (a : M) : ∃ b, ∀ q, E q b ↔ E q a ∧ X q := by
-  obtain ⟨φ, e, hφ⟩ := hX
-  obtain ⟨b, hb⟩ := h.separation φ (cons a e) 0 a
-  refine ⟨b, fun q => ?_⟩
-  rw [hb, upd_cons, hφ]
+def fOP (x y z k : ℕ) : Fm := fex k (fex (k+1) (.and (fP x x k (k+2))
+  (.and (fP x y (k+1) (k+2)) (fP k (k+1) z (k+2)))))
+@[simp] lemma sat_fOP {x y z k : ℕ} (e) (hx : x < k) (hy : y < k) (hz : z < k) :
+    Sat E (fOP x y z k) e ↔ OP E (e x) (e y) (e z) := by
+  have a1 : x ≠ k := by omega
+  have a2 : x ≠ k+1 := by omega
+  have a3 : x ≠ k+2 := by omega
+  have b1 : y ≠ k := by omega
+  have b2 : y ≠ k+1 := by omega
+  have b3 : y ≠ k+2 := by omega
+  have c1 : z ≠ k := by omega
+  have c2 : z ≠ k+1 := by omega
+  have c3 : z ≠ k+2 := by omega
+  simp [fOP, OP, sat_fP, *]
 
-lemma minim {X : M → Prop} (hX : Cl E X) (a : M) (ha : ∃ x, E x a ∧ X x) :
-    ∃ x, E x a ∧ X x ∧ ∀ y, E y x → E y a → ¬ X y := by
-  obtain ⟨b, hb⟩ := sep h hX a
-  obtain ⟨x, hx⟩ := ha
-  obtain ⟨y, hy, h1⟩ := h.foundation b ⟨x, (hb x).2 hx⟩
-  exact ⟨y, ((hb y).1 hy).1, ((hb y).1 hy).2, fun z hz hza hX => h1 z hz ((hb z).2 ⟨hza, hX⟩)⟩
+def fIn (r x y k : ℕ) : Fm := fex k (.and (fOP x y k (k+1)) (.mem k r))
+@[simp] lemma sat_fIn {r x y k : ℕ} (e) (hr : r < k) (hx : x < k) (hy : y < k) :
+    Sat E (fIn r x y k) e ↔ In E (e r) (e x) (e y) := by
+  have a1 : x ≠ k := by omega
+  have b1 : y ≠ k := by omega
+  have c1 : r ≠ k := by omega
+  have a2 : x < k+1 := by omega
+  have b2 : y < k+1 := by omega
+  simp [fIn, In, *]
 
-lemma cyc {x y z : M} (h1 : E x y) (h2 : E y z) (h3 : E z x) : False := by
-  obtain ⟨p, hp⟩ := h.pairing x y
-  obtain ⟨s, hs⟩ := h.pairing z z
-  obtain ⟨t, ht⟩ := h.pairing p s
-  obtain ⟨u, hu⟩ := h.union t
-  have hU : ∀ q, E q u ↔ q = x ∨ q = y ∨ q = z := by
-    intro q
-    rw [hu]
-    constructor
-    · rintro ⟨w, hw, hq⟩
-      rcases (ht w).1 hw with rfl | rfl
-      · rcases (hp q).1 hq with rfl | rfl <;> simp
-      · rcases (hs q).1 hq with rfl | rfl <;> simp
-    · rintro (hq | hq | hq)
-      · exact ⟨p, (ht p).2 (Or.inl rfl), (hp q).2 (Or.inl hq)⟩
-      · exact ⟨p, (ht p).2 (Or.inl rfl), (hp q).2 (Or.inr hq)⟩
-      · exact ⟨s, (ht s).2 (Or.inr rfl), (hs q).2 (Or.inl hq)⟩
-  obtain ⟨w, hw, hmin⟩ := h.foundation u ⟨x, (hU x).2 (Or.inl rfl)⟩
-  rcases (hU w).1 hw with rfl | rfl | rfl
-  · exact hmin z h3 ((hU z).2 (Or.inr (Or.inr rfl)))
-  · exact hmin x h1 ((hU x).2 (Or.inl rfl))
-  · exact hmin y h2 ((hU y).2 (Or.inr (Or.inl rfl)))
+def W (E : M → M → Prop) (u q : M) : Prop :=
+  (∀ x, In E q x x ↔ E x u) ∧
+  (∀ x y z, E x u → E y u → E z u → In E q x y → In E q y z → In E q x z) ∧
+  (∀ x y, E x u → E y u → In E q x y → In E q y x → x = y) ∧
+  (∀ x y, E x u → E y u → In E q x y ∨ In E q y x) ∧
+  ∀ s, (∃ x, E x s) → (∀ x, E x s → E x u) → ∃ x, E x s ∧ ∀ y, E y s → In E q x y
 
-lemma irr (x : M) : ¬ E x x := fun hx => cyc h hx hx hx
+def fW (u q k : ℕ) : Fm :=
+  .and (.all k (fiff (fIn q k k (k+4)) (.mem k u))) <|
+  .and (.all k (.all (k+1) (.all (k+2) (fimp (.mem k u) (fimp (.mem (k+1) u) (fimp (.mem (k+2) u)
+    (fimp (fIn q k (k+1) (k+4)) (fimp (fIn q (k+1) (k+2) (k+4)) (fIn q k (k+2) (k+4)))))))))) <|
+  .and (.all k (.all (k+1) (fimp (.mem k u) (fimp (.mem (k+1) u)
+    (fimp (fIn q k (k+1) (k+4)) (fimp (fIn q (k+1) k (k+4)) (.eq k (k+1)))))))) <|
+  .and (.all k (.all (k+1) (fimp (.mem k u) (fimp (.mem (k+1) u)
+    (fo (fIn q k (k+1) (k+4)) (fIn q (k+1) k (k+4))))))) <|
+  .all (k+3) (fimp (fex k (.mem k (k+3))) (fimp (.all k (fimp (.mem k (k+3)) (.mem k u)))
+    (fex k (.and (.mem k (k+3)) (.all (k+1) (fimp (.mem (k+1) (k+3)) (fIn q k (k+1) (k+4))))))))
 
-lemma asym {x y : M} (h1 : E x y) (h2 : E y x) : False := by
-  obtain ⟨p, hp⟩ := h.pairing x y
-  obtain ⟨w, hw, hmin⟩ := h.foundation p ⟨x, (hp x).2 (Or.inl rfl)⟩
-  rcases (hp w).1 hw with rfl | rfl
-  · exact hmin y h2 ((hp y).2 (Or.inr rfl))
-  · exact hmin x h1 ((hp x).2 (Or.inl rfl))
-omit h in
-lemma op_inj {x y x' y' z : M} (h1 : OP E x y z) (h2 : OP E x' y' z) : x = x' ∧ y = y' := by
-  obtain ⟨u, v, hu, hv, hz⟩ := h1
-  obtain ⟨u', v', hu', hv', hz'⟩ := h2
-  have a1 := (hz' u).1 ((hz u).2 (Or.inl rfl))
-  have a2 := (hz' v).1 ((hz v).2 (Or.inr rfl))
-  have a3 := (hz v').1 ((hz' v').2 (Or.inr rfl))
-  have hx : x' = x := by
-    rcases a1 with rfl | rfl
-    · simpa using (hu x').1 ((hu' x').2 (Or.inl rfl))
-    · simpa using (hu x').1 ((hv' x').2 (Or.inl rfl))
+@[simp] lemma sat_fW {u q k : ℕ} (e) (hu : u < k) (hq : q < k) :
+    Sat E (fW u q k) e ↔ W E (e u) (e q) := by
+  have a1 : u ≠ k := by omega
+  have a2 : u ≠ k+1 := by omega
+  have a3 : u ≠ k+2 := by omega
+  have a4 : u ≠ k+3 := by omega
+  have b1 : q ≠ k := by omega
+  have b2 : q ≠ k+1 := by omega
+  have b3 : q ≠ k+2 := by omega
+  have b4 : q ≠ k+3 := by omega
+  have b5 : q < k+4 := by omega
+  simp [fW, W, *]
+
+lemma op_inj {x y x' y' z : M} (h : OP E x y z) (h' : OP E x' y' z) : x = x' ∧ y = y' := by
+  obtain ⟨u, w, hu, hw, hz⟩ := h
+  obtain ⟨u', w', hu', hw', hz'⟩ := h'
+  unfold IsP at *
+  have e1 := (hz u').1 ((hz' u').2 (Or.inl rfl))
+  have e2 := (hz w').1 ((hz' w').2 (Or.inr rfl))
+  have e3 := (hz' w).1 ((hz w).2 (Or.inr rfl))
+  have hx : x = x' := by
+    rcases e1 with e | e
+    · subst e
+      have := (hu' x).1 ((hu x).2 (Or.inl rfl)); tauto
+    · subst e
+      have := (hu' x).1 ((hw x).2 (Or.inl rfl)); tauto
   subst hx
-  have b1 : y = x' ∨ y = y' := by
-    have hy := (hv y).2 (Or.inr rfl)
-    rcases a2 with rfl | rfl
-    · left; simpa using (hu' y).1 hy
-    · exact (hv' y).1 hy
-  have b2 : y' = x' ∨ y' = y := by
-    have hy := (hv' y').2 (Or.inr rfl)
-    rcases a3 with rfl | rfl
-    · left; simpa using (hu y').1 hy
-    · exact (hv y').1 hy
   refine ⟨rfl, ?_⟩
-  rcases b1 with b1 | b1
-  · rcases b2 with b2 | b2
-    · rw [b1, b2]
-    · exact b2.symm
-  · exact b1
+  have y1 := (hw y).2 (Or.inr rfl)
+  have y2 := (hw' y').2 (Or.inr rfl)
+  have y3 := hw y'
+  have y4 := hw' y
+  have y5 := hu y'
+  have y6 := hu' y
+  rcases e3 with e | e
+  · subst e
+    rcases e2 with e | e
+    · subst e; grind
+    · subst e; grind
+  · subst e; grind
 
-lemma op_ex (x y : M) : ∃ z, OP E x y z := by
+lemma op_ex (h : ZF E) (x y : M) : ∃ z, OP E x y z := by
   obtain ⟨u, hu⟩ := h.pairing x x
-  obtain ⟨v, hv⟩ := h.pairing x y
-  obtain ⟨z, hz⟩ := h.pairing u v
-  exact ⟨z, u, v, hu, hv, hz⟩
+  obtain ⟨w, hw⟩ := h.pairing x y
+  obtain ⟨z, hz⟩ := h.pairing u w
+  exact ⟨z, u, w, hu, hw, hz⟩
 
-lemma op_uniq {x y z z' : M} (h1 : OP E x y z) (h2 : OP E x y z') : z = z' := by
-  obtain ⟨u, v, hu, hv, hz⟩ := h1
-  obtain ⟨u', v', hu', hv', hz'⟩ := h2
-  obtain rfl : u = u' := h.ext _ _ fun q => (hu q).trans (hu' q).symm
-  obtain rfl : v = v' := h.ext _ _ fun q => (hv q).trans (hv' q).symm
-  exact h.ext _ _ fun q => (hz q).trans (hz' q).symm
+lemma op_sub {x y z u : M} (h : OP E x y z) (hx : E x u) (hy : E y u) :
+    ∀ a, E a z → ∀ t, E t a → E t u := by
+  obtain ⟨p, w, hp, hw, hz⟩ := h
+  intro a ha t ht
+  rcases (hz a).1 ha with e | e
+  · subst e
+    rcases (hp t).1 ht with e | e <;> subst e <;> assumption
+  · subst e
+    rcases (hw t).1 ht with e | e <;> subst e <;> assumption
 
-/-- A definable relation on a set is given by a set of ordered pairs. -/
-lemma relset {R : M → M → Prop} (hR : Cl E fun p => ∃ x y, OP E x y p ∧ R x y) (U : M) :
-    ∃ r, ∀ x y, E x U → E y U → (In E r x y ↔ R x y) := by
-  obtain ⟨P, hP⟩ := h.power U
-  obtain ⟨Q, hQ⟩ := h.power P
-  obtain ⟨r, hr⟩ := sep h hR Q
-  refine ⟨r, fun x y hx hy => ⟨?_, fun hxy => ?_⟩⟩
-  · rintro ⟨p, hp, hpr⟩
-    obtain ⟨-, x', y', hp', h'⟩ := (hr p).1 hpr
-    obtain ⟨rfl, rfl⟩ := op_inj hp hp'
-    exact h'
-  · obtain ⟨p, hp⟩ := op_ex h x y
-    refine ⟨p, hp, (hr p).2 ⟨(hQ p).2 fun q hq => (hP q).2 fun z hz => ?_, x, y, hp, hxy⟩⟩
-    obtain ⟨a, b, ha, hb, hab⟩ := hp
-    rcases (hab q).1 hq with rfl | rfl
-    · rcases (ha z).1 hz with rfl | rfl <;> exact hx
-    · rcases (hb z).1 hz with rfl | rfl
-      · exact hx
-      · exact hy
+lemma rel_ex (h : ZF E) (U : M) (P : M → M → Prop) (φ : Fm) (e : ℕ → M) (hU : e 3 = U)
+    (hP : ∀ z x y, Sat E φ (update (update (update e 2 z) 0 x) 1 y) ↔ P x y) :
+    ∃ R, (∀ x y, E x U → E y U → (In E R x y ↔ P x y)) ∧
+      ∀ z, E z R → ∃ x y, E x U ∧ E y U ∧ OP E x y z := by
+  obtain ⟨A, hA⟩ := h.power U
+  obtain ⟨B, hB⟩ := h.power A
+  obtain ⟨R, hR⟩ := h.separation (fex 0 (fex 1 (.and (.mem 0 3) (.and (.mem 1 3)
+    (.and (fOP 0 1 2 10) φ))))) e 2 B
+  simp only [sat_fex, sat_and, hP] at hR
+  simp [hU] at hR
+  refine ⟨R, fun x y hx hy => ⟨?_, fun hp => ?_⟩, fun z hz => ?_⟩
+  · rintro ⟨z, hz, hzR⟩
+    obtain ⟨-, x', -, y', -, hz', hp⟩ := (hR z).1 hzR
+    obtain ⟨rfl, rfl⟩ := op_inj hz hz'
+    exact hp
+  · obtain ⟨z, hz⟩ := op_ex h x y
+    refine ⟨z, hz, (hR z).2 ⟨(hB z).2 fun a ha => (hA a).2 (op_sub hz hx hy a ha), ?_⟩⟩
+    exact ⟨x, hx, y, hy, hz, hp⟩
+  · obtain ⟨-, x', h1, y', h2, hz', hp⟩ := (hR z).1 hz
+    exact ⟨x', y', h1, h2, hz'⟩
 
-lemma mk_wo {R : M → M → Prop} (hR : Cl E fun p => ∃ x y, OP E x y p ∧ R x y) {U : M}
-    (h1 : ∀ x, E x U → ¬ R x x)
-    (h2 : ∀ x y z, E x U → E y U → E z U → R x y → R y z → R x z)
-    (h3 : ∀ x y, E x U → E y U → R x y ∨ x = y ∨ R y x)
-    (h4 : ∀ s, (∃ x, E x s) → (∀ x, E x s → E x U) → ∃ x, E x s ∧ ∀ y, E y s → ¬ R y x) :
+lemma wo_mk (h : ZF E) (U : M) (P : M → M → Prop) (φ : Fm) (e : ℕ → M) (hU : e 3 = U)
+    (hP : ∀ z x y, Sat E φ (update (update (update e 2 z) 0 x) 1 y) ↔ P x y)
+    (h1 : ∀ x, E x U → ¬ P x x)
+    (h2 : ∀ x y z, E x U → E y U → E z U → P x y → P y z → P x z)
+    (h3 : ∀ x y, E x U → E y U → P x y ∨ x = y ∨ P y x)
+    (h4 : ∀ s, (∃ x, E x s) → (∀ x, E x s → E x U) → ∃ x, E x s ∧ ∀ y, E y s → ¬ P y x) :
     WellOrderable E U := by
-  obtain ⟨r, hr⟩ := relset h hR U
-  refine ⟨r, fun x hx => ?_, fun x y z hx hy hz => ?_, fun x y hx hy => ?_, fun s hs hsU => ?_⟩
-  · rw [hr x x hx hx]
-    exact h1 x hx
-  · rw [hr x y hx hy, hr y z hy hz, hr x z hx hz]
-    exact h2 x y z hx hy hz
-  · rw [hr x y hx hy, hr y x hy hx]
-    exact h3 x y hx hy
-  · obtain ⟨x, hx, hm⟩ := h4 s hs hsU
-    refine ⟨x, hx, fun y hy => ?_⟩
-    rw [hr y x (hsU y hy) (hsU x hx)]
-    exact hm y hy
+  obtain ⟨R, hR, -⟩ := rel_ex h U P φ e hU hP
+  refine ⟨R, fun x hx => by rw [hR x x hx hx]; exact h1 x hx, ?_, ?_, ?_⟩
+  · intro x y z hx hy hz
+    rw [hR x y hx hy, hR y z hy hz, hR x z hx hz]; exact h2 x y z hx hy hz
+  · intro x y hx hy
+    rw [hR x y hx hy, hR y x hy hx]; exact h3 x y hx hy
+  · intro s hs hsU
+    obtain ⟨x, hx, hm⟩ := h4 s hs hsU
+    exact ⟨x, hx, fun y hy => by rw [hR y x (hsU y hy) (hsU x hx)]; exact hm y hy⟩
 
-lemma ch_eq {c u u' : M} (h1 : Ch E c u) (h2 : Ch E c u') : u = u' := by
-  refine h.ext _ _ fun x => ⟨fun hx => ?_, fun hx => ?_⟩
-  · obtain ⟨a, ha, hxa⟩ := h1.1.2 x hx
-    exact h2.1.1 a ha x hxa
-  · obtain ⟨a, ha, hxa⟩ := h2.1.2 x hx
-    exact h1.1.1 a ha x hxa
-
-omit h in
-lemma ch_tot {c u x y : M} (hc : Ch E c u) (hx : E x u) (hy : E y u) :
-    (∃ a, E a c ∧ E x a ∧ ¬ E y a) ∨ x = y ∨ ∃ a, E a c ∧ E y a ∧ ¬ E x a := by
-  by_cases hxy : x = y
-  · exact Or.inr (Or.inl hxy)
-  · obtain ⟨a, ha, h1 | h1⟩ := hc.2.1 x y hx hy hxy
-    · exact Or.inl ⟨a, ha, h1⟩
-    · exact Or.inr (Or.inr ⟨a, ha, h1⟩)
-
-lemma ch_tr {c u x y z : M} (hc : Ch E c u) (hx : E x u) (hy : E y u)
-    (h1 : ∃ a, E a c ∧ E x a ∧ ¬ E y a) (h2 : ∃ a, E a c ∧ E y a ∧ ¬ E z a) :
-    ∃ a, E a c ∧ E x a ∧ ¬ E z a := by
-  obtain ⟨a, ha, hxa, hya⟩ := h1
-  obtain ⟨b, hb, hyb, hzb⟩ := h2
-  obtain ⟨p, hp⟩ := h.pairing x y
-  obtain ⟨m, hm, hmin⟩ := hc.2.2 p ⟨x, (hp x).2 (Or.inl rfl)⟩ fun q hq => by
-    rcases (hp q).1 hq with rfl | rfl
-    · exact hx
-    · exact hy
-  rcases (hp m).1 hm with rfl | rfl
-  · exact ⟨b, hb, hmin y ((hp y).2 (Or.inr rfl)) b hb hyb, hzb⟩
-  · exact absurd (hmin x ((hp x).2 (Or.inl rfl)) a ha hxa) hya
-
-lemma ch_wo {c u : M} (hc : Ch E c u) : WellOrderable E u := by
-  refine mk_wo h (R := fun x y => ∃ a, E a c ∧ E x a ∧ ¬ E y a)
-    (cl (dEx (dEx (dAnd (dOP 1 0 2) (dEx (dAnd (dMem 0 4) (dAnd (dMem 2 0) (dNot (dMem 1 0))))))))
-      fun _ => c) ?_ ?_ ?_ ?_
-  · rintro x - ⟨a, -, h1, h2⟩
-    exact h2 h1
-  · exact fun x y z hx hy _ h1 h2 => ch_tr h hc hx hy h1 h2
-  · exact fun x y hx hy => ch_tot hc hx hy
+lemma wo_of_W (h : ZF E) {u q : M} (hW : W E u q) : WellOrderable E u := by
+  obtain ⟨w1, w2, w3, w4, w5⟩ := hW
+  refine wo_mk h u (fun x y => In E q x y ∧ x ≠ y) (.and (fIn 4 0 1 10) (.neg (.eq 0 1)))
+    (fun n => if n = 3 then u else q) (by simp) (by intros; simp) (by simp) ?_ ?_ ?_
+  · rintro x y z hx hy hz ⟨a, b⟩ ⟨c, d⟩
+    refine ⟨w2 x y z hx hy hz a c, ?_⟩
+    rintro rfl
+    exact b (w3 _ _ hx hy a c)
+  · intro x y hx hy
+    have := w4 x y hx hy
+    by_cases hxy : x = y
+    · simp [hxy]
+    · have := Ne.symm hxy
+      tauto
   · intro s hs hsu
-    obtain ⟨m, hm, hmin⟩ := hc.2.2 s hs hsu
-    refine ⟨m, hm, ?_⟩
-    rintro y hy ⟨a, ha, h1, h2⟩
-    exact h2 (hmin y hy a ha h1)
+    obtain ⟨x, hx, hm⟩ := w5 s hs hsu
+    exact ⟨x, hx, fun y hy hc => hc.2 (w3 _ _ (hsu y hy) (hsu x hx) hc.1 (hm y hy))⟩
 
-/-- Each well-orderable set has a well-order given by initial segments. -/
-lemma wo_ch {u : M} (hu : WellOrderable E u) : ∃ c, Ch E c u := by
-  obtain ⟨r, irr, tr, tot, wf⟩ := hu
-  obtain ⟨P, hP⟩ := h.power u
-  obtain ⟨c, hc⟩ := sep h (X := fun q => ∀ x y, E x q → E y u → In E r y x → E y q)
-      (cl (dAll (dAll (dImp (dMem 1 2) (dImp (dMem 0 3) (dImp (dIn 4 0 1)
-    (dMem 0 2)))))) (cons u fun _ => r)) P
-  have seg : ∀ x, E x u → ∃ a, E a c ∧ ∀ z, E z a ↔ E z u ∧ (z = x ∨ In E r z x) := by
-    intro x hx
-    obtain ⟨a, ha⟩ := sep h (X := fun z => z = x ∨ In E r z x)
-      (cl (dOr (dEq 0 1) (dIn 2 0 1)) (cons x fun _ => r)) u
-    refine ⟨a, (hc a).2 ⟨(hP a).2 fun z hz => ((ha z).1 hz).1, fun z y hz hy hyz => ?_⟩, ha⟩
-    obtain ⟨hzu, h1 | h1⟩ := (ha z).1 hz
-    · subst h1
-      exact (ha y).2 ⟨hy, Or.inr hyz⟩
-    · exact (ha y).2 ⟨hy, Or.inr (tr y z x hy hzu hx hyz h1)⟩
-  have sep' : ∀ x y, E x u → E y u → In E r x y → ∃ a, E a c ∧ E x a ∧ ¬ E y a := by
-    intro x y hx hy hxy
-    obtain ⟨a, ha, ha'⟩ := seg x hx
-    refine ⟨a, ha, (ha' x).2 ⟨hx, Or.inl rfl⟩, fun hya => ?_⟩
-    obtain ⟨-, h1 | h1⟩ := (ha' y).1 hya
-    · subst h1
-      exact irr y hy hxy
-    · exact irr x hx (tr x y x hx hy hx hxy h1)
-  refine ⟨c, ⟨fun a ha => (hP a).1 ((hc a).1 ha).1, fun x hx => ?_⟩, fun x y hx hy hxy => ?_,
-    fun s hs hsu => ?_⟩
-  · obtain ⟨a, ha, ha'⟩ := seg x hx
-    exact ⟨a, ha, (ha' x).2 ⟨hx, Or.inl rfl⟩⟩
-  · rcases tot x y hx hy with h1 | h1 | h1
-    · obtain ⟨a, ha, h2⟩ := sep' x y hx hy h1
-      exact ⟨a, ha, Or.inl h2⟩
-    · exact absurd h1 hxy
-    · obtain ⟨a, ha, h2⟩ := sep' y x hy hx h1
-      exact ⟨a, ha, Or.inr h2⟩
-  · obtain ⟨m, hm, hmin⟩ := wf s hs hsu
-    refine ⟨m, hm, fun y hy a ha hya => ?_⟩
-    rcases tot m y (hsu m hm) (hsu y hy) with h1 | h1 | h1
-    · exact ((hc a).1 ha).2 y m hya (hsu m hm) h1
-    · exact h1 ▸ hya
-    · exact absurd h1 (hmin y hy)
+/-- A reflexive well-order from a strict one. -/
+lemma W_of_wo (h : ZF E) {u : M} (hu : WellOrderable E u) :
+    ∃ q, W E u q ∧ ∀ z, E z q → ∃ x y, E x u ∧ E y u ∧ OP E x y z := by
+  obtain ⟨r, r1, r2, r3, r4⟩ := hu
+  obtain ⟨q, hq, hz⟩ := rel_ex h u (fun x y => x = y ∨ In E r x y) (fo (.eq 0 1) (fIn 4 0 1 10))
+    (fun n => if n = 3 then u else r) (by simp) (by intros; simp)
+  refine ⟨q, ⟨fun x => ⟨?_, fun hx => (hq x x hx hx).2 (Or.inl rfl)⟩, ?_, ?_, ?_, ?_⟩, hz⟩
+  · rintro ⟨z, h1, h2⟩
+    obtain ⟨x', y', hx', -, h3⟩ := hz z h2
+    rw [(op_inj h1 h3).1]; exact hx'
+  · intro x y z hx hy hz
+    rw [hq x y hx hy, hq y z hy hz, hq x z hx hz]
+    rintro (rfl | a) (rfl | b)
+    · exact Or.inl rfl
+    · exact Or.inr b
+    · exact Or.inr a
+    · exact Or.inr (r2 x y z hx hy hz a b)
+  · intro x y hx hy
+    rw [hq x y hx hy, hq y x hy hx]
+    rintro (a | a) (b | b)
+    · exact a
+    · exact a
+    · exact b.symm
+    · exact absurd (r2 x y x hx hy hx a b) (r1 x hx)
+  · intro x y hx hy
+    rw [hq x y hx hy, hq y x hy hx]
+    have := r3 x y hx hy
+    tauto
+  · intro s hs hsu
+    obtain ⟨x, hx, hm⟩ := r4 s hs hsu
+    refine ⟨x, hx, fun y hy => (hq x y (hsu x hx) (hsu y hy)).2 ?_⟩
+    have := r3 x y (hsu x hx) (hsu y hy)
+    have := hm y hy
+    tauto
 
-/-! ### Orbits -/
+lemma orbit_ex (h : ZF E) {N J w : M} (hw : E w N)
+    (hN : ∀ x y, E x N → In E J x y → E y N) :
+    ∃ O, Orbit E J w O ∧ ∀ x, E x O → E x N := by
+  obtain ⟨O, hO⟩ := h.separation (.all 3 (fimp (.mem 1 3) (fimp (.all 4 (.all 5 (fimp (.mem 4 3)
+    (fimp (fIn 2 4 5 10) (.mem 5 3))))) (.mem 0 3)))) (fun n => if n = 1 then w else J) 0 N
+  simp at hO
+  refine ⟨O, ⟨(hO w).2 ⟨hw, fun A a _ => a⟩, ?_, ?_⟩, fun x hx => ((hO x).1 hx).1⟩
+  · intro x y hx hxy
+    obtain ⟨a, b⟩ := (hO x).1 hx
+    exact (hO y).2 ⟨hN x y a hxy, fun A c d => d x y (b A c d) hxy⟩
+  · intro A a b x hx
+    exact ((hO x).1 hx).2 A a b
 
-lemma orbit_ex {N J v : M} (hJ : ∀ x y, In E J x y → E y N) (hv : E v N) :
-    ∃ O, Orbit E J v O ∧ ∀ x, E x O → E x N := by
-  obtain ⟨O, hO⟩ := sep h (X := fun x => ∀ A, E v A → (∀ x y, E x A → In E J x y → E y A) → E x A)
-      (cl (dAll (dImp (dMem 2 0) (dImp (dAll (dAll (dImp (dMem 1 2)
-    (dImp (dIn 5 1 0) (dMem 0 2))))) (dMem 1 0)))) (cons v fun _ => J)) N
-  refine ⟨O, ⟨(hO v).2 ⟨hv, fun A hA _ => hA⟩, fun x y hx hxy => ?_, fun A hA hA' x hx =>
-    ((hO x).1 hx).2 A hA hA'⟩, fun x hx => ((hO x).1 hx).1⟩
-  exact (hO y).2 ⟨hJ x y hxy, fun A hA hA' => hA' x y (((hO x).1 hx).2 A hA hA') hxy⟩
-
-lemma orbit_ind {J v O : M} (hO : Orbit E J v O) {X : M → Prop} (hX : Cl E X) (h0 : X v)
-    (h1 : ∀ x y, E x O → X x → In E J x y → X y) : ∀ x, E x O → X x := by
-  obtain ⟨A, hA⟩ := sep h hX O
+lemma ind (h : ZF E) {J w O : M} (hO : Orbit E J w O) (P : M → Prop) (φ : Fm) (e : ℕ → M)
+    (hP : ∀ x, Sat E φ (update e 0 x) ↔ P x) (hb : P w)
+    (hs : ∀ x y, E x O → In E J x y → P x → P y) : ∀ x, E x O → P x := by
+  obtain ⟨A, hA⟩ := h.separation φ e 0 O
+  simp only [hP] at hA
   intro x hx
-  exact ((hA x).1 (hO.2.2 A ((hA v).2 ⟨hO.1, h0⟩) (fun x y hx hxy =>
-    (hA y).2 ⟨hO.2.1 x y ((hA x).1 hx).1 hxy, h1 x y ((hA x).1 hx).1 ((hA x).1 hx).2 hxy⟩) x hx)).2
+  refine ((hA x).1 (hO.2.2 A ((hA w).2 ⟨hO.1, hb⟩) ?_ x hx)).2
+  intro x y hx hxy
+  obtain ⟨a, b⟩ := (hA x).1 hx
+  exact (hA y).2 ⟨hO.2.1 x y a hxy, hs x y a hxy b⟩
 
-end
+lemma pred (h : ZF E) {J w O : M} (hO : Orbit E J w O) :
+    ∀ x, E x O → x = w ∨ ∃ y, E y O ∧ In E J y x := by
+  refine ind h hO _ (fo (.eq 0 1) (fex 4 (.and (.mem 4 2) (fIn 3 4 0 10))))
+    (fun n => if n = 1 then w else if n = 2 then O else J) (by intro x; simp) (Or.inl rfl) ?_
+  intro x y hx hxy _
+  exact Or.inr ⟨x, hx, hxy⟩
 
-/-! ### The structure formed by the elements of `N` -/
+lemma irr (h : ZF E) (a : M) : ¬ E a a := by
+  intro ha
+  obtain ⟨p, hp⟩ := h.pairing a a
+  obtain ⟨x, hx, hm⟩ := h.foundation p ⟨a, (hp a).2 (Or.inl rfl)⟩
+  have : x = a := by have := (hp x).1 hx; tauto
+  subst this
+  exact hm x ha hx
 
-lemma el {M : Type} {E : M → M → Prop} {j : M → M} (hj : Elementary E j) (hR : D R) (e : ℕ → M) :
-    R M E (j ∘ e) ↔ R M E e := by
-  obtain ⟨φ, hφ⟩ := hR
-  rw [← hφ, ← hφ]
-  exact hj φ e
+def Tr (E : M → M → Prop) (a : M) : Prop := ∀ x, E x a → ∀ y, E y x → E y a
+
+lemma W_dom (h : ZF E) {a b q : M} (h1 : W E a q) (h2 : W E b q) : a = b :=
+  h.ext _ _ fun x => (h1.1 x).symm.trans (h2.1 x)
+
+def L (E : M → M → Prop) (O x a : M) : Prop := E a O ∧ E x a ∧ ∀ b, E b O → E b a → ¬ E x b
+
+def fL (x a : ℕ) : Fm :=
+  .and (.mem a 4) (.and (.mem x a) (.all 8 (fimp (.mem 8 4) (fimp (.mem 8 a) (.neg (.mem x 8))))))
+
+theorem core (h : ZF E) {N J v q0 : M} (f : M → M)
+    (hfN : ∀ x, E x N → E (f x) N)
+    (hJ : ∀ x y, E x N → (In E J x y ↔ y = f x))
+    (hmem : ∀ x y, E x N → E y N → (E (f x) (f y) ↔ E x y))
+    (hT : ∀ x, E x N → Tr E x → Tr E (f x))
+    (hW : ∀ x q, E x N → E q N → (W E (f x) (f q) ↔ W E x q))
+    (hv : E v N) (hvT : Tr E v) (hvf : E v (f v)) (hq : E q0 N) (hWv : W E v q0) :
+    ∃ O U, Orbit E J v O ∧ (∀ x, E x U ↔ ∃ y, E y O ∧ E x y) ∧ WellOrderable E U := by
+  have hN : ∀ x y, E x N → In E J x y → E y N := by
+    intro x y hx hxy
+    rw [(hJ x y hx).1 hxy]; exact hfN x hx
+  obtain ⟨O, hO, hON⟩ := orbit_ex h hv hN
+  obtain ⟨Q, hQ, hQN⟩ := orbit_ex h hq hN
+  have sO : ∀ x, E x O → E (f x) O := fun x hx => hO.2.1 x _ hx ((hJ x _ (hON x hx)).2 rfl)
+  have sQ : ∀ x, E x Q → E (f x) Q := fun x hx => hQ.2.1 x _ hx ((hJ x _ (hQN x hx)).2 rfl)
+  have pO : ∀ x, E x O → x = v ∨ ∃ y, E y O ∧ x = f y := by
+    intro x hx
+    rcases pred h hO x hx with a | ⟨y, a, b⟩
+    · exact Or.inl a
+    · exact Or.inr ⟨y, a, (hJ _ _ (hON y a)).1 b⟩
+  have pQ : ∀ x, E x Q → x = q0 ∨ ∃ y, E y Q ∧ x = f y := by
+    intro x hx
+    rcases pred h hQ x hx with a | ⟨y, a, b⟩
+    · exact Or.inl a
+    · exact Or.inr ⟨y, a, (hJ _ _ (hQN y a)).1 b⟩
+  have h1 : ∀ a, E a O → Tr E a := by
+    refine ind h hO _ (.all 1 (fimp (.mem 1 0) (.all 2 (fimp (.mem 2 1) (.mem 2 0)))))
+      (fun _ => v) (by intro x; simp [Tr]) hvT ?_
+    intro x y hx hxy hp
+    rw [(hJ x y (hON x hx)).1 hxy]; exact hT x (hON x hx) hp
+  have h2' : ∀ a, E a O → ∃ b, In E J a b ∧ E a b := by
+    refine ind h hO _ (fex 1 (.and (fIn 2 0 1 10) (.mem 0 1)))
+      (fun _ => J) (by intro x; simp) ⟨f v, (hJ _ _ hv).2 rfl, hvf⟩ ?_
+    rintro x y hx hxy ⟨b, hb, hxb⟩
+    have hx' := hON x hx
+    have e1 := (hJ x y hx').1 hxy
+    have e2 := (hJ x b hx').1 hb
+    subst e1; subst e2
+    exact ⟨f (f x), (hJ _ _ (hfN x hx')).2 rfl, (hmem _ _ hx' (hfN x hx')).2 hxb⟩
+  have h2 : ∀ a, E a O → E a (f a) := by
+    intro a ha
+    obtain ⟨b, hb, hab⟩ := h2' a ha
+    rwa [(hJ a b (hON a ha)).1 hb] at hab
+  have h3 : ∀ a, E a O → a = v ∨ E v a := by
+    refine ind h hO _ (fo (.eq 0 1) (.mem 1 0)) (fun _ => v) (by intro x; simp) (Or.inl rfl) ?_
+    intro x y hx hxy hp
+    rw [(hJ x y (hON x hx)).1 hxy]
+    rcases hp with e | e
+    · rw [e]; exact Or.inr hvf
+    · exact Or.inr (h1 _ (sO x hx) x (h2 x hx) v e)
+  have hvs : ∀ a, E a O → v ≠ f a := by
+    intro a ha e
+    have h4 : E v (f a) := by
+      rcases h3 a ha with e | e
+      · rw [e]; exact hvf
+      · exact h1 _ (sO a ha) a (h2 a ha) v e
+    rw [← e] at h4
+    exact irr h v h4
+  have h5 : ∀ a, E a O → ∀ b, E b O → E a b ∨ a = b ∨ E b a := by
+    refine ind h hO _ (.all 1 (fimp (.mem 1 2) (fo (.mem 0 1) (fo (.eq 0 1) (.mem 1 0)))))
+      (fun _ => O) (by intro x; simp) ?_ ?_
+    · intro b hb
+      rcases h3 b hb with e | e
+      · exact Or.inr (Or.inl e.symm)
+      · exact Or.inl e
+    · intro x y hx hxy hp b hb
+      rw [(hJ x y (hON x hx)).1 hxy]
+      rcases pO b hb with e | ⟨c, hc, e⟩
+      · subst e
+        rcases h3 _ (sO x hx) with e | e
+        · exact Or.inr (Or.inl e)
+        · exact Or.inr (Or.inr e)
+      · subst e
+        rw [hmem _ _ (hON x hx) (hON c hc), hmem _ _ (hON c hc) (hON x hx)]
+        rcases hp c hc with e | e | e
+        · exact Or.inl e
+        · exact Or.inr (Or.inl (by rw [e]))
+        · exact Or.inr (Or.inr e)
+  have h6 : ∀ q, E q Q → ∃ a, E a O ∧ W E a q := by
+    refine ind h hQ _ (fex 1 (.and (.mem 1 2) (fW 1 0 10)))
+      (fun _ => O) (by intro x; simp) ⟨v, hO.1, hWv⟩ ?_
+    rintro x y hx hxy ⟨a, ha, hp⟩
+    rw [(hJ x y (hQN x hx)).1 hxy]
+    exact ⟨f a, sO a ha, (hW _ _ (hON a ha) (hQN x hx)).2 hp⟩
+  have h7 : ∀ a, E a O → ∃ q, E q Q ∧ W E a q := by
+    refine ind h hO _ (fex 1 (.and (.mem 1 2) (fW 0 1 10)))
+      (fun _ => Q) (by intro x; simp) ⟨q0, hQ.1, hWv⟩ ?_
+    rintro x y hx hxy ⟨a, ha, hp⟩
+    rw [(hJ x y (hON x hx)).1 hxy]
+    exact ⟨f a, sQ a ha, (hW _ _ (hON x hx) (hQN a ha)).2 hp⟩
+  have hbase : ∀ q, E q Q → W E v q → q = q0 := by
+    intro q hq' hw
+    rcases pQ q hq' with e | ⟨r, hr, e⟩
+    · exact e
+    · subst e
+      obtain ⟨a, ha, hp⟩ := h6 r hr
+      exact absurd (W_dom h hw ((hW _ _ (hON a ha) (hQN r hr)).2 hp)) (hvs a ha)
+  have h8 : ∀ a, E a O → ∀ q r, E q Q → E r Q → W E a q → W E a r → q = r := by
+    refine ind h hO _ (.all 1 (.all 2 (fimp (.mem 1 3) (fimp (.mem 2 3) (fimp (fW 0 1 10)
+      (fimp (fW 0 2 10) (.eq 1 2))))))) (fun _ => Q) (by intro x; simp) ?_ ?_
+    · intro q r hq' hr a b
+      rw [hbase q hq' a, hbase r hr b]
+    · intro x y hx hxy hp q r hq' hr a b
+      rw [(hJ x y (hON x hx)).1 hxy] at a b
+      rcases pQ q hq' with e | ⟨q1, hq1, e⟩
+      · subst e; exact absurd (W_dom h hWv a) (hvs x hx)
+      rcases pQ r hr with e' | ⟨r1, hr1, e'⟩
+      · subst e'; exact absurd (W_dom h hWv b) (hvs x hx)
+      subst e; subst e'
+      rw [hW _ _ (hON x hx) (hQN _ hq1)] at a
+      rw [hW _ _ (hON x hx) (hQN _ hr1)] at b
+      rw [hp q1 r1 hq1 hr1 a b]
+  obtain ⟨U, hU⟩ := h.union O
+  have Lex : ∀ x, E x U → ∃ a, L E O x a := by
+    intro x hx
+    obtain ⟨S, hS⟩ := h.separation (.mem 1 0) (fun _ => x) 0 O
+    simp at hS
+    obtain ⟨z, hz, hxz⟩ := (hU x).1 hx
+    obtain ⟨a, ha, hm⟩ := h.foundation S ⟨z, (hS z).2 ⟨hz, hxz⟩⟩
+    exact ⟨a, ((hS a).1 ha).1, ((hS a).1 ha).2, fun b hb hba hxb => hm b hba ((hS b).2 ⟨hb, hxb⟩)⟩
+  have Lun : ∀ x a b, L E O x a → L E O x b → a = b := by
+    rintro x a b ⟨a1, a2, a3⟩ ⟨b1, b2, b3⟩
+    rcases h5 a a1 b b1 with e | e | e
+    · exact absurd a2 (b3 a a1 e)
+    · exact e
+    · exact absurd b2 (a3 b b1 e)
+  refine ⟨O, U, hO, hU, ?_⟩
+  refine wo_mk h U (fun x y => ∃ a b, L E O x a ∧ L E O y b ∧ (E a b ∨ (a = b ∧ x ≠ y ∧
+      ∃ q, E q Q ∧ W E a q ∧ In E q x y)))
+    (fex 6 (fex 7 (.and (fL 0 6) (.and (fL 1 7) (fo (.mem 6 7) (.and (.eq 6 7)
+      (.and (.neg (.eq 0 1)) (fex 9 (.and (.mem 9 5) (.and (fW 6 9 20) (fIn 9 0 1 20)))))))))))
+    (fun n => if n = 3 then U else if n = 4 then O else Q) (by simp)
+    (by intros; simp [fL, L]) ?_ ?_ ?_ ?_
+  · rintro x hx ⟨a, b, ha, hb, e | e⟩
+    · rw [Lun x a b ha hb] at e; exact irr h b e
+    · exact e.2.1 rfl
+  · rintro x y z hx hy hz ⟨a, b, ha, hb, e⟩ ⟨b', c, hb', hc, e'⟩
+    have := Lun y b b' hb hb'
+    subst this
+    refine ⟨a, c, ha, hc, ?_⟩
+    rcases e with e | ⟨rfl, n1, q, q1, q2, q3⟩
+    · rcases e' with e' | ⟨rfl, -⟩
+      · exact Or.inl (h1 c hc.1 b e' a e)
+      · exact Or.inl e
+    · rcases e' with e' | ⟨rfl, n2, r, r1, r2, r3⟩
+      · exact Or.inl e'
+      · have := h8 a ha.1 q r q1 r1 q2 r2
+        subst this
+        refine Or.inr ⟨rfl, ?_, q, q1, q2, q2.2.1 x y z ha.2.1 hb.2.1 hc.2.1 q3 r3⟩
+        rintro rfl
+        exact n1 (q2.2.2.1 _ _ ha.2.1 hb.2.1 q3 r3)
+  · intro x y hx hy
+    obtain ⟨a, ha⟩ := Lex x hx
+    obtain ⟨b, hb⟩ := Lex y hy
+    by_cases hxy : x = y
+    · exact Or.inr (Or.inl hxy)
+    rcases h5 a ha.1 b hb.1 with e | e | e
+    · exact Or.inl ⟨a, b, ha, hb, Or.inl e⟩
+    · subst e
+      obtain ⟨q, q1, q2⟩ := h7 a ha.1
+      rcases q2.2.2.2.1 x y ha.2.1 hb.2.1 with t | t
+      · exact Or.inl ⟨a, a, ha, hb, Or.inr ⟨rfl, hxy, q, q1, q2, t⟩⟩
+      · exact Or.inr (Or.inr ⟨a, a, hb, ha, Or.inr ⟨rfl, Ne.symm hxy, q, q1, q2, t⟩⟩)
+    · exact Or.inr (Or.inr ⟨b, a, hb, ha, Or.inl e⟩)
+  · rintro s ⟨x0, hx0⟩ hsU
+    obtain ⟨S, hS⟩ := h.separation (fex 1 (.and (.mem 1 2) (.mem 1 0))) (fun _ => s) 0 O
+    simp at hS
+    obtain ⟨z, hz, hxz⟩ := (hU x0).1 (hsU x0 hx0)
+    obtain ⟨a, ha, hm⟩ := h.foundation S ⟨z, (hS z).2 ⟨hz, x0, hx0, hxz⟩⟩
+    obtain ⟨haO, x1, hx1, hx1a⟩ := (hS a).1 ha
+    obtain ⟨t, ht⟩ := h.separation (.mem 0 1) (fun _ => a) 0 s
+    simp at ht
+    obtain ⟨q, q1, q2⟩ := h7 a haO
+    obtain ⟨x, hx, hl⟩ := q2.2.2.2.2 t ⟨x1, (ht x1).2 ⟨hx1, hx1a⟩⟩ (fun x hx => ((ht x).1 hx).2)
+    obtain ⟨hxs, hxa⟩ := (ht x).1 hx
+    have hLx : L E O x a := ⟨haO, hxa, fun b hb hba hxb => hm b hba ((hS b).2 ⟨hb, x, hxs, hxb⟩)⟩
+    refine ⟨x, hxs, ?_⟩
+    rintro y hy ⟨b, a', hb, ha', e⟩
+    have := Lun x a a' hLx ha'
+    subst this
+    rcases e with e | ⟨rfl, n, r, r1, r2, r3⟩
+    · exact hm b e ((hS b).2 ⟨hb.1, y, hy, hb.2.1⟩)
+    · have := h8 b haO q r q1 r1 q2 r2
+      subst this
+      exact n (q2.2.2.1 _ _ hb.2.1 hxa r3 (hl y ((ht y).2 ⟨hy, hb.2.1⟩)))
+
+/-- The structure on the elements of N. -/
+abbrev RN (E : M → M → Prop) (N : M) := OMA.S_mo_290292.Rel E N
 
 section
+variable {N : M} (hTN : ∀ x, E x N → ∀ y, E y x → E y N)
+include hTN
 
-variable {M : Type} {E : M → M → Prop} {N : M} (hN : ∀ x, E x N → ∀ y, E y x → E y N)
-include hN
-
-lemma ch_abs (hS : ∀ x y, E x N → (∀ z, E z y → E z x) → E y N) (c u : {x // E x N}) :
-    Ch (Rel E N) c u ↔ Ch E c.1 u.1 := by
+lemma isP_abs (x y p : {x // E x N}) : IsP (RN E N) x y p ↔ IsP E x.1 y.1 p.1 := by
   constructor
-  · rintro ⟨⟨h1, h2⟩, h3, h4⟩
-    refine ⟨⟨fun a ha x hx => ?_, fun x hx => ?_⟩, fun x y hx hy hxy => ?_, fun s hs hsu => ?_⟩
-    · have haN := hN _ c.2 a ha
-      exact h1 ⟨a, haN⟩ ha ⟨x, hN _ haN x hx⟩ hx
-    · obtain ⟨a, ha, hxa⟩ := h2 ⟨x, hN _ u.2 x hx⟩ hx
-      exact ⟨a.1, ha, hxa⟩
-    · obtain ⟨a, ha, h'⟩ := h3 ⟨x, hN _ u.2 x hx⟩ ⟨y, hN _ u.2 y hy⟩ hx hy
-        fun e => hxy (congrArg Subtype.val e)
-      exact ⟨a.1, ha, h'⟩
-    · obtain ⟨x0, hx0⟩ := hs
-      obtain ⟨x, hx, hm⟩ := h4 ⟨s, hS u.1 s u.2 hsu⟩ ⟨⟨x0, hN _ u.2 x0 (hsu x0 hx0)⟩, hx0⟩
-        fun x hx => hsu x.1 hx
-      exact ⟨x.1, hx, fun y hy a ha hya =>
-        hm ⟨y, hN _ u.2 y (hsu y hy)⟩ hy ⟨a, hN _ c.2 a ha⟩ ha hya⟩
-  · rintro ⟨⟨h1, h2⟩, h3, h4⟩
-    refine ⟨⟨fun a ha x hx => h1 a.1 ha x.1 hx, fun x hx => ?_⟩, fun x y hx hy hxy => ?_,
-      fun s hs hsu => ?_⟩
-    · obtain ⟨a, ha, hxa⟩ := h2 x.1 hx
-      exact ⟨⟨a, hN _ c.2 a ha⟩, ha, hxa⟩
-    · obtain ⟨a, ha, h'⟩ := h3 x.1 y.1 hx hy fun e => hxy (Subtype.ext e)
-      exact ⟨⟨a, hN _ c.2 a ha⟩, ha, h'⟩
-    · obtain ⟨x0, hx0⟩ := hs
-      obtain ⟨x, hx, hm⟩ := h4 s.1 ⟨x0.1, hx0⟩ fun x hx => hsu ⟨x, hN _ s.2 x hx⟩ hx
-      exact ⟨⟨x, hN _ s.2 x hx⟩, hx, fun y hy a ha hya => hm y.1 hy a.1 ha hya⟩
+  · intro H q
+    constructor
+    · intro hq
+      have := (H ⟨q, hTN _ p.2 q hq⟩).1 hq
+      simpa [Subtype.ext_iff] using this
+    · rintro (e | e)
+      · subst e; exact (H x).2 (Or.inl rfl)
+      · subst e; exact (H y).2 (Or.inr rfl)
+  · intro H q
+    have := H q.1
+    simpa [Subtype.ext_iff, OMA.S_mo_290292.Rel] using this
 
-lemma tr_abs (v : {x // E x N}) : Tr (Rel E N) v ↔ Tr E v.1 := by
+lemma in_abs (r x y : {x // E x N}) : In (RN E N) r x y ↔ In E r.1 x.1 y.1 := by
   constructor
-  · intro h x hx y hy
-    have hxN := hN _ v.2 x hx
-    exact h ⟨x, hxN⟩ hx ⟨y, hN _ hxN y hy⟩ hy
-  · exact fun h x hx y hy => h x.1 hx y.1 hy
+  · rintro ⟨z, ⟨u, w, a, b, c⟩, hz⟩
+    rw [isP_abs hTN] at a b c
+    exact ⟨z.1, ⟨u.1, w.1, a, b, c⟩, hz⟩
+  · rintro ⟨z, ⟨u, w, a, b, c⟩, hz⟩
+    have zN := hTN _ r.2 z hz
+    have uN := hTN _ zN u ((c u).2 (Or.inl rfl))
+    have wN := hTN _ zN w ((c w).2 (Or.inr rfl))
+    exact ⟨⟨z, zN⟩, ⟨⟨u, uN⟩, ⟨w, wN⟩, (isP_abs hTN _ _ _).2 a, (isP_abs hTN _ _ _).2 b,
+      (isP_abs hTN _ _ _).2 c⟩, hz⟩
 
+lemma W_abs (hsub : ∀ x y, E x N → (∀ z, E z y → E z x) → E y N) (u q : {x // E x N}) :
+    W (RN E N) u q ↔ W E u.1 q.1 := by
+  have m : ∀ x, E x u.1 → E x N := hTN _ u.2
+  constructor
+  · rintro ⟨w1, w2, w3, w4, w5⟩
+    simp only [in_abs hTN] at w1 w2 w3 w4 w5
+    refine ⟨fun x => ⟨fun hx => ?_, fun hx => (w1 ⟨x, m x hx⟩).2 hx⟩, ?_, ?_, ?_, ?_⟩
+    · have xN : E x N := by
+        obtain ⟨z, ⟨p, w, a, b, c⟩, hz⟩ := hx
+        exact hTN _ (hTN _ (hTN _ q.2 z hz) p ((c p).2 (Or.inl rfl))) x ((a x).2 (Or.inl rfl))
+      exact (w1 ⟨x, xN⟩).1 hx
+    · intro x y z hx hy hz
+      exact w2 ⟨x, m x hx⟩ ⟨y, m y hy⟩ ⟨z, m z hz⟩ hx hy hz
+    · intro x y hx hy a b
+      exact congrArg Subtype.val (w3 ⟨x, m x hx⟩ ⟨y, m y hy⟩ hx hy a b)
+    · intro x y hx hy
+      exact w4 ⟨x, m x hx⟩ ⟨y, m y hy⟩ hx hy
+    · rintro s ⟨x, hx⟩ hs
+      obtain ⟨y, hy, hm⟩ := w5 ⟨s, hsub _ _ u.2 hs⟩ ⟨⟨x, m x (hs x hx)⟩, hx⟩ (fun z hz => hs z.1 hz)
+      exact ⟨y.1, hy, fun z hz => hm ⟨z, m z (hs z hz)⟩ hz⟩
+  · rintro ⟨w1, w2, w3, w4, w5⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [in_abs hTN]
+    · exact fun x => w1 x.1
+    · exact fun x y z => w2 x.1 y.1 z.1
+    · exact fun x y hx hy a b => Subtype.ext (w3 x.1 y.1 hx hy a b)
+    · exact fun x y => w4 x.1 y.1
+    · rintro s ⟨x, hx⟩ hs
+      have hs' : ∀ z, E z s.1 → E z u.1 := fun z hz => hs ⟨z, hTN _ s.2 z hz⟩ hz
+      obtain ⟨y, hy, hm⟩ := w5 s.1 ⟨x.1, hx⟩ hs'
+      exact ⟨⟨y, hTN _ s.2 y hy⟩, hy, fun z hz => hm z.1 hz⟩
+
+lemma Tr_abs (u : {x // E x N}) : Tr (RN E N) u ↔ Tr E u.1 := by
+  constructor
+  · intro H x hx y hy
+    have xN := hTN _ u.2 x hx
+    exact H ⟨x, xN⟩ hx ⟨y, hTN _ xN y hy⟩ hy
+  · exact fun H x hx y hy => H x.1 hx y.1 hy
 end
-
-/-! ### The union of the critical sequence -/
-
-section
-
-variable {M : Type} {E : M → M → Prop} (h : ZF E) {N J : M} {j : {x // E x N} → {x // E x N}}
-  (hN : ∀ x, E x N → ∀ y, E y x → E y N)
-  (hS : ∀ x y, E x N → (∀ z, E z y → E z x) → E y N)
-  (hJ : ∀ x y, In E J x y ↔ ∃ (hx : E x N) (hy : E y N), j ⟨x, hx⟩ = ⟨y, hy⟩)
-  (hj : Elementary (Rel E N) j)
-
-include hj in
-lemma el_mem (x y : {x // E x N}) : E (j x).1 (j y).1 ↔ E x.1 y.1 :=
-  el hj (dMem 0 1) (cons x fun _ => y)
-
-include hN hS hj in
-lemma el_ch (c u : {x // E x N}) : Ch E (j c).1 (j u).1 ↔ Ch E c.1 u.1 := by
-  rw [← ch_abs hN hS, ← ch_abs hN hS]
-  exact el hj (dCh 0 1) (cons c fun _ => u)
-
-include hN hj in
-lemma el_tr (v : {x // E x N}) : Tr E (j v).1 ↔ Tr E v.1 := by
-  rw [← tr_abs hN, ← tr_abs hN]
-  exact el hj (dTr 0) fun _ => v
-
-include hJ in
-lemma graph_j (x : {x // E x N}) : In E J x.1 (j x).1 := (hJ _ _).2 ⟨x.2, (j x).2, rfl⟩
-
-include hJ in
-lemma of_graph {x y : M} (hxy : In E J x y) : ∃ hx : E x N, y = (j ⟨x, hx⟩).1 := by
-  obtain ⟨hx, hy, e⟩ := (hJ x y).1 hxy
-  exact ⟨hx, by rw [e]⟩
-
-variable {v w : {x // E x N}} (hvt : Tr E v.1) (hvj : E v.1 (j v).1) (hw : Ch E w.1 v.1)
-  {O : M} (hO : Orbit E J w.1 O)
-
-include h hN hS hJ hj hvt hvj hw hO
-
-/-- Each element of the orbit is a well-order of a transitive set, which contains `v` as an element
-except for the first one. -/
-lemma good : ∀ x, E x O → ∃ a, E a N ∧ Ch E x a ∧ Tr E a ∧ (x = w.1 ∨ E v.1 a) := by
-  refine orbit_ind h hO (cl (dEx (dAnd (dMem 0 4) (dAnd (dCh 1 0) (dAnd (dTr 0)
-    (dOr (dEq 1 2) (dMem 3 0)))))) (cons w.1 (cons v.1 fun _ => N)))
-    ⟨v.1, v.2, hw, hvt, Or.inl rfl⟩ ?_
-  rintro x y - ⟨a, haN, hxa, hat, hc⟩ hxy
-  obtain ⟨hx, rfl⟩ := of_graph hJ hxy
-  have hat' : Tr E (j ⟨a, haN⟩).1 := (el_tr hN hj ⟨a, haN⟩).2 hat
-  refine ⟨(j ⟨a, haN⟩).1, (j ⟨a, haN⟩).2, (el_ch hN hS hj ⟨x, hx⟩ ⟨a, haN⟩).2 hxa, hat',
-    Or.inr ?_⟩
-  rcases hc with rfl | hc
-  · have e : (⟨a, haN⟩ : {x // E x N}) = v := Subtype.ext (ch_eq h hxa hw)
-    rw [e]
-    exact hvj
-  · exact hat' _ ((el_mem hj v ⟨a, haN⟩).2 hc) _ hvj
-
-lemma first {y : M} (hy : E y O) : w.1 = y ∨ Comp E N w.1 y := by
-  obtain ⟨a, haN, hya, -, hc⟩ := good h hN hS hJ hj hvt hvj hw hO y hy
-  rcases hc with rfl | hc
-  · exact Or.inl rfl
-  · exact Or.inr ⟨v.1, a, v.2, haN, hw, hya, hc⟩
-
-omit h hN hS hvt hvj hw hO in
-lemma comp_j (hN : ∀ x, E x N → ∀ y, E y x → E y N)
-    (hS : ∀ x y, E x N → (∀ z, E z y → E z x) → E y N) {x y x' y' : M} (hx : In E J x x')
-    (hy : In E J y y') (hxy : Comp E N x y) : Comp E N x' y' := by
-  obtain ⟨hxN, rfl⟩ := of_graph hJ hx
-  obtain ⟨hyN, rfl⟩ := of_graph hJ hy
-  obtain ⟨a, b, ha, hb, h1, h2, h3⟩ := hxy
-  exact ⟨(j ⟨a, ha⟩).1, (j ⟨b, hb⟩).1, (j ⟨a, ha⟩).2, (j ⟨b, hb⟩).2,
-    (el_ch hN hS hj ⟨x, hxN⟩ ⟨a, ha⟩).2 h1, (el_ch hN hS hj ⟨y, hyN⟩ ⟨b, hb⟩).2 h2,
-    (el_mem hj ⟨a, ha⟩ ⟨b, hb⟩).2 h3⟩
-
-lemma tri : ∀ x, E x O → ∀ y, E y O → Comp E N x y ∨ x = y ∨ Comp E N y x := by
-  have hpred : ∀ y, E y O → y = w.1 ∨ ∃ x, E x O ∧ In E J x y :=
-    orbit_ind h hO (cl (dOr (dEq 0 1) (dEx (dAnd (dMem 0 3) (dIn 4 0 1))))
-      (cons w.1 (cons O fun _ => J))) (Or.inl rfl) fun x y hx _ hxy => Or.inr ⟨x, hx, hxy⟩
-  have hf := fun {y : M} (hy : E y O) => first h hN hS hJ hj hvt hvj hw hO hy
-  refine orbit_ind h hO (cl (dAll (dImp (dMem 0 2) (dOr (dComp 3 1 0) (dOr (dEq 1 0)
-    (dComp 3 0 1))))) (cons O fun _ => N)) ?_ ?_
-  · intro y hy
-    rcases hf hy with h1 | h1
-    · exact Or.inr (Or.inl h1)
-    · exact Or.inl h1
-  · intro x x' hx ih hxx' y hy
-    rcases hpred y hy with rfl | ⟨y', hy', hyy'⟩
-    · rcases hf (hO.2.1 x x' hx hxx') with h1 | h1
-      · exact Or.inr (Or.inl h1.symm)
-      · exact Or.inr (Or.inr h1)
-    · rcases ih y' hy' with h1 | h1 | h1
-      · exact Or.inl (comp_j hJ hj hN hS hxx' hyy' h1)
-      · subst h1
-        obtain ⟨h1, rfl⟩ := of_graph hJ hxx'
-        obtain ⟨h2, rfl⟩ := of_graph hJ hyy'
-        exact Or.inr (Or.inl rfl)
-      · exact Or.inr (Or.inr (comp_j hJ hj hN hS hyy' hxx' h1))
-
-lemma comp_tr {x y z : M} (hz : E z O) (h1 : Comp E N x y) (h2 : Comp E N y z) : Comp E N x z := by
-  obtain ⟨a, b, ha, hb, hxa, hyb, hab⟩ := h1
-  obtain ⟨b', c, hb', hc, hyb', hzc, hbc⟩ := h2
-  obtain ⟨c', hc', hzc', hct, -⟩ := good h hN hS hJ hj hvt hvj hw hO z hz
-  obtain rfl := ch_eq h hyb hyb'
-  obtain rfl := ch_eq h hzc hzc'
-  exact ⟨a, c, ha, hc, hxa, hzc, hct b hbc a hab⟩
-
-omit hN hS hJ hj hvt hvj hw hO in
-lemma comp_irr {x : M} (h1 : Comp E N x x) : False := by
-  obtain ⟨a, b, -, -, hxa, hxb, hab⟩ := h1
-  obtain rfl := ch_eq h hxa hxb
-  exact irr h a hab
-
-lemma lev_ex {x z : M} (hx : E x O) (hz : At E x z) : ∃ y, Lev E N O y z := by
-  obtain ⟨a, haN, hxa, -, -⟩ := good h hN hS hJ hj hvt hvj hw hO x hx
-  obtain ⟨a', hxa', hza⟩ := hz
-  obtain rfl := ch_eq h hxa hxa'
-  obtain ⟨b, hbN, ⟨y, hy, hyb, hzb⟩, hmin⟩ := minim h (X := fun a => ∃ y, E y O ∧ Ch E y a ∧ E z a)
-      (cl (dEx (dAnd (dMem 0 2) (dAnd (dCh 0 1)
-    (dMem 3 1)))) (cons O fun _ => z)) N
-    ⟨a, haN, x, hx, hxa, hza⟩
-  refine ⟨y, hy, ⟨b, hyb, hzb⟩, ?_⟩
-  rintro y' hy' ⟨c, d, hcN, hdN, h1, h2, h3⟩ ⟨c', h4, h5⟩
-  obtain rfl := ch_eq h hyb h2
-  obtain rfl := ch_eq h h1 h4
-  exact hmin c h3 hcN ⟨y', hy', h1, h5⟩
-
-lemma lev_uniq {x y z : M} (hx : Lev E N O x z) (hy : Lev E N O y z) : x = y := by
-  rcases tri h hN hS hJ hj hvt hvj hw hO x hx.1 y hy.1 with h1 | h1 | h1
-  · exact absurd hx.2.1 (hy.2.2 x hx.1 h1)
-  · exact h1
-  · exact absurd hy.2.1 (hx.2.2 y hy.1 h1)
-
-lemma union_wo {U : M} (hU : ∀ z, E z U → ∃ x, E x O ∧ At E x z) : WellOrderable E U := by
-  have hlev : ∀ z, E z U → ∃ x, Lev E N O x z := fun z hz => by
-    obtain ⟨x, hx, hxz⟩ := hU z hz
-    exact lev_ex h hN hS hJ hj hvt hvj hw hO hx hxz
-  have hun := fun {x y z : M} (h1 : Lev E N O x z) (h2 : Lev E N O y z) =>
-    lev_uniq h hN hS hJ hj hvt hvj hw hO h1 h2
-  refine mk_wo h (R := LT' E N O) (cl (dEx (dEx (dAnd (dOP 1 0 2) (dEx (dEx (dAnd (dLev 5 6 1 3)
-    (dAnd (dLev 5 6 0 2) (dOr (dComp 5 1 0) (dAnd (dEq 1 0) (dEx (dAnd (dMem 0 2)
-      (dAnd (dMem 4 0) (dNot (dMem 3 0)))))))))))))) (cons N fun _ => O)) ?_ ?_ ?_ ?_
-  · rintro z - ⟨x, x', h1, h2, h3⟩
-    obtain rfl := hun h1 h2
-    rcases h3 with h3 | ⟨-, a, -, h3, h4⟩
-    · exact comp_irr h h3
-    · exact h4 h3
-  · rintro z1 z2 z3 - - - ⟨x1, x2, l1, l2, h1⟩ ⟨x2', x3, l2', l3, h2⟩
-    obtain rfl := hun l2 l2'
-    refine ⟨x1, x3, l1, l3, ?_⟩
-    rcases h1 with h1 | ⟨rfl, h1⟩
-    · rcases h2 with h2 | ⟨rfl, -⟩
-      · exact Or.inl (comp_tr h hN hS hJ hj hvt hvj hw hO l3.1 h1 h2)
-      · exact Or.inl h1
-    · rcases h2 with h2 | ⟨rfl, h2⟩
-      · exact Or.inl h2
-      · obtain ⟨a, ha, hz1⟩ := l1.2.1
-        obtain ⟨b, hb, hz2⟩ := l2.2.1
-        obtain rfl := ch_eq h ha hb
-        exact Or.inr ⟨rfl, ch_tr h ha hz1 hz2 h1 h2⟩
-  · intro z z' hz hz'
-    obtain ⟨x, hx⟩ := hlev z hz
-    obtain ⟨x', hx'⟩ := hlev z' hz'
-    rcases tri h hN hS hJ hj hvt hvj hw hO x hx.1 x' hx'.1 with h1 | h1 | h1
-    · exact Or.inl ⟨x, x', hx, hx', Or.inl h1⟩
-    · subst h1
-      obtain ⟨a, ha, hza⟩ := hx.2.1
-      obtain ⟨b, hb, hzb⟩ := hx'.2.1
-      obtain rfl := ch_eq h ha hb
-      rcases ch_tot ha hza hzb with h2 | h2 | h2
-      · exact Or.inl ⟨x, x, hx, hx', Or.inr ⟨rfl, h2⟩⟩
-      · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr ⟨x, x, hx', hx, Or.inr ⟨rfl, h2⟩⟩)
-    · exact Or.inr (Or.inr ⟨x', x, hx', hx, Or.inl h1⟩)
-  · rintro s ⟨z0, hz0⟩ hsU
-    have hchN : ∀ x a, E x O → Ch E x a → E a N := fun x a hx hxa => by
-      obtain ⟨a', ha', hxa', -, -⟩ := good h hN hS hJ hj hvt hvj hw hO x hx
-      exact ch_eq h hxa hxa' ▸ ha'
-    obtain ⟨x0, hx0⟩ := hlev z0 (hsU z0 hz0)
-    obtain ⟨a0, ha0, -⟩ := hx0.2.1
-    obtain ⟨a, haN, ⟨z, x, hzs, hxz, hxa⟩, hmin⟩ := minim h (X := fun a => ∃ z x, E z s ∧ Lev E N O x z ∧ Ch E x a)
-      (cl (dEx (dEx (dAnd (dMem 1 3)
-      (dAnd (dLev 4 5 0 1) (dCh 0 2))))) (cons s (cons N fun _ => O))) N
-      ⟨a0, hchN x0 a0 hx0.1 ha0, z0, x0, hz0, hx0, ha0⟩
-    obtain ⟨s', hs'⟩ := sep h (X := fun z => Lev E N O x z)
-      (cl (dLev 1 2 3 0) (cons N (cons O fun _ => x))) s
-    obtain ⟨m, hm, hmm⟩ := hxa.2.2 s' ⟨z, (hs' z).2 ⟨hzs, hxz⟩⟩ fun q hq => by
-      obtain ⟨b, hb, hqb⟩ := ((hs' q).1 hq).2.2.1
-      exact ch_eq h hb hxa ▸ hqb
-    obtain ⟨hms, hxm⟩ := (hs' m).1 hm
-    refine ⟨m, hms, ?_⟩
-    rintro y hy ⟨x1, x2, l1, l2, h1⟩
-    obtain rfl := hun hxm l2
-    rcases h1 with ⟨c, d, hcN, -, h2, h3, h4⟩ | ⟨rfl, b, hb, h2, h3⟩
-    · obtain rfl := ch_eq h hxa h3
-      exact hmin c h4 hcN ⟨y, x1, hy, l1, h2⟩
-    · exact h3 (hmm y ((hs' y).2 ⟨hy, l1⟩) b hb h2)
-
 end
+end OMA_Helpers
 
-end Mo290292
-
-open OMA.S_mo_290292 Mo290292 in
+open OMA.S_mo_290292 OMA_Helpers Function in
 theorem OMA.solution : type_of% @OMA.S_mo_290292.main := by
-  intro M E h N J j hN hS hJ hj v hvt hvc hvj hwo
-  have h1 : ∀ u : {x // E x N}, Rel E N u v → ∃ c, Ch (Rel E N) c u := by
+  intro M E h N J j hTN hsub hJ hj v hvT hvC hvj hvW
+  have eW : ∀ u q, W E (j u).1 (j q).1 ↔ W E u.1 q.1 := by
+    intro u q
+    have := hj (fW 0 1 10) (fun n => if n = 0 then u else q)
+    rw [sat_fW _ (by norm_num) (by norm_num), sat_fW _ (by norm_num) (by norm_num)] at this
+    exact (W_abs hTN hsub (j u) (j q)).symm.trans (this.trans (W_abs hTN hsub u q))
+  have eT : ∀ u, Tr E u.1 → Tr E (j u).1 := by
     intro u hu
-    obtain ⟨c, hc⟩ := wo_ch h (hwo u.1 hu)
-    exact ⟨⟨c, hN _ v.2 c (hvc u.1 c hu hc.1.1)⟩, (ch_abs hN hS _ u).2 hc⟩
-  have hD : D fun _ E e => ∀ u, E u (e 0) → ∃ c, Ch E c u :=
-    dAll (dImp (dMem 0 1) (dEx (dCh 0 1)))
-  obtain ⟨w, hw⟩ := (el hj hD fun _ => v).2 h1 v hvj
-  have hw' : Ch E w.1 v.1 := (ch_abs hN hS w v).1 hw
-  refine ⟨ch_wo h hw', ?_⟩
-  have hJN : ∀ x y, In E J x y → E y N := fun x y hxy => by
-    obtain ⟨-, hy, -⟩ := (hJ x y).1 hxy
-    exact hy
-  obtain ⟨O, hO, hON⟩ := orbit_ex h hJN w.2
-  obtain ⟨O', hO', hON'⟩ := orbit_ex h hJN v.2
-  obtain ⟨U, hU⟩ := h.union O'
-  refine ⟨O', U, hO', hU, union_wo h hN hS hJ hj hvt hvj hw' hO fun z hz => ?_⟩
-  obtain ⟨y, hy, hzy⟩ := (hU z).1 hz
-  have key : ∀ y, E y O' → ∃ x, E x O ∧ Ch E x y := by
-    refine orbit_ind h hO' (cl (dEx (dAnd (dMem 0 2) (dCh 0 1))) fun _ => O) ⟨w.1, hO.1, hw'⟩ ?_
-    rintro y y' - ⟨x, hx, hxy⟩ hyy'
-    obtain ⟨hyN, rfl⟩ := of_graph hJ hyy'
-    exact ⟨(j ⟨x, hON x hx⟩).1, hO.2.1 _ _ hx (graph_j hJ ⟨x, hON x hx⟩),
-      (el_ch hN hS hj ⟨x, hON x hx⟩ ⟨y, hyN⟩).2 hxy⟩
-  obtain ⟨x, hx, hxy⟩ := key y hy
-  exact ⟨x, hx, y, hxy, hzy⟩
+    have := hj (.all 1 (fimp (.mem 1 0) (.all 2 (fimp (.mem 2 1) (.mem 2 0))))) (fun _ => u)
+    simp only [sat_all, sat_fimp, sat_mem] at this
+    exact (Tr_abs hTN (j u)).1 (this.2 ((Tr_abs hTN u).2 hu))
+  have eM : ∀ u w, E (j u).1 (j w).1 ↔ E u.1 w.1 := by
+    intro u w
+    exact hj (.mem 0 1) (fun n => if n = 0 then u else w)
+  have eQ : ∃ q, W (RN E N) v q := by
+    have := hj (.all 1 (fimp (.mem 1 0) (fex 2 (fW 1 2 10)))) (fun _ => v)
+    simp only [sat_all, sat_fimp, sat_mem, sat_fex] at this
+    have h2 := this.2 (by
+      intro u hu
+      have hu' : E u.1 v.1 := hu
+      obtain ⟨q, hq, hz⟩ := W_of_wo h (hvW u.1 hu')
+      have qN : E q N := by
+        refine hsub v.1 q v.2 fun z hzq => ?_
+        obtain ⟨x, y, hx, hy, hp⟩ := hz z hzq
+        exact hvC u.1 z hu' (op_sub hp hx hy)
+      refine ⟨⟨q, qN⟩, ?_⟩
+      rw [sat_fW _ (by norm_num) (by norm_num)]
+      exact (W_abs hTN hsub u ⟨q, qN⟩).2 hq) v hvj
+    obtain ⟨q, hq⟩ := h2
+    rw [sat_fW _ (by norm_num) (by norm_num)] at hq
+    exact ⟨q, hq⟩
+  obtain ⟨q0, hq0⟩ := eQ
+  rw [W_abs hTN hsub] at hq0
+  refine ⟨wo_of_W h hq0, ?_⟩
+  classical
+  let f : M → M := fun x => if hx : E x N then (j ⟨x, hx⟩).1 else x
+  have hf : ∀ x (hx : E x N), f x = (j ⟨x, hx⟩).1 := fun x hx => dif_pos hx
+  refine core h (N := N) (q0 := q0.1) f ?_ ?_ ?_ ?_ ?_ v.2 hvT ?_ q0.2 hq0
+  · intro x hx; rw [hf x hx]; exact (j _).2
+  · intro x y hx
+    rw [hJ, hf x hx]
+    constructor
+    · rintro ⟨_, hy, e⟩; rw [e]
+    · rintro rfl; exact ⟨hx, (j _).2, rfl⟩
+  · intro x y hx hy; rw [hf x hx, hf y hy]; exact eM _ _
+  · intro x hx; rw [hf x hx]; exact eT ⟨x, hx⟩
+  · intro x y hx hy; rw [hf x hx, hf y hy]; exact eW ⟨x, hx⟩ ⟨y, hy⟩
+  · rw [hf v.1 v.2]; exact hvj

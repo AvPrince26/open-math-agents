@@ -1,622 +1,540 @@
 import OMAStatements.S_mo_140551
+import Mathlib
 
-namespace OMA.P_mo_140551
+namespace OMA_Helpers
+open Cardinal Ordinal Set OMA.S_mo_140551
+universe u v w
 
-open Cardinal Ordinal OMA.S_mo_140551
+lemma exOrd (A : Type u) (h : ℵ₀ ≤ #A) :
+    ∃ (_ : LinearOrder A) (_ : WellFoundedLT A), ∀ x : A, #(Iic x) < #A := by
+  classical
+  obtain ⟨r, hr, hr'⟩ := Cardinal.exists_ord_eq A
+  letI := linearOrderOfSTO r
+  haveI : WellFoundedLT A := ⟨hr.wf⟩
+  refine ⟨inferInstance, inferInstance, fun x => ?_⟩
+  have h1 : #(Iio x) < #A := mk_Iio_lt x hr'
+  have h2 : Iic x = insert x (Iio x) := by ext y; simp [le_iff_eq_or_lt]
+  rw [h2]
+  exact (mk_insert_le).trans_lt (add_lt_of_lt h h1 (one_lt_aleph0.trans_le h))
 
-universe u
+lemma diff_big {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) {A : Type u} (H N : Set A) (hH : κ ≤ #H)
+    (hN : #N < κ) : κ ≤ #(H \ N : Set A) := by
+  by_contra hc
+  push Not at hc
+  have h1 : H ⊆ (H \ N) ∪ N := by intro x hx; by_cases h : x ∈ N <;> simp [h, hx]
+  exact absurd (hH.trans ((mk_le_mk_of_subset h1).trans (mk_union_le _ _)))
+    (not_le.2 (add_lt_of_lt hκ hc hN))
 
-section trees
-variable {T : Type u} {r : T → T → Prop} (h : Tree r)
-include h
+lemma height_lt {T : Type u} {r : T → T → Prop} (h : Tree r) {a b : T} (hab : r a b) :
+    height h a < height h b := Acc.rank_lt_of_rel (h.wf.apply b) hab
 
-lemma ht_lt {a b : T} (hab : r a b) : height h a < height h b := Acc.rank_lt_of_rel (h.wf.apply b) hab
+lemma height_ex {T : Type u} {r : T → T → Prop} (h : Tree r) (o : Ordinal.{u}) (b : T) :
+    o < height h b → ∃ a, r a b ∧ height h a = o := by
+  induction b using h.wf.induction with
+  | _ b ih =>
+    intro ho
+    unfold height at ho
+    rw [Acc.rank_eq, Ordinal.lt_iSup_iff] at ho
+    obtain ⟨⟨a, ha⟩, ho⟩ := ho
+    rw [Order.lt_succ_iff] at ho
+    obtain he | hl := ho.eq_or_lt
+    · exact ⟨a, ha, he.symm⟩
+    · obtain ⟨c, hc, hc'⟩ := ih a ha hl
+      exact ⟨c, h.trans _ _ _ hc ha, hc'⟩
 
-lemma ht_pred (t : T) : ∀ β < height h t, ∃ s, r s t ∧ height h s = β := by
+lemma height_uniq {T : Type u} {r : T → T → Prop} (h : Tree r) {a b t : T}
+    (ha : r a t ∨ a = t) (hb : r b t ∨ b = t) (he : height h a = height h b) : a = b := by
+  have key : r a b ∨ a = b ∨ r b a := by
+    rcases ha with ha | rfl
+    · rcases hb with hb | rfl
+      · exact h.lin _ _ _ ha hb
+      · exact Or.inl ha
+    · rcases hb with hb | rfl
+      · exact Or.inr (Or.inr hb)
+      · exact Or.inr (Or.inl rfl)
+  rcases key with k | k | k
+  · exact absurd he (height_lt h k).ne
+  · exact k
+  · exact absurd he (height_lt h k).ne'
+
+lemma height_le {T : Type u} {r : T → T → Prop} (h : Tree r) (f : T → Ordinal.{u})
+    (h1 : ∀ a b, r a b → f a < f b) (t : T) : height h t ≤ f t := by
   induction t using h.wf.induction with
   | _ t ih =>
-    intro β hβ
-    by_contra hc
-    push Not at hc
-    refine absurd hβ (not_lt.2 ?_)
-    rw [height, Acc.rank_eq]
-    refine Ordinal.iSup_le fun s => ?_
-    rw [Order.succ_le_iff]
-    by_contra hs
-    rcases (not_lt.1 hs).eq_or_lt with h1 | h1
-    · exact hc s.1 s.2 h1.symm
-    · obtain ⟨x, hx, hx'⟩ := ih s.1 s.2 β h1
-      exact hc x (h.trans _ _ _ hx s.2) hx'
+    refine le_of_forall_lt fun o ho => ?_
+    obtain ⟨a, ha, rfl⟩ := height_ex h o t ho
+    exact (ih a ha).trans_lt (h1 _ _ ha)
 
-lemma ht_inj {x y t : T} (hx : r x t) (hy : r y t) (e : height h x = height h y) : x = y := by
-  rcases h.lin x y t hx hy with h1 | h1 | h1
-  · exact absurd e (ht_lt h h1).ne
-  · exact h1
-  · exact absurd e (ht_lt h h1).ne'
-
-lemma ht_unique (f : T → Ordinal.{u}) (h1 : ∀ s t, r s t → f s < f t) (h2 : ∀ t, ∀ β < f t, ∃ s, r s t ∧ f s = β) (t : T) :
+lemma height_eq {T : Type u} {r : T → T → Prop} (h : Tree r) (f : T → Ordinal.{u})
+    (h1 : ∀ a b, r a b → f a < f b) (h2 : ∀ b, ∀ o < f b, ∃ a, r a b ∧ f a = o) (t : T) :
     height h t = f t := by
   induction t using h.wf.induction with
   | _ t ih =>
-    rcases lt_trichotomy (height h t) (f t) with h3 | h3 | h3
-    · obtain ⟨s, hs, hs'⟩ := h2 t _ h3
-      exact absurd ((ih s hs).trans hs') (ht_lt h hs).ne
-    · exact h3
-    · obtain ⟨s, hs, hs'⟩ := ht_pred h t _ h3
-      exact absurd ((ih s hs).symm.trans hs') (h1 s t hs).ne
+    refine le_antisymm (height_le h f h1 t) (le_of_forall_lt fun o ho => ?_)
+    obtain ⟨a, ha, rfl⟩ := h2 t o ho
+    rw [← ih a ha]
+    exact height_lt h ha
 
-end trees
+lemma low {κ : Cardinal.{u}} (hr : κ.IsRegular) {T : Type u} (f : T → Ordinal.{u})
+    (hl : ∀ α < κ.ord, #{t // f t = α} < κ) (α : Ordinal.{u}) (hα : α < κ.ord) :
+    #{t | f t < α} < κ := by
+  have h1 : {t | f t < α} ⊆
+      ⋃ i : α.ToType, {t | f t = typein (α := α.ToType) (· < ·) i} := by
+    intro t ht
+    obtain ⟨i, hi⟩ := typein_surj (α := α.ToType) (· < ·) (o := f t) (by simpa using ht)
+    exact mem_iUnion.2 ⟨i, hi.symm⟩
+  refine (mk_le_mk_of_subset h1).trans_lt ?_
+  rw [card_iUnion_lt_iff_forall_of_isRegular hr (by simpa using lt_ord.1 hα)]
+  intro i
+  refine hl _ (lt_trans ?_ hα)
+  simpa using typein_lt_type (α := α.ToType) (· < ·) i
 
-section card
-variable {κ : Cardinal.{u}}
+lemma cofset {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) (hn : ¬ κ.IsRegular) :
+    ∃ s : Set κ.ord.ToType, (∀ x, ∃ y ∈ s, x < y) ∧ #s < κ := by
+  have hlt : κ.ord.cof < κ := by
+    by_contra h
+    exact hn ⟨hκ, not_lt.1 h⟩
+  obtain ⟨s, hs, hs'⟩ := Order.exists_cof_eq κ.ord.ToType
+  haveI := Cardinal.noMaxOrder hκ
+  refine ⟨s, fun x => ?_, by rwa [hs', cof_toType]⟩
+  obtain ⟨z, hz⟩ := exists_gt x
+  obtain ⟨y, hy, hy'⟩ := hs z
+  exact ⟨y, hy, hz.trans_le hy'⟩
 
-/-- The ordinal represented by an element of the order type of k. -/
-noncomputable def o (a : κ.ord.ToType) : Ordinal.{u} := (ToType.mk.symm a : Set.Iio κ.ord)
-
-lemma o_lt (a : κ.ord.ToType) : o a < κ.ord := (ToType.mk.symm a : Set.Iio κ.ord).2
-
-lemma o_lt_o {a b : κ.ord.ToType} : o a < o b ↔ a < b := by
-  unfold o; rw [Subtype.coe_lt_coe]; exact (ToType.mk.symm).lt_iff_lt
-
-lemma o_le_o {a b : κ.ord.ToType} : o a ≤ o b ↔ a ≤ b := by
-  unfold o; rw [Subtype.coe_le_coe]; exact (ToType.mk.symm).le_iff_le
-
-lemma o_surj {α : Ordinal.{u}} (h : α < κ.ord) : ∃ a : κ.ord.ToType, o a = α :=
-  ⟨ToType.mk ⟨α, h⟩, by unfold o; rw [OrderIso.symm_apply_apply]⟩
-
-lemma o_inj {a b : κ.ord.ToType} (h : o a = o b) : a = b :=
-  le_antisymm (o_le_o.1 h.le) (o_le_o.1 h.ge)
-
-lemma succ_lt (hκ : ℵ₀ ≤ κ) {α : Ordinal.{u}} (h : α < κ.ord) : Order.succ α < κ.ord :=
-  (Cardinal.isSuccLimit_ord hκ).succ_lt h
-
-lemma nomax (hκ : ℵ₀ ≤ κ) (a : κ.ord.ToType) : ∃ d, a < d := by
-  obtain ⟨d, hd⟩ := o_surj (succ_lt hκ (o_lt a))
-  exact ⟨d, o_lt_o.1 (hd ▸ Order.lt_succ _)⟩
-
-lemma small_bdd (hκ : ℵ₀ ≤ κ) {S : Set κ.ord.ToType} {a : κ.ord.ToType} (h : ∀ s ∈ S, s ≤ a) : #S < κ := by
-  obtain ⟨d, hd⟩ := nomax hκ a
-  exact (mk_le_mk_of_subset fun s hs => (h s hs).trans_lt hd).trans_lt (mk_Iio_toType_ord_lt d)
-
-lemma pigeon (hr : κ.IsRegular) {A I : Type u} (hI : #I < κ) {S : Set A} (hS : #S = κ) (g : A → I) :
-    ∃ i, #{a | a ∈ S ∧ g a = i} = κ := by
-  by_contra hc
-  push Not at hc
-  have h1 : ∀ i, #{a | a ∈ S ∧ g a = i} < κ := fun i =>
-    lt_of_le_of_ne ((mk_le_mk_of_subset fun a ha => ha.1).trans hS.le) (hc i)
-  have h2 := (card_iUnion_lt_iff_forall_of_isRegular hr hI).2 h1
-  have h3 : S ⊆ ⋃ i, {a | a ∈ S ∧ g a = i} := fun a ha => Set.mem_iUnion.2 ⟨g a, ha, rfl⟩
-  exact absurd h2 (not_lt.2 (hS.symm.le.trans (mk_le_mk_of_subset h3)))
-
-lemma singular (hκ : ℵ₀ ≤ κ) (h : ¬ κ.IsRegular) :
-    ∃ C : Set κ.ord.ToType, #C < κ ∧ ∀ a, ∃ c ∈ C, a ≤ c := by
-  have h1 : κ.ord.cof < κ := by
-    by_contra h2; exact h ⟨hκ, not_lt.1 h2⟩
-  obtain ⟨C, hC, hC'⟩ := Order.exists_cof_eq κ.ord.ToType
-  rw [cof_toType] at hC'
-  exact ⟨C, hC' ▸ h1, hC⟩
-
-/-- The tree property fails at singular cardinals. -/
-lemma tp_regular (hκ : ℵ₀ ≤ κ) (h : TP κ) : κ.IsRegular := by
-  by_contra hc
-  obtain ⟨C, hC, hC'⟩ := singular hκ hc
-  let T := {p : κ.ord.ToType × κ.ord.ToType // p.1 ∈ C ∧ p.2 ≤ p.1}
+theorem TP_regular {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) (ht : TP κ) : κ.IsRegular := by
+  by_contra hn
+  obtain ⟨s, hs, hs'⟩ := cofset hκ hn
+  let T := {p : s × κ.ord.ToType // p.2 < p.1.1}
   let r : T → T → Prop := fun p q => p.1.1 = q.1.1 ∧ p.1.2 < q.1.2
-  have hT : Tree r := by
-    refine ⟨fun a b t h1 h2 => ⟨h1.1.trans h2.1, h1.2.trans h2.2⟩, ?_, fun a b t h1 h2 => ?_⟩
-    · exact Subrelation.wf (fun {a b} h => h.2) (InvImage.wf (fun p : T => p.1.2) wellFounded_lt)
-    · have h3 := h1.1.trans h2.1.symm
-      rcases lt_trichotomy a.1.2 b.1.2 with h4 | h4 | h4
-      · exact .inl ⟨h3, h4⟩
-      · exact .inr (.inl (Subtype.ext (Prod.ext h3 h4)))
-      · exact .inr (.inr ⟨h3.symm, h4⟩)
-  have ht : ∀ t : T, height hT t = o t.1.2 := by
-    refine ht_unique hT _ (fun s t h => o_lt_o.2 h.2) fun t β hβ => ?_
-    obtain ⟨b, rfl⟩ := o_surj (hβ.trans (o_lt _))
-    exact ⟨⟨(t.1.1, b), t.2.1, (o_lt_o.1 hβ).le.trans t.2.2⟩, ⟨rfl, o_lt_o.1 hβ⟩, rfl⟩
-  obtain ⟨b, hb, hb'⟩ := h T r hT (fun t => by rw [ht]; exact o_lt _) (by
+  have h : Tree r := by
+    refine ⟨fun a b t h1 h2 => ⟨h1.1.trans h2.1, h1.2.trans h2.2⟩, ?_, ?_⟩
+    · exact Subrelation.wf (r := InvImage (· < ·) fun p : T => p.1.2) (fun h => h.2)
+        (InvImage.wf _ wellFounded_lt)
+    · rintro ⟨⟨a, a'⟩, ha⟩ ⟨⟨b, b'⟩, hb⟩ ⟨⟨t, t'⟩, ht⟩ h1 h2
+      obtain rfl : a = t := h1.1
+      obtain rfl : b = a := h2.1
+      rcases lt_trichotomy a' b' with h | h | h
+      · exact Or.inl ⟨rfl, h⟩
+      · subst h; exact Or.inr (Or.inl rfl)
+      · exact Or.inr (Or.inr ⟨rfl, h⟩)
+  have hh : ∀ t : T, height h t = typein (α := κ.ord.ToType) (· < ·) t.1.2 := by
+    refine height_eq h _ (fun a b hab => (typein_lt_typein _).2 hab.2) ?_
+    intro b o ho
+    obtain ⟨x, rfl⟩ := typein_surj (α := κ.ord.ToType) (· < ·) (ho.trans (typein_lt_type _ _))
+    have hx : x < b.1.2 := (typein_lt_typein _).1 ho
+    exact ⟨⟨(b.1.1, x), hx.trans b.2⟩, ⟨rfl, hx⟩, rfl⟩
+  have hty : ∀ x : κ.ord.ToType, typein (α := κ.ord.ToType) (· < ·) x < κ.ord := fun x => by
+    simpa using typein_lt_type (α := κ.ord.ToType) (· < ·) x
+  have hsur : ∀ α < κ.ord, ∃ x : κ.ord.ToType, typein (α := κ.ord.ToType) (· < ·) x = α :=
+    fun α hα => typein_surj (α := κ.ord.ToType) (· < ·) (by simpa using hα)
+  obtain ⟨b, hb, hb'⟩ := ht T r h (fun t => by rw [hh]; exact hty _) (by
     intro α hα
-    obtain ⟨a, rfl⟩ := o_surj hα
-    refine ⟨?_, ?_⟩
-    · obtain ⟨c, hc, hc'⟩ := hC' a
-      exact ⟨⟨(c, a), hc, hc'⟩, ht _⟩
-    · refine (mk_le_of_injective (f := fun t : {t : T // height hT t = o a} => (⟨t.1.1.1, t.1.2.1⟩ : C)) ?_).trans_lt hC
-      intro s t hst
-      have h1 : s.1.1.1 = t.1.1.1 := congrArg Subtype.val hst
-      have h2 : o s.1.1.2 = o t.1.1.2 := by rw [← ht, ← ht, s.2, t.2]
-      exact Subtype.ext (Subtype.ext (Prod.ext h1 (o_inj h2))))
-  have h0 : (0 : Ordinal.{u}) < κ.ord := by
-    rw [Cardinal.lt_ord, Ordinal.card_zero]; exact aleph0_pos.trans_le hκ
-  obtain ⟨t, htb, -⟩ := hb' 0 h0
-  obtain ⟨s, hsb, hs⟩ := hb' _ (succ_lt hκ (o_lt t.1.1))
-  have h1 : s.1.1 = t.1.1 := by
-    rcases hb s hsb t htb with h | h | h
+    obtain ⟨x, rfl⟩ := hsur α hα
+    constructor
+    · obtain ⟨y, hy, hxy⟩ := hs x
+      exact ⟨⟨(⟨y, hy⟩, x), hxy⟩, hh _⟩
+    · refine lt_of_le_of_lt (mk_le_of_injective (β := s) (f := fun t => t.1.1.1) ?_) hs'
+      rintro ⟨⟨⟨p, q⟩, h1⟩, h2⟩ ⟨⟨⟨p', q'⟩, h1'⟩, h2'⟩ he
+      rw [hh] at h2 h2'
+      obtain rfl : p = p' := he
+      obtain rfl : q = q' := (typein_inj _).1 (h2.trans h2'.symm)
+      rfl)
+  obtain ⟨t0, ht0, -⟩ := hb' 0 (by rw [Cardinal.lt_ord, card_zero]; exact aleph0_pos.trans_le hκ)
+  obtain ⟨t, ht, ht'⟩ := hb' _ (hty t0.1.1.1)
+  rw [hh] at ht'
+  have h1 : t.1.2 = t0.1.1.1 := (typein_inj _).1 ht'
+  have h2 : t.1.1 = t0.1.1 := by
+    rcases hb t ht t0 ht0 with h | h | h
     · exact h.1
     · rw [h]
     · exact h.1.symm
-  rw [ht] at hs
-  have h2 : o s.1.2 ≤ o t.1.1 := o_le_o.2 (h1 ▸ s.2.2)
-  rw [hs] at h2
-  exact absurd (Order.lt_succ (o t.1.1)) (not_lt.2 h2)
+  have := t.2
+  rw [h1, h2] at this
+  exact lt_irrefl _ this
 
-lemma arrow_regular (hκ : ℵ₀ ≤ κ) (h : Arrow κ) : κ.IsRegular := by
-  by_contra hc
-  obtain ⟨C, hC, hC'⟩ := singular hκ hc
-  choose g hg hg' using hC'
-  obtain ⟨H, hH, h1 | h1⟩ := h κ.ord.ToType (fun a b => g a = g b) (mk_ord_toType κ) fun a b h => h.symm
+theorem Arrow_regular {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) (ha : Arrow κ) : κ.IsRegular := by
+  by_contra hn
+  obtain ⟨s, hs, hs'⟩ := cofset hκ hn
+  choose f hf hf' using hs
+  obtain ⟨H, hH, h | h⟩ := ha κ.ord.ToType (fun a b => f a = f b) (by simp) (fun a b h => h.symm)
   · have hne : H.Nonempty := by
-      rw [Set.nonempty_iff_ne_empty]
-      rintro rfl
-      rw [mk_emptyCollection] at hH
-      exact absurd (hH ▸ hκ) (not_le.2 aleph0_pos)
-    obtain ⟨a, ha⟩ := hne
-    refine absurd hH (small_bdd hκ (a := g a) fun s hs => ?_).ne
-    by_cases e : s = a
-    · exact e ▸ hg' s
-    · exact (h1 s hs a ha e) ▸ hg' s
-  · refine absurd hH (ne_of_lt ((mk_le_of_injective (f := fun t : H => (⟨g t.1, hg t.1⟩ : C)) ?_).trans_lt hC))
-    intro s t hst
-    by_contra e
-    exact h1 s.1 s.2 t.1 t.2 (fun h => e (Subtype.ext h)) (congrArg Subtype.val hst)
+      rw [← nonempty_coe_sort, ← mk_ne_zero_iff, hH]
+      exact (aleph0_pos.trans_le hκ).ne'
+    obtain ⟨a, haH⟩ := hne
+    have hsub : H ⊆ Iio (f a) := by
+      intro b hb
+      by_cases hab : a = b
+      · subst hab; exact hf' _
+      · rw [h a haH b hb hab]; exact hf' _
+    have := mk_le_mk_of_subset hsub
+    rw [hH] at this
+    exact absurd this (not_le.2 (by simpa using mk_Iio_lt (f a) (by simp)))
+  · refine absurd hH (ne_of_lt (lt_of_le_of_lt ?_ hs'))
+    refine mk_le_of_injective (f := fun x : H => (⟨f x, hf x⟩ : s)) ?_
+    intro x y hxy
+    by_contra hne
+    exact h x x.2 y y.2 (fun h => hne (Subtype.ext h)) (congrArg Subtype.val hxy)
 
-/-- One step in the proof that lexicographic orders have no long monotone sequences. -/
-lemma lex_step (hr : κ.IsRegular) {L : Type u} [LinearOrder L] (hL : #L < κ) (G : κ.ord.ToType → Set L)
-    (H : Set κ.ord.ToType) (hH : #H = κ) (U : L → Prop)
-    (hU : ∀ a ∈ H, ∀ b ∈ H, a < b → ∃ ξ, U ξ ∧ ξ ∉ G a ∧ ξ ∈ G b ∧ ∀ η < ξ, (η ∈ G a ↔ η ∈ G b)) :
-    ∃ ξ, U ξ ∧ ∃ H' : Set κ.ord.ToType, #H' = κ ∧
-      ∀ a ∈ H', ∀ b ∈ H', a < b → ∃ ζ, ζ < ξ ∧ ζ ∉ G a ∧ ζ ∈ G b ∧ ∀ η < ζ, (η ∈ G a ↔ η ∈ G b) := by
-  classical
-  have hκ := hr.aleph0_le
-  have next : ∀ a : H, ∃ p : κ.ord.ToType × L, p.1 ∈ H ∧ a.1 < p.1 ∧ (∀ b ∈ H, a.1 < b → p.1 ≤ b) ∧
-      U p.2 ∧ p.2 ∉ G a.1 ∧ p.2 ∈ G p.1 ∧ ∀ η < p.2, (η ∈ G a.1 ↔ η ∈ G p.1) := by
-    rintro ⟨a, ha⟩
-    have hne : {b | b ∈ H ∧ a < b}.Nonempty := by
-      by_contra hc
-      refine absurd hH (small_bdd hκ (a := a) fun s hs => ?_).ne
-      by_contra h
-      exact hc ⟨s, hs, not_le.1 h⟩
-    have hwf : WellFounded ((· < ·) : κ.ord.ToType → κ.ord.ToType → Prop) := wellFounded_lt
-    have hm := hwf.min_mem _ hne
-    obtain ⟨ξ, h1, h2, h3, h4⟩ := hU a ha _ hm.1 hm.2
-    exact ⟨(_, ξ), hm.1, hm.2, fun b hb hab => not_lt.1 (hwf.not_lt_min {b | b ∈ H ∧ a < b} (x := b) ⟨hb, hab⟩), h1, h2, h3, h4⟩
-  choose p p1 p2 p3 p4 p5 p6 p7 using next
-  obtain ⟨ξ, hξ⟩ := pigeon hr hL (S := (Set.univ : Set H)) (by rw [mk_univ, hH]) fun a => (p a).2
-  have hne : {a : H | a ∈ (Set.univ : Set H) ∧ (p a).2 = ξ}.Nonempty := by
-    rw [Set.nonempty_iff_ne_empty]
-    intro h
-    rw [h, mk_emptyCollection] at hξ
-    exact absurd (hξ ▸ hκ) (not_le.2 aleph0_pos)
-  obtain ⟨a0, -, ha0⟩ := hne
-  refine ⟨ξ, ha0 ▸ p4 a0, Subtype.val '' {a : H | a ∈ (Set.univ : Set H) ∧ (p a).2 = ξ}, ?_, ?_⟩
-  · rw [mk_image_eq Subtype.val_injective, hξ]
-  · rintro _ ⟨a, ⟨-, ha⟩, rfl⟩ _ ⟨b, ⟨-, hb⟩, rfl⟩ hab
-    have q5 := p5 b
-    have q6 := p6 a
-    have q7 := p7 a
-    rw [hb] at q5
-    rw [ha] at q6 q7
-    have hlt : (p a).1 < b.1 := lt_of_le_of_ne (p3 a b.1 b.2 hab) fun e => q5 (e ▸ q6)
-    obtain ⟨ζ, -, h2, h3, h4⟩ := hU _ (p1 a) _ b.2 hlt
-    have hζ : ζ < ξ := by
-      rcases lt_trichotomy ζ ξ with h | h | h
-      · exact h
-      · exact absurd (h ▸ q6) h2
-      · exact absurd ((h4 ξ h).1 q6) q5
-    exact ⟨ζ, hζ, fun h => h2 ((q7 ζ hζ).1 h), h3, fun η hη => (q7 η (hη.trans hζ)).trans (h4 η hη)⟩
-
-lemma no_lex (hr : κ.IsRegular) {L : Type u} [LinearOrder L] [WellFoundedLT L] (hL : #L < κ) (G : κ.ord.ToType → Set L)
-    (H : Set κ.ord.ToType) (hH : #H = κ)
-    (hU : ∀ a ∈ H, ∀ b ∈ H, a < b → ∃ ξ, ξ ∉ G a ∧ ξ ∈ G b ∧ ∀ η < ξ, (η ∈ G a ↔ η ∈ G b)) : False := by
-  have key : ∀ ξ : L, ∀ H : Set κ.ord.ToType, #H = κ → ¬ ∀ a ∈ H, ∀ b ∈ H, a < b →
-      ∃ ζ, ζ < ξ ∧ ζ ∉ G a ∧ ζ ∈ G b ∧ ∀ η < ζ, (η ∈ G a ↔ η ∈ G b) := by
-    intro ξ
-    induction ξ using WellFoundedLT.induction with
-    | ind ξ ih =>
-      intro H hH h
-      obtain ⟨ζ, h1, H', h2, h3⟩ := lex_step hr hL G H hH (fun ζ => ζ < ξ) h
-      exact ih ζ h1 H' h2 h3
-  obtain ⟨ζ, -, H', h2, h3⟩ := lex_step hr hL G H hH (fun _ => True) fun a ha b hb hab => by
-    obtain ⟨ξ, h⟩ := hU a ha b hb hab
-    exact ⟨ξ, trivial, h⟩
-  exact key ζ H' h2 h3
-
-lemma arrow_strong (hr : κ.IsRegular) (h : Arrow κ) : κ.IsStrongLimit := by
-  refine ⟨hr.pos.ne', ?_⟩
-  intro l hl
-  by_contra hc
-  have hL : #l.ord.ToType < κ := by rwa [mk_ord_toType]
-  have hle : #κ.ord.ToType ≤ #(Set l.ord.ToType) := by
-    rw [mk_set, mk_ord_toType, mk_ord_toType]; exact not_lt.1 hc
-  obtain ⟨F⟩ := hle
-  let S : κ.ord.ToType → κ.ord.ToType → Prop := fun a b => ∃ ξ, ξ ∉ F a ∧ ξ ∈ F b ∧ ∀ η < ξ, (η ∈ F a ↔ η ∈ F b)
-  have tri : ∀ a b, a ≠ b → S a b ∨ S b a := by
-    intro a b hab
-    have hne : {ξ | ¬ (ξ ∈ F a ↔ ξ ∈ F b)}.Nonempty := by
-      by_contra hn
-      refine hab (F.injective (Set.ext fun ξ => ?_))
-      by_contra h1
-      exact hn ⟨ξ, h1⟩
-    have hwf : WellFounded ((· < ·) : l.ord.ToType → l.ord.ToType → Prop) := wellFounded_lt
-    have hm := hwf.min_mem _ hne
-    have hm' : ∀ η < hwf.min _ hne, (η ∈ F a ↔ η ∈ F b) := fun η hη => by
-      by_contra h1
-      exact hwf.not_lt_min _ (x := η) h1 hη
-    by_cases h1 : hwf.min _ hne ∈ F a
-    · have h2 : hwf.min _ hne ∉ F b := fun h2 => hm ⟨fun _ => h2, fun _ => h1⟩
-      exact .inr ⟨_, h2, h1, fun η hη => (hm' η hη).symm⟩
-    · have h2 : hwf.min _ hne ∈ F b := by
-        by_contra h2; exact hm ⟨fun h => absurd h h1, fun h => absurd h h2⟩
-      exact .inl ⟨_, h1, h2, hm'⟩
-  obtain ⟨H, hH, h1 | h1⟩ := h κ.ord.ToType (fun a b => (a < b ∧ S a b) ∨ (b < a ∧ S b a)) (mk_ord_toType κ)
-    fun a b h => h.symm
-  · refine no_lex hr hL F H hH fun a ha b hb hab => ?_
-    rcases h1 a ha b hb hab.ne with h | h
-    · exact h.2
-    · exact absurd h.1 hab.asymm
-  · refine no_lex hr hL (fun a => (F a)ᶜ) H hH fun a ha b hb hab => ?_
-    have h2 := h1 a ha b hb hab.ne
-    rcases tri a b hab.ne with h | ⟨ξ, h3, h4, h5⟩
-    · exact absurd (.inl ⟨hab, h⟩) h2
-    · exact ⟨ξ, fun h => h h4, h3, fun η hη => not_congr (h5 η hη).symm⟩
-
-end card
-
-section arrow_tp
-variable {κ : Cardinal.{u}} {T : Type u} {r : T → T → Prop}
-
-def le (r : T → T → Prop) (a b : T) : Prop := r a b ∨ a = b
-
-lemma le_trans' (h : Tree r) {a b t : T} (h1 : le r a b) (h2 : le r b t) : le r a t := by
-  rcases h1 with h1 | rfl
-  · rcases h2 with h2 | rfl
-    · exact .inl (h.trans _ _ _ h1 h2)
-    · exact .inl h1
-  · exact h2
-
-lemma le_lin (h : Tree r) {a b t : T} (h1 : le r a t) (h2 : le r b t) : le r a b ∨ le r b a := by
-  rcases h1 with h1 | rfl
-  · rcases h2 with h2 | rfl
-    · rcases h.lin a b t h1 h2 with h3 | h3 | h3
-      · exact .inl (.inl h3)
-      · exact .inl (.inr h3)
-      · exact .inr (.inl h3)
-    · exact .inl (.inl h1)
-  · exact .inr h2
-
-lemma le_anti (h : Tree r) {a b : T} (h1 : le r a b) (h2 : le r b a) : a = b := by
-  rcases h1 with h1 | h1
-  · rcases h2 with h2 | h2
-    · exact absurd ((ht_lt h h1).trans (ht_lt h h2)) (lt_irrefl _)
-    · exact h2.symm
-  · exact h1
-
-/-- s is the least element below a which is not below b. -/
-def M (r : T → T → Prop) (a b s : T) : Prop := le r s a ∧ ¬ le r s b ∧ ∀ x, le r x a → ¬ le r x b → le r s x
-
-lemma M_uniq (h : Tree r) {a b s s' : T} (h1 : M r a b s) (h2 : M r a b s') : s = s' :=
-  le_anti h (h1.2.2 _ h2.1 h2.2.1) (h2.2.2 _ h1.1 h1.2.1)
-
-lemma M_ex (h : Tree r) {a b : T} (hab : ¬ le r a b) : ∃ s, M r a b s := by
-  have hne : {x | le r x a ∧ ¬ le r x b}.Nonempty := ⟨a, .inr rfl, hab⟩
-  have hm := h.wf.min_mem _ hne
-  refine ⟨_, hm.1, hm.2, fun x h1 h2 => ?_⟩
-  rcases le_lin h hm.1 h1 with h3 | h3 | h3
-  · exact h3
-  · exact absurd h3 (h.wf.not_lt_min {x | le r x a ∧ ¬ le r x b} (x := x) ⟨h1, h2⟩)
-  · exact .inr h3.symm
-
-lemma M_up (h : Tree r) {t t' a b s : T} (h1 : ¬ le r t t') (h2 : ¬ le r t' t) (ha : le r t a) (hb : le r t' b)
-    (hs : M r t t' s) : M r a b s := by
-  refine ⟨le_trans' h hs.1 ha, fun h3 => ?_, fun x hx hx' => ?_⟩
-  · rcases le_lin h h3 hb with h4 | h4
-    · exact hs.2.1 h4
-    · exact h2 (le_trans' h h4 hs.1)
-  · rcases le_lin h hx ha with h4 | h4
-    · exact hs.2.2 x h4 fun h5 => hx' (le_trans' h h5 hb)
-    · exact le_trans' h hs.1 h4
-
-lemma small_low (hr : κ.IsRegular) (h : Tree r) (hl : ∀ α < κ.ord, #{t // height h t = α} < κ) {α : Ordinal.{u}}
-    (hα : α < κ.ord) : #{t | height h t < α} < κ := by
-  have hI : #{a : κ.ord.ToType // o a < α} < κ := by
-    obtain ⟨a, rfl⟩ := o_surj hα
-    refine lt_of_le_of_lt (mk_le_mk_of_subset (s := {b | o b < o a}) (t := Set.Iio a) fun b hb => o_lt_o.1 hb) ?_
-    exact mk_Iio_toType_ord_lt a
-  have h2 : #(⋃ i : {a : κ.ord.ToType // o a < α}, {t | height h t = o i.1}) < κ :=
-    (card_iUnion_lt_iff_forall_of_isRegular hr hI).2 fun i => hl (o i.1) (o_lt i.1)
-  have h3 : {t | height h t < α} ⊆ ⋃ i : {a : κ.ord.ToType // o a < α}, {t | height h t = o i.1} := by
-    intro t ht
-    have ht : height h t < α := ht
-    obtain ⟨a, ha⟩ := o_surj (lt_trans ht hα)
-    exact Set.mem_iUnion.2 ⟨⟨a, by rw [ha]; exact ht⟩, ha.symm⟩
-  exact lt_of_le_of_lt (mk_le_mk_of_subset h3) h2
-
-lemma tree_card (hκ : ℵ₀ ≤ κ) (h : Tree r) (hh : ∀ t, height h t < κ.ord)
-    (hl : ∀ α < κ.ord, (∃ t, height h t = α) ∧ #{t // height h t = α} < κ) : #T = κ := by
-  refine le_antisymm ?_ ?_
-  · choose f hf using fun t => o_surj (hh t)
-    have h1 : #T ≤ #(Σ a : κ.ord.ToType, {t // height h t = o a}) :=
-      mk_le_of_injective (f := fun t => ⟨f t, t, (hf t).symm⟩) fun s t hst => by
-        have h2 : f s = f t := congrArg Sigma.fst hst
-        have h3 := congrArg (fun p : (Σ a : κ.ord.ToType, {t // height h t = o a}) => p.2.1) hst
-        exact h3
-    refine h1.trans ?_
-    rw [mk_sigma]
-    refine (sum_le_sum _ (fun _ => κ) fun a => (hl _ (o_lt a)).2.le).trans ?_
-    rw [sum_const', mk_ord_toType, mul_eq_self hκ]
-  · choose f hf using fun a : κ.ord.ToType => (hl _ (o_lt a)).1
-    rw [← mk_ord_toType κ]
-    exact mk_le_of_injective (f := f) fun a b hab => o_inj (by rw [← hf, ← hf, hab])
-
-lemma arrow_tp (hr : κ.IsRegular) (ha : Arrow κ) : TP κ := by
-  intro T r h hh hl
-  have hκ := hr.aleph0_le
-  have hT := tree_card hκ h hh hl
-  obtain ⟨e⟩ : Nonempty (T ≃ κ.ord.ToType) := Cardinal.eq.1 (hT.trans (mk_ord_toType κ).symm)
-  let c0 : T → T → Prop := fun a b => ∃ s s', M r a b s ∧ M r b a s' ∧ e s < e s'
-  obtain ⟨H, hH, hc⟩ := ha T (fun a b => (e a < e b ∧ c0 a b) ∨ (e b < e a ∧ c0 b a)) hT fun a b h => h.symm
-  have hc : (∀ a ∈ H, ∀ b ∈ H, e a < e b → c0 a b) ∨ ∀ a ∈ H, ∀ b ∈ H, e a < e b → ¬ c0 a b := by
-    rcases hc with h1 | h1
-    · refine .inl fun a ha b hb hab => ?_
-      rcases h1 a ha b hb (fun h => hab.ne (congrArg e h)) with h2 | h2
-      · exact h2.2
-      · exact absurd h2.1 hab.asymm
-    · exact .inr fun a ha b hb hab h2 => h1 a ha b hb (fun h => hab.ne (congrArg e h)) (.inl ⟨hab, h2⟩)
-  have big : ∀ S : Set T, #S = κ → ∀ k, ∃ a ∈ S, k < e a := by
-    intro S hS k
-    by_contra hn
-    push Not at hn
-    have := small_bdd hκ (S := e '' S) (a := k) (by rintro _ ⟨a, ha, rfl⟩; exact hn a ha)
-    rw [mk_image_eq e.injective, hS] at this
-    exact lt_irrefl _ this
-  refine ⟨{t | #{a | a ∈ H ∧ le r t a} = κ}, ?_, ?_⟩
-  · intro t ht t' ht'
-    by_contra hn
-    have n1 : ¬ le r t t' := by rintro (h1 | h1); exacts [hn (.inl h1), hn (.inr (.inl h1))]
-    have n2 : ¬ le r t' t := by rintro (h1 | h1); exacts [hn (.inr (.inr h1)), hn (.inr (.inl h1.symm))]
-    obtain ⟨s, hs⟩ := M_ex h n1
-    obtain ⟨s', hs'⟩ := M_ex h n2
-    have hss : e s ≠ e s' := fun h1 => hs.2.1 (e.injective h1 ▸ hs'.1)
-    have v1 : ∀ a b, le r t a → le r t' b → (c0 a b ↔ e s < e s') := by
-      intro a b h1 h2
-      constructor
-      · rintro ⟨x, y, h3, h4, h5⟩
-        rwa [M_uniq h h3 (M_up h n1 n2 h1 h2 hs), M_uniq h h4 (M_up h n2 n1 h2 h1 hs')] at h5
-      · exact fun h3 => ⟨s, s', M_up h n1 n2 h1 h2 hs, M_up h n2 n1 h2 h1 hs', h3⟩
-    have v2 : ∀ a b, le r t a → le r t' b → (c0 b a ↔ e s' < e s) := by
-      intro a b h1 h2
-      constructor
-      · rintro ⟨x, y, h3, h4, h5⟩
-        rwa [M_uniq h h4 (M_up h n1 n2 h1 h2 hs), M_uniq h h3 (M_up h n2 n1 h2 h1 hs')] at h5
-      · exact fun h3 => ⟨s', s, M_up h n2 n1 h2 h1 hs', M_up h n1 n2 h1 h2 hs, h3⟩
-    obtain ⟨a, ⟨haH, hta⟩, -⟩ := big _ ht (e t)
-    obtain ⟨b, ⟨hbH, htb⟩, hab⟩ := big _ ht' (e a)
-    obtain ⟨a', ⟨haH', hta'⟩, hab'⟩ := big _ ht (e b)
-    rcases hc with h1 | h1
-    · have h2 := (v1 a b hta htb).1 (h1 a haH b hbH hab)
-      have h3 := (v2 a' b hta' htb).1 (h1 b hbH a' haH' hab')
-      exact h2.asymm h3
-    · have h2 := fun h3 => h1 a haH b hbH hab ((v1 a b hta htb).2 h3)
-      have h3 := fun h3 => h1 b hbH a' haH' hab' ((v2 a' b hta' htb).2 h3)
-      rcases lt_or_gt_of_ne hss with h4 | h4
-      · exact h2 h4
-      · exact h3 h4
-  · intro α hα
-    have hlow := small_low hr h (fun α hα => (hl α hα).2) hα
-    have hS : #{a | a ∈ H ∧ α ≤ height h a} = κ := by
-      refine le_antisymm ((mk_le_mk_of_subset fun a ha => ha.1).trans hH.le) ?_
-      by_contra hn
-      have h1 : #H ≤ #{t | height h t < α} + #{a | a ∈ H ∧ α ≤ height h a} := by
-        refine le_trans (mk_le_mk_of_subset fun a ha => ?_) (mk_union_le _ _)
-        rcases lt_or_ge (height h a) α with h2 | h2
-        · exact .inl h2
-        · exact .inr ⟨ha, h2⟩
-      exact absurd (h1.trans_lt (add_lt_of_lt hκ hlow (not_le.1 hn))) (by rw [hH]; exact lt_irrefl _)
-    have proj : ∀ a : T, ∃ t : {t // height h t = α}, α ≤ height h a → le r t.1 a := by
-      intro a
-      rcases lt_trichotomy α (height h a) with h1 | h1 | h1
-      · obtain ⟨s, h2, h3⟩ := ht_pred h a α h1
-        exact ⟨⟨s, h3⟩, fun _ => .inl h2⟩
-      · exact ⟨⟨a, h1.symm⟩, fun _ => .inr rfl⟩
-      · obtain ⟨t, ht⟩ := (hl α hα).1
-        exact ⟨⟨t, ht⟩, fun h2 => absurd h1 (not_lt.2 h2)⟩
-    choose g hg using proj
-    obtain ⟨t, ht⟩ := pigeon hr (hl α hα).2 hS g
-    refine ⟨t.1, le_antisymm ((mk_le_mk_of_subset fun a ha => ha.1).trans hH.le) (ht.symm.le.trans ?_), t.2⟩
-    refine mk_le_mk_of_subset ?_
-    rintro a ⟨⟨h1, h2⟩, h3⟩
-    exact ⟨h1, h3 ▸ hg a h2⟩
-
-end arrow_tp
-
-section erdos_rado
-variable {κ : Cardinal.{u}}
-
-/-- The tree of Erdos and Rado: a precedes b if a < b and b has the same colours as a over all predecessors of a. -/
-def ER {W : Type u} [LinearOrder W] [WellFoundedLT W] (c : W → W → Prop) : W → W → Prop :=
-  WellFounded.fix (r := (· < ·)) wellFounded_lt (C := fun _ => W → Prop)
-    fun a ih b => a < b ∧ ∀ x (hx : x < a), ih x hx a → (c x a ↔ c x b)
-
-lemma ER_iff {W : Type u} [LinearOrder W] [WellFoundedLT W] (c : W → W → Prop) (a b : W) :
-    ER c a b ↔ a < b ∧ ∀ x, ER c x a → (c x a ↔ c x b) := by
-  have h : ∀ a b, ER c a b ↔ a < b ∧ ∀ x, x < a → ER c x a → (c x a ↔ c x b) := by
-    intro a b
-    unfold ER
-    rw [WellFounded.fix_eq]
-  rw [h]
-  refine and_congr_right fun _ => ⟨fun h1 x hx => h1 x ((h x a).1 hx).1 hx, fun h1 x _ hx => h1 x hx⟩
-
-lemma ER_trans {W : Type u} [LinearOrder W] [WellFoundedLT W] (c : W → W → Prop) (x : W) :
-    ∀ a b, ER c x a → ER c a b → ER c x b := by
-  induction x using WellFoundedLT.induction with
-  | ind x ih =>
-    intro a b h1 h2
-    have h1' := (ER_iff c x a).1 h1
-    have h2' := (ER_iff c a b).1 h2
-    refine (ER_iff c x b).2 ⟨h1'.1.trans h2'.1, fun y hy => ?_⟩
-    exact (h1'.2 y hy).trans (h2'.2 y (ih y ((ER_iff c y x).1 hy).1 x a hy h1))
-
-lemma ER_lin {W : Type u} [LinearOrder W] [WellFoundedLT W] (c : W → W → Prop) (d a : W) :
-    ∀ b, a < b → ER c a d → ER c b d → ER c a b := by
-  induction a using WellFoundedLT.induction with
-  | ind a ih =>
-    intro b hab h1 h2
-    refine (ER_iff c a b).2 ⟨hab, fun x hx => ?_⟩
-    have hxa := ((ER_iff c x a).1 hx).1
-    have hxd := ER_trans c x a d hx h1
-    rw [((ER_iff c a d).1 h1).2 x hx, ((ER_iff c b d).1 h2).2 x (ih x hxa b (hxa.trans hab) hxd h2)]
-
-lemma ER_tree {W : Type u} [LinearOrder W] [WellFoundedLT W] (c : W → W → Prop) : Tree (ER c) := by
-  refine ⟨fun a b t => ER_trans c a b t, ?_, fun a b t h1 h2 => ?_⟩
-  · exact Subrelation.wf (fun {a b} h => ((ER_iff c a b).1 h).1) (wellFounded_lt : WellFounded ((· < ·) : W → W → Prop))
-  · rcases lt_trichotomy a b with h | h | h
-    · exact .inl (ER_lin c t a b h h1 h2)
-    · exact .inr (.inl h)
-    · exact .inr (.inr (ER_lin c t b a h h2 h1))
-
-lemma ER_code {W : Type u} [LinearOrder W] [WellFoundedLT W] (c : W → W → Prop) (α : Ordinal.{u}) :
-    ∀ u v : W, height (ER_tree c) u = α → height (ER_tree c) v = α →
-      (∀ x y, ER c x u → ER c y v → height (ER_tree c) x = height (ER_tree c) y → (c x u ↔ c y v)) → u = v := by
-  induction α using WellFoundedLT.induction with
-  | ind α ih =>
-    intro u v hu hv huv
-    have h := ER_tree c
-    have same : ∀ x y, ER c x u → ER c y v → height h x = height h y → x = y := by
-      intro x y hx hy hxy
-      refine ih _ (hu ▸ ht_lt h hx) x y rfl hxy.symm fun x' y' hx' hy' he => ?_
-      rw [((ER_iff c x u).1 hx).2 x' hx', ((ER_iff c y v).1 hy).2 y' hy']
-      exact huv x' y' (h.trans _ _ _ hx' hx) (h.trans _ _ _ hy' hy) he
-    have p1 : ∀ x, ER c x u → ER c x v ∧ (c x u ↔ c x v) := by
-      intro x hx
-      obtain ⟨y, hy, hy'⟩ := ht_pred h v (height h x) (by rw [hv, ← hu]; exact ht_lt h hx)
-      have := same x y hx hy hy'.symm
-      subst this
-      exact ⟨hy, huv x x hx hy rfl⟩
-    have p2 : ∀ x, ER c x v → ER c x u ∧ (c x v ↔ c x u) := by
-      intro x hx
-      obtain ⟨y, hy, hy'⟩ := ht_pred h u (height h x) (by rw [hu, ← hv]; exact ht_lt h hx)
-      have := same y x hy hx hy'
-      subst this
-      exact ⟨hy, (huv y y hy hx rfl).symm⟩
-    rcases lt_trichotomy u v with h1 | h1 | h1
-    · have := ht_lt h ((ER_iff c u v).2 ⟨h1, fun x hx => (p1 x hx).2⟩)
-      exact absurd (hu.trans hv.symm) this.ne
-    · exact h1
-    · have := ht_lt h ((ER_iff c v u).2 ⟨h1, fun x hx => (p2 x hx).2⟩)
-      exact absurd (hv.trans hu.symm) this.ne
-
-lemma ER_ht_le (c : κ.ord.ToType → κ.ord.ToType → Prop) (a : κ.ord.ToType) : height (ER_tree c) a ≤ o a := by
-  induction a using WellFoundedLT.induction with
-  | ind a ih =>
-    by_contra hn
-    obtain ⟨s, hs, hs'⟩ := ht_pred (ER_tree c) a _ (not_le.1 hn)
-    have h1 := ((ER_iff c s a).1 hs).1
-    exact absurd ((ih s h1).trans_lt (o_lt_o.2 h1)) (by rw [hs']; exact lt_irrefl _)
-
-lemma ER_level (hs : κ.IsStrongLimit) (c : κ.ord.ToType → κ.ord.ToType → Prop) {α : Ordinal.{u}} (hα : α < κ.ord) :
-    #{t // height (ER_tree c) t = α} < κ := by
-  obtain ⟨a, rfl⟩ := o_surj hα
-  have h := ER_tree c
-  let f : {t // height (ER_tree c) t = o a} → Set (Set.Iio a) :=
-    fun t => {i | ∃ x, ER c x t.1 ∧ height h x = o i.1 ∧ c x t.1}
-  have hf : Function.Injective f := by
-    intro u v huv
-    refine Subtype.ext (ER_code c _ u.1 v.1 u.2 v.2 fun x y hx hy hxy => ?_)
-    have h1 : height h x < o a := u.2 ▸ ht_lt h hx
-    obtain ⟨i, hi⟩ := o_surj (h1.trans hα)
-    have h2 := Set.ext_iff.1 huv ⟨i, o_lt_o.1 (hi ▸ h1)⟩
+lemma path {κ : Cardinal.{u}} (ha : Arrow κ) {A : Type u} [LinearOrder A]
+    (hA : #A = κ) (hs : ∀ x : A, #(Iic x) < κ) {I : Type v} [LinearOrder I] [WellFoundedLT I]
+    {Y : Type w} [LinearOrder Y] (F : A → I → Y) :
+    ∃ H : Set A, #H = κ ∧ ∀ i, ∀ a a' : A, κ ≤ #{h | h ∈ H ∧ ∀ j ≤ i, F h j = F a j} →
+      κ ≤ #{h | h ∈ H ∧ ∀ j ≤ i, F h j = F a' j} → ∀ j ≤ i, F a j = F a' j := by
+  have big : ∀ X : Set A, κ ≤ #X → ∀ x, ∃ y ∈ X, x < y := by
+    intro X hX x
+    by_contra hc
+    push Not at hc
+    exact absurd (hX.trans (mk_le_mk_of_subset (show X ⊆ Iic x from hc))) (not_le.2 (hs x))
+  let c : A → A → Prop := fun x y => ∃ j, (∀ k < j, F x k = F y k) ∧
+    (F x j < F y j ∧ x < y ∨ F y j < F x j ∧ y < x)
+  obtain ⟨H, hH, hc⟩ := ha A c hA (by
+    rintro a b ⟨j, h1, h2⟩
+    exact ⟨j, fun k hk => (h1 k hk).symm, h2.symm⟩)
+  refine ⟨H, hH, fun i a a' h1 h2 => ?_⟩
+  by_contra hne
+  push Not at hne
+  obtain ⟨j, ⟨hji, hj⟩, hmin⟩ := wellFounded_lt.has_min {j | j ≤ i ∧ F a j ≠ F a' j} hne
+  have hmin' : ∀ k < j, F a k = F a' k := by
+    intro k hk
+    by_contra h
+    exact hmin k ⟨hk.le.trans hji, h⟩ hk
+  have col : ∀ x y, x < y → (∀ k < j, F x k = F y k) → F x j ≠ F y j →
+      (c x y ↔ F x j < F y j) := by
+    intro x y hxy hk hne
     constructor
-    · intro hc
-      obtain ⟨z, hz, hz', hz''⟩ := h2.1 ⟨x, hx, hi.symm, hc⟩
-      rwa [ht_inj h hy hz (by rw [← hxy, hz', hi])]
-    · intro hc
-      obtain ⟨z, hz, hz', hz''⟩ := h2.2 ⟨y, hy, hxy.symm.trans hi.symm, hc⟩
-      rwa [ht_inj h hx hz (by rw [hz', hi])]
-  refine (mk_le_of_injective hf).trans_lt ?_
-  rw [mk_set]
-  exact hs.isStrongPrelimit (mk_Iio_toType_ord_lt a)
+    · rintro ⟨l, hl, h⟩
+      have hlj : l = j := by
+        rcases lt_trichotomy l j with h' | h' | h'
+        · have := hk l h'
+          rcases h with h | h
+          · exact absurd this h.1.ne
+          · exact absurd this h.1.ne'
+        · exact h'
+        · exact absurd (hl j h') hne
+      subst hlj
+      rcases h with h | h
+      · exact h.1
+      · exact absurd hxy h.2.asymm
+    · exact fun h => ⟨j, hk, Or.inl ⟨h, hxy⟩⟩
+  obtain ⟨x, hx, -⟩ := big _ h1 a
+  obtain ⟨y, hy, hxy⟩ := big _ h2 x
+  obtain ⟨z, hz, hyz⟩ := big _ h1 y
+  have e1 := col x y hxy
+    (fun k hk => by rw [hx.2 k (hk.le.trans hji), hy.2 k (hk.le.trans hji), hmin' k hk])
+    (by rw [hx.2 j hji, hy.2 j hji]; exact hj)
+  have e2 := col y z hyz
+    (fun k hk => by rw [hz.2 k (hk.le.trans hji), hy.2 k (hk.le.trans hji), hmin' k hk])
+    (by rw [hz.2 j hji, hy.2 j hji]; exact hj.symm)
+  rw [hx.2 j hji, hy.2 j hji] at e1
+  rw [hz.2 j hji, hy.2 j hji] at e2
+  rcases hc with hc | hc
+  · exact absurd (e1.1 (hc x hx.1 y hy.1 hxy.ne)) (e2.1 (hc y hy.1 z hz.1 hyz.ne)).asymm
+  · rcases lt_or_gt_of_ne hj with h | h
+    · exact hc x hx.1 y hy.1 hxy.ne (e1.2 h)
+    · exact hc y hy.1 z hz.1 hyz.ne (e2.2 h)
 
-lemma tp_arrow (hr : κ.IsRegular) (hs : κ.IsStrongLimit) (ht : TP κ) : Arrow κ := by
-  intro A c0 hA hsym
-  have hκ := hr.aleph0_le
-  obtain ⟨e⟩ : Nonempty (κ.ord.ToType ≃ A) := Cardinal.eq.1 ((mk_ord_toType κ).trans hA.symm)
-  let c : κ.ord.ToType → κ.ord.ToType → Prop := fun a b => c0 (e a) (e b)
-  have h := ER_tree c
-  have hh : ∀ t, height h t < κ.ord := fun t => (ER_ht_le c t).trans_lt (o_lt t)
-  have hl : ∀ α < κ.ord, #{t // height h t = α} < κ := fun α hα => ER_level hs c hα
-  obtain ⟨b, hb, hb'⟩ := ht _ (ER c) h hh fun α hα => ⟨by
-    by_contra hn
-    push Not at hn
-    have h1 := small_low hr h hl hα
-    have h2 : {t | height h t < α} = Set.univ := by
-      refine Set.eq_univ_of_forall fun t => ?_
-      by_contra h3
-      have h3 : ¬ height h t < α := h3
-      rcases (not_lt.1 h3).eq_or_lt with h4 | h4
-      · exact hn t h4.symm
-      · obtain ⟨s, -, hs⟩ := ht_pred h t α h4
-        exact hn s hs
-    rw [h2, mk_univ, mk_ord_toType] at h1
-    exact lt_irrefl _ h1, hl α hα⟩
-  have hbc : #b = κ := by
-    refine le_antisymm ((mk_set_le b).trans (mk_ord_toType κ).le) ?_
-    choose f hf hf' using fun a : κ.ord.ToType => hb' _ (o_lt a)
-    conv_lhs => rw [← mk_ord_toType κ]
-    refine mk_le_of_injective (f := fun a => (⟨f a, hf a⟩ : b)) fun x y hxy => o_inj ?_
-    have h1 : f x = f y := congrArg Subtype.val hxy
-    rw [← hf', ← hf', h1]
-  have dich : ∀ x ∈ b, (∀ y ∈ b, ER c x y → c x y) ∨ ∀ y ∈ b, ER c x y → ¬ c x y := by
-    intro x _
-    by_contra hn
-    push Not at hn
-    obtain ⟨⟨y, hy, h1, h2⟩, z, hz, h3, h4⟩ := hn
-    rcases hb y hy z hz with h5 | h5 | h5
-    · exact h2 ((((ER_iff c y z).1 h5).2 x h1).2 h4)
-    · exact h2 (h5 ▸ h4)
-    · exact h2 ((((ER_iff c z y).1 h5).2 x h3).1 h4)
-  have fin : ∀ S : Set κ.ord.ToType, S ⊆ b → #S = κ → ((∀ x ∈ S, ∀ y ∈ b, ER c x y → c x y) ∨ ∀ x ∈ S, ∀ y ∈ b, ER c x y → ¬ c x y) →
-      ∃ H : Set A, #H = κ ∧ ((∀ a ∈ H, ∀ b ∈ H, a ≠ b → c0 a b) ∨ ∀ a ∈ H, ∀ b ∈ H, a ≠ b → ¬ c0 a b) := by
-    intro S hS hS' h1
-    refine ⟨e '' S, by rw [mk_image_eq e.injective, hS'], ?_⟩
-    rcases h1 with h1 | h1
-    · left
-      rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
-      rcases hb x (hS hx) y (hS hy) with h2 | h2 | h2
-      · exact h1 x hx y (hS hy) h2
-      · exact absurd (congrArg e h2) hxy
-      · exact hsym _ _ (h1 y hy x (hS hx) h2)
-    · right
-      rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
-      rcases hb x (hS hx) y (hS hy) with h2 | h2 | h2
-      · exact h1 x hx y (hS hy) h2
-      · exact absurd (congrArg e h2) hxy
-      · exact fun h3 => h1 y hy x (hS hx) h2 (hsym _ _ h3)
-  by_cases h1 : #{x | x ∈ b ∧ ∀ y ∈ b, ER c x y → c x y} = κ
-  · exact fin _ (fun x hx => hx.1) h1 (.inl fun x hx => hx.2)
-  by_cases h2 : #{x | x ∈ b ∧ ∀ y ∈ b, ER c x y → ¬ c x y} = κ
-  · exact fin _ (fun x hx => hx.1) h2 (.inr fun x hx => hx.2)
-  exfalso
-  have h3 := lt_of_le_of_ne ((mk_le_mk_of_subset fun x hx => hx.1).trans hbc.le) h1
-  have h4 := lt_of_le_of_ne ((mk_le_mk_of_subset fun x hx => hx.1).trans hbc.le) h2
-  refine absurd ((le_trans (mk_le_mk_of_subset fun x hx => ?_) (mk_union_le _ _)).trans_lt (add_lt_of_lt hκ h3 h4)) (not_lt.2 hbc.symm.le)
-  rcases dich x hx with h5 | h5
-  · exact .inl ⟨hx, h5⟩
-  · exact .inr ⟨hx, h5⟩
+theorem Arrow_strong {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) (hr : κ.IsRegular) (ha : Arrow κ) :
+    κ.IsStrongLimit := by
+  classical
+  refine ⟨(aleph0_pos.trans_le hκ).ne', fun l hl => ?_⟩
+  by_contra hc
+  push Not at hc
+  obtain ⟨A, rfl⟩ : ∃ A : Type u, #A = κ := ⟨κ.out, mk_out κ⟩
+  obtain ⟨L, rfl⟩ : ∃ A : Type u, #A = l := ⟨l.out, mk_out l⟩
+  obtain ⟨_, _, hs⟩ := exOrd A hκ
+  obtain ⟨iL, iW⟩ := exists_wellOrder L
+  have : #A ≤ #(L → Bool) := by simpa using hc
+  obtain ⟨F⟩ := this
+  obtain ⟨H, hH, hp⟩ := path ha rfl hs (fun a => F a)
+  have claim : ∀ i : L, ∃ v : Bool, #{h | h ∈ H ∧ F h i ≠ v} < #A := by
+    intro i
+    refine (wellFounded_lt (α := L)).induction
+      (C := fun i => ∃ v : Bool, #{h | h ∈ H ∧ F h i ≠ v} < #A) i ?_
+    intro i ih
+    by_contra hcon
+    push Not at hcon
+    choose v hv using ih
+    let N : Set A := ⋃ j : Iio i, {h | h ∈ H ∧ F h j ≠ v j j.2}
+    have hN : #N < #A := by
+      rw [card_iUnion_lt_iff_forall_of_isRegular hr ((mk_set_le _).trans_lt hl)]
+      exact fun j => hv j j.2
+    have h1 := diff_big hκ _ N (hcon true) hN
+    have h2 := diff_big hκ _ N (hcon false) hN
+    have ne : ∀ X : Set A, #A ≤ #X → X.Nonempty := by
+      intro X hX
+      rw [← nonempty_coe_sort, ← mk_ne_zero_iff]
+      exact ((aleph0_pos.trans_le hκ).trans_le hX).ne'
+    obtain ⟨a, ha1, ha2⟩ := ne _ h1
+    obtain ⟨b, hb1, hb2⟩ := ne _ h2
+    have off : ∀ x ∈ H, x ∉ N → ∀ j, ∀ hj : j < i, F x j = v j hj := by
+      intro x hx hxN j hj
+      by_contra h
+      exact hxN (mem_iUnion.2 ⟨⟨j, hj⟩, hx, h⟩)
+    have h5 := hp i a b
+      (h1.trans (mk_le_mk_of_subset (by
+        rintro x ⟨hx1, hx2⟩
+        refine ⟨hx1.1, fun j hj => ?_⟩
+        rcases hj.eq_or_lt with rfl | hj
+        · rw [Bool.eq_false_of_not_eq_true hx1.2, Bool.eq_false_of_not_eq_true ha1.2]
+        · rw [off x hx1.1 hx2 j hj, off a ha1.1 ha2 j hj])))
+      (h2.trans (mk_le_mk_of_subset (by
+        rintro x ⟨hx1, hx2⟩
+        refine ⟨hx1.1, fun j hj => ?_⟩
+        rcases hj.eq_or_lt with rfl | hj
+        · rw [Bool.eq_true_of_not_eq_false hx1.2, Bool.eq_true_of_not_eq_false hb1.2]
+        · rw [off x hx1.1 hx2 j hj, off b hb1.1 hb2 j hj]))) i le_rfl
+    rw [Bool.eq_false_of_not_eq_true ha1.2, Bool.eq_true_of_not_eq_false hb1.2] at h5
+    exact Bool.noConfusion h5
+  choose v hv using claim
+  have hN : #(⋃ i, {h | h ∈ H ∧ F h i ≠ v i} : Set A) < #A := by
+    rw [card_iUnion_lt_iff_forall_of_isRegular hr hl]
+    exact hv
+  have h1 := diff_big hκ H _ hH.ge hN
+  have h2 := (one_lt_aleph0.trans_le hκ).trans_le h1
+  rw [Cardinal.one_lt_iff_nontrivial] at h2
+  obtain ⟨⟨x, hx, hx'⟩, ⟨y, hy, hy'⟩, hxy⟩ := h2
+  refine hxy (Subtype.ext (F.injective (funext fun i => ?_)))
+  have h3 : F x i = v i := by
+    by_contra h; exact hx' (mem_iUnion.2 ⟨i, hx, h⟩)
+  have h4 : F y i = v i := by
+    by_contra h; exact hy' (mem_iUnion.2 ⟨i, hy, h⟩)
+  exact h3.trans h4.symm
 
-end erdos_rado
+lemma tyK {κ : Cardinal.{u}} (x : κ.ord.ToType) :
+    typein (α := κ.ord.ToType) (· < ·) x < κ.ord := by
+  simpa using typein_lt_type (α := κ.ord.ToType) (· < ·) x
 
-theorem main :
-    (∀ κ : Cardinal.{u}, ℵ₀ ≤ κ → TP κ → κ.IsRegular) ∧
-    ∀ κ : Cardinal.{u}, ℵ₀ < κ →
-      (Arrow κ ↔ κ.IsStrongLimit ∧ TP κ) ∧ (Arrow κ ↔ κ.IsInaccessible ∧ TP κ) := by
-  refine ⟨fun κ hκ h => tp_regular hκ h, fun κ hκ => ?_⟩
-  have h1 : Arrow κ ↔ κ.IsStrongLimit ∧ TP κ :=
-    ⟨fun h => have hr := arrow_regular hκ.le h; ⟨arrow_strong hr h, arrow_tp hr h⟩,
-      fun h => tp_arrow (tp_regular hκ.le h.2) h.1 h.2⟩
-  refine ⟨h1, h1.trans ⟨fun h => ⟨?_, h.2⟩, fun h => ⟨⟨?_, h.1.isStrongPrelimit⟩, h.2⟩⟩⟩
-  · exact ⟨hκ, (tp_regular hκ.le h.2).le_cof_ord, h.1.isStrongPrelimit⟩
-  · exact (aleph0_pos.trans hκ).ne'
+lemma ge_of_levels {κ : Cardinal.{u}} {T : Type u} (f : T → Ordinal.{u}) (b : Set T)
+    (h : ∀ α < κ.ord, ∃ t ∈ b, f t = α) : κ ≤ #b := by
+  choose g hg hg' using fun x : κ.ord.ToType => h _ (tyK x)
+  have : #κ.ord.ToType ≤ #b := by
+    refine mk_le_of_injective (f := fun x => (⟨g x, hg x⟩ : b)) fun x y hxy => ?_
+    have h1 : g x = g y := congrArg Subtype.val hxy
+    have h2 := hg' x
+    rw [h1, hg' y] at h2
+    exact ((typein_inj _).1 h2).symm
+  simpa using this
 
-end OMA.P_mo_140551
+theorem Arrow_TP {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) (hr : κ.IsRegular) (ha : Arrow κ) : TP κ := by
+  classical
+  intro T r h hh hl
+  have hT : #T = κ := by
+    refine le_antisymm ?_ ((ge_of_levels (height h) univ fun α hα => ?_).trans (mk_set_le _))
+    · have h1 : (univ : Set T) ⊆
+          ⋃ i : κ.ord.ToType, {t | height h t = typein (α := κ.ord.ToType) (· < ·) i} := by
+        intro t _
+        obtain ⟨i, hi⟩ := typein_surj (α := κ.ord.ToType) (· < ·) (o := height h t)
+          (by simpa using hh t)
+        exact mem_iUnion.2 ⟨i, hi.symm⟩
+      rw [← mk_univ]
+      refine (mk_le_mk_of_subset h1).trans (mk_iUnion_le_sum_mk.trans ?_)
+      refine (sum_le_sum _ (fun _ => κ) fun i => (hl _ (tyK i)).2.le).trans ?_
+      simp [mul_eq_self hκ]
+    · obtain ⟨t, ht⟩ := (hl α hα).1
+      exact ⟨t, mem_univ _, ht⟩
+  obtain ⟨_, _, hs⟩ := exOrd T (hT ▸ hκ)
+  rw [hT] at hs
+  have exF : ∀ x α, ∃ y, ∀ z, (r z x ∨ z = x) → height h z = α → y = z := by
+    intro x α
+    by_cases hc : ∃ z, (r z x ∨ z = x) ∧ height h z = α
+    · obtain ⟨z, hz, hz'⟩ := hc
+      exact ⟨z, fun w hw hw' => height_uniq h hz hw (hz'.trans hw'.symm)⟩
+    · exact ⟨x, fun z hz hz' => absurd ⟨z, hz, hz'⟩ hc⟩
+  choose F hF using exF
+  have le_trans' : ∀ a b c, (r a b ∨ a = b) → (r b c ∨ b = c) → (r a c ∨ a = c) := by
+    rintro a b c (h1 | rfl) (h2 | rfl)
+    · exact Or.inl (h.trans _ _ _ h1 h2)
+    · exact Or.inl h1
+    · exact Or.inl h2
+    · exact Or.inr rfl
+  have ex : ∀ t, ∀ α ≤ height h t, ∃ y, (r y t ∨ y = t) ∧ height h y = α := by
+    intro t α hα
+    rcases hα.eq_or_lt with rfl | hα
+    · exact ⟨t, Or.inr rfl, rfl⟩
+    · obtain ⟨y, hy, hy'⟩ := height_ex h _ _ hα
+      exact ⟨y, Or.inl hy, hy'⟩
+  have hE : ∀ t x, (r t x ∨ t = x) → ∀ j ≤ height h t, F x j = F t j := by
+    intro t x htx j hj
+    obtain ⟨y, hy, hy'⟩ := ex t j hj
+    rw [hF x j y (le_trans' _ _ _ hy htx) hy', hF t j y hy hy']
+  obtain ⟨H, hH, hp⟩ := path ha hT hs F
+  have chain : ∀ s t, κ ≤ #{x | x ∈ H ∧ (r s x ∨ s = x)} →
+      κ ≤ #{x | x ∈ H ∧ (r t x ∨ t = x)} → height h s ≤ height h t → (r s t ∨ s = t) := by
+    intro s t h1 h2 hst
+    have := hp (height h s) s t
+      (h1.trans (mk_le_mk_of_subset fun x hx => ⟨hx.1, hE s x hx.2⟩))
+      (h2.trans (mk_le_mk_of_subset fun x hx => ⟨hx.1, fun j hj => hE t x hx.2 j (hj.trans hst)⟩))
+      _ le_rfl
+    obtain ⟨y, hy, hy'⟩ := ex t _ hst
+    rw [hF s _ s (Or.inr rfl) rfl, hF t _ y hy hy'] at this
+    rwa [this]
+  refine ⟨{t | κ ≤ #{x | x ∈ H ∧ (r t x ∨ t = x)}}, ?_, ?_⟩
+  · intro s hs t ht
+    rcases le_total (height h s) (height h t) with hst | hst
+    · rcases chain s t hs ht hst with h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+    · rcases chain t s ht hs hst with h | h
+      · exact Or.inr (Or.inr h)
+      · exact Or.inr (Or.inl h.symm)
+  · intro α hα
+    by_contra hcon
+    push Not at hcon
+    have hbig := diff_big hκ H _ hH.ge (low hr (height h) (fun α hα => (hl α hα).2) α hα)
+    have hsub : H \ {t | height h t < α} ⊆
+        ⋃ t : {t // height h t = α}, {x | x ∈ H ∧ (r t x ∨ t = x)} := by
+      rintro x ⟨hx, hx'⟩
+      obtain ⟨y, hy, hy'⟩ := ex x α (not_lt.1 hx')
+      exact mem_iUnion.2 ⟨⟨y, hy'⟩, hx, hy⟩
+    refine absurd (hbig.trans (mk_le_mk_of_subset hsub)) (not_le.2 ?_)
+    rw [card_iUnion_lt_iff_forall_of_isRegular hr (hl α hα).2]
+    intro t
+    by_contra hc
+    exact hcon t (not_lt.1 hc) t.2
+
+theorem TP_Arrow {κ : Cardinal.{u}} (hκ : ℵ₀ ≤ κ) (hr : κ.IsRegular) (hsl : κ.IsStrongLimit)
+    (ht : TP κ) : Arrow κ := by
+  classical
+  rintro A c hA hc
+  obtain ⟨_, _, hs⟩ := exOrd A (hA ▸ hκ)
+  rw [hA] at hs
+  obtain ⟨R, hR⟩ : ∃ R : A → A → Prop, ∀ x y, R x y ↔
+      x < y ∧ ∀ z < x, R z y → (c z x ↔ c z y) :=
+    ⟨fun x y => (wellFounded_lt (α := A)).fix (C := fun _ => Prop)
+      (fun x ih => x < y ∧ ∀ z (hz : z < x), ih z hz → (c z x ↔ c z y)) x,
+      fun x y => iff_of_eq (WellFounded.fix_eq _ _ _)⟩
+  have hlt : ∀ {x y}, R x y → x < y := fun h => ((hR _ _).1 h).1
+  have hcol : ∀ {z x y}, z < x → R z y → R x y → (c z x ↔ c z y) :=
+    fun h1 h2 h3 => ((hR _ _).1 h3).2 _ h1 h2
+  have h1 : ∀ x y, R x y → ∀ z, z < x → (R z x ↔ R z y) := by
+    intro x y hxy z
+    refine (wellFounded_lt (α := A)).induction (C := fun z => z < x → (R z x ↔ R z y)) z ?_
+    intro z ih hz
+    rw [hR z x, hR z y]
+    constructor
+    · rintro ⟨-, h⟩
+      refine ⟨hz.trans (hlt hxy), fun w hw hwy => ?_⟩
+      rw [h w hw ((ih w hw (hw.trans hz)).2 hwy)]
+      exact hcol (hw.trans hz) hwy hxy
+    · rintro ⟨-, h⟩
+      refine ⟨hz, fun w hw hwx => ?_⟩
+      have hwy := (ih w hw (hw.trans hz)).1 hwx
+      rw [h w hw hwy]
+      exact (hcol (hw.trans hz) hwy hxy).symm
+  have h : Tree R := by
+    refine ⟨fun a b t hab hbt => (h1 b t hbt a (hlt hab)).1 hab,
+      Subrelation.wf (fun h => hlt h) (wellFounded_lt (α := A)), fun a b t hat hbt => ?_⟩
+    rcases lt_trichotomy a b with hab | hab | hab
+    · exact Or.inl ((h1 b t hbt a hab).2 hat)
+    · exact Or.inr (Or.inl hab)
+    · exact Or.inr (Or.inr ((h1 a t hat b hab).2 hbt))
+  have inj : ∀ α t t', height h t = α → height h t' = α →
+      (∀ z z', R z t → R z' t' → height h z = height h z' → (c z t ↔ c z' t')) → t = t' := by
+    intro α
+    induction α using WellFoundedLT.induction with
+    | _ α ih =>
+      intro t t' e e' hcc
+      have key : ∀ z z', R z t → R z' t' → height h z = height h z' → z = z' := by
+        intro z z' hz hz' he
+        refine ih (height h z) (e ▸ height_lt h hz) z z' rfl he.symm fun w w' hw hw' hww => ?_
+        have a1 := h.trans _ _ _ hw hz
+        have a2 := h.trans _ _ _ hw' hz'
+        rw [hcol (hlt hw) a1 hz, hcol (hlt hw') a2 hz']
+        exact hcc w w' a1 a2 hww
+      have k1 : ∀ z, R z t → R z t' := by
+        intro z hz
+        obtain ⟨z', hz', he⟩ := height_ex h (height h z) t' (by rw [e', ← e]; exact height_lt h hz)
+        rw [key z z' hz hz' he.symm]; exact hz'
+      have k2 : ∀ z, R z t' → R z t := by
+        intro z hz
+        obtain ⟨z', hz', he⟩ := height_ex h (height h z) t (by rw [e, ← e']; exact height_lt h hz)
+        rw [← key z' z hz' hz he]; exact hz'
+      rcases lt_trichotomy t t' with hl | hl | hl
+      · have := height_lt h ((hR t t').2 ⟨hl, fun z _ hz' => hcc z z (k2 z hz') hz' rfl⟩)
+        exact absurd (e.trans e'.symm) this.ne
+      · exact hl
+      · have := height_lt h ((hR t' t).2 ⟨hl, fun z _ hz' => (hcc z z hz' (k1 z hz') rfl).symm⟩)
+        exact absurd (e.trans e'.symm) this.ne'
+  have hh : ∀ t, height h t < κ.ord := by
+    intro t
+    refine (height_le h (fun x => typein (α := A) (· < ·) x)
+      (fun a b hab => (typein_lt_typein _).2 (hlt hab)) t).trans_lt ?_
+    rw [lt_ord, card_typein]
+    exact (mk_le_mk_of_subset (fun x (hx : x < t) => hx.le)).trans_lt (hs t)
+  have small : ∀ α < κ.ord, #{t // height h t = α} < κ := by
+    intro α hα
+    refine lt_of_le_of_lt ?_ (hsl.isStrongPrelimit (lt_ord.1 hα))
+    have : #{t // height h t = α} ≤ #(Set α.ToType) := by
+      refine mk_le_of_injective (f := fun t => {i | ∃ z, R z t.1 ∧
+        height h z = typein (α := α.ToType) (· < ·) i ∧ c z t.1}) ?_
+      rintro ⟨t, e⟩ ⟨t', e'⟩ hE
+      refine Subtype.ext (inj α t t' e e' fun z z' hz hz' he => ?_)
+      obtain ⟨i, hi⟩ := typein_surj (α := α.ToType) (· < ·) (o := height h z)
+        (by simpa [e] using height_lt h hz)
+      have hE' := Set.ext_iff.1 hE i
+      constructor
+      · intro hcz
+        obtain ⟨w, hw, hw', hcw⟩ := hE'.1 ⟨z, hz, hi.symm, hcz⟩
+        rwa [height_uniq h (Or.inl hz') (Or.inl hw) (by rw [← he, ← hi, hw'])]
+      · intro hcz
+        obtain ⟨w, hw, hw', hcw⟩ := hE'.2 ⟨z', hz', by rw [← he, hi], hcz⟩
+        rwa [height_uniq h (Or.inl hz) (Or.inl hw) (by rw [← hi, hw'])]
+    simpa using this
+  obtain ⟨b, hb, hb'⟩ := ht A R h hh fun α hα => ⟨by
+    by_contra hne
+    push Not at hne
+    have hall : (univ : Set A) ⊆ {t | height h t < α} := by
+      intro t _
+      show height h t < α
+      refine lt_of_not_ge fun hge => ?_
+      rcases hge.eq_or_lt with e | e
+      · exact hne t e.symm
+      · obtain ⟨a, _, ha⟩ := height_ex h _ _ e
+        exact hne a ha
+    have := (mk_le_mk_of_subset hall).trans_lt (low hr (height h) small α hα)
+    rw [mk_univ, hA] at this
+    exact lt_irrefl _ this, small α hα⟩
+  have hbig := ge_of_levels (height h) b hb'
+  let b0 : Set A := {x | x ∈ b ∧ ∀ y ∈ b, R x y → c x y}
+  let b1 : Set A := {x | x ∈ b ∧ ∀ y ∈ b, R x y → ¬ c x y}
+  have hsub : b ⊆ b0 ∪ b1 := by
+    intro x hx
+    by_cases hx0 : ∀ y ∈ b, R x y → c x y
+    · exact Or.inl ⟨hx, hx0⟩
+    · push Not at hx0
+      obtain ⟨y, hy, hxy, hn⟩ := hx0
+      refine Or.inr ⟨hx, fun y' hy' hxy' => ?_⟩
+      rcases hb y hy y' hy' with e | e | e
+      · rwa [← hcol (hlt hxy) hxy' e]
+      · rwa [← e]
+      · rwa [hcol (hlt hxy') hxy e]
+  have hor : κ ≤ #b0 ∨ κ ≤ #b1 := by
+    by_contra hcon
+    push Not at hcon
+    exact absurd (hbig.trans ((mk_le_mk_of_subset hsub).trans (mk_union_le _ _)))
+      (not_le.2 (add_lt_of_lt hκ hcon.1 hcon.2))
+  have hup : ∀ X : Set A, #X ≤ κ := fun X => hA ▸ mk_set_le X
+  rcases hor with h0 | h0
+  · refine ⟨b0, le_antisymm (hup _) h0, Or.inl fun x hx y hy hxy => ?_⟩
+    rcases hb x hx.1 y hy.1 with e | e | e
+    · exact hx.2 y hy.1 e
+    · exact absurd e hxy
+    · exact hc _ _ (hy.2 x hx.1 e)
+  · refine ⟨b1, le_antisymm (hup _) h0, Or.inr fun x hx y hy hxy hcxy => ?_⟩
+    rcases hb x hx.1 y hy.1 with e | e | e
+    · exact hx.2 y hy.1 e hcxy
+    · exact absurd e hxy
+    · exact hy.2 x hx.1 e (hc _ _ hcxy)
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_140551.main := by
-  exact OMA.P_mo_140551.main
+  refine ⟨fun κ hκ ht => OMA_Helpers.TP_regular hκ ht, fun κ hκ => ⟨⟨fun ha => ?_, fun h => ?_⟩,
+    ⟨fun ha => ?_, fun h => ?_⟩⟩⟩
+  · have hr := OMA_Helpers.Arrow_regular hκ.le ha
+    exact ⟨OMA_Helpers.Arrow_strong hκ.le hr ha, OMA_Helpers.Arrow_TP hκ.le hr ha⟩
+  · exact OMA_Helpers.TP_Arrow hκ.le (OMA_Helpers.TP_regular hκ.le h.2) h.1 h.2
+  · have hr := OMA_Helpers.Arrow_regular hκ.le ha
+    exact ⟨⟨hκ, hr.le_cof_ord, (OMA_Helpers.Arrow_strong hκ.le hr ha).isStrongPrelimit⟩,
+      OMA_Helpers.Arrow_TP hκ.le hr ha⟩
+  · exact OMA_Helpers.TP_Arrow hκ.le (OMA_Helpers.TP_regular hκ.le h.2) h.1.isStrongLimit h.2

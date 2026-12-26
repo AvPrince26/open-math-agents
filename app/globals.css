@@ -1648,6 +1648,11 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
 .pt-figs dt { color: var(--muted); font-size: .9rem; } .pt-figs small { display: block; color: var(--faint); font-size: .8rem; }
 .pt-figs dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; } .pt-figs dd b { font-weight: inherit; }
 .pt-figs > div:first-child dd { font: 500 2.5rem/1 var(--serif); color: var(--accent); }
+/* Work that is waiting (components/WaitingLine.tsx): under the figures and apart from them, in the size of a note. */
+.pt-wait { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; line-height: 1.45; }
+.pt-wait > a, .pt-wait > b { display: block; color: var(--text); } .pt-wait b { font-weight: 650; } .pt-wait small { display: block; margin-top: 3px; color: var(--faint); font-size: .78rem; }
+.rankcard .pt-wait { margin-top: 14px; padding-bottom: 0; }
+.pt-wait [data-wait] { display: inline-block; }
 .pt aside .medals { flex-direction: column; align-items: flex-start; gap: 7px; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
 .pt aside .medal { padding: 0; border: 0; background: none; border-radius: 6px; } .pt aside .medal.plain { --m: var(--accent); }
 .pt aside .medal:not(.none) .mt small { display: none; } .pt aside .medal.none small { font: .8rem/1.4 var(--sans); color: var(--faint); } .pt aside .medal .mt b { font-weight: 500; white-space: normal; } .pt aside .medal-ico { width: 18px; height: 22px; }
@@ -1684,6 +1689,7 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
   .pt-figs > div { flex-direction: column-reverse; justify-content: flex-end; align-items: flex-start; gap: 3px; padding: 0; border: 0; }
   .pt-figs dt { font-size: .75rem; line-height: 1.25; } .pt-figs small { display: none; }
   .pt-figs dd, .pt-figs > div:first-child dd { font: 500 1.35rem/1.1 var(--serif); }
+  .pt > aside > .pt-wait { border-top: 0; padding-bottom: 0; }
   .pt aside .medals { flex-flow: row wrap; gap: 6px 14px; padding-top: 0; margin-top: 12px; border: 0; }
   .pt-main .history-row { grid-template-columns: minmax(0, 1fr) auto; }
 }

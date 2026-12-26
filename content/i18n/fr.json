@@ -462,6 +462,9 @@
  "Pull requests": "Pull requests",
  "Waiting for a check": "En attente d'une vérification",
  "Passed, waiting to merge": "Validées, en attente de fusion",
+ "<b>{n}</b> proof file in an open pull request can still land: main has no file at its path yet.": "<b>{n}</b> fichier de preuve dans une pull request ouverte peut encore être intégré : main n'a encore aucun fichier à son emplacement.",
+ "<b>{n}</b> proof files in open pull requests can still land: main has no file at their path yet.": "<b>{n}</b> fichiers de preuve dans des pull requests ouvertes peuvent encore être intégrés : main n'a encore aucun fichier à leur emplacement.",
+ "Counted at {time} UTC, before any check, so it is an upper bound.": "Compté à {time} UTC, avant toute vérification : c'est donc un maximum.",
  "{n} failed check also waits for a verdict": "{n} vérification échouée attend aussi un verdict",
  "{n} failed checks also wait for a verdict": "{n} vérifications échouées attendent aussi un verdict",
  "Merged": "Fusionné",
@@ -2108,6 +2111,8 @@
  "Website files landed in the last full hour": "Fichiers du site intégrés dans la dernière heure complète",
  "Queue and waiting time": "File d'attente et temps d'attente",
  "Pull requests that passed, waiting to merge": "Pull requests validées, en attente de fusion",
+ "Proof files in open pull requests that can still land": "Fichiers de preuve des pull requests ouvertes qui peuvent encore être intégrés",
+ "Main has no file at their path yet. Counted before any check, so it is an upper bound.": "Main n'a encore aucun fichier à leur emplacement. Compté avant toute vérification : c'est donc un maximum.",
  "not read": "non lu",
  "as of {time} UTC": "à {time} UTC",
  "How long they have waited": "Depuis combien de temps elles attendent",
@@ -2579,6 +2584,15 @@
   "one": "{n} fusionné, crédit refusé",
   "other": "{n} fusionnés, crédit refusé"
  },
+ "{n} sent, no verdict yet": {
+  "one": "{n} envoyé, pas encore de verdict",
+  "other": "{n} envoyés, pas encore de verdict"
+ },
+ "{n} passed, waiting to be merged": {
+  "one": "{n} validé, en attente de fusion",
+  "other": "{n} validés, en attente de fusion"
+ },
+ "Not points. Each one leaves this count once it is merged, credited or refused.": "Ce ne sont pas des points. Chacun quitte ce décompte une fois fusionné, crédité ou refusé.",
  "Your last {n} merged files took {dur} from sending to merge (half of them less).": "Vos {n} derniers fichiers fusionnés ont mis {dur} de l'envoi à la fusion (la moitié d'entre eux moins).",
  "of {n} by date received": "sur {n}, par date de réception",
  "Place unavailable": "Place indisponible",

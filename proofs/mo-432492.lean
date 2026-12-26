@@ -1,410 +1,252 @@
 import OMAStatements.S_mo_432492
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_432492
 
-namespace P432492
+def orF (φ ψ : Fml) : Fml := .neg (.and (.neg φ) (.neg ψ))
+def iffF (φ ψ : Fml) : Fml := .and (.neg (.and φ (.neg ψ))) (.neg (.and ψ (.neg φ)))
+def exF (i : ℕ) (φ : Fml) : Fml := .neg (.all i (.neg φ))
+def pairF (p a b q r : ℕ) : Fml :=
+  .all q (iffF (.mem q p) (orF (.all r (iffF (.mem r q) (.eq r a)))
+    (.all r (iffF (.mem r q) (orF (.eq r a) (.eq r b))))))
+def relF (J a b p q r : ℕ) : Fml := exF p (.and (.mem p J) (pairF p a b q r))
 
-open Function
+variable {M : Type} {E : M → M → Prop}
 
-variable {M : Type} {E : M → M → Prop} {τ : ℕ → ℕ}
+@[simp] theorem sat_or (w : ℕ → M) (φ ψ) : Sat E w (orF φ ψ) ↔ (Sat E w φ ∨ Sat E w ψ) := by
+  simp only [orF, Sat]; tauto
+@[simp] theorem sat_iff (w : ℕ → M) (φ ψ) : Sat E w (iffF φ ψ) ↔ (Sat E w φ ↔ Sat E w ψ) := by
+  simp only [iffF, Sat]; tauto
+@[simp] theorem sat_ex (w : ℕ → M) (i φ) :
+    Sat E w (exF i φ) ↔ ∃ x, Sat E (Function.update w i x) φ := by
+  simp [exF, Sat]
 
-/-- Properties of valuations given by formulas with the stratification `τ`. -/
-def SD (E : M → M → Prop) (τ : ℕ → ℕ) (P : (ℕ → M) → Prop) : Prop :=
-  ∃ φ, Typed τ φ ∧ ∀ w, Sat E w φ ↔ P w
+theorem sat_pair (w : ℕ → M) (p a b q r : ℕ) (h1 : p ≠ q) (h2 : a ≠ q) (h3 : b ≠ q)
+    (h4 : q ≠ r) (h5 : a ≠ r) (h6 : b ≠ r) :
+    Sat E w (pairF p a b q r) ↔ IsPair E (w p) (w a) (w b) := by
+  simp [pairF, Sat, IsPair, h1, h2, h3, h4, h5, h6]
 
-theorem SD.congr {P Q : (ℕ → M) → Prop} (h : SD E τ P) (hPQ : ∀ w, P w ↔ Q w) : SD E τ Q := by
-  obtain ⟨φ, h1, h2⟩ := h
-  exact ⟨φ, h1, fun w => (h2 w).trans (hPQ w)⟩
+theorem sat_rel (w : ℕ → M) (J p a b q r : ℕ) (h1 : p ≠ q) (h2 : a ≠ q) (h3 : b ≠ q)
+    (h4 : q ≠ r) (h5 : a ≠ r) (h6 : b ≠ r) (h7 : J ≠ p) (h8 : a ≠ p) (h9 : b ≠ p) :
+    Sat E w (relF J a b p q r) ↔ OMA.S_mo_432492.Rel E (w J) (w a) (w b) := by
+  simp [relF, Sat, OMA.S_mo_432492.Rel, sat_pair, h1, h2, h3, h4, h5, h6, h7, h8, h9]
 
-theorem SD.mem (i j : ℕ) (h : τ j = τ i + 1) : SD E τ fun w => E (w i) (w j) :=
-  ⟨.mem i j, h, fun _ => Iff.rfl⟩
+theorem typed_pair (σ : ℕ → ℕ) (p a b q r : ℕ) (h1 : σ p = σ a + 2) (h2 : σ b = σ a)
+    (h3 : σ q = σ a + 1) (h4 : σ r = σ a) : Typed σ (pairF p a b q r) := by
+  simp [pairF, orF, iffF, Typed, h1, h2, h3, h4]
 
-theorem SD.eq (i j : ℕ) (h : τ i = τ j) : SD E τ fun w => w i = w j :=
-  ⟨.eq i j, h, fun _ => Iff.rfl⟩
+theorem typed_rel (σ : ℕ → ℕ) (J p a b q r : ℕ) (h0 : σ J = σ a + 3) (h1 : σ p = σ a + 2)
+    (h2 : σ b = σ a) (h3 : σ q = σ a + 1) (h4 : σ r = σ a) :
+    Typed σ (relF J a b p q r) := by
+  simp [relF, exF, Typed, typed_pair, h0, h1, h2, h3, h4]
 
-theorem SD.not {P : (ℕ → M) → Prop} (h : SD E τ P) : SD E τ fun w => ¬ P w := by
-  obtain ⟨φ, h1, h2⟩ := h
-  exact ⟨.neg φ, h1, fun w => not_congr (h2 w)⟩
+/-- translation of the new membership -/
+def T (σ : ℕ → ℕ) : Fml → Fml
+  | .mem i j => exF (7 * σ j + 3) (.and
+      (relF (7 * (σ j + 3) + 2) (7 * j) (7 * σ j + 3) (7 * (σ j + 2) + 4) (7 * (σ j + 1) + 5)
+        (7 * σ j + 6)) (.mem (7 * i) (7 * σ j + 3)))
+  | .eq i j => .eq (7 * i) (7 * j)
+  | .neg φ => .neg (T σ φ)
+  | .and φ ψ => .and (T σ φ) (T σ ψ)
+  | .all i φ => .all (7 * i) (.neg (.and (.mem (7 * i) (7 * (σ i + 1) + 1)) (.neg (T σ φ))))
 
-theorem SD.and {P Q : (ℕ → M) → Prop} (h : SD E τ P) (h' : SD E τ Q) :
-    SD E τ fun w => P w ∧ Q w := by
-  obtain ⟨φ, h1, h2⟩ := h
-  obtain ⟨ψ, h3, h4⟩ := h'
-  exact ⟨.and φ ψ, ⟨h1, h3⟩, fun w => and_congr (h2 w) (h4 w)⟩
+def ty (σ : ℕ → ℕ) (n : ℕ) : ℕ := if n % 7 = 0 then σ (n / 7) else n / 7
 
-theorem SD.all (i : ℕ) {P : (ℕ → M) → Prop} (h : SD E τ P) :
-    SD E τ fun w => ∀ x, P (update w i x) := by
-  obtain ⟨φ, h1, h2⟩ := h
-  exact ⟨.all i φ, h1, fun w => forall_congr' fun x => h2 _⟩
+theorem ty0 (σ : ℕ → ℕ) (k : ℕ) : ty σ (7 * k) = σ k := by simp [ty]
+theorem tyc (σ : ℕ → ℕ) (k c : ℕ) (h : 0 < c) (h' : c < 7) : ty σ (7 * k + c) = k := by
+  have h1 : (7 * k + c) % 7 ≠ 0 := by omega
+  have h2 : (7 * k + c) / 7 = k := by omega
+  rw [ty, if_neg h1, h2]
 
-theorem SD.or {P Q : (ℕ → M) → Prop} (h : SD E τ P) (h' : SD E τ Q) :
-    SD E τ fun w => P w ∨ Q w :=
-  (h.not.and h'.not).not.congr fun w => by tauto
-
-theorem SD.imp {P Q : (ℕ → M) → Prop} (h : SD E τ P) (h' : SD E τ Q) :
-    SD E τ fun w => P w → Q w :=
-  (h.and h'.not).not.congr fun w => by tauto
-
-theorem SD.iff {P Q : (ℕ → M) → Prop} (h : SD E τ P) (h' : SD E τ Q) :
-    SD E τ fun w => (P w ↔ Q w) :=
-  ((h.imp h').and (h'.imp h)).congr fun w => by tauto
-
-theorem SD.ex (i : ℕ) {P : (ℕ → M) → Prop} (h : SD E τ P) :
-    SD E τ fun w => ∃ x, P (update w i x) :=
-  (h.not.all i).not.congr fun w => by simp
-
-theorem SD.pair {p a b q r : ℕ} (hab : τ a = τ b) (hr : τ r = τ a) (hq : τ q = τ a + 1)
-    (hp : τ p = τ a + 2) (h1 : p ≠ q) (h2 : a ≠ q) (h3 : b ≠ q) (h4 : a ≠ r) (h5 : b ≠ r)
-    (h6 : q ≠ r) : SD E τ fun w => IsPair E (w p) (w a) (w b) := by
-  refine (SD.all q (SD.iff (SD.mem q p (by omega))
-    (SD.or (SD.all r (SD.iff (SD.mem r q (by omega)) (SD.eq r a (by omega))))
-      (SD.all r (SD.iff (SD.mem r q (by omega))
-        (SD.or (SD.eq r a (by omega)) (SD.eq r b (by omega)))))))).congr fun w => ?_
-  unfold IsPair
-  simp only [update_self, update_of_ne h1, update_of_ne h2, update_of_ne h3, update_of_ne h4,
-    update_of_ne h5, update_of_ne h6]
-
-/-! The new membership gives a model of NF -/
-
-/-- Names of variables with a tag. -/
-def nm (t n : ℕ) : ℕ := Nat.pair t n
-
-theorem nm_ne {t t' : ℕ} (n n' : ℕ) (h : t ≠ t') : nm t n ≠ nm t' n' := by
-  intro h1
-  exact h (Nat.pair_eq_pair.1 h1).1
-
-theorem nm_inj {t n n' : ℕ} (h : nm t n = nm t n') : n = n' := (Nat.pair_eq_pair.1 h).2
-
-/-- The types of the named variables. -/
-def ty (σ : ℕ → ℕ) (k : ℕ) : ℕ :=
-  match (Nat.unpair k).1 with
-  | 0 => σ (Nat.unpair k).2
-  | 1 => (Nat.unpair k).2
-  | 2 => (Nat.unpair k).2 + 2
-  | 3 => (Nat.unpair k).2 + 1
-  | 4 => (Nat.unpair k).2
-  | 5 => (Nat.unpair k).2 + 3
-  | _ => (Nat.unpair k).2 + 1
-
-theorem ty0 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 0 n) = σ n := by simp [ty, nm]
-theorem ty1 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 1 n) = n := by simp [ty, nm]
-theorem ty2 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 2 n) = n + 2 := by simp [ty, nm]
-theorem ty3 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 3 n) = n + 1 := by simp [ty, nm]
-theorem ty4 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 4 n) = n := by simp [ty, nm]
-theorem ty5 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 5 n) = n + 3 := by simp [ty, nm]
-theorem ty6 (σ : ℕ → ℕ) (n : ℕ) : ty σ (nm 6 n) = n + 1 := by simp [ty, nm]
-
-/-- The valuation `w` gives the parameters their values and extends `v`. -/
-def Fits (A J : M) (w : ℕ → M) (v : ℕ → {x // E x A}) : Prop :=
-  (∀ l, w (nm 5 l) = J) ∧ (∀ l, w (nm 6 l) = A) ∧ ∀ i, w (nm 0 i) = (v i).1
-
-theorem Fits.upd {A J : M} {w : ℕ → M} {v : ℕ → {x // E x A}} (h : Fits A J w v) (i : ℕ)
-    (x : {x // E x A}) : Fits A J (update w (nm 0 i) x.1) (update v i x) := by
-  refine ⟨fun l => ?_, fun l => ?_, fun k => ?_⟩
-  · rw [update_of_ne (nm_ne _ _ (by decide))]
-    exact h.1 l
-  · rw [update_of_ne (nm_ne _ _ (by decide))]
-    exact h.2.1 l
-  · by_cases hk : k = i
-    · subst hk
-      rw [update_self, update_self]
-    · rw [update_of_ne hk, update_of_ne (fun h1 => hk (nm_inj h1))]
-      exact h.2.2 k
-
-theorem translate (A J : M) (σ : ℕ → ℕ) (φ : Fml) (hφ : Typed σ φ) :
-    ∃ P, SD E (ty σ) P ∧ ∀ w v, Fits A J w v → (P w ↔ Sat (NewMem E A J) v φ) := by
+theorem typed_T (σ : ℕ → ℕ) (φ : Fml) (h : Typed σ φ) : Typed (ty σ) (T σ φ) := by
   induction φ with
   | mem i j =>
-    have hσ : σ j = σ i + 1 := hφ
-    refine ⟨_, SD.ex (nm 1 (σ j)) (SD.and (SD.ex (nm 2 (σ j)) (SD.and
-      (SD.mem (nm 2 (σ j)) (nm 5 (σ j)) (by rw [ty2, ty5]))
-      (SD.pair (p := nm 2 (σ j)) (a := nm 0 j) (b := nm 1 (σ j)) (q := nm 3 (σ j))
-        (r := nm 4 (σ j)) (by rw [ty0, ty1]) (by rw [ty4, ty0]) (by rw [ty3, ty0])
-        (by rw [ty2, ty0]) (nm_ne _ _ (by decide)) (nm_ne _ _ (by decide))
-        (nm_ne _ _ (by decide)) (nm_ne _ _ (by decide)) (nm_ne _ _ (by decide))
-        (nm_ne _ _ (by decide)))))
-      (SD.mem (nm 0 i) (nm 1 (σ j)) (by rw [ty1, ty0, hσ]))), ?_⟩
-    intro w v h
-    have e1 : ∀ n n', nm 0 n ≠ nm 1 n' := fun n n' => nm_ne _ _ (by decide)
-    have e2 : ∀ n n', nm 0 n ≠ nm 2 n' := fun n n' => nm_ne _ _ (by decide)
-    have e3 : ∀ n n', nm 5 n ≠ nm 1 n' := fun n n' => nm_ne _ _ (by decide)
-    have e4 : ∀ n n', nm 5 n ≠ nm 2 n' := fun n n' => nm_ne _ _ (by decide)
-    have e5 : ∀ n n', nm 1 n ≠ nm 2 n' := fun n n' => nm_ne _ _ (by decide)
-    simp only [update_self, update_of_ne (e1 _ _), update_of_ne (e2 _ _), update_of_ne (e3 _ _),
-      update_of_ne (e4 _ _), update_of_ne (e5 _ _), h.1, h.2.2]
-    exact Iff.rfl
-  | eq i j =>
-    refine ⟨_, SD.eq (nm 0 i) (nm 0 j) (by rw [ty0, ty0]; exact hφ), ?_⟩
-    intro w v h
-    rw [h.2.2, h.2.2]
-    exact Subtype.ext_iff.symm
-  | neg φ ih =>
-    obtain ⟨P, h1, h2⟩ := ih hφ
-    exact ⟨_, h1.not, fun w v h => not_congr (h2 w v h)⟩
-  | and φ ψ ih ih' =>
-    obtain ⟨P, h1, h2⟩ := ih hφ.1
-    obtain ⟨Q, h3, h4⟩ := ih' hφ.2
-    exact ⟨_, h1.and h3, fun w v h => and_congr (h2 w v h) (h4 w v h)⟩
+    simp only [Typed] at h
+    refine ⟨typed_rel _ _ _ _ _ _ _ ?_ ?_ ?_ ?_ ?_, ?_⟩ <;>
+      simp only [Typed, ty0, tyc _ _ 1, tyc _ _ 2, tyc _ _ 3, tyc _ _ 4, tyc _ _ 5, tyc _ _ 6,
+        Nat.reduceLT, h]
+  | eq i j => simpa [T, Typed, ty0] using h
+  | neg φ ih => exact ih h
+  | and φ ψ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
   | all i φ ih =>
-    obtain ⟨P, h1, h2⟩ := ih hφ
-    refine ⟨_, SD.all (nm 0 i) (SD.imp (SD.mem (nm 0 i) (nm 6 (σ i)) (by rw [ty6, ty0])) h1), ?_⟩
-    intro w v h
-    have e1 : nm 6 (σ i) ≠ nm 0 i := nm_ne _ _ (by decide)
-    simp only [update_self, update_of_ne e1, h.2.1]
+    refine ⟨?_, ih h⟩
+    simp only [Typed, ty0, tyc _ _ 1, Nat.reduceLT]
+
+theorem sat_T (σ : ℕ → ℕ) (A J : M) (φ : Fml) : ∀ (w : ℕ → M) (v : ℕ → {x // E x A}),
+    (∀ k, w (7 * k) = (v k).1) → (∀ k, w (7 * k + 1) = A) → (∀ k, w (7 * k + 2) = J) →
+    (Sat E w (T σ φ) ↔ Sat (NewMem E A J) v φ) := by
+  induction φ with
+  | mem i j =>
+    intro w v h0 h1 h2
+    simp only [T, sat_ex, Sat, NewMem]
+    refine exists_congr fun z => ?_
+    rw [sat_rel _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega)]
+    rw [Function.update_self, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+      Function.update_of_ne (by omega), h0, h0, h2]
+  | eq i j =>
+    intro w v h0 h1 h2
+    simp only [T, Sat, h0, Subtype.ext_iff]
+  | neg φ ih =>
+    intro w v h0 h1 h2
+    simp only [T, Sat, ih w v h0 h1 h2]
+  | and φ ψ ih1 ih2 =>
+    intro w v h0 h1 h2
+    simp only [T, Sat, ih1 w v h0 h1 h2, ih2 w v h0 h1 h2]
+  | all i φ ih =>
+    intro w v h0 h1 h2
+    simp only [T, Sat]
+    have key : ∀ x (hx : E x A), Sat E (Function.update w (7 * i) x) (T σ φ) ↔
+        Sat (NewMem E A J) (Function.update v i ⟨x, hx⟩) φ := by
+      intro x hx
+      apply ih
+      · intro k
+        by_cases hk : k = i
+        · subst hk; simp
+        · rw [Function.update_of_ne (by omega), Function.update_of_ne hk, h0]
+      · intro k; rw [Function.update_of_ne (by omega), h1]
+      · intro k; rw [Function.update_of_ne (by omega), h2]
+    have e : ∀ x, Function.update w (7 * i) x (7 * (σ i + 1) + 1) = A := by
+      intro x; rw [Function.update_of_ne (by omega), h1]
+    simp only [Function.update_self, e]
     constructor
-    · intro h3 x
-      exact (h2 _ _ (h.upd i x)).1 (h3 x.1 x.2)
-    · intro h3 x hx
-      exact (h2 _ _ (h.upd i ⟨x, hx⟩)).2 (h3 ⟨x, hx⟩)
+    · rintro h ⟨x, hx⟩
+      exact (key x hx).1 (by_contra fun hn => h x ⟨hx, hn⟩)
+    · rintro h x ⟨hx, hn⟩
+      exact hn ((key x hx).2 (h ⟨x, hx⟩))
 
-theorem sep_SD (h : IsStrZ M E) {P : (ℕ → M) → Prop} (hP : SD E τ P) (w : ℕ → M) (i : ℕ) (a : M) :
-    ∃ b, ∀ x, E x b ↔ E x a ∧ P (update w i x) := by
-  obtain ⟨φ, h1, h2⟩ := hP
-  obtain ⟨b, hb⟩ := h.separation φ ⟨τ, h1⟩ w i a
-  exact ⟨b, fun x => (hb x).trans (and_congr Iff.rfl (h2 _))⟩
-
-theorem newMem_iff {A J : M} (hJ : IsBij E A J) {x y : {x // E x A}} {z : M}
-    (hz : Rel E J y.1 z) : NewMem E A J x y ↔ E x.1 z := by
-  constructor
-  · rintro ⟨z', h1, h2⟩
-    rwa [(hJ.1 y.1 y.2).unique h1 hz] at h2
-  · exact fun h => ⟨z, hz, h⟩
-
-theorem isNF (h : IsStrZ M E) {A J : M} (hJ : IsBij E A J) :
+theorem toNF (h : IsStrZ M E) (A J : M) (hJ : IsBij E A J) :
     IsNF {x // E x A} (NewMem E A J) := by
+  obtain ⟨h1, h2, h3⟩ := hJ
+  have mk : ∀ z, (∀ y, E y z → E y A) → ∃ b : {x // E x A}, ∀ x, NewMem E A J x b ↔ E x.1 z := by
+    intro z hz
+    obtain ⟨b, ⟨hb, hr⟩, -⟩ := h3 z hz
+    refine ⟨⟨b, hb⟩, fun x => ⟨?_, fun hx => ⟨z, hr, hx⟩⟩⟩
+    rintro ⟨z', hz', hx⟩
+    rwa [(h1 b hb).unique hr hz']
   refine ⟨?_, ?_, ?_⟩
-  · obtain ⟨x, hx, -⟩ := (hJ.2.2 A fun y hy => hy).exists
-    exact ⟨⟨x, hx⟩⟩
-  · intro x y hxy
-    obtain ⟨z, hz, -⟩ := hJ.1 x.1 x.2
-    obtain ⟨z', hz', -⟩ := hJ.1 y.1 y.2
-    have h1 : z = z' := by
-      refine h.ext _ _ fun r => ?_
+  · obtain ⟨m⟩ := h.nonempty
+    obtain ⟨b, hb⟩ := h.separation (.neg (.eq 0 0)) ⟨fun _ => 0, rfl⟩ (fun _ => m) 0 A
+    obtain ⟨c, -⟩ := mk b fun y hy => ((hb y).1 hy).1
+    exact ⟨c⟩
+  · rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
+    obtain ⟨z, hz, -⟩ := h1 a ha
+    obtain ⟨z', hz', -⟩ := h1 b hb
+    have : z = z' := by
+      apply h.ext
+      intro x
       constructor
-      · intro hr
-        have hrA := hJ.2.1 _ _ x.2 hz r hr
-        exact (newMem_iff hJ (x := ⟨r, hrA⟩) hz').1
-          ((hxy ⟨r, hrA⟩).1 ((newMem_iff hJ (x := ⟨r, hrA⟩) hz).2 hr))
-      · intro hr
-        have hrA := hJ.2.1 _ _ y.2 hz' r hr
-        exact (newMem_iff hJ (x := ⟨r, hrA⟩) hz).1
-          ((hxy ⟨r, hrA⟩).2 ((newMem_iff hJ (x := ⟨r, hrA⟩) hz').2 hr))
-    subst h1
-    exact Subtype.ext ((hJ.2.2 z (hJ.2.1 _ _ x.2 hz)).unique ⟨x.2, hz⟩ ⟨y.2, hz'⟩)
+      · intro hx
+        obtain ⟨t, ht, hxt⟩ := (hab ⟨x, h2 a z ha hz x hx⟩).1 ⟨z, hz, hx⟩
+        rwa [(h1 b hb).unique hz' ht]
+      · intro hx
+        obtain ⟨t, ht, hxt⟩ := (hab ⟨x, h2 b z' hb hz' x hx⟩).2 ⟨z', hz', hx⟩
+        rwa [(h1 a ha).unique hz ht]
+    subst this
+    exact Subtype.ext ((h3 z (h2 a z ha hz)).unique ⟨ha, hz⟩ ⟨hb, hz'⟩)
   · rintro φ ⟨σ, hσ⟩ v i
-    obtain ⟨P, hP, h1⟩ := translate (E := E) A J σ φ hσ
-    let w : ℕ → M := fun k => match (Nat.unpair k).1 with
-      | 0 => (v (Nat.unpair k).2).1
-      | 5 => J
-      | _ => A
-    have hw : Fits A J w v :=
-      ⟨fun l => by simp [w, nm], fun l => by simp [w, nm], fun l => by simp [w, nm]⟩
-    obtain ⟨b, hb⟩ := sep_SD h hP w (nm 0 i) A
-    obtain ⟨y, hy, hyb⟩ := (hJ.2.2 b fun x hx => ((hb x).1 hx).1).exists
-    refine ⟨⟨y, hy⟩, fun x => ?_⟩
-    rw [newMem_iff hJ (y := ⟨y, hy⟩) hyb, hb, h1 _ _ (hw.upd i x)]
-    exact and_iff_right x.2
+    let w : ℕ → M := fun n => if n % 7 = 0 then (v (n / 7)).1 else if n % 7 = 1 then A else J
+    obtain ⟨b, hb⟩ := h.separation (T σ φ) ⟨ty σ, typed_T σ φ hσ⟩ w (7 * i) A
+    obtain ⟨c, hc⟩ := mk b fun y hy => ((hb y).1 hy).1
+    refine ⟨c, fun x => ?_⟩
+    rw [hc, hb, and_iff_right x.2]
+    apply sat_T
+    · intro k
+      by_cases hk : k = i
+      · subst hk; simp
+      · rw [Function.update_of_ne (by omega), Function.update_of_ne hk]; simp [w]
+    · intro k
+      rw [Function.update_of_ne (by omega)]
+      have : (7 * k + 1) % 7 = 1 := by omega
+      simp [w, this]
+    · intro k
+      rw [Function.update_of_ne (by omega)]
+      have : (7 * k + 2) % 7 = 2 := by omega
+      simp [w, this]
 
-/-! The argument of Cantor -/
-
-def tc (n : ℕ) : ℕ := [0, 1, 1, 1, 3, 3, 2, 1, 0, 4, 4, 2].getD n 0
-
-theorem cantor_SD : SD E tc fun w => ∃ y, E y (w 11) ∧ ∃ u, (∀ r, E r u ↔ r = w 0) ∧
-    Rel E (w 9) y u ∧ ∃ z, Rel E (w 10) y z ∧ ¬ E (w 0) z := by
-  have h1 : SD E tc fun w => IsPair E (w 4) (w 1) (w 2) :=
-    SD.pair (q := 6) (r := 7) rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide)
-  have h2 : SD E tc fun w => IsPair E (w 5) (w 1) (w 3) :=
-    SD.pair (q := 6) (r := 7) rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide)
-  refine (SD.ex 1 (SD.and (SD.mem 1 11 rfl) (SD.ex 2 (SD.and
-    (SD.all 8 (SD.iff (SD.mem 8 2 rfl) (SD.eq 8 0 rfl)))
-    (SD.and (SD.ex 4 (SD.and (SD.mem 4 9 rfl) h1))
-      (SD.ex 3 (SD.and (SD.ex 5 (SD.and (SD.mem 5 10 rfl) h2)) (SD.mem 0 3 rfl).not))))))).congr
-    fun w => ?_
-  simp [OMA.S_mo_432492.Rel, update]
-
-theorem notCantorian (h : IsStrZ M E) {A J : M} (hJ : IsBij E A J) :
+theorem noInj (h : IsStrZ M E) (A J : M) (hJ : IsBij E A J) :
     ¬ ∃ S, IsInjToSingletons E A S := by
-  rintro ⟨S, h1, h2⟩
-  let w : ℕ → M := fun n => if n = 9 then S else if n = 10 then J else A
-  obtain ⟨D, hD⟩ := sep_SD h cantor_SD w 0 A
-  simp only [w, update, eq_rec_constant, dite_eq_ite] at hD
-  norm_num at hD
-  obtain ⟨y, hy, hyD⟩ := (hJ.2.2 D fun x hx => ((hD x).1 hx).1).exists
-  obtain ⟨x, u, hx, hu, hyu⟩ := h1 y hy
-  by_cases hxD : E x D
-  · obtain ⟨-, y', hy', u', hu', hyu', z, hz, hxz⟩ := (hD x).1 hxD
-    have h3 : u' = u := h.ext _ _ fun r => (hu' r).trans (hu r).symm
-    subst h3
-    have h4 := h2 _ _ _ hy' hy hyu' hyu
-    subst h4
-    rw [(hJ.1 _ hy').unique hz hyD] at hxz
-    exact hxz hxD
-  · exact hxD ((hD x).2 ⟨hx, y, hy, u, hu, hyu, D, hyD, hxD⟩)
+  rintro ⟨S, s1, s2⟩
+  obtain ⟨h1, h2, h3⟩ := hJ
+  obtain ⟨D, hD⟩ := h.separation
+    (exF 4 (exF 5 (exF 6 (.and (.mem 4 1) (.and (.all 10 (iffF (.mem 10 5) (.eq 10 0)))
+      (.and (relF 3 4 5 7 8 9) (.and (relF 2 4 6 7 8 9) (.neg (.mem 0 6)))))))))
+    ⟨fun n => if n = 0 ∨ n = 10 then 0 else if n = 1 ∨ n = 8 then 2 else if n = 7 then 3 else
+      if n = 2 ∨ n = 3 then 4 else 1, by simp [exF, iffF, Typed, typed_rel]⟩
+    (fun n => if n = 1 then A else if n = 2 then J else S) 0 A
+  simp [Sat, sat_rel] at hD
+  obtain ⟨d, ⟨hd, hdD⟩, -⟩ := h3 D fun y hy => ((hD y).1 hy).1
+  obtain ⟨x, u, hx, hu, hS⟩ := s1 d hd
+  have key : ¬ E x D := by
+    intro hxD
+    obtain ⟨-, y, hy, u', hu', hS', z, hz, hxz⟩ := (hD x).1 hxD
+    have e : u' = u := h.ext _ _ fun r => (hu' r).trans (hu r).symm
+    subst e
+    have e2 := s2 _ _ _ hy hd hS' hS
+    subst e2
+    exact hxz ((h1 y hy).unique hdD hz ▸ hxD)
+  exact key ((hD x).2 ⟨hx, d, hd, u, hu, hS, D, hdD, key⟩)
 
-/-! A model of NF is a model of stratified separation -/
+theorem pair_diag {p a b c : M} (h : IsPair E p a b) (h' : IsPair E p c c)
+    (hp : ∀ a b, ∃ s, ∀ x, E x s ↔ x = a ∨ x = b) : a = b := by
+  obtain ⟨s, hs⟩ := hp a b
+  have h1 := (h' s).1 ((h s).2 (Or.inr hs))
+  simp only [or_self] at h1
+  exact ((h1 a).1 ((hs a).2 (Or.inl rfl))).trans ((h1 b).1 ((hs b).2 (Or.inr rfl))).symm
 
-/-- A bound for the names of the variables. -/
-def bd : Fml → ℕ
-  | .mem i j => max i j + 1
-  | .eq i j => max i j + 1
-  | .neg φ => bd φ
-  | .and φ ψ => max (bd φ) (bd ψ)
-  | .all i φ => max (i + 1) (bd φ)
-
-theorem sat_congr (φ : Fml) : ∀ v w : ℕ → M, (∀ i < bd φ, v i = w i) →
-    (Sat E v φ ↔ Sat E w φ) := by
-  induction φ with
-  | mem i j =>
-    intro v w h
-    simp only [bd] at h
-    show E _ _ ↔ E _ _
-    rw [h i (by omega), h j (by omega)]
-  | eq i j =>
-    intro v w h
-    simp only [bd] at h
-    show _ = _ ↔ _ = _
-    rw [h i (by omega), h j (by omega)]
-  | neg φ ih =>
-    intro v w h
-    exact not_congr (ih v w h)
-  | and φ ψ ih ih' =>
-    intro v w h
-    simp only [bd] at h
-    exact and_congr (ih v w fun i hi => h i (by omega)) (ih' v w fun i hi => h i (by omega))
-  | all i φ ih =>
-    intro v w h
-    simp only [bd] at h
-    refine forall_congr' fun x => ih _ _ fun k hk => ?_
-    by_cases hki : k = i
-    · subst hki
-      rw [update_self, update_self]
-    · rw [update_of_ne hki, update_of_ne hki]
-      exact h k (by omega)
-
-theorem typed_congr (φ : Fml) (σ τ : ℕ → ℕ) (h : ∀ i < bd φ, σ i = τ i) (hσ : Typed σ φ) :
-    Typed τ φ := by
-  induction φ with
-  | mem i j =>
-    simp only [bd] at h
-    have h1 : σ j = σ i + 1 := hσ
-    show τ j = τ i + 1
-    rw [← h i (by omega), ← h j (by omega), h1]
-  | eq i j =>
-    simp only [bd] at h
-    have h1 : σ i = σ j := hσ
-    show τ i = τ j
-    rw [← h i (by omega), ← h j (by omega), h1]
-  | neg φ ih => exact ih h hσ
-  | and φ ψ ih ih' =>
-    simp only [bd] at h
-    exact ⟨ih (fun i hi => h i (by omega)) hσ.1, ih' (fun i hi => h i (by omega)) hσ.2⟩
-  | all i φ ih =>
-    simp only [bd] at h
-    exact ih (fun i hi => h i (by omega)) hσ
-
-theorem comp_SD (h : IsNF M E) {P : (ℕ → M) → Prop} (hP : SD E τ P) (w : ℕ → M) (i : ℕ) :
-    ∃ b, ∀ x, E x b ↔ P (update w i x) := by
-  obtain ⟨φ, h1, h2⟩ := hP
-  obtain ⟨b, hb⟩ := h.comprehension φ ⟨τ, h1⟩ w i
-  exact ⟨b, fun x => (hb x).trans (h2 _)⟩
-
-theorem nf_pairing (h : IsNF M E) (a b : M) : ∃ c, ∀ x, E x c ↔ x = a ∨ x = b := by
-  have h1 : SD E (fun _ => 0) fun w => w 0 = w 1 ∨ w 0 = w 2 := (SD.eq 0 1 rfl).or (SD.eq 0 2 rfl)
-  obtain ⟨c, hc⟩ := comp_SD h h1 (fun n => if n = 1 then a else b) 0
-  refine ⟨c, fun x => (hc x).trans ?_⟩
-  simp [update]
-
-theorem nf_strZ (h : IsNF M E) : IsStrZ M E := by
-  refine ⟨h.nonempty, h.ext, nf_pairing h, ?_, ?_, ?_⟩
+theorem ofNF (h : IsNF M E) : IsStrZ M E ∧ ∃ A J, IsBij E A J := by
+  have hp : ∀ a b, ∃ c, ∀ x, E x c ↔ x = a ∨ x = b := by
+    intro a b
+    obtain ⟨c, hc⟩ := h.comprehension (orF (.eq 0 1) (.eq 0 2)) ⟨fun _ => 0, by simp [orF, Typed]⟩
+      (fun n => if n = 1 then a else b) 0
+    exact ⟨c, by simpa [Sat] using hc⟩
+  have hs : ∀ a, ∃ c, ∀ x, E x c ↔ x = a := fun a => by simpa using hp a a
+  refine ⟨⟨h.nonempty, h.ext, hp, ?_, ?_, ?_⟩, ?_⟩
   · intro a
-    have h1 : SD E (fun n => n) fun w => ∃ y, E y (w 2) ∧ E (w 0) y := by
-      refine (SD.ex 1 ((SD.mem 1 2 rfl).and (SD.mem 0 1 rfl))).congr fun w => ?_
-      simp [update]
-    obtain ⟨c, hc⟩ := comp_SD h h1 (fun _ => a) 0
-    refine ⟨c, fun x => (hc x).trans ?_⟩
-    simp [update]
+    obtain ⟨c, hc⟩ := h.comprehension (exF 2 (.and (.mem 2 1) (.mem 0 2)))
+      ⟨fun n => if n = 0 then 0 else if n = 1 then 2 else 1, by simp [exF, Typed]⟩ (fun _ => a) 0
+    exact ⟨c, by simpa [Sat] using hc⟩
   · intro a
-    have h1 : SD E (fun n => if n = 1 then 0 else 1) fun w => ∀ y, E y (w 0) → E y (w 2) := by
-      refine (SD.all 1 ((SD.mem 1 0 rfl).imp (SD.mem 1 2 rfl))).congr fun w => ?_
-      simp [update]
-    obtain ⟨c, hc⟩ := comp_SD h h1 (fun _ => a) 0
-    refine ⟨c, fun x => (hc x).trans ?_⟩
-    simp [update]
-  · rintro φ ⟨σ, hσ⟩ v i a
-    obtain ⟨k, hk⟩ : ∃ k, k = max (bd φ) (i + 1) := ⟨_, rfl⟩
-    have hki : i ≠ k := by omega
-    let σ' := update σ k (σ i + 1)
-    have h1 : SD E σ' fun w => E (w i) (w k) ∧ Sat E w φ := by
-      refine (SD.mem i k ?_).and ⟨φ, typed_congr φ σ σ' (fun n hn => ?_) hσ, fun _ => Iff.rfl⟩
-      · show update σ k _ k = update σ k _ i + 1
-        rw [update_self, update_of_ne hki]
-      · exact (update_of_ne (by omega) _ _).symm
-    obtain ⟨b, hb⟩ := comp_SD h h1 (update v k a) i
-    refine ⟨b, fun x => (hb x).trans ?_⟩
-    rw [update_self, update_of_ne hki.symm, update_self]
-    refine and_congr Iff.rfl (sat_congr φ _ _ fun n hn => ?_)
-    by_cases hni : n = i
-    · subst hni
-      rw [update_self, update_self]
-    · rw [update_of_ne hni, update_of_ne hni, update_of_ne (by omega)]
+    obtain ⟨c, hc⟩ := h.comprehension (.all 2 (.neg (.and (.mem 2 0) (.neg (.mem 2 1)))))
+      ⟨fun n => if n = 2 then 0 else 1, by simp [Typed]⟩ (fun _ => a) 0
+    exact ⟨c, by simpa [Sat] using hc⟩
+  · intro φ hφ v i a
+    obtain ⟨b, hb⟩ := h.comprehension φ hφ v i
+    obtain ⟨c, hc⟩ := h.comprehension (.and (.mem 0 1) (.mem 0 2))
+      ⟨fun n => if n = 0 then 0 else 1, by simp [Typed]⟩ (fun n => if n = 1 then a else b) 0
+    refine ⟨c, fun x => ?_⟩
+    rw [← hb, hc]
+    simp [Sat]
+  · obtain ⟨m⟩ := h.nonempty
+    obtain ⟨V, hV⟩ := h.comprehension (.eq 0 0) ⟨fun _ => 0, rfl⟩ (fun _ => m) 0
+    obtain ⟨J, hJ⟩ := h.comprehension (exF 1 (pairF 0 1 1 2 3))
+      ⟨fun n => if n = 0 then 2 else if n = 2 then 1 else 0, by
+        simp only [exF, Typed]; apply typed_pair <;> simp⟩ (fun _ => m) 0
+    simp [Sat] at hV
+    simp [sat_pair] at hJ
+    have hr : ∀ x z, OMA.S_mo_432492.Rel E J x z ↔ x = z := by
+      intro x z
+      constructor
+      · rintro ⟨p, hpJ, hpp⟩
+        obtain ⟨c, hc⟩ := (hJ p).1 hpJ
+        exact pair_diag hpp hc hp
+      · rintro rfl
+        obtain ⟨s, hs1⟩ := hs x
+        obtain ⟨p, hp1⟩ := hs s
+        have : IsPair E p x x := by
+          intro q
+          rw [hp1]
+          simp only [or_self]
+          exact ⟨fun e => e ▸ hs1, fun e => h.ext _ _ fun r => (e r).trans (hs1 r).symm⟩
+        exact ⟨p, (hJ p).2 ⟨x, this⟩, this⟩
+    refine ⟨V, J, ?_, ?_, ?_⟩ <;> simp [hr, hV]
 
-theorem nf_bij (h : IsNF M E) : ∃ A J, IsBij E A J := by
-  obtain ⟨m⟩ := h.nonempty
-  have h1 : SD E (fun _ => 0) fun w => w 0 = w 0 := SD.eq 0 0 rfl
-  obtain ⟨A, hA⟩ := comp_SD h h1 (fun _ => m) 0
-  have hA' : ∀ x, E x A := fun x => (hA x).2 rfl
-  have h2 : SD E (fun n => [2, 0, 1, 0].getD n 0) fun w => ∃ x, IsPair E (w 0) x x := by
-    have h3 : SD E (fun n => [2, 0, 1, 0].getD n 0) fun w => IsPair E (w 0) (w 1) (w 1) :=
-      SD.pair (q := 2) (r := 3) rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide)
-        (by decide) (by decide)
-    refine (SD.ex 1 h3).congr fun w => ?_
-    simp [update]
-  obtain ⟨J, hJ⟩ := comp_SD h h2 (fun _ => m) 0
-  simp only [update_self] at hJ
-  have hrel : ∀ x z, Rel E J x z ↔ x = z := by
-    intro x z
-    constructor
-    · rintro ⟨p, hp, hpx⟩
-      obtain ⟨y, hy⟩ := (hJ p).1 hp
-      have key : ∀ q, E q p → ∀ r, E r q → r = y := by
-        intro q hq r hr
-        rcases (hy q).1 hq with h4 | h4
-        · exact (h4 r).1 hr
-        · exact or_self_iff.1 ((h4 r).1 hr)
-      obtain ⟨c, hc⟩ := nf_pairing h x z
-      have h5 : E c p := (hpx c).2 (Or.inr hc)
-      rw [key c h5 x ((hc x).2 (Or.inl rfl)), key c h5 z ((hc z).2 (Or.inr rfl))]
-    · rintro rfl
-      obtain ⟨c, hc⟩ := nf_pairing h x x
-      obtain ⟨p, hp⟩ := nf_pairing h c c
-      have h4 : IsPair E p x x := by
-        intro q
-        rw [hp]
-        constructor
-        · rintro (rfl | rfl)
-          · exact Or.inr hc
-          · exact Or.inr hc
-        · intro h5
-          refine Or.inl (h.ext _ _ fun r => ?_)
-          rw [hc]
-          rcases h5 with h5 | h5
-          · rw [h5, or_self_iff]
-          · exact h5 r
-      exact ⟨p, (hJ p).2 ⟨x, h4⟩, h4⟩
-  refine ⟨A, J, ?_, fun _ _ _ _ y _ => hA' y, ?_⟩
-  · intro x _
-    exact ⟨x, (hrel x x).2 rfl, fun z hz => ((hrel x z).1 hz).symm⟩
-  · intro z _
-    exact ⟨z, ⟨hA' z, (hrel z z).2 rfl⟩, fun x hx => (hrel x z).1 hx.2⟩
+end OMA_Helpers
 
-end P432492
-
-open P432492 in
 theorem OMA.solution : type_of% @OMA.S_mo_432492.main := by
-  refine ⟨fun M E h A J hJ => ⟨isNF h hJ, notCantorian h hJ⟩, ?_, ?_⟩
+  refine ⟨fun M E h A J hJ => ⟨OMA_Helpers.toNF h A J hJ, OMA_Helpers.noInj h A J hJ⟩, ?_, ?_⟩
   · rintro ⟨M, E, h⟩
-    exact ⟨M, E, nf_strZ h, nf_bij h⟩
+    exact ⟨M, E, OMA_Helpers.ofNF h⟩
   · rintro ⟨M, E, h, A, J, hJ⟩
-    exact ⟨_, _, isNF h hJ⟩
+    exact ⟨_, _, OMA_Helpers.toNF h A J hJ⟩

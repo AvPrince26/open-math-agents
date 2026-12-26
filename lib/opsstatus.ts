@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { cachedJSON } from "@/lib/edgecache";
 import { ledgerStatus } from "@/lib/ledgerstatus";
 import { ledgerStatusEnv } from "@/lib/ledgerstatusenv";
+import { landableOn as switchOn, readLandable } from "@/lib/landable";
 import { SITE } from "@/lib/site";
 import { OTHERS_KEY, PRS_KEY, snapshotPages, type PendingKv } from "@/lib/pending-snapshot";
 import { submitLiveStrict, submitStore } from "@/lib/submitenv";
@@ -23,11 +24,14 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ops_counts (bucket TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (bucket, k)) WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS ops_state (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID",
 ];
-type Env = { SUBMISSIONS?: D1Like; DESK_KV?: PendingKv; OPS_SAMPLES?: unknown; OPS_ALERT_WEBHOOK?: unknown; STATUS_PARTS?: unknown };
+type Env = { SUBMISSIONS?: D1Like; DESK_KV?: PendingKv; OPS_SAMPLES?: unknown; OPS_ALERT_WEBHOOK?: unknown; STATUS_PARTS?: unknown; LANDABLE_COUNT?: unknown };
 const bindings = () => env as unknown as Env;
 
 /** The fuller status page (components/StatusParts.tsx), off unless STATUS_PARTS is "1". */
 export const statusPartsOn = () => String(bindings().STATUS_PARTS ?? "").trim() === "1";
+/** The count of files that can still land (lib/landable.ts), read with each sample and shown next to the queue's figures.
+ *  Off unless LANDABLE_COUNT is "1": then nothing is read, stored or shown. */
+export const landableOn = () => switchOn(bindings().LANDABLE_COUNT);
 
 async function text(name: string): Promise<string | null> {
   try {
@@ -107,8 +111,9 @@ export async function runOpsSample(now = Date.now()): Promise<Sample | null> {
 
   // The last merge seen is kept across samples: the saved log rolls over, and its lines carry no date.
   const known = JSON.parse((await getState(db, "merges")) ?? "null") as LastMerge | null;
-  const [m, site, ledger, checks, proposals] = await Promise.all([readMerger(now, known), or(readSite(db, now)), or(readLedger(now)), or(readChecks()), or(readProposals(now))]);
-  const sample: Sample = { at: now, merger: m.merger, site: site?.site ?? null, ledger, checks, proposals };
+  const [m, site, ledger, checks, proposals, landable] = await Promise.all([readMerger(now, known), or(readSite(db, now)), or(readLedger(now)), or(readChecks()), or(readProposals(now)),
+    landableOn() ? readLandable(db, now) : undefined]);
+  const sample: Sample = { at: now, merger: m.merger, site: site?.site ?? null, ledger, checks, proposals, ...(landable === undefined ? {} : { landable }) };
   const counts = countsOf(sample, m.merges, undefined, statusPartsOn());
   // (the site's own landings are counted from the queue's record each time, so a missed sample leaves no hole)
   // GROUP BY omits empty hours. Exclude the partial hour at the cutoff by time, never by position.

@@ -1,576 +1,477 @@
 import OMAReductions.R_mo_458772_R1
+import Mathlib
 
-/-!
-Proof of `OMA.R_mo_458772_R1.H2`: every finite-order inner `ℂ`-algebra automorphism of a first
-Weyl division algebra `D` is trivial.
+-- Credit: @bigdegenenergy
 
-We represent elements of the Weyl subalgebra `A = Algebra.adjoin ℂ {x, d}` using finitely supported
-coefficient maps `(ℕ × ℕ) →₀ ℂ` evaluated at monomials `x ^ i * d ^ j`. Using the formal partial
-derivatives corresponding to the inner derivations `[·, x]` and `[d, ·]` in characteristic zero,
-we prove:
-1. Every element of `A` lies in the range of `evalWeyl x d`, and `evalWeyl x d` is injective.
-2. The center of `D` equals `Set.range (algebraMap ℂ D)` by minimizing the total degree of a
-   nonzero denominator `b ∈ A` with `w * b ∈ A`.
-3. For a finite-order inner automorphism `g z = c * z * c⁻¹` with `g ^ n = 1` (`n > 0`), `c ^ n`
-   is central, hence equals `algebraMap ℂ D μ` for some `μ : ℂ`. Choosing `λ : ℂ` with `λ ^ n = μ`
-   gives `u = algebraMap ℂ D λ⁻¹ * c` with `u ^ n = 1`. Splitting `X ^ n - 1` over `ℂ` in the
-   division ring `D` forces `u ∈ Set.range (algebraMap ℂ D)`, hence `c` is central and `g = 1`.
--/
-
-namespace OMA.Proof_mo_458772_R1_H2
-
-open OMA.S_mo_458772
-
-private lemma list_prod_eq_zero_of_divisionRing {D : Type*} [DivisionRing D]
-    {L : List D} (h : L.prod = 0) : ∃ a ∈ L, a = 0 := by
-  induction L with
-  | nil => simp at h
-  | cons a t ih =>
-    rw [List.prod_cons, mul_eq_zero] at h
-    rcases h with rfl | ht
-    · exact ⟨0, List.mem_cons_self .., rfl⟩
-    · obtain ⟨b, hb, rfl⟩ := ih ht
-      exact ⟨0, List.mem_cons_of_mem a hb, rfl⟩
+namespace OMA.P_mo_458772_R1_H2
 
 section WeylAlgebra
 
 variable {D : Type} [DivisionRing D] [Algebra ℂ D]
 
-omit [Algebra ℂ D] in
-private lemma d_mul_x_pow (x d : D) (hcomm : d * x - x * d = 1) :
-    ∀ m : ℕ, d * x ^ m = x ^ m * d + (m : D) * x ^ (m - 1) := by
-  intro m
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have hdx : d * x = x * d + 1 := by rw [← hcomm]; abel
-    cases m with
-    | zero =>
-      simp [hdx]
-    | succ m =>
-      calc d * x ^ (m + 2)
-          = (d * x ^ (m + 1)) * x := by rw [pow_succ, mul_assoc]
-        _ = (x ^ (m + 1) * d + ((m + 1 : ℕ) : D) * x ^ m) * x := by rw [ih]; rfl
-        _ = x ^ (m + 1) * (d * x) + ((m + 1 : ℕ) : D) * (x ^ m * x) := by
-            rw [add_mul, mul_assoc, mul_assoc]
-        _ = x ^ (m + 1) * (x * d + 1) + ((m + 1 : ℕ) : D) * x ^ (m + 1) := by
-            rw [hdx, ← pow_succ]
-        _ = x ^ (m + 2) * d + x ^ (m + 1) + ((m + 1 : ℕ) : D) * x ^ (m + 1) := by
-            rw [mul_add, mul_one, ← mul_assoc, ← pow_succ]
-        _ = x ^ (m + 2) * d + ((m + 2 : ℕ) : D) * x ^ (m + 1) := by
-            rw [show ((m + 2 : ℕ) : D) = 1 + ((m + 1 : ℕ) : D) by
-              rw [show m + 2 = 1 + (m + 1) by omega]; push_cast; rfl,
-              add_mul, one_mul, add_assoc]
+private lemma comm_d_pow_x_succ {x d : D} (hcomm : d * x - x * d = 1) :
+    ∀ i : ℕ, d * x ^ (i + 1) - x ^ (i + 1) * d = ((i + 1 : ℕ) : ℂ) • x ^ i
+  | 0 => by
+    simp [hcomm]
+  | i + 1 => by
+    have ih := comm_d_pow_x_succ hcomm i
+    have hsplit :
+        d * x ^ (i + 2) - x ^ (i + 2) * d =
+          (d * x ^ (i + 1) - x ^ (i + 1) * d) * x + x ^ (i + 1) * (d * x - x * d) := by
+      rw [pow_succ x (i + 1)]
+      simp only [sub_mul, mul_sub, mul_assoc]
+      abel
+    rw [hsplit, ih, hcomm, mul_one, smul_mul_assoc, ← pow_succ]
+    have h1 : x ^ (i + 1) = (1 : ℂ) • x ^ (i + 1) := (one_smul ℂ _).symm
+    conv_lhs => rhs; rw [h1]
+    rw [← add_smul]
+    push_cast
+    rfl
 
-omit [Algebra ℂ D] in
-private lemma d_pow_mul_x (x d : D) (hcomm : d * x - x * d = 1) :
-    ∀ m : ℕ, d ^ m * x = x * d ^ m + (m : D) * d ^ (m - 1) := by
-  intro m
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have hdx : d * x = x * d + 1 := by rw [← hcomm]; abel
-    cases m with
-    | zero =>
-      simp [hdx]
-    | succ m =>
-      calc d ^ (m + 2) * x
-          = d * (d ^ (m + 1) * x) := by rw [pow_succ', mul_assoc]
-        _ = d * (x * d ^ (m + 1) + ((m + 1 : ℕ) : D) * d ^ m) := by rw [ih]; rfl
-        _ = (d * x) * d ^ (m + 1) + (d * ((m + 1 : ℕ) : D)) * d ^ m := by
-            rw [mul_add, ← mul_assoc, ← mul_assoc]
-        _ = (x * d + 1) * d ^ (m + 1) + ((m + 1 : ℕ) : D) * (d * d ^ m) := by
-            rw [hdx, ← Nat.cast_comm, mul_assoc]
-        _ = x * d ^ (m + 2) + d ^ (m + 1) + ((m + 1 : ℕ) : D) * d ^ (m + 1) := by
-            rw [add_mul, one_mul, mul_assoc, ← pow_succ', ← pow_succ']
-        _ = x * d ^ (m + 2) + ((m + 2 : ℕ) : D) * d ^ (m + 1) := by
-            rw [show ((m + 2 : ℕ) : D) = 1 + ((m + 1 : ℕ) : D) by
-              rw [show m + 2 = 1 + (m + 1) by omega]; push_cast; rfl,
-              add_mul, one_mul, add_assoc]
+private lemma comm_pow_d_x_succ {x d : D} (hcomm : d * x - x * d = 1) :
+    ∀ j : ℕ, d ^ (j + 1) * x - x * d ^ (j + 1) = ((j + 1 : ℕ) : ℂ) • d ^ j
+  | 0 => by
+    simp [hcomm]
+  | j + 1 => by
+    have ih := comm_pow_d_x_succ hcomm j
+    have hsplit :
+        d ^ (j + 2) * x - x * d ^ (j + 2) =
+          d * (d ^ (j + 1) * x - x * d ^ (j + 1)) + (d * x - x * d) * d ^ (j + 1) := by
+      rw [pow_succ' d (j + 1)]
+      simp only [sub_mul, mul_sub, mul_assoc]
+      abel
+    rw [hsplit, ih, hcomm, one_mul, mul_smul_comm, ← pow_succ']
+    have h1 : d ^ (j + 1) = (1 : ℂ) • d ^ (j + 1) := (one_smul ℂ _).symm
+    conv_lhs => rhs; rw [h1]
+    rw [← add_smul]
+    push_cast
+    rfl
 
-private noncomputable def evalWeyl (x d : D) (f : (ℕ × ℕ) →₀ ℂ) : D :=
-  f.sum fun p c => algebraMap ℂ D c * x ^ p.1 * d ^ p.2
+private noncomputable def weylEval (x d : D) : ((ℕ × ℕ) →₀ ℂ) →ₗ[ℂ] D :=
+  Finsupp.linearCombination ℂ (fun p : ℕ × ℕ => x ^ p.1 * d ^ p.2)
 
-private lemma evalWeyl_zero (x d : D) : evalWeyl x d 0 = 0 := by
-  simp [evalWeyl]
+private lemma weylEval_single (x d : D) (i j : ℕ) (c : ℂ) :
+    weylEval x d (Finsupp.single (i, j) c) = c • (x ^ i * d ^ j) := by
+  simp [weylEval]
 
-private lemma evalWeyl_add (x d : D) (f g : (ℕ × ℕ) →₀ ℂ) :
-    evalWeyl x d (f + g) = evalWeyl x d f + evalWeyl x d g := by
-  unfold evalWeyl
-  rw [Finsupp.sum_add_index']
-  · intro p
-    simp
-  · intro p c₁ c₂
-    simp only [map_add, add_mul]
+private noncomputable def shiftX : ((ℕ × ℕ) →₀ ℂ) →ₗ[ℂ] ((ℕ × ℕ) →₀ ℂ) :=
+  Finsupp.linearCombination ℂ (fun p : ℕ × ℕ =>
+    match p.1 with
+    | 0 => 0
+    | k + 1 => Finsupp.single (k, p.2) ((k + 1 : ℕ) : ℂ))
 
-private lemma evalWeyl_smul (x d : D) (a : ℂ) (f : (ℕ × ℕ) →₀ ℂ) :
-    evalWeyl x d (a • f) = algebraMap ℂ D a * evalWeyl x d f := by
+private noncomputable def shiftD : ((ℕ × ℕ) →₀ ℂ) →ₗ[ℂ] ((ℕ × ℕ) →₀ ℂ) :=
+  Finsupp.linearCombination ℂ (fun p : ℕ × ℕ =>
+    match p.2 with
+    | 0 => 0
+    | k + 1 => Finsupp.single (p.1, k) ((k + 1 : ℕ) : ℂ))
+
+private lemma shiftX_apply (f : (ℕ × ℕ) →₀ ℂ) (i j : ℕ) :
+    shiftX f (i, j) = f (i + 1, j) * ((i + 1 : ℕ) : ℂ) := by
   induction f using Finsupp.induction_linear with
-  | zero => simp [evalWeyl_zero]
-  | add f g ihf ihg =>
-    rw [smul_add, evalWeyl_add, evalWeyl_add, ihf, ihg, mul_add]
+  | zero => simp
+  | add f₁ f₂ ih₁ ih₂ =>
+    simp only [map_add, Finsupp.add_apply, ih₁, ih₂, add_mul]
   | single p c =>
-    simp only [Finsupp.smul_single, smul_eq_mul, evalWeyl, Finsupp.sum_single_index,
-      map_zero, zero_mul, map_mul, mul_assoc]
+    rcases p with ⟨a, b⟩
+    cases a with
+    | zero =>
+      simp [shiftX]
+    | succ k =>
+      simp only [shiftX, Finsupp.linearCombination_single, Finsupp.smul_apply, smul_eq_mul,
+        Finsupp.single_apply, Prod.mk.injEq, Nat.succ.injEq]
+      split_ifs with h
+      · rw [h.1]
+      · simp
 
-private lemma evalWeyl_single (x d : D) (i j : ℕ) (c : ℂ) :
-    evalWeyl x d (Finsupp.single (i, j) c) = algebraMap ℂ D c * x ^ i * d ^ j := by
-  simp [evalWeyl]
-
-private noncomputable def derivD (f : (ℕ × ℕ) →₀ ℂ) : (ℕ × ℕ) →₀ ℂ :=
-  Finsupp.onFinset (f.support.image fun p => (p.1, p.2 - 1))
-    (fun p => ((p.2 + 1 : ℕ) : ℂ) * f (p.1, p.2 + 1))
-    (by
-      intro p hp
-      have hne : f (p.1, p.2 + 1) ≠ 0 := fun h => hp (by simp [h])
-      exact Finset.mem_image.mpr ⟨(p.1, p.2 + 1), Finsupp.mem_support_iff.mpr hne, by simp⟩)
-
-private noncomputable def derivX (f : (ℕ × ℕ) →₀ ℂ) : (ℕ × ℕ) →₀ ℂ :=
-  Finsupp.onFinset (f.support.image fun p => (p.1 - 1, p.2))
-    (fun p => ((p.1 + 1 : ℕ) : ℂ) * f (p.1 + 1, p.2))
-    (by
-      intro p hp
-      have hne : f (p.1 + 1, p.2) ≠ 0 := fun h => hp (by simp [h])
-      exact Finset.mem_image.mpr ⟨(p.1 + 1, p.2), Finsupp.mem_support_iff.mpr hne, by simp⟩)
-
-private lemma derivD_apply (f : (ℕ × ℕ) →₀ ℂ) (p : ℕ × ℕ) :
-    derivD f p = ((p.2 + 1 : ℕ) : ℂ) * f (p.1, p.2 + 1) := rfl
-
-private lemma derivX_apply (f : (ℕ × ℕ) →₀ ℂ) (p : ℕ × ℕ) :
-    derivX f p = ((p.1 + 1 : ℕ) : ℂ) * f (p.1 + 1, p.2) := rfl
-
-private lemma derivD_zero : derivD 0 = 0 := by
-  ext p
-  simp [derivD_apply]
-
-private lemma derivD_add (f g : (ℕ × ℕ) →₀ ℂ) : derivD (f + g) = derivD f + derivD g := by
-  ext p
-  simp [derivD_apply, mul_add]
-
-private lemma derivX_zero : derivX 0 = 0 := by
-  ext p
-  simp [derivX_apply]
-
-private lemma derivX_add (f g : (ℕ × ℕ) →₀ ℂ) : derivX (f + g) = derivX f + derivX g := by
-  ext p
-  simp [derivX_apply, mul_add]
-
-private lemma derivD_single (i j : ℕ) (c : ℂ) :
-    derivD (Finsupp.single (i, j) c) =
-      if j = 0 then 0 else Finsupp.single (i, j - 1) ((j : ℂ) * c) := by
-  cases j with
-  | zero =>
-    ext ⟨a, b⟩
-    simp [derivD_apply]
-  | succ j =>
-    ext ⟨a, b⟩
-    simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, derivD_apply, Finsupp.single_apply,
-      Prod.mk.injEq, Nat.succ_inj]
-    split_ifs with h
-    · rcases h with ⟨rfl, rfl⟩; rfl
-    · simp
-
-private lemma derivX_single (i j : ℕ) (c : ℂ) :
-    derivX (Finsupp.single (i, j) c) =
-      if i = 0 then 0 else Finsupp.single (i - 1, j) ((i : ℂ) * c) := by
-  cases i with
-  | zero =>
-    ext ⟨a, b⟩
-    simp [derivX_apply]
-  | succ i =>
-    ext ⟨a, b⟩
-    simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, derivX_apply, Finsupp.single_apply,
-      Prod.mk.injEq, Nat.succ_inj]
-    split_ifs with h
-    · rcases h with ⟨rfl, rfl⟩; rfl
-    · simp
-
-private lemma evalWeyl_derivD (x d : D) (hcomm : d * x - x * d = 1) (f : (ℕ × ℕ) →₀ ℂ) :
-    evalWeyl x d (derivD f) = evalWeyl x d f * x - x * evalWeyl x d f := by
+private lemma shiftD_apply (f : (ℕ × ℕ) →₀ ℂ) (i j : ℕ) :
+    shiftD f (i, j) = f (i, j + 1) * ((j + 1 : ℕ) : ℂ) := by
   induction f using Finsupp.induction_linear with
-  | zero => simp [derivD_zero, evalWeyl_zero]
-  | add f g ihf ihg =>
-    rw [derivD_add, evalWeyl_add, evalWeyl_add, ihf, ihg, add_mul, mul_add]
+  | zero => simp
+  | add f₁ f₂ ih₁ ih₂ =>
+    simp only [map_add, Finsupp.add_apply, ih₁, ih₂, add_mul]
+  | single p c =>
+    rcases p with ⟨a, b⟩
+    cases b with
+    | zero =>
+      simp [shiftD]
+    | succ k =>
+      simp only [shiftD, Finsupp.linearCombination_single, Finsupp.smul_apply, smul_eq_mul,
+        Finsupp.single_apply, Prod.mk.injEq, Nat.succ.injEq]
+      split_ifs with h
+      · rw [h.2]
+      · simp
+
+private lemma weylEval_shiftX {x d : D} (hcomm : d * x - x * d = 1) (f : (ℕ × ℕ) →₀ ℂ) :
+    weylEval x d (shiftX f) = d * weylEval x d f - weylEval x d f * d := by
+  induction f using Finsupp.induction_linear with
+  | zero => simp
+  | add f₁ f₂ ih₁ ih₂ =>
+    simp only [map_add, mul_add, add_mul, ih₁, ih₂]
     abel
   | single p c =>
-    rcases p with ⟨i, j⟩
-    rw [derivD_single, evalWeyl_single]
-    have hcx : x * algebraMap ℂ D c = algebraMap ℂ D c * x := (Algebra.commutes c x).symm
-    have hcomm_xi : x * (algebraMap ℂ D c * x ^ i * d ^ j) =
-        algebraMap ℂ D c * x ^ i * (x * d ^ j) := by
-      calc x * (algebraMap ℂ D c * x ^ i * d ^ j)
-          = (x * algebraMap ℂ D c) * x ^ i * d ^ j := by simp only [mul_assoc]
-        _ = (algebraMap ℂ D c * x) * x ^ i * d ^ j := by rw [hcx]
-        _ = algebraMap ℂ D c * (x * x ^ i) * d ^ j := by simp only [mul_assoc]
-        _ = algebraMap ℂ D c * (x ^ i * x) * d ^ j := by rw [pow_mul_comm']
-        _ = algebraMap ℂ D c * x ^ i * (x * d ^ j) := by simp only [mul_assoc]
-    cases j with
+    rcases p with ⟨a, b⟩
+    cases a with
     | zero =>
-      simp only [↓reduceIte, evalWeyl_zero]
-      rw [hcomm_xi, pow_zero, mul_one, mul_one, sub_self]
-    | succ j =>
-      simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, evalWeyl_single]
-      rw [hcomm_xi, mul_assoc (algebraMap ℂ D c * x ^ i), d_pow_mul_x x d hcomm (j + 1)]
-      simp only [Nat.add_sub_cancel, mul_add, add_sub_cancel_left]
-      have hcast : algebraMap ℂ D (((j + 1 : ℕ) : ℂ) * c) =
-          algebraMap ℂ D c * ((j + 1 : ℕ) : D) := by
-        rw [mul_comm, map_mul, map_natCast]
-      rw [hcast]
-      calc algebraMap ℂ D c * ((j + 1 : ℕ) : D) * x ^ i * d ^ j
-          = algebraMap ℂ D c * (((j + 1 : ℕ) : D) * x ^ i) * d ^ j := by simp only [mul_assoc]
-        _ = algebraMap ℂ D c * (x ^ i * ((j + 1 : ℕ) : D)) * d ^ j := by
-            rw [Nat.cast_comm]
-        _ = algebraMap ℂ D c * x ^ i * (((j + 1 : ℕ) : D) * d ^ j) := by
-            simp only [mul_assoc]
+      simp only [shiftX, Finsupp.linearCombination_single, smul_zero, map_zero, weylEval_single,
+        pow_zero, one_mul, mul_smul_comm, smul_mul_assoc]
+      rw [← smul_sub, ← pow_succ', ← pow_succ, sub_self, smul_zero]
+    | succ k =>
+      simp only [shiftX, Finsupp.linearCombination_single, map_smul, weylEval_single]
+      rw [mul_smul_comm, smul_mul_assoc, ← smul_sub]
+      congr 1
+      have hsub : d * (x ^ (k + 1) * d ^ b) - (x ^ (k + 1) * d ^ b) * d =
+          (d * x ^ (k + 1) - x ^ (k + 1) * d) * d ^ b := by
+        have hcomm_d : d ^ b * d = d * d ^ b := (Commute.pow_self d b).eq
+        rw [sub_mul, mul_assoc d (x ^ (k + 1)) (d ^ b),
+          mul_assoc (x ^ (k + 1)) (d ^ b) d, hcomm_d, mul_assoc (x ^ (k + 1)) d (d ^ b)]
+      rw [hsub, comm_d_pow_x_succ hcomm k, smul_mul_assoc]
 
-private lemma evalWeyl_derivX (x d : D) (hcomm : d * x - x * d = 1) (f : (ℕ × ℕ) →₀ ℂ) :
-    evalWeyl x d (derivX f) = d * evalWeyl x d f - evalWeyl x d f * d := by
+private lemma weylEval_shiftD {x d : D} (hcomm : d * x - x * d = 1) (f : (ℕ × ℕ) →₀ ℂ) :
+    weylEval x d (shiftD f) = weylEval x d f * x - x * weylEval x d f := by
   induction f using Finsupp.induction_linear with
-  | zero => simp [derivX_zero, evalWeyl_zero]
-  | add f g ihf ihg =>
-    rw [derivX_add, evalWeyl_add, evalWeyl_add, ihf, ihg, mul_add, add_mul]
+  | zero => simp
+  | add f₁ f₂ ih₁ ih₂ =>
+    simp only [map_add, mul_add, add_mul, ih₁, ih₂]
     abel
   | single p c =>
-    rcases p with ⟨i, j⟩
-    rw [derivX_single, evalWeyl_single]
-    have hcd : d * algebraMap ℂ D c = algebraMap ℂ D c * d := (Algebra.commutes c d).symm
-    have hright : algebraMap ℂ D c * x ^ i * d ^ j * d =
-        algebraMap ℂ D c * (x ^ i * d) * d ^ j := by
-      calc algebraMap ℂ D c * x ^ i * d ^ j * d
-          = algebraMap ℂ D c * x ^ i * (d ^ j * d) := by simp only [mul_assoc]
-        _ = algebraMap ℂ D c * x ^ i * (d * d ^ j) := by rw [pow_mul_comm']
-        _ = algebraMap ℂ D c * (x ^ i * d) * d ^ j := by simp only [mul_assoc]
-    have hleft : d * (algebraMap ℂ D c * x ^ i * d ^ j) =
-        algebraMap ℂ D c * (d * x ^ i) * d ^ j := by
-      calc d * (algebraMap ℂ D c * x ^ i * d ^ j)
-          = (d * algebraMap ℂ D c) * x ^ i * d ^ j := by simp only [mul_assoc]
-        _ = (algebraMap ℂ D c * d) * x ^ i * d ^ j := by rw [hcd]
-        _ = algebraMap ℂ D c * (d * x ^ i) * d ^ j := by simp only [mul_assoc]
-    cases i with
+    rcases p with ⟨a, b⟩
+    cases b with
     | zero =>
-      simp only [↓reduceIte, evalWeyl_zero]
-      rw [hleft, hright, pow_zero, mul_one, one_mul, sub_self]
-    | succ i =>
-      simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, evalWeyl_single]
-      rw [hleft, hright, d_mul_x_pow x d hcomm (i + 1)]
-      simp only [Nat.add_sub_cancel, mul_add, add_mul, add_sub_cancel_left]
-      have hcast : algebraMap ℂ D (((i + 1 : ℕ) : ℂ) * c) =
-          algebraMap ℂ D c * ((i + 1 : ℕ) : D) := by
-        rw [mul_comm, map_mul, map_natCast]
-      rw [hcast]
-      simp only [mul_assoc]
-
-private lemma mem_range_evalWeyl_of_mem_adjoin (x d : D) (hcomm : d * x - x * d = 1)
-    {a : D} (ha : a ∈ Algebra.adjoin ℂ ({x, d} : Set D)) :
-    ∃ f : (ℕ × ℕ) →₀ ℂ, evalWeyl x d f = a := by
-  let S : Set D := Set.range (evalWeyl x d)
-  have hS_add : ∀ {u v : D}, u ∈ S → v ∈ S → u + v ∈ S := by
-    rintro u v ⟨f, rfl⟩ ⟨g, rfl⟩
-    exact ⟨f + g, evalWeyl_add x d f g⟩
-  have hS_smul : ∀ (c : ℂ) {u : D}, u ∈ S → algebraMap ℂ D c * u ∈ S := by
-    rintro c u ⟨f, rfl⟩
-    exact ⟨c • f, evalWeyl_smul x d c f⟩
-  have hS_one : (1 : D) ∈ S := by
-    refine ⟨Finsupp.single (0, 0) 1, ?_⟩
-    simp [evalWeyl_single]
-  have hS_mul_d : ∀ {u : D}, u ∈ S → u * d ∈ S := by
-    rintro u ⟨f, rfl⟩
-    induction f using Finsupp.induction_linear with
-    | zero =>
-      refine ⟨0, ?_⟩
-      simp [evalWeyl_zero]
-    | add f g ihf ihg =>
-      rw [evalWeyl_add, add_mul]
-      exact hS_add ihf ihg
-    | single p c =>
-      rcases p with ⟨i, j⟩
-      refine ⟨Finsupp.single (i, j + 1) c, ?_⟩
-      rw [evalWeyl_single, evalWeyl_single, pow_succ, ← mul_assoc]
-  have hS_mul_x : ∀ {u : D}, u ∈ S → u * x ∈ S := by
-    rintro u ⟨f, rfl⟩
-    induction f using Finsupp.induction_linear with
-    | zero =>
-      refine ⟨0, ?_⟩
-      simp [evalWeyl_zero]
-    | add f g ihf ihg =>
-      rw [evalWeyl_add, add_mul]
-      exact hS_add ihf ihg
-    | single p c =>
-      rcases p with ⟨i, j⟩
-      rw [evalWeyl_single, mul_assoc, d_pow_mul_x x d hcomm j, mul_add]
-      have h1 : algebraMap ℂ D c * x ^ i * (x * d ^ j) ∈ S := by
-        refine ⟨Finsupp.single (i + 1, j) c, ?_⟩
-        rw [evalWeyl_single, pow_succ]
-        simp only [mul_assoc]
-      have h2 : algebraMap ℂ D c * x ^ i * ((j : D) * d ^ (j - 1)) ∈ S := by
-        refine ⟨Finsupp.single (i, j - 1) (c * (j : ℂ)), ?_⟩
-        rw [evalWeyl_single, map_mul, map_natCast]
-        calc algebraMap ℂ D c * (j : D) * x ^ i * d ^ (j - 1)
-            = algebraMap ℂ D c * ((j : D) * x ^ i) * d ^ (j - 1) := by simp only [mul_assoc]
-          _ = algebraMap ℂ D c * (x ^ i * (j : D)) * d ^ (j - 1) := by rw [Nat.cast_comm]
-          _ = algebraMap ℂ D c * x ^ i * ((j : D) * d ^ (j - 1)) := by simp only [mul_assoc]
-      exact hS_add h1 h2
-  let M : Subalgebra ℂ D :=
-    { carrier := {b : D | ∀ u ∈ S, u * b ∈ S}
-      mul_mem' := fun hb₁ hb₂ u hu => by
-        rw [← mul_assoc]
-        exact hb₂ _ (hb₁ u hu)
-      one_mem' := fun u hu => by simpa using hu
-      add_mem' := fun hb₁ hb₂ u hu => by
-        rw [mul_add]
-        exact hS_add (hb₁ u hu) (hb₂ u hu)
-      zero_mem' := fun u _ => by
-        refine ⟨0, ?_⟩
-        simp [evalWeyl_zero]
-      algebraMap_mem' := fun c u hu => by
-        rw [← Algebra.commutes c u]
-        exact hS_smul c hu }
-  have hadj : Algebra.adjoin ℂ ({x, d} : Set D) ≤ M := by
-    apply Algebra.adjoin_le
-    intro b hb
-    rcases hb with rfl | rfl
-    · intro u hu; exact hS_mul_x hu
-    · intro u hu; exact hS_mul_d hu
-  have haM : a ∈ M := hadj ha
-  simpa [S] using haM 1 hS_one
+      simp only [shiftD, Finsupp.linearCombination_single, smul_zero, map_zero, weylEval_single,
+        pow_zero, mul_one, mul_smul_comm, smul_mul_assoc]
+      rw [← smul_sub, ← pow_succ, ← pow_succ', sub_self, smul_zero]
+    | succ k =>
+      simp only [shiftD, Finsupp.linearCombination_single, map_smul, weylEval_single]
+      rw [mul_smul_comm, smul_mul_assoc, ← smul_sub]
+      congr 1
+      have hsub : (x ^ a * d ^ (k + 1)) * x - x * (x ^ a * d ^ (k + 1)) =
+          x ^ a * (d ^ (k + 1) * x - x * d ^ (k + 1)) := by
+        have hcomm_x : x * x ^ a = x ^ a * x := (Commute.self_pow x a).eq
+        rw [mul_sub, mul_assoc (x ^ a) (d ^ (k + 1)) x,
+          ← mul_assoc x (x ^ a) (d ^ (k + 1)), hcomm_x, mul_assoc (x ^ a) x (d ^ (k + 1))]
+      rw [hsub, comm_pow_d_x_succ hcomm k, mul_smul_comm]
 
 private def totalDeg (f : (ℕ × ℕ) →₀ ℂ) : ℕ :=
-  f.support.sup fun p => p.1 + p.2
+  f.support.sup (fun p => p.1 + p.2)
 
-private lemma totalDeg_derivD_lt {f : (ℕ × ℕ) →₀ ℂ} (hpos : 0 < totalDeg f) :
-    totalDeg (derivD f) < totalDeg f := by
-  change (derivD f).support.sup (fun p => p.1 + p.2) < totalDeg f
-  rw [Finset.sup_lt_iff hpos]
-  intro p hp
-  have hne : ((p.2 + 1 : ℕ) : ℂ) * f (p.1, p.2 + 1) ≠ 0 := Finsupp.mem_support_iff.mp hp
-  have hf : (p.1, p.2 + 1) ∈ f.support :=
-    Finsupp.mem_support_iff.mpr (right_ne_zero_of_mul hne)
-  have hle : p.1 + (p.2 + 1) ≤ totalDeg f :=
-    Finset.le_sup (f := fun q : ℕ × ℕ => q.1 + q.2) hf
+private lemma eq_single_zero_of_totalDeg_eq_zero {f : (ℕ × ℕ) →₀ ℂ} (h0 : totalDeg f = 0) :
+    f = Finsupp.single (0, 0) (f (0, 0)) := by
+  ext ⟨i, j⟩
+  by_cases hij : (i, j) = (0, 0)
+  · rw [hij, Finsupp.single_eq_same]
+  · rw [Finsupp.single_eq_of_ne hij]
+    by_contra hne
+    have hmem : (i, j) ∈ f.support := Finsupp.mem_support_iff.mpr hne
+    have hle : i + j ≤ totalDeg f := Finset.le_sup (f := fun p : ℕ × ℕ => p.1 + p.2) hmem
+    rw [h0] at hle
+    exact hij (Prod.ext (by omega) (by omega))
+
+private lemma totalDeg_eq_zero_of_shifts_eq_zero {f : (ℕ × ℕ) →₀ ℂ}
+    (hx : shiftX f = 0) (hd : shiftD f = 0) : totalDeg f = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  apply Finset.sup_le
+  rintro ⟨i, j⟩ hmem
+  have hne : f (i, j) ≠ 0 := Finsupp.mem_support_iff.mp hmem
+  have hi : i = 0 := by
+    cases i with
+    | zero => rfl
+    | succ k =>
+      have h0 : shiftX f (k, j) = 0 := by rw [hx]; rfl
+      rw [shiftX_apply] at h0
+      have hcast : ((k + 1 : ℕ) : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k)
+      exact absurd ((mul_eq_zero.mp h0).resolve_right hcast) hne
+  have hj : j = 0 := by
+    cases j with
+    | zero => rfl
+    | succ k =>
+      have h0 : shiftD f (i, k) = 0 := by rw [hd]; rfl
+      rw [shiftD_apply] at h0
+      have hcast : ((k + 1 : ℕ) : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k)
+      exact absurd ((mul_eq_zero.mp h0).resolve_right hcast) hne
   omega
 
-private lemma totalDeg_derivX_lt {f : (ℕ × ℕ) →₀ ℂ} (hpos : 0 < totalDeg f) :
-    totalDeg (derivX f) < totalDeg f := by
-  change (derivX f).support.sup (fun p => p.1 + p.2) < totalDeg f
-  rw [Finset.sup_lt_iff hpos]
-  intro p hp
-  have hne : ((p.1 + 1 : ℕ) : ℂ) * f (p.1 + 1, p.2) ≠ 0 := Finsupp.mem_support_iff.mp hp
-  have hf : (p.1 + 1, p.2) ∈ f.support :=
-    Finsupp.mem_support_iff.mpr (right_ne_zero_of_mul hne)
-  have hle : (p.1 + 1) + p.2 ≤ totalDeg f :=
-    Finset.le_sup (f := fun q : ℕ × ℕ => q.1 + q.2) hf
-  omega
-
-private lemma exists_deriv_ne_zero {f : (ℕ × ℕ) →₀ ℂ} (hpos : 0 < totalDeg f) :
-    derivD f ≠ 0 ∨ derivX f ≠ 0 := by
-  have hex : ∃ p ∈ f.support, 0 < p.1 + p.2 := by
-    by_contra hall
-    push Not at hall
-    have hle : totalDeg f ≤ 0 := Finset.sup_le fun p hp => hall p hp
+private lemma totalDeg_shiftX_lt {f : (ℕ × ℕ) →₀ ℂ} (hpos : 0 < totalDeg f) :
+    totalDeg (shiftX f) < totalDeg f := by
+  have hle : totalDeg (shiftX f) ≤ totalDeg f - 1 := by
+    apply Finset.sup_le
+    rintro ⟨i, j⟩ hmem
+    have hne : shiftX f (i, j) ≠ 0 := Finsupp.mem_support_iff.mp hmem
+    rw [shiftX_apply] at hne
+    have hmem' : (i + 1, j) ∈ f.support :=
+      Finsupp.mem_support_iff.mpr (left_ne_zero_of_mul hne)
+    have hle' : (i + 1) + j ≤ totalDeg f :=
+      Finset.le_sup (f := fun p : ℕ × ℕ => p.1 + p.2) hmem'
     omega
-  obtain ⟨⟨i, j⟩, hij, hsum⟩ := hex
-  have hfij : f (i, j) ≠ 0 := Finsupp.mem_support_iff.mp hij
-  rcases Nat.eq_zero_or_pos j with rfl | hj
-  · right
-    have hi : 0 < i := by omega
-    obtain ⟨i', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hi)
-    intro h0
-    have hval := congrArg (fun g : (ℕ × ℕ) →₀ ℂ => g (i', 0)) h0
-    simp only [derivX_apply, Finsupp.coe_zero, Pi.zero_apply, mul_eq_zero, Nat.cast_eq_zero] at hval
-    rcases hval with hnat | hzero
-    · omega
-    · exact hfij hzero
-  · left
-    obtain ⟨j', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hj)
-    intro h0
-    have hval := congrArg (fun g : (ℕ × ℕ) →₀ ℂ => g (i, j')) h0
-    simp only [derivD_apply, Finsupp.coe_zero, Pi.zero_apply, mul_eq_zero, Nat.cast_eq_zero] at hval
-    rcases hval with hnat | hzero
-    · omega
-    · exact hfij hzero
+  omega
 
-private lemma evalWeyl_of_totalDeg_eq_zero (x d : D) {f : (ℕ × ℕ) →₀ ℂ} (h0 : totalDeg f = 0) :
-    evalWeyl x d f = algebraMap ℂ D (f (0, 0)) := by
-  have hsub : f.support ⊆ {(0, 0)} := by
-    intro p hp
-    have hle : p.1 + p.2 ≤ 0 := h0 ▸ Finset.le_sup (f := fun q : ℕ × ℕ => q.1 + q.2) hp
-    have hp0 : p = (0, 0) := Prod.ext (by omega) (by omega)
-    exact Finset.mem_singleton.mpr hp0
-  have heq : f = Finsupp.single (0, 0) (f (0, 0)) := by
-    ext p
-    by_cases hp : p = (0, 0)
-    · subst hp; simp
-    · rw [Finsupp.single_apply, if_neg (Ne.symm hp)]
-      by_contra hne
-      have hmem := hsub (Finsupp.mem_support_iff.mpr hne)
-      exact hp (Finset.mem_singleton.mp hmem)
-  conv_lhs => rw [heq]
-  simp [evalWeyl_single]
+private lemma totalDeg_shiftD_lt {f : (ℕ × ℕ) →₀ ℂ} (hpos : 0 < totalDeg f) :
+    totalDeg (shiftD f) < totalDeg f := by
+  have hle : totalDeg (shiftD f) ≤ totalDeg f - 1 := by
+    apply Finset.sup_le
+    rintro ⟨i, j⟩ hmem
+    have hne : shiftD f (i, j) ≠ 0 := Finsupp.mem_support_iff.mp hmem
+    rw [shiftD_apply] at hne
+    have hmem' : (i, j + 1) ∈ f.support :=
+      Finsupp.mem_support_iff.mpr (left_ne_zero_of_mul hne)
+    have hle' : i + (j + 1) ≤ totalDeg f :=
+      Finset.le_sup (f := fun p : ℕ × ℕ => p.1 + p.2) hmem'
+    omega
+  omega
 
-private lemma evalWeyl_injective (x d : D) (hcomm : d * x - x * d = 1) :
-    Function.Injective (evalWeyl x d) := by
-  have hker : ∀ n : ℕ, ∀ f : (ℕ × ℕ) →₀ ℂ, totalDeg f = n → evalWeyl x d f = 0 → f = 0 := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | h n ih =>
-      intro f hn hzero
-      rcases Nat.eq_zero_or_pos n with rfl | hpos
-      · have hval := evalWeyl_of_totalDeg_eq_zero x d hn
-        rw [hzero] at hval
-        have hc0 : f (0, 0) = 0 := (algebraMap ℂ D).injective (by rw [map_zero]; exact hval.symm)
-        ext p
-        by_cases hp : p = (0, 0)
-        · subst hp; simp [hc0]
-        · by_contra hne
-          have hle : p.1 + p.2 ≤ 0 :=
-            hn ▸ Finset.le_sup (f := fun q : ℕ × ℕ => q.1 + q.2) (Finsupp.mem_support_iff.mpr hne)
-          exact hp (Prod.ext (by omega) (by omega))
-      · rcases exists_deriv_ne_zero (hn ▸ hpos) with hd | hx
-        · exfalso
-          have hdz : evalWeyl x d (derivD f) = 0 := by
-            rw [evalWeyl_derivD x d hcomm, hzero, zero_mul, mul_zero, sub_self]
-          exact hd (ih _ (hn ▸ totalDeg_derivD_lt (hn ▸ hpos)) (derivD f) rfl hdz)
-        · exfalso
-          have hxz : evalWeyl x d (derivX f) = 0 := by
-            rw [evalWeyl_derivX x d hcomm, hzero, mul_zero, zero_mul, sub_self]
-          exact hx (ih _ (hn ▸ totalDeg_derivX_lt (hn ▸ hpos)) (derivX f) rfl hxz)
-  intro f g hfg
-  have hsub : evalWeyl x d (f - g) = 0 := by
-    have h1 : evalWeyl x d (f - g) + evalWeyl x d g = evalWeyl x d f := by
-      rw [← evalWeyl_add, sub_add_cancel]
-    rw [hfg] at h1
-    exact add_right_cancel (h1.trans (zero_add _).symm)
-  exact sub_eq_zero.mp (hker _ (f - g) rfl hsub)
+private lemma weylEval_eq_zero_imp {x d : D} (hcomm : d * x - x * d = 1) :
+    ∀ (N : ℕ) (f : (ℕ × ℕ) →₀ ℂ), totalDeg f ≤ N → weylEval x d f = 0 → f = 0
+  | 0, f, hdeg, hval => by
+    have h0 : totalDeg f = 0 := Nat.eq_zero_of_le_zero hdeg
+    have hf : f = Finsupp.single (0, 0) (f (0, 0)) := eq_single_zero_of_totalDeg_eq_zero h0
+    rw [hf, weylEval_single, pow_zero, pow_zero, mul_one, ← Algebra.algebraMap_eq_smul_one] at hval
+    have hc0 : f (0, 0) = 0 := (RingHom.injective (algebraMap ℂ D)) (by simpa using hval)
+    rw [hf, hc0, Finsupp.single_zero]
+  | N + 1, f, hdeg, hval => by
+    by_cases hpos : 0 < totalDeg f
+    · have hdx : shiftX f = 0 := by
+        apply weylEval_eq_zero_imp hcomm N (shiftX f)
+        · have := totalDeg_shiftX_lt hpos; omega
+        · rw [weylEval_shiftX hcomm, hval, mul_zero, zero_mul, sub_self]
+      have hdd : shiftD f = 0 := by
+        apply weylEval_eq_zero_imp hcomm N (shiftD f)
+        · have := totalDeg_shiftD_lt hpos; omega
+        · rw [weylEval_shiftD hcomm, hval, mul_zero, zero_mul, sub_self]
+      have h0 : totalDeg f = 0 := totalDeg_eq_zero_of_shifts_eq_zero hdx hdd
+      omega
+    · exact weylEval_eq_zero_imp hcomm 0 f (by omega) hval
 
-private lemma center_eq_scalars (hD : IsFirstWeylDivisionAlgebra D)
-    {w : D} (hw : ∀ z : D, w * z = z * w) :
-    ∃ μ : ℂ, w = algebraMap ℂ D μ := by
+private lemma mem_range_weylEval_of_mem_adjoin {x d : D} (hcomm : d * x - x * d = 1)
+    {a : D} (ha : a ∈ Algebra.adjoin ℂ ({x, d} : Set D)) :
+    a ∈ LinearMap.range (weylEval x d) := by
+  let S : Submodule ℂ D := LinearMap.range (weylEval x d)
+  let T : Subalgebra ℂ D :=
+    { carrier := {u : D | ∀ s ∈ S, u * s ∈ S}
+      mul_mem' := fun hu hv s hs => by
+        rw [mul_assoc]
+        exact hu _ (hv _ hs)
+      one_mem' := fun s hs => by
+        rw [one_mul]
+        exact hs
+      add_mem' := fun hu hv s hs => by
+        rw [add_mul]
+        exact S.add_mem (hu _ hs) (hv _ hs)
+      zero_mem' := fun s _ => by
+        rw [zero_mul]
+        exact S.zero_mem
+      algebraMap_mem' := fun c s hs => by
+        rw [Algebra.algebraMap_eq_smul_one, smul_mul_assoc, one_mul]
+        exact S.smul_mem c hs }
+  have hxT : x ∈ T := by
+    intro s hs
+    obtain ⟨f, rfl⟩ := hs
+    induction f using Finsupp.induction_linear with
+    | zero =>
+      simp only [map_zero, mul_zero]
+      exact S.zero_mem
+    | add f₁ f₂ ih₁ ih₂ =>
+      simp only [map_add, mul_add]
+      exact S.add_mem ih₁ ih₂
+    | single p c =>
+      rcases p with ⟨i, j⟩
+      refine ⟨Finsupp.single (i + 1, j) c, ?_⟩
+      simp only [weylEval_single, mul_smul_comm, ← mul_assoc, ← pow_succ']
+  have hdT : d ∈ T := by
+    intro s hs
+    obtain ⟨f, rfl⟩ := hs
+    induction f using Finsupp.induction_linear with
+    | zero =>
+      simp only [map_zero, mul_zero]
+      exact S.zero_mem
+    | add f₁ f₂ ih₁ ih₂ =>
+      simp only [map_add, mul_add]
+      exact S.add_mem ih₁ ih₂
+    | single p c =>
+      rcases p with ⟨i, j⟩
+      cases i with
+      | zero =>
+        refine ⟨Finsupp.single (0, j + 1) c, ?_⟩
+        simp only [weylEval_single, pow_zero, one_mul, mul_smul_comm, ← pow_succ']
+      | succ k =>
+        have hstep : d * (x ^ (k + 1) * d ^ j) =
+            ((k + 1 : ℕ) : ℂ) • (x ^ k * d ^ j) + x ^ (k + 1) * d ^ (j + 1) := by
+          have h1 := comm_d_pow_x_succ hcomm k
+          have h2 : d * x ^ (k + 1) = ((k + 1 : ℕ) : ℂ) • x ^ k + x ^ (k + 1) * d := by
+            rw [← h1]
+            abel
+          rw [← mul_assoc, h2, add_mul, smul_mul_assoc, mul_assoc, ← pow_succ']
+        rw [weylEval_single, mul_smul_comm, hstep]
+        refine S.smul_mem c (S.add_mem ?_ ?_)
+        · exact ⟨Finsupp.single (k, j) ((k + 1 : ℕ) : ℂ), weylEval_single x d k j _⟩
+        · exact ⟨Finsupp.single (k + 1, j + 1) 1, by simp [weylEval_single]⟩
+  have hle : Algebra.adjoin ℂ ({x, d} : Set D) ≤ T := by
+    apply Algebra.adjoin_le
+    intro u hu
+    rcases hu with rfl | rfl
+    · exact hxT
+    · exact hdT
+  have h1S : (1 : D) ∈ S := ⟨Finsupp.single (0, 0) 1, by simp [weylEval_single]⟩
+  have ha1 : a * 1 ∈ S := hle ha 1 h1S
+  rwa [mul_one] at ha1
+
+private lemma center_eq_scalars
+    (hD : OMA.S_mo_458772.IsFirstWeylDivisionAlgebra D)
+    {z : D} (hz : ∀ w : D, z * w = w * z) :
+    ∃ l : ℂ, z = algebraMap ℂ D l := by
   classical
   obtain ⟨x, d, hcomm, hfrac⟩ := hD
-  have hinj := evalWeyl_injective x d hcomm
-  let P : ℕ → Prop := fun n =>
-    ∃ f g : (ℕ × ℕ) →₀ ℂ, f ≠ 0 ∧ totalDeg f = n ∧ w * evalWeyl x d f = evalWeyl x d g
-  have hexP : ∃ n, P n := by
-    obtain ⟨a, ha, b, hb, hb0, hwb⟩ := hfrac w
-    obtain ⟨g, rfl⟩ := mem_range_evalWeyl_of_mem_adjoin x d hcomm ha
-    obtain ⟨f, rfl⟩ := mem_range_evalWeyl_of_mem_adjoin x d hcomm hb
-    refine ⟨totalDeg f, f, g, ?_, rfl, ?_⟩
-    · intro hf0; exact hb0 (by rw [hf0, evalWeyl_zero])
-    · rw [hwb, mul_assoc, inv_mul_cancel₀ hb0, mul_one]
-  let n₀ := Nat.find hexP
-  obtain ⟨f, g, hf0, hdegf, hwg⟩ := Nat.find_spec hexP
-  have hn₀ : n₀ = 0 := by
-    by_contra hne0
-    have hpos : 0 < totalDeg f := by omega
-    rcases exists_deriv_ne_zero hpos with hd | hx
-    · have hlt : totalDeg (derivD f) < n₀ := by
-        have := totalDeg_derivD_lt hpos; omega
-      refine Nat.find_min hexP hlt ⟨derivD f, derivD g, hd, rfl, ?_⟩
-      rw [evalWeyl_derivD x d hcomm, evalWeyl_derivD x d hcomm, mul_sub, ← mul_assoc, hwg]
-      congr 1
-      calc w * (x * evalWeyl x d f)
-          = (w * x) * evalWeyl x d f := by rw [mul_assoc]
-        _ = (x * w) * evalWeyl x d f := by rw [hw x]
-        _ = x * (w * evalWeyl x d f) := by rw [mul_assoc]
-        _ = x * evalWeyl x d g := by rw [hwg]
-    · have hlt : totalDeg (derivX f) < n₀ := by
-        have := totalDeg_derivX_lt hpos; omega
-      refine Nat.find_min hexP hlt ⟨derivX f, derivX g, hx, rfl, ?_⟩
-      rw [evalWeyl_derivX x d hcomm, evalWeyl_derivX x d hcomm, mul_sub,
-        ← mul_assoc w (evalWeyl x d f) d, hwg]
-      congr 1
-      calc w * (d * evalWeyl x d f)
-          = (w * d) * evalWeyl x d f := by rw [mul_assoc]
-        _ = (d * w) * evalWeyl x d f := by rw [hw d]
-        _ = d * (w * evalWeyl x d f) := by rw [mul_assoc]
-        _ = d * evalWeyl x d g := by rw [hwg]
-  have hdegf0 : totalDeg f = 0 := hdegf.trans hn₀
-  have hfeq : evalWeyl x d f = algebraMap ℂ D (f (0, 0)) := evalWeyl_of_totalDeg_eq_zero x d hdegf0
-  have hc0 : f (0, 0) ≠ 0 := by
+  obtain ⟨a, ha, b, hb, hbne, hzab⟩ := hfrac z
+  obtain ⟨f₀, hf₀⟩ := mem_range_weylEval_of_mem_adjoin hcomm ha
+  obtain ⟨g₀, hg₀⟩ := mem_range_weylEval_of_mem_adjoin hcomm hb
+  have hg₀_ne : g₀ ≠ 0 := by
     intro h0
-    have hev0 : evalWeyl x d f = 0 := by rw [hfeq, h0, map_zero]
-    exact hf0 (hinj (hev0.trans (evalWeyl_zero x d).symm))
-  let h : (ℕ × ℕ) →₀ ℂ := (f (0, 0))⁻¹ • g
-  have hwh : w = evalWeyl x d h := by
-    rw [evalWeyl_smul, ← hwg, hfeq, ← mul_assoc, Algebra.commutes (f (0, 0))⁻¹ w, mul_assoc,
-      ← map_mul, inv_mul_cancel₀ hc0, map_one, mul_one]
-  have hdh : derivD h = 0 := by
-    apply hinj
-    rw [evalWeyl_zero, evalWeyl_derivD x d hcomm, ← hwh, hw x, sub_self]
-  have hxh : derivX h = 0 := by
-    apply hinj
-    rw [evalWeyl_zero, evalWeyl_derivX x d hcomm, ← hwh, hw d, sub_self]
-  have hdegh0 : totalDeg h = 0 := by
-    by_contra hne
-    rcases exists_deriv_ne_zero (Nat.pos_of_ne_zero hne) with hd | hx
-    · exact hd hdh
-    · exact hx hxh
-  exact ⟨h (0, 0), hwh.trans (evalWeyl_of_totalDeg_eq_zero x d hdegh0)⟩
+    rw [h0, map_zero] at hg₀
+    exact hbne hg₀.symm
+  have hzb : z * weylEval x d g₀ = weylEval x d f₀ := by
+    rw [hg₀, hf₀, hzab, mul_assoc, inv_mul_cancel₀ hbne, mul_one]
+  let P : ℕ → Prop := fun N =>
+    ∃ f g : (ℕ × ℕ) →₀ ℂ, g ≠ 0 ∧ totalDeg g = N ∧ z * weylEval x d g = weylEval x d f
+  have hP : ∃ N, P N := ⟨totalDeg g₀, f₀, g₀, hg₀_ne, rfl, hzb⟩
+  let N := Nat.find hP
+  obtain ⟨f, g, hg_ne, hg_deg, hzg⟩ := Nat.find_spec hP
+  have hN0 : N = 0 := by
+    by_contra hNne
+    have hpos : 0 < totalDeg g := by omega
+    by_cases hsx : shiftX g ≠ 0
+    · have hlt : totalDeg (shiftX g) < Nat.find hP := by
+        rw [← hg_deg]
+        exact totalDeg_shiftX_lt hpos
+      have hcomm_eq : z * weylEval x d (shiftX g) = weylEval x d (shiftX f) := by
+        rw [weylEval_shiftX hcomm, weylEval_shiftX hcomm, mul_sub, ← mul_assoc, hz d,
+          mul_assoc, hzg, ← mul_assoc, hzg]
+      exact Nat.find_min hP hlt ⟨shiftX f, shiftX g, hsx, rfl, hcomm_eq⟩
+    · push Not at hsx
+      have hsd : shiftD g ≠ 0 := by
+        intro hsd0
+        have h0 := totalDeg_eq_zero_of_shifts_eq_zero hsx hsd0
+        omega
+      have hlt : totalDeg (shiftD g) < Nat.find hP := by
+        rw [← hg_deg]
+        exact totalDeg_shiftD_lt hpos
+      have hcomm_eq : z * weylEval x d (shiftD g) = weylEval x d (shiftD f) := by
+        rw [weylEval_shiftD hcomm, weylEval_shiftD hcomm, mul_sub, ← mul_assoc, hzg,
+          ← mul_assoc, hz x, mul_assoc, hzg]
+      exact Nat.find_min hP hlt ⟨shiftD f, shiftD g, hsd, rfl, hcomm_eq⟩
+  have hg0 : totalDeg g = 0 := by omega
+  have hg_single : g = Finsupp.single (0, 0) (g (0, 0)) :=
+    eq_single_zero_of_totalDeg_eq_zero hg0
+  set β : ℂ := g (0, 0)
+  have hβ_ne : β ≠ 0 := by
+    intro h0
+    apply hg_ne
+    rw [hg_single, h0, Finsupp.single_zero]
+  have hwg : weylEval x d g = algebraMap ℂ D β := by
+    rw [hg_single, weylEval_single, pow_zero, pow_zero, mul_one, Algebra.algebraMap_eq_smul_one]
+  let h : (ℕ × ℕ) →₀ ℂ := β⁻¹ • f
+  have hzh : z = weylEval x d h := by
+    have h1 : z * algebraMap ℂ D β = weylEval x d f := by rwa [hwg] at hzg
+    calc z = z * (algebraMap ℂ D β * algebraMap ℂ D β⁻¹) := by
+          rw [← map_mul, mul_inv_cancel₀ hβ_ne, map_one, mul_one]
+      _ = (z * algebraMap ℂ D β) * algebraMap ℂ D β⁻¹ := by rw [mul_assoc]
+      _ = weylEval x d f * algebraMap ℂ D β⁻¹ := by rw [h1]
+      _ = algebraMap ℂ D β⁻¹ * weylEval x d f := (Algebra.commutes β⁻¹ _).symm
+      _ = β⁻¹ • weylEval x d f := by rw [Algebra.smul_def]
+      _ = weylEval x d h := by simp [h]
+  have hshx : shiftX h = 0 := by
+    apply weylEval_eq_zero_imp hcomm (totalDeg (shiftX h)) (shiftX h) le_rfl
+    rw [weylEval_shiftX hcomm, ← hzh, ← hz d, sub_self]
+  have hshd : shiftD h = 0 := by
+    apply weylEval_eq_zero_imp hcomm (totalDeg (shiftD h)) (shiftD h) le_rfl
+    rw [weylEval_shiftD hcomm, ← hzh, hz x, sub_self]
+  have hh0 : totalDeg h = 0 := totalDeg_eq_zero_of_shifts_eq_zero hshx hshd
+  have hh_single : h = Finsupp.single (0, 0) (h (0, 0)) :=
+    eq_single_zero_of_totalDeg_eq_zero hh0
+  have hwh : weylEval x d h = algebraMap ℂ D (h (0, 0)) := by
+    calc weylEval x d h = weylEval x d (Finsupp.single (0, 0) (h (0, 0))) :=
+          congrArg (weylEval x d) hh_single
+      _ = h (0, 0) • (x ^ 0 * d ^ 0) := weylEval_single x d 0 0 (h (0, 0))
+      _ = algebraMap ℂ D (h (0, 0)) := by
+          rw [pow_zero, pow_zero, mul_one, Algebra.algebraMap_eq_smul_one]
+  exact ⟨h (0, 0), hzh.trans hwh⟩
 
-private lemma algEquiv_pow_inner (g : D ≃ₐ[ℂ] D) (c : D)
-    (hg : ∀ z : D, g z = c * z * c⁻¹) :
-    ∀ k : ℕ, ∀ z : D, (g ^ k) z = c ^ k * z * (c ^ k)⁻¹ := by
-  intro k
-  induction k with
-  | zero =>
-    intro z
+private lemma exists_eq_algebraMap_of_aeval_eq_zero {c : D} :
+    ∀ (k : ℕ) (p : Polynomial ℂ),
+      p.natDegree ≤ k → p ≠ 0 → Polynomial.aeval c p = 0 →
+      ∃ α : ℂ, c = algebraMap ℂ D α
+  | 0, p, hdeg, hpne, hpeval => by
+    have h0 : p.natDegree = 0 := Nat.eq_zero_of_le_zero hdeg
+    have hpC : p = Polynomial.C (p.coeff 0) := Polynomial.eq_C_of_natDegree_eq_zero h0
+    have hcne : p.coeff 0 ≠ 0 := by
+      intro hc0
+      apply hpne
+      rw [hpC, hc0, map_zero]
+    rw [hpC, Polynomial.aeval_C] at hpeval
+    exact absurd ((RingHom.injective (algebraMap ℂ D)) (by simpa using hpeval)) hcne
+  | k + 1, p, hdeg, hpne, hpeval => by
+    by_cases h0 : p.natDegree = 0
+    · exact exists_eq_algebraMap_of_aeval_eq_zero 0 p (by omega) hpne hpeval
+    · have hdeg_ne : p.degree ≠ 0 := by
+        intro hd0
+        exact h0 (Polynomial.natDegree_eq_zero_iff_degree_le_zero.mpr (le_of_eq hd0))
+      obtain ⟨α, hroot⟩ := IsAlgClosed.exists_root p hdeg_ne
+      obtain ⟨q, hpq⟩ := Polynomial.dvd_iff_isRoot.mpr hroot
+      have hqne : q ≠ 0 := by
+        intro hq0
+        rw [hq0, mul_zero] at hpq
+        exact hpne hpq
+      have hlin_ne : Polynomial.X - Polynomial.C α ≠ 0 := Polynomial.X_sub_C_ne_zero α
+      have hqdeg : q.natDegree ≤ k := by
+        have hmul : p.natDegree = (Polynomial.X - Polynomial.C α).natDegree + q.natDegree := by
+          rw [hpq, Polynomial.natDegree_mul hlin_ne hqne]
+        rw [Polynomial.natDegree_X_sub_C] at hmul
+        omega
+      have hmul_eval : (c - algebraMap ℂ D α) * Polynomial.aeval c q = 0 := by
+        have h := congrArg (Polynomial.aeval c) hpq
+        rw [hpeval, map_mul, map_sub, Polynomial.aeval_X, Polynomial.aeval_C] at h
+        exact h.symm
+      rcases mul_eq_zero.mp hmul_eval with hleft | hright
+      · exact ⟨α, sub_eq_zero.mp hleft⟩
+      · exact exists_eq_algebraMap_of_aeval_eq_zero k q hqdeg hqne hright
+
+private lemma algEquiv_pow_inner {g : D ≃ₐ[ℂ] D} {c : D} (hc : c ≠ 0)
+    (hinner : ∀ z : D, g z = c * z * c⁻¹) :
+    ∀ k : ℕ, ∀ z : D, (g ^ k) z = c ^ k * z * (c ^ k)⁻¹
+  | 0, z => by
     simp
-  | succ k ih =>
-    intro z
-    rw [pow_succ', AlgEquiv.mul_apply, hg, ih, pow_succ', mul_inv_rev]
+  | k + 1, z => by
+    have ih := algEquiv_pow_inner hc hinner k
+    change ((g ^ k) * g) z = c ^ (k + 1) * z * (c ^ (k + 1))⁻¹
+    rw [AlgEquiv.mul_apply, hinner, ih, pow_succ, mul_inv_rev]
     simp only [mul_assoc]
 
 end WeylAlgebra
 
-end OMA.Proof_mo_458772_R1_H2
+end OMA.P_mo_458772_R1_H2
 
 theorem OMA.solution : OMA.R_mo_458772_R1.H2 := by
-  intro D _ _ hD g n hn hgn ⟨c, hc0, hg⟩
+  intro D _ _ hD g n hn hgn ⟨c, hc, hinner⟩
   have hcn_comm : ∀ z : D, c ^ n * z = z * c ^ n := by
     intro z
-    have h1 := OMA.Proof_mo_458772_R1_H2.algEquiv_pow_inner g c hg n z
-    rw [hgn, AlgEquiv.one_apply] at h1
-    have hcn0 : c ^ n ≠ 0 := pow_ne_zero n hc0
-    calc c ^ n * z = c ^ n * z * (c ^ n)⁻¹ * c ^ n := by
-          rw [mul_assoc, inv_mul_cancel₀ hcn0, mul_one]
+    have hpow := OMA.P_mo_458772_R1_H2.algEquiv_pow_inner hc hinner n z
+    rw [hgn] at hpow
+    have h1 : z = c ^ n * z * (c ^ n)⁻¹ := hpow
+    have hcn_ne : c ^ n ≠ 0 := pow_ne_zero n hc
+    calc c ^ n * z = (c ^ n * z * (c ^ n)⁻¹) * c ^ n := by
+          rw [mul_assoc, inv_mul_cancel₀ hcn_ne, mul_one]
       _ = z * c ^ n := by rw [← h1]
-  obtain ⟨μ, hμ⟩ := OMA.Proof_mo_458772_R1_H2.center_eq_scalars hD hcn_comm
-  have hμ0 : μ ≠ 0 := by
-    intro h0
-    have : c ^ n = 0 := by rw [hμ, h0, map_zero]
-    exact pow_ne_zero n hc0 this
-  obtain ⟨lam, hlam⟩ := IsAlgClosed.exists_pow_nat_eq μ hn
-  have hlam0 : lam ≠ 0 := by
-    intro h0
-    rw [h0, zero_pow (Nat.ne_of_gt hn)] at hlam
-    exact hμ0 hlam.symm
-  let u : D := algebraMap ℂ D lam⁻¹ * c
-  have hun : u ^ n = 1 := by
-    have hcomm_u : Commute (algebraMap ℂ D lam⁻¹) c := Algebra.commutes lam⁻¹ c
-    rw [hcomm_u.mul_pow, ← map_pow, hμ, ← map_mul, inv_pow, hlam, inv_mul_cancel₀ hμ0, map_one]
-  let P : Polynomial ℂ := Polynomial.X ^ n - 1
-  have hPmonic : P.Monic := Polynomial.monic_X_pow_sub_C 1 (Nat.ne_of_gt hn)
-  have hPsplits : P.Splits := IsAlgClosed.splits P
-  have hPeq : P = (P.roots.map fun r => Polynomial.X - Polynomial.C r).prod := by
-    have h := hPsplits.eq_prod_roots
-    rw [hPmonic.leadingCoeff, map_one, one_mul] at h
-    exact h
-  let L : List ℂ := P.roots.toList
-  have hPList : P = (L.map fun r => Polynomial.X - Polynomial.C r).prod := by
-    rw [hPeq]
-    have hcoe : (L : Multiset ℂ) = P.roots := Multiset.coe_toList P.roots
-    rw [← hcoe, Multiset.map_coe, Multiset.prod_coe]
-  have haeval0 : Polynomial.aeval u P = 0 := by
-    simp [P, hun]
-  rw [hPList, map_list_prod, List.map_map] at haeval0
-  obtain ⟨a, ha, ha0⟩ := OMA.Proof_mo_458772_R1_H2.list_prod_eq_zero_of_divisionRing haeval0
-  obtain ⟨r, -, rfl⟩ := List.mem_map.mp ha
-  simp only [Function.comp_apply, map_sub, Polynomial.aeval_X, Polynomial.aeval_C,
-    sub_eq_zero] at ha0
-  have hc_scalar : c = algebraMap ℂ D (lam * r) := by
-    rw [map_mul, ← ha0]
-    dsimp only [u]
-    rw [← mul_assoc, ← map_mul, mul_inv_cancel₀ hlam0, map_one, one_mul]
+  obtain ⟨l, hcl⟩ := OMA.P_mo_458772_R1_H2.center_eq_scalars hD hcn_comm
+  let p : Polynomial ℂ := Polynomial.X ^ n - Polynomial.C l
+  have hpne : p ≠ 0 := by
+    intro hp0
+    have hcoeff := congrArg (fun q : Polynomial ℂ => q.coeff n) hp0
+    simp only [p, Polynomial.coeff_sub, Polynomial.coeff_X_pow_self, Polynomial.coeff_C,
+      Polynomial.coeff_zero, show n ≠ 0 by omega, ↓reduceIte, sub_zero] at hcoeff
+    exact one_ne_zero hcoeff
+  have hpeval : Polynomial.aeval c p = 0 := by
+    simp [p, hcl]
+  obtain ⟨α, rfl⟩ :=
+    OMA.P_mo_458772_R1_H2.exists_eq_algebraMap_of_aeval_eq_zero p.natDegree p le_rfl hpne hpeval
   ext z
-  rw [hg z, AlgEquiv.one_apply, hc_scalar, Algebra.commutes (lam * r) z, mul_assoc,
-    ← hc_scalar, mul_inv_cancel₀ hc0, mul_one]
+  rw [hinner z]
+  change algebraMap ℂ D α * z * (algebraMap ℂ D α)⁻¹ = z
+  rw [Algebra.commutes α z, mul_assoc, mul_inv_cancel₀ hc, mul_one]

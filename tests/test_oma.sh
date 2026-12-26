@@ -393,6 +393,8 @@ for outcome in created long-created missing closed merged merged-on-main merged-
         CLOSED_PR_TIP="$tip" CLOSED_PR_STATE=merged tools/oma.sh submit "$id" 2>&1); RC=$?
       check "submit: an edited file cannot claim the merged receipt for its earlier version" \
         '[[ $RC != 0 && "$OUT" == *"already on upstream main"* && -f ".oma/leases/$id" && ! -s "$T/edited-history" ]]'
+      check "submit: a proof not shorter than main's says that nothing was sent, and the next step" \
+        '[[ "$OUT" == *"A replacement must be at least 5% and 20 characters shorter. Nothing was sent. Shorten it and submit again, or take another problem: tools/oma.sh release $id other, then tools/oma.sh next"* ]]'
       git restore -- "$file"
       OUT=$(UPSTREAM_PROOF="$file" UPSTREAM_PROOF_PATH="$file" CLOSED_PR_TIP="$tip" \
         CLOSED_PR_STATE=merged EXISTING_PR_FILE=proofs/something-else.lean tools/oma.sh submit "$id" 2>&1); RC=$?
@@ -509,6 +511,16 @@ OUT="$(tools/oma.sh reduce $PID 2>&1)"
 check "reduce: writes R1" '[ -f "reductions/$PID.R1.lean" ] && grep -q "namespace OMA.R_1" "reductions/$PID.R1.lean"'
 OUT="$(tools/oma.sh reduce $PID 2>&1)"
 check "reduce: next one is R2" '[ -f "reductions/$PID.R2.lean" ] && grep -q "OMA.R_2" "reductions/$PID.R2.lean"'
+# (25 Dec) a number upstream main already has is passed over: a reduction is never replaced. OMA_LINT_BASE: the commit of
+# main the lint compares with (here one whose only file is reductions/<id>.R3.lean); one that cannot be read changes nothing
+RB_TREE=$(printf '100644 blob %s\t%s\n' "$(echo x | git hash-object -w --stdin)" "$PID.R3.lean" | git mktree)
+RB=$(printf '040000 tree %s\treductions\n' "$RB_TREE" | git mktree | xargs git -c user.name=t -c user.email=t@t commit-tree -m base)
+OUT="$(OMA_LINT_BASE=$RB tools/oma.sh reduce $PID 2>&1)"
+check "reduce: a number upstream main already has is passed over (R3 is on main: R4)" \
+  '[ -f "reductions/$PID.R4.lean" ] && [ ! -e "reductions/$PID.R3.lean" ] && grep -q "OMA.R_4" "reductions/$PID.R4.lean" && [[ "$OUT" == *"wrote reductions/$PID.R4.lean"* ]]'
+OUT="$(OMA_LINT_BASE=0000000000000000000000000000000000000001 tools/oma.sh reduce $PID 2>&1)"
+check "reduce: a main that cannot be read changes nothing (the next number of your clone, R3)" '[ -f "reductions/$PID.R3.lean" ] && grep -q "OMA.R_3" "reductions/$PID.R3.lean"'
+rm -f "reductions/$PID.R3.lean" "reductions/$PID.R4.lean"
 rm "reductions/$PID.R2.lean"; : > "$MOCK_LOG"; : > "$GH_LOG"
 OUT="$(tools/oma.sh submit $PID.R1 2>&1)"; RC=$?
 check "submit reduction: succeeds" '[ $RC -eq 0 ]'
@@ -524,11 +536,15 @@ export UPSTREAM_STATEMENT=statements/opg-x.lean PREFLIGHT_LOG="$T/preflight.log"
 OUT="$(tools/oma.sh submit opg-x 2>&1)"; RC=$?
 check "submit statement: blocks a duplicate after one successful lookup" \
   '[ $RC -ne 0 ] && [[ "$OUT" == *"statements/opg-x.lean is already on upstream main"* ]] && [[ $(wc -l < "$PREFLIGHT_LOG") -eq 1 ]] && [ ! -s "$GH_LOG" ] && ! git --git-dir="$T/origin.git" show-ref --verify --quiet refs/heads/oma/opg-x'
+check "submit statement: a duplicate says that nothing was sent, and the next step" \
+  '[[ "$OUT" == *"statements/opg-x.lean is already on upstream main. Nothing was sent. Take another problem: tools/oma.sh release opg-x other, then tools/oma.sh next"* ]]'
 unset UPSTREAM_STATEMENT
 : > "$PREFLIGHT_LOG"
 OUT="$(PREFLIGHT_FAILURES=3 tools/oma.sh submit opg-x 2>&1)"; RC=$?
 check "submit statement: repeated GitHub errors block filing after three attempts" \
   '[ $RC -ne 0 ] && [[ "$OUT" == *"could not verify"* ]] && [[ $(wc -l < "$PREFLIGHT_LOG") -eq 3 ]] && [ ! -s "$GH_LOG" ] && ! git --git-dir="$T/origin.git" show-ref --verify --quiet refs/heads/oma/opg-x'
+check "submit: a lookup that fails says that nothing was sent, that the file is unchanged, and why the check is not skipped" \
+  '[[ "$OUT" == *"try submitting again later (upstream main could not be read after 3 tries, or the check"*"s verdict is not for this file. Nothing was sent and your file is unchanged. This check is never skipped"* ]]'
 : > "$PREFLIGHT_LOG"
 OUT="$(PREFLIGHT_FAILURES=2 tools/oma.sh submit opg-x 2>&1)"; RC=$?
 check "submit statement: retries GitHub errors and files after confirming absence" \

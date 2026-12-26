@@ -1,364 +1,247 @@
 import OMAStatements.S_mo_444978
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_444978
 
-namespace P444978
-
 universe u
-
 variable {M : Type u} [CommSemiring M] [LinearOrder M] [IsStrictOrderedRing M] {E : M → M}
 
-theorem lt_succ (h : IOpenExp M E) {a b : M} (hab : a < b + 1) : a ≤ b := by
+lemma succ_le (h : IOpenExp M E) {a b : M} (hab : a < b) : a + 1 ≤ b := by
+  obtain ⟨c, rfl⟩ := h.sub a b hab.le
+  have hc : 0 < c := pos_of_lt_add_right hab
+  have := h.discrete c hc
+  gcongr
+
+lemma lt_of_lt_succ (h : IOpenExp M E) {a b : M} (hab : a < b + 1) : a ≤ b := by
   by_contra hc
-  push Not at hc
-  obtain ⟨c, rfl⟩ := h.sub b a hc.le
-  have hc0 : 0 < c := by
-    rcases (h.nonneg c).eq_or_lt with h0 | h0
-    · rw [← h0, add_zero] at hc
-      exact absurd hc (lt_irrefl _)
-    · exact h0
-  have : b + 1 ≤ b + c := by
-    have := h.discrete c hc0
-    gcongr
-  exact absurd (lt_of_lt_of_le hab this) (lt_irrefl _)
+  exact absurd (succ_le h (not_le.1 hc)) (not_le.2 hab)
 
-theorem succ_le (h : IOpenExp M E) {a b : M} (hab : a < b) : a + 1 ≤ b := by
-  by_contra hc
-  push Not at hc
-  exact absurd (lt_of_lt_of_le hab (lt_succ h hc)) (lt_irrefl _)
-
-theorem one_le_exp (h : IOpenExp M E) : ∀ x, 1 ≤ E x := by
-  refine h.induction _ (.le (.param 1) (.exp .var)) (by rw [h.exp_zero]) ?_
-  intro x hx
-  rw [h.exp_succ, two_mul]
-  exact le_add_of_le_of_nonneg hx (h.nonneg _)
-
-theorem exp_pos (h : IOpenExp M E) (x : M) : 0 < E x :=
-  lt_of_lt_of_le zero_lt_one (one_le_exp h x)
-
-theorem exp_add (h : IOpenExp M E) (a b : M) : E (a + b) = E a * E b := by
-  refine h.induction (fun b => E (a + b) = E a * E b)
+lemma E_add (h : IOpenExp M E) (a b : M) : E (a + b) = E a * E b := by
+  refine h.induction (fun x => E (a + x) = E a * E x)
     (.eq (.exp (.add (.param a) .var)) (.mul (.param (E a)) (.exp .var))) ?_ ?_ b
   · simp [h.exp_zero]
   · intro x hx
-    show E (a + (x + 1)) = E a * E (x + 1)
-    rw [← add_assoc, h.exp_succ, h.exp_succ, hx]
+    change E (a + (x + 1)) = E a * E (x + 1)
+    have hx' : E (a + x) = E a * E x := hx
+    rw [← add_assoc, h.exp_succ, h.exp_succ, hx']
     ring
 
-theorem succ_le_exp (h : IOpenExp M E) : ∀ x, x + 1 ≤ E x := by
-  refine h.induction _ (.le (.add .var (.param 1)) (.exp .var)) (by simp [h.exp_zero]) ?_
-  intro x hx
-  rw [h.exp_succ, two_mul]
-  exact add_le_add hx (one_le_exp h x)
+lemma lt_E (h : IOpenExp M E) (a : M) : a < E a := by
+  refine not_le.1 (h.induction (fun x => ¬ (E x ≤ x)) (.not (.le (.exp .var) .var)) ?_ ?_ a)
+  · simp [h.exp_zero]
+  · intro x hx
+    have hx' : x < E x := not_le.1 hx
+    refine not_le.2 ?_
+    rw [h.exp_succ, two_mul]
+    exact lt_of_le_of_lt (succ_le h hx') (lt_add_of_pos_left _ (lt_of_le_of_lt (h.nonneg x) hx'))
 
-theorem lt_exp (h : IOpenExp M E) (x : M) : x < E x :=
-  lt_of_lt_of_le (lt_add_one x) (succ_le_exp h x)
+lemma E_pos (h : IOpenExp M E) (a : M) : 0 < E a := lt_of_le_of_lt (h.nonneg a) (lt_E h a)
 
-theorem exp_mono (h : IOpenExp M E) {a b : M} (hab : a ≤ b) : E a ≤ E b := by
+lemma E_mono (h : IOpenExp M E) {a b : M} (hab : a ≤ b) : E a ≤ E b := by
   obtain ⟨c, rfl⟩ := h.sub a b hab
-  rw [exp_add h]
-  exact le_mul_of_one_le_right (h.nonneg _) (one_le_exp h c)
+  rw [E_add h]
+  exact le_mul_of_one_le_right (E_pos h a).le (h.discrete _ (E_pos h c))
 
-theorem lt_of_exp_lt (h : IOpenExp M E) {a b : M} (hab : E a < E b) : a < b := by
+lemma len_ex (h : IOpenExp M E) (a : M) (ha : 0 < a) : ∃ l, E l ≤ a ∧ a < E (l + 1) := by
   by_contra hc
   push Not at hc
-  exact absurd (lt_of_lt_of_le hab (exp_mono h hc)) (lt_irrefl _)
+  have := h.induction (fun x => E x ≤ a) (.le (.exp .var) (.param a))
+    (by rw [h.exp_zero]; exact h.discrete a ha) hc a
+  exact absurd (lt_E h a) (not_lt.2 this)
 
-theorem exists_log (h : IOpenExp M E) {a : M} (ha : 0 < a) :
-    ∃ l, E l ≤ a ∧ a < E (l + 1) := by
+lemma len_le (h : IOpenExp M E) {a l m : M} (h1 : E l ≤ a) (h2 : a < E (m + 1)) : l ≤ m := by
   by_contra hc
-  push Not at hc
-  have key := h.induction (fun l => E l ≤ a) (.le (.exp .var) (.param a))
-    (by simpa [h.exp_zero] using h.discrete a ha) hc a
-  exact absurd (lt_of_lt_of_le (lt_exp h a) key) (lt_irrefl _)
+  exact absurd (lt_of_le_of_lt ((E_mono h (succ_le h (not_le.1 hc))).trans h1) h2) (lt_irrefl _)
 
-theorem exists_div (h : IOpenExp M E) (a : M) {b : M} (hb : 0 < b) :
-    ∃ q r, q * b + r = a ∧ r < b := by
-  have : ∃ q, q * b ≤ a ∧ a < (q + 1) * b := by
+lemma div_ex (h : IOpenExp M E) (a n : M) (hn : 0 < n) : ∃ q r, a = q * n + r ∧ r < n := by
+  have : ∃ q, q * n ≤ a ∧ a < (q + 1) * n := by
     by_contra hc
     push Not at hc
-    have key := h.induction (fun q => q * b ≤ a) (.le (.mul .var (.param b)) (.param a))
+    have h1 := h.induction (fun x => x * n ≤ a) (.le (.mul .var (.param n)) (.param a))
       (by simpa using h.nonneg a) hc (a + 1)
-    have h1 : a + 1 ≤ (a + 1) * b :=
-      le_mul_of_one_le_right (h.nonneg _) (h.discrete b hb)
-    exact absurd (lt_of_lt_of_le (lt_add_one a) (h1.trans key)) (lt_irrefl _)
+    have h2 : a + 1 ≤ (a + 1) * n :=
+      le_mul_of_one_le_right (h.nonneg _) (h.discrete n hn)
+    exact absurd (h2.trans h1) (not_le.2 (lt_add_one a))
   obtain ⟨q, h1, h2⟩ := this
-  obtain ⟨r, hr⟩ := h.sub _ _ h1
-  refine ⟨q, r, hr, ?_⟩
-  rw [← hr, add_mul, one_mul] at h2
+  obtain ⟨r, rfl⟩ := h.sub _ _ h1
+  refine ⟨q, r, rfl, ?_⟩
+  rw [add_mul, one_mul] at h2
   exact lt_of_add_lt_add_left h2
 
-theorem div_aux (h : IOpenExp M E) {q q' r r' e : M} (hr : r < e)
-    (heq : q * e + r = q' * e + r') : q' ≤ q := by
+lemma div_le (h : IOpenExp M E) {n a r c s : M} (hr : r < n)
+    (he : a * n + r = c * n + s) : c ≤ a := by
   by_contra hc
-  push Not at hc
-  have h1 := succ_le h hc
-  have h2 : q * e + r < (q + 1) * e := by
-    rw [add_mul, one_mul]
-    gcongr
-  have h3 : (q + 1) * e ≤ q' * e := mul_le_mul_of_nonneg_right h1 (h.nonneg _)
-  have h4 : q' * e ≤ q' * e + r' := le_add_of_nonneg_right (h.nonneg _)
-  rw [heq] at h2
-  exact absurd (lt_of_lt_of_le h2 (h3.trans h4)) (lt_irrefl _)
+  have h1 := succ_le h (not_le.1 hc)
+  have h2 : (a + 1) * n ≤ c * n := mul_le_mul_of_nonneg_right h1 (h.nonneg n)
+  have h3 : a * n + r < (a + 1) * n := by
+    rw [add_mul, one_mul]; exact add_lt_add_right hr _
+  have h4 : c * n ≤ c * n + s := le_add_of_nonneg_right (h.nonneg s)
+  exact absurd (h3.trans_le (h2.trans h4)) (by rw [he]; exact lt_irrefl _)
 
-theorem div_unique (h : IOpenExp M E) {q q' r r' e : M} (hr : r < e) (hr' : r' < e)
-    (heq : q * e + r = q' * e + r') : q = q' ∧ r = r' := by
-  have h1 : q = q' := le_antisymm (div_aux h hr' heq.symm) (div_aux h hr heq)
-  subst h1
-  exact ⟨rfl, add_left_cancel heq⟩
+end OMA_Helpers
 
-theorem log_unique (h : IOpenExp M E) {a l m : M} (h1 : E l ≤ a) (h2 : a < E (l + 1))
-    (h3 : E m ≤ a) (h4 : a < E (m + 1)) : l = m :=
-  le_antisymm (lt_succ h (lt_of_exp_lt h (lt_of_le_of_lt h1 h4)))
-    (lt_succ h (lt_of_exp_lt h (lt_of_le_of_lt h3 h2)))
-
-open Classical in
-noncomputable def len (E : M → M) (a : M) : M :=
-  if h : ∃ l, E l ≤ a ∧ a < E (l + 1) then h.choose else 0
-
-open Classical in
-noncomputable def tail (E : M → M) (a : M) : M :=
-  if h : ∃ t, E (len E a) + t = a then h.choose else 0
-
-noncomputable def cat (E : M → M) (a b : M) : M := a * E (len E b) + tail E b
-
-theorem len_spec (h : IOpenExp M E) {a : M} (ha : 0 < a) :
-    E (len E a) ≤ a ∧ a < E (len E a + 1) := by
-  have := exists_log h ha
-  unfold len
-  rw [dif_pos this]
-  exact this.choose_spec
-
-theorem len_eq (h : IOpenExp M E) {a l : M} (h1 : E l ≤ a) (h2 : a < E (l + 1)) :
-    len E a = l :=
-  have ha := lt_of_lt_of_le (exp_pos h l) h1
-  log_unique h (len_spec h ha).1 (len_spec h ha).2 h1 h2
-
-theorem tail_spec (h : IOpenExp M E) {a : M} (ha : 0 < a) : E (len E a) + tail E a = a := by
-  have := h.sub _ _ (len_spec h ha).1
-  unfold tail
-  rw [dif_pos this]
-  exact this.choose_spec
-
-theorem tail_lt (h : IOpenExp M E) {a : M} (ha : 0 < a) : tail E a < E (len E a) := by
-  have h1 := (len_spec h ha).2
-  have h2 := tail_spec h ha
-  rw [h.exp_succ, two_mul] at h1
-  have h3 : E (len E a) + tail E a < E (len E a) + E (len E a) := by rw [h2]; exact h1
-  exact lt_of_add_lt_add_left h3
-
-/-- An element given by its length and its tail. -/
-theorem build (h : IOpenExp M E) {l t : M} (ht : t < E l) :
-    0 < E l + t ∧ len E (E l + t) = l ∧ tail E (E l + t) = t := by
-  have h0 : 0 < E l + t := lt_of_lt_of_le (exp_pos h l) (le_add_of_nonneg_right (h.nonneg _))
-  have h1 : len E (E l + t) = l := by
-    refine len_eq h (le_add_of_nonneg_right (h.nonneg _)) ?_
-    rw [h.exp_succ, two_mul]
-    gcongr
-  refine ⟨h0, h1, ?_⟩
-  have := tail_spec h h0
-  rw [h1] at this
-  exact add_left_cancel this
-
-theorem cat_pos (h : IOpenExp M E) {a b : M} (ha : 0 < a) : 0 < cat E a b :=
-  lt_of_lt_of_le (mul_pos ha (exp_pos h _)) (le_add_of_nonneg_right (h.nonneg _))
-
-theorem cat_form (h : IOpenExp M E) {a b : M} (ha : 0 < a) (hb : 0 < b) :
-    cat E a b = E (len E a + len E b) + (tail E a * E (len E b) + tail E b) ∧
-      tail E a * E (len E b) + tail E b < E (len E a + len E b) := by
-  constructor
-  · unfold cat
-    conv_lhs => rw [← tail_spec h ha]
-    rw [exp_add h]
-    ring
-  · have h1 := succ_le h (tail_lt h ha)
-    calc tail E a * E (len E b) + tail E b < tail E a * E (len E b) + E (len E b) := by
-          have := tail_lt h hb
-          gcongr
-      _ = (tail E a + 1) * E (len E b) := by ring
-      _ ≤ E (len E a) * E (len E b) := mul_le_mul_of_nonneg_right h1 (h.nonneg _)
-      _ = _ := (exp_add h _ _).symm
-
-theorem len_cat (h : IOpenExp M E) {a b : M} (ha : 0 < a) (hb : 0 < b) :
-    len E (cat E a b) = len E a + len E b := by
-  obtain ⟨h1, h2⟩ := cat_form h ha hb
-  rw [h1]
-  exact (build h h2).2.1
-
-theorem tail_cat (h : IOpenExp M E) {a b : M} (ha : 0 < a) (hb : 0 < b) :
-    tail E (cat E a b) = tail E a * E (len E b) + tail E b := by
-  obtain ⟨h1, h2⟩ := cat_form h ha hb
-  rw [h1]
-  exact (build h h2).2.2
-
-theorem cat_assoc (h : IOpenExp M E) {a b c : M} (_ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
-    cat E (cat E a b) c = cat E a (cat E b c) := by
-  have h1 : cat E a (cat E b c) = a * E (len E b + len E c) +
-      (tail E b * E (len E c) + tail E c) := by
-    rw [← len_cat h hb hc, ← tail_cat h hb hc]
-    rfl
-  rw [h1, exp_add h]
-  unfold cat
-  ring
-
-theorem cat_inj (h : IOpenExp M E) {a b c d : M} (hb : 0 < b) (hd : 0 < d)
-    (hl : len E b = len E d) (heq : cat E a b = cat E c d) : a = c ∧ b = d := by
-  have h1 := tail_lt h hb
-  have h2 := tail_lt h hd
-  unfold cat at heq
-  rw [hl] at h1 heq
-  obtain ⟨h3, h4⟩ := div_unique h h1 h2 heq
-  refine ⟨h3, ?_⟩
-  rw [← tail_spec h hb, ← tail_spec h hd, hl, h4]
-
-theorem exists_cut (h : IOpenExp M E) {a i j : M} (ha : 0 < a) (hij : i + j = len E a) :
-    ∃ b c, 0 < b ∧ 0 < c ∧ len E b = i ∧ len E c = j ∧ cat E b c = a := by
-  obtain ⟨q, r, h1, h2⟩ := exists_div h a (exp_pos h j)
-  obtain ⟨h3, h4, h5⟩ := build h h2
-  have hq : 0 < q := by
-    rcases (h.nonneg q).eq_or_lt with h0 | h0
-    · exfalso
-      rw [← h0, zero_mul, zero_add] at h1
-      have h6 : E j ≤ E (len E a) := exp_mono h (by
-        rw [← hij]
-        exact le_add_of_nonneg_left (h.nonneg _))
-      rw [h1] at h2
-      exact absurd (lt_of_lt_of_le h2 (h6.trans (len_spec h ha).1)) (lt_irrefl _)
-    · exact h0
-  have hc : cat E q (E j + r) = a := by
-    unfold cat
-    rw [h4, h5, h1]
-  refine ⟨q, E j + r, hq, h3, ?_, h4, hc⟩
-  have h6 := len_cat h hq h3
-  rw [hc, h4, ← hij] at h6
-  exact (add_right_cancel h6).symm
-
-theorem editor (h : IOpenExp M E) {a b c d : M} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
-    (hd : 0 < d) (heq : cat E a b = cat E c d) (hl : len E b ≤ len E d) :
-    ∃ w, 0 < w ∧ cat E c w = a ∧ cat E w b = d := by
-  obtain ⟨k, hk⟩ := h.sub _ _ hl
-  obtain ⟨w, e, hw, he, -, h2, h3⟩ := exists_cut h hd ((add_comm k _).trans hk)
-  rw [← h3, ← cat_assoc h hc hw he] at heq
-  obtain ⟨h4, h5⟩ := cat_inj h hb he h2.symm heq
-  exact ⟨w, hw, h4.symm, by rw [h5, h3]⟩
-
-theorem exp_one (h : IOpenExp M E) : E 1 = 2 := by
-  have := h.exp_succ 0
-  rwa [zero_add, h.exp_zero, mul_one] at this
-
-theorem len_zero (h : IOpenExp M E) {a : M} (ha : 0 < a) (hl : len E a = 0) : a = 1 := by
-  have h1 := (len_spec h ha).2
-  rw [hl, zero_add, exp_one h, ← one_add_one_eq_two] at h1
-  exact le_antisymm (lt_succ h h1) (h.discrete a ha)
-
-theorem len_one (h : IOpenExp M E) : len E (1 : M) = 0 :=
-  len_eq h (by rw [h.exp_zero]) (by
-    rw [zero_add, exp_one h, ← one_add_one_eq_two]
-    exact lt_add_one 1)
-
-theorem tail_one (h : IOpenExp M E) : tail E (1 : M) = 0 := by
-  have := tail_spec h (zero_lt_one (α := M))
-  rw [len_one h, h.exp_zero] at this
-  exact add_left_cancel (this.trans (add_zero 1).symm)
-
-theorem three_eq : (3 : M) = 2 + 1 := two_add_one_eq_three.symm
-
-theorem len_two (h : IOpenExp M E) : len E (2 : M) = 1 :=
-  len_eq h (by rw [exp_one h]) (by
-    rw [h.exp_succ, exp_one h, two_mul]
-    exact lt_add_of_pos_left _ two_pos)
-
-theorem len_three (h : IOpenExp M E) : len E (3 : M) = 1 :=
-  len_eq h (by
-    rw [exp_one h, three_eq]
-    exact (lt_add_one _).le) (by
-    rw [h.exp_succ, exp_one h, two_mul, three_eq]
-    have : (1 : M) < 2 := one_lt_two
-    gcongr)
-
-theorem letters (h : IOpenExp M E) {a : M} (ha : 0 < a) (hl : len E a = 1) : a = 2 ∨ a = 3 := by
-  obtain ⟨h1, h2⟩ := len_spec h ha
-  rw [hl, exp_one h] at h1
-  rw [hl, h.exp_succ, exp_one h, two_mul] at h2
-  have h3 : a < (2 + 1) + 1 := by
-    rw [add_assoc, one_add_one_eq_two]
-    exact h2
-  have h4 := lt_succ h h3
-  rcases h4.eq_or_lt with h5 | h5
-  · right
-    rw [h5, three_eq]
-  · left
-    exact le_antisymm (lt_succ h h5) h1
-
-theorem eq_zero_or (h : IOpenExp M E) {a b : M} (hab : a + b = 1) : a = 0 ∨ b = 0 := by
-  rcases (h.nonneg a).eq_or_lt with h0 | h0
-  · exact Or.inl h0.symm
-  · right
-    have h1 := h.discrete a h0
-    refine le_antisymm ?_ (h.nonneg b)
-    have : 1 + b ≤ 1 + 0 := by
-      rw [add_zero]
-      conv_rhs => rw [← hab]
-      gcongr
-    exact le_of_add_le_add_left this
-
-end P444978
-
-open P444978 in
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_444978.main := by
   intro M _ _ _ E h
-  refine ⟨exp_add h, lt_exp h, len E, cat E, fun a ha => len_spec h ha, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_⟩
-  · intro a b ha hb
-    refine ⟨cat_pos h ha, ?_⟩
-    conv_rhs => rw [← tail_spec h hb]
-    unfold P444978.cat
-    rw [tail_spec h hb, add_assoc, add_comm (tail E b), tail_spec h hb]
-  · intro a b ha hb
-    exact len_cat h ha hb
+  refine ⟨E_add h, lt_E h, ?_⟩
+  have hl : ∀ a : M, ∃ l, 0 < a → E l ≤ a ∧ a < E (l + 1) := fun a => by
+    by_cases ha : 0 < a
+    · obtain ⟨l, hl⟩ := len_ex h a ha
+      exact ⟨l, fun _ => hl⟩
+    · exact ⟨0, fun h => absurd h ha⟩
+  choose len hlen using hl
+  have hr : ∀ b : M, ∃ r, 0 < b → b = E (len b) + r ∧ r < E (len b) := fun b => by
+    by_cases hb : 0 < b
+    · obtain ⟨r, hr⟩ := h.sub _ _ (hlen b hb).1
+      refine ⟨r, fun _ => ⟨hr.symm, ?_⟩⟩
+      have := (hlen b hb).2
+      rw [← hr, h.exp_succ, two_mul, hr] at this
+      nth_rewrite 1 [← hr] at this
+      exact lt_of_add_lt_add_left this
+    · exact ⟨0, fun h => absurd h hb⟩
+  choose res hres using hr
+  have len_eq : ∀ a l, E l ≤ a → a < E (l + 1) → len a = l := fun a l h1 h2 => by
+    have ha := lt_of_lt_of_le (E_pos h l) h1
+    exact le_antisymm (len_le h (hlen a ha).1 h2) (len_le h h1 (hlen a ha).2)
+  obtain ⟨cat, hcat⟩ : ∃ cat : M → M → M, ∀ a b, cat a b = a * E (len b) + res b :=
+    ⟨fun a b => a * E (len b) + res b, fun _ _ => rfl⟩
+  have cpos : ∀ a b, 0 < a → 0 < cat a b := fun a b ha => by
+    rw [hcat]
+    exact add_pos_of_pos_of_nonneg (mul_pos ha (E_pos h _)) (h.nonneg _)
+  have ceq : ∀ a b, 0 < b → cat a b + E (len b) = a * E (len b) + b := fun a b hb => by
+    rw [hcat]
+    nth_rewrite 5 [(hres b hb).1]
+    ring
+  have clen : ∀ a b, 0 < a → 0 < b → len (cat a b) = len a + len b := fun a b ha hb => by
+    apply len_eq
+    · rw [E_add h, hcat]
+      exact (mul_le_mul_of_nonneg_right (hlen a ha).1 (h.nonneg _)).trans
+        (le_add_of_nonneg_right (h.nonneg _))
+    · have e : len a + len b + 1 = (len a + 1) + len b := by ring
+      rw [e, E_add h, hcat]
+      refine lt_of_lt_of_le ?_
+        (mul_le_mul_of_nonneg_right (succ_le h (hlen a ha).2) (h.nonneg _))
+      rw [add_mul, one_mul]
+      exact add_lt_add_right (hres b hb).2 _
+  have E1 : E 1 = 2 := by
+    have := h.exp_succ 0
+    rwa [zero_add, h.exp_zero, mul_one] at this
+  have E2 : E (1 + 1) = 4 := by rw [h.exp_succ, E1]; norm_num
+  have len1 : len 1 = 0 := len_eq 1 0 (by rw [h.exp_zero]) (by rw [zero_add, E1]; norm_num)
+  have len0 : ∀ a, 0 < a → len a = 0 → a = 1 := fun a ha h0 => by
+    have := (hlen a ha).2
+    rw [h0, zero_add, E1, ← one_add_one_eq_two] at this
+    exact le_antisymm (lt_of_lt_succ h this) (h.discrete a ha)
+  have assoc : ∀ a b c, 0 < a → 0 < b → 0 < c → cat (cat a b) c = cat a (cat b c) := by
+    intro a b c ha hb hc
+    have h1 := ceq (cat a b) c hc
+    have h2 := ceq a b hb
+    have h3 := ceq a (cat b c) (cpos b c hb)
+    have h4 := ceq b c hc
+    rw [clen b c hb hc, E_add h] at h3
+    generalize cat (cat a b) c = X at *
+    generalize cat a (cat b c) = Y at *
+    generalize cat a b = U at *
+    generalize cat b c = V at *
+    generalize E (len b) = L at *
+    generalize E (len c) = N at *
+    apply add_right_cancel (b := N + L * N)
+    calc X + (N + L * N) = (X + N) + L * N := by ring
+      _ = (U + L) * N + c := by rw [h1]; ring
+      _ = a * (L * N) + (b * N + c) := by rw [h2]; ring
+      _ = (a * (L * N) + V) + N := by rw [← h4]; ring
+      _ = Y + (N + L * N) := by rw [← h3]; ring
+  have inj : ∀ a b c d, 0 < b → 0 < d → len b = len d → cat a b = cat c d → a = c ∧ b = d := by
+    intro a b c d hb hd hl he
+    rw [hcat, hcat, hl] at he
+    have hb' := hres b hb
+    have hd' := hres d hd
+    rw [hl] at hb'
+    have hac : a = c := le_antisymm (div_le h hd'.2 he.symm) (div_le h hb'.2 he)
+    subst hac
+    exact ⟨rfl, hb'.1.trans
+      ((congrArg (fun t => E (len d) + t) (add_left_cancel he)).trans hd'.1.symm)⟩
+  have cut : ∀ a i j, 0 < a → i + j = len a →
+      ∃ p q, 0 < p ∧ 0 < q ∧ len p = i ∧ len q = j ∧ cat p q = a := by
+    intro a i j ha hij
+    obtain ⟨q, r, he, hrn⟩ := div_ex h a (E j) (E_pos h j)
+    have hq : 0 < q := by
+      refine lt_of_le_of_ne (h.nonneg q) (fun h0 => ?_)
+      rw [← h0, zero_mul, zero_add] at he
+      have h1 : E j ≤ a := (E_mono h (by rw [← hij]; exact le_add_of_nonneg_left (h.nonneg i))).trans
+        (hlen a ha).1
+      exact absurd h1 (not_le.2 (he ▸ hrn))
+    have hp : 0 < E j + r := add_pos_of_pos_of_nonneg (E_pos h j) (h.nonneg r)
+    have hlp : len (E j + r) = j := by
+      apply len_eq
+      · exact le_add_of_nonneg_right (h.nonneg r)
+      · rw [h.exp_succ, two_mul]; exact add_lt_add_right hrn _
+    have hc : cat q (E j + r) = a := by
+      have := ceq q (E j + r) hp
+      rw [hlp] at this
+      apply add_right_cancel (b := E j)
+      rw [this, he]; ring
+    refine ⟨q, E j + r, hq, hp, ?_, hlp, hc⟩
+    have := clen q (E j + r) hq hp
+    rw [hc, hlp, ← hij] at this
+    exact (add_right_cancel this).symm
+  have editor : ∀ a b c d, 0 < a → 0 < b → 0 < c → 0 < d → cat a b = cat c d →
+      len d ≤ len b → ∃ w, 0 < w ∧ cat a w = c ∧ cat w d = b := by
+    intro a b c d ha hb hc hd he hle
+    obtain ⟨k, hk⟩ := h.sub _ _ hle
+    obtain ⟨w, d', hw, hd', -, hl, hcb⟩ := cut b k (len d) hb (by rw [← hk, add_comm])
+    rw [← hcb, ← assoc a w d' ha hw hd'] at he
+    obtain ⟨h1, h2⟩ := inj _ _ _ _ hd' hd hl he
+    exact ⟨w, hw, h1, h2 ▸ hcb⟩
+  refine ⟨len, cat, hlen, fun a b ha hb => ⟨cpos a b ha, ceq a b hb⟩, clen, ?_, assoc,
+    ?_, ⟨by norm_num, by norm_num, by norm_num, ?_⟩, ?_, ?_⟩
   · intro a ha
     constructor
-    · unfold P444978.cat
-      rw [one_mul, tail_spec h ha]
-    · unfold P444978.cat
-      rw [len_one h, tail_one h, h.exp_zero, mul_one, add_zero]
-  · intro a b c ha hb hc
-    exact cat_assoc h ha hb hc
-  · intro a b c d ha hb hc hd heq
-    rcases le_total (len E b) (len E d) with hl | hl
-    · obtain ⟨w, h1, h2⟩ := editor h ha hb hc hd heq hl
-      exact ⟨w, h1, Or.inr h2⟩
-    · obtain ⟨w, h1, h2⟩ := editor h hc hd ha hb heq.symm hl
-      exact ⟨w, h1, Or.inl h2⟩
-  · refine ⟨?_, one_lt_two.ne', ?_, ?_⟩
-    · rw [three_eq]
-      exact (lt_add_one _).ne
-    · rw [three_eq]
-      exact (one_lt_two.trans (lt_add_one _)).ne'
-    · intro a b ha hb hab
-      have h1 : len E a + len E b = 1 := by
-        rw [← len_cat h ha hb]
-        rcases hab with hab | hab
-        · rw [hab, len_two h]
-        · rw [hab, len_three h]
-      rcases eq_zero_or h h1 with h2 | h2
-      · exact Or.inl (len_zero h ha h2)
-      · exact Or.inr (len_zero h hb h2)
-  · intro a ha
-    rcases (h.nonneg (len E a)).eq_or_lt with h0 | h0
-    · exact Or.inl (len_zero h ha h0.symm)
+    · have := ceq 1 a ha
+      rw [one_mul, add_comm] at this
+      exact add_left_cancel this
+    · have := ceq a 1 one_pos
+      rw [len1, h.exp_zero, mul_one] at this
+      exact add_right_cancel this
+  · intro a b c d ha hb hc hd he
+    rcases le_total (len d) (len b) with hle | hle
+    · obtain ⟨w, hw, h1⟩ := editor a b c d ha hb hc hd he hle
+      exact ⟨w, hw, Or.inl h1⟩
+    · obtain ⟨w, hw, h1⟩ := editor c d a b hc hd ha hb he.symm hle
+      exact ⟨w, hw, Or.inr h1⟩
+  · intro a b ha hb hab
+    have hl1 : len (cat a b) = 1 := by
+      rcases hab with e | e <;> rw [e] <;> apply len_eq <;> (first | rw [E1] | rw [E2]) <;> norm_num
+    rw [clen a b ha hb] at hl1
+    by_cases h0 : len a = 0
+    · exact Or.inl (len0 a ha h0)
     · right
-      obtain ⟨i, hi⟩ := h.sub _ _ (h.discrete _ h0)
-      obtain ⟨b, c, hb, hc, -, h2, h3⟩ := exists_cut h ha ((add_comm i 1).trans hi)
+      apply len0 b hb
+      have h1 := h.discrete _ (lt_of_le_of_ne (h.nonneg _) (Ne.symm h0))
+      refine le_antisymm ?_ (h.nonneg _)
+      have h2 : 1 + len b ≤ 1 + 0 := by
+        rw [add_zero]; nth_rewrite 2 [← hl1]; gcongr
+      exact le_of_add_le_add_left h2
+  · intro a ha
+    by_cases h0 : len a = 0
+    · exact Or.inl (len0 a ha h0)
+    · right
+      obtain ⟨i, hi⟩ := h.sub _ _ (h.discrete _ (lt_of_le_of_ne (h.nonneg _) (Ne.symm h0)))
+      obtain ⟨b, p, hb, hp, -, hl, hc⟩ := cut a i 1 ha (by rw [← hi, add_comm])
       refine ⟨b, hb, ?_⟩
-      rcases letters h hc h2 with h4 | h4
-      · left
-        rw [← h4, h3]
+      have h1 := hlen p hp
+      rw [hl, E1, E2] at h1
+      rcases h1.1.eq_or_lt with e | e
+      · left; rw [e, hc]
       · right
-        rw [← h4, h3]
+        have h2 := succ_le h e
+        have h3 : p ≤ 2 + 1 := lt_of_lt_succ h (lt_of_lt_of_eq h1.2 (by norm_num))
+        have h4 : p = 3 := (le_antisymm h3 h2).trans (by norm_num)
+        rw [← h4, hc]
   · intro a i j ha hij
-    obtain ⟨b, c, hb, hc, h1, h2, h3⟩ := exists_cut h ha hij
-    refine ⟨(b, c), ⟨hb, hc, h1, h2, h3⟩, ?_⟩
-    rintro ⟨b', c'⟩ ⟨-, hc', -, h2', h3'⟩
-    obtain ⟨h4, h5⟩ := cat_inj h hc' hc (h2'.trans h2.symm) (h3'.trans h3.symm)
-    exact Prod.ext h4 h5
+    obtain ⟨p, q, hp, hq, h1, h2, h3⟩ := cut a i j ha hij
+    refine ⟨(p, q), ⟨hp, hq, h1, h2, h3⟩, ?_⟩
+    rintro ⟨p', q'⟩ ⟨hp', hq', h1', h2', h3'⟩
+    obtain ⟨e1, e2⟩ := inj p' q' p q hq' hq (h2'.trans h2.symm) (h3'.trans h3.symm)
+    exact Prod.ext e1 e2

@@ -2,135 +2,119 @@ import OMAStatements.S_mo_134699
 
 open OMA.S_mo_134699
 
-namespace OMA.P_mo_134699
-
 variable {K ι : Type} [Field K] [Fintype ι]
 
-lemma tangent_div (d w : ι → K) (a : K) (h : tangent d w) :
-    tangent d (fun j => w j / a) := by
-  unfold tangent at h ⊢
-  simp only [← mul_div_assoc, ← Finset.sum_div, h, zero_div]
+private theorem localForm {x d : ι → K} {k : ι} (hk : x k ≠ 0)
+    {P : ι → ι → K} (h : equations x d P) (i j : ι) :
+    P i j = x k * (x i * chart x P k j - x j * chart x P k i) := by
+  unfold chart
+  field_simp
+  linear_combination h.2.2.1 k i j
 
-lemma pointwise (x d : ι → K) (hx : tangent d x) (k : ι) (hk : x k ≠ 0) :
-    (∀ P, equations x d P ↔ ∃ v, tangent d v ∧ P = wedge x v) ∧
-    (∀ v u, wedge x v = wedge x u ↔ ∃ r : K, ∀ j, v j = u j + r * x j) ∧
-    (∀ P, equations x d P →
-      tangent d (chart x P k) ∧ chart x P k k = 0 ∧
-      (∀ i j, P i j = x k * (x i * chart x P k j - x j * chart x P k i)) ∧
-      (∀ i j, x i ≠ 0 → chart x P i j =
-        x k * (x i * chart x P k j - x j * chart x P k i) / x i ^ 2)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro P
-    constructor
-    · rintro ⟨_, _, hp, hd⟩
-      refine ⟨fun j => P k j / x k, tangent_div d (P k) (x k) (hd k), ?_⟩
-      funext i j
-      dsimp [wedge]
-      field_simp [hk]
-      linear_combination hp k i j
-    · rintro ⟨v, hv, rfl⟩
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · intro i
-        simp [wedge]
-      · intro i j
-        unfold wedge
-        ring
-      · intro i j l
-        unfold wedge
-        ring
-      · intro i
-        have h : (∑ j, d j * wedge x v i j) =
-            x i * (∑ j, d j * v j) - v i * (∑ j, d j * x j) := by
-          rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
-          apply Finset.sum_congr rfl
-          intro j _
-          unfold wedge
-          ring
-        rw [h, show (∑ j, d j * v j) = 0 from hv,
-          show (∑ j, d j * x j) = 0 from hx]
-        ring
-  · intro v u
-    constructor
-    · intro h
-      refine ⟨(v k - u k) / x k, fun j => ?_⟩
-      have he := congrFun (congrFun h k) j
-      unfold wedge at he
-      field_simp [hk]
-      linear_combination he
-    · rintro ⟨r, hr⟩
-      funext i j
+private theorem solve {x d : ι → K} {k : ι} (hk : x k ≠ 0)
+    (hx : tangent d x) (P : ι → ι → K) :
+    equations x d P ↔ ∃ v, tangent d v ∧ P = wedge x v := by
+  constructor
+  · intro h
+    refine ⟨fun j => P k j / x k, ?_, ?_⟩
+    · unfold tangent
+      simp only [← mul_div_assoc, ← Finset.sum_div, h.2.2.2 k, zero_div]
+    · funext i j
       unfold wedge
-      rw [hr i, hr j]
+      field_simp
+      linear_combination h.2.2.1 k i j
+  · rintro ⟨v, hv, rfl⟩
+    unfold tangent at hx hv
+    refine ⟨fun i => sub_self _, ?_, ?_, ?_⟩
+    · intro i j
+      unfold wedge
       ring
-  · rintro P ⟨hdiag, _, hp, hd⟩
-    have hrep : ∀ i j, P i j = x k * (x i * chart x P k j - x j * chart x P k i) := by
-      intro i j
-      have h : x k * P i j = x i * P k j - x j * P k i := by
-        linear_combination hp k i j
-      symm
-      calc
-        _ = x k * (x i * P k j - x j * P k i) / x k ^ 2 := by
-          simp only [chart, sub_div, mul_div_assoc]
-        _ = P i j := by
-          rw [← h]
-          field_simp [hk]
-          <;> ring
-    refine ⟨tangent_div d (P k) (x k ^ 2) (hd k), by simp [chart, hdiag], hrep, ?_⟩
-    intro i j _
-    unfold chart at *
-    rw [← hrep i j]
-
-lemma quad_add (x : ι → K) (c e : Coeff ι K) (i j : ι) :
-    quad x (c + e) i j = quad x c i j + quad x e i j := by
-  simp only [quad, Pi.add_apply, add_mul, Finset.sum_add_distrib]
-
-lemma quad_smul (x : ι → K) (r : K) (c : Coeff ι K) (i j : ι) :
-    quad x (r • c) i j = r * quad x c i j := by
-  simp only [quad, Pi.smul_apply, smul_eq_mul, mul_assoc, Finset.mul_sum]
-
-def solutions (S : Type) (x d : S → ι → K) : Submodule K (Coeff ι K) where
-  carrier := {c | ∀ s, equations (x s) (d s) (quad (x s) c)}
-  zero_mem' := by
-    simp [equations, quad]
-  add_mem' := by
-    intro c e hc he s
-    rcases hc s with ⟨hc₁, hc₂, hc₃, hc₄⟩
-    rcases he s with ⟨he₁, he₂, he₃, he₄⟩
-    refine ⟨fun i => by simp [quad_add, hc₁ i, he₁ i], ?_, ?_, ?_⟩
-    · intro i j
-      simp only [quad_add, hc₂ i j, he₂ i j, neg_add]
     · intro i j k
-      simp only [quad_add]
-      linear_combination hc₃ i j k + he₃ i j k
+      unfold wedge
+      ring
     · intro i
-      simp only [quad_add, mul_add, Finset.sum_add_distrib, hc₄ i, he₄ i, add_zero]
-  smul_mem' := by
-    intro r c hc s
-    rcases hc s with ⟨hc₁, hc₂, hc₃, hc₄⟩
-    refine ⟨fun i => by simp [quad_smul, hc₁ i], ?_, ?_, ?_⟩
-    · intro i j
-      simp only [quad_smul, hc₂ i j, mul_neg]
-    · intro i j k
-      simp only [quad_smul]
-      linear_combination r * hc₃ i j k
-    · intro i
-      simp only [quad_smul, mul_left_comm (d s _), ← Finset.mul_sum, hc₄ i, mul_zero]
+      have e (j : ι) : d j * wedge x v i j =
+          x i * (d j * v j) - v i * (d j * x j) := by unfold wedge; ring
+      simp only [e, Finset.sum_sub_distrib, ← Finset.mul_sum, hx, hv, mul_zero, sub_zero]
 
-end OMA.P_mo_134699
+private theorem closedAdd {x d : ι → K} {P Q : ι → ι → K}
+    (p : equations x d P) (q : equations x d Q) :
+    equations x d (fun i j => P i j + Q i j) := by
+  obtain ⟨a,b,c,e⟩ := p
+  obtain ⟨a',b',c',e'⟩ := q
+  refine ⟨fun i => by simp [a, a'], ?_, ?_, ?_⟩
+  · intro i j
+    linear_combination b i j + b' i j
+  · intro i j k
+    linear_combination c i j k + c' i j k
+  · intro i
+    simp only [mul_add, Finset.sum_add_distrib, e, e', zero_add]
 
-open OMA.P_mo_134699
+private theorem closedScale {x d : ι → K} {P : ι → ι → K}
+    (p : equations x d P) (r : K) :
+    equations x d (fun i j => r * P i j) := by
+  obtain ⟨a,b,c,e⟩ := p
+  refine ⟨fun i => by simp [a], ?_, ?_, ?_⟩
+  · intro i j
+    linear_combination r * b i j
+  · intro i j k
+    linear_combination r * c i j k
+  · intro i
+    simp only [mul_left_comm (d _) r, ← Finset.mul_sum, e, mul_zero]
 
+set_option maxHeartbeats 800000 in
 theorem OMA.solution : type_of% @OMA.S_mo_134699.main := by
   intro K ι _ _
-  refine ⟨pointwise, ?_⟩
-  intro S x d
-  let U := solutions S x d
-  let b := Module.finBasis K U
-  refine ⟨Module.finrank K U, U.subtype.comp b.equivFun.symm.toLinearMap, fun c => ?_⟩
   constructor
-  · intro hc
-    refine ⟨b.equivFun ⟨c, hc⟩, ?_⟩
-    change (b.equivFun.symm (b.equivFun ⟨c, hc⟩) : Coeff ι K) = c
-    rw [LinearEquiv.symm_apply_apply]
-  · rintro ⟨a, rfl⟩
-    exact (b.equivFun.symm a).property
+  · intro x d hx k hk
+    refine ⟨solve hk hx, ?_, ?_⟩
+    · intro v u
+      constructor
+      · intro h
+        refine ⟨(v k - u k) / x k, ?_⟩
+        intro j
+        have e := congrFun (congrFun h k) j
+        unfold wedge at e
+        field_simp
+        linear_combination e
+      · rintro ⟨r,h⟩
+        funext i j
+        unfold wedge
+        rw [h i, h j]
+        ring
+    · intro P hp
+      refine ⟨?_, by simp [chart, hp.1], localForm hk hp, ?_⟩
+      · unfold tangent chart
+        simp only [← mul_div_assoc, ← Finset.sum_div, hp.2.2.2 k, zero_div]
+      · intro i j _
+        exact congrArg (fun t => t / x i ^ 2) (localForm hk hp i j)
+  · intro S x d
+    classical
+    let W : Submodule K (Coeff ι K) :=
+      { carrier := {c | ∀ s, equations (x s) (d s) (quad (x s) c)}
+        zero_mem' := by intro s; simp [equations, quad]
+        add_mem' := by
+          intro a b ha hb s
+          have h := closedAdd (ha s) (hb s)
+          have eq : quad (x s) (a + b) = fun i j => quad (x s) a i j + quad (x s) b i j := by
+            funext i j
+            simp only [quad, Pi.add_apply, add_mul, Finset.sum_add_distrib]
+          rw [eq]
+          exact h
+        smul_mem' := by
+          intro r a ha s
+          have h := closedScale (ha s) r
+          have eq : quad (x s) (r • a) = fun i j => r * quad (x s) a i j := by
+            funext i j
+            simp only [quad, Pi.smul_apply, smul_eq_mul, mul_assoc, Finset.mul_sum]
+          rw [eq]
+          exact h }
+    obtain ⟨n, g, hg⟩ := Module.Finite.exists_fin' K W
+    refine ⟨n, W.subtype.comp g, ?_⟩
+    intro c
+    constructor
+    · intro h
+      obtain ⟨v,hv⟩ := hg ⟨c,h⟩
+      exact ⟨v, congrArg Subtype.val hv⟩
+    · rintro ⟨v,rfl⟩
+      exact (g v).property

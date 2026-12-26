@@ -1,116 +1,74 @@
 import OMAStatements.S_mo_356720
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_356720
 
-private lemma linEq_sub {Div : Type} [AddCommGroup Div] {S : RiemannRochSystem Div}
-    {D₁ D₂ E₁ E₂ : Div}
-    (hD : S.linEq D₁ D₂) (hE : S.linEq E₁ E₂) : S.linEq (D₁ - E₁) (D₂ - E₂) := by
-  simpa [sub_eq_add_neg] using S.linEq_add hD (S.linEq_neg hE)
+variable {Div : Type} [AddCommGroup Div] (S : RiemannRochSystem Div)
 
-private lemma rr_h0_ge_one {Div : Type} [AddCommGroup Div] (S : RiemannRochSystem Div)
-    (D : Div) (hdeg : S.deg D = (S.g : ℤ)) :
-    1 ≤ S.h0 D := by
-  have hrr := S.riemann_roch D
+lemma shift {E X D : Div} : S.linEq (E - D) X ↔ S.linEq E (X + D) := by
+  constructor
+  · intro h
+    have := S.linEq_add h (S.linEq_refl D)
+    rwa [sub_add_cancel] at this
+  · intro h
+    have := S.linEq_add h (S.linEq_refl (-D))
+    rwa [← sub_eq_add_neg, add_neg_cancel_right] at this
+
+lemma pos {D : Div} (h : S.deg D = (S.g : ℤ)) : 1 ≤ S.h0 D := by
+  have := S.riemann_roch D
   omega
 
+lemma uniq {X D : Div} (hd : S.deg (X + D) = (S.g : ℤ)) (h : S.h0 (X + D) = 1) :
+    ∃! E : Div, S.eff E ∧ S.deg E = (S.g : ℤ) ∧ S.linEq (E - D) X := by
+  obtain ⟨E, hE, hl⟩ := (S.exists_eff_iff _).1 h.ge
+  refine ⟨E, ⟨hE, (S.linEq_deg hl).trans hd, (shift S).2 hl⟩, ?_⟩
+  rintro F ⟨hF, -, hFl⟩
+  exact S.unique_eff_of_h0_one _ h hF ((shift S).1 hFl) hE hl
+
+end OMA_Helpers
+
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_356720.main := by
-  intro Div _ S D₀ hD₀
+  intro Div _ S D₀ h₀
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · -- (1) Surjectivity of degree-g effective representatives
-    intro D hD
-    have hdeg : S.deg (D + D₀) = (S.g : ℤ) := by
-      rw [map_add, hD, hD₀, zero_add]
-    have hge : 1 ≤ S.h0 (D + D₀) := rr_h0_ge_one S (D + D₀) hdeg
-    obtain ⟨E, hEeff, hEeq⟩ := (S.exists_eff_iff (D + D₀)).mp hge
-    refine ⟨hge, E, hEeff, ?_, ?_⟩
-    · rw [S.linEq_deg hEeq, hdeg]
-    · have h := linEq_sub hEeq (S.linEq_refl D₀)
-      simpa using h
-  · -- (2) Generic injectivity on {h0(E) = 1}
-    intro E₁ E₂ hE₁ hE₂ hh0
+  · intro D hD
+    have hd : S.deg (D + D₀) = (S.g : ℤ) := by rw [map_add]; omega
+    have hp := pos S hd
+    obtain ⟨E, hE, hl⟩ := (S.exists_eff_iff _).1 hp
+    exact ⟨hp, E, hE, (S.linEq_deg hl).trans hd, (shift S).2 hl⟩
+  · intro E₁ E₂ h₁ h₂ h
     constructor
-    · intro h
-      have heq : S.linEq E₁ E₂ := by
-        have h' := S.linEq_add h (S.linEq_refl D₀)
-        simpa using h'
-      exact S.unique_eff_of_h0_one E₁ hh0 hE₁ (S.linEq_refl E₁) hE₂ (S.linEq_symm heq)
-    · intro h
-      subst h
+    · intro hl
+      have h3 := (shift S).1 hl
+      rw [sub_add_cancel] at h3
+      exact S.unique_eff_of_h0_one _ h h₁ (S.linEq_refl _) h₂ (S.linEq_symm h3)
+    · rintro rfl
       exact S.linEq_refl _
-  · -- (3a) Addition on the chart
-    intro E₁ E₂ hE₁ hdeg₁ hE₂ hdeg₂
-    have hdeg : S.deg (E₁ + E₂ - D₀) = (S.g : ℤ) := by
-      rw [map_sub, map_add, hdeg₁, hdeg₂, hD₀]
-      ring
-    have hge : 1 ≤ S.h0 (E₁ + E₂ - D₀) := rr_h0_ge_one S _ hdeg
-    refine ⟨hge, fun hh0 => ?_⟩
-    obtain ⟨E₃, hE₃eff, hE₃eq⟩ := (S.exists_eff_iff (E₁ + E₂ - D₀)).mp hge
-    have hgoal_eq : S.linEq (E₃ - D₀) ((E₁ - D₀) + (E₂ - D₀)) := by
-      have h := linEq_sub hE₃eq (S.linEq_refl D₀)
-      have hrw : (E₁ + E₂ - D₀) - D₀ = (E₁ - D₀) + (E₂ - D₀) := by abel
-      rwa [hrw] at h
-    refine ⟨E₃, ⟨hE₃eff, by rw [S.linEq_deg hE₃eq, hdeg], hgoal_eq⟩, ?_⟩
-    rintro F ⟨hFeff, _, hFeq⟩
-    have hF' : S.linEq F (E₁ + E₂ - D₀) := by
-      have h := S.linEq_add hFeq (S.linEq_refl D₀)
-      have hl : F - D₀ + D₀ = F := by abel
-      have hr : (E₁ - D₀) + (E₂ - D₀) + D₀ = E₁ + E₂ - D₀ := by abel
-      rwa [hl, hr] at h
-    exact S.unique_eff_of_h0_one (E₁ + E₂ - D₀) hh0 hFeff hF' hE₃eff hE₃eq
-  · -- (3b) Negation on the chart
-    intro E hE hdegE
-    have hdeg : S.deg (D₀ + D₀ - E) = (S.g : ℤ) := by
-      rw [map_sub, map_add, hD₀, hdegE]
-      ring
-    have hge : 1 ≤ S.h0 (D₀ + D₀ - E) := rr_h0_ge_one S _ hdeg
-    refine ⟨hge, fun hh0 => ?_⟩
-    obtain ⟨E', hE'eff, hE'eq⟩ := (S.exists_eff_iff (D₀ + D₀ - E)).mp hge
-    have hgoal_eq : S.linEq (E' - D₀) (-(E - D₀)) := by
-      have h := linEq_sub hE'eq (S.linEq_refl D₀)
-      have hrw : (D₀ + D₀ - E) - D₀ = -(E - D₀) := by abel
-      rwa [hrw] at h
-    refine ⟨E', ⟨hE'eff, by rw [S.linEq_deg hE'eq, hdeg], hgoal_eq⟩, ?_⟩
-    rintro F ⟨hFeff, _, hFeq⟩
-    have hF' : S.linEq F (D₀ + D₀ - E) := by
-      have h := S.linEq_add hFeq (S.linEq_refl D₀)
-      have hl : F - D₀ + D₀ = F := by abel
-      have hr : -(E - D₀) + D₀ = D₀ + D₀ - E := by abel
-      rwa [hl, hr] at h
-    exact S.unique_eff_of_h0_one (D₀ + D₀ - E) hh0 hFeff hF' hE'eff hE'eq
-  · -- (4a) Explicit chart transition D0 -> D1
-    intro D₁ hD₁ E hE hdegE hh0
-    have hdeg : S.deg (E + D₁ - D₀) = (S.g : ℤ) := by
-      rw [map_sub, map_add, hdegE, hD₁, hD₀]
-      ring
-    obtain ⟨E', hE'eff, hE'eq⟩ := (S.exists_eff_iff (E + D₁ - D₀)).mp (by omega)
-    have hgoal_eq : S.linEq (E' - D₁) (E - D₀) := by
-      have h := linEq_sub hE'eq (S.linEq_refl D₁)
-      have hrw : (E + D₁ - D₀) - D₁ = E - D₀ := by abel
-      rwa [hrw] at h
-    refine ⟨E', ⟨hE'eff, by rw [S.linEq_deg hE'eq, hdeg], hgoal_eq⟩, ?_⟩
-    rintro F ⟨hFeff, _, hFeq⟩
-    have hF' : S.linEq F (E + D₁ - D₀) := by
-      have h := S.linEq_add hFeq (S.linEq_refl D₁)
-      have hl : F - D₁ + D₁ = F := by abel
-      have hr : (E - D₀) + D₁ = E + D₁ - D₀ := by abel
-      rwa [hl, hr] at h
-    exact S.unique_eff_of_h0_one (E + D₁ - D₀) hh0 hFeff hF' hE'eff hE'eq
-  · -- (4b) Invertibility of the chart transition
-    intro D₁ hD₁ E E' hE hE' hh0 htrans
-    refine ⟨S.linEq_symm htrans, ?_⟩
-    intro E'' hE'' hrev
-    have heq : S.linEq E'' E := by
-      have h1 := S.linEq_trans hrev htrans
-      have h2 := S.linEq_add h1 (S.linEq_refl D₀)
-      simpa using h2
-    exact S.unique_eff_of_h0_one E hh0 hE'' heq hE (S.linEq_refl E)
-  · -- (5) Non-speciality dimension formula
-    intro D hgt
-    have hneg : S.deg (S.K - D) < 0 := by
-      rw [map_sub, S.deg_K]
-      omega
-    have h0K : S.h0 (S.K - D) = 0 := S.h0_neg_deg hneg
-    refine ⟨h0K, ?_⟩
-    have hrr := S.riemann_roch D
-    rw [h0K] at hrr
-    omega
+  · intro E₁ E₂ _ d₁ _ d₂
+    have hd : S.deg (E₁ + E₂ - D₀) = (S.g : ℤ) := by rw [map_sub, map_add]; omega
+    refine ⟨pos S hd, fun h => ?_⟩
+    have e : E₁ + E₂ - D₀ = ((E₁ - D₀) + (E₂ - D₀)) + D₀ := by abel
+    rw [e] at hd h
+    exact uniq S hd h
+  · intro E _ d
+    have hd : S.deg (D₀ + D₀ - E) = (S.g : ℤ) := by rw [map_sub, map_add]; omega
+    refine ⟨pos S hd, fun h => ?_⟩
+    have e : D₀ + D₀ - E = -(E - D₀) + D₀ := by abel
+    rw [e] at hd h
+    exact uniq S hd h
+  · intro D₁ d₁ E _ d h
+    have hd : S.deg (E + D₁ - D₀) = (S.g : ℤ) := by rw [map_sub, map_add]; omega
+    have e : E + D₁ - D₀ = (E - D₀) + D₁ := by abel
+    rw [e] at hd h
+    exact uniq S hd h
+  · intro D₁ _ E E' hE _ h hl
+    refine ⟨S.linEq_symm hl, fun F hF hFl => ?_⟩
+    have h3 := (shift S).1 (S.linEq_trans hFl hl)
+    rw [sub_add_cancel] at h3
+    exact S.unique_eff_of_h0_one _ h hF h3 hE (S.linEq_refl _)
+  · intro D hD
+    have hk : S.h0 (S.K - D) = 0 := S.h0_neg_deg (by rw [map_sub, S.deg_K]; omega)
+    have := S.riemann_roch D
+    rw [hk] at this
+    exact ⟨hk, by simpa using this⟩

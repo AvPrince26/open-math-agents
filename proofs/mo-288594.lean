@@ -1,160 +1,157 @@
 import OMAStatements.S_mo_288594
+import Mathlib
 
-/-!
-Source: https://mathoverflow.net/questions/288594
-Credit: @Kay0k1
+namespace OMA_Helpers
 
-A set H obtained from Q n carries at most aleph_n colours, so P n can be applied inside H.
--/
+open Cardinal OMA.S_mo_288594
 
-namespace OMA.S_mo_288594
+lemma mono {κ lam lam' μ μ' : Cardinal.{0}} (hl : lam' ≤ lam) (hm : μ ≤ μ')
+    (h : SqArrow κ lam μ) : SqArrow κ lam' μ' := by
+  intro f
+  have h1 : #lam'.out ≤ #lam.out := by simpa using hl
+  obtain ⟨j⟩ := h1
+  obtain ⟨H, hH, hc⟩ := h (fun s => j (f s))
+  refine ⟨H, hH, lt_of_lt_of_le ?_ hm⟩
+  have h2 : (fun s => j (f s)) '' {s | (s : Set κ.out) ⊆ H}
+      = j '' (f '' {s | (s : Set κ.out) ⊆ H}) := by
+    rw [Set.image_image]
+  rw [h2, mk_image_eq j.injective] at hc
+  exact hc
 
-open Cardinal
-
-lemma arrow_iff {κ lam μ : Cardinal.{0}} (h : SqArrow κ lam μ) {S A : Type} (hS : #S = κ)
-    (hA : #A ≤ lam) (f : Finset S → A) :
-    ∃ H : Set S, #H = κ ∧ #(f '' {s | (s : Set S) ⊆ H}) < μ := by
-  obtain ⟨e⟩ : Nonempty (S ≃ κ.out) := Cardinal.eq.1 (by rw [hS, mk_out])
-  obtain ⟨j⟩ : Nonempty (A ↪ lam.out) := by
-    rw [← Cardinal.le_def, mk_out]; exact hA
-  obtain ⟨H, hH, hf⟩ := h fun s => j (f (s.map e.symm.toEmbedding))
-  refine ⟨e ⁻¹' H, ?_, lt_of_le_of_lt ?_ hf⟩
-  · refine Eq.trans ?_ hH
-    exact mk_congr (e.subtypeEquiv fun a => Iff.rfl)
-  · rw [← mk_image_eq (f := j) j.injective]
-    refine mk_le_mk_of_subset ?_
-    rintro _ ⟨_, ⟨s, hs, rfl⟩, rfl⟩
-    refine ⟨s.map e.toEmbedding, ?_, ?_⟩
-    · intro x hx
-      simp only [Finset.coe_map, Set.mem_image, Finset.mem_coe] at hx
-      obtain ⟨y, hy, rfl⟩ := hx
-      exact hs hy
-    · have : (s.map e.toEmbedding).map e.symm.toEmbedding = s := by
-        ext x; simp
-      simp only [this]
-
-lemma aleph_le (n : ℕ) : aleph n ≤ alephω :=
-  aleph_le_aleph.2 (Ordinal.natCast_lt_omega0 n).le
+lemma step {κ lam ν μ : Cardinal.{0}} (h : SqArrow κ lam (Order.succ ν))
+    (h' : SqArrow κ ν μ) : SqArrow κ lam μ := by
+  classical
+  intro f
+  obtain ⟨H, hH, hc⟩ := h f
+  have hc2 : #(f '' {s | (s : Set κ.out) ⊆ H}) ≤ #ν.out := by
+    simpa using Order.lt_succ_iff.1 hc
+  obtain ⟨j⟩ := hc2
+  have h1 : #κ.out = #H := by rw [hH]; simp
+  obtain ⟨e⟩ := Cardinal.eq.1 h1
+  have hinj : Function.Injective (fun x => (e x : κ.out)) :=
+    Subtype.val_injective.comp e.injective
+  have hmem : ∀ s : Finset κ.out,
+      f (s.image (fun x => (e x : κ.out))) ∈ f '' {s | (s : Set κ.out) ⊆ H} := by
+    intro s
+    refine ⟨_, ?_, rfl⟩
+    intro x hx
+    simp only [Finset.coe_image, Set.mem_image] at hx
+    obtain ⟨y, -, rfl⟩ := hx
+    exact (e y).2
+  obtain ⟨H', hH', hc'⟩ := h' (fun s => j ⟨_, hmem s⟩)
+  refine ⟨(fun x => (e x : κ.out)) '' H', by rw [mk_image_eq hinj, hH'], ?_⟩
+  refine lt_of_le_of_lt ?_ hc'
+  set G := (fun s => j ⟨_, hmem s⟩) '' {s | (s : Set κ.out) ⊆ H'} with hG
+  have hsub : f '' {s | (s : Set κ.out) ⊆ (fun x => (e x : κ.out)) '' H'}
+      ⊆ Subtype.val '' (j ⁻¹' G) := by
+    rintro _ ⟨s, hs, rfl⟩
+    obtain ⟨t, ht, rfl⟩ := Finset.subset_set_image_iff.1 hs
+    exact ⟨⟨_, hmem t⟩, ⟨t, ht, rfl⟩, rfl⟩
+  exact (mk_le_mk_of_subset hsub).trans
+    (mk_image_le.trans (mk_preimage_of_injective _ _ j.injective))
 
 lemma P0 : P 0 := by
   intro f
-  refine ⟨Set.univ, by rw [mk_univ, mk_out], ?_⟩
+  refine ⟨Set.univ, by simp, ?_⟩
   refine lt_of_le_of_lt (mk_set_le _) ?_
-  rw [mk_out, Nat.cast_zero, aleph_zero]
-  exact aleph0_lt_aleph_one
+  simp
 
-lemma arrow_mono {κ l l' μ μ' : Cardinal.{0}} (hl : l' ≤ l) (hμ : μ ≤ μ') (h : SqArrow κ l μ) :
-    SqArrow κ l' μ' := by
-  intro f
-  obtain ⟨H, h1, h2⟩ := arrow_iff h (mk_out κ) (by rw [mk_out]; exact hl) f
-  exact ⟨H, h1, h2.trans_le hμ⟩
+lemma aleph_nat_succ (n : ℕ) : aleph (n + 1 : ℕ) = Order.succ (aleph n) := by
+  rw [← aleph_succ]; simp
 
-lemma P_step (n : ℕ) : P (n + 1) ↔ P n ∧ Q n := by
-  classical
-  constructor
-  · intro h
-    refine ⟨arrow_mono (aleph_le_aleph.2 (by exact_mod_cast n.le_succ)) le_rfl h,
-      arrow_mono le_rfl (aleph_le_aleph.2 ?_) h⟩
-    exact_mod_cast Nat.succ_le_succ n.zero_le
-  · rintro ⟨hP, hQ⟩ f
-    obtain ⟨H, h1, h2⟩ := hQ f
-    have h3 : #(f '' {s | (s : Set alephω.out) ⊆ H}) ≤ aleph n := by
-      rw [← Order.lt_succ_iff, succ_aleph]
-      exact_mod_cast h2
-    obtain ⟨K, k1, k2⟩ := arrow_iff hP (S := H) h1 h3
-      fun s => ⟨f (s.map (Function.Embedding.subtype _)), s.map (Function.Embedding.subtype _), by
-        intro x hx
-        simp only [Finset.coe_map, Set.mem_image] at hx
-        obtain ⟨y, -, rfl⟩ := hx
-        exact y.2, rfl⟩
-    refine ⟨Subtype.val '' K, by rw [mk_image_eq Subtype.val_injective, k1], lt_of_le_of_lt ?_ k2⟩
-    rw [← mk_image_eq (f := Subtype.val) Subtype.val_injective]
-    refine mk_le_mk_of_subset ?_
-    rintro _ ⟨s, hs, rfl⟩
-    have hsH : ∀ x ∈ s, x ∈ H := fun x hx => by
-      obtain ⟨y, -, rfl⟩ := hs hx
-      exact y.2
-    have hm : (s.subtype (· ∈ H)).map (Function.Embedding.subtype _) = s :=
-      Finset.subtype_map_of_mem hsH
-    refine ⟨_, ⟨s.subtype (· ∈ H), ?_, rfl⟩, ?_⟩
-    · intro x hx
-      have hx' : (x : alephω.out) ∈ s := by simpa using hx
-      obtain ⟨y, hy, hyx⟩ := hs hx'
-      rwa [← Subtype.ext hyx]
-    · exact congrArg f hm
+lemma Pdec (n : ℕ) (h : P (n + 1)) : P n :=
+  mono (aleph_le_aleph.2 (by exact_mod_cast Nat.le_succ n)) le_rfl h
+
+lemma PQ (n : ℕ) (h : P (n + 1)) : Q n :=
+  mono le_rfl (aleph_le_aleph.2 (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le n))) h
+
+lemma PQP (n : ℕ) (h : P n) (hq : Q n) : P (n + 1) := by
+  refine step (ν := aleph n) ?_ h
+  have := hq
+  unfold Q at this
+  rwa [← aleph_nat_succ]
 
 lemma P_iff (n : ℕ) : P n ↔ ∀ i < n, Q i := by
   induction n with
   | zero => simp [P0]
   | succ n ih =>
-    rw [P_step, ih]
     constructor
-    · rintro ⟨h1, h2⟩ i hi
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hi with h | rfl
-      · exact h1 i h
-      · exact h2
-    · exact fun h => ⟨fun i hi => h i (by omega), h n (by omega)⟩
+    · intro h i hi
+      rcases Nat.lt_succ_iff_lt_or_eq.1 hi with h1 | rfl
+      · exact ih.1 (Pdec n h) i h1
+      · exact PQ _ h
+    · intro h
+      exact PQP n (ih.2 fun i hi => h i (by omega)) (h n (by omega))
 
 lemma row_iff : Rowbottom alephω ↔ ∀ n, P n := by
   constructor
-  · intro h n
-    exact h.2 _ (aleph_lt_aleph.2 (Ordinal.natCast_lt_omega0 n))
+  · rintro ⟨-, h⟩ n
+    exact h _ (aleph_lt_aleph.2 (Ordinal.natCast_lt_omega0 n))
   · intro h
-    refine ⟨?_, fun lam hl => ?_⟩
+    refine ⟨?_, ?_⟩
     · rw [← aleph_zero]; exact aleph_lt_aleph.2 Ordinal.omega0_pos
-    · rcases lt_or_ge lam ℵ₀ with h0 | h0
-      · exact arrow_mono (h0.le.trans (by simp)) le_rfl (h 0)
-      · obtain ⟨o, rfl⟩ := mem_range_aleph_iff.2 h0
-        obtain ⟨n, rfl⟩ := Ordinal.lt_omega0.1 (aleph_lt_aleph.1 hl)
-        exact h n
+    · intro lam hlam
+      have : ∃ n : ℕ, lam ≤ aleph n := by
+        by_contra hcon
+        push Not at hcon
+        have h0 : ℵ₀ ≤ lam := by simpa using (hcon 0).le
+        obtain ⟨o, rfl⟩ := mem_range_aleph_iff.2 h0
+        obtain ⟨n, rfl⟩ := Ordinal.lt_omega0.1 (aleph_lt_aleph.1 hlam)
+        exact lt_irrefl _ (hcon n)
+      obtain ⟨n, hn⟩ := this
+      exact mono hn le_rfl (h n)
 
 lemma row_iff' : Rowbottom alephω ↔ ∀ n, Q n := by
   rw [row_iff]
-  exact ⟨fun h n => ((P_step n).1 (h (n + 1))).2, fun h n => (P_iff n).2 fun i _ => h i⟩
+  exact ⟨fun h n => PQ n (h _), fun h n => (P_iff n).2 fun i _ => h i⟩
 
-lemma jon (n : ℕ) (h : Q n) : Jonsson alephω := by
+lemma QJ (n : ℕ) (h : Q n) : Jonsson alephω := by
   intro f
-  obtain ⟨j⟩ : Nonempty ((aleph (n + 1 : ℕ)).out ↪ alephω.out) := by
-    rw [← Cardinal.le_def, mk_out, mk_out]; exact aleph_le _
-  have hne : Nonempty (aleph (n + 1 : ℕ)).out := by
+  have h1 : #(aleph (n + 1 : ℕ)).out ≤ #alephω.out := by
+    simp only [mk_out]
+    exact aleph_le_aleph.2 (Ordinal.natCast_lt_omega0 _).le
+  have : Nonempty (aleph (n + 1 : ℕ)).out := by
     rw [← mk_ne_zero_iff, mk_out]; exact (aleph_pos _).ne'
-  obtain ⟨H, h1, h2⟩ := h fun s => Function.invFun j (f s)
-  refine ⟨H, h1, fun hu => ?_⟩
-  have : (fun s => Function.invFun j (f s)) '' {s | (s : Set alephω.out) ⊆ H} = Set.univ := by
-    rw [Set.eq_univ_iff_forall]
-    intro y
-    have : j y ∈ f '' {s | (s : Set alephω.out) ⊆ H} := by rw [hu]; trivial
-    obtain ⟨s, hs, hsy⟩ := this
-    exact ⟨s, hs, by simp only [hsy]; exact Function.leftInverse_invFun j.injective y⟩
-  rw [this, mk_univ, mk_out] at h2
-  exact lt_irrefl _ h2
+  obtain ⟨j⟩ := h1
+  have hs := Function.invFun_surjective j.injective
+  obtain ⟨H, hH, hc⟩ := h (fun s => Function.invFun j (f s))
+  refine ⟨H, hH, fun hu => ?_⟩
+  have h2 : (fun s => Function.invFun j (f s)) '' {s | (s : Set alephω.out) ⊆ H} = Set.univ := by
+    rw [← Set.image_image (Function.invFun j) f, hu, Set.image_univ, hs.range_eq]
+  rw [h2, mk_univ, mk_out] at hc
+  exact lt_irrefl _ hc
 
-lemma rw_eq (h : ¬ Rowbottom alephω) : RW = sInf {n | ¬ Q n} + 1 := by
-  have hne : {n | ¬ Q n}.Nonempty := by
-    rw [row_iff'] at h; push Not at h; exact h
-  have h1 : ¬ Q (sInf {n | ¬ Q n}) := Nat.sInf_mem hne
-  have h2 : ∀ i < sInf {n | ¬ Q n}, Q i := fun i hi => not_not.1 (Nat.notMem_of_lt_sInf hi)
-  refine le_antisymm (Nat.sInf_le fun hP => h1 (((P_step _).1 hP).2)) ?_
-  refine le_csInf ⟨_, fun hP => h1 (((P_step _).1 hP).2)⟩ fun m hm => ?_
+lemma RW_eq (m : ℕ) (h : P m) (h' : ¬ P (m + 1)) : RW = m + 1 := by
+  apply le_antisymm (Nat.sInf_le h')
+  refine le_csInf ⟨_, h'⟩ fun k hk => ?_
   by_contra hlt
-  exact hm ((P_iff m).2 fun i hi => h2 i (by omega))
+  exact hk ((P_iff k).2 fun i hi => (P_iff m).1 h i (by omega))
 
-lemma rw_gt (h : 1 < RW) : Jonsson alephω := by
-  have h1 : P 1 := not_not.1 (Nat.notMem_of_lt_sInf h)
-  exact jon 0 ((P_step 0).1 h1).2
+end OMA_Helpers
 
-end OMA.S_mo_288594
-
-open OMA.S_mo_288594 in
+open OMA.S_mo_288594 OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_288594.main := by
-  refine ⟨⟨P0, fun n h => ((P_step n).1 h).1⟩, P_iff, ⟨row_iff, row_iff'⟩, rw_eq,
-    ⟨jon, rw_gt, fun h => ?_⟩, fun n => ?_⟩
-  · have hr : ¬ Rowbottom alephω := fun hr => h (jon 0 (row_iff'.1 hr 0))
-    have h1 := rw_eq hr
-    have h2 : ¬ 1 < RW := fun h' => h (rw_gt h')
-    omega
-  · rw [P_iff, row_iff']
-    exact ⟨fun h hn i _ => h hn i, fun h hn i => by
+  refine ⟨⟨P0, Pdec⟩, P_iff, ⟨row_iff, row_iff'⟩, ?_, ⟨QJ, ?_, ?_⟩, ?_⟩
+  · intro h
+    rw [row_iff'] at h
+    push Not at h
+    have hm : ¬ Q (sInf {n | ¬ Q n}) := Nat.sInf_mem (s := {n | ¬ Q n}) h
+    refine RW_eq _ ((P_iff _).2 fun i hi => ?_) fun hp => hm (PQ _ hp)
+    by_contra hq
+    exact Nat.notMem_of_lt_sInf hi hq
+  · intro h
+    have h1 : P 1 := by
+      by_contra hq
+      exact Nat.notMem_of_lt_sInf h hq
+    exact QJ 0 (PQ 0 h1)
+  · intro h
+    exact RW_eq 0 P0 fun hp => h (QJ 0 (PQ 0 hp))
+  · intro n
+    rw [row_iff', P_iff]
+    constructor
+    · intro h h1 i _
+      exact h h1 i
+    · intro h h1 i
       rcases lt_or_ge i n with hi | hi
-      · exact hn i hi
-      · exact h hn i hi⟩
+      · exact h1 i hi
+      · exact h h1 i hi

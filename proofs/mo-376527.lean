@@ -1,225 +1,155 @@
 import OMAStatements.S_mo_376527
+import Mathlib
 
-namespace OMA.P_mo_376527
+open CategoryTheory TensorProduct OMA.S_mo_376527
 
-open OMA.S_mo_376527 CategoryTheory TensorProduct
+namespace OMA_Helpers
 
-section center
+lemma smul_id_inj {R : Type} [CommRing R] {r s : R}
+    (h : ∀ X : ModuleCat.{0} R, r • 𝟙 X = s • 𝟙 X) : r = s := by
+  have h1 := congrArg (fun f => f.hom (1 : R)) (h (ModuleCat.of R R))
+  simpa using h1
 
-variable {R S : Type} [CommRing R] [CommRing S]
-
-/-- The multiplication by a scalar as an endomorphism of a module. -/
-def sc (a : R) (M : ModuleCat.{0} R) : M ⟶ M := ModuleCat.ofHom (LinearMap.lsmul R M a)
-
-lemma sc_apply (a : R) (M : ModuleCat.{0} R) (m : M) : (sc a M).hom m = a • m := rfl
-
-lemma sc_nat (a : R) {M N : ModuleCat.{0} R} (f : M ⟶ N) : sc a M ≫ f = f ≫ sc a N := by
+lemma exists_scalar {R S : Type} [CommRing R] [CommRing S]
+    (F : ModuleCat.{0} R ⥤ ModuleCat.{0} S) [F.Full] [F.Faithful] (s : S) :
+    ∃ r : R, ∀ X, F.map (r • 𝟙 X) = s • 𝟙 (F.obj X) := by
+  let z : ∀ X, X ⟶ X := fun X => F.preimage (s • 𝟙 (F.obj X))
+  have hz : ∀ X, F.map (z X) = s • 𝟙 (F.obj X) := fun X => F.map_preimage _
+  have nat : ∀ {X Y : ModuleCat.{0} R} (f : X ⟶ Y), z X ≫ f = f ≫ z Y := by
+    intro X Y f
+    apply F.map_injective
+    rw [F.map_comp, F.map_comp, hz, hz]
+    simp
+  refine ⟨(z (ModuleCat.of R R)).hom (1 : R), fun X => ?_⟩
+  rw [← hz]
+  congr 1
   ext m
-  exact f.hom.map_smul a m
+  have := congrArg (fun f => f.hom (1 : R))
+    (nat (X := ModuleCat.of R R) (Y := X) (ModuleCat.ofHom (LinearMap.toSpanSingleton R X m)))
+  simpa using this
 
-lemma sc_mul (a b : R) (M : ModuleCat.{0} R) : sc (a * b) M = sc b M ≫ sc a M := by
-  ext m
-  exact mul_smul a b m
-
-lemma sc_add (a b : R) (M : ModuleCat.{0} R) : sc (a + b) M = sc a M + sc b M := by
-  ext m
-  exact add_smul a b m
-
-lemma sc_inj {a b : R} (h : sc a (ModuleCat.of R R) = sc b (ModuleCat.of R R)) : a = b := by
-  have h1 := congrArg (fun f : ModuleCat.of R R ⟶ ModuleCat.of R R => f.hom (1 : R)) h
-  have h2 : a • (1 : R) = b • (1 : R) := h1
-  simpa using h2
-
-/-- A natural endomorphism of all modules is the multiplication by a scalar. -/
-lemma natural_eq (z : ∀ M : ModuleCat.{0} R, M ⟶ M) (hz : ∀ (M N : ModuleCat.{0} R) (f : M ⟶ N), z M ≫ f = f ≫ z N) :
-    ∃ a : R, ∀ M, z M = sc a M := by
-  refine ⟨(z (ModuleCat.of R R)).hom (1 : R), fun M => ?_⟩
-  ext m
-  let f : ModuleCat.of R R ⟶ M := ModuleCat.ofHom (LinearMap.toSpanSingleton R M m)
-  have h := congrArg (fun g : ModuleCat.of R R ⟶ M => g.hom (1 : R)) (hz _ _ f)
-  have h1 : f.hom ((z (ModuleCat.of R R)).hom (1 : R)) = (z M).hom (f.hom (1 : R)) := h
-  have h2 : f.hom (1 : R) = m := one_smul R m
-  rw [h2] at h1
-  rw [← h1]
-  rfl
-
-/-- An equivalence of module categories transports scalars. -/
-lemma transport (e : ModuleCat.{0} R ≌ ModuleCat.{0} S) (a : R) : ∃ s : S, ∀ M, e.functor.map (sc a M) = sc s (e.functor.obj M) := by
-  obtain ⟨s, hs⟩ := natural_eq (R := S)
-    (fun N => e.counitInv.app N ≫ e.functor.map (sc a (e.inverse.obj N)) ≫ e.counit.app N) (by
-      intro M N f
-      have h1 := e.counit.naturality f
-      have h2 := e.counitInv.naturality f
-      simp only [Functor.comp_map, Functor.id_map, Functor.comp_obj, Functor.id_obj] at h1 h2
-      rw [Category.assoc, Category.assoc, ← h1, ← Category.assoc (e.functor.map _), ← e.functor.map_comp, sc_nat,
-        e.functor.map_comp, Category.assoc, ← Category.assoc, ← h2, Category.assoc])
-  refine ⟨s, fun M => ?_⟩
-  rw [← hs]
-  have h := e.counit.naturality (e.functor.map (sc a M))
-  simp only [Functor.comp_map, Functor.id_map, Functor.comp_obj, Functor.id_obj] at h
-  have h3 : e.inverse.map (e.functor.map (sc a M)) = sc a (e.inverse.obj (e.functor.obj M)) := by
-    have h4 := e.unit.naturality (sc a M)
-    simp only [Functor.comp_map, Functor.id_map, Functor.comp_obj, Functor.id_obj] at h4
-    rw [sc_nat] at h4
-    exact ((cancel_epi (e.unit.app M)).1 h4).symm
-  rw [h3] at h
-  rw [h, ← Category.assoc]
-  have h5 : e.counitInv.app (e.functor.obj M) ≫ e.counit.app (e.functor.obj M) = 𝟙 _ := (e.counitIso.app (e.functor.obj M)).inv_hom_id
-  exact ((congrArg (fun g => g ≫ e.functor.map (sc a M)) h5).trans (Category.id_comp _)).symm
-
-lemma sc_inj_obj (e : ModuleCat.{0} R ≌ ModuleCat.{0} S) {s t : S}
-    (h : ∀ M, sc s (e.functor.obj M) = sc t (e.functor.obj M)) : s = t := by
-  apply sc_inj
-  have h1 := h (e.inverse.obj (ModuleCat.of S S))
-  have h2 := sc_nat s (e.counit.app (ModuleCat.of S S))
-  have h3 := sc_nat t (e.counit.app (ModuleCat.of S S))
-  have h4 : sc s (e.functor.obj (e.inverse.obj (ModuleCat.of S S))) ≫ e.counit.app (ModuleCat.of S S) =
-      sc t (e.functor.obj (e.inverse.obj (ModuleCat.of S S))) ≫ e.counit.app (ModuleCat.of S S) := by rw [h1]
-  exact (cancel_epi (e.counit.app (ModuleCat.of S S))).1 (h2.symm.trans (h4.trans h3))
-
-theorem ring_of_equiv (e : ModuleCat.{0} R ≌ ModuleCat.{0} S) : Nonempty (R ≃+* S) := by
-  have : e.functor.Additive := e.functor.additive_of_preserves_binary_products
-  choose φ hφ using transport e
-  let F : R →+* S := RingHom.mk'
-    { toFun := φ
-      map_one' := sc_inj_obj e fun M => by
-        rw [← hφ]
-        have h1 : sc (1 : R) M = 𝟙 M := by ext m; exact one_smul R m
-        have h2 : sc (1 : S) (e.functor.obj M) = 𝟙 _ := by ext m; exact one_smul S m
-        rw [h1, h2, e.functor.map_id]
-      map_mul' := fun a b => sc_inj_obj e fun M => by
-        rw [← hφ, sc_mul, sc_mul, e.functor.map_comp, hφ, hφ] }
-    (fun a b => sc_inj_obj e fun M => by
-      show sc (φ (a + b)) _ = sc (φ a + φ b) _
-      rw [← hφ, sc_add, sc_add, e.functor.map_add, hφ, hφ])
-  refine ⟨RingEquiv.ofBijective F ⟨fun a b h => ?_, fun s => ?_⟩⟩
-  · have h' : φ a = φ b := h
-    apply sc_inj
+lemma ring_of_equiv {R S : Type} [CommRing R] [CommRing S]
+    (e : ModuleCat.{0} R ≌ ModuleCat.{0} S) : Nonempty (R ≃+* S) := by
+  have hadd : e.functor.Additive := Functor.additive_of_preserves_binary_products _
+  choose g hg using exists_scalar e.functor
+  have huniq : ∀ (r : R) (s : S), (∀ X, e.functor.map (r • 𝟙 X) = s • 𝟙 (e.functor.obj X)) →
+      g s = r := by
+    intro r s h
+    apply smul_id_inj
+    intro X
     apply e.functor.map_injective
-    rw [hφ, hφ, h']
-  · obtain ⟨a, ha⟩ := transport e.symm s
-    refine ⟨a, sc_inj_obj e fun M => ?_⟩
-    show sc (φ a) _ = _
-    rw [← hφ]
+    rw [hg, h]
+  let G : S →+* R :=
+    { toFun := g
+      map_one' := huniq _ _ (by simp)
+      map_zero' := huniq _ _ (by simp)
+      map_add' := fun a b => huniq _ _ (fun X => by
+        rw [add_smul, e.functor.map_add, hg, hg, add_smul])
+      map_mul' := fun a b => huniq _ _ (fun X => by
+        have : (g a * g b) • 𝟙 X = (g a • 𝟙 X) ≫ (g b • 𝟙 X) := by
+          simp [smul_smul, mul_comm]
+        rw [this, e.functor.map_comp, hg, hg]
+        simp [smul_smul, mul_comm]) }
+  refine ⟨(RingEquiv.ofBijective G ⟨?_, ?_⟩).symm⟩
+  · intro a b hab
+    apply smul_id_inj
+    intro Y
+    have h1 : a • 𝟙 (e.functor.obj (e.inverse.obj Y)) = b • 𝟙 _ := by
+      rw [← hg, ← hg]
+      exact congrArg (fun r : R => e.functor.map (r • 𝟙 (e.inverse.obj Y))) hab
+    have h2 := congrArg (fun f => (e.counitIso.app Y).inv ≫ f ≫ (e.counitIso.app Y).hom) h1
+    simpa using h2
+  · intro r
+    obtain ⟨s, hs⟩ := exists_scalar e.inverse r
+    refine ⟨s, huniq _ _ (fun X => ?_)⟩
     apply e.inverse.map_injective
-    have h1 : e.inverse.map (sc s (e.functor.obj M)) = sc a (e.inverse.obj (e.functor.obj M)) := ha _
-    rw [h1]
-    have h4 := e.unit.naturality (sc a M)
-    simp only [Functor.comp_map, Functor.id_map, Functor.comp_obj, Functor.id_obj] at h4
-    rw [sc_nat] at h4
-    exact ((cancel_epi (e.unit.app M)).1 h4).symm
+    rw [hs]
+    have h := e.unit.naturality (r • 𝟙 X)
+    rw [← cancel_epi (e.unit.app X)]
+    refine Eq.trans h.symm ?_
+    simp
 
-end center
-
-section kernels
-
-variable {k X Y Z : Type} [Field k]
-
-lemma dim_apply (K : Kernel k X Y) (x : X) (y : Y) : dimMatrix K x y = (Module.finrank k (K x y) : ℤ) := rfl
+variable {k X Y : Type} [Field k]
 
 lemma iso_iff (K L : Kernel k X Y) : KernelIso K L ↔ dimMatrix K = dimMatrix L := by
   constructor
   · intro h
     ext x y
     obtain ⟨i⟩ := h x y
-    rw [dim_apply, dim_apply, (FGModuleCat.isoToLinearEquiv i).finrank_eq]
+    exact congrArg Nat.cast (FGModuleCat.isoToLinearEquiv i).finrank_eq
   · intro h x y
     have h1 := congrFun (congrFun h x) y
-    rw [dim_apply, dim_apply] at h1
-    have h2 : Module.finrank k (K x y) = Module.finrank k (L x y) := by exact_mod_cast h1
-    obtain ⟨i⟩ := FiniteDimensional.nonempty_linearEquiv_of_finrank_eq h2
-    exact ⟨i.toFGModuleCatIso⟩
+    have h2 : Module.finrank k (K x y) = Module.finrank k (L x y) := Nat.cast_injective h1
+    exact ⟨(LinearEquiv.ofFinrankEq _ _ h2).toFGModuleCatIso⟩
 
-lemma dim_sum (K L : Kernel k X Y) : dimMatrix (directSum K L) = dimMatrix K + dimMatrix L := by
+lemma dim_sum (K L : Kernel k X Y) :
+    dimMatrix (directSum K L) = dimMatrix K + dimMatrix L := by
   ext x y
-  rw [Matrix.add_apply, dim_apply, dim_apply, dim_apply]
-  have : Module.finrank k (directSum K L x y) = Module.finrank k (K x y) + Module.finrank k (L x y) :=
-    Module.finrank_prod
-  rw [this]
-  push_cast
-  rfl
+  have : Module.finrank k (K x y × L x y) = _ := Module.finrank_prod
+  exact (congrArg Nat.cast this).trans (Nat.cast_add _ _)
 
-/-- The kernel with given dimensions. -/
-noncomputable def std (n : X → Y → ℕ) : Kernel k X Y := fun x y => FGModuleCat.of k (Fin (n x y) → k)
+/-- standard kernel -/
+def std (k : Type) [Field k] (m : X → Y → ℕ) : Kernel k X Y :=
+  fun x y => FGModuleCat.of k (Fin (m x y) → k)
 
-lemma dim_std (n : X → Y → ℕ) : dimMatrix (std (k := k) n) = Matrix.of fun x y => (n x y : ℤ) := by
+lemma dim_std (m : X → Y → ℕ) : dimMatrix (std k m) = Matrix.of fun x y => (m x y : ℤ) := by
   ext x y
-  have : Module.finrank k (std (k := k) n x y) = n x y := Module.finrank_fin_fun k
-  rw [dim_apply, this]
-  rfl
+  exact congrArg Nat.cast (Module.finrank_fin_fun k (n := m x y))
 
-theorem universal {A : Type} [AddCommGroup A] (χ : Kernel k X Y → A) (hχ : IsAdditiveInvariant χ) :
+lemma universal {A : Type} [AddCommGroup A] (χ : Kernel k X Y → A)
+    (h : IsAdditiveInvariant χ) :
     ∃! φ : Matrix X Y ℤ →+ A, ∀ K, χ K = φ (dimMatrix K) := by
-  obtain ⟨hiso, hadd⟩ := hχ
-  have hdim : ∀ K L, dimMatrix K = dimMatrix L → χ K = χ L := fun K L h => hiso K L ((iso_iff K L).2 h)
-  let ψ : (X → Y → ℕ) → A := fun n => χ (std n)
-  have hψ : ∀ m n, ψ (m + n) = ψ m + ψ n := by
+  obtain ⟨hi, ha⟩ := h
+  have hψ : ∀ m n : X → Y → ℕ, χ (std k (m + n)) = χ (std k m) + χ (std k n) := by
     intro m n
-    show χ _ = χ _ + χ _
-    rw [← hadd]
-    apply hdim
-    rw [dim_sum, dim_std, dim_std, dim_std]
+    rw [← ha]
+    apply hi
+    rw [iso_iff, dim_sum, dim_std, dim_std, dim_std]
     ext x y
-    show ((m x y + n x y : ℕ) : ℤ) = (m x y : ℤ) + (n x y : ℤ)
-    push_cast
-    rfl
-  have h0 : ψ 0 = 0 := by
-    have := hψ 0 0
-    rw [add_zero] at this
-    exact left_eq_add.1 this
-  let pos : Matrix X Y ℤ → X → Y → ℕ := fun M x y => (M x y).toNat
-  let φ : Matrix X Y ℤ →+ A := AddMonoidHom.mk' (fun M => ψ (pos M) - ψ (pos (-M))) (by
+    simp
+  let p : Matrix X Y ℤ → X → Y → ℕ := fun M x y => (M x y).toNat
+  let q : Matrix X Y ℤ → X → Y → ℕ := fun M x y => (-(M x y)).toNat
+  let φ : Matrix X Y ℤ →+ A := AddMonoidHom.mk' (fun M => χ (std k (p M)) - χ (std k (q M))) (by
     intro M N
-    have h : pos (M + N) + (pos (-M) + pos (-N)) = pos (-(M + N)) + (pos M + pos N) := by
+    have h1 : p (M + N) + (q M + q N) = q (M + N) + (p M + p N) := by
       funext x y
-      show (M x y + N x y).toNat + ((-(M x y)).toNat + (-(N x y)).toNat) =
-        (-(M x y + N x y)).toNat + ((M x y).toNat + (N x y).toNat)
+      simp only [p, q, Pi.add_apply, Matrix.add_apply]
       omega
-    have h' := congrArg ψ h
-    rw [hψ, hψ, hψ, hψ] at h'
-    rw [sub_add_sub_comm, sub_eq_sub_iff_add_eq_add, h']
-    abel)
-  refine ⟨φ, fun K => ?_, ?_⟩
-  · show χ K = ψ (pos (dimMatrix K)) - ψ (pos (-dimMatrix K))
-    have h1 : pos (-dimMatrix K) = 0 := by
-      funext x y
-      show (-(Module.finrank k (K x y) : ℤ)).toNat = 0
-      omega
-    rw [h1, h0, sub_zero]
-    apply hdim
-    rw [dim_std]
-    ext x y
-    show (Module.finrank k (K x y) : ℤ) = (((Module.finrank k (K x y) : ℤ).toNat : ℕ) : ℤ)
-    rfl
-  · intro φ' h
-    ext M
-    have hM : M = (Matrix.of fun x y => (pos M x y : ℤ)) - Matrix.of fun x y => (pos (-M) x y : ℤ) := by
+    have h2 := congrArg (fun m => χ (std k m)) h1
+    simp only [hψ] at h2
+    rw [sub_add_sub_comm, sub_eq_sub_iff_add_eq_add, h2, add_comm])
+  refine ⟨φ, fun K => ?_, fun φ' h' => ?_⟩
+  · have h1 : χ K + χ (std k (q (dimMatrix K))) = χ (std k (p (dimMatrix K))) := by
+      rw [← ha]
+      apply hi
+      rw [iso_iff, dim_sum, dim_std, dim_std]
       ext x y
-      show M x y = (((M x y).toNat : ℕ) : ℤ) - (((-(M x y)).toNat : ℕ) : ℤ)
+      simp only [p, q, dimMatrix, Matrix.add_apply, Matrix.of_apply]
       omega
-    show φ' M = ψ (pos M) - ψ (pos (-M))
-    conv_lhs => rw [hM]
-    rw [map_sub, ← dim_std (k := k), ← dim_std (k := k), ← h, ← h]
+    exact eq_sub_of_add_eq h1
+  · ext M
+    change φ' M = χ (std k (p M)) - χ (std k (q M))
+    rw [h', h', ← map_sub, dim_std, dim_std]
+    congr 1
+    ext x y
+    simp only [p, q, Matrix.sub_apply, Matrix.of_apply]
+    omega
 
-lemma dim_conv [Fintype Y] (K : Kernel k X Y) (L : Kernel k Y Z) :
+lemma dim_conv {Z : Type} [Fintype Y] (K : Kernel k X Y) (L : Kernel k Y Z) :
     dimMatrix (convolution K L) = dimMatrix K * dimMatrix L := by
   ext x z
-  rw [Matrix.mul_apply, dim_apply]
-  have : Module.finrank k (convolution K L x z) = ∑ y, Module.finrank k (K x y) * Module.finrank k (L y z) := by
-    have h1 : Module.finrank k (convolution K L x z) = ∑ y, Module.finrank k (K x y ⊗[k] L y z) :=
-      Module.finrank_pi_fintype k
-    rw [h1]
+  have h : Module.finrank k ((y : Y) → (K x y ⊗[k] L y z)) =
+      ∑ y, Module.finrank k (K x y) * Module.finrank k (L y z) := by
+    rw [Module.finrank_pi_fintype]
     exact Finset.sum_congr rfl fun y _ => Module.finrank_tensorProduct
-  rw [this]
-  push_cast
-  rfl
+  refine (congrArg Nat.cast h).trans ?_
+  simp [Matrix.mul_apply, dimMatrix]
 
-end kernels
+end OMA_Helpers
 
-end OMA.P_mo_376527
-
-open OMA.S_mo_376527 OMA.P_mo_376527 CategoryTheory in
 theorem OMA.solution : type_of% @OMA.S_mo_376527.main := by
-  refine ⟨fun R S _ _ => ⟨fun ⟨e⟩ => ring_of_equiv e, fun ⟨e⟩ => ⟨ModuleCat.restrictScalarsEquivalenceOfRingEquiv e.symm⟩⟩, ?_⟩
+  refine ⟨fun R S _ _ => ⟨fun ⟨e⟩ => OMA_Helpers.ring_of_equiv e,
+    fun ⟨e⟩ => ⟨(ModuleCat.restrictScalarsEquivalenceOfRingEquiv e).symm⟩⟩, ?_⟩
   intro k X Y Z _ _ _ _
-  exact ⟨iso_iff, ⟨fun K L h => (iso_iff K L).1 h, dim_sum⟩, fun A _ χ h => universal χ h, dim_conv⟩
+  exact ⟨OMA_Helpers.iso_iff, ⟨fun K L h => (OMA_Helpers.iso_iff K L).1 h, OMA_Helpers.dim_sum⟩,
+    fun A _ χ h => OMA_Helpers.universal χ h, OMA_Helpers.dim_conv⟩

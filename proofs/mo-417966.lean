@@ -1,57 +1,61 @@
 import OMAStatements.S_mo_417966
-import Mathlib
 
-namespace OMA_Helpers
 open OMA.S_mo_417966
 
-theorem key {Λ : WeightLattice} (A : WeylAction Λ) (ρ : Λ.carrier) (w : A.W) (wt : Λ.carrier) :
-    Λ.add (dotAct A ρ w wt) ρ = A.act w (Λ.add wt ρ) := by
-  unfold dotAct
+private lemma cancel_neg_add (Λ : WeightLattice) (x ρ : Λ.carrier) :
+    Λ.add (Λ.add x (Λ.neg ρ)) ρ = x := by
   rw [Λ.add_assoc, Λ.add_left_neg, Λ.add_zero]
 
-theorem coh (i : Nat) (wt : Int) (h0 : i = 0 → wt < 0) (h1 : i = 1 → -2 < wt) :
-    cohomDimP1 i wt = 0 := by
-  match i with
-  | 0 => have := h0 rfl; simp only [cohomDimP1]; rw [if_neg (by omega)]
-  | 1 => have := h1 rfl; simp only [cohomDimP1]; rw [if_neg (by omega)]
-  | (n + 2) => rfl
+private lemma cancel_add_neg (Λ : WeightLattice) (x ρ : Λ.carrier) :
+    Λ.add (Λ.add x ρ) (Λ.neg ρ) = x := by
+  rw [Λ.add_assoc, Λ.add_comm ρ (Λ.neg ρ), Λ.add_left_neg, Λ.add_zero]
 
-end OMA_Helpers
-
-open OMA.S_mo_417966 in
 theorem OMA.solution : type_of% @OMA.S_mo_417966.main := by
-  refine ⟨?_, ?_⟩
+  constructor
   · intro Λ A ρ
-    refine ⟨?_, ?_, OMA_Helpers.key A ρ⟩
+    refine ⟨?_, ?_, ?_⟩
     · intro wt
       unfold dotAct
-      rw [A.act_one, Λ.add_assoc, Λ.add_comm ρ, Λ.add_left_neg, Λ.add_zero]
+      rw [A.act_one]
+      exact cancel_add_neg Λ wt ρ
     · intro w₁ w₂ wt
-      conv_rhs => unfold dotAct
-      have h := OMA_Helpers.key A ρ w₂ wt
-      unfold dotAct at h ⊢
-      rw [h, A.act_mul]
+      unfold dotAct
+      rw [cancel_neg_add, A.act_mul]
+    · intro w wt
+      unfold dotAct
+      exact cancel_neg_add Λ _ ρ
   · intro wt
     refine ⟨?_, ?_, ?_⟩
-    · intro h
+    · intro hge
       refine ⟨?_, ?_, ?_⟩
       · intro w
-        cases w <;> simp [dotA1] <;> omega
-      · simp [cohomDimP1, lenA1, dotA1, h]
+        cases w
+        · simp [dotA1, hge]
+        · simp [dotA1]; omega
+      · simp [cohomDimP1, lenA1, dotA1, hge]
       · intro i hi
-        simp only [lenA1] at hi
-        exact OMA_Helpers.coh i wt (by omega) (by omega)
-    · intro h
-      refine ⟨by simp only [dotA1]; omega, ?_⟩
+        match i with
+        | 0 => exact False.elim (hi rfl)
+        | 1 => simp [cohomDimP1]; omega
+        | _ + 2 => rfl
+    · intro hsing
+      subst hsing
+      refine ⟨by decide, ?_⟩
       intro i
-      exact OMA_Helpers.coh i wt (by omega) (by omega)
-    · intro h
+      match i with
+      | 0 => decide
+      | 1 => decide
+      | _ + 2 => rfl
+    · intro hle
       refine ⟨?_, ?_, ?_⟩
       · intro w
-        cases w <;> simp [dotA1] <;> omega
-      · simp only [cohomDimP1, lenA1, dotA1]
-        rw [if_pos h]
+        cases w
+        · simp [dotA1]; omega
+        · simp [dotA1]; omega
+      · simp [cohomDimP1, lenA1, dotA1, hle]
         omega
       · intro i hi
-        simp only [lenA1] at hi
-        exact OMA_Helpers.coh i wt (by omega) (by omega)
+        match i with
+        | 0 => simp [cohomDimP1]; omega
+        | 1 => exact False.elim (hi rfl)
+        | _ + 2 => rfl

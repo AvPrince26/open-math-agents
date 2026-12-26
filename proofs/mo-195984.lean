@@ -1,296 +1,228 @@
 import OMAStatements.S_mo_195984
+import Mathlib
 
-open OMA.S_mo_195984 Cardinal FirstOrder
-
-namespace JonssonAux
+open Cardinal FirstOrder OMA.S_mo_195984
 
 universe u
 
-theorem not_jonsson_of_finite {κ : Cardinal.{u}} (h : κ < ℵ₀) : ¬ IsJonsson κ := by
-  intro hJ
-  let L : FirstOrder.Language.{0, 0} := ⟨fun _ => Empty, fun _ => Empty⟩
-  let str : L.Structure κ.out := { funMap := fun f _ => f.elim, RelMap := fun r _ => r.elim }
-  obtain ⟨S, hS, hc⟩ := hJ κ.out (mk_out κ) L (fun _ => inferInstanceAs (Countable Empty)) str
-  apply hS
-  have hfin : Finite κ.out := by
-    rw [← lt_aleph0_iff_finite, mk_out]
-    exact h
-  have he : #κ.out = #(S : Set κ.out) := by rw [hc, mk_out]
-  obtain ⟨e⟩ := Cardinal.eq.1 he
-  have hinj : Function.Injective (fun x : κ.out => ((e x : (S : Set κ.out)) : κ.out)) :=
-    Subtype.val_injective.comp e.injective
-  have hsurj := Finite.surjective_of_injective hinj
-  ext y
-  simp only [Set.mem_univ, iff_true]
-  obtain ⟨x, hx⟩ := hsurj y
-  rw [← hx]
-  exact (e x).2
+namespace OMA_Helpers
 
-theorem not_jonsson_aleph0 : ¬ IsJonsson (ℵ₀ : Cardinal.{u}) := by
-  intro hJ
-  let L : FirstOrder.Language.{0, 0} := ⟨fun _ => Unit, fun _ => Empty⟩
-  let str : L.Structure (ULift.{u} ℕ) :=
-    { funMap := fun {n} _ x => if h : 0 < n then ⟨(x ⟨0, h⟩).down - 1⟩ else ⟨0⟩
-      RelMap := fun r _ => r.elim }
-  obtain ⟨S, hS, hc⟩ := hJ (ULift.{u} ℕ) (by simp) L (fun _ => inferInstanceAs (Countable Unit)) str
-  apply hS
-  have hpred : ∀ m : ℕ, (⟨m⟩ : ULift.{u} ℕ) ∈ S → (⟨m - 1⟩ : ULift.{u} ℕ) ∈ S := by
+theorem exD {B : Type u} {c : Cardinal.{u}} (hc : ℵ₀ ≤ c) (hB : #B = Order.succ c) :
+    ∃ D : B → Set B, (∀ x, #(D x) ≤ c) ∧ ∀ x y, x ∈ D y ∨ y ∈ D x := by
+  obtain ⟨r, wo, hr⟩ := Cardinal.ord_eq B
+  refine ⟨fun x => insert x {y | r y x}, fun x => ?_, fun x y => ?_⟩
+  · have h1 : #{y | r y x} ≤ c := by
+      rw [← Order.lt_succ_iff, ← hB]
+      exact (Ordinal.card_typein (r := r) x).symm.trans_lt (Cardinal.card_typein_lt x hr)
+    refine (Cardinal.mk_insert_le).trans ?_
+    exact Cardinal.add_le_of_le hc h1 (one_le_aleph0.trans hc)
+  · rcases trichotomous_of r x y with h | h | h
+    · exact Or.inl (Or.inr h)
+    · exact Or.inl (Or.inl h)
+    · exact Or.inr (Or.inr h)
+
+theorem bound {B : Type u} {c : Cardinal.{u}} (hc : ℵ₀ ≤ c) (D : B → Set B)
+    (h1 : ∀ x, #(D x) ≤ c) (h2 : ∀ x y, x ∈ D y ∨ y ∈ D x) (S : Set B) (hS : #S = Order.succ c)
+    (T : Set B) (hT : #T ≤ c) : ∃ s ∈ S, ∀ t ∈ T, t ∈ D s := by
+  by_contra hcon
+  push Not at hcon
+  have hsub : S ⊆ ⋃ t ∈ T, D t := by
+    intro s hs
+    obtain ⟨t, ht, hts⟩ := hcon s hs
+    exact Set.mem_biUnion ht ((h2 t s).resolve_left hts)
+  have h3 : #S ≤ c := by
+    refine (Cardinal.mk_le_mk_of_subset hsub).trans ((Cardinal.mk_biUnion_le _ _).trans ?_)
+    refine (mul_le_mul' hT (ciSup_le' fun x => h1 _)).trans (Cardinal.mul_eq_self hc).le
+  rw [hS] at h3
+  exact absurd (Order.lt_succ c) (not_lt.mpr h3)
+
+/-- one unary function -/
+def L1 : FirstOrder.Language.{0, 0} := ⟨fun n => PLift (n = 1), fun _ => Empty⟩
+
+def L2 (L : FirstOrder.Language.{0, 0}) : FirstOrder.Language.{0, 0} :=
+  ⟨fun n => L.Functions n ⊕ (Bool × PLift (n = 2)), fun _ => Empty⟩
+
+theorem not_finite {κ : Cardinal.{u}} (h : IsJonsson κ) : ℵ₀ ≤ κ := by
+  by_contra hk
+  push Not at hk
+  let st : L1.Structure κ.out :=
+    ⟨fun {n} (f : PLift (n = 1)) v => v (Fin.cast f.down.symm 0), fun f => nomatch f⟩
+  obtain ⟨S, h1, h2⟩ := h κ.out (mk_out κ) L1 (fun n => by unfold L1; dsimp; infer_instance) st
+  have hf : Finite κ.out := by rw [← Cardinal.lt_aleph0_iff_finite, mk_out]; exact hk
+  apply h1
+  apply Set.eq_of_subset_of_ncard_le (Set.subset_univ _) _ (Set.toFinite _)
+  rw [Set.ncard_def, Set.ncard_def, Set.encard, Set.encard, ENat.card, ENat.card, h2]
+  simp
+
+theorem not_aleph0 : ¬ IsJonsson (ℵ₀ : Cardinal.{u}) := by
+  intro h
+  let st : L1.Structure (ULift.{u} ℕ) :=
+    ⟨fun {n} (f : PLift (n = 1)) v => ⟨(v (Fin.cast f.down.symm 0)).down - 1⟩, fun f => nomatch f⟩
+  obtain ⟨S, h1, h2⟩ := h (ULift.{u} ℕ) (by simp) L1
+    (fun n => by unfold L1; dsimp; infer_instance) st
+  have hcl : ∀ m : ℕ, (⟨m⟩ : ULift.{u} ℕ) ∈ S → (⟨m - 1⟩ : ULift.{u} ℕ) ∈ S := by
     intro m hm
-    have := S.fun_mem (n := 1) () (fun _ => ⟨m⟩) (fun _ => hm)
-    exact this
-  have hsub : ∀ k m : ℕ, (⟨m⟩ : ULift.{u} ℕ) ∈ S → (⟨m - k⟩ : ULift.{u} ℕ) ∈ S := by
+    exact S.fun_mem (n := 1) (PLift.up rfl : PLift (1 = 1)) (fun _ => ⟨m⟩) (fun _ => hm)
+  have hdown : ∀ k m : ℕ, (⟨m⟩ : ULift.{u} ℕ) ∈ S → (⟨m - k⟩ : ULift.{u} ℕ) ∈ S := by
     intro k
     induction k with
     | zero => intro m hm; exact hm
-    | succ k ih =>
-      intro m hm
-      have := hpred _ (ih m hm)
-      rwa [Nat.sub_sub] at this
-  have hinf : (S : Set (ULift.{u} ℕ)).Infinite := by
-    rw [← Set.infinite_coe_iff, infinite_iff, hc]
-  ext ⟨y⟩
-  simp only [Set.mem_univ, iff_true]
-  have hex : ∃ x ∈ (S : Set (ULift.{u} ℕ)), y ≤ x.down := by
-    by_contra hcon
-    push Not at hcon
-    apply hinf
-    apply Set.Finite.subset ((Set.finite_Iio y).image (ULift.up : ℕ → ULift.{u} ℕ))
-    intro x hx
-    exact ⟨x.down, hcon x hx, rfl⟩
-  obtain ⟨⟨x⟩, hx, hxy⟩ := hex
-  have := hsub (x - y) x hx
-  have h2 : x - (x - y) = y := by
-    have : y ≤ x := hxy
-    omega
+    | succ k ih => intro m hm; exact hcl _ (ih m hm)
+  apply h1
+  rw [Set.eq_univ_iff_forall]
+  rintro ⟨n⟩
+  by_contra hn
+  have hsub : (S : Set (ULift.{u} ℕ)) ⊆ ULift.up '' Set.Iio n := by
+    rintro ⟨m⟩ hm
+    refine ⟨m, ?_, rfl⟩
+    by_contra hmn
+    have hmn : n ≤ m := by simpa using hmn
+    apply hn
+    have := hdown (m - n) m hm
+    rwa [Nat.sub_sub_self hmn] at this
+  have hfin : (S : Set (ULift.{u} ℕ)).Finite := ((Set.finite_Iio n).image _).subset hsub
+  have := hfin.lt_aleph0
   rw [h2] at this
-  exact this
+  exact lt_irrefl _ this
 
-/-- Shift the arity of the function symbols by one. -/
-def shiftF (F : ℕ → Type) : ℕ → Type
-  | 0 => Empty
-  | n + 1 => F n
+theorem gt_aleph0 {κ : Cardinal.{u}} (h : IsJonsson κ) : ℵ₀ < κ :=
+  lt_of_le_of_ne (not_finite h) (fun e => not_aleph0 (e ▸ h))
 
-/-- The language with one more argument in each function symbol. -/
-def shiftL (L : FirstOrder.Language.{0, 0}) : FirstOrder.Language.{0, 0} := ⟨shiftF L.Functions, fun _ => Empty⟩
-
-open Classical in
-/-- The first argument selects a copy of the algebra on the initial segment below it. -/
-noncomputable def shiftFun (L : FirstOrder.Language.{0, 0}) (A B : Type u) [L.Structure A] [LinearOrder B] :
-    ∀ {n : ℕ}, shiftF L.Functions n → (Fin n → B) → B
-  | 0, f, _ => f.elim
-  | n + 1, f, x =>
-    if h : Nonempty (Set.Iio (x 0) ≃ A) ∧ ∀ i : Fin n, x i.succ < x 0 then
-      ((Classical.choice h.1).symm
-        (FirstOrder.Language.Structure.funMap (L := L) (M := A) (n := n) f
-          (fun i => Classical.choice h.1 ⟨x i.succ, h.2 i⟩))).1
-    else x 0
-
-theorem shiftFun_pos (L : FirstOrder.Language.{0, 0}) (A B : Type u) [L.Structure A] [LinearOrder B] {n : ℕ}
-    (f : L.Functions n) (x : Fin (n + 1) → B)
-    (h : Nonempty (Set.Iio (x 0) ≃ A) ∧ ∀ i : Fin n, x i.succ < x 0) :
-    shiftFun L A B (n := n + 1) f x =
-      ((Classical.choice h.1).symm
-        (FirstOrder.Language.Structure.funMap (L := L) (M := A) (n := n) f
-          (fun i => Classical.choice h.1 ⟨x i.succ, h.2 i⟩))).1 :=
-  dif_pos h
-
-theorem jonsson_of_succ {κ : Cardinal.{u}} (hJ : IsJonsson (Order.succ κ)) : IsJonsson κ := by
+theorem down (c : Cardinal.{u}) (h : IsJonsson (Order.succ c)) : IsJonsson c := by
   classical
-  rcases lt_or_ge κ ℵ₀ with hfin | hinf
-  · exact absurd hJ (not_jonsson_of_finite (isSuccLimit_aleph0.succ_lt hfin))
-  intro A hA L hL str
-  by_contra hno
-  have hno' : ∀ S : L.Substructure A, #(S : Set A) = κ → (S : Set A) = Set.univ := by
-    intro S hS
-    by_contra hne
-    exact hno ⟨S, hne, hS⟩
-  have hB : #(Order.succ κ).ord.ToType = Order.succ κ := mk_ord_toType _
-  generalize hBdef : (Order.succ κ).ord.ToType = B at hB
-  obtain ⟨lo, wo, hord⟩ : ∃ (_ : LinearOrder B) (_ : WellFoundedLT B), ord #B = Ordinal.type (α := B) (· < ·) := by
-    subst hBdef
-    exact ⟨inferInstance, inferInstance, by simp⟩
-  have hIio : ∀ b : B, #(Set.Iio b) ≤ κ := by
-    intro b
-    have := mk_Iio_lt b hord
-    rw [hB] at this
-    exact Order.lt_succ_iff.1 this
-  have hIic : ∀ b : B, #(Set.Iic b) ≤ κ := by
-    intro b
-    have := mk_Iic_lt b hord (by rw [hB]; exact hinf.trans (Order.le_succ κ))
-    rw [hB] at this
-    exact Order.lt_succ_iff.1 this
-  let str' : (shiftL L).Structure B :=
-    { funMap := fun {n} f x => shiftFun L A B (n := n) f x
-      RelMap := fun r _ => r.elim }
-  have hcount : ∀ n, Countable ((shiftL L).Functions n) := by
-    intro n
-    cases n with
-    | zero => exact inferInstanceAs (Countable Empty)
-    | succ n => exact hL n
-  obtain ⟨X, hX, hXc⟩ := hJ B hB (shiftL L) hcount str'
-  apply hX
-  ext y
-  simp only [Set.mem_univ, iff_true]
-  -- choose a large element of X above y
-  obtain ⟨T, hTX, hTc⟩ := (le_mk_iff_exists_subset (c := κ) (s := (X : Set B))).1
-    (by rw [hXc]; exact Order.le_succ κ)
-  have hUc : #((⋃ t ∈ T, Set.Iic t) ∪ Set.Iic y : Set B) ≤ κ := by
-    refine (mk_union_le _ _).trans ?_
-    have h1 : #(⋃ t ∈ T, Set.Iic t : Set B) ≤ κ := by
-      refine (mk_biUnion_le (fun t : B => Set.Iic t) T).trans ?_
-      calc #T * ⨆ x : T, #(Set.Iic x.1) ≤ κ * κ := by
-            refine mul_le_mul' hTc.le ?_
-            exact ciSup_le' (fun x => hIic x.1)
-        _ = κ := mul_eq_self hinf
-    calc _ ≤ κ + κ := add_le_add h1 (hIic y)
-      _ = κ := add_eq_self hinf
-  have hex : ∃ a ∈ (X : Set B), a ∉ ((⋃ t ∈ T, Set.Iic t) ∪ Set.Iic y : Set B) := by
-    by_contra hcon
-    push Not at hcon
-    have := (mk_le_mk_of_subset hcon).trans hUc
-    rw [hXc] at this
-    exact absurd this (not_le.2 (Order.lt_succ κ))
-  obtain ⟨a, haX, haU⟩ := hex
-  have hya : y < a := by
-    by_contra hcon
-    exact haU (Or.inr (not_lt.1 hcon))
-  have hTa : ∀ t ∈ T, t < a := by
-    intro t ht
-    by_contra hcon
-    exact haU (Or.inl (Set.mem_biUnion ht (not_lt.1 hcon)))
-  have hcard : #((X : Set B) ∩ Set.Iio a : Set B) = κ := by
-    apply le_antisymm
-    · exact (mk_le_mk_of_subset Set.inter_subset_right).trans (hIio a)
-    · rw [← hTc]
-      exact mk_le_mk_of_subset (fun t ht => ⟨hTX ht, hTa t ht⟩)
-  have hne : Nonempty (Set.Iio a ≃ A) := by
-    apply Cardinal.eq.1
-    rw [hA]
-    apply le_antisymm (hIio a)
-    conv_lhs => rw [← hcard]
-    exact mk_le_mk_of_subset Set.inter_subset_right
-  let e : Set.Iio a ≃ A := Classical.choice hne
-  let S : L.Substructure A :=
-    { carrier := {z : A | (e.symm z).1 ∈ X}
-      fun_mem := by
-        intro n f x hx
-        have hx' : ∀ i, (e.symm (x i)).1 ∈ X := hx
-        have key := X.fun_mem (n := n + 1) (show (shiftL L).Functions (n + 1) from f)
-          (Fin.cons a (fun i => (e.symm (x i)).1)) (by
-            intro i
-            refine Fin.cases ?_ ?_ i
-            · exact haX
-            · intro j; exact hx' j)
-        have hval : shiftFun L A B (n := n + 1) f (Fin.cons a (fun i => (e.symm (x i)).1)) =
-            (e.symm (FirstOrder.Language.Structure.funMap f x)).1 := by
-          have hcond : Nonempty (Set.Iio ((Fin.cons a (fun i => (e.symm (x i)).1) : Fin (n + 1) → B) 0) ≃ A) ∧
-              ∀ i : Fin n, (Fin.cons a (fun i => (e.symm (x i)).1) : Fin (n + 1) → B) i.succ <
-                (Fin.cons a (fun i => (e.symm (x i)).1) : Fin (n + 1) → B) 0 :=
-            ⟨hne, fun i => (e.symm (x i)).2⟩
-          refine (shiftFun_pos L A B f _ hcond).trans ?_
-          change (e.symm (FirstOrder.Language.Structure.funMap f (fun i => e ⟨(e.symm (x i)).1, _⟩))).1 = _
-          congr 3
-          funext i
-          exact e.apply_symm_apply (x i)
-        have key' : shiftFun L A B (n := n + 1) f (Fin.cons a (fun i => (e.symm (x i)).1)) ∈ X := key
-        rw [hval] at key'
-        exact key' }
-  have hScard : #(S : Set A) = κ := by
-    rw [← hcard]
-    apply Cardinal.mk_congr
-    exact
-      { toFun := fun z => ⟨(e.symm z.1).1, z.2, (e.symm z.1).2⟩
-        invFun := fun b => ⟨e ⟨b.1, b.2.2⟩, by
-          change (e.symm (e ⟨b.1, b.2.2⟩)).1 ∈ X
-          rw [e.symm_apply_apply]
-          exact b.2.1⟩
-        left_inv := fun z => Subtype.ext (e.apply_symm_apply z.1)
-        right_inv := fun b => by
-          apply Subtype.ext
-          change (e.symm (e ⟨b.1, b.2.2⟩)).1 = b.1
-          rw [e.symm_apply_apply] }
-  have hSu := hno' S hScard
-  have hmem : e ⟨y, hya⟩ ∈ (S : Set A) := by rw [hSu]; trivial
-  have hmem' : (e.symm (e ⟨y, hya⟩)).1 ∈ X := hmem
-  rw [e.symm_apply_apply] at hmem'
-  exact hmem'
+  have hc : ℵ₀ ≤ c := Order.lt_succ_iff.mp (gt_aleph0 h)
+  intro A hA L hL stA
+  obtain ⟨B, hB⟩ : ∃ B : Type u, #B = Order.succ c := ⟨_, mk_out _⟩
+  have : Infinite A := by rw [Cardinal.infinite_iff, hA]; exact hc
+  obtain ⟨a0⟩ : Nonempty A := inferInstance
+  obtain ⟨i⟩ : Nonempty (A ↪ B) := by
+    change #A ≤ #B
+    rw [hA, hB]; exact Order.le_succ c
+  obtain ⟨D, h1, h2⟩ := exD hc hB
+  have hf : ∀ x, ∃ f : B → A, Set.InjOn f (D x) := by
+    intro x
+    obtain ⟨e⟩ : Nonempty (D x ↪ A) := by
+      change #(D x) ≤ #A
+      rw [hA]; exact h1 x
+    refine ⟨fun b => if hb : b ∈ D x then e ⟨b, hb⟩ else a0, fun b hb b' hb' he => ?_⟩
+    simp only [hb, hb', dif_pos] at he
+    exact congrArg Subtype.val (e.injective he)
+  have hg : ∀ x, ∃ g : A → B, D x ⊆ Set.range g := by
+    intro x
+    obtain ⟨f, hf⟩ := hf x
+    refine ⟨fun a => if ha : ∃ b ∈ D x, f b = a then ha.choose else x, fun b hb => ⟨f b, ?_⟩⟩
+    have ha : ∃ b' ∈ D x, f b' = f b := ⟨b, hb, rfl⟩
+    simp only [dif_pos ha]
+    exact hf ha.choose_spec.1 hb ha.choose_spec.2
+  choose f hf using hf
+  choose g hg using hg
+  let st : (L2 L).Structure B :=
+    ⟨fun {n} (q : L.Functions n ⊕ (Bool × PLift (n = 2))) v => match q with
+      | .inl q => if hw : ∃ w : Fin n → A, v = i ∘ w then
+          i (Language.Structure.funMap q hw.choose) else i a0
+      | .inr (true, p) => i (f (v (Fin.cast p.down.symm 0)) (v (Fin.cast p.down.symm 1)))
+      | .inr (false, p) => Function.extend i (g (v (Fin.cast p.down.symm 0))) id
+          (v (Fin.cast p.down.symm 1)),
+      fun f => nomatch f⟩
+  obtain ⟨S, hS1, hS2⟩ := h B hB (L2 L) (fun n => by unfold L2; dsimp; infer_instance) st
+  have hF : ∀ x ∈ S, ∀ y ∈ S, i (f x y) ∈ S := by
+    intro x hx y hy
+    exact S.fun_mem (n := 2) (Sum.inr (true, ⟨rfl⟩) : L.Functions 2 ⊕ (Bool × PLift (2 = 2)))
+      ![x, y] (fun j => by fin_cases j <;> assumption)
+  have hG : ∀ x ∈ S, ∀ a, i a ∈ S → g x a ∈ S := by
+    intro x hx a hy
+    have := S.fun_mem (n := 2) (Sum.inr (false, ⟨rfl⟩) : L.Functions 2 ⊕ (Bool × PLift (2 = 2)))
+      ![x, i a] (fun j => by fin_cases j <;> assumption)
+    have h' : Function.extend i (g x) id (i a) ∈ S := this
+    rwa [i.injective.extend_apply] at h'
+  refine ⟨⟨{a | i a ∈ S}, ?_⟩, ?_, ?_⟩
+  · intro n q w hw
+    have := S.fun_mem (n := n) (Sum.inl q : L.Functions n ⊕ (Bool × PLift (n = 2)))
+      (i ∘ w) hw
+    have h' : (if hw : ∃ w' : Fin n → A, i ∘ w = i ∘ w' then
+          i (Language.Structure.funMap q hw.choose) else i a0) ∈ S := this
+    have hex : ∃ w' : Fin n → A, i ∘ w = i ∘ w' := ⟨w, rfl⟩
+    rw [dif_pos hex] at h'
+    have he : hex.choose = w := (i.injective.comp_left hex.choose_spec).symm
+    rwa [he] at h'
+  · intro hu
+    have hu' : ∀ a, i a ∈ S := fun a => (Set.eq_univ_iff_forall.mp hu a)
+    apply hS1
+    rw [Set.eq_univ_iff_forall]
+    intro y
+    obtain ⟨s, hs, hy⟩ := bound hc D h1 h2 S hS2 {y}
+      (by rw [Cardinal.mk_singleton]; exact one_le_aleph0.trans hc)
+    obtain ⟨a, rfl⟩ := hg s (hy y rfl)
+    exact hG s hs a (hu' a)
+  · apply le_antisymm
+    · rw [← hA]; exact Cardinal.mk_set_le _
+    · obtain ⟨S0, hS0, hcard⟩ := Cardinal.le_mk_iff_exists_subset.mp
+        ((Order.le_succ c).trans hS2.ge)
+      obtain ⟨s, hs, hy⟩ := bound hc D h1 h2 S hS2 S0 hcard.le
+      rw [← hcard]
+      refine Cardinal.mk_le_of_injective
+        (f := fun b : S0 => (⟨f s b, hF s hs b (hS0 b.2)⟩ : {a | i a ∈ S})) ?_
+      intro b b' he
+      exact Subtype.ext (hf s (hy _ b.2) (hy _ b'.2) (congrArg Subtype.val he))
 
-theorem singular_of_limit {α : Ordinal.{u}} (hα : Order.IsSuccLimit α) (hfix : ¬ IsAlephFixedPoint (ℵ_ α)) :
-    (ℵ_ α).IsSingular ∧ ℵ_ α < ℵ_ (ℵ_ α).ord := by
-  have hlt : ℵ_ α < ℵ_ (ℵ_ α).ord := lt_of_le_of_ne (le_aleph_ord _) (fun h => hfix h.symm)
-  refine ⟨isSingular_aleph_iff.2 ⟨hα, lt_of_le_of_lt (Ordinal.cof_le_card α) ?_⟩, hlt⟩
-  by_contra hcon
-  have h1 : (ℵ_ α).ord ≤ α := ord_le.2 (not_lt.1 hcon)
-  exact absurd (aleph_le_aleph.2 h1) (not_le.2 hlt)
+theorem cases {κ : Cardinal.{u}} (h : ℵ₀ < κ) (hf : ¬ IsAlephFixedPoint κ) :
+    (∃ ν, κ = Order.succ ν) ∨ (κ.IsSingular ∧ κ < ℵ_ κ.ord) := by
+  have hlt : κ < ℵ_ κ.ord := lt_of_le_of_ne (le_aleph_ord κ) (fun e => hf e.symm)
+  obtain ⟨o, rfl⟩ := mem_range_aleph_iff.mpr h.le
+  rcases Ordinal.zero_or_succ_or_isSuccLimit o with rfl | ⟨a, rfl⟩ | ho
+  · simp at h
+  · left; exact ⟨ℵ_ a, by simp⟩
+  · right
+    refine ⟨⟨h.le, ?_⟩, hlt⟩
+    have h3 : o < (ℵ_ o).ord := aleph_lt_aleph.mp hlt
+    rw [ord_aleph, Ordinal.cof_omega ho]
+    exact ((Ordinal.cof_le_card o).trans_lt (Cardinal.lt_ord.mp h3)).ne
 
-theorem star_of_jonsson (α : Ordinal.{u}) : IsJonsson (ℵ_ α) →
-    (∀ μ : Cardinal.{u}, IsAlephFixedPoint μ → ∀ n : ℕ, ℵ_ α ≠ Order.succ^[n] μ) → ∃ κ : Cardinal.{u}, Star κ := by
-  induction α using WellFoundedLT.induction with
-  | ind α ih =>
-    intro hJ hfix
-    rcases Ordinal.zero_or_succ_or_isSuccLimit α with h0 | ⟨β, hβ⟩ | hlim
-    · subst h0
-      rw [aleph_zero] at hJ
-      exact absurd hJ not_jonsson_aleph0
-    · have hs : ℵ_ α = Order.succ (ℵ_ β) := by
-        rw [succ_aleph, ← hβ, Order.succ_eq_add_one]
-      rw [hs] at hJ hfix
-      refine ih β (by rw [← hβ]; exact Order.lt_succ β) (jonsson_of_succ hJ) ?_
-      intro μ hμ n hn
-      apply hfix μ hμ (n + 1)
-      rw [Function.iterate_succ_apply', hn]
-    · obtain ⟨h1, h2⟩ := singular_of_limit hlim (fun h => hfix _ h 0 rfl)
-      exact ⟨_, h1, hJ, h2⟩
+theorem ex_star (κ : Cardinal.{u}) : IsJonsson κ →
+    (∀ μ : Cardinal.{u}, IsAlephFixedPoint μ → ∀ n : ℕ, κ ≠ Order.succ^[n] μ) →
+    ∃ κ : Cardinal.{u}, Star κ := by
+  induction κ using WellFoundedLT.induction with
+  | ind κ ih =>
+    intro hj hn
+    rcases cases (gt_aleph0 hj) (fun hf => hn κ hf 0 rfl) with ⟨ν, rfl⟩ | ⟨h1, h2⟩
+    · refine ih ν (Order.lt_succ ν) (down ν hj) fun μ hμ n e => hn μ hμ (n + 1) ?_
+      rw [Function.iterate_succ_apply', ← e]
+    · exact ⟨κ, h1, hj, h2⟩
 
-theorem aleph_of_jonsson {κ : Cardinal.{u}} (hJ : IsJonsson κ) : ∃ α : Ordinal.{u}, ℵ_ α = κ := by
-  have h : ℵ₀ ≤ κ := by
-    by_contra hcon
-    exact not_jonsson_of_finite (not_le.1 hcon) hJ
-  exact mem_range_aleph_iff.2 h
+end OMA_Helpers
 
-end JonssonAux
-
-open JonssonAux in
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_195984.main := by
-  refine ⟨⟨?_, ?_⟩, fun κ => jonsson_of_succ, ?_, ?_⟩
-  · rintro ⟨κ, hs, hJ, hlt⟩
-    refine ⟨κ, hJ, ?_⟩
-    intro μ hμ n hn
+  refine ⟨⟨?_, ?_⟩, down, ?_, ?_⟩
+  · rintro ⟨κ, h1, h2, h3⟩
+    refine ⟨κ, h2, fun μ hμ n e => ?_⟩
     cases n with
     | zero =>
-      have h : κ = μ := hn
-      rw [h] at hlt
-      exact absurd hμ hlt.ne'
+      simp only [Function.iterate_zero, id] at e
+      subst e
+      exact h3.ne hμ.symm
     | succ n =>
-      rw [Function.iterate_succ_apply'] at hn
-      rw [hn] at hs
-      exact not_isSingular_succ _ hs
-  · rintro ⟨κ, hJ, hfix⟩
-    obtain ⟨α, rfl⟩ := aleph_of_jonsson hJ
-    exact star_of_jonsson α hJ hfix
-  · intro κ hJ hmin
-    obtain ⟨α, rfl⟩ := aleph_of_jonsson hJ
-    by_cases hfix : IsAlephFixedPoint (ℵ_ α)
-    · exact Or.inr hfix
-    left
-    rcases Ordinal.zero_or_succ_or_isSuccLimit α with h0 | ⟨β, hβ⟩ | hlim
-    · subst h0
-      rw [aleph_zero] at hJ
-      exact absurd hJ not_jonsson_aleph0
-    · have hs : ℵ_ α = Order.succ (ℵ_ β) := by
-        rw [succ_aleph, ← hβ, Order.succ_eq_add_one]
-      rw [hs] at hJ
-      refine absurd (jonsson_of_succ hJ) (hmin _ ?_)
-      rw [hs]
-      exact Order.lt_succ _
-    · obtain ⟨h1, h2⟩ := singular_of_limit hlim hfix
-      exact ⟨h1, hJ, h2⟩
+      have h0 : ℵ₀ ≤ Order.succ^[n] μ := by
+        have hm : ℵ₀ ≤ μ := by
+          have := aleph0_le_aleph μ.ord
+          rwa [hμ] at this
+        exact hm.trans (Order.le_succ_iterate n μ)
+      rw [Function.iterate_succ_apply'] at e
+      subst e
+      exact h1.2 (isRegular_succ h0).cof_ord
+  · rintro ⟨κ, h1, h2⟩
+    exact ex_star κ h1 h2
+  · intro κ hj hmin
+    by_cases hf : IsAlephFixedPoint κ
+    · exact Or.inr hf
+    · rcases OMA_Helpers.cases (gt_aleph0 hj) hf with ⟨ν, rfl⟩ | ⟨h1, h2⟩
+      · exact absurd (down ν hj) (hmin ν (Order.lt_succ ν))
+      · exact Or.inl ⟨h1, hj, h2⟩
   · intro n
     induction n with
-    | zero =>
-      rw [Nat.cast_zero, aleph_zero]
-      exact not_jonsson_aleph0
+    | zero => simpa using not_aleph0
     | succ n ih =>
-      intro hJ
-      rw [Nat.cast_succ, ← succ_aleph] at hJ
-      exact ih (jonsson_of_succ hJ)
+      intro h
+      apply ih
+      apply down
+      simpa using h

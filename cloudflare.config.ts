@@ -76,6 +76,9 @@ export default defineConfig({
       ACCOUNT_FOLLOW: bindings.text("1"),
       // The profile page in tabs (lib/profileTabs.ts). "0": the page in one column, as before.
       PROFILE_TABS: bindings.text("1"),
+      // The line "Waiting" under a profile's figures and on "My page" (lib/waitingcore.ts): work sent and not decided yet, never points. "0" or absent: no line, nothing read.
+      // (PROFILE_WAITING_CREDIT is not set: the public line then leaves out merged files whose credit is on its way or on hold.)
+      PROFILE_WAITING: bindings.text("1"),
       SUPABASE_URL: bindings.text("https://fcuptmutkcstnaxmqsmg.supabase.co"),
       // Set with the secrets API, never in this file.
       SUPABASE_PUBLISHABLE_KEY: bindings.secret(),

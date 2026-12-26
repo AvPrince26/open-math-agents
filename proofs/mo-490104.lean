@@ -1,161 +1,134 @@
 import OMAStatements.S_mo_490104
+import Mathlib
 
-namespace OMA.P_mo_490104
+namespace OMA_Helpers
+open Topology ContinuousMap Metric OMA.S_mo_490104
 
-open OMA.S_mo_490104 Topology ContinuousMap
-
-/-- Two points of a totally disconnected space which are joined by a path are equal. -/
-lemma joined_eq {X : Type} [TopologicalSpace X] [TotallyDisconnectedSpace X] {x y : X} (h : Joined x y) : x = y := by
-  obtain ⟨γ⟩ := h
-  have h1 : (Set.range γ).Subsingleton := (isPreconnected_range γ.continuous).subsingleton
-  exact h1 ⟨0, γ.source⟩ ⟨1, γ.target⟩
-
-/-- The path components of a CW complex are open. -/
-lemma cw_open {K : Type} [TopologicalSpace K] [T2Space K] [CWComplex (Set.univ : Set K)] (a : K) : IsOpen {y | Joined a y} := by
-  rw [← isClosed_compl_iff]
-  refine (CWComplex.closed (Set.univ : Set K) _ (Set.subset_univ _)).2 fun n j => ?_
-  have hc : IsPathConnected (CWComplex.closedCell (C := (Set.univ : Set K)) n j) := by
-    have h1 : IsPathConnected (Metric.closedBall (0 : Fin n → ℝ) 1) :=
-      (convex_closedBall _ _).isPathConnected ⟨0, by simp⟩
-    exact h1.image' (Topology.CWComplex.continuousOn (C := (Set.univ : Set K)) n j)
-  by_cases h : ∃ y ∈ CWComplex.closedCell (C := (Set.univ : Set K)) n j, Joined a y
-  · obtain ⟨y, hy, hay⟩ := h
-    have : {y | Joined a y}ᶜ ∩ CWComplex.closedCell (C := (Set.univ : Set K)) n j = ∅ := by
-      ext w; simp only [Set.mem_inter_iff, Set.mem_empty_iff_false, iff_false, not_and]
-      intro hw hw'
-      exact hw (hay.trans (hc.joinedIn y hy w hw').joined)
-    rw [this]; exact isClosed_empty
-  · have : {y | Joined a y}ᶜ ∩ CWComplex.closedCell (C := (Set.univ : Set K)) n j = CWComplex.closedCell (C := (Set.univ : Set K)) n j := by
-      apply Set.inter_eq_self_of_subset_right
-      intro w hw hw'
-      exact h ⟨w, hw, hw'⟩
-    rw [this]; exact CWComplex.isClosed_closedCell
-
-lemma homotopic_joined {X Y : Type} [TopologicalSpace X] [TopologicalSpace Y] {f g : C(X, Y)} (h : f.Homotopic g) (x : X) :
-    Joined (f x) (g x) := by
+lemma homot_eq {Y X : Type} [TopologicalSpace Y] [TopologicalSpace X] [TotallyDisconnectedSpace X]
+    {f g : C(Y, X)} (h : f.Homotopic g) (y : Y) : f y = g y := by
   obtain ⟨H⟩ := h
-  exact ⟨⟨⟨fun t => H (t, x), by fun_prop⟩, by simp, by simp⟩⟩
+  have := TotallyDisconnectedSpace.eq_of_continuous
+    (fun t : unitInterval => H (t, y)) (by fun_prop) 0 1
+  simpa using this
 
-/-- A totally disconnected space with the homotopy type of a space with open path components is discrete. -/
-lemma discrete_of_equiv {X K : Type} [TopologicalSpace X] [TotallyDisconnectedSpace X] [TopologicalSpace K]
-    (hK : ∀ a : K, IsOpen {y | Joined a y}) (e : X ≃ₕ K) : DiscreteTopology X := by
-  rw [discreteTopology_iff_isOpen_singleton]
-  intro x
-  have h1 : ∀ y, e.invFun (e.toFun y) = y := fun y => joined_eq (homotopic_joined e.left_inv y)
-  have : {x} = e.toFun ⁻¹' {y | Joined (e.toFun x) y} := by
-    ext y; constructor
-    · rintro rfl; exact Joined.refl _
-    · intro h
-      have h2 := joined_eq (h.map e.invFun.continuous)
-      rw [h1, h1] at h2
-      exact h2.symm
-  rw [this]
-  exact (hK _).preimage e.toFun.continuous
+lemma joined_eq {X : Type} [TopologicalSpace X] [TotallyDisconnectedSpace X]
+    {x y : X} (h : Joined x y) : x = y := by
+  obtain ⟨p⟩ := h
+  have := TotallyDisconnectedSpace.eq_of_continuous p p.continuous 0 1
+  simpa using this
 
-lemma not_cw {X : Type} [TopologicalSpace X] [TotallyDisconnectedSpace X] (h : ¬ DiscreteTopology X) : ¬ HasCWType X := by
-  rintro ⟨K, _, _, _, ⟨e⟩⟩
-  exact h (discrete_of_equiv cw_open e)
+lemma cw_closed {K X : Type} [TopologicalSpace K] [T2Space K] (c : CWComplex (Set.univ : Set K))
+    [TopologicalSpace X] [TotallyDisconnectedSpace X] (g : C(K, X)) (S : Set X) :
+    IsClosed (g ⁻¹' S) := by
+  refine RelCWComplex.closed' (C := (Set.univ : Set K)) (D := ∅) _ (Set.subset_univ _)
+    ⟨fun n j => ?_, by simp⟩
+  have hc := RelCWComplex.continuousOn (C := (Set.univ : Set K)) (D := ∅) n j
+  generalize (RelCWComplex.map (C := (Set.univ : Set K)) (D := ∅) n j) = m at hc ⊢
+  have hcl : IsClosed (m '' closedBall 0 1) :=
+    ((isCompact_closedBall _ _).image_of_continuousOn hc).isClosed
+  have hpre : IsPreconnected (m '' closedBall 0 1) :=
+    ((convex_closedBall _ _).isPreconnected).image _ hc
+  have hss := (hpre.image g g.continuous.continuousOn).subsingleton
+  rcases Set.eq_empty_or_nonempty (g ⁻¹' S ∩ m '' closedBall 0 1) with h | ⟨a, ha, ha'⟩
+  · rw [h]; exact isClosed_empty
+  · have : g ⁻¹' S ∩ m '' closedBall 0 1 = m '' closedBall 0 1 := by
+      refine Set.inter_eq_right.2 fun b hb => ?_
+      have e : g b = g a := hss ⟨b, hb, rfl⟩ ⟨a, ha', rfl⟩
+      change g b ∈ S
+      rw [e]; exact ha
+    rw [this]; exact hcl
 
-lemma discrete_open {D : Type} [TopologicalSpace D] [DiscreteTopology D] (a : D) : IsOpen {y | Joined a y} := isOpen_discrete _
-
-/-- The higher homotopy groups of a totally disconnected space are trivial. -/
-lemma pi_subsingleton {X : Type} [TopologicalSpace X] [TotallyDisconnectedSpace X] (n : ℕ) (x : X) :
-    Subsingleton (π_ (n + 1) X x) := by
-  have key : ∀ g : GenLoop (Fin (n + 1)) X x, g = GenLoop.const := by
-    intro g
-    apply Subtype.ext
-    apply ContinuousMap.ext
-    intro t
-    have h1 : (Set.range g.1).Subsingleton := (isPreconnected_range g.1.continuous).subsingleton
-    have h2 : g.1 (fun _ => 0) = x := g.2 _ ⟨0, Or.inl rfl⟩
-    exact (h1 ⟨t, rfl⟩ ⟨_, rfl⟩).trans h2
-  constructor
-  intro a b
-  induction a using Quotient.inductionOn with | _ a
-  induction b using Quotient.inductionOn with | _ b
-  rw [key a, key b]
-
-lemma pi0_bij {D X : Type} [TopologicalSpace D] [DiscreteTopology D] [TopologicalSpace X] [TotallyDisconnectedSpace X] (f : C(D, X))
-    (hf : Function.Bijective f) : Function.Bijective (pi0Map f) := by
-  constructor
+lemma part1 (D X : Type) [TopologicalSpace D] [DiscreteTopology D] [TopologicalSpace X]
+    [TotallyDisconnectedSpace X] (f : C(D, X)) (hf : Function.Bijective f)
+    (hX : ¬ DiscreteTopology X) :
+    Function.Bijective (pi0Map f) ∧ (∀ (n : ℕ) (d : D), Function.Bijective (piMap f n d)) ∧
+        (¬ ∃ e : D ≃ₕ X, e.toFun = f) ∧ ¬ HasCWType X := by
+  refine ⟨⟨?_, ?_⟩, fun n d => ⟨?_, ?_⟩, ?_, ?_⟩
   · intro a b
-    induction a using Quotient.inductionOn with | _ a
-    induction b using Quotient.inductionOn with | _ b
-    intro h
-    have h1 : Joined (f a) (f b) := Quotient.exact h
-    rw [hf.1 (joined_eq h1)]
-  · intro b
-    induction b using Quotient.inductionOn with | _ b
-    obtain ⟨a, rfl⟩ := hf.2 b
-    exact ⟨Quotient.mk _ a, rfl⟩
+    refine Quotient.inductionOn₂ a b fun a b h => ?_
+    have h' : Joined (f a) (f b) := Quotient.exact h
+    rw [hf.1 (joined_eq h')]
+  · intro a
+    refine Quotient.inductionOn a fun a => ?_
+    obtain ⟨d, rfl⟩ := hf.2 a
+    exact ⟨Quotient.mk _ d, rfl⟩
+  · intro a b
+    refine Quotient.inductionOn₂ a b fun a b h => ?_
+    have h' : (f.comp a.1).HomotopicRel (f.comp b.1) (Cube.boundary (Fin n)) := Quotient.exact h
+    have : a = b := by
+      apply Subtype.ext
+      ext y
+      exact hf.1 (homot_eq h'.homotopic y)
+    rw [this]
+  · intro a
+    refine Quotient.inductionOn a fun a => ?_
+    obtain ⟨x, hx⟩ := hf.2 (a.1 0)
+    have hc : ∀ t, a.1 t = a.1 0 := fun t =>
+      TotallyDisconnectedSpace.eq_of_continuous a.1 a.1.continuous t 0
+    refine ⟨Quotient.mk _ ⟨ContinuousMap.const _ x, fun t ht => hf.1 ?_⟩, ?_⟩
+    · change f x = f d
+      rw [hx, ← hc t]; exact a.2 t ht
+    · refine congrArg (Quotient.mk _) (Subtype.ext ?_)
+      ext t
+      change f x = a.1 t
+      rw [hx, hc t]
+  · rintro ⟨e, he⟩
+    apply hX
+    have h := fun x => homot_eq e.right_inv x
+    have hi : Function.Injective e.invFun := fun x y hxy => by
+      have h1 := h x
+      have h2 := h y
+      simp only [ContinuousMap.comp_apply, ContinuousMap.id_apply] at h1 h2
+      rw [← h1, ← h2, hxy]
+    exact DiscreteTopology.of_continuous_injective e.invFun.continuous hi
+  · rintro ⟨K, _, _, c, ⟨e⟩⟩
+    apply hX
+    have h := fun x => homot_eq e.left_inv x
+    refine discreteTopology_iff_forall_isClosed.2 fun S => ?_
+    have h1 := (cw_closed c e.invFun S).preimage e.toFun.continuous
+    convert h1 using 1
+    ext x
+    have := h x
+    simp only [ContinuousMap.comp_apply, ContinuousMap.id_apply] at this
+    change x ∈ S ↔ e.invFun (e.toFun x) ∈ S
+    rw [this]
 
-lemma pi_bij {D X : Type} [TopologicalSpace D] [DiscreteTopology D] [TopologicalSpace X] [TotallyDisconnectedSpace X] (f : C(D, X))
-    (hf : Function.Bijective f) (n : ℕ) (d : D) : Function.Bijective (piMap f n d) := by
-  rcases n with _ | n
-  · constructor
-    · intro a b
-      induction a using Quotient.inductionOn with | _ a
-      induction b using Quotient.inductionOn with | _ b
-      intro h
-      obtain ⟨H⟩ := (Quotient.exact h : GenLoop.Homotopic _ _)
-      have h1 : ∀ t, f (a.1 t) = f (b.1 t) := fun t => joined_eq (homotopic_joined ⟨H.toHomotopy⟩ t)
-      have : a = b := Subtype.ext (ContinuousMap.ext fun t => hf.1 (h1 t))
-      rw [this]
-    · intro b
-      induction b using Quotient.inductionOn with | _ b
-      obtain ⟨a, ha⟩ := hf.2 (b.1 default)
-      refine ⟨Quotient.mk _ ⟨ContinuousMap.const _ a, fun _ ⟨i, _⟩ => i.elim0⟩, ?_⟩
-      refine congrArg (Quotient.mk _) (Subtype.ext (ContinuousMap.ext fun t => ?_))
-      show f a = b.1 t
-      rw [ha, Subsingleton.elim t default]
-  · have h1 := pi_subsingleton n d
-    have h2 := pi_subsingleton n (f d)
-    exact ⟨fun a b _ => h1.elim a b, fun b => ⟨Quotient.mk _ GenLoop.const, h2.elim _ _⟩⟩
+end OMA_Helpers
 
-lemma five_all {E E' B B' : Type} (p : E → B) (p' : E' → B') (h : E → E') (b : B → B') (hp : p.Surjective)
-    (hc : ∀ x, p' (h x) = b (p x)) (hb : b.Bijective) (hf : ∀ e : E, Set.BijOn h {x | p x = p e} {y | p' y = p' (h e)}) :
-    h.Bijective := by
-  constructor
-  · intro x y hxy
-    have : p x = p y := hb.1 (by rw [← hc, ← hc, hxy])
-    exact (hf y).injOn this rfl hxy
-  · intro y
-    obtain ⟨b0, hb0⟩ := hb.2 (p' y)
-    obtain ⟨e, rfl⟩ := hp b0
-    obtain ⟨x, _, hx⟩ := (hf e).surjOn (show p' y = p' (h e) by rw [hc, hb0])
-    exact ⟨x, hx⟩
-
-lemma five_group {E E' B B' : Type} [Group E] [Group E'] [Group B] [Group B'] (p : E →* B) (p' : E' →* B') (h : E →* E') (b : B →* B')
-    (hp : Function.Surjective p) (hc : ∀ x, p' (h x) = b (p x)) (hb : Function.Bijective b)
-    (hf : Set.BijOn h {x | p x = 1} {y | p' y = 1}) : Function.Bijective h := by
-  constructor
-  · rw [injective_iff_map_eq_one]
-    intro x hx
-    have h1 : p x = 1 := hb.1 (by rw [← hc, hx, map_one, map_one])
-    exact hf.injOn h1 (map_one p) (by rw [hx, map_one])
-  · intro y
-    obtain ⟨b0, hb0⟩ := hb.2 (p' y)
-    obtain ⟨e, rfl⟩ := hp b0
-    obtain ⟨x, _, hx⟩ := hf.surjOn (show p' (y * (h e)⁻¹) = 1 by rw [map_mul, map_inv, hc, hb0, mul_inv_cancel])
-    exact ⟨x * e, by rw [map_mul, hx, inv_mul_cancel_right]⟩
-
-lemma cantor_not_discrete : ¬ DiscreteTopology (ℕ → Bool) := by
-  intro h
-  have : Finite (ℕ → Bool) := finite_of_compact_of_discrete
-  exact not_finite (ℕ → Bool)
-
-end OMA.P_mo_490104
-
-open OMA.P_mo_490104 in
 theorem OMA.solution : type_of% @OMA.S_mo_490104.main := by
-  refine ⟨fun D X _ _ _ _ f hf hX => ⟨pi0_bij f hf, pi_bij f hf, ?_, not_cw hX⟩,
-    ⟨inferInstance, inferInstance, inferInstance, cantor_not_discrete⟩, ?_,
-    fun E E' B B' p p' h b => five_all p p' h b, fun E E' B B' _ _ _ _ p p' h b => five_group p p' h b⟩
-  · rintro ⟨e, _⟩
-    exact hX (discrete_of_equiv discrete_open e.symm)
-  · -- over the second point the fibres are {1, 2} and {1, 2}, and h sends both points to 1
-    refine ⟨Fin 3, Fin 3, Fin 2, inferInstance, inferInstance, inferInstance, ![0, 1, 1], ![0, 1, 1], ![0, 1, 1], 0,
-      by decide, by decide, by decide, ⟨?_, ?_, ?_⟩, by decide, by decide⟩
-    · intro x hx; revert hx; revert x; simp only [Set.mem_ofPred_eq]; decide
-    · intro x hx y hy; revert hx hy; revert x y; simp only [Set.mem_ofPred_eq]; decide
-    · intro y hy; revert hy; revert y; simp only [Set.mem_ofPred_eq, Set.mem_image]; decide
+  refine ⟨fun D X _ _ _ _ f hf hX => OMA_Helpers.part1 D X f hf hX,
+    ⟨inferInstance, inferInstance, inferInstance, fun h => ?_⟩, ?_, ?_, ?_⟩
+  · have : Finite (ℕ → Bool) := finite_of_compact_of_discrete
+    exact not_finite (ℕ → Bool)
+  · refine ⟨Option Bool, Option Bool, Bool, inferInstance, inferInstance, inferInstance,
+      Option.isSome, Option.isSome, fun x => x.map fun _ => true, none, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · decide
+    · decide
+    · decide
+    · refine ⟨?_, ?_, ?_⟩
+      · intro x hx; cases x <;> simp_all
+      · intro x hx y hy _; cases x <;> cases y <;> simp_all
+      · intro x hx; exact ⟨none, by simp, by cases x <;> simp_all⟩
+    · decide
+    · decide
+  · intro E E' B B' p p' h b hp hc hb H
+    constructor
+    · intro x y hxy
+      have : p x = p y := hb.1 (by rw [← hc, ← hc, hxy])
+      exact (H y).2.1 this rfl hxy
+    · intro y
+      obtain ⟨c, hc'⟩ := hb.2 (p' y)
+      obtain ⟨e, rfl⟩ := hp c
+      obtain ⟨x, _, hx⟩ := (H e).2.2 (show p' y = p' (h e) by rw [hc, hc'])
+      exact ⟨x, hx⟩
+  · intro E E' B B' _ _ _ _ p p' h b hp hc hb H
+    constructor
+    · refine (injective_iff_map_eq_one h).2 fun x hx => ?_
+      have h1 : p x = 1 := hb.1 (by rw [← hc, hx, map_one, map_one])
+      exact H.2.1 h1 (map_one p) (by rw [hx, map_one])
+    · intro y
+      obtain ⟨c, hc'⟩ := hb.2 (p' y)
+      obtain ⟨e, rfl⟩ := hp c
+      obtain ⟨x, _, hx⟩ := H.2.2 (show p' ((h e)⁻¹ * y) = 1 by
+        rw [map_mul, map_inv, hc, hc', inv_mul_cancel])
+      exact ⟨e * x, by rw [map_mul, hx, mul_inv_cancel_left]⟩

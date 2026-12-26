@@ -1,357 +1,295 @@
 import OMAStatements.S_mo_252894
+import Mathlib
 
-open OMA.S_mo_252894 Ordinal
+namespace OMA_Helpers
+open Ordinal OMA.S_mo_252894
 
-namespace OMA.P252894
+variable {L : System} {x : ℕ → ℕ} {W : Type} [LinearOrder W]
 
-section wo
-variable {W : Type} [LinearOrder W] [WellFoundedLT W]
+theorem ordOf_lt [WellFoundedLT W] {a b : W} : ordOf a < ordOf b ↔ a < b :=
+  typein_lt_typein (fun u v : W => u < v)
 
-lemma ordOf_lt {a b : W} : ordOf a < ordOf b ↔ a < b := typein_lt_typein (fun u v : W => u < v)
+theorem inTree_one (a : W) : InTree L x [(0, a)] := by
+  refine ⟨by simp, ?_⟩
+  intro i j hi hj
+  have h1 : i = 0 := by simpa using hi
+  have h2 : j = 0 := by simpa using hj
+  subst h1; subst h2
+  simpa using L.irrefl [x 0] [0] rfl 0 (by simp)
 
-lemma ordOf_le {a b : W} : ordOf a ≤ ordOf b ↔ a ≤ b := by
-  rw [← not_lt, ordOf_lt, not_lt]
+theorem inTree_nil : InTree L x ([] : List (ℕ × W)) :=
+  ⟨by simp, fun i j hi => by simp at hi⟩
 
-lemma exists_ordOf {o : Ordinal.{0}} (h : o < type (fun u v : W => u < v)) : ∃ b : W, ordOf b = o :=
-  typein_surj _ h
+theorem last_lt {l : List (ℕ × W)} {p q : ℕ × W} (h : InTree L x (q :: l ++ [p])) :
+    p.2 < q.2 := by
+  have := (h.2 (l.length + 1) 0 (by simp) (by simp)).2
+    (L.top _ _ (by simp) _ (by simp) (by simp))
+  simpa using this
 
-lemma ordOf_lt_type (a : W) : ordOf a < type (fun u v : W => u < v) := typein_lt_type _ a
-
-end wo
-
-lemma add_lt_opow {a b c : Ordinal.{0}} (ha : a < ω ^ c) (hb : b < ω ^ c) : a + b < ω ^ c :=
-  isPrincipal_add_omega0_opow c ha hb
-
-variable {L : System} {x : ℕ → ℕ}
-
-lemma len_eq {W : Type} (l : List (ℕ × W)) :
-    ((List.range l.length).map x).length = (l.map Prod.fst).length := by simp
-
-lemma inTree_nil {W : Type} [LinearOrder W] : InTree L x ([] : List (ℕ × W)) :=
-  ⟨by simp, fun i j hi _ => absurd hi (by simp)⟩
-
-lemma inTree_one {W : Type} [LinearOrder W] (a : W) : InTree L x [(0, a)] := by
-  refine ⟨by simp, fun i j hi hj => ?_⟩
-  obtain rfl : i = 0 := by simpa using hi
-  obtain rfl : j = 0 := by simpa using hj
-  simpa using L.irrefl _ _ (len_eq (x := x) [(0, a)]) 0 (by simp)
-
-/-! ### Upper bound -/
-
-lemma exists_desc {W : Type} [LinearOrder W] (h : WellFounded (Child L x W))
-    (l : List (ℕ × W)) : ∀ b < (h.apply l).rank,
-      ∃ m, InTree L x (l ++ m) ∧ (h.apply (l ++ m)).rank = b := by
-  induction l using h.induction with
-  | _ l ih =>
-    intro b hb
-    obtain ⟨l', hl', hle⟩ : ∃ l', Child L x W l' l ∧ b ≤ (h.apply l').rank := by
-      by_contra hcon
-      push Not at hcon
-      refine absurd hb (not_lt.2 ?_)
-      rw [Acc.rank_eq]
-      exact Ordinal.iSup_le fun c => Order.succ_le_of_lt (hcon c.1 c.2)
-    have hl2 := hl'
-    obtain ⟨-, h2, p, rfl⟩ := hl'
-    rcases hle.lt_or_eq with h3 | h3
-    · obtain ⟨m, hm, hm'⟩ := ih _ hl2 b h3
-      refine ⟨[p] ++ m, ?_, ?_⟩
-      · rwa [← List.append_assoc]
-      · rw [← hm']; congr 1; simp
-    · exact ⟨[p], h2, h3.symm⟩
-
-lemma entries_le {W : Type} [LinearOrder W] (a : W) (m : List (ℕ × W))
-    (h : InTree L x ([(0, a)] ++ m)) : ∀ p ∈ m, p.2 ≤ a := by
-  intro p hp
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
-  have h1 := h.2 (i + 1) 0 (by simp; omega) (by simp)
-  have h2 := L.top _ _ (len_eq (x := x) ([(0, a)] ++ m)) (i + 1) (by simp; omega) (by omega)
-  have := h1.2 h2
-  simp only [List.singleton_append, List.getElem_cons_succ, List.getElem_cons_zero] at this
-  exact this.le
-
-lemma upper {W : Type} [LinearOrder W] [WellFoundedLT W] (a : W)
-    (h : WellFounded (Child L x W)) :
-    (h.apply [(0, a)]).rank.card ≤ max Cardinal.aleph0 (ordOf a).card := by
-  choose! m hm hm' using exists_desc h [(0, a)]
-  let F : Set.Iio (h.apply [(0, a)]).rank → List (ℕ × Set.Iic a) := fun b =>
-    (m b).pmap (fun p hp => (p.1, ⟨p.2, hp⟩)) (entries_le a (m b) (hm b b.2))
-  have hF : Function.Injective F := by
-    intro b c hbc
-    have h1 : ∀ b, (F b).map (fun p => (p.1, (p.2 : W))) = m b := by
-      intro b
-      simp only [F, List.map_pmap]
-      simp
-    have h2 : m b = m c := by rw [← h1 b, ← h1 c, hbc]
-    apply Subtype.ext
-    rw [← hm' b b.2, ← hm' c c.2, h2]
-  have h1 := Cardinal.mk_le_of_injective (α := Set.Iio (h.apply [(0, a)]).rank)
-    (β := ULift.{1} (List (ℕ × Set.Iic a))) (f := fun b => ⟨F b⟩)
-    (fun b c hbc => hF (congrArg ULift.down hbc))
-  rw [Cardinal.mk_Iio_ordinal, Cardinal.mk_uLift, Cardinal.lift_le] at h1
-  refine h1.trans ((Cardinal.mk_list_le_max _).trans (max_le (le_max_left _ _) ?_))
-  rw [Cardinal.mk_prod, Cardinal.mk_nat, Cardinal.lift_aleph0, Cardinal.lift_id]
-  have h2 : Cardinal.mk (Set.Iic a) ≤ (ordOf a).card + 1 := by
-    have h3 : (Set.Iic a) = insert a (Set.Iio a) := by
-      ext b; simp [le_iff_eq_or_lt]
-    rw [h3]
-    refine (Cardinal.mk_insert_le).trans ?_
-    gcongr
-    exact (card_typein (r := fun u v : W => u < v) a).le
-  refine (Cardinal.mul_le_max _ _).trans (max_le (max_le (le_max_left _ _) ?_) (le_max_left _ _))
-  refine h2.trans ((Cardinal.add_le_max _ _).trans (max_le (max_le (le_max_right _ _) ?_)
-    (le_max_left _ _)))
-  exact Cardinal.one_le_aleph0.trans (le_max_left _ _)
-
-/-! ### Lower bound -/
-
-/-- Below every entry of the node there is a gap of length `ω ^ c`. -/
-def Spaced {W : Type} [LinearOrder W] [WellFoundedLT W] (l : List (ℕ × W)) (c : Ordinal.{0}) :
-    Prop :=
-  ∀ (i : ℕ) (hi : i < l.length), ∃ o : Ordinal.{0},
-    (∀ (j : ℕ) (hj : j < l.length), l[j].2 < l[i].2 → ordOf l[j].2 < o) ∧ o + ω ^ c ≤ ordOf l[i].2
-
-lemma extend {W : Type} [LinearOrder W] [WellFoundedLT W] (l : List (ℕ × W)) (hl : InTree L x l)
-    (hne : l ≠ []) (c d : Ordinal.{0}) (hs : Spaced l c) (hd : d < c) :
-    ∃ b : W, InTree L x (l ++ [(0, b)]) ∧ Spaced (l ++ [(0, b)]) d := by
-  have hk : 0 < l.length := List.length_pos_iff.2 hne
-  -- the order on the longer sequence
-  set s' := (List.range (l.length + 1)).map x with hs'
-  set t' := l.map Prod.fst ++ [0] with ht'
-  have hlen : s'.length = t'.length := by simp [hs', ht']
-  have hsl : s'.length = l.length + 1 := by simp [hs']
-  have hcoh : ∀ (i j : ℕ) (hi : i < l.length) (hj : j < l.length),
-      l[i].2 < l[j].2 ↔ L.lt s' t' i j := by
+theorem ext_step [WellFoundedLT W] {c d : Ordinal.{0}} (hdc : d < c) (l : List (ℕ × W))
+    (hl : l ≠ []) (hT : InTree L x l)
+    (h1 : ∀ i (hi : i < l.length), ω ^ c ≤ ordOf l[i].2)
+    (h2 : ∀ i j (hi : i < l.length) (hj : j < l.length), l[i].2 < l[j].2 →
+      ordOf l[i].2 + ω ^ c ≤ ordOf l[j].2) :
+    ∃ p, InTree L x (l ++ [p]) ∧
+    (∀ i (hi : i < (l ++ [p]).length), ω ^ d ≤ ordOf (l ++ [p])[i].2) ∧
+    (∀ i j (hi : i < (l ++ [p]).length) (hj : j < (l ++ [p]).length),
+      (l ++ [p])[i].2 < (l ++ [p])[j].2 →
+      ordOf (l ++ [p])[i].2 + ω ^ d ≤ ordOf (l ++ [p])[j].2) := by
+  have hk : 0 < l.length := List.length_pos_iff.2 hl
+  obtain ⟨R, hR⟩ : ∃ R, R = L.lt ((List.range (l.length + 1)).map x) (l.map Prod.fst ++ [0]) :=
+    ⟨_, rfl⟩
+  have hlen : ((List.range (l.length + 1)).map x).length = (l.map Prod.fst ++ [0]).length := by
+    simp
+  have hsl : ((List.range (l.length + 1)).map x).length = l.length + 1 := by simp
+  have hirr : ∀ i < l.length + 1, ¬ R i i := by
+    rw [hR]; intro i hi; exact L.irrefl _ _ hlen i (by omega)
+  have htr : ∀ i < l.length + 1, ∀ j < l.length + 1, ∀ k < l.length + 1,
+      R i j → R j k → R i k := by
+    rw [hR]; intro i hi j hj k hk'
+    exact L.trans _ _ hlen i (by omega) j (by omega) k (by omega)
+  have htot : ∀ i < l.length + 1, ∀ j < l.length + 1, i ≠ j → R i j ∨ R j i := by
+    rw [hR]; intro i hi j hj
+    exact L.total _ _ hlen i (by omega) j (by omega)
+  have htop : R l.length 0 := by
+    rw [hR]; exact L.top _ _ hlen _ (by omega) (by omega)
+  have hold : ∀ i j (hi : i < l.length) (hj : j < l.length), l[i].2 < l[j].2 ↔ R i j := by
     intro i j hi hj
-    rw [hl.2 i j hi hj]
-    refine L.coherent _ _ _ _ (len_eq l) hlen ?_ ?_ i (by simpa using hi) j (by simpa using hj)
-    · rw [hs', List.range_succ, List.map_append]; exact List.prefix_append _ _
-    · exact List.prefix_append _ _
-  have hirr := L.irrefl s' t' hlen
-  have htr := L.trans s' t' hlen
-  have htot := L.total s' t' hlen
-  -- the immediate successor of the new index
-  obtain ⟨i, ⟨hi, hki⟩, hmin⟩ : ∃ i, (∃ hi : i < l.length, L.lt s' t' l.length i) ∧
-      ∀ (j : ℕ) (hj : j < l.length), L.lt s' t' l.length j → ¬ L.lt s' t' j i := by
-    have hwf : WellFounded (InvImage (· < ·) fun i : Fin l.length => l[i].2) :=
-      InvImage.wf _ wellFounded_lt
-    obtain ⟨i, hi, hmin⟩ := hwf.has_min {i | L.lt s' t' l.length i}
-      ⟨⟨0, hk⟩, L.top s' t' hlen _ (by omega) (by omega)⟩
-    refine ⟨i, ⟨i.2, hi⟩, fun j hj hj' hji => hmin ⟨j, hj⟩ hj' ?_⟩
-    exact (hcoh j i hj i.2).2 hji
-  obtain ⟨o, ho, hoi⟩ := hs i hi
-  have hpos : ∀ e : Ordinal.{0}, 0 < ω ^ e := fun e => opow_pos e omega0_pos
-  have hdc : ω ^ d < ω ^ c := (opow_lt_opow_iff_right one_lt_omega0).2 hd
-  have hone : (1 : Ordinal.{0}) < ω ^ c := by
-    refine lt_of_le_of_lt ?_ hdc
-    exact Order.one_le_iff_pos.2 (hpos d)
-  have hbi : o + ω ^ d < ordOf l[i].2 :=
-    lt_of_lt_of_le ((add_lt_add_iff_left o).2 hdc) hoi
-  obtain ⟨b, hb⟩ := exists_ordOf (hbi.trans (ordOf_lt_type _))
-  have hbi' : b < l[i].2 := ordOf_lt.1 (hb ▸ hbi)
-  have hlow : ∀ (j : ℕ) (hj : j < l.length), L.lt s' t' j l.length → ordOf l[j].2 < o := by
-    intro j hj h
-    exact ho j hj ((hcoh j i hj hi).2 (htr _ (by omega) _ (by omega) _ (by omega) h hki))
-  have hblow : ∀ (j : ℕ) (hj : j < l.length), L.lt s' t' j l.length → l[j].2 < b := by
-    intro j hj h
-    rw [← ordOf_lt, hb]
-    exact (hlow j hj h).trans_le le_self_add
-  have hbup : ∀ (j : ℕ) (hj : j < l.length), L.lt s' t' l.length j → l[i].2 ≤ l[j].2 := by
-    intro j hj h
-    rw [← not_lt, hcoh j i hj hi]
-    exact hmin j hj h
-  refine ⟨b, ⟨?_, ?_⟩, ?_⟩
-  · obtain ⟨p, l', rfl⟩ := List.exists_cons_of_ne_nil hne
-    simpa using hl.1
-  · intro j m hj hm
-    have e1 : (List.range (l ++ [(0, b)]).length).map x = s' := by simp [hs']
-    have e2 : (l ++ [(0, b)]).map Prod.fst = t' := by simp [ht']
-    rw [e1, e2]
-    simp only [List.length_append, List.length_singleton] at hj hm
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj1 | rfl <;>
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm1 | rfl
-    · simp only [List.getElem_append_left hj1, List.getElem_append_left hm1]
-      exact hcoh _ _ _ _
-    · simp only [List.getElem_append_left hj1, List.getElem_concat_length]
-      constructor
-      · intro h
-        rcases htot j (by omega) l.length (by omega) (by omega) with h1 | h1
-        · exact h1
-        · exact absurd (hbi'.trans_le (hbup j hj1 h1)) (not_lt.2 h.le)
-      · exact hblow j hj1
-    · simp only [List.getElem_append_left hm1, List.getElem_concat_length]
-      constructor
-      · intro h
-        rcases htot m (by omega) l.length (by omega) (by omega) with h1 | h1
-        · exact absurd (hblow m hm1 h1) (not_lt.2 h.le)
-        · exact h1
-      · intro h
-        exact hbi'.trans_le (hbup m hm1 h)
-    · simp only [List.getElem_concat_length, lt_irrefl, false_iff]
-      exact hirr _ (by omega)
-  · intro j hj
-    simp only [List.length_append, List.length_singleton] at hj
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj1 | rfl
-    · -- an old index
-      by_cases hji : j = i
-      · subst hji
-        refine ⟨o + ω ^ d + 1, ?_, ?_⟩
-        · intro m hm
-          simp only [List.length_append, List.length_singleton] at hm
-          rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm1 | rfl
-          · simp only [List.getElem_append_left hj1, List.getElem_append_left hm1]
-            intro h
-            exact ((ho m hm1 h).trans_le le_self_add).trans_le le_self_add
-          · simp only [List.getElem_append_left hj1, List.getElem_concat_length]
-            intro _
-            rw [hb]; exact Order.lt_add_one_iff.2 le_rfl
-        · simp only [List.getElem_append_left hj1]
-          refine le_trans ?_ hoi
-          rw [add_assoc, add_assoc]
-          exact add_le_add_right (add_lt_opow hdc (add_lt_opow hone hdc)).le _
-      · obtain ⟨o', ho', hoj'⟩ := hs j hj1
-        refine ⟨o', ?_, ?_⟩
-        · intro m hm
-          simp only [List.length_append, List.length_singleton] at hm
-          rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm1 | rfl
-          · simp only [List.getElem_append_left hj1, List.getElem_append_left hm1]
-            exact ho' m hm1
-          · simp only [List.getElem_append_left hj1, List.getElem_concat_length]
-            intro h
-            rcases htot j (by omega) l.length (by omega) (by omega) with h1 | h1
-            · exact absurd (hblow j hj1 h1) (not_lt.2 h.le)
-            · have h2 : l[i].2 < l[j].2 := by
-                rcases htot j (by omega) i (by omega) hji with h3 | h3
-                · exact absurd h3 (hmin j hj1 h1)
-                · exact (hcoh i j hi hj1).2 h3
-              exact (ordOf_lt.2 hbi').trans (ho' i hi h2)
-        · simp only [List.getElem_append_left hj1]
-          exact (add_le_add_right hdc.le _).trans hoj'
-    · refine ⟨o, ?_, ?_⟩
-      · intro m hm
-        simp only [List.length_append, List.length_singleton] at hm
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm1 | rfl
-        · simp only [List.getElem_append_left hm1, List.getElem_concat_length]
-          intro h
-          rcases htot m (by omega) l.length (by omega) (by omega) with h1 | h1
-          · exact hlow m hm1 h1
-          · exact absurd (hbi'.trans_le (hbup m hm1 h1)) (not_lt.2 h.le)
-        · simp
-      · simp only [List.getElem_concat_length]
-        exact hb.ge
+    rw [hT.2 i j hi hj, hR]
+    refine L.coherent _ _ _ _ (by simp) hlen ?_ (List.prefix_append _ _) i (by simpa) j (by simpa)
+    rw [List.range_succ, List.map_append]
+    exact List.prefix_append _ _
+  have hdc' : (ω : Ordinal.{0}) ^ d < ω ^ c := (opow_lt_opow_iff_right one_lt_omega0).2 hdc
+  have hdd : (ω : Ordinal.{0}) ^ d + ω ^ d ≤ ω ^ c :=
+    (isPrincipal_add_omega0_opow c hdc' hdc').le
+  have hd0 : (0 : Ordinal.{0}) < ω ^ d := opow_pos _ omega0_pos
+  obtain ⟨β, hβ1, hβ2⟩ : ∃ β : Ordinal.{0},
+      (∀ i (hi : i < l.length), R i l.length → ordOf l[i].2 ≤ β) ∧
+      (∀ j (hj : j < l.length), R l.length j → β + ω ^ c ≤ ordOf l[j].2) := by
+    by_cases hne : ({i : Fin l.length | R i l.length} : Set (Fin l.length)).Nonempty
+    · obtain ⟨i0, hi0, hm⟩ := Set.exists_max_image _ (fun i : Fin l.length => ordOf l[i].2)
+        (Set.toFinite _) hne
+      refine ⟨ordOf l[i0].2, fun i hi h => hm ⟨i, hi⟩ h, fun j hj h => ?_⟩
+      have hi1 := i0.2
+      exact h2 i0 j i0.2 hj ((hold _ _ _ _).2
+        (htr _ (by omega) l.length (by omega) _ (by omega) hi0 h))
+    · refine ⟨0, fun i hi h => (hne ⟨⟨i, hi⟩, h⟩).elim, fun j hj _ => ?_⟩
+      rw [zero_add]; exact h1 j hj
+  have hγ : β + ω ^ d < β + ω ^ c := by gcongr
+  obtain ⟨b, hb⟩ : ∃ b : W, ordOf b = β + ω ^ d :=
+    typein_surj (fun u v : W => u < v)
+      ((hγ.trans_le (hβ2 0 hk htop)).trans (typein_lt_type _ _))
+  have hbR : ∀ i (hi : i < l.length), l[i].2 < b ↔ R i l.length := by
+    intro i hi
+    constructor
+    · intro h
+      rcases htot i (by omega) l.length (by omega) (by omega) with h' | h'
+      · exact h'
+      · have := hβ2 i hi h'
+        rw [← ordOf_lt, hb] at h
+        exact absurd (h.trans hγ) this.not_gt
+    · intro h
+      rw [← ordOf_lt, hb]
+      exact (hβ1 i hi h).trans_lt (lt_add_of_pos_right _ hd0)
+  have hRb : ∀ i (hi : i < l.length), b < l[i].2 ↔ R l.length i := by
+    intro i hi
+    constructor
+    · intro h
+      rcases htot i (by omega) l.length (by omega) (by omega) with h' | h'
+      · exact absurd ((hbR i hi).2 h') h.not_gt
+      · exact h'
+    · intro h
+      rw [← ordOf_lt, hb]
+      exact hγ.trans_le (hβ2 i hi h)
+  refine ⟨(0, b), ⟨?_, ?_⟩, ?_, ?_⟩
+  · intro p hp
+    apply hT.1 p
+    rwa [List.head?_append_of_ne_nil _ hl] at hp
+  · have e1 : (List.range (l ++ [(0, b)]).length).map x = (List.range (l.length + 1)).map x := by
+      simp
+    have e2 : (l ++ [(0, b)]).map Prod.fst = l.map Prod.fst ++ [0] := by simp
+    rw [e1, e2, ← hR]
+    intro i j hi hj
+    simp only [List.length_append, List.length_singleton] at hi hj
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi' | rfl <;>
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj' | rfl
+    · simpa [List.getElem_append_left, hi', hj'] using hold i j hi' hj'
+    · simpa [List.getElem_append_left, hi'] using hbR i hi'
+    · simpa [List.getElem_append_left, hj'] using hRb j hj'
+    · simpa using hirr _ hi
+  · intro i hi
+    simp only [List.length_append, List.length_singleton] at hi
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi' | rfl
+    · simpa [List.getElem_append_left, hi'] using hdc'.le.trans (h1 i hi')
+    · simp [hb]
+  · intro i j hi hj
+    simp only [List.length_append, List.length_singleton] at hi hj
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi' | rfl <;>
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj' | rfl
+    · simp only [List.getElem_append_left, hi', hj']
+      intro h
+      exact le_trans (by gcongr) (h2 i j hi' hj' h)
+    · simp only [List.getElem_append_left, hi', List.getElem_concat_length]
+      intro h
+      rw [hb]
+      have := hβ1 i hi' ((hbR i hi').1 h)
+      gcongr
+    · simp only [List.getElem_append_left, hj', List.getElem_concat_length]
+      intro h
+      rw [hb, add_assoc]
+      exact le_trans (by gcongr) (hβ2 j hj' ((hRb j hj').1 h))
+    · simp
 
-lemma lower {W : Type} [LinearOrder W] [WellFoundedLT W] (h : WellFounded (Child L x W))
-    (c : Ordinal.{0}) : ∀ l : List (ℕ × W), InTree L x l → l ≠ [] → Spaced l c →
-      c ≤ (h.apply l).rank := by
+theorem lower [WellFoundedLT W] (c : Ordinal.{0}) : ∀ (l : List (ℕ × W))
+    (h : Acc (Child L x W) l) (_ : l ≠ []) (_ : InTree L x l)
+    (_ : ∀ i (hi : i < l.length), ω ^ c ≤ ordOf l[i].2)
+    (_ : ∀ i j (hi : i < l.length) (hj : j < l.length), l[i].2 < l[j].2 →
+      ordOf l[i].2 + ω ^ c ≤ ordOf l[j].2), c ≤ h.rank := by
   induction c using WellFoundedLT.induction with
   | ind c ih =>
-    intro l hl hne hs
+    intro l h hl hT h1 h2
     refine le_of_forall_lt fun d hd => ?_
-    obtain ⟨b, hb, hb'⟩ := extend l hl hne c d hs hd
-    exact (ih d hd _ hb (by simp) hb').trans_lt (Acc.rank_lt_of_rel (h.apply l) ⟨hl, hb, _, rfl⟩)
+    obtain ⟨p, hp, h3, h4⟩ := ext_step hd l hl hT h1 h2
+    have hc : Child L x W (l ++ [p]) l := ⟨hT, hp, p, rfl⟩
+    exact (ih d hd _ (h.inv hc) (by simp) hp h3 h4).trans_lt (h.rank_lt_of_rel hc)
 
-lemma lower_one {W : Type} [LinearOrder W] [WellFoundedLT W] (h : WellFounded (Child L x W))
-    (a : W) (c : Ordinal.{0}) (hc : ω ^ c ≤ ordOf a) : c ≤ (h.apply [(0, a)]).rank := by
-  refine lower h c _ (inTree_one a) (by simp) ?_
-  intro i hi
-  obtain rfl : i = 0 := by simpa using hi
-  refine ⟨0, ?_, by simpa using hc⟩
-  intro j hj
-  obtain rfl : j = 0 := by simpa using hj
-  simp
+theorem lower_one [WellFoundedLT W] (a : W) (h : Acc (Child L x W) [(0, a)])
+    (c : Ordinal.{0}) (hc : ω ^ c ≤ ordOf a) : c ≤ h.rank := by
+  refine lower c _ h (by simp) (inTree_one a) ?_ ?_
+  · intro i hi
+    have h1 : i = 0 := by simpa using hi
+    subst h1
+    simpa using hc
+  · intro i j hi hj
+    have h1 : i = 0 := by simpa using hi
+    have h2 : j = 0 := by simpa using hj
+    subst h1; subst h2
+    simp
 
-/-! ### Stretching -/
+open Cardinal in
+theorem upper [WellFoundedLT W] (a : W) (l : List (ℕ × W)) (h : Acc (Child L x W) l) :
+    ∀ m, l = (0, a) :: m → h.rank < (Order.succ (max ℵ₀ (ordOf a).card)).ord := by
+  have hκ : ℵ₀ ≤ max ℵ₀ (ordOf a).card := le_max_left _ _
+  have hreg := isRegular_succ hκ
+  have hI : #(Set.Iic a) ≤ max ℵ₀ (ordOf a).card := by
+    have hio : #(Set.Iio a) ≤ max ℵ₀ (ordOf a).card := le_max_right ℵ₀ (ordOf a).card
+    rw [← Set.Iio_insert]
+    refine (mk_insert_le).trans ?_
+    exact (add_le_add hio (one_le_aleph0.trans hκ)).trans (add_eq_self hκ).le
+  induction h with
+  | intro l hacc ih =>
+    intro m hm
+    rw [Acc.rank_eq]
+    have hf : ∀ b : {b // Child L x W b l}, ∃ p : ℕ × Set.Iic a, b.1 = l ++ [(p.1, p.2.1)] := by
+      rintro ⟨b, -, hb, p, rfl⟩
+      subst hm
+      exact ⟨(p.1, ⟨p.2, (last_lt hb).le⟩), rfl⟩
+    choose f hf using hf
+    have hinj : Function.Injective f := fun b b' e => Subtype.ext (by rw [hf, hf, e])
+    refine Ordinal.iSup_lt_of_lt_cof ?_ ?_
+    · rw [hreg.cof_ord, Order.lt_succ_iff]
+      refine (mk_le_of_injective hinj).trans ?_
+      rw [mk_prod]
+      simp only [Cardinal.lift_id, mk_nat]
+      exact (mul_le_mul' hκ hI).trans (mul_eq_self hκ).le
+    · rintro ⟨b, hb⟩
+      refine (isSuccLimit_ord hreg.1).succ_lt ?_
+      obtain ⟨p, hp⟩ := hb.2.2
+      exact ih b hb (m ++ [p]) (by rw [hp, hm]; rfl)
 
-lemma stretch {W W' : Type} [LinearOrder W] [WellFoundedLT W] [LinearOrder W'] [WellFoundedLT W']
-    (hW : ω_ 1 ≤ type (fun u v : W' => u < v)) (h : WellFounded (Child L x W')) :
+theorem upper_card [WellFoundedLT W] (a : W) (h : Acc (Child L x W) [(0, a)]) :
+    h.rank.card ≤ max Cardinal.aleph0 (ordOf a).card :=
+  Order.lt_succ_iff.1 (Cardinal.lt_ord.1 (upper a _ h [] rfl))
+
+theorem opow_lt {c : Ordinal.{0}} (hc : c < ω_ 1) : ω ^ c < ω_ 1 := by
+  rw [Cardinal.lt_omega_iff_card_lt] at hc ⊢
+  refine (card_opow_le _ _).trans_lt ?_
+  rw [card_omega0]
+  exact max_lt Cardinal.aleph0_lt_aleph_one (max_lt Cardinal.aleph0_lt_aleph_one hc)
+
+theorem opow_le : (ω : Ordinal.{0}) ^ (ω_ 1 : Ordinal.{0}) ≤ ω_ 1 := by
+  rw [opow_le_of_isSuccLimit omega0_ne_zero (Cardinal.isSuccLimit_omega 1)]
+  exact fun c hc => (opow_lt hc).le
+
+theorem inTree_map {W' : Type} [LinearOrder W'] {A : Set W} {g : W → W'}
+    (hg : ∀ a ∈ A, ∀ b ∈ A, (g a < g b ↔ a < b)) {l : List (ℕ × W)}
+    (hA : ∀ p ∈ l, p.2 ∈ A) (h : InTree L x l) :
+    InTree L x (l.map fun p => (p.1, g p.2)) := by
+  constructor
+  · intro p hp
+    cases l with
+    | nil => simp at hp
+    | cons q l =>
+      have := h.1 q (by simp)
+      simp at hp
+      rw [← hp]; exact this
+  · intro i j hi hj
+    have hi' : i < l.length := by simpa using hi
+    have hj' : j < l.length := by simpa using hj
+    have := h.2 i j hi' hj'
+    rw [← hg _ (hA _ (List.getElem_mem hi')) _ (hA _ (List.getElem_mem hj'))] at this
+    simpa [Function.comp_def] using this
+
+theorem transfer [WellFoundedLT W] {W' : Type} [LinearOrder W'] [WellFoundedLT W']
+    (h1 : ω_ 1 ≤ type (fun u v : W' => u < v)) (h : WellFounded (Child L x W')) :
     WellFounded (Child L x W) := by
-  rw [wellFounded_iff_isEmpty_descending_chain]
-  refine ⟨fun ⟨e, he⟩ => ?_⟩
-  -- the countable set of all entries
-  let E : Set W := ⋃ n, {b | b ∈ (e n).map Prod.snd}
-  have hE : E.Countable := Set.countable_iUnion fun n => (List.finite_toSet _).countable
-  have hlt : type (fun u v : E => u < v) < type (fun u v : W' => u < v) := by
-    refine lt_of_lt_of_le ?_ hW
-    rw [← Cardinal.ord_aleph, Cardinal.lt_ord, card_type]
-    exact (Cardinal.le_aleph0_iff_set_countable.2 hE).trans_lt Cardinal.aleph0_lt_aleph_one
-  obtain ⟨g⟩ := type_lt_iff.1 hlt
-  have hW' : Nonempty W' := ⟨g.top⟩
+  rw [wellFounded_iff_isEmpty_descending_chain] at h ⊢
+  refine ⟨fun ⟨f, hf⟩ => not_isEmpty_iff.2 ?_ h⟩
+  let A : Set W := ⋃ n, {w | w ∈ (f n).map Prod.snd}
+  have hAc : A.Countable := Set.countable_iUnion fun n => (List.finite_toSet _).countable
+  have hlt : type (fun u v : A => u < v) ≤ type (fun u v : W' => u < v) := by
+    refine le_trans (le_of_lt ?_) h1
+    rw [Cardinal.lt_omega_iff_card_lt, card_type]
+    exact (Cardinal.mk_le_aleph0_iff.2 hAc.to_subtype).trans_lt Cardinal.aleph0_lt_aleph_one
+  obtain ⟨e⟩ := type_le_iff'.1 hlt
+  have : Nonempty W' := by
+    by_contra hne
+    rw [not_nonempty_iff] at hne
+    rw [type_eq_zero_of_empty] at h1
+    exact absurd h1 (omega_pos 1).not_ge
   classical
-  let G : W → W' := fun b => if hb : b ∈ E then g ⟨b, hb⟩ else Classical.choice hW'
-  have hG : ∀ b ∈ E, ∀ c ∈ E, (G b < G c ↔ b < c) := by
-    intro b hb c hc
-    simp only [G, dif_pos hb, dif_pos hc]
-    exact g.map_rel_iff (a := ⟨b, hb⟩) (b := ⟨c, hc⟩)
-  have hmem : ∀ n (i : ℕ) (hi : i < (e n).length), (e n)[i].2 ∈ E := by
-    intro n i hi
-    exact Set.mem_iUnion.2 ⟨n, List.mem_map.2 ⟨_, List.getElem_mem hi, rfl⟩⟩
-  let Φ : List (ℕ × W) → List (ℕ × W') := List.map fun p => (p.1, G p.2)
-  have htree : ∀ n, InTree L x (e n) → InTree L x (Φ (e n)) := by
-    intro n hn
-    refine ⟨?_, ?_⟩
-    · intro p hp
-      simp only [Φ, List.head?_map, Option.mem_def, Option.map_eq_some_iff] at hp
-      obtain ⟨q, hq, rfl⟩ := hp
-      exact hn.1 q hq
-    · intro i j hi hj
-      have hi' : i < (e n).length := by simpa [Φ] using hi
-      have hj' : j < (e n).length := by simpa [Φ] using hj
-      have e1 : (Φ (e n)).map Prod.fst = (e n).map Prod.fst := by simp [Φ, Function.comp_def]
-      have e2 : (Φ (e n)).length = (e n).length := by simp [Φ]
-      rw [e1, e2, ← hn.2 i j hi' hj', ← hG _ (hmem n i hi') _ (hmem n j hj')]
-      simp [Φ]
-  have hstep : ∀ n, Child L x W' (Φ (e (n + 1))) (Φ (e n)) := by
-    intro n
-    obtain ⟨h1, h2, p, hp⟩ := he n
-    exact ⟨htree n h1, htree _ h2, _, by simp only [Φ] at hp ⊢; rw [hp, List.map_append]; rfl⟩
-  exact (wellFounded_iff_isEmpty_descending_chain.1 h).false ⟨fun n => Φ (e n), hstep⟩
+  let g : W → W' := fun w => if hw : w ∈ A then e ⟨w, hw⟩ else Classical.arbitrary W'
+  have hg : ∀ a ∈ A, ∀ b ∈ A, (g a < g b ↔ a < b) := by
+    intro a ha b hb
+    simp only [g, dif_pos ha, dif_pos hb]
+    exact e.map_rel_iff
+  have hA : ∀ n, ∀ p ∈ f n, p.2 ∈ A := fun n p hp =>
+    Set.mem_iUnion.2 ⟨n, List.mem_map_of_mem hp⟩
+  refine ⟨⟨fun n => (f n).map fun p => (p.1, g p.2), fun n => ?_⟩⟩
+  obtain ⟨a, b, p, hp⟩ := hf n
+  exact ⟨inTree_map hg (hA n) a, inTree_map hg (hA (n + 1)) b, (p.1, g p.2), by simp [hp]⟩
 
-lemma card_lt_omega1 {o : Ordinal.{0}} (h : o.card ≤ Cardinal.aleph0) : o < ω_ 1 := by
-  rw [← Cardinal.ord_aleph, Cardinal.lt_ord]
-  exact h.trans_lt Cardinal.aleph0_lt_aleph_one
+end OMA_Helpers
 
-lemma lt_omega1 {o : Ordinal.{0}} (h : o < ω_ 1) : o.card ≤ Cardinal.aleph0 := by
-  rw [← Cardinal.ord_aleph, Cardinal.lt_ord] at h
-  rwa [← Order.lt_succ_iff, ← Cardinal.aleph_zero, Cardinal.succ_aleph, zero_add]
-
-lemma opow_lt_omega1 {c : Ordinal.{0}} (h : c < ω_ 1) : ω ^ c < ω_ 1 := by
-  apply card_lt_omega1
-  refine (card_opow_le _ _).trans ?_
-  simp only [card_omega0]
-  exact max_le le_rfl (max_le le_rfl (lt_omega1 h))
-
-end OMA.P252894
-
-open OMA.P252894
-
+open Ordinal OMA.S_mo_252894 OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_252894.main := by
   intro L x
-  have h3 : ∀ (W : Type) [LinearOrder W] [WellFoundedLT W] (a : W)
-      (h : WellFounded (Child L x W)),
-      (h.apply [(0, a)]).rank.card ≤ max Cardinal.aleph0 (ordOf a).card ∧
-      ∀ c : Ordinal.{0}, ω ^ c ≤ ordOf a → c ≤ (h.apply [(0, a)]).rank :=
-    fun W _ _ a h => ⟨upper a h, lower_one h a⟩
-  refine ⟨fun W W' _ _ _ _ hW h => stretch hW h, ?_, h3, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro W W' _ _ _ _ h1 h
+    exact transfer h1 h
   · intro W _ _ hW h
     apply le_antisymm
     · rw [Acc.rank_eq]
-      refine Ordinal.iSup_le fun c => Order.succ_le_of_lt ?_
-      obtain ⟨c, h1, h2, p, hp⟩ := c
-      obtain rfl : c = [p] := by simpa using hp
-      obtain ⟨p1, p2⟩ := p
-      obtain rfl : p1 = 0 := h2.1 (p1, p2) (by simp)
-      apply card_lt_omega1
-      refine (upper p2 h).trans (max_le le_rfl (lt_omega1 ?_))
-      rw [← hW]; exact ordOf_lt_type _
+      refine Ordinal.iSup_le ?_
+      rintro ⟨b, hb⟩
+      obtain ⟨-, hT, ⟨t, a⟩, rfl⟩ := id hb
+      have ht : t = 0 := hT.1 (t, a) (by simp)
+      subst ht
+      refine Order.succ_le_of_lt ?_
+      have ha : ordOf a < ω_ 1 := hW ▸ typein_lt_type (fun u v : W => u < v) a
+      rw [Cardinal.lt_omega_iff_card_lt] at ha ⊢
+      exact (upper_card a _).trans_lt (max_lt Cardinal.aleph0_lt_aleph_one ha)
     · refine le_of_forall_lt fun c hc => ?_
-      obtain ⟨a, ha⟩ := exists_ordOf (W := W) (o := ω ^ c) (by rw [hW]; exact opow_lt_omega1 hc)
-      exact (lower_one h a c ha.ge).trans_lt
-        (Acc.rank_lt_of_rel (h.apply []) ⟨inTree_nil, inTree_one a, _, rfl⟩)
+      obtain ⟨a, ha⟩ := typein_surj (fun u v : W => u < v) (hW.symm ▸ opow_lt hc)
+      have hch : Child L x W [(0, a)] [] := ⟨inTree_nil, inTree_one a, (0, a), rfl⟩
+      exact (lower_one a (h.apply _) c (le_of_eq ha.symm)).trans_lt
+        ((h.apply []).rank_lt_of_rel hch)
+  · intro W _ _ a h
+    exact ⟨upper_card a _, fun c hc => lower_one a _ c hc⟩
   · intro W _ _ a h ha
-    constructor
-    · refine (h3 W a h).2 _ ?_
-      rw [ha, opow_le_of_isSuccLimit omega0_ne_zero (Cardinal.isSuccLimit_omega 1)]
-      exact fun c hc => (opow_lt_omega1 hc).le
-    · have h1 := (h3 W a h).1
-      rw [ha, card_omega, max_eq_right (Cardinal.aleph0_le_aleph 1)] at h1
-      rw [← Cardinal.ord_aleph, Cardinal.lt_ord]
-      exact h1.trans_lt (Cardinal.aleph_lt_aleph.2 one_lt_two)
+    refine ⟨lower_one a _ _ (ha ▸ opow_le), ?_⟩
+    rw [Cardinal.lt_omega_iff_card_lt]
+    refine (upper_card a _).trans_lt ?_
+    rw [ha, card_omega]
+    exact max_lt (Cardinal.aleph0_lt_aleph_one.trans (Cardinal.aleph_lt_aleph.2 one_lt_two))
+      (Cardinal.aleph_lt_aleph.2 one_lt_two)

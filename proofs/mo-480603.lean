@@ -1,199 +1,145 @@
 import OMAStatements.S_mo_480603
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_480603
 
-namespace P480603
+inductive Cd : Type
+  | zero | succ | left | right | oracle
+  | pair (a b : Cd) | comp (a b : Cd) | prec (a b : Cd) | rfind (a : Cd)
+  deriving Countable
+
+noncomputable def ev (g : ℕ →. ℕ) : Cd → (ℕ →. ℕ)
+  | .zero => fun _ => 0
+  | .succ => Nat.succ
+  | .left => fun n => (Nat.unpair n).1
+  | .right => fun n => (Nat.unpair n).2
+  | .oracle => g
+  | .pair a b => fun n => (Nat.pair <$> ev g a n <*> ev g b n)
+  | .comp a b => fun n => ev g b n >>= ev g a
+  | .prec a b => fun p =>
+        let (a', n) := Nat.unpair p
+        n.rec (ev g a a') fun y IH => do
+          let i ← IH
+          ev g b (Nat.pair a' (Nat.pair y i))
+  | .rfind a => fun a' =>
+        Nat.rfind fun n => (fun m => m = 0) <$> ev g a (Nat.pair a' n)
+
+theorem ev_surj {g f : ℕ →. ℕ} (h : Nat.RecursiveIn {g} f) : ∃ c, ev g c = f := by
+  induction h with
+  | zero => exact ⟨.zero, rfl⟩
+  | succ => exact ⟨.succ, rfl⟩
+  | left => exact ⟨.left, rfl⟩
+  | right => exact ⟨.right, rfl⟩
+  | oracle k hk => exact ⟨.oracle, (Set.mem_singleton_iff.1 hk).symm⟩
+  | pair _ _ h1 h2 =>
+    obtain ⟨a, rfl⟩ := h1; obtain ⟨b, rfl⟩ := h2; exact ⟨.pair a b, rfl⟩
+  | comp _ _ h1 h2 =>
+    obtain ⟨a, rfl⟩ := h1; obtain ⟨b, rfl⟩ := h2; exact ⟨.comp a b, rfl⟩
+  | prec _ _ h1 h2 =>
+    obtain ⟨a, rfl⟩ := h1; obtain ⟨b, rfl⟩ := h2; exact ⟨.prec a b, rfl⟩
+  | rfind _ h1 => obtain ⟨a, rfl⟩ := h1; exact ⟨.rfind a, rfl⟩
 
 theorem red_iff {x y : ℕ → ℕ} : Red x y ↔
-    Nat.RecursiveIn {fun n => Part.some (y n)} (fun n => Part.some (x n)) := by
-  unfold Red TuringReducible
-  exact RecursiveIn.iff_nat
+    Nat.RecursiveIn {fun n => Part.some (y n)} (fun n => Part.some (x n)) :=
+  RecursiveIn.iff_nat
 
-theorem red_refl (x : ℕ → ℕ) : Red x x := TuringReducible.refl _
+theorem countable_red (s : ℕ → ℕ) : {y | Red y s}.Countable := by
+  have h : (Set.range (ev fun n => Part.some (s n))).Countable := Set.countable_range _
+  refine (h.preimage (f := fun (y : ℕ → ℕ) (n : ℕ) => Part.some (y n)) ?_).mono ?_
+  · intro a b hab
+    funext n
+    exact Part.some_injective (congrFun hab n)
+  · intro y hy
+    exact ev_surj (red_iff.1 hy)
 
-theorem red_trans {x y z : ℕ → ℕ} (h1 : Red x y) (h2 : Red y z) : Red x z :=
-  TuringReducible.trans h1 h2
+theorem rfl' (x : ℕ → ℕ) : Red x x := TuringReducible.refl _
 
-theorem red_join {x y z : ℕ → ℕ} (h1 : Red x z) (h2 : Red y z) : Red (join x y) z := by
-  rw [red_iff] at h1 h2 ⊢
-  refine (h1.pair h2).of_eq fun n => ?_
+theorem trans' {x y z : ℕ → ℕ} (h : Red x y) (h' : Red y z) : Red x z :=
+  TuringReducible.trans h h'
+
+theorem join_red {x y z : ℕ → ℕ} (h : Red x z) (h' : Red y z) : Red (join x y) z := by
+  rw [red_iff] at *
+  refine (h.pair h').of_eq fun n => ?_
   simp [join, Seq.seq]
 
-theorem red_row (s : ℕ → ℕ) (i : ℕ) : Red (row s i) s := by
+theorem row_red (s : ℕ → ℕ) (i : ℕ) : Red (row s i) s := by
   rw [red_iff]
-  have h1 : Nat.Partrec (fun n => Part.some (Nat.pair i n)) :=
-    Nat.Partrec.of_primrec ((Nat.Primrec.const i).pair Nat.Primrec.id)
-  have h2 : Nat.RecursiveIn {fun n => Part.some (s n)} (fun n => Part.some (s n)) :=
-    .oracle _ rfl
-  refine (h2.comp h1.recursiveIn).of_eq fun n => ?_
+  have h1 : Nat.Primrec (fun n => Nat.pair i n) := (Nat.Primrec.const i).pair Nat.Primrec.id
+  refine ((Nat.RecursiveIn.oracle _ (Set.mem_singleton _)).comp h1.recursiveIn).of_eq fun n => ?_
   simp [row]
-
-/-! Countably many reals are computable from a given one -/
-
-def stage (g : ℕ →. ℕ) : ℕ → Set (ℕ →. ℕ)
-  | 0 => {(fun _ => 0 : ℕ →. ℕ), (Nat.succ : ℕ →. ℕ), (fun n => (Nat.unpair n).1 : ℕ →. ℕ),
-      (fun n => (Nat.unpair n).2 : ℕ →. ℕ), g}
-  | k + 1 => stage g k ∪
-      (Set.image2 (fun f h : ℕ →. ℕ => (fun n => Nat.pair <$> f n <*> h n : ℕ →. ℕ))
-        (stage g k) (stage g k) ∪
-      (Set.image2 (fun f h : ℕ →. ℕ => (fun n => h n >>= f : ℕ →. ℕ)) (stage g k) (stage g k) ∪
-      (Set.image2 (fun f h : ℕ →. ℕ => (fun p =>
-          let (a, n) := Nat.unpair p
-          n.rec (f a) fun y IH => do
-            let i ← IH
-            h (Nat.pair a (Nat.pair y i)) : ℕ →. ℕ)) (stage g k) (stage g k) ∪
-      (fun f : ℕ →. ℕ => (fun a =>
-          Nat.rfind fun n => (fun m => m = 0) <$> f (Nat.pair a n) : ℕ →. ℕ)) '' stage g k)))
-
-theorem stage_countable (g : ℕ →. ℕ) (k : ℕ) : (stage g k).Countable := by
-  induction k with
-  | zero =>
-    exact ((((Set.countable_singleton g).insert _).insert _).insert _).insert _
-  | succ k ih =>
-    exact ih.union ((ih.image2 ih _).union ((ih.image2 ih _).union
-      ((ih.image2 ih _).union (ih.image _))))
-
-theorem stage_mono (g : ℕ →. ℕ) : Monotone (stage g) :=
-  monotone_nat_of_le_succ fun _ => Set.subset_union_left
-
-theorem mem_stage {g f : ℕ →. ℕ} (h : Nat.RecursiveIn {g} f) : ∃ k, f ∈ stage g k := by
-  induction h with
-  | zero => exact ⟨0, Or.inl rfl⟩
-  | succ => exact ⟨0, Or.inr (Or.inl rfl)⟩
-  | left => exact ⟨0, Or.inr (Or.inr (Or.inl rfl))⟩
-  | right => exact ⟨0, Or.inr (Or.inr (Or.inr (Or.inl rfl)))⟩
-  | oracle f hf =>
-    rw [Set.mem_singleton_iff] at hf
-    exact ⟨0, Or.inr (Or.inr (Or.inr (Or.inr hf)))⟩
-  | pair _ _ h1 h2 =>
-    obtain ⟨a, ha⟩ := h1
-    obtain ⟨b, hb⟩ := h2
-    exact ⟨max a b + 1, Or.inr (Or.inl ⟨_, stage_mono g (le_max_left a b) ha, _,
-      stage_mono g (le_max_right a b) hb, rfl⟩)⟩
-  | comp _ _ h1 h2 =>
-    obtain ⟨a, ha⟩ := h1
-    obtain ⟨b, hb⟩ := h2
-    exact ⟨max a b + 1, Or.inr (Or.inr (Or.inl ⟨_, stage_mono g (le_max_left a b) ha, _,
-      stage_mono g (le_max_right a b) hb, rfl⟩))⟩
-  | prec _ _ h1 h2 =>
-    obtain ⟨a, ha⟩ := h1
-    obtain ⟨b, hb⟩ := h2
-    exact ⟨max a b + 1, Or.inr (Or.inr (Or.inr (Or.inl ⟨_, stage_mono g (le_max_left a b) ha, _,
-      stage_mono g (le_max_right a b) hb, rfl⟩)))⟩
-  | rfind _ h1 =>
-    obtain ⟨a, ha⟩ := h1
-    exact ⟨a + 1, Or.inr (Or.inr (Or.inr (Or.inr ⟨_, ha, rfl⟩)))⟩
-
-theorem countable_below (x : ℕ → ℕ) : {y | Red y x}.Countable := by
-  have h1 : (⋃ k, stage (fun n => Part.some (x n)) k).Countable :=
-    Set.countable_iUnion fun k => stage_countable _ k
-  have hinj : Function.Injective
-      (fun y : ℕ → ℕ => (fun n => Part.some (y n) : ℕ →. ℕ)) := by
-    intro y z h
-    funext n
-    exact Part.some_injective (congrFun h n)
-  refine (h1.preimage hinj).mono ?_
-  intro y hy
-  obtain ⟨k, hk⟩ := mem_stage (red_iff.1 hy)
-  exact Set.mem_iUnion.2 ⟨k, hk⟩
 
 variable {F : (ℕ → ℕ) → (ℕ → ℕ)}
 
-theorem iter_mono (hF : Increasing F) (r : ℕ → ℕ) {i j : ℕ} (hij : i ≤ j) :
-    Red (F^[i] r) (F^[j] r) := by
-  induction j, hij using Nat.le_induction with
-  | base => exact red_refl _
-  | succ j _ ih =>
-    rw [Function.iterate_succ_apply']
-    exact red_trans ih (hF _).1
-
-theorem iter_pres (hO : OrderPreserving F) {r r' : ℕ → ℕ} (h : Red r r') (i : ℕ) :
-    Red (F^[i] r) (F^[i] r') := by
+theorem iter_mono (ho : OrderPreserving F) {x y} (h : Red x y) (i : ℕ) :
+    Red (F^[i] x) (F^[i] y) := by
   induction i with
   | zero => exact h
-  | succ i ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-    exact hO _ _ ih
+  | succ i ih => rw [Function.iterate_succ_apply', Function.iterate_succ_apply']; exact ho _ _ ih
 
-theorem iter_mem (F : (ℕ → ℕ) → (ℕ → ℕ)) (r : ℕ → ℕ) (i : ℕ) : F^[i] r ∈ Limit F r :=
-  ⟨i, red_refl _⟩
+theorem iter_le (hi : Increasing F) (r) {i j : ℕ} (h : i ≤ j) : Red (F^[i] r) (F^[j] r) := by
+  induction h with
+  | refl => exact rfl' _
+  | step _ ih => rw [Function.iterate_succ_apply']; exact trans' ih (hi _).1
 
-theorem limit_ideal (hF : Increasing F) (hO : OrderPreserving F) (r : ℕ → ℕ) :
-    IsIdeal F (Limit F r) := by
-  refine ⟨?_, ?_, ?_⟩
-  · rintro x ⟨i, hi⟩ y hy
-    exact ⟨i, red_trans hy hi⟩
-  · rintro x ⟨i, hi⟩ y ⟨j, hj⟩
-    exact ⟨max i j, red_join (red_trans hi (iter_mono hF r (le_max_left i j)))
-      (red_trans hj (iter_mono hF r (le_max_right i j)))⟩
-  · rintro x ⟨i, hi⟩
+theorem not_succ (hi : Increasing F) (r) (j : ℕ) : ¬ Red (F^[j+1] r) (F^[j] r) := by
+  rw [Function.iterate_succ_apply']; exact (hi _).2
+
+theorem limit_mono (ho : OrderPreserving F) {r r'} (h : Red r r') : Limit F r ⊆ Limit F r' :=
+  fun _ ⟨i, hy⟩ => ⟨i, trans' hy (iter_mono ho h i)⟩
+
+end OMA_Helpers
+
+open OMA.S_mo_480603 OMA_Helpers in
+theorem OMA.solution : type_of% @OMA.S_mo_480603.main := by
+  intro F hi ho
+  refine ⟨fun r => ⟨⟨⟨?_, ?_, ?_⟩, 0, rfl' _⟩, ?_, ?_, ?_, ⟨fun i => ⟨i, rfl' _⟩, ?_⟩, ?_⟩,
+    fun r r' h => limit_mono ho h,
+    fun r r' h h' => (limit_mono ho h).antisymm (limit_mono ho h'), ?_, ?_⟩
+  · rintro x ⟨i, hx⟩ y hy
+    exact ⟨i, trans' hy hx⟩
+  · rintro x ⟨i, hx⟩ y ⟨j, hy⟩
+    exact ⟨max i j, join_red (trans' hx (iter_le hi r (le_max_left i j)))
+      (trans' hy (iter_le hi r (le_max_right i j)))⟩
+  · rintro x ⟨i, hx⟩
     refine ⟨i + 1, ?_⟩
     rw [Function.iterate_succ_apply']
-    exact hO _ _ hi
-
-theorem limit_least {r : ℕ → ℕ} {I : Set (ℕ → ℕ)} (hI : IsIdeal F I) (hr : r ∈ I) :
-    Limit F r ⊆ I := by
-  have h : ∀ i, F^[i] r ∈ I := by
-    intro i
+    exact ho _ _ hx
+  · rintro I ⟨h1, _, h3⟩ hr y ⟨i, hy⟩
+    refine h1 _ ?_ y hy
+    clear hy
     induction i with
     | zero => exact hr
-    | succ i ih =>
-      rw [Function.iterate_succ_apply']
-      exact hI.2.2 _ ih
-  rintro y ⟨i, hi⟩
-  exact hI.1 _ (h i) y hi
-
-theorem no_top (hF : Increasing F) {r s : ℕ → ℕ} (hs : s ∈ Limit F r) :
-    ∃ y ∈ Limit F r, ¬ Red y s := by
-  obtain ⟨i, hi⟩ := hs
-  refine ⟨F^[i + 1] r, iter_mem F r _, fun h => ?_⟩
-  rw [Function.iterate_succ_apply'] at h
-  exact (hF _).2 (red_trans h hi)
-
-theorem limit_mono (hO : OrderPreserving F) {r r' : ℕ → ℕ} (h : Red r r') :
-    Limit F r ⊆ Limit F r' := by
-  rintro y ⟨i, hi⟩
-  exact ⟨i, red_trans hi (iter_pres hO h i)⟩
-
-end P480603
-
-open P480603 in
-theorem OMA.solution : type_of% @OMA.S_mo_480603.main := by
-  intro F hF hO
-  refine ⟨fun r => ⟨⟨limit_ideal hF hO r, iter_mem F r 0⟩, fun I => limit_least, ?_,
-    fun s => no_top hF, ⟨iter_mem F r, ?_⟩, ?_⟩, fun r r' => limit_mono hO, ?_, ?_, ?_⟩
-  · have h : Limit F r = ⋃ i, {y | Red y (F^[i] r)} := by
-      ext y
-      simp [Limit]
-    rw [h]
-    exact Set.countable_iUnion fun i => countable_below _
-  · rintro ⟨s, hs, h⟩
-    obtain ⟨y, ⟨i, hi⟩, hy⟩ := no_top hF hs
-    refine hy (red_trans hi ?_)
-    rw [← h i]
-    exact red_row s i
-  · rintro t - hrt ⟨s, hs, h0, h⟩
-    have h1 : ∀ i, row s i = F^[i] t := by
+    | succ i ih => rw [Function.iterate_succ_apply']; exact h3 _ ih
+  · have : Limit F r = ⋃ i, {y | Red y (F^[i] r)} := by ext y; simp [Limit]
+    rw [this]
+    exact Set.countable_iUnion fun i => countable_red _
+  · rintro s ⟨i, hs⟩
+    exact ⟨F^[i+1] r, ⟨i + 1, rfl' _⟩, fun h => not_succ hi r i (trans' h hs)⟩
+  · rintro ⟨s, ⟨j, hs⟩, h⟩
+    refine not_succ hi r j (trans' ?_ hs)
+    rw [← h (j + 1)]
+    exact row_red _ _
+  · rintro t - hrt ⟨s, ⟨j, hs⟩, h0, h⟩
+    have key : ∀ i, row s i = F^[i] t := by
       intro i
       induction i with
       | zero => exact h0
-      | succ i ih => rw [Function.iterate_succ_apply', ← ih, h]
-    obtain ⟨y, ⟨i, hi⟩, hy⟩ := no_top hF hs
-    refine hy (red_trans hi (red_trans (iter_pres hO hrt i) ?_))
-    rw [← h1 i]
-    exact red_row s i
-  · intro r r' h h'
-    exact Set.Subset.antisymm (limit_mono hO h) (limit_mono hO h')
+      | succ i ih => rw [h, ih, Function.iterate_succ_apply']
+    refine not_succ hi r j (trans' (trans' (iter_mono ho hrt (j + 1)) ?_) hs)
+    rw [← key]
+    exact row_red _ _
   · intro r r' i h h'
-    refine Set.Subset.antisymm ?_ (limit_mono hO h)
-    exact limit_least (limit_ideal hF hO r) ((limit_ideal hF hO r).1 _ (iter_mem F r i) _ h')
-  · intro G hG z hz r hr
-    have h : ∀ i, Red (G^[i] r) (F^[i] r) := by
-      intro i
-      induction i with
-      | zero => exact red_refl _
-      | succ i ih =>
-        rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-        exact red_trans (hz _ (red_trans hr (iter_mono hG r (Nat.zero_le i)))) (hO _ _ ih)
-    rintro y ⟨i, hi⟩
-    exact ⟨i, red_trans hi (h i)⟩
+    refine Set.Subset.antisymm ?_ (limit_mono ho h)
+    rintro y ⟨k, hy⟩
+    refine ⟨k + i, trans' hy ?_⟩
+    rw [Function.iterate_add_apply]
+    exact iter_mono ho h' k
+  · rintro G hG z hz r hr y ⟨i, hy⟩
+    refine ⟨i, trans' hy ?_⟩
+    clear hy
+    induction i with
+    | zero => exact rfl' _
+    | succ i ih =>
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
+      exact trans' (hz _ (trans' hr (iter_le hG r (Nat.zero_le i)))) (ho _ _ ih)

@@ -1,504 +1,394 @@
 import OMAStatements.S_mo_393967
+import Mathlib
 
-open OMA.S_mo_393967 ZFSet Ordinal Function
-
+namespace OMA_Helpers
+open ZFSet Ordinal OMA.S_mo_393967
 universe u
 
-namespace OMA.P393967
+def ex (i : ℕ) (a : Fml) : Fml := .neg (.all i (.neg a))
+def imp (a b : Fml) : Fml := .neg (.and a (.neg b))
+def bi (a b : Fml) : Fml := .and (imp a b) (imp b a)
 
-/-! ### Syntax -/
+theorem sat_ex (M : ZFSet.{u}) (v i a) :
+    Sat M v (ex i a) ↔ ∃ y ∈ M, Sat M (Function.update v i y) a := by
+  simp [ex, Sat]
+theorem sat_imp (M : ZFSet.{u}) (v a b) : Sat M v (imp a b) ↔ (Sat M v a → Sat M v b) := by
+  simp [imp, Sat]
+theorem sat_bi (M : ZFSet.{u}) (v a b) : Sat M v (bi a b) ↔ (Sat M v a ↔ Sat M v b) := by
+  simp only [bi, Sat, sat_imp]; tauto
 
-/-- All variables of the formula are smaller than this number. -/
-def bound : Fml → ℕ
+def fv : Fml → ℕ
   | .mem i j => max i j + 1
   | .eq i j => max i j + 1
-  | .neg φ => bound φ
-  | .and φ ψ => max (bound φ) (bound ψ)
-  | .all i φ => max (i + 1) (bound φ)
+  | .neg a => fv a
+  | .and a b => max (fv a) (fv b)
+  | .all i a => max (i + 1) (fv a)
 
-def imp (φ ψ : Fml) : Fml := .neg (.and φ (.neg ψ))
-def iff (φ ψ : Fml) : Fml := .and (imp φ ψ) (imp ψ φ)
-def ex (i : ℕ) (φ : Fml) : Fml := .neg (.all i (.neg φ))
-
-/-- The relativization of a formula to the value of the variable `m`. -/
-def rel (m : ℕ) : Fml → Fml
+def rel (w : ℕ) : Fml → Fml
   | .mem i j => .mem i j
   | .eq i j => .eq i j
-  | .neg φ => .neg (rel m φ)
-  | .and φ ψ => .and (rel m φ) (rel m ψ)
-  | .all i φ => .all i (imp (.mem i m) (rel m φ))
+  | .neg a => .neg (rel w a)
+  | .and a b => .and (rel w a) (rel w b)
+  | .all i a => .all i (imp (.mem i w) (rel w a))
 
-section sat
-variable (M : ZFSet.{u}) (v : ℕ → ZFSet.{u})
-
-@[simp] lemma sat_mem (i j) : Sat M v (.mem i j) ↔ v i ∈ v j := by simp [Sat]
-@[simp] lemma sat_eq (i j) : Sat M v (.eq i j) ↔ v i = v j := by simp [Sat]
-@[simp] lemma sat_neg (φ) : Sat M v (.neg φ) ↔ ¬ Sat M v φ := by simp [Sat]
-@[simp] lemma sat_and (φ ψ) : Sat M v (.and φ ψ) ↔ Sat M v φ ∧ Sat M v ψ := by simp [Sat]
-@[simp] lemma sat_all (i φ) : Sat M v (.all i φ) ↔ ∀ a ∈ M, Sat M (update v i a) φ := by simp [Sat]
-@[simp] lemma sat_imp (φ ψ) : Sat M v (imp φ ψ) ↔ (Sat M v φ → Sat M v ψ) := by simp [imp]
-@[simp] lemma sat_iff (φ ψ) : Sat M v (iff φ ψ) ↔ (Sat M v φ ↔ Sat M v ψ) := by
-  simp only [iff, sat_and, sat_imp]; exact iff_iff_implies_and_implies.symm
-@[simp] lemma sat_ex (i φ) : Sat M v (ex i φ) ↔ ∃ a ∈ M, Sat M (update v i a) φ := by simp [ex]
-
-end sat
-
-lemma sat_congr (M : ZFSet.{u}) (φ : Fml) : ∀ v w : ℕ → ZFSet.{u}, (∀ i < bound φ, v i = w i) →
-    (Sat M v φ ↔ Sat M w φ) := by
-  induction φ with
+theorem sat_rel (M W : ZFSet.{u}) (hW : W ⊆ M) (w : ℕ) (a : Fml) : ∀ (v v' : ℕ → ZFSet.{u}),
+    fv a ≤ w → v w = W → (∀ n < w, v n = v' n) → (Sat M v (rel w a) ↔ Sat W v' a) := by
+  induction a with
   | mem i j =>
-    intro v w h
-    simp only [bound] at h
-    simp only [sat_mem]
-    rw [h i (by omega), h j (by omega)]
+    intro v v' hf hw hv
+    simp only [fv] at hf
+    simp only [rel, Sat]
+    rw [hv i (by omega), hv j (by omega)]
   | eq i j =>
-    intro v w h
-    simp only [bound] at h
-    simp only [sat_eq]
-    rw [h i (by omega), h j (by omega)]
-  | neg φ ih =>
-    intro v w h
-    simp only [sat_neg]
-    rw [ih v w h]
-  | and φ ψ ih1 ih2 =>
-    intro v w h
-    simp only [bound] at h
-    simp only [sat_and]
-    rw [ih1 v w fun i hi => h i (by omega), ih2 v w fun i hi => h i (by omega)]
-  | all i φ ih =>
-    intro v w h
-    simp only [bound] at h
-    simp only [sat_all]
-    refine forall₂_congr fun a _ => ih _ _ fun j hj => ?_
-    by_cases hji : j = i
-    · subst hji; simp
-    · simp [hji, h j (by omega)]
-
-lemma sat_rel (M : ZFSet.{u}) (m : ℕ) (φ : Fml) : ∀ v : ℕ → ZFSet.{u}, bound φ ≤ m → v m ⊆ M →
-    (Sat M v (rel m φ) ↔ Sat (v m) v φ) := by
-  induction φ with
-  | mem i j => intros; simp [rel]
-  | eq i j => intros; simp [rel]
-  | neg φ ih =>
-    intro v h hM
-    simp only [rel, sat_neg]
-    rw [ih v h hM]
-  | and φ ψ ih1 ih2 =>
-    intro v h hM
-    simp only [bound] at h
-    simp only [rel, sat_and]
-    rw [ih1 v (by omega) hM, ih2 v (by omega) hM]
-  | all i φ ih =>
-    intro v h hM
-    simp only [bound] at h
-    have hmi : m ≠ i := by omega
-    have hu : ∀ a, update v i a m = v m := fun a => by simp [hmi]
-    simp only [rel, sat_all, sat_imp, sat_mem, update_self, hu]
+    intro v v' hf hw hv
+    simp only [fv] at hf
+    simp only [rel, Sat]
+    rw [hv i (by omega), hv j (by omega)]
+  | neg a ih =>
+    intro v v' hf hw hv
+    simp only [rel, Sat]
+    rw [ih v v' hf hw hv]
+  | and a b iha ihb =>
+    intro v v' hf hw hv
+    simp only [fv] at hf
+    simp only [rel, Sat]
+    rw [iha v v' (by omega) hw hv, ihb v v' (by omega) hw hv]
+  | all i a ih =>
+    intro v v' hf hw hv
+    simp only [fv] at hf
+    have hi : w ≠ i := by omega
+    simp only [rel, Sat, sat_imp, Function.update_self, Function.update_of_ne hi, hw]
+    have key : ∀ b, (Sat M (Function.update v i b) (rel w a) ↔
+        Sat W (Function.update v' i b) a) := by
+      intro b
+      refine ih _ _ (by omega) (by rw [Function.update_of_ne hi, hw]) ?_
+      intro n hn
+      by_cases h : n = i
+      · subst h; simp
+      · simp [Function.update_of_ne h, hv n hn]
     constructor
-    · intro H a ha
-      have := (ih (update v i a) (by omega) (by rw [hu]; exact hM)).1 (H a (hM ha) ha)
-      rwa [hu] at this
-    · intro H a _ ha
-      refine (ih (update v i a) (by omega) (by rw [hu]; exact hM)).2 ?_
-      rw [hu]
-      exact H a ha
+    · intro h b hb
+      exact (key b).1 (h b (hW hb) hb)
+    · intro h b _ hb
+      exact (key b).2 (h b hb)
 
-/-! ### Levels of the cumulative hierarchy -/
+def sb (w : ℕ) : Fml := .all (w+5) (imp (.mem (w+5) (w+3)) (.mem (w+5) (w+4)))
 
-/-- `y` is a level of the hierarchy, as seen in `M`: there is a set `h` of earlier levels such that
-the elements of `y` are the subsets of the elements of `h`. -/
-def LevM (M y : ZFSet.{u}) : Prop :=
-  ∃ h ∈ M, (∀ x ∈ M, x ∈ h → ∀ z ∈ M, (z ∈ x ↔ ∃ r ∈ M, (r ∈ h ∧ r ∈ x) ∧ ∀ s ∈ M, s ∈ z → s ∈ r)) ∧
-    ∀ z ∈ M, (z ∈ y ↔ ∃ r ∈ M, r ∈ h ∧ ∀ s ∈ M, s ∈ z → s ∈ r)
+def lev (w : ℕ) : Fml :=
+  ex (w+1) (.and
+    (.all (w+2) (imp (.mem (w+2) (w+1)) (.all (w+3) (bi (.mem (w+3) (w+2))
+      (ex (w+4) (.and (.mem (w+4) (w+1)) (.and (.mem (w+4) (w+2)) (sb w))))))))
+    (.all (w+3) (bi (.mem (w+3) w) (ex (w+4) (.and (.mem (w+4) (w+1)) (sb w))))))
 
-/-- The formula for `LevM`, for the variable `i`, with bound variables `k, …, k + 4`. -/
-def lev (k i : ℕ) : Fml :=
-  ex k (.and
-    (.all (k+1) (imp (.mem (k+1) k) (.all (k+2) (iff (.mem (k+2) (k+1))
-      (ex (k+3) (.and (.and (.mem (k+3) k) (.mem (k+3) (k+1)))
-        (.all (k+4) (imp (.mem (k+4) (k+2)) (.mem (k+4) (k+3))))))))))
-    (.all (k+2) (iff (.mem (k+2) i)
-      (ex (k+3) (.and (.mem (k+3) k)
-        (.all (k+4) (imp (.mem (k+4) (k+2)) (.mem (k+4) (k+3)))))))))
+theorem sat_lev (M : ZFSet.{u}) (v w) : Sat M v (lev w) ↔ ∃ h ∈ M,
+    (∀ s ∈ M, s ∈ h → ∀ t ∈ M, (t ∈ s ↔ ∃ r ∈ M, r ∈ h ∧ r ∈ s ∧ ∀ q ∈ M, q ∈ t → q ∈ r)) ∧
+    ∀ t ∈ M, (t ∈ v w ↔ ∃ r ∈ M, r ∈ h ∧ ∀ q ∈ M, q ∈ t → q ∈ r) := by
+  simp [lev, sb, sat_ex, sat_imp, sat_bi, Sat, Function.update]
 
-lemma sat_lev (M : ZFSet.{u}) (v : ℕ → ZFSet.{u}) (k i : ℕ) (hi : i < k) :
-    Sat M v (lev k i) ↔ LevM M (v i) := by
-  have h0 : i ≠ k := by omega
-  have h1 : i ≠ k + 1 := by omega
-  have h2 : i ≠ k + 2 := by omega
-  have h3 : i ≠ k + 3 := by omega
-  have h4 : i ≠ k + 4 := by omega
-  simp [lev, LevM, update_apply, h0, h1, h2, h3, h4]
+theorem level_of (S s : ZFSet.{u}) (hS : ∀ r ∈ S, r = V_ (rank r))
+    (h : ∀ t, t ∈ s ↔ ∃ r ∈ S, t ⊆ r) : s = V_ (rank s) := by
+  ext t
+  rw [mem_vonNeumann]
+  refine ⟨rank_lt_of_mem, fun ht => ?_⟩
+  obtain ⟨p, hp, hle⟩ := lt_rank_iff.1 ht
+  obtain ⟨r, hr, hpr⟩ := (h p).1 hp
+  refine (h t).2 ⟨r, hr, ?_⟩
+  rw [hS r hr, subset_vonNeumann]
+  exact hle.trans (rank_mono hpr)
 
-lemma sub_of {θ : Ordinal.{u}} {z r : ZFSet.{u}} (hz : z ∈ V_ θ)
-    (h : ∀ s ∈ V_ θ, s ∈ z → s ∈ r) : z ⊆ r :=
-  fun s hs => h s ((isTransitive_vonNeumann θ).mem_trans hs hz) hs
-
-lemma mem_of_sub {θ : Ordinal.{u}} {z r : ZFSet.{u}} (hr : r ∈ V_ θ) (h : z ⊆ r) : z ∈ V_ θ :=
-  mem_vonNeumann_of_subset h hr
-
-/-- If the elements of `x` are the subsets of members of a family of levels, then `x` is a level. -/
-lemma level_step (x : ZFSet.{u}) (P : ZFSet.{u} → Prop) (hP : ∀ r, P r → r = V_ (rank r))
-    (h : ∀ z, z ∈ x ↔ ∃ r, P r ∧ z ⊆ r) : x = V_ (rank x) := by
-  ext z
+theorem lev_sound (θ : Ordinal.{u}) (v w) (hw : v w ∈ V_ θ) (h : Sat (V_ θ) v (lev w)) :
+    v w = V_ (rank (v w)) := by
+  obtain ⟨h, hh, h1, h2⟩ := (sat_lev _ _ _).1 h
+  have T := isTransitive_vonNeumann θ
+  have sub : ∀ t ∈ V_ θ, ∀ r, (∀ q ∈ V_ θ, q ∈ t → q ∈ r) ↔ t ⊆ r := fun t ht r =>
+    ⟨fun H q hq => H q (T _ ht hq) hq, fun H q _ hq => H hq⟩
+  have hl : ∀ s, s ∈ h → s = V_ (rank s) := by
+    intro s
+    induction s using ZFSet.inductionOn with
+    | _ s ih =>
+      intro hs
+      have hsM := T _ hh hs
+      apply level_of (ZFSet.sep (fun r => r ∈ h) s) s
+      · intro r hr
+        rw [ZFSet.mem_sep] at hr
+        exact ih r hr.1 hr.2
+      · intro t
+        constructor
+        · intro ht
+          have htM := T _ hsM ht
+          obtain ⟨r, hr, a, b, c⟩ := (h1 s hsM hs t htM).1 ht
+          exact ⟨r, ZFSet.mem_sep.2 ⟨b, a⟩, (sub t htM r).1 c⟩
+        · rintro ⟨r, hr, htr⟩
+          rw [ZFSet.mem_sep] at hr
+          have hrM := T _ hsM hr.1
+          have htM := mem_vonNeumann_of_subset htr hrM
+          exact (h1 s hsM hs t htM).2 ⟨r, hrM, hr.2, hr.1, (sub t htM r).2 htr⟩
+  apply level_of h _ hl
+  intro t
   constructor
-  · exact fun hz => mem_vonNeumann.2 (rank_lt_of_mem hz)
-  · intro hz
-    obtain ⟨r0, hr0, hle⟩ := lt_rank_iff.1 (mem_vonNeumann.1 hz)
-    obtain ⟨r, hr, hsub⟩ := (h r0).1 hr0
-    refine (h z).2 ⟨r, hr, ?_⟩
-    rw [hP r hr]
-    exact subset_vonNeumann.2 (hle.trans (rank_mono hsub))
+  · intro ht
+    have htM := T _ hw ht
+    obtain ⟨r, hr, a, c⟩ := (h2 t htM).1 ht
+    exact ⟨r, a, (sub t htM r).1 c⟩
+  · rintro ⟨r, hr, htr⟩
+    have hrM := T _ hh hr
+    have htM := mem_vonNeumann_of_subset htr hrM
+    exact (h2 t htM).2 ⟨r, hrM, hr, (sub t htM r).2 htr⟩
 
-lemma levM_level {θ : Ordinal.{u}} {y : ZFSet.{u}} (hy : y ∈ V_ θ) (h : LevM (V_ θ) y) :
-    y = V_ (rank y) := by
-  obtain ⟨h, hh, h1, h2⟩ := h
-  have tr := isTransitive_vonNeumann θ
-  have key : ∀ x : ZFSet.{u}, x ∈ h → x = V_ (rank x) := by
-    intro x
-    induction x using ZFSet.inductionOn with
-    | _ x ih =>
-      intro hx
-      have hxM := tr.mem_trans hx hh
-      refine level_step x (fun r => r ∈ h ∧ r ∈ x) (fun r hr => ih r hr.2 hr.1) fun z => ?_
-      constructor
-      · intro hz
-        have hzM := tr.mem_trans hz hxM
-        obtain ⟨r, _, hr, hs⟩ := (h1 x hxM hx z hzM).1 hz
-        exact ⟨r, hr, sub_of hzM hs⟩
-      · rintro ⟨r, hr, hs⟩
-        have hrM := tr.mem_trans hr.1 hh
-        exact (h1 x hxM hx z (mem_of_sub hrM hs)).2 ⟨r, hrM, hr, fun s _ hsz => hs hsz⟩
-  refine level_step y (fun r => r ∈ h) key fun z => ?_
-  constructor
-  · intro hz
-    have hzM := tr.mem_trans hz hy
-    obtain ⟨r, _, hr, hs⟩ := (h2 z hzM).1 hz
-    exact ⟨r, hr, sub_of hzM hs⟩
-  · rintro ⟨r, hr, hs⟩
-    have hrM := tr.mem_trans hr hh
-    exact (h2 z (mem_of_sub hrM hs)).2 ⟨r, hrM, hr, fun s _ hsz => hs hsz⟩
-
-lemma levM_of_lt {γ θ : Ordinal.{u}} (h : γ < θ) : LevM (V_ θ) (V_ γ) := by
-  have hmem : ∀ x, x ∈ ZFSet.sep (fun z => ∃ β < γ, z = V_ β) (V_ γ) ↔ ∃ β < γ, x = V_ β := by
-    intro x
+theorem lev_complete (θ δ : Ordinal.{u}) (v w) (hw : v w = V_ δ) (hδ : δ < θ) :
+    Sat (V_ θ) v (lev w) := by
+  rw [sat_lev, hw]
+  have T := isTransitive_vonNeumann θ
+  have sub : ∀ t ∈ V_ θ, ∀ r, (∀ q ∈ V_ θ, q ∈ t → q ∈ r) ↔ t ⊆ r := fun t ht r =>
+    ⟨fun H q hq => H q (T _ ht hq) hq, fun H q _ hq => H hq⟩
+  have hm : ∀ r, r ∈ ZFSet.sep (fun s => ∃ γ < δ, s = V_ γ) (V_ δ) ↔ ∃ γ < δ, r = V_ γ := by
+    intro r
     rw [ZFSet.mem_sep]
     refine ⟨fun h => h.2, fun h => ⟨?_, h⟩⟩
-    obtain ⟨β, hβ, rfl⟩ := h
-    exact vonNeumann_mem_of_lt hβ
-  have hlt : ∀ β < γ, V_ β ∈ V_ θ := fun β hβ => vonNeumann_mem_of_lt (hβ.trans h)
-  refine ⟨ZFSet.sep (fun z => ∃ β < γ, z = V_ β) (V_ γ), ?_, ?_, ?_⟩
-  · refine mem_vonNeumann.2 (lt_of_le_of_lt ?_ h)
-    exact subset_vonNeumann.1 fun x hx => (ZFSet.mem_sep.1 hx).1
-  · intro x _ hx z hz
-    obtain ⟨β, hβ, rfl⟩ := (hmem x).1 hx
+    obtain ⟨γ, hγ, rfl⟩ := h
+    exact vonNeumann_mem_of_lt hγ
+  have lvl : ∀ γ < θ, V_ γ ∈ V_ θ := fun γ h => vonNeumann_mem_of_lt h
+  refine ⟨ZFSet.sep (fun s => ∃ γ < δ, s = V_ γ) (V_ δ),
+    mem_vonNeumann_of_subset (fun r hr => (ZFSet.mem_sep.1 hr).1) (lvl δ hδ), ?_, ?_⟩
+  · intro s _ hs t ht
+    obtain ⟨γ, hγ, rfl⟩ := (hm s).1 hs
+    rw [mem_vonNeumann']
     constructor
-    · intro hzβ
-      obtain ⟨a, ha, hza⟩ := mem_vonNeumann'.1 hzβ
-      exact ⟨V_ a, hlt a (ha.trans hβ), ⟨(hmem _).2 ⟨a, ha.trans hβ, rfl⟩, vonNeumann_mem_of_lt ha⟩,
-        fun s _ hs => hza hs⟩
-    · rintro ⟨r, _, ⟨_, hr⟩, hs⟩
-      exact mem_vonNeumann_of_subset (sub_of hz hs) hr
-  · intro z hz
+    · rintro ⟨a, ha, hta⟩
+      exact ⟨V_ a, lvl a (ha.trans (hγ.trans hδ)), (hm _).2 ⟨a, ha.trans hγ, rfl⟩,
+        vonNeumann_mem_of_lt ha, (sub t ht _).2 hta⟩
+    · rintro ⟨r, _, hr, hrs, htr⟩
+      obtain ⟨a, _, rfl⟩ := (hm r).1 hr
+      exact ⟨a, vonNeumann_mem_vonNeumann_iff.1 hrs, (sub t ht _).1 htr⟩
+  · intro t ht
+    rw [mem_vonNeumann']
     constructor
-    · intro hzγ
-      obtain ⟨a, ha, hza⟩ := mem_vonNeumann'.1 hzγ
-      exact ⟨V_ a, hlt a ha, (hmem _).2 ⟨a, ha, rfl⟩, fun s _ hs => hza hs⟩
-    · rintro ⟨r, _, hr, hs⟩
-      obtain ⟨β, hβ, rfl⟩ := (hmem r).1 hr
-      exact mem_vonNeumann'.2 ⟨β, hβ, sub_of hz hs⟩
+    · rintro ⟨a, ha, hta⟩
+      exact ⟨V_ a, lvl a (ha.trans hδ), (hm _).2 ⟨a, ha, rfl⟩, (sub t ht _).2 hta⟩
+    · rintro ⟨r, _, hr, htr⟩
+      obtain ⟨a, ha, rfl⟩ := (hm r).1 hr
+      exact ⟨a, ha, (sub t ht _).1 htr⟩
 
-/-! ### The sentence and set reflection -/
+def E (w : ℕ) (a : Fml) : Fml := ex 1 (.and (.mem 1 w) (.and (.mem 0 w) (rel w a)))
 
-lemma empty_mem {θ : Ordinal.{u}} {x : ZFSet.{u}} (h : x ∈ V_ θ) : (∅ : ZFSet.{u}) ∈ V_ θ :=
+theorem sat_E (M x z : ZFSet.{u}) (δ : Ordinal.{u}) (w : ℕ) (a : Fml) (h2 : 2 ≤ w)
+    (hf : fv a ≤ w) (hM : V_ δ ⊆ M) :
+    Sat M (Function.update (asg x z) w (V_ δ)) (E w a) ↔ ∃ y, Models δ a x y := by
+  have h1 : w ≠ 1 := by omega
+  have h0 : 0 ≠ w := by omega
+  have key : ∀ y, Sat M (Function.update (Function.update (asg x z) w (V_ δ)) 1 y) (rel w a) ↔
+      Sat (V_ δ) (asg x y) a := by
+    intro y
+    refine sat_rel M _ hM w a _ _ hf (by simp [Function.update_of_ne h1]) ?_
+    intro n hn
+    have : n ≠ w := by omega
+    by_cases h : n = 1
+    · subst h; simp [asg]
+    · simp [Function.update_of_ne h, Function.update_of_ne this, asg, h]
+  simp only [E, sat_ex, Sat, key, Models, Function.update_self, Function.update_of_ne h1,
+    Function.update_of_ne h0, Function.update_of_ne (show (0:ℕ) ≠ 1 by decide)]
+  simp only [asg, if_true]
+  constructor
+  · rintro ⟨y, _, a, b, c⟩; exact ⟨y, b, a, c⟩
+  · rintro ⟨y, b, a, c⟩; exact ⟨y, hM a, a, b, c⟩
+
+theorem empty_mem {x : ZFSet.{u}} {θ : Ordinal.{u}} (h : x ∈ V_ θ) : (∅ : ZFSet.{u}) ∈ V_ θ :=
   mem_vonNeumann_of_subset (ZFSet.empty_subset x) h
 
-lemma asg_update (x y z : ZFSet.{u}) : update (asg x y) 1 z = asg x z := by
+theorem upd (x y z : ZFSet.{u}) : Function.update (asg x z) 1 y = asg x y := by
   funext n
   by_cases h : n = 1
   · subst h; simp [asg]
-  · simp [asg, h]
+  · simp [Function.update_of_ne h, asg, h]
 
-lemma refl_of_single {l : Ordinal.{u}} (H : SingleRepl l) : SetReflection l := by
-  intro χ A hA h
-  have hφ : ∀ θ x y, Models θ (.and χ (.all 2 (.neg (.mem 2 1)))) x y ↔
-      Models θ χ x ∅ ∧ y = ∅ := by
-    intro θ x y
-    have h1 : y ∈ V_ θ → ((∀ a ∈ V_ θ, a ∉ y) ↔ y = ∅) := by
-      intro hy
-      rw [ZFSet.eq_empty]
-      exact ⟨fun h a ha => h a ((isTransitive_vonNeumann θ).mem_trans ha hy) ha, fun h a _ => h a⟩
-    have h2 : ∀ a, update (asg x y) 2 a 1 = y := fun a => by simp [asg]
-    simp only [Models, sat_and, sat_all, sat_neg, sat_mem, update_self, h2]
-    constructor
-    · rintro ⟨hx, hy, hs, he⟩
-      obtain rfl := (h1 hy).1 he
-      exact ⟨⟨hx, hy, hs⟩, rfl⟩
-    · rintro ⟨⟨hx, hy, hs⟩, rfl⟩
-      exact ⟨hx, hy, hs, (h1 hy).2 rfl⟩
-  obtain ⟨β, hβ, hB⟩ := H (.and χ (.all 2 (.neg (.mem 2 1)))) A hA (by
-    intro x hx
-    obtain ⟨α, hα, h'⟩ := h x hx
-    refine ⟨α, hα, fun θ h1 h2 => ⟨∅, (hφ _ _ _).2 ⟨h' θ h1 h2, rfl⟩, fun y hy => ?_⟩⟩
-    exact ((hφ _ _ _).1 hy).2)
-  refine ⟨β, hβ, fun x hx => ?_⟩
-  obtain ⟨y, hy⟩ := hB x hx
-  exact ((hφ _ _ _).1 hy).1
-
-lemma single_of_refl {l : Ordinal.{u}} (H : SetReflection l) : SingleRepl l := by
-  intro φ A hA h
-  have hχ : ∀ θ x, Models θ (ex 1 φ) x ∅ ↔ ∃ y, Models θ φ x y := by
-    intro θ x
-    simp only [Models, sat_ex, asg_update]
-    constructor
-    · rintro ⟨hx, _, y, hy, hs⟩
-      exact ⟨y, hx, hy, hs⟩
-    · rintro ⟨y, hx, hy, hs⟩
-      exact ⟨hx, empty_mem hx, y, hy, hs⟩
-  obtain ⟨β, hβ, hB⟩ := H (ex 1 φ) A hA (by
-    intro x hx
-    obtain ⟨α, hα, h'⟩ := h x hx
-    exact ⟨α, hα, fun θ h1 h2 => (hχ θ x).2 (h' θ h1 h2).exists⟩)
-  exact ⟨β, hβ, fun x hx => (hχ β x).1 (hB x hx)⟩
-
-/-! ### Local replacement -/
-
-lemma local_of_refl {l : Ordinal.{u}} (H : SetReflection l) :
-    LocalRepl l := by
-  intro ψ A hA h
-  obtain ⟨m, hm, hm2⟩ : ∃ m, bound ψ ≤ m ∧ 2 ≤ m := ⟨max (bound ψ) 2, by omega, by omega⟩
-  let χ : Fml := ex m (.and (lev (m+1) m) (.and (.mem 0 m) (ex 1 (.and (.mem 1 m) (rel m ψ)))))
-  have hχ : ∀ θ x, Models θ χ x ∅ ↔
-      x ∈ V_ θ ∧ ∃ γ < θ, ∃ y, Models γ ψ x y := by
-    intro θ x
-    have e0 : ∀ W, update (asg x ∅) m W 0 = x := fun W => by
-      rw [update_of_ne (by omega)]; simp [asg]
-    have e1 : ∀ W y, update (update (asg x ∅) m W) 1 y m = W := fun W y => by
-      rw [update_of_ne (by omega), update_self]
-    have e2 : ∀ W y, W ∈ V_ θ → (Sat (V_ θ) (update (update (asg x ∅) m W) 1 y) (rel m ψ) ↔
-        Sat W (asg x y) ψ) := by
-      intro W y hW
-      rw [sat_rel _ _ _ _ hm (by
-        rw [e1]; exact (isTransitive_vonNeumann θ).subset_of_mem hW), e1]
-      refine sat_congr _ _ _ _ fun i hi => ?_
-      by_cases h1 : i = 1
-      · subst h1; simp [asg]
-      · rw [update_of_ne h1, update_of_ne (by omega)]
-        simp [asg, h1]
-    simp only [χ, Models, sat_ex, sat_and, sat_mem, sat_lev _ _ (m+1) m (by omega), update_self, e0,
-      e1]
-    constructor
-    · rintro ⟨hx, _, W, hW, hL, hxW, y, hy, hyW, hs⟩
-      refine ⟨hx, rank W, mem_vonNeumann.1 hW, y, ?_⟩
-      rw [← levM_level hW hL]
-      exact ⟨hxW, hyW, (e2 W y hW).1 hs⟩
-    · rintro ⟨hx, γ, hγ, y, hxγ, hyγ, hs⟩
-      have hW := vonNeumann_mem_of_lt hγ
-      exact ⟨hx, empty_mem hx, V_ γ, hW, levM_of_lt hγ, hxγ, y,
-        (isTransitive_vonNeumann θ).mem_trans hyγ hW, hyγ, (e2 _ y hW).2 hs⟩
-  obtain ⟨β, hβ, hB⟩ := H χ A hA (by
-    intro x hx
-    obtain ⟨y, ⟨γ, hγ, hy⟩, _⟩ := h x hx
-    refine ⟨γ, hγ, fun θ h1 _ => (hχ θ x).2 ⟨?_, γ, h1, y, hy⟩⟩
-    exact vonNeumann_subset_of_le h1.le hy.1)
-  have hsub : ∀ y, (∃ x ∈ A, ∃ θ < l, Models θ ψ x y) → y ∈ V_ β := by
-    rintro y ⟨x, hx, hy⟩
-    obtain ⟨_, γ, hγ, y', hy'⟩ := (hχ β x).1 (hB x hx)
-    have : y = y' := (h x hx).unique hy ⟨γ, hγ.trans hβ, hy'⟩
-    subst this
-    exact vonNeumann_subset_of_le hγ.le hy'.2.1
-  refine ⟨ZFSet.sep (fun y => ∃ x ∈ A, ∃ θ < l, Models θ ψ x y) (V_ β), ?_, fun y => ?_⟩
-  · refine mem_vonNeumann.2 (lt_of_le_of_lt ?_ hβ)
-    exact subset_vonNeumann.1 fun x hx => (ZFSet.mem_sep.1 hx).1
-  · rw [ZFSet.mem_sep]
-    exact ⟨fun h => h.2, fun h => ⟨hsub y h, h⟩⟩
-
-/-! ### Limit replacement -/
-
-/-- `χ(x)` holds in all levels, below `θ`, that contain `y`. -/
-def Good (θ : Ordinal.{u}) (χ : Fml) (x y : ZFSet.{u}) : Prop :=
-  ∀ γ < θ, y ∈ V_ γ → Models γ χ x ∅
-
-/-- The formula for `Good`, for the variable `i`. -/
-def good (m : ℕ) (χ : Fml) (i : ℕ) : Fml :=
-  .all m (imp (.and (lev (m+2) m) (.mem i m)) (.and (.mem 0 m)
-    (ex 1 (.and (.all (m+2) (.neg (.mem (m+2) 1))) (rel m χ)))))
-
-lemma sat_good (θ : Ordinal.{u}) (χ : Fml) (m i : ℕ) (hm : bound χ ≤ m) (hm2 : 2 ≤ m) (him : i ≠ m)
-    (v : ℕ → ZFSet.{u}) (hv : ∀ j < m, 2 ≤ j → v j = ∅) :
-    Sat (V_ θ) v (good m χ i) ↔ Good θ χ (v 0) (v i) := by
-  have tr := isTransitive_vonNeumann θ
-  have e0 : ∀ W, update v m W 0 = v 0 := fun W => update_of_ne (by omega) _ _
-  have ei : ∀ W, update v m W i = v i := fun W => update_of_ne him _ _
-  have e1 : ∀ W y, update (update v m W) 1 y m = W := fun W y => by
-    rw [update_of_ne (by omega), update_self]
-  have e3 : ∀ W y a, update (update (update v m W) 1 y) (m+2) a 1 = y := fun W y a => by
-    rw [update_of_ne (by omega), update_self]
-  have e2 : ∀ W, W ∈ V_ θ → (Sat (V_ θ) (update (update v m W) 1 ∅) (rel m χ) ↔
-      Sat W (asg (v 0) ∅) χ) := by
-    intro W hW
-    rw [sat_rel _ _ _ _ hm (by rw [e1]; exact tr.subset_of_mem hW), e1]
-    refine sat_congr _ _ _ _ fun j hj => ?_
-    by_cases h1 : j = 1
-    · subst h1; simp [asg]
-    · rw [update_of_ne h1, update_of_ne (by omega)]
-      by_cases h0 : j = 0
-      · subst h0; simp [asg]
-      · rw [hv j (by omega) (by omega)]; simp [asg, h0]
-  simp only [good, Good, Models, sat_all, sat_imp, sat_ex, sat_and, sat_neg, sat_mem,
-    sat_lev _ _ (m+2) m (by omega), update_self, e0, ei, e3]
+theorem single_iff (l : Ordinal.{u}) : SingleRepl l ↔ SetReflection l := by
   constructor
-  · intro H γ hγ hy
-    have hW := vonNeumann_mem_of_lt hγ
-    obtain ⟨hx, y', hy', he, hs⟩ := H _ hW ⟨levM_of_lt hγ, hy⟩
-    have : y' = ∅ := by
-      rw [ZFSet.eq_empty]
-      exact fun a ha => he a (tr.mem_trans ha hy') ha
-    subst this
-    exact ⟨hx, empty_mem hx, (e2 _ hW).1 hs⟩
-  · rintro H W hW ⟨hL, hy⟩
-    have hW' := levM_level hW hL
-    obtain ⟨hx, he, hs⟩ := H (rank W) (mem_vonNeumann.1 hW) (by rw [← hW']; exact hy)
-    rw [← hW'] at hx he hs
-    exact ⟨hx, ∅, tr.mem_trans he hW, fun a _ => ZFSet.notMem_empty a, (e2 _ hW).2 hs⟩
-
-lemma refl_of_limit {l : Ordinal.{u}} (hl : Order.IsSuccLimit l) (H : LimitRepl l) :
-    SetReflection l := by
-  intro χ A hA h
-  obtain ⟨m, hm, hm2⟩ : ∃ m, bound χ ≤ m ∧ 2 ≤ m := ⟨max (bound χ) 2, by omega, by omega⟩
-  let ψ : Fml := .and (lev m 1) (.and (good m χ 1)
-    (.all (m+1) (imp (.mem (m+1) 1) (imp (lev (m+2) (m+1)) (.neg (good m χ (m+1)))))))
-  have hψ : ∀ θ x y, Models θ ψ x y ↔ x ∈ V_ θ ∧ ∃ γ < θ, y = V_ γ ∧ Good θ χ x (V_ γ) ∧
-      ∀ δ < γ, ¬ Good θ χ x (V_ δ) := by
-    intro θ x y
-    have tr := isTransitive_vonNeumann θ
-    have a0 : asg x y 0 = x := by simp [asg]
-    have a1 : asg x y 1 = y := by simp [asg]
-    have g1 : Sat (V_ θ) (asg x y) (good m χ 1) ↔ Good θ χ x y := by
-      rw [sat_good θ χ m 1 hm hm2 (by omega) _ fun j _ hj => ?_, a0, a1]
-      have h0 : j ≠ 0 := by omega
-      have h1 : j ≠ 1 := by omega
-      simp [asg, h0, h1]
-    have g2 : ∀ a, Sat (V_ θ) (update (asg x y) (m+1) a) (good m χ (m+1)) ↔ Good θ χ x a := by
-      intro a
-      rw [sat_good θ χ m (m+1) hm hm2 (by omega) _ fun j hj hj' => ?_, update_self,
-        update_of_ne (by omega), a0]
-      have h0 : j ≠ 0 := by omega
-      have h1 : j ≠ 1 := by omega
-      rw [update_of_ne (by omega)]
-      simp [asg, h0, h1]
-    have e1 : ∀ a, update (asg x y) (m+1) a 1 = y := fun a => by
-      rw [update_of_ne (by omega), a1]
-    simp only [ψ, Models, sat_all, sat_imp, sat_and, sat_neg, sat_mem,
-      sat_lev _ _ m 1 (by omega), sat_lev _ _ (m+2) (m+1) (by omega), update_self, g1, g2, e1, a1]
-    constructor
-    · rintro ⟨hx, hy, hL, hg, hmin⟩
-      have hy' := levM_level hy hL
-      refine ⟨hx, rank y, mem_vonNeumann.1 hy, hy', by rw [← hy']; exact hg, fun δ hδ => ?_⟩
-      have hδθ := hδ.trans (mem_vonNeumann.1 hy)
-      refine hmin _ (vonNeumann_mem_of_lt hδθ) ?_ (levM_of_lt hδθ)
-      rw [hy']
-      exact vonNeumann_mem_of_lt hδ
-    · rintro ⟨hx, γ, hγ, rfl, hg, hmin⟩
-      refine ⟨hx, vonNeumann_mem_of_lt hγ, levM_of_lt hγ, hg, fun a ha haγ hL => ?_⟩
-      have ha' := levM_level ha hL
-      rw [ha']
-      exact hmin _ (mem_vonNeumann.1 haγ)
-  -- the least ordinal after which `χ(x)` always holds
-  have hex : ∀ x ∈ A, ∃ α < l, (∀ θ, α < θ → θ < l → Models θ χ x ∅) ∧
-      ∀ δ < α, ∃ θ, δ < θ ∧ θ ≤ α ∧ ¬ Models θ χ x ∅ := by
+  · intro H χ A hA h
+    have hs : ∀ (θ : Ordinal.{u}) (x y : ZFSet.{u}),
+        Models θ (.and χ (.all 2 (.neg (.mem 2 1)))) x y ↔ y = ∅ ∧ Models θ χ x ∅ := by
+      intro θ x y
+      simp only [Models, Sat, Function.update_self,
+        Function.update_of_ne (show (1:ℕ) ≠ 2 by decide)]
+      have : asg x y 1 = y := by simp [asg]
+      rw [this]
+      constructor
+      · rintro ⟨a, b, c, d⟩
+        have hy : y = ∅ := (ZFSet.eq_empty y).2 fun q hq =>
+          d q (isTransitive_vonNeumann θ _ b hq) hq
+        subst hy
+        exact ⟨rfl, a, b, c⟩
+      · rintro ⟨rfl, a, b, c⟩
+        exact ⟨a, b, c, fun q _ => ZFSet.notMem_empty q⟩
+    obtain ⟨β, hβ, h'⟩ := H _ A hA (fun x hx => by
+      obtain ⟨α, hα, hh⟩ := h x hx
+      refine ⟨α, hα, fun θ h1 h2 => ⟨∅, (hs θ x ∅).2 ⟨rfl, hh θ h1 h2⟩, fun y hy => ?_⟩⟩
+      exact ((hs θ x y).1 hy).1)
+    refine ⟨β, hβ, fun x hx => ?_⟩
+    obtain ⟨y, hy⟩ := h' x hx
+    exact ((hs β x y).1 hy).2
+  · intro H φ A hA h
+    have hs : ∀ (θ : Ordinal.{u}) (x : ZFSet.{u}),
+        Models θ (ex 1 φ) x ∅ ↔ ∃ y, Models θ φ x y := by
+      intro θ x
+      simp only [Models, sat_ex, upd]
+      constructor
+      · rintro ⟨a, _, y, b, c⟩; exact ⟨y, a, b, c⟩
+      · rintro ⟨y, a, b, c⟩; exact ⟨a, empty_mem a, y, b, c⟩
+    simp only [← hs]
+    apply H _ A hA
     intro x hx
-    have hne : ∃ α, α < l ∧ ∀ θ, α < θ → θ < l → Models θ χ x ∅ := h x hx
-    let S : Set Ordinal.{u} := {α | α < l ∧ ∀ θ, α < θ → θ < l → Models θ χ x ∅}
-    have hS : S.Nonempty := hne
-    have hmem : sInf S ∈ S := csInf_mem hS
-    refine ⟨sInf S, hmem.1, hmem.2, fun δ hδ => ?_⟩
-    have hδ' : δ ∉ S := notMem_of_lt_csInf' hδ
-    have : ¬ ∀ θ, δ < θ → θ < l → Models θ χ x ∅ := fun hh => hδ' ⟨hδ.trans hmem.1, hh⟩
-    push Not at this
-    obtain ⟨θ, h1, h2, h3⟩ := this
-    exact ⟨θ, h1, not_lt.1 fun hh => h3 (hmem.2 θ hh h2), h3⟩
-  have hgraph : ∀ x ∈ A, ∀ α < l, (∀ θ, α < θ → θ < l → Models θ χ x ∅) →
-      (∀ δ < α, ∃ θ, δ < θ ∧ θ ≤ α ∧ ¬ Models θ χ x ∅) →
-      ∀ y, (∃ α' < l, ∀ θ, α' < θ → θ < l → Models θ ψ x y) ↔ y = V_ α := by
-    intro x hx α hα h1 h2 y
-    constructor
-    · rintro ⟨α', hα', hy⟩
-      -- evaluate at a large level
-      have ht : max α α' < l := max_lt hα hα'
-      have ht1 := hl.succ_lt ht
-      obtain ⟨_, γ, hγ, rfl, hg, hmin⟩ := (hψ _ _ _).1
-        (hy _ ((le_max_right α α').trans_lt (Order.lt_succ _)) ht1)
-      congr 1
-      refine le_antisymm (not_lt.1 fun hlt => ?_) (not_lt.1 fun hlt => ?_)
-      · refine hmin α hlt fun δ hδ hδ' => ?_
-        exact h1 δ (vonNeumann_mem_vonNeumann_iff.1 hδ') (hδ.trans ht1)
-      · obtain ⟨θ, h3, h4, h5⟩ := h2 γ hlt
-        exact h5 (hg θ ((h4.trans (le_max_left α α')).trans_lt (Order.lt_succ _))
-          (vonNeumann_mem_of_lt h3))
-    · rintro rfl
-      refine ⟨α, hα, fun θ h3 h4 => (hψ _ _ _).2 ⟨(h1 θ h3 h4).1, α, h3, rfl, ?_, ?_⟩⟩
-      · intro δ hδ hδ'
-        exact h1 δ (vonNeumann_mem_vonNeumann_iff.1 hδ') (hδ.trans h4)
-      · intro δ hδ hg
-        obtain ⟨θ', h5, h6, h7⟩ := h2 δ hδ
-        exact h7 (hg θ' (h6.trans_lt h3) (vonNeumann_mem_of_lt h5))
-  obtain ⟨B, hB, hB'⟩ := H ψ A hA (by
-    intro x hx
-    obtain ⟨α, hα, h1, h2⟩ := hex x hx
-    refine ⟨V_ α, (hgraph x hx α hα h1 h2 _).2 rfl, fun y hy => ?_⟩
-    exact (hgraph x hx α hα h1 h2 y).1 hy)
-  refine ⟨rank B, mem_vonNeumann.1 hB, fun x hx => ?_⟩
-  obtain ⟨α, hα, h1, h2⟩ := hex x hx
-  refine h1 _ ?_ (mem_vonNeumann.1 hB)
-  have := rank_lt_of_mem ((hB' (V_ α)).2 ⟨x, hx, (hgraph x hx α hα h1 h2 _).2 rfl⟩)
-  rwa [rank_vonNeumann] at this
+    obtain ⟨α, hα, hh⟩ := h x hx
+    exact ⟨α, hα, fun θ h1 h2 => (hs θ x).2 (hh θ h1 h2).exists⟩
 
-/-! ### Inaccessible cardinals -/
-
-lemma limit_of_inaccessible {κ : Cardinal.{u}} (hκ : κ.IsInaccessible) : LimitRepl κ.ord := by
+theorem to_local (l : Ordinal.{u}) (H : SetReflection l) : LocalRepl l := by
   intro ψ A hA h
-  choose! F hF hF' using h
-  have hFV : ∀ x ∈ A, F x ∈ V_ κ.ord := by
-    intro x hx
-    obtain ⟨α, hα, h1⟩ := hF x hx
-    have hl := Cardinal.isSuccLimit_ord hκ.isRegular.aleph0_le
-    have := (h1 _ (Order.lt_succ α) (hl.succ_lt hα)).2.1
-    exact vonNeumann_subset_of_le (hl.succ_lt hα).le this
-  have hcard : ZFSet.card A < κ := by
-    have h1 : A ⊆ V_ (rank A) := subset_vonNeumann_self A
-    refine (ZFSet.card_mono h1).trans_lt ?_
-    rw [card_vonNeumann, ← hκ.preBeth_ord]
-    exact Cardinal.preBeth_strictMono (mem_vonNeumann.1 hA)
-  let f : Shrink.{u} A → Ordinal.{u} := fun a => rank (F ((equivShrink A).symm a))
-  have hsup : iSup f < κ.ord := by
-    refine Ordinal.iSup_lt_of_lt_cof ?_ fun a => ?_
-    · rw [hκ.isRegular.cof_ord]
-      exact hcard
-    · exact mem_vonNeumann.1 (hFV _ ((equivShrink A).symm a).2)
-  have hFsup : ∀ x ∈ A, rank (F x) ≤ iSup f := by
-    intro x hx
-    have := Ordinal.le_iSup f (equivShrink A ⟨x, hx⟩)
-    simpa [f] using this
-  have hl := Cardinal.isSuccLimit_ord hκ.isRegular.aleph0_le
-  refine ⟨ZFSet.sep (fun y => ∃ x ∈ A, y = F x) (V_ (Order.succ (iSup f))), ?_, fun y => ?_⟩
-  · refine mem_vonNeumann.2 (lt_of_le_of_lt ?_ (hl.succ_lt hsup))
-    exact subset_vonNeumann.1 fun x hx => (ZFSet.mem_sep.1 hx).1
-  · rw [ZFSet.mem_sep]
+  let w := max 2 (fv ψ)
+  have h2 : 2 ≤ w := le_max_left _ _
+  have hf : fv ψ ≤ w := le_max_right _ _
+  obtain ⟨β, hβ, hh⟩ := H (ex w (.and (lev w) (E w ψ))) A hA (fun x hx => by
+    obtain ⟨y, ⟨δ, hδ, hy⟩, _⟩ := h x hx
+    refine ⟨δ, hδ, fun θ h1 _ => ?_⟩
+    have hxM := vonNeumann_subset_of_le h1.le hy.1
+    refine ⟨hxM, empty_mem hxM, (sat_ex _ _ _ _).2 ⟨V_ δ, vonNeumann_mem_of_lt h1, ?_, ?_⟩⟩
+    · exact lev_complete θ δ _ w (by simp) h1
+    · exact (sat_E _ x ∅ δ w ψ h2 hf (vonNeumann_subset_of_le h1.le)).2 ⟨y, hy⟩)
+  refine ⟨ZFSet.sep (fun y => ∃ x ∈ A, ∃ θ < l, Models θ ψ x y) (V_ β),
+    mem_vonNeumann_of_subset (fun r hr => (ZFSet.mem_sep.1 hr).1) (vonNeumann_mem_of_lt hβ), ?_⟩
+  intro y
+  rw [ZFSet.mem_sep]
+  refine ⟨fun h => h.2, fun hy => ⟨?_, hy⟩⟩
+  obtain ⟨x, hx, hxy⟩ := hy
+  obtain ⟨_, _, hs⟩ := hh x hx
+  obtain ⟨W, hW, hL, hE⟩ := (sat_ex _ _ _ _).1 hs
+  have hWl := lev_sound β _ w (by simpa using hW) hL
+  rw [Function.update_self] at hWl
+  have hlt : rank W < β := mem_vonNeumann.1 hW
+  rw [hWl] at hE
+  obtain ⟨y', hy'⟩ := (sat_E _ x ∅ _ w ψ h2 hf (vonNeumann_subset_of_le hlt.le)).1 hE
+  have : y = y' := (h x hx).unique hxy ⟨_, hlt.trans hβ, hy'⟩
+  rw [this]
+  exact vonNeumann_subset_of_le hlt.le hy'.2.1
+
+theorem of_limit (l : Ordinal.{u}) (hl : Order.IsSuccLimit l) (H : LimitRepl l) :
+    SingleRepl l := by
+  intro φ A hA h
+  let w := max 2 (fv φ)
+  have h2 : 2 ≤ w := le_max_left _ _
+  have hf : fv φ ≤ w := le_max_right _ _
+  have h1w : 1 ≠ w := by omega
+  let ψ : Fml := .all w (bi (.mem w 1) (.and (lev w) (.neg (E w φ))))
+  -- the set of bad levels
+  let Y : ZFSet.{u} → ZFSet.{u} := fun x =>
+    ZFSet.sep (fun W => ∃ δ < l, W = V_ δ ∧ ¬ ∃ y, Models δ φ x y) (V_ l)
+  have hY : ∀ x W, W ∈ Y x ↔ ∃ δ < l, W = V_ δ ∧ ¬ ∃ y, Models δ φ x y := by
+    intro x W
+    simp only [Y, ZFSet.mem_sep]
+    refine ⟨fun h => h.2, fun h => ⟨?_, h⟩⟩
+    obtain ⟨δ, hδ, rfl, _⟩ := h
+    exact vonNeumann_mem_of_lt hδ
+  have hs : ∀ (θ : Ordinal.{u}) (x y : ZFSet.{u}), Sat (V_ θ) (asg x y) ψ ↔
+      ∀ W ∈ V_ θ, (W ∈ y ↔ ∃ δ, W = V_ δ ∧ ¬ ∃ z, Models δ φ x z) := by
+    intro θ x y
+    simp only [ψ, Sat, sat_bi, Function.update_self, Function.update_of_ne h1w]
+    refine forall₂_congr fun W hW => ?_
+    have e : asg x y 1 = y := by simp [asg]
+    rw [e]
+    refine iff_congr Iff.rfl ?_
+    have hlt := mem_vonNeumann.1 hW
     constructor
-    · rintro ⟨_, x, hx, rfl⟩
-      exact ⟨x, hx, hF x hx⟩
+    · rintro ⟨hL, hE⟩
+      have hWl := lev_sound θ _ w (by simpa using hW) hL
+      rw [Function.update_self] at hWl
+      refine ⟨_, hWl, fun hz => hE ?_⟩
+      have := (sat_E _ x y _ w φ h2 hf (vonNeumann_subset_of_le hlt.le)).2 hz
+      rwa [← hWl] at this
+    · rintro ⟨δ, rfl, hz⟩
+      rw [rank_vonNeumann] at hlt
+      exact ⟨lev_complete θ δ _ w (by simp) hlt,
+        fun hE => hz ((sat_E _ x y _ w φ h2 hf (vonNeumann_subset_of_le hlt.le)).1 hE)⟩
+  have hgood : ∀ x ∈ A, ∃ α < l, ∀ θ, α < θ → θ < l → Models θ ψ x (Y x) := by
+    intro x hx
+    obtain ⟨α, hα, hh⟩ := h x hx
+    have hxl : rank x < l := (rank_lt_of_mem hx).trans (mem_vonNeumann.1 hA)
+    refine ⟨max (rank x) (Order.succ α), max_lt hxl (hl.succ_lt hα), fun θ h1 hθ => ?_⟩
+    have hαθ := (le_max_right _ _).trans_lt h1
+    refine ⟨mem_vonNeumann.2 ((le_max_left _ _).trans_lt h1), ?_, ?_⟩
+    · rw [mem_vonNeumann]
+      refine lt_of_le_of_lt ?_ hαθ
+      rw [rank_le_iff]
+      intro W hW
+      obtain ⟨δ, hδ, rfl, hz⟩ := (hY x W).1 hW
+      rw [rank_vonNeumann, Order.lt_succ_iff]
+      by_contra hc
+      exact hz (hh δ (not_le.1 hc) hδ).exists
+    · rw [hs]
+      intro W hW
+      rw [hY]
+      constructor
+      · rintro ⟨δ, _, a⟩; exact ⟨δ, a⟩
+      · rintro ⟨δ, rfl, a⟩
+        exact ⟨δ, (vonNeumann_mem_vonNeumann_iff.1 hW).trans hθ, rfl, a⟩
+  obtain ⟨B, hB, hB'⟩ := H ψ A hA (fun x hx => by
+    refine ⟨Y x, hgood x hx, ?_⟩
+    rintro y ⟨α, hα, hy⟩
+    ext W
+    rw [hY]
+    constructor
+    · intro hW
+      have hθ := hl.succ_lt hα
+      have hm := hy _ (Order.lt_succ α) hθ
+      have hWM := isTransitive_vonNeumann _ _ hm.2.1 hW
+      obtain ⟨δ, rfl, a⟩ := ((hs _ x y).1 hm.2.2 W hWM).1 hW
+      exact ⟨δ, (vonNeumann_mem_vonNeumann_iff.1 hWM).trans hθ, rfl, a⟩
+    · rintro ⟨δ, hδ, rfl, a⟩
+      have hm := hy (Order.succ (max α δ)) (Order.lt_succ_of_le (le_max_left _ _))
+        (hl.succ_lt (max_lt hα hδ))
+      exact ((hs _ x y).1 hm.2.2 _ (vonNeumann_mem_of_lt
+        (Order.lt_succ_of_le (le_max_right _ _)))).2 ⟨δ, rfl, a⟩)
+  have hBl := mem_vonNeumann.1 hB
+  refine ⟨rank B, hBl, fun x hx => ?_⟩
+  by_contra hc
+  have h1 : V_ (rank B) ∈ Y x := (hY _ _).2 ⟨_, hBl, rfl, hc⟩
+  have h3 : Y x ∈ B := (hB' _).2 ⟨x, hx, hgood x hx⟩
+  have h4 := (rank_lt_of_mem h1).trans (rank_lt_of_mem h3)
+  rw [rank_vonNeumann] at h4
+  exact lt_irrefl _ h4
+
+theorem limit_inacc (κ : Cardinal.{u}) (hκ : κ.IsInaccessible) : LimitRepl κ.ord := by
+  have hl : Order.IsSuccLimit κ.ord := Cardinal.isSuccLimit_ord hκ.aleph0_lt.le
+  intro ψ A hA h
+  have hcard : ZFSet.card A < κ := by
+    have hr := mem_vonNeumann.1 hA
+    refine (card_mono (subset_vonNeumann_self A)).trans_lt ?_
+    rw [card_vonNeumann]
+    exact (Cardinal.preBeth_lt_preBeth.2 hr).trans_eq hκ.preBeth_ord
+  choose f hf hu using h
+  let g : Shrink.{u} A → ZFSet.{u} := fun i =>
+    f ((equivShrink A).symm i).1 ((equivShrink A).symm i).2
+  refine ⟨ZFSet.range g, ?_, ?_⟩
+  · rw [mem_vonNeumann, rank_range]
+    apply Ordinal.iSup_lt_of_lt_cof
+    · rw [hκ.isRegular.cof_ord]; exact hcard
+    · intro i
+      apply hl.succ_lt
+      obtain ⟨α, hα, hh⟩ := hf ((equivShrink A).symm i).1 ((equivShrink A).symm i).2
+      have hθ := hl.succ_lt hα
+      exact (mem_vonNeumann.1 (hh _ (Order.lt_succ α) hθ).2.1).trans hθ
+  · intro y
+    rw [ZFSet.mem_range]
+    constructor
+    · rintro ⟨i, rfl⟩
+      exact ⟨_, ((equivShrink A).symm i).2, hf _ _⟩
     · rintro ⟨x, hx, hy⟩
-      have : y = F x := hF' x hx y hy
-      subst this
-      exact ⟨mem_vonNeumann.2 (Order.lt_succ_of_le (hFsup x hx)), x, hx, rfl⟩
+      refine ⟨equivShrink A ⟨x, hx⟩, ?_⟩
+      simp only [g, Equiv.symm_apply_apply]
+      exact (hu x hx y hy).symm
 
-end OMA.P393967
+end OMA_Helpers
 
-open OMA.P393967 in
 theorem OMA.solution : type_of% @OMA.S_mo_393967.main := by
-  refine ⟨fun l hl _ => ⟨⟨refl_of_single, single_of_refl⟩,
-    fun h => local_of_refl (refl_of_single h), fun h => single_of_refl (refl_of_limit hl h)⟩,
-    fun κ hκ => ⟨limit_of_inaccessible hκ, ?_⟩⟩
-  exact single_of_refl (refl_of_limit (Cardinal.isSuccLimit_ord hκ.isRegular.aleph0_le)
-    (limit_of_inaccessible hκ))
+  refine ⟨fun l hl _ => ⟨OMA_Helpers.single_iff l, fun h => ?_, OMA_Helpers.of_limit l hl⟩,
+    fun κ hκ => ⟨OMA_Helpers.limit_inacc κ hκ, ?_⟩⟩
+  · exact OMA_Helpers.to_local l ((OMA_Helpers.single_iff l).1 h)
+  · exact OMA_Helpers.of_limit _ (Cardinal.isSuccLimit_ord hκ.aleph0_lt.le)
+      (OMA_Helpers.limit_inacc κ hκ)

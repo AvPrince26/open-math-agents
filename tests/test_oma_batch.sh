@@ -121,6 +121,8 @@ EOF
 # curl, stubbed for the site's list of open pull requests (/api/pending?view=earliest) only: PENDING_MODE=reply answers
 # $PENDING_REPLY, garbage an unreadable 200, anything else (the default) an HTTP error. Every question is logged.
 # (And /api/desk/taken with TAKEN_MODE=reply: $TAKEN_REPLY; otherwise it goes to the mock desk, as every other request.)
+# (And the site's queue, /api/queue?view=earliest, logged in $QUEUE_LOG: QUEUE_MODE=reply answers $QUEUE_REPLY, garbage an
+# unreadable 200, fail an HTTP error; otherwise the mock desk answers 404, so the client goes on as before: section 21d.)
 REAL_CURL=$(command -v curl)
 cat > "$T/bin/curl" <<EOF
 #!/usr/bin/env bash
@@ -134,6 +136,13 @@ for a in "\$@"; do
         reply) cat "\$PENDING_REPLY"; exit 0 ;;
         garbage) echo '<html>not json'; exit 0 ;;
         *) echo 'curl: (22) The requested URL returned error: 503' >&2; exit 22 ;;
+      esac ;;
+    *"/api/queue?view=earliest"*)
+      printf '%s\n' "\$*" >> "\${QUEUE_LOG:-/dev/null}"
+      case "\${QUEUE_MODE:-}" in
+        reply) cat "\$QUEUE_REPLY"; exit 0 ;;
+        garbage) echo '<html>not json'; exit 0 ;;
+        fail) echo 'curl: (22) The requested URL returned error: 503' >&2; exit 22 ;;
       esac ;;
   esac
 done
@@ -958,6 +967,81 @@ OUT3="$(OMA_SITE_KEEP_SENDS=99 PR_NUMBER=315 nomain)"; RC3=$?
 check "site: two hours after the first kept send the pull request goes out; a little before, the batch is still kept" \
   '[ $RC1 -ne 0 ] && [ $RC2 -ne 0 ] && [[ "$OUT2" == *"(send 2 of 99: "* ]] && [ $RC3 -eq 0 ] && [[ "$OUT3" == *"for 3 sends in a row, the first 120 minutes ago (nothing received; the limit is 99 sends or 2 hours)"*"/pull/315"* ]] && grep -qx "s-mg" "$GH_LOG" && [ ! -e .oma/batch/sending.tsv ]'
 rm -f .oma/batch/main-unavailable
+# 21d. The site's queue (tools/oma.sh queue_ahead): before a send to the live site, one question says which files
+# another author's receipt is ahead of (GET /api/queue?view=earliest, the curl stub above: QUEUE_MODE). Notes only: one
+# line per such file, and the file is sent as before, a file behind an ACCEPTED receipt included (proof, statement or
+# reduction). Nothing is ever left out on this answer.
+# No answer, an unreadable one, a site that is not live: nothing changes.
+export QUEUE_LOG="$T/queue.log" QUEUE_REPLY="$T/queue.json"
+queue_reply() {  # <path> <receipt> <author> <seconds old> <accepted 0|1>, repeated (QUEUE_LIVE=0: a site that is not live)
+  python3 -I -c 'import datetime, json, os, sys; a = sys.argv[1:]; now = datetime.datetime.now(datetime.timezone.utc)
+at = lambda s: (now - datetime.timedelta(seconds=int(s))).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+print(json.dumps({"enabled": True, "live": os.environ.get("QUEUE_LIVE", "1") == "1", "earliest": {a[i]: dict(
+    {"seq": int(a[i + 1]), "handle": a[i + 2], "receivedAt": at(a[i + 3])}, **({"accepted": True} if a[i + 4] == "1" else {})) for i in range(0, len(a), 5)}}))' "$@" > "$QUEUE_REPLY"
+}
+qsend() { env OMA_SUBMIT=site OMA_SSH_KEY="$T/sshkey" "$@" tools/oma.sh send 2>&1; }
+posted() { grep '"path": "/api/submit"' "$MOCK_LOG" | grep -c "$1.lean" || true; }
+echo live-all > "$T/submit_mode"
+site_files qa qb; : > "$MOCK_LOG"; : > "$GH_LOG"; : > "$QUEUE_LOG"
+queue_reply proofs/s-qa.lean 41 Other-Author 7200 0
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a file behind another author's queued receipt is said in one line and sent as before" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [ "$(grep -c "^oma: NOTE proofs/s-qa.lean: @Other-Author.s receipt 41 (received 20[0-9T:.-]*Z) is ahead of yours in the site.s queue. If it lands first, yours is rejected (a proof replaces it only if it is at least 5% and 20 characters shorter). Sent as usual.$" <<< "$OUT")" = 1 ] && [[ "$OUT" != *"NOTE proofs/s-qb.lean"* ]] && [[ "$OUT" == *"receipted 2 files"* ]] && grep -q "proofs/s-qa.lean" .oma/batch/sent.tsv && [ ! -e .oma/batch/sending.tsv ]'
+check "queue: one question for the whole batch, with every file and your handle" \
+  '[ "$(grep -c . "$QUEUE_LOG")" = 1 ] && grep -q "api/queue?view=earliest&paths=proofs%2Fs-qa.lean,proofs%2Fs-qb.lean&by=tester" "$QUEUE_LOG"'
+check "queue: the note names no switch (nothing an agent could turn on by reading it)" '[ "$(grep -c "NOTE" <<< "$OUT")" = 1 ] && ! grep "NOTE" <<< "$OUT" | grep -q "OMA_"'
+# a PROOF behind a receipt the site has already accepted: never left out (a shorter proof replaces it later), noted, sent
+site_files qc qd; : > "$MOCK_LOG"; : > "$GH_LOG"
+queue_reply proofs/s-qc.lean 42 other-author 600 1
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a proof behind a receipt the site has already accepted is noted and sent, never left out" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [ "$(grep -c "^oma: NOTE proofs/s-qc.lean: the site has already accepted @other-author.s proof of it (receipt 42, credited, not on main yet). Yours counts only if it is at least 5% and 20 characters shorter than that one. Sent as usual: the batch job compares them once that proof is on main.$" <<< "$OUT")" = 1 ] && [[ "$OUT" != *"left out"* && "$OUT" != *"would be rejected"* ]] && [[ "$OUT" == *"receipted 2 files"* ]] && [ "$(posted proofs/s-qc)" = 1 ] && [ "$(posted proofs/s-qd)" = 1 ] && grep -q "proofs/s-qc.lean" .oma/batch/sent.tsv && [ ! -e .oma/batch/sending.tsv ]'
+# a STATEMENT behind an accepted receipt: noted in its own words (never replaced), and sent with the rest of the batch
+echo 'theorem qt : True := by sorry' > statements/s-qt.lean; lease s-qt; tools/oma.sh submit s-qt > /dev/null 2>&1
+site_files qe; : > "$MOCK_LOG"; : > "$GH_LOG"
+queue_reply statements/s-qt.lean 43 other-author 600 1
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a statement behind a receipt the site has already accepted is noted and sent, never left out" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [ "$(grep -c "^oma: NOTE statements/s-qt.lean: the site has accepted @other-author.s file for this path (receipt 43, not on main yet). A statement or reduction is never replaced, so the site will most likely refuse yours. Sent as usual.$" <<< "$OUT")" = 1 ] && [[ "$OUT" != *"left out"* ]] && ! grep "NOTE" <<< "$OUT" | grep -q "OMA_" && [[ "$OUT" == *"receipted 2 files"* ]] && [ "$(posted statements/s-qt)" = 1 ] && [ "$(posted proofs/s-qe)" = 1 ] && grep -q "statements/s-qt.lean" .oma/batch/sent.tsv && ! grep -q "statements/s-qt.lean" .oma/batch/dropped.tsv 2>/dev/null && [ ! -e .oma/batch/sending.tsv ]'
+rm -f statements/s-qt.lean
+: > "$MOCK_LOG"
+site_files qi; OUT1="$(QUEUE_MODE=fail qsend)"; RC1=$?
+site_files qj; OUT2="$(QUEUE_MODE=garbage qsend)"; RC2=$?
+site_files qk; QUEUE_LIVE=0 queue_reply proofs/s-qk.lean 46 other-author 60 1
+OUT3="$(QUEUE_MODE=reply qsend)"; RC3=$?
+check "queue: no answer, an unreadable one, or a site that is not live: nothing said, nothing left out" \
+  '[ "$RC1$RC2$RC3" = 000 ] && [[ "$OUT1$OUT2$OUT3" != *"NOTE"* && "$OUT1$OUT2$OUT3" != *"left out"* ]] && [ "$(posted proofs/s-qi)" = 1 ] && [ "$(posted proofs/s-qj)" = 1 ] && [ "$(posted proofs/s-qk)" = 1 ]'
+site_files ql qm qn qv; : > "$MOCK_LOG"
+python3 -I -c 'import json; t = "2026-12-01T00:00:00.000Z"; print(json.dumps({"enabled": True, "live": True, "earliest": {
+  "proofs/s-ql.lean": {"seq": 47, "handle": "Tester", "receivedAt": t, "accepted": True},
+  "proofs/s-qm.lean": {"seq": "48", "handle": "other-author", "receivedAt": t, "accepted": True},
+  "proofs/s-qn.lean": {"seq": 49, "handle": "x\u001b[31m; rm -rf $HOME", "receivedAt": t, "accepted": True},
+  "proofs/s-qv.lean": {"seq": 55, "handle": "evil\n", "receivedAt": t, "accepted": True},
+  "proofs/s-other.lean": {"seq": 50, "handle": "other-author", "receivedAt": t, "accepted": True}}}))' > "$QUEUE_REPLY"
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: your own receipt, a number sent as text, a handle that is not one (control characters, a final newline), a file not asked about: nothing changes" \
+  '[ $RC -eq 0 ] && [[ "$OUT" != *"left out"* && "$OUT" != *"NOTE"* && "$OUT" != *"rm -rf"* && "$OUT" != *"evil"* ]] && [[ "$OUT" == *"receipted 4 files"* ]]'
+site_files qo qw; : > "$MOCK_LOG"
+python3 -I -c 'import json; print(json.dumps({"enabled": True, "live": True, "earliest": {
+  "proofs/s-qo.lean": {"seq": 51, "handle": "other-author", "receivedAt": "yesterday <b>"},
+  "proofs/s-qw.lean": {"seq": 56, "handle": "other-author", "receivedAt": "2026-12-01T00:00:00.000Z\n", "accepted": True}}}))' > "$QUEUE_REPLY"
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a time that cannot be read is never printed (free text, a final newline); the line stays whole and keeps what the answer said" \
+  '[ $RC -eq 0 ] && [[ "$OUT" == *"NOTE proofs/s-qo.lean: @other-author"*"s receipt 51 (received -) is ahead"* && "$OUT" != *"yesterday"* ]] && [ "$(grep -c "^oma: NOTE proofs/s-qw.lean: the site has already accepted @other-author.s proof of it (receipt 56, credited" <<< "$OUT")" = 1 ] && [ "$(grep -c "NOTE" <<< "$OUT")" = 2 ] && [ "$(posted proofs/s-qo)" = 1 ] && [ "$(posted proofs/s-qw)" = 1 ]'
+site_files qp; : > "$QUEUE_LOG"; : > "$GH_LOG"
+queue_reply proofs/s-qp.lean 52 other-author 60 0
+OUT="$(QUEUE_MODE=reply qsend OMA_QUEUE_CHECK=0)"; RC=$?
+check "queue: OMA_QUEUE_CHECK=0 skips the question" '[ $RC -eq 0 ] && [ ! -s "$QUEUE_LOG" ] && [[ "$OUT" != *"NOTE"* ]] && grep -q "proofs/s-qp.lean" .oma/batch/sent.tsv'
+site_files qr; : > "$QUEUE_LOG"; : > "$GH_LOG"
+queue_reply proofs/s-qr.lean 53 other-author 60 0
+OUT="$(QUEUE_MODE=reply PR_NUMBER=321 OMA_SUBMIT=pr OMA_SSH_KEY="$T/sshkey" tools/oma.sh send 2>&1)"; RC=$?
+check "queue: a send by pull request (OMA_SUBMIT=pr) does not ask the site's queue" '[ $RC -eq 0 ] && [ ! -s "$QUEUE_LOG" ] && [[ "$OUT" == *"/pull/321"* && "$OUT" != *"NOTE"* ]]'
+echo 'theorem qs : True := by sorry' > statements/s-qs.lean; lease s-qs; tools/oma.sh submit s-qs > /dev/null 2>&1
+queue_reply statements/s-qs.lean 54 other-author 60 0
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a statement behind a receipt that is only queued is noted (it is never replaced) and sent" \
+  '[ $RC -eq 0 ] && [[ "$OUT" == *"oma: NOTE statements/s-qs.lean"*"yours is rejected (a statement or reduction is never replaced). Sent as usual."* ]] && [ "$(posted statements/s-qs)" = 1 ]'
+rm -f statements/s-qs.lean "$QUEUE_REPLY"
 rm -f "$T/submit_mode" proofs/s-*.lean
 fi
 

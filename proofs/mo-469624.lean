@@ -1,54 +1,40 @@
 import OMAStatements.S_mo_469624
 
+open OMA.S_mo_469624
+
 theorem OMA.solution : type_of% @OMA.S_mo_469624.main := by
-  intro E _ _ _ _ _ _ _ G _ _ ρ x y hxy
-  have := Fintype.ofFinite G
-  have act : ∀ (g h : G) (z : E), ρ g (ρ h z) = ρ (g * h) z := by
-    intro g h z
-    rw [map_mul]
-    rfl
-  have one : ∀ z : E, ρ 1 z = z := by
-    intro z
-    rw [map_one]
-    rfl
-  have sep : ∀ p : G × G, ∃ l : E →L[ℝ] ℝ, l (ρ p.1 x - ρ p.2 y) ≠ 0 := by
-    intro p
-    apply SeparatingDual.exists_ne_zero
-    intro h
-    have h' : ρ p.1 x = ρ p.2 y := sub_eq_zero.mp h
-    have := congrArg (ρ p.1⁻¹) h'
-    rw [act, act, inv_mul_cancel, one] at this
-    exact hxy _ this.symm
-  choose l hl using sep
-  let L : E →L[ℝ] (G × (G × G) → ℝ) :=
-    ContinuousLinearMap.pi (fun j => (l j.2).comp (ρ j.1))
-  let φ : (G × (G × G) → ℝ) → ℝ := fun v =>
-    ∑ h : G, ∏ g : G, ∑ p : G × G, (v (h, p) - l p (ρ g y)) ^ 2
-  let F : E → ℝ := fun z => ∏ g : G, ∑ p : G × G, (l p z - l p (ρ g y)) ^ 2
-  have hφ : ∀ z, φ (L z) = ∑ h : G, F (ρ h z) := fun z => rfl
-  have F0 : ∀ z, 0 ≤ F z := fun z =>
-    Finset.prod_nonneg fun g _ => Finset.sum_nonneg fun p _ => sq_nonneg _
-  refine ⟨G × (G × G), inferInstance, L, φ, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ContDiff.sum fun h _ => contDiff_prod fun g _ => ContDiff.sum fun p _ => ?_
-    exact ((contDiff_apply ℝ ℝ (h, p)).sub contDiff_const).pow 2
+  classical
+  intro E _ _ _ _ _ _ _ G _ _ ρ x y hne
+  letI : Fintype G := Fintype.ofFinite G
+  have hsep : ∀ k : G, ∃ l : E →L[ℝ] ℝ, l (ρ k y) ≠ l x := fun k => by
+    obtain ⟨l, hl⟩ := geometric_hahn_banach_point_point (hne k)
+    exact ⟨l, ne_of_lt hl⟩
+  let l : G → (E →L[ℝ] ℝ) := fun k => (hsep k).choose
+  have hl : ∀ k : G, l k (ρ k y) ≠ l k x := fun k => (hsep k).choose_spec
+  let L : E →L[ℝ] ((G × G) → ℝ) := ContinuousLinearMap.pi fun p => (l p.1).comp (ρ p.2)
+  let φ : ((G × G) → ℝ) → ℝ := fun v =>
+    ∏ k : G, ∑ p : G × G, (v p - L y (p.1, p.2 * k)) ^ 2
+  refine ⟨G × G, inferInstance, L, φ, ?_, ?_, ?_, ?_, ?_⟩
+  · fun_prop
   · intro g z
-    rw [hφ, hφ]
-    have e : ∀ h, F (ρ h (ρ g z)) = F (ρ (Equiv.mulRight g h) z) := fun h => by
-      rw [act]
-      rfl
-    simp only [e]
-    exact Equiv.sum_comp (Equiv.mulRight g) (fun h => F (ρ h z))
+    dsimp only [φ]
+    refine Fintype.prod_equiv (Equiv.mulLeft g⁻¹) _ _ fun k => ?_
+    refine Fintype.sum_equiv (Equiv.prodCongr (Equiv.refl G) (Equiv.mulRight g)) _ _ fun p => ?_
+    congr 2
+    · change (l p.1) (ρ p.2 (ρ g z)) = (l p.1) (ρ (p.2 * g) z)
+      rw [map_mul]; rfl
+    · change L y (p.1, p.2 * k) = L y (p.1, p.2 * g * (g⁻¹ * k))
+      rw [show p.2 * g * (g⁻¹ * k) = p.2 * k by group]
   · intro z
-    rw [hφ]
-    exact Finset.sum_nonneg fun h _ => F0 _
-  · rw [hφ]
-    refine Finset.sum_eq_zero fun h _ => ?_
-    refine Finset.prod_eq_zero (Finset.mem_univ h) ?_
+    exact Finset.prod_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
+  · refine Finset.prod_eq_zero (Finset.mem_univ (1 : G)) ?_
     simp
-  · rw [hφ]
-    refine Finset.sum_pos (fun h _ => ?_) ⟨1, Finset.mem_univ _⟩
-    refine Finset.prod_pos fun g _ => ?_
-    refine Finset.sum_pos' (fun p _ => sq_nonneg _) ⟨(h, g), Finset.mem_univ _, ?_⟩
-    have := hl (h, g)
-    rw [map_sub] at this
-    exact lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 this))
+  · refine Finset.prod_pos fun k _ => ?_
+    have hmem : (k, (1 : G)) ∈ (Finset.univ : Finset (G × G)) := Finset.mem_univ _
+    refine lt_of_lt_of_le ?_ (Finset.single_le_sum (fun p _ => sq_nonneg _) hmem)
+    have hne_val : L x (k, 1) - L y (k, 1 * k) ≠ 0 := by
+      rw [one_mul]
+      change l k (ρ 1 x) - l k (ρ k y) ≠ 0
+      rw [map_one]
+      exact sub_ne_zero.mpr (hl k).symm
+    exact sq_pos_of_ne_zero hne_val

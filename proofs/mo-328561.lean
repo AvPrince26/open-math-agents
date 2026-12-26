@@ -1,237 +1,133 @@
 import OMAStatements.S_mo_328561
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_328561
 
-private lemma pochQ_one (k : ℕ) : pochQ 1 k = (Nat.factorial k : ℚ) := by
-  induction k with
-  | zero => simp [pochQ]
-  | succ k ih =>
-    rw [pochQ, ih, Nat.factorial_succ]
+lemma fact_add (n m : ℕ) :
+    ((Nat.factorial (n + m) : ℕ) : ℚ) =
+      (Nat.factorial n : ℚ) * ∏ j ∈ Finset.range m, ((n : ℚ) + j + 1) := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [Finset.prod_range_succ, ← mul_assoc, ← ih, ← Nat.add_assoc, Nat.factorial_succ]
     push_cast
     ring
 
-private lemma gauss_mul (m k : ℕ) (hm : 0 < m) :
+lemma gauss (m k : ℕ) (hm : 0 < m) :
     (m : ℚ) ^ (m * k) * (∏ j ∈ Finset.range m, pochQ (((j : ℚ) + 1) / (m : ℚ)) k) =
-      (Nat.factorial (m * k) : ℚ) := by
-  have hm0 : (m : ℚ) ≠ 0 := by exact_mod_cast hm.ne'
+        (Nat.factorial (m * k) : ℚ) := by
+  have hm' : (m : ℚ) ≠ 0 := by positivity
   induction k with
-  | zero =>
-    simp [pochQ]
+  | zero => simp [pochQ]
   | succ k ih =>
-    have hprod_step :
-        ∏ j ∈ Finset.range m, pochQ (((j : ℚ) + 1) / (m : ℚ)) (k + 1) =
-          (∏ j ∈ Finset.range m, pochQ (((j : ℚ) + 1) / (m : ℚ)) k) *
-          (∏ j ∈ Finset.range m, (((j : ℚ) + 1) / (m : ℚ) + (k : ℚ))) := by
-      rw [← Finset.prod_mul_distrib]
-      refine Finset.prod_congr rfl ?_
-      intro j _
-      rfl
-    have htail :
-        (m : ℚ) ^ m * (∏ j ∈ Finset.range m, (((j : ℚ) + 1) / (m : ℚ) + (k : ℚ))) =
-          ∏ j ∈ Finset.range m, (((m * k + j + 1 : ℕ) : ℚ)) := by
-      have : (m : ℚ) ^ m = ∏ _j ∈ Finset.range m, (m : ℚ) := by simp
-      rw [this, ← Finset.prod_mul_distrib]
-      refine Finset.prod_congr rfl ?_
-      intro j _
-      field_simp [hm0]
+    have h : ∏ j ∈ Finset.range m, (((m * k : ℕ) : ℚ) + j + 1) =
+        (m : ℚ) ^ m * ∏ j ∈ Finset.range m, (((j : ℚ) + 1) / (m : ℚ) + k) := by
+      have h2 : (m : ℚ) ^ m = ∏ _j ∈ Finset.range m, (m : ℚ) := by simp
+      rw [h2, ← Finset.prod_mul_distrib]
+      refine Finset.prod_congr rfl fun j _ => ?_
       push_cast
+      field_simp
       ring
-    have hfac_step : ∀ n : ℕ,
-        (Nat.factorial (m * k) : ℚ) * (∏ j ∈ Finset.range n, ((m * k + j + 1 : ℕ) : ℚ)) =
-          (Nat.factorial (m * k + n) : ℚ) := by
-      intro n
-      induction n with
-      | zero => simp
-      | succ n ihn =>
-        rw [Finset.prod_range_succ, ← mul_assoc, ihn]
-        have hadd : m * k + (n + 1) = (m * k + n) + 1 := by omega
-        rw [hadd, Nat.factorial_succ]
-        push_cast
-        ring
-    have hmul_eq : m * (k + 1) = m * k + m := by ring
-    rw [hprod_step, hmul_eq, pow_add]
-    calc (m : ℚ) ^ (m * k) * (m : ℚ) ^ m *
-          ((∏ j ∈ Finset.range m, pochQ (((j : ℚ) + 1) / (m : ℚ)) k) *
-           (∏ j ∈ Finset.range m, (((j : ℚ) + 1) / (m : ℚ) + (k : ℚ))))
-        = ((m : ℚ) ^ (m * k) * (∏ j ∈ Finset.range m, pochQ (((j : ℚ) + 1) / (m : ℚ)) k)) *
-          ((m : ℚ) ^ m * (∏ j ∈ Finset.range m, (((j : ℚ) + 1) / (m : ℚ) + (k : ℚ)))) := by ring
-      _ = (Nat.factorial (m * k) : ℚ) * (∏ j ∈ Finset.range m, ((m * k + j + 1 : ℕ) : ℚ)) := by
-          rw [ih, htail]
-      _ = (Nat.factorial (m * k + m) : ℚ) := hfac_step m
-
-private lemma gauss2 (k : ℕ) :
-    pochQ (1 / 2) k = (Nat.factorial (2 * k) : ℚ) / ((2 : ℚ) ^ (2 * k) * (Nat.factorial k : ℚ)) := by
-  have h := gauss_mul 2 k (by norm_num)
-  push_cast at h
-  have hprod : ∏ j ∈ Finset.range 2, pochQ (((j : ℚ) + 1) / 2) k =
-      pochQ (1 / 2) k * pochQ 1 k := by
-    simp only [Finset.prod_range_succ, Finset.range_zero, Finset.prod_empty, one_mul]
-    norm_num
-  rw [hprod, pochQ_one] at h
-  have hne : ((2 : ℚ) ^ (2 * k) * (Nat.factorial k : ℚ)) ≠ 0 := by
-    have : (Nat.factorial k : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero k
-    positivity
-  rw [eq_div_iff hne]
-  linarith
-
-private lemma gauss3 (k : ℕ) :
-    pochQ (1 / 3) k * pochQ (2 / 3) k =
-      (Nat.factorial (3 * k) : ℚ) / ((3 : ℚ) ^ (3 * k) * (Nat.factorial k : ℚ)) := by
-  have h := gauss_mul 3 k (by norm_num)
-  push_cast at h
-  have hprod : ∏ j ∈ Finset.range 3, pochQ (((j : ℚ) + 1) / 3) k =
-      pochQ (1 / 3) k * pochQ (2 / 3) k * pochQ 1 k := by
-    simp [Finset.prod_range_succ]
-    norm_num
-  rw [hprod, pochQ_one] at h
-  have hne : ((3 : ℚ) ^ (3 * k) * (Nat.factorial k : ℚ)) ≠ 0 := by
-    have : (Nat.factorial k : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero k
-    positivity
-  rw [eq_div_iff hne]
-  linarith
-
-private lemma gauss4 (k : ℕ) :
-    pochQ (1 / 4) k * pochQ (3 / 4) k =
-      (Nat.factorial (4 * k) : ℚ) / ((2 : ℚ) ^ (6 * k) * (Nat.factorial (2 * k) : ℚ)) := by
-  have h := gauss_mul 4 k (by norm_num)
-  push_cast at h
-  have hprod : ∏ j ∈ Finset.range 4, pochQ (((j : ℚ) + 1) / 4) k =
-      pochQ (1 / 4) k * pochQ (1 / 2) k * pochQ (3 / 4) k * pochQ 1 k := by
-    simp [Finset.prod_range_succ]
-    norm_num
-  rw [hprod, pochQ_one, gauss2] at h
-  have hfk : (Nat.factorial k : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero k
-  have hf2k : (Nat.factorial (2 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (2 * k)
-  have h2k : (2 : ℚ) ^ (2 * k) ≠ 0 := by positivity
-  have h6k : (2 : ℚ) ^ (6 * k) ≠ 0 := by positivity
-  have hpow4 : (4 : ℚ) ^ (4 * k) = (2 : ℚ) ^ (6 * k) * (2 : ℚ) ^ (2 * k) := by
-    rw [show (4 : ℚ) = 2 ^ 2 by norm_num, ← pow_mul, ← pow_add]
-    congr 1; omega
-  rw [hpow4] at h
-  field_simp [hfk, hf2k, h2k, h6k] at h ⊢
-  linarith
-
-private lemma gauss6 (k : ℕ) :
-    pochQ (1 / 6) k * pochQ (5 / 6) k =
-      ((Nat.factorial (6 * k) * Nat.factorial k : ℕ) : ℚ) /
-        ((2 : ℚ) ^ (4 * k) * (3 : ℚ) ^ (3 * k) *
-          (Nat.factorial (3 * k) : ℚ) * (Nat.factorial (2 * k) : ℚ)) := by
-  have h := gauss_mul 6 k (by norm_num)
-  push_cast at h
-  have hprod : ∏ j ∈ Finset.range 6, pochQ (((j : ℚ) + 1) / 6) k =
-      (pochQ (1 / 6) k * pochQ (5 / 6) k) *
-      (pochQ (1 / 3) k * pochQ (2 / 3) k) *
-      pochQ (1 / 2) k * pochQ 1 k := by
-    simp only [Finset.prod_range_succ, Finset.range_zero, Finset.prod_empty, one_mul,
-      Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat]
-    have h1 : (0 + 1 : ℚ) / 6 = 1 / 6 := by norm_num
-    have h2 : (1 + 1 : ℚ) / 6 = 1 / 3 := by norm_num
-    have h3 : (2 + 1 : ℚ) / 6 = 1 / 2 := by norm_num
-    have h4 : (3 + 1 : ℚ) / 6 = 2 / 3 := by norm_num
-    have h5 : (4 + 1 : ℚ) / 6 = 5 / 6 := by norm_num
-    have h6 : (5 + 1 : ℚ) / 6 = 1 := by norm_num
-    rw [h1, h2, h3, h4, h5, h6]
+    rw [Nat.mul_succ, fact_add, h, ← ih]
+    simp only [pochQ, Finset.prod_mul_distrib]
     ring
-  rw [hprod, pochQ_one, gauss3, gauss2] at h
-  have hfk : (Nat.factorial k : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero k
-  have hf2k : (Nat.factorial (2 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (2 * k)
-  have hf3k : (Nat.factorial (3 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (3 * k)
-  have h2k : (2 : ℚ) ^ (2 * k) ≠ 0 := by positivity
-  have h3k : (3 : ℚ) ^ (3 * k) ≠ 0 := by positivity
-  have hpow6 : (6 : ℚ) ^ (6 * k) =
-      (2 : ℚ) ^ (4 * k) * (2 : ℚ) ^ (2 * k) * ((3 : ℚ) ^ (3 * k) * (3 : ℚ) ^ (3 * k)) := by
-    rw [show (6 : ℚ) = 2 * 3 by norm_num, mul_pow, ← pow_add, ← pow_add]
-    congr 1 <;> congr 1 <;> omega
-  rw [hpow6] at h
+
+lemma pos (a : ℚ) (ha : 0 < a) (k : ℕ) : 0 < pochQ a k := by
+  induction k with
+  | zero => simp [pochQ]
+  | succ k ih => simp only [pochQ]; positivity
+
+lemma g1 (k : ℕ) : (Nat.factorial k : ℚ) = pochQ 1 k := by
+  have h := gauss 1 k (by norm_num)
+  norm_num at h
+  exact h.symm
+
+lemma g2 (k : ℕ) : (Nat.factorial (2 * k) : ℚ) =
+    (2 ^ k) ^ 2 * (pochQ (1 / 2) k * pochQ 1 k) := by
+  have h := gauss 2 k (by norm_num)
+  norm_num [Finset.prod_range_succ] at h
+  rw [← h, ← pow_mul, mul_comm k 2]
+
+lemma g3 (k : ℕ) : (Nat.factorial (3 * k) : ℚ) =
+    (3 ^ k) ^ 3 * (pochQ (1 / 3) k * pochQ (2 / 3) k * pochQ 1 k) := by
+  have h := gauss 3 k (by norm_num)
+  norm_num [Finset.prod_range_succ] at h
+  rw [← h, ← pow_mul, mul_comm k 3]
+
+lemma g4 (k : ℕ) : (Nat.factorial (4 * k) : ℚ) =
+    (2 ^ k) ^ 8 * (pochQ (1 / 4) k * pochQ (1 / 2) k * pochQ (3 / 4) k * pochQ 1 k) := by
+  have h := gauss 4 k (by norm_num)
+  norm_num [Finset.prod_range_succ] at h
+  have e : (4 : ℚ) ^ (4 * k) = (2 ^ k) ^ 8 := by
+    rw [← pow_mul, show (4 : ℚ) = 2 ^ 2 by norm_num, ← pow_mul]
+    congr 1; ring
+  rw [← h, e]
+
+lemma g6 (k : ℕ) : (Nat.factorial (6 * k) : ℚ) =
+    (2 ^ k) ^ 6 * (3 ^ k) ^ 6 * (pochQ (1 / 6) k * pochQ (1 / 3) k * pochQ (1 / 2) k *
+      pochQ (2 / 3) k * pochQ (5 / 6) k * pochQ 1 k) := by
+  have h := gauss 6 k (by norm_num)
+  norm_num [Finset.prod_range_succ] at h
+  have e : (6 : ℚ) ^ (6 * k) = (2 ^ k) ^ 6 * (3 ^ k) ^ 6 := by
+    rw [← mul_pow, ← mul_pow, ← pow_mul, mul_comm k 6]
+    norm_num
+  rw [← h, e]
+
+lemma partA (k : ℕ) : coeffA k =
+        ((Nat.factorial (6 * k) * Nat.factorial (4 * k) : ℕ) : ℚ) /
+          ((Nat.factorial k ^ 4 * Nat.factorial (2 * k) ^ 3 : ℕ) : ℚ) *
+          (1 / ((2 : ℚ) ^ (6 * k) * (3 : ℚ) ^ (12 * k))) := by
+  have e : (4 / 729 : ℚ) ^ k = (2 ^ k) ^ 2 / (3 ^ k) ^ 6 := by
+    rw [← pow_mul, ← pow_mul, mul_comm k 2, mul_comm k 6, pow_mul, pow_mul, ← div_pow]
+    norm_num
+  have e2 : (2 : ℚ) ^ (6 * k) = (2 ^ k) ^ 6 := by rw [← pow_mul, mul_comm]
+  have e3 : (3 : ℚ) ^ (12 * k) = (3 ^ k) ^ 12 := by rw [← pow_mul, mul_comm]
+  unfold coeffA
   push_cast
-  field_simp [hfk, hf2k, hf3k, h2k, h3k] at h ⊢
-  linarith
+  rw [g6, g4, g2, g1, e, e2, e3]
+  have p1 := (pos 1 (by norm_num) k).ne'
+  have p2 := (pos (1 / 2) (by norm_num) k).ne'
+  have x0 : (2 : ℚ) ^ k ≠ 0 := by positivity
+  have y0 : (3 : ℚ) ^ k ≠ 0 := by positivity
+  generalize (2 : ℚ) ^ k = x at *
+  generalize (3 : ℚ) ^ k = y at *
+  generalize pochQ 1 k = a at *
+  generalize pochQ (1 / 2) k = b at *
+  field_simp
+
+lemma partB (k : ℕ) : coeffB k =
+        ((-1 : ℚ) ^ k * ((Nat.factorial (3 * k) ^ 3 * Nat.factorial (2 * k) ^ 2 : ℕ) : ℚ)) /
+          ((Nat.factorial (6 * k) * Nat.factorial k ^ 7 : ℕ) : ℚ) *
+          (1 / (3 : ℚ) ^ (3 * k)) := by
+  have e : (-1 / 4 : ℚ) ^ k = (-1) ^ k / (2 ^ k) ^ 2 := by
+    rw [← pow_mul, mul_comm k 2, pow_mul, ← div_pow]
+    norm_num
+  have e3 : (3 : ℚ) ^ (3 * k) = (3 ^ k) ^ 3 := by rw [← pow_mul, mul_comm]
+  unfold coeffB
+  push_cast
+  rw [g6, g3, g2, g1, e, e3]
+  have p1 := (pos 1 (by norm_num) k).ne'
+  have p2 := (pos (1 / 2) (by norm_num) k).ne'
+  have p3 := (pos (1 / 3) (by norm_num) k).ne'
+  have p4 := (pos (2 / 3) (by norm_num) k).ne'
+  have p5 := (pos (1 / 6) (by norm_num) k).ne'
+  have p6 := (pos (5 / 6) (by norm_num) k).ne'
+  have x0 : (2 : ℚ) ^ k ≠ 0 := by positivity
+  have y0 : (3 : ℚ) ^ k ≠ 0 := by positivity
+  generalize (2 : ℚ) ^ k = x at *
+  generalize (3 : ℚ) ^ k = y at *
+  generalize pochQ 1 k = a at *
+  generalize pochQ (1 / 2) k = b at *
+  generalize pochQ (1 / 3) k = c at *
+  generalize pochQ (2 / 3) k = d at *
+  generalize pochQ (1 / 6) k = f at *
+  generalize pochQ (5 / 6) k = g at *
+  field_simp
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_328561.main := by
-  refine ⟨gauss_mul, ?_, ?_, ?_⟩
-  · -- (2a) coeffA
-    intro k
-    unfold coeffA
-    have hfk : (Nat.factorial k : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero k
-    have hf2k : (Nat.factorial (2 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (2 * k)
-    have hf3k : (Nat.factorial (3 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (3 * k)
-    have h2 : (2 : ℚ) ^ (2 * k) ≠ 0 := by positivity
-    have h3 : (3 : ℚ) ^ (3 * k) ≠ 0 := by positivity
-    have h4 : (2 : ℚ) ^ (4 * k) ≠ 0 := by positivity
-    have h6 : (2 : ℚ) ^ (6 * k) ≠ 0 := by positivity
-    have h12 : (3 : ℚ) ^ (12 * k) ≠ 0 := by positivity
-    have hbase : (4 / 729 : ℚ) ^ k = (2 : ℚ) ^ (2 * k) / (3 : ℚ) ^ (6 * k) := by
-      rw [div_pow, show (4 : ℚ) = 2 ^ 2 by norm_num, show (729 : ℚ) = 3 ^ 6 by norm_num,
-        ← pow_mul, ← pow_mul]
-    have h3_12 : (3 : ℚ) ^ (12 * k) = (3 : ℚ) ^ (3 * k) * (3 : ℚ) ^ (3 * k) * (3 : ℚ) ^ (6 * k) := by
-      rw [← pow_add, ← pow_add]; congr 1; omega
-    have h2_6 : (2 : ℚ) ^ (6 * k) = (2 : ℚ) ^ (2 * k) * (2 : ℚ) ^ (4 * k) := by
-      rw [← pow_add]; congr 1; omega
-    have hrwA :
-        pochQ (1 / 3) k * pochQ (2 / 3) k * pochQ (1 / 4) k * pochQ (3 / 4) k *
-          pochQ (1 / 6) k * pochQ (5 / 6) k /
-          (pochQ 1 k ^ 5 * pochQ (1 / 2) k) * (4 / 729 : ℚ) ^ k =
-        (pochQ (1 / 3) k * pochQ (2 / 3) k) * (pochQ (1 / 4) k * pochQ (3 / 4) k) *
-          (pochQ (1 / 6) k * pochQ (5 / 6) k) /
-          (pochQ 1 k ^ 5 * pochQ (1 / 2) k) * (4 / 729 : ℚ) ^ k := by
-      ring
-    rw [hrwA]
-    calc (pochQ (1 / 3) k * pochQ (2 / 3) k) * (pochQ (1 / 4) k * pochQ (3 / 4) k) *
-          (pochQ (1 / 6) k * pochQ (5 / 6) k) /
-          (pochQ 1 k ^ 5 * pochQ (1 / 2) k) * (4 / 729 : ℚ) ^ k
-        = ((Nat.factorial (3 * k) : ℚ) / ((3 : ℚ) ^ (3 * k) * (Nat.factorial k : ℚ))) *
-          ((Nat.factorial (4 * k) : ℚ) / ((2 : ℚ) ^ (6 * k) * (Nat.factorial (2 * k) : ℚ))) *
-          (((Nat.factorial (6 * k) * Nat.factorial k : ℕ) : ℚ) /
-            ((2 : ℚ) ^ (4 * k) * (3 : ℚ) ^ (3 * k) *
-              (Nat.factorial (3 * k) : ℚ) * (Nat.factorial (2 * k) : ℚ))) /
-          ((Nat.factorial k : ℚ) ^ 5 *
-            ((Nat.factorial (2 * k) : ℚ) / ((2 : ℚ) ^ (2 * k) * (Nat.factorial k : ℚ)))) *
-          ((2 : ℚ) ^ (2 * k) / (3 : ℚ) ^ (6 * k)) := by
-            rw [gauss3, gauss4, gauss6, pochQ_one, gauss2, hbase]
-      _ = ((Nat.factorial (6 * k) * Nat.factorial (4 * k) : ℕ) : ℚ) /
-            ((Nat.factorial k ^ 4 * Nat.factorial (2 * k) ^ 3 : ℕ) : ℚ) *
-            (1 / ((2 : ℚ) ^ (6 * k) * (3 : ℚ) ^ (12 * k))) := by
-            push_cast
-            rw [h3_12]
-            have h2_eq : (2 : ℚ) ^ (4 * k) = (2 : ℚ) ^ (2 * k) * (2 : ℚ) ^ (2 * k) := by
-              rw [← pow_add]; congr 1; omega
-            rw [h2_eq]
-            field_simp [hfk, hf2k, hf3k, h2, h3, h6]
-  · -- (2b) coeffB
-    intro k
-    unfold coeffB
-    have hfk : (Nat.factorial k : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero k
-    have hf2k : (Nat.factorial (2 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (2 * k)
-    have hf3k : (Nat.factorial (3 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (3 * k)
-    have hf6k : (Nat.factorial (6 * k) : ℚ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (6 * k)
-    have h2 : (2 : ℚ) ^ (2 * k) ≠ 0 := by positivity
-    have h3 : (3 : ℚ) ^ (3 * k) ≠ 0 := by positivity
-    have hbase : (-1 / 4 : ℚ) ^ k = (-1 : ℚ) ^ k / (2 : ℚ) ^ (2 * k) := by
-      rw [div_pow, show (4 : ℚ) = 2 ^ 2 by norm_num, ← pow_mul]
-    have h2_4 : (2 : ℚ) ^ (4 * k) = (2 : ℚ) ^ (2 * k) * (2 : ℚ) ^ (2 * k) := by
-      rw [← pow_add]; congr 1; omega
-    have hrw :
-        pochQ (1 / 2) k * pochQ (1 / 3) k ^ 2 * pochQ (2 / 3) k ^ 2 /
-          (pochQ 1 k ^ 3 * pochQ (1 / 6) k * pochQ (5 / 6) k) * (-1 / 4 : ℚ) ^ k =
-        pochQ (1 / 2) k * (pochQ (1 / 3) k * pochQ (2 / 3) k) ^ 2 /
-          (pochQ 1 k ^ 3 * (pochQ (1 / 6) k * pochQ (5 / 6) k)) * (-1 / 4 : ℚ) ^ k := by
-      ring
-    rw [hrw]
-    calc pochQ (1 / 2) k * (pochQ (1 / 3) k * pochQ (2 / 3) k) ^ 2 /
-          (pochQ 1 k ^ 3 * (pochQ (1 / 6) k * pochQ (5 / 6) k)) * (-1 / 4 : ℚ) ^ k
-        = ((Nat.factorial (2 * k) : ℚ) / ((2 : ℚ) ^ (2 * k) * (Nat.factorial k : ℚ))) *
-          ((Nat.factorial (3 * k) : ℚ) / ((3 : ℚ) ^ (3 * k) * (Nat.factorial k : ℚ))) ^ 2 /
-          ((Nat.factorial k : ℚ) ^ 3 *
-            (((Nat.factorial (6 * k) * Nat.factorial k : ℕ) : ℚ) /
-              ((2 : ℚ) ^ (4 * k) * (3 : ℚ) ^ (3 * k) *
-                (Nat.factorial (3 * k) : ℚ) * (Nat.factorial (2 * k) : ℚ)))) *
-          ((-1 : ℚ) ^ k / (2 : ℚ) ^ (2 * k)) := by
-            rw [gauss2, gauss3, pochQ_one, gauss6, hbase]
-      _ = ((-1 : ℚ) ^ k * ((Nat.factorial (3 * k) ^ 3 * Nat.factorial (2 * k) ^ 2 : ℕ) : ℚ)) /
-            ((Nat.factorial (6 * k) * Nat.factorial k ^ 7 : ℕ) : ℚ) *
-            (1 / (3 : ℚ) ^ (3 * k)) := by
-            push_cast
-            rw [h2_4]
-            field_simp [hfk, hf2k, hf3k, hf6k, h2, h3]
-  · -- (3) Degree balance and smoothness
-    decide
+  refine ⟨OMA_Helpers.gauss, OMA_Helpers.partA, OMA_Helpers.partB, ?_⟩
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  norm_num

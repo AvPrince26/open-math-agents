@@ -1,390 +1,359 @@
 import OMAStatements.S_mo_374140
+import Mathlib
 
-namespace OMA.P_mo_374140
+namespace OMA_Helpers
+open TensorProduct MulOpposite OMA.S_mo_374140
 
-open OMA.S_mo_374140 TensorProduct MulOpposite
+lemma act (k A : Type) [Field k] [Ring A] [Algebra k A] (a x : A) (b : Aᵐᵒᵖ) :
+    ((a ⊗ₜ[k] b : A ⊗[k] Aᵐᵒᵖ) • x : A) = a * (x * b.unop) := rfl
 
-section general
-variable {k A : Type} [Field k] [Ring A] [Algebra k A]
+lemma dvd (k R : Type) [Field k] [CommRing R] [Algebra k R] [IsLocalRing R] [Module.Finite k R] :
+    ∀ (n : ℕ) (M : Type) [AddCommGroup M] [Module R M] [Module k M] [IsScalarTower k R M],
+      HasPerfectResolution R n M → Module.finrank k R ∣ Module.finrank k M
+  | 0, M, _, _, _, _, h => by
+    obtain ⟨h1, h2⟩ := h
+    haveI : Module.Free R M := Module.free_of_flat_of_isLocalRing
+    exact ⟨_, (Module.finrank_mul_finrank k R M).symm⟩
+  | n + 1, M, _, _, _, _, h => by
+    obtain ⟨P, _, _, f, h1, h2, hf, h3⟩ := h
+    letI : Module k P := Module.compHom P (algebraMap k R)
+    haveI : IsScalarTower k R P := ⟨fun c r p => by
+      change (c • r) • p = algebraMap k R c • (r • p)
+      rw [Algebra.smul_def, mul_smul]⟩
+    haveI : Module.Free R P := Module.free_of_flat_of_isLocalRing
+    haveI : Module.Finite k P := Module.Finite.trans R P
+    have hk := dvd k R n _ h3
+    have hP : Module.finrank k R ∣ Module.finrank k P := ⟨_, (Module.finrank_mul_finrank k R P).symm⟩
+    have e := LinearMap.finrank_range_add_finrank_ker (f.restrictScalars k)
+    have e2 : LinearMap.range (f.restrictScalars k) = ⊤ := LinearMap.range_eq_top.2 hf
+    rw [e2, finrank_top] at e
+    change _ + Module.finrank k (LinearMap.ker f) = _ at e
+    rw [← e] at hP
+    exact (Nat.dvd_add_left hk).1 hP
 
-lemma act (a : A) (b : Aᵐᵒᵖ) (x : A) : (a ⊗ₜ[k] b : A ⊗[k] Aᵐᵒᵖ) • x = (a * (x : A) * b.unop : A) :=
-  AlgHom.mulLeftRight_apply k A a b x
+def SN (k R : Type) [Field k] [CommRing R] [Algebra k R] (x : R) : Prop :=
+  ∃ c : k, IsNilpotent (x - algebraMap k R c)
 
-/-- An additive map which commutes with pure tensors is linear. -/
-def mkLin {X Y : Type} [AddCommGroup X] [AddCommGroup Y] [Module (A ⊗[k] Aᵐᵒᵖ) X] [Module (A ⊗[k] Aᵐᵒᵖ) Y] (g : X →+ Y)
-    (h : ∀ (a : A) (b : Aᵐᵒᵖ) (x : X), g ((a ⊗ₜ[k] b : A ⊗[k] Aᵐᵒᵖ) • x) = (a ⊗ₜ[k] b : A ⊗[k] Aᵐᵒᵖ) • g x) :
-    X →ₗ[A ⊗[k] Aᵐᵒᵖ] Y where
-  toFun := g
-  map_add' := g.map_add
-  map_smul' r x := by
-    induction r using TensorProduct.induction_on with
-    | zero => exact (congrArg g (zero_smul (A ⊗[k] Aᵐᵒᵖ) x)).trans (g.map_zero.trans (zero_smul (A ⊗[k] Aᵐᵒᵖ) (g x)).symm)
-    | tmul a b => exact h a b x
-    | add r s hr hs => simp only [RingHom.id_apply] at hr hs ⊢; rw [add_smul, map_add, hr, hs, add_smul]
+lemma SN.add {k R : Type} [Field k] [CommRing R] [Algebra k R] {x y : R}
+    (hx : SN k R x) (hy : SN k R y) : SN k R (x + y) := by
+  obtain ⟨c, hc⟩ := hx
+  obtain ⟨d, hd⟩ := hy
+  refine ⟨c + d, ?_⟩
+  have := (Commute.all _ _).isNilpotent_add hc hd
+  convert this using 1
+  rw [map_add]; ring
 
-lemma diag_finite : Module.Finite (A ⊗[k] Aᵐᵒᵖ) A := by
-  refine ⟨⟨{(1 : A)}, ?_⟩⟩
-  rw [eq_top_iff]
-  intro x _
-  rw [Finset.coe_singleton, Submodule.mem_span_singleton]
-  refine ⟨(x : A) ⊗ₜ 1, ?_⟩
-  rw [act]; simp
+lemma SN.mul {k R : Type} [Field k] [CommRing R] [Algebra k R] {x y : R}
+    (hx : SN k R x) (hy : SN k R y) : SN k R (x * y) := by
+  obtain ⟨c, hc⟩ := hx
+  obtain ⟨d, hd⟩ := hy
+  refine ⟨c * d, ?_⟩
+  have h1 : IsNilpotent ((x - algebraMap k R c) * y) := (Commute.all _ _).isNilpotent_mul_right hc
+  have h2 : IsNilpotent ((y - algebraMap k R d) * algebraMap k R c) :=
+    (Commute.all _ _).isNilpotent_mul_right hd
+  have := (Commute.all _ _).isNilpotent_add h1 h2
+  convert this using 1
+  rw [map_mul]; ring
 
-end general
+lemma SN.map {k R S : Type} [Field k] [CommRing R] [Algebra k R] [CommRing S] [Algebra k S]
+    (f : R →ₐ[k] S) {x : R} (hx : SN k R x) : SN k S (f x) := by
+  obtain ⟨c, hc⟩ := hx
+  refine ⟨c, ?_⟩
+  have := hc.map f
+  simpa using this
 
-section kron
-variable {k : Type} [Field k] {m : ℕ}
-
-lemma ext' {k : Type} {m : ℕ} {x y : Kronecker k m} (h1 : x.a = y.a) (h2 : x.b = y.b) (h3 : ∀ i, x.v i = y.v i) : x = y := by
-  cases x; cases y; simp only [Kronecker.mk.injEq]; exact ⟨h1, h2, funext h3⟩
-
-@[simp] lemma zero_a : (0 : Kronecker k m).a = 0 := rfl
-@[simp] lemma zero_b : (0 : Kronecker k m).b = 0 := rfl
-@[simp] lemma zero_v (i : Fin m) : (0 : Kronecker k m).v i = 0 := rfl
-@[simp] lemma one_a : (1 : Kronecker k m).a = 1 := rfl
-@[simp] lemma one_b : (1 : Kronecker k m).b = 1 := rfl
-@[simp] lemma one_v (i : Fin m) : (1 : Kronecker k m).v i = 0 := rfl
-@[simp] lemma add_a (x y : Kronecker k m) : (x + y).a = x.a + y.a := rfl
-@[simp] lemma add_b (x y : Kronecker k m) : (x + y).b = x.b + y.b := rfl
-@[simp] lemma add_v (x y : Kronecker k m) (i : Fin m) : (x + y).v i = x.v i + y.v i := rfl
-@[simp] lemma neg_a (x : Kronecker k m) : (-x).a = -x.a := rfl
-@[simp] lemma neg_b (x : Kronecker k m) : (-x).b = -x.b := rfl
-@[simp] lemma neg_v (x : Kronecker k m) (i : Fin m) : (-x).v i = -x.v i := rfl
-@[simp] lemma smul_a (c : k) (x : Kronecker k m) : (c • x).a = c * x.a := rfl
-@[simp] lemma smul_b (c : k) (x : Kronecker k m) : (c • x).b = c * x.b := rfl
-@[simp] lemma smul_v (c : k) (x : Kronecker k m) (i : Fin m) : (c • x).v i = c * x.v i := rfl
-@[simp] lemma mul_a (x y : Kronecker k m) : (x * y).a = x.a * y.a := rfl
-@[simp] lemma mul_b (x y : Kronecker k m) : (x * y).b = x.b * y.b := rfl
-@[simp] lemma mul_v (x y : Kronecker k m) (i : Fin m) : (x * y).v i = x.a * y.v i + x.v i * y.b := rfl
-
-abbrev T (k : Type) (m : ℕ) := Kronecker k m
-abbrev R (k : Type) [Field k] (m : ℕ) := T k m ⊗[k] (T k m)ᵐᵒᵖ
-
-/-- A subset of the algebra which is a two-sided ideal, as a sub-bimodule. -/
-def sub (S : AddSubgroup (T k m)) (h : ∀ a x b : T k m, x ∈ S → a * x * b ∈ S) : Submodule (R k m) (T k m) where
-  carrier := {x | (x : T k m) ∈ S}
-  add_mem' := S.add_mem
-  zero_mem' := S.zero_mem
-  smul_mem' r x hx := by
-    induction r using TensorProduct.induction_on with
-    | zero => exact (congrArg (· ∈ S) (zero_smul (R k m) x)).mpr S.zero_mem
-    | tmul a b => rw [act]; exact h _ _ _ hx
-    | add r s hr hs => rw [add_smul]; exact S.add_mem hr hs
-
-def I1 (k : Type) [Field k] (m : ℕ) : Submodule (R k m) (T k m) :=
-  sub { carrier := {x | x.b = 0}, add_mem' := fun {x y} hx hy => by simp_all, zero_mem' := by simp,
-        neg_mem' := fun {x} hx => (neg_eq_zero.2 hx : -x.b = 0) }
-    (fun a x b hx => by have hx : x.b = 0 := hx; show (a * x * b).b = 0; simp [hx])
-
-def I2 (k : Type) [Field k] (m : ℕ) : Submodule (R k m) (T k m) :=
-  sub { carrier := {x | x.a = 0}, add_mem' := fun {x y} hx hy => by simp_all, zero_mem' := by simp,
-        neg_mem' := fun {x} hx => (neg_eq_zero.2 hx : -x.a = 0) }
-    (fun a x b hx => by have hx : x.a = 0 := hx; show (a * x * b).a = 0; simp [hx])
-
-lemma mem1 (x : T k m) : x ∈ I1 k m ↔ (x : T k m).b = 0 := Iff.rfl
-lemma mem2 (x : T k m) : x ∈ I2 k m ↔ (x : T k m).a = 0 := Iff.rfl
-
-def e1 : T k m := ⟨1, 0, 0⟩
-def e2 : T k m := ⟨0, 1, 0⟩
-def ev (i : Fin m) : T k m := ⟨0, 0, Pi.single i 1⟩
-
-@[simp] lemma e1a : (e1 : T k m).a = 1 := rfl
-@[simp] lemma e1b : (e1 : T k m).b = 0 := rfl
-@[simp] lemma e1v (i : Fin m) : (e1 : T k m).v i = 0 := rfl
-@[simp] lemma e2a : (e2 : T k m).a = 0 := rfl
-@[simp] lemma e2b : (e2 : T k m).b = 1 := rfl
-@[simp] lemma e2v (i : Fin m) : (e2 : T k m).v i = 0 := rfl
-
-lemma proj1 : Module.Finite (R k m) (I1 k m) ∧ Module.Projective (R k m) (I1 k m) := by
-  let g : I1 k m →+ R k m :=
-    { toFun := fun x => (e1 : T k m) ⊗ₜ op x.1
-      map_zero' := by show (e1 : T k m) ⊗ₜ[k] op (0 : T k m) = 0; rw [op_zero, tmul_zero]
-      map_add' := fun x y => by
-        show (e1 : T k m) ⊗ₜ[k] op (x.1 + y.1) = _
-        rw [op_add, tmul_add] }
-  let s : I1 k m →ₗ[R k m] R k m := mkLin g (by
-    intro a b x
-    show (e1 : T k m) ⊗ₜ[k] op (((a ⊗ₜ[k] b : R k m) • x.1 : T k m) : T k m) = (a ⊗ₜ[k] b) * ((e1 : T k m) ⊗ₜ[k] op x.1)
-    rw [act, Algebra.TensorProduct.tmul_mul_tmul]
-    have h1 : a * e1 = a.a • (e1 : T k m) := ext' (by simp) (by simp) (fun i => by simp)
-    have hx : x.1.b = 0 := x.2
-    have h2 : a * x.1 * b.unop = a.a • (x.1 * b.unop) :=
-      ext' (by simp; ring) (by simp [hx]) (fun i => by simp [hx]; ring)
-    rw [h1, h2, op_smul, tmul_smul, smul_tmul', op_mul, op_unop])
-  let x0 : I1 k m := ⟨(e1 : T k m), (mem1 _).2 rfl⟩
-  let p : R k m →ₗ[R k m] I1 k m := LinearMap.toSpanSingleton _ _ x0
-  have hps : p.comp s = LinearMap.id := by
-    ext x
-    show (((e1 : T k m) ⊗ₜ[k] op x.1 : R k m) • (e1 : T k m) : T k m) = x.1
-    rw [act]
-    have hx : x.1.b = 0 := x.2
-    exact ext' (by simp) (by simp [hx]) (fun i => by simp)
-  exact ⟨Module.Finite.of_surjective p fun x => ⟨s x, LinearMap.congr_fun hps x⟩, Module.Projective.of_split s p hps⟩
-
-lemma proj2 : Module.Finite (R k m) (I2 k m) ∧ Module.Projective (R k m) (I2 k m) := by
-  let g : I2 k m →+ R k m :=
-    { toFun := fun x => x.1 ⊗ₜ op (e2 : T k m)
-      map_zero' := by show (0 : T k m) ⊗ₜ[k] op (e2 : T k m) = 0; rw [zero_tmul]
-      map_add' := fun x y => by
-        show (x.1 + y.1) ⊗ₜ[k] op (e2 : T k m) = _
-        rw [add_tmul] }
-  let s : I2 k m →ₗ[R k m] R k m := mkLin g (by
-    intro a b x
-    show (((a ⊗ₜ[k] b : R k m) • x.1 : T k m) : T k m) ⊗ₜ[k] op (e2 : T k m) = (a ⊗ₜ[k] b) * (x.1 ⊗ₜ[k] op (e2 : T k m))
-    rw [act, Algebra.TensorProduct.tmul_mul_tmul]
-    have h1 : b * op e2 = b.unop.b • op (e2 : T k m) :=
-      unop_injective (ext' (by simp) (by simp) (fun i => by simp))
-    have hx : x.1.a = 0 := x.2
-    have h2 : a * x.1 * b.unop = b.unop.b • (a * x.1) :=
-      ext' (by simp [hx]) (by simp; ring) (fun i => by simp [hx]; ring)
-    rw [h1, h2, tmul_smul, smul_tmul'])
-  let x0 : I2 k m := ⟨(e2 : T k m), (mem2 _).2 rfl⟩
-  let p : R k m →ₗ[R k m] I2 k m := LinearMap.toSpanSingleton _ _ x0
-  have hps : p.comp s = LinearMap.id := by
-    ext x
-    show ((x.1 ⊗ₜ[k] op (e2 : T k m) : R k m) • (e2 : T k m) : T k m) = x.1
-    rw [act]
-    have hx : x.1.a = 0 := x.2
-    exact ext' (by simp [hx]) (by simp) (fun i => by simp)
-  exact ⟨Module.Finite.of_surjective p fun x => ⟨s x, LinearMap.congr_fun hps x⟩, Module.Projective.of_split s p hps⟩
-
-lemma sum_v (f : Fin m → T k m) (i : Fin m) : (∑ j, f j).v i = ∑ j, (f j).v i := by
-  let φ : T k m →+ k := { toFun := fun x => x.v i, map_zero' := rfl, map_add' := fun _ _ => rfl }
-  exact map_sum φ f _
-lemma sum_a (f : Fin m → T k m) : (∑ j, f j).a = ∑ j, (f j).a := by
-  let φ : T k m →+ k := { toFun := fun x => x.a, map_zero' := rfl, map_add' := fun _ _ => rfl }
-  exact map_sum φ f _
-lemma sum_b (f : Fin m → T k m) : (∑ j, f j).b = ∑ j, (f j).b := by
-  let φ : T k m →+ k := { toFun := fun x => x.b, map_zero' := rfl, map_add' := fun _ _ => rfl }
-  exact map_sum φ f _
-
-lemma proj12 : Module.Finite (R k m) ↥(I1 k m ⊓ I2 k m) ∧ Module.Projective (R k m) ↥(I1 k m ⊓ I2 k m) := by
-  let g : ↥(I1 k m ⊓ I2 k m) →+ (Fin m → R k m) :=
-    { toFun := fun x i => x.1.v i • ((e1 : T k m) ⊗ₜ[k] op (e2 : T k m))
-      map_zero' := by funext i; exact zero_smul k _
-      map_add' := fun x y => by funext i; exact add_smul _ _ _ }
-  let s : ↥(I1 k m ⊓ I2 k m) →ₗ[R k m] (Fin m → R k m) := mkLin g (by
-    intro a b x
-    funext i
-    show (((a ⊗ₜ[k] b : R k m) • x.1 : T k m) : T k m).v i • ((e1 : T k m) ⊗ₜ[k] op (e2 : T k m))
-      = (a ⊗ₜ[k] b) * (x.1.v i • ((e1 : T k m) ⊗ₜ[k] op (e2 : T k m)))
-    rw [act, mul_smul_comm, Algebra.TensorProduct.tmul_mul_tmul]
-    have h0 : b * op e2 = b.unop.b • op (e2 : T k m) :=
-      unop_injective (ext' (by simp) (by simp) (fun i => by simp))
-    have h1 : a * e1 = a.a • (e1 : T k m) := ext' (by simp) (by simp) (fun i => by simp)
-    have hx : x.1.a = 0 := x.2.2
-    have hx' : x.1.b = 0 := x.2.1
-    have h2 : (a * x.1 * b.unop).v i = x.1.v i * (b.unop.b * a.a) := by simp [hx, hx']; ring
-    rw [h0, h1, h2, tmul_smul, ← smul_tmul', smul_smul, smul_smul, mul_assoc])
-  let x0 : Fin m → ↥(I1 k m ⊓ I2 k m) := fun i => ⟨(ev i : T k m), rfl, rfl⟩
-  let p : (Fin m → R k m) →ₗ[R k m] ↥(I1 k m ⊓ I2 k m) := Fintype.linearCombination (R k m) x0
-  have hps : p.comp s = LinearMap.id := by
-    ext x
-    have hx : x.1.a = 0 := x.2.2
-    have hx' : x.1.b = 0 := x.2.1
-    show ((Fintype.linearCombination (R k m) x0 (s x) : ↥(I1 k m ⊓ I2 k m)) : T k m) = x.1
-    rw [Fintype.linearCombination_apply, AddSubmonoidClass.coe_finsetSum]
-    have h1 : ∀ i, ((s x i • x0 i : ↥(I1 k m ⊓ I2 k m)) : T k m) = (x.1.v i • ev i : T k m) := by
-      intro i
-      show (x.1.v i • ((e1 : T k m) ⊗ₜ[k] op (e2 : T k m)) : R k m) • (ev i : T k m) = _
-      rw [smul_tmul', act]
-      exact ext' (by simp [ev]) (by simp [ev]) (fun j => by simp [ev])
-    simp only [h1]
-    refine ext' ((sum_a _).trans ?_) ((sum_b _).trans ?_) (fun j => (sum_v _ j).trans ?_)
-    · rw [hx]; exact Finset.sum_eq_zero fun i _ => by simp [ev]
-    · rw [hx']; exact Finset.sum_eq_zero fun i _ => by simp [ev]
-    · simp [ev, Pi.single_apply]
-  exact ⟨Module.Finite.of_surjective p fun x => ⟨s x, LinearMap.congr_fun hps x⟩, Module.Projective.of_split s p hps⟩
-
-/-- The map from the sum of the two ideals to the algebra. -/
-noncomputable def cov (k : Type) [Field k] (m : ℕ) : (I1 k m × I2 k m) →ₗ[R k m] T k m := (I1 k m).subtype.coprod (I2 k m).subtype
-
-lemma cov_apply (x : I1 k m × I2 k m) : cov k m x = x.1.1 + x.2.1 := by simp [cov]
-
-lemma cov_surj : Function.Surjective (cov k m) := by
-  intro x
-  let y : T k m := ⟨0, x.b, 0⟩
-  let z : T k m := ⟨x.a, 0, x.v⟩
-  refine ⟨(⟨z, rfl⟩, ⟨y, rfl⟩), ?_⟩
-  rw [cov_apply]
-  exact ext' (add_zero _) (zero_add _) (fun i => add_zero _)
-
-/-- The kernel is the intersection of the two ideals. -/
-noncomputable def kerEquiv : ↥(I1 k m ⊓ I2 k m) ≃ₗ[R k m] LinearMap.ker (cov k m) where
-  toFun x := ⟨(⟨x.1, x.2.1⟩, -⟨x.1, x.2.2⟩), by rw [LinearMap.mem_ker, cov_apply]; exact add_neg_cancel _⟩
-  invFun y := ⟨y.1.1.1, y.1.1.2, by
-    have h := y.2
-    rw [LinearMap.mem_ker, cov_apply] at h
-    rw [eq_neg_of_add_eq_zero_left h]
-    exact (I2 k m).neg_mem y.1.2.2⟩
-  map_add' x y := Subtype.ext (Prod.ext rfl (Subtype.ext (neg_add x.1 y.1)))
-  map_smul' r x := Subtype.ext (Prod.ext rfl (Subtype.ext (smul_neg r x.1).symm))
-  left_inv x := rfl
-  right_inv y := by
-    have h := y.2
-    rw [LinearMap.mem_ker, cov_apply] at h
-    refine Subtype.ext (Prod.ext rfl (Subtype.ext ?_))
-    exact (eq_neg_of_add_eq_zero_right h).symm
-
-lemma kron_res : HasPerfectResolution (R k m) 1 (T k m) := by
-  obtain ⟨a1, b1⟩ := proj1 (k := k) (m := m)
-  obtain ⟨a2, b2⟩ := proj2 (k := k) (m := m)
-  obtain ⟨a3, b3⟩ := proj12 (k := k) (m := m)
-  exact ⟨I1 k m × I2 k m, inferInstance, inferInstance, cov k m, inferInstance, inferInstance, cov_surj,
-    Module.Finite.equiv kerEquiv, Module.Projective.of_equiv kerEquiv⟩
-
-lemma kron_finite : Module.Finite k (T k m) := by
-  let φ : (k × k × (Fin m → k)) →ₗ[k] T k m :=
-    { toFun := fun x => ⟨x.1, x.2.1, x.2.2⟩, map_add' := fun _ _ => rfl, map_smul' := fun _ _ => rfl }
-  exact Module.Finite.of_surjective φ fun x => ⟨(x.a, x.b, x.v), rfl⟩
-
-lemma kron_not (hm : 0 < m) : ¬ UnderivedFullyDualizable k (T k m) := by
-  rintro ⟨_, h⟩
-  obtain ⟨s, hs⟩ := Module.projective_lifting_property (cov k m) LinearMap.id cov_surj
-  have h1 : cov k m (s (1 : T k m)) = (1 : T k m) := LinearMap.congr_fun hs _
-  let x : T k m := (s (1 : T k m)).1.1
-  let y : T k m := (s (1 : T k m)).2.1
-  have hx : x.b = 0 := (s (1 : T k m)).1.2
-  have hy : y.a = 0 := (s (1 : T k m)).2.2
-  have hxy : x + y = 1 := by rw [cov_apply] at h1; exact h1
-  have comm : ∀ t : T k m, t * x = x * t := by
-    intro t
-    have e : (t ⊗ₜ[k] 1 : R k m) • (1 : T k m) = (1 ⊗ₜ[k] op t : R k m) • (1 : T k m) := by
-      rw [act, act]; simp
-    have e' := congrArg (fun p => (s p).1.1) e
-    simp only [map_smul] at e'
-    have l : ∀ r : R k m, (r • s (1 : T k m)).1.1 = r • x := fun r => rfl
-    rw [l, l, act, act] at e'
-    simpa using e'
-  have xa : x.a = 1 := by
-    have := congrArg (fun z : T k m => z.a) hxy
-    simpa [hy] using this
-  have c := congrArg (fun z : T k m => z.v ⟨0, hm⟩) (comm (ev ⟨0, hm⟩))
-  simp [ev, hx, xa] at c
-
-end kron
-
-section loc
-variable {k A : Type} [Field k] [CommRing A] [Nontrivial A] [Algebra k A]
-
-lemma scalar_nil (h : ∀ a : A, ∃ c : k, IsNilpotent (a - algebraMap k A c)) (r : A ⊗[k] Aᵐᵒᵖ) :
-    ∃ c : k, IsNilpotent (r - algebraMap k (A ⊗[k] Aᵐᵒᵖ) c) := by
-  induction r using TensorProduct.induction_on with
-  | zero => exact ⟨0, by simp⟩
-  | tmul a b =>
-    obtain ⟨c, hc⟩ := h a
-    obtain ⟨d, hd⟩ := h b.unop
-    refine ⟨c * d, ?_⟩
-    have e1 : IsNilpotent (a ⊗ₜ[k] (1 : Aᵐᵒᵖ) - algebraMap k (A ⊗[k] Aᵐᵒᵖ) c) := by
-      have := hc.map (Algebra.TensorProduct.includeLeft : A →ₐ[k] A ⊗[k] Aᵐᵒᵖ)
-      rwa [map_sub, AlgHom.commutes] at this
-    have e2 : IsNilpotent ((1 : A) ⊗ₜ[k] b - algebraMap k (A ⊗[k] Aᵐᵒᵖ) d) := by
-      have hd' : IsNilpotent (b - algebraMap k Aᵐᵒᵖ d) := by
-        obtain ⟨n, hn⟩ := hd
-        exact ⟨n, unop_injective (by rw [unop_pow]; exact hn)⟩
-      have := hd'.map (Algebra.TensorProduct.includeRight : Aᵐᵒᵖ →ₐ[k] A ⊗[k] Aᵐᵒᵖ)
-      rwa [map_sub, AlgHom.commutes] at this
-    have e3 : a ⊗ₜ[k] b - algebraMap k (A ⊗[k] Aᵐᵒᵖ) (c * d) =
-        (a ⊗ₜ[k] (1 : Aᵐᵒᵖ) - algebraMap k (A ⊗[k] Aᵐᵒᵖ) c) * ((1 : A) ⊗ₜ[k] b) +
-        algebraMap k (A ⊗[k] Aᵐᵒᵖ) c * ((1 : A) ⊗ₜ[k] b - algebraMap k (A ⊗[k] Aᵐᵒᵖ) d) := by
-      have : a ⊗ₜ[k] b = (a ⊗ₜ[k] (1 : Aᵐᵒᵖ)) * ((1 : A) ⊗ₜ[k] b) := by simp
-      rw [this, map_mul]; ring
-    rw [e3]
-    exact (Commute.all _ _).isNilpotent_add ((Commute.all _ _).isNilpotent_mul_right e1) ((Commute.all _ _).isNilpotent_mul_left e2)
-  | add r s hr hs =>
-    obtain ⟨c, hc⟩ := hr
-    obtain ⟨d, hd⟩ := hs
-    refine ⟨c + d, ?_⟩
-    have : r + s - algebraMap k (A ⊗[k] Aᵐᵒᵖ) (c + d) =
-      (r - algebraMap k (A ⊗[k] Aᵐᵒᵖ) c) + (s - algebraMap k (A ⊗[k] Aᵐᵒᵖ) d) := by rw [map_add]; ring
-    rw [this]; exact (Commute.all _ _).isNilpotent_add hc hd
-
-lemma loc_env [Module.Finite k A] (h : ∀ a : A, ∃ c : k, IsNilpotent (a - algebraMap k A c)) : IsLocalRing (A ⊗[k] Aᵐᵒᵖ) := by
-  have : Module.Finite k Aᵐᵒᵖ := Module.Finite.equiv (opLinearEquiv k)
-  have : Nontrivial (A ⊗[k] Aᵐᵒᵖ) := by
-    apply Module.nontrivial_of_finrank_pos (R := k)
-    rw [Module.finrank_tensorProduct]
-    exact Nat.mul_pos Module.finrank_pos Module.finrank_pos
-  refine .of_isUnit_or_isUnit_one_sub_self fun r => ?_
-  obtain ⟨c, hc⟩ := scalar_nil h r
+lemma loc (k R : Type) [Field k] [CommRing R] [Nontrivial R] [Algebra k R]
+    (h : ∀ x, SN k R x) : IsLocalRing R := by
+  refine IsLocalRing.of_isUnit_or_isUnit_one_sub_self fun x => ?_
+  obtain ⟨c, hc⟩ := h x
   by_cases h0 : c = 0
   · right
-    rw [h0, map_zero, sub_zero] at hc
+    subst h0
+    simp only [map_zero, sub_zero] at hc
     exact hc.isUnit_one_sub
   · left
-    have h1 : IsUnit (algebraMap k (A ⊗[k] Aᵐᵒᵖ) c) := (IsUnit.mk0 c h0).map _
-    have := hc.isUnit_add_left_of_commute h1 (Commute.all _ _)
+    have := hc.isUnit_add_left_of_commute ((IsUnit.mk0 c h0).map (algebraMap k R)) (Commute.all _ _)
     simpa using this
 
-/-- Over a local ring R which is finite over k, the dimension of R divides the dimension of each module with a perfect resolution. -/
-lemma dvd (R : Type) [CommRing R] [IsLocalRing R] [Algebra k R] [Module.Finite k R] (n : ℕ) :
-    ∀ (M : Type) [AddCommGroup M] [Module R M] [Module k M] [IsScalarTower k R M], HasPerfectResolution R n M →
-      Module.finrank k R ∣ Module.finrank k M := by
-  have free : ∀ (P : Type) [AddCommGroup P] [Module R P] [Module k P] [IsScalarTower k R P], Module.Finite R P → Module.Projective R P →
-      Module.finrank k R ∣ Module.finrank k P := by
-    intro P _ _ _ _ h1 h2
-    have : Module.Free R P := Module.free_of_flat_of_isLocalRing
-    exact ⟨_, (Module.finrank_mul_finrank k R P).symm⟩
-  induction n with
-  | zero => intro M _ _ _ _ h; exact free M h.1 h.2
-  | succ n ih =>
-    intro M _ _ _ _ h
-    obtain ⟨P, _, _, f, h1, h2, h3, h4⟩ := h
-    let : Module k P := Module.compHom P (algebraMap k R)
-    have : IsScalarTower k R P := .of_algebraMap_smul fun _ _ => rfl
-    have : Module.Finite k P := Module.Finite.trans R P
-    have e1 := free P h1 h2
-    have e2 := ih (LinearMap.ker f) h4
-    have e3 := LinearMap.finrank_range_add_finrank_ker (f.restrictScalars k)
-    have e4 : LinearMap.range (f.restrictScalars k) = ⊤ := LinearMap.range_eq_top.2 h3
-    rw [e4, finrank_top] at e3
-    have e5 : Module.finrank k (LinearMap.ker (f.restrictScalars k)) = Module.finrank k (LinearMap.ker f) := rfl
-    rw [e5] at e3
-    exact (Nat.dvd_add_left e2).1 (e3 ▸ e1)
-
-lemma local_case (h : ∀ a : A, ∃ c : k, IsNilpotent (a - algebraMap k A c)) (hA : DerivedFullyDualizable k A) :
-    Function.Bijective (algebraMap k A) := by
-  obtain ⟨h1, n, h2⟩ := hA
-  have := loc_env h
-  let : Module k A := inferInstanceAs (Module k A)
-  have : IsScalarTower k (A ⊗[k] Aᵐᵒᵖ) A := .of_algebraMap_smul fun c x => by
-    have e : algebraMap k (A ⊗[k] Aᵐᵒᵖ) c = algebraMap k A c ⊗ₜ[k] (1 : Aᵐᵒᵖ) := rfl
-    rw [e, act (k := k) (A := A)]
-    show algebraMap k A c * x * 1 = _
-    rw [mul_one]; exact (Algebra.smul_def c (x : A)).symm
-  have : Module.Finite k Aᵐᵒᵖ := Module.Finite.equiv (opLinearEquiv k)
-  have h3 := dvd (k := k) (A ⊗[k] Aᵐᵒᵖ) n A h2
-  have h4 : Module.finrank k A = Module.finrank k A := rfl
-  have h5 : Module.finrank k Aᵐᵒᵖ = Module.finrank k A := (opLinearEquiv k).finrank_eq.symm
-  rw [Module.finrank_tensorProduct, h4, h5] at h3
-  have h6 : 0 < Module.finrank k A := Module.finrank_pos
-  have h7 : Module.finrank k A = 1 := by
-    have := Nat.le_of_dvd h6 h3
+lemma part3 (k A : Type) [Field k] [CommRing A] [Nontrivial A] [Algebra k A]
+    (h : ∀ a : A, ∃ c : k, IsNilpotent (a - algebraMap k A c))
+    (hD : DerivedFullyDualizable k A) : Function.Bijective (algebraMap k A) := by
+  obtain ⟨hfin, n, hn⟩ := hD
+  have hE : ∀ x : A ⊗[k] Aᵐᵒᵖ, SN k (A ⊗[k] Aᵐᵒᵖ) x := by
+    intro x
+    induction x using TensorProduct.induction_on with
+    | zero => exact ⟨0, by simp⟩
+    | add x y hx hy => exact hx.add hy
+    | tmul a b =>
+      have h1 : SN k (A ⊗[k] Aᵐᵒᵖ) (a ⊗ₜ 1) :=
+        SN.map (Algebra.TensorProduct.includeLeft : A →ₐ[k] A ⊗[k] Aᵐᵒᵖ) (h a)
+      have h2 : SN k (A ⊗[k] Aᵐᵒᵖ) (1 ⊗ₜ b) := by
+        have hb : SN k Aᵐᵒᵖ b := by
+          obtain ⟨c, j, hc⟩ := h b.unop
+          exact ⟨c, j, unop_injective (by simpa using hc)⟩
+        exact SN.map (Algebra.TensorProduct.includeRight : Aᵐᵒᵖ →ₐ[k] A ⊗[k] Aᵐᵒᵖ) hb
+      have := h1.mul h2
+      simpa using this
+  haveI := loc k _ hE
+  haveI : IsScalarTower k (A ⊗[k] Aᵐᵒᵖ) A := ⟨fun c e x => by
+    induction e using TensorProduct.induction_on with
+    | zero =>
+      have h0 := zero_smul (A ⊗[k] Aᵐᵒᵖ) x
+      rw [smul_zero]
+      exact h0.trans ((congrArg (c • ·) h0).trans (smul_zero c)).symm
+    | add e f he hf => rw [smul_add, add_smul, he, hf, add_smul, smul_add]
+    | tmul a b => rw [TensorProduct.smul_tmul', act, act, smul_mul_assoc]⟩
+  have hd := dvd k (A ⊗[k] Aᵐᵒᵖ) n A hn
+  rw [Module.finrank_tensorProduct, MulOpposite.finrank] at hd
+  have hpos : 0 < Module.finrank k A := Module.finrank_pos
+  have h1 : Module.finrank k A = 1 := by
+    have := Nat.le_of_dvd hpos hd
     nlinarith
-  refine ⟨(algebraMap k A).injective, fun a => ?_⟩
-  obtain ⟨c, hc⟩ := (finrank_eq_one_iff_of_nonzero' (1 : A) one_ne_zero).1 h7 a
-  exact ⟨c, by rw [Algebra.algebraMap_eq_smul_one, hc]⟩
+  exact ⟨(algebraMap k A).injective, fun a => by
+    obtain ⟨c, hc⟩ := (finrank_eq_one_iff_of_nonzero' (1 : A) one_ne_zero).1 h1 a
+    exact ⟨c, by rw [← hc, Algebra.smul_def, mul_one]⟩⟩
 
-end loc
-
-lemma dual_case (k : Type) [Field k] : Module.Finite k (DualNumber k) ∧ ¬ DerivedFullyDualizable k (DualNumber k) := by
+lemma part4 (k : Type) [Field k] : Module.Finite k (DualNumber k) ∧
+    ¬ DerivedFullyDualizable k (DualNumber k) := by
   refine ⟨inferInstanceAs (Module.Finite k (k × k)), fun h => ?_⟩
-  have h1 := local_case (k := k) (A := DualNumber k) (fun a => ⟨a.fst, 2, by
-    ext
-    · simp [pow_two, TrivSqZeroExt.algebraMap_eq_inl]
-    · simp [pow_two, TrivSqZeroExt.algebraMap_eq_inl]⟩) h
-  obtain ⟨c, hc⟩ := h1.2 DualNumber.eps
+  have := part3 k (DualNumber k) (fun a => ⟨a.fst, 2, by
+    rw [pow_two]; ext <;> simp [TrivSqZeroExt.algebraMap_eq_inl]⟩) h
+  obtain ⟨c, hc⟩ := this.2 DualNumber.eps
   have := congrArg TrivSqZeroExt.snd hc
   simp [TrivSqZeroExt.algebraMap_eq_inl] at this
 
-lemma sep_smooth (k A : Type) [Field k] [Ring A] [Algebra k A] (h : UnderivedFullyDualizable k A) : DerivedFullyDualizable k A :=
-  ⟨h.1, 0, diag_finite, h.2⟩
+/-- modules on which the ring acts by a character with an idempotent -/
+lemma projchar (k R K : Type) [Field k] [Ring R] [Algebra k R] [AddCommGroup K] [Module R K]
+    [Module k K] [IsScalarTower k R K] [Module.Finite k K] (χ : R → k) (ε : R)
+    (h1 : ∀ t, t * ε = χ t • ε) (h2 : χ ε = 1) (h : ∀ t (z : K), t • z = χ t • z) :
+    Module.Finite R K ∧ Module.Projective R K := by
+  refine ⟨Module.Finite.of_restrictScalars_finite k R K, ?_⟩
+  let b := Module.finBasis k K
+  let i : K →ₗ[R] (Fin (Module.finrank k K) → R) :=
+    { toFun := fun z j => b.repr z j • ε
+      map_add' := fun x y => by ext j; simp [add_smul]
+      map_smul' := fun t x => by
+        ext j
+        simp [h, h1, mul_smul, mul_comm (χ t)] }
+  let s : (Fin (Module.finrank k K) → R) →ₗ[R] K := Fintype.linearCombination R (fun j => b j)
+  refine Module.Projective.of_split i s ?_
+  ext z
+  simp only [LinearMap.comp_apply, LinearMap.id_apply, s, i, Fintype.linearCombination_apply,
+    LinearMap.coe_mk, AddHom.coe_mk, smul_assoc, h ε, h2, one_smul]
+  exact b.sum_repr z
 
-end OMA.P_mo_374140
+lemma onestep (k R A : Type) [Field k] [Ring R] [Algebra k R] [Module.Finite k R]
+    [AddCommGroup A] [Module R A] (η : R) (hη : η * η = η) (a : A) (ha : η • a = a)
+    (hs : ∀ x : A, ∃ r : R, r • a = x) (χ : R → k) (ε : R)
+    (h1 : ∀ t, t * ε = χ t • ε) (h2 : χ ε = 1)
+    (h : ∀ t z : R, z * η = z → z • a = 0 → t * z = χ t • z) : HasPerfectResolution R 1 A := by
+  let P : Submodule R R := Submodule.span R {η}
+  have hP : ∀ p : P, (p : R) * η = p := by
+    rintro ⟨p, hp⟩
+    obtain ⟨t, rfl⟩ := Submodule.mem_span_singleton.1 hp
+    simp only [smul_eq_mul, mul_assoc, hη]
+  let s : R →ₗ[R] P := LinearMap.toSpanSingleton _ _ ⟨η, Submodule.mem_span_singleton_self _⟩
+  let μ : R →ₗ[R] A := LinearMap.toSpanSingleton _ _ a
+  refine ⟨P, inferInstance, inferInstance, μ ∘ₗ P.subtype, ?_, ?_, ?_, ?_⟩
+  · exact Module.Finite.iff_fg.2 (Submodule.fg_span_singleton _)
+  · refine Module.Projective.of_split P.subtype s ?_
+    refine LinearMap.ext fun p => Subtype.ext ?_
+    exact hP p
+  · intro x
+    obtain ⟨r, hr⟩ := hs x
+    refine ⟨s r, ?_⟩
+    change (r * η) • a = x
+    rw [mul_smul, ha, hr]
+  · let K := LinearMap.ker (μ ∘ₗ P.subtype)
+    haveI : Module.Finite k K := Module.Finite.of_injective
+      ((P.subtype ∘ₗ K.subtype).restrictScalars k)
+      (Subtype.val_injective.comp Subtype.val_injective)
+    refine projchar k R K χ ε h1 h2 fun t z => ?_
+    apply Subtype.ext
+    apply Subtype.ext
+    exact h t _ (hP z.1) z.2
 
-theorem OMA.solution : type_of% @OMA.S_mo_374140.main :=
-  ⟨fun k A _ _ _ => OMA.P_mo_374140.sep_smooth k A,
-    fun _ _ _ hm => ⟨⟨OMA.P_mo_374140.kron_finite, 1, OMA.P_mo_374140.kron_res⟩, OMA.P_mo_374140.kron_res, OMA.P_mo_374140.kron_not hm⟩,
-    fun _ _ _ _ _ _ => OMA.P_mo_374140.local_case,
-    fun k _ => ⟨(OMA.P_mo_374140.dual_case k).1, (OMA.P_mo_374140.dual_case k).2,
-      fun h => (OMA.P_mo_374140.dual_case k).2 (OMA.P_mo_374140.sep_smooth _ _ h)⟩⟩
+variable {k : Type} [Field k] {m : ℕ}
+
+lemma kext {x y : Kronecker k m} (h1 : x.a = y.a) (h2 : x.b = y.b)
+    (h3 : ∀ i, x.v i = y.v i) : x = y := by
+  cases x; cases y; simp only [Kronecker.mk.injEq]; exact ⟨h1, h2, funext h3⟩
+@[simp] lemma mul_a (x y : Kronecker k m) : (x * y).a = x.a * y.a := rfl
+@[simp] lemma mul_b (x y : Kronecker k m) : (x * y).b = x.b * y.b := rfl
+@[simp] lemma mul_v (x y : Kronecker k m) (i) : (x * y).v i = x.a * y.v i + x.v i * y.b := rfl
+@[simp] lemma add_a (x y : Kronecker k m) : (x + y).a = x.a + y.a := rfl
+@[simp] lemma add_b (x y : Kronecker k m) : (x + y).b = x.b + y.b := rfl
+@[simp] lemma add_v (x y : Kronecker k m) (i) : (x + y).v i = x.v i + y.v i := rfl
+@[simp] lemma smul_a (c : k) (y : Kronecker k m) : (c • y).a = c * y.a := rfl
+@[simp] lemma smul_b (c : k) (y : Kronecker k m) : (c • y).b = c * y.b := rfl
+@[simp] lemma smul_v (c : k) (y : Kronecker k m) (i) : (c • y).v i = c * y.v i := rfl
+@[simp] lemma one_a : (1 : Kronecker k m).a = 1 := rfl
+@[simp] lemma one_b : (1 : Kronecker k m).b = 1 := rfl
+@[simp] lemma one_v (i) : (1 : Kronecker k m).v i = 0 := rfl
+@[simp] lemma zero_a : (0 : Kronecker k m).a = 0 := rfl
+@[simp] lemma zero_b : (0 : Kronecker k m).b = 0 := rfl
+@[simp] lemma zero_v (i) : (0 : Kronecker k m).v i = 0 := rfl
+
+def toP : Kronecker k m →ₗ[k] (k × k × (Fin m → k)) where
+  toFun x := (x.a, x.b, x.v)
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+
+lemma kfin : Module.Finite k (Kronecker k m) :=
+  Module.Finite.of_injective (toP (k := k) (m := m)) fun x y h => by
+    cases x; cases y; simpa [toP] using h
+
+abbrev E (k : Type) [Field k] (m : ℕ) := Kronecker k m ⊗[k] (Kronecker k m)ᵐᵒᵖ
+
+def la : Kronecker k m →ₗ[k] k := ⟨⟨fun x => x.a, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+def lb : (Kronecker k m)ᵐᵒᵖ →ₗ[k] k := ⟨⟨fun x => x.unop.b, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+def lv (i : Fin m) : (Kronecker k m)ᵐᵒᵖ →ₗ[k] k :=
+  ⟨⟨fun x => x.unop.v i, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+
+noncomputable def pr (f : Kronecker k m →ₗ[k] k) (g : (Kronecker k m)ᵐᵒᵖ →ₗ[k] k) : E k m →ₗ[k] k :=
+  LinearMap.mul' k k ∘ₗ TensorProduct.map f g
+
+lemma pr_tmul (f : Kronecker k m →ₗ[k] k) (g : (Kronecker k m)ᵐᵒᵖ →ₗ[k] k) (x y) :
+    pr f g (x ⊗ₜ y) = f x * g y := rfl
+
+def u (i : Fin m) : Kronecker k m := ⟨0, 0, Pi.single i 1⟩
+
+lemma notproj (hm : 0 < m) : ¬ Module.Projective (E k m) (Kronecker k m) := by
+  intro hp
+  let μ : E k m →ₗ[E k m] Kronecker k m := LinearMap.toSpanSingleton _ _ 1
+  have hμ : Function.Surjective μ := fun x => ⟨x ⊗ₜ 1, by
+    change ((x ⊗ₜ[k] 1 : E k m) • (1 : Kronecker k m)) = x
+    rw [act]; simp⟩
+  obtain ⟨s, hs⟩ := Module.projective_lifting_property μ LinearMap.id hμ
+  have hs1 : (s 1) • (1 : Kronecker k m) = 1 := LinearMap.congr_fun hs 1
+  let i : Fin m := ⟨0, hm⟩
+  have e1 : ((u i ⊗ₜ 1 : E k m)) * s 1 = (1 ⊗ₜ op (u i) : E k m) * s 1 := by
+    rw [← smul_eq_mul, ← smul_eq_mul, ← map_smul, ← map_smul, act, act]; simp
+  have h1 : ∀ e : E k m, pr la (lv i) ((u i ⊗ₜ 1 : E k m) * e) = 0 := by
+    intro e
+    induction e using TensorProduct.induction_on with
+    | zero => simp
+    | add x y hx hy => rw [mul_add, map_add, hx, hy, add_zero]
+    | tmul x y =>
+      rw [Algebra.TensorProduct.tmul_mul_tmul, pr_tmul]
+      simp [la, u]
+  have h2 : ∀ e : E k m, pr la (lv i) ((1 ⊗ₜ op (u i) : E k m) * e) = (e • (1 : Kronecker k m)).a := by
+    intro e
+    induction e using TensorProduct.induction_on with
+    | zero =>
+      rw [mul_zero, map_zero]
+      exact (congrArg Kronecker.a (zero_smul (E k m) (1 : Kronecker k m))).symm
+    | add x y hx hy => rw [mul_add, map_add, hx, hy, add_smul]; rfl
+    | tmul x y =>
+      rw [Algebra.TensorProduct.tmul_mul_tmul, pr_tmul, act]
+      simp [la, lv, u]
+  have := h1 (s 1)
+  rw [e1, h2, hs1] at this
+  exact one_ne_zero this
+
+def e1 : Kronecker k m := ⟨1, 0, 0⟩
+def e2 : Kronecker k m := ⟨0, 1, 0⟩
+noncomputable def η : E k m := e1 ⊗ₜ op e1 + e2 ⊗ₜ op e2
+def rad (v : Fin m → k) : Kronecker k m := ⟨0, 0, v⟩
+
+lemma η_idem : (η : E k m) * η = η := by
+  have h1 : (e1 * e1 : Kronecker k m) = e1 := by apply kext <;> simp [e1]
+  have h2 : (e2 * e2 : Kronecker k m) = e2 := by apply kext <;> simp [e2]
+  have h3 : (e1 * e2 : Kronecker k m) = 0 := by apply kext <;> simp [e1, e2]
+  have h4 : (e2 * e1 : Kronecker k m) = 0 := by apply kext <;> simp [e1, e2]
+  simp [η, mul_add, add_mul, Algebra.TensorProduct.tmul_mul_tmul, ← op_mul, h1, h2, h3, h4]
+
+lemma η_one : (η : E k m) • (1 : Kronecker k m) = 1 := by
+  rw [η, add_smul, act, act]; apply kext <;> simp [e1, e2]
+
+lemma form (z : E k m) : ∃ p q : Kronecker k m, p.b = 0 ∧ q.a = 0 ∧
+    z * η = e1 ⊗ₜ op p + q ⊗ₜ op e2 := by
+  induction z using TensorProduct.induction_on with
+  | zero => exact ⟨0, 0, rfl, rfl, by simp⟩
+  | add x y hx hy =>
+    obtain ⟨p, q, hp, hq, h⟩ := hx
+    obtain ⟨p', q', hp', hq', h'⟩ := hy
+    refine ⟨p + p', q + q', by simp [hp, hp'], by simp [hq, hq'], ?_⟩
+    rw [add_mul, h, h', op_add, tmul_add, add_tmul]; abel
+  | tmul x y =>
+    refine ⟨x.a • (e1 * y.unop), y.unop.b • (x * e2), by simp [e1], by simp [e2], ?_⟩
+    have h1 : x * e1 = x.a • e1 := by apply kext <;> simp [e1]
+    have h2 : e2 * y.unop = y.unop.b • e2 := by apply kext <;> simp [e2, mul_comm]
+    have h3 : y * op e1 = op (e1 * y.unop) := rfl
+    have h4 : y * op e2 = op (e2 * y.unop) := rfl
+    rw [η, mul_add, Algebra.TensorProduct.tmul_mul_tmul, Algebra.TensorProduct.tmul_mul_tmul,
+      h3, h4, h1, h2, op_smul, op_smul, smul_tmul, tmul_smul, smul_tmul', tmul_smul, smul_tmul']
+
+lemma form2 (z : E k m) (h : z * η = z) (h0 : z • (1 : Kronecker k m) = 0) :
+    ∃ w, z = e1 ⊗ₜ op (rad w) - rad w ⊗ₜ op e2 := by
+  obtain ⟨p, q, hp, hq, hz⟩ := form z
+  rw [h] at hz
+  rw [hz, add_smul, act, act] at h0
+  have ha := congrArg Kronecker.a h0
+  have hb := congrArg Kronecker.b h0
+  have hv := fun i => congrFun (congrArg Kronecker.v h0) i
+  simp [e1, e2, hp, hq] at ha hb hv
+  have hpw : p = rad p.v := by apply kext <;> simp [rad, hp, ha]
+  have hqw : q = -rad p.v := by
+    rw [eq_neg_iff_add_eq_zero]
+    refine kext (by simp [rad, hq]) (by simp [rad, hb]) fun i => ?_
+    rw [add_comm]; exact hv i
+  refine ⟨p.v, ?_⟩
+  rw [sub_eq_add_neg, ← neg_tmul, ← hqw, ← hpw]
+  exact hz
+
+lemma char (t z : E k m) (h : z * η = z) (h0 : z • (1 : Kronecker k m) = 0) :
+    t * z = pr la lb t • z := by
+  obtain ⟨w, rfl⟩ := form2 z h h0
+  clear h h0
+  induction t using TensorProduct.induction_on with
+  | zero => simp
+  | add x y hx hy => rw [add_mul, map_add, hx, hy, add_smul]
+  | tmul x y =>
+    have h1 : x * e1 = x.a • e1 := by apply kext <;> simp [e1]
+    have h2 : y * op e2 = y.unop.b • op e2 := by
+      apply unop_injective; apply kext <;> simp [e2, mul_comm]
+    have h3 : x * rad w = x.a • rad w := by apply kext <;> simp [rad]
+    have h4 : y * op (rad w) = y.unop.b • op (rad w) := by
+      apply unop_injective; apply kext <;> simp [rad, mul_comm]
+    rw [mul_sub, Algebra.TensorProduct.tmul_mul_tmul, Algebra.TensorProduct.tmul_mul_tmul,
+      h1, h2, h3, h4, pr_tmul, smul_sub, smul_tmul_smul, smul_tmul_smul]
+    rfl
+
+lemma res : HasPerfectResolution (E k m) 1 (Kronecker k m) := by
+  haveI : Module.Finite k (Kronecker k m) := kfin
+  refine onestep k (E k m) (Kronecker k m) η η_idem 1 η_one (fun x => ⟨x ⊗ₜ 1, ?_⟩)
+    (pr la lb) (e1 ⊗ₜ op e2) ?_ ?_ char
+  · rw [act]; simp
+  · intro t
+    induction t using TensorProduct.induction_on with
+    | zero => simp
+    | add x y hx hy => rw [add_mul, map_add, hx, hy, add_smul]
+    | tmul x y =>
+      have h1 : x * e1 = x.a • e1 := by apply kext <;> simp [e1]
+      have h2 : y * op e2 = y.unop.b • op e2 := by
+        apply unop_injective; apply kext <;> simp [e2, mul_comm]
+      rw [Algebra.TensorProduct.tmul_mul_tmul, h1, h2, pr_tmul, smul_tmul_smul]
+      rfl
+  · rw [pr_tmul]; simp [la, lb, e1, e2]
+
+end OMA_Helpers
+
+open OMA_Helpers OMA.S_mo_374140 TensorProduct in
+theorem OMA.solution : type_of% @OMA.S_mo_374140.main := by
+  have h1 : ∀ (k A : Type) [Field k] [Ring A] [Algebra k A],
+      UnderivedFullyDualizable k A → DerivedFullyDualizable k A := by
+    intro k A _ _ _ h
+    haveI := h.2
+    exact ⟨h.1, 0, Module.Finite.of_surjective
+      (LinearMap.toSpanSingleton (TensorProduct k A Aᵐᵒᵖ) A 1)
+      (fun x => ⟨x ⊗ₜ[k] 1, by
+        change ((x ⊗ₜ[k] 1 : TensorProduct k A Aᵐᵒᵖ) • (1 : A)) = x
+        rw [act]; simp⟩), h.2⟩
+  refine ⟨h1, ?_, ?_, ?_⟩
+  · intro k _ m hm
+    exact ⟨⟨kfin, 1, res⟩, res, fun h => notproj hm h.2⟩
+  · intro k A _ _ _ _ h hD
+    exact part3 k A h hD
+  · intro k _
+    exact ⟨(part4 k).1, (part4 k).2, fun h => (part4 k).2 (h1 _ _ h)⟩

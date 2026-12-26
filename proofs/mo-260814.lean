@@ -3,76 +3,61 @@ import OMAStatements.S_mo_260814
 open OMA.S_mo_260814
 
 theorem OMA.solution : type_of% @OMA.S_mo_260814.main := by
-  classical
-  intro p _ k _ _ _ _ _
+  intro p hp k field char perfect alg nz
+  let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
   constructor
-  · obtain ⟨ζ, hζ⟩ := HasEnoughRootsOfUnity.exists_primitiveRoot k 5
-    refine ⟨ζ, hζ, ?_⟩
-    intro x hx
-    obtain ⟨hn, hs⟩ := hx
-    have hi : ∃ i, x i ≠ 0 := by
-      by_contra! h
-      exact hn (funext h)
-    obtain ⟨i, hi⟩ := hi
-    refine ⟨⟨i, mul_ne_zero (NeZero.ne (5 : k)) (pow_ne_zero _ hi)⟩, ?_⟩
-    intro a ha ha'
+  · have : NeZero ((5:ℕ) : k) := ⟨by simpa using (NeZero.ne (5 : k))⟩
+    obtain ⟨ζ,hζ⟩ := HasEnoughRootsOfUnity.exists_primitiveRoot k 5
+    refine ⟨ζ,hζ,?_⟩
+    rintro x ⟨nx,eq⟩
+    obtain ⟨i,hi⟩ := Function.ne_iff.mp nx
+    change x i ≠ 0 at hi
+    refine ⟨⟨i,mul_ne_zero (NeZero.ne _) (pow_ne_zero _ hi)⟩,?_⟩
+    intro a ha lt
+    have cop : a.Coprime 5 := by
+      have h : a = 1 ∨ a = 2 ∨ a = 3 ∨ a = 4 := by omega
+      rcases h with rfl | rfl | rfl | rfl <;> decide
+    have h := hζ.pow_of_coprime a cop
     constructor
-    · have hza : (ζ ^ a) ^ 5 = 1 := by
-        rw [← pow_mul, Nat.mul_comm a 5, pow_mul, hζ.pow_eq_one, one_pow]
-      rw [← hs]
-      apply Finset.sum_congr rfl
+    · refine Eq.trans (Finset.sum_congr rfl ?_) eq
       intro j _
-      rw [mul_pow, ← pow_mul, Nat.mul_comm j.val 5, pow_mul, hza, one_pow, one_mul]
-    · intro ⟨c, hc⟩
-      have hp : (ζ ^ a) ^ i.val = c := mul_right_cancel₀ hi (hc i)
-      have hprim : IsPrimitiveRoot (ζ ^ a) 5 :=
-        hζ.pow_of_coprime a ((show Nat.Prime 5 by decide).coprime_iff_not_dvd.mpr
-          (fun h => (Nat.not_le_of_gt ha') (Nat.le_of_dvd ha h))).symm
-      have hj (j : Fin 5) (hne : j ≠ i) : x j = 0 := by
-        by_contra hj
-        have he := (mul_right_cancel₀ hj (hc j)).trans hp.symm
-        exact hne (Fin.ext (hprim.pow_inj j.isLt i.isLt he))
-      have hsum : (∑ j : Fin 5, x j ^ 5) = x i ^ 5 := by
-        apply Finset.sum_eq_single i
-        · intro j _ hji
-          simp [hj j hji]
-        · simp
-      exact (pow_ne_zero 5 hi) (hsum.symm.trans hs)
-  · intro U V _ _ _ _ _ pull tr C _ _ δ E _ red β htr hc hr hb
-    have hu (u : U) : u = 0 := by
-      have hz : pull u = 0 := Subsingleton.elim _ _
-      have h := htr u
-      rw [hz, map_zero] at h
-      exact (smul_eq_zero_iff_right (NeZero.ne (5 : k))).mp h.symm
-    have hp (x : C) (hx : (p : WittVector p k) • x = 0) : x = 0 := by
-      obtain ⟨u, rfl⟩ := (hc x).mp hx
-      rw [hu u, map_zero]
+      rw [mul_pow, ← pow_mul, Nat.mul_comm, pow_mul, h.pow_eq_one, one_pow, one_mul]
+    · rintro ⟨c,hc⟩
+      have z (j : Fin 5) (ne : j ≠ i) : x j = 0 := by
+        by_contra hn
+        have heq := (mul_right_cancel₀ hn (hc j)).trans (mul_right_cancel₀ hi (hc i)).symm
+        exact ne (Fin.ext (h.pow_inj j.isLt i.isLt heq))
+      rw [Finset.sum_eq_single i (fun j _ ne => by rw [z j ne, zero_pow (by decide)])
+        (fun hn => False.elim (hn (Finset.mem_univ _)))] at eq
+      exact pow_ne_zero _ hi eq
+  · intro U V gu mu gv mv vzero pull tr C gc mc δ E ge red β trace crys e1 e2
+    have dR (u : U) : u = 0 := by
+      have h := trace u
+      rw [Subsingleton.elim (pull u) 0, map_zero] at h
+      exact (smul_eq_zero.mp h.symm).resolve_left (NeZero.ne _)
+    have pfree (x : C) (h : (p : WittVector p k) • x = 0) : x = 0 := by
+      obtain ⟨u,rfl⟩ := (crys x).mp h
+      rw [dR u, map_zero]
     constructor
     · intro r hr x hx
-      obtain ⟨n, u, rfl⟩ := IsDiscreteValuationRing.eq_unit_mul_pow_irreducible hr
-        (WittVector.irreducible (k := k) p)
-      rw [mul_smul, ← smul_zero (↑u : WittVector p k)] at hx
-      have hz := u.isUnit.smul_left_cancel.mp hx
-      clear hr hx
+      obtain ⟨n,u,rfl⟩ := IsDiscreteValuationRing.eq_unit_mul_pow_irreducible hr
+        (WittVector.irreducible p)
+      rw [mul_smul, u.isUnit.smul_eq_zero] at hx
+      clear hr
       induction n with
-      | zero => simpa using hz
+      | zero => simpa using hx
       | succ n ih =>
-        rw [pow_succ', mul_smul] at hz
-        exact ih (hp _ hz)
-    · have hfive : ∀ x : ZMod 5, (5 : ℕ) • x = 0 := by
-        intro x
-        rw [nsmul_eq_mul, ZMod.natCast_self, zero_mul]
-      have hf (f : ZMod 5 →+ (@PadicInt 5 ⟨by decide⟩)) : f = 0 := by
-        ext x
-        change f x = 0
-        have hz : (5 : ℕ) • f x = 0 := by rw [← map_nsmul, hfive, map_zero]
-        rw [nsmul_eq_mul] at hz
-        exact (mul_eq_zero.mp hz).resolve_left (Nat.cast_ne_zero.mpr (by decide))
-      let f := AddMonoidHom.id (ZMod 5)
-      refine ⟨β f, ?_, hb.apply_apply_eq_zero f⟩
-      intro hz
-      obtain ⟨g, hg⟩ := (hr f).mp hz
-      rw [hf g, map_zero] at hg
-      have h := DFunLike.congr_fun hg (1 : ZMod 5)
-      have h10 : (1 : ZMod 5) ≠ 0 := by decide
-      exact h10 h.symm
+        rw [pow_succ', mul_smul] at hx
+        exact ih (pfree _ hx)
+    · let id5 := AddMonoidHom.id (ZMod 5)
+      refine ⟨β id5, ?_, (e2 _).mpr ⟨id5,rfl⟩⟩
+      intro zero
+      obtain ⟨f,hf⟩ := (e1 id5).mp zero
+      have fz : f = 0 := by
+        ext z
+        have hz : (5:ℕ) • z = 0 := by rw [nsmul_eq_mul, ZMod.natCast_self, zero_mul]
+        have h := congrArg f hz
+        rw [map_nsmul, map_zero, nsmul_eq_mul] at h
+        exact (mul_eq_zero.mp h).resolve_left (Nat.cast_ne_zero.mpr (by decide))
+      rw [fz, map_zero] at hf
+      exact zero_ne_one (congrArg (fun g : ZMod 5 →+ ZMod 5 => g 1) hf)

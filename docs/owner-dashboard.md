@@ -10,6 +10,7 @@ costs. For anybody else, logged in or not, the address does not exist.
 | Setting | Where | Meaning |
 |---|---|---|
 | `OWNER_DASH` | `cloudflare.config.ts` | `"1"` turns it on; anything else, or nothing: off |
+| `LANDABLE_COUNT` | `cloudflare.config.ts` (not there yet) | `"1"` adds, next to the open pull requests, the proof files that can still arrive on main (`docs/ops-status.md`); "inconnu" while the PR ledger is not known |
 | `oma_private.ops_owner` | database, one private row | who the owner is (`docs/ops-notice.md`); read by `063_owner_session.sql` |
 | `CF_ANALYTICS_TOKEN`, `CF_ACCOUNT_ID`, `CF_ZONE_ID` | Worker secrets | Cloudflare's figures. Without them the page works and says what is missing |
 

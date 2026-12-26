@@ -24,6 +24,8 @@ import { refusal, whyOn } from "@/lib/refusal";
 import { isLate, type Work } from "@/lib/work";
 import { isSaid, SAID } from "@/lib/withdrawcore";
 import { withdrawOn } from "@/lib/workflag";
+import WaitingLine from "@/components/WaitingLine";
+import { waitingCounts, waitingOn } from "@/lib/waitingcore";
 import {
   boardNames, clock, countedAt, DESK_STATES, duration, fileLabel, fillDays, GROUP_KEYS, GROUPS, joinDesks, median, NO_DESK, openedAt, placeOf, pointsBy, proofPage, proofRows, reasonCounts,
   SHOWS, sitePlace, streaks, UNLISTED, waitCtx, waitingOf, waitText, type DeskState, type Group, type ProofRow, type Show, type SiteFile, type Waiting,
@@ -319,6 +321,11 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
   const count = (k: Show) => (k === "all" ? all.length : all.filter((r) => r.show === k).length);
   const unread = [!list ? "open pull requests" : "", !w.profile.ok || !w.profile.value.complete ? "credited proofs" : "", !w.subs.ok ? "pull requests" : !w.subs.value.ledger ? "merged pull requests" : "", mine ? "" : "site files", late && !w.others.ok ? "other pull requests" : ""].filter(Boolean);
   const sent = mine ? mine.counts.waiting + mine.counts.landed + mine.counts.rejected + mine.counts.parked + (mine.counts.withdrawn ?? 0) : 0;
+  // (PROFILE_WAITING) the person's own site files for the line under the figures: those waiting, and the merged ones whose credit is
+  // on its way or on hold (their own page says both, whatever the public profile shows). A file a checking server already
+  // accepted and that waits for its copy on main is not said to be without a verdict: it is left out of the count.
+  const checked = mine?.waiting.filter((f) => (f as { mirrorPending?: boolean }).mirrorPending).length ?? 0;
+  const ownSite: [number, number, number] | null = mine ? [Math.max(0, mine.counts.waiting - checked), mine.counts.owed, mine.counts.held] : null;
   const back = withdrawOn(), mayGo = new Map(back ? mine?.waiting.map((f) => [`s${f.seq}`, f]) : []);
   const desk = w.desk.ok || w.bio.ok ? joinDesks(w.desk.ok ? w.desk.value : NO_DESK, w.bio.ok ? w.bio.value : NO_DESK) : null;
   const sessions = desk ? Object.values(desk.counts).reduce((a, b) => a + b, 0) : 0;
@@ -341,6 +348,7 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
           <Fig v={mine ? n(mine.counts.waiting) : "—"} l="site files waiting" />
           <Fig v={list && w.subs.ok ? n(fix.length) : "—"} l="rejected, still open" />
         </dl>
+        {waitingOn() && <WaitingLine w={waitingCounts(list && w.subs.ok ? items : [], ownSite)} href="#waiting" />}
         <AsOf at={countedAt(w)} />
         {apart.length > 0 && <p className="sub" {...tx("Also on the board as {names}: the name was typed another way there, and is counted apart.", { names: apart.map((r) => `@${r.handle} (${n(r.points)})`).join(", ") })} />}
       </aside>

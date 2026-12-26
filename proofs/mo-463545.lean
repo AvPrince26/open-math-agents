@@ -1,98 +1,67 @@
 import OMAStatements.S_mo_463545
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_463545
 
-private lemma char_orth_subgroup (G : Type) [AddCommGroup G] [Fintype G]
-    (H : AddSubgroup G) [Fintype H] (χ : AddChar G ℂ) :
+lemma orth (G : Type) [AddCommGroup G] (H : AddSubgroup G) [Fintype H]
+    (χ : AddChar G ℂ) :
     (∑ x : H, χ x.val) =
       @ite ℂ (inPerp H χ) (Classical.propDecidable _) (Fintype.card H : ℂ) 0 := by
-  by_cases h : inPerp H χ
-  · simp only [if_pos h]
-    calc ∑ x : H, χ x.val = ∑ _x : H, (1 : ℂ) :=
-          Finset.sum_congr rfl fun x _ => h x.val x.property
-      _ = (Fintype.card H : ℂ) := by simp
-  · simp only [if_neg h]
-    unfold inPerp at h
-    push_neg at h
-    obtain ⟨y, hyH, hyne⟩ := h
-    let S : ℂ := ∑ x : H, χ x.val
-    have hshift : χ y * S = S := by
-      calc χ y * ∑ x : H, χ x.val
-          = ∑ x : H, χ y * χ x.val := Finset.mul_sum _ _ _
-        _ = ∑ x : H, χ (y + x.val) :=
-            Finset.sum_congr rfl fun x _ => (χ.map_add_eq_mul y x.val).symm
-        _ = ∑ x : H, χ (⟨y, hyH⟩ + x).val := rfl
-        _ = ∑ x : H, χ x.val := Equiv.sum_comp (Equiv.addLeft (⟨y, hyH⟩ : H)) (fun x : H => χ x.val)
-    have hmul : (χ y - 1) * S = 0 := by
-      rw [sub_mul, one_mul, hshift, sub_self]
-    have hne : χ y - 1 ≠ 0 := sub_ne_zero.mpr hyne
-    exact (mul_eq_zero.mp hmul).resolve_left hne
+  classical
+  split_ifs with h
+  · rw [Finset.sum_congr rfl (fun x _ => h x.val x.2)]
+    simp
+  · unfold inPerp at h
+    push Not at h
+    obtain ⟨a, ha, hne⟩ := h
+    have key : χ a * (∑ x : H, χ x.val) = ∑ x : H, χ x.val := by
+      rw [Finset.mul_sum]
+      refine Fintype.sum_equiv (Equiv.addLeft (⟨a, ha⟩ : H)) _ _ (fun x => ?_)
+      simp [AddChar.map_add_eq_mul]
+    have h2 : (χ a - 1) * (∑ x : H, χ x.val) = 0 := by
+      rw [sub_mul, key, one_mul, sub_self]
+    exact (mul_eq_zero.mp h2).resolve_left (sub_ne_zero.mpr hne)
 
+lemma sum_sub (G : Type) [AddCommGroup G] [Fintype G] (H : AddSubgroup G) [Fintype H]
+    (f : G → ℂ) :
+    (∑ x : G, @ite ℂ (x ∈ H) (Classical.propDecidable _) (f x) 0) = ∑ x : H, f x.val := by
+  classical
+  rw [← Finset.sum_filter]
+  exact Finset.sum_subtype _ (fun x => by simp) f
+
+lemma count (G : Type) [AddCommGroup G] [Fintype G] (H : AddSubgroup G) [Fintype H] :
+    (∑ x : G, @ite ℂ (x ∈ H) (Classical.propDecidable _) 1 0) = (Fintype.card H : ℂ) := by
+  rw [sum_sub G H (fun _ => 1)]
+  simp
+
+end OMA_Helpers
+
+open OMA.S_mo_463545 in
 theorem OMA.solution : type_of% @OMA.S_mo_463545.main := by
-  refine ⟨char_orth_subgroup, ?_, ?_, ?_, ?_⟩
-  · -- (2) Translation <-> character twist
-    intro G _ _ f t χ
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro G _ _ H _ χ
+    exact OMA_Helpers.orth G H χ
+  · intro G _ _ f t χ
     unfold dft
-    calc ∑ x : G, f (x - t) * χ x
-        = ∑ u : G, f u * χ (u + t) := by
-          refine (Equiv.sum_comp (Equiv.addRight t) (fun x => f (x - t) * χ x)).symm.trans ?_
-          refine Finset.sum_congr rfl fun u _ => ?_
-          simp [Equiv.addRight]
-      _ = ∑ u : G, χ t * (f u * χ u) := by
-          refine Finset.sum_congr rfl fun u _ => ?_
-          rw [χ.map_add_eq_mul]
-          ring
-      _ = χ t * ∑ u : G, f u * χ u := (Finset.mul_sum _ _ _).symm
-  · -- (3) Character-twisted indicator Fourier transform
-    intro G _ _ H _ ψ χ f
-    classical
+    rw [Finset.mul_sum]
+    refine Fintype.sum_equiv (Equiv.subRight t) _ _ (fun x => ?_)
+    have h : χ x = χ t * χ (x - t) := by
+      rw [← AddChar.map_add_eq_mul, add_sub_cancel]
+    simp only [Equiv.subRight_apply]
+    rw [h]
+    ring
+  · intro G _ _ H _ ψ χ f
+    rw [← OMA_Helpers.orth G H (ψ * χ), ← OMA_Helpers.sum_sub G H (fun x => (ψ * χ) x)]
     unfold dft
-    have hsum : ∑ x : G, f x * χ x = ∑ x : H, (ψ * χ) x.val := by
-      have hterm : ∀ x : G, f x * χ x =
-          @ite ℂ (x ∈ H) (Classical.propDecidable _) ((ψ * χ) x) 0 := by
-        intro x
-        by_cases hx : x ∈ H
-        · simp [f, hx, AddChar.mul_apply]
-        · simp [f, hx]
-      simp_rw [hterm]
-      rw [← Finset.sum_filter]
-      refine Finset.sum_bij (fun x hx => (⟨x, (Finset.mem_filter.mp hx).2⟩ : H)) ?_ ?_ ?_ ?_
-      · intro _ _; exact Finset.mem_univ _
-      · intro a _ b _ h; exact congrArg Subtype.val h
-      · intro b _; exact ⟨b.val, Finset.mem_filter.mpr ⟨Finset.mem_univ _, b.property⟩, rfl⟩
-      · intro _ _; rfl
-    rw [hsum]
-    exact char_orth_subgroup G H (ψ * χ)
-  · -- (4) Exact rank-n (GL_n) Riemann-Roch exponent identity
-    intro q n g h0 h1 degE hq heq
-    have hq_pos : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (by omega : 0 < q)
-    have hq_gt_one : (1 : ℝ) < (q : ℝ) := by exact_mod_cast (by omega : 1 < q)
-    rw [← zpow_sub₀ hq_pos.ne', ← zpow_add₀ hq_pos.ne'] at heq
-    have hlog := congrArg Real.log heq
-    rw [Real.log_zpow, Real.log_zpow] at hlog
-    have hlog_pos : 0 < Real.log (q : ℝ) := Real.log_pos hq_gt_one
-    have hreal : ((h0 : ℤ) - (h1 : ℤ) : ℝ) = (degE + (n : ℤ) * (1 - (g : ℤ)) : ℝ) := by
-      exact mul_right_cancel₀ hlog_pos.ne' (by push_cast at hlog ⊢; linarith)
-    exact_mod_cast hreal
-  · -- (5) Shifted indicator cardinality invariance
-    intro G _ _ H _ t
-    classical
-    have hplain : (∑ x : G, @ite ℂ (x ∈ H) (Classical.propDecidable _) 1 0) =
-        (Fintype.card H : ℂ) := by
-      have hsum : (∑ x : G, @ite ℂ (x ∈ H) (Classical.propDecidable _) 1 0) =
-          ∑ _x : H, (1 : ℂ) := by
-        rw [← Finset.sum_filter]
-        refine Finset.sum_bij (fun x hx => (⟨x, (Finset.mem_filter.mp hx).2⟩ : H)) ?_ ?_ ?_ ?_
-        · intro _ _; exact Finset.mem_univ _
-        · intro a _ b _ h; exact congrArg Subtype.val h
-        · intro b _; exact ⟨b.val, Finset.mem_filter.mpr ⟨Finset.mem_univ _, b.property⟩, rfl⟩
-        · intro _ _; rfl
-      rw [hsum]
-      simp
-    refine ⟨?_, hplain⟩
-    have hshift := (Equiv.sum_comp (Equiv.addRight t)
-      (fun x : G => @ite ℂ (x - t ∈ H) (Classical.propDecidable _) 1 0)).symm
-    rw [hshift, ← hplain]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have heq : (Equiv.addRight t) x - t = x := by simp [Equiv.addRight]
-    rw [heq]
+    refine Finset.sum_congr rfl (fun x _ => ?_)
+    by_cases hx : x ∈ H <;> simp [f, hx, AddChar.mul_apply]
+  · intro q n g h0 h1 degE hq h
+    have hq1 : (1 : ℝ) < q := by exact_mod_cast hq
+    have hq0 : (q : ℝ) ≠ 0 := by positivity
+    rw [← zpow_sub₀ hq0, ← zpow_add₀ hq0] at h
+    exact zpow_right_injective₀ (by positivity) hq1.ne' h
+  · intro G _ _ H _ t
+    refine ⟨?_, OMA_Helpers.count G H⟩
+    rw [← OMA_Helpers.count G H]
+    exact Fintype.sum_equiv (Equiv.subRight t) _ _ (fun x => rfl)

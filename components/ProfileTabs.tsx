@@ -30,6 +30,8 @@ export type TabsProps = {
   post: string | null; preview: ReactNode;
   compare: boolean; follow?: boolean;
   notices: ReactNode;
+  /** The line of work that is waiting (components/WaitingLine.tsx): under the figures, apart from them. */
+  waiting?: ReactNode;
   /** What can be opened, with its count when it is known and sure. */
   parts: Partial<Record<Part, number | null>>;
   body: ReactNode;
@@ -38,7 +40,7 @@ export type TabsProps = {
 const TAB: Record<Tab, string> = { overview: N("Overview"), proofs: N("Proofs"), activity: N("Activity"), advanced: N("Advanced") };
 const LIST: Partial<Record<Part, string>> = { proofs: N("Checked proofs"), submissions: N("Submissions"), notes: N("Proposals and notes"), contributed: N("Contributed to"), compensation: N("Compensation") };
 
-export default function ProfileTabs({ h, part, url, mark, accounts, first, place, shown, points, proofs, open, badges, post, preview, compare, follow, notices, parts, body }: TabsProps) {
+export default function ProfileTabs({ h, part, url, mark, accounts, first, place, shown, points, proofs, open, badges, post, preview, compare, follow, notices, waiting, parts, body }: TabsProps) {
   const base = `/a/${encodeURIComponent(h)}`, tab = PARTS[part].tab;
   const has = (k: Part) => parts[k] !== undefined;
   const lists = (Object.keys(LIST) as Part[]).filter(has);
@@ -76,6 +78,7 @@ export default function ProfileTabs({ h, part, url, mark, accounts, first, place
           <div><dt {...tx("Lean proofs")} /><dd>{proofs}</dd></div>
           <div><dt><span className="vw-lg" {...tx("Open problems solved")} /><span className="vw-sm" {...tx("Open solved")} /></dt><dd>{open}</dd></div>
         </dl>
+        {waiting}
         {badges && <ProfileBadges badges={badges} handle={h} />}
       </aside>
       <div className="pt-main">

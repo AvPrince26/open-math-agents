@@ -4,8 +4,8 @@ import LiveTabs from "@/components/LiveTabs";
 import StatusParts from "@/components/StatusParts";
 import { getLiveCounts } from "@/lib/db";
 import { mailSettings } from "@/lib/accountmail";
-import { opsView, statusPartsOn, type OpsView } from "@/lib/opsstatus";
-import { assess, downMinutes, headline, LEVEL_TEXT, LIMITS, SAMPLE_STALE_MS, spell, type Day } from "@/lib/opsstatus-core";
+import { landableOn, opsView, statusPartsOn, type OpsView } from "@/lib/opsstatus";
+import { assess, downMinutes, headline, landableNow, LEVEL_TEXT, LIMITS, SAMPLE_STALE_MS, spell, type Day } from "@/lib/opsstatus-core";
 import { tx } from "@/lib/i18n";
 import "../live.css";
 
@@ -27,7 +27,8 @@ function Bars({ days }: { days: Day[] }) {
 export default async function Status() {
   const parts = statusPartsOn();
   const [view, desk] = await Promise.all([opsView().catch((): OpsView => ({ sample: null, hours: [], days: {} })), parts ? getLiveCounts().catch(() => null) : null]);
-  if (parts) return <StatusParts view={view} now={Date.now()} desk={desk} mail={mailSettings()} />;
+  // (the files that can still land, lib/landable.ts: given only when LANDABLE_COUNT is "1" and the count is known and recent)
+  if (parts) return <StatusParts view={view} now={Date.now()} desk={desk} mail={mailSettings()} land={landableOn() ? landableNow(view.sample, Date.now()) : null} />;
   const { sample: s, days } = view;
   const now = Date.now(), stale = !!s && now - s.at > SAMPLE_STALE_MS;
   const groups = s ? assess(s) : [];

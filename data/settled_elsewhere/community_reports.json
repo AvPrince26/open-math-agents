@@ -9030,6 +9030,17 @@
     "CydeWeys",
     "jswiergo"
    ]
+  },
+  "arxiv-2112.11523": {
+   "reason": "Community review (issue 199521): The statement in `statements/arxiv-2112.11523.lean` formalizes a theorem already proved in Assaf Naor's source paper `arXiv:2112.11523` itself. Source: https://arxiv.org/abs/2112.11523 Verbatim source excerpt (confirmed via web search): - \"In the reverse direction, we prove that every $n$-dimensional normed space $X$ satisfies $e(X)\\ge n^c$, where $c0$ is a universal constant.\" `statements/arxiv-2112.11523.lean` states `∃ c : ℝ, 0 c ∧ ∀ (n : ℕ) (X : Type) ..., Module.finrank ℝ X = n → (n : ℝ) ^ c ≤ extModulus X`, which is that proved result rather than the paper's open isomorphic reverse isoperimetry conjecture. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/arxiv-2112.11523.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/arxiv-2112.11523.lean",
+   "source": "https://arxiv.org/abs/2112.11523",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/199521",
+   "date": "2026-12-26",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ]
   }
  }
 }

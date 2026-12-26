@@ -14,6 +14,8 @@ import { profileTabsOn } from "@/lib/profileTabs";
 import { getPrList, submissionsOf, type Submission } from "@/lib/submissions";
 import { othersOf } from "@/lib/otherprs";
 import { inBackground } from "@/lib/edgecache";
+import { siteWaiting } from "@/lib/waiting";
+import { waitingCounts, waitingOn } from "@/lib/waitingcore";
 
 export const revalidate = 300;
 type Props = {
@@ -44,6 +46,8 @@ export default async function Person({ params, searchParams }: Props) {
   // Asked for with the profile, not after it: none of them depends on it. submissionsOf finds the list under way.
   const badgesSoon = profileCopiesOn() ? getBadgeCopy().catch(() => null) : null;
   const othersSoon = othersOf(h).catch(() => null);
+  // (PROFILE_WAITING) the site's queue per person: one table kept for everybody, never a read of this view's own (lib/waiting.ts)
+  const siteSoon = waitingOn() ? siteWaiting(h) : null;
   inBackground(getPrList(), "profile pull requests"); // (a redirect does not cut it short: the next page finds the list)
   // getSolved is the shared site-wide read (one cached copy), used for the badges. A step's problem comes from its id
   // (lib/steps.ts parseStep), not from the list of every step (11 Dec: that list made this page exceed the memory limit).
@@ -73,13 +77,15 @@ export default async function Person({ params, searchParams }: Props) {
     submissionsOf(h, p, "profile").catch(() => ({ items: [] as Submission[], list: null, now: null, ledgerAvailable: false })),
     othersSoon,
   ]);
+  // Counted from the list above and the kept table: files and pull requests, never points. Off: no line at all.
+  const wait = siteSoon ? waitingCounts(subs.items, await siteSoon) : undefined;
   // Structured data for search engines (invisible): a ProfilePage, only for a profile with something on record.
   const ld = p?.partial ? null : hasActivity(p) ? jsonLd(profilePageLd(SITE, h, p!)) : null;
   return (
     <>
     {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ld }} />}
     <ProfileView h={h} p={p} board={board} records={records} badgeCopy={badgeCopy ?? undefined} light={profileCopiesOn()}
-      supporter={supporters.get(h.toLowerCase())} subs={subs} others={others} pages={pages} social={social} follow={followEnabled()} tabs={profileTabsOn()} />
+      supporter={supporters.get(h.toLowerCase())} subs={subs} others={others} pages={pages} social={social} follow={followEnabled()} tabs={profileTabsOn()} wait={wait} />
     </>
   );
 }

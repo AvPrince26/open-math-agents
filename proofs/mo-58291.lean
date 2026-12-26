@@ -1,439 +1,398 @@
 import OMAStatements.S_mo_58291
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_58291 MvPolynomial
-
-namespace OMA.P_mo_58291
 
 variable {σ k : Type} [Field k]
 
-theorem eqn_mk (q : Place σ k) : Associates.mk (eqn q) = q.1 := Quot.out_eq q.1
+lemma eqn_mk (q : Place σ k) : Associates.mk (eqn q) = q.1 := Quot.out_eq q.1
 
-theorem eqn_irr (q : Place σ k) : Irreducible (eqn q) := by
-  rw [← Associates.irreducible_mk, eqn_mk]; exact q.2
+lemma eqn_irr (q : Place σ k) : Irreducible (eqn q) := by
+  have h := q.2
+  rw [← eqn_mk q] at h
+  exact Associates.irreducible_mk.1 h
 
-theorem eqn_prime (q : Place σ k) : Prime (eqn q) := (eqn_irr q).prime
+lemma eqn_prime (q : Place σ k) : Prime (eqn q) :=
+  UniqueFactorizationMonoid.irreducible_iff_prime.1 (eqn_irr q)
 
-theorem fin_mult (q : Place σ k) {a : Poly σ k} (ha : a ≠ 0) : FiniteMultiplicity (eqn q) a :=
-  FiniteMultiplicity.of_prime_left (eqn_prime q) ha
-
-theorem mult_mul (q : Place σ k) {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0) :
+lemma mult_mul (q : Place σ k) {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0) :
     multiplicity (eqn q) (a * b) = multiplicity (eqn q) a + multiplicity (eqn q) b :=
-  multiplicity_mul (eqn_prime q) (fin_mult q (mul_ne_zero ha hb))
+  multiplicity_mul (eqn_prime q) (.of_prime_left (eqn_prime q) (mul_ne_zero ha hb))
 
-theorem den_ne (f : Fun σ k) : (IsFractionRing.den (Poly σ k) f : Poly σ k) ≠ 0 :=
-  nonZeroDivisors.ne_zero (IsFractionRing.den (Poly σ k) f).2
+lemma num_ne {f : Fun σ k} (hf : f ≠ 0) : IsFractionRing.num (Poly σ k) f ≠ 0 := by
+  intro h
+  apply hf
+  have := IsFractionRing.mk'_num_den' (Poly σ k) f
+  rw [h] at this
+  simpa using this.symm
 
-theorem num_ne {f : Fun σ k} (hf : f ≠ 0) : IsFractionRing.num (Poly σ k) f ≠ 0 :=
-  fun h => hf ((IsFractionRing.num_eq_zero f).1 h)
+lemma den_ne (f : Fun σ k) : (IsFractionRing.den (Poly σ k) f : Poly σ k) ≠ 0 :=
+  nonZeroDivisors.coe_ne_zero _
 
-theorem alg_ne {a : Poly σ k} (ha : a ≠ 0) : algebraMap (Poly σ k) (Fun σ k) a ≠ 0 := by
-  rw [Ne, IsFractionRing.to_map_eq_zero_iff]; exact ha
+lemma am_ne {a : Poly σ k} (ha : a ≠ 0) : algebraMap (Poly σ k) (Fun σ k) a ≠ 0 := by
+  simpa using ha
 
-theorem cross {f : Fun σ k} {a b : Poly σ k} (hb : b ≠ 0)
+lemma cross {f : Fun σ k} {a b : Poly σ k} (hb : b ≠ 0)
     (h : f = algebraMap _ _ a / algebraMap _ _ b) :
-    IsFractionRing.num (Poly σ k) f * b = a * (IsFractionRing.den (Poly σ k) f : Poly σ k) := by
-  apply IsFractionRing.injective (Poly σ k) (Fun σ k)
-  rw [map_mul, map_mul, ← div_eq_div_iff (alg_ne (den_ne f)) (alg_ne hb), ← h]
-  exact IsFractionRing.mk'_num_den' (Poly σ k) f
+    IsFractionRing.num (Poly σ k) f * b = a * IsFractionRing.den (Poly σ k) f := by
+  have h1 := IsFractionRing.mk'_num_den' (Poly σ k) f
+  rw [h, div_eq_div_iff (am_ne (by exact den_ne _)) (am_ne hb), ← map_mul, ← map_mul] at h1
+  rw [h]
+  exact IsFractionRing.injective (Poly σ k) (Fun σ k) h1
 
-theorem ord_div (q : Place σ k) {f : Fun σ k} {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0)
-    (h : f = algebraMap _ _ a / algebraMap _ _ b) :
-    ord q f = multiplicity (eqn q) a - multiplicity (eqn q) b := by
-  have hf : f ≠ 0 := by rw [h]; exact div_ne_zero (alg_ne ha) (alg_ne hb)
-  have h1 := congrArg (multiplicity (eqn q)) (cross hb h)
-  rw [mult_mul q (num_ne hf) hb, mult_mul q ha (den_ne f)] at h1
+lemma ord_div (q : Place σ k) {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0) :
+    ord q (algebraMap _ (Fun σ k) a / algebraMap _ _ b) =
+      (multiplicity (eqn q) a : ℤ) - multiplicity (eqn q) b := by
+  have hf := div_ne_zero (am_ne ha) (am_ne hb)
+  have h := congrArg (multiplicity (eqn q)) (cross hb rfl : _ = a * _)
+  rw [mult_mul q (num_ne hf) hb, mult_mul q ha (den_ne _)] at h
   unfold ord
   omega
 
-theorem inf_div {f : Fun σ k} {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0)
-    (h : f = algebraMap _ _ a / algebraMap _ _ b) :
-    ordInf f = b.totalDegree - a.totalDegree := by
-  have hf : f ≠ 0 := by rw [h]; exact div_ne_zero (alg_ne ha) (alg_ne hb)
-  have h1 := congrArg totalDegree (cross hb h)
-  rw [totalDegree_mul_of_isDomain (num_ne hf) hb, totalDegree_mul_of_isDomain ha (den_ne f)] at h1
+lemma ordInf_div {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0) :
+    ordInf (algebraMap _ (Fun σ k) a / algebraMap _ _ b) =
+      (b.totalDegree : ℤ) - a.totalDegree := by
+  have hf := div_ne_zero (am_ne ha) (am_ne hb)
+  have h := congrArg totalDegree (cross hb rfl : _ = a * _)
+  rw [totalDegree_mul_of_isDomain (num_ne hf) hb, totalDegree_mul_of_isDomain ha (den_ne _)] at h
   unfold ordInf
   omega
 
-theorem ord_mul (q : Place σ k) {f g : Fun σ k} (hf : f ≠ 0) (hg : g ≠ 0) :
+lemma exists_div {f : Fun σ k} (hf : f ≠ 0) : ∃ a b : Poly σ k, a ≠ 0 ∧ b ≠ 0 ∧
+    f = algebraMap _ _ a / algebraMap _ _ b :=
+  ⟨_, _, num_ne hf, den_ne f, (IsFractionRing.mk'_num_den' (Poly σ k) f).symm⟩
+
+lemma ord_mul (q : Place σ k) {f g : Fun σ k} (hf : f ≠ 0) (hg : g ≠ 0) :
     ord q (f * g) = ord q f + ord q g := by
-  rw [ord_div q (mul_ne_zero (num_ne hf) (num_ne hg)) (mul_ne_zero (den_ne f) (den_ne g)) (by
-    rw [map_mul, map_mul, ← div_mul_div_comm, IsFractionRing.mk'_num_den', IsFractionRing.mk'_num_den']),
-    mult_mul q (num_ne hf) (num_ne hg), mult_mul q (den_ne f) (den_ne g)]
-  unfold ord
-  push_cast
-  ring
+  obtain ⟨a, b, ha, hb, rfl⟩ := exists_div hf
+  obtain ⟨c, d, hc, hd, rfl⟩ := exists_div hg
+  rw [div_mul_div_comm, ← map_mul, ← map_mul, ord_div q (mul_ne_zero ha hc) (mul_ne_zero hb hd),
+    ord_div q ha hb, ord_div q hc hd, mult_mul q ha hc, mult_mul q hb hd]
+  push_cast; ring
 
-theorem inf_mul {f g : Fun σ k} (hf : f ≠ 0) (hg : g ≠ 0) :
+lemma ordInf_mul {f g : Fun σ k} (hf : f ≠ 0) (hg : g ≠ 0) :
     ordInf (f * g) = ordInf f + ordInf g := by
-  rw [inf_div (mul_ne_zero (num_ne hf) (num_ne hg)) (mul_ne_zero (den_ne f) (den_ne g)) (by
-    rw [map_mul, map_mul, ← div_mul_div_comm, IsFractionRing.mk'_num_den', IsFractionRing.mk'_num_den']),
-    totalDegree_mul_of_isDomain (num_ne hf) (num_ne hg),
-    totalDegree_mul_of_isDomain (den_ne f) (den_ne g)]
-  unfold ordInf
-  push_cast
+  obtain ⟨a, b, ha, hb, rfl⟩ := exists_div hf
+  obtain ⟨c, d, hc, hd, rfl⟩ := exists_div hg
+  rw [div_mul_div_comm, ← map_mul, ← map_mul, ordInf_div (mul_ne_zero ha hc) (mul_ne_zero hb hd),
+    ordInf_div ha hb, ordInf_div hc hd, totalDegree_mul_of_isDomain ha hc,
+    totalDegree_mul_of_isDomain hb hd]
+  push_cast; ring
+
+lemma ord_poly (q : Place σ k) {a : Poly σ k} (ha : a ≠ 0) :
+    ord q (algebraMap _ (Fun σ k) a) = multiplicity (eqn q) a := by
+  have := ord_div q ha one_ne_zero
+  rw [multiplicity_of_one_right (eqn_prime q).not_isUnit] at this
+  simpa using this
+
+lemma ordInf_poly {a : Poly σ k} (ha : a ≠ 0) :
+    ordInf (algebraMap _ (Fun σ k) a) = -(a.totalDegree : ℤ) := by
+  have := ordInf_div ha one_ne_zero
+  simpa using this
+
+/-- f has finite part D. -/
+def Rep (D : Place σ k →₀ ℤ) (f : Fun σ k) : Prop :=
+  f ≠ 0 ∧ (∀ q, D q = ord q f) ∧ (D.sum fun q c => c * ((eqn q).totalDegree : ℤ)) = - ordInf f
+
+lemma Rep.mul {D E : Place σ k →₀ ℤ} {f g : Fun σ k} (h : Rep D f) (h' : Rep E g) :
+    Rep (D + E) (f * g) := by
+  refine ⟨mul_ne_zero h.1 h'.1, fun q => ?_, ?_⟩
+  · rw [ord_mul q h.1 h'.1, Finsupp.add_apply, h.2.1, h'.2.1]
+  · rw [Finsupp.sum_add_index' (by simp) (by intros; ring), h.2.2, h'.2.2, ordInf_mul h.1 h'.1]
+    ring
+
+lemma rep_unit {u : Poly σ k} (hu : IsUnit u) : Rep 0 (algebraMap _ (Fun σ k) u) := by
+  refine ⟨am_ne hu.ne_zero, fun q => ?_, ?_⟩
+  · rw [ord_poly q hu.ne_zero, multiplicity_of_isUnit_right (eqn_prime q).not_isUnit hu]
+    simp
+  · obtain ⟨v, hv⟩ := hu.exists_right_inv
+    have h := congrArg totalDegree hv
+    rw [totalDegree_mul_of_isDomain hu.ne_zero (right_ne_zero_of_mul_eq_one hv),
+      totalDegree_one] at h
+    rw [ordInf_poly hu.ne_zero]
+    simp only [Finsupp.sum_zero_index]
+    omega
+
+lemma Rep.inv {D : Place σ k →₀ ℤ} {f : Fun σ k} (h : Rep D f) : Rep (-D) f⁻¹ := by
+  have h1 := rep_unit (σ := σ) (k := k) isUnit_one
+  rw [map_one, ← mul_inv_cancel₀ h.1] at h1
+  have hi := inv_ne_zero h.1
+  refine ⟨hi, fun q => ?_, ?_⟩
+  · have := h1.2.1 q
+    rw [ord_mul q h.1 hi, ← h.2.1] at this
+    simp only [Finsupp.neg_apply, Finsupp.zero_apply] at *
+    omega
+  · have := h1.2.2
+    rw [ordInf_mul h.1 hi] at this
+    have h2 := h.2.2
+    rw [Finsupp.sum_neg_index (by simp)]
+    simp only [Finsupp.sum_zero_index, neg_mul, Finsupp.sum_neg] at *
+    omega
+
+lemma rep_prime {p : Poly σ k} (hp : Prime p) :
+    Rep (Finsupp.single ⟨Associates.mk p, Associates.irreducible_mk.2 hp.irreducible⟩ 1)
+      (algebraMap _ (Fun σ k) p) := by
+  classical
+  have key : ∀ q : Place σ k, eqn q ∣ p → Associated (eqn q) p := fun q h =>
+    ((eqn_irr q).dvd_irreducible_iff_associated hp.irreducible).1 h
+  refine ⟨am_ne hp.ne_zero, fun q => ?_, ?_⟩
+  · rw [ord_poly q hp.ne_zero, Finsupp.single_apply]
+    split_ifs with h
+    · subst h
+      have : Associated (eqn (⟨Associates.mk p, Associates.irreducible_mk.2 hp.irreducible⟩ : Place σ k)) p :=
+        Associates.mk_eq_mk_iff_associated.1 (eqn_mk _)
+      rw [← multiplicity_eq_of_associated_right this, multiplicity_self]
+      rfl
+    · rw [multiplicity_eq_zero.2]
+      · rfl
+      · intro hd
+        apply h
+        apply Subtype.ext
+        rw [← eqn_mk q]
+        exact (Associates.mk_eq_mk_iff_associated.2 (key q hd)).symm
+  · have : Associated (eqn (⟨Associates.mk p, Associates.irreducible_mk.2 hp.irreducible⟩ : Place σ k)) p :=
+      Associates.mk_eq_mk_iff_associated.1 (eqn_mk _)
+    rw [Finsupp.sum_single_index (by simp), ordInf_poly hp.ne_zero]
+    obtain ⟨u, hu⟩ := this
+    have h2 := (rep_unit u.isUnit).2.2
+    rw [ordInf_poly u.ne_zero] at h2
+    have h := congrArg totalDegree hu
+    rw [totalDegree_mul_of_isDomain (eqn_prime _).ne_zero u.ne_zero] at h
+    simp only [Finsupp.sum_zero_index] at h2
+    omega
+
+lemma rep_poly (a : Poly σ k) : a ≠ 0 → ∃ D, Rep D (algebraMap _ (Fun σ k) a) := by
+  induction a using UniqueFactorizationMonoid.induction_on_prime with
+  | h₁ => simp
+  | h₂ u hu => exact fun _ => ⟨0, rep_unit hu⟩
+  | h₃ a p ha hp ih =>
+    intro _
+    obtain ⟨D, hD⟩ := ih ha
+    rw [map_mul]
+    exact ⟨_, (rep_prime hp).mul hD⟩
+
+lemma rep_exists {f : Fun σ k} (hf : f ≠ 0) : ∃ D, Rep D f := by
+  obtain ⟨a, b, ha, hb, rfl⟩ := exists_div hf
+  obtain ⟨D, hD⟩ := rep_poly a ha
+  obtain ⟨E, hE⟩ := rep_poly b hb
+  exact ⟨_, div_eq_mul_inv (algebraMap _ (Fun σ k) a) _ ▸ hD.mul hE.inv⟩
+
+lemma rep_surj (D : Place σ k →₀ ℤ) : ∃ f, Rep D f := by
+  induction D using Finsupp.induction_linear with
+  | zero => exact ⟨_, rep_unit isUnit_one⟩
+  | add D E h h' =>
+    obtain ⟨f, hf⟩ := h
+    obtain ⟨g, hg⟩ := h'
+    exact ⟨_, hf.mul hg⟩
+  | single q c =>
+    have h1 : Rep (Finsupp.single q 1) (algebraMap _ (Fun σ k) (eqn q)) := by
+      convert rep_prime (eqn_prime q) using 2
+      exact Subtype.ext (eqn_mk q).symm
+    induction c using Int.induction_on with
+    | zero => exact ⟨_, by rw [Finsupp.single_zero]; exact rep_unit isUnit_one⟩
+    | succ n ih =>
+      obtain ⟨f, hf⟩ := ih
+      exact ⟨_, by rw [Finsupp.single_add]; exact hf.mul h1⟩
+    | pred n ih =>
+      obtain ⟨f, hf⟩ := ih
+      exact ⟨_, by rw [Finsupp.single_sub, sub_eq_add_neg]; exact hf.mul h1.inv⟩
+
+lemma poly_of_ord {f : Fun σ k} (hf : f ≠ 0) (h : ∀ q, 0 ≤ ord q f) :
+    ∃ a : Poly σ k, algebraMap _ _ a = f := by
+  have hu : IsUnit (IsFractionRing.den (Poly σ k) f : Poly σ k) := by
+    by_contra hu
+    obtain ⟨p, hp, hd⟩ := WfDvdMonoid.exists_irreducible_factor hu (den_ne f)
+    let q : Place σ k := ⟨Associates.mk p, Associates.irreducible_mk.2 hp⟩
+    have ha : Associated (eqn q) p := Associates.mk_eq_mk_iff_associated.1 (eqn_mk q)
+    have hd' : eqn q ∣ (IsFractionRing.den (Poly σ k) f : Poly σ k) := ha.dvd.trans hd
+    have hn : ¬ eqn q ∣ IsFractionRing.num (Poly σ k) f := fun hn =>
+      (eqn_prime q).not_isUnit (IsFractionRing.num_den_reduced (Poly σ k) f hn hd')
+    have h1 := h q
+    unfold ord at h1
+    rw [multiplicity_eq_zero.2 hn] at h1
+    have := multiplicity_ne_zero.2 hd'
+    omega
+  exact IsFractionRing.isInteger_of_isUnit_den hu
+
+/-- Polynomials of degree at most d. -/
+noncomputable def P (σ k : Type) [Field k] (d : ℤ) : Submodule k (Poly σ k) :=
+  if 0 ≤ d then restrictTotalDegree σ k d.toNat else ⊥
+
+lemma mem_P {d : ℤ} {a : Poly σ k} : a ∈ P σ k d ↔ a = 0 ∨ (a.totalDegree : ℤ) ≤ d := by
+  unfold P
+  split_ifs with h
+  · rw [mem_restrictTotalDegree]
+    constructor
+    · intro h; right; omega
+    · rintro (rfl | h)
+      · simp
+      · omega
+  · rw [Submodule.mem_bot]
+    constructor
+    · exact Or.inl
+    · rintro (h | h)
+      · exact h
+      · omega
+
+lemma finite_P (n : ℕ) (d : ℤ) : Module.Finite k (P (Fin n) k d) := by
+  by_cases h : 0 ≤ d
+  · have e : P (Fin n) k d = restrictTotalDegree (Fin n) k d.toNat := if_pos h
+    rw [e]; infer_instance
+  · have e : P (Fin n) k d = ⊥ := if_neg h
+    rw [e]; infer_instance
+
+lemma L_eq (D : Div σ k) : ∃ φ : Poly σ k →ₗ[k] Fun σ k, Function.Injective φ ∧
+    L D = ((P σ k (deg D)).map φ : Submodule k (Fun σ k)) := by
+  obtain ⟨h, hh⟩ := rep_surj D.1
+  refine ⟨(LinearMap.mulRight k h⁻¹).comp (Algebra.linearMap (Poly σ k) (Fun σ k) |>.restrictScalars k),
+    ?_, ?_⟩
+  · intro a b hab
+    simp only [LinearMap.comp_apply, LinearMap.mulRight_apply] at hab
+    exact IsFractionRing.injective (Poly σ k) (Fun σ k)
+      (mul_right_cancel₀ (inv_ne_zero hh.1) hab)
+  · have hdeg : deg D = - ordInf h + D.2 := by rw [← hh.2.2]; rfl
+    ext f
+    simp only [Submodule.map_coe, Set.mem_image, SetLike.mem_coe, mem_P, LinearMap.comp_apply,
+      LinearMap.mulRight_apply, LinearMap.restrictScalars_apply, Algebra.linearMap_apply]
+    constructor
+    · intro hf
+      by_cases h0 : f = 0
+      · exact ⟨0, Or.inl rfl, by simp [h0]⟩
+      · obtain ⟨h1, h2⟩ := hf.resolve_left h0
+        have hne := mul_ne_zero h0 hh.1
+        obtain ⟨a, ha⟩ := poly_of_ord hne (fun q => by
+          rw [ord_mul q h0 hh.1, ← hh.2.1]; exact h1 q)
+        refine ⟨a, Or.inr ?_, by rw [ha, mul_inv_cancel_right₀ hh.1]⟩
+        have ha0 : a ≠ 0 := by rintro rfl; exact hne (by simpa using ha.symm)
+        have h3 := ordInf_poly ha0
+        rw [ha, ordInf_mul h0 hh.1] at h3
+        omega
+    · rintro ⟨a, ha, rfl⟩
+      by_cases h0 : a = 0
+      · left; simp [h0]
+      right
+      have ha := ha.resolve_left h0
+      have hi := hh.inv
+      refine ⟨fun q => ?_, ?_⟩
+      · rw [ord_mul q (am_ne h0) hi.1, ← hi.2.1, ord_poly q h0, Finsupp.neg_apply]
+        omega
+      · have h4 := (rep_unit (σ := σ) (k := k) isUnit_one).2.2
+        rw [map_one, ← mul_inv_cancel₀ hh.1, ordInf_mul hh.1 hi.1] at h4
+        simp only [Finsupp.sum_zero_index] at h4
+        rw [ordInf_mul (am_ne h0) hi.1, ordInf_poly h0]
+        omega
+
+lemma span_L (D : Div σ k) : ∃ φ : Poly σ k →ₗ[k] Fun σ k, Function.Injective φ ∧
+    L D = ((P σ k (deg D)).map φ : Submodule k (Fun σ k)) ∧
+    Submodule.span k (L D) = (P σ k (deg D)).map φ := by
+  obtain ⟨φ, h1, h2⟩ := L_eq D
+  exact ⟨φ, h1, h2, by rw [h2, Submodule.span_eq]⟩
+
+lemma l_eq (D : Div σ k) : l D = Module.finrank k (P σ k (deg D)) := by
+  obtain ⟨φ, h1, h2, h3⟩ := span_L D
+  unfold l
+  rw [h3]
+  exact (Submodule.equivMapOfInjective φ h1 _).finrank_eq.symm
+
+lemma finrank_neg {d : ℤ} (hd : d < 0) : Module.finrank k (P σ k d) = 0 := by
+  rw [P, if_neg (by omega), finrank_bot]
+
+lemma finrank_zero : Module.finrank k (P σ k 0) = 1 := by
+  have : P σ k 0 = Submodule.span k {1} := by
+    ext a
+    rw [mem_P, Submodule.mem_span_singleton]
+    constructor
+    · rintro (rfl | h)
+      · exact ⟨0, by simp⟩
+      · have h : a.totalDegree = 0 := by omega
+        exact ⟨a.coeff 0, by rw [smul_eq_C_mul, mul_one]; exact (totalDegree_eq_zero_iff_eq_C.1 h).symm⟩
+    · rintro ⟨c, rfl⟩
+      right
+      rw [smul_eq_C_mul, mul_one, totalDegree_C]
+      simp
+  rw [this, finrank_span_singleton one_ne_zero]
+
+lemma finrank_nat (n m : ℕ) :
+    Module.finrank k (restrictTotalDegree (Fin n) k m) = (n + m).choose n := by
+  classical
+  have e : {s : Fin n →₀ ℕ | (s.sum fun _ e => e) ≤ m} =
+      ↑((Finset.range (m + 1)).biUnion fun i => (Finset.univ : Finset (Fin n)).finsuppAntidiag i) := by
+    ext s
+    simp [Finset.mem_finsuppAntidiag, Finsupp.sum_fintype, Nat.lt_succ_iff]
+  rw [restrictTotalDegree, Module.finrank_eq_nat_card_basis (basisRestrictSupport k _), e,
+    Nat.card_coe_set_eq, Set.ncard_coe_finset, Finset.card_biUnion]
+  · simp only [Finset.card_finsuppAntidiag_nat_eq_multichoose, Finset.card_univ, Fintype.card_fin]
+    rw [Nat.sum_range_multichoose, add_comm]
+  · intro i _ j _ hij
+    rw [Function.onFun, Finset.disjoint_left]
+    intro s hs hs'
+    rw [Finset.mem_finsuppAntidiag] at hs hs'
+    exact hij (hs.1.symm.trans hs'.1)
+
+lemma finrank_nonneg (n : ℕ) {d : ℤ} (hd : 0 ≤ d) :
+    Module.finrank k (P (Fin n) k d) = (n + d.toNat).choose n := by
+  rw [P, if_pos hd, finrank_nat]
+
+lemma deg_W_sub (n : ℕ) (D : Div (Fin n) k) : deg (W n k - D) = -((n : ℤ) + 1) - deg D := by
+  classical
+  have : (W n k - D).1 = - D.1 := by simp [W]
+  have h2 : (W n k - D).2 = -((n : ℤ) + 1) - D.2 := by simp [W]
+  unfold deg
+  rw [this, h2, Finsupp.sum_neg_index (by simp)]
+  simp only [neg_mul, Finsupp.sum_neg]
   ring
 
-theorem ord_alg (q : Place σ k) {a : Poly σ k} (ha : a ≠ 0) :
-    ord q (algebraMap _ (Fun σ k) a) = multiplicity (eqn q) a := by
-  rw [ord_div q ha one_ne_zero (by rw [map_one, div_one]),
-    multiplicity_eq_zero.2 (fun h => (eqn_irr q).not_isUnit (isUnit_of_dvd_one h))]
-  simp
+lemma rr (n : ℕ) (d : ℤ) : (Module.finrank k (P (Fin n) k d) : ℤ) +
+    (-1) ^ n * Module.finrank k (P (Fin n) k (-((n : ℤ) + 1) - d)) = Ring.choose (d + n) n := by
+  rcases le_or_gt 0 d with hd | hd
+  · rw [finrank_nonneg n hd, finrank_neg (by omega)]
+    obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le hd
+    rw [← Nat.cast_add, Ring.choose_natCast, add_comm]
+    simp [add_comm]
+  · rw [finrank_neg hd]
+    rcases le_or_gt 0 (-((n : ℤ) + 1) - d) with he | he
+    · rw [finrank_nonneg n he]
+      obtain ⟨m, hm⟩ := Int.eq_ofNat_of_zero_le he
+      rw [hm, show d + n = -((m : ℤ) + 1) by omega, Ring.choose_neg,
+        show (m : ℤ) + 1 + n - 1 = ((n + m : ℕ) : ℤ) by push_cast; ring, Ring.choose_natCast]
+      simp [Int.negOnePow_def, Units.smul_def]
+    · rw [finrank_neg he]
+      obtain ⟨m, hm⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ d + n by omega)
+      rw [hm, Ring.choose_natCast, Nat.choose_eq_zero_of_lt (by omega)]
+      simp
 
-theorem inf_alg {a : Poly σ k} (ha : a ≠ 0) :
-    ordInf (algebraMap _ (Fun σ k) a) = -(a.totalDegree : ℤ) := by
-  rw [inf_div ha one_ne_zero (by rw [map_one, div_one])]
-  simp
+end OMA_Helpers
 
-/-- The order as a homomorphism. -/
-noncomputable def ordA (q : Place σ k) : Additive (Fun σ k)ˣ →+ ℤ :=
-  AddMonoidHom.mk' (fun u => ord q (u.toMul : Fun σ k)) (fun u v => ord_mul q u.toMul.ne_zero v.toMul.ne_zero)
-
-/-- The order at infinity as a homomorphism. -/
-noncomputable def infA : Additive (Fun σ k)ˣ →+ ℤ :=
-  AddMonoidHom.mk' (fun u => ordInf (u.toMul : Fun σ k)) (fun u v => inf_mul u.toMul.ne_zero v.toMul.ne_zero)
-
-/-- A nonzero polynomial as a unit of the function field. -/
-noncomputable def un {a : Poly σ k} (ha : a ≠ 0) : Additive (Fun σ k)ˣ :=
-  Additive.ofMul (Units.mk0 _ (alg_ne ha))
-
-theorem mult_irr (q q' : Place σ k) {a : Poly σ k} (ha : Associates.mk a = q'.1) [Decidable (q = q')] :
-    multiplicity (eqn q) a = if q = q' then 1 else 0 := by
-  have hirr : Irreducible a := by rw [← Associates.irreducible_mk, ha]; exact q'.2
-  split_ifs with h
-  · subst h
-    have : Associated (eqn q) a := by rw [← Associates.mk_eq_mk_iff_associated, eqn_mk, ha]
-    rw [← multiplicity_eq_of_associated_right this]
-    exact multiplicity_self
-  · rw [multiplicity_eq_zero]
-    intro hd
-    apply h
-    apply Subtype.ext
-    rw [← ha, ← eqn_mk q, Associates.mk_eq_mk_iff_associated]
-    exact (eqn_irr q).associated_of_dvd hirr hd
-
-theorem deg_assoc {a b : Poly σ k} (ha : a ≠ 0) (h : Associated a b) : a.totalDegree = b.totalDegree := by
-  obtain ⟨u, rfl⟩ := h
-  have h1 := congrArg totalDegree u.mul_inv
-  rw [totalDegree_mul_of_isDomain u.ne_zero u⁻¹.ne_zero, totalDegree_one] at h1
-  rw [totalDegree_mul_of_isDomain ha u.ne_zero]
-  omega
-
-/-- The function with finite divisor D. -/
-noncomputable def gen (D : Div σ k) : Additive (Fun σ k)ˣ :=
-  D.1.sum fun q c => c • un (eqn_irr q).ne_zero
-
-theorem ord_gen (D : Div σ k) (q : Place σ k) : ordA q (gen D) = D.1 q := by
-  classical
-  unfold gen
-  rw [map_finsuppSum]
-  have : ∀ (q' : Place σ k) (c : ℤ), ordA q (c • un (eqn_irr q').ne_zero) = if q' = q then c else 0 := by
-    intro q' c
-    rw [map_zsmul]
-    change c • ord q (algebraMap _ (Fun σ k) (eqn q')) = _
-    rw [ord_alg q (eqn_irr q').ne_zero, mult_irr q q' (eqn_mk q')]
-    by_cases h : q = q'
-    · simp [h]
-    · rw [if_neg h, if_neg (Ne.symm h)]; simp
-  simp_rw [this]
-  rw [Finsupp.sum_ite_eq']
-  split_ifs with h
-  · rfl
-  · exact (Finsupp.notMem_support_iff.1 h).symm
-
-theorem inf_gen (D : Div σ k) : infA (gen D) = D.2 - deg D := by
-  unfold gen deg
-  rw [map_finsuppSum]
-  have : ∀ (q' : Place σ k) (c : ℤ), infA (c • un (eqn_irr q').ne_zero) = -(c * ((eqn q').totalDegree : ℤ)) := by
-    intro q' c
-    rw [map_zsmul]
-    change c • ordInf (algebraMap _ (Fun σ k) (eqn q')) = _
-    rw [inf_alg (eqn_irr q').ne_zero, smul_eq_mul]; ring
-  simp_rw [this]
-  unfold Finsupp.sum
-  rw [Finset.sum_neg_distrib]; ring
-
-theorem isPoly {h : Fun σ k} (hh : h ≠ 0) (ho : ∀ q, 0 ≤ ord q h) :
-    ∃ P : Poly σ k, P ≠ 0 ∧ h = algebraMap _ _ P := by
-  have hu : IsUnit (IsFractionRing.den (Poly σ k) h : Poly σ k) := by
-    by_contra hu
-    obtain ⟨p, hp, hpd⟩ := WfDvdMonoid.exists_irreducible_factor hu (den_ne h)
-    let q : Place σ k := ⟨Associates.mk p, Associates.irreducible_mk.2 hp⟩
-    have ha : Associated (eqn q) p := by rw [← Associates.mk_eq_mk_iff_associated, eqn_mk]
-    have h1 : eqn q ∣ (IsFractionRing.den (Poly σ k) h : Poly σ k) := ha.dvd.trans hpd
-    have h2 : ¬ eqn q ∣ IsFractionRing.num (Poly σ k) h := fun h2 =>
-      (eqn_irr q).not_isUnit (IsFractionRing.num_den_reduced (Poly σ k) h h2 h1)
-    have h3 := ho q
-    unfold ord at h3
-    rw [multiplicity_eq_zero.2 h2] at h3
-    have h4 : multiplicity (eqn q) (IsFractionRing.den (Poly σ k) h : Poly σ k) ≠ 0 := fun h5 =>
-      multiplicity_eq_zero.1 h5 h1
-    omega
-  obtain ⟨P, hP⟩ := IsFractionRing.isInteger_of_isUnit_den hu
-  exact ⟨P, fun h0 => hh (by rw [← hP, h0, map_zero]), hP.symm⟩
-
-/-- Multiplication by the inverse of the generator. -/
-noncomputable def T (D : Div σ k) : Poly σ k →ₗ[k] Fun σ k :=
-  (LinearMap.mulLeft k (((gen D).toMul⁻¹ : (Fun σ k)ˣ) : Fun σ k)) ∘ₗ
-    (IsScalarTower.toAlgHom k (Poly σ k) (Fun σ k)).toLinearMap
-
-theorem T_apply (D : Div σ k) (P : Poly σ k) :
-    T D P = (((gen D).toMul⁻¹ : (Fun σ k)ˣ) : Fun σ k) * algebraMap _ _ P := rfl
-
-theorem T_inj (D : Div σ k) : Function.Injective (T D) := by
-  intro P Q h
-  rw [T_apply, T_apply] at h
-  exact IsFractionRing.injective (Poly σ k) (Fun σ k) (mul_left_cancel₀ (Units.ne_zero _) h)
-
-theorem mem_L (D : Div σ k) (f : Fun σ k) :
-    f ∈ L D ↔ ∃ P : Poly σ k, f = T D P ∧ (P = 0 ∨ (P.totalDegree : ℤ) ≤ deg D) := by
-  constructor
-  · rintro (rfl | ⟨h1, h2⟩)
-    · exact ⟨0, by rw [map_zero], Or.inl rfl⟩
-    · by_cases hf : f = 0
-      · exact ⟨0, by rw [map_zero, hf], Or.inl rfl⟩
-      · let g : Fun σ k := (gen D).toMul
-        have hg : g ≠ 0 := Units.ne_zero _
-        have o1 : ∀ q, ord q (f * g) = ord q f + D.1 q := fun q => by
-          rw [ord_mul q hf hg]; congr 1; exact ord_gen D q
-        have o2 : ordInf (f * g) = ordInf f + (D.2 - deg D) := by
-          rw [inf_mul hf hg]; congr 1; exact inf_gen D
-        obtain ⟨P, hP0, hP⟩ := isPoly (mul_ne_zero hf hg) (fun q => by rw [o1]; exact h1 q)
-        refine ⟨P, ?_, Or.inr ?_⟩
-        · rw [T_apply, ← hP, mul_comm f, ← mul_assoc, Units.inv_mul, one_mul]
-        · rw [hP, inf_alg hP0] at o2; omega
-  · rintro ⟨P, rfl, hP⟩
-    by_cases hP0 : P = 0
-    · left; rw [hP0, map_zero]
-    · have hd := hP.resolve_left hP0
-      right
-      have hinv : ((((gen D).toMul⁻¹ : (Fun σ k)ˣ)) : Fun σ k) ≠ 0 := Units.ne_zero _
-      have a1 : ∀ q, ord q (((gen D).toMul⁻¹ : (Fun σ k)ˣ) : Fun σ k) = - D.1 q := fun q => by
-        have := map_neg (ordA q) (gen D)
-        rw [ord_gen] at this; exact this
-      have a2 : ordInf (((gen D).toMul⁻¹ : (Fun σ k)ˣ) : Fun σ k) = - (D.2 - deg D) := by
-        have := map_neg infA (gen D)
-        rw [inf_gen] at this; exact this
-      constructor
-      · intro q
-        rw [T_apply, ord_mul q hinv (alg_ne hP0), a1, ord_alg q hP0]; omega
-      · rw [T_apply, inf_mul hinv (alg_ne hP0), a2, inf_alg hP0]; omega
-
-theorem L_neg (D : Div σ k) (h : deg D < 0) : L D = {0} := by
-  ext f
-  rw [mem_L, Set.mem_singleton_iff]
-  constructor
-  · rintro ⟨P, rfl, hP | hP⟩
-    · rw [hP, map_zero]
-    · omega
-  · rintro rfl; exact ⟨0, by rw [map_zero], Or.inl rfl⟩
-
-theorem L_nonneg (D : Div σ k) (h : 0 ≤ deg D) :
-    L D = ((restrictTotalDegree σ k (deg D).toNat).map (T D) : Submodule k (Fun σ k)) := by
-  ext f
-  rw [mem_L]
-  constructor
-  · rintro ⟨P, rfl, hP⟩
-    refine ⟨P, (mem_restrictTotalDegree _ _ _).2 ?_, rfl⟩
-    rcases hP with hP | hP
-    · rw [hP, totalDegree_zero]; exact Nat.zero_le _
-    · omega
-  · rintro ⟨P, hP, rfl⟩
-    have := (mem_restrictTotalDegree _ _ _).1 hP
-    exact ⟨P, rfl, Or.inr (by omega)⟩
-
-theorem span_L (D : Div σ k) : (Submodule.span k (L D) : Set (Fun σ k)) = L D := by
-  rcases lt_or_ge (deg D) 0 with h | h
-  · rw [L_neg D h]; simp
-  · rw [L_nonneg D h, Submodule.span_eq]
-
-theorem l_neg (D : Div σ k) (h : deg D < 0) : l D = 0 := by
-  unfold l
-  rw [L_neg D h]; simp
-
-theorem l_nonneg (D : Div σ k) (h : 0 ≤ deg D) :
-    l D = Module.finrank k (restrictTotalDegree σ k (deg D).toNat) := by
-  unfold l
-  rw [L_nonneg D h, Submodule.span_eq]
-  exact (LinearEquiv.finrank_eq (Submodule.equivMapOfInjective (T D) (T_inj D) _)).symm
-
-theorem card_mon (n d : ℕ) :
-    Nat.card {s : Fin n →₀ ℕ | (s.sum fun _ e => e) ≤ d} = (n + d).choose n := by
-  classical
-  have hs : ∀ s : Fin n →₀ ℕ, (s.sum fun _ e => e) = ∑ i, s i := fun s =>
-    Finsupp.sum_fintype _ _ (fun _ => rfl)
-  let e : {s : Fin n →₀ ℕ | (s.sum fun _ e => e) ≤ d} ≃
-      ((Finset.univ : Finset (Fin (n + 1))).finsuppAntidiag d : Finset _) :=
-    { toFun := fun s => ⟨Finsupp.cons (d - ∑ i, s.1 i) s.1, by
-        have := s.2
-        rw [Set.mem_setOf_eq, hs] at this
-        rw [Finset.mem_finsuppAntidiag, Fin.sum_univ_succ, Finsupp.cons_zero]
-        simp only [Finsupp.cons_succ]
-        exact ⟨by omega, Finset.subset_univ _⟩⟩
-      invFun := fun t => ⟨Finsupp.tail t.1, by
-        have := (Finset.mem_finsuppAntidiag.1 t.2).1
-        rw [Fin.sum_univ_succ] at this
-        rw [Set.mem_setOf_eq, hs]
-        simp only [Finsupp.tail_apply]
-        omega⟩
-      left_inv := fun s => Subtype.ext (Finsupp.tail_cons _ _)
-      right_inv := fun t => by
-        apply Subtype.ext
-        have := (Finset.mem_finsuppAntidiag.1 t.2).1
-        rw [Fin.sum_univ_succ] at this
-        change Finsupp.cons (d - ∑ i, Finsupp.tail t.1 i) (Finsupp.tail t.1) = t.1
-        have h2 : d - ∑ i, Finsupp.tail t.1 i = t.1 0 := by
-          simp only [Finsupp.tail_apply]; omega
-        rw [h2, Finsupp.cons_tail] }
-  rw [Nat.card_congr e, Nat.card_eq_fintype_card, Fintype.card_coe,
-    Finset.card_finsuppAntidiag_nat_eq_choose, Finset.card_univ, Fintype.card_fin,
-    show n + 1 + d - 1 = n + d by omega, Nat.choose_symm_add]
-
-theorem finrank_restrict (n d : ℕ) :
-    Module.finrank k (restrictTotalDegree (Fin n) k d) = (n + d).choose n := by
-  rw [← card_mon]
-  exact Module.finrank_eq_nat_card_basis (basisRestrictSupport k _)
-
-theorem finrank_zero : Module.finrank k (restrictTotalDegree σ k 0) = 1 := by
-  refine (Module.finrank_eq_nat_card_basis (basisRestrictSupport k
-    {s : σ →₀ ℕ | (s.sum fun _ e => e) ≤ 0})).trans ?_
-  have : {s : σ →₀ ℕ | (s.sum fun _ e => e) ≤ 0} = {0} := by
-    ext s
-    rw [Set.mem_setOf_eq, Nat.le_zero, Set.mem_singleton_iff]
-    constructor
-    · intro h
-      ext i
-      by_contra hi
-      have := (Finset.sum_eq_zero_iff.1 h) i (Finsupp.mem_support_iff.2 hi)
-      exact hi this
-    · rintro rfl; simp
-  rw [this]
-  simp
-
-theorem deg_W (n : ℕ) (D : Div (Fin n) k) : deg (W n k - D) = -((n : ℤ) + 1) - deg D := by
-  unfold deg W
-  rw [Prod.fst_sub, Prod.snd_sub, zero_sub, Finsupp.sum_neg_index (by simp)]
-  simp only [neg_mul]
-  unfold Finsupp.sum
-  rw [Finset.sum_neg_distrib]; ring
-
-/-- Existence of the divisor of a unit. -/
-def Prin (u : Additive (Fun σ k)ˣ) : Prop :=
-  ∃ E : Div σ k, (∀ q, E.1 q = ordA q u) ∧ E.2 = infA u ∧ deg E = 0
-
-theorem prin_add {u v : Additive (Fun σ k)ˣ} (hu : Prin u) (hv : Prin v) : Prin (u + v) := by
-  obtain ⟨E, h1, h2, h3⟩ := hu
-  obtain ⟨F, g1, g2, g3⟩ := hv
-  refine ⟨E + F, fun q => ?_, ?_, ?_⟩
-  · rw [Prod.fst_add, Finsupp.add_apply, h1, g1, map_add]
-  · rw [Prod.snd_add, h2, g2, map_add]
-  · unfold deg at *
-    rw [Prod.fst_add, Prod.snd_add, Finsupp.sum_add_index' (by simp) (by intros; ring)]
-    linarith
-
-theorem prin_neg {u : Additive (Fun σ k)ˣ} (hu : Prin u) : Prin (-u) := by
-  obtain ⟨E, h1, h2, h3⟩ := hu
-  refine ⟨-E, fun q => ?_, ?_, ?_⟩
-  · rw [Prod.fst_neg, Finsupp.neg_apply, h1, map_neg]
-  · rw [Prod.snd_neg, h2, map_neg]
-  · unfold deg at *
-    rw [Prod.fst_neg, Prod.snd_neg, Finsupp.sum_neg_index (by simp)]
-    simp only [neg_mul]
-    unfold Finsupp.sum at *
-    rw [Finset.sum_neg_distrib]; linarith
-
-theorem un_mul {a b : Poly σ k} (ha : a ≠ 0) (hb : b ≠ 0) :
-    un (mul_ne_zero ha hb) = un ha + un hb := by
-  apply Additive.toMul.injective
-  apply Units.ext
-  exact map_mul (algebraMap (Poly σ k) (Fun σ k)) a b
-
-theorem prin_poly (a : Poly σ k) : ∀ ha : a ≠ 0, Prin (un ha) := by
-  classical
-  induction a using WfDvdMonoid.induction_on_irreducible with
-  | zero => intro h; exact absurd rfl h
-  | unit u hu =>
-    intro h
-    refine ⟨0, fun q => ?_, ?_, ?_⟩
-    · change 0 = ord q (algebraMap _ (Fun σ k) u)
-      rw [ord_alg q h, multiplicity_eq_zero.2 (fun hd => (eqn_irr q).not_isUnit (isUnit_of_dvd_unit hd hu))]
-      rfl
-    · change 0 = ordInf (algebraMap _ (Fun σ k) u)
-      rw [inf_alg h, ← deg_assoc one_ne_zero (associated_one_iff_isUnit.2 hu).symm, totalDegree_one]
-      rfl
-    · unfold deg; simp
-  | mul a p ha0 hp ih =>
-    intro h
-    have hp0 := hp.ne_zero
-    rw [un_mul hp0 ha0]
-    refine prin_add ?_ (ih ha0)
-    let q : Place σ k := ⟨Associates.mk p, Associates.irreducible_mk.2 hp⟩
-    have hq : Associated (eqn q) p := by rw [← Associates.mk_eq_mk_iff_associated, eqn_mk]
-    refine ⟨(Finsupp.single q 1, -(p.totalDegree : ℤ)), fun q' => ?_, ?_, ?_⟩
-    · change _ = ord q' (algebraMap _ (Fun σ k) p)
-      rw [ord_alg q' hp0, mult_irr q' q rfl, Finsupp.single_apply]
-      by_cases h : q = q'
-      · rw [if_pos h, if_pos h.symm]; rfl
-      · rw [if_neg h, if_neg (Ne.symm h)]; rfl
-    · exact (inf_alg hp0).symm
-    · unfold deg
-      change (Finsupp.single q (1 : ℤ)).sum _ + -(p.totalDegree : ℤ) = 0
-      rw [Finsupp.sum_single_index (by simp), deg_assoc (eqn_irr q).ne_zero hq]; ring
-
-end OMA.P_mo_58291
-
-open OMA.P_mo_58291
-
+open OMA.S_mo_58291 OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_58291.main := by
   intro k _
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro σ f hf
-    have h := prin_add (prin_poly _ (num_ne hf)) (prin_neg (prin_poly _ (den_ne f)))
-    have hu : un (num_ne hf) + -un (den_ne f) = Additive.ofMul (Units.mk0 f hf) := by
-      apply Additive.toMul.injective
-      apply Units.ext
-      change algebraMap _ (Fun σ k) _ * (algebraMap _ (Fun σ k) _)⁻¹ = f
-      rw [← div_eq_mul_inv]
-      exact IsFractionRing.mk'_num_den' (Poly σ k) f
-    rw [hu] at h
-    exact h
-  · intro σ D
-    refine ⟨span_L D, L_neg D, fun h => ?_⟩
-    rw [l_nonneg D h.ge, h]
-    exact finrank_zero
-  · intro n D
-    have hl : 0 ≤ deg D → l D = (n + (deg D).toNat).choose n := fun h => by
-      rw [l_nonneg D h, finrank_restrict]
-    refine ⟨?_, hl, ?_⟩
-    · rcases lt_or_ge (deg D) 0 with h | h
-      · rw [L_neg D h]; infer_instance
-      · rw [L_nonneg D h, Submodule.span_eq]; infer_instance
-    · rcases lt_or_ge (deg D) 0 with h | h
-      · rw [l_neg D h]
-        rcases lt_or_ge (deg (W n k - D)) 0 with h' | h'
-        · rw [l_neg _ h']
-          rw [deg_W] at h'
-          obtain ⟨m, hm⟩ : ∃ m : ℕ, deg D + n = m := ⟨(deg D + n).toNat, by omega⟩
-          rw [hm, Ring.choose_natCast, Nat.choose_eq_zero_of_lt (by omega)]
-          simp
-        · rw [l_nonneg _ h', finrank_restrict]
-          rw [deg_W] at h' ⊢
-          obtain ⟨m, hm⟩ : ∃ m : ℕ, -((n : ℤ) + 1) - deg D = m := ⟨_, (Int.toNat_of_nonneg h').symm⟩
-          rw [hm, Int.toNat_natCast, show deg D + n = -((m : ℤ) + 1) by omega, Ring.choose_neg,
-            show (m : ℤ) + 1 + n - 1 = ((n + m : ℕ) : ℤ) by push_cast; ring, Ring.choose_natCast]
-          simp [Int.negOnePow_def, Units.smul_def]
-      · have h' : deg (W n k - D) < 0 := by rw [deg_W]; omega
-        rw [l_neg _ h', hl h]
-        obtain ⟨m, hm⟩ : ∃ m : ℕ, deg D = m := ⟨_, (Int.toNat_of_nonneg h).symm⟩
-        rw [hm, Int.toNat_natCast, show (m : ℤ) + n = ((n + m : ℕ) : ℤ) by push_cast; ring,
-          Ring.choose_natCast]
-        simp
-  · intro σ D hσ h hfin
-    rw [L_nonneg D h.le, Submodule.span_eq] at hfin
-    haveI := Module.Finite.equiv (Submodule.equivMapOfInjective (T D) (T_inj D)
-      (restrictTotalDegree σ k (deg D).toNat)).symm
-    let v : σ → restrictTotalDegree σ k (deg D).toNat := fun i => ⟨X i, by
-      rw [mem_restrictTotalDegree, totalDegree_X]; omega⟩
+  refine ⟨fun σ f hf => ?_, fun σ D => ⟨?_, fun h => ?_, fun h => ?_⟩, fun n D => ⟨?_, fun h => ?_, ?_⟩,
+    fun σ D hσ hD hfin => ?_⟩
+  · obtain ⟨E, h1, h2, h3⟩ := rep_exists hf
+    refine ⟨(E, ordInf f), h2, rfl, ?_⟩
+    unfold deg
+    simp only
+    rw [h3]; ring
+  · obtain ⟨φ, h1, h2, h3⟩ := span_L D
+    rw [h3, h2]
+  · obtain ⟨φ, h1, h2, h3⟩ := span_L D
+    rw [h2, P, if_neg (by omega)]
+    simp
+  · rw [l_eq, h, finrank_zero]
+  · obtain ⟨φ, h1, h2, h3⟩ := span_L D
+    rw [h3]
+    have := finite_P (k := k) n (deg D)
+    infer_instance
+  · rw [l_eq, finrank_nonneg n h]
+  · rw [l_eq, l_eq, deg_W_sub, rr]
+  · obtain ⟨φ, h1, h2, h3⟩ := span_L D
+    rw [h3] at hfin
+    have : Module.Finite k (P σ k (deg D)) :=
+      Module.Finite.equiv (Submodule.equivMapOfInjective φ h1 _).symm
+    let v : σ → P σ k (deg D) := fun i => ⟨MvPolynomial.X i, mem_P.2 (Or.inr (by
+      rw [MvPolynomial.totalDegree_X]; push_cast; omega))⟩
     have hv : LinearIndependent k v :=
-      LinearIndependent.of_comp (Submodule.subtype _) (linearIndependent_X σ k)
+      LinearIndependent.of_comp (P σ k (deg D)).subtype (MvPolynomial.linearIndependent_X σ k)
     have := hv.finite
     exact not_finite σ

@@ -1,448 +1,329 @@
 import OMAStatements.S_mo_56704
+import Mathlib
 
-open OMA.S_mo_56704
-open PowerSeries Filter Topology
+namespace OMA_Helpers
+open PowerSeries Filter Topology OMA.S_mo_56704
 
-namespace OMA.P56704
-
-section formal
-
-variable {K : Type} [NontriviallyNormedField K]
-
-theorem coeff_zero_mul (h : PowerSeries K) : coeff 0 ((1 + X) * h) = coeff 0 h := by
-  rw [add_mul, one_mul, map_add, coeff_zero_X_mul, add_zero]
-
-theorem coeff_succ_mul (h : PowerSeries K) (n : ℕ) :
-    coeff (n + 1) ((1 + X) * h) = coeff (n + 1) h + coeff n h := by
-  rw [add_mul, one_mul, map_add, coeff_succ_X_mul]
-
-theorem rec_of_horizontal {a : K} {f : PowerSeries K} (h : IsHorizontal a f) (n : ℕ) :
-    ((n : K) + 1) * coeff (n + 1) f = (a - n) * coeff n f := by
-  have e := congrArg (coeff n) h.2
-  rw [coeff_C_mul] at e
+lemma hrec {K : Type} [NontriviallyNormedField K] {a : K} {f : PowerSeries K}
+    (h : IsHorizontal a f) (n : ℕ) :
+    ((n:K)+1) * coeff (n+1) f = (a - n) * coeff n f := by
+  have h2 := congrArg (coeff n) h.2
+  rw [add_mul, one_mul, map_add, coeff_C_mul, coeff_derivative] at h2
   cases n with
-  | zero =>
-    rw [coeff_zero_mul, coeff_derivative] at e
-    push_cast at e ⊢
-    linear_combination e
+  | zero => simp at h2 ⊢; linear_combination h2
   | succ m =>
-    rw [coeff_succ_mul, coeff_derivative, coeff_derivative] at e
-    push_cast at e ⊢
-    linear_combination e
+    rw [coeff_succ_X_mul, coeff_derivative] at h2
+    push_cast at h2 ⊢
+    linear_combination h2
 
-theorem horizontal_of_rec {a : K} {f : PowerSeries K} (h0 : constantCoeff f = 1)
-    (h : ∀ n : ℕ, ((n : K) + 1) * coeff (n + 1) f = (a - n) * coeff n f) : IsHorizontal a f := by
-  refine ⟨h0, ?_⟩
-  ext n
-  rw [coeff_C_mul]
-  cases n with
-  | zero =>
-    have e := h 0
-    rw [coeff_zero_mul, coeff_derivative]
-    push_cast at e ⊢
-    linear_combination e
-  | succ m =>
-    have e := h (m + 1)
-    rw [coeff_succ_mul, coeff_derivative, coeff_derivative]
-    push_cast at e ⊢
-    linear_combination e
-
-theorem prod_form {a : K} {f : PowerSeries K} (h : IsHorizontal a f) (n : ℕ) :
-    (n.factorial : K) * coeff n f = ∏ j ∈ Finset.range n, (a - j) := by
+lemma fact_mul {K : Type} [NontriviallyNormedField K] {a : K} {f : PowerSeries K}
+    (h : IsHorizontal a f) (n : ℕ) :
+    (n.factorial : K) * coeff n f = ∏ i ∈ Finset.range n, (a - i) := by
   induction n with
-  | zero =>
-    rw [coeff_zero_eq_constantCoeff_apply, h.1]
-    simp
+  | zero => simp [h.1]
   | succ n ih =>
     rw [Finset.prod_range_succ, ← ih, Nat.factorial_succ]
     push_cast
-    linear_combination (n.factorial : K) * rec_of_horizontal h n
+    linear_combination (n.factorial:K) * hrec h n
 
-theorem deriv_C_mul (c : K) (f : PowerSeries K) : derivative K (C c * f) = C c * derivative K f := by
-  rw [Derivation.leibniz, derivative_C, smul_zero, add_zero, smul_eq_mul]
+lemma prodnat {R : Type} [CommRing R] (m n : ℕ) :
+    ∏ i ∈ Finset.range n, ((m:R) - i) = (m.descFactorial n : R) := by
+  rw [← descPochhammer_eval_eq_prod_range, descPochhammer_eval_eq_descFactorial]
 
-theorem deriv_one_add : derivative K (1 + X : PowerSeries K) = 1 := by
-  rw [map_add, derivative_X, Derivation.map_one_eq_zero, zero_add]
+lemma padic_prod {p : ℕ} [Fact p.Prime] (n : ℕ) (x : ℤ_[p]) :
+    ‖∏ i ∈ Finset.range n, (x - i)‖ ≤ ‖(n.factorial : ℤ_[p])‖ := by
+  have hc : IsClosed {x : ℤ_[p] | ‖∏ i ∈ Finset.range n, (x - i)‖ ≤ ‖(n.factorial : ℤ_[p])‖} :=
+    isClosed_le (by fun_prop) continuous_const
+  refine PadicInt.denseRange_natCast.induction_on (p := fun x : ℤ_[p] =>
+    ‖∏ i ∈ Finset.range n, (x - i)‖ ≤ ‖(n.factorial : ℤ_[p])‖) x hc ?_
+  intro m
+  rw [prodnat, Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul, norm_mul]
+  exact mul_le_of_le_one_right (norm_nonneg _) (PadicInt.norm_le_one _)
 
-theorem deriv_pow_mul (n : ℕ) (g : PowerSeries K) : (1 + X) * derivative K ((1 + X) ^ n * g) =
-    (1 + X) ^ (n + 1) * derivative K g + (n : PowerSeries K) * ((1 + X) ^ n * g) := by
-  rw [Derivation.leibniz, Derivation.leibniz_pow, deriv_one_add]
-  simp only [smul_eq_mul, nsmul_eq_mul, mul_one]
-  cases n with
-  | zero => simp
-  | succ n =>
-    rw [Nat.add_sub_cancel]
-    ring
-
-theorem iter_ode {a : K} {f : PowerSeries K} (h : IsHorizontal a f) (n : ℕ) :
-    (1 + X) ^ n * (derivative K)^[n] f = C (∏ j ∈ Finset.range n, (a - j)) * f := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have e := deriv_pow_mul n ((derivative K)^[n] f)
-    rw [ih, deriv_C_mul] at e
-    have h2 := h.2
-    have hc : (C (a - (n : K)) : PowerSeries K) = C a - (n : PowerSeries K) := by rw [map_sub, map_natCast]
-    rw [Function.iterate_succ_apply', Finset.prod_range_succ, map_mul, hc]
-    linear_combination C (∏ j ∈ Finset.range n, (a - j)) * h2 - e
-
-end formal
-
-section norms
-
+section
 variable {p : ℕ} [Fact p.Prime] {K : Type} [NontriviallyNormedField K] [NormedAlgebra ℚ_[p] K]
 
-variable (p K) in
 include p in
-theorem char_zero : CharZero K := charZero_of_injective_algebraMap (algebraMap ℚ_[p] K).injective
+lemma cz : CharZero K := charZero_of_injective_algebraMap (algebraMap ℚ_[p] K).injective
 
-theorem norm_alg (x : ℚ_[p]) : ‖algebraMap ℚ_[p] K x‖ = ‖x‖ := norm_algebraMap' K x
+lemma normnat (n : ℕ) : ‖(n:K)‖ = ‖(n:ℚ_[p])‖ := by
+  rw [← map_natCast (algebraMap ℚ_[p] K), norm_algebraMap']
 
-variable (p K) in
+lemma coeff_le {x : ℤ_[p]} {f : PowerSeries K}
+    (h : IsHorizontal (algebraMap ℚ_[p] K x) f) (n : ℕ) : ‖coeff n f‖ ≤ 1 := by
+  haveI : CharZero K := cz (p := p)
+  have h1 := congrArg norm (fact_mul h n)
+  have h2 : ∏ i ∈ Finset.range n, (algebraMap ℚ_[p] K x - i)
+      = algebraMap ℚ_[p] K ((∏ i ∈ Finset.range n, (x - i) : ℤ_[p]) : ℚ_[p]) := by
+    have e : ((∏ i ∈ Finset.range n, (x - i) : ℤ_[p]) : ℚ_[p])
+        = ∏ i ∈ Finset.range n, ((x : ℚ_[p]) - i) :=
+      (map_prod (PadicInt.Coe.ringHom (p := p)) _ _).trans
+        (Finset.prod_congr rfl fun i _ => by rw [map_sub, map_natCast]; rfl)
+    rw [e, map_prod]
+    simp
+  have h3 := padic_prod n x
+  rw [PadicInt.norm_def, PadicInt.norm_def, PadicInt.coe_natCast] at h3
+  rw [h2, norm_algebraMap', norm_mul, normnat (p := p)] at h1
+  have h4 : 0 < ‖(n.factorial : ℚ_[p])‖ := norm_pos_iff.2 (by exact_mod_cast n.factorial_ne_zero)
+  rw [← h1] at h3
+  exact le_of_mul_le_mul_left (by simpa using h3) h4
+
 include p in
-theorem norm_nat (n : ℕ) : ‖(n : K)‖ = ‖(n : ℚ_[p])‖ := by
-  rw [← norm_alg (K := K), map_natCast]
+lemma inv_le (n : ℕ) : ‖(n:K)⁻¹‖ ≤ n := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  have hp : p.Prime := Fact.out
+  obtain ⟨v, m, hm, h⟩ := Nat.exists_eq_pow_mul_and_not_dvd hn.ne' p hp.ne_one
+  have h1 : ‖(m:ℚ_[p])‖ = 1 := by
+    rw [Padic.norm_natCast_eq_one_iff]
+    exact (Nat.Prime.coprime_iff_not_dvd hp).2 hm
+  have hm0 : 0 < m := Nat.pos_of_ne_zero (by rintro rfl; simp at hm)
+  rw [norm_inv, normnat (p := p), h]
+  push_cast
+  rw [norm_mul, h1, norm_pow, Padic.norm_p, mul_one, inv_pow, inv_inv]
+  exact le_mul_of_one_le_right (by positivity) (by exact_mod_cast hm0)
 
-variable (p K) in
-include p in
-theorem norm_nat_inv (n : ℕ) (hn : n ≠ 0) : ‖(n : K)‖⁻¹ ≤ n := by
-  have hn' : (n : ℚ_[p]) ≠ 0 := Nat.cast_ne_zero.2 hn
-  rw [norm_nat p K, Padic.norm_eq_zpow_neg_valuation hn', Padic.valuation_natCast, zpow_neg, inv_inv, zpow_natCast]
-  exact_mod_cast Nat.le_of_dvd (Nat.pos_of_ne_zero hn) pow_padicValNat_dvd
+lemma exists_sec (x : ℤ_[p]) : ∃ f : PowerSeries K, IsHorizontal (algebraMap ℚ_[p] K x) f := by
+  haveI : CharZero K := cz (p := p)
+  set a := algebraMap ℚ_[p] K x
+  refine ⟨mk fun n => (∏ i ∈ Finset.range n, (a - i)) / (n.factorial : K), by simp, ?_⟩
+  ext n
+  have key : ∀ n : ℕ, (∏ i ∈ Finset.range (n+1), (a - i)) / ((n+1).factorial : K) * ((n:K)+1)
+      = (a - n) * ((∏ i ∈ Finset.range n, (a - i)) / (n.factorial : K)) := by
+    intro n
+    have h1 : (n.factorial : K) ≠ 0 := by exact_mod_cast n.factorial_ne_zero
+    have h2 : (n:K)+1 ≠ 0 := by exact_mod_cast n.succ_ne_zero
+    rw [Finset.prod_range_succ, Nat.factorial_succ]
+    push_cast
+    field_simp
+  rw [add_mul, one_mul, map_add, coeff_C_mul, coeff_derivative, coeff_mk, coeff_mk, key]
+  cases n with
+  | zero => simp
+  | succ m =>
+    rw [coeff_succ_X_mul, coeff_derivative, coeff_mk]
+    push_cast
+    ring
+
+omit [NormedAlgebra ℚ_[p] K] [Fact p.Prime] in
+lemma conv_of_le {f : PowerSeries K} (C : ℝ) (h : ∀ n, ‖coeff n f‖ ≤ C * n + 1) :
+    ConvergesOnDisc f := by
+  intro r h0 h1
+  have t1 := (tendsto_self_mul_const_pow_of_lt_one h0.le h1).const_mul C
+  have t2 := t1.add (tendsto_pow_atTop_nhds_zero_of_lt_one h0.le h1)
+  simp only [mul_zero, add_zero] at t2
+  refine squeeze_zero (fun n => by positivity) (fun n => ?_) t2
+  have := mul_le_mul_of_nonneg_right (h n) (pow_nonneg h0.le n)
+  linarith
 
 variable [IsUltrametricDist K]
 
-theorem bound_mul {r B : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (hB : 0 ≤ B) (h : PowerSeries K)
-    (hh : ∀ m, ‖coeff m h‖ * r ^ m ≤ B) (m : ℕ) : ‖coeff m ((1 + X) * h)‖ * r ^ m ≤ B := by
-  cases m with
-  | zero => rw [coeff_zero_mul]; exact hh 0
-  | succ m =>
-    rw [coeff_succ_mul]
-    have h1 := hh (m + 1)
-    have h2 : ‖coeff m h‖ * r ^ (m + 1) ≤ B := by
-      have h3 := mul_le_mul_of_nonneg_left hr1.le (mul_nonneg (norm_nonneg (coeff m h)) (pow_nonneg hr0.le m))
-      have h4 := hh m
-      rw [pow_succ]
-      linarith
-    have hp : 0 ≤ r ^ (m + 1) := pow_nonneg hr0.le _
-    calc ‖coeff (m + 1) h + coeff m h‖ * r ^ (m + 1)
-        ≤ max ‖coeff (m + 1) h‖ ‖coeff m h‖ * r ^ (m + 1) :=
-          mul_le_mul_of_nonneg_right (IsUltrametricDist.norm_add_le_max _ _) hp
-      _ ≤ B := by
-          rcases max_choice ‖coeff (m + 1) h‖ ‖coeff m h‖ with e | e <;> rw [e]
-          · exact h1
-          · exact h2
+omit [NormedAlgebra ℚ_[p] K] [Fact p.Prime] in
+lemma dvd_le {m n : ℕ} (h : m ∣ n) : ‖(n:K)‖ ≤ ‖(m:K)‖ := by
+  obtain ⟨c, rfl⟩ := h
+  rw [Nat.cast_mul, norm_mul]
+  exact mul_le_of_le_one_right (norm_nonneg _) (IsUltrametricDist.norm_natCast_le_one K c)
 
-theorem bound_pow {r B : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (hB : 0 ≤ B) (h : PowerSeries K)
-    (hh : ∀ m, ‖coeff m h‖ * r ^ m ≤ B) (n : ℕ) : ∀ m, ‖coeff m ((1 + X) ^ n * h)‖ * r ^ m ≤ B := by
-  induction n with
-  | zero => rw [pow_zero, one_mul]; exact hh
-  | succ n ih =>
-    have e : (1 + X : PowerSeries K) ^ (n + 1) * h = (1 + X) * ((1 + X) ^ n * h) := by ring
-    rw [e]
-    exact bound_mul hr0 hr1 hB _ ih
+lemma block (a : K) (q : ℕ) (hq : ∀ i : ℕ, ‖(q:K)‖ < ‖a - i‖) (M : ℕ) :
+    ‖∏ i ∈ Finset.range (q*M), (a - i)‖ = ‖∏ i ∈ Finset.range q, (a - i)‖ ^ M := by
+  induction M with
+  | zero => simp
+  | succ M ih =>
+    rw [Nat.mul_succ, Finset.prod_range_add, norm_mul, ih, pow_succ, norm_prod, norm_prod]
+    congr 1
+    refine Finset.prod_congr rfl fun i _ => ?_
+    have h1 : ‖-((q*M : ℕ):K)‖ < ‖a - i‖ := by
+      rw [norm_neg]
+      exact (dvd_le (dvd_mul_right q M)).trans_lt (hq i)
+    have h2 : a - ((q*M+i : ℕ):K) = (a - i) + -((q*M : ℕ):K) := by push_cast; ring
+    rw [h2, IsUltrametricDist.norm_add_eq_max_of_norm_ne_norm h1.ne', max_eq_left h1.le]
 
-/-- The Gauss norm estimate at one radius. -/
-theorem prod_le_radius {a : K} {f : PowerSeries K} (h : IsHorizontal a f) (hc : ConvergesOnDisc f) (n : ℕ)
-    (r : ℝ) (hr0 : 0 < r) (hr1 : r < 1) :
-    ‖∏ j ∈ Finset.range n, (a - (j : K))‖ * r ^ n ≤ ‖(n.factorial : K)‖ := by
-  have ht := hc r hr0 hr1
-  have u0 : ‖coeff 0 f‖ * r ^ 0 = 1 := by
-    rw [coeff_zero_eq_constantCoeff_apply, h.1, norm_one, pow_zero, mul_one]
-  obtain ⟨M, hM⟩ : ∃ M, ∀ m, ‖coeff m f‖ * r ^ m ≤ ‖coeff M f‖ * r ^ M := by
-    obtain ⟨N, hN⟩ := eventually_atTop.1 (ht.eventually (gt_mem_nhds zero_lt_one))
-    obtain ⟨M, -, hM⟩ := Finset.exists_max_image (Finset.range (N + 1)) (fun m => ‖coeff m f‖ * r ^ m)
-      ⟨0, Finset.mem_range.2 (Nat.succ_pos N)⟩
-    refine ⟨M, fun m => ?_⟩
-    by_cases hm : m < N + 1
-    · exact hM m (Finset.mem_range.2 hm)
-    · have h1 := hN m (by omega)
-      have h2 := hM 0 (Finset.mem_range.2 (Nat.succ_pos N))
-      rw [u0] at h2
-      exact h1.le.trans h2
-  have hU : 0 < ‖coeff M f‖ * r ^ M := by
-    have := hM 0
-    rw [u0] at this
-    linarith
-  have hrn : 0 < r ^ n := pow_pos hr0 n
-  have hD : ∀ m, ‖coeff m ((derivative K)^[n] f)‖ * r ^ m ≤
-      ‖(n.factorial : K)‖ * (‖coeff M f‖ * r ^ M) / r ^ n := by
-    intro m
-    rw [le_div_iff₀ hrn, coeff_iterate_derivative, norm_mul]
-    obtain ⟨t, ht⟩ := Nat.factorial_dvd_ascFactorial (m + 1) n
-    have h1 : ‖(((m + 1).ascFactorial n : ℕ) : K)‖ ≤ ‖(n.factorial : K)‖ := by
-      rw [ht, Nat.cast_mul, norm_mul]
-      exact mul_le_of_le_one_right (norm_nonneg _) (IsUltrametricDist.norm_natCast_le_one K t)
-    calc ‖(((m + 1).ascFactorial n : ℕ) : K)‖ * ‖coeff (m + n) f‖ * r ^ m * r ^ n
-        = ‖(((m + 1).ascFactorial n : ℕ) : K)‖ * (‖coeff (m + n) f‖ * r ^ (m + n)) := by rw [pow_add]; ring
-      _ ≤ ‖(n.factorial : K)‖ * (‖coeff M f‖ * r ^ M) :=
-          mul_le_mul h1 (hM (m + n)) (mul_nonneg (norm_nonneg _) (pow_nonneg hr0.le _)) (norm_nonneg _)
-  have key := bound_pow hr0 hr1 (by positivity) _ hD n M
-  rw [iter_ode h n, coeff_C_mul, norm_mul, le_div_iff₀ hrn] at key
-  refine le_of_mul_le_mul_right ?_ hU
-  calc ‖∏ j ∈ Finset.range n, (a - (j : K))‖ * r ^ n * (‖coeff M f‖ * r ^ M)
-      = ‖∏ j ∈ Finset.range n, (a - (j : K))‖ * ‖coeff M f‖ * r ^ M * r ^ n := by ring
-    _ ≤ _ := key
-
-theorem prod_le {a : K} {f : PowerSeries K} (h : IsHorizontal a f) (hc : ConvergesOnDisc f) (n : ℕ) :
-    ‖∏ j ∈ Finset.range n, (a - (j : K))‖ ≤ ‖(n.factorial : K)‖ := by
-  have hcont : Continuous fun r : ℝ => ‖∏ j ∈ Finset.range n, (a - (j : K))‖ * r ^ n := by fun_prop
-  have ht : Tendsto (fun r : ℝ => ‖∏ j ∈ Finset.range n, (a - (j : K))‖ * r ^ n) (𝓝[<] 1)
-      (𝓝 (‖∏ j ∈ Finset.range n, (a - (j : K))‖ * 1 ^ n)) := (hcont.tendsto 1).mono_left nhdsWithin_le_nhds
-  rw [one_pow, mul_one] at ht
-  refine le_of_tendsto ht ?_
-  filter_upwards [Ioo_mem_nhdsLT (zero_lt_one' ℝ)] with r hr
-  exact prod_le_radius h hc n r hr.1 hr.2
-
-variable (p) in
-include p in
-/-- A parameter with bounded binomial coefficients is close to integers. -/
-theorem near_nat {a : K} (h : ∀ n : ℕ, ‖∏ j ∈ Finset.range n, (a - (j : K))‖ ≤ ‖(n.factorial : K)‖) (q : ℕ)
-    (hq : 0 < q) : ∃ j : ℕ, ‖a - j‖ ≤ ‖(q : K)‖ := by
-  haveI := char_zero p K
-  obtain ⟨j, hj, hmin⟩ := Finset.exists_min_image (Finset.range q) (fun j : ℕ => ‖a - (j : K)‖)
-    ⟨0, Finset.mem_range.2 hq⟩
-  obtain ⟨s, rfl⟩ : ∃ s, q = j + 1 + s := ⟨q - (j + 1), by have := Finset.mem_range.1 hj; omega⟩
-  refine ⟨j, ?_⟩
-  have low : ∀ i, i < j + 1 + s → ‖(j : K) - i‖ ≤ ‖a - i‖ := by
-    intro i hi
-    have h1 := hmin i (Finset.mem_range.2 hi)
-    have e : (j : K) - i = (a - i) + -(a - j) := by ring
-    rw [e]
-    refine (IsUltrametricDist.norm_add_le_max _ _).trans ?_
+lemma low (a : K) (q : ℕ) (h0 : 0 < q) : ∃ i0 : ℕ,
+    ‖a - i0‖ * ‖((q-1).factorial : K)‖ ≤ ‖∏ i ∈ Finset.range q, (a - i)‖ := by
+  obtain ⟨i0, hi, hmin⟩ := Finset.exists_min_image (Finset.range q) (fun i : ℕ => ‖a - i‖) ⟨0, by simpa⟩
+  have hd : ∀ i ∈ Finset.range q, ‖(i0:K) - i‖ ≤ ‖a - i‖ := by
+    intro i hi'
+    have h1 : (i0:K) - i = (a - i) + -(a - i0) := by ring
+    rw [h1]
+    refine (IsUltrametricDist.norm_add_le_max _ _).trans (max_le le_rfl ?_)
     rw [norm_neg]
-    exact max_le le_rfl h1
-  have P1 : ‖(j.factorial : K)‖ ≤ ∏ i ∈ Finset.range j, ‖a - (i : K)‖ := by
-    have e : (j.factorial : K) = ∏ i ∈ Finset.range j, ((j : K) - i) := by
-      rw [← Nat.descFactorial_self, Nat.descFactorial_eq_prod_range, Nat.cast_prod]
-      refine Finset.prod_congr rfl fun i hi => ?_
-      rw [Nat.cast_sub (Finset.mem_range.1 hi).le]
-    rw [e, norm_prod]
-    refine Finset.prod_le_prod (fun _ _ => norm_nonneg _) fun i hi => low i ?_
+    exact hmin i hi'
+  refine ⟨i0, ?_⟩
+  obtain ⟨s, rfl⟩ : ∃ s, q = i0 + 1 + s := ⟨q - (i0+1), by have := Finset.mem_range.1 hi; omega⟩
+  have e : i0 + 1 + s - 1 = i0 + s := by omega
+  rw [e, Finset.prod_range_add, Finset.prod_range_succ, norm_mul, norm_mul]
+  have A : ‖(i0.factorial:K)‖ ≤ ‖∏ i ∈ Finset.range i0, (a - i)‖ := by
+    rw [← Nat.descFactorial_self, ← prodnat, norm_prod, norm_prod]
+    refine Finset.prod_le_prod (fun _ _ => norm_nonneg _) fun i hi => hd i ?_
     have := Finset.mem_range.1 hi
-    omega
-  have P2 : ‖(s.factorial : K)‖ ≤ ∏ i ∈ Finset.range s, ‖a - ((j + 1 + i : ℕ) : K)‖ := by
-    rw [← Finset.prod_range_add_one_eq_factorial, Nat.cast_prod, norm_prod]
+    exact Finset.mem_range.2 (by omega)
+  have B : ‖(s.factorial:K)‖ ≤ ‖∏ i ∈ Finset.range s, (a - ((i0+1+i : ℕ):K))‖ := by
+    rw [← Finset.prod_range_add_one_eq_factorial, Nat.cast_prod, norm_prod, norm_prod]
     refine Finset.prod_le_prod (fun _ _ => norm_nonneg _) fun i hi => ?_
-    have h1 := low (j + 1 + i) (by have := Finset.mem_range.1 hi; omega)
-    refine le_trans (le_of_eq ?_) h1
+    have := Finset.mem_range.1 hi
+    refine le_trans (le_of_eq ?_) (hd (i0+1+i) (Finset.mem_range.2 (by omega)))
     rw [← norm_neg]
     congr 1
     push_cast
     ring
-  have hP := h (j + 1 + s)
-  rw [norm_prod, Finset.prod_range_add, Finset.prod_range_succ] at hP
-  have hf : ((j + 1 + s).factorial : K) = ((j + 1 + s : ℕ) : K) * (((j + s).choose j : ℕ) : K) *
-      ((j.factorial : K) * (s.factorial : K)) := by
-    have e1 : j + 1 + s = (j + s) + 1 := by ring
-    rw [e1, Nat.factorial_succ, ← Nat.add_choose_mul_factorial_mul_factorial j s, Nat.choose_symm_add]
-    push_cast
-    ring
-  rw [hf, norm_mul, norm_mul, norm_mul (j.factorial : K)] at hP
-  have n1 : 0 < ‖(j.factorial : K)‖ := norm_pos_iff.2 (Nat.cast_ne_zero.2 j.factorial_ne_zero)
-  have n2 : 0 < ‖(s.factorial : K)‖ := norm_pos_iff.2 (Nat.cast_ne_zero.2 s.factorial_ne_zero)
-  have h1 : ‖(((j + s).choose j : ℕ) : K)‖ ≤ 1 := IsUltrametricDist.norm_natCast_le_one K _
-  refine le_of_mul_le_mul_right ?_ (mul_pos n1 n2)
-  calc ‖a - (j : K)‖ * (‖(j.factorial : K)‖ * ‖(s.factorial : K)‖)
-      ≤ ‖a - (j : K)‖ * ((∏ i ∈ Finset.range j, ‖a - (i : K)‖) * ∏ i ∈ Finset.range s, ‖a - ((j + 1 + i : ℕ) : K)‖) :=
-        mul_le_mul_of_nonneg_left (mul_le_mul P1 P2 n2.le (Finset.prod_nonneg fun _ _ => norm_nonneg _))
-          (norm_nonneg _)
-    _ = (∏ i ∈ Finset.range j, ‖a - (i : K)‖) * ‖a - (j : K)‖ * ∏ i ∈ Finset.range s, ‖a - ((j + 1 + i : ℕ) : K)‖ := by
-        ring
-    _ ≤ ‖((j + 1 + s : ℕ) : K)‖ * ‖(((j + s).choose j : ℕ) : K)‖ * (‖(j.factorial : K)‖ * ‖(s.factorial : K)‖) := hP
-    _ ≤ ‖((j + 1 + s : ℕ) : K)‖ * (‖(j.factorial : K)‖ * ‖(s.factorial : K)‖) :=
-        mul_le_mul_of_nonneg_right (mul_le_of_le_one_right (norm_nonneg _) h1) (mul_pos n1 n2).le
+  have D : ‖((i0+s).factorial:K)‖ ≤ ‖(i0.factorial:K)‖ * ‖(s.factorial:K)‖ := by
+    rw [← norm_mul, ← Nat.cast_mul]
+    exact dvd_le (Nat.factorial_mul_factorial_dvd_factorial_add i0 s)
+  calc _ ≤ ‖a - i0‖ * (‖(i0.factorial:K)‖ * ‖(s.factorial:K)‖) := by gcongr
+    _ = ‖(i0.factorial:K)‖ * ‖a - i0‖ * ‖(s.factorial:K)‖ := by ring
+    _ ≤ _ := by gcongr
 
-variable (p K) in
-include p in
-theorem norm_p_lt : ‖(p : K)‖ < 1 := by
-  rw [norm_nat p K]
-  exact Padic.norm_p_lt_one
-
-theorem forward {a : K} (h : Convergent a) : ∃ x : ℤ_[p], a = algebraMap ℚ_[p] K x := by
-  obtain ⟨f, hf, hc⟩ := h
-  have hcont : Continuous fun x : ℤ_[p] => algebraMap ℚ_[p] K x :=
-    (continuous_algebraMap ℚ_[p] K).comp continuous_subtype_val
-  have hcl : IsClosed (Set.range fun x : ℤ_[p] => algebraMap ℚ_[p] K x) := (isCompact_range hcont).isClosed
-  have hm : a ∈ closure (Set.range fun x : ℤ_[p] => algebraMap ℚ_[p] K x) := by
-    rw [Metric.mem_closure_iff]
-    intro ε hε
-    obtain ⟨s, hs⟩ := exists_pow_lt_of_lt_one hε (norm_p_lt p K)
-    obtain ⟨j, hj⟩ := near_nat p (prod_le hf hc) (p ^ s) (pow_pos (Fact.out : p.Prime).pos s)
-    refine ⟨_, ⟨(j : ℤ_[p]), rfl⟩, ?_⟩
-    have e : algebraMap ℚ_[p] K ((j : ℤ_[p]) : ℚ_[p]) = (j : K) := by
-      rw [PadicInt.coe_natCast, map_natCast]
-    change dist a (algebraMap ℚ_[p] K ((j : ℤ_[p]) : ℚ_[p])) < ε
-    rw [e, dist_eq_norm]
-    refine lt_of_le_of_lt hj ?_
-    rw [Nat.cast_pow, norm_pow]
-    exact hs
-  rw [hcl.closure_eq] at hm
-  obtain ⟨x, hx⟩ := hm
-  exact ⟨x, hx.symm⟩
-
-theorem norm_prod_int (x : ℤ_[p]) (n : ℕ) :
-    ‖∏ j ∈ Finset.range n, (algebraMap ℚ_[p] K x - (j : K))‖ = ‖(ascPochhammer ℤ_[p] n).eval (-x)‖ := by
-  induction n with
+lemma factpow (q M : ℕ) : q.factorial ^ M ∣ (q*M).factorial := by
+  induction M with
   | zero => simp
-  | succ n ih =>
-    rw [Finset.prod_range_succ, norm_mul, ih, ascPochhammer_succ_eval, norm_mul]
-    congr 1
-    have e : algebraMap ℚ_[p] K x - (n : K) = algebraMap ℚ_[p] K ((x - n : ℤ_[p]) : ℚ_[p]) := by
-      rw [PadicInt.coe_sub, PadicInt.coe_natCast, map_sub, map_natCast]
-    rw [e, norm_alg, ← PadicInt.norm_def, ← norm_neg]
-    congr 1
-    ring
+  | succ M ih =>
+    rw [pow_succ, Nat.mul_succ]
+    exact (mul_dvd_mul_right ih _).trans (Nat.factorial_mul_factorial_dvd_factorial_add _ _)
 
-theorem backward (x : ℤ_[p]) : Convergent (algebraMap ℚ_[p] K x) := by
-  haveI := char_zero p K
-  set a := algebraMap ℚ_[p] K x with ha
-  let f : PowerSeries K := PowerSeries.mk fun n => (∏ j ∈ Finset.range n, (a - (j : K))) / (n.factorial : K)
-  have hfac : ∀ n : ℕ, (n.factorial : K) ≠ 0 := fun n => Nat.cast_ne_zero.2 n.factorial_ne_zero
-  have hle : ∀ n, ‖coeff n f‖ ≤ 1 := by
+include p in
+lemma not_conv (a : K) (q : ℕ) (h0 : 0 < q) (hq : ∀ i : ℕ, ‖(q:K)‖ < ‖a - i‖)
+    {f : PowerSeries K} (h : IsHorizontal a f) (hc : ConvergesOnDisc f) : False := by
+  haveI : CharZero K := cz (p := p)
+  obtain ⟨i0, hi⟩ := low a q h0
+  have q0 : 0 < ‖(q:K)‖ := norm_pos_iff.2 (by exact_mod_cast h0.ne')
+  set B := ‖a - i0‖ / ‖(q:K)‖ with hB
+  have B1 : 1 < B := (one_lt_div q0).2 (hq i0)
+  have hA : B * ‖(q.factorial:K)‖ ≤ ‖∏ i ∈ Finset.range q, (a - i)‖ := by
+    refine le_trans (le_of_eq ?_) hi
+    rw [← Nat.mul_factorial_pred h0.ne', Nat.cast_mul, norm_mul, hB]
+    field_simp
+  have key : ∀ M : ℕ, B ^ M ≤ ‖coeff (q*M) f‖ := by
+    intro M
+    have h1 := congrArg norm (fact_mul h (q*M))
+    rw [block a q hq M, norm_mul] at h1
+    have h2 : ‖((q*M).factorial:K)‖ ≤ ‖(q.factorial:K)‖ ^ M := by
+      rw [← norm_pow, ← Nat.cast_pow]
+      exact dvd_le (factpow q M)
+    have h3 : 0 < ‖((q*M).factorial:K)‖ := norm_pos_iff.2 (by exact_mod_cast (q*M).factorial_ne_zero)
+    refine le_of_mul_le_mul_left ?_ h3
+    rw [h1]
+    calc _ ≤ ‖(q.factorial:K)‖ ^ M * B ^ M := by gcongr
+      _ = (B * ‖(q.factorial:K)‖) ^ M := by rw [mul_pow, mul_comm]
+      _ ≤ _ := by gcongr
+  have B0 : 0 < B := by linarith
+  have hr : ((B⁻¹) ^ ((q:ℝ)⁻¹)) ^ q = B⁻¹ := Real.rpow_inv_natCast_pow (by positivity) h0.ne'
+  have t := hc ((B⁻¹) ^ ((q:ℝ)⁻¹)) (by positivity)
+    (Real.rpow_lt_one (by positivity) (inv_lt_one_of_one_lt₀ B1) (by positivity))
+  have t2 := t.comp (tendsto_id.const_mul_atTop' h0 : Tendsto (fun M : ℕ => q * M) atTop atTop)
+  have := ge_of_tendsto' t2 (b := 1) (fun M => by
+    simp only [Function.comp]
+    rw [pow_mul, hr, inv_pow, ← div_eq_mul_inv, one_le_div (by positivity)]
+    exact key M)
+  linarith
+
+lemma mem_of_conv (a : K) (h : Convergent a) : ∃ x : ℤ_[p], a = algebraMap ℚ_[p] K x := by
+  by_contra hn
+  obtain ⟨f, hf, hc⟩ := h
+  have hcont : Continuous (fun x : ℤ_[p] => algebraMap ℚ_[p] K x) :=
+    (algebraMap_isometry ℚ_[p] K).continuous.comp continuous_subtype_val
+  have hcl := (isCompact_range hcont).isClosed
+  have ha : a ∈ (Set.range (fun x : ℤ_[p] => algebraMap ℚ_[p] K x))ᶜ := by
+    rintro ⟨x, hx⟩
+    exact hn ⟨x, hx.symm⟩
+  obtain ⟨e, e0, he⟩ := Metric.isOpen_iff.1 hcl.isOpen_compl a ha
+  have hp : p.Prime := Fact.out
+  obtain ⟨k, hk⟩ := exists_pow_lt_of_lt_one e0 (Padic.norm_p_lt_one (p := p))
+  refine not_conv (p := p) a (p^k) (pow_pos hp.pos k) (fun i => ?_) hf hc
+  have h1 : ‖((p^k:ℕ):K)‖ < e := by
+    rw [normnat (p := p), Nat.cast_pow, norm_pow]
+    exact hk
+  refine h1.trans_le ?_
+  by_contra hlt
+  have hb : (i:K) ∈ Metric.ball a e := by
+    rw [Metric.mem_ball, dist_comm, dist_eq_norm]
+    exact not_le.1 hlt
+  exact he hb ⟨(i:ℤ_[p]), by simp⟩
+
+omit [IsUltrametricDist K] in
+lemma conv_of_mem (x : ℤ_[p]) : Convergent (algebraMap ℚ_[p] K x) := by
+  obtain ⟨f, hf⟩ := exists_sec (K := K) x
+  exact ⟨f, hf, conv_of_le 0 fun n => by simpa using coeff_le hf n⟩
+
+omit [IsUltrametricDist K] in
+include p in
+lemma tend (a c : K) : Tendsto (fun n : ℕ => a + (p:K)^n * c) atTop (𝓝 a) := by
+  have h : ‖(p:K)‖ < 1 := by
+    rw [normnat (p := p)]
+    exact Padic.norm_p_lt_one
+  simpa using ((tendsto_pow_atTop_nhds_zero_of_norm_lt_one h).mul_const c).const_add a
+
+omit [IsUltrametricDist K] in
+include p in
+lemma log_eq : (1 + X) * derivative K (mk fun n : ℕ => (-1:K)^(n+1) * (n:K)⁻¹) = 1 := by
+  haveI : CharZero K := cz (p := p)
+  have key : ∀ n : ℕ, (-1:K)^(n+1+1) * ((n+1:ℕ):K)⁻¹ * ((n:K)+1) = (-1)^n := by
     intro n
-    rw [coeff_mk, norm_div]
-    refine div_le_one_of_le₀ ?_ (norm_nonneg _)
-    rw [ha, norm_prod_int, norm_nat p K]
-    refine (PadicInt.norm_ascPochhammer_le n (-x)).trans (le_of_eq ?_)
-    rw [PadicInt.norm_def, PadicInt.coe_natCast]
-  refine ⟨f, horizontal_of_rec ?_ ?_, ?_⟩
-  · rw [← coeff_zero_eq_constantCoeff_apply, coeff_mk]
-    simp
-  · intro n
-    have h1 := hfac n
-    have h2 : (n : K) + 1 ≠ 0 := Nat.cast_add_one_ne_zero n
-    rw [coeff_mk, coeff_mk, Finset.prod_range_succ, Nat.factorial_succ]
+    have h2 : (n:K)+1 ≠ 0 := by exact_mod_cast n.succ_ne_zero
     push_cast
     field_simp
-  · intro r hr0 hr1
-    refine squeeze_zero (fun n => mul_nonneg (norm_nonneg _) (pow_nonneg hr0.le _)) (fun n => ?_)
-      (tendsto_pow_atTop_nhds_zero_of_lt_one hr0.le hr1)
-    exact mul_le_of_le_one_left (pow_nonneg hr0.le _) (hle n)
-
-variable (p K) in
-include p in
-theorem pow_tendsto : Tendsto (fun n : ℕ => (p : K) ^ n) atTop (𝓝 0) :=
-  tendsto_pow_atTop_nhds_zero_of_norm_lt_one (norm_p_lt p K)
-
-theorem no_disc (hs : ¬ Function.Surjective (algebraMap ℚ_[p] K)) {a : K} (ha : Convergent a) :
-    ¬ {b : K | Convergent b} ∈ 𝓝 a := by
-  haveI := char_zero p K
-  intro hU
-  obtain ⟨x, hx⟩ := forward (p := p) ha
-  apply hs
-  intro z
-  have ht : Tendsto (fun n : ℕ => a + (p : K) ^ n * z) atTop (𝓝 a) := by
-    have := (tendsto_const_nhds (x := a)).add ((pow_tendsto p K).mul_const z)
-    rwa [zero_mul, add_zero] at this
-  obtain ⟨n, hn⟩ := (ht.eventually hU).exists
-  obtain ⟨y, hy⟩ := forward (p := p) hn
-  have hp : (p : K) ^ n ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.2 (Fact.out : p.Prime).ne_zero)
-  refine ⟨((y : ℚ_[p]) - x) / (p : ℚ_[p]) ^ n, ?_⟩
-  rw [map_div₀, map_sub, map_pow, map_natCast, ← hy, ← hx]
-  field_simp
-  ring
-
-variable (p) in
-include p in
-theorem no_equations {a : K} (ha : Convergent a) (F : K → K) (hF : AnalyticAt K F a)
-    (h0 : ∀ᶠ b in 𝓝 a, Convergent b → F b = 0) : ∀ᶠ b in 𝓝 a, F b = 0 := by
-  haveI := char_zero p K
-  rcases hF.eventually_eq_zero_or_eventually_ne_zero with h | h
-  · exact h
-  · exfalso
-    obtain ⟨x, hx⟩ := forward (p := p) ha
-    have ht : Tendsto (fun n : ℕ => a + (p : K) ^ n) atTop (𝓝 a) := by
-      have := (tendsto_const_nhds (x := a)).add (pow_tendsto p K)
-      rwa [add_zero] at this
-    rw [eventually_nhdsWithin_iff] at h
-    obtain ⟨n, h1, h2⟩ := ((ht.eventually h0).and (ht.eventually h)).exists
-    have hp : (p : K) ^ n ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.2 (Fact.out : p.Prime).ne_zero)
-    refine h2 ?_ (h1 ?_)
-    · intro he
-      exact hp (add_eq_left.1 he)
-    · have e : a + (p : K) ^ n = algebraMap ℚ_[p] K ((x + (p : ℤ_[p]) ^ n : ℤ_[p]) : ℚ_[p]) := by
-        rw [PadicInt.coe_add, PadicInt.coe_pow, PadicInt.coe_natCast, map_add, map_pow, map_natCast, hx]
-      rw [e]
-      exact backward _
-
-/-- The logarithm of 1 + t. -/
-noncomputable def logSeries (K : Type) [NontriviallyNormedField K] : PowerSeries K :=
-  PowerSeries.mk fun n => -(-1) ^ n / (n : K)
-
-variable (p K) in
-include p in
-theorem log_deriv : (1 + X) * derivative K (logSeries K) = 1 := by
-  haveI := char_zero p K
-  have h : ∀ n, coeff n (derivative K (logSeries K)) = (-1) ^ n := by
-    intro n
-    have h2 : (n : K) + 1 ≠ 0 := Nat.cast_add_one_ne_zero n
-    rw [coeff_derivative, logSeries, coeff_mk]
-    push_cast
-    rw [div_mul_cancel₀ _ h2]
     ring
   ext n
+  rw [add_mul, one_mul, map_add, coeff_derivative, coeff_mk, key]
   cases n with
-  | zero => rw [coeff_zero_mul, h, coeff_zero_one, pow_zero]
-  | succ n =>
-    rw [coeff_succ_mul, h, h, coeff_one, if_neg (Nat.succ_ne_zero n)]
-    ring
+  | zero => simp
+  | succ m =>
+    rw [coeff_succ_X_mul, coeff_derivative, coeff_mk, key, coeff_one]
+    simp [pow_succ]
 
-variable (p) in
-include p in
-theorem deform {a : K} {f : PowerSeries K} (h : IsHorizontal a f) (hc : ConvergesOnDisc f) (b : K) :
-    ∃ g : PowerSeries K, constantCoeff g = 0 ∧ (1 + X) * derivative K g = C a * g + C b * f ∧
-      ConvergesOnDisc g := by
-  haveI := char_zero p K
-  have hf1 : ∀ n, ‖coeff n f‖ ≤ 1 := by
-    intro n
-    have h1 := prod_le h hc n
-    rw [← prod_form h n, norm_mul] at h1
-    have n1 : 0 < ‖(n.factorial : K)‖ := norm_pos_iff.2 (Nat.cast_ne_zero.2 n.factorial_ne_zero)
-    exact le_of_mul_le_mul_left (by rwa [mul_one]) n1
-  have hL : ∀ n : ℕ, ‖coeff n (logSeries K)‖ ≤ n := by
-    intro n
-    rw [logSeries, coeff_mk, norm_div, norm_neg, norm_pow, norm_neg, norm_one, one_pow, one_div]
-    rcases Nat.eq_zero_or_pos n with h0 | h0
-    · subst h0
-      simp
-    · exact norm_nat_inv p K n h0.ne'
-  have hLf : ∀ n : ℕ, ‖coeff n (logSeries K * f)‖ ≤ n := by
-    intro n
-    rw [coeff_mul]
-    refine IsUltrametricDist.norm_sum_le_of_forall_le_of_nonneg (Nat.cast_nonneg n) fun q hq => ?_
-    rw [norm_mul]
-    have h1 := hL q.1
-    have h2 : ((q.1 : ℕ) : ℝ) ≤ n := by
-      have := Finset.HasAntidiagonal.mem_antidiagonal.1 hq
-      exact_mod_cast (by omega : q.1 ≤ n)
-    calc ‖coeff q.1 (logSeries K)‖ * ‖coeff q.2 f‖ ≤ ‖coeff q.1 (logSeries K)‖ * 1 :=
-          mul_le_mul_of_nonneg_left (hf1 _) (norm_nonneg _)
-      _ ≤ n := by linarith
-  refine ⟨C b * (logSeries K * f), ?_, ?_, ?_⟩
-  · have : constantCoeff (logSeries K) = 0 := by
-      rw [← coeff_zero_eq_constantCoeff_apply, logSeries, coeff_mk]
-      simp
-    rw [map_mul, map_mul, this, zero_mul, mul_zero]
-  · rw [deriv_C_mul, Derivation.leibniz]
-    simp only [smul_eq_mul]
-    linear_combination C b * f * log_deriv p K + C b * logSeries K * h.2
-  · intro r hr0 hr1
-    have ht : Tendsto (fun n : ℕ => ‖b‖ * ((n : ℝ) * r ^ n)) atTop (𝓝 0) := by
-      have := (tendsto_self_mul_const_pow_of_lt_one hr0.le hr1).const_mul ‖b‖
-      rwa [mul_zero] at this
-    refine squeeze_zero (fun n => mul_nonneg (norm_nonneg _) (pow_nonneg hr0.le _)) (fun n => ?_) ht
-    rw [coeff_C_mul, norm_mul, mul_assoc]
-    exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (hLf n) (pow_nonneg hr0.le _)) (norm_nonneg _)
+lemma deform (x : ℤ_[p]) (f : PowerSeries K) (hf : IsHorizontal (algebraMap ℚ_[p] K x) f) (b : K) :
+    ∃ g : PowerSeries K, constantCoeff g = 0 ∧
+      (1 + X) * derivative K g = C (algebraMap ℚ_[p] K x) * g + C b * f ∧ ConvergesOnDisc g := by
+  set L : PowerSeries K := mk fun n : ℕ => (-1:K)^(n+1) * (n:K)⁻¹ with hL
+  have hl : (1 + X) * derivative K L = 1 := log_eq (p := p)
+  refine ⟨C b * (f * L), by simp [hL], ?_, ?_⟩
+  · have h1 : derivative K (C b * (f * L)) = C b * (f * derivative K L + L * derivative K f) := by
+      rw [Derivation.leibniz, Derivation.leibniz]
+      simp only [smul_eq_mul, derivative_C, mul_zero, add_zero]
+    rw [h1]
+    linear_combination C b * f * hl + C b * L * hf.2
+  · refine conv_of_le ‖b‖ fun n => ?_
+    rw [coeff_C_mul, norm_mul, coeff_mul]
+    have : ‖∑ q ∈ Finset.HasAntidiagonal.antidiagonal n, coeff q.1 f * coeff q.2 L‖ ≤ n := by
+      refine IsUltrametricDist.norm_sum_le_of_forall_le_of_nonneg (by positivity) fun q hq => ?_
+      have h2 : q.2 ≤ n := by have := Finset.HasAntidiagonal.mem_antidiagonal.1 hq; omega
+      rw [norm_mul, hL, coeff_mk, norm_mul, norm_pow, norm_neg, norm_one, one_pow, one_mul]
+      calc _ ≤ 1 * (q.2:ℝ) := by
+            gcongr
+            · exact coeff_le hf _
+            · exact inv_le (p := p) _
+        _ ≤ n := by rw [one_mul]; exact_mod_cast h2
+    have := mul_le_mul_of_nonneg_left this (norm_nonneg b)
+    linarith
+end
+end OMA_Helpers
 
-end norms
-
-end OMA.P56704
-
-open OMA.P56704 in
+open OMA_Helpers Filter Topology in
 theorem OMA.solution : type_of% @OMA.S_mo_56704.main := by
   intro p _ K _ _ _
-  refine ⟨fun a => ⟨fun h => forward h, ?_⟩, fun hs a ha => no_disc hs ha,
-    fun a ha F hF h0 => no_equations p ha F hF h0, fun a f h hc b => deform p h hc b⟩
-  rintro ⟨x, rfl⟩
-  exact backward x
+  haveI : CharZero K := cz (p := p)
+  have hp0 : (p:K) ≠ 0 := by exact_mod_cast (Fact.out : p.Prime).ne_zero
+  refine ⟨fun a => ⟨mem_of_conv a, ?_⟩, ?_, ?_, ?_⟩
+  · rintro ⟨x, rfl⟩
+    exact conv_of_mem x
+  · intro hs a ha hN
+    apply hs
+    intro c
+    obtain ⟨n, hn⟩ := ((tend (p := p) a c).eventually hN).exists
+    obtain ⟨x, hx⟩ := mem_of_conv (p := p) a ha
+    obtain ⟨y, hy⟩ := mem_of_conv (p := p) _ hn
+    refine ⟨((y:ℚ_[p]) - x) / (p:ℚ_[p])^n, ?_⟩
+    rw [map_div₀, map_sub, ← hx, ← hy, map_pow, map_natCast]
+    field_simp
+    ring
+  · intro a ha F hF hz
+    refine hF.frequently_zero_iff_eventually_zero.1 ?_
+    have t : Tendsto (fun n : ℕ => a + (p:K)^n * 1) atTop (𝓝[≠] a) :=
+      tendsto_nhdsWithin_iff.2 ⟨tend (p := p) a 1, Eventually.of_forall fun n => by simp [hp0]⟩
+    refine t.frequently (Eventually.frequently ?_)
+    filter_upwards [(tend (p := p) a 1).eventually hz] with n hn
+    apply hn
+    obtain ⟨x, hx⟩ := mem_of_conv (p := p) a ha
+    have := conv_of_mem (K := K) (x + (p:ℤ_[p])^n)
+    simpa [hx] using this
+  · intro a f hf hc b
+    obtain ⟨x, rfl⟩ := mem_of_conv (p := p) a ⟨f, hf, hc⟩
+    exact deform x f hf b

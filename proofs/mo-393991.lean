@@ -1,106 +1,107 @@
 import OMAStatements.S_mo_393991
+import Mathlib
 
-open OMA.S_mo_393991
-
-namespace W_mo_393991
+namespace OMA_Helpers
+open OMA.S_mo_393991 Module
 
 variable {K V W : Type} [Field K] [AddCommGroup V] [Module K V] [AddCommGroup W] [Module K W]
-  [FiniteDimensional K V] [FiniteDimensional K W]
-variable (Om : W →ₗ[K] V →ₗ[K] V →ₗ[K] K)
 
-lemma mem_perp (v u : V) : u ∈ perp Om v ↔ ∀ w, Om w v u = 0 := by
-  simp [perp]
+lemma mem_perp (Om : W →ₗ[K] V →ₗ[K] V →ₗ[K] K) (v a : V) :
+    a ∈ perp Om v ↔ ∀ w, Om w v a = 0 := by
+  simp [perp, Submodule.mem_iInf]
 
-lemma dim (hV : Module.finrank K V = 6) (hW : Module.finrank K W = 5) (v : V) :
-    Module.finrank K (perp Om v) = Module.finrank K (forms Om v) + 1 := by
-  have h1 : perp Om v = (LinearMap.range (Om.flip v)).dualCoannihilator := by
-    ext u
+lemma finrank_pair {v a : V} (hv : v ≠ 0) (ha : a ∉ Submodule.span K {v}) :
+    finrank K (Submodule.span K {v, a}) = 2 := by
+  have h : LinearIndependent K ![v, a] := by
+    rw [LinearIndependent.pair_iff' hv]
+    intro c hc
+    exact ha (Submodule.mem_span_singleton.2 ⟨c, hc⟩)
+  have h2 := finrank_span_eq_card h
+  rw [Matrix.range_cons_cons_empty, Fintype.card_fin] at h2
+  exact h2
+
+lemma iso_of_le [FiniteDimensional K V] (Om : W →ₗ[K] V →ₗ[K] V →ₗ[K] K)
+    (hO : ∀ w x, Om w x x = 0) {v : V} (hv : v ≠ 0) (P : Submodule K V)
+    (hP : finrank K P = 2) (hvP : v ∈ P) (hle : P ≤ perp Om v) : Isotropic Om P := by
+  intro w a ha b hb
+  have hvb := (mem_perp Om v b).1 (hle hb) w
+  have hva := (mem_perp Om v a).1 (hle ha) w
+  by_cases h : a ∈ Submodule.span K {v}
+  · obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.1 h
+    simp [hvb]
+  · have hs : Submodule.span K {v, a} = P := by
+      apply Submodule.eq_of_le_of_finrank_eq
+      · rw [Submodule.span_le]
+        rintro x (rfl | rfl)
+        · exact hvP
+        · exact ha
+      · rw [finrank_pair hv h, hP]
+    rw [← hs] at hb
+    obtain ⟨x, y, rfl⟩ := Submodule.mem_span_pair.1 hb
+    have hav : Om w a v = 0 := by
+      have h1 := hO w (a + v)
+      simpa [hO, hva] using h1
+    simp [hav, hO]
+
+lemma finrank_perp [FiniteDimensional K V] [FiniteDimensional K W]
+    (hV : finrank K V = 6) (hW : finrank K W = 5)
+    (Om : W →ₗ[K] V →ₗ[K] V →ₗ[K] K) (v : V) :
+    finrank K (perp Om v) = finrank K (forms Om v) + 1 := by
+  let f : W →ₗ[K] Dual K V := Om.flip v
+  have h1 : perp Om v = (LinearMap.range f).dualCoannihilator := by
+    ext a
     rw [mem_perp, Submodule.mem_dualCoannihilator]
     constructor
-    · rintro h φ ⟨w, rfl⟩; simpa using h w
-    · intro h w; simpa using h _ ⟨w, rfl⟩
-  have h2 : Module.finrank K (LinearMap.range (Om.flip v)) +
-      Module.finrank K (LinearMap.range (Om.flip v)).dualCoannihilator = Module.finrank K V :=
-    Subspace.finrank_add_finrank_dualCoannihilator_eq _
-  have h3 := LinearMap.finrank_range_add_finrank_ker (Om.flip v)
-  rw [h1]
-  unfold forms
+    · rintro h _ ⟨w, rfl⟩
+      exact h w
+    · intro h w
+      exact h _ ⟨w, rfl⟩
+  have h2 := Subspace.finrank_add_finrank_dualCoannihilator_eq (LinearMap.range f)
+  have h3 := LinearMap.finrank_range_add_finrank_ker f
+  have h4 : finrank K (forms Om v) = finrank K (LinearMap.ker f) := rfl
+  rw [h1, h4]
   omega
 
-variable (halt : ∀ w x, Om w x x = 0)
-include halt
+end OMA_Helpers
 
-lemma skew (w : W) (a b : V) : Om w a b = - Om w b a := by
-  have h := halt w (a + b)
-  simp only [map_add, LinearMap.add_apply, halt, zero_add, add_zero] at h
-  exact eq_neg_of_add_eq_zero_right h
-
-lemma v_mem (v : V) : v ∈ perp Om v := (mem_perp Om v v).2 fun w => halt w v
-
-lemma iso_le (v : V) (U : Submodule K V) (hv : v ∈ U) (hU : Isotropic Om U) :
-    U ≤ perp Om v := fun u hu => (mem_perp Om v u).2 fun w => hU w v hv u hu
-
-lemma iso_two (v : V) (hv : v ≠ 0) (U : Submodule K V) (hvU : v ∈ U) (h2 : Module.finrank K U = 2)
-    (hle : U ≤ perp Om v) : Isotropic Om U := by
-  have hlt : Submodule.span K {v} < U := by
-    refine lt_of_le_of_ne ((Submodule.span_singleton_le_iff_mem _ _).2 hvU) fun h => ?_
-    rw [← h, finrank_span_singleton hv] at h2
-    omega
-  obtain ⟨u, huU, hu⟩ := SetLike.exists_of_lt hlt
-  have hsp : Submodule.span K {v, u} = U := by
-    have hle' : Submodule.span K {v, u} ≤ U := by
-      rw [Submodule.span_le]; rintro z (rfl | rfl)
-      exacts [hvU, huU]
-    have hlt' : Submodule.span K {v} < Submodule.span K {v, u} := by
-      refine lt_of_le_of_ne (Submodule.span_mono (by simp)) fun h => hu ?_
-      rw [h]; exact Submodule.subset_span (by simp)
-    have := Submodule.finrank_lt_finrank_of_lt hlt'
-    rw [finrank_span_singleton hv] at this
-    exact Submodule.eq_of_le_of_finrank_le hle' (by omega)
-  intro w a ha b hb
-  rw [← hsp, Submodule.mem_span_pair] at ha hb
-  obtain ⟨p, q, rfl⟩ := ha
-  obtain ⟨r, s, rfl⟩ := hb
-  have h1 : Om w v u = 0 := (mem_perp Om v u).1 (hle huU) w
-  have h3 : Om w u v = 0 := by rw [skew Om halt, h1, neg_zero]
-  simp [halt, h1, h3]
-
-end W_mo_393991
-
-open W_mo_393991 in
+open OMA.S_mo_393991 OMA_Helpers Module in
 theorem OMA.solution : type_of% @OMA.S_mo_393991.main := by
-  intro K V W _ _ _ _ _ _ _ hV hW Om halt v hv
-  have hd := dim Om hV hW v
+  intro K V W _ _ _ _ _ _ _ hV hW Om hO v hv
+  have hd := finrank_perp hV hW Om v
+  have hvp : v ∈ perp Om v := (mem_perp Om v v).2 fun w => hO w v
+  have hUle : ∀ U : Submodule K V, v ∈ U → Isotropic Om U → U ≤ perp Om v :=
+    fun U hvU hU a ha => (mem_perp Om v a).2 fun w => hU w v hvU a ha
   refine ⟨hd, ⟨?_, ?_⟩, ?_⟩
-  · rintro ⟨U, h2, hvU, hU⟩
-    have hle := Submodule.finrank_mono (iso_le Om halt v U hvU hU)
-    have : forms Om v ≠ ⊥ := by
+  · rintro ⟨U, hU2, hvU, hU⟩
+    have hle := Submodule.finrank_mono (hUle U hvU hU)
+    have hne : forms Om v ≠ ⊥ := by
       intro h
       rw [h, finrank_bot] at hd
       omega
-    obtain ⟨w, hw, hw0⟩ := (Submodule.ne_bot_iff _).1 this
-    exact ⟨w, hw0, by simpa [forms] using hw⟩
+    obtain ⟨w, hw, hw0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne
+    exact ⟨w, hw0, hw⟩
   · rintro ⟨w, hw0, hw⟩
-    have : forms Om v ≠ ⊥ := (Submodule.ne_bot_iff _).2 ⟨w, by simpa [forms] using hw, hw0⟩
-    have h1 : 1 ≤ Module.finrank K (forms Om v) := Submodule.one_le_finrank_iff.2 this
-    have hlt : Submodule.span K {v} < perp Om v := by
-      refine lt_of_le_of_ne ((Submodule.span_singleton_le_iff_mem _ _).2 (v_mem Om halt v)) fun h => ?_
-      rw [← h, finrank_span_singleton hv] at hd
+    have hne : finrank K (forms Om v) ≠ 0 := by
+      intro h
+      have hb : forms Om v = ⊥ := Submodule.finrank_eq_zero.1 h
+      have hm : w ∈ forms Om v := hw
+      rw [hb] at hm
+      exact hw0 ((Submodule.mem_bot K).1 hm)
+    have hex : ∃ a ∈ perp Om v, a ∉ Submodule.span K {v} := by
+      by_contra hcon
+      push Not at hcon
+      have hle := Submodule.finrank_mono (show perp Om v ≤ Submodule.span K {v} from hcon)
+      rw [finrank_span_singleton hv] at hle
       omega
-    obtain ⟨u, huP, hu⟩ := SetLike.exists_of_lt hlt
-    have hli : LinearIndependent K ![v, u] := by
-      rw [LinearIndependent.pair_iff' hv]
-      intro a h
-      exact hu (Submodule.mem_span_singleton.2 ⟨a, h⟩)
-    have hfr : Module.finrank K (Submodule.span K (Set.range ![v, u])) = 2 := by
-      simpa using finrank_span_eq_card hli
-    have hvU : v ∈ Submodule.span K (Set.range ![v, u]) := Submodule.subset_span ⟨0, rfl⟩
-    refine ⟨_, hfr, hvU, iso_two Om halt v hv _ hvU hfr ?_⟩
+    obtain ⟨a, ha, hav⟩ := hex
+    have hvs : v ∈ Submodule.span K {v, a} := Submodule.subset_span (by simp)
+    refine ⟨Submodule.span K {v, a}, finrank_pair hv hav, hvs,
+      iso_of_le Om hO hv _ (finrank_pair hv hav) hvs ?_⟩
     rw [Submodule.span_le]
-    rintro z ⟨i, rfl⟩
-    fin_cases i
-    exacts [v_mem Om halt v, huP]
+    rintro x (rfl | rfl)
+    · exact hvp
+    · exact ha
   · intro h1
-    have h2 : Module.finrank K (perp Om v) = 2 := by omega
-    refine ⟨h2, iso_two Om halt v hv _ (v_mem Om halt v) h2 le_rfl, fun U hU hvU hiso => ?_⟩
-    exact Submodule.eq_of_le_of_finrank_le (iso_le Om halt v U hvU hiso) (by omega)
+    have h2 : finrank K (perp Om v) = 2 := by omega
+    exact ⟨h2, iso_of_le Om hO hv _ h2 hvp le_rfl, fun U hU2 hvU hU =>
+      Submodule.eq_of_le_of_finrank_eq (hUle U hvU hU) (by rw [hU2, h2])⟩

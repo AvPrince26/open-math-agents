@@ -217,6 +217,7 @@ NODE_FIELDS = ('number headRefOid baseRefName baseRefOid state merged mergedAt m
                'isDraft changedFiles '
                'files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path changeType } }')
 PAGE_MIN, PAGE_START, PAGE_MAX = 5, 25, 50   # PRs per listing request; halved on a failed read, +5 on success
+PAGE_RETRY = 20         # good listing requests in a row before the size that last failed may be tried again
 LIGHT_MIN, LIGHT_START, LIGHT_MAX = 25, 100, 100   # the catch-up's light listing (no files)
 READ_TRIES = 3          # attempts of one listing request (shrinking) before the page fails
 RETRY_SLEEP = (15, 30)  # seconds between attempts, and after a failed cycle
@@ -594,21 +595,29 @@ def retry_delay():
 
 
 class Pager:
-    """One listing request, with an adaptive page size: a failed or timed-out read is retried smaller, 15-30 s on."""
+    """One listing request, with an adaptive page size: a failed or timed-out read is retried smaller, 15-30 s on.
+    26 Dec: a size that failed is remembered (cap): GitHub takes about 0.6 s to work out one PR's files and gives up
+    (502) after 10 s, so pages of about 17 PRs fail. Growing back into that size every few pages cost the sweep of
+    25 Dec 62 failed reads for 113 good ones. The cap is raised again, slowly: one step per PAGE_RETRY good reads."""
     def __init__(self, n=PAGE_START, sleep=time.sleep, low=PAGE_MIN, high=PAGE_MAX):
         self.n, self.sleep, self.low, self.high = n, sleep, low, high
+        self.cap, self.good = high, 0
 
     def list(self, read, repo, root, budget, query, variables):
         for attempt in range(READ_TRIES):
             try:
                 data = read(repo, query, dict(variables, n=self.n), root, budget)
             except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                self.cap, self.good = max(self.low, min(self.cap, self.n * 3 // 4)), 0
                 self.n = max(self.low, self.n // 2)
                 if attempt + 1 == READ_TRIES:
                     raise
                 self.sleep(retry_delay())
                 continue
-            self.n = min(self.high, self.n + 5)
+            self.good += 1
+            if self.good >= PAGE_RETRY:
+                self.cap, self.good = min(self.high, self.cap + 5), 0
+            self.n = min(self.cap, self.n + 5)
             return data
         raise AssertionError('unreachable')
 
