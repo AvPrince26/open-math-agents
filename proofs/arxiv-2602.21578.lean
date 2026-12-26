@@ -37,12 +37,11 @@ map and descend the injection to ℚ by scalar specialization.
 namespace OMA.S_arxiv_2602_21578.Estimate
 open Finset
 
-private theorem initial19 : ∀ g : Fin 20, ∀ h : Fin 10, 2*h.val ≤ g.val+1 →
-    4^g.val * (9:ℕ).descFactorial h.val ≤ 2*(19:ℕ).descFactorial g.val := by
-  decide +kernel
-private theorem initial20 : ∀ g : Fin 21, ∀ h : Fin 11, 2*h.val ≤ g.val+1 →
-    4^g.val * (10:ℕ).descFactorial h.val ≤ 2*(20:ℕ).descFactorial g.val := by
-  decide +kernel
+-- Use private definitions for finite certificates to check them sequentially.
+private def initial19 : PLift (∀ g : Fin 20, ∀ h : Fin 10, 2*h.val ≤ g.val+1 →
+    4^g.val * (9:ℕ).descFactorial h.val ≤ 2*(19:ℕ).descFactorial g.val) := ⟨by decide +kernel⟩
+private def initial20 : PLift (∀ g : Fin 21, ∀ h : Fin 11, 2*h.val ≤ g.val+1 →
+    4^g.val * (10:ℕ).descFactorial h.val ≤ 2*(20:ℕ).descFactorial g.val) := ⟨by decide +kernel⟩
 
 theorem falling (s g t h : ℕ) (hs : 19 ≤ s) (hg : g ≤ s) (ht : 2*t ≤ s)
     (hh : 2*h ≤ g+1) (hb : h ≤ t) :
@@ -52,11 +51,11 @@ theorem falling (s g t h : ℕ) (hs : 19 ≤ s) (hg : g ≤ s) (ht : 2*t ≤ s)
     by_cases e : s = 19
     · subst s
       exact (Nat.mul_le_mul_left _ (Nat.descFactorial_le h (show t ≤ 9 by omega))).trans
-        (initial19 ⟨g,by omega⟩ ⟨h,by omega⟩ hh)
+        (initial19.down ⟨g,by omega⟩ ⟨h,by omega⟩ hh)
     by_cases e' : s = 20
     · subst s
       exact (Nat.mul_le_mul_left _ (Nat.descFactorial_le h (show t ≤ 10 by omega))).trans
-        (initial20 ⟨g,by omega⟩ ⟨h,by omega⟩ hh)
+        (initial20.down ⟨g,by omega⟩ ⟨h,by omega⟩ hh)
     match g with
     | 0 =>
       rw [show h=0 by omega]
@@ -504,117 +503,117 @@ private theorem batch_merge {f : ℕ → Bool} {x y a b : ℕ} (m : ℕ)
 
 private def checkRow (s : ℕ) := allUpTo (checkAt s) s
 set_option maxHeartbeats 1000000 in
-private theorem scales44_44 : batch checkScale 44 8 = true := by decide +kernel
+private def scales44_44 : PLift (batch checkScale 44 8 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem scales44_52 : batch checkScale 52 8 = true := by decide +kernel
+private def scales44_52 : PLift (batch checkScale 52 8 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem scales44_60 : batch checkScale 60 8 = true := by decide +kernel
+private def scales44_60 : PLift (batch checkScale 60 8 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem scales44_68 : batch checkScale 68 6 = true := by decide +kernel
+private def scales44_68 : PLift (batch checkScale 68 6 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem scales44_74 : batch checkScale 74 6 = true := by decide +kernel
+private def scales44_74 : PLift (batch checkScale 74 6 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem scales44_80 : batch checkScale 80 4 = true := by decide +kernel
+private def scales44_80 : PLift (batch checkScale 80 4 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem scales44_84 : batch checkScale 84 4 = true := by decide +kernel
+private def scales44_84 : PLift (batch checkScale 84 4 = true) := ⟨by decide +kernel⟩
 private theorem scales44 : batch checkScale 44 44 = true :=
   batch_merge 44
     (batch_merge 24
-      (scales44_44)
+      (scales44_44.down)
       (batch_merge 16
-        (scales44_52)
-        (scales44_60) rfl rfl) rfl rfl)
+        (scales44_52.down)
+        (scales44_60.down) rfl rfl) rfl rfl)
     (batch_merge 20
       (batch_merge 12
-        (scales44_68)
-        (scales44_74) rfl rfl)
+        (scales44_68.down)
+        (scales44_74.down) rfl rfl)
       (batch_merge 8
-        (scales44_80)
-        (scales44_84) rfl rfl) rfl rfl) rfl rfl
+        (scales44_80.down)
+        (scales44_84.down) rfl rfl) rfl rfl) rfl rfl
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_2 : batch checkRow 2 10 = true := by decide +kernel
+private def verifiedBand_2 : PLift (batch checkRow 2 10 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_12 : batch checkRow 12 5 = true := by decide +kernel
+private def verifiedBand_12 : PLift (batch checkRow 12 5 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_17 : batch checkRow 17 4 = true := by decide +kernel
+private def verifiedBand_17 : PLift (batch checkRow 17 4 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_21 : batch checkRow 21 3 = true := by decide +kernel
+private def verifiedBand_21 : PLift (batch checkRow 21 3 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_24 : batch checkRow 24 2 = true := by decide +kernel
+private def verifiedBand_24 : PLift (batch checkRow 24 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_26 : batch checkRow 26 2 = true := by decide +kernel
+private def verifiedBand_26 : PLift (batch checkRow 26 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_28 : batch checkRow 28 2 = true := by decide +kernel
+private def verifiedBand_28 : PLift (batch checkRow 28 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_30 : batch checkRow 30 1 = true := by decide +kernel
+private def verifiedBand_30 : PLift (batch checkRow 30 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_31 : batch checkRow 31 1 = true := by decide +kernel
+private def verifiedBand_31 : PLift (batch checkRow 31 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_32 : batch checkRow 32 1 = true := by decide +kernel
+private def verifiedBand_32 : PLift (batch checkRow 32 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_33 : batch checkRow 33 1 = true := by decide +kernel
+private def verifiedBand_33 : PLift (batch checkRow 33 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_34 : batch checkRow 34 1 = true := by decide +kernel
+private def verifiedBand_34 : PLift (batch checkRow 34 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_35 : batch checkRow 35 1 = true := by decide +kernel
+private def verifiedBand_35 : PLift (batch checkRow 35 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_36 : batch checkRow 36 1 = true := by decide +kernel
+private def verifiedBand_36 : PLift (batch checkRow 36 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_37 : batch checkRow 37 1 = true := by decide +kernel
+private def verifiedBand_37 : PLift (batch checkRow 37 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_38 : batch checkRow 38 1 = true := by decide +kernel
+private def verifiedBand_38 : PLift (batch checkRow 38 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_39 : batch checkRow 39 1 = true := by decide +kernel
+private def verifiedBand_39 : PLift (batch checkRow 39 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_40 : batch checkRow 40 1 = true := by decide +kernel
+private def verifiedBand_40 : PLift (batch checkRow 40 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_41 : batch checkRow 41 1 = true := by decide +kernel
+private def verifiedBand_41 : PLift (batch checkRow 41 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_42 : batch checkRow 42 1 = true := by decide +kernel
+private def verifiedBand_42 : PLift (batch checkRow 42 1 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedBand_43 : batch checkRow 43 1 = true := by decide +kernel
+private def verifiedBand_43 : PLift (batch checkRow 43 1 = true) := ⟨by decide +kernel⟩
 private theorem verifiedBand : batch checkRow 2 42 = true :=
   batch_merge 42
     (batch_merge 31
       (batch_merge 24
         (batch_merge 15
-          (verifiedBand_2)
-          (verifiedBand_12) rfl rfl)
+          (verifiedBand_2.down)
+          (verifiedBand_12.down) rfl rfl)
         (batch_merge 9
-          (verifiedBand_17)
+          (verifiedBand_17.down)
           (batch_merge 5
-            (verifiedBand_21)
-            (verifiedBand_24) rfl rfl) rfl rfl) rfl rfl)
+            (verifiedBand_21.down)
+            (verifiedBand_24.down) rfl rfl) rfl rfl) rfl rfl)
       (batch_merge 7
         (batch_merge 4
-          (verifiedBand_26)
-          (verifiedBand_28) rfl rfl)
+          (verifiedBand_26.down)
+          (verifiedBand_28.down) rfl rfl)
         (batch_merge 3
-          (verifiedBand_30)
+          (verifiedBand_30.down)
           (batch_merge 2
-            (verifiedBand_31)
-            (verifiedBand_32) rfl rfl) rfl rfl) rfl rfl) rfl rfl)
+            (verifiedBand_31.down)
+            (verifiedBand_32.down) rfl rfl) rfl rfl) rfl rfl) rfl rfl)
     (batch_merge 11
       (batch_merge 5
         (batch_merge 2
-          (verifiedBand_33)
-          (verifiedBand_34) rfl rfl)
+          (verifiedBand_33.down)
+          (verifiedBand_34.down) rfl rfl)
         (batch_merge 3
-          (verifiedBand_35)
+          (verifiedBand_35.down)
           (batch_merge 2
-            (verifiedBand_36)
-            (verifiedBand_37) rfl rfl) rfl rfl) rfl rfl)
+            (verifiedBand_36.down)
+            (verifiedBand_37.down) rfl rfl) rfl rfl) rfl rfl)
       (batch_merge 6
         (batch_merge 3
-          (verifiedBand_38)
+          (verifiedBand_38.down)
           (batch_merge 2
-            (verifiedBand_39)
-            (verifiedBand_40) rfl rfl) rfl rfl)
+            (verifiedBand_39.down)
+            (verifiedBand_40.down) rfl rfl) rfl rfl)
         (batch_merge 3
-          (verifiedBand_41)
+          (verifiedBand_41.down)
           (batch_merge 2
-            (verifiedBand_42)
-            (verifiedBand_43) rfl rfl) rfl rfl) rfl rfl) rfl rfl) rfl rfl
+            (verifiedBand_42.down)
+            (verifiedBand_43.down) rfl rfl) rfl rfl) rfl rfl) rfl rfl) rfl rfl
 
 theorem uniform {s g r a : ℕ} (hs : 2 ≤ s) (hgr : g+r=s) (hr : 0<r) (ha : r<a)
     (hn : cut s g ≤ s+a) : OK s g r a := by
@@ -663,37 +662,37 @@ def testS (s : ℕ) : Bool :=
   allUpTo (fun g => allUpTo (fun k => small (low s g + k) s g) (cut s g - low s g)) s
 
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_2 : batch testS 2 4 = true := by decide +kernel
+private def verifiedSharp_2 : PLift (batch testS 2 4 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_6 : batch testS 6 3 = true := by decide +kernel
+private def verifiedSharp_6 : PLift (batch testS 6 3 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_9 : batch testS 9 2 = true := by decide +kernel
+private def verifiedSharp_9 : PLift (batch testS 9 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_11 : batch testS 11 2 = true := by decide +kernel
+private def verifiedSharp_11 : PLift (batch testS 11 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_13 : batch testS 13 2 = true := by decide +kernel
+private def verifiedSharp_13 : PLift (batch testS 13 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_15 : batch testS 15 2 = true := by decide +kernel
+private def verifiedSharp_15 : PLift (batch testS 15 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_17 : batch testS 17 2 = true := by decide +kernel
+private def verifiedSharp_17 : PLift (batch testS 17 2 = true) := ⟨by decide +kernel⟩
 set_option maxHeartbeats 1000000 in
-private theorem verifiedSharp_19 : batch testS 19 3 = true := by decide +kernel
+private def verifiedSharp_19 : PLift (batch testS 19 3 = true) := ⟨by decide +kernel⟩
 private theorem verifiedSharp : batch testS 2 20 = true :=
   batch_merge 20
     (batch_merge 11
       (batch_merge 7
-        (verifiedSharp_2)
-        (verifiedSharp_6) rfl rfl)
+        (verifiedSharp_2.down)
+        (verifiedSharp_6.down) rfl rfl)
       (batch_merge 4
-        (verifiedSharp_9)
-        (verifiedSharp_11) rfl rfl) rfl rfl)
+        (verifiedSharp_9.down)
+        (verifiedSharp_11.down) rfl rfl) rfl rfl)
     (batch_merge 9
       (batch_merge 4
-        (verifiedSharp_13)
-        (verifiedSharp_15) rfl rfl)
+        (verifiedSharp_13.down)
+        (verifiedSharp_15.down) rfl rfl)
       (batch_merge 5
-        (verifiedSharp_17)
-        (verifiedSharp_19) rfl rfl) rfl rfl) rfl rfl
+        (verifiedSharp_17.down)
+        (verifiedSharp_19.down) rfl rfl) rfl rfl) rfl rfl
 
 theorem sharpCheck {n s g r a : ℕ} (hn : 7 ≤ n) (hsa : s+a=n) (hs : 2 ≤ s)
     (hgr : g+r=s) (hr : 0 < r) (ha : r < a) (h : n < cut s g) :
@@ -776,12 +775,11 @@ def casesSmall (n : ℕ) :=
     else true) (n+1)) (n+1)
 
 set_option maxHeartbeats 1000000 in
-theorem checkSmall : allUpTo casesSmall 7 = true := by
-  decide +kernel
+private def checkSmall : PLift (allUpTo casesSmall 7 = true) := ⟨by decide +kernel⟩
 
 theorem exactSmall (n a b : ℕ) (hn : n  ≤  6) (ha : b  ≤  a) (hb : 2  ≤  b)
     (hg : a+b  ≤  n+1) : exactTest (evalTable 6) n a b := by
-  have he := allUpTo_sound checkSmall n (by omega)
+  have he := allUpTo_sound checkSmall.down n (by omega)
   unfold casesSmall at he
   have e := allUpTo_sound (allUpTo_sound he a (by omega)) b (by omega)
   simpa only [if_pos (show 2 ≤ b ∧ b ≤ a ∧ a+b ≤ n+1 from ⟨hb,ha,hg⟩), decide_eq_true_eq,exactTest] using e
@@ -5927,7 +5925,8 @@ theorem three_peaks (v : Lab n) (A B : Word n) (a b c : Fin n) {p : Bool}
     · rcases le_total (v b) (v a) with l|l
       · left; simp [peak,max_eq_right k,max_eq_left l]
       · exact (h (by simp [peak,max_eq_right l,max_eq_left (k.trans l)])).elim
-  rcases t with t|t <;> ext i <;> simp [peaks,t] <;> tauto
+  rcases t with t|t <;> ext i <;> simp [peaks,t]
+  tauto
 
 theorem tagged (p : Bool) (v : Lab n) (J : Finset (Fin n) → Prop) :
     Respects p (fun w => if J (peaks v w) then flagValue p v w else 0) := by
