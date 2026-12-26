@@ -152,6 +152,8 @@ setup; echo 99 > "$fx/mainrefused"; : > "$fx/mainfetches"; echo "7 proofs/s2.lea
 ! PATH="$fx/mainbin:$PATH" SITE_MAIN_RETRY_SECONDS=0 run || fail "2a: main never read, and the run went on"
 [[ $(grep -c . "$fx/mainfetches") == 3 ]] && grep -q "cannot fetch main" "$fx/err" && ! grep -q '"action": "claim"' "$MOCK_SITE/requests.log" 2>/dev/null ||
   fail "2a: $(grep -c . "$fx/mainfetches") tries, want 3, nothing claimed: $(tail -3 "$fx/err")"
+# (each try negotiated from main as here, --negotiation-tip: never every open batch's head offered, several requests a try)
+[[ $(grep -c -- '--negotiation-tip=' "$fx/mainfetches") == 3 ]] || fail "2a: a claim's fetch of main not negotiated from main: $(head -1 "$fx/mainfetches")"
 
 # 3. Filing order: an earlier open pull request from another author, or an earlier open batch, goes first.
 setup

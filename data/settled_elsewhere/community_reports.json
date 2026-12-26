@@ -9041,6 +9041,17 @@
     "Cameron-Lyons",
     "mradon1337"
    ]
+  },
+  "Erdos10.erdos_10.variants.gallagher": {
+   "reason": "Community review (issue 162824): **The formal target** (`FormalConjectures/ErdosProblems/10.lean:74`, upstream commit 9097e2f): [code] with `sumPrimeAndTwoPows k = { p + (pows.map (2 ^ ·)).sum | (p : ℕ) (pows : Multiset ℕ) (_ : p.Prime) (_ : pows.card ≤ k) }` (`10.lean:41-43`). **The source theorem.** P. X. Gallagher, *Primes and powers of 2*, **Inventiones Mathematicae 29 (1975), 125–142**, DOI [`10.1007/BF01390190`](https://doi.org/10.1007/BF01390190) (Crossref record: author P. X. Gallagher, Invent. Math., vol. 29, pp. 125–142, June 1975). The result is quoted verbatim by the problem source, erdosproblems.com/10: \"Gallagher [Ga75] has shown that for any ε 0 there exists k(ε) such that the set of integers which are the sum of a prime and at most k(ε) many powers of 2 has lower density at least 1 − ε.\" and by the docstring of the target itself (`10.lean:66-72`, reference line \"Ref: Gallagher, P. X., *Primes and powers of 2*\"). The Lean statement is this sentence with no weakening and no strengthening: same quantifier order (`∀ ε0, ∃ k`), same set, same `lowerDensity` conclusion. **Machine-checked corroboration.** Palomar registry entry `PALOMAR-2026-11-15-000003`, \"Primes and powers of 2: Gallagher's mean square…",
+   "source": "https://doi.org/10.1007/BF01390190",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/162824",
+   "date": "2026-12-26",
+   "reporter": "cappuch",
+   "confirmed_by": [
+    "drdedge",
+    "nlhoahiep"
+   ]
   }
  }
 }

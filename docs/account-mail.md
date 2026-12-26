@@ -28,10 +28,12 @@ Code: `lib/mailcore.ts` (rules and texts, no Workers imports), `lib/accountmail.
 | `EMAIL`, a binding | since 24 Dec 2026 | sends from `MAIL_FROM` only. The domain must exist first: a deploy could be refused before. Without it nothing is sent, whatever the settings |
 | `MAIL_ACCEPTED` | `1` since 24 Dec 2026 | `1`: also the accepted emails (needs `MAIL_ENABLED` `1`) |
 | `MAIL_WAITING` | `1` since 25 Dec 2026 | `1`: also the emails about a long wait (needs `MAIL_ACCEPTED` `1`, and 051 applied) |
-| `MAIL_SHORTER` | not set | `1`: also the emails about shorter versions (needs `MAIL_ACCEPTED` `1`, and 062 applied) |
-| `MAIL_SHORTER_MAX` | not set: 25 | the most of those emails in 24 hours |
-| `MAIL_REFUSED` | not set | `1`: also the emails about refused files (needs `MAIL_ACCEPTED` `1`, and 064 applied) |
-| `MAIL_REFUSED_MAX` | not set: 25 | the most of those emails in 24 hours |
+| `MAIL_SHORTER` | `1` | `1`: also the emails about shorter versions (needs `MAIL_ACCEPTED` `1`, and 062 applied) |
+| `MAIL_SHORTER_MAX` | `25` | the most of those emails in 24 hours |
+| `MAIL_REFUSED` | `1` since 26 Dec 2026 | `1`: also the emails about refused files (needs `MAIL_ACCEPTED` `1`, and 064 applied) |
+| `MAIL_REFUSED_MAX` | `25` | the most of those emails in 24 hours |
+| `MAIL_REFUSED_WAIT` | `60` | minutes a file of the site's queue must have stayed refused before it is told: a whole number from 0 to 1440. Anything else, 1441 and above included: 60 |
+| `REFUSED_HELP` | `1` | `1`: the page `/refused` ("My proof was refused. What now?") is there, and these emails link to it |
 | `MAIL_FROM` | `notifications@mail.lefttosolve.com` | must equal the binding's `allowedSenderAddresses` and be on a domain set up in Email Sending |
 | `MAIL_REPLY_TO` | empty | where answers go |
 | `MAIL_DAILY_MAX` | `900` | messages in 24 hours, all together. Each kind has its own share and uses no other: 30% the messages about a change of address or login, 25% confirmations, 25% resets, 20% accepted emails together with those about a long wait, about shorter versions and about refused files |
@@ -134,10 +136,31 @@ size) as the only thing taken from the message, and for a reason it does not kno
 
 The message groups everything by reason, what the author can correct first, then what stopped on our side, then the rest: six reasons and five files of each at
 most, the rest as a number, with a link to each file and to the person's page (`/account/work`).
+So it is one summary a day: everything refused since the last message, never one message a refusal.
+With `REFUSED_HELP` `1` each reason that has an entry of its own on the page "My proof was refused. What now?" (`app/refused/page.tsx`, `lib/refusal.ts`
+`helpHref`) also links to it, and one line links to "The same pull request, or a new one?". A reason without an entry has no such link: the top of the page
+says nothing about it. The link is a path of the site chosen from the reason's key, never from the
+message. Without `REFUSED_HELP` the message has no such link, since the page answers 404 then.
+
+A file of the site's queue is told only once it has stayed refused `MAIL_REFUSED_WAIT` minutes (60): the query leaves the younger rows out, and a file
+that was checked again or put back in the queue meanwhile is no longer refused, so it is never told. A day with only young refusals sends nothing.
+A file put back in the queue and refused again waits anew from its last refusal. A receipt that was told once is never told a second time, even when it
+is refused again for another reason: its page and the person's page show it. A young refusal is not lost: it is told at a later look, with the next
+message, so up to about a day later when a message has just left.
+A pull request is not held back: the merger's list has no time of a refusal, and keeping the time it was first seen needs a column in
+`oma_mail_refused`, which is not there. So "told refused, then merged after a new check" is still possible for a pull request.
 
 Who: those who ticked the box of these emails (`oma_mail_refs`), which counts only with the first; the stop link turns all of them off. Only what was refused after
 the box was ticked: the list has no date of a refusal, so the first look only writes down the pull requests already refused then, and a refusal in the minutes
 between the box and that look is not told. Never further back than 14 days. A pull request refused again after a new commit is told again; the same commit never twice.
+
+The database is given a person's whole list or is not asked about that person (`lib/mailcore.ts` `runRefused`): what the first look is not shown it cannot
+write down, and would tell as new later. It takes 1,000 items at once (`REFUSED_ITEMS`, the limit of `oma_mail_ref_take`). A person with more is left alone
+in that run: no message, nothing written, not even "nothing refused", and one line in the Worker's log, `mail_refused_too_many`, with the number only.
+The same for a person whose files the queue could not give whole: its answer stops at 4,000 rows for everybody together, each person it may have cut short is
+then asked about alone (`lib/refusedmail.ts`), and whoever alone fills an answer is left alone.
+They are looked at again every half hour or so; once the list fits it is handed over whole, and at a first look all of it is written down and none of it told.
+The message names five files of a reason and gives the rest as a number, so its count is always the number of refusals never told before.
 
 It runs beside the emails about a long wait, after the answer to the merger's post: up to 40 people who are due, 12 messages a run. Nobody due, or no room: one
 database call. If the merger stops, these emails stop too.
