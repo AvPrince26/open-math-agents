@@ -165,7 +165,7 @@ private noncomputable def level {d m : ℕ} (A : Fin m → M d) (i : Fin d) : �
 private lemma level_pos {d m : ℕ} (A : Fin m → M d) (i : Fin d) : 1 ≤ level A i := by
   classical
   unfold level
-  exact Finset.one_le_card.mpr ⟨i, by simp [Reach]⟩
+  exact Finset.one_le_card.mpr ⟨i, by simp only [Finset.mem_filter, Finset.mem_univ, true_and, Reach]; exact Relation.ReflTransGen.refl⟩
 
 private lemma level_le_dim {d m : ℕ} (A : Fin m → M d) (i : Fin d) : level A i ≤ d := by
   classical
@@ -194,7 +194,8 @@ private lemma sameSCC_of_reach_of_level_eq {d m : ℕ} (A : Fin m → M d) {i j 
       Finset.univ.filter (fun k : Fin d => Reach A i k) :=
     Finset.eq_of_subset_of_card_le hsub (le_of_eq hl)
   have hi : i ∈ Finset.univ.filter (fun k : Fin d => Reach A i k) := by
-    simp [Reach]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Reach]
+    exact Relation.ReflTransGen.refl
   rw [← heq] at hi
   simpa using hi
 
@@ -247,7 +248,8 @@ private noncomputable def scc {d m : ℕ} (A : Fin m → M d) (r : Fin d) : Fins
 
 private lemma mem_scc_self {d m : ℕ} (A : Fin m → M d) (r : Fin d) : r ∈ scc A r := by
   classical
-  simp [scc, SameSCC, Reach]
+  simp only [scc, SameSCC, Reach, Finset.mem_filter, Finset.mem_univ, true_and]
+  exact ⟨Relation.ReflTransGen.refl, Relation.ReflTransGen.refl⟩
 
 private lemma scc_eq_of_mem {d m : ℕ} (A : Fin m → M d) {r i : Fin d}
     (hi : i ∈ scc A r) : scc A i = scc A r := by
@@ -293,7 +295,7 @@ private lemma word_restr_eq {d m k : ℕ} (A : Fin m → M d) (r : Fin d)
     rw [show (∑ u : Fin k, word A [a] (e x).1 (e u).1 * word A ws (e u).1 (e y).1) =
         ∑ z : ↥(scc A r), word A [a] (e x).1 z.1 * word A ws z.1 (e y).1 from
       Equiv.sum_comp e (fun z : ↥(scc A r) => word A [a] (e x).1 z.1 * word A ws z.1 (e y).1)]
-    rw [← Finset.sum_coe_sort (scc A r)
+    rw [Finset.sum_coe_sort (scc A r)
       (fun z : Fin d => word A [a] (e x).1 z * word A ws z (e y).1)]
     refine Finset.sum_subset (Finset.subset_univ _) fun z _ hz => ?_
     by_cases h1 : word A [a] (e x).1 z = 0
@@ -367,7 +369,8 @@ private lemma pow_add_le_add_pow {a b e : ℕ} (he : 1 ≤ e) :
       calc a ^ (e + 1) + b ^ (e + 1)
           ≤ (a + b) * (a ^ e + b ^ e) := by
             rw [pow_succ, pow_succ]
-            nlinarith
+            have hmul : (a + b) * (a ^ e + b ^ e) = a ^ e * a + b ^ e * b + (a * b ^ e + b * a ^ e) := by ring
+            omega
         _ ≤ (a + b) * (a + b) ^ e := Nat.mul_le_mul_left _ hih
         _ = (a + b) ^ (e + 1) := by rw [pow_succ']
 
