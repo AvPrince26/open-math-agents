@@ -1,538 +1,342 @@
 import OMAStatements.S_mo_49533
-
 open OMA.S_mo_49533
-open unitInterval
+open Set unitInterval
 
-namespace OMA.P_mo_49533
+namespace CylinderCounterexample
 
 universe u
 
-lemma isQuotientMap_prodMap_id {X₀ X Y : Type*} [TopologicalSpace X₀] [TopologicalSpace X]
-    [TopologicalSpace Y] [LocallyCompactSpace Y] {f : X₀ → X}
-    (hf : Topology.IsQuotientMap f) :
-    Topology.IsQuotientMap (Prod.map f (id : Y → Y)) := by
-  refine ⟨⟨le_antisymm ?_ ?_⟩, hf.surjective.prodMap Function.surjective_id⟩
-  · have hcont : @Continuous (X × Y) (X × Y) inferInstance
-        (TopologicalSpace.coinduced (Prod.map f id) inferInstance) id := by
-      letI : TopologicalSpace (X × Y) :=
-        TopologicalSpace.coinduced (Prod.map f id) inferInstance
-      exact hf.continuous_lift_prod_left (Z := X × Y) continuous_coinduced_rng
-    exact continuous_id_iff_le.mp hcont
-  · exact (hf.continuous.prodMap continuous_id).coinduced_le
+def Space (D : Type u) : Type u := Option (ℕ × D)
 
-structure DiscFun : Type u where
-  val : ℕ → ℕ
+def top {D : Type u} : Space D := none
 
-instance : TopologicalSpace DiscFun := ⊥
+def point {D : Type u} (n : ℕ) (d : D) : Space D := some (n, d)
 
-instance : DiscreteTopology DiscFun := ⟨rfl⟩
+def Tail {D : Type u} (s : Set (Space D)) :=
+  ∃ N : ℕ, ∀ n ≥ N, ∀ d : D, point n d ∈ s
 
-structure Hedgehog : Type u where
-  val : ULift.{u} (Option (ℕ × {r : I // r ≠ 0}))
+instance (D : Type u) : TopologicalSpace (Space D) where
+  IsOpen s := s = ∅ ∨ top ∈ s ∧ Tail s
+  isOpen_univ := Or.inr ⟨trivial, 0, fun _ _ _ => trivial⟩
+  isOpen_inter := by
+    rintro s t (rfl | ⟨hs, N, hN⟩) (rfl | ⟨ht, M, hM⟩)
+    · exact Or.inl (empty_inter _)
+    · exact Or.inl (empty_inter _)
+    · exact Or.inl (inter_empty _)
+    · exact Or.inr ⟨⟨hs, ht⟩, max N M, fun n hn d =>
+        ⟨hN n ((le_max_left _ _).trans hn) d, hM n ((le_max_right _ _).trans hn) d⟩⟩
+  isOpen_sUnion := by
+    intro S hS
+    by_cases h : ⋃₀ S = ∅
+    · exact Or.inl h
+    · obtain ⟨x, t, ht, hx⟩ := Set.nonempty_iff_ne_empty.mpr h
+      rcases hS t ht with rfl | ⟨hp, N, hN⟩
+      · exact False.elim hx
+      · exact Or.inr ⟨⟨t, ht, hp⟩, N, fun n hn d => ⟨t, ht, hN n hn d⟩⟩
 
-open scoped Classical in
-noncomputable def qB : ULift.{u} (ℕ × I) → Hedgehog.{u} :=
-  fun x => ⟨ULift.up (if hr : x.down.2 = 0 then none else some (x.down.1, ⟨x.down.2, hr⟩))⟩
+lemma cases_space {D : Type u} (b : Space D) :
+    b = top ∨ ∃ n d, b = point n d := by
+  change Option (ℕ × D) at b
+  rcases b with _ | ⟨n,d⟩
+  · exact Or.inl rfl
+  · exact Or.inr ⟨n,d,rfl⟩
 
-noncomputable instance : TopologicalSpace Hedgehog.{u} :=
-  TopologicalSpace.coinduced qB.{u} inferInstance
+def around {D : Type u} (N : ℕ) (b : Space D) : Set (Space D) :=
+  {x | x = top ∨ x = b ∨ ∃ n ≥ N, ∃ d : D, x = point n d}
 
-def b₀ : Hedgehog.{u} := ⟨ULift.up none⟩
+lemma open_around {D : Type u} (N : ℕ) (b : Space D) : IsOpen (around N b) :=
+  Or.inr ⟨Or.inl rfl, N, fun n hn d => Or.inr (Or.inr ⟨n, hn, d, rfl⟩)⟩
 
-lemma qB_zero (m : ℕ) : qB.{u} ⟨(m, 0)⟩ = b₀ := by
-  simp [qB, b₀]
+abbrev J := {x : I // x ≠ 1}
+abbrev R := {x : I // 0 < x}
+abbrev B := Space (ULift.{u} J)
+abbrev P := Space (ULift.{u} J × R)
+abbrev E := ℕ × B
 
-lemma qB_ne_zero (m : ℕ) (r : I) (hr : r ≠ 0) :
-    qB.{u} ⟨(m, r)⟩ = ⟨ULift.up (some (m, ⟨r, hr⟩))⟩ := by
-  simp [qB, hr]
+def p : E → B := Prod.snd
+abbrev M := MappingCylinder p
+abbrev A := {x : M // cylinderProjection p x = top}
 
-lemma qB_surjective : Function.Surjective qB.{u} := by
-  intro b
-  rcases b with ⟨⟨o⟩⟩
-  cases o with
-  | none => exact ⟨⟨(0, 0)⟩, qB_zero 0⟩
-  | some p => exact ⟨⟨(p.1, p.2.1)⟩, qB_ne_zero p.1 p.2.1 p.2.2⟩
+def a₀ : A := ⟨Sum.inr top, rfl⟩
 
-lemma isQuotientMap_qB : Topology.IsQuotientMap qB.{u} :=
-  ⟨⟨rfl⟩, qB_surjective⟩
+noncomputable def branch (n : ℕ) (t : I) : A := by
+  refine ⟨cylinderQuotientMap p (Sum.inl ((n, top), t)), ?_⟩
+  classical
+  by_cases ht : t = 1 <;> simp [cylinderQuotientMap, Sum.elim, cylinderProjection, p, ht]
 
-lemma exists_le_mem_of_isOpen_b₀ {O : Set Hedgehog.{u}} (hO : IsOpen O) (hb : b₀ ∈ O) (m : ℕ) :
-    ∃ η : ℝ, 0 < η ∧ η ≤ 1 ∧ ∀ r : I, (r : ℝ) ≤ η → qB.{u} ⟨(m, r)⟩ ∈ O := by
-  have hpre : IsOpen (qB.{u} ⁻¹' O) := hO.preimage isQuotientMap_qB.continuous
-  have hmem : (⟨(m, 0)⟩ : ULift.{u} (ℕ × I)) ∈ qB.{u} ⁻¹' O := by
-    simpa [qB_zero] using hb
-  have hcont : Continuous (fun r : I => (⟨(m, r)⟩ : ULift.{u} (ℕ × I))) :=
-    continuous_uliftUp.comp (continuous_const.prodMk continuous_id)
-  have hopenI : IsOpen ((fun r : I => qB.{u} ⟨(m, r)⟩) ⁻¹' O) :=
-    hpre.preimage hcont
-  have hnhds : ((fun r : I => qB.{u} ⟨(m, r)⟩) ⁻¹' O) ∈ nhds (0 : I) :=
-    hopenI.mem_nhds (by simpa [qB_zero] using hb)
-  rw [Metric.mem_nhds_iff] at hnhds
-  obtain ⟨ε, hε, hball⟩ := hnhds
-  refine ⟨min (ε / 2) 1, lt_min (half_pos hε) zero_lt_one, min_le_right _ _, ?_⟩
-  intro r hr
-  apply hball
-  rw [Metric.mem_ball, Subtype.dist_eq, Real.dist_eq, Set.Icc.coe_zero, sub_zero,
-    abs_of_nonneg r.2.1]
-  have h1 : (r : ℝ) ≤ ε / 2 := le_trans hr (min_le_left _ _)
-  linarith
+lemma branch_one (n : ℕ) : branch n 1 = a₀ := by
+  apply Subtype.ext
+  simp [branch, a₀, cylinderQuotientMap, Sum.elim, p] <;> rfl
 
-def mulI (s r : I) : I :=
-  ⟨(s : ℝ) * (r : ℝ), mul_nonneg s.2.1 r.2.1, mul_le_one₀ s.2.2 r.2.1 r.2.2⟩
+lemma branch_continuous (n : ℕ) : Continuous (branch n) := by
+  apply Continuous.subtype_mk
+  have hc : Continuous (cylinderQuotientMap p) := by
+    exact continuous_coinduced_rng
+  exact hc.comp (continuous_inl.comp (continuous_const.prodMk continuous_id))
 
-lemma mulI_coe (s r : I) : (mulI s r : ℝ) = (s : ℝ) * (r : ℝ) := rfl
+noncomputable def path : P → I → B
+  | none, _ => top
+  | some (n, (j, r)), t => if t < r.1 then top else point n j
 
-lemma continuous_mulI : Continuous (fun p : I × I => mulI p.1 p.2) :=
-  Continuous.subtype_mk ((continuous_subtype_val.comp continuous_fst).mul
-    (continuous_subtype_val.comp continuous_snd)) _
+lemma path_zero (a : P) : path a 0 = top := by
+  rcases cases_space a with rfl | ⟨n, ⟨j,r⟩, rfl⟩
+  · rfl
+  · exact if_pos r.2
 
-noncomputable def H₀ : Hedgehog.{u} × I → Hedgehog.{u} :=
-  fun p => match p.1.val.down with
-    | none => b₀
-    | some x => qB ⟨(x.1, mulI p.2 x.2.1)⟩
+lemma path_continuous : Continuous (fun x : P × I => path x.1 x.2) := by
+  rw [continuous_def]
+  intro s hs
+  rw [isOpen_prod_iff]
+  intro a t ha
+  change path a t ∈ s at ha
+  rcases hs with he | ⟨htop, N, hN⟩
+  · rw [he] at ha
+    exact False.elim ha
+  have htail (a : P) (t : I) (ha : ∃ n ≥ N, ∃ d : ULift J × R, a = point n d) :
+      path a t ∈ s := by
+    rcases ha with ⟨n, hn, ⟨j,r⟩, rfl⟩
+    change (if t < r.1 then top else point n j) ∈ s
+    split
+    · exact htop
+    · exact hN n hn j
+  have lift_aux (b : P) (V : Set I) (hV : IsOpen V) (ht : t ∈ V)
+      (hb : ∀ t' ∈ V, path b t' ∈ s) :
+      ∃ U V : _, IsOpen U ∧ IsOpen V ∧ b ∈ U ∧ t ∈ V ∧
+        U ×ˢ V ⊆ (fun x : P × I => path x.1 x.2) ⁻¹' s := by
+    refine ⟨around N b, V, open_around N b, hV, Or.inr (Or.inl rfl), ht, ?_⟩
+    rintro ⟨a',t'⟩ ⟨(rfl | rfl | h),hv⟩
+    · exact htop
+    · exact hb _ hv
+    · exact htail _ _ h
+  rcases cases_space a with rfl | ⟨n, ⟨j,r⟩, rfl⟩
+  · exact lift_aux top univ isOpen_univ trivial (fun _ _ => htop)
+  · by_cases hr : t < r.1
+    · exact lift_aux _ (Iio r.1) isOpen_Iio hr (fun t' h => by
+        change (if t' < r.1 then top else point n j) ∈ s
+        rw [if_pos (show t' < r.1 from h)]
+        exact htop)
+    · change (if t < r.1 then top else point n j) ∈ s at ha
+      rw [if_neg hr] at ha
+      refine lift_aux _ univ isOpen_univ trivial (fun t' _ => ?_)
+      change (if t' < r.1 then top else point n j) ∈ s
+      split
+      · exact htop
+      · exact ha
 
-lemma H₀_qB (m : ℕ) (r s : I) : H₀ (qB.{u} ⟨(m, r)⟩, s) = qB.{u} ⟨(m, mulI s r)⟩ := by
-  by_cases hr : r = 0
-  · subst hr
-    have h0 : mulI s 0 = 0 := by
-      ext
-      simp [mulI]
-    simp [H₀, qB_zero, b₀, h0]
-  · simp [H₀, qB_ne_zero m r hr]
+noncomputable def weight (n : ℕ) : M → ℝ
+  | Sum.inl (e,t) => if e.1 = n then 1 - (t.1 : ℝ) else 0
+  | Sum.inr _ => 0
 
-lemma H₀_zero (b : Hedgehog.{u}) : H₀ (b, 0) = b₀ := by
-  obtain ⟨⟨m, r⟩, rfl⟩ := qB_surjective b
-  rw [H₀_qB]
-  have h0 : mulI 0 r = 0 := by
-    ext
-    simp [mulI]
-  rw [h0, qB_zero]
+lemma weight_continuous (n : ℕ) : Continuous (weight n) := by
+  apply (continuous_coinduced_dom (f := cylinderQuotientMap p)).mpr
+  rw [continuous_sum_dom]
+  constructor
+  · let f : ℕ → ℝ := fun m => if m = n then 1 else 0
+    have hf : Continuous f := continuous_of_discreteTopology
+    have hc : Continuous fun x : E × I => f x.1.1 * (1 - (x.2 : ℝ)) :=
+      (hf.comp (continuous_fst.comp continuous_fst)).mul
+        (continuous_const.sub continuous_snd.subtype_val)
+    convert hc using 1
+    ext ⟨⟨m,b⟩,t⟩
+    classical
+    by_cases ht : t = 1 <;> by_cases hm : m = n <;>
+      simp [Function.comp_def, cylinderQuotientMap, Sum.elim, weight, f, ht, hm]
+  · exact continuous_const
 
-lemma continuous_H₀ : Continuous H₀.{u} := by
-  apply isQuotientMap_qB.continuous_lift_prod_left
-  have hfun : (fun p : ULift.{u} (ℕ × I) × I => H₀ (qB p.1, p.2)) =
-      (fun p => qB ⟨(p.1.down.1, mulI p.2 p.1.down.2)⟩) := by
-    ext ⟨⟨m, r⟩, s⟩
-    exact H₀_qB m r s
-  rw [hfun]
-  refine isQuotientMap_qB.continuous.comp (continuous_uliftUp.comp ?_)
-  refine (continuous_fst.comp (continuous_uliftDown.comp continuous_fst)).prodMk ?_
-  exact continuous_mulI.comp (continuous_snd.prodMk
-    (continuous_snd.comp (continuous_uliftDown.comp continuous_fst)))
+lemma weight_branch (n : ℕ) (t : J) : weight n (branch n t.1).1 = 1 - (t.1 : ℝ) := by
+  simp [branch, cylinderQuotientMap, Sum.elim, t.2, weight]
 
-abbrev ESpace : Type u := DiscFun.{u} × Hedgehog.{u}
-
-def pMap : ESpace.{u} → Hedgehog.{u} := Prod.snd
-
-lemma isHurewiczFibration_pMap : IsHurewiczFibration pMap.{u} := by
+lemma fibration_p : IsHurewiczFibration p := by
   refine ⟨continuous_snd, ?_⟩
-  intro X _ H h hcompat
-  refine ⟨⟨fun p => ((h p.1).1, H p),
-    (h.continuous.fst.comp continuous_fst).prodMk H.continuous⟩, ?_, ?_⟩
+  intro X _ H h hh
+  refine ⟨⟨fun x => ((h x.1).1, H x), ?_⟩, ?_, fun _ _ => rfl⟩
+  · exact (continuous_fst.comp (h.continuous.comp continuous_fst)).prodMk H.continuous
   · intro x
-    ext
-    · rfl
-    · exact (hcompat x).symm
-  · intro x t
-    rfl
+    exact Prod.ext rfl (hh x).symm
 
-noncomputable def tSeq (k : ℕ) : {t : I // t ≠ 1} := by
-  have hk : (0 : ℝ) < (k : ℝ) + 2 := by positivity
-  have h1 : (0 : ℝ) ≤ 1 - 1 / ((k : ℝ) + 2) := by
-    have : 1 / ((k : ℝ) + 2) ≤ 1 := by
-      rw [div_le_one hk]
+lemma endpoint (S : Set I) (hS : IsOpen S) (b : Bool)
+    (hb : (if b then (1 : I) else 0) ∈ S) :
+    ∃ t ∈ S, if b then t ≠ (1 : I) else 0 < t := by
+  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hS _ hb
+  let d : ℝ := min (ε / 2) (1 / 2)
+  have hd : 0 < d := lt_min (by linarith) (by norm_num)
+  have hd1 : d ≤ 1 / 2 := min_le_right _ _
+  have hdε : d < ε := (min_le_left _ _).trans_lt (by linarith)
+  cases b
+  · let t : I := ⟨d, hd.le, by linarith⟩
+    refine ⟨t, hball ?_, hd⟩
+    change dist d (0 : ℝ) < ε
+    simpa [Real.dist_eq, abs_of_pos hd] using hdε
+  · let t : I := ⟨1 - d, by linarith, by linarith⟩
+    refine ⟨t, hball ?_, ?_⟩
+    · change dist (1 - d) (1 : ℝ) < ε
+      rw [Real.dist_eq, show 1 - d - 1 = -d by ring, abs_neg, abs_of_pos hd]
+      exact hdε
+    · intro h
+      have hh := congrArg Subtype.val h
+      change 1 - d = 1 at hh
       linarith
-    linarith
-  have h2 : 1 - 1 / ((k : ℝ) + 2) < 1 := by
-    have : 0 < 1 / ((k : ℝ) + 2) := div_pos zero_lt_one hk
-    linarith
-  refine ⟨⟨1 - 1 / ((k : ℝ) + 2), h1, le_of_lt h2⟩, ?_⟩
-  intro heq
-  have : (1 - 1 / ((k : ℝ) + 2) : ℝ) = 1 := congrArg Subtype.val heq
-  linarith
 
-lemma tSeq_coe (k : ℕ) : ((tSeq k).1 : ℝ) = 1 - 1 / ((k : ℝ) + 2) := rfl
+lemma top_spec (b : Space D) : top ⤳ b := by
+  rw [specializes_iff_forall_open]
+  intro s hs hb
+  rcases hs with rfl | ⟨ht,_⟩
+  · exact False.elim hb
+  · exact ht
 
-noncomputable def mPt (f : DiscFun.{u}) (k : ℕ) : MappingCylinder pMap.{u} :=
-  Sum.inl ((f, b₀), tSeq k)
+def ok (d : ℕ → ULift.{u} J → ℝ) (n : ℕ) (b : B) (t : I) :=
+  ∀ j, b = point n j → 1 - (t : ℝ) < d n j
 
-noncomputable def xPt (f : DiscFun.{u}) (k : ℕ) :
-    {m : MappingCylinder pMap.{u} // cylinderProjection pMap.{u} m = b₀} :=
-  ⟨mPt f k, rfl⟩
+def good (d : ℕ → ULift.{u} J → ℝ) : Set M :=
+  {z | match z with
+    | Sum.inl (e,t) => ok d e.1 e.2 t.1
+    | Sum.inr _ => True}
 
-def USet (f : DiscFun.{u}) (k : ℕ) : Set (MappingCylinder pMap.{u}) :=
-  {m | ∃ b t, m = Sum.inl ((f, b), t) ∧ (t.1 : ℝ) < 1 - 1 / (2 * (k : ℝ) + 4)}
+lemma around_point {b : B} {n : ℕ} {j : ULift.{u} J}
+    (h : point n j ∈ around (n+1) b) : b = point n j := by
+  rcases h with h | h | ⟨i, hi, k, hk⟩
+  · cases h
+  · exact h.symm
+  · have hh := congrArg Prod.fst (Option.some.inj hk)
+    change n = i at hh
+    omega
 
-lemma cylinderQuotientMap_inl_one (e : ESpace.{u}) :
-    cylinderQuotientMap pMap.{u} (Sum.inl (e, 1)) = Sum.inr (pMap e) := by
-  dsimp only [cylinderQuotientMap, Sum.elim]
-  exact dif_pos rfl
-
-lemma cylinderQuotientMap_inl_ne_one (e : ESpace.{u}) (t : I) (ht : t ≠ 1) :
-    cylinderQuotientMap pMap.{u} (Sum.inl (e, t)) = Sum.inl (e, ⟨t, ht⟩) := by
-  dsimp only [cylinderQuotientMap, Sum.elim]
-  exact dif_neg ht
-
-lemma cylinderQuotientMap_inr (b : Hedgehog.{u}) :
-    cylinderQuotientMap pMap.{u} (Sum.inr b) = Sum.inr b := rfl
-
-lemma isOpen_USet (f : DiscFun.{u}) (k : ℕ) : IsOpen (USet f k) := by
-  change IsOpen (cylinderQuotientMap pMap.{u} ⁻¹' USet f k)
+lemma open_good (d : ℕ → ULift.{u} J → ℝ) (hd : ∀ n j, 0 < d n j) :
+    IsOpen (good d) := by
+  classical
+  have he (e : E) (t : I) :
+      cylinderQuotientMap p (Sum.inl (e,t)) ∈ good d ↔ ok d e.1 e.2 t := by
+    by_cases ht : t = 1
+    · subst t
+      simp [cylinderQuotientMap, Sum.elim]
+      exact ⟨fun _ j _ => by simpa using hd e.1 j, fun _ => trivial⟩
+    · simp [cylinderQuotientMap, Sum.elim, ht] <;> rfl
+  apply isOpen_coinduced.mpr
   rw [isOpen_sum_iff]
   constructor
-  · have heq : Sum.inl ⁻¹' (cylinderQuotientMap pMap.{u} ⁻¹' USet f k) =
-        {p : (DiscFun.{u} × Hedgehog.{u}) × I |
-          p.1.1 = f ∧ (p.2 : ℝ) < 1 - 1 / (2 * (k : ℝ) + 4)} := by
-      ext ⟨⟨f', b⟩, t⟩
-      simp only [Set.mem_preimage, Set.mem_setOf_eq, USet]
-      by_cases ht : t = 1
-      · subst ht
-        rw [cylinderQuotientMap_inl_one]
-        simp only [reduceCtorEq, false_and, exists_false, Set.Icc.coe_one,
-          false_iff, not_and, not_lt]
-        intro _
-        have hk : (0 : ℝ) < 2 * (k : ℝ) + 4 := by positivity
-        have : 0 < 1 / (2 * (k : ℝ) + 4) := div_pos zero_lt_one hk
-        linarith
-      · rw [cylinderQuotientMap_inl_ne_one (f', b) t ht]
-        constructor
-        · rintro ⟨b', t', heq, hlt⟩
-          cases heq
-          exact ⟨rfl, hlt⟩
-        · rintro ⟨rfl, hlt⟩
-          exact ⟨b, ⟨t, ht⟩, rfl, hlt⟩
-    rw [heq]
-    have h1 : IsOpen {p : (DiscFun.{u} × Hedgehog.{u}) × I | p.1.1 = f} :=
-      (isOpen_discrete ({f} : Set DiscFun.{u})).preimage (continuous_fst.comp continuous_fst)
-    have h2 : IsOpen {p : (DiscFun.{u} × Hedgehog.{u}) × I |
-        (p.2 : ℝ) < 1 - 1 / (2 * (k : ℝ) + 4)} :=
-      isOpen_Iio.preimage (continuous_subtype_val.comp continuous_snd)
-    exact h1.inter h2
-  · have heq : Sum.inr ⁻¹' (cylinderQuotientMap pMap.{u} ⁻¹' USet f k) = ∅ := by
-      ext b
-      simp only [Set.mem_preimage, cylinderQuotientMap_inr, Set.mem_empty_iff_false, iff_false]
-      rintro ⟨_, _, h, _⟩
-      cases h
-    rw [heq]
-    exact isOpen_empty
-
-lemma mPt_mem_USet (f : DiscFun.{u}) (k : ℕ) : mPt f k ∈ USet f k := by
-  refine ⟨b₀, tSeq k, rfl, ?_⟩
-  rw [tSeq_coe]
-  have hk1 : (0 : ℝ) < (k : ℝ) + 2 := by positivity
-  have hk2 : (0 : ℝ) < 2 * (k : ℝ) + 4 := by positivity
-  have hdiv : 1 / (2 * (k : ℝ) + 4) < 1 / ((k : ℝ) + 2) := by
-    rw [one_div_lt_one_div hk2 hk1]
-    linarith
-  linarith
-
-def WSet (c : DiscFun.{u} → ℕ → ℝ) : Set (MappingCylinder pMap.{u}) :=
-  {m | match m with
-    | Sum.inr _ => True
-    | Sum.inl ((f, b), t) =>
-        match b.val.down with
-        | none => True
-        | some (m, r) => (r.1 : ℝ) < c f m ∨ 1 - 1 / ((m : ℝ) + 2) < (t.1 : ℝ)}
-
-lemma isOpen_WSet (c : DiscFun.{u} → ℕ → ℝ) (hc : ∀ f m, 0 < c f m) : IsOpen (WSet c) := by
-  change IsOpen (cylinderQuotientMap pMap.{u} ⁻¹' WSet c)
-  rw [isOpen_sum_iff]
-  constructor
-  · rw [isOpen_iff_mem_nhds]
-    intro ⟨⟨f, b⟩, t⟩ hmem
-    let S_f : Set (Hedgehog.{u} × I) :=
-      {q | match q.1.val.down with
-        | none => True
-        | some (m, r) => (r.1 : ℝ) < c f m ∨ 1 - 1 / ((m : ℝ) + 2) < (q.2 : ℝ)}
-    have hSf_open : IsOpen S_f := by
-      have hq : Topology.IsQuotientMap (Prod.map qB.{u} (id : I → I)) :=
-        isQuotientMap_prodMap_id isQuotientMap_qB
-      rw [← hq.isOpen_preimage]
-      have hpre : Prod.map qB.{u} (id : I → I) ⁻¹' S_f =
-          {p : ULift.{u} (ℕ × I) × I |
-            (p.1.down.2 : ℝ) < c f p.1.down.1 ∨
-              1 - 1 / ((p.1.down.1 : ℝ) + 2) < (p.2 : ℝ)} := by
-        ext ⟨⟨m, r⟩, t'⟩
-        simp only [Set.mem_preimage, Prod.map_apply, id_eq, Set.mem_setOf_eq, S_f]
-        by_cases hr : r = 0
-        · subst hr
-          simp [qB_zero, b₀, hc f m]
-        · simp [qB_ne_zero m r hr]
-      rw [hpre]
-      rw [isOpen_iff_mem_nhds]
-      intro ⟨⟨m, r⟩, t'⟩ hp
-      have h1 : IsOpen {p : ULift.{u} (ℕ × I) × I | p.1.down.1 = m} :=
-        (isOpen_discrete ({m} : Set ℕ)).preimage
-          (continuous_fst.comp (continuous_uliftDown.comp continuous_fst))
-      have h2 : IsOpen {p : ULift.{u} (ℕ × I) × I |
-          (p.1.down.2 : ℝ) < c f m ∨ 1 - 1 / ((m : ℝ) + 2) < (p.2 : ℝ)} :=
-        (isOpen_Iio.preimage (continuous_subtype_val.comp
-          (continuous_snd.comp (continuous_uliftDown.comp continuous_fst)))).union
-          (isOpen_Ioi.preimage (continuous_subtype_val.comp continuous_snd))
-      refine Filter.mem_of_superset ((h1.inter h2).mem_nhds ⟨rfl, hp⟩) ?_
-      rintro ⟨⟨m', r'⟩, t''⟩ ⟨hm', hdisj⟩
-      simp only [Set.mem_setOf_eq] at hm' hdisj ⊢
-      subst hm'
-      exact hdisj
-    have hF : IsOpen {p : (DiscFun.{u} × Hedgehog.{u}) × I | p.1.1 = f} :=
-      (isOpen_discrete ({f} : Set DiscFun.{u})).preimage (continuous_fst.comp continuous_fst)
-    have hBT : IsOpen {p : (DiscFun.{u} × Hedgehog.{u}) × I | (p.1.2, p.2) ∈ S_f} :=
-      hSf_open.preimage ((continuous_snd.comp continuous_fst).prodMk continuous_snd)
-    have hbt_mem : (b, t) ∈ S_f := by
-      simp only [Set.mem_preimage] at hmem
-      show match b.val.down with
-        | none => True
-        | some (m, r) => (r.1 : ℝ) < c f m ∨ 1 - 1 / ((m : ℝ) + 2) < (t : ℝ)
-      by_cases ht : t = 1
-      · subst ht
-        cases hbd : b.val.down with
-        | none => trivial
-        | some x =>
-          right
-          have hx : (0 : ℝ) < (x.1 : ℝ) + 2 := by positivity
-          have : 0 < 1 / ((x.1 : ℝ) + 2) := div_pos zero_lt_one hx
-          simp only [Set.Icc.coe_one]
-          linarith
-      · rw [cylinderQuotientMap_inl_ne_one (f, b) t ht] at hmem
-        exact hmem
-    refine Filter.mem_of_superset ((hF.inter hBT).mem_nhds ⟨rfl, hbt_mem⟩) ?_
-    rintro ⟨⟨f', b'⟩, t'⟩ ⟨hf', hbt'⟩
-    simp only [Set.mem_setOf_eq] at hf' hbt'
-    subst hf'
-    simp only [Set.mem_preimage]
-    by_cases ht' : t' = 1
-    · subst ht'
-      rw [cylinderQuotientMap_inl_one]
-      trivial
-    · rw [cylinderQuotientMap_inl_ne_one (f', b') t' ht']
-      exact hbt'
-  · have heq : Sum.inr ⁻¹' (cylinderQuotientMap pMap.{u} ⁻¹' WSet c) = Set.univ := by
-      ext b
-      simp only [Set.mem_preimage, cylinderQuotientMap_inr, Set.mem_univ, iff_true]
-      trivial
-    rw [heq]
+  · rw [isOpen_prod_iff]
+    rintro ⟨n,b⟩ t ht
+    have ht' := (he (n,b) t).mp ht
+    let W := ({n} : Set ℕ) ×ˢ around (n+1) b
+    have hW : IsOpen W := (isOpen_discrete _).prod (open_around _ _)
+    have hmem : (n,b) ∈ W := ⟨rfl, Or.inr (Or.inl rfl)⟩
+    by_cases hb : ∃ j, b = point n j
+    · obtain ⟨j,hj⟩ := hb
+      refine ⟨W, {v : I | 1 - (v : ℝ) < d n j}, hW,
+        isOpen_lt (continuous_const.sub continuous_subtype_val) continuous_const,
+        hmem, ht' j hj, ?_⟩
+      rintro ⟨⟨m,c⟩,s⟩ ⟨⟨hm,hc⟩,hs⟩
+      change m = n at hm
+      subst m
+      apply (he _ _).mpr
+      intro k hk
+      change c = point n k at hk
+      subst c
+      have hh := Option.some.inj (hj.symm.trans (around_point hc))
+      have hkj := congrArg Prod.snd hh
+      change j = k at hkj
+      subst k
+      exact hs
+    · refine ⟨W, univ, hW, isOpen_univ, hmem, trivial, ?_⟩
+      rintro ⟨⟨m,c⟩,s⟩ ⟨⟨hm,hc⟩,hs⟩
+      change m = n at hm
+      subst m
+      apply (he _ _).mpr
+      intro k hk
+      change c = point n k at hk
+      subst c
+      exact (hb ⟨k, around_point hc⟩).elim
+  · change IsOpen (univ : Set B)
     exact isOpen_univ
 
-lemma exists_mPt_mem_of_isOpen {V : Set (MappingCylinder pMap.{u})}
-    (hV : IsOpen V) (hb : Sum.inr b₀ ∈ V) (f : DiscFun.{u}) :
-    ∃ k : ℕ, mPt f k ∈ V := by
-  have hpre : IsOpen (cylinderQuotientMap pMap.{u} ⁻¹' V) :=
-    hV.preimage continuous_coinduced_rng
-  have hcont : Continuous (fun t : I => (Sum.inl ((f, b₀), t) : (ESpace.{u} × I) ⊕ Hedgehog.{u})) :=
-    continuous_inl.comp (continuous_const.prodMk continuous_id)
-  have hopenI : IsOpen ((fun t : I => cylinderQuotientMap pMap.{u} (Sum.inl ((f, b₀), t))) ⁻¹' V) :=
-    hpre.preimage hcont
-  have hmem1 : (1 : I) ∈ (fun t : I => cylinderQuotientMap pMap.{u} (Sum.inl ((f, b₀), t))) ⁻¹' V := by
-    change cylinderQuotientMap pMap.{u} (Sum.inl ((f, b₀), 1)) ∈ V
-    rw [cylinderQuotientMap_inl_one]
-    exact hb
-  have hnhds := hopenI.mem_nhds hmem1
-  rw [Metric.mem_nhds_iff] at hnhds
-  obtain ⟨ε, hε, hball⟩ := hnhds
-  obtain ⟨k, hk⟩ := exists_nat_gt (1 / ε)
-  refine ⟨k, ?_⟩
-  have hmem : (tSeq k).1 ∈ (fun t : I => cylinderQuotientMap pMap.{u} (Sum.inl ((f, b₀), t))) ⁻¹' V := by
-    apply hball
-    rw [Metric.mem_ball, Subtype.dist_eq, Real.dist_eq, tSeq_coe, Set.Icc.coe_one]
-    have hkpos : (0 : ℝ) < (k : ℝ) + 2 := by positivity
-    have hsub : 1 - 1 / ((k : ℝ) + 2) - 1 = -(1 / ((k : ℝ) + 2)) := by ring
-    rw [hsub, abs_neg, abs_of_pos (div_pos zero_lt_one hkpos)]
-    rw [div_lt_iff₀ hkpos]
-    have h1 : 1 < (k : ℝ) * ε := by
-      have := (div_lt_iff₀ hε).mp hk
-      linarith
-    nlinarith
-  have hqt : cylinderQuotientMap pMap.{u} (Sum.inl ((f, b₀), (tSeq k).1)) = mPt f k := by
-    rw [cylinderQuotientMap_inl_ne_one (f, b₀) (tSeq k).1 (tSeq k).2]
-    rfl
-  rw [← hqt]
-  exact hmem
+end CylinderCounterexample
 
-lemma not_isHurewiczFibration_cylinderProjection :
-    ¬ IsHurewiczFibration (cylinderProjection pMap.{u}) := by
-  intro hfib
-  let X : Type u := {m : MappingCylinder pMap.{u} // cylinderProjection pMap.{u} m = b₀} × Hedgehog.{u}
-  let h_map : C(X, MappingCylinder pMap.{u}) :=
-    ⟨fun x => x.1.1, continuous_subtype_val.comp continuous_fst⟩
-  let H_map : C(X × I, Hedgehog.{u}) :=
-    ⟨fun p => H₀ (p.1.2, p.2),
-      continuous_H₀.comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd)⟩
-  have hcompat : ∀ x : X, cylinderProjection pMap.{u} (h_map x) = H_map (x, 0) := by
-    intro x
-    exact x.1.2.trans (H₀_zero x.2).symm
-  obtain ⟨L, hL0, hLp⟩ := hfib.2 X H_map h_map hcompat
-  have hloc : ∀ (f : DiscFun.{u}) (k : ℕ),
-      ∃ (δ : ℝ) (ε : ℕ → ℝ),
-        0 < δ ∧ δ ≤ 1 ∧ (∀ m, 0 < ε m ∧ ε m ≤ 1) ∧
-        ∀ (m : ℕ) (r s : I), (r : ℝ) ≤ ε m → (s : ℝ) ≤ δ →
-          L ((xPt f k, qB.{u} ⟨(m, r)⟩), s) ∈ USet f k := by
-    intro f k
-    have hmem : ((xPt f k, b₀), (0 : I)) ∈ L ⁻¹' USet f k := by
-      simp only [Set.mem_preimage, hL0, h_map, ContinuousMap.coe_mk, xPt]
-      exact mPt_mem_USet f k
-    have hnhds : L ⁻¹' USet f k ∈ nhds ((xPt f k, b₀), (0 : I)) :=
-      ((isOpen_USet f k).preimage L.continuous).mem_nhds hmem
-    rw [nhds_prod_eq, Filter.mem_prod_iff] at hnhds
-    obtain ⟨A, hA, B, hB, hAB⟩ := hnhds
-    rw [nhds_prod_eq, Filter.mem_prod_iff] at hA
-    obtain ⟨A₁, hA₁, A₂, hA₂, hA₁₂⟩ := hA
-    obtain ⟨O, hO_sub, hO_open, hO_mem⟩ := mem_nhds_iff.mp hA₂
-    rw [Metric.mem_nhds_iff] at hB
-    obtain ⟨δ₀, hδ₀, hB_ball⟩ := hB
-    have hε_ex : ∀ m : ℕ, ∃ η : ℝ, 0 < η ∧ η ≤ 1 ∧
-        ∀ r : I, (r : ℝ) ≤ η → qB.{u} ⟨(m, r)⟩ ∈ O :=
-      exists_le_mem_of_isOpen_b₀ hO_open hO_mem
-    choose ε hε_pos hε_le hε_mem using hε_ex
-    refine ⟨min (δ₀ / 2) 1, ε, lt_min (half_pos hδ₀) zero_lt_one, min_le_right _ _,
-      fun m => ⟨hε_pos m, hε_le m⟩, ?_⟩
-    intro m r s hr hs
-    have hyO : qB.{u} ⟨(m, r)⟩ ∈ O := hε_mem m r hr
-    have hxA : (xPt f k, qB.{u} ⟨(m, r)⟩) ∈ A :=
-      hA₁₂ (Set.mk_mem_prod (mem_of_mem_nhds hA₁) (hO_sub hyO))
-    have hsB : s ∈ B := by
-      apply hB_ball
-      rw [Metric.mem_ball, Subtype.dist_eq, Real.dist_eq, Set.Icc.coe_zero, sub_zero,
-        abs_of_nonneg s.2.1]
-      have : (s : ℝ) ≤ δ₀ / 2 := le_trans hs (min_le_left _ _)
-      linarith
-    exact hAB (Set.mk_mem_prod hxA hsB)
-  choose δL εL hδL_pos hδL_le hεL_props hL_U using hloc
-  let c : DiscFun.{u} → ℕ → ℝ := fun f m =>
-    (1 / ((f.val m : ℝ) + 2)) *
-      (Finset.range (m + 1)).inf' (Finset.nonempty_range_iff.mpr (Nat.succ_ne_zero m))
-        (fun k => δL f k * εL f k m)
-  have hc_pos : ∀ f m, 0 < c f m := by
-    intro f m
-    apply mul_pos
-    · positivity
-    · exact (Finset.lt_inf'_iff _).mpr (fun k _ => mul_pos (hδL_pos f k) (hεL_props f k m).1)
-  have hc_le : ∀ f m k, k ≤ m → c f m ≤ (1 / ((f.val m : ℝ) + 2)) * (δL f k * εL f k m) := by
-    intro f m k hkm
-    apply mul_le_mul_of_nonneg_left
-    · exact Finset.inf'_le (fun j => δL f j * εL f j m)
-        (Finset.mem_range.mpr (Nat.lt_succ_of_le hkm))
-    · positivity
-  have hW_open : IsOpen (WSet c) := isOpen_WSet c hc_pos
-  let x₀ : {m : MappingCylinder pMap.{u} // cylinderProjection pMap.{u} m = b₀} :=
-    ⟨Sum.inr b₀, rfl⟩
-  have hW_mem : ((x₀, b₀), (0 : I)) ∈ L ⁻¹' WSet c := by
-    simp only [Set.mem_preimage, hL0, h_map, ContinuousMap.coe_mk, x₀, WSet]
-    trivial
-  have hW_nhds : L ⁻¹' WSet c ∈ nhds ((x₀, b₀), (0 : I)) :=
-    (hW_open.preimage L.continuous).mem_nhds hW_mem
-  rw [nhds_prod_eq, Filter.mem_prod_iff] at hW_nhds
-  obtain ⟨A, hA, B, hB, hAB⟩ := hW_nhds
-  rw [nhds_prod_eq, Filter.mem_prod_iff] at hA
-  obtain ⟨A₁, hA₁, A₂, hA₂, hA₁₂⟩ := hA
-  rw [nhds_induced] at hA₁
-  obtain ⟨V₀, hV₀, hV₀_sub⟩ := Filter.mem_comap.mp hA₁
-  obtain ⟨V, hV_sub, hV_open, hV_mem⟩ := mem_nhds_iff.mp hV₀
-  obtain ⟨O, hO_sub, hO_open, hO_mem⟩ := mem_nhds_iff.mp hA₂
-  rw [Metric.mem_nhds_iff] at hB
-  obtain ⟨δ₀, hδ₀, hB_ball⟩ := hB
-  let δ : ℝ := min (δ₀ / 2) 1
-  have hδ_pos : 0 < δ := lt_min (half_pos hδ₀) zero_lt_one
-  have hδ_le : δ ≤ 1 := min_le_right _ _
-  have hη_ex : ∀ m : ℕ, ∃ η : ℝ, 0 < η ∧ η ≤ 1 ∧
-      ∀ r : I, (r : ℝ) ≤ η → qB.{u} ⟨(m, r)⟩ ∈ O :=
-    exists_le_mem_of_isOpen_b₀ hO_open hO_mem
-  choose η hη_pos hη_le hη_mem using hη_ex
-  let f₀ : DiscFun.{u} := ⟨fun m => Nat.ceil (1 / (δ * η m))⟩
-  obtain ⟨k, hkV⟩ := exists_mPt_mem_of_isOpen hV_open hV_mem f₀
-  let m : ℕ := 2 * k + 2
-  have hkm : k ≤ m := by omega
-  let s_val : ℝ := min δ (δL f₀ k)
-  have hs_pos : 0 < s_val := lt_min hδ_pos (hδL_pos f₀ k)
-  have hs_le1 : s_val ≤ 1 := le_trans (min_le_left _ _) hδ_le
-  let s : I := ⟨s_val, le_of_lt hs_pos, hs_le1⟩
-  let r_val : ℝ := min (η m) (εL f₀ k m)
-  have hr_pos : 0 < r_val := lt_min (hη_pos m) (hεL_props f₀ k m).1
-  have hr_le1 : r_val ≤ 1 := le_trans (min_le_left _ _) (hη_le m)
-  let r : I := ⟨r_val, le_of_lt hr_pos, hr_le1⟩
-  have hmemW : L ((xPt f₀ k, qB.{u} ⟨(m, r)⟩), s) ∈ WSet c := by
-    apply hAB
-    refine Set.mk_mem_prod ?_ ?_
-    · refine hA₁₂ (Set.mk_mem_prod ?_ ?_)
-      · exact hV₀_sub (hV_sub hkV)
-      · exact hO_sub (hη_mem m r (min_le_left _ _))
-    · apply hB_ball
-      rw [Metric.mem_ball, Subtype.dist_eq, Real.dist_eq, Set.Icc.coe_zero, sub_zero,
-        abs_of_nonneg s.2.1]
-      have : (s : ℝ) ≤ δ₀ / 2 := le_trans (min_le_left _ _) (min_le_left _ _)
-      linarith
-  have hmemU : L ((xPt f₀ k, qB.{u} ⟨(m, r)⟩), s) ∈ USet f₀ k :=
-    hL_U f₀ k m r s (min_le_right _ _) (min_le_right _ _)
-  obtain ⟨b', t', hLeq, ht'_lt⟩ := hmemU
-  have hb'_eq : b' = qB.{u} ⟨(m, mulI s r)⟩ := by
-    have h1 := hLp (xPt f₀ k, qB.{u} ⟨(m, r)⟩) s
-    rw [hLeq] at h1
-    simpa [cylinderProjection, pMap, H_map, H₀_qB] using h1
-  have hsr_ne : mulI s r ≠ 0 := by
-    intro heq
-    have : (s : ℝ) * (r : ℝ) = 0 := by
-      simpa [mulI_coe] using congrArg Subtype.val heq
-    have hpos : 0 < (s : ℝ) * (r : ℝ) := mul_pos hs_pos hr_pos
-    linarith
-  rw [hLeq, hb'_eq, qB_ne_zero m (mulI s r) hsr_ne] at hmemW
-  simp only [WSet] at hmemW
-  rcases hmemW with hlt_c | hlt_t
-  · have hc_bound := hc_le f₀ m k hkm
-    have hf₀_lt : 1 / ((f₀.val m : ℝ) + 2) < δ * η m := by
-      have hceil : 1 / (δ * η m) ≤ (f₀.val m : ℝ) := Nat.le_ceil _
-      have hprod : 0 < δ * η m := mul_pos hδ_pos (hη_pos m)
-      have hdenom : 0 < (f₀.val m : ℝ) + 2 := by positivity
-      rw [div_lt_iff₀ hdenom]
-      have h1 : 1 ≤ (f₀.val m : ℝ) * (δ * η m) := (div_le_iff₀ hprod).mp hceil
-      nlinarith
-    have hinv_le_half : 1 / ((f₀.val m : ℝ) + 2) ≤ 1 / 2 := by
-      have hdenom : (0 : ℝ) < (f₀.val m : ℝ) + 2 := by positivity
-      rw [one_div_le_one_div hdenom two_pos]
-      have : (0 : ℝ) ≤ (f₀.val m : ℝ) := Nat.cast_nonneg _
-      linarith
-    have hδL1 : δL f₀ k ≤ 1 := hδL_le f₀ k
-    have hεL1 : εL f₀ k m ≤ 1 := (hεL_props f₀ k m).2
-    have hδL0 : 0 < δL f₀ k := hδL_pos f₀ k
-    have hεL0 : 0 < εL f₀ k m := (hεL_props f₀ k m).1
-    have hη0 : 0 < η m := hη_pos m
-    have hη1 : η m ≤ 1 := hη_le m
-    have hsr_gt : c f₀ m < (s : ℝ) * (r : ℝ) := by
-      change c f₀ m < min δ (δL f₀ k) * min (η m) (εL f₀ k m)
-      rcases min_cases δ (δL f₀ k) with ⟨hs_eq, _⟩ | ⟨hs_eq, _⟩ <;>
-        rcases min_cases (η m) (εL f₀ k m) with ⟨hr_eq, _⟩ | ⟨hr_eq, _⟩ <;>
-        rw [hs_eq, hr_eq]
-      · have hinv_pos : 0 < 1 / ((f₀.val m : ℝ) + 2) := by positivity
-        have hmul : δL f₀ k * εL f₀ k m ≤ 1 := mul_le_one₀ hδL1 (le_of_lt hεL0) hεL1
-        have h1 : (1 / ((f₀.val m : ℝ) + 2)) * (δL f₀ k * εL f₀ k m) ≤
-            1 / ((f₀.val m : ℝ) + 2) :=
-          mul_le_of_le_one_right (le_of_lt hinv_pos) hmul
-        linarith
-      · have hinv_pos : 0 < 1 / ((f₀.val m : ℝ) + 2) := by positivity
-        have h1 : (1 / ((f₀.val m : ℝ) + 2)) * (δL f₀ k * εL f₀ k m) ≤
-            (1 / ((f₀.val m : ℝ) + 2)) * εL f₀ k m :=
-          mul_le_mul_of_nonneg_left (mul_le_of_le_one_left (le_of_lt hεL0) hδL1) (le_of_lt hinv_pos)
-        have h2 : 1 / ((f₀.val m : ℝ) + 2) < δ := by nlinarith
-        nlinarith
-      · have hinv_pos : 0 < 1 / ((f₀.val m : ℝ) + 2) := by positivity
-        have h1 : (1 / ((f₀.val m : ℝ) + 2)) * (δL f₀ k * εL f₀ k m) ≤
-            (1 / ((f₀.val m : ℝ) + 2)) * δL f₀ k :=
-          mul_le_mul_of_nonneg_left (mul_le_of_le_one_right (le_of_lt hδL0) hεL1) (le_of_lt hinv_pos)
-        have h2 : 1 / ((f₀.val m : ℝ) + 2) < η m := by nlinarith
-        nlinarith
-      · have hprod : 0 < δL f₀ k * εL f₀ k m := mul_pos hδL0 hεL0
-        nlinarith
-    rw [mulI_coe] at hlt_c
-    linarith
-  · have hm_eq : ((m : ℝ) + 2) = 2 * (k : ℝ) + 4 := by
-      simp only [m]
-      push_cast
-      ring
-    rw [hm_eq] at hlt_t
-    linarith
-
-end OMA.P_mo_49533
+open CylinderCounterexample
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_49533.main) := by
-  intro hmain
-  exact OMA.P_mo_49533.not_isHurewiczFibration_cylinderProjection
-    (hmain OMA.P_mo_49533.ESpace OMA.P_mo_49533.Hedgehog OMA.P_mo_49533.pMap
-      OMA.P_mo_49533.isHurewiczFibration_pMap)
+  classical
+  intro h
+  have q := h E B p fibration_p
+  let X := A × P
+  let H : C(X × I, B) := ⟨fun x => path x.1.2 x.2,
+    path_continuous.comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd)⟩
+  let g : C(X, M) := ⟨fun x => x.1.1, continuous_subtype_val.comp continuous_fst⟩
+  obtain ⟨L,hL,hproj⟩ := q.2 X H g (fun x => x.1.2.trans (path_zero _).symm)
+  have hs (n : ℕ) (j : ULift J) :
+      ∃ s : R, 0 < weight n (L ((branch n j.down.1, top), s.1)) ∧ (s.1 : ℝ) < 1 - (j.down.1 : ℝ) := by
+    let f : I → ℝ := fun s => weight n (L ((branch n j.down.1, top), s))
+    have hf : Continuous f := (weight_continuous n).comp
+      (L.continuous.comp (continuous_const.prodMk continuous_id))
+    have hlt : (j.down.1 : ℝ) < 1 :=
+      lt_of_le_of_ne j.down.1.2.2 (fun he => j.down.2 (Subtype.ext he))
+    have h0 : 0 < f 0 := by
+      change 0 < weight n (L ((branch n j.down.1, top), 0))
+      rw [hL, show g (branch n j.down.1, top) = (branch n j.down.1).1 from rfl, weight_branch]
+      linarith
+    let S : Set I := f ⁻¹' Ioi 0 ∩ Subtype.val ⁻¹' Iio (1 - (j.down.1 : ℝ))
+    have hS : IsOpen S := (isOpen_Ioi.preimage hf).inter (isOpen_Iio.preimage continuous_subtype_val)
+    have hmem : (0 : I) ∈ S := ⟨h0, show (0 : ℝ) < 1 - (j.down.1 : ℝ) by linarith⟩
+    obtain ⟨s, hs, hp⟩ := endpoint S hS false hmem
+    exact ⟨⟨s,hp⟩,hs.1,hs.2⟩
+  choose r hr using hs
+  let d := fun n j => weight n (L ((branch n j.down.1, top), (r n j).1))
+  have hU := open_good d (fun n j => (hr n j).1)
+  let V := L ⁻¹' good d
+  have hV : IsOpen V := hU.preimage L.continuous
+  have hmid : ((a₀, top), (0 : I)) ∈ V := by
+    change L ((a₀, top), 0) ∈ good d
+    rw [hL]
+    trivial
+  obtain ⟨W,T,hW,hT,hw,ht,hWT⟩ := isOpen_prod_iff.mp hV _ _ hmid
+  obtain ⟨U,S,hU',hS,hu,hp,hUS⟩ := isOpen_prod_iff.mp hW _ _ hw
+  obtain ⟨N,hN⟩ : Tail S := by
+    rcases hS with rfl | ⟨_,h⟩
+    · exact False.elim hp
+    · exact h
+  obtain ⟨ε,hε,hball⟩ := Metric.isOpen_iff.mp hT 0 ht
+  let S' : Set I := branch N ⁻¹' U ∩ Subtype.val ⁻¹' Ioi (1 - ε)
+  have hS' : IsOpen S' := (hU'.preimage (branch_continuous N)).inter
+    (isOpen_Ioi.preimage continuous_subtype_val)
+  have h1 : (1 : I) ∈ S' := ⟨by simpa only [mem_preimage, branch_one] using hu,
+    show 1 - ε < (1 : ℝ) by linarith⟩
+  obtain ⟨t, htU, htn⟩ := endpoint S' hS' true h1
+  let j : ULift J := ⟨⟨t,htn⟩⟩
+  let a := branch N t
+  let b := point N (j, r N j)
+  let f : P → ℝ := fun k => weight N (L ((a,k),(r N j).1))
+  have hf : Continuous f := (weight_continuous N).comp
+    (L.continuous.comp ((continuous_const.prodMk continuous_id).prodMk continuous_const))
+  have hh : f top = f b := ((top_spec b).map hf).eq
+  have hpos : 0 < f b := hh ▸ (hr N j).1
+  have hproj' : cylinderProjection p (L ((a,b),(r N j).1)) = point N j := by
+    rw [hproj]
+    exact if_neg (lt_irrefl _)
+  have bad : L ((a,b),(r N j).1) ∉ good d := by
+    generalize he : L ((a,b),(r N j).1) = z at hproj' ⊢
+    change 0 < weight N (L ((a,b),(r N j).1)) at hpos
+    rw [he] at hpos
+    have hh' : weight N z = d N j := by
+      change f top = weight N (L ((a,b),(r N j).1)) at hh
+      rw [he] at hh
+      exact hh.symm
+    cases z with
+    | inr c => exact (lt_irrefl 0 hpos).elim
+    | inl v =>
+      rcases v with ⟨⟨m,c⟩,s⟩
+      by_cases hm : m = N
+      · subst m
+        change c = point N j at hproj'
+        intro hg
+        have hlt := (show ok d N c s.1 from hg) j hproj'
+        simp only [weight, if_pos rfl] at hh'
+        exact (lt_irrefl _ (hh' ▸ hlt))
+      · simp [weight, hm] at hpos
+  have hbW : (a,b) ∈ W := hUS ⟨htU.1,hN N le_rfl _⟩
+  have htime : (r N j).1 ∈ T := by
+    apply hball
+    change dist ((r N j).1 : ℝ) 0 < ε
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg (r N j).1.2.1]
+    have hrt : ((r N j).1 : ℝ) < 1 - (t : ℝ) := (hr N j).2
+    have he : 1 - ε < (t : ℝ) := htU.2
+    linarith
+  exact bad (hWT ⟨hbW, htime⟩)
