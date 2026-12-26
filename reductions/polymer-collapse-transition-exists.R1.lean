@@ -69,11 +69,10 @@ lemma polygonsFinite (n : ℕ) : (polygons n).Finite := by
         have prev := ih ha'
         rw [abs_le] at prev diff ⊢
         omega
-    have hi := bound i.val i.isLt
-    rw [abs_le] at hi
-    rw [Set.mem_Icc]
-    have := i.isLt
-    omega
+    rcases i with ⟨a, ha⟩
+    have hi := abs_le.mp (bound a ha)
+    have han : (a : ℤ) ≤ (n : ℤ) := by omega
+    exact Set.mem_Icc.mpr ⟨(neg_le_neg han).trans hi.1, hi.2.trans han⟩
 
 -- A single family with fixed contact number gives an affine lower bound at every tilt.
 lemma familyBound {n m : ℕ} (hf : (polygons n).Finite)
@@ -116,7 +115,6 @@ def H2 : Prop :=
             Real.log (polygonSum (2 * k) b) ≤
               Real.log (s.card : ℝ) + b * m + M * h ^ 2 * (2 * (k : ℝ))
 
-set_option maxHeartbeats 800000 in
 theorem main : H1 → H2 → type_of% @OMA.S_polymer_collapse_transition_exists.main := by
   intro hlim hclasses
   unfold H1 at hlim
