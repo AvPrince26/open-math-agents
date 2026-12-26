@@ -1,5 +1,6 @@
 import OMAReductions.R_Erdos142_erdos_142_variants_lower_R1_H2_R3_H1_R3_H1_R3_H2_R1_H2_R1
 import Mathlib
+open Real
 
 /-!
 # log(3^(2^j))^ε is at least a constant times (2^j)^ε
@@ -14,8 +15,8 @@ are nonnegative. So the inequality holds with equality.
 
 theorem OMA.solution : OMA.R_Erdos142_erdos_142_variants_lower_R1_H2_R3_H1_R3_H1_R3_H2_R1_H2_R1.H2 := by
   intro ε hε
-  have hl : 0 < Real.log 3 := Real.log_pos (by norm_num)
-  refine ⟨Real.log 3 ^ ε, Real.rpow_pos_of_pos hl ε, fun j _ => ?_⟩
-  have e : Real.log (((3 ^ (2 ^ j) : ℕ) : ℝ)) = ((2 ^ j : ℕ) : ℝ) * Real.log 3 := by
-    rw [Nat.cast_pow, Real.log_pow, Nat.cast_ofNat]
-  rw [e, Real.mul_rpow (Nat.cast_nonneg _) hl.le, mul_comm]
+  have hl : 0 < log 3 := log_pos (by norm_num)
+  refine ⟨log 3 ^ ε, rpow_pos_of_pos hl ε, fun j _ => ?_⟩
+  have e : log (((3 ^ (2 ^ j) : ℕ) : ℝ)) = ((2 ^ j : ℕ) : ℝ) * log 3 := by
+    rw [Nat.cast_pow, log_pow, Nat.cast_ofNat]
+  rw [e, mul_rpow (Nat.cast_nonneg _) hl.le, mul_comm]
