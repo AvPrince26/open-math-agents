@@ -400,6 +400,42 @@ backlog_pass_pid() {  # prints the pid of the recorded backlog pass while it run
   now=$(proc_start_token "$pid") && [[ $now == "$token" ]] || return 1
   echo "$pid"
 }
+# .github/merger-backlog-drop (any content; delete to undo): the backlog pass's copy of main ($ROOT/backlog, a full copy:
+# cp -a of base, ~7 GB) is removed once its pass has ended, instead of staying until the next pass replaces it. 26 Dec:
+# the run that started at 19:12Z counted disk for 25 slots where the 14:54Z one counted 28 (MAXS is counted once, at a
+# run's start, from the free disk), and copies were deferred for want of ~1.8 GB. Only while no pass runs (the recorded
+# pass, backlog_pass_pid with its start token, or any backlog_pass.sh from that copy; slow_poll starts and records a pass
+# in the same loop as this check, so none is between the two), under base.lock without waiting (the pass's own start
+# takes it to copy): renamed there, so the lock is held for a rename only, and deleted after, at idle priority: in the
+# background from slow_poll (--bg: its other duties never wait on a 7 GB delete; one delete at a time), in the
+# foreground at a run's start, before the slots are counted.
+backlog_copy_idle() {
+  ! backlog_pass_pid > /dev/null && ! pgrep -f -- "$ROOT/backlog/base/tools/backlog_pass.sh" > /dev/null 2>&1
+}
+backlog_drop_rm() {  # [--wait] delete the renamed copies (one deleter at a time; -t: an idle priority refused still deletes)
+  # (--wait, a run's start: waits for a deleter still running, one left by the previous version across a restart in
+  # place, so the slots are counted after its delete, review r2; at most 600 s, then counted as they are)
+  local w=-n; [[ ${1:-} == --wait ]] && w="-w 600"
+  ( flock $w 9 || exit 0
+    for d in "$ROOT"/backlog.drop.*; do
+      [[ -d $d ]] || continue
+      if command -v ionice > /dev/null; then ionice -t -c 3 nice -n 19 rm -rf -- "$d"; else nice -n 19 rm -rf -- "$d"; fi
+    done ) 9> "$ROOT/backlog-drop.lock"
+}
+backlog_copy_drop() {  # [--bg] [$1 when, for the log]
+  local d bg=0
+  [[ ${1:-} == --bg ]] && { bg=1; shift; }
+  # (a renamed copy left by a killed run is deleted whether the switch is on or off: only the switch makes them)
+  if [[ -e $ROOT/base/.github/merger-backlog-drop && -d $ROOT/backlog ]] && backlog_copy_idle; then
+    d="$ROOT/backlog.drop.$(date -u +%s).$$"
+    if ( flock -n 7 || exit 1; backlog_copy_idle && [[ -d $ROOT/backlog ]] && mv -- "$ROOT/backlog" "$d" ) 7> "$ROOT/base.lock"; then
+      echo "$(date -u +%H:%M:%S) backlog: its copy of main removed (${1:-its pass ended})" >> "$ROOT/merger_out.txt"
+    fi
+  fi
+  compgen -G "$ROOT/backlog.drop.*" > /dev/null || return 0
+  if (( bg )); then backlog_drop_rm < /dev/null > /dev/null 2>&1 & else backlog_drop_rm --wait; fi
+  return 0
+}
 # C1e: the graceful stop. A kill between the pass's API merge and its credit.sh loses that credit (the pull request is
 # closed, so no later pass looks at it, verdict.yml skips bot merges, and credit.sh's retry trap is not set yet).
 # backlog_pass_request_stop creates BACKLOG_STOP_FILE: tools/backlog_pass.sh checks it before each pull request and
@@ -1915,6 +1951,7 @@ if [[ ${OMA_DEDICATED_WRITER_STORE:-} == 1 ]]; then
   load_durable_writer_hints
 fi
 LAST_WRITER_SNAPSHOT=0
+backlog_copy_drop "before counting the slots"   # (.github/merger-backlog-drop: no pass runs yet in this run)
 # As many slots as the disk holds (each has a full copy of main), keeping 3 GB free.
 SZ=$(du -sm "$ROOT/base" 2>/dev/null | cut -f1); SZ=$(( ${SZ:-500} + 20 ))
 HAVE=$(ls -d "$ROOT"/base_* 2>/dev/null | wc -l); FREE=$(review_disk_free) || FREE=""
@@ -2273,6 +2310,7 @@ slow_poll() {
     # backlog: only when no pass is running and with budget to spare for the verdicts; every 15 minutes while the
     # verdict queue is empty, and at least once an hour otherwise (29 Nov: the queue never empties at ~14,000 pull
     # requests, so the pass had not run since 27 Nov and ~470 labelled pull requests waited for nobody)
+    backlog_copy_drop --bg   # (.github/merger-backlog-drop: a finished pass's copy, above)
     if backlog_ready; then
       LAST_BACKLOG_COPY=$NOW; B="$ROOT/backlog"
       if ( flock -w 300 7 && rm -rf "$B" && review_disk_fits "$SZ" &&
