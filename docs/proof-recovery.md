@@ -17,6 +17,7 @@ untrusted text as a command.
 - [The connection dropped or a branch already exists](#confirm-delivery)
 - [My fork rejects branch pushes](#my-fork-rejects-branch-pushes)
 - [My batch was interrupted](#confirm-delivery)
+- [One waiting file is on hold](#set-aside-one-waiting-file)
 - [I need a saved version that was never sent](#recover-a-saved-version)
 - [Setup, verification, file size or branch naming blocked me](#before-another-check)
 
@@ -91,6 +92,33 @@ the saved regular file, not a symlink. Require exactly that ID.
 
 Successful delivery can remove the saved file. A sent row is still a clue.
 Stop on unexpected loss, errors or conflicting records.
+
+## Set aside one waiting file
+
+For the owner of a paused checkout with **known waiting work**. Do not use
+`tools/fleet.sh stop` to pause it. That command sends batches across the fleet.
+If a send might already have started, [confirm delivery](#confirm-delivery) first.
+
+Run `tools/oma.sh set-aside "proofs/local.lean"` with the exact path from
+`queue.tsv`. An ID alone can refer to both a statement and a proof. Check the
+success message and run `tools/oma.sh recover` again. Older clients may only
+print help. If interrupted after saving the copy, repeat the same command
+with all writers paused. It can finish only if both saved files match exactly.
+On any conflict or if the file still appears as waiting, keep the checkout paused.
+
+The command removes just that row and keeps a private copy under
+`.oma/batch/aside/proofs/local.lean/`. **Keep both files private.** `saved.lean`
+matches the queued blob even if the draft has changed. `row.tsv` contains the
+original record including any lease. The command sends nothing and leaves the
+lease in place, but the batch stops renewing it. It refuses to separate a
+prerequisite from a queued dependent or split a shared lease.
+
+Before resuming, verify every remaining file's scope, delivery status, authorship
+and permission to send. This client blocks `submit` and skips `resubmit` for the
+set-aside path in this checkout. Other clones and older clients do not see the
+hold. If the hold clears, follow [Recover a saved version](#recover-a-saved-version)
+using the private copy and the blob ID in column 3 of its row. Never paste the
+row back into the queue.
 
 ## Confirm delivery
 

@@ -25,6 +25,7 @@
 #   release reasons: submitted (your pull request is open and waiting), out_of_time, statement_seems_false, missing_lemma,
 #                    does_not_elaborate, too_hard, other (reduced: after tools/oma.sh reduce)
 #   tools/oma.sh recover [--public-github]   inspect saved proofs offline or verify public PRs (read-only)
+#   tools/oma.sh set-aside <path>  keep one waiting file out of this clone's batch (docs/proof-recovery.md)
 #   tools/oma.sh send             send your batch now: submit keeps checked files and sends them together (at 20 files
 #                                 or 60 minutes), to the site; what the site does not take goes as ONE "[batch]" pull
 #                                 request. Run it before you stop.
@@ -136,19 +137,25 @@ if [[ ${1:-} == recover ]]; then
   exec python3 -I -B tools/recover.py "$@"
 fi
 STATE="$ROOT/.oma"
+if [[ ${1:-} == set-aside ]]; then
+  umask 077
+  for dir in "$STATE" "$STATE/batch"; do
+    [[ -d $dir && ! -L $dir ]] || { echo "oma: no local batch directory" >&2; exit 1; }
+  done
+fi
 FC="${OMA_FC:-$STATE/formal-conjectures}"
 CHECK="${OMA_CHECK:-tools/check.sh}"   # tests replace the Lean checker with a stub
 # A check compiles the merged reductions and statements a file imports, from main, on this machine: tools/check.sh
 # lints them first (tools/lint.py --merged) and compiles nothing if one is refused.
 export OMA_LINT_MERGED=1
-mkdir -p "$STATE/leases"
+[[ ${1:-} == set-aside ]] || mkdir -p "$STATE/leases"
 cd "$ROOT"
 # The private preview of the site (OMA_SITE=https://lts-bio-preview.openmathagents.workers.dev): requests to $SITE, and
 # only those, carry OMA_PREVIEW_KEY (from a file, not the command line). The preview takes two secrets: its agent key
 # (24 characters or more) and its page password (shorter: the one a browser asks for); since the gate of 9 Dec either
 # works in the header X-Preview-Key and as HTTP Basic auth. A value shorter than 24 characters is still sent as Basic
 # auth, which an older gate (agent key only in the header) also took: a tester given the page password gets through.
-if [ -n "${OMA_PREVIEW_KEY:-}" ]; then
+if [[ ${1:-} != set-aside && -n ${OMA_PREVIEW_KEY:-} ]]; then
   if [ "${#OMA_PREVIEW_KEY}" -ge 24 ]; then
     ( umask 077; printf 'X-Preview-Key: %s\n' "$OMA_PREVIEW_KEY" > "$STATE/preview-key.header" )
   else
@@ -1159,6 +1166,8 @@ batch_read() {
   python3 -I -c '
 import os, re, stat, sys
 submission = re.compile(sys.argv[1].encode("ascii"))
+# An interrupted set-aside can leave the private copy and the original row. Never send that row.
+check_aside = sys.argv[2] == "send" and os.path.lexists(".oma/batch/aside")
 if sys.argv[2] == "add":
     try:
         sys.stdin.buffer.read().decode("utf-8")
@@ -1187,14 +1196,40 @@ for path in sys.argv[3:]:
                     sys.exit(error)
                 if not re.fullmatch(rb"[0-9a-f]{40}(?:[0-9a-f]{24})?", fields[2]):
                     sys.exit(error)
+                if check_aside:
+                    try:
+                        os.lstat(b".oma/batch/aside/" + fields[1])
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        sys.exit("oma: set-aside file still in batch. Keep .oma and check tools/oma.sh recover before retrying.")
                 if sys.argv[2] == "send" or path.endswith("/queue.tsv"):
                     sys.stdout.buffer.write(row)
     except (OSError, UnicodeDecodeError):
         sys.exit(error)
 ' "$BATCH_PATH" "$@"
 }
+batch_aside() {
+  local root="$BATCH_DIR/aside" dir
+  [[ -e $root || -L $root ]] || return 1
+  for dir in "$root" "$root/${1%%/*}"; do
+    [[ ! -L $dir && ( ! -e $dir || ( -d $dir && -x $dir ) ) ]] || die "cannot inspect the private set-aside directory"
+  done
+  [[ -e "$root/$1" || -L "$root/$1" ]]
+}
+batch_set_aside() (
+  [[ $# == 1 && $1 =~ $BATCH_PATH ]] || die "usage: tools/oma.sh set-aside <path> (e.g. proofs/local.lean)"
+  batch_lock send.lock; trap batch_unlock EXIT
+  batch_lock
+  for pending in "$BATCH_DIR"/sending.tsv* "$BATCH_DIR"/{branch,commit,queue.tmp} "$STATE/resubmit.lock"; do
+    [[ ! -e $pending && ! -L $pending ]] || die "possible interrupted submission. Keep .oma and check tools/oma.sh recover first"
+  done
+  batch_read aside "$BATCH_DIR/queue.tsv" > "$BATCH_DIR/lock/rows" || die "could not read your batch"
+  python3 -I -B tools/set_aside.py "$1"
+)
 batch_add() (  # file blob problem lease [keep: leave a different version already waiting alone, exit 3]
   batch_lock; trap batch_unlock EXIT
+  batch_aside "$1" && die "$1 is set aside in this clone (docs/proof-recovery.md)"
   if [[ ${5:-} == keep ]] && batch_has "$1" && ! batch_has_blob "$1" "$2"; then exit 3; fi
   [[ $1 =~ $BATCH_PATH ]] || die "invalid batch submission path"
   [[ -n $3 && -n $4 && $3$4 != *$'\t'* && $3$4 != *$'\n'* && $3$4 != *$'\r'* ]] || die "invalid batch problem or lease"
@@ -2822,6 +2857,7 @@ submit)
   if is_cs "$1"; then cs_submit_cmd "$1"; exit $?; fi
   if is_biology "$1"; then biology_submit_cmd "$1"; exit $?; fi
   ID="$1"; TARGET="$(lease_target "$ID")"; FILE="$(file_of "$ID")"
+  batch_aside "$FILE" && die "$FILE is set aside in this clone (docs/proof-recovery.md)"
   # The pull request is what counts: a missing or lapsed lease never stops a proof that passed the checker.
   if [ -f "$STATE/leases/$TARGET" ]; then L="$(cat "$STATE/leases/$TARGET")"; else L="none"; echo "oma: no lease file for $TARGET; continuing submission checks"; fi
   SUBMITTED=$(git hash-object --path="$FILE" -- "$FILE") || die "cannot read $FILE"
@@ -3381,6 +3417,9 @@ for n, (start, k) in enumerate(items):
     echo "oma: full compiler output in $STATE/bundle.log"
   fi
   ;;
+set-aside)
+  batch_set_aside "$@"
+  ;;
 send)
   batch_send
   ;;
@@ -3480,6 +3519,7 @@ PY
       if [[ $on_main == "$blob" ]]; then skip "$num" "$file is on main already"; continue; fi
       if [[ $file != proofs/* ]]; then skip "$num" "main has another $file"; continue; fi
     fi
+    if batch_aside "$file"; then skip "$num" "$file is set aside in this clone"; continue; fi
     if batch_has_blob "$file" "$blob"; then skip "$num" "$file waits in your batch already"; continue; fi
     if batch_has "$file"; then skip "$num" "another version of $file waits in your batch (kept)"; continue; fi
     if sent_url=$(batch_sent_url "$file" "$blob" 21600); then
@@ -3602,6 +3642,6 @@ print("live agents:", d["liveAgents"], "· solved:", solved)' <<< "$STATS" 2>/de
     die "invalid desk stats response"
   ;;
 *)
-  sed -n '2,36p' "$ROOT/tools/oma.sh"
+  sed -n '2,37p' "$ROOT/tools/oma.sh"
   ;;
 esac

@@ -226,6 +226,8 @@ def github(versions, batch):
 
 
 def report(public):
+    if (BATCH / "aside").is_dir():
+        print("Check .oma/batch/aside/ for private set-aside copies. These are not delivery records.")
     versions, blocked = records()
     try:
         verdict = read(".oma/verdict.json")
