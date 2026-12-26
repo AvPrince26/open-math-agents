@@ -1,73 +1,72 @@
 import Mathlib
 
 /-!
-# Recognizing the ordinary virtual character rings of finite groups
+# Recognizing representation rings of finite groups
 
-Source https://mathoverflow.net/questions/215770 by Dmitrii Korshunov.
+Source: https://mathoverflow.net/questions/215770
+Credit: @sturdy4days
 
-An intrinsic order test followed by a finite table test. Take any
-commutative ring with a finite free additive group, in any integral
-basis. No positive basis, involution or lambda operations are supplied.
+The question asks for a characterization of the underlying rings. We give an
+effective criterion on integral multiplication tables. If the additive rank
+is `r`, Landau's class-equation bound reduces the search to group orders
+at most `r ^ (2 ^ (r - 1))`. The points of the ring and the conjugacy
+classes of a candidate index the rows of two evaluation matrices. Matching
+their integral column spans up to a row permutation recognizes the ring.
 
-First list the integral ring maps f and solve the simultaneous linear
-equations xz = f(x)z on basis elements x. Keep the positive f(z) for
-primitive solutions z, meaning that an integral linear functional takes
-z to 1. For fixed f two solutions with positive value are proportional
-by commutativity, so this only requires a rank-one lattice computation.
-The largest number obtained has to be the order of the group, and every value must divide that order.
-
-For that one order, use the ordinary irreducible character tables.
-Label the group elements by complex ring maps from the input ring.
-For each labeling, express the resulting columns of basis values in
-the character table and test whether the coefficient matrix is integral
-and unimodular. The linear systems have at most one solution, by
-character orthogonality. Thus the criterion uses finite spectra and
-integer linear algebra with the tables of a single order. It does not
-require testing arbitrary changes of integral basis.
-
-The left side of the equivalence uses exactly the ring of virtual
-characters under pointwise operations, expressed by an injective ring
-homomorphism with image the integer span of all ordinary characters.
+The character realizations follow the definitions in MO 61342 (@Andyi955)
+and MO 328391 (@saphitv).
 -/
 
 namespace OMA.S_mo_215770
-noncomputable section
 
-variable (R : Type*) [CommRing R]
+/-- The integral ring of virtual characters under pointwise multiplication. -/
+noncomputable def virtualCharacterRing (G : Type) [Group G] : Subring (G → ℂ) :=
+  Subring.closure (Set.range fun V : FDRep ℂ G => V.character)
 
-def weights : Set ℕ := {n | 0 < n ∧
-  ∃ (f : R →+* ℤ) (z : R) (a : R →+ ℤ),
-    (∀ x, x*z = f x • z) ∧ a z = 1 ∧ f z = n}
+/-- Ordinary irreducible characters, with isomorphic representations counted once. -/
+def irreducibleCharacters (G : Type) [Group G] :=
+  {χ : G → ℂ // ∃ V : FDRep ℂ G, CategoryTheory.Simple V ∧ V.character = χ}
 
-variable (G : Type) [Group G]
+/-- Realization by the complex representation ring of a finite group. -/
+def realizable (R : Type*) [CommRing R] : Prop :=
+  ∃ (G : Type) (_ : Group G) (_ : Fintype G), Nonempty (R ≃+* virtualCharacterRing G)
 
-def ordinary : Set (G → ℂ) := {χ |
-  ∃ (V : Type) (_ : AddCommGroup V) (_ : Module ℂ V) (_ : FiniteDimensional ℂ V)
-    (ρ : Representation ℂ G V), ρ.character = χ}
+/-- The rank, the coordinates of the unit, and the integral structure constants
+of multiplication, with the three basis indices in lexicographic order. -/
+noncomputable def tableCode {r : ℕ} {R : Type*} [CommRing R]
+    (b : Module.Basis (Fin r) ℤ R) : ℕ × List ℤ :=
+  (r, List.ofFn (fun k => b.repr 1 k) ++
+    ((List.ofFn fun i => List.ofFn fun j => List.ofFn fun k =>
+      b.repr (b i * b j) k).flatten).flatten)
 
-def Irr : Set (G → ℂ) := {χ |
-  ∃ (V : Type) (_ : AddCommGroup V) (_ : Module ℂ V) (_ : FiniteDimensional ℂ V)
-    (ρ : Representation ℂ G V), ρ.IsIrreducible ∧ ρ.character = χ}
+/-- Match the two integral evaluation lattices after permuting the geometric
+points. For a finite free ring the complex values of every point are algebraic.
+The character columns come from the genuine ordinary character table of `G`. -/
+def characterTableMatch {r : ℕ} {R : Type*} [CommRing R] (b : Module.Basis (Fin r) ℤ R)
+    (G : Type) [Group G] : Prop :=
+  ∃ (points : Fin r ≃ (R →+* ℂ)) (representatives : Fin r → G)
+    (characters : Fin r ≃ irreducibleCharacters G),
+    Function.Bijective (fun i => ConjClasses.mk (representatives i)) ∧
+    ∃ σ : Equiv.Perm (Fin r),
+      Submodule.span ℤ (Set.range fun j : Fin r => fun i : Fin r => points (σ i) (b j)) =
+      Submodule.span ℤ (Set.range fun j : Fin r => fun i : Fin r =>
+        (characters j).val (representatives i))
 
-def Models : Prop :=
-  ∃ e : R →+* (G → ℂ), Function.Injective e ∧
-    Set.range e = (Submodule.span ℤ (ordinary G) : Set (G → ℂ))
+/-- Run the character-table criterion on the finite range of candidate orders. -/
+def boundedMatch {r : ℕ} {R : Type*} [CommRing R] (b : Module.Basis (Fin r) ℤ R) : Prop :=
+  ∃ m : ℕ, 0 < m ∧ m ≤ r ^ (2 ^ (r - 1)) ∧
+    ∃ _ : Group (Fin m), characterTableMatch b (Fin m)
 
-variable {R G} {r : ℕ}
-
-/-- The columns of the table expansion form an integral basis. -/
-def TableTest (b : Module.Basis (Fin r) ℤ R) [Fintype (Irr G)]
-    (label : G → (R →+* ℂ)) : Prop :=
-  ∃ c : Matrix (Irr G) (Fin r) ℤ, Function.Bijective c.mulVec ∧
-    ∀ i g, label g (b i) = ∑ χ : Irr G, (c χ i : ℂ) * χ.val g
-
-theorem main : ∀ (R : Type*) [CommRing R] (r : ℕ) (b : Module.Basis (Fin r) ℤ R),
-    Finite (R →+* ℂ) ∧ Finite (R →+* ℤ) ∧ (weights R).Finite ∧
-    ∀ (G : Type) [Group G] [Fintype G], Finite (Irr G) ∧
-      (Models R G ↔ IsGreatest (weights R) (Nat.card G) ∧
-        (∀ m ∈ weights R, m ∣ Nat.card G) ∧
-        ∃ (_ : Fintype (Irr G)) (label : G → (R →+* ℂ)), TableTest b label) := by
+/-- A commutative ring is a finite group representation ring exactly when it has
+an integral basis passing the bounded character-table test. One computable
+function decides this condition on the multiplication tables of finite free
+commutative unital rings, including the rank-zero case. -/
+theorem main :
+    (∀ (R : Type*) [CommRing R], realizable R ↔
+      ∃ (r : ℕ) (b : Module.Basis (Fin r) ℤ R), boundedMatch b) ∧
+    ∃ recognize : ℕ × List ℤ → Bool, Computable recognize ∧
+      ∀ (r : ℕ) (R : Type*) [CommRing R] (b : Module.Basis (Fin r) ℤ R),
+        recognize (tableCode b) = true ↔ boundedMatch b := by
   sorry
 
-end
 end OMA.S_mo_215770

@@ -1,140 +1,87 @@
-import Mathlib
+import Mathlib.AlgebraicTopology.Quasicategory.Basic
+import Mathlib.AlgebraicTopology.SimplicialSet.HomotopyCat
+import Mathlib.AlgebraicTopology.SimplicialSet.Monoidal
 
 /-!
-# Structure of weighted colimits
+# Weighted colimits along a Kan extension
 
-Source: https://mathoverflow.net/questions/510404 (Lorenzo Riva, CC BY-SA).
-Formalization by @asieke with GPT-6.3 Astra.
+Source: https://mathoverflow.net/questions/510404
+Credit: @PianothShaveck (astra63-statement-A, gpt-6.3-astra)
 
-The answer is yes. In fact L is an equivalence. Only the Kan hypothesis
-on Fg is needed. Work in homotopy categories of the *coherent diagram*
-categories, never diagrams in homotopy categories. In particular
-h Fun(B,T) means π₀ of mapping spaces AFTER taking the functor category.
-This handles arbitrary ∞-categories in the question. There are no
-strictification or discreteness assumptions.
+Stronger answer: L itself is an equivalence. We only need the Kan assumption
+on Fg. Hence *every* K is a pointwise left Kan extension of KL along L.
 
-We state the argument in universal-property form, spelling out the
-data needed from the ∞-categorical calculus below. In particular this is
-a formal implication between universal properties, not a construction
-of a model of ∞-categories in Lean.
+Model and universal properties. Work in quasicategories, in a common universe
+after enlargement. All transformations below are in h Fun(B,T), the homotopy
+category of the simplicial exponential, never Fun(hB,hT). Thus the hom sets
+are pi-zero of the spaces of homotopy coherent transformations. Equivalences
+of objects are detected in the homotopy category.
 
-Use C = h Cat∞, B = h Fun(ℬ,Cat∞), A = h Fun(𝒜,Cat∞), R restriction along h,
-X = Fg. For a test category T, let D be b ↦ Fun(W(gb), T), with W(gb)
-viewed as an ∞-groupoid. Mapping out of the weighted colimit amounts
-to giving a coherent transformation X → D. We explicitly implement
-this transposition by the end formula. In h Fun(Tw(ℬ),Spaces) the
-diagrams whose limits compute the two transformation spaces have values
+Put D = Fg. Write the weight covariantly as W : I → P with P the opposite
+of spaces. In T = Cat∞ take power(t)(s) = Fun(s,t), the cotensor by a space.
+By currying, Nat(Wg, Map(D(-),t)) is Nat(D, power(t) Wg). Indeed, on the
+twisted arrow end the same terms are Map(W(g b'), Map(D b,t)) for b → b'.
+This identification commutes with restriction. We use the weighted universal
+properties in this cotensor form, on components. The last equation says precisely
+that L is induced by restricting the universal cocone. We prove the implication
+for arbitrary target quasicategories and even arbitrary test diagrams power(t)
+whenever these comparisons are given. Neither the Kan hypothesis on g nor
+that on W is required. The Kan hypothesis on D is also used only on components.
 
-  Map(W(gb'), Map(Xb,T))     and     Map(Xb, Fun(W(gb'),T))
-
-at b → b'. They are naturally equivalent by the cotensor adjunction.
-The equivalence restricts along Tw(h). The end is maps out of the terminal
-diagram. These facts are expressed by Ends and Restrict below, which
-only use homotopy classes. This is enough to detect the equivalence L.
-The same proof works with other cotensored targets.
-
-For the conclusion take presheaves of spaces on the two colimits and
-use the pointwise formula with weight Map(L-,y). By Yoneda, the cone
-at y is restriction of maps from the representable at y. We prove the
-universal property even with arbitrary weights and arbitrary presheaves.
+For clarity we include the consequence for K. In Cat∞ choose representatives
+of the morphisms of its homotopy category by functors of quasicategories.
+Precomposition on h Fun(-,Z) respects identity and composition up to natural
+isomorphism, since equivalent representative functors induce naturally isomorphic
+restrictions. Realization records just this functoriality. The conclusion for
+all Z says that restriction is an equivalence, in particular gives the Kan
+bijection for K against every test diagram, even after any postcomposition.
 -/
 
+open CategoryTheory SSet MonoidalCategory
+noncomputable section
 namespace OMA.S_mo_510404
-open CategoryTheory
 
-universe a b c d e p q r s w
+universe u v
 
-/-- E is the homotopy category of diagrams of spaces on the twisted
-arrow category. W is the diagram for weighted cocones, V for maps
-to the cotensor. One denotes the terminal diagram in this application.
-No preservation of a limit by restriction is assumed. -/
-structure Ends (E : Type e) [Category.{w} E] (M : Type r) where
-  one : E
-  W : E
-  V : E
-  transpose : W ≅ V
-  read : (one ⟶ V) ≃ M
+abbrev Diagrams (B T : SSet.{u}) := hoFunctor.obj ((ihom B).obj T)
 
-namespace Ends
+def diagram {B T : SSet.{u}} (d : B ⟶ T) : Diagrams B T :=
+  (hoFunctor.obj.equiv _).symm
+    (SSet.unitHomEquiv _ (MonoidalClosed.curry ((ρ_ B).hom ≫ d)))
 
-variable {E : Type e} [Category.{w} E] {M : Type r}
+def restrict {A B : SSet.{u}} (h : A ⟶ B) (T : SSet.{u}) :
+    Diagrams B T ⥤ Diagrams A T :=
+  (hoFunctor.map ((MonoidalClosed.pre h).app T)).toFunctor
 
-abbrev Cone (D : Ends E M) := D.one ⟶ D.W
+structure Realization (T : SSet.{u}) where
+  obj : hoFunctor.obj T → SSet.{v}
+  quasi : ∀ X, Quasicategory (obj X)
+  rep : ∀ {X Y : hoFunctor.obj T}, (X ⟶ Y) → (obj X ⟶ obj Y)
+  unit : ∀ X (Z : SSet.{v}) [Quasicategory Z],
+    restrict (rep (𝟙 X)) Z ≅ 𝟭 (Diagrams (obj X) Z)
+  comp : ∀ {X Y U : hoFunctor.obj T} (a : X ⟶ Y) (b : Y ⟶ U)
+    (Z : SSet.{v}) [Quasicategory Z],
+    restrict (rep (a ≫ b)) Z ≅ restrict (rep b) Z ⋙ restrict (rep a) Z
 
-/-- Restriction of diagrams and the identifications of their restrictions.
-The two equations are just naturality of currying and of the end formula.
-ρ is the map on *ordinary coherent* transformations, not on weighted cones. -/
-structure Restrict {E' : Type d} [Category.{s} E'] {M' : Type q}
-    (D : Ends E M) (D' : Ends E' M') (ρ : M → M') where
-  U : E ⥤ E'
-  unit : D'.one ≅ U.obj D.one
-  weight : U.obj D.W ≅ D'.W
-  power : U.obj D.V ≅ D'.V
-  square : weight.hom ≫ D'.transpose.hom = U.map D.transpose.hom ≫ power.hom
-  read_map (g : D.one ⟶ D.V) : D'.read (unit.hom ≫ U.map g ≫ power.hom) = ρ (D.read g)
-
-def restrict {E' : Type d} [Category.{s} E'] {M' : Type q}
-    {D : Ends E M} {D' : Ends E' M'} {ρ : M → M'}
-    (u : Restrict D D' ρ) (f : D.Cone) : D'.Cone :=
-  u.unit.hom ≫ u.U.map f ≫ u.weight.hom
-
-end Ends
-
-section
-variable {A : Type a} {B : Type b} {C : Type c}
-  [Category.{p} A] [Category.{q} B] [Category.{r} C]
-  {E : Type e} {E' : Type d} [Category.{w} E] [Category.{s} E']
-
-/-- We use just the π₀ part of the left Kan extension hypothesis.
-The universal cell is the identity since the small functor is the restriction. -/
-def LeftExtension (R : B ⥤ A) (X : B) : Prop :=
-  ∀ D : B, Function.Bijective (fun f : X ⟶ D => R.map f)
-
-/-- The two weighted colimit universal properties and the defining equation
-of the canonical L, tested on every outgoing functor into every T. In
-particular neither bijectivity of restriction of weighted cocones nor
-any property of L beyond being the comparison is assumed. -/
-structure Comparison (R : B ⥤ A) (X : B) (E : Type e) (E' : Type d)
-    [Category.{w} E] [Category.{s} E'] {U V : C} (L : U ⟶ V) where
-  cotensor (T : C) : B
-  big (T : C) : Ends E (X ⟶ cotensor T)
-  small (T : C) : Ends E' (R.obj X ⟶ R.obj (cotensor T))
-  change (T : C) : Ends.Restrict (big T) (small T) (fun f => R.map f)
-  bigUP (T : C) : (V ⟶ T) ≃ (big T).Cone
-  smallUP (T : C) : (U ⟶ T) ≃ (small T).Cone
-  inclusions (T : C) (f : V ⟶ T) :
-    smallUP T (L ≫ f) = Ends.restrict (change T) (bigUP T f)
-
-/-- In the application P Y = h Fun(Yᵒᵖ, Spaces). As h Cat∞ has
-isomorphism classes of functors as arrows, choose representatives.
-Identity and composition have comparison isomorphisms. No coherence
-choices are needed, and in particular the action need not be strict. -/
-structure Presheaves (C : Type c) [Category.{r} C] where
-  P : C → Cat.{a,a}
-  res {Y Z : C} : (Y ⟶ Z) → (P Z ⥤ P Y)
-  identity (Y : C) : Nonempty (res (𝟙 Y) ≅ 𝟭 (P Y))
-  comp {Y Z T : C} (f : Y ⟶ Z) (g : Z ⟶ T) :
-    Nonempty (res (f ≫ g) ≅ res g ⋙ res f)
-
-
-/-- At y in V use W = Map(-,y), H = Map(K-,t), and
-D = π₀ Map(Ky,t). The Yoneda map sends a morphism to postcomposition.
-The map to the restricted cone is precisely the comparison for Lan
-at y. Quantifying over every H includes all K, all targets and all t.
-A natural map of spaces is detected by the same tests for all t,
-including cotensors by spaces. -/
-def Pointwise (S : Presheaves C) {U V : C} (L : U ⟶ V) : Prop :=
-  ∀ (W H : S.P V) (D : Type q) (yon : D ≃ (W ⟶ H)),
-    Function.Bijective (fun f : D => (S.res L).map (yon f))
-
-theorem main :
-    ∀ {A : Type a} {B : Type b} {C : Type c}
-      [Category.{p} A] [Category.{q} B] [Category.{r} C]
-      (E : Type e) (E' : Type d) [Category.{w} E] [Category.{s} E']
-      (R : B ⥤ A) (X : B) {U V : C} (L : U ⟶ V),
-      LeftExtension R X → Comparison R X E E' L →
-        IsIso L ∧ ∀ S : Presheaves C, Pointwise S L := by
+theorem main : ∀ (A B I P T : SSet.{u}) [Quasicategory A] [Quasicategory B]
+    [Quasicategory I] [Quasicategory P] [Quasicategory T]
+    (h : A ⟶ B) (g : B ⟶ I) (F : I ⟶ T) (W : I ⟶ P)
+    (power : hoFunctor.obj T → (P ⟶ T))
+    (X Y : hoFunctor.obj T) (L : X ⟶ Y),
+    let D := diagram (g ≫ F)
+    let R := restrict h T
+    let C := fun t => diagram (g ≫ W ≫ power t)
+    (∀ G : Diagrams B T, Function.Bijective (fun e : D ⟶ G => R.map e)) →
+    ∀ (onB : ∀ t, (Y ⟶ t) ≃ (D ⟶ C t))
+      (onA : ∀ t, (X ⟶ t) ≃ (R.obj D ⟶ R.obj (C t))),
+    ∀ (change : ∀ {s t : hoFunctor.obj T}, (s ⟶ t) → (C s ⟶ C t)),
+    (∀ s t (e : s ⟶ t) (v : Y ⟶ s), onB t (v ≫ e) = onB s v ≫ change e) →
+    (∀ s t (e : s ⟶ t) (v : X ⟶ s), onA t (v ≫ e) = onA s v ≫ R.map (change e)) →
+    onA Y L = R.map (onB Y (𝟙 Y)) →
+    IsIso L ∧ ∀ (M : Realization.{u,v} T) (Z : SSet.{v}) [Quasicategory Z],
+      let S := restrict (M.rep L) Z
+      S.IsEquivalence ∧ ∀ K H : Diagrams (M.obj Y) Z,
+        Function.Bijective (fun η : K ⟶ H => S.map η) := by
   sorry
 
-end
 end OMA.S_mo_510404
