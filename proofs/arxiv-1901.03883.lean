@@ -21,7 +21,6 @@ The scalar product br is linear in its first argument. X denotes the
 polynomial variable and U denotes the intertwiner.
 -/
 
-
 noncomputable section
 namespace OMA.S_arxiv_1901_03883
 open Filter Topology Polynomial MeasureTheory
@@ -236,8 +235,6 @@ lemma Jet.mul (j : Jet f a b c) (k : Jet g d e h) :
 lemma jet_ev (p : P) : Jet (ev p) (ev (derivative p)) 0 0 := by
   simpa using Jet.atom p 1
 
-lemma jet_co (p : P) : Jet (star (ev p)) 0 (star (ev (derivative p))) 0 := by
-  simpa using Jet.atom 1 p
 
 lemma jet_one : Jet 1 0 0 0 := by simpa using jet_ev 1
 lemma jet_zero : Jet 0 0 0 0 := by simpa using jet_ev 0
@@ -269,19 +266,19 @@ lemma approx_scalar {x r s t : ℂ} {u d : ℝ} (hd : 0 < d) (hu : 0 ≤ u)
   dsimp only
   have hh := mul_le_mul hx h (norm_nonneg _) ((norm_nonneg _).trans hx)
   rw [show 1-x*(1+(1-x)*r) = (1-x)*(1-x*r) by ring, norm_mul]
-  refine ⟨hh.trans (by nlinarith), ?_, ?_⟩
+  refine ⟨hh.trans (by linarith only [mul_nonneg hd.le hu]), ?_, ?_⟩
   · rw [show 1+(1-x)*r+x*((1-x)*s-r) = (1-x)*(r+x*s)+(1-x*r) by ring]
     apply (mul_le_mul_of_nonneg_left (norm_add_le _ _) hd.le).trans
     rw [norm_mul]
     have z := mul_le_mul hx i (by positivity) ((norm_nonneg _).trans hx)
-    nlinarith [mul_le_mul_of_nonneg_left h hd.le]
+    linarith only [z,mul_nonneg hd.le hu,mul_le_mul_of_nonneg_left h hd.le]
   · rw [show (1-x)*s-r+((1-x)*s-r)+x*((1-x)*t-s-s) =
         (1-x)*(s+s+x*t)-((r+x*s)+(r+x*s)) by ring]
     apply (mul_le_mul_of_nonneg_left (norm_sub_le _ _) (sq_nonneg d)).trans
     rw [norm_mul]
     have z := mul_le_mul hx j (by positivity) ((norm_nonneg _).trans hx)
     have w := mul_le_mul_of_nonneg_left (norm_add_le (r+x*s) (r+x*s)) (sq_nonneg d)
-    nlinarith only [z,w,mul_le_mul_of_nonneg_left i hd.le]
+    linarith only [z,w,mul_le_mul_of_nonneg_left i hd.le]
 
 lemma Jet.approx {x dx dy dxy : CC} {d : ℝ} (hd : 0 < d)
     (j : Jet x dx dy dxy) (hx : ∀ z : ℂ, ‖z‖ ≤ 1 → ‖1 - x z‖ ≤ 1-4*d)
@@ -349,7 +346,7 @@ lemma Pos.cauchy (l : Pos L K) {u v w : CC} (h : ∀ z ∈ K, ‖w z‖ ≤ ‖u
           abs_mul, abs_of_pos (by norm_num : (0:ℝ)<2), ContinuousMap.add_apply,
           Complex.add_re, ContinuousMap.smul_apply, smul_eq_mul, Complex.re_ofReal_mul, sqval, sqval]
         apply (mul_le_mul_of_nonneg_left (h z hz) (by positivity : 0 ≤ 2*|t|)).trans
-        nlinarith only [sq_nonneg (|t| *‖u z‖-‖v z‖),
+        linarith only [sq_nonneg (|t| *‖u z‖-‖v z‖),
           congrArg (fun x => x * ‖u z‖ ^ 2) (sq_abs t)])
     rw [map_smul, smul_eq_mul, norm_mul, Complex.norm_real, Real.norm_eq_abs,
       map_add, Complex.add_re, map_smul, smul_eq_mul, Complex.re_ofReal_mul] at ht
@@ -891,12 +888,8 @@ lemma hn_smul (a : ℂ) (p : P) : hn (a • p) = ‖a‖ * hn p := by
 lemma hn_tri (p q : P) : hn (p+q) ≤ hn p + hn q := by
   rw [hn,map_add]
   exact B_pos.tri _ _
-lemma hn_sub (p q : P) : hn (p-q) ≤ hn p + hn q := by
-  rw [hn,map_sub]
-  exact B_pos.minus _ _
 
-lemma back_ext {p q : P} (h : ∀ u, br u p = br u q) : p = q :=
-  br_ext fun w => by rw [← br_symm w p, h w, br_symm]
+
 
 lemma back_back (f p q : P) : back (back f p) q = back f (p*q) := by
   apply br_ext
@@ -966,7 +959,8 @@ lemma R_inj (f : P) : Function.Injective (Rop f) := by
   have he : Rop f (p-q) = 0 := by rw [map_sub,h,sub_self]
   have ht := R_pos f (p-q)
   rw [he,br_zero,Complex.zero_re] at ht
-  exact sub_eq_zero.mp ((hn_zero _).mp (by nlinarith [sq_nonneg (hn (back f (p-q)))]))
+  exact sub_eq_zero.mp ((hn_zero _).mp (sq_eq_zero_iff.mp
+    (le_antisymm ((le_add_of_nonneg_right (sq_nonneg _)).trans ht.ge) (sq_nonneg _))))
 
 lemma R_surj (f : P) : Function.Surjective (Rop f) := by
   intro p
@@ -990,8 +984,7 @@ def W (f : P) : P →ₗ[ℂ] P :=
 
 @[simp] lemma RW (f p : P) : Rop f (W f p) = p :=
   (LinearEquiv.ofBijective (Rop f) ⟨R_inj f,R_surj f⟩).apply_symm_apply p
-@[simp] lemma WR (f p : P) : W f (Rop f p) = p :=
-  (LinearEquiv.ofBijective (Rop f) ⟨R_inj f,R_surj f⟩).symm_apply_apply p
+
 lemma W_symm (f p q : P) : br (W f p) q = br p (W f q) := by
   simpa using (R_symm f (W f p) (W f q)).symm
 lemma W_pos (f p : P) : (br (W f p) p).re = hn (W f p)^2 + hn (back f (W f p))^2 := by
@@ -1002,10 +995,15 @@ lemma W_back (f p : P) : W f (back f p) = back f (W f p) := by
   rw [RW,R_eq,← back_add,← R_eq,RW]
 lemma W_error (f p : P) : back f (back f (W f p)) = p - W f p := by
   rw [eq_sub_iff_add_eq,add_comm,← R_eq,RW]
+lemma sq_cancel {x y : ℝ} (hy : 0 ≤ y) (h : x^2 ≤ x*y) : x ≤ y := by
+  rcases le_or_gt x 0 with hx|hx
+  · exact hx.trans hy
+  rw [sq] at h
+  exact le_of_mul_le_mul_left h hx
 lemma W_bound (f p : P) : hn (W f p) ≤ hn p := by
   have h := (Complex.re_le_norm _).trans (br_norm (W f p) p)
   rw [W_pos] at h
-  nlinarith [sq_nonneg (hn (back f (W f p))),hn_nn p]
+  exact sq_cancel (hn_nn _) ((le_add_of_nonneg_right (sq_nonneg _)).trans h)
 
 /- The normalized first column of W and its Hankel image. -/
 
@@ -1170,9 +1168,9 @@ lemma max_poly (p : P) {A : ℝ} (h : ∀ z : ℂ, ‖z‖ = 1 → ‖p.eval z�
     simpa [Metric.mem_closedBall] using hz
 
 lemma Symb.s1 (h : Symb f₀ p q β) : Schur p :=
-  max_poly _ fun z hz => by nlinarith [h.boundary hz,sq_nonneg ‖(X*q).eval z‖]
+  max_poly _ fun z hz => le_of_sq_le_sq (by rw [one_pow,← h.boundary hz];exact le_add_of_nonneg_right (sq_nonneg _)) zero_le_one
 lemma Symb.s2 (h : Symb f₀ p q β) : Schur (X*q) :=
-  max_poly _ fun z hz => by nlinarith [h.boundary hz,sq_nonneg ‖p.eval z‖]
+  max_poly _ fun z hz => le_of_sq_le_sq (by rw [one_pow,← h.boundary hz];exact le_add_of_nonneg_left (sq_nonneg _)) zero_le_one
 
 lemma br_shift (u v : P) : br (X*u) v = br u (back v X) := by
   rw [← br_symm, ← br_back,br_symm]
@@ -1228,7 +1226,7 @@ lemma Symb.D_id (h : Symb f₀ p q β) (a : ℂ) :
 
 def distD (a : ℂ) : ℝ := 1-‖a‖^2
 lemma distD_pos {a : ℂ} (ha : ‖a‖ < 1) : 0 < distD a := by
-  unfold distD; nlinarith [norm_nonneg a]
+  exact sub_pos.mpr (pow_lt_one₀ (norm_nonneg _) ha (by decide))
 lemma distD_le (a : ℂ) : distD a ≤ 1 := sub_le_self _ (sq_nonneg _)
 lemma Symb.D_bound (h : Symb f₀ p q β) {a : ℂ} (ha : ‖a‖ < 1) :
     Small (ev ((↑(distD a) : ℂ) • D f₀ a)) 4 := by
@@ -1239,7 +1237,7 @@ lemma Symb.D_bound (h : Symb f₀ p q β) {a : ℂ} (ha : ‖a‖ < 1) :
     simpa only [eval_sub,eval_mul,eval_X,eval_smul,smul_eq_mul,sub_mul] using ht
   have hl : distD a ≤ 2*‖z-a‖ := by
     unfold distD
-    nlinarith [norm_sub_norm_le z a,sq_nonneg (1-‖a‖)]
+    linarith only [hz,norm_sub_norm_le z a,sq_nonneg (1-‖a‖)]
   rw [eval_smul,smul_eq_mul,norm_mul,Complex.norm_real,Real.norm_eq_abs,
     abs_of_pos (distD_pos ha)]
   refine (mul_le_mul_of_nonneg_right hl (norm_nonneg _)).trans ?_
@@ -1248,7 +1246,7 @@ lemma Symb.D_bound (h : Symb f₀ p q β) {a : ℂ} (ha : ‖a‖ < 1) :
   have hc := mul_le_mul (h.s1 a ha.le) (h.s2 z hz.le) (norm_nonneg _) zero_le_one
   have hh := norm_sub_le ((X*q).eval a * p.eval z) (p.eval a * (X*q).eval z)
   rw [norm_mul,norm_mul] at hh
-  linarith
+  linarith only [hh,hb,hc]
 
 lemma hn_shift (p : P) : hn p ^ 2 = ‖p.eval 0‖^2 + hn (back p X)^2 := by
   have he : br (back p X) (back p X) = br p p - p.eval 0 * conj (p.eval 0) := by
@@ -1284,22 +1282,23 @@ lemma eval_bound (u : P) {a : ℂ} (ha : ‖a‖ < 1) :
         _ ≤ hn p := by
           apply le_of_sq_le_sq _ (hn_nn _)
           rw [hn_shift]
-          nlinarith only [sq_nonneg (radD a * hn (back p X) - ‖a‖ * ‖p.eval 0‖),
+          linarith only [sq_nonneg (radD a * hn (back p X) - ‖a‖ * ‖p.eval 0‖),
             congrArg (fun x => x * (‖p.eval 0‖^2 + hn (back p X)^2)) eq]
   exact aux (u.natDegree+1) u fun i h => coeff_eq_zero_of_natDegree_lt (by omega)
 
-lemma back_pair_bound (u p q : P) :
-    ‖br (back u p) q‖ ≤ hn u * hn (p*q) := by rw [br_back];exact br_norm _ _
+lemma self_est (p : P) {K : ℝ} (hK : 0 ≤ K) (h : ‖br p p‖ ≤ K * hn p) : hn p ≤ K := by
+  rw [br_same,Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (sq_nonneg _),pow_two] at h
+  rcases (hn_nn p).eq_or_lt with he|he
+  · exact he.ge.trans hK
+  exact le_of_mul_le_mul_right h he
+lemma Schur.back_le' {p : P} (h : Schur p) (u : P) : hn (back u p) ≤ hn u := by
+  apply self_est _ (hn_nn _)
+  rw [br_back]
+  exact (br_norm _ _).trans (mul_le_mul_of_nonneg_left (h.mul _) (hn_nn _))
 
-lemma back_le (u p : P) {K : ℝ} (hK : 0 ≤ K)
-    (h : ∀ q : P, hn u * hn (p*q) ≤ K * hn q) :
-    hn (back u p) ≤ K := by
-  have he := (back_pair_bound u p (back u p)).trans (h _)
-  rw [br_same,Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (sq_nonneg _),pow_two] at he
-  nlinarith [hn_nn (back u p)]
 
-lemma Schur.back_le' {p : P} (h : Schur p) (u : P) : hn (back u p) ≤ hn u :=
-  back_le u p (hn_nn u) fun q => mul_le_mul_of_nonneg_left (h.mul q) (hn_nn _)
+
+
 
 lemma back_swap_bound (u p : P) {M : ℝ} (hM : 0 ≤ M) (hu : Small (ev u) M) :
     hn (back u p) ≤ M * hn p := by
@@ -1313,8 +1312,7 @@ lemma back_swap_bound (u p : P) {M : ℝ} (hM : 0 ≤ M) (hu : Small (ev u) M) :
       _ ≤ M * (‖ev p z‖ * ‖ev (back u p) z‖) := mul_le_mul_of_nonneg_right
         (hu z (le_of_eq hz)) (by positivity)
       _ = _ := by ring
-  rw [br_same,Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (sq_nonneg _)] at aux
-  nlinarith [mul_nonneg hM (hn_nn p)]
+  exact self_est _ (mul_nonneg hM (hn_nn p)) aux
 
 /- Abstract hypotheses and the near-kernel test. -/
 
@@ -1387,9 +1385,9 @@ lemma mask_disk {d : ℝ} (hd : 0 < d) (hd1 : d ≤ 1) {w : ℂ}
   have hx : ‖(1-w)-(↑(d/2):ℂ)‖ ≤ ‖1-w‖ - d^2/16 := by
     apply le_of_sq_le_sq
     · rw [disk_diff]
-      nlinarith only [sq_nonneg (d^2/16),mul_le_mul_of_nonneg_left hw3 hd.le,
+      linarith only [sq_nonneg (d^2/16),mul_le_mul_of_nonneg_left hw3 hd.le,
         mul_le_mul_of_nonneg_left hw2 (sq_nonneg d)]
-    · nlinarith
+    · linarith only [hw1,hd,mul_le_mul_of_nonneg_left hd1 hd.le]
   have hm : ‖1-2*b‖ ≤ 1 := by
     apply le_of_mul_le_mul_right _ (show 0 < ‖1-w‖ by linarith)
     rw [one_mul,← norm_mul,sub_mul,one_mul,mul_assoc,he,
@@ -1397,13 +1395,13 @@ lemma mask_disk {d : ℝ} (hd : 0 < d) (hd1 : d ≤ 1) {w : ℂ}
         by push_cast;ring]
     refine (norm_add_le _ _).trans ?_
     rw [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_of_pos (by positivity : 0 < d/2)]
-    nlinarith
+    linarith only [hx,mul_le_mul_of_nonneg_left hn hd.le,sq_nonneg d]
   have hy := pow_le_pow_left₀ (norm_nonneg _) hm 2
   rw [show 1-2*b = -( (2:ℂ)*b - (↑(1:ℝ):ℂ)) by push_cast;ring,norm_neg,disk_diff,
     norm_mul,Complex.mul_re] at hy
   norm_num at hy
   rw [show 1-b = -(b - (↑(1:ℝ):ℂ)) by push_cast;ring,norm_neg,disk_diff]
-  linarith
+  linarith only [hy]
 
 def peak (a : ℂ) (n : ℕ) : P :=
   (↑(distD a/4):ℂ) • ∑ i ∈ Finset.range n, (C (conj a)*X)^i
@@ -1434,7 +1432,8 @@ lemma peak_ok {a : ℂ} (ha : ‖a‖ < 1) :
       Real.norm_eq_abs,abs_of_pos hd,abs_of_pos (by positivity : 0 < distD a/4)] at hh
     have h0 := norm_sub_norm_le (1:ℂ) ((conj a*a)^n)
     rw [norm_one] at h0
-    nlinarith [mul_le_mul_of_nonneg_left (show (1:ℝ)/2 ≤ ‖1-(conj a*a)^n‖ by
+    apply le_of_mul_le_mul_right _ hd
+    linarith only [hh,mul_le_mul_of_nonneg_left (show (1:ℝ)/2 ≤ ‖1-(conj a*a)^n‖ by
       linarith [he a ha.le]) hd.le]
   · have hh := peak_eq a 0 n
     simp only [mul_zero,zero_pow (show n ≠ 0 by unfold n;omega),sub_zero,mul_one] at hh
@@ -1443,7 +1442,7 @@ lemma peak_ok {a : ℂ} (ha : ‖a‖ < 1) :
   · rw [norm_mul,Complex.norm_conj]
     apply (mul_le_of_le_one_right (norm_nonneg _) hz).trans
     unfold distD
-    nlinarith [sq_nonneg (1-‖a‖)]
+    linarith only [sq_nonneg (1-‖a‖)]
 
 /- The unused pointwise budget is measured by the square modulus of the product b. -/
 
@@ -1460,7 +1459,7 @@ lemma Fit.nn (h : Fit b₀ r₀) : 0 ≤ mass b₀ :=
   sub_nonneg.mpr ((Complex.re_le_norm _).trans (h.sch 0 (by simp)))
 lemma Fit.small (h : Fit b₀ r₀) : Small (ev r₀) 4 := by
   intro z hz
-  exact (h.rr _ hz).trans (by nlinarith [sq_nonneg ‖b₀.eval z‖])
+  exact (h.rr _ hz).trans (by linarith only [sq_nonneg ‖b₀.eval z‖])
 
 lemma Fit.defect (h : Fit b₀ r₀) : hn (1-b₀)^2 ≤ 2*mass b₀ := by
   have he : hn b₀ ≤ hn 1 := by simpa using h.sch.mul 1
@@ -1498,13 +1497,13 @@ lemma Fit.bump (fit : Fit b₀ r₀) (T : Test N c₀ L₀ C₀) (h : Symb f₀ 
     linarith only [mul_le_mul_of_nonneg_left (hwz z hz) (sq_nonneg ‖b₀.eval z‖)]
   have hl (z : ℂ) (hz : ‖z‖ ≤ 1) : ‖b.eval z‖^2 + ‖m.eval z‖ ≤ 1 :=
     (he z hz).trans (by simpa using pow_le_pow_left₀ (norm_nonneg _) (fit.sch z hz) 2)
-  have bs : Schur b := fun z hz => by nlinarith [hl z hz,norm_nonneg (m.eval z)]
+  have bs : Schur b := fun z hz => le_of_sq_le_sq (by linarith only [hl z hz,norm_nonneg (m.eval z)]) zero_le_one
   have ms : Schur m := fun z hz => by linarith [hl z hz,sq_nonneg ‖b.eval z‖]
   have ma : 1/256 ≤ ‖m.eval a₀‖ := by
     unfold m
     rw [eval_pow,eval_mul,norm_pow,norm_mul]
     have ht' := mul_le_mul hb hw (by norm_num) (norm_nonneg _)
-    nlinarith
+    exact le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) ht' 2)
   have hn := T.hit h ha hp hq ht ms ma
   have hN : 2 * gain c₀ * distD a₀ ≤ N (back f₀ U)^2 := by
     have hc := T.cp
@@ -1554,9 +1553,10 @@ lemma Symb.gap (h : Symb f₀ p q β) (ht : τ ≤ 1/2) :
     have he := h.boundary (hl.antisymm hf)
     have h1 : ‖p.eval z‖ ≤ τ := hz.1.2
     have h2 : ‖(X*q).eval z‖ ≤ τ := hz.2
-    nlinarith [norm_nonneg (p.eval z),norm_nonneg ((X*q).eval z)]
+    linarith only [he,pow_le_pow_left₀ (norm_nonneg _) (h1.trans ht) 2,
+      pow_le_pow_left₀ (norm_nonneg _) (h2.trans ht) 2]
   by_cases hn : S.Nonempty
-  · obtain ⟨z,hz,hm⟩ := hs.exists_isMinOn hn (show ContinuousOn distD S by unfold distD;fun_prop)
+  · obtain ⟨z,hz,hm⟩ := hs.exists_isMinOn hn (show ContinuousOn distD S from (continuous_const.sub (continuous_id.norm.pow 2)).continuousOn)
     exact ⟨_,hp z hz,fun a ha h1 h2 => hm (a := a)
       ⟨⟨by simpa [Metric.mem_closedBall] using ha,h1⟩,h2⟩⟩
   exact ⟨1,one_pos,fun a ha h1 h2 =>
@@ -1579,7 +1579,9 @@ lemma Fit.cover (fit : Fit b₀ r₀) (T : Test N c₀ L₀ C₀) (h : Symb f₀
       push Not at he
       obtain ⟨a,ha,h1,h2,h3⟩ := he
       have ht0 := hg a ha h1.le h2.le
-      have ha' : ‖a‖ < 1 := by unfold distD at ht0;nlinarith
+      have ha' : ‖a‖ < 1 := by
+        by_contra! hn
+        exact (not_le.mpr (hd.trans_le ht0)) (sub_nonpos.mpr (one_le_pow₀ hn))
       have hb : 1/2 ≤ ‖b.eval a‖ := by
         have hn := norm_sub_norm_le (1:ℂ) (b.eval a)
         rw [norm_one] at hn
@@ -1777,7 +1779,7 @@ lemma gap_cmp (f : P) (ht : 0 < t) : hn (gapV f (2*t)) ≤ hn (gapV f t) ∧
     hn (gapV f t) ≤ 4 * hn (gapV f (2*t)) := by
   constructor
   · have he := ((gap_sq f ht).trans (Complex.re_le_norm _)).trans (br_norm _ _)
-    nlinarith [hn_nn (gapV f t)]
+    exact sq_cancel (hn_nn _) he
   · conv_lhs => rw [Z_linear f ht]
     apply (hn_tri _ _).trans
     rw [hn_smul]
@@ -1804,7 +1806,7 @@ lemma valB_high (f : P) (t : ℝ) : valB f t ≤ hn f ^ 2 := by
     (mul_le_mul_of_nonneg_right (Z_norm f f t) (hn_nn f))
 lemma valB_small (f : P) (ht : 0 < t) : valB f t ≤ t ^2 := by
   rw [valB_eq f ht,gapV,br_sub,Complex.sub_re,br_one (1:P),eval_one,Complex.one_re]
-  nlinarith only [mul_nonneg (sq_nonneg t) (Z_pos f 1 t)]
+  linarith only [mul_nonneg (sq_nonneg t) (Z_pos f 1 t)]
 lemma valB_large (f : P) (ht : 0 < t) :
     t^2 * (hn f ^2 - valB f t) ≤ hn (back f (back f f))*hn f := by
   have he : t^2 * (hn f ^2 - valB f t) =
@@ -1970,7 +1972,7 @@ lemma Test.root_bound (T : Test N c₀ L₀ C₀) :
   have hb := valB_large f (show 0 < 2*(J*t) by positivity)
   have hr : (n:ℝ) ≤ (2*(J*t))^2 := by
     rw [show 2*(J*t) = n+1 by unfold t;field_simp]
-    nlinarith [sq_nonneg (n:ℝ)]
+    linarith only [sq_nonneg (n:ℝ),Nat.cast_nonneg (α := ℝ) n]
   exact (not_le.mpr ((div_lt_iff₀ ep).mp hn')) ((mul_le_mul hr hm ep.le (sq_nonneg _)).trans hb)
 
 /- Isometric embedding and finite truncations in coefficient space. -/
