@@ -53,12 +53,27 @@ test("the settings wait for none of the work, and are there when it fails", () =
   assert.match(read("components/AccountSettings.tsx"), /pwAccount\(me\.idHash\)[\s\S]*linkState\(me\.idHash\)[\s\S]*<AccountMail session=\{me\.idHash\}/);
 });
 
-test("the work page: figures first, then every chart, then the lists; the section links in the same order", () => {
-  const w = read("components/WorkView.tsx"), rise = (xs) => xs.every((x, i) => x > (xs[i - 1] ?? 0));
-  const at = ['<div className="kpis">', '<section id="done"', '<section id="waiting"', '<section id="proofs"', '<section id="queue"', '<section id="desk"', '<section id="data"'].map((x) => w.indexOf(x));
+test("the work page, drawn as a profile: the figures of the column, the tabs, then one part for each; every chart in the first, then the lists", () => {
+  const w = read("components/WorkView.tsx"), page = read("app/account/work/page.tsx"), css = read("app/globals.css"), rise = (xs) => xs.every((x, i) => x > (xs[i - 1] ?? 0));
+  const at = ['<dl className="pt-figs">', '<nav className="pt-tabs"', '<div className="pt-parts">', '<section id="done"', '<section id="waiting"', '<section id="site-files"', '<section id="queue"', '<section id="proofs"', '<section id="desk"', '<section id="data"', "<WorkAnchor />"].map((x) => w.indexOf(x));
   assert.ok(rise(at), String(at));
-  assert.ok(rise(["done", "waiting", "proofs", "queue", "desk", "data"].map((x) => w.indexOf(`className="btn" href="#${x}"`))));
-  for (const c of ["<ProfileCharts ", "<RankSvg ", "<BoardSvg ", "<EventsSvg ", "<Footprint "]) assert.ok(w.indexOf(c, at[1]) > 0 && w.indexOf(c, at[1]) < at[2], c);
+  for (const c of ["<ProfileCharts ", "<RankSvg ", "<BoardSvg ", "<EventsSvg ", "<Footprint "]) assert.ok(w.indexOf(c, at[3]) > 0 && w.indexOf(c, at[3]) < at[4], c);
+  // the six figures that were the page's first cards, none dropped
+  assert.equal(w.slice(at[0], at[1]).split("<Fig ").length - 1, 6);
+  // four tabs, each a plain link to a part that is in the page, in the order of the parts; the queue is a list of "Waiting"
+  const tabs = [...w.match(/const TABS = \[(.*)\] as const;/)[1].matchAll(/\["(\w+)", N\("([^"]+)"\)\]/g)].map((m) => m.slice(1));
+  assert.deepEqual(tabs, [["done", "Overview"], ["waiting", "Waiting"], ["proofs", "Proofs"], ["desk", "Desk"]]);
+  assert.ok(rise(tabs.map(([k]) => w.indexOf(`<section id="${k}"`))));
+  assert.match(w, /<a key=\{k\} href=\{`#\$\{k\}`\} aria-current=\{k === first \? "page" : undefined\}>/);
+  assert.ok(rise(['<div className={on("waiting")}>', '<a href="#waiting"', '<a href="#site-files"', '<a href="#queue"', '<section id="waiting"'].map((x) => w.indexOf(x))));
+  // what is not a tab is under "•••" beside the name, with the settings and the way out: the page has them before the work is read
+  const head = page.slice(page.indexOf('<div className="pt-actions">'), page.indexOf("const Unread"));
+  assert.ok(rise(['href="#settings"', "<SignOut />", '<summary className="btn"', 'href="#data"', 'href="#email"', "href={`/a/${encodeURIComponent(handle)}`}", 'href="/track"', 'href="/account/following"'].map((x) => head.indexOf(x))));
+  assert.match(page, /<main className="wrap profile pt pt-own">/);
+  assert.match(page, /<div className="eyebrow2" \{\.\.\.tx\("Only you can see this page"\)\} \/>/);
+  // one part at a time without a script, and every part when scripts are off
+  assert.ok(css.includes(".pt-parts > :not(.on) { display: none; }") && css.includes(".pt-parts:not(.js) > :is(:target, :has(:target)) { display: block; }"));
+  assert.ok(page.includes("<noscript><style>{'.work-loading{display:none}.pt-parts>*{display:block!important}"));
 });
 
 test("nobody with points is told they have none; one notice for the late queue list; a new account is welcomed; the header knows at once", () => {
@@ -85,7 +100,7 @@ test("nothing of the settings is lost: one folded part at the end of the page, t
   assert.match(s, /<details className="panel account-settings" open=\{open\}>\s*<summary[^]*?<div id="settings" className="prose">/);
   assert.match(read("components/AccountMail.tsx"), /<h2 id="email"[ >]/);
   assert.match(page, /<a className="btn" href="#settings" \{\.\.\.tx\("Settings"\)\} \/>\{out && <SignOut \/>\}/);
-  assert.match(w, /\{mailReady\(\) && <a className="btn" href="#email" \{\.\.\.tx\("Email"\)\} \/>\}/);
+  assert.match(page, /\{mailReady\(\) && <a className="btn" href="#email" \{\.\.\.tx\("Email"\)\} \/>\}/);
   assert.match(u, /proof === "now" \|\| proof === "password" \? \(\s*<form method="post" action="\/api\/auth\/github\/start">\s*<input type="hidden" name="mode" value="link" \/>/);
   assert.match(u, /<details><summary \{\.\.\.tx\("What linking brings here[^]*Files sent with the desk[^]*Proposals sent with the form/);
 });

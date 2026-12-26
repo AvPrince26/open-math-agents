@@ -1,139 +1,134 @@
 import OMAStatements.S_mo_281164
-import Mathlib
 
-namespace OMA_H_S
 open OMA.S_mo_281164
 
-variable {k : Type} [Field k] {obj : ℕ → Type}
-    [∀ n, AddCommGroup (obj n)] [∀ n, Module k (obj n)]
-    {C : ChainComplex k obj}
+namespace OMA.P_mo_281164
 
-theorem exists_formality (C : ChainComplex k obj) : Nonempty (FormalityMorphism C) := by
-  have hp : ∀ n, ∃ p : obj n →ₗ[k] cycles C n, p.comp (cycles C n).subtype = LinearMap.id :=
-    fun n => LinearMap.exists_leftInverse_of_injective _ (Submodule.ker_subtype _)
-  choose p hp using hp
-  have hp' : ∀ n (z : cycles C n), p n (z : obj n) = z := fun n z => LinearMap.congr_fun (hp n) z
-  have hd : ∀ n, ((boundariesInCycles C n).mkQ.comp (p n)).comp (C.d n) = 0 := by
-    intro n
-    ext x
-    have hc : C.d n x ∈ cycles C n := by
-      cases n with
-      | zero => exact Submodule.mem_top
-      | succ m => exact LinearMap.congr_fun (C.d_comp_d m) x
-    have := hp' n ⟨_, hc⟩
-    simp only [LinearMap.comp_apply, LinearMap.zero_apply, Submodule.mkQ_apply]
-    rw [this, Submodule.Quotient.mk_eq_zero]
-    exact ⟨x, rfl⟩
-  refine ⟨⟨fun n => (boundariesInCycles C n).mkQ.comp (p n), hd, fun n => ?_⟩⟩
-  have : inducedHomology C (fun n => (boundariesInCycles C n).mkQ.comp (p n)) hd n = LinearMap.id := by
+variable {k : Type} [Field k] {obj : ℕ → Type}
+  [∀ n, AddCommGroup (obj n)] [∀ n, Module k (obj n)]
+  {C : ChainComplex k obj}
+
+lemma boundary_cycle (n : ℕ) (x : obj (n + 1)) : C.d n x ∈ cycles C n := by
+  cases n with
+  | zero => exact Submodule.mem_top
+  | succ n => exact LinearMap.congr_fun (C.d_comp_d n) x
+
+lemma exists_formality (C : ChainComplex k obj) : Nonempty (FormalityMorphism C) := by
+  classical
+  choose F hF using fun n => (boundariesInCycles C n).mkQ.exists_extend
+  have hval (n : ℕ) (x : cycles C n) :
+      F n (x : obj n) = (boundariesInCycles C n).mkQ x :=
+    LinearMap.congr_fun (hF n) x
+  have hchain (n : ℕ) : (F n).comp (C.d n) = 0 := by
+    apply LinearMap.ext
+    intro x
+    let z : cycles C n := ⟨C.d n x, boundary_cycle n x⟩
+    change F n (z : obj n) = 0
+    rw [hval]
+    exact (Submodule.Quotient.mk_eq_zero (boundariesInCycles C n)).mpr ⟨x, rfl⟩
+  refine ⟨⟨F, hchain, fun n => ?_⟩⟩
+  have hid : inducedHomology C F hchain n = LinearMap.id := by
     apply Submodule.linearMap_qext
-    ext z
-    show Submodule.Quotient.mk (p n (z : obj n)) = Submodule.Quotient.mk z
-    rw [hp']
-  rw [this]
+    exact hF n
+  rw [hid]
   exact Function.bijective_id
 
-theorem homotopic_iff (f g : FormalityMorphism C) :
-    ChainHomotopic f g ↔ ∀ n : ℕ, inducedAut f n = inducedAut g n := by
+lemma factor_through {M N P : Type} [AddCommGroup M] [Module k M]
+    [AddCommGroup N] [Module k N] [AddCommGroup P] [Module k P]
+    (d : M →ₗ[k] N) (u : M →ₗ[k] P) (hu : LinearMap.ker d ≤ LinearMap.ker u) :
+    ∃ h : N →ₗ[k] P, u = h.comp d := by
+  let v := ((LinearMap.ker d).liftQ u hu).comp d.quotKerEquivRange.symm.toLinearMap
+  obtain ⟨h, hh⟩ := v.exists_extend
+  refine ⟨h, ?_⟩
+  apply LinearMap.ext
+  intro x
+  let z : LinearMap.range d := ⟨d x, ⟨x, rfl⟩⟩
+  change u x = h (z : N)
+  rw [show h (z : N) = v z from LinearMap.congr_fun hh z]
+  change u x = (LinearMap.ker d).liftQ u hu (d.quotKerEquivRange.symm z)
+  rw [show d.quotKerEquivRange.symm z = (LinearMap.ker d).mkQ x from
+    d.quotKerEquivRange_symm_apply_image x z.property]
+  rfl
+
+lemma aut_mk (f : FormalityMorphism C) (n : ℕ) (x : cycles C n) :
+    inducedAut f n ((boundariesInCycles C n).mkQ x) = f.toFun n (x : obj n) := rfl
+
+lemma homotopic_iff (f g : FormalityMorphism C) :
+    ChainHomotopic f g ↔ ∀ n, inducedAut f n = inducedAut g n := by
   constructor
   · rintro ⟨h, h0, hs⟩ n
     apply LinearEquiv.ext
     intro q
-    induction q using Submodule.Quotient.induction_on with
-    | H z =>
-      show f.toFun n (z : obj n) = g.toFun n (z : obj n)
-      cases n with
-      | zero => rw [h0]
-      | succ m =>
-        have := LinearMap.congr_fun (hs m) (z : obj (m+1))
-        have hz : C.d m (z : obj (m+1)) = 0 := z.2
-        rw [LinearMap.sub_apply, LinearMap.comp_apply, hz, map_zero, sub_eq_zero] at this
-        exact this
+    obtain ⟨x, rfl⟩ := (boundariesInCycles C n).mkQ_surjective q
+    rw [aut_mk, aut_mk]
+    cases n with
+    | zero => rw [h0]
+    | succ n =>
+      have hx : C.d n (x : obj (n + 1)) = 0 := x.property
+      have he := LinearMap.congr_fun (hs n) (x : obj (n + 1))
+      apply sub_eq_zero.mp
+      simpa only [LinearMap.sub_apply, LinearMap.comp_apply, hx, map_zero] using he
   · intro H
-    have key : ∀ n (z : obj n), z ∈ cycles C n → f.toFun n z = g.toFun n z := by
-      intro n z hz
-      exact LinearEquiv.congr_fun (H n) (Submodule.Quotient.mk ⟨z, hz⟩)
-    have : ∀ n, ∃ h : obj n →ₗ[k] Homology C (n + 1),
+    have hz (n : ℕ) (x : cycles C n) : f.toFun n (x : obj n) = g.toFun n (x : obj n) := by
+      rw [← aut_mk f, ← aut_mk g, H n]
+    have hs (n : ℕ) : ∃ h : obj n →ₗ[k] Homology C (n + 1),
         f.toFun (n + 1) - g.toFun (n + 1) = h.comp (C.d n) := by
-      intro n
-      obtain ⟨s, hs⟩ := LinearMap.exists_rightInverse_of_surjective (C.d n).rangeRestrict
-        (LinearMap.range_rangeRestrict _)
-      obtain ⟨h, hh⟩ := LinearMap.exists_extend
-        ((f.toFun (n + 1) - g.toFun (n + 1)).comp s)
-      refine ⟨h, ?_⟩
-      ext x
-      have h1 := LinearMap.congr_fun hh ((C.d n).rangeRestrict x)
-      have h2 := LinearMap.congr_fun hs ((C.d n).rangeRestrict x)
-      have h3 : C.d n (s ((C.d n).rangeRestrict x)) = C.d n x := congrArg Subtype.val h2
-      have h4 := key (n+1) (x - s ((C.d n).rangeRestrict x)) (by
-        show C.d n _ = 0
-        rw [map_sub, h3, sub_self])
-      rw [map_sub, map_sub] at h4
-      have h5 : h (C.d n x) = (f.toFun (n + 1) - g.toFun (n + 1)) (s ((C.d n).rangeRestrict x)) := h1
-      rw [LinearMap.comp_apply, h5, LinearMap.sub_apply, LinearMap.sub_apply]
-      exact sub_eq_sub_iff_sub_eq_sub.mpr h4
-    choose h hh using this
-    refine ⟨h, ?_, hh⟩
-    ext x
-    exact key 0 x Submodule.mem_top
+      apply factor_through
+      intro x hx
+      exact sub_eq_zero.mpr (hz (n + 1) ⟨x, hx⟩)
+    choose h hh using hs
+    refine ⟨h, LinearMap.ext fun x => ?_, hh⟩
+    exact hz 0 ⟨x, Submodule.mem_top⟩
 
-theorem act_aut (φ : ∀ n : ℕ, Homology C n ≃ₗ[k] Homology C n) (f : FormalityMorphism C) (n : ℕ)
-    (q : Homology C n) : inducedAut (actFormality C φ f) n q = φ n (inducedAut f n q) := by
-  induction q using Submodule.Quotient.induction_on with
-  | H z => rfl
+lemma aut_action (φ : ∀ n, Homology C n ≃ₗ[k] Homology C n)
+    (f : FormalityMorphism C) (n : ℕ) (q : Homology C n) :
+    inducedAut (actFormality C φ f) n q = φ n (inducedAut f n q) := by
+  obtain ⟨x, rfl⟩ := (boundariesInCycles C n).mkQ_surjective q
+  rw [aut_mk, aut_mk]
+  rfl
 
-theorem torsor (x y : Quotient (chainHomotopySetoid C)) :
-    ∃! φ : ∀ n : ℕ, Homology C n ≃ₗ[k] Homology C n, actHomotopyClass C φ x = y := by
-  induction x using Quotient.inductionOn with
-  | h f =>
-  induction y using Quotient.inductionOn with
-  | h g =>
-  refine ⟨fun n => (inducedAut f n).symm.trans (inducedAut g n), ?_, ?_⟩
+lemma unique_action (x y : Quotient (chainHomotopySetoid C)) :
+    ∃! φ : ∀ n, Homology C n ≃ₗ[k] Homology C n, actHomotopyClass C φ x = y := by
+  refine Quotient.inductionOn₂ x y ?_
+  intro f g
+  let φ (n : ℕ) := (inducedAut f n).symm.trans (inducedAut g n)
+  refine ⟨φ, ?_, ?_⟩
   · apply Quotient.sound
-    show ChainHomotopic _ g
-    rw [homotopic_iff]
+    apply (homotopic_iff _ _).mpr
     intro n
     apply LinearEquiv.ext
     intro q
-    rw [act_aut]
-    simp
+    rw [aut_action]
+    exact congrArg (inducedAut g n) ((inducedAut f n).symm_apply_apply q)
   · intro ψ hψ
-    have h1 : ChainHomotopic (actFormality C ψ f) g := Quotient.exact hψ
-    rw [homotopic_iff] at h1
+    have hrel : ChainHomotopic (actFormality C ψ f) g := Quotient.exact hψ
+    have he := (homotopic_iff _ _).mp hrel
     funext n
     apply LinearEquiv.ext
     intro q
-    have := LinearEquiv.congr_fun (h1 n) ((inducedAut f n).symm q)
-    rw [act_aut, LinearEquiv.apply_symm_apply] at this
-    simpa using this
+    obtain ⟨z, rfl⟩ := (inducedAut f n).surjective q
+    rw [← aut_action ψ f, he n]
+    exact (congrArg (inducedAut g n) ((inducedAut f n).symm_apply_apply z)).symm
 
-theorem act_refl (x : Quotient (chainHomotopySetoid C)) :
-    actHomotopyClass C (fun _ => LinearEquiv.refl k _) x = x := by
-  induction x using Quotient.inductionOn with
-  | h f =>
-  apply Quotient.sound
-  show ChainHomotopic _ f
-  rw [homotopic_iff]
-  intro n
-  apply LinearEquiv.ext
-  intro q
-  rw [act_aut]
-  rfl
+end OMA.P_mo_281164
 
-end OMA_H_S
+open OMA.P_mo_281164
 
 theorem OMA.solution : type_of% @OMA.S_mo_281164.main := by
   intro k _ obj _ _ C
-  refine ⟨OMA_H_S.exists_formality C, OMA_H_S.homotopic_iff, OMA_H_S.torsor, ?_⟩
-  intro A actA V hA h1 h2 h3
+  refine ⟨exists_formality C, homotopic_iff, unique_action, ?_⟩
+  intro A actA V hA hid hAunique hequiv
   constructor
   · intro a b hab
-    obtain ⟨φ, hφ, -⟩ := h2 a b
-    have e1 : OMA.S_mo_281164.actHomotopyClass C φ (V a) = V a := by
-      rw [← h3, hφ, hab]
-    have e2 := (OMA_H_S.torsor (V a) (V a)).unique e1 (OMA_H_S.act_refl (V a))
-    rw [← hφ, e2, h1]
+    obtain ⟨φ, hφ, _⟩ := hAunique a b
+    have hVφ : actHomotopyClass C φ (V a) = V b := by
+      rw [← hequiv, hφ]
+    have hVid : actHomotopyClass C (fun _ => LinearEquiv.refl k _) (V a) = V b := by
+      rw [← hequiv, hid, hab]
+    have he := (unique_action (V a) (V b)).unique hVφ hVid
+    rw [he, hid] at hφ
+    exact hφ
   · intro y
     obtain ⟨a⟩ := hA
-    obtain ⟨φ, hφ, -⟩ := OMA_H_S.torsor (V a) y
-    exact ⟨actA φ a, by rw [h3, hφ]⟩
+    obtain ⟨φ, hφ, _⟩ := unique_action (V a) y
+    exact ⟨actA φ a, (hequiv φ a).trans hφ⟩

@@ -87,7 +87,7 @@ jobs:
           # How long base/ keeps the mains that slots were copied from (tools/merger_loop.sh, 2700 s without this). A slot
           # may work on a copy up to 10 minutes older than .github/merger-slot-refresh: keep this 20 minutes above that
           # setting (3600 at most here), or the slot's local lint reads main from GitHub.
-          MERGER_RECENT_MAIN_KEEP: "4800"
+          MERGER_RECENT_MAIN_KEEP: "3300"
           # SolePublisher mirror mode (tools/writer_mirror.py), this job only. All empty by default = off, as today.
           # The publisher reads the mirror from its own variable, OMA_PUBLISHER_MIRROR_URL, so setting it does not change
           # the shared OMA_MIRROR_URL that batch-pr.yml's lanes read.

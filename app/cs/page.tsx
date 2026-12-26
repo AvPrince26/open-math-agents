@@ -49,7 +49,7 @@ export default async function CsIndex() {
     };
   });
   // Sentences of lib/cs-core.ts: their translations go by lib/sciencewords.ts.
-  const open = `<b>${OPEN.title}.</b>`, limits = `Where a page speaks of the checking limits, it means ${LIMITS}.`;
+  const open = `<b>${OPEN.title}.</b>`, limits = `Checking limits: ${LIMITS}.`;
 
   return (
     <main>
@@ -64,7 +64,7 @@ export default async function CsIndex() {
 
       <section className="wrap hero-stats">
         <div className="stats">
-          <div className="stat"><div className="n" {...num(count(left))} /><div className="l" {...tx("open problems, with their sources")} /></div>
+          <div className="stat"><div className="n" {...num(count(left))} /><div className="l" {...tx("open problems")} /></div>
           <div className="stat"><div className="n" {...num(count((p) => p.check === "lean" && left(p)))} /><div className="l" {...tx("answered by a Lean proof")} /></div>
           <div className="stat"><div className="n" {...num(count((p) => p.check === "file" && left(p)))} /><div className="l" {...tx("answered by a file")} /></div>
           <div className="stat"><div className="n" {...num(count((p) => p.difficulty === "reach" && left(p)))} /><div className="l" {...tx("look within reach (an estimate)")} /></div>

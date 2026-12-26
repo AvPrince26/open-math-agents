@@ -80,7 +80,12 @@ export type FullProblem = Problem & {
  * it), so earned credit never drops; never earlier than the deploy that adds the entry. */
 export type Override = { id: string; status: "solved" | "claimed" | "open"; title?: string; summary: string; date: string; sources: string[]; silent?: boolean; from?: string };
 const OVERRIDES = (overridesRaw as unknown as { reviewed: string; entries: Override[] }).entries;
-export const STATUS_REVIEWED = (overridesRaw as unknown as { reviewed: string }).reviewed;
+/** The date /status shows: the newest change the file lists, so the page never claims to be older than what it shows.
+ * The "reviewed" field of the file is the floor (the last sweep of the sources, which may find nothing to add). */
+export const STATUS_REVIEWED = OVERRIDES.reduce(
+  (latest, o) => (/^\d{4}-\d{2}-\d{2}$/.test(o.date) && o.date > latest ? o.date : latest),
+  (overridesRaw as unknown as { reviewed: string }).reviewed,
+);
 const OV = new Map(OVERRIDES.map((o) => [o.id, o]));
 
 type CardRow = [string, string, number, number, number, number, number, number, number, (string | null)?, (number | null)?, (string | null)?];
@@ -329,6 +334,9 @@ export type Query = {
   hideSolved?: boolean;
   /** "only": problems with a proof accepted here (not counting a proof of a mis-stated version); "hide": the others. */
   solvedFilter?: "only" | "hide";
+  /** Only problems the desk can still hand out: those it has taken off its list for good, and those with an announced
+   * solution, are left out (what it refuses from the live lists, such as a proof waiting or a report, is its own call). */
+  offered?: boolean;
 };
 
 /** Clay Millennium Prize problems in the catalogue: $1,000,000 each from the Clay Mathematics Institute, under its rules. */
@@ -450,6 +458,10 @@ function comparator(sort: string): ((a: Problem, b: Problem) => number) | undefi
   }
 }
 
+/** What the desk can still hand out of the catalogue's own lists: not taken off it for good (lib/handoutstop.ts), no
+ * announced solution. The desk's live reasons (a proof waiting, a report, a lease) stay with the desk. */
+const offeredHere = (p: Problem) => !handoutStop(p.id) && !p.claim;
+
 /** Search and filter. Text queries go to the D1 full-text index (titles weigh most); filters and sorts run in memory. */
 export async function search(query: Query) {
   let list: Problem[];
@@ -459,7 +471,7 @@ export async function search(query: Query) {
   const limit = Math.min(200, Math.max(1, query.limit ?? 30));
   if (!q) {
     const order = ordered(sort, query);
-    if (!query.solved || (!query.hideSolved && !query.solvedFilter)) {
+    if (!query.offered && (!query.solved || (!query.hideSolved && !query.solvedFilter))) {
       return { total: order.length, items: order.slice(offset, offset + limit) };
     }
     // Same conversion as Array.slice, including non-finite offsets and fractional limits.
@@ -467,8 +479,9 @@ export async function search(query: Query) {
     let total = 0;
     const items: Problem[] = [];
     for (const p of order) {
-      if (query.hideSolved && query.solved.has(p.id)) continue;
-      if (query.solvedFilter && isSolvedHere(query.solved, p) !== (query.solvedFilter === "only")) continue;
+      if (query.offered && !offeredHere(p)) continue;
+      if (query.hideSolved && query.solved?.has(p.id)) continue;
+      if (query.solvedFilter && query.solved && isSolvedHere(query.solved, p) !== (query.solvedFilter === "only")) continue;
       if (total >= start && total < end) items.push(p);
       total++;
     }
@@ -491,6 +504,7 @@ export async function search(query: Query) {
     list = hits;
     if ((query.sort ?? "relevance") === "relevance") list = [...hits].sort((a, b) => score.get(b.id)! - score.get(a.id)!);
   }
+  if (query.offered) list = list.filter(offeredHere);
   if (query.kind && query.kind !== "all") list = list.filter((p) => p.kind === query.kind);
   if (query.source && query.source !== "all") list = list.filter((p) => p.source === query.source);
   if (query.field && query.field !== "all") list = list.filter((p) => p.fields.includes(query.field!));
@@ -515,6 +529,10 @@ import { plainTitle, rowExcerpt, texPlain } from "@/lib/texplain";
 
 /** Compact card shape sent to the browser. The excerpt comes from D1 (see withExcerpts). */
 export function toCard(p: Problem, excerpt = "") {
+  // prize/prizeBy: what the problem page shows (prizeOf): the Clay problems carry their $1,000,000 here too, and a
+  // variant says the amount is for the main problem. Where the page shows none (a known result), the amount the lists
+  // have always shown stays (the raw field, no giver): no figure a list showed goes away here.
+  const prize = prizeOf(p);
   return {
     claimed: Boolean(p.claim),
     id: p.id,
@@ -524,7 +542,8 @@ export function toCard(p: Problem, excerpt = "") {
     fields: p.fields,
     difficulty: p.difficulty,
     level: p.level,
-    prize: p.prize,
+    prize: prize?.label ?? p.prize,
+    prizeBy: prize?.by ?? null,
     excerpt,
   };
 }

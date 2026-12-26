@@ -963,8 +963,11 @@ basis_summary() {
 }
 # (a job warning while any row is parked: counts only, no paths; docs/accept-mirror.md says how to unpark)
 parked_warning() {
-  if [[ ${PARKED_COUNT:-0} =~ ^[0-9]+$ ]] && (( PARKED_COUNT > 0 )); then
-    echo "::warning title=Accept mirror parked::${PARKED_COUNT} row(s) parked (body unreadable); see docs/accept-mirror.md (unpark)"
+  # (set -u: PARKED_COUNT is unset when the function runs without read_rows, e.g. the basis-only exits and the tests'
+  # extracted functions; read it once through a default, never bare in the arithmetic)
+  local n=${PARKED_COUNT:-0}
+  if [[ $n =~ ^[0-9]+$ ]] && (( n > 0 )); then
+    echo "::warning title=Accept mirror parked::${n} row(s) parked (body unreadable); see docs/accept-mirror.md (unpark)"
   fi
   return 0
 }

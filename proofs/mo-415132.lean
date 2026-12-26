@@ -1,516 +1,425 @@
 import OMAStatements.S_mo_415132
-import Mathlib
+open Matrix MvPolynomial OMA.S_mo_415132
+namespace OMA_Helpers
+variable {R A B : Type} [CommRing R] [CommRing A] [CommRing B] {n : ℕ}
+abbrev M (n : ℕ) (R : Type) := Matrix (Fin n) (Fin n) R
+abbrev V (n : ℕ) (R : Type) := Fin n → R
+abbrev P (R : Type) [CommRing R] := MvPolynomial (Fin 2) R
 
-open MvPolynomial OMA.S_mo_415132
+def wd (X Y : M n R) : List Bool → M n R
+  | [] => 1
+  | b :: l => (if b then X else Y) * wd X Y l
 
-/-- Polynomials in two commuting elements. -/
-lemma dd_aeval {R E : Type} [CommRing R] [Ring E] [Algebra R E] (x y : E) (h : x * y = y * x) :
-    ∃ φ : MvPolynomial (Fin 2) R →ₐ[R] E, φ (X 0) = x ∧ φ (X 1) = y := by
-  let S : Subalgebra R E := Algebra.adjoin R {x, y}
-  have hc : ∀ a ∈ ({x, y} : Set E), ∀ b ∈ ({x, y} : Set E), a * b = b * a := by
-    rintro a (rfl | rfl) b (rfl | rfl)
-    · rfl
-    · exact h
-    · exact h.symm
-    · rfl
-  letI : CommRing S := Algebra.adjoinCommRingOfComm R hc
-  let x' : S := ⟨x, Algebra.subset_adjoin (by simp)⟩
-  let y' : S := ⟨y, Algebra.subset_adjoin (by simp)⟩
-  let ψ : MvPolynomial (Fin 2) R →ₐ[R] S := aeval ![x', y']
-  refine ⟨S.val.comp ψ, ?_, ?_⟩
-  · change S.val (ψ (X 0)) = x
-    simp [ψ, x']
-  · change S.val (ψ (X 1)) = y
-    simp [ψ, y']
+theorem wd_append (X Y : M n R) (u l : List Bool) :
+    wd X Y (u ++ l) = wd X Y u * wd X Y l := by
+  induction u with
+  | nil => simp [wd]
+  | cons b u ih => simp [wd, ih, Matrix.mul_assoc]
 
-section trace
-variable {A B : Type} [CommRing A] [CommRing B] (f : A →+* B) (hI : ∀ c d, f c = 0 → f d = 0 → c * d = 0)
-  {n : ℕ}
-include hI
+theorem dot_trace (N : M n R) (i j : V n R) :
+    j ⬝ᵥ (N *ᵥ i) = trace (N * vecMulVec i j) := by
+  simp only [trace, diag, mul_apply, vecMulVec_apply, dotProduct, mulVec, Finset.mul_sum]
+  refine Finset.sum_congr rfl (fun a _ => Finset.sum_congr rfl (fun c _ => ?_))
+  ring
 
-lemma dd_mul_zero (P Q : Matrix (Fin n) (Fin n) A) (hP : P.map f = 0) (hQ : Q.map f = 0) : P * Q = 0 := by
-  ext i j
-  rw [Matrix.mul_apply, Matrix.zero_apply]
-  exact Finset.sum_eq_zero fun l _ => hI _ _ (congrFun (congrFun hP i) l) (congrFun (congrFun hQ l) j)
+theorem dot_G (U V' : M n R) (i j : V n R) :
+    j ⬝ᵥ ((U * vecMulVec i j * V') *ᵥ i) = (j ⬝ᵥ (U *ᵥ i)) * (j ⬝ᵥ (V' *ᵥ i)) := by
+  rw [mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, dotProduct_mulVec j V' i]
+  simp [dotProduct_smul, mul_comm]
 
-lemma dd_trace_aux (P Q : Matrix (Fin n) (Fin n) A) (hPQ : (P * Q - Q * P).map f = 0) (i : ℕ) :
-    ∀ W : Matrix (Fin n) (Fin n) A, (P * W - W * P).map f = 0 →
-      ((P ^ (i + 1) * Q - Q * P ^ (i + 1)) * W).trace = (i + 1 : ℕ) • ((P * Q - Q * P) * P ^ i * W).trace := by
-  have hcomm : ∀ U V : Matrix (Fin n) (Fin n) A, (U * V - V * U).map f = 0 ↔
-      Commute (f.mapMatrix U) (f.mapMatrix V) := by
-    intro U V
-    change f.mapMatrix (U * V - V * U) = 0 ↔ _
-    rw [map_sub, map_mul, map_mul, sub_eq_zero]; rfl
-  induction i with
-  | zero => intro W _; simp
-  | succ i ih =>
-    intro W hW
-    have hD : (P ^ (i + 1) * Q - Q * P ^ (i + 1)).map f = 0 := by
-      rw [hcomm, map_pow]; exact ((hcomm _ _).1 hPQ).pow_left _
-    have hPW : (P * (P * W) - (P * W) * P).map f = 0 := by
-      rw [hcomm, map_mul]; exact (Commute.refl _).mul_right ((hcomm _ _).1 hW)
-    have h1 := ih (P * W) hPW
-    have h2 := dd_mul_zero f hI _ _ hD hW
-    have h3 : (P ^ (i + 1 + 1) * Q - Q * P ^ (i + 1 + 1)) * W =
-        P * ((P ^ (i + 1) * Q - Q * P ^ (i + 1)) * W) + (P * Q - Q * P) * P ^ (i + 1) * W := by
-      rw [pow_succ' P (i + 1)]; noncomm_ring
-    have h4 : ((P ^ (i + 1) * Q - Q * P ^ (i + 1)) * W) * P = (P ^ (i + 1) * Q - Q * P ^ (i + 1)) * (P * W) := by
-      rw [← sub_eq_zero, ← neg_eq_zero, ← h2]; noncomm_ring
-    rw [h3, Matrix.trace_add, Matrix.trace_mul_comm P, h4, h1, succ_nsmul]
-    have h5 : (P * Q - Q * P) * P ^ i * (P * W) = (P * Q - Q * P) * P ^ (i + 1) * W := by
-      rw [pow_succ]; simp only [mul_assoc]
-    rw [h5]
-    simp only [nsmul_eq_mul]
-    push_cast
-    ring
+section
+variable (X Y : M n R) (i j : V n R)
+  (hrel : X * Y - Y * X + vecMulVec i j = 0)
 
-lemma dd_trace [Algebra ℚ A] (P Q : Matrix (Fin n) (Fin n) A) (hPQ : (P * Q - Q * P).map f = 0) (i j : ℕ) :
-    ((P * Q - Q * P) * (P ^ i * Q ^ j)).trace = 0 := by
-  have hW : (P * Q ^ j - Q ^ j * P).map f = 0 := by
-    change f.mapMatrix (P * Q ^ j - Q ^ j * P) = 0
-    have h : Commute (f.mapMatrix P) (f.mapMatrix Q) := by
-      have h0 : f.mapMatrix (P * Q - Q * P) = 0 := hPQ
-      rw [map_sub, map_mul, map_mul, sub_eq_zero] at h0; exact h0
-    rw [map_sub, map_mul, map_mul, map_pow, sub_eq_zero]; exact h.pow_right j
-  have h := dd_trace_aux f hI P Q hPQ i (Q ^ j) hW
-  have h0 : ((P ^ (i + 1) * Q - Q * P ^ (i + 1)) * Q ^ j).trace = 0 := by
-    rw [sub_mul, Matrix.trace_sub, mul_assoc Q, Matrix.trace_mul_comm Q, mul_assoc, mul_assoc,
-      (Commute.refl Q).pow_right j |>.eq, sub_self]
-  rw [h0, mul_assoc] at h
-  have hu : IsUnit ((i + 1 : ℕ) : A) := by
-    have : IsUnit ((i + 1 : ℕ) : ℚ) := by
-      rw [isUnit_iff_ne_zero]; exact_mod_cast Nat.succ_ne_zero i
-    simpa using this.map (algebraMap ℚ A)
-  rw [nsmul_eq_mul] at h
-  exact (hu.mul_right_eq_zero.1 h.symm)
-end trace
+def gw (w : List Bool) : R := j ⬝ᵥ (wd X Y w *ᵥ i)
 
-/-- Linear algebra over a field: the image of the differential of the commutator map at a commuting pair with a cyclic
-vector is the orthogonal of the algebra generated by the pair. -/
-lemma dd_field {k : Type} [Field k] {n : ℕ} (φ : MvPolynomial (Fin 2) k →ₐ[k] Matrix (Fin n) (Fin n) k)
-    (v : Fin n → k) (hv : ∀ w, ∃ p, (φ p).mulVec v = w) (C : Matrix (Fin n) (Fin n) k)
-    (hC : ∀ p, (C * φ p).trace = 0) :
-    ∃ a b : Matrix (Fin n) (Fin n) k,
-      (φ (X 0) * b - b * φ (X 0)) + (a * φ (X 1) - φ (X 1) * a) = C := by
-  let L : (Matrix (Fin n) (Fin n) k × Matrix (Fin n) (Fin n) k) →ₗ[k] Matrix (Fin n) (Fin n) k :=
-    { toFun := fun q => (φ (X 0) * q.2 - q.2 * φ (X 0)) + (q.1 * φ (X 1) - φ (X 1) * q.1)
-      map_add' := fun q r => by simp only [Prod.fst_add, Prod.snd_add]; noncomm_ring
-      map_smul' := fun c q => by
-        simp only [Prod.smul_fst, Prod.smul_snd, Matrix.mul_smul, Matrix.smul_mul, RingHom.id_apply, smul_add, smul_sub] }
-  by_contra hcon
-  have hmem : C ∉ LinearMap.range L := by
-    rintro ⟨q, hq⟩; exact hcon ⟨q.1, q.2, hq⟩
-  obtain ⟨l, hl, hr⟩ := Submodule.exists_le_ker_of_notMem hmem
-  let N : Matrix (Fin n) (Fin n) k := Matrix.of fun i j => l (Matrix.single j i 1)
-  have hN : ∀ Z, l Z = (N * Z).trace := by
-    intro Z
-    conv_lhs => rw [Matrix.matrix_eq_sum_single Z]
-    simp only [map_sum, Matrix.trace, Matrix.diag_apply, Matrix.mul_apply]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    have : Matrix.single j i (Z j i) = Z j i • Matrix.single j i (1 : k) := by simp
-    rw [this, map_smul, smul_eq_mul, mul_comm]; rfl
-  have hker : ∀ a b, (N * ((φ (X 0) * b - b * φ (X 0)) + (a * φ (X 1) - φ (X 1) * a))).trace = 0 := by
-    intro a b; rw [← hN]; exact hr ⟨(a, b), rfl⟩
-  have hzero : ∀ M : Matrix (Fin n) (Fin n) k, (∀ b, (M * b).trace = 0) → M = 0 := by
-    intro M hM; ext i j
-    have := hM (Matrix.single j i 1)
-    simpa [Matrix.trace_mul_single] using this
-  have h0 : N * φ (X 0) = φ (X 0) * N := by
-    rw [← sub_eq_zero]; apply hzero; intro b
-    have := hker 0 b
-    rw [zero_mul, mul_zero, sub_zero, add_zero, mul_sub, Matrix.trace_sub] at this
-    rw [sub_mul, Matrix.trace_sub, mul_assoc, mul_assoc, Matrix.trace_mul_comm (φ (X 0)), mul_assoc]
-    exact this
-  have h1 : N * φ (X 1) = φ (X 1) * N := by
-    rw [← sub_eq_zero, ← neg_eq_zero]; apply hzero; intro a
-    have := hker a 0
-    rw [zero_mul, mul_zero, sub_zero, zero_add, mul_sub, Matrix.trace_sub] at this
-    rw [neg_sub, sub_mul, Matrix.trace_sub, mul_assoc, mul_assoc, Matrix.trace_mul_comm (φ (X 1)), mul_assoc]
-    exact this
-  have hcomm : ∀ p, N * φ p = φ p * N := by
-    intro p
-    induction p using MvPolynomial.induction_on with
-    | C a => rw [← MvPolynomial.algebraMap_eq, AlgHom.commutes]; exact (Algebra.commutes a N).symm
-    | add p q hp hq => rw [map_add, mul_add, add_mul, hp, hq]
-    | mul_X p i hp =>
-      rw [map_mul, ← mul_assoc, hp, mul_assoc, mul_assoc]
-      congr 1
-      fin_cases i
-      · exact h0
-      · exact h1
-  obtain ⟨p0, hp0⟩ := hv (N.mulVec v)
-  have hNp : N = φ p0 := by
-    apply Matrix.toLin'.injective
-    refine LinearMap.ext fun w => ?_
-    obtain ⟨q, rfl⟩ := hv w
-    rw [Matrix.toLin'_apply, Matrix.toLin'_apply, Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, hcomm,
-      ← map_mul, mul_comm, map_mul, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, hp0]
-  apply hl
-  rw [hN, hNp, Matrix.trace_mul_comm]; exact hC p0
+include hrel in
+theorem gw_swap (u l : List Bool) :
+    gw X Y i j (u ++ true :: false :: l) = gw X Y i j (u ++ false :: true :: l)
+      - gw X Y i j u * gw X Y i j l := by
+  have h : X * Y = Y * X - vecMulVec i j := by
+    rw [← sub_eq_zero, ← hrel]; abel
+  simp only [gw, wd_append, wd]
+  simp only [if_true, Bool.false_eq_true, if_false]
+  rw [← dot_G]
+  rw [← Matrix.mul_assoc X Y, h]
+  simp only [Matrix.sub_mul, Matrix.mul_sub, sub_mulVec, dotProduct_sub, Matrix.mul_assoc]
 
-/-- Lifting a commuting pair with a cyclic vector along a small extension, on the level of matrices. -/
-lemma dd_lift_pair {A B : Type} [CommRing A] [CommRing B] [IsLocalRing A] [Algebra ℚ A] [Nontrivial B]
-    (f : A →+* B) (hf : Function.Surjective f)
-    (hs : ∀ c d, c ∈ IsLocalRing.maximalIdeal A → f d = 0 → c * d = 0) {n : ℕ}
-    (φ : MvPolynomial (Fin 2) B →ₐ[B] Matrix (Fin n) (Fin n) B) (v : Fin n → B)
-    (hv : ∀ w, ∃ p, (φ p).mulVec v = w) :
-    ∃ P Q : Matrix (Fin n) (Fin n) A, P * Q = Q * P ∧ P.map f = φ (X 0) ∧ Q.map f = φ (X 1) := by
-  classical
-  let m := IsLocalRing.maximalIdeal A
-  let k := A ⧸ m
-  letI : Field k := Ideal.Quotient.field m
-  have hkm : ∀ d, f d = 0 → d ∈ m := by
-    intro d hd
-    rw [IsLocalRing.mem_maximalIdeal]
-    intro hu
-    have := hu.map f
-    rw [hd] at this
-    exact not_isUnit_zero this
-  have hI : ∀ c d, f c = 0 → f d = 0 → c * d = 0 := fun c d hc hd => hs c d (hkm c hc) hd
-  -- the kernel as a vector space over the residue field
-  let I : Ideal A := RingHom.ker f
-  have htors : Module.IsTorsionBySet A I m := by
-    rintro ⟨d, hd⟩ ⟨c, hc⟩
-    exact Subtype.ext (hs c d hc hd)
-  letI : Module k I := htors.module
-  have hsm : ∀ (r : A) (d : I), ((Ideal.Quotient.mk m r : k) • d : I) = r • d := fun r d => rfl
-  let bas := Module.Basis.ofVectorSpace k I
-  -- lift the matrices
-  let g : B → A := Function.surjInv hf
-  have hg : ∀ b, f (g b) = b := Function.surjInv_eq hf
-  let P : Matrix (Fin n) (Fin n) A := (φ (X 0)).map g
-  let Q : Matrix (Fin n) (Fin n) A := (φ (X 1)).map g
-  have hP : P.map f = φ (X 0) := by ext i j; exact hg _
-  have hQ : Q.map f = φ (X 1) := by ext i j; exact hg _
-  have hPQ : (P * Q - Q * P).map f = 0 := by
-    change f.mapMatrix (P * Q - Q * P) = 0
-    rw [map_sub, map_mul, map_mul]
-    change P.map f * Q.map f - Q.map f * P.map f = 0
-    rw [hP, hQ, ← map_mul, ← map_mul, mul_comm, sub_self]
-  let CI : Matrix (Fin n) (Fin n) I := Matrix.of fun i j => ⟨(P * Q - Q * P) i j, congrFun (congrFun hPQ i) j⟩
-  -- reduction to the residue field
-  let q : A →+* k := Ideal.Quotient.mk m
-  let Pk : Matrix (Fin n) (Fin n) k := q.mapMatrix P
-  let Qk : Matrix (Fin n) (Fin n) k := q.mapMatrix Q
-  have hcomk : Pk * Qk = Qk * Pk := by
-    rw [← sub_eq_zero, ← map_mul, ← map_mul, ← map_sub]
-    ext i j
-    change q ((P * Q - Q * P) i j) = 0
-    exact Ideal.Quotient.eq_zero_iff_mem.2 (hkm _ (congrFun (congrFun hPQ i) j))
-  obtain ⟨φk, h0, h1⟩ := dd_aeval (R := k) Pk Qk hcomk
-  -- lifts to A of polynomial expressions, compared with both reductions
-  have hmono : ∀ s : Fin 2 →₀ ℕ, (monomial s (1 : B) : MvPolynomial (Fin 2) B) = X 0 ^ s 0 * X 1 ^ s 1 := by
-    intro s; rw [monomial_eq, Finsupp.prod_fintype _ _ (by simp)]; simp [Fin.prod_univ_two]
-  have hmonok : ∀ (s : Fin 2 →₀ ℕ) (c : k), (monomial s c : MvPolynomial (Fin 2) k) = C c * (X 0 ^ s 0 * X 1 ^ s 1) := by
-    intro s c; rw [monomial_eq, Finsupp.prod_fintype _ _ (by simp)]; simp [Fin.prod_univ_two]
-  -- cyclicity over the residue field
-  let vA : Fin n → A := fun i => g (v i)
-  have hlift : ∀ p : MvPolynomial (Fin 2) B, ∃ (Z : Matrix (Fin n) (Fin n) A) (pk : MvPolynomial (Fin 2) k),
-      Z.map f = φ p ∧ q.mapMatrix Z = φk pk := by
-    intro p
-    induction p using MvPolynomial.induction_on with
-    | C c =>
-      refine ⟨algebraMap A _ (g c), C (q (g c)), ?_, ?_⟩
-      · rw [← MvPolynomial.algebraMap_eq, AlgHom.commutes, Matrix.algebraMap_eq_diagonal, Matrix.algebraMap_eq_diagonal,
-          Matrix.diagonal_map (map_zero f)]
-        congr 1; funext i; exact hg c
-      · rw [← MvPolynomial.algebraMap_eq, AlgHom.commutes, Matrix.algebraMap_eq_diagonal, Matrix.algebraMap_eq_diagonal,
-          RingHom.mapMatrix_apply, Matrix.diagonal_map (map_zero q)]
-        rfl
-    | add p1 p2 h1 h2 =>
-      obtain ⟨Z1, k1, a1, b1⟩ := h1
-      obtain ⟨Z2, k2, a2, b2⟩ := h2
-      refine ⟨Z1 + Z2, k1 + k2, ?_, ?_⟩
-      · rw [map_add, ← a1, ← a2]; exact map_add f.mapMatrix Z1 Z2
-      · rw [map_add, map_add, b1, b2]
-    | mul_X p i h =>
-      obtain ⟨Z1, k1, a1, b1⟩ := h
-      fin_cases i
-      · refine ⟨Z1 * P, k1 * X 0, ?_, ?_⟩
-        · change _ = φ (p * X 0)
-          rw [map_mul, ← a1, ← hP]; exact map_mul f.mapMatrix Z1 P
-        · rw [map_mul, map_mul, b1, h0]
-      · refine ⟨Z1 * Q, k1 * X 1, ?_, ?_⟩
-        · change _ = φ (p * X 1)
-          rw [map_mul, ← a1, ← hQ]; exact map_mul f.mapMatrix Z1 Q
-        · rw [map_mul, map_mul, b1, h1]
-  have hvk : ∀ w : Fin n → k, ∃ p, (φk p).mulVec (fun i => q (vA i)) = w := by
-    intro w
-    choose wA hwA using fun i => Ideal.Quotient.mk_surjective (I := m) (w i)
-    obtain ⟨p, hp⟩ := hv (fun i => f (wA i))
-    obtain ⟨Z, pk, h2, h3⟩ := hlift p
-    refine ⟨pk, ?_⟩
-    funext i
-    have h4 : f ((Z.mulVec vA) i - wA i) = 0 := by
-      have h5 := congrFun hp i
-      rw [← h2] at h5
-      rw [map_sub, sub_eq_zero, ← h5, RingHom.map_mulVec]
-      rw [show f ∘ vA = v from funext fun j => hg _]
-    have h6 : q ((Z.mulVec vA) i - wA i) = 0 := Ideal.Quotient.eq_zero_iff_mem.2 (hkm _ h4)
-    rw [map_sub, sub_eq_zero, RingHom.map_mulVec] at h6
-    rw [← h3, ← hwA i]; exact h6
-  -- trace condition for every coordinate
-  have htr : ∀ (al) (p : MvPolynomial (Fin 2) k), ((CI.map fun d => bas.repr d al) * φk p).trace = 0 := by
-    intro al p
-    have hgen : ∀ Z : Matrix (Fin n) (Fin n) A, ((P * Q - Q * P) * Z).trace = 0 →
-        ((CI.map fun d => bas.repr d al) * q.mapMatrix Z).trace = 0 := by
-      intro Z hZ
-      have h2 : (∑ i, ∑ l, (q (Z l i)) • CI i l : I) = 0 := by
-        apply Subtype.ext
-        refine Eq.trans ?_ hZ
-        simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply (M := P * Q - Q * P), AddSubmonoidClass.coe_finset_sum]
-        refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun l _ => ?_
-        rw [mul_comm]; rfl
-      have h3 := congrArg (fun d => bas.repr d al) h2
-      simp only [map_sum, map_smul, Finsupp.coe_finset_sum, Finset.sum_apply, Finsupp.smul_apply, map_zero,
-        Finsupp.coe_zero, Pi.zero_apply, smul_eq_mul] at h3
-      rw [← h3]
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.map_apply]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun l _ => ?_
-      rw [mul_comm]; rfl
-    induction p using MvPolynomial.induction_on' with
-    | monomial s c =>
-      rw [hmonok, map_mul, ← MvPolynomial.algebraMap_eq, AlgHom.commutes, ← Algebra.smul_def, Matrix.mul_smul,
-        Matrix.trace_smul, map_mul, map_pow, map_pow, h0, h1]
-      have := hgen (P ^ s 0 * Q ^ s 1) (dd_trace f hI P Q hPQ _ _)
-      rw [map_mul, map_pow, map_pow] at this
-      rw [this, smul_zero]
-    | add p1 p2 h2 h3 => rw [map_add, mul_add, Matrix.trace_add, h2, h3, add_zero]
-  choose a b hab using fun al => dd_field φk _ hvk (CI.map fun d => bas.repr d al) (htr al)
-  let F : Finset (Module.Basis.ofVectorSpaceIndex k I) := Finset.univ.biUnion fun i => Finset.univ.biUnion fun j => (bas.repr (CI i j)).support
-  have hCsum : ∀ i j, CI i j = ∑ al ∈ F, (bas.repr (CI i j) al) • bas al := by
-    intro i j
-    conv_lhs => rw [← bas.linearCombination_repr (CI i j), Finsupp.linearCombination_apply]
-    refine Finsupp.sum_of_support_subset _ ?_ _ (by simp)
-    intro al hal
-    simp only [F, Finset.mem_biUnion, Finset.mem_univ, true_and]
-    exact ⟨i, j, hal⟩
-  let up : (Module.Basis.ofVectorSpaceIndex k I → Matrix (Fin n) (Fin n) k) → Matrix (Fin n) (Fin n) A :=
-    fun c => Matrix.of fun i j => ((∑ al ∈ F, (c al i j) • bas al : I) : A)
-  have hup0 : ∀ c, (up c).map f = 0 := by
-    intro c; ext i j; exact (∑ al ∈ F, (c al i j) • bas al : I).2
-  have hupl : ∀ (Z : Matrix (Fin n) (Fin n) A) c, Z * up c = up (fun al => q.mapMatrix Z * c al) := by
-    intro Z c; ext i j
-    have : (∑ l, Z i l • (∑ al ∈ F, (c al l j) • bas al) : I) = ∑ al ∈ F, ((q.mapMatrix Z * c al) i j) • bas al := by
-      simp only [Matrix.mul_apply, Finset.sum_smul, Finset.smul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun al _ => Finset.sum_congr rfl fun l _ => ?_
-      rw [← hsm, smul_smul]; rfl
-    have h2 := congrArg Subtype.val this
-    rw [AddSubmonoidClass.coe_finset_sum] at h2
-    rw [Matrix.mul_apply]; exact h2
-  have hupr : ∀ (Z : Matrix (Fin n) (Fin n) A) c, up c * Z = up (fun al => c al * q.mapMatrix Z) := by
-    intro Z c; ext i j
-    have : (∑ l, Z l j • (∑ al ∈ F, (c al i l) • bas al) : I) = ∑ al ∈ F, ((c al * q.mapMatrix Z) i j) • bas al := by
-      simp only [Matrix.mul_apply, Finset.sum_smul, Finset.smul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun al _ => Finset.sum_congr rfl fun l _ => ?_
-      rw [← hsm, smul_smul, mul_comm]; rfl
-    have h2 := congrArg Subtype.val this
-    rw [AddSubmonoidClass.coe_finset_sum] at h2
-    rw [Matrix.mul_apply]
-    refine Eq.trans (Finset.sum_congr rfl fun l _ => mul_comm _ _) h2
-  have hupadd : ∀ c d, up c + up d = up (fun al => c al + d al) := by
-    intro c d; ext i j
-    change ((∑ al ∈ F, (c al i j) • bas al : I) : A) + ((∑ al ∈ F, (d al i j) • bas al : I) : A) =
-      ((∑ al ∈ F, ((c al + d al) i j) • bas al : I) : A)
-    rw [← Submodule.coe_add, ← Finset.sum_add_distrib]
-    simp only [Matrix.add_apply, add_smul]
-  have hupsub : ∀ c d, up c - up d = up (fun al => c al - d al) := by
-    intro c d; rw [sub_eq_iff_eq_add, hupadd]; simp
-  have hCup : P * Q - Q * P = up (fun al => CI.map fun d => bas.repr d al) := by
-    ext i j
-    exact congrArg Subtype.val (hCsum i j)
-  refine ⟨P - up a, Q - up b, ?_, ?_, ?_⟩
-  · have e1 : up a * up b = 0 := dd_mul_zero f hI _ _ (hup0 a) (hup0 b)
-    have e2 : up b * up a = 0 := dd_mul_zero f hI _ _ (hup0 b) (hup0 a)
-    have e3 : (P * up b - up b * P) + (up a * Q - Q * up a) = P * Q - Q * P := by
-      rw [hCup, hupl, hupr, hupl, hupr, hupsub, hupsub, hupadd]
-      congr 1; funext al
-      rw [← hab al, h0, h1]
-    rw [← sub_eq_zero]
-    calc (P - up a) * (Q - up b) - (Q - up b) * (P - up a)
-        = (P * Q - Q * P) - ((P * up b - up b * P) + (up a * Q - Q * up a)) + (up a * up b - up b * up a) := by
-          noncomm_ring
-      _ = 0 := by rw [e3, e1, e2]; simp
-  · rw [← hP]; change f.mapMatrix (P - up a) = _
-    rw [map_sub]; change _ - (up a).map f = _; rw [hup0, sub_zero]; rfl
-  · rw [← hQ]; change f.mapMatrix (Q - up b) = _
-    rw [map_sub]; change _ - (up b).map f = _; rw [hup0, sub_zero]; rfl
-
-/-- The lifting property along a small extension. -/
-lemma dd_small {A B : Type} [CommRing A] [CommRing B] [IsLocalRing A] [Algebra ℚ A] [Nontrivial B]
-    (f : A →+* B) (hf : Function.Surjective f)
-    (hs : ∀ c d, c ∈ IsLocalRing.maximalIdeal A → f d = 0 → c * d = 0) {n : ℕ}
-    (J : Ideal (MvPolynomial (Fin 2) B)) (hJ : IsFamily n J) :
-    ∃ J' : Ideal (MvPolynomial (Fin 2) A), IsFamily n J' ∧ J'.map (MvPolynomial.map f) = J := by
-  classical
-  obtain ⟨e⟩ := hJ
-  have hI : ∀ c d, f c = 0 → f d = 0 → c * d = 0 := by
-    intro c d hc hd
-    refine hs c d ?_ hd
-    rw [IsLocalRing.mem_maximalIdeal]
-    intro hu
-    have := hu.map f
-    rw [hc] at this
-    exact not_isUnit_zero this
-  let φ : MvPolynomial (Fin 2) B →ₐ[B] Matrix (Fin n) (Fin n) B :=
-    ((LinearMap.toMatrixAlgEquiv' (R := B) (n := Fin n)).toAlgHom.comp (e.conjAlgEquiv B).toAlgHom).comp
-      ((Algebra.lmul B (MvPolynomial (Fin 2) B ⧸ J)).comp (Ideal.Quotient.mkₐ B J))
-  let v : Fin n → B := e 1
-  have hφ : ∀ p, (φ p).mulVec v = e (Ideal.Quotient.mk J p) := by
-    intro p
-    have h1 : φ p = LinearMap.toMatrix' (e.conj (Algebra.lmul B _ (Ideal.Quotient.mk J p))) := rfl
-    rw [h1, ← Matrix.toLin'_apply, Matrix.toLin'_toMatrix']
-    simp [v, LinearEquiv.conj_apply]
-  have hv : ∀ w, ∃ p, (φ p).mulVec v = w := by
-    intro w
-    obtain ⟨p, hp⟩ := Ideal.Quotient.mk_surjective (e.symm w)
-    exact ⟨p, by rw [hφ, hp, e.apply_symm_apply]⟩
-  obtain ⟨P, Q, hPQ, hP, hQ⟩ := dd_lift_pair f hf hs φ v hv
-  obtain ⟨ψ, h0, h1⟩ := dd_aeval (R := A) P Q hPQ
-  have hcompat : ∀ p, (ψ p).map f = φ (MvPolynomial.map f p) := by
-    intro p
-    have : (f.mapMatrix (m := Fin n)).comp ψ.toRingHom = φ.toRingHom.comp (MvPolynomial.map f) := by
-      apply MvPolynomial.ringHom_ext
-      · intro c
-        change (ψ (C c)).map f = φ (MvPolynomial.map f (C c))
-        rw [MvPolynomial.map_C, ← MvPolynomial.algebraMap_eq, ← MvPolynomial.algebraMap_eq, AlgHom.commutes,
-          AlgHom.commutes, Matrix.algebraMap_eq_diagonal, Matrix.algebraMap_eq_diagonal, Matrix.diagonal_map (map_zero f)]
-        rfl
-      · intro i
-        change (ψ (X i)).map f = φ (MvPolynomial.map f (X i))
-        rw [MvPolynomial.map_X]
-        fin_cases i
-        · change (ψ (X 0)).map f = φ (X 0); rw [h0, hP]
-        · change (ψ (X 1)).map f = φ (X 1); rw [h1, hQ]
-    exact DFunLike.congr_fun this p
-  choose vA hvA using fun i => hf (v i)
-  let ev : MvPolynomial (Fin 2) A →ₗ[A] (Fin n → A) :=
-    { toFun := fun p => (ψ p).mulVec vA
-      map_add' := fun p q => by rw [map_add, Matrix.add_mulVec]
-      map_smul' := fun c p => by rw [map_smul, Matrix.smul_mulVec, RingHom.id_apply] }
-  have hev : ∀ p i, f (ev p i) = e (Ideal.Quotient.mk J (MvPolynomial.map f p)) i := by
-    intro p i
-    change f ((ψ p).mulVec vA i) = _
-    rw [RingHom.map_mulVec, ← hφ]
-    have h2 : (f ∘ vA) = v := by funext j; exact hvA j
-    rw [h2]
-    exact congrFun (congrArg (fun M => Matrix.mulVec M v) (hcompat p)) i
-  have hlift : ∀ w : Fin n → A, ∃ p, ∀ i, f (ev p i) = f (w i) := by
-    intro w
-    obtain ⟨p, hp⟩ := hv (fun i => f (w i))
-    obtain ⟨p', rfl⟩ := MvPolynomial.map_surjective f hf p
-    refine ⟨p', fun i => ?_⟩
-    rw [hev, ← hφ, hp]
-  choose pe hpe using fun i : Fin n => hlift (Pi.single i 1)
-  have hker : ∀ u : Fin n → A, (∀ i, f (u i) = 0) → ev (∑ i, u i • pe i) = u := by
+include hrel in
+theorem gw_perm (k : ℕ) (hk : ∀ w : List Bool, w.length < k → gw X Y i j w = 0)
+    {l1 l2 : List Bool} (h : l1.Perm l2) :
+    ∀ u : List Bool, u.length + l1.length ≤ k → gw X Y i j (u ++ l1) = gw X Y i j (u ++ l2) := by
+  induction h with
+  | nil => intro u _; rfl
+  | cons x h ih =>
     intro u hu
-    rw [map_sum]
-    conv_rhs => rw [pi_eq_sum_univ' u]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [map_smul]
-    funext j
-    have h2 : u i * (ev (pe i) j - (Pi.single i 1 : Fin n → A) j) = 0 := by
-      apply hI _ _ (hu i); rw [map_sub, hpe, sub_self]
-    rw [mul_sub, sub_eq_zero] at h2
-    simpa [Pi.single_apply, eq_comm] using h2
-  have hsurj : Function.Surjective ev := by
-    intro w
-    obtain ⟨p, hp⟩ := hlift w
-    refine ⟨p + ∑ i, (w i - ev p i) • pe i, ?_⟩
-    rw [map_add, hker (fun i => w i - ev p i) (fun i => by rw [map_sub, hp, sub_self])]
-    funext i; simp
-  let J' : Ideal (MvPolynomial (Fin 2) A) :=
-    { carrier := {p | ev p = 0}
-      add_mem' := fun {p q} hp hq => by
-        change ev (p + q) = 0
-        rw [map_add, show ev p = 0 from hp, show ev q = 0 from hq, add_zero]
-      zero_mem' := map_zero ev
-      smul_mem' := fun c p hp => by
-        change (ψ (c * p)).mulVec vA = 0
-        rw [map_mul, ← Matrix.mulVec_mulVec, show (ψ p).mulVec vA = 0 from hp, Matrix.mulVec_zero] }
-  refine ⟨J', ⟨?_⟩, le_antisymm ?_ ?_⟩
-  · have h2 : LinearMap.ker ev = J'.restrictScalars A := by ext p; rfl
-    exact (Submodule.Quotient.restrictScalarsEquiv A J').symm.trans
-      ((Submodule.quotEquivOfEq _ _ h2.symm).trans (ev.quotKerEquivOfSurjective hsurj))
-  · rw [Ideal.map_le_iff_le_comap]
-    intro p hp
-    rw [Ideal.mem_comap, ← Ideal.Quotient.eq_zero_iff_mem, ← e.map_eq_zero_iff]
-    funext i
-    rw [← hev, show ev p = 0 from hp]; simp
-  · intro q hq
-    obtain ⟨p, rfl⟩ := MvPolynomial.map_surjective f hf q
-    have h2 : ∀ i, f (ev p i) = 0 := by
-      intro i; rw [hev, Ideal.Quotient.eq_zero_iff_mem.2 hq]; simp
-    have h3 : p - ∑ i, ev p i • pe i ∈ J' := by
-      change ev _ = 0
-      rw [map_sub, hker _ h2, sub_self]
-    have h4 := Ideal.mem_map_of_mem (MvPolynomial.map f) h3
-    have h5 : MvPolynomial.map f (∑ i, ev p i • pe i) = 0 := by
-      rw [map_sum]
-      refine Finset.sum_eq_zero fun i _ => ?_
-      rw [MvPolynomial.smul_eq_C_mul, map_mul, MvPolynomial.map_C, h2, map_zero, zero_mul]
-    rwa [map_sub, h5, sub_zero] at h4
+    have := ih (u ++ [x]) (by simp at hu ⊢; omega)
+    simpa using this
+  | swap x y l =>
+    intro u hu
+    have hu0 : gw X Y i j u = 0 := hk u (by simp at hu; omega)
+    cases x <;> cases y
+    · rfl
+    · rw [gw_swap X Y i j hrel, hu0]; ring
+    · rw [gw_swap X Y i j hrel, hu0]; ring
+    · rfl
+  | trans h1 h2 ih1 ih2 =>
+    intro u hu
+    rw [ih1 u hu, ih2 u (by rw [← h1.length_eq]; exact hu)]
 
-lemma dd_all (n N : ℕ) : ∀ (A B : Type) [CommRing A] [CommRing B] [IsLocalRing A] [Algebra ℚ A] [Nontrivial B]
-    (f : A →+* B), Function.Surjective f →
-    (∀ c d, c ∈ IsLocalRing.maximalIdeal A ^ N → f d = 0 → c * d = 0) →
-    ∀ J : Ideal (MvPolynomial (Fin 2) B), IsFamily n J →
-      ∃ J' : Ideal (MvPolynomial (Fin 2) A), IsFamily n J' ∧ J'.map (MvPolynomial.map f) = J := by
-  induction N with
-  | zero =>
-    intro A B _ _ _ _ _ f hf hs J hJ
-    exact dd_small f hf (fun c d _ hd => by
-      have : d = 0 := by simpa using hs 1 d (by simp) hd
-      rw [this, mul_zero]) J hJ
-  | succ N ih =>
-    intro A B _ _ _ _ _ f hf hs J hJ
-    let m := IsLocalRing.maximalIdeal A
-    let K : Ideal A := m ^ N * RingHom.ker f
-    have hK : K ≤ RingHom.ker f := Ideal.mul_le_right
-    have hK1 : K ≠ ⊤ := fun h => RingHom.ker_ne_top f (top_le_iff.1 (h ▸ hK))
-    haveI : Nontrivial (A ⧸ K) := Ideal.Quotient.nontrivial_iff.2 hK1
-    haveI : IsLocalRing (A ⧸ K) := IsLocalRing.of_surjective' (Ideal.Quotient.mk K) Ideal.Quotient.mk_surjective
-    let g : A ⧸ K →+* B := Ideal.Quotient.lift K f (fun a ha => hK ha)
-    have hg : Function.Surjective g := fun b => by
-      obtain ⟨a, rfl⟩ := hf b; exact ⟨Ideal.Quotient.mk K a, rfl⟩
-    have hmm : IsLocalRing.maximalIdeal (A ⧸ K) ≤ m.map (Ideal.Quotient.mk K) := by
-      intro x hx
-      obtain ⟨a, rfl⟩ := Ideal.Quotient.mk_surjective x
-      apply Ideal.mem_map_of_mem
-      rw [IsLocalRing.mem_maximalIdeal] at hx ⊢
-      exact fun hu => hx (hu.map _)
-    obtain ⟨J1, hJ1, hJ1'⟩ := ih (A ⧸ K) B g hg (by
-      intro c d hc hd
-      obtain ⟨c, rfl⟩ := Ideal.Quotient.mk_surjective c
-      obtain ⟨d, rfl⟩ := Ideal.Quotient.mk_surjective d
-      replace hc := Ideal.pow_right_mono hmm N hc
-      rw [← Ideal.map_pow] at hc
-      obtain ⟨c', hc', hcc⟩ := (Ideal.mem_map_iff_of_surjective _ Ideal.Quotient.mk_surjective).1 hc
-      rw [← hcc, ← map_mul]
-      exact Ideal.Quotient.eq_zero_iff_mem.2 (Ideal.mul_mem_mul hc' hd)) J hJ
-    obtain ⟨J2, hJ2, hJ2'⟩ := dd_small (Ideal.Quotient.mk K) Ideal.Quotient.mk_surjective (by
-      intro c d hc hd
-      have hd' : d ∈ K := Ideal.Quotient.eq_zero_iff_mem.1 hd
-      refine Submodule.mul_induction_on hd' ?_ ?_
-      · intro x hx y hy
-        rw [← mul_assoc]
-        exact hs _ _ (by rw [pow_succ']; exact Ideal.mul_mem_mul hc hx) hy
-      · intro x y hx hy; rw [mul_add, hx, hy, add_zero]) J1 hJ1
-    refine ⟨J2, hJ2, ?_⟩
-    rw [← hJ1', ← hJ2', Ideal.map_map]
-    congr 1
-    apply MvPolynomial.ringHom_ext
-    · intro c
-      simp only [RingHom.comp_apply, MvPolynomial.map_C]
-      rfl
-    · intro i; simp
+include hrel in
+theorem gz [Algebra ℚ R] (w : List Bool) : gw X Y i j w = 0 := by
+  induction w using WellFounded.induction (measure List.length).wf with
+  | h w ih =>
+    have hp {v : List Bool} (hv : v.Perm w) : gw X Y i j v = gw X Y i j w :=
+      gw_perm X Y i j hrel w.length ih hv [] (by simp [hv.length_eq])
+    have aux (l u : List Bool) (hl : (u ++ l).Perm (false :: w)) :
+        trace (wd X Y u * (wd X Y l * X - X * wd X Y l)) =
+        (l.count false : R) * gw X Y i j w := by
+      induction l generalizing u with
+      | nil => simp [wd]
+      | cons b l il =>
+        have e := il (u ++ [b]) (by simpa using hl)
+        simp only [wd_append, wd, mul_one] at e
+        cases b with
+        | true =>
+          simpa [wd, Matrix.mul_sub, Matrix.mul_assoc] using e
+        | false =>
+          have g := hp ((List.perm_append_comm).trans (List.perm_middle.symm.trans hl).cons_inv)
+          simp only [wd, Bool.false_eq_true, if_false] at e ⊢
+          have rel : Y * X = X * Y + vecMulVec i j := by
+            apply sub_eq_zero.mp; rw [← neg_eq_zero, ← hrel]; abel
+          rw [show Y * wd X Y l * X - X * (Y * wd X Y l) =
+            Y * (wd X Y l * X - X * wd X Y l) + vecMulVec i j * wd X Y l by
+              rw [Matrix.mul_sub, ← Matrix.mul_assoc Y X, rel]; noncomm_ring,
+            Matrix.mul_add, trace_add, ← Matrix.mul_assoc, e, ← Matrix.mul_assoc,
+            trace_mul_cycle, ← wd_append, ← dot_trace, ← gw, g]
+          simp [add_mul]
+    have e := aux (false :: w) [] (by simp)
+    rw [show wd X Y [] = 1 by rfl, one_mul, trace_sub, trace_mul_comm, sub_self] at e
+    have hu := (isUnit_iff_ne_zero.mpr (show (((false :: w).count false : ℕ) : ℚ) ≠ 0 by
+      simp; positivity)).map (algebraMap ℚ R)
+    rw [map_natCast] at hu
+    exact hu.mul_right_eq_zero.mp e.symm
+end
+
+def Cyc (X Y : M n R) (i : V n R) :=
+  ∀ S : Submodule R (V n R), i ∈ S →
+    (∀ v ∈ S, X *ᵥ v ∈ S) → (∀ v ∈ S, Y *ᵥ v ∈ S) → ∀ v, v ∈ S
+
+theorem red (f : A →+* B) (X : M n A) (v : V n A) :
+    f ∘ (X *ᵥ v) = X.map f *ᵥ (f ∘ v) := by
+  ext a
+  simp [mulVec, dotProduct]
+
+theorem full [IsLocalRing A] [Nontrivial B] (f : A →+* B) (hf : Function.Surjective f)
+    (S : Submodule A (V n A)) (hs : ∀ v : V n B, ∃ u ∈ S, f ∘ u = v) :
+    ∀ v, v ∈ S := by
+  have := IsLocalHom.of_surjective f hf
+  choose u hu he using fun a : Fin n => hs (Pi.single a 1)
+  let N : M n A := Matrix.of fun a b => u b a
+  have hn : f.mapMatrix N = 1 := by
+    ext a b
+    change f (u b a) = _
+    rw [show f (u b a) = _ from congrFun (he b) a]
+    simp [Pi.single_apply, Matrix.one_apply]
+  have hunit : IsUnit N.det := isUnit_of_map_unit f _ (by rw [RingHom.map_det, hn, det_one]; exact isUnit_one)
+  intro v
+  let w := N⁻¹ *ᵥ v
+  have ev : v = ∑ b, w b • u b := by
+    calc
+      v = N *ᵥ w := by simp [w, mulVec_mulVec, Matrix.mul_nonsing_inv N hunit]
+      _ = _ := by ext a; simp [mulVec, dotProduct, N, Finset.sum_apply, mul_comm]
+  rw [ev]
+  exact S.sum_mem fun b _ => S.smul_mem _ (hu b)
+
+theorem liftC [IsLocalRing A] [Nontrivial B] (f : A →+* B) (hf : Function.Surjective f)
+    (X Y : M n A) (i : V n A) (h : Cyc (X.map f) (Y.map f) (f ∘ i)) : Cyc X Y i := by
+  intro S hi hx hy
+  let T : Submodule B (V n B) := {
+    carrier := {v | ∃ u ∈ S, f ∘ u = v}
+    zero_mem' := ⟨0, S.zero_mem, by ext; simp⟩
+    add_mem' := by
+      rintro _ _ ⟨u,hu,rfl⟩ ⟨v,hv,rfl⟩
+      exact ⟨_, S.add_mem hu hv, by ext; simp⟩
+    smul_mem' := by
+      rintro b _ ⟨u,hu,rfl⟩
+      obtain ⟨a,rfl⟩ := hf b
+      exact ⟨_, S.smul_mem a hu, by ext; simp⟩ }
+  apply full f hf S
+  apply h T ⟨i,hi,rfl⟩
+  · rintro _ ⟨u,hu,rfl⟩; exact ⟨_,hx u hu,red f X u⟩
+  · rintro _ ⟨u,hu,rfl⟩; exact ⟨_,hy u hu,red f Y u⟩
+
+theorem kill [Algebra ℚ R] (X Y : M n R) (i j : V n R)
+    (h : Cyc X Y i) (e : X * Y - Y * X + vecMulVec i j = 0) : X * Y = Y * X := by
+  let S : Submodule R (V n R) := {
+    carrier := {v | ∀ w, j ⬝ᵥ (wd X Y w *ᵥ v) = 0}
+    zero_mem' := by intro w; simp
+    add_mem' := by intro u v hu hv w; rw [mulVec_add, dotProduct_add, hu w, hv w, add_zero]
+    smul_mem' := by intro a u hu w; rw [mulVec_smul, dotProduct_smul, hu w, smul_zero] }
+  have hs : ∀ v, v ∈ S := by
+    apply h S (gz X Y i j e)
+    · intro v hv w; simpa [wd_append, wd, mulVec_mulVec] using hv (w ++ [true])
+    · intro v hv w; simpa [wd_append, wd, mulVec_mulVec] using hv (w ++ [false])
+  have hj : j = 0 := by
+    ext a
+    simpa [wd, col, Matrix.one_apply, dotProduct] using hs (Pi.single a 1) []
+  apply sub_eq_zero.mp
+  simpa [hj] using e
+
+def D (X Y : M n R) (i : V n R) (U W : M n R) (z : V n R) :=
+  U * Y - Y * U + (X * W - W * X) + vecMulVec i z
+
+theorem da (X Y : M n R) (i : V n R) (U W : M n R) (z : V n R)
+    (U' W' : M n R) (z' : V n R) :
+    D X Y i (U + U') (W + W') (z + z') = D X Y i U W z + D X Y i U' W' z' := by
+  simp only [D, Matrix.add_mul, Matrix.mul_add, vecMulVec_add]; abel
+
+theorem ds (X Y : M n R) (i : V n R) (U W : M n R) (z : V n R) (r : R) :
+    D X Y i (r • U) (r • W) (r • z) = r • D X Y i U W z := by
+  simp [D, vecMulVec_smul, smul_add, smul_sub]
+
+theorem outer (X Y : M n R) (i : V n R) (h : Cyc X Y i) (v j : V n R) :
+    ∃ U W z, D X Y i U W z = vecMulVec v j := by
+  let S : Submodule R (V n R) := {
+    carrier := {u | ∀ t, ∃ U W z, D X Y i U W z = vecMulVec u t}
+    zero_mem' := by intro t; exact ⟨0,0,0,by simp [D]⟩
+    add_mem' := by
+      intro u w hu hw t
+      obtain ⟨a,b,c,e⟩ := hu t
+      obtain ⟨d,g,k,f⟩ := hw t
+      exact ⟨a+d,b+g,c+k,by rw [da,e,f,add_vecMulVec]⟩
+    smul_mem' := by
+      intro r u hu t
+      obtain ⟨a,b,c,e⟩ := hu t
+      exact ⟨r • a,r • b,r • c,by rw [ds,e,smul_vecMulVec]⟩ }
+  suffices v ∈ S from this j
+  apply h S
+  · intro t; exact ⟨0,0,t,by simp [D]⟩
+  · intro u hu t
+    obtain ⟨a,b,c,e⟩ := hu (t ᵥ* X)
+    refine ⟨a,b + vecMulVec u t,c,?_⟩
+    rw [← mul_vecMulVec, show D X Y i a (b + vecMulVec u t) c =
+      D X Y i a b c + (X * vecMulVec u t - vecMulVec u t * X) by
+        unfold D; noncomm_ring, e, vecMulVec_mul]; abel
+  · intro u hu t
+    obtain ⟨a,b,c,e⟩ := hu (t ᵥ* Y)
+    refine ⟨a - vecMulVec u t,b,c,?_⟩
+    rw [← mul_vecMulVec, show D X Y i (a - vecMulVec u t) b c =
+      D X Y i a b c + (Y * vecMulVec u t - vecMulVec u t * Y) by
+        unfold D; noncomm_ring, e, vecMulVec_mul]; abel
+
+def small (I : Ideal R) (U : M n R) := ∀ a b, U a b ∈ I
+
+theorem correct (X Y : M n R) (i : V n R) (h : Cyc X Y i) (I : Ideal R)
+    (E : M n R) (he : small I E) :
+    ∃ U W z, small I U ∧ small I W ∧ D X Y i U W z = E := by
+  let S : Submodule R (M n R) := {
+    carrier := {e | ∃ U W z, small I U ∧ small I W ∧ D X Y i U W z = e}
+    zero_mem' := ⟨0,0,0,by intro a b; simp,by intro a b; simp,by simp [D]⟩
+    add_mem' := by
+      rintro _ _ ⟨a,b,c,ha,hb,rfl⟩ ⟨d,g,k,hd,hg,rfl⟩
+      exact ⟨a+d,b+g,c+k,fun x y => I.add_mem (ha x y) (hd x y),
+        fun x y => I.add_mem (hb x y) (hg x y),da ..⟩
+    smul_mem' := by
+      rintro r _ ⟨a,b,c,ha,hb,rfl⟩
+      exact ⟨r • a,r • b,r • c,fun x y => I.smul_mem r (ha x y),
+        fun x y => I.smul_mem r (hb x y),ds ..⟩ }
+  change E ∈ S
+  rw [matrix_eq_sum_single E]
+  refine S.sum_mem fun a _ => S.sum_mem fun b _ => ?_
+  obtain ⟨U,W,z,e⟩ := outer X Y i h (Pi.single a 1) (Pi.single b 1)
+  refine ⟨E a b • U,E a b • W,E a b • z,fun x y => I.mul_mem_right _ (he a b),
+    fun x y => I.mul_mem_right _ (he a b),?_⟩
+  rw [ds,e]
+  ext x y
+  simp [Pi.single_apply, single_apply, vecMulVec_apply, eq_comm, ite_and, mul_ite]
+  split_ifs <;> rfl
+
+theorem deform [IsLocalRing A] [Nontrivial B] [Algebra ℚ A]
+    (f : A →+* B) (hf : Function.Surjective f) (hn : IsNilpotent (IsLocalRing.maximalIdeal A))
+    (X Y : M n B) (i : V n A) (hc : Cyc X Y (f ∘ i)) (he : X * Y = Y * X) :
+    ∃ U W : M n A, U.map f = X ∧ W.map f = Y ∧ U * W = W * U := by
+  let I := RingHom.ker f
+  have step (k : ℕ) : ∃ U W : M n A, ∃ z, U.map f = X ∧ W.map f = Y ∧
+      small (I ^ (k+1)) (U * W - W * U + vecMulVec i z) := by
+    induction k with
+    | zero =>
+      choose g hg using hf
+      refine ⟨X.map g,Y.map g,0,by ext; simp [hg],by ext; simp [hg],?_⟩
+      simp only [zero_add, pow_one, vecMulVec_zero, add_zero]
+      have h : f.mapMatrix (X.map g * Y.map g - Y.map g * X.map g) = 0 := by
+        rw [map_sub,map_mul,map_mul,show f.mapMatrix (X.map g) = X by ext; simp [hg],
+          show f.mapMatrix (Y.map g) = Y by ext; simp [hg],he,sub_self]
+      exact fun a b => RingHom.mem_ker.mpr (congrArg (fun N : M n B => N a b) h)
+    | succ k ih =>
+      obtain ⟨U,W,z,hu,hw,hz⟩ := ih
+      have c := liftC f hf U W i (by rwa [hu,hw])
+      obtain ⟨P,Q,t,hp,hq,eq⟩ := correct U W i c _ _ hz
+      have le : I ^ (k+1) ≤ I := by
+        simpa using (Ideal.pow_le_pow_right (I := I) (show 1 ≤ k+1 by omega))
+      have sub (L N : M n A) (h : small (I ^ (k+1)) N) : (L-N).map f = L.map f := by
+        ext a b
+        simp [RingHom.mem_ker.mp (le (h a b))]
+      refine ⟨U-P,W-Q,z-t,(sub _ _ hp).trans hu,(sub _ _ hq).trans hw,?_⟩
+      rw [show (U-P)*(W-Q)-(W-Q)*(U-P)+vecMulVec i (z-t) =
+        (U*W-W*U+vecMulVec i z) - D U W i P Q t + (P*Q-Q*P) by
+          rw [sub_eq_add_neg z, vecMulVec_add, vecMulVec_neg]; unfold D; noncomm_ring,
+        eq,sub_self,zero_add,pow_succ]
+      have mul (L N : M n A) (hl : small (I^(k+1)) L) (hm : small (I^(k+1)) N) :
+          small (I^(k+1)*I) (L*N) := by
+        intro a b
+        rw [mul_apply]
+        exact Ideal.sum_mem _ fun x _ => Ideal.mul_mem_mul (hl a x) (le (hm x b))
+      exact fun a b => Ideal.sub_mem _ (mul P Q hp hq a b) (mul Q P hq hp a b)
+  obtain ⟨m,hm⟩ := hn
+  obtain ⟨U,W,z,hu,hw,hz⟩ := step m
+  refine ⟨U,W,hu,hw,kill U W i z (liftC f hf U W i (by rwa [hu,hw])) ?_⟩
+  have le : I^(m+1) ≤ (⊥ : Ideal A) := calc
+    _ ≤ I^m := Ideal.pow_le_pow_right (by omega)
+    _ ≤ (IsLocalRing.maximalIdeal A)^m :=
+      pow_le_pow_left' (IsLocalRing.le_maximalIdeal (RingHom.ker_ne_top f)) _
+    _ = ⊥ := hm
+  ext a b
+  exact Ideal.mem_bot.mp (le (hz a b))
+
+theorem representation (J : Ideal (P R)) (h : IsFamily n J) :
+    ∃ (F : P R →ₐ[R] M n R) (i : V n R),
+      Function.Surjective (fun p => F p *ᵥ i) ∧ ∀ p, F p *ᵥ i = 0 ↔ p ∈ J := by
+  obtain ⟨e⟩ := h
+  let F : P R →ₐ[R] M n R := LinearMap.toMatrixAlgEquiv'.toAlgHom.comp
+    ((e.conjAlgEquiv R).toAlgHom.comp ((Algebra.lmul R _).comp (Ideal.Quotient.mkₐ R J)))
+  have ev (p : P R) : F p *ᵥ e 1 = e (Ideal.Quotient.mk J p) := by
+    change LinearMap.toMatrix' (e.conj (Algebra.lmul R _ (Ideal.Quotient.mk J p))) *ᵥ e 1 = _
+    rw [LinearMap.toMatrix'_mulVec]
+    simp
+  refine ⟨F,e 1,?_,?_⟩
+  · intro v
+    obtain ⟨p,hp⟩ := Ideal.Quotient.mk_surjective (e.symm v)
+    exact ⟨p,by dsimp only; rw [ev,hp,e.apply_symm_apply]⟩
+  · intro p
+    rw [ev, map_eq_zero_iff e e.injective, Ideal.Quotient.eq_zero_iff_mem]
+
+theorem cyclic (F : P R →ₐ[R] M n R) (i : V n R)
+    (h : Function.Surjective (fun p => F p *ᵥ i)) : Cyc (F (X 0)) (F (X 1)) i := by
+  intro S hi hx hy v
+  obtain ⟨p,rfl⟩ := h v
+  dsimp only
+  induction p using MvPolynomial.induction_on with
+  | C a =>
+    change F (algebraMap R (P R) a) *ᵥ i ∈ S
+    rw [F.commutes, Algebra.algebraMap_eq_smul_one, smul_mulVec, one_mulVec]
+    exact S.smul_mem a hi
+  | add p q hp hq => rw [map_add,add_mulVec]; exact S.add_mem hp hq
+  | mul_X p a hp =>
+    rw [mul_comm, map_mul, ← mulVec_mulVec]
+    fin_cases a
+    · exact hx _ hp
+    · exact hy _ hp
+
+theorem make (U W : M n R) (h : U * W = W * U) :
+    ∃ F : P R →ₐ[R] M n R, F (X 0) = U ∧ F (X 1) = W := by
+  let g : Fin 2 → M n R := ![U,W]
+  have hc : ∀ a ∈ Set.range g, ∀ b ∈ Set.range g, a * b = b * a := by
+    rintro _ ⟨a,rfl⟩ _ ⟨b,rfl⟩
+    fin_cases a <;> fin_cases b <;> simp [g,h]
+  let S := Algebra.adjoin R (Set.range g)
+  let _ : IsMulCommutative S := Algebra.isMulCommutative_adjoin R hc
+  let _ : CommRing S := { (inferInstance : Ring S) with mul_comm := fun a b => by exact mul_comm' a b }
+  let t : Fin 2 → S := fun a => ⟨g a, Algebra.subset_adjoin (Set.mem_range_self a)⟩
+  refine ⟨S.val.comp (aeval t),?_,?_⟩ <;> rw [AlgHom.comp_apply,aeval_X] <;> rfl
+
+theorem compat (f : A →+* B) (F : P B →ₐ[B] M n B) (G : P A →ₐ[A] M n A)
+    (i : V n A) (h : ∀ a, (G (X a)).map f = F (X a)) (p : P A) :
+    f ∘ (G p *ᵥ i) = F (MvPolynomial.map f p) *ᵥ (f ∘ i) := by
+  induction p using MvPolynomial.induction_on with
+  | C a =>
+    rw [map_C]
+    change f ∘ (G (algebraMap A (P A) a) *ᵥ i) =
+      F (algebraMap B (P B) (f a)) *ᵥ (f ∘ i)
+    rw [G.commutes,F.commutes,Algebra.algebraMap_eq_smul_one,
+      Algebra.algebraMap_eq_smul_one,smul_mulVec,smul_mulVec,one_mulVec,one_mulVec]
+    ext; simp
+  | add p q hp hq =>
+    rw [map_add,map_add,map_add,add_mulVec,add_mulVec,← hp,← hq]
+    ext; simp
+  | mul_X p a hp =>
+    rw [mul_comm,map_mul,map_mul,map_mul,map_X,← mulVec_mulVec,← mulVec_mulVec,
+      red,h,hp]
+
+theorem family (G : P R →ₐ[R] M n R) (i : V n R)
+    (h : Cyc (G (X 0)) (G (X 1)) i) :
+    ∃ J : Ideal (P R), IsFamily n J ∧ (∀ p, p ∈ J ↔ G p *ᵥ i = 0) ∧
+      Function.Surjective (fun p => G p *ᵥ i) := by
+  let L : P R →ₗ[R] V n R := {
+    toFun := fun p => G p *ᵥ i
+    map_add' := by intro p q; rw [map_add,add_mulVec]
+    map_smul' := by intro r p; rw [map_smul,smul_mulVec]; rfl }
+  have hs : Function.Surjective L := by
+    apply h (LinearMap.range L)
+    · exact ⟨1,by change G 1 *ᵥ i = i; rw [map_one,one_mulVec]⟩
+    · rintro _ ⟨p,rfl⟩
+      exact ⟨X 0 * p, by change G _ *ᵥ i = _; rw [map_mul,← mulVec_mulVec]; rfl⟩
+    · rintro _ ⟨p,rfl⟩
+      exact ⟨X 1 * p, by change G _ *ᵥ i = _; rw [map_mul,← mulVec_mulVec]; rfl⟩
+  let J : Ideal (P R) := {
+    carrier := (LinearMap.ker L : Set (P R))
+    add_mem' := fun a b => (LinearMap.ker L).add_mem a b
+    zero_mem' := (LinearMap.ker L).zero_mem
+    smul_mem' := by
+      intro r p hp
+      change G (r*p) *ᵥ i = 0
+      change G p *ᵥ i = 0 at hp
+      rw [map_mul,← mulVec_mulVec,hp,mulVec_zero] }
+  exact ⟨J,⟨L.quotKerEquivOfSurjective hs⟩,fun p => Iff.rfl,hs⟩
+
+theorem adjust (f : A →+* B) (G : P A →ₐ[A] M n A) (i : V n A)
+    (hs : Function.Surjective (fun p => G p *ᵥ i)) (p : P A)
+    (hp : f ∘ (G p *ᵥ i) = 0) :
+    ∃ q, G q *ᵥ i = 0 ∧ MvPolynomial.map f q = MvPolynomial.map f p := by
+  choose t ht using fun a : Fin n => hs (Pi.single a 1)
+  let v := G p *ᵥ i
+  have hv (a : Fin n) : f (v a) = 0 := congrFun hp a
+  refine ⟨p - ∑ a, C (v a) * t a,?_,?_⟩
+  · rw [map_sub,sub_mulVec,sub_eq_zero,map_sum,Matrix.sum_mulVec]
+    have eq (a : Fin n) : G (C (v a) * t a) *ᵥ i = v a • Pi.single a 1 := by
+      change G (algebraMap A (P A) (v a) * t a) *ᵥ i = _
+      rw [map_mul,G.commutes,Algebra.algebraMap_eq_smul_one,smul_mul_assoc,one_mul,smul_mulVec]
+      exact congrArg (v a • ·) (ht a)
+    simp_rw [eq]
+    ext a
+    simp [Finset.sum_apply,Pi.single_apply,v]
+  · simp [map_sum,hv]
+
+end OMA_Helpers
+
+open OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_415132.main := by
-  intro n A B _ _ _ _ _ f hf hm J hJ
-  obtain ⟨N, hN⟩ := hm
-  exact dd_all n N A B f hf (fun c d hc _ => by
-    rw [hN] at hc
-    rw [show c = 0 from hc, zero_mul]) J hJ
+  intro n A B _ _ _ _ _ f hf hn J hJ
+  obtain ⟨F,v,hs,hk⟩ := representation J hJ
+  choose i hi using fun a => hf (v a)
+  have ei : f ∘ i = v := funext hi
+  have hc : Cyc (F (X 0)) (F (X 1)) (f ∘ i) := by
+    rw [ei]; exact cyclic F v hs
+  obtain ⟨U,W,hu,hw,he⟩ := deform f hf hn _ _ i hc (by rw [← map_mul,mul_comm,map_mul])
+  obtain ⟨G,gu,gw⟩ := make U W he
+  have hg (a : Fin 2) : (G (X a)).map f = F (X a) := by
+    fin_cases a
+    · exact (congrArg (fun N : M n A => N.map f) gu).trans hu
+    · exact (congrArg (fun N : M n A => N.map f) gw).trans hw
+  obtain ⟨K,hK,ek,sk⟩ := family G i (liftC f hf _ _ _ (by rw [hg,hg]; exact hc))
+  refine ⟨K,hK,?_⟩
+  have eq (p : P A) : MvPolynomial.map f p ∈ J ↔ f ∘ (G p *ᵥ i) = 0 := by
+    rw [compat f F G i hg,ei,hk]
+  ext b
+  rw [Ideal.mem_map_iff_of_surjective _ (MvPolynomial.map_surjective f hf)]
+  constructor
+  · rintro ⟨p,hp,rfl⟩
+    rw [eq,(ek p).mp hp]
+    ext; simp
+  · obtain ⟨p,rfl⟩ := MvPolynomial.map_surjective f hf b
+    intro hp
+    obtain ⟨q,hq,em⟩ := adjust f G i sk p ((eq p).mp hp)
+    exact ⟨q,(ek q).mpr hq,em⟩

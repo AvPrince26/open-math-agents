@@ -152,6 +152,8 @@ setup; echo 99 > "$fx/mainrefused"; : > "$fx/mainfetches"; echo "7 proofs/s2.lea
 ! PATH="$fx/mainbin:$PATH" SITE_MAIN_RETRY_SECONDS=0 run || fail "2a: main never read, and the run went on"
 [[ $(grep -c . "$fx/mainfetches") == 3 ]] && grep -q "cannot fetch main" "$fx/err" && ! grep -q '"action": "claim"' "$MOCK_SITE/requests.log" 2>/dev/null ||
   fail "2a: $(grep -c . "$fx/mainfetches") tries, want 3, nothing claimed: $(tail -3 "$fx/err")"
+# (each try negotiated from main as here, --negotiation-tip: never every open batch's head offered, several requests a try)
+[[ $(grep -c -- '--negotiation-tip=' "$fx/mainfetches") == 3 ]] || fail "2a: a claim's fetch of main not negotiated from main: $(head -1 "$fx/mainfetches")"
 
 # 3. Filing order: an earlier open pull request from another author, or an earlier open batch, goes first.
 setup
@@ -1163,17 +1165,60 @@ done
 H
 chmod +x "$fx/origin.git/hooks/pre-receive"
 }
-innocents_ok() {  # $1 label, $2 the poison receipts (space separated): every other receipt landed, every poison one counted
-  local s
-  for s in $(jq -r '.seq' "$MOCK_SITE/reports.log" | sort -nu); do
-    if [[ " $2 " == *" $s "* ]]; then
-      jq -e --argjson s "$s" 'select(.seq == $s and .outcome == "defer" and .keep == "count")' "$MOCK_SITE/reports.log" > /dev/null || fail "$1: refused receipt $s: $(reported "$s")"
-      ! git --git-dir="$fx/origin.git" cat-file -e "main:$(jq -r --argjson s "$s" '.[] | select(.seq == $s) | .path' "$MOCK_SITE/claim.served")" 2>/dev/null || fail "$1: refused receipt $s landed"
-    else
-      [[ $(reported "$s") == landed* ]] || fail "$1: innocent receipt $s did not land: $(reported "$s")"
-    fi
-  done
-  ! jq -e 'select(.keep == "time")' "$MOCK_SITE/reports.log" > /dev/null || fail "$1: a file was kept by time: $(jq -c 'select(.keep == "time") | .seq' "$MOCK_SITE/reports.log" | tr '\n' ' ')"
+innocents_ok() {  # $1 label, $2 poison receipts, $3 last receipt. Each claim here is numbered from 1.
+  # These fixtures serve one claim of fresh paths. A later commit can inherit the right
+  # bytes and even copy a receipt, so also check which commit added each path.
+  python3 -I - "$MOCK_SITE" "$fx/origin.git" "$2" "$3" <<'PY' || fail "$1: incorrect receipt or landing"
+import json, re, subprocess, sys
+from pathlib import Path
+
+site, origin, refused, count = sys.argv[1:]
+site = Path(site)
+poison = set(map(int, refused.split()))
+claim = (site / 'claimid').read_text()
+assert re.fullmatch(r'c[0-9]+', claim)
+
+def git(*args):
+    return subprocess.check_output(['git', '--git-dir', origin, *args], text=True).splitlines()
+
+def fields(line):
+    meta, path = line.split('\t', 1)
+    return (*meta.split(), path)
+
+def ordered(rows):
+    assert all(type(row['seq']) is int for row in rows)
+    rows.sort(key=lambda row: row['seq'])
+    assert [row['seq'] for row in rows] == list(range(1, int(count) + 1))
+    return rows
+
+files = ordered(json.loads((site / 'claim.served').read_text()))
+reports = ordered([json.loads(line) for line in (site / 'reports.log').read_text().splitlines()])
+main = {path: (mode, blob) for mode, _, blob, path in map(fields, git('ls-tree', '-rt', 'main'))}
+history = set(git('rev-list', '--first-parent', 'main'))
+landings = {}
+for f, report in zip(files, reports):
+    seq, path = f['seq'], f['path']
+    assert path and re.fullmatch('[0-9a-f]{40}', f['gitBlob']), seq
+    assert report['claim'] == claim, seq
+    if seq in poison:
+        assert report['outcome'] == 'defer' and report['keep'] == 'count', seq
+        assert report.get('sha') is None and path not in main, seq
+    else:
+        assert report['outcome'] == 'landed' and report.get('keep') is None, seq
+        assert main[path] == ('100644', f['gitBlob']) and report['sha'] in history, seq
+        landings.setdefault(report['sha'], []).append(f)
+
+bot = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+for sha, group in landings.items():
+    parent, author, committer, subject, *body = git('show', '-s', '--format=%P%n%an <%ae>%n%cn <%ce>%n%B', sha)
+    assert len(parent.split()) == 1 and author == committer == bot, sha
+    assert subject == f'[site] {len(group)} files (claim {claim})', sha
+    expected = [f"Receipt: {f['seq']} {f['path']} {f['handle']} {f['entryHash']}" for f in group]
+    assert sorted(line for line in body if line.startswith('Receipt:')) == sorted(expected), sha
+    changes = git('diff-tree', '--no-commit-id', '--no-renames', '--no-abbrev', '-r', sha)
+    actual = [(status, mode, path, blob) for _, mode, _, blob, status, path in map(fields, changes)]
+    assert sorted(actual) == sorted(('A', '100644', f['path'], f['gitBlob']) for f in group), sha
+PY
   ! grep -q 'push probe' "$fx/err" || fail "$1: a probe for a decline (declines are never taken for an outage)"
 }
 sleep() { :; }; export -f sleep
@@ -1192,20 +1237,18 @@ claim <<'EOF'
 10 statements/d1.lean dave d1
 EOF
 run || fail "E1: $(tail -5 "$fx/err")"
-(( $(jq -s 'length' "$MOCK_SITE/reports.log") == 10 )) || fail "E1: not every receipt reported"
-innocents_ok E1 "1 2 3 4"
+innocents_ok E1 "1 2 3 4" 10
 # E2: a claim of 60, two refused statements first
 setup; poison_hook
 { echo "1 statements/m1.lean mallory POISON-1"; echo "2 statements/m2.lean mallory POISON-2"
   for i in $(seq 3 60); do echo "$i statements/x$i.lean u$i x$i"; done; } | claim
 run || fail "E2: $(tail -5 "$fx/err")"
-(( $(jq -s 'length' "$MOCK_SITE/reports.log") == 60 )) || fail "E2: not every receipt reported"
-innocents_ok E2 "1 2"
+innocents_ok E2 "1 2" 60
 # E3: seven refused files spread over 60 (every 8th): the push budget is not used up before every innocent file is tried
 setup; poison_hook
 { for i in $(seq 1 60); do if (( i % 8 == 0 )); then echo "$i statements/m$i.lean mallory POISON-$i"; else echo "$i statements/x$i.lean u$i x$i"; fi; done; } | claim
 run || fail "E3: $(tail -5 "$fx/err")"
-innocents_ok E3 "8 16 24 32 40 48 56"
+innocents_ok E3 "8 16 24 32 40 48 56" 60
 # E3 with seven refusing authors (one file each): whatever the budget leaves untried keeps its place with no count and
 # no clock ("mark" at most: its submission is claimed after clean ones)
 # (a rule naming no file: the split is by author, which takes more pushes)

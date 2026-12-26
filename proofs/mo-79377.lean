@@ -1,188 +1,156 @@
 import OMAStatements.S_mo_79377
-import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_79377
 
-namespace OMA.A79377
+variable (k : Type) [Field k] (n : ℕ)
 
-variable {k : Type} [Field k] {n : ℕ}
+lemma mem_sec (m : ℤ) (S : Set (Fin (n + 1))) (f : Laurent k n) :
+    f ∈ sections k n m S ↔
+      ∀ e, f.coeff e ≠ 0 → ∑ i, e i = m ∧ ∀ i, i ∉ S → 0 ≤ e i := by
+  unfold OMA.S_mo_79377.sections
+  rw [AddMonoidAlgebra.mem_supported']
+  refine forall_congr' fun e => ?_
+  rw [not_imp_comm]
+  rfl
 
-theorem mem_sec {m : ℤ} {S : Set (Fin (n + 1))} {f : Laurent k n} :
-    f ∈ sections k n m S ↔ ∀ e, f.coeff e ≠ 0 → ∑ i, e i = m ∧ ∀ i, i ∉ S → 0 ≤ e i := by
-  constructor
-  · intro h e he
-    exact h (Finsupp.mem_support_iff.2 he)
-  · intro h e he
-    exact h e (Finsupp.mem_support_iff.1 he)
+lemma single_mem (m : ℤ) (S : Set (Fin (n + 1))) (e : Fin (n + 1) → ℤ) (c : k)
+    (h : ∑ i, e i = m ∧ ∀ i, i ∉ S → 0 ≤ e i) :
+    (AddMonoidAlgebra.single e c : Laurent k n) ∈ sections k n m S := by
+  classical
+  rw [mem_sec]
+  intro e' he'
+  rw [AddMonoidAlgebra.coeff_single, Finsupp.single_apply] at he'
+  by_cases h' : e = e'
+  · subst h'; exact h
+  · simp [h'] at he'
 
-theorem part1 (hn : 1 ≤ n) (m : ℤ) (f : Laurent k n) : f ∈ H0 k n m ↔ f ∈ sections k n m ∅ := by
-  rw [H0, Submodule.mem_iInf]
-  simp_rw [mem_sec]
+lemma mem_H0 (hn : 1 ≤ n) (m : ℤ) (f : Laurent k n) :
+    f ∈ H0 k n m ↔ f ∈ sections k n m ∅ := by
+  unfold OMA.S_mo_79377.H0
+  simp only [Submodule.mem_iInf, mem_sec]
   constructor
   · intro h e he
     refine ⟨(h 0 e he).1, fun i _ => ?_⟩
-    haveI : Nontrivial (Fin (n + 1)) := Fin.nontrivial_iff_two_le.2 (by omega)
+    have : Nontrivial (Fin (n + 1)) := Fin.nontrivial_iff_two_le.2 (by omega)
     obtain ⟨j, hj⟩ := exists_ne i
-    exact (h j e he).2 i fun hc => hj (Set.mem_singleton_iff.1 hc).symm
+    exact (h j e he).2 i (fun h' => hj h'.symm)
   · intro h i e he
-    exact ⟨(h e he).1, fun j _ => (h e he).2 j (Set.notMem_empty _)⟩
+    exact ⟨(h e he).1, fun j _ => (h e he).2 j (by simp)⟩
 
-/-- The bilinear form on cochains. -/
-noncomputable def b0 (k : Type) [Field k] (n : ℕ) (m : ℤ) :
-    H0 k n m →ₗ[k] sections k n (-(n + 1) - m) Set.univ →ₗ[k] k :=
-  LinearMap.mk₂ k (fun f g => residue k n (f.1 * g.1))
-    (fun f f' g => by simp [residue, add_mul])
-    (fun c f g => by simp [residue])
-    (fun f g g' => by simp [residue, mul_add])
-    (fun c f g => by simp [residue])
+lemma fin_exps (m : ℤ) :
+    {e : Fin (n + 1) → ℤ | ∑ i, e i = m ∧ ∀ i, i ∉ (∅ : Set (Fin (n + 1))) → 0 ≤ e i}.Finite := by
+  refine (Set.finite_Icc (0 : Fin (n + 1) → ℤ) (fun _ => m)).subset ?_
+  rintro e ⟨h1, h2⟩
+  refine ⟨fun i => h2 i (by simp), fun i => ?_⟩
+  rw [← h1]
+  exact Finset.single_le_sum (f := e) (fun j _ => h2 j (by simp)) (Finset.mem_univ i)
 
-theorem b0_cob (hn : 1 ≤ n) (m : ℤ) (g : sections k n (-(n + 1) - m) Set.univ)
-    (hg : g ∈ coboundaries k n (-(n + 1) - m)) : (b0 k n m).flip g = 0 := by
-  ext f
-  have hf := (part1 hn m f.1).1 f.2
-  rw [mem_sec] at hf
-  show residue k n (f.1 * g.1) = 0
-  let lin : Laurent k n →ₗ[k] k :=
-    { toFun := fun g => residue k n (f.1 * g)
-      map_add' := fun a b => by simp [residue, mul_add]
-      map_smul' := fun c a => by simp [residue] }
-  have h1 : (⨆ i, sections k n (-(n + 1) - m) {i}ᶜ) ≤ LinearMap.ker lin := by
-    refine iSup_le fun i g hg => ?_
-    rw [mem_sec] at hg
-    show residue k n (f.1 * g) = 0
-    classical
-    rw [residue, AddMonoidAlgebra.coeff_mul]
-    refine Finset.sum_eq_zero fun e he => Finset.sum_eq_zero fun e' he' => if_neg fun hc => ?_
-    have h2 := (hf e (Finsupp.mem_support_iff.1 he)).2 i (Set.notMem_empty _)
-    have h3 := (hg e' (Finsupp.mem_support_iff.1 he')).2 i (by simp)
-    have h4 := congrFun hc i
-    simp only [Pi.add_apply] at h4
-    omega
-  exact h1 hg
+lemma fin_sec (m : ℤ) : FiniteDimensional k (sections k n m ∅) := by
+  haveI := (fin_exps n m).to_subtype
+  exact Module.Finite.equiv (AddMonoidAlgebra.supportedEquivFinsupp (R := k) (S := k)
+    {e : Fin (n + 1) → ℤ | ∑ i, e i = m ∧ ∀ i, i ∉ (∅ : Set (Fin (n + 1))) → 0 ≤ e i}).symm
 
-noncomputable def B (hn : 1 ≤ n) (m : ℤ) : H0 k n m →ₗ[k] Hn k n (-(n + 1) - m) →ₗ[k] k :=
-  ((coboundaries k n (-(n + 1) - m)).liftQ (b0 k n m).flip fun g hg => b0_cob hn m g hg).flip
+noncomputable def resL : Laurent k n →ₗ[k] k :=
+  Finsupp.lapply (fun _ => -1) ∘ₗ (AddMonoidAlgebra.coeffLinearEquiv k).toLinearMap
 
-theorem B_apply (hn : 1 ≤ n) (m : ℤ) (f : H0 k n m) (g : sections k n (-(n + 1) - m) Set.univ) :
-    B hn m f (Submodule.Quotient.mk g) = residue k n (f.1 * g.1) := rfl
+noncomputable def bil : Laurent k n →ₗ[k] Laurent k n →ₗ[k] k :=
+  (LinearMap.mul k (Laurent k n)).compr₂ (resL k n)
 
-theorem dual_sum (e : Fin (n + 1) → ℤ) (m : ℤ) :
-    ∑ i, (-e + fun _ => -1 : Fin (n + 1) → ℤ) i = -(n + 1) - m ↔ ∑ i, e i = m := by
-  simp only [Pi.add_apply, Pi.neg_apply, Finset.sum_add_distrib, Finset.sum_neg_distrib, Finset.sum_const,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul, nsmul_eq_mul]
-  push_cast
-  constructor <;> intro h <;> linarith
+lemma bil_apply (f g : Laurent k n) : bil k n f g = residue k n (f * g) := rfl
 
-theorem inj1 (hn : 1 ≤ n) (m : ℤ) : Function.Injective (B (k := k) hn m) := by
-  rw [injective_iff_map_eq_zero]
-  intro f hf
-  have hf' := mem_sec.1 ((part1 hn m f.1).1 f.2)
-  apply Subtype.ext
-  show f.1 = 0
-  by_contra hne
-  obtain ⟨e, he⟩ := Finsupp.ne_iff.1 fun h => hne (AddMonoidAlgebra.coeff_eq_zero.1 h)
-  have he : f.1.coeff e ≠ 0 := he
-  let g : Laurent k n := AddMonoidAlgebra.single (-e + fun _ => -1) 1
-  have hg : g ∈ sections k n (-(n + 1) - m) Set.univ := by
-    rw [mem_sec]
-    intro e' he'
-    have : e' = (-e + fun _ => -1) := by
-      by_contra hc
-      exact he' (Finsupp.single_eq_of_ne hc)
-    subst this
-    exact ⟨(dual_sum e m).2 (hf' e he).1, fun i hi => absurd (Set.mem_univ i) hi⟩
-  have h1 : B hn m f (Submodule.Quotient.mk ⟨g, hg⟩) = 0 := by rw [hf]; rfl
-  rw [B_apply] at h1
-  apply he
-  have h2 : residue k n (f.1 * g) = f.1.coeff e := by
-    show (f.1 * AddMonoidAlgebra.single (-e + fun _ => -1) 1 : Laurent k n).coeff (fun _ => -1) = _
-    rw [AddMonoidAlgebra.coeff_mul_single_apply, mul_one]
-    congr 1
-    funext i
-    simp
-  rw [← h2]
-  exact h1
-
-theorem inj2 (hn : 1 ≤ n) (m : ℤ) : Function.Injective (B (k := k) hn m).flip := by
+lemma res_zero (a b : ℤ) (i : Fin (n + 1)) (f g : Laurent k n)
+    (hf : f ∈ sections k n a ∅) (hg : g ∈ sections k n b {i}ᶜ) : bil k n f g = 0 := by
   classical
-  rw [injective_iff_map_eq_zero]
-  intro x hx
-  obtain ⟨g, rfl⟩ := Submodule.Quotient.mk_surjective _ x
-  rw [Submodule.Quotient.mk_eq_zero]
-  have hg := mem_sec.1 g.2
-  show g.1 ∈ ⨆ i, sections k n (-(n + 1) - m) {i}ᶜ
-  have hs : g.1 = ∑ e ∈ g.1.coeff.support, AddMonoidAlgebra.single e (g.1.coeff e) :=
-    (AddMonoidAlgebra.sum_coeff_single g.1).symm
-  rw [hs]
+  rw [bil_apply]
+  unfold OMA.S_mo_79377.residue
+  rw [AddMonoidAlgebra.coeff_mul]
+  refine Finset.sum_eq_zero fun x hx => Finset.sum_eq_zero fun y hy => if_neg fun h => ?_
+  have h1 := ((mem_sec k n _ _ _).1 hf x (Finsupp.mem_support_iff.1 hx)).2 i (by simp)
+  have h2 := ((mem_sec k n _ _ _).1 hg y (Finsupp.mem_support_iff.1 hy)).2 i (by simp)
+  have h3 := congrFun h i
+  simp only [Pi.add_apply] at h3
+  omega
+
+lemma bil_single_right (f : Laurent k n) (e : Fin (n + 1) → ℤ) :
+    bil k n f (AddMonoidAlgebra.single (fun i => -1 - e i) 1) = f.coeff e := by
+  rw [bil_apply]
+  unfold OMA.S_mo_79377.residue
+  rw [AddMonoidAlgebra.coeff_mul_single_eq_coeff_mul e, mul_one]
+  intro x _
+  constructor
+  · intro h; funext i; have := congrFun h i; simp only [Pi.add_apply] at this; omega
+  · rintro rfl; funext i; simp only [Pi.add_apply]; omega
+
+lemma bil_single_left (f : Laurent k n) (e : Fin (n + 1) → ℤ) :
+    bil k n (AddMonoidAlgebra.single (fun i => -1 - e i) 1) f = f.coeff e := by
+  rw [← bil_single_right, bil_apply, bil_apply, mul_comm]
+
+lemma sum_dual (e : Fin (n + 1) → ℤ) : ∑ i, (-1 - e i) = -(n + 1) - ∑ i, e i := by
+  rw [Finset.sum_sub_distrib]; simp
+
+lemma cob_le (hn : 1 ≤ n) (m b : ℤ) (f : Laurent k n) (hf : f ∈ H0 k n m) :
+    (⨆ i, sections k n b {i}ᶜ) ≤ LinearMap.ker (bil k n f) :=
+  iSup_le fun i g hg => res_zero k n m b i f g ((mem_H0 k n hn m f).1 hf) hg
+
+lemma mem_cob (b : ℤ) (g : Laurent k n) (hg : g ∈ sections k n b Set.univ)
+    (h : ∀ e, (∀ i, e i ≤ -1) → g.coeff e = 0) : g ∈ ⨆ i, sections k n b {i}ᶜ := by
+  rw [← AddMonoidAlgebra.sum_coeff_single g]
   refine Submodule.sum_mem _ fun e he => ?_
-  have he' : g.1.coeff e ≠ 0 := Finsupp.mem_support_iff.1 he
-  obtain ⟨i, hi⟩ : ∃ i, 0 ≤ e i := by
+  have he' := Finsupp.mem_support_iff.1 he
+  obtain ⟨i, hi⟩ : ∃ i, ¬ e i ≤ -1 := by
     by_contra hc
     push Not at hc
-    let e2 : Fin (n + 1) → ℤ := -e + fun _ => -1
-    have hee : -e2 + (fun _ => -1) = e := by
-      funext i
-      simp [e2]
-    let f : Laurent k n := AddMonoidAlgebra.single e2 1
-    have hf : f ∈ H0 k n m := by
-      rw [part1 hn, mem_sec]
-      intro e' he''
-      have : e' = e2 := by
-        by_contra hc
-        exact he'' (Finsupp.single_eq_of_ne hc)
-      subst this
-      refine ⟨(dual_sum e2 m).1 (by rw [hee]; exact (hg e he').1), fun i _ => ?_⟩
-      have := hc i
-      show 0 ≤ -e i + -1
-      omega
-    have h1 : (B hn m).flip (Submodule.Quotient.mk g) ⟨f, hf⟩ = 0 := by rw [hx]; rfl
-    rw [LinearMap.flip_apply, B_apply] at h1
-    apply he'
-    rw [← h1]
-    show _ = (AddMonoidAlgebra.single e2 1 * g.1 : Laurent k n).coeff (fun _ => -1)
-    rw [AddMonoidAlgebra.coeff_single_mul_apply, one_mul, hee]
-  refine Submodule.mem_iSup_of_mem i (mem_sec.2 fun e' he'' => ?_)
-  have : e' = e := by
-    by_contra hc
-    exact he'' (Finsupp.single_eq_of_ne hc)
-  subst this
-  refine ⟨(hg e' he').1, fun j hj => ?_⟩
+    exact he' (h e hc)
+  refine Submodule.mem_iSup_of_mem i (single_mem k n _ _ _ _
+    ⟨((mem_sec k n _ _ _).1 hg e he').1, fun j hj => ?_⟩)
   have : j = i := by simpa using hj
-  rw [this]
-  exact hi
+  subst this
+  omega
 
-theorem fin0 (hn : 1 ≤ n) (m : ℤ) : FiniteDimensional k (H0 k n m) := by
-  have h1 : H0 k n m = sections k n m ∅ := by
+end OMA_Helpers
+
+open OMA.S_mo_79377 OMA_Helpers in
+theorem OMA.solution : type_of% @OMA.S_mo_79377.main := by
+  intro k _ n hn
+  refine ⟨mem_H0 k n hn, fun m => ?_⟩
+  have hfd : FiniteDimensional k (H0 k n m) := by
+    have h : H0 k n m = sections k n m ∅ := Submodule.ext (mem_H0 k n hn m)
+    rw [h]
+    exact fin_sec k n m
+  let B0 : H0 k n m →ₗ[k] sections k n (-(n + 1) - m) Set.univ →ₗ[k] k :=
+    (bil k n).domRestrict₁₂ _ _
+  have hle : coboundaries k n (-(n + 1) - m) ≤ LinearMap.ker B0.flip := by
+    intro g hg
+    rw [LinearMap.mem_ker]
     ext f
-    exact part1 hn m f
-  rw [h1]
-  have hfin : Set.Finite {e : Fin (n + 1) → ℤ | ∑ i, e i = m ∧ ∀ i, i ∉ (∅ : Set (Fin (n + 1))) → 0 ≤ e i} := by
-    refine (Set.finite_Icc (0 : Fin (n + 1) → ℤ) (fun _ => m)).subset ?_
-    rintro e ⟨he, h0⟩
-    refine ⟨fun i => h0 i (Set.notMem_empty _), fun i => ?_⟩
-    rw [← he]
-    exact Finset.single_le_sum (f := e) (fun j _ => h0 j (Set.notMem_empty _)) (Finset.mem_univ i)
-  haveI := hfin.to_subtype
-  exact (AddMonoidAlgebra.supportedEquivFinsupp (R := k) (S := k) _).symm.finiteDimensional
-
-theorem perfect (hn : 1 ≤ n) (m : ℤ) : ∃ B : H0 k n m →ₗ[k] Hn k n (-(n + 1) - m) →ₗ[k] k,
-      (∀ (f : H0 k n m) (g : sections k n (-(n + 1) - m) Set.univ),
-        B f (Submodule.Quotient.mk g) = residue k n (f.1 * g.1)) ∧
-      FiniteDimensional k (H0 k n m) ∧ FiniteDimensional k (Hn k n (-(n + 1) - m)) ∧
-      Function.Bijective B ∧ Function.Bijective B.flip := by
-  haveI h0 := fin0 (k := k) hn m
-  have i1 := inj1 (k := k) hn m
-  have i2 := inj2 (k := k) hn m
-  haveI h1 : FiniteDimensional k (Hn k n (-(n + 1) - m)) := FiniteDimensional.of_injective _ i2
-  have r1 := LinearMap.finrank_le_finrank_of_injective i1
-  have r2 := LinearMap.finrank_le_finrank_of_injective i2
-  have d1 : Module.finrank k (Hn k n (-(n + 1) - m) →ₗ[k] k) = _ := Subspace.dual_finrank_eq
-  have d2 : Module.finrank k (H0 k n m →ₗ[k] k) = _ := Subspace.dual_finrank_eq
-  refine ⟨B hn m, B_apply hn m, h0, h1, ⟨i1, ?_⟩, ⟨i2, ?_⟩⟩
-  · exact (LinearMap.injective_iff_surjective_of_finrank_eq_finrank (by omega)).1 i1
-  · exact (LinearMap.injective_iff_surjective_of_finrank_eq_finrank (by omega)).1 i2
-
-end OMA.A79377
-
-theorem OMA.solution : type_of% @OMA.S_mo_79377.main := fun _ _ _ hn =>
-  ⟨OMA.A79377.part1 hn, OMA.A79377.perfect hn⟩
+    exact cob_le k n hn m _ f.1 f.2 hg
+  let B : H0 k n m →ₗ[k] Hn k n (-(n + 1) - m) →ₗ[k] k :=
+    ((coboundaries k n (-(n + 1) - m)).liftQ B0.flip hle).flip
+  have hB : ∀ (f : H0 k n m) (g : sections k n (-(n + 1) - m) Set.univ),
+      B f (Submodule.Quotient.mk g) = bil k n f.1 g.1 := fun f g => rfl
+  have h1 : Function.Injective B := by
+    rw [injective_iff_map_eq_zero]
+    intro f hf
+    apply Subtype.ext
+    ext e
+    by_contra hne
+    have hs := ((mem_sec k n _ _ _).1 ((mem_H0 k n hn m f.1).1 f.2) e hne).1
+    have h := hB f ⟨_, single_mem k n (-(n + 1) - m) Set.univ (fun i => -1 - e i) 1
+      ⟨by rw [sum_dual, hs], fun i hi => absurd (Set.mem_univ i) hi⟩⟩
+    rw [hf, bil_single_right] at h
+    exact hne h.symm
+  have h2 : Function.Injective B.flip := by
+    rw [injective_iff_map_eq_zero]
+    intro q hq
+    obtain ⟨g, rfl⟩ := Submodule.Quotient.mk_surjective _ q
+    rw [Submodule.Quotient.mk_eq_zero]
+    refine mem_cob k n _ g.1 g.2 fun e he => ?_
+    by_contra hne
+    have hs := ((mem_sec k n _ _ _).1 g.2 e hne).1
+    have h := hB ⟨_, (mem_H0 k n hn m _).2 (single_mem k n m ∅ (fun i => -1 - e i) 1
+      ⟨by rw [sum_dual, hs]; ring, fun i _ => by have := he i; omega⟩)⟩ g
+    rw [bil_single_left, ← LinearMap.flip_apply, hq] at h
+    exact hne h.symm
+  have hp := LinearMap.IsPerfPair.of_injective h1 h2
+  exact ⟨B, hB, hfd, FiniteDimensional.of_injective B.flip h2, hp.bijective_left, hp.bijective_right⟩

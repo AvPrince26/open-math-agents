@@ -1,128 +1,124 @@
 import OMAStatements.S_mo_485520
+import Mathlib
+
+namespace OMA_H_S
 
 open OMA.S_mo_485520
 
-namespace OMA.P_mo_485520
-
-theorem joint (P : Type) [Preorder P] (D₁ D₂ : ℕ → Set P)
-    (h₁ : ∀ n, IsDense (D₁ n)) (h₂ : ∀ n, IsDense (D₂ n)) (p : P) :
-    ∃ G : Set P, p ∈ G ∧ IsGeneric D₁ G ∧ IsGeneric D₂ G := by
+theorem gen {P : Type} [Preorder P] (E : ℕ → Set P) (hE : ∀ n, IsDense (E n)) (p : P) :
+    ∃ G : Set P, p ∈ G ∧ IsGeneric E G := by
   classical
-  have step : ∀ (n : ℕ) (q : P), ∃ s t : P, s ≤ q ∧ s ∈ D₁ n ∧ t ≤ s ∧ t ∈ D₂ n := by
-    intro n q
-    obtain ⟨s, hs, hs'⟩ := h₁ n q
-    obtain ⟨t, ht, ht'⟩ := h₂ n s
-    exact ⟨s, t, hs, hs', ht, ht'⟩
-  choose s t hs hs' ht ht' using step
-  let a : ℕ → P := Nat.rec p (fun n q => t n q)
-  have ha : Antitone a := antitone_nat_of_succ_le fun n =>
-    (ht n (a n)).trans (hs n (a n))
-  let G : Set P := {q | ∃ n, a n ≤ q}
-  have hp : p ∈ G := ⟨0, le_rfl⟩
-  have hf : IsFilter G := by
-    refine ⟨⟨p, hp⟩, ?_, ?_⟩
-    · rintro q r ⟨n, hn⟩ hqr
-      exact ⟨n, hn.trans hqr⟩
-    · rintro q r ⟨m, hm⟩ ⟨n, hn⟩
-      exact ⟨a (max m n), ⟨max m n, le_rfl⟩,
-        (ha (le_max_left m n)).trans hm, (ha (le_max_right m n)).trans hn⟩
-  exact ⟨G, hp, ⟨hf, fun n => ⟨s n (a n), ⟨n + 1, ht n (a n)⟩, hs' n (a n)⟩⟩,
-    ⟨hf, fun n => ⟨a (n + 1), ⟨n + 1, le_rfl⟩, ht' n (a n)⟩⟩⟩
+  choose f hf1 hf2 using hE
+  let c : ℕ → P := fun n => Nat.rec p (fun k a => f k a) n
+  have hc : Antitone c := antitone_nat_of_succ_le (fun n => hf1 n (c n))
+  refine ⟨{q | ∃ n, c n ≤ q}, ⟨0, le_refl p⟩, ⟨⟨p, 0, le_refl p⟩, ?_, ?_⟩, ?_⟩
+  · rintro a b ⟨n, hn⟩ hab
+    exact ⟨n, le_trans hn hab⟩
+  · rintro a b ⟨n, hn⟩ ⟨m, hm⟩
+    exact ⟨c (max n m), ⟨max n m, le_rfl⟩, le_trans (hc (le_max_left _ _)) hn,
+      le_trans (hc (le_max_right _ _)) hm⟩
+  · intro n
+    exact ⟨c (n+1), ⟨n+1, le_rfl⟩, hf2 n (c n)⟩
 
-theorem real_agrees {G : Set CohenCond} (hG : IsFilter G)
-    {p : CohenCond} (hp : p ∈ G) (i : ℕ) (hi : i < p.bits.length) :
-    cohenReal G i = p.bits[i]'hi := by
+theorem two {P : Type} [Preorder P] (D₁ D₂ : ℕ → Set P)
+    (h1 : ∀ n, IsDense (D₁ n)) (h2 : ∀ n, IsDense (D₂ n)) (p : P) :
+    ∃ G : Set P, p ∈ G ∧ IsGeneric D₁ G ∧ IsGeneric D₂ G := by
+  obtain ⟨G, hp, hF, hG⟩ := gen (fun n => if n % 2 = 0 then D₁ (n/2) else D₂ (n/2))
+    (fun n => by
+      split
+      · exact h1 _
+      · exact h2 _) p
+  refine ⟨G, hp, ⟨hF, fun n => ?_⟩, ⟨hF, fun n => ?_⟩⟩
+  · obtain ⟨q, hq, hq'⟩ := hG (2*n)
+    have a : (2*n) % 2 = 0 := by omega
+    have b : (2*n) / 2 = n := by omega
+    simp only [a, b, if_true] at hq'
+    exact ⟨q, hq, hq'⟩
+  · obtain ⟨q, hq, hq'⟩ := hG (2*n+1)
+    have a : ¬ (2*n+1) % 2 = 0 := by omega
+    have b : (2*n+1) / 2 = n := by omega
+    simp only [a, b, if_false] at hq'
+    exact ⟨q, hq, hq'⟩
+
+theorem real {G : Set CohenCond} (hG : IsFilter G) {q : CohenCond} (hq : q ∈ G)
+    (i : ℕ) (hi : i < q.bits.length) : cohenReal G i = q.bits[i] := by
   classical
   unfold cohenReal
-  cases hb : p.bits[i]'hi
-  · apply if_neg
-    rintro ⟨q, hq, hj, htrue⟩
-    obtain ⟨r, _, hrp, hrq⟩ := hG.2.2 hp hq
-    have e₁ := (show p.bits <+: r.bits from hrp).getElem hi
-    have e₂ := (show q.bits <+: r.bits from hrq).getElem hj
-    have he := e₁.trans e₂.symm
-    simp [hb, htrue] at he
-  · exact if_pos ⟨p, hp, hi, hb⟩
+  split
+  · rename_i h
+    obtain ⟨p, hp, hi', ht⟩ := h
+    obtain ⟨r, _, h1, h2⟩ := hG.2.2 hp hq
+    have e1 := List.IsPrefix.getElem (show p.bits <+: r.bits from h1) hi'
+    have e2 := List.IsPrefix.getElem (show q.bits <+: r.bits from h2) hi
+    rw [e2, ← e1, ht]
+  · rename_i h
+    cases hb : q.bits[i]
+    · rfl
+    · exact (h ⟨q, hq, hi, hb⟩).elim
 
-theorem avoid (R : ℕ → ℕ → Bool) (p : CohenCond) :
-    ∃ G : Set CohenCond, p ∈ G ∧ IsFilter G ∧
-      (∀ (i : ℕ) (hi : i < p.bits.length), cohenReal G i = p.bits[i]'hi) ∧
-      (∀ n : ℕ, cohenReal G ≠ R n) := by
-  let D (n : ℕ) : Set CohenCond :=
-    {q | ∃ (i : ℕ) (hi : i < q.bits.length), q.bits[i]'hi ≠ R n i}
-  have hd : ∀ n, IsDense (D n) := by
-    intro n q
-    refine ⟨⟨q.bits ++ [!(R n q.bits.length)]⟩, ⟨_, rfl⟩, ?_⟩
-    change ∃ (i : ℕ) (hi : i < (q.bits ++ [!(R n q.bits.length)]).length),
-      (q.bits ++ [!(R n q.bits.length)])[i]'hi ≠ R n i
-    refine ⟨q.bits.length, by simp, ?_⟩
-    rw [List.getElem_append_right (Nat.le_refl _)]
-    cases R n q.bits.length <;> simp
-  obtain ⟨G, hp, hg, _⟩ := joint CohenCond D D hd hd p
-  refine ⟨G, hp, hg.1, real_agrees hg.1 hp, ?_⟩
-  intro n he
-  obtain ⟨q, hq, i, hi, hne⟩ := hg.2 n
-  exact hne ((real_agrees hg.1 hq i hi).symm.trans (congrFun he i))
+end OMA_H_S
 
-def extendsBits (p : CohenCond) (x : ℕ → Bool) : Prop :=
-  ∀ i (hi : i < p.bits.length), x i = p.bits[i]'hi
-
-theorem forces_of_extensions (p : CohenCond) (X : Set (ℕ → Bool))
-    (h : ∀ x, extendsBits p x → x ∈ X) : TildeForces p X := by
-  exact ⟨fun _ => Set.univ, fun _ q => ⟨q, le_rfl, Set.mem_univ q⟩,
-    fun G hG hp => h (cohenReal G) (real_agrees hG.1 hp)⟩
-
-theorem open_decision (U : Set (ℕ → Bool)) (hU : IsOpen U) (p : CohenCond) :
-    ∃ q : CohenCond, q ≤ p ∧ (TildeForces q U ∨ TildeForces q Uᶜ) := by
-  classical
-  by_cases ex : ∃ x ∈ U, extendsBits p x
-  · obtain ⟨x, hx, hxp⟩ := ex
-    obtain ⟨_, ⟨y, n, rfl⟩, hxy, hs⟩ :=
-      (PiNat.isTopologicalBasis_cylinders (fun _ : ℕ => Bool)).exists_subset_of_mem_open hx hU
-    let m := max n p.bits.length
-    let q : CohenCond := ⟨List.ofFn (fun j : Fin m => x j)⟩
-    have hlen : q.bits.length = m := List.length_ofFn
-    have hbit (i : ℕ) (hi : i < q.bits.length) : q.bits[i]'hi = x i := List.getElem_ofFn hi
-    have hqp : q ≤ p := by
-      change p.bits <+: q.bits
-      refine List.prefix_iff_getElem.mpr ⟨hlen ▸ le_max_right n p.bits.length, ?_⟩
-      intro i hi
-      rw [hbit]
-      exact (hxp i hi).symm
-    refine ⟨q, hqp, Or.inl (forces_of_extensions q U ?_)⟩
-    intro z hz
-    apply hs
-    apply PiNat.mem_cylinder_iff.mpr
-    intro i hi
-    have hm : i < q.bits.length := hlen ▸ hi.trans_le (le_max_left n p.bits.length)
-    exact (hz i hm).trans ((hbit i hm).trans (PiNat.mem_cylinder_iff.mp hxy i hi))
-  · exact ⟨p, le_rfl, Or.inr (forces_of_extensions p Uᶜ fun x hx h => ex ⟨x, h, hx⟩)⟩
-
-end OMA.P_mo_485520
-
-open OMA.P_mo_485520
-
+open OMA.S_mo_485520 in
 theorem OMA.solution : type_of% @OMA.S_mo_485520.main := by
-  refine ⟨joint, ?_, ?_, avoid, ?_, open_decision⟩
-  · intro P Φ _ Gen Sat neg hF hg hn
-    constructor
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro P _ D₁ D₂ h1 h2 p
+    exact OMA_H_S.two D₁ D₂ h1 h2 p
+  · intro P Φ _ Gen Sat neg hF hex hneg
+    refine ⟨?_, ?_⟩
     · intro p q φ hqp h G hG hq
       exact h G hG ((hF G hG).2.1 hq hqp)
-    · rintro p φ ⟨h, h'⟩
-      obtain ⟨G, hG, hp⟩ := hg p
-      exact (hn G hG φ).mp (h' G hG hp) (h G hG hp)
-  · intro L U M N _ _ _ fM fN P Φ ιM ιN he GenM GenN SatM SatN neg φ ψ hg hn hM hN p
-    rintro ⟨h, h'⟩
-    have eqv : fM ∘ (![ιM p] : Fin 1 → M) = fN ∘ (![ιN p] : Fin 1 → N) := by
+    · rintro p φ ⟨h1, h2⟩
+      obtain ⟨G, hG, hp⟩ := hex p
+      exact (hneg G hG φ).1 (h2 G hG hp) (h1 G hG hp)
+  · intro L U M N _ _ _ fM fN P Φ ιM ιN hι GenM GenN SatM SatN neg φ ψ hex hneg hM hN p
+    rintro ⟨h1, h2⟩
+    have a := (fM.map_formula ψ ![ιM p])
+    have b := (fN.map_formula ψ ![ιN p])
+    have e : (fM ∘ ![ιM p]) = (fN ∘ ![ιN p]) := by
       funext i
-      have hi : i = 0 := Subsingleton.elim _ _
-      subst i
-      simpa using he p
-    have hv := (fM.map_formula ψ ![ιM p]).mpr ((hM p).mp h)
-    rw [eqv] at hv
-    have h'' := (hN p).mpr ((fN.map_formula ψ ![ιN p]).mp hv)
-    obtain ⟨G, hG, hp⟩ := hg p
-    exact (hn G hG).mp (h' G hG hp) (h'' G hG hp)
-  · rintro p X ⟨⟨D, hD, h⟩, ⟨E, hE, h'⟩⟩
-    obtain ⟨G, hp, hd, he⟩ := joint CohenCond D E hD hE p
-    exact h' G he hp (h G hd hp)
+      have : i = 0 := Subsingleton.elim _ _
+      subst this
+      simpa using hι p
+    rw [e] at a
+    have h3 : SemForces GenN SatN p φ := (hN p).2 (b.1 (a.2 ((hM p).1 h1)))
+    obtain ⟨G, hG, hp⟩ := hex p
+    exact (hneg G hG).1 (h2 G hG hp) (h3 G hG hp)
+  · intro R p
+    obtain ⟨G, hp, hF, hG⟩ := OMA_H_S.gen
+      (fun n => {q : CohenCond | ∃ i, ∃ hi : i < q.bits.length, q.bits[i] ≠ R n i})
+      (fun n s => by
+        refine ⟨⟨s.bits ++ [!(R n s.bits.length)]⟩, List.prefix_append _ _,
+          s.bits.length, by simp, ?_⟩
+        simp) p
+    refine ⟨G, hp, hF, fun i hi => OMA_H_S.real hF hp i hi, fun n h => ?_⟩
+    obtain ⟨q, hq, i, hi, hne⟩ := hG n
+    apply hne
+    rw [← OMA_H_S.real hF hq i hi, h]
+  · rintro p X ⟨⟨D1, d1, f1⟩, ⟨D2, d2, f2⟩⟩
+    obtain ⟨G, hp, g1, g2⟩ := OMA_H_S.two D1 D2 d1 d2 p
+    exact f2 G g2 hp (f1 G g1 hp)
+  · intro U hU p
+    by_cases h : ∃ q : CohenCond, q ≤ p ∧
+        ∀ x : ℕ → Bool, (∀ i (hi : i < q.bits.length), x i = q.bits[i]) → x ∈ U
+    · obtain ⟨q, hq, hc⟩ := h
+      refine ⟨q, hq, Or.inl ⟨fun _ => Set.univ, fun _ s => ⟨s, le_refl s, trivial⟩, ?_⟩⟩
+      intro G hG hqG
+      exact hc _ (fun i hi => OMA_H_S.real hG.1 hqG i hi)
+    · refine ⟨p, le_refl p, Or.inr ⟨fun n => {q | n ≤ q.bits.length}, fun n s => ?_, ?_⟩⟩
+      · exact ⟨⟨s.bits ++ List.replicate n false⟩, List.prefix_append _ _, by simp⟩
+      intro G hG hpG hx
+      obtain ⟨I, u, hu, hsub⟩ := isOpen_pi_iff.1 hU _ hx
+      obtain ⟨q, hq, hlen⟩ := hG.2 (I.sup id + 1)
+      have hlen' : I.sup id + 1 ≤ q.bits.length := hlen
+      obtain ⟨r, hr, h1, h2⟩ := hG.1.2.2 hpG hq
+      apply h
+      refine ⟨r, h1, fun x hxr => hsub ?_⟩
+      intro a ha
+      have ha' : a ≤ I.sup id := Finset.le_sup (f := id) ha
+      have haq : a < q.bits.length := by omega
+      have har : a < r.bits.length :=
+        lt_of_lt_of_le haq (List.IsPrefix.length_le (show q.bits <+: r.bits from h2))
+      have : x a = cohenReal G a := by
+        rw [hxr a har, OMA_H_S.real hG.1 hr a har]
+      rw [this]
+      exact (hu a ha).2

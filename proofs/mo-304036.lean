@@ -1,116 +1,111 @@
 import OMAStatements.S_mo_304036
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_304036
 
-theorem expand {R : Type} [CommRing R] {n i : ℕ} (M : Matrix (Fin i) (Fin n) R)
-    (X : Matrix (Fin n) (Fin i) R) :
-    (M * X).det = ∑ f : Fin i → Fin n, (∏ a, M a (f a)) * (X.submatrix f id).det := by
-  have h1 : M * X = fun a => ∑ b, M a b • X b := by
-    funext a c
+lemma pl_mul {R : Type} [CommRing R] {n : ℕ} (m g : Matrix (Fin n) (Fin n) R) (i : ℕ) (hi : i ≤ n)
+    (I : Fin i → Fin n) :
+    pl (m * g) i hi I = ∑ f : Fin i → Fin n, (∏ a, m (I a) (f a)) * pl g i hi f := by
+  have h1 : (m * g).submatrix I (Fin.castLE hi) =
+      fun a => ∑ k : Fin n, m (I a) k • (fun j => g k (Fin.castLE hi j)) := by
+    funext a j
     simp [Matrix.mul_apply, Finset.sum_apply]
-  change Matrix.detRowAlternating (M * X) = _
+  have h2 := (Matrix.detRowAlternating (R := R) (n := Fin i)).toMultilinearMap.map_sum
+    (fun (a : Fin i) (k : Fin n) => m (I a) k • (fun j : Fin i => g k (Fin.castLE hi j)))
+  unfold pl
   rw [h1]
-  change Matrix.detRowAlternating.toMultilinearMap (fun a => ∑ b, M a b • X b) = _
-  rw [MultilinearMap.map_sum]
-  refine Finset.sum_congr rfl (fun f _ => ?_)
-  rw [MultilinearMap.map_smul_univ]
-  rfl
+  refine h2.trans (Finset.sum_congr rfl fun f _ => ?_)
+  exact (Matrix.detRowAlternating (R := R) (n := Fin i)).toMultilinearMap.map_smul_univ
+    (fun a => m (I a) (f a)) (fun a j => g (f a) (Fin.castLE hi j))
 
+lemma upper {R : Type} [CommRing R] {n : ℕ} (b : Matrix (Fin n) (Fin n) R)
+    (H : ∀ (i : ℕ) (hi : i ≤ n), ∃ c : Rˣ, ∀ I : Fin i → Fin n,
+      pl b i hi I = (c : R) * pl (1 : Matrix (Fin n) (Fin n) R) i hi I)
+    (l j : Fin n) (hjl : j < l) : b l j = 0 := by
+  obtain ⟨c, hc⟩ := H l.val l.2.le
+  set e : Fin l.val → Fin n := Fin.castLE l.2.le with he
+  have einj : Function.Injective e := Fin.castLE_injective _
+  have hdet : (b.submatrix e e).det = c := by
+    have := hc e
+    unfold pl at this
+    rw [← he, Matrix.submatrix_one _ einj, Matrix.det_one, mul_one] at this
+    exact this
+  let v : Fin l.val → R := fun k => b l (e k)
+  have hcr : Matrix.cramer (b.submatrix e e).transpose v = 0 := by
+    funext r
+    rw [Matrix.cramer_transpose_apply]
+    have h1 := hc (Function.update e r l)
+    have h2 : pl (1 : Matrix (Fin n) (Fin n) R) l.val l.2.le (Function.update e r l) = 0 := by
+      apply Matrix.det_eq_zero_of_row_eq_zero r
+      intro k
+      have : l ≠ e k := by
+        intro h
+        have h3 := congrArg Fin.val h
+        have h4 := k.2
+        simp [he] at h3
+        omega
+      simp [Matrix.one_apply, ← he, this]
+    rw [h2, mul_zero] at h1
+    have h3 : (b.submatrix e e).updateRow r v = b.submatrix (Function.update e r l) e := by
+      ext x y
+      by_cases hx : x = r
+      · subst hx; simp [v]
+      · simp [hx]
+    rw [h3]
+    exact h1
+  have h5 := Matrix.mulVec_cramer (b.submatrix e e).transpose v
+  rw [hcr, Matrix.mulVec_zero, Matrix.det_transpose, hdet] at h5
+  have h6 := congrFun h5 ⟨j.val, hjl⟩
+  have h7 : (c : R) * b l j = 0 := by
+    simpa [v, he] using h6.symm
+  exact (Units.mul_right_eq_zero c).1 h7
+
+end OMA_Helpers
+
+open OMA.S_mo_304036 in
 theorem OMA.solution : type_of% @OMA.S_mo_304036.main := by
   intro R _ n g h hg hh
   constructor
   · intro H
-    set b := h⁻¹ * g with hb
-    have hgb : g = h * b := by
-      rw [hb, Matrix.mul_nonsing_inv_cancel_left _ _ hh]
-    refine ⟨b, ?_, ?_, hgb⟩
-    swap
-    · rw [hb, Matrix.det_mul]
-      exact (Matrix.isUnit_nonsing_inv_det _ hh).mul hg
-    intro l j hjl
-    have hi : j.val + 1 ≤ n := j.isLt
-    obtain ⟨c, hc⟩ := H (j.val + 1) hi
-    set e : Fin (j.val + 1) → Fin n := Fin.castLE hi with he
-    have key : ∀ J : Fin (j.val + 1) → Fin n,
-        (b.submatrix J e).det = (c : R) * ((1 : Matrix (Fin n) (Fin n) R).submatrix J e).det := by
-      intro J
-      have e1 : b.submatrix J e = (h⁻¹.submatrix J id) * (g.submatrix id e) := by
-        rw [hb]
-        ext a d
-        simp [Matrix.mul_apply]
-      have e2 : (1 : Matrix (Fin n) (Fin n) R).submatrix J e
-          = (h⁻¹.submatrix J id) * (h.submatrix id e) := by
-        rw [← Matrix.nonsing_inv_mul h hh]
-        ext a d
-        simp [Matrix.mul_apply]
-      rw [e1, e2, expand, expand, Finset.mul_sum]
-      refine Finset.sum_congr rfl (fun f _ => ?_)
-      have := hc f
-      simp only [OMA.S_mo_304036.pl] at this
-      rw [Matrix.submatrix_submatrix, Matrix.submatrix_submatrix]
-      simp only [Function.id_comp, Function.comp_id]
-      rw [this]
+    refine ⟨h⁻¹ * g, ?_, ?_, ?_⟩
+    · apply OMA_Helpers.upper
+      intro i hi
+      obtain ⟨c, hc⟩ := H i hi
+      refine ⟨c, fun I => ?_⟩
+      rw [← Matrix.nonsing_inv_mul h hh, OMA_Helpers.pl_mul, OMA_Helpers.pl_mul, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun f _ => ?_
+      rw [hc f]
       ring
-    set A := b.submatrix e e with hA
-    have hAdet : A.det = c := by
-      have h1 : (1 : Matrix (Fin n) (Fin n) R).submatrix e e = 1 :=
-        Matrix.submatrix_one e (Fin.castLE_injective hi)
-      rw [hA, key e, h1, Matrix.det_one, mul_one]
-    set r : Fin (j.val + 1) → R := fun d => b l (e d) with hr
-    have hzero : A.transpose.cramer r = 0 := by
-      funext k
-      rw [Matrix.cramer_transpose_apply]
-      have e3 : A.updateRow k r = b.submatrix (Function.update e k l) e := by
-        ext a d
-        by_cases hak : a = k
-        · subst hak
-          simp [hr]
-        · simp [hA, Matrix.updateRow_ne hak, Function.update_of_ne hak]
-      have e4 : ((1 : Matrix (Fin n) (Fin n) R).submatrix (Function.update e k l) e).det = 0 := by
-        refine Matrix.det_eq_zero_of_row_eq_zero k (fun d => ?_)
-        have hne : l ≠ e d := by
-          intro hh'
-          have h2 : l.val = d.val := by rw [hh']; simp [he]
-          have h3 := d.isLt
-          have h4 : j.val < l.val := hjl
-          omega
-        rw [Matrix.submatrix_apply, Function.update_self]
-        exact Matrix.one_apply_ne hne
-      rw [e3, key, e4, mul_zero]
-      rfl
-    have h5 := Matrix.mulVec_cramer A.transpose r
-    rw [hzero, Matrix.mulVec_zero, Matrix.det_transpose, hAdet] at h5
-    have h6 : r = 0 := by
-      have h7 := congrArg (fun v => (c⁻¹ : Rˣ).val • v) h5.symm
-      simpa [smul_smul] using h7
-    have h8 := congrFun h6 (Fin.last j.val)
-    have h9 : e (Fin.last j.val) = j := by
-      apply Fin.ext
-      simp [he]
-    simpa [hr, h9] using h8
-  · rintro ⟨b, hb, hbd, hgb⟩ i hi
-    set e : Fin i → Fin n := Fin.castLE hi with he
-    have tri : b.BlockTriangular id := fun l j hjl => hb l j hjl
-    have hdet : IsUnit (b.submatrix e e).det := by
-      have t2 : (b.submatrix e e).BlockTriangular id :=
-        fun a d had => hb (e a) (e d) (show e d < e a from had)
-      rw [Matrix.det_of_upperTriangular t2]
-      rw [Matrix.det_of_upperTriangular tri, IsUnit.prod_univ_iff] at hbd
-      exact IsUnit.prod_univ_iff.2 (fun a : Fin i => hbd (e a))
-    refine ⟨hdet.unit, fun I => ?_⟩
-    have e1 : g.submatrix I e = h.submatrix I e * b.submatrix e e := by
-      rw [hgb]
-      ext a d
+    · rw [Matrix.det_mul]
+      exact (Matrix.isUnit_nonsing_inv_det h hh).mul hg
+    · rw [← Matrix.mul_assoc, Matrix.mul_nonsing_inv h hh, Matrix.one_mul]
+  · rintro ⟨b, hb, hbu, rfl⟩ i hi
+    have hd : b.det = ∏ k, b k k := Matrix.det_of_upperTriangular (fun l j hlj => hb l j hlj)
+    have hd2 : (b.submatrix (Fin.castLE hi) (Fin.castLE hi)).det =
+        ∏ k, b.submatrix (Fin.castLE hi) (Fin.castLE hi) k k := by
+      apply Matrix.det_of_upperTriangular
+      intro l j hlj
+      have h1 : j.val < l.val := hlj
+      exact hb _ _ h1
+    have hu : IsUnit (b.submatrix (Fin.castLE hi) (Fin.castLE hi)).det := by
+      rw [hd2]
+      rw [hd] at hbu
+      rw [IsUnit.prod_univ_iff] at hbu ⊢
+      exact fun k => hbu _
+    refine ⟨hu.unit, fun I => ?_⟩
+    have hm : (h * b).submatrix I (Fin.castLE hi) =
+        h.submatrix I (Fin.castLE hi) * b.submatrix (Fin.castLE hi) (Fin.castLE hi) := by
+      ext a j
       simp only [Matrix.submatrix_apply, Matrix.mul_apply]
       symm
-      refine Fintype.sum_of_injective e (Fin.castLE_injective hi) _ _ (fun m hm => ?_) (fun _ => rfl)
-      have hmi : i ≤ m.val := by
-        by_contra hlt
-        exact hm ⟨⟨m.val, by omega⟩, by apply Fin.ext; simp [he]⟩
-      have : e d < m := by
-        have := d.isLt
-        simp only [he, Fin.lt_def, Fin.val_castLE]
-        omega
-      rw [hb _ _ this, mul_zero]
-    simp only [OMA.S_mo_304036.pl, ← he]
-    rw [e1, Matrix.det_mul, IsUnit.unit_spec, mul_comm]
+      refine Fintype.sum_of_injective (Fin.castLE hi) (Fin.castLE_injective hi) _ _ ?_ ?_
+      · intro k hk
+        rw [hb k _ ?_, mul_zero]
+        by_contra hcon
+        have h1 : k.val ≤ j.val := not_lt.1 hcon
+        exact hk ⟨⟨k.val, lt_of_le_of_lt h1 j.2⟩, rfl⟩
+      · intro k; rfl
+    unfold pl
+    rw [hm, Matrix.det_mul, mul_comm]
+    rfl

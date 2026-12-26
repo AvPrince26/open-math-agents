@@ -7,11 +7,9 @@ import { info } from "@/components/ProfileView";
 import { getProblem, settledEntry } from "@/lib/catalog";
 import { dayT, fit, N, num, ta, tr, tx } from "@/lib/i18n";
 import { sentences } from "@/lib/opswords";
-import { followSwitch } from "@/lib/followcore";
 import { statementUnderReview } from "@/lib/outcome";
 import { profileStats, topBars } from "@/lib/profilestats";
 import Footprint from "@/components/Footprint";
-import { mailReady } from "@/lib/accountmail";
 import { texPlain } from "@/lib/texplain";
 import { pendingFor } from "@/lib/queueplace";
 import { submissionMeaning, type PublishedPr } from "@/lib/submissions";
@@ -20,17 +18,21 @@ import { parseStep } from "@/lib/steps";
 import { plain, PLANNED_ROUND, saysFile, type Bit } from "@/lib/waitcore";
 import Shortened from "@/components/Shortened";
 import WithdrawFile from "@/components/WithdrawFile";
+import WorkAnchor from "@/components/WorkAnchor";
 import Refused from "@/components/Refused";
 import { refusal, whyOn } from "@/lib/refusal";
 import { isLate, type Work } from "@/lib/work";
 import { isSaid, SAID } from "@/lib/withdrawcore";
 import { withdrawOn } from "@/lib/workflag";
+import WaitingLine from "@/components/WaitingLine";
+import { waitingCounts, waitingOn } from "@/lib/waitingcore";
 import {
   boardNames, clock, countedAt, DESK_STATES, duration, fileLabel, fillDays, GROUP_KEYS, GROUPS, joinDesks, median, NO_DESK, openedAt, placeOf, pointsBy, proofPage, proofRows, reasonCounts,
   SHOWS, sitePlace, streaks, UNLISTED, waitCtx, waitingOf, waitText, type DeskState, type Group, type ProofRow, type Show, type SiteFile, type Waiting,
 } from "@/lib/workcore";
 
-/** The work of a signed-in person, from its data (lib/work.ts). Whose page it is, the way out and the settings are in app/account/work/page.tsx. */
+/** The work of a signed-in person, from its data (lib/work.ts), drawn as a public profile is (components/ProfileTabs.tsx): the figures in the column
+ * under the name, then a row of tabs that shows one part at a time. Whose page it is, the way out, "•••" and the settings are in app/account/work/page.tsx. */
 const n = (x: number) => x.toLocaleString("en-US");
 const s1 = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
 const dayOf = (iso: string | number) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -180,6 +182,14 @@ function RankSvg({ days, ranks, people, W, H }: { days: string[]; ranks: number[
 
 const Kpi = ({ v, l }: { v: ReactNode; l: string | ReturnType<typeof tx> }) => <div className="kpi"><div className="n" {...(typeof v === "string" && /[a-z\d]/.test(v) ? fit(v, FIGURES) : { children: v })} /><div className="l" {...(typeof l === "string" ? fit(l, LABELS) : l)} /></div>;
 
+/** The same in the column beside the tabs (.pt-figs, as on a public profile). `head`: what the number is, when its label only says how it is counted. */
+const Fig = ({ v, l, head }: { v: string; l: string; head?: string }) => <div>
+  <dt>{head ? <><span {...tx(head)} /><small {...fit(l, LABELS)} /></> : <span {...fit(l, LABELS)} />}</dt>
+  <dd {...(/[a-z\d]/.test(v) ? fit(v, FIGURES) : { children: v })} />
+</div>;
+/** The tabs, each with the part it opens (the id of its first section). What is not here is under "•••" in the page's head. */
+const TABS = [["done", N("Overview")], ["waiting", N("Waiting")], ["proofs", N("Proofs")], ["desk", N("Desk")]] as const;
+
 /** The map has no steps: they, and repeats, are not sent to the browser (nearly half of the proofs). */
 const onMap = (ids: string[]) => [...new Set(ids)].filter((id) => !parseStep(id));
 
@@ -311,44 +321,48 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
   const count = (k: Show) => (k === "all" ? all.length : all.filter((r) => r.show === k).length);
   const unread = [!list ? "open pull requests" : "", !w.profile.ok || !w.profile.value.complete ? "credited proofs" : "", !w.subs.ok ? "pull requests" : !w.subs.value.ledger ? "merged pull requests" : "", mine ? "" : "site files", late && !w.others.ok ? "other pull requests" : ""].filter(Boolean);
   const sent = mine ? mine.counts.waiting + mine.counts.landed + mine.counts.rejected + mine.counts.parked + (mine.counts.withdrawn ?? 0) : 0;
+  // (PROFILE_WAITING) the person's own site files for the line under the figures: those waiting, and the merged ones whose credit is
+  // on its way or on hold (their own page says both, whatever the public profile shows). A file a checking server already
+  // accepted and that waits for its copy on main is not said to be without a verdict: it is left out of the count.
+  const checked = mine?.waiting.filter((f) => (f as { mirrorPending?: boolean }).mirrorPending).length ?? 0;
+  const ownSite: [number, number, number] | null = mine ? [Math.max(0, mine.counts.waiting - checked), mine.counts.owed, mine.counts.held] : null;
   const back = withdrawOn(), mayGo = new Map(back ? mine?.waiting.map((f) => [`s${f.seq}`, f]) : []);
   const desk = w.desk.ok || w.bio.ok ? joinDesks(w.desk.ok ? w.desk.value : NO_DESK, w.bio.ok ? w.bio.value : NO_DESK) : null;
   const sessions = desk ? Object.values(desk.counts).reduce((a, b) => a + b, 0) : 0;
 
+  // The part that is open on arrival: the list whose filter or page was asked for, the site files after a withdrawal, else the first.
+  // (The address's "#..." never reaches the server: app/globals.css opens the part it names, then components/WorkAnchor.tsx.)
+  const first = q.show !== undefined || q.page !== undefined ? "proofs" : back && isSaid(q.withdraw) ? "waiting" : "done";
+  const on = (k: string, cls = "") => (k === first ? `${cls} on`.trim() : cls || undefined);
   // Nothing at all under this name yet: what to do first, instead of empty charts.
   const begin = w.profile.ok && w.profile.value.complete && !proofs.length && !points && !extra.length && !waiting.length && !sent && !sessions && !p?.events.length;
 
   return (
     <>
-      <div className="kpis">
-        <Kpi v={known ? n(points) : "—"} l={!known ? late ? "points, still being read" : "points, not known just now" : [part ? late ? "points, still being read" : "points, from what could be read just now" : "points", extraPoints > 0 && `${n(extraPoints)} of them compensation`, held > 0 && `and ${n(held)} more on hold`].filter(Boolean).join(", ")} />
-        <Kpi v={at.place ? `${at.about ? "~" : ""}#${n(at.place)}` : "—"} l={at.place ? `${at.of ? `of ${n(at.of)} ` : ""}by points` : at.place === 0 ? points > 0 || part || !(read || onBoard) ? late ? "by points, still being read" : "place not known just now" : "no place yet: no points" : at.past ? "after the first 500 by points" : late ? "by points, still being read" : "place unavailable"} />
-        <Kpi v={read ? n(proofs.length) : "—"} l={part ? "credited proofs read so far: some are missing" : "credited proofs (a later duplicate gives 0 points)"} />
-        <Kpi v={list && w.subs.ok ? n(waiting.length - fix.length) : "—"} l="pull requests waiting, titled with a problem id" />
-        <Kpi v={mine ? n(mine.counts.waiting) : "—"} l="site files waiting" />
-        <Kpi v={list && w.subs.ok ? n(fix.length) : "—"} l="rejected, still open" />
-      </div>
+      <aside>
+        <dl className="pt-figs">
+          <Fig head="Board position" v={at.place ? `${at.about ? "~" : ""}#${n(at.place)}` : "—"} l={at.place ? `${at.of ? `of ${n(at.of)} ` : ""}by points` : at.place === 0 ? points > 0 || part || !(read || onBoard) ? late ? "by points, still being read" : "place not known just now" : "no place yet: no points" : at.past ? "after the first 500 by points" : late ? "by points, still being read" : "place unavailable"} />
+          <Fig v={known ? n(points) : "—"} l={!known ? late ? "points, still being read" : "points, not known just now" : [part ? late ? "points, still being read" : "points, from what could be read just now" : "points", extraPoints > 0 && `${n(extraPoints)} of them compensation`, held > 0 && `and ${n(held)} more on hold`].filter(Boolean).join(", ")} />
+          <Fig v={read ? n(proofs.length) : "—"} l={part ? "credited proofs read so far: some are missing" : "credited proofs (a later duplicate gives 0 points)"} />
+          <Fig v={list && w.subs.ok ? n(waiting.length - fix.length) : "—"} l="pull requests waiting, titled with a problem id" />
+          <Fig v={mine ? n(mine.counts.waiting) : "—"} l="site files waiting" />
+          <Fig v={list && w.subs.ok ? n(fix.length) : "—"} l="rejected, still open" />
+        </dl>
+        {waitingOn() && <WaitingLine w={waitingCounts(list && w.subs.ok ? items : [], ownSite)} href="#waiting" />}
+        <AsOf at={countedAt(w)} />
+        {apart.length > 0 && <p className="sub" {...tx("Also on the board as {names}: the name was typed another way there, and is counted apart.", { names: apart.map((r) => `@${r.handle} (${n(r.points)})`).join(", ") })} />}
+      </aside>
 
-      <AsOf at={countedAt(w)} />
-      {apart.length > 0 && <p className="sub" {...tx("Also on the board as {names}: the name was typed another way there, and is counted apart.", { names: apart.map((r) => `@${r.handle} (${n(r.points)})`).join(", ") })} />}
-
-      {w.shortened?.ok && <Shortened s={w.shortened.value} />}
-
-      <nav className="section-links" {...ta("aria-label", "Sections")}>
-        <a className="btn" href="#done" {...tx(begin ? "Begin" : "What you did")} />
-        <a className="btn" href="#waiting" {...tx("Waiting")} />
-        <a className="btn" href="#proofs" {...tx("All your proofs")} />
-        <a className="btn" href="#queue" {...tx("The queue")} />
-        <a className="btn" href="#desk" {...tx("Desk sessions")} />
-        <a className="btn" href="#data" {...tx("Your data")} />
-        {mailReady() && <a className="btn" href="#email" {...tx("Email")} />}
-        <Link className="btn" href={`/a/${encodeURIComponent(h)}`} {...tx("Public profile")} />
-        <a className="btn" href="/track" {...tx("Track submission")} />
-        {followSwitch() && <a className="btn" href="/account/following" {...tx("Following")} />}
+      <div className="pt-main">
+      <nav className="pt-tabs" id="tabs" {...ta("aria-label", "Sections")}>
+        {TABS.map(([k, label]) => <a key={k} href={`#${k}`} aria-current={k === first ? "page" : undefined}><span {...tx(k === "done" && begin ? "Begin" : label)} /></a>)}
       </nav>
       {late && <p className="sub" role="status" {...tx("Some parts are still loading. They fill in by themselves.")} />}
+      {w.shortened?.ok && <Shortened s={w.shortened.value} />}
 
-      <section id="done" className="profile-list">
+      {/* One part at a time (app/globals.css .pt-parts; components/WorkAnchor.tsx): the one the address names, else `first`. */}
+      <div className="pt-parts">
+      <section id="done" className={on("done", "profile-list")}>
         {begin ? <div className="panel">
           <h2 {...tx("Welcome")} />
           <p {...tx("No proof is credited to @{handle} yet. To begin:", { handle: h })} />
@@ -427,6 +441,12 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
         </>}
       </section>
 
+      <div className={on("waiting")}>
+      <nav className="profile-filters" {...ta("aria-label", "Lists")}>
+        <a href="#waiting" {...tx("Pull requests")} />
+        <a href="#site-files" {...tx("Files sent through the site")} />
+        <a href="#queue" {...tx("The queue")} />
+      </nav>
       <section id="waiting" className="panel profile-list">
         <h2 {...tx("Pull requests waiting")} />
         {!list ? <Stopped /> : !w.subs.ok ? <Missing what="Your pull requests" /> : <>
@@ -486,6 +506,23 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
           </>}
       </section>
 
+      <section id="queue" className="profile-list">
+        <h2 {...tx("The whole queue")} />
+        <div className="kpis">
+          <Kpi v={list ? n(inLine) : "—"} l={list ? `pull requests in line for a verdict at ${clock(list.at)}` : "pull requests in line for a verdict"} />
+          <Kpi v={list?.queue.perHour != null ? n(list.queue.perHour) : "—"} l={list ? `verdicts in the hour before ${clock(list.at)}` : "verdicts in an hour: the queue list has stopped updating"} />
+          <Kpi v={list && inLine ? `${n(mineInLine)} (${(100 * mineInLine / inLine).toFixed(mineInLine / inLine < 0.1 ? 1 : 0)}%)` : "—"} l="of that line are yours" />
+          <Kpi v={line ? n(line.total) : "—"} l="site files waiting" />
+          <Kpi v={line?.total && mine ? `${(100 * mine.counts.waiting / line.total).toFixed(1)}%` : "—"} l="of the site files are yours" />
+        </div>
+        {hours ? <figure className="pchart">
+          <figcaption><h3 className="ph" {...tx("Site files decided per hour")} /><p className="sub" {...tx("Last 24 whole hours, UTC: {merged} merged (blue) and {rejected} rejected (grey), everyone together.", { merged: hours.reduce((a, b) => a + b.landed, 0), rejected: hours.reduce((a, b) => a + b.rejected, 0) })} /></figcaption>
+          <Stack label="Files sent through the site, merged and rejected per hour, last 24 hours" bars={hours.map((b) => ({ key: b.hour, tick: `${b.hour.slice(11)}h`, main: b.landed, rest: b.rejected, title: `${b.hour.slice(11)}:00 UTC: ${n(b.landed)} merged, ${n(b.rejected)} rejected` }))} />
+        </figure> : <Missing what="The pace of the site queue" />}
+      </section>
+      </div>
+
+      <div className={on("proofs")}>
       <section id="proofs" className="panel profile-list">
         <h2 {...tx("All your proofs")} />
         <p className="sub" {...tx("Everything you sent, newest first. Pull requests closed without a merge are not kept.")} />
@@ -504,23 +541,9 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
       </section>
 
       <Compensations rows={extra} />
+      </div>
 
-      <section id="queue" className="profile-list">
-        <h2 {...tx("The whole queue")} />
-        <div className="kpis">
-          <Kpi v={list ? n(inLine) : "—"} l={list ? `pull requests in line for a verdict at ${clock(list.at)}` : "pull requests in line for a verdict"} />
-          <Kpi v={list?.queue.perHour != null ? n(list.queue.perHour) : "—"} l={list ? `verdicts in the hour before ${clock(list.at)}` : "verdicts in an hour: the queue list has stopped updating"} />
-          <Kpi v={list && inLine ? `${n(mineInLine)} (${(100 * mineInLine / inLine).toFixed(mineInLine / inLine < 0.1 ? 1 : 0)}%)` : "—"} l="of that line are yours" />
-          <Kpi v={line ? n(line.total) : "—"} l="site files waiting" />
-          <Kpi v={line?.total && mine ? `${(100 * mine.counts.waiting / line.total).toFixed(1)}%` : "—"} l="of the site files are yours" />
-        </div>
-        {hours ? <figure className="pchart">
-          <figcaption><h3 className="ph" {...tx("Site files decided per hour")} /><p className="sub" {...tx("Last 24 whole hours, UTC: {merged} merged (blue) and {rejected} rejected (grey), everyone together.", { merged: hours.reduce((a, b) => a + b.landed, 0), rejected: hours.reduce((a, b) => a + b.rejected, 0) })} /></figcaption>
-          <Stack label="Files sent through the site, merged and rejected per hour, last 24 hours" bars={hours.map((b) => ({ key: b.hour, tick: `${b.hour.slice(11)}h`, main: b.landed, rest: b.rejected, title: `${b.hour.slice(11)}:00 UTC: ${n(b.landed)} merged, ${n(b.rejected)} rejected` }))} />
-        </figure> : <Missing what="The pace of the site queue" />}
-      </section>
-
-      <section id="desk" className="profile-list">
+      <section id="desk" className={on("desk", "profile-list")}>
         <h2 {...tx("Desk sessions")} />
         <p className="sub" {...tx("One session is one problem taken by an agent. The desk does not check names, so a session someone else opened under yours counts here too.")} />
         {(!w.desk.ok || !w.bio.ok) && <Missing what={!w.desk.ok && !w.bio.ok ? "Your desk sessions" : w.bio.ok ? "Your sessions on the main desk" : "Your sessions on the biology desk"} />}
@@ -559,11 +582,14 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
         </>}
       </section>
 
-      <section id="data" className="panel profile-list">
+      <section id="data" className={on("data", "panel profile-list")}>
         <h2 {...tx("Your data")} />
-        <p {...tx("Everything above, in one file. Site files and desk sessions can be 2 minutes old.")} />
+        <p {...tx("Everything on this page, in one file. Site files and desk sessions can be 2 minutes old.")} />
         <p><a className="btn primary" href="/account/export" download {...tx("Download JSON")} /> <a className="btn" href="/account/export?format=csv" download {...tx("Download CSV")} /></p>
       </section>
+      </div>
+      </div>
+      <WorkAnchor />
     </>
   );
 }
@@ -574,7 +600,7 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
  */
 export function WorkConfirm({ handle, changed }: { handle: string; changed: boolean }) {
   return (
-    <div className="prose account-note">
+    <div className="pt-main prose account-note">
       {changed
         ? <p {...tx("GitHub says your account is no longer called @{handle}, so nothing is shown under that name. Log in with GitHub to continue with the new one.", { handle })} />
         : <p {...tx("GitHub did not confirm that @{handle} is still your name, so nothing is shown yet. Try again in a few minutes, or log in with GitHub now.", { handle })} />}

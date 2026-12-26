@@ -1,104 +1,91 @@
 import OMAStatements.S_mo_83193
+import Mathlib
 
 open Module Submodule
-open OMA.S_mo_83193
+
+namespace OMA_Helpers
+
+theorem fr {K V U : Type} [Field K] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
+    [AddCommGroup U] [Module K U] (f : V →ₗ[K] U) (C W : Submodule K V) (hW : W ≤ C)
+    (h : ∀ x ∈ C, f x = 0 ↔ x ∈ W) :
+    finrank K (C.map f) + finrank K W = finrank K C := by
+  have h1 := LinearMap.finrank_range_add_finrank_ker (f.domRestrict C)
+  have h2 : LinearMap.ker (f.domRestrict C) = W.comap C.subtype := by
+    ext x
+    simpa using h x.1 x.2
+  rw [LinearMap.range_domRestrict, h2, (Submodule.comapSubtypeEquivOfLe hW).finrank_eq] at h1
+  exact h1
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_83193.main := by
-  intro K V _ _ _ _ A B W hA hB hdim
+  intro K V _ _ _ _ A B W hA hB hd
   constructor
-  · set S := A ⊓ B with hS
-    set T := A ⊔ B with hT
-    obtain ⟨D, hD⟩ := Submodule.exists_isCompl T
-    have hWS : W ≤ S := le_inf hA hB
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq A B
-    have h2 := Submodule.finrank_add_eq_of_isCompl hD
-    have h3 := Submodule.finrank_quotient_add_finrank (W.comap S.subtype)
-    have h4 : finrank K (W.comap S.subtype) = finrank K W :=
-      (Submodule.comapSubtypeEquivOfLe hWS).finrank_eq
-    have hq : finrank K (S ⧸ W.comap S.subtype) = finrank K D := by
-      rw [← hS, ← hT] at h1; omega
-    let f : (S ⧸ W.comap S.subtype) ≃ₗ[K] D := LinearEquiv.ofFinrankEq _ _ hq
-    let g : S →ₗ[K] D := f.toLinearMap ∘ₗ (W.comap S.subtype).mkQ
-    have hST : S ≤ T := inf_le_left.trans le_sup_left
-    obtain ⟨g', hg'⟩ := LinearMap.exists_extend (p := S.comap T.subtype)
-      (g ∘ₗ (Submodule.comapSubtypeEquivOfLe hST).toLinearMap)
-    let ψ : V →ₗ[K] V := D.subtype ∘ₗ g' ∘ₗ T.projectionOnto D hD
-    have hψD : ∀ v, ψ v ∈ D := fun v => (g' _).2
-    have hψ0 : ∀ v ∈ D, ψ v = 0 := by
-      intro v hv
-      have : T.projectionOnto D hD v = 0 := (Submodule.projectionOnto_apply_eq_zero_iff hD).mpr hv
-      simp [ψ, this]
-    have hψS : ∀ s : S, ψ s = (g s : V) := by
-      intro s
-      have hs : (s : V) ∈ T := hST s.2
-      have p : T.projectionOnto D hD (s : V) = ⟨s, hs⟩ :=
-        Submodule.projectionOnto_apply_left hD ⟨s, hs⟩
-      have := LinearMap.congr_fun hg' ⟨⟨s, hs⟩, s.2⟩
-      simp only [LinearMap.comp_apply, Submodule.subtype_apply] at this
-      change (g' (T.projectionOnto D hD (s : V)) : V) = _
-      rw [p, this]
-      rfl
-    have hψψ : ∀ v, ψ (ψ v) = 0 := fun v => hψ0 _ (hψD v)
-    have hgW : ∀ s : S, g s = 0 ↔ (s : V) ∈ W := by
-      intro s
-      simp only [g, LinearMap.comp_apply, LinearEquiv.coe_coe, map_eq_zero_iff _ f.injective,
-        Submodule.mkQ_apply, Submodule.Quotient.mk_eq_zero, Submodule.mem_comap,
-        Submodule.subtype_apply]
-    have hψW : ∀ w ∈ W, ψ w = 0 := by
-      intro w hw
-      have := hψS ⟨w, hWS hw⟩
-      rw [(hgW ⟨w, hWS hw⟩).mpr hw] at this
-      exact this
+  · obtain ⟨C, hC⟩ := Submodule.exists_isCompl (A ⊔ B)
+    have hC0 : ∀ x ∈ C, x ∈ A ⊔ B → x = 0 := fun x h1 h2 =>
+      (Submodule.disjoint_def.1 hC.disjoint) x h2 h1
+    have hWI : W ≤ A ⊓ B := le_inf hA hB
+    have hker : ∀ x ∈ A ⊓ B, (W ⊔ C).mkQ x = 0 ↔ x ∈ W := by
+      intro x hx
+      rw [Submodule.mkQ_apply, Submodule.Quotient.mk_eq_zero]
+      constructor
+      · intro h
+        obtain ⟨w, hw, c, hc, rfl⟩ := Submodule.mem_sup.1 h
+        have hw' : w ∈ A ⊔ B := Submodule.mem_sup_left (hA hw)
+        have hx' : w + c ∈ A ⊔ B := Submodule.mem_sup_left hx.1
+        have : c = 0 := hC0 c hc ((Submodule.add_mem_iff_right _ hw').1 hx')
+        simpa [this] using hw
+      · exact fun h => Submodule.mem_sup_left h
+    have h1 := OMA_Helpers.fr (W ⊔ C).mkQ (A ⊓ B) W hWI hker
+    have h2 := Submodule.finrank_sup_add_finrank_inf_eq A B
+    have h3 := Submodule.finrank_add_eq_of_isCompl hC
+    have h4 : finrank K ((A ⊓ B).map (W ⊔ C).mkQ) = finrank K C := by omega
+    let g := LinearEquiv.ofFinrankEq _ _ h4
+    obtain ⟨G, hG⟩ := LinearMap.exists_extend g.toLinearMap
+    let ψ : V →ₗ[K] V := C.subtype ∘ₗ G ∘ₗ (W ⊔ C).mkQ
+    have hψC : ∀ x, ψ x ∈ C := fun x => (G ((W ⊔ C).mkQ x)).2
+    have hψ0 : ∀ x ∈ W ⊔ C, ψ x = 0 := by
+      intro x hx
+      have : (W ⊔ C).mkQ x = 0 := by
+        rwa [Submodule.mkQ_apply, Submodule.Quotient.mk_eq_zero]
+      change ((G ((W ⊔ C).mkQ x) : C) : V) = 0
+      rw [this]; simp
+    have hψψ : ∀ x, ψ (ψ x) = 0 := fun x => hψ0 _ (Submodule.mem_sup_right (hψC x))
+    have hψI : ∀ x ∈ A ⊓ B, ψ x = 0 → x ∈ W := by
+      intro x hx h
+      rw [← hker x hx]
+      have h5 := LinearMap.congr_fun hG ⟨(W ⊔ C).mkQ x, Submodule.mem_map_of_mem hx⟩
+      have h6 : G ((W ⊔ C).mkQ x) = 0 := Subtype.ext h
+      have h7 : g ⟨(W ⊔ C).mkQ x, Submodule.mem_map_of_mem hx⟩ = 0 := h5.symm.trans h6
+      exact congrArg Subtype.val (g.map_eq_zero_iff.1 h7)
+    have hψW : ∀ w ∈ W, ψ w = 0 := fun w hw => hψ0 w (Submodule.mem_sup_left hw)
+    clear_value ψ
     refine ⟨ψ, LinearMap.ext hψψ, hψW, fun t => ?_⟩
-    have hb : Function.Bijective (LinearMap.id + t • ψ : V →ₗ[K] V) := by
-      have inv : ∀ s : K, s + t = 0 → ∀ v,
-          (LinearMap.id + s • ψ : V →ₗ[K] V) ((LinearMap.id + t • ψ : V →ₗ[K] V) v) = v := by
-        intro s hs v
-        simp only [LinearMap.add_apply, LinearMap.id_apply, LinearMap.smul_apply, map_add,
-          map_smul, hψψ, smul_zero, add_zero]
-        rw [add_assoc, ← add_smul, hs, zero_smul, add_zero]
-      have inj : Function.Injective (LinearMap.id + t • ψ : V →ₗ[K] V) := by
-        intro x y h
-        have := congrArg (LinearMap.id + (-t) • ψ : V →ₗ[K] V) h
-        rwa [inv (-t) (neg_add_cancel t), inv (-t) (neg_add_cancel t)] at this
-      exact ⟨inj, LinearMap.injective_iff_surjective.mp inj⟩
-    have hWm : W ≤ B.map (LinearMap.id + t • ψ) := by
-      intro w hw
-      exact ⟨w, hB hw, by simp [hψW w hw]⟩
-    refine ⟨hb, hWm, ?_, fun ht => le_antisymm ?_ (le_inf hA hWm)⟩
-    · exact (Submodule.equivMapOfInjective _ hb.1 B).finrank_eq.symm
-    · rintro x ⟨hxA, b, hbB, rfl⟩
-      simp only [LinearMap.add_apply, LinearMap.id_apply, LinearMap.smul_apply] at hxA ⊢
-      have htψ : t • ψ b ∈ T := by
-        have : t • ψ b = (b + t • ψ b) - b := by abel
-        rw [this]
-        exact T.sub_mem (le_sup_left (a := A) hxA) (le_sup_right (b := B) hbB)
-      have h0 : t • ψ b = 0 :=
-        Submodule.disjoint_def.mp hD.disjoint _ htψ (D.smul_mem t (hψD b))
-      have hψb : ψ b = 0 := (smul_eq_zero.mp h0).resolve_left ht
-      rw [h0, add_zero] at hxA ⊢
-      have hbS : b ∈ S := ⟨hxA, hbB⟩
-      have := hψS ⟨b, hbS⟩
-      rw [show ψ ((⟨b, hbS⟩ : S) : V) = 0 from hψb] at this
-      exact (hgW ⟨b, hbS⟩).mp (Subtype.ext this.symm)
-  · 
-    let e : {C : Submodule K V // W ≤ C} ≃o Submodule K (V ⧸ W) :=
-      (Submodule.comapMkQRelIso W).symm
-    refine ⟨e, fun C => ?_⟩
-    have hC : (e C).comap W.mkQ = C.1 := by
-      have := (Submodule.comapMkQRelIso W).apply_symm_apply C
-      exact congrArg Subtype.val this
-    have e' : e C = C.1.map W.mkQ := by
-      rw [← hC, Submodule.map_comap_eq_of_surjective (Submodule.mkQ_surjective W)]
-    have h3 := Submodule.finrank_quotient_add_finrank (W.comap C.1.subtype)
-    have h4 : finrank K (W.comap C.1.subtype) = finrank K W :=
-      (Submodule.comapSubtypeEquivOfLe C.2).finrank_eq
-    have h5 : finrank K (C.1.map W.mkQ) = finrank K (C.1 ⧸ W.comap C.1.subtype) := by
-      let l : C.1 →ₗ[K] V ⧸ W := W.mkQ ∘ₗ C.1.subtype
-      have hr : LinearMap.range l = C.1.map W.mkQ := by
-        rw [LinearMap.range_comp, Submodule.range_subtype]
-      have hk : LinearMap.ker l = W.comap C.1.subtype := by
-        rw [LinearMap.ker_comp, Submodule.ker_mkQ]
-      rw [← hr, ← hk]
-      exact l.quotKerEquivRange.finrank_eq.symm
-    rw [e', h5]; omega
+    have hinj : Function.Injective (LinearMap.id + t • ψ : V →ₗ[K] V) := by
+      rw [injective_iff_map_eq_zero]
+      intro x hx
+      have hx' : x + t • ψ x = 0 := hx
+      have h5 := congrArg ψ hx'
+      rw [map_add, map_smul, hψψ, smul_zero, add_zero, map_zero] at h5
+      rwa [h5, smul_zero, add_zero] at hx'
+    have hWm : W ≤ B.map (LinearMap.id + t • ψ) := fun w hw =>
+      ⟨w, hB hw, by simp [hψW w hw]⟩
+    refine ⟨⟨hinj, LinearMap.injective_iff_surjective.1 hinj⟩, hWm,
+      (Submodule.equivMapOfInjective _ hinj B).finrank_eq.symm, fun ht => ?_⟩
+    apply le_antisymm _ (le_inf hA hWm)
+    rintro _ ⟨hxA, b, hb, rfl⟩
+    have hxA' : b + t • ψ b ∈ A := hxA
+    have hb' : b ∈ A ⊔ B := Submodule.mem_sup_right hb
+    have h5 : t • ψ b ∈ A ⊔ B :=
+      (Submodule.add_mem_iff_right _ hb').1 (Submodule.mem_sup_left hxA')
+    have h6 : ψ b = 0 := hC0 _ (hψC b) ((Submodule.smul_mem_iff _ ht).1 h5)
+    rw [h6, smul_zero, add_zero] at hxA'
+    have h7 := hψI b ⟨hxA', hb⟩ h6
+    simpa [h6] using h7
+  · refine ⟨(Submodule.comapMkQRelIso W).symm, fun C => ?_⟩
+    obtain ⟨D, rfl⟩ := (Submodule.comapMkQRelIso W).surjective C
+    have h := OMA_Helpers.fr W.mkQ (D.comap W.mkQ) W (Submodule.le_comap_mkQ W D)
+      (fun x _ => by rw [Submodule.mkQ_apply, Submodule.Quotient.mk_eq_zero])
+    rw [Submodule.map_comap_eq_of_surjective W.mkQ_surjective] at h
+    have hs := OrderIso.symm_apply_apply (Submodule.comapMkQRelIso W) D
+    exact (congrArg (fun E : Submodule K (V ⧸ W) => finrank K E + finrank K W) hs).trans h

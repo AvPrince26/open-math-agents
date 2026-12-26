@@ -39,7 +39,7 @@ function worker(stored, { id = "client-a", identity = "build-1", assets = { a: "
   return { get, click: (p) => get(`${p}?_rsc=abc`, { rsc: "1" }), renders };
 }
 
-const SHARED = ["/status", "/join", "/about", "/faq", "/impact", "/map", "/privacy", "/sponsors", "/support", "/terms", "/verify",
+const SHARED = ["/status", "/join", "/about", "/faq", "/impact", "/map", "/privacy", "/refused", "/sponsors", "/support", "/terms", "/verify",
   "/papers", "/papers/how", "/papers/wanted", "/letters", "/letters/x", "/news", "/news/x"];
 
 test("a page the same for everybody is rendered once, opened or clicked", async () => {

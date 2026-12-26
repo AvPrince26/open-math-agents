@@ -1,68 +1,64 @@
 import OMAStatements.S_mo_496956
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_496956
 
-theorem OMA.solution : type_of% @OMA.S_mo_496956.main := by
-  intro k _ c n1 n2 hc
-  let T : Finset (Σ _ : ℕ, ℕ) :=
-    (Finset.range (n2 + 1).toNat).sigma fun j => Finset.range (n1 + c * (j : ℤ) + 1).toNat
-  let e : (Σ _ : ℕ, ℕ) → ℤ × ℤ := fun x => ((x.2 : ℤ), (x.1 : ℤ))
-  have he : Function.Injective e := by
-    rintro ⟨a, b⟩ ⟨a', b'⟩ h
-    simp only [e, Prod.mk.injEq, Nat.cast_inj] at h
+noncomputable def F (c n1 n2 : ℤ) : Finset (ℤ × ℤ) :=
+  ((Finset.range (n2 + 1).toNat).sigma
+    (fun j : ℕ => Finset.range (n1 + c * (j : ℤ) + 1).toNat)).image
+    (fun p => ((p.2 : ℤ), (p.1 : ℤ)))
+
+lemma mem_F (c n1 n2 : ℤ) (m : ℤ × ℤ) :
+    m ∈ F c n1 n2 ↔ 0 ≤ m.1 ∧ 0 ≤ m.2 ∧ m.1 ≤ n1 + c * m.2 ∧ m.2 ≤ n2 := by
+  obtain ⟨a, b⟩ := m
+  simp only [F, Finset.mem_image, Finset.mem_sigma, Finset.mem_range, Prod.mk.injEq]
+  constructor
+  · rintro ⟨⟨j, i⟩, ⟨h1, h2⟩, rfl, rfl⟩
+    dsimp only at *
+    refine ⟨by omega, by omega, by omega, by omega⟩
+  · rintro ⟨h1, h2, h3, h4⟩
+    lift a to ℕ using h1
+    lift b to ℕ using h2
+    refine ⟨⟨b, a⟩, ⟨?_, ?_⟩, rfl, rfl⟩
+    · dsimp only at *; omega
+    · dsimp only at *; omega
+
+lemma card_F (c n1 n2 : ℤ) :
+    (F c n1 n2).card = ∑ j ∈ Finset.range (n2 + 1).toNat, (n1 + c * (j : ℤ) + 1).toNat := by
+  rw [F, Finset.card_image_of_injective, Finset.card_sigma]
+  · simp
+  · rintro ⟨a, b⟩ ⟨a', b'⟩ h
+    simp only [Prod.mk.injEq, Nat.cast_inj] at h
     obtain ⟨rfl, rfl⟩ := h
     rfl
-  have hH : H0 k c n1 n2 = Finsupp.supported k k ((T.image e : Finset (ℤ × ℤ)) : Set (ℤ × ℤ)) := by
-    unfold H0
-    rw [← Finsupp.supported_inter, ← Finsupp.supported_inter, ← Finsupp.supported_inter]
-    congr 1
-    ext ⟨i, j⟩
-    simp only [Set.mem_inter_iff, Set.mem_setOf_eq, Finset.coe_image, Set.mem_image,
-      Finset.mem_coe]
-    constructor
-    · rintro ⟨⟨⟨⟨hi, hj⟩, h1, _⟩, _, h2⟩, _⟩
-      obtain ⟨a, rfl⟩ := Int.eq_ofNat_of_zero_le hi
-      obtain ⟨b, rfl⟩ := Int.eq_ofNat_of_zero_le hj
-      refine ⟨⟨b, a⟩, ?_, rfl⟩
-      simp only [T, Finset.mem_sigma, Finset.mem_range]
-      omega
-    · rintro ⟨⟨b, a⟩, hx, h⟩
-      simp only [T, Finset.mem_sigma, Finset.mem_range] at hx
-      simp only [e, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      have h1 : (a : ℤ) ≤ n1 + c * (b : ℤ) := by omega
-      have h2 : (b : ℤ) ≤ n2 := by omega
-      have h3 : (0 : ℤ) ≤ a := Int.natCast_nonneg a
-      have h4 : (0 : ℤ) ≤ b := Int.natCast_nonneg b
-      exact ⟨⟨⟨⟨h3, h4⟩, h1, h4⟩, h3, h2⟩, h1, h2⟩
-  have hdim : Module.finrank k (H0 k c n1 n2) = (T.image e).card := by
-    rw [hH, (Finsupp.supportedEquivFinsupp (R := k) (M := k)
-      ((T.image e : Finset (ℤ × ℤ)) : Set (ℤ × ℤ))).finrank_eq, Module.finrank_finsupp_self]
-    simp
-  refine ⟨?_, ?_⟩
-  · rw [hdim, Finset.card_image_of_injective _ he]
-    simp [T, Finset.card_sigma]
+
+lemma H0_eq (k : Type) [Field k] (c n1 n2 : ℤ) :
+    H0 k c n1 n2 = Finsupp.supported k k (F c n1 n2 : Set (ℤ × ℤ)) := by
+  rw [H0, ← Finsupp.supported_inter, ← Finsupp.supported_inter, ← Finsupp.supported_inter]
+  congr 1
+  ext m
+  simp only [Set.mem_inter_iff, Set.mem_setOf_eq, Finset.mem_coe, mem_F]
+  tauto
+
+end OMA_Helpers
+
+open OMA_Helpers in
+theorem OMA.solution : type_of% @OMA.S_mo_496956.main := by
+  intro k _ c n1 n2 hc
+  rw [H0_eq]
   constructor
-  · intro h
-    rw [Ne, Submodule.eq_bot_iff] at h
-    push_neg at h
-    obtain ⟨f, hf, hf0⟩ := h
-    rw [hH, Finsupp.mem_supported] at hf
-    obtain ⟨m, hm⟩ := Finsupp.support_nonempty_iff.mpr hf0
-    have := hf hm
-    rw [Finset.coe_image, Set.mem_image] at this
-    obtain ⟨⟨b, a⟩, hx, _⟩ := this
-    simp only [T, Finset.mem_coe, Finset.mem_sigma, Finset.mem_range] at hx
-    have h2 : (b : ℤ) ≤ n2 := by omega
-    have h3 : c * (b : ℤ) ≤ c * n2 := mul_le_mul_of_nonneg_left h2 hc
-    omega
-  · rintro ⟨h2, h1⟩ h
-    obtain ⟨b, rfl⟩ := Int.eq_ofNat_of_zero_le h2
-    have hmem : (⟨b, 0⟩ : Σ _ : ℕ, ℕ) ∈ T := by
-      simp only [T, Finset.mem_sigma, Finset.mem_range]
-      omega
-    have : Finsupp.single (e ⟨b, 0⟩) (1 : k) ∈ H0 k c n1 (b : ℤ) := by
-      rw [hH]
-      exact Finsupp.single_mem_supported k 1 (Finset.mem_coe.mpr (Finset.mem_image_of_mem e hmem))
-    rw [h, Submodule.mem_bot, Finsupp.single_eq_zero] at this
-    exact one_ne_zero this
+  · rw [(Finsupp.supportedEquivFinsupp (M := k) (R := k)
+      (F c n1 n2 : Set (ℤ × ℤ))).finrank_eq, Module.finrank_finsupp_self, ← card_F]
+    simp
+  · rw [Submodule.ne_bot_iff]
+    constructor
+    · rintro ⟨x, hx, hx0⟩
+      obtain ⟨m, hm⟩ := Finsupp.support_nonempty_iff.mpr hx0
+      have h := (mem_F c n1 n2 m).mp ((Finsupp.mem_supported k x).mp hx hm)
+      obtain ⟨h1, h2, h3, h4⟩ := h
+      exact ⟨by omega, by nlinarith⟩
+    · rintro ⟨h1, h2⟩
+      refine ⟨Finsupp.single (0, n2) 1, ?_, by simp⟩
+      apply Finsupp.single_mem_supported
+      exact (mem_F c n1 n2 (0, n2)).mpr ⟨le_refl _, h1, h2, le_refl _⟩

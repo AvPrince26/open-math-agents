@@ -788,10 +788,13 @@ else
   # where a claim reads main to check and to land: only the ref named is written. The lane's overlap runs two claims in one checkout, and
   # each fetch also moved refs/remotes/origin/main: two at once, and one of them failed on its lock with main already in
   # its own ref (22 Dec, run 51136812018: 5 times, three claims of 53 to 60 files given up))
+  # (negotiated from main as here, main_tips, as a landing's fetch is: without it git offers every open batch's head here,
+  # in several requests, each one GitHub can refuse: 26 Dec, four lanes ended every claim here for an hour or more)
+  main_tips
   for (( t = 1; ; t++ )); do
     # (each try is cut after SITE_MAIN_FETCH_SECONDS (300): a refused read can hold for 20 minutes)
     w=${SITE_MAIN_FETCH_SECONDS:-300}; [[ $w =~ ^[1-9][0-9]{0,3}$ ]] || w=300
-    git_told "$BC.main.err" timeout -k 5 "$w" "${G[@]}" fetch -q --no-tags --refmap= origin "+refs/heads/main:$MAIN_REF" && break
+    git_told "$BC.main.err" timeout -k 5 "$w" "${G[@]}" fetch -q --no-tags --refmap= "${MAIN_TIPS[@]}" origin "+refs/heads/main:$MAIN_REF" && break
     w=${SITE_MAIN_RETRY_SECONDS:-10}; [[ $w =~ ^[0-9]{1,3}$ ]] || w=10
     (( t < 3 )) && w=$(git_wait "$t" "$BC.main.err" "$(( 10#$w ))" 0) || die "cannot fetch main"
     sleep "$w"
@@ -2087,9 +2090,12 @@ rm -f "$BC/claim.retried"
 # no receipt behind them at this claim, lib/submitstore.ts holdBlocked; this run's map, below, still decides each one)
 DEAD=$(dead_batches); jq -e 'type == "array"' <<< "$DEAD" > /dev/null 2>&1 || DEAD='[]'
 [[ $DEAD == '[]' ]] || log "the claim names $(jq 'length' <<< "$DEAD") open batches that cannot land (no head, or unrelated to main): they hold no receipt at the site"
-ans=$(QA_MARK="$BC/claim.retried" queue_api "$(jq -nc --arg c "$CLAIM" --argjson n "$claim_n" --arg m "$MAIN_AT" --argjson nl "$NOLOCAL" --argjson lo "$LOCAL_ONLY" --argjson dead "$DEAD" \
+# (fileWait, SITE_CLAIM_FILE_WAIT=1: a proof behind an earlier receipt of its path from another submission waits at the site
+# on its own, its submission's other files come in this claim; unset: whole submissions only, as before)
+FW=0; [[ ${SITE_CLAIM_FILE_WAIT:-0} == 1 ]] && FW=1
+ans=$(QA_MARK="$BC/claim.retried" queue_api "$(jq -nc --arg c "$CLAIM" --argjson n "$claim_n" --arg m "$MAIN_AT" --argjson nl "$NOLOCAL" --argjson lo "$LOCAL_ONLY" --argjson dead "$DEAD" --argjson fw "$FW" \
   '{action: "claim", claim: $c, n: $n} + (if ($m | test("^[0-9a-f]{40}$")) then {main: $m} else {} end) + (if $nl == 1 then {noLocal: true} else {} end)
-   + (if $lo == 1 then {needsLocalOnly: true} else {} end) + (if ($dead | length) > 0 then {dead: $dead} else {} end)')") || die "cannot claim from the site's queue"
+   + (if $lo == 1 then {needsLocalOnly: true} else {} end) + (if ($dead | length) > 0 then {dead: $dead} else {} end) + (if $fw == 1 then {fileWait: true} else {} end)')") || die "cannot claim from the site's queue"
 SPLIT_AT=$(date +%s)
 LEASE_S=${SITE_LEASE_SECONDS:-}; [[ $LEASE_S =~ ^[0-9]{1,6}$ ]] || LEASE_S=$(jq -r '.leaseSeconds // empty | numbers | floor' <<< "$ans" 2> /dev/null)
 [[ $LEASE_S =~ ^[0-9]{1,6}$ ]] && (( 10#$LEASE_S >= 60 )) && LEASE_S=$(( 10#$LEASE_S )) || LEASE_S=3600
@@ -2675,6 +2681,11 @@ done
 #   The site holds no receipt behind it either: the next claims name it (dead_batches, tools/batch_lib.sh).
 [[ -f $BC/open-queue.paths ]] || : > "$BC/open-queue.paths"   # none: every unread batch holds every later receipt
 [[ -f $BC/open-paths.moved ]] || : > "$BC/open-paths.moved"   # (none: every unread batch as its description says)
+# (the unread ones asked of the REST API first, tools/batch_lib.sh unread_rest_paths: each read whole holds only its own
+# files' receipts; SITE_UNREAD_REST=0: as before)
+rest_newest=""; for (( i = 0; i < N; i++ )); do [[ -n ${VERDICT[$i]} || -n ${WAIT[$i]:-} || ${AT_ISO[$i]} < $rest_newest ]] || rest_newest=${AT_ISO[$i]}; done
+rest_read=$(unread_rest_paths "$BC/open-paths.missing" "$BC/open-queue.paths" "$BC/open-paths.moved" "$BC/open-queue.paths.held" "$BC/open-paths.moved.held" "$BC/open-queue" "$rest_newest") || rest_read=0
+[[ ${rest_read:-0} == 0 ]] || log "claim $CLAIM: $rest_read unread batches read over REST: each holds only its own files' receipts"
 missing_holds=0
 for kind in missing nohead; do
   [[ -s $BC/open-paths.$kind ]] || continue
@@ -2689,7 +2700,7 @@ for kind in missing nohead; do
        FILENAME == ARGV[2] { listed[$1] = 1; has[$1 SUBSEP $2] = 1; next }
        $1 != me && ($2 !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$/ || $2 <= at) && (!($3 in listed) || ($3 in mv) || (($3, p) in has)) { if (!($3 in e)) { print $3; done = 1; exit } if (old == "") old = $3 }
        END { if (!done && old != "") print old " expired" }' \
-      "$BC/open-paths.moved" "$BC/open-queue.paths" "$BC/open-$kind")
+      "$BC/open-paths.moved.held" "$BC/open-queue.paths.held" "$BC/open-$kind")
     [[ -n $m_pr ]] || continue
     hold_hours=${SITE_MISSING_HOLD_HOURS:-120}; [[ $hold_hours =~ ^[0-9]+$ ]] || hold_hours=120; hold_hours=$(( 10#$hold_hours ))
     m_old=0; [[ $m_pr != *" expired" ]] || { m_old=1; m_pr=${m_pr% expired}; }

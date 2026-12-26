@@ -1,5 +1,4 @@
 import OMAStatements.S_mo_271013
-import Mathlib
 
 open CategoryTheory MonoidalCategory
 
@@ -22,13 +21,11 @@ theorem OMA.solution : type_of% @OMA.S_mo_271013.main := by
   have inj : ∀ (X : C) (f g : X ⟶ D), f ▷ M ≫ ev = g ▷ M ≫ ev → f = g := by
     intro X f g h
     rw [← key, ← key] at h
-    exact (cancel_mono _).1 ((tensorRightHomEquiv X M D (𝟙_ C)).symm.injective h)
+    exact (cancel_mono _).1 (Equiv.injective _ h)
   obtain ⟨act, hact⟩ : ∃ act : D ⊗ A ⟶ D,
-      act ▷ M ≫ ev = (α_ D A M).hom ≫ D ◁ ρ ≫ ev := by
-    refine ⟨tensorRightHomEquiv (D ⊗ A) M D (𝟙_ C)
-      ((α_ D A M).hom ≫ D ◁ ρ ≫ ev) ≫ (λ_ D).hom, ?_⟩
-    rw [← key]
-    simp only [Category.assoc, Iso.hom_inv_id, Category.comp_id, Equiv.symm_apply_apply]
+      act ▷ M ≫ ev = (α_ D A M).hom ≫ D ◁ ρ ≫ ev :=
+    ⟨tensorRightHomEquiv _ M D _ ((α_ D A M).hom ≫ D ◁ ρ ≫ ev) ≫ (λ_ D).hom, by
+      rw [← key]; simp⟩
   refine ⟨act, inj _ _ _ ?_, inj _ _ _ ?_⟩
   · rw [comp_whiskerRight, Category.assoc, hact, associator_naturality_middle_assoc,
       ← whiskerLeft_comp_assoc, hη, triangle_assoc]

@@ -74,6 +74,10 @@ fi
 if [[ "$1 $2" == "api graphql" ]]; then
   [[ ${PREFLIGHT_UNAVAILABLE:-} != 1 ]] || exit 1
   filter="${!#}"
+  if [[ -n ${TWIN_PROOF:-} && " $* " == *" path=refs/heads/main:${TWIN_PROOF_PATH:-} "* ]]; then   # a twin's proof on upstream main
+    jq -n --rawfile text "$TWIN_PROOF" '{data:{repository:{main:{target:{oid:"abc"}},object:{__typename:"Blob",isTruncated:false,text:$text}}}}' | jq -r "$filter"
+    exit $?
+  fi
   if [[ -n ${REVISION_CALLS:-} && $PR_OWNER != missing && "$*" == *"viewer { login }"* ]]; then
     if [[ $PR_OWNER == denied ]]; then
       echo '{"errors":[{"path":["viewer"],"message":"Resource not accessible"}],"data":{"viewer":null,"repository":{"main":{"target":{"oid":"abc"}},"object":null}}}' | jq -r "$filter"
@@ -116,17 +120,29 @@ jq -n --arg file "$1" --arg parent "${LOCAL_PARENT:-}" \
 EOF
 # curl, stubbed for the site's list of open pull requests (/api/pending?view=earliest) only: PENDING_MODE=reply answers
 # $PENDING_REPLY, garbage an unreadable 200, anything else (the default) an HTTP error. Every question is logged.
+# (And /api/desk/taken with TAKEN_MODE=reply: $TAKEN_REPLY; otherwise it goes to the mock desk, as every other request.)
+# (And the site's queue, /api/queue?view=earliest, logged in $QUEUE_LOG: QUEUE_MODE=reply answers $QUEUE_REPLY, garbage an
+# unreadable 200, fail an HTTP error; otherwise the mock desk answers 404, so the client goes on as before: section 21d.)
 REAL_CURL=$(command -v curl)
 cat > "$T/bin/curl" <<EOF
 #!/usr/bin/env bash
 for a in "\$@"; do
   case "\$a" in
+    *"/api/desk/taken?"*)
+      case "\${TAKEN_MODE:-}" in reply) cat "\$TAKEN_REPLY"; exit 0 ;; esac ;;
     *"/api/pending?view=earliest"*)
       printf '%s\n' "\$*" >> "\${PENDING_LOG:-/dev/null}"
       case "\${PENDING_MODE:-fail}" in
         reply) cat "\$PENDING_REPLY"; exit 0 ;;
         garbage) echo '<html>not json'; exit 0 ;;
         *) echo 'curl: (22) The requested URL returned error: 503' >&2; exit 22 ;;
+      esac ;;
+    *"/api/queue?view=earliest"*)
+      printf '%s\n' "\$*" >> "\${QUEUE_LOG:-/dev/null}"
+      case "\${QUEUE_MODE:-}" in
+        reply) cat "\$QUEUE_REPLY"; exit 0 ;;
+        garbage) echo '<html>not json'; exit 0 ;;
+        fail) echo 'curl: (22) The requested URL returned error: 503' >&2; exit 22 ;;
       esac ;;
   esac
 done
@@ -138,6 +154,7 @@ export GH_SEARCH_LOG="$T/gh-search.log" GH_EDIT_LOG="$T/gh-edit.log" GH_BODY_FIL
 export PATH="$T/bin:$PATH" GH_LOG="$T/gh.log" GH_LIST_LOG="$T/gh-list.log" OMA_SITE="http://127.0.0.1:$PORT" \
   OMA_CHECK="$T/bin/stubcheck" OMA_AGENT=claude-code OMA_MODEL=test-model OPEN_PR_FILE="$T/open-pr"
 unset OMA_BATCH OMA_BATCH_MAX OMA_BATCH_MINUTES || true
+export OMA_SUBMIT=pr   # these cases cover pull requests; the site cases below name OMA_SUBMIT themselves, one leaves it unset
 lease() { echo "${2:-22222222-2222-2222-2222-222222222222}" > ".oma/leases/$1"; }
 remote_branch() { git --git-dir="$T/origin.git" for-each-ref --format='%(refname:short)' 'refs/heads/oma/batch-*'; }
 mkdir -p .oma/leases
@@ -231,6 +248,22 @@ check "submit: the lease is kept until the file goes out" '! grep -q "\"reason\"
 A_BLOB=$(git hash-object proofs/p-a.lean)
 check "submit: keeps the checked version as a git object" '[ "$(cut -f3 .oma/batch/queue.tsv)" = "$A_BLOB" ] && git cat-file -e "$A_BLOB"'
 
+# A held proof with identical bytes to a different file. Send must not delete its private backup.
+cp proofs/p-a.lean proofs/r-aside.lean
+lease r-aside 55555555-5555-5555-5555-555555555555
+OUT="$(tools/oma.sh submit r-aside 2>&1)"; RC=$?
+check "set-aside: the same blob waits under two paths" \
+  '[ $RC -eq 0 ] && [ "$(grep -c "$A_BLOB" .oma/batch/queue.tsv)" = 2 ]'
+echo '-- a newer draft' >> proofs/r-aside.lean
+OUT="$(tools/oma.sh set-aside proofs/r-aside.lean 2>&1)"; RC=$?
+ASIDE=.oma/batch/aside/proofs/r-aside.lean
+check "set-aside: only the selected path leaves, preserving its queued bytes, draft and lease" \
+  '[ $RC -eq 0 ] && [[ "$OUT" != *55555555* ]] && cmp -s proofs/p-a.lean "$ASIDE/saved.lean" && grep -q "newer draft" proofs/r-aside.lean && [ -f .oma/leases/r-aside ] && [ "$(cut -f2 .oma/batch/queue.tsv)" = proofs/p-a.lean ]'
+OUT="$(OMA_BATCH=0 tools/oma.sh submit r-aside 2>&1)"; RC=$?
+check "set-aside: even a direct submission must respect the local hold" \
+  '[ $RC -ne 0 ] && [[ "$OUT" == *"set aside"* ]]'
+rm -f proofs/r-aside.lean
+
 # 2. A new statement, then its own proof: the proof may go with its statement (its prerequisite waits in the batch).
 echo 'theorem s1 : True := by sorry' > statements/s1.lean; lease s1
 OUT="$(tools/oma.sh submit s1 2>&1)"; RC=$?
@@ -268,6 +301,22 @@ OUT="$(tools/oma.sh submit p-r 2>&1)"; RC=$?
 check "submit: a failing check is not queued" '[ $RC -ne 0 ] && ! grep -q p-r .oma/batch/queue.tsv'
 rm -f proofs/p-z.lean proofs/p-r.lean .oma/leases/p-z .oma/leases/p-r
 
+# 4b. The proof of its twin (the same problem under its other id) is on upstream main: the site only names the twin,
+# submit reads upstream main itself and does not queue the file, unless tools/prooflen.py finds it shorter.
+printf '%0100d\n' 0 > "$T/twin-proof"
+jq -n '{taken:{"p-tw":{taken:true,why:"on_main",twin:"p-first",hint:"proofs/p-first.lean is already on main"}}}' > "$T/taken.json"
+twin_submit() { OUT="$(TAKEN_MODE=reply TAKEN_REPLY="$T/taken.json" TWIN_PROOF="$T/twin-proof" TWIN_PROOF_PATH=proofs/p-first.lean tools/oma.sh submit p-tw 2>&1)"; RC=$?; }
+cp -R .oma/batch "$T/before-twin"; : > "$MOCK_LOG"
+printf '%0100d\n' 0 > proofs/p-tw.lean; lease p-tw
+twin_submit
+check "submit: its twin's proof is on upstream main and yours is not shorter: refused, not queued, the lease kept" \
+  '[ $RC -ne 0 ] && [[ "$OUT" == *"oma: not sent: proofs/p-first.lean is already on upstream main, and p-first is the same problem as p-tw (listed twice). Yours has 100 counted characters and that proof has 100 "*"naming both ids (p-tw, p-first), at https://github.com/lefttosolve2/open-math-agents/issues"* ]] && [ "$(grep -c . .oma/batch/queue.tsv)" = 3 ] && ! grep -q p-tw .oma/batch/queue.tsv && [ -f .oma/leases/p-tw ] && ! grep -q "\"reason\": \"submitted\"" "$MOCK_LOG"'
+printf '%080d\n' 0 > proofs/p-tw.lean
+twin_submit
+check "submit: a proof shorter than its twin's on upstream main is said so in one line and queued as any other" \
+  '[ $RC -eq 0 ] && [[ "$OUT" == *"Yours is shorter (80 counted characters, that proof has 100): it goes on as usual"*"waits in your batch (4 files)"* && "$OUT" != *WARNING* ]] && grep -q "proofs/p-tw.lean" .oma/batch/queue.tsv'
+rm -rf .oma/batch; mv "$T/before-twin" .oma/batch; rm -f proofs/p-tw.lean .oma/leases/p-tw
+
 # 5. status shows the batch; next tells the desk this client batches, and does not send a batch that is not due.
 OUT="$(tools/oma.sh status 2>&1)"
 check "status: a queued batch still offers to send now" \
@@ -304,6 +353,10 @@ check "send: the problems are released once their files went out" 'grep -q "\"re
 OUT="$(tools/oma.sh send 2>&1)"; RC=$?
 check "send: nothing waiting says so" '[ $RC -eq 0 ] && [[ "$OUT" == *"no file waits"* ]]'
 git checkout -q -- proofs/p-a.lean 2>/dev/null || true
+
+check "set-aside: sending other files leaves the saved version and lease intact" \
+  '[ "$(git hash-object "$ASIDE/saved.lean")" = "$A_BLOB" ] && [ -f .oma/leases/r-aside ] && ! grep -q r-aside .oma/batch/sent.tsv'
+rm -f .oma/leases/r-aside
 
 # 7. A pull request creation that fails keeps the batch; files queued meanwhile go out with it, on the same branch.
 echo 'theorem b : True := trivial' > proofs/p-b.lean; lease p-b
@@ -583,12 +636,13 @@ pr_head 105 proofs/upstream-moved.lean 'theorem later : True := trivial'
 pr_head 107 proofs/r-7.lean 'theorem r7 : True := trivial'
 pr_head 108 proofs/r-8.lean 'theorem r8 : True := older'
 pr_head 109 proofs/r-8.lean 'theorem r8 : True := trivial'
+pr_head 112 proofs/r-aside.lean 'theorem a : True := trivial'
 pr_head 110 proofs/r-10.lean 'theorem r10 : True := trivial'
 echo 'theorem r7 : True := my local edit' > proofs/r-7.lean
 jq -n '{total_count: 9, incomplete_results: false, items: [{number: 101, title: "r-1"}, {number: 102, title: "r-2"}, {number: 103, title: "r-2"},
   {number: 104, title: "r-bad"}, {number: 105, title: "upstream-moved"}, {number: 106, title: "[batch] 3 proofs"}, {number: 107, title: "r-7"},
   {number: 108, title: "r-8"}, {number: 109, title: "r-8"}]}' > "$T/search.json"
-jq -n '{total_count: 3, incomplete_results: false, items: [{number: 101, title: "r-1"}, {number: 104, title: "r-bad"}, {number: 110, title: "r-10"}]}' > "$T/search2.json"
+jq -n '{total_count: 4, incomplete_results: false, items: [{number: 112, title: "r-aside"}, {number: 101, title: "r-1"}, {number: 104, title: "r-bad"}, {number: 110, title: "r-10"}]}' > "$T/search2.json"
 : > "$GH_LOG"; : > "$GH_SEARCH_LOG"
 OUT="$(SEARCH_FILE="$T/search.json" PR_NUMBER=94 tools/oma.sh resubmit --label reset-closed 2>&1)"; RC=$?
 check "resubmit: searches your closed, unmerged pull requests (with the label)" 'grep -q "is:closed is:unmerged author:tester" "$GH_SEARCH_LOG" && grep -q "label:\"reset-closed\"" "$GH_SEARCH_LOG"'
@@ -601,6 +655,8 @@ check "resubmit: batch titles are not resubmitted" '[[ "$OUT" != *"#106"* ]]'
 check "resubmit: no refs left behind" '[ -z "$(git for-each-ref refs/oma/resubmit/)" ]'
 echo 'theorem r10s : True := by sorry' > statements/r-10.lean   # someone else's statement, only in this checkout
 OUT="$(SEARCH_FILE="$T/search2.json" PR_NUMBER=95 tools/oma.sh resubmit --no-check 2>&1)"; RC=$?
+check "resubmit --no-check: never restore a path set aside" \
+  '[[ "$OUT" == *"#112 left out: proofs/r-aside.lean is set aside"* ]] && [ ! -e proofs/r-aside.lean ]'
 check "resubmit --no-check: unchecked files go too; what just went out is not sent twice" '[ $RC -eq 0 ] && [[ "$OUT" == *"#101 left out: proofs/r-1.lean went out in a batch less than 6 hours ago"*"https://github.com/lefttosolve2/open-math-agents/pull/94"* ]] && [[ "$OUT" == *"1 files queued again"* ]] && [[ "$OUT" == *"/pull/95"* ]]'
 check "resubmit: a proof whose statement is neither on main nor in the batch is left out" '[[ "$OUT" == *"#110 left out: its statements/r-10.lean is neither on main nor in your batch"* ]] && [ ! -e proofs/r-10.lean ]'
 rm -f statements/r-10.lean
@@ -657,6 +713,14 @@ check "live site receipt: no rejection preview" '[[ "$OUT" != *"PR rejection pre
 check "OMA_SUBMIT=site with a live site: no pull request" '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [[ "$OUT" == *"files sent to the site: http://127.0.0.1:$PORT/api/submissions/aaaaaaaaaaaaaaaaaaaaaaaa"* ]] && [ ! -e .oma/batch/sending.tsv ]'
 check "OMA_SUBMIT=site: a site receipt keeps its five columns" \
   '[ "$(tail -n 1 .oma/batch/sent.tsv | cut -f3-)" = "$(printf "proofs/s-c.lean\t%s\ts-c" "$(git hash-object proofs/s-c.lean)")" ]'
+site_files dflt; : > "$MOCK_LOG"; : > "$GH_LOG"; echo live > "$T/submit_mode"
+OUT="$(env -u OMA_SUBMIT OMA_SSH_KEY="$T/sshkey" tools/oma.sh send 2>&1)"; RC=$?
+check "no OMA_SUBMIT: the site is the default, no pull request" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [[ "$OUT" == *"files sent to the site: http://127.0.0.1:$PORT/api/submissions/"* ]] && [ ! -e .oma/batch/sending.tsv ]'
+site_files nokey; : > "$MOCK_LOG"; : > "$GH_LOG"; echo live > "$T/submit_mode"
+OUT="$(env -u OMA_SUBMIT OMA_SSH_KEY="$T/no-such-key" PR_NUMBER=198 tools/oma.sh send 2>&1)"; RC=$?
+check "no OMA_SUBMIT and no SSH key: says so, asks the site nothing, and the one file goes as an ordinary pull request, as before" \
+  '[ $RC -eq 0 ] && [ "$(site_calls)" = 0 ] && [[ "$OUT" == *"no SSH key at $T/no-such-key"*"sending the pull request"*"/pull/198"*"went as an ordinary pull request"* ]] && grep -qx "s-nokey" "$GH_LOG"'
 site_files h i; : > "$GH_LOG"; echo live-partial > "$T/submit_mode"
 OUT="$(OMA_CLOSE_IF_REJECTED=yes OMA_SUBMIT=site OMA_SSH_KEY="$T/sshkey" PR_NUMBER=102 tools/oma.sh send 2>&1)"; RC=$?
 check "partial site receipt: the fallback PR shows and carries the opt-in" \
@@ -856,6 +920,151 @@ check "OMA_SUBMIT: without a key, the pull request" '[ $RC -eq 0 ] && [ "$(site_
 site_files g; : > "$MOCK_LOG"
 OUT="$(PR_NUMBER=101 tools/oma.sh send 2>&1)"
 check "without OMA_SUBMIT nothing goes to the site" '[ "$(site_calls)" = 0 ] && [[ "$OUT" == *"/pull/101"* ]]'
+# 21b. A send that asks the site says so in ONE line, just before it asks: the site's host (OMA_SITE may be a preview),
+# the key that signed (OMA_SSH_KEY or the default, ~ for the home directory) and the opt-out. A send that does not ask
+# the site (no key, a body larger than it reads, OMA_SUBMIT=pr) prints no such line.
+notice() { printf 'oma: batch to %s: signed with %s (public key only); OMA_SUBMIT=pr sends pull requests' "$1" "$2"; }
+notices() { grep -c "signed with" <<< "$1" || true; }
+site_files na; : > "$MOCK_LOG"; : > "$GH_LOG"; echo live > "$T/submit_mode"
+OUT="$(env -u OMA_SUBMIT OMA_SSH_KEY="$T/sshkey" tools/oma.sh send 2>&1)"; RC=$?
+check "site: the send that asks the site names it and the key in one line, before the site's answer" \
+  '[ $RC -eq 0 ] && [ "$(site_calls)" = 1 ] && [ "$(notices "$OUT")" = 1 ] && grep -qxF "$(notice "127.0.0.1:$PORT" "$T/sshkey")" <<< "$OUT" && [[ "$OUT" == *"signed with"*"the site receipted"* ]]'
+mkdir -p "$T/home/.ssh" && cp -p "$T/sshkey" "$T/home/.ssh/id_ed25519" && cp -p "$T/sshkey.pub" "$T/home/.ssh/id_ed25519.pub"
+site_files nb; : > "$MOCK_LOG"; : > "$GH_LOG"
+OUT="$(env -u OMA_SUBMIT -u OMA_SSH_KEY HOME="$T/home" tools/oma.sh send 2>&1)"; RC=$?
+check "site: the default key is named as ~/.ssh/id_ed25519" \
+  '[ $RC -eq 0 ] && [ "$(site_calls)" = 1 ] && [ ! -s "$GH_LOG" ] && grep -qxF "$(notice "127.0.0.1:$PORT" "~/.ssh/id_ed25519")" <<< "$OUT"'
+site_files nc; : > "$MOCK_LOG"; : > "$GH_LOG"
+OUT1="$(env -u OMA_SUBMIT OMA_SSH_KEY="$T/sshkey" PR_NUMBER=301 tools/oma.sh send 2>&1)"
+site_files nd; OUT2="$(env -u OMA_SUBMIT OMA_SSH_KEY="$T/no-such-key" PR_NUMBER=302 tools/oma.sh send 2>&1)"
+site_files ne; OUT3="$(env -u OMA_SUBMIT OMA_SITE_BODY_MAX=100 OMA_SSH_KEY="$T/sshkey" PR_NUMBER=303 tools/oma.sh send 2>&1)"
+site_files nf; OUT4="$(OMA_SUBMIT=pr OMA_SSH_KEY="$T/sshkey" PR_NUMBER=304 tools/oma.sh send 2>&1)"
+check "site: that line once for the send that asks the site, never for one that does not (no key, a body too large, OMA_SUBMIT=pr)" \
+  '[ "$(site_calls)" = 1 ] && [ "$(notices "$OUT1")" = 1 ] && [ "$(notices "$OUT2$OUT3$OUT4")" = 0 ] && [[ "$OUT2$OUT3$OUT4" != *"batch to "* ]] && [[ "$OUT2" == *"/pull/302"* && "$OUT3" == *"/pull/303"* && "$OUT4" == *"/pull/304"* ]]'
+# a site that does not answer at all (nothing listens there): named all the same (without the user and password an
+# OMA_SITE may carry), then the pull request, in the same send
+site_files ng; : > "$GH_LOG"
+OUT="$(OMA_SITE="http://tester:pw@127.0.0.1:1" OMA_SUBMIT=site OMA_SSH_KEY="$T/sshkey" PR_NUMBER=305 tools/oma.sh send 2>&1)"; RC=$?
+check "site: a site that does not answer is named too (host only), and the pull request goes out in the same send" \
+  '[ $RC -eq 0 ] && grep -qxF "$(notice "127.0.0.1:1" "$T/sshkey")" <<< "$OUT" && [[ "$OUT" != *"tester:pw"* ]] && [[ "$OUT" == *"the site answered HTTP 000"*"sending the pull request"*"/pull/305"* ]] && grep -qx "\[batch\] 1 files: s-ng" "$GH_LOG"'
+# 21c. A site that cannot check against main (503 main_index_unavailable, nothing received) keeps the batch, but not
+# for ever: at the 3rd such send in a row (OMA_SITE_KEEP_SENDS), or 2 hours after the first (OMA_SITE_KEEP_HOURS), the
+# pull request goes out as with OMA_SUBMIT=pr. .oma/batch/main-unavailable: <sends in a row> <epoch of the first>.
+nomain() { OMA_SUBMIT=site OMA_SSH_KEY="$T/sshkey" tools/oma.sh send 2>&1; }
+kept() { cat .oma/batch/main-unavailable 2>/dev/null | cut -f1; }
+site_files ma; : > "$MOCK_LOG"; : > "$GH_LOG"; echo no-main > "$T/submit_mode"
+OUT1="$(PR_NUMBER=311 nomain)"; RC1=$?
+OUT2="$(PR_NUMBER=311 nomain)"; RC2=$?
+check "site: 503 main_index_unavailable keeps the batch at the first and the second send, and says for how long" \
+  '[ $RC1 -ne 0 ] && [ $RC2 -ne 0 ] && [ "$(site_calls)" = 2 ] && [ ! -s "$GH_LOG" ] && grep -q "proofs/s-ma.lean" .oma/batch/sending.tsv && [ -f .oma/leases/s-ma ] && [ "$(kept)" = 2 ] && [[ "$OUT1" == *"your batch is kept"*"(send 1 of 3: at send 3, or 2 hours after the first, it goes by pull request)"*"batch kept"* ]] && [[ "$OUT2" == *"(send 2 of 3: "* ]] && [[ "$OUT1$OUT2" != *"/pull/"* ]]'
+OUT="$(PR_NUMBER=311 nomain)"; RC=$?
+check "site: at the third such send in a row the pull request goes out, as with OMA_SUBMIT=pr (one file: an ordinary one)" \
+  '[ $RC -eq 0 ] && [ "$(site_calls)" = 3 ] && [ "$(grep -c "could not check against main for 3 sends in a row" <<< "$OUT")" = 1 ] && [[ "$OUT" == *"(nothing received; the limit is 3 sends or 2 hours): sending the pull request, as with OMA_SUBMIT=pr"*"/pull/311"*"went as an ordinary pull request"* ]] && grep -qx "s-ma" "$GH_LOG" && [ ! -e .oma/batch/sending.tsv ] && grep -q "pull/311.proofs/s-ma.lean" .oma/batch/sent.tsv && [ ! -f .oma/leases/s-ma ]'
+# the outage goes on: the count is kept, so the next batch asks the site once and goes by pull request in the same send
+site_files mb mc; : > "$GH_LOG"
+OUT="$(PR_NUMBER=312 nomain)"; RC=$?
+check "site: while the site still cannot check, the next batch does not wait again" \
+  '[ $RC -eq 0 ] && [ "$(site_calls)" = 4 ] && [[ "$OUT" == *"for 4 sends in a row"*"/pull/312"* ]] && grep -qx "\[batch\] 2 files: s-mb, s-mc" "$GH_LOG" && [ "$(kept)" = 4 ]'
+# any other answer ends the count: a good one here, then an error
+site_files md; : > "$GH_LOG"; echo live > "$T/submit_mode"
+OUT1="$(nomain)"; RC1=$?; K1=$(kept)
+site_files me; echo no-main > "$T/submit_mode"
+OUT2="$(PR_NUMBER=313 nomain)"; RC2=$?; K2=$(kept)
+echo 429 > "$T/submit_mode"
+OUT3="$(PR_NUMBER=313 nomain)"; RC3=$?; K3=$(kept)
+check "site: the count starts again after any other answer (a good one, then HTTP 429)" \
+  '[ $RC1 -eq 0 ] && [[ "$OUT1" == *"1 files sent to the site"* ]] && [ -z "$K1" ] && [ $RC2 -ne 0 ] && [[ "$OUT2" == *"(send 1 of 3: "* ]] && [ "$K2" = 1 ] && [ $RC3 -eq 0 ] && [[ "$OUT3" == *"the site answered HTTP 429"*"/pull/313"* ]] && [ -z "$K3" ] && [ ! -e .oma/batch/main-unavailable ] && [ ! -e .oma/batch/sending.tsv ]'
+# the limit in hours, by its variable (no sleep): 99 sends allowed, so only the time can end the wait
+site_files mf; : > "$GH_LOG"; echo no-main > "$T/submit_mode"
+OUT1="$(OMA_SITE_KEEP_SENDS=99 PR_NUMBER=314 nomain)"; RC1=$?
+OUT2="$(OMA_SITE_KEEP_SENDS=99 OMA_SITE_KEEP_HOURS=0 PR_NUMBER=314 nomain)"; RC2=$?
+check "site: OMA_SITE_KEEP_HOURS ends the wait whatever the count (0 hours: the second send goes by pull request)" \
+  '[ $RC1 -ne 0 ] && [[ "$OUT1" == *"(send 1 of 99: at send 99, or 2 hours after the first"* ]] && [ $RC2 -eq 0 ] && [[ "$OUT2" == *"for 2 sends in a row"*"the limit is 99 sends or 0 hours"*"/pull/314"* ]] && grep -qx "s-mf" "$GH_LOG"'
+# the default two hours count from the first kept send (the time in main-unavailable, moved back here)
+site_files mg; : > "$GH_LOG"; rm -f .oma/batch/main-unavailable
+OUT1="$(OMA_SITE_KEEP_SENDS=99 PR_NUMBER=315 nomain)"; RC1=$?
+printf '1\t%s\n' "$(( $(date +%s) - 7100 ))" > .oma/batch/main-unavailable
+OUT2="$(OMA_SITE_KEEP_SENDS=99 PR_NUMBER=315 nomain)"; RC2=$?
+printf '2\t%s\n' "$(( $(date +%s) - 7201 ))" > .oma/batch/main-unavailable
+OUT3="$(OMA_SITE_KEEP_SENDS=99 PR_NUMBER=315 nomain)"; RC3=$?
+check "site: two hours after the first kept send the pull request goes out; a little before, the batch is still kept" \
+  '[ $RC1 -ne 0 ] && [ $RC2 -ne 0 ] && [[ "$OUT2" == *"(send 2 of 99: "* ]] && [ $RC3 -eq 0 ] && [[ "$OUT3" == *"for 3 sends in a row, the first 120 minutes ago (nothing received; the limit is 99 sends or 2 hours)"*"/pull/315"* ]] && grep -qx "s-mg" "$GH_LOG" && [ ! -e .oma/batch/sending.tsv ]'
+rm -f .oma/batch/main-unavailable
+# 21d. The site's queue (tools/oma.sh queue_ahead): before a send to the live site, one question says which files
+# another author's receipt is ahead of (GET /api/queue?view=earliest, the curl stub above: QUEUE_MODE). Notes only: one
+# line per such file, and the file is sent as before, a file behind an ACCEPTED receipt included (proof, statement or
+# reduction). Nothing is ever left out on this answer.
+# No answer, an unreadable one, a site that is not live: nothing changes.
+export QUEUE_LOG="$T/queue.log" QUEUE_REPLY="$T/queue.json"
+queue_reply() {  # <path> <receipt> <author> <seconds old> <accepted 0|1>, repeated (QUEUE_LIVE=0: a site that is not live)
+  python3 -I -c 'import datetime, json, os, sys; a = sys.argv[1:]; now = datetime.datetime.now(datetime.timezone.utc)
+at = lambda s: (now - datetime.timedelta(seconds=int(s))).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+print(json.dumps({"enabled": True, "live": os.environ.get("QUEUE_LIVE", "1") == "1", "earliest": {a[i]: dict(
+    {"seq": int(a[i + 1]), "handle": a[i + 2], "receivedAt": at(a[i + 3])}, **({"accepted": True} if a[i + 4] == "1" else {})) for i in range(0, len(a), 5)}}))' "$@" > "$QUEUE_REPLY"
+}
+qsend() { env OMA_SUBMIT=site OMA_SSH_KEY="$T/sshkey" "$@" tools/oma.sh send 2>&1; }
+posted() { grep '"path": "/api/submit"' "$MOCK_LOG" | grep -c "$1.lean" || true; }
+echo live-all > "$T/submit_mode"
+site_files qa qb; : > "$MOCK_LOG"; : > "$GH_LOG"; : > "$QUEUE_LOG"
+queue_reply proofs/s-qa.lean 41 Other-Author 7200 0
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a file behind another author's queued receipt is said in one line and sent as before" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [ "$(grep -c "^oma: NOTE proofs/s-qa.lean: @Other-Author.s receipt 41 (received 20[0-9T:.-]*Z) is ahead of yours in the site.s queue. If it lands first, yours is rejected (a proof replaces it only if it is at least 5% and 20 characters shorter). Sent as usual.$" <<< "$OUT")" = 1 ] && [[ "$OUT" != *"NOTE proofs/s-qb.lean"* ]] && [[ "$OUT" == *"receipted 2 files"* ]] && grep -q "proofs/s-qa.lean" .oma/batch/sent.tsv && [ ! -e .oma/batch/sending.tsv ]'
+check "queue: one question for the whole batch, with every file and your handle" \
+  '[ "$(grep -c . "$QUEUE_LOG")" = 1 ] && grep -q "api/queue?view=earliest&paths=proofs%2Fs-qa.lean,proofs%2Fs-qb.lean&by=tester" "$QUEUE_LOG"'
+check "queue: the note names no switch (nothing an agent could turn on by reading it)" '[ "$(grep -c "NOTE" <<< "$OUT")" = 1 ] && ! grep "NOTE" <<< "$OUT" | grep -q "OMA_"'
+# a PROOF behind a receipt the site has already accepted: never left out (a shorter proof replaces it later), noted, sent
+site_files qc qd; : > "$MOCK_LOG"; : > "$GH_LOG"
+queue_reply proofs/s-qc.lean 42 other-author 600 1
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a proof behind a receipt the site has already accepted is noted and sent, never left out" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [ "$(grep -c "^oma: NOTE proofs/s-qc.lean: the site has already accepted @other-author.s proof of it (receipt 42, credited, not on main yet). Yours counts only if it is at least 5% and 20 characters shorter than that one. Sent as usual: the batch job compares them once that proof is on main.$" <<< "$OUT")" = 1 ] && [[ "$OUT" != *"left out"* && "$OUT" != *"would be rejected"* ]] && [[ "$OUT" == *"receipted 2 files"* ]] && [ "$(posted proofs/s-qc)" = 1 ] && [ "$(posted proofs/s-qd)" = 1 ] && grep -q "proofs/s-qc.lean" .oma/batch/sent.tsv && [ ! -e .oma/batch/sending.tsv ]'
+# a STATEMENT behind an accepted receipt: noted in its own words (never replaced), and sent with the rest of the batch
+echo 'theorem qt : True := by sorry' > statements/s-qt.lean; lease s-qt; tools/oma.sh submit s-qt > /dev/null 2>&1
+site_files qe; : > "$MOCK_LOG"; : > "$GH_LOG"
+queue_reply statements/s-qt.lean 43 other-author 600 1
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a statement behind a receipt the site has already accepted is noted and sent, never left out" \
+  '[ $RC -eq 0 ] && [ ! -s "$GH_LOG" ] && [ "$(grep -c "^oma: NOTE statements/s-qt.lean: the site has accepted @other-author.s file for this path (receipt 43, not on main yet). A statement or reduction is never replaced, so the site will most likely refuse yours. Sent as usual.$" <<< "$OUT")" = 1 ] && [[ "$OUT" != *"left out"* ]] && ! grep "NOTE" <<< "$OUT" | grep -q "OMA_" && [[ "$OUT" == *"receipted 2 files"* ]] && [ "$(posted statements/s-qt)" = 1 ] && [ "$(posted proofs/s-qe)" = 1 ] && grep -q "statements/s-qt.lean" .oma/batch/sent.tsv && ! grep -q "statements/s-qt.lean" .oma/batch/dropped.tsv 2>/dev/null && [ ! -e .oma/batch/sending.tsv ]'
+rm -f statements/s-qt.lean
+: > "$MOCK_LOG"
+site_files qi; OUT1="$(QUEUE_MODE=fail qsend)"; RC1=$?
+site_files qj; OUT2="$(QUEUE_MODE=garbage qsend)"; RC2=$?
+site_files qk; QUEUE_LIVE=0 queue_reply proofs/s-qk.lean 46 other-author 60 1
+OUT3="$(QUEUE_MODE=reply qsend)"; RC3=$?
+check "queue: no answer, an unreadable one, or a site that is not live: nothing said, nothing left out" \
+  '[ "$RC1$RC2$RC3" = 000 ] && [[ "$OUT1$OUT2$OUT3" != *"NOTE"* && "$OUT1$OUT2$OUT3" != *"left out"* ]] && [ "$(posted proofs/s-qi)" = 1 ] && [ "$(posted proofs/s-qj)" = 1 ] && [ "$(posted proofs/s-qk)" = 1 ]'
+site_files ql qm qn qv; : > "$MOCK_LOG"
+python3 -I -c 'import json; t = "2026-12-01T00:00:00.000Z"; print(json.dumps({"enabled": True, "live": True, "earliest": {
+  "proofs/s-ql.lean": {"seq": 47, "handle": "Tester", "receivedAt": t, "accepted": True},
+  "proofs/s-qm.lean": {"seq": "48", "handle": "other-author", "receivedAt": t, "accepted": True},
+  "proofs/s-qn.lean": {"seq": 49, "handle": "x\u001b[31m; rm -rf $HOME", "receivedAt": t, "accepted": True},
+  "proofs/s-qv.lean": {"seq": 55, "handle": "evil\n", "receivedAt": t, "accepted": True},
+  "proofs/s-other.lean": {"seq": 50, "handle": "other-author", "receivedAt": t, "accepted": True}}}))' > "$QUEUE_REPLY"
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: your own receipt, a number sent as text, a handle that is not one (control characters, a final newline), a file not asked about: nothing changes" \
+  '[ $RC -eq 0 ] && [[ "$OUT" != *"left out"* && "$OUT" != *"NOTE"* && "$OUT" != *"rm -rf"* && "$OUT" != *"evil"* ]] && [[ "$OUT" == *"receipted 4 files"* ]]'
+site_files qo qw; : > "$MOCK_LOG"
+python3 -I -c 'import json; print(json.dumps({"enabled": True, "live": True, "earliest": {
+  "proofs/s-qo.lean": {"seq": 51, "handle": "other-author", "receivedAt": "yesterday <b>"},
+  "proofs/s-qw.lean": {"seq": 56, "handle": "other-author", "receivedAt": "2026-12-01T00:00:00.000Z\n", "accepted": True}}}))' > "$QUEUE_REPLY"
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a time that cannot be read is never printed (free text, a final newline); the line stays whole and keeps what the answer said" \
+  '[ $RC -eq 0 ] && [[ "$OUT" == *"NOTE proofs/s-qo.lean: @other-author"*"s receipt 51 (received -) is ahead"* && "$OUT" != *"yesterday"* ]] && [ "$(grep -c "^oma: NOTE proofs/s-qw.lean: the site has already accepted @other-author.s proof of it (receipt 56, credited" <<< "$OUT")" = 1 ] && [ "$(grep -c "NOTE" <<< "$OUT")" = 2 ] && [ "$(posted proofs/s-qo)" = 1 ] && [ "$(posted proofs/s-qw)" = 1 ]'
+site_files qp; : > "$QUEUE_LOG"; : > "$GH_LOG"
+queue_reply proofs/s-qp.lean 52 other-author 60 0
+OUT="$(QUEUE_MODE=reply qsend OMA_QUEUE_CHECK=0)"; RC=$?
+check "queue: OMA_QUEUE_CHECK=0 skips the question" '[ $RC -eq 0 ] && [ ! -s "$QUEUE_LOG" ] && [[ "$OUT" != *"NOTE"* ]] && grep -q "proofs/s-qp.lean" .oma/batch/sent.tsv'
+site_files qr; : > "$QUEUE_LOG"; : > "$GH_LOG"
+queue_reply proofs/s-qr.lean 53 other-author 60 0
+OUT="$(QUEUE_MODE=reply PR_NUMBER=321 OMA_SUBMIT=pr OMA_SSH_KEY="$T/sshkey" tools/oma.sh send 2>&1)"; RC=$?
+check "queue: a send by pull request (OMA_SUBMIT=pr) does not ask the site's queue" '[ $RC -eq 0 ] && [ ! -s "$QUEUE_LOG" ] && [[ "$OUT" == *"/pull/321"* && "$OUT" != *"NOTE"* ]]'
+echo 'theorem qs : True := by sorry' > statements/s-qs.lean; lease s-qs; tools/oma.sh submit s-qs > /dev/null 2>&1
+queue_reply statements/s-qs.lean 54 other-author 60 0
+OUT="$(QUEUE_MODE=reply qsend)"; RC=$?
+check "queue: a statement behind a receipt that is only queued is noted (it is never replaced) and sent" \
+  '[ $RC -eq 0 ] && [[ "$OUT" == *"oma: NOTE statements/s-qs.lean"*"yours is rejected (a statement or reduction is never replaced). Sent as usual."* ]] && [ "$(posted statements/s-qs)" = 1 ]'
+rm -f statements/s-qs.lean "$QUEUE_REPLY"
 rm -f "$T/submit_mode" proofs/s-*.lean
 fi
 

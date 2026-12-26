@@ -23,23 +23,17 @@ theorem OMA.solution : type_of% @Erdos707.erdos_707.variants.singer_construction
   let ι : Fˣ →* Kˣ := Units.map (algebraMap F K).toMonoidHom
   let H := ι.range
   have hH : Nat.card H = q - 1 := by
-    have inj : Function.Injective ι := fun _ _ h =>
-      Units.ext ((algebraMap F K).injective (congrArg Units.val h))
-    change Nat.card (Set.range ι) = q - 1
-    rw [Nat.card_congr (Equiv.ofInjective ι inj).symm, Nat.card_units, hq]
+    rw [← Nat.card_congr (MonoidHom.ofInjective (f := ι) (Units.map_injective (algebraMap F K).injective)).toEquiv, Nat.card_units, hq]
   have hK : Nat.card Kˣ = n * (q - 1) := by
-    have hKcard : Nat.card K = q ^ 3 := by rw [← hq, ← h3]; exact natCard_eq_pow_finrank
-    rw [Nat.card_units, hKcard]
-    zify [show 1 ≤ q by omega, one_le_pow₀ (by omega : 1 ≤ q) (n := 3)]
-    dsimp [n]
-    ring
+    rw [Nat.card_units, natCard_eq_pow_finrank (K := F), hq, h3,
+      ← geom_sum_mul_of_one_le (by omega : 1 ≤ q) 3]
+    exact congrArg (· * (q - 1)) (by simp [n, Finset.sum_range_succ]; ring)
   have hquot : Nat.card (Kˣ ⧸ H) = n := by
     have h := H.card_eq_card_quotient_mul_card_subgroup
     rw [hK, hH] at h
     exact Nat.eq_of_mul_eq_mul_right (by omega) h.symm
   let π := QuotientGroup.mk' H
-  have cyclic : IsCyclic (Kˣ ⧸ H) := isCyclic_of_surjective π (QuotientGroup.mk'_surjective H)
-  let e : Multiplicative (ZMod n) ≃* Kˣ ⧸ H := hquot ▸ zmodCyclicMulEquiv cyclic
+  let e : Multiplicative (ZMod n) ≃* Kˣ ⧸ H := hquot ▸ zmodCyclicMulEquiv (isCyclic_of_surjective π (QuotientGroup.mk'_surjective H))
   let φ := e.symm.toMonoidHom.comp π
   let χ (x : Kˣ) : ZMod n := (φ x).toAdd
   have mulχ (x y : Kˣ) : χ (x * y) = χ x + χ y := map_mul φ x y
@@ -49,17 +43,14 @@ theorem OMA.solution : type_of% @Erdos707.erdos_707.variants.singer_construction
     change e.symm (π x) = e.symm (π y) ↔ _
     rw [e.symm.injective.eq_iff]
     exact QuotientGroup.eq_iff_div_mem
-  have nonscalar {x : Kˣ} (hx : χ x ≠ 0) : x ∉ H := by
-    intro h
-    exact hx (((class_eq x 1).2 (by simpa using h)).trans (map_one φ))
-
+  have nonscalar {x : Kˣ} (hx : χ x ≠ 0) : x ∉ H := fun h =>
+    hx (((class_eq x 1).2 (by simpa using h)).trans (map_one φ))
   let b := finBasisOfFinrankEq F K h3
   let W : Submodule F K := LinearMap.ker (b.coord 0)
   have hW : finrank F W = 2 := by
-    have hsurj : LinearMap.range (b.coord 0) = ⊤ := eq_top_iff.2 fun a _ => ⟨a • b 0, by simp⟩
-    have := LinearMap.finrank_range_add_finrank_ker (b.coord 0)
-    rw [hsurj, finrank_top, finrank_self, h3] at this
-    change finrank F ↥(LinearMap.ker (b.coord 0)) = 2; omega
+    have := Module.Dual.finrank_ker_add_one_of_ne_zero (f := b.coord 0) fun h => by
+      simpa using LinearMap.congr_fun h (b 0)
+    change finrank F W + 1 = _ at this; omega
   have hWc (c : Kˣ) (hc : c ∉ H) :
       finrank F ↥(W ⊓ W.comap (LinearMap.mulLeft F (c : K))) = 1 := by
     let M := LinearMap.mulLeft F (c : K)
@@ -121,8 +112,7 @@ theorem OMA.solution : type_of% @Erdos707.erdos_707.variants.singer_construction
   have hpds : IsPerfectDifferenceSet B n := by
     refine ⟨?_, ?_, ?_⟩
     · rintro ⟨_, _⟩ ⟨⟨a, ha, rfl⟩, ⟨b, hb, rfl⟩, hab⟩
-      have h : χ a ≠ χ b := fun eq => hab (congrArg ZMod.val eq)
-      simpa using sub_ne_zero.mpr h
+      simpa using sub_ne_zero.mpr fun eq : χ a = χ b => hab (congrArg ZMod.val eq)
     · rintro ⟨_, _⟩ ⟨⟨a, ha, rfl⟩, ⟨b, hb, rfl⟩, hab⟩
         ⟨_, _⟩ ⟨⟨a', ha', rfl⟩, ⟨b', hb', rfl⟩, _⟩ heq
       have hdiff : χ a - χ b = χ a' - χ b' := by simpa using heq
@@ -141,8 +131,7 @@ theorem OMA.solution : type_of% @Erdos707.erdos_707.variants.singer_construction
           apply mem_of_class _ ha'
           rw [mulχ, divχ]
           linear_combination hdiff⟩
-      have haa : χ a = χ a' := by linear_combination hdiff + hbb
-      exact Prod.ext (congrArg ZMod.val haa) (congrArg ZMod.val hbb)
+      exact Prod.ext (congrArg ZMod.val (show χ a = χ a' by linear_combination hdiff + hbb)) (congrArg ZMod.val hbb)
     · intro x hx
       obtain ⟨c, hc⟩ := surjχ x
       have dim := hWc c (nonscalar (hc.symm ▸ hx))
@@ -155,22 +144,20 @@ theorem OMA.solution : type_of% @Erdos707.erdos_707.variants.singer_construction
         simpa using hdiff
       refine ⟨((χ a).val, (χ b).val), ?_, hcast⟩
       refine ⟨⟨a, hv.2, rfl⟩, ⟨b, hv.1, rfl⟩, ?_⟩
-      intro h
-      change (χ a).val = (χ b).val at h
+      intro (h : (χ a).val = (χ b).val)
       rw [h, sub_self] at hcast
       exact hx hcast.symm
-  have hfin : B.Finite := (Set.finite_Iio n).subset (by
-    rintro _ ⟨a, ha, rfl⟩
-    exact (χ a).val_lt)
+  have hfin : B.Finite := (Set.finite_Iio n).subset fun _ ⟨a, _, h⟩ => h ▸ (χ a).val_lt
   refine ⟨B, hpds, ?_⟩
-  let Bf := hfin.toFinset
-  have hBf : (Bf : Set ℕ) = B := hfin.coe_toFinset
+  obtain ⟨Bf, hBf⟩ := hfin.exists_finset_coe
   have h1 := hpds.injOn.ncard_image
   rw [hpds.image_eq, show {x : ZMod n | x ≠ 0} = ({0} : Set (ZMod n))ᶜ by ext; simp,
     Set.ncard_compl, Set.ncard_singleton, Nat.card_zmod, ← hBf, ← Finset.coe_offDiag,
     Set.ncard_coe_finset, Finset.offDiag_card] at h1
   rw [← hBf, Set.ncard_coe_finset]
-  have h2 : (Bf.card : ℤ) * Bf.card = q ^ 2 + q + Bf.card := by
-    have := Nat.le_mul_self Bf.card; exact_mod_cast (by omega : Bf.card * Bf.card = q ^ 2 + q + Bf.card)
-  have h3' : ((Bf.card : ℤ) - (q + 1)) * (Bf.card + q) = 0 := by linear_combination h2
+  have h3' : ((Bf.card : ℤ) - (q + 1)) * (Bf.card + q) = 0 := by
+    have := Nat.le_mul_self Bf.card
+    rw [show n - 1 = q ^ 2 + q from rfl] at h1
+    zify [this] at h1
+    linear_combination -h1
   rcases mul_eq_zero.1 h3' with h | h <;> omega

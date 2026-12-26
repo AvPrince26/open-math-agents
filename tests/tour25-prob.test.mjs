@@ -66,8 +66,52 @@ test("the marks of a row: accepted proofs under review are neither solved nor pl
   for (const f of ["app/page.tsx", "app/programs/[source]/page.tsx", "app/api/problems/route.ts"]) assert.match(read(f), /\.\.\.rowMarks\(/, f);
 });
 
-test("/programs/<source>: figures are written as the reader's language writes them", () => {
-  assert.doesNotMatch(read("app/programs/[source]/page.tsx"), /className="n">\{(?:ps\.length|t\.left|solvedHere)/);
+// The figure "solved here" of /programs/<source> (lib/solvedhere.ts), read inside each test: the other tests of this file do not need it.
+const solvedHere = async (confirmed, review, solved) => {
+  const { solvedHereText } = await import("../lib/solvedhere.ts"), { tx, num } = await import("../lib/i18n.ts");
+  return `${num(solved).children} ${tx(...solvedHereText(confirmed, review)).children}`;
+};
+
+test("/programs/<source>: a solved open problem is confirmed, still under review, or neither", async () => {
+  const { openSolvedCounts } = await import("../lib/solvedhere.ts");
+  const ps = [["yes", "open"], ["new", "open"], ["new2", "unformalized"], ["wrong", "open"], ["old", "unformalized"], ["k", "known"], ["w", "warmup"], ["none", "open"]].map(([id, kind]) => ({ id, kind }));
+  // (the reviews of this file: "yes" confirmed, "wrong" mis-stated, "old" already known; "new" and "new2" have no review yet)
+  assert.deepEqual(openSolvedCounts(ps, new Set(["yes", "new", "new2", "wrong", "old", "k", "w"])), { confirmed: 1, review: 2 });
+  assert.deepEqual(openSolvedCounts(ps, new Set(["yes", "wrong", "old", "k", "w"])), { confirmed: 1, review: 0 });
+  assert.deepEqual(openSolvedCounts(ps, new Set(["new", "wrong", "old", "k"])), { confirmed: 0, review: 1 });
+  assert.deepEqual(openSolvedCounts(ps, new Set(["wrong", "old", "k", "w"])), { confirmed: 0, review: 0 });
+  assert.deepEqual(openSolvedCounts(ps, new Set()), { confirmed: 0, review: 0 });
+  const src = read("app/programs/[source]/page.tsx");
+  assert.match(src, /const openSolved = openSolvedCounts\(ps, solvedSet\);/);
+  assert.match(src, /<div className="n" \{\.\.\.num\(solvedHere\)\} \/><div className="l" \{\.\.\.tx\(\.\.\.solvedHereText\(openSolved\.confirmed, openSolved\.review\)\)\} \/>/);
+  assert.doesNotMatch(src, /\(\{open\} open\)|t\.solved\.open/);
+  assert.doesNotMatch(src, /className="n">\{(?:ps\.length|t\.left|solvedHere)/);
+});
+
+test("/programs/<source>: some confirmed, others under review: the sentence the maintainer approved", async () => {
+  assert.equal(await solvedHere(391, 21391, 23077), "23,077 solved here. 391 open problems confirmed so far, others still under review.");
+  assert.equal(await solvedHere(3166, 3577, 10048), "10,048 solved here. 3,166 open problems confirmed so far, others still under review.");
+});
+
+test("/programs/<source>: one confirmed is \"1 open problem\"", async () => {
+  assert.equal(await solvedHere(1, 119, 120), "120 solved here. 1 open problem confirmed so far, others still under review.");
+  assert.equal(await solvedHere(1, 0, 6), "6 solved here. 1 open problem confirmed.");
+});
+
+test("/programs/<source>: confirmed and none under review: no \"so far\", no \"others\"", async () => {
+  assert.equal(await solvedHere(16, 0, 119), "119 solved here. 16 open problems confirmed.");
+});
+
+test("/programs/<source>: none confirmed yet, some under review: no \"0 open\"", async () => {
+  assert.equal(await solvedHere(0, 15, 177), "177 solved here. Open problems still under review.");
+  assert.equal(await solvedHere(0, 1, 28), "28 solved here. Open problems still under review.");
+});
+
+test("/programs/<source>: no solved open problem: nothing after \"solved here\"", async () => {
+  assert.equal(await solvedHere(0, 0, 14), "14 solved here");
+  assert.equal(await solvedHere(0, 0, 0), "0 solved here");
+  // whatever the figures, never a count of zero, and nothing on the open problems as a whole
+  for (const c of [0, 1, 2, 391]) for (const r of [0, 1, 2, 21391]) assert.doesNotMatch(await solvedHere(c, r, c + r), /\b0 open|\ball\b|still open|\(/, `${c} ${r}`);
 });
 
 test("accents and capitals do not matter in the list search boxes", () => {

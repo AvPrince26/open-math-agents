@@ -2,382 +2,377 @@ import OMAReductions.R_OeisA255916_conjecture_1_R2_H2_R1
 import Mathlib
 
 -- Step OeisA255916.conjecture_1.R2.H2.R1.H1: hypothesis H1 of reduction OeisA255916.conjecture_1.R2.H2.R1
--- Each n with 40 < n ≤ 400 is written explicitly as G7(i - (n + 1)) + P8(x) + P9(y), so the sum defining a n has a positive term.
+-- Each n with 40 < n ≤ 400 is written explicitly as G7(j - 5) + P8(x) + P9(y): the term of the sum defining a n
+-- at index i = j + n - 4 (so i - (n + 1) = j - 5) is 1. The implicit n is read off the goal; `decide` checks
+-- the bound j + x + y ≤ n (which puts i, x, y in range) and the identity for each case.
 
-theorem OMA.A255916.tail_key (n i x y : ℕ) (hi : i < 2 * n + 3 := by norm_num) (hx : x < n + 1 := by norm_num)
-    (hy : y < n + 1 := by norm_num)
-    (h : Nat.generalizedPolygonalNumber 7 ((i : ℤ) - (n + 1 : ℤ)) + Nat.polygonalNumber 8 x +
-      Nat.polygonalNumber 9 y = n := by decide) : 0 < OeisA255916.a n := by
-  unfold OeisA255916.a
-  dsimp only
-  apply Finset.sum_pos' (fun _ _ => Nat.zero_le _)
-  refine ⟨i, Finset.mem_range.2 hi, ?_⟩
-  apply Finset.sum_pos' (fun _ _ => Nat.zero_le _)
-  refine ⟨x, Finset.mem_range.2 hx, ?_⟩
-  apply Finset.sum_pos' (fun _ _ => Nat.zero_le _)
-  refine ⟨y, Finset.mem_range.2 hy, ?_⟩
-  rw [if_pos h]; exact Nat.one_pos
+theorem OMA.A255916.tail_key {n} (j x y : ℕ) (h : j + x + y ≤ n ∧ Nat.generalizedPolygonalNumber 7
+    ((j + n - 4 : ℕ) - (n + 1 : ℤ)) + Nat.polygonalNumber 8 x + Nat.polygonalNumber 9 y = n := by decide) :
+    0 < OeisA255916.a n := by
+  simp only [OeisA255916.a, Finset.sum_pos_iff, Finset.mem_range]
+  refine ⟨j + n - 4, ?_, x, ?_, y, ?_, by simp [h]⟩ <;> omega
 
 theorem OMA.solution : OMA.R_OeisA255916_conjecture_1_R2_H2_R1.H1 := by
-  intro n h40 h400
+  intro n a b
   interval_cases n
-  · exact OMA.A255916.tail_key 41 42 4 1
-  · exact OMA.A255916.tail_key 42 44 4 1
-  · exact OMA.A255916.tail_key 43 48 0 2
-  · exact OMA.A255916.tail_key 44 44 4 0
-  · exact OMA.A255916.tail_key 45 45 4 1
-  · exact OMA.A255916.tail_key 46 43 0 0
-  · exact OMA.A255916.tail_key 47 44 0 1
-  · exact OMA.A255916.tail_key 48 45 1 1
-  · exact OMA.A255916.tail_key 49 50 4 2
-  · exact OMA.A255916.tail_key 50 50 0 4
-  · exact OMA.A255916.tail_key 51 49 0 3
-  · exact OMA.A255916.tail_key 52 50 1 3
-  · exact OMA.A255916.tail_key 53 52 4 0
-  · exact OMA.A255916.tail_key 54 51 2 0
-  · exact OMA.A255916.tail_key 55 61 0 0
-  · exact OMA.A255916.tail_key 56 62 0 1
-  · exact OMA.A255916.tail_key 57 63 1 1
-  · exact OMA.A255916.tail_key 58 58 2 4
-  · exact OMA.A255916.tail_key 59 58 0 4
-  · exact OMA.A255916.tail_key 60 59 1 4
-  · exact OMA.A255916.tail_key 61 64 2 4
-  · exact OMA.A255916.tail_key 62 61 4 2
-  · exact OMA.A255916.tail_key 63 69 2 0
-  · exact OMA.A255916.tail_key 64 65 4 3
-  · exact OMA.A255916.tail_key 65 66 5 0
-  · exact OMA.A255916.tail_key 66 67 5 1
-  · exact OMA.A255916.tail_key 67 64 3 0
-  · exact OMA.A255916.tail_key 68 65 3 1
-  · exact OMA.A255916.tail_key 69 69 5 0
-  · exact OMA.A255916.tail_key 70 66 0 0
-  · exact OMA.A255916.tail_key 71 67 0 1
-  · exact OMA.A255916.tail_key 72 68 1 1
-  · exact OMA.A255916.tail_key 73 71 0 4
-  · exact OMA.A255916.tail_key 74 75 5 2
-  · exact OMA.A255916.tail_key 75 76 0 5
-  · exact OMA.A255916.tail_key 76 77 1 5
-  · exact OMA.A255916.tail_key 77 79 1 5
-  · exact OMA.A255916.tail_key 78 74 2 0
-  · exact OMA.A255916.tail_key 79 79 0 5
-  · exact OMA.A255916.tail_key 80 80 1 5
-  · exact OMA.A255916.tail_key 81 88 0 0
-  · exact OMA.A255916.tail_key 82 85 0 5
-  · exact OMA.A255916.tail_key 83 84 2 5
-  · exact OMA.A255916.tail_key 84 86 2 5
-  · exact OMA.A255916.tail_key 85 89 3 4
-  · exact OMA.A255916.tail_key 86 83 4 0
-  · exact OMA.A255916.tail_key 87 87 2 5
-  · exact OMA.A255916.tail_key 88 87 0 5
-  · exact OMA.A255916.tail_key 89 88 1 5
-  · exact OMA.A255916.tail_key 90 97 0 2
-  · exact OMA.A255916.tail_key 91 87 3 0
-  · exact OMA.A255916.tail_key 92 89 0 4
-  · exact OMA.A255916.tail_key 93 97 0 5
-  · exact OMA.A255916.tail_key 94 90 0 3
-  · exact OMA.A255916.tail_key 95 91 1 3
-  · exact OMA.A255916.tail_key 96 97 6 0
-  · exact OMA.A255916.tail_key 97 98 6 1
-  · exact OMA.A255916.tail_key 98 100 6 1
-  · exact OMA.A255916.tail_key 99 94 0 0
-  · exact OMA.A255916.tail_key 100 95 0 1
-  · exact OMA.A255916.tail_key 101 96 1 1
-  · exact OMA.A255916.tail_key 102 100 0 5
-  · exact OMA.A255916.tail_key 103 106 6 0
-  · exact OMA.A255916.tail_key 104 107 6 1
-  · exact OMA.A255916.tail_key 105 106 6 2
-  · exact OMA.A255916.tail_key 106 108 6 2
-  · exact OMA.A255916.tail_key 107 102 2 0
-  · exact OMA.A255916.tail_key 108 103 0 2
-  · exact OMA.A255916.tail_key 109 108 6 0
-  · exact OMA.A255916.tail_key 110 106 4 0
-  · exact OMA.A255916.tail_key 111 112 0 6
-  · exact OMA.A255916.tail_key 112 113 1 6
-  · exact OMA.A255916.tail_key 113 115 1 6
-  · exact OMA.A255916.tail_key 114 118 6 0
-  · exact OMA.A255916.tail_key 115 115 0 6
-  · exact OMA.A255916.tail_key 116 116 1 6
-  · exact OMA.A255916.tail_key 117 113 1 4
-  · exact OMA.A255916.tail_key 118 121 0 6
-  · exact OMA.A255916.tail_key 119 120 2 6
-  · exact OMA.A255916.tail_key 120 115 3 0
-  · exact OMA.A255916.tail_key 121 118 0 5
-  · exact OMA.A255916.tail_key 122 119 1 5
-  · exact OMA.A255916.tail_key 123 118 0 3
-  · exact OMA.A255916.tail_key 124 123 0 6
-  · exact OMA.A255916.tail_key 125 124 1 6
-  · exact OMA.A255916.tail_key 126 129 2 6
-  · exact OMA.A255916.tail_key 127 134 0 4
-  · exact OMA.A255916.tail_key 128 127 4 5
-  · exact OMA.A255916.tail_key 129 133 0 6
-  · exact OMA.A255916.tail_key 130 134 1 6
-  · exact OMA.A255916.tail_key 131 126 2 3
-  · exact OMA.A255916.tail_key 132 133 3 6
-  · exact OMA.A255916.tail_key 133 127 0 0
-  · exact OMA.A255916.tail_key 134 128 0 1
-  · exact OMA.A255916.tail_key 135 129 1 1
-  · exact OMA.A255916.tail_key 136 136 3 6
-  · exact OMA.A255916.tail_key 137 137 7 0
-  · exact OMA.A255916.tail_key 138 136 0 6
-  · exact OMA.A255916.tail_key 139 134 4 0
-  · exact OMA.A255916.tail_key 140 143 7 0
-  · exact OMA.A255916.tail_key 141 135 2 0
-  · exact OMA.A255916.tail_key 142 136 0 2
-  · exact OMA.A255916.tail_key 143 137 1 2
-  · exact OMA.A255916.tail_key 144 144 5 5
-  · exact OMA.A255916.tail_key 145 140 0 4
-  · exact OMA.A255916.tail_key 146 145 7 0
-  · exact OMA.A255916.tail_key 147 146 7 1
-  · exact OMA.A255916.tail_key 148 157 0 0
-  · exact OMA.A255916.tail_key 149 158 0 1
-  · exact OMA.A255916.tail_key 150 159 1 1
-  · exact OMA.A255916.tail_key 151 152 4 6
-  · exact OMA.A255916.tail_key 152 154 4 6
-  · exact OMA.A255916.tail_key 153 148 2 4
-  · exact OMA.A255916.tail_key 154 155 0 7
-  · exact OMA.A255916.tail_key 155 156 1 7
-  · exact OMA.A255916.tail_key 156 158 1 7
-  · exact OMA.A255916.tail_key 157 151 0 3
-  · exact OMA.A255916.tail_key 158 158 0 7
-  · exact OMA.A255916.tail_key 159 159 1 7
-  · exact OMA.A255916.tail_key 160 158 7 0
-  · exact OMA.A255916.tail_key 161 164 0 7
-  · exact OMA.A255916.tail_key 162 163 2 7
-  · exact OMA.A255916.tail_key 163 165 2 7
-  · exact OMA.A255916.tail_key 164 159 5 0
-  · exact OMA.A255916.tail_key 165 159 2 3
-  · exact OMA.A255916.tail_key 166 166 2 7
-  · exact OMA.A255916.tail_key 167 166 0 7
-  · exact OMA.A255916.tail_key 168 167 1 7
-  · exact OMA.A255916.tail_key 169 172 2 7
-  · exact OMA.A255916.tail_key 170 169 7 3
-  · exact OMA.A255916.tail_key 171 172 6 5
-  · exact OMA.A255916.tail_key 172 165 0 0
-  · exact OMA.A255916.tail_key 173 166 0 1
-  · exact OMA.A255916.tail_key 174 167 1 1
-  · exact OMA.A255916.tail_key 175 176 3 7
-  · exact OMA.A255916.tail_key 176 177 8 0
-  · exact OMA.A255916.tail_key 177 178 8 1
-  · exact OMA.A255916.tail_key 178 180 8 1
-  · exact OMA.A255916.tail_key 179 173 0 4
-  · exact OMA.A255916.tail_key 180 180 8 0
-  · exact OMA.A255916.tail_key 181 174 0 2
-  · exact OMA.A255916.tail_key 182 175 1 2
-  · exact OMA.A255916.tail_key 183 186 8 0
-  · exact OMA.A255916.tail_key 184 187 8 1
-  · exact OMA.A255916.tail_key 185 186 8 2
-  · exact OMA.A255916.tail_key 186 188 8 2
-  · exact OMA.A255916.tail_key 187 195 0 5
-  · exact OMA.A255916.tail_key 188 193 0 7
-  · exact OMA.A255916.tail_key 189 199 0 0
-  · exact OMA.A255916.tail_key 190 200 0 1
-  · exact OMA.A255916.tail_key 191 201 1 1
-  · exact OMA.A255916.tail_key 192 195 8 2
-  · exact OMA.A255916.tail_key 193 186 3 0
-  · exact OMA.A255916.tail_key 194 195 4 7
-  · exact OMA.A255916.tail_key 195 190 6 0
-  · exact OMA.A255916.tail_key 196 189 0 3
-  · exact OMA.A255916.tail_key 197 207 2 0
-  · exact OMA.A255916.tail_key 198 208 0 2
-  · exact OMA.A255916.tail_key 199 209 1 2
-  · exact OMA.A255916.tail_key 200 197 0 7
-  · exact OMA.A255916.tail_key 201 198 1 7
-  · exact OMA.A255916.tail_key 202 195 3 2
-  · exact OMA.A255916.tail_key 203 201 8 0
-  · exact OMA.A255916.tail_key 204 205 0 8
-  · exact OMA.A255916.tail_key 205 206 1 8
-  · exact OMA.A255916.tail_key 206 208 1 8
-  · exact OMA.A255916.tail_key 207 208 6 6
-  · exact OMA.A255916.tail_key 208 208 0 8
-  · exact OMA.A255916.tail_key 209 209 1 8
-  · exact OMA.A255916.tail_key 210 205 0 6
-  · exact OMA.A255916.tail_key 211 214 0 8
-  · exact OMA.A255916.tail_key 212 213 2 8
-  · exact OMA.A255916.tail_key 213 215 2 8
-  · exact OMA.A255916.tail_key 214 221 7 0
-  · exact OMA.A255916.tail_key 215 218 7 5
-  · exact OMA.A255916.tail_key 216 208 0 0
-  · exact OMA.A255916.tail_key 217 209 0 1
-  · exact OMA.A255916.tail_key 218 210 1 1
-  · exact OMA.A255916.tail_key 219 220 5 7
-  · exact OMA.A255916.tail_key 220 222 5 7
-  · exact OMA.A255916.tail_key 221 214 4 2
-  · exact OMA.A255916.tail_key 222 226 0 8
-  · exact OMA.A255916.tail_key 223 227 1 8
-  · exact OMA.A255916.tail_key 224 216 2 0
-  · exact OMA.A255916.tail_key 225 226 9 0
-  · exact OMA.A255916.tail_key 226 227 9 1
-  · exact OMA.A255916.tail_key 227 229 9 1
-  · exact OMA.A255916.tail_key 228 233 4 7
-  · exact OMA.A255916.tail_key 229 229 9 0
-  · exact OMA.A255916.tail_key 230 230 9 1
-  · exact OMA.A255916.tail_key 231 229 0 8
-  · exact OMA.A255916.tail_key 232 235 9 0
-  · exact OMA.A255916.tail_key 233 236 9 1
-  · exact OMA.A255916.tail_key 234 235 9 2
-  · exact OMA.A255916.tail_key 235 246 0 0
-  · exact OMA.A255916.tail_key 236 247 0 1
-  · exact OMA.A255916.tail_key 237 229 3 0
-  · exact OMA.A255916.tail_key 238 237 9 0
-  · exact OMA.A255916.tail_key 239 238 9 1
-  · exact OMA.A255916.tail_key 240 232 0 3
-  · exact OMA.A255916.tail_key 241 233 1 3
-  · exact OMA.A255916.tail_key 242 247 7 5
-  · exact OMA.A255916.tail_key 243 247 9 0
-  · exact OMA.A255916.tail_key 244 245 4 8
-  · exact OMA.A255916.tail_key 245 247 4 8
-  · exact OMA.A255916.tail_key 246 242 8 0
-  · exact OMA.A255916.tail_key 247 240 0 5
-  · exact OMA.A255916.tail_key 248 248 4 8
-  · exact OMA.A255916.tail_key 249 250 9 3
-  · exact OMA.A255916.tail_key 250 247 0 8
-  · exact OMA.A255916.tail_key 251 248 1 8
-  · exact OMA.A255916.tail_key 252 250 9 0
-  · exact OMA.A255916.tail_key 253 248 0 7
-  · exact OMA.A255916.tail_key 254 249 1 7
-  · exact OMA.A255916.tail_key 255 255 8 5
-  · exact OMA.A255916.tail_key 256 248 4 0
-  · exact OMA.A255916.tail_key 257 249 4 1
-  · exact OMA.A255916.tail_key 258 255 2 8
-  · exact OMA.A255916.tail_key 259 264 9 0
-  · exact OMA.A255916.tail_key 260 265 9 1
-  · exact OMA.A255916.tail_key 261 262 0 9
-  · exact OMA.A255916.tail_key 262 263 1 9
-  · exact OMA.A255916.tail_key 263 265 1 9
-  · exact OMA.A255916.tail_key 264 274 0 5
-  · exact OMA.A255916.tail_key 265 256 0 0
-  · exact OMA.A255916.tail_key 266 257 0 1
-  · exact OMA.A255916.tail_key 267 258 1 1
-  · exact OMA.A255916.tail_key 268 271 0 9
-  · exact OMA.A255916.tail_key 269 270 2 9
-  · exact OMA.A255916.tail_key 270 272 2 9
-  · exact OMA.A255916.tail_key 271 268 9 0
-  · exact OMA.A255916.tail_key 272 269 9 1
-  · exact OMA.A255916.tail_key 273 264 2 0
-  · exact OMA.A255916.tail_key 274 273 0 9
-  · exact OMA.A255916.tail_key 275 274 1 9
-  · exact OMA.A255916.tail_key 276 279 2 9
-  · exact OMA.A255916.tail_key 277 270 6 2
-  · exact OMA.A255916.tail_key 278 281 9 4
-  · exact OMA.A255916.tail_key 279 283 0 9
-  · exact OMA.A255916.tail_key 280 281 10 0
-  · exact OMA.A255916.tail_key 281 282 10 1
-  · exact OMA.A255916.tail_key 282 283 3 9
-  · exact OMA.A255916.tail_key 283 285 3 9
-  · exact OMA.A255916.tail_key 284 284 10 0
-  · exact OMA.A255916.tail_key 285 285 10 1
-  · exact OMA.A255916.tail_key 286 298 0 0
-  · exact OMA.A255916.tail_key 287 290 10 0
-  · exact OMA.A255916.tail_key 288 286 0 9
-  · exact OMA.A255916.tail_key 289 290 10 2
-  · exact OMA.A255916.tail_key 290 292 10 2
-  · exact OMA.A255916.tail_key 291 283 0 5
-  · exact OMA.A255916.tail_key 292 284 1 5
-  · exact OMA.A255916.tail_key 293 292 10 0
-  · exact OMA.A255916.tail_key 294 293 10 1
-  · exact OMA.A255916.tail_key 295 300 0 9
-  · exact OMA.A255916.tail_key 296 294 2 9
-  · exact OMA.A255916.tail_key 297 288 2 3
-  · exact OMA.A255916.tail_key 298 302 10 0
-  · exact OMA.A255916.tail_key 299 303 10 1
-  · exact OMA.A255916.tail_key 300 301 6 8
-  · exact OMA.A255916.tail_key 301 302 4 9
-  · exact OMA.A255916.tail_key 302 301 10 2
-  · exact OMA.A255916.tail_key 303 298 0 8
-  · exact OMA.A255916.tail_key 304 305 10 3
-  · exact OMA.A255916.tail_key 305 296 4 0
-  · exact OMA.A255916.tail_key 306 297 4 1
-  · exact OMA.A255916.tail_key 307 304 0 9
-  · exact OMA.A255916.tail_key 308 305 1 9
-  · exact OMA.A255916.tail_key 309 303 8 0
-  · exact OMA.A255916.tail_key 310 322 0 3
-  · exact OMA.A255916.tail_key 311 302 0 4
-  · exact OMA.A255916.tail_key 312 303 1 4
-  · exact OMA.A255916.tail_key 313 305 6 1
-  · exact OMA.A255916.tail_key 314 319 10 0
-  · exact OMA.A255916.tail_key 315 312 2 9
-  · exact OMA.A255916.tail_key 316 322 0 9
-  · exact OMA.A255916.tail_key 317 316 10 3
-  · exact OMA.A255916.tail_key 318 330 2 3
-  · exact OMA.A255916.tail_key 319 309 0 0
-  · exact OMA.A255916.tail_key 320 310 0 1
-  · exact OMA.A255916.tail_key 321 311 1 1
-  · exact OMA.A255916.tail_key 322 326 10 3
-  · exact OMA.A255916.tail_key 323 328 10 2
-  · exact OMA.A255916.tail_key 324 319 9 0
-  · exact OMA.A255916.tail_key 325 326 0 10
-  · exact OMA.A255916.tail_key 326 327 1 10
-  · exact OMA.A255916.tail_key 327 329 1 10
-  · exact OMA.A255916.tail_key 328 318 0 2
-  · exact OMA.A255916.tail_key 329 329 0 10
-  · exact OMA.A255916.tail_key 330 330 1 10
-  · exact OMA.A255916.tail_key 331 327 0 9
-  · exact OMA.A255916.tail_key 332 335 0 10
-  · exact OMA.A255916.tail_key 333 334 2 10
-  · exact OMA.A255916.tail_key 334 336 2 10
-  · exact OMA.A255916.tail_key 335 341 10 0
-  · exact OMA.A255916.tail_key 336 326 2 2
-  · exact OMA.A255916.tail_key 337 337 2 10
-  · exact OMA.A255916.tail_key 338 337 0 10
-  · exact OMA.A255916.tail_key 339 338 1 10
-  · exact OMA.A255916.tail_key 340 330 3 0
-  · exact OMA.A255916.tail_key 341 342 11 0
-  · exact OMA.A255916.tail_key 342 343 11 1
-  · exact OMA.A255916.tail_key 343 345 11 1
-  · exact OMA.A255916.tail_key 344 348 1 10
-  · exact OMA.A255916.tail_key 345 345 11 0
-  · exact OMA.A255916.tail_key 346 346 11 1
-  · exact OMA.A255916.tail_key 347 349 3 10
-  · exact OMA.A255916.tail_key 348 351 11 0
-  · exact OMA.A255916.tail_key 349 352 11 1
-  · exact OMA.A255916.tail_key 350 351 11 2
-  · exact OMA.A255916.tail_key 351 353 11 2
-  · exact OMA.A255916.tail_key 352 350 0 10
-  · exact OMA.A255916.tail_key 353 351 1 10
-  · exact OMA.A255916.tail_key 354 353 11 0
-  · exact OMA.A255916.tail_key 355 354 11 1
-  · exact OMA.A255916.tail_key 356 358 10 5
-  · exact OMA.A255916.tail_key 357 358 6 9
-  · exact OMA.A255916.tail_key 358 352 9 0
-  · exact OMA.A255916.tail_key 359 363 11 0
-  · exact OMA.A255916.tail_key 360 355 0 9
-  · exact OMA.A255916.tail_key 361 352 6 0
-  · exact OMA.A255916.tail_key 362 353 6 1
-  · exact OMA.A255916.tail_key 363 362 11 2
-  · exact OMA.A255916.tail_key 364 368 3 10
-  · exact OMA.A255916.tail_key 365 366 4 10
-  · exact OMA.A255916.tail_key 366 368 4 10
-  · exact OMA.A255916.tail_key 367 372 2 10
-  · exact OMA.A255916.tail_key 368 366 11 0
-  · exact OMA.A255916.tail_key 369 367 11 1
-  · exact OMA.A255916.tail_key 370 362 0 7
-  · exact OMA.A255916.tail_key 371 368 0 10
-  · exact OMA.A255916.tail_key 372 369 1 10
-  · exact OMA.A255916.tail_key 373 371 3 10
-  · exact OMA.A255916.tail_key 374 382 1 9
-  · exact OMA.A255916.tail_key 375 380 11 0
-  · exact OMA.A255916.tail_key 376 367 0 6
-  · exact OMA.A255916.tail_key 377 375 11 2
-  · exact OMA.A255916.tail_key 378 367 0 0
-  · exact OMA.A255916.tail_key 379 368 0 1
-  · exact OMA.A255916.tail_key 380 369 1 1
-  · exact OMA.A255916.tail_key 381 387 1 10
-  · exact OMA.A255916.tail_key 382 395 4 0
-  · exact OMA.A255916.tail_key 383 383 9 7
-  · exact OMA.A255916.tail_key 384 374 5 0
-  · exact OMA.A255916.tail_key 385 375 5 1
-  · exact OMA.A255916.tail_key 386 375 2 0
-  · exact OMA.A255916.tail_key 387 376 0 2
-  · exact OMA.A255916.tail_key 388 377 1 2
-  · exact OMA.A255916.tail_key 389 400 0 7
-  · exact OMA.A255916.tail_key 390 391 5 10
-  · exact OMA.A255916.tail_key 391 391 11 4
-  · exact OMA.A255916.tail_key 392 384 8 0
-  · exact OMA.A255916.tail_key 393 403 0 8
-  · exact OMA.A255916.tail_key 394 384 0 5
-  · exact OMA.A255916.tail_key 395 391 0 10
-  · exact OMA.A255916.tail_key 396 397 0 11
-  · exact OMA.A255916.tail_key 397 398 1 11
-  · exact OMA.A255916.tail_key 398 400 1 11
-  · exact OMA.A255916.tail_key 399 388 3 0
-  · exact OMA.A255916.tail_key 400 400 0 11
+  exacts [
+    OMA.A255916.tail_key 5 4 1, -- 41
+    OMA.A255916.tail_key 6 4 1, -- 42
+    OMA.A255916.tail_key 9 0 2, -- 43
+    OMA.A255916.tail_key 4 4 0, -- 44
+    OMA.A255916.tail_key 4 4 1, -- 45
+    OMA.A255916.tail_key 1 0 0, -- 46
+    OMA.A255916.tail_key 1 0 1, -- 47
+    OMA.A255916.tail_key 1 1 1, -- 48
+    OMA.A255916.tail_key 5 4 2, -- 49
+    OMA.A255916.tail_key 4 0 4, -- 50
+    OMA.A255916.tail_key 2 0 3, -- 51
+    OMA.A255916.tail_key 2 1 3, -- 52
+    OMA.A255916.tail_key 3 4 0, -- 53
+    OMA.A255916.tail_key 1 2 0, -- 54
+    OMA.A255916.tail_key 1 0 2, -- 55
+    OMA.A255916.tail_key 1 1 2, -- 56
+    OMA.A255916.tail_key 2 3 2, -- 57
+    OMA.A255916.tail_key 4 2 4, -- 58
+    OMA.A255916.tail_key 3 0 4, -- 59
+    OMA.A255916.tail_key 3 1 4, -- 60
+    OMA.A255916.tail_key 7 2 4, -- 61
+    OMA.A255916.tail_key 3 4 2, -- 62
+    OMA.A255916.tail_key 1 2 2, -- 63
+    OMA.A255916.tail_key 5 4 3, -- 64
+    OMA.A255916.tail_key 5 5 0, -- 65
+    OMA.A255916.tail_key 5 5 1, -- 66
+    OMA.A255916.tail_key 1 3 0, -- 67
+    OMA.A255916.tail_key 1 3 1, -- 68
+    OMA.A255916.tail_key 4 5 0, -- 69
+    OMA.A255916.tail_key 0 0 0, -- 70
+    OMA.A255916.tail_key 0 0 1, -- 71
+    OMA.A255916.tail_key 0 1 1, -- 72
+    OMA.A255916.tail_key 2 0 4, -- 73
+    OMA.A255916.tail_key 5 5 2, -- 74
+    OMA.A255916.tail_key 5 0 5, -- 75
+    OMA.A255916.tail_key 5 1 5, -- 76
+    OMA.A255916.tail_key 6 1 5, -- 77
+    OMA.A255916.tail_key 0 2 0, -- 78
+    OMA.A255916.tail_key 4 0 5, -- 79
+    OMA.A255916.tail_key 4 1 5, -- 80
+    OMA.A255916.tail_key 2 2 4, -- 81
+    OMA.A255916.tail_key 7 0 5, -- 82
+    OMA.A255916.tail_key 5 2 5, -- 83
+    OMA.A255916.tail_key 6 2 5, -- 84
+    OMA.A255916.tail_key 8 3 4, -- 85
+    OMA.A255916.tail_key 1 4 0, -- 86
+    OMA.A255916.tail_key 4 2 5, -- 87
+    OMA.A255916.tail_key 3 0 5, -- 88
+    OMA.A255916.tail_key 3 1 5, -- 89
+    OMA.A255916.tail_key 4 4 4, -- 90
+    OMA.A255916.tail_key 0 3 0, -- 91
+    OMA.A255916.tail_key 1 0 4, -- 92
+    OMA.A255916.tail_key 8 0 5, -- 93
+    OMA.A255916.tail_key 0 0 3, -- 94
+    OMA.A255916.tail_key 0 1 3, -- 95
+    OMA.A255916.tail_key 5 6 0, -- 96
+    OMA.A255916.tail_key 5 6 1, -- 97
+    OMA.A255916.tail_key 6 6 1, -- 98
+    OMA.A255916.tail_key 3 4 4, -- 99
+    OMA.A255916.tail_key 0 3 2, -- 100
+    OMA.A255916.tail_key 2 5 2, -- 101
+    OMA.A255916.tail_key 2 0 5, -- 102
+    OMA.A255916.tail_key 7 6 0, -- 103
+    OMA.A255916.tail_key 7 6 1, -- 104
+    OMA.A255916.tail_key 5 6 2, -- 105
+    OMA.A255916.tail_key 6 6 2, -- 106
+    OMA.A255916.tail_key 8 5 3, -- 107
+    OMA.A255916.tail_key 9 5 2, -- 108
+    OMA.A255916.tail_key 3 6 0, -- 109
+    OMA.A255916.tail_key 0 4 0, -- 110
+    OMA.A255916.tail_key 5 0 6, -- 111
+    OMA.A255916.tail_key 5 1 6, -- 112
+    OMA.A255916.tail_key 6 1 6, -- 113
+    OMA.A255916.tail_key 8 6 0, -- 114
+    OMA.A255916.tail_key 4 0 6, -- 115
+    OMA.A255916.tail_key 4 1 6, -- 116
+    OMA.A255916.tail_key 0 1 4, -- 117
+    OMA.A255916.tail_key 7 0 6, -- 118
+    OMA.A255916.tail_key 5 2 6, -- 119
+    OMA.A255916.tail_key 1 5 2, -- 120
+    OMA.A255916.tail_key 1 0 5, -- 121
+    OMA.A255916.tail_key 1 1 5, -- 122
+    OMA.A255916.tail_key 2 3 5, -- 123
+    OMA.A255916.tail_key 3 0 6, -- 124
+    OMA.A255916.tail_key 3 1 6, -- 125
+    OMA.A255916.tail_key 7 2 6, -- 126
+    OMA.A255916.tail_key 7 6 3, -- 127
+    OMA.A255916.tail_key 3 4 5, -- 128
+    OMA.A255916.tail_key 8 0 6, -- 129
+    OMA.A255916.tail_key 8 1 6, -- 130
+    OMA.A255916.tail_key 9 6 1, -- 131
+    OMA.A255916.tail_key 5 3 6, -- 132
+    OMA.A255916.tail_key 3 6 3, -- 133
+    OMA.A255916.tail_key 0 4 3, -- 134
+    OMA.A255916.tail_key 0 5 0, -- 135
+    OMA.A255916.tail_key 4 3 6, -- 136
+    OMA.A255916.tail_key 4 7 0, -- 137
+    OMA.A255916.tail_key 2 0 6, -- 138
+    OMA.A255916.tail_key 2 1 6, -- 139
+    OMA.A255916.tail_key 7 7 0, -- 140
+    OMA.A255916.tail_key 6 5 5, -- 141
+    OMA.A255916.tail_key 1 3 5, -- 142
+    OMA.A255916.tail_key 1 6 1, -- 143
+    OMA.A255916.tail_key 4 5 5, -- 144
+    OMA.A255916.tail_key 0 0 5, -- 145
+    OMA.A255916.tail_key 3 7 0, -- 146
+    OMA.A255916.tail_key 3 7 1, -- 147
+    OMA.A255916.tail_key 13 0 0, -- 148
+    OMA.A255916.tail_key 7 6 4, -- 149
+    OMA.A255916.tail_key 8 3 6, -- 150
+    OMA.A255916.tail_key 5 4 6, -- 151
+    OMA.A255916.tail_key 6 4 6, -- 152
+    OMA.A255916.tail_key 0 2 5, -- 153
+    OMA.A255916.tail_key 5 0 7, -- 154
+    OMA.A255916.tail_key 5 1 7, -- 155
+    OMA.A255916.tail_key 6 1 7, -- 156
+    OMA.A255916.tail_key 1 0 6, -- 157
+    OMA.A255916.tail_key 4 0 7, -- 158
+    OMA.A255916.tail_key 4 1 7, -- 159
+    OMA.A255916.tail_key 2 7 0, -- 160
+    OMA.A255916.tail_key 7 0 7, -- 161
+    OMA.A255916.tail_key 5 2 7, -- 162
+    OMA.A255916.tail_key 6 2 7, -- 163
+    OMA.A255916.tail_key 3 4 6, -- 164
+    OMA.A255916.tail_key 1 2 6, -- 165
+    OMA.A255916.tail_key 4 2 7, -- 166
+    OMA.A255916.tail_key 3 0 7, -- 167
+    OMA.A255916.tail_key 3 1 7, -- 168
+    OMA.A255916.tail_key 7 2 7, -- 169
+    OMA.A255916.tail_key 3 7 3, -- 170
+    OMA.A255916.tail_key 5 6 5, -- 171
+    OMA.A255916.tail_key 6 6 5, -- 172
+    OMA.A255916.tail_key 8 1 7, -- 173
+    OMA.A255916.tail_key 9 5 5, -- 174
+    OMA.A255916.tail_key 5 3 7, -- 175
+    OMA.A255916.tail_key 5 8 0, -- 176
+    OMA.A255916.tail_key 5 8 1, -- 177
+    OMA.A255916.tail_key 6 8 1, -- 178
+    OMA.A255916.tail_key 1 7 0, -- 179
+    OMA.A255916.tail_key 4 8 0, -- 180
+    OMA.A255916.tail_key 0 0 6, -- 181
+    OMA.A255916.tail_key 0 1 6, -- 182
+    OMA.A255916.tail_key 7 8 0, -- 183
+    OMA.A255916.tail_key 7 8 1, -- 184
+    OMA.A255916.tail_key 5 8 2, -- 185
+    OMA.A255916.tail_key 6 8 2, -- 186
+    OMA.A255916.tail_key 12 0 5, -- 187
+    OMA.A255916.tail_key 9 0 7, -- 188
+    OMA.A255916.tail_key 0 2 6, -- 189
+    OMA.A255916.tail_key 0 6 3, -- 190
+    OMA.A255916.tail_key 9 7 3, -- 191
+    OMA.A255916.tail_key 7 8 2, -- 192
+    OMA.A255916.tail_key 8 3 7, -- 193
+    OMA.A255916.tail_key 5 4 7, -- 194
+    OMA.A255916.tail_key 6 4 7, -- 195
+    OMA.A255916.tail_key 9 2 7, -- 196
+    OMA.A255916.tail_key 1 4 6, -- 197
+    OMA.A255916.tail_key 2 6 5, -- 198
+    OMA.A255916.tail_key 14 1 2, -- 199
+    OMA.A255916.tail_key 1 0 7, -- 200
+    OMA.A255916.tail_key 1 1 7, -- 201
+    OMA.A255916.tail_key 0 3 6, -- 202
+    OMA.A255916.tail_key 2 8 0, -- 203
+    OMA.A255916.tail_key 5 0 8, -- 204
+    OMA.A255916.tail_key 5 1 8, -- 205
+    OMA.A255916.tail_key 6 1 8, -- 206
+    OMA.A255916.tail_key 5 6 6, -- 207
+    OMA.A255916.tail_key 4 0 8, -- 208
+    OMA.A255916.tail_key 4 1 8, -- 209
+    OMA.A255916.tail_key 0 5 5, -- 210
+    OMA.A255916.tail_key 7 0 8, -- 211
+    OMA.A255916.tail_key 5 2 8, -- 212
+    OMA.A255916.tail_key 6 2 8, -- 213
+    OMA.A255916.tail_key 7 6 6, -- 214
+    OMA.A255916.tail_key 7 7 5, -- 215
+    OMA.A255916.tail_key 4 2 8, -- 216
+    OMA.A255916.tail_key 1 6 5, -- 217
+    OMA.A255916.tail_key 3 1 8, -- 218
+    OMA.A255916.tail_key 5 5 7, -- 219
+    OMA.A255916.tail_key 6 5 7, -- 220
+    OMA.A255916.tail_key 0 4 6, -- 221
+    OMA.A255916.tail_key 8 0 8, -- 222
+    OMA.A255916.tail_key 8 1 8, -- 223
+    OMA.A255916.tail_key 0 0 7, -- 224
+    OMA.A255916.tail_key 5 9 0, -- 225
+    OMA.A255916.tail_key 5 9 1, -- 226
+    OMA.A255916.tail_key 6 9 1, -- 227
+    OMA.A255916.tail_key 9 4 7, -- 228
+    OMA.A255916.tail_key 4 9 0, -- 229
+    OMA.A255916.tail_key 4 9 1, -- 230
+    OMA.A255916.tail_key 2 0 8, -- 231
+    OMA.A255916.tail_key 7 9 0, -- 232
+    OMA.A255916.tail_key 7 9 1, -- 233
+    OMA.A255916.tail_key 5 9 2, -- 234
+    OMA.A255916.tail_key 2 7 5, -- 235
+    OMA.A255916.tail_key 15 0 1, -- 236
+    OMA.A255916.tail_key 8 5 7, -- 237
+    OMA.A255916.tail_key 3 9 0, -- 238
+    OMA.A255916.tail_key 3 9 1, -- 239
+    OMA.A255916.tail_key 1 4 7, -- 240
+    OMA.A255916.tail_key 0 6 5, -- 241
+    OMA.A255916.tail_key 9 7 5, -- 242
+    OMA.A255916.tail_key 8 9 0, -- 243
+    OMA.A255916.tail_key 5 4 8, -- 244
+    OMA.A255916.tail_key 6 4 8, -- 245
+    OMA.A255916.tail_key 0 8 0, -- 246
+    OMA.A255916.tail_key 0 8 1, -- 247
+    OMA.A255916.tail_key 4 4 8, -- 248
+    OMA.A255916.tail_key 5 9 3, -- 249
+    OMA.A255916.tail_key 1 0 8, -- 250
+    OMA.A255916.tail_key 1 1 8, -- 251
+    OMA.A255916.tail_key 2 9 0, -- 252
+    OMA.A255916.tail_key 1 6 6, -- 253
+    OMA.A255916.tail_key 1 7 5, -- 254
+    OMA.A255916.tail_key 4 8 5, -- 255
+    OMA.A255916.tail_key 7 9 3, -- 256
+    OMA.A255916.tail_key 3 4 8, -- 257
+    OMA.A255916.tail_key 1 2 8, -- 258
+    OMA.A255916.tail_key 9 9 0, -- 259
+    OMA.A255916.tail_key 9 9 1, -- 260
+    OMA.A255916.tail_key 5 0 9, -- 261
+    OMA.A255916.tail_key 5 1 9, -- 262
+    OMA.A255916.tail_key 6 1 9, -- 263
+    OMA.A255916.tail_key 0 4 7, -- 264
+    OMA.A255916.tail_key 1 5 7, -- 265
+    OMA.A255916.tail_key 4 1 9, -- 266
+    OMA.A255916.tail_key 8 9 3, -- 267
+    OMA.A255916.tail_key 7 0 9, -- 268
+    OMA.A255916.tail_key 5 2 9, -- 269
+    OMA.A255916.tail_key 6 2 9, -- 270
+    OMA.A255916.tail_key 1 9 0, -- 271
+    OMA.A255916.tail_key 1 9 1, -- 272
+    OMA.A255916.tail_key 4 2 9, -- 273
+    OMA.A255916.tail_key 3 0 9, -- 274
+    OMA.A255916.tail_key 3 1 9, -- 275
+    OMA.A255916.tail_key 7 2 9, -- 276
+    OMA.A255916.tail_key 0 6 6, -- 277
+    OMA.A255916.tail_key 7 9 4, -- 278
+    OMA.A255916.tail_key 8 0 9, -- 279
+    OMA.A255916.tail_key 1 9 2, -- 280
+    OMA.A255916.tail_key 5 10 1, -- 281
+    OMA.A255916.tail_key 5 3 9, -- 282
+    OMA.A255916.tail_key 6 3 9, -- 283
+    OMA.A255916.tail_key 3 9 4, -- 284
+    OMA.A255916.tail_key 9 8 5, -- 285
+    OMA.A255916.tail_key 4 3 9, -- 286
+    OMA.A255916.tail_key 5 7 7, -- 287
+    OMA.A255916.tail_key 2 0 9, -- 288
+    OMA.A255916.tail_key 0 5 7, -- 289
+    OMA.A255916.tail_key 1 4 8, -- 290
+    OMA.A255916.tail_key 4 7 7, -- 291
+    OMA.A255916.tail_key 0 8 4, -- 292
+    OMA.A255916.tail_key 3 10 0, -- 293
+    OMA.A255916.tail_key 7 7 7, -- 294
+    OMA.A255916.tail_key 9 0 9, -- 295
+    OMA.A255916.tail_key 2 2 9, -- 296
+    OMA.A255916.tail_key 1 8 5, -- 297
+    OMA.A255916.tail_key 2 9 4, -- 298
+    OMA.A255916.tail_key 8 10 1, -- 299
+    OMA.A255916.tail_key 5 6 8, -- 300
+    OMA.A255916.tail_key 5 4 9, -- 301
+    OMA.A255916.tail_key 6 4 9, -- 302
+    OMA.A255916.tail_key 9 2 9, -- 303
+    OMA.A255916.tail_key 0 9 2, -- 304
+    OMA.A255916.tail_key 4 4 9, -- 305
+    OMA.A255916.tail_key 10 8 5, -- 306
+    OMA.A255916.tail_key 1 0 9, -- 307
+    OMA.A255916.tail_key 1 1 9, -- 308
+    OMA.A255916.tail_key 2 3 9, -- 309
+    OMA.A255916.tail_key 16 0 3, -- 310
+    OMA.A255916.tail_key 7 10 3, -- 311
+    OMA.A255916.tail_key 12 8 3, -- 312
+    OMA.A255916.tail_key 3 6 8, -- 313
+    OMA.A255916.tail_key 0 4 8, -- 314
+    OMA.A255916.tail_key 1 2 9, -- 315
+    OMA.A255916.tail_key 9 3 9, -- 316
+    OMA.A255916.tail_key 1 9 4, -- 317
+    OMA.A255916.tail_key 8 6 8, -- 318
+    OMA.A255916.tail_key 0 9 3, -- 319
+    OMA.A255916.tail_key 0 6 7, -- 320
+    OMA.A255916.tail_key 0 8 5, -- 321
+    OMA.A255916.tail_key 8 10 3, -- 322
+    OMA.A255916.tail_key 9 10 2, -- 323
+    OMA.A255916.tail_key 10 2 9, -- 324
+    OMA.A255916.tail_key 5 0 10, -- 325
+    OMA.A255916.tail_key 5 5 9, -- 326
+    OMA.A255916.tail_key 2 6 8, -- 327
+    OMA.A255916.tail_key 1 3 9, -- 328
+    OMA.A255916.tail_key 4 0 10, -- 329
+    OMA.A255916.tail_key 4 5 9, -- 330
+    OMA.A255916.tail_key 0 0 9, -- 331
+    OMA.A255916.tail_key 0 1 9, -- 332
+    OMA.A255916.tail_key 1 7 7, -- 333
+    OMA.A255916.tail_key 4 8 7, -- 334
+    OMA.A255916.tail_key 9 4 9, -- 335
+    OMA.A255916.tail_key 5 9 6, -- 336
+    OMA.A255916.tail_key 5 7 8, -- 337
+    OMA.A255916.tail_key 6 7 8, -- 338
+    OMA.A255916.tail_key 0 2 9, -- 339
+    OMA.A255916.tail_key 4 9 6, -- 340
+    OMA.A255916.tail_key 0 9 4, -- 341
+    OMA.A255916.tail_key 5 11 1, -- 342
+    OMA.A255916.tail_key 3 8 7, -- 343
+    OMA.A255916.tail_key 7 7 8, -- 344
+    OMA.A255916.tail_key 4 11 0, -- 345
+    OMA.A255916.tail_key 1 6 8, -- 346
+    OMA.A255916.tail_key 1 4 9, -- 347
+    OMA.A255916.tail_key 8 8 7, -- 348
+    OMA.A255916.tail_key 3 9 6, -- 349
+    OMA.A255916.tail_key 3 7 8, -- 350
+    OMA.A255916.tail_key 6 11 2, -- 351
+    OMA.A255916.tail_key 0 3 9, -- 352
+    OMA.A255916.tail_key 2 5 9, -- 353
+    OMA.A255916.tail_key 8 9 6, -- 354
+    OMA.A255916.tail_key 8 7 8, -- 355
+    OMA.A255916.tail_key 6 10 5, -- 356
+    OMA.A255916.tail_key 5 6 9, -- 357
+    OMA.A255916.tail_key 6 6 9, -- 358
+    OMA.A255916.tail_key 8 11 0, -- 359
+    OMA.A255916.tail_key 9 5 9, -- 360
+    OMA.A255916.tail_key 4 6 9, -- 361
+    OMA.A255916.tail_key 7 10 5, -- 362
+    OMA.A255916.tail_key 2 9 6, -- 363
+    OMA.A255916.tail_key 2 7 8, -- 364
+    OMA.A255916.tail_key 5 4 10, -- 365
+    OMA.A255916.tail_key 6 4 10, -- 366
+    OMA.A255916.tail_key 9 2 10, -- 367
+    OMA.A255916.tail_key 2 11 0, -- 368
+    OMA.A255916.tail_key 2 11 1, -- 369
+    OMA.A255916.tail_key 0 6 8, -- 370
+    OMA.A255916.tail_key 0 4 9, -- 371
+    OMA.A255916.tail_key 1 5 9, -- 372
+    OMA.A255916.tail_key 2 3 10, -- 373
+    OMA.A255916.tail_key 12 1 9, -- 374
+    OMA.A255916.tail_key 8 6 9, -- 375
+    OMA.A255916.tail_key 1 8 7, -- 376
+    OMA.A255916.tail_key 2 11 2, -- 377
+    OMA.A255916.tail_key 3 4 10, -- 378
+    OMA.A255916.tail_key 5 9 7, -- 379
+    OMA.A255916.tail_key 5 8 8, -- 380
+    OMA.A255916.tail_key 6 8 8, -- 381
+    OMA.A255916.tail_key 1 9 6, -- 382
+    OMA.A255916.tail_key 4 9 7, -- 383
+    OMA.A255916.tail_key 2 6 9, -- 384
+    OMA.A255916.tail_key 10 8 7, -- 385
+    OMA.A255916.tail_key 7 9 7, -- 386
+    OMA.A255916.tail_key 7 8 8, -- 387
+    OMA.A255916.tail_key 1 11 1, -- 388
+    OMA.A255916.tail_key 15 0 7, -- 389
+    OMA.A255916.tail_key 5 5 10, -- 390
+    OMA.A255916.tail_key 9 6 9, -- 391
+    OMA.A255916.tail_key 3 9 7, -- 392
+    OMA.A255916.tail_key 3 8 8, -- 393
+    OMA.A255916.tail_key 5 7 9, -- 394
+    OMA.A255916.tail_key 6 7 9, -- 395
+    OMA.A255916.tail_key 0 5 9, -- 396
+    OMA.A255916.tail_key 8 9 7, -- 397
+    OMA.A255916.tail_key 4 7 9, -- 398
+    OMA.A255916.tail_key 9 4 10, -- 399
+    OMA.A255916.tail_key 0 8 7] -- 400

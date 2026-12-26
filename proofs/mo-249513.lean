@@ -1,167 +1,100 @@
 import OMAStatements.S_mo_249513
+import Mathlib
 
-open OMA.S_mo_249513
+namespace OMA_Helpers
+open Real
 
-namespace OMA.S_mo_249513
+def P (f : C(Circle, Circle)) (n : ℤ) : Prop :=
+  ∃ g : C(ℝ, ℝ), (∀ t, Circle.exp (g t) = f (Circle.exp t)) ∧ g (2 * π) = g 0 + n * (2 * π)
 
-open Real Complex
+lemma P_exists (f : C(Circle, Circle)) : ∃ n, P f n := by
+  obtain ⟨e, he⟩ : ∃ e : ℝ, Circle.exp e = f (Circle.exp 0) := ⟨_, Circle.exp_arg _⟩
+  obtain ⟨g, ⟨-, hg⟩, -⟩ := Circle.isCoveringMap_exp.existsUnique_continuousMap_lifts
+    (f.comp ⟨Circle.exp, Circle.exp.continuous⟩) (0 : ℝ) e he
+  have hg' : ∀ t, Circle.exp (g t) = f (Circle.exp t) := fun t => congrFun hg t
+  have h : Circle.exp (g (2 * π)) = Circle.exp (g 0) := by
+    rw [hg', hg', Circle.exp_two_pi, Circle.exp_zero]
+  obtain ⟨m, hm⟩ := Circle.exp_eq_exp.mp h
+  exact ⟨m, g, hg', hm⟩
 
-lemma lift_line (f : ℝ → ℂ) (hf : Continuous f) (h0 : ∀ t, f t ≠ 0) :
-    ∃ L : ℝ → ℂ, Continuous L ∧ ∀ t, Complex.exp (L t) = f t := by
-  let g : C(ℝ, {z : ℂ // z ≠ 0}) := ⟨fun t => ⟨f t, h0 t⟩, by fun_prop⟩
-  have he : Complex.exp (Complex.log (f 0)) = f 0 := Complex.exp_log (h0 _)
-  obtain ⟨F, ⟨_, hF⟩, _⟩ := Complex.isCoveringMap_exp.existsUnique_continuousMap_lifts g
-    0 (Complex.log (f 0)) (Subtype.ext he)
-  exact ⟨F, F.continuous, fun t => congrArg Subtype.val (congrFun hF t)⟩
+lemma P_unique {f : C(Circle, Circle)} {m n : ℤ} (hm : P f m) (hn : P f n) : m = n := by
+  obtain ⟨g, hg, h1⟩ := hm
+  obtain ⟨k, hk, h2⟩ := hn
+  obtain ⟨j, hj⟩ := Circle.exp_eq_exp.mp ((hg 0).trans (hk 0).symm)
+  have key : g = k + ContinuousMap.const ℝ (j * (2 * π)) := by
+    refine (Circle.isCoveringMap_exp.existsUnique_continuousMap_lifts
+      (f.comp ⟨Circle.exp, Circle.exp.continuous⟩) (0 : ℝ) (g 0) (hg 0)).unique
+      ⟨rfl, funext hg⟩ ⟨by simp [hj], funext fun t => ?_⟩
+    have : Circle.exp (k t + j * (2 * π)) = Circle.exp (k t) := Circle.exp_eq_exp.mpr ⟨j, rfl⟩
+    exact this.trans (hk t)
+  have h3 : g (2 * π) = k (2 * π) + j * (2 * π) := by rw [key]; rfl
+  have h4 : (m : ℝ) * (2 * π) = n * (2 * π) := by linarith
+  exact_mod_cast mul_right_cancel₀ (by positivity) h4
 
-lemma const_of_int (g : ℝ → ℂ) (hg : Continuous g)
-    (h : ∀ s, ∃ k : ℤ, g s = k * (2 * π * Complex.I)) (a b : ℝ) : g a = g b := by
-  have h2 : (2 * π * Complex.I : ℂ) ≠ 0 := Complex.two_pi_I_ne_zero
-  let q : ℝ → ℝ := fun s => (g s / (2 * π * Complex.I)).re
-  have hq : Continuous q := Complex.continuous_re.comp (hg.div_const _)
-  have hqk : ∀ s (k : ℤ), g s = k * (2 * π * Complex.I) → q s = k := by
-    intro s k hk
-    simp only [q, hk, mul_div_cancel_right₀ _ h2, Complex.intCast_re]
-  obtain ⟨m, hm⟩ := h a
-  obtain ⟨n, hn⟩ := h b
-  suffices m = n by rw [hm, hn, this]
-  by_contra hne
-  have key : ∀ t : ℝ, t ∈ Set.uIcc (q a) (q b) → ∃ k : ℤ, t = k := by
-    intro t ht
-    obtain ⟨s, _, hs⟩ := intermediate_value_uIcc hq.continuousOn ht
-    obtain ⟨k, hk⟩ := h s
-    exact ⟨k, by rw [← hs]; exact hqk s k hk⟩
-  rw [hqk a m hm, hqk b n hn] at key
-  have hhalf : ((min m n : ℤ) : ℝ) + 1 / 2 ∈ Set.uIcc (m : ℝ) (n : ℝ) := by
-    rcases lt_or_gt_of_ne hne with hlt | hlt
-    · have : (m : ℝ) + 1 ≤ n := by exact_mod_cast hlt
-      rw [min_eq_left hlt.le, Set.uIcc_of_le (by linarith)]
-      constructor <;> linarith
-    · have : (n : ℝ) + 1 ≤ m := by exact_mod_cast hlt
-      rw [min_eq_right hlt.le, Set.uIcc_of_ge (by linarith)]
-      constructor <;> linarith
-  obtain ⟨k, hk⟩ := key _ hhalf
-  have : (2 * k : ℤ) = 2 * min m n + 1 := by
-    have : (2 : ℝ) * k = 2 * ((min m n : ℤ) : ℝ) + 1 := by rw [← hk]; ring
-    exact_mod_cast this
-  omega
+lemma P_near (f : C(Circle, Circle)) (n : ℤ) (hn : P f n) : ∀ᶠ f' in nhds f, P f' n := by
+  have hU : IsOpen {z : Circle | (z : ℂ) ∈ Complex.slitPlane} :=
+    Complex.isOpen_slitPlane.preimage continuous_subtype_val
+  have hO := ContinuousMap.isOpen_setOf_mapsTo (isCompact_univ (X := Circle)) hU
+  have hc : Continuous fun f' : C(Circle, Circle) => f' / f := continuous_id.div' continuous_const
+  have h1 := (hO.preimage hc).mem_nhds (x := f) (by
+    intro z _
+    simp [Complex.one_mem_slitPlane])
+  filter_upwards [h1] with f' hf'
+  obtain ⟨g, hg, h2⟩ := hn
+  have hs : ∀ z : Circle, ((f' z / f z : Circle) : ℂ) ∈ Complex.slitPlane :=
+    fun z => hf' (Set.mem_univ z)
+  have hcont : Continuous fun t : ℝ =>
+      Complex.arg ((f' (Circle.exp t) / f (Circle.exp t) : Circle) : ℂ) := by
+    refine continuous_iff_continuousAt.mpr fun t => ?_
+    refine ContinuousAt.comp (f := fun t : ℝ =>
+      ((f' (Circle.exp t) / f (Circle.exp t) : Circle) : ℂ))
+      (Complex.continuousAt_arg (hs _)) (Continuous.continuousAt ?_)
+    exact continuous_subtype_val.comp
+      ((f'.continuous.comp Circle.exp.continuous).div'
+        (f.continuous.comp Circle.exp.continuous))
+  refine ⟨g + ⟨_, hcont⟩, fun t => ?_, ?_⟩
+  · simp only [ContinuousMap.add_apply, ContinuousMap.coe_mk]
+    rw [Circle.exp_add, hg, Circle.exp_arg, mul_div_cancel]
+  · simp only [ContinuousMap.add_apply, ContinuousMap.coe_mk, h2, Circle.exp_two_pi,
+      Circle.exp_zero]
+    ring
 
-def Winds (f : C(Circle, Circle)) (k : ℤ) : Prop :=
-  ∃ L : ℝ → ℂ, Continuous L ∧ (∀ θ, Complex.exp (L θ) = (f (Circle.exp θ) : ℂ)) ∧
-    L (2 * π) - L 0 = (k : ℂ) * (2 * π * Complex.I)
+lemma deg_exists : ∃ deg : LocallyConstant C(Circle, Circle) ℤ, Function.Surjective deg := by
+  choose d hd using P_exists
+  refine ⟨⟨d, (IsLocallyConstant.iff_eventually_eq _).mpr fun f => ?_⟩, fun n => ?_⟩
+  · filter_upwards [P_near f _ (hd f)] with f' h
+    exact P_unique (hd f') h
+  · refine ⟨⟨fun z => z ^ n, continuous_zpow n⟩, P_unique (hd _) ?_⟩
+    refine ⟨⟨fun t => n * t, by fun_prop⟩, fun t => ?_, ?_⟩
+    · simpa using Circle.exp_int_mul n t
+    · simp
 
-lemma exp_two_pi : Circle.exp (2 * π) = Circle.exp 0 := by
-  rw [Circle.exp_two_pi, Circle.exp_zero]
+lemma not_fin {X : Type} [TopologicalSpace X] (deg : LocallyConstant X ℤ)
+    (h : Function.Surjective deg) : ¬ Module.Finite ℝ (LocallyConstant X ℝ) := by
+  intro hf
+  let L : (ℤ →₀ ℝ) →ₗ[ℝ] LocallyConstant X ℝ :=
+    { toFun := fun a => deg.map a
+      map_add' := fun a b => by ext; simp
+      map_smul' := fun a b => by ext; simp }
+  have hL : Function.Injective L := by
+    intro a b hab
+    ext n
+    obtain ⟨x, rfl⟩ := h n
+    exact congrArg (fun F : LocallyConstant X ℝ => F x) hab
+  have := Module.Finite.of_injective L hL
+  have := Module.Finite.finite_basis (Finsupp.basisSingleOne (R := ℝ) (ι := ℤ))
+  exact not_finite ℤ
 
-lemma winds_exists (f : C(Circle, Circle)) : ∃ k, Winds f k := by
-  obtain ⟨L, hL, he⟩ := lift_line (fun θ => (f (Circle.exp θ) : ℂ)) (by fun_prop)
-    (fun θ => Circle.coe_ne_zero _)
-  have : Complex.exp (L (2 * π) - L 0) = 1 := by
-    rw [Complex.exp_sub, he, he, exp_two_pi, div_self (Circle.coe_ne_zero _)]
-  obtain ⟨k, hk⟩ := Complex.exp_eq_one_iff.mp this
-  exact ⟨k, L, hL, he, hk⟩
+lemma rank_one : Module.finrank ℝ (LocallyConstant Circle ℝ) = 1 := by
+  refine finrank_eq_one (LocallyConstant.const Circle (1 : ℝ)) (fun h => ?_) fun w => ⟨w 1, ?_⟩
+  · have := congrArg (fun F : LocallyConstant Circle ℝ => F 1) h
+    simp at this
+  · ext z
+    simpa using w.apply_eq_of_preconnectedSpace 1 z
 
-lemma winds_unique (f : C(Circle, Circle)) (k l : ℤ) (hk : Winds f k) (hl : Winds f l) : k = l := by
-  obtain ⟨L, hL, h1, h2⟩ := hk
-  obtain ⟨M, hM, h3, h4⟩ := hl
-  have this : L (2 * π) - M (2 * π) = L 0 - M 0 := by
-    refine const_of_int (fun s => L s - M s) (hL.sub hM) (fun s => ?_) _ _
-    have : Complex.exp (L s - M s) = 1 := by
-      rw [Complex.exp_sub, h1, h3, div_self (Circle.coe_ne_zero _)]
-    exact Complex.exp_eq_one_iff.mp this
-  have h5 : (k : ℂ) * (2 * π * Complex.I) = l * (2 * π * Complex.I) := by
-    rw [← h2, ← h4]; linear_combination this
-  exact_mod_cast mul_right_cancel₀ Complex.two_pi_I_ne_zero h5
-
-lemma winds_near (f g : C(Circle, Circle)) (h : dist g f < 2) (k : ℤ) (hk : Winds f k) :
-    Winds g k := by
-  obtain ⟨L, hL, he, hi⟩ := hk
-  set w : ℝ → ℂ := fun θ => (g (Circle.exp θ) : ℂ) / (f (Circle.exp θ) : ℂ) with hw
-  have wc : Continuous w := by
-    rw [hw]
-    exact Continuous.div (by fun_prop) (by fun_prop) (fun θ => Circle.coe_ne_zero _)
-  have hs : ∀ θ, w θ ∈ Complex.slitPlane := by
-    intro θ
-    have hn : ‖w θ‖ = 1 := by
-      rw [hw]; simp only [norm_div, Circle.norm_coe, div_one]
-    rw [Complex.mem_slitPlane_iff]
-    by_contra hc
-    push Not at hc
-    obtain ⟨hre, him⟩ := hc
-    have hv : w θ = -1 := by
-      have : ‖w θ‖ = |(w θ).re| := by
-        conv_lhs => rw [show w θ = ((w θ).re : ℂ) from Complex.ext rfl (by simpa using him)]
-        rw [Complex.norm_real, Real.norm_eq_abs]
-      rw [hn, abs_of_nonpos hre] at this
-      apply Complex.ext
-      · simp; linarith
-      · simpa using him
-    have hg : (g (Circle.exp θ) : ℂ) = -(f (Circle.exp θ) : ℂ) := by
-      have := hv
-      simp only [hw] at this
-      rw [div_eq_iff (Circle.coe_ne_zero _)] at this
-      rw [this]; ring
-    have d := (ContinuousMap.dist_apply_le_dist (f := g) (g := f) (Circle.exp θ)).trans_lt h
-    change dist (g (Circle.exp θ) : ℂ) (f (Circle.exp θ) : ℂ) < 2 at d
-    rw [dist_eq_norm, hg,
-      show -(f (Circle.exp θ) : ℂ) - (f (Circle.exp θ) : ℂ) = -2 * (f (Circle.exp θ) : ℂ) by ring,
-      norm_mul, Circle.norm_coe] at d
-    norm_num at d
-  refine ⟨fun θ => L θ + Complex.log (w θ), hL.add (wc.clog hs), fun θ => ?_, ?_⟩
-  · rw [Complex.exp_add, he, Complex.exp_log (Complex.slitPlane_ne_zero (hs θ)), hw,
-      mul_div_cancel₀ _ (Circle.coe_ne_zero _)]
-  · have : w (2 * π) = w 0 := by simp only [hw, exp_two_pi]
-    simp only [this]
-    linear_combination hi
-
-noncomputable def deg (f : C(Circle, Circle)) : ℤ := (winds_exists f).choose
-
-lemma deg_spec (f : C(Circle, Circle)) : Winds f (deg f) := (winds_exists f).choose_spec
-
-lemma deg_loc : IsLocallyConstant deg := by
-  rw [IsLocallyConstant.iff_eventually_eq]
-  intro f
-  rw [Metric.eventually_nhds_iff]
-  refine ⟨2, two_pos, fun g hg => ?_⟩
-  exact winds_unique g _ _ (deg_spec g) (winds_near f g hg _ (deg_spec f))
-
-noncomputable def pw (n : ℤ) : C(Circle, Circle) := ⟨fun z => z ^ n, continuous_zpow n⟩
-
-lemma deg_pw (n : ℤ) : deg (pw n) = n := by
-  refine winds_unique _ _ _ (deg_spec _) ⟨fun θ => (n : ℂ) * ((θ : ℂ) * Complex.I), by fun_prop,
-    fun θ => ?_, by push_cast; ring⟩
-  show _ = (((Circle.exp θ) ^ n : Circle) : ℂ)
-  rw [Circle.coe_zpow, Circle.coe_exp, Complex.exp_int_mul]
-
-end OMA.S_mo_249513
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_249513.main := by
-  refine ⟨?_, ⟨⟨deg, deg_loc⟩, fun n => ⟨pw n, deg_pw n⟩⟩, ?_, fun n M _ => ?_⟩
-  · have : PreconnectedSpace Circle := inferInstance
-    refine finrank_eq_one (LocallyConstant.const Circle (1 : ℝ)) ?_ (fun f => ⟨f 1, ?_⟩)
-    · intro h
-      have := congrArg (fun f : H0 Circle => f 1) h
-      simp at this
-    · ext z
-      simp
-      exact f.isLocallyConstant.apply_eq_of_preconnectedSpace 1 z
-  · intro hfin
-    let χ : ℤ → H0 C(Circle, Circle) := fun n =>
-      ⟨fun f => if deg f = n then 1 else 0, deg_loc.comp (fun k => if k = n then (1 : ℝ) else 0)⟩
-    have li : LinearIndependent ℝ χ := by
-      rw [linearIndependent_iff']
-      intro s c h m hm
-      have := congrArg (fun F : H0 C(Circle, Circle) => LocallyConstant.evalₗ ℝ (pw m) F) h
-      simp only [map_sum, map_smul, map_zero] at this
-      have e : ∀ n, LocallyConstant.evalₗ ℝ (pw m) (χ n) = if m = n then 1 else 0 := by
-        intro n
-        show (if deg (pw m) = n then (1 : ℝ) else 0) = _
-        rw [deg_pw]
-      simpa [e, hm] using this
-    have := li.finite
-    exact not_finite ℤ
-  · exact ⟨{ toFun := fun f => f, invFun := fun f => ⟨f, continuous_of_discreteTopology⟩,
-             left_inv := fun _ => rfl, right_inv := fun _ => rfl,
-             continuous_toFun := continuous_pi (fun x => continuous_eval_const x),
-             continuous_invFun := ContinuousMap.continuous_of_continuous_uncurry _
-               (continuous_prod_of_discrete_right.mpr (fun x => continuous_apply x)) }⟩
+  obtain ⟨deg, h⟩ := OMA_Helpers.deg_exists
+  exact ⟨OMA_Helpers.rank_one, ⟨deg, h⟩, OMA_Helpers.not_fin deg h,
+    fun n M _ => ⟨ContinuousMap.homeoFnOfDiscrete⟩⟩

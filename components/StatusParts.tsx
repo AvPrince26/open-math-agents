@@ -6,7 +6,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import LiveTabs from "@/components/LiveTabs";
 import { SplitBar } from "@/components/QueueCharts";
 import type { Hour, OpsView } from "@/lib/opsstatus";
-import { AGE_LABELS, downMinutes, LIMITS, SAMPLE_STALE_MS, spell, utc, type Day } from "@/lib/opsstatus-core";
+import { AGE_LABELS, downMinutes, LIMITS, SAMPLE_STALE_MS, spell, utc, type Day, type Landable } from "@/lib/opsstatus-core";
 import { about, drain, headOf, outages, paceOf, paceText, slower, type Mail, PART_TEXT, partsOf, trend, type Live, type Pace } from "@/lib/parts-core";
 
 const Says = ({ text }: { text: string }) => sentences(text).map((x, i) => <span key={i}>{i > 0 && " "}<span {...ops(x)} /></span>);
@@ -52,7 +52,8 @@ function Head({ text, parts }: { text: string; parts: ReturnType<typeof partsOf>
 
 const Box = ({ title, children }: { title: string; children: ReactNode }) => <section className="st-box"><h2 {...tx(title)} />{children}</section>;
 
-export default function StatusParts({ view, now, desk, mail }: { view: OpsView; now: number; desk: Live; mail: Mail }) {
+/** `land`: the files that can still land (lib/landable.ts), given only when the count is switched on, known and recent. */
+export default function StatusParts({ view, now, desk, mail, land = null }: { view: OpsView; now: number; desk: Live; mail: Mail; land?: Landable | null }) {
   const { sample: s, hours, days } = view, stale = !s || now - s.at > SAMPLE_STALE_MS;
   const parts = partsOf(s, now, { desk, mail }), head = headOf(parts);
   const stops = outages(view, now, NAMES);
@@ -88,6 +89,11 @@ export default function StatusParts({ view, now, desk, mail }: { view: OpsView; 
             <h3 {...tx("Pull requests that passed, waiting to merge")} />
             <p className="st-n">{waiting === null ? "–" : <span {...count(waiting)} />}<small {...(waiting === null ? tx("not read") : tx("as of {time} UTC", { time: hhmm(s!.merger!.savedAt) }))} /></p>
             {ages && <SplitBar title={N("How long they have waited")} parts={AGE_LABELS.map((label, i) => ({ label, n: ages[i], tone: (["done", "wait", "late", "stop"] as const)[i] }))} />}
+            {land && <>
+              <h3 {...tx("Proof files in open pull requests that can still land")} />
+              <p className="st-n"><span {...count(land.proofs)} /><small {...tx("as of {time} UTC", { time: hhmm(land.through) })} /></p>
+              <p {...tx("Main has no file at their path yet. Counted before any check, so it is an upper bound.")} />
+            </>}
             <h3 {...tx("Files sent through the site, waiting")} />
             <p className="st-n">{files ? <span {...count(files.waiting)} /> : "–"}<small {...(files ? tx("as of {time} UTC", { time: hhmm(s!.at) }) : tx("not read"))} /></p>
             {files && <p>{moved && <><span {...tx(moved.change === 0 ? "As many as {hours} hours before." : moved.change < 0 ? "{n} fewer than {hours} hours before." : "{n} more than {hours} hours before.", { n: Math.abs(moved.change), hours: moved.over })} />{" "}</>}

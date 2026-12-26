@@ -1,542 +1,437 @@
 import OMAStatements.S_mo_91906
-
-namespace OMA.P91906
+import Mathlib
 
 open OMA.S_mo_91906
 
-/-! ### Linear algebra -/
+namespace OMA_Helpers
 
-lemma reeb_unique {V : Type} [AddCommGroup V] [Module ℝ V] {α : V →ₗ[ℝ] ℝ}
-    {ω : V →ₗ[ℝ] V →ₗ[ℝ] ℝ} (h : IsPair α ω) {R R' : V} (h1 : IsReeb α ω R) (h2 : IsReeb α ω R') :
-    R' = R := by
-  have : R' - R = 0 := h.2.2 _ (by rw [map_sub, h1.1, h2.1, sub_self])
-    (fun w _ => by rw [map_sub, LinearMap.sub_apply, h1.2, h2.2, sub_self])
-  exact sub_eq_zero.1 this
+lemma part1 (V : Type) [AddCommGroup V] [Module ℝ V] [FiniteDimensional ℝ V] (α : V →ₗ[ℝ] ℝ)
+    (ω : V →ₗ[ℝ] V →ₗ[ℝ] ℝ) (h : IsPair α ω) : ∃! R, IsReeb α ω R := by
+  obtain ⟨halt, hn, hk⟩ := h
+  let A : V →ₗ[ℝ] (V →ₗ[ℝ] ℝ) := ω + α.smulRight α
+  have hA (v w : V) : A v w = ω v w + α v * α w := by simp [A]
+  have hi : Function.Injective A := by
+    apply (injective_iff_map_eq_zero A).2
+    intro v hv
+    have h1 (w : V) : ω v w + α v * α w = 0 := by rw [← hA, hv]; rfl
+    have hz : α v = 0 := by simpa [halt] using h1 v
+    exact hk v hz (fun w _ => by simpa [hz] using h1 w)
+  have hs : Function.Surjective A :=
+    (LinearMap.injective_iff_surjective_of_finrank_eq_finrank (by simp)).mp hi
+  obtain ⟨v, hv⟩ := hs α
+  have he (w : V) : ω v w + α v * α w = α w := by rw [← hA, hv]
+  have h1 : α v = 1 := by
+    have hh := he v
+    rw [halt, zero_add] at hh
+    rcases mul_eq_zero.mp (show α v * (α v - 1) = 0 by linear_combination hh) with h | h
+    · have h0 := hk v h (fun w hw => by simpa [hw] using he w)
+      subst h0
+      exact (hn (by rw [← hv, map_zero])).elim
+    · exact sub_eq_zero.mp h
+  refine ⟨v, ⟨h1, fun w => by simpa [h1] using he w⟩, ?_⟩
+  rintro r ⟨hr1, hr2⟩
+  apply hi
+  ext w
+  rw [hA, hv, hr1, hr2]; ring
 
-lemma reeb_exists {V : Type} [AddCommGroup V] [Module ℝ V] [FiniteDimensional ℝ V]
-    {α : V →ₗ[ℝ] ℝ} {ω : V →ₗ[ℝ] V →ₗ[ℝ] ℝ} (h : IsPair α ω) : ∃ R, IsReeb α ω R := by
-  obtain ⟨alt, h0, nd⟩ := h
-  have anti : ∀ u w, ω u w = -ω w u := by
-    intro u w
-    have := alt (u + w)
-    simp only [map_add, LinearMap.add_apply, alt, zero_add, add_zero] at this
-    linarith
-  obtain ⟨v, hv⟩ : ∃ v, α v = 1 := by
-    obtain ⟨x, hx⟩ : ∃ x, α x ≠ 0 := by
-      by_contra hc; push_neg at hc; exact h0 (LinearMap.ext hc)
-    exact ⟨(α x)⁻¹ • x, by rw [map_smul, smul_eq_mul, inv_mul_cancel₀ hx]⟩
-  let N := LinearMap.ker α
-  let B : N →ₗ[ℝ] Module.Dual ℝ N := (N.subtype.dualMap ∘ₗ ω) ∘ₗ N.subtype
-  have hB : ∀ u w : N, B u w = ω u w := fun _ _ => rfl
-  have inj : Function.Injective B := by
-    rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
-    intro u hu
-    apply Subtype.ext
-    refine nd u.1 u.2 fun w hw => ?_
-    have := LinearMap.congr_fun hu ⟨w, hw⟩
-    exact this
-  have sur : Function.Surjective B :=
-    (LinearMap.injective_iff_surjective_of_finrank_eq_finrank Subspace.dual_finrank_eq.symm).1 inj
-  obtain ⟨w, hw⟩ := sur ((ω v).comp N.subtype)
-  have hw' : ∀ u, α u = 0 → ω w u = ω v u := fun u hu => LinearMap.congr_fun hw ⟨u, hu⟩
-  have hαw : α w = 0 := w.2
-  have h1 : ∀ u, α u = 0 → ω (v - w) u = 0 := fun u hu => by
-    rw [map_sub, LinearMap.sub_apply, hw' u hu, sub_self]
-  have h2 : α (v - w) = 1 := by rw [map_sub, hv, hαw, sub_zero]
-  refine ⟨v - w, h2, fun u => ?_⟩
-  have h3 : α (u - α u • (v - w)) = 0 := by
-    rw [map_sub, map_smul, h2, smul_eq_mul, mul_one, sub_self]
-  have h4 := h1 _ h3
-  rwa [map_sub, map_smul, alt, smul_zero, sub_zero] at h4
+/-- c times the volume form contracted with r. -/
+def vol (c : ℝ) (r : E) : E →ₗ[ℝ] E →ₗ[ℝ] ℝ :=
+  LinearMap.mk₂ ℝ (fun u w => c * (r 0 * (u 1 * w 2 - u 2 * w 1) + r 1 * (u 2 * w 0 - u 0 * w 2)
+    + r 2 * (u 0 * w 1 - u 1 * w 0)))
+    (by intros; simp only [Pi.add_apply]; ring)
+    (by intros; simp only [Pi.smul_apply, smul_eq_mul]; ring)
+    (by intros; simp only [Pi.add_apply]; ring)
+    (by intros; simp only [Pi.smul_apply, smul_eq_mul]; ring)
 
-/-! ### Forms in dimension three -/
+lemma vol_apply (c : ℝ) (r u w : E) : vol c r u w =
+    c * (r 0 * (u 1 * w 2 - u 2 * w 1) + r 1 * (u 2 * w 0 - u 0 * w 2)
+    + r 2 * (u 0 * w 1 - u 1 * w 0)) := rfl
 
-/-- The triple product. -/
-def det3 (r u w : E) : ℝ :=
-  r 0 * (u 1 * w 2 - u 2 * w 1) + r 1 * (u 2 * w 0 - u 0 * w 2) + r 2 * (u 0 * w 1 - u 1 * w 0)
+lemma form_eq (a : E →ₗ[ℝ] ℝ) (u : E) :
+    a u = u 0 * a (Pi.single 0 1) + u 1 * a (Pi.single 1 1) + u 2 * a (Pi.single 2 1) := by
+  have h : u = u 0 • Pi.single 0 1 + u 1 • Pi.single 1 1 + u 2 • Pi.single 2 (1 : ℝ) := by
+    ext i; fin_cases i <;> simp
+  conv_lhs => rw [h]
+  simp only [map_add, map_smul, smul_eq_mul]
 
-def det3L (r : E) : E →ₗ[ℝ] E →ₗ[ℝ] ℝ :=
-  LinearMap.mk₂ ℝ (det3 r) (by intros; simp [det3]; ring) (by intros; simp [det3]; ring)
-    (by intros; simp [det3]; ring) (by intros; simp [det3]; ring)
-
-def dot (r u : E) : ℝ := r 0 * u 0 + r 1 * u 1 + r 2 * u 2
-
-def dotL (r : E) : E →ₗ[ℝ] ℝ where
-  toFun := dot r
-  map_add' := by intros; simp [dot]; ring
-  map_smul' := by intros; simp [dot]; ring
-
-lemma dot_pos {r : E} (h : r ≠ 0) : 0 < dot r r := by
-  have h1 : 0 ≤ dot r r := by
-    unfold dot
-    nlinarith [mul_self_nonneg (r 0), mul_self_nonneg (r 1), mul_self_nonneg (r 2)]
-  refine lt_of_le_of_ne h1 fun h2 => h ?_
-  unfold dot at h2
-  funext i
-  fin_cases i
-  · show r 0 = 0; nlinarith [mul_self_nonneg (r 0), mul_self_nonneg (r 1), mul_self_nonneg (r 2)]
-  · show r 1 = 0; nlinarith [mul_self_nonneg (r 0), mul_self_nonneg (r 1), mul_self_nonneg (r 2)]
-  · show r 2 = 0; nlinarith [mul_self_nonneg (r 0), mul_self_nonneg (r 1), mul_self_nonneg (r 2)]
-
-/-- A pair built from a vector. -/
-lemma pair_of {α : E →ₗ[ℝ] ℝ} {R : E} (hR : α R = 1) {g : ℝ} (hg : g ≠ 0) :
-    IsPair α (g • det3L R) ∧ IsReeb α (g • det3L R) R := by
-  have ev : ∀ u w, (g • det3L R) u w = g * det3 R u w := fun _ _ => rfl
-  have hR0 : R ≠ 0 := fun h => by rw [h, map_zero] at hR; exact zero_ne_one hR
-  refine ⟨⟨fun v => ?_, fun h => ?_, fun u hu h => ?_⟩, hR, fun w => ?_⟩
-  · rw [ev]; simp [det3]; right; ring
-  · rw [h] at hR; exact zero_ne_one hR
-  · have h1 : ∀ w, det3 R u w = 0 := by
-      intro w
-      have h2 : α (w - α w • R) = 0 := by
-        rw [map_sub, map_smul, hR, smul_eq_mul, mul_one, sub_self]
-      have h3 := h _ h2
-      rw [ev] at h3
-      have h4 := (mul_eq_zero.1 h3).resolve_left hg
-      have h5 : det3 R u (w - α w • R) = det3 R u w := by simp [det3]; ring
-      rw [← h5]; exact h4
-    have c0 := h1 ![1, 0, 0]
-    have c1 := h1 ![0, 1, 0]
-    have c2 := h1 ![0, 0, 1]
-    simp [det3] at c0 c1 c2
-    have hp := dot_pos hR0
-    have key : dot R R • u = dot R u • R := by
-      funext i
-      fin_cases i
-      · show dot R R * u 0 = dot R u * R 0
-        unfold dot; linear_combination -R 1 * c2 + R 2 * c1
-      · show dot R R * u 1 = dot R u * R 1
-        unfold dot; linear_combination R 0 * c2 - R 2 * c0
-      · show dot R R * u 2 = dot R u * R 2
-        unfold dot; linear_combination -R 0 * c1 + R 1 * c0
-    have h6 := congrArg α key
-    rw [map_smul, map_smul, hu, hR, smul_zero, smul_eq_mul, mul_one] at h6
-    rw [← h6, zero_smul] at key
-    exact (smul_eq_zero.1 key).resolve_left hp.ne'
-  · rw [ev]; simp [det3]; right; ring
-
-/-- The vector of a bilinear form. -/
-def vec (ω : E →ₗ[ℝ] E →ₗ[ℝ] ℝ) : E :=
-  ![ω ![0, 1, 0] ![0, 0, 1], ω ![0, 0, 1] ![1, 0, 0], ω ![1, 0, 0] ![0, 1, 0]]
-
-lemma e_decomp (u : E) : u = u 0 • ![1, 0, 0] + u 1 • ![0, 1, 0] + u 2 • ![0, 0, 1] := by
-  funext i; fin_cases i <;> simp
-
-lemma vec_spec {ω : E →ₗ[ℝ] E →ₗ[ℝ] ℝ} (alt : ∀ v, ω v v = 0) (u w : E) :
-    ω u w = det3 (vec ω) u w := by
-  have anti : ∀ u w, ω u w = -ω w u := by
-    intro u w
-    have := alt (u + w)
-    simp only [map_add, LinearMap.add_apply, alt, zero_add, add_zero] at this
-    linarith
-  conv_lhs => rw [e_decomp u, e_decomp w]
-  simp only [map_add, map_smul, LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul, alt]
-  rw [anti ![0, 1, 0] ![1, 0, 0], anti ![0, 0, 1] ![0, 1, 0], anti ![1, 0, 0] ![0, 0, 1]]
-  simp [det3, vec]; ring
-
-/-- The factor of a form with respect to a vector in its kernel. -/
-noncomputable def fac (ω : E →ₗ[ℝ] E →ₗ[ℝ] ℝ) (R : E) : ℝ := dot (vec ω) R / dot R R
-
-lemma fac_spec {α : E →ₗ[ℝ] ℝ} {ω : E →ₗ[ℝ] E →ₗ[ℝ] ℝ} {R : E} (h : IsPair α ω)
-    (hR : IsReeb α ω R) : fac ω R ≠ 0 ∧ ω = fac ω R • det3L R := by
-  have hR0 : R ≠ 0 := fun h => by have := hR.1; rw [h, map_zero] at this; exact zero_ne_one this
-  have hp := dot_pos hR0
-  have h1 : ∀ w, det3 (vec ω) R w = 0 := fun w => by rw [← vec_spec h.1]; exact hR.2 w
-  have c0 := h1 ![1, 0, 0]
-  have c1 := h1 ![0, 1, 0]
-  have c2 := h1 ![0, 0, 1]
-  simp only [det3] at c0 c1 c2
-  set b := vec ω with hb
-  simp at c0 c1 c2
-  have key : ∀ i, b i = fac ω R * R i := by
-    intro i
-    unfold fac
-    rw [← hb, div_mul_eq_mul_div, eq_div_iff hp.ne']
+lemma vol_pair (a : E →ₗ[ℝ] ℝ) (c : ℝ) (r : E) (hc : c ≠ 0) (h : a r = 1) :
+    IsPair a (vol c r) ∧ IsReeb a (vol c r) r := by
+  refine ⟨⟨fun v => by rw [vol_apply]; ring, ?_, ?_⟩, h, fun w => by rw [vol_apply]; ring⟩
+  · rintro rfl; simp at h
+  · intro u hu hw
+    have key (w : E) : r 0 * (u 1 * w 2 - u 2 * w 1) + r 1 * (u 2 * w 0 - u 0 * w 2)
+        + r 2 * (u 0 * w 1 - u 1 * w 0) = 0 := by
+      have h1 := hw (w - a w • r) (by simp [h])
+      have h2 : vol c r u r = 0 := by rw [vol_apply]; ring
+      rw [map_sub, map_smul, h2, smul_zero, sub_zero, vol_apply] at h1
+      exact (mul_eq_zero.mp h1).resolve_left hc
+    have k0 := key ![1, 0, 0]
+    have k1 := key ![0, 1, 0]
+    have k2 := key ![0, 0, 1]
+    simp at k0 k1 k2
+    rw [form_eq] at h hu
+    ext i
     fin_cases i
-    · show b 0 * dot R R = dot b R * R 0
-      unfold dot; linear_combination R 1 * c2 - R 2 * c1
-    · show b 1 * dot R R = dot b R * R 1
-      unfold dot; linear_combination -R 0 * c2 + R 2 * c0
-    · show b 2 * dot R R = dot b R * R 2
-      unfold dot; linear_combination R 0 * c1 - R 1 * c0
-  have e : ω = fac ω R • det3L R := by
-    refine LinearMap.ext fun u => LinearMap.ext fun w => ?_
-    rw [vec_spec h.1]
-    show det3 b u w = fac ω R * det3 R u w
-    simp only [det3, key]; ring
-  refine ⟨fun h0 => hR0 ?_, e⟩
-  rw [h0, zero_smul] at e
-  have k0 : ∀ u, α u = 0 → u = 0 := fun u hu => h.2.2 u hu (fun w _ => by rw [e]; rfl)
-  have a1 := k0 (α ![0, 1, 0] • ![1, 0, 0] - α ![1, 0, 0] • ![0, 1, 0])
-    (by rw [map_sub, map_smul, map_smul, smul_eq_mul, smul_eq_mul]; ring)
-  have a2 := k0 (α ![0, 0, 1] • ![1, 0, 0] - α ![1, 0, 0] • ![0, 0, 1])
-    (by rw [map_sub, map_smul, map_smul, smul_eq_mul, smul_eq_mul]; ring)
-  have b1 := congrFun a1 0
-  have b2 := congrFun a1 1
-  have b3 := congrFun a2 0
-  simp at b1 b2 b3
-  exfalso
-  apply h.2.1
-  refine LinearMap.ext fun u => ?_
-  conv_lhs => rw [e_decomp u]
-  simp only [map_add, map_smul, b1, b2, b3, smul_zero, add_zero, LinearMap.zero_apply]
+    · change u 0 = 0
+      linear_combination (-u 0) * h + r 0 * hu - a (Pi.single 1 1) * k2 + a (Pi.single 2 1) * k1
+    · change u 1 = 0
+      linear_combination (-u 1) * h + r 1 * hu + a (Pi.single 0 1) * k2 - a (Pi.single 2 1) * k0
+    · change u 2 = 0
+      linear_combination (-u 2) * h + r 2 * hu - a (Pi.single 0 1) * k1 + a (Pi.single 1 1) * k0
 
-lemma pi_smooth {F : ℝ × E → E} (h : ContDiff ℝ (⊤ : ℕ∞) F) (i : Fin 3) :
-    ContDiff ℝ (⊤ : ℕ∞) fun x => F x i := (contDiff_pi.1 h) i
+lemma sq_ne (r : E) (h : r ≠ 0) : r 0 ^ 2 + r 1 ^ 2 + r 2 ^ 2 ≠ 0 := by
+  intro h0
+  apply h
+  ext i
+  fin_cases i <;> simp <;> nlinarith [sq_nonneg (r 0), sq_nonneg (r 1), sq_nonneg (r 2)]
 
-lemma flexible (α₀ : E → E →ₗ[ℝ] ℝ) (ω₀ : E → E →ₗ[ℝ] E →ₗ[ℝ] ℝ) (R : ℝ → E → E)
-      (h : IsDeformation (fun _ => α₀) (fun _ => ω₀) (fun _ => R 0)) (hF : IsField R)
-      (hne : ∀ t p, R t p ≠ 0) :
-      ∃ α ω, IsDeformation α ω R ∧ α 0 = α₀ ∧ ω 0 = ω₀ := by
-  obtain ⟨⟨s1, p1⟩, ⟨s2, p2⟩, hP⟩ := h
-  have R1 := fun i => pi_smooth hF.1 i
-  have R0 : ∀ i, ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => R 0 x.2 i := fun i =>
-    (R1 i).comp (contDiff_const.prodMk contDiff_snd : ContDiff ℝ (⊤ : ℕ∞)
-      fun x : ℝ × E => ((0 : ℝ), x.2))
-  have sα : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => α₀ x.2 (R x.1 x.2) := by
-    have e : (fun x : ℝ × E => α₀ x.2 (R x.1 x.2)) = fun x =>
-        R x.1 x.2 0 * α₀ x.2 ![1, 0, 0] + R x.1 x.2 1 * α₀ x.2 ![0, 1, 0] +
-          R x.1 x.2 2 * α₀ x.2 ![0, 0, 1] := by
-      funext x
-      conv_lhs => rw [e_decomp (R x.1 x.2)]
-      simp only [map_add, map_smul, smul_eq_mul]
-    rw [e]
-    exact (((R1 0).mul (s1 _)).add ((R1 1).mul (s1 _))).add ((R1 2).mul (s1 _))
-  have sdd : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => dot (R x.1 x.2) (R x.1 x.2) :=
-    (((R1 0).mul (R1 0)).add ((R1 1).mul (R1 1))).add ((R1 2).mul (R1 2))
-  have sdd0 : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => dot (R 0 x.2) (R 0 x.2) :=
-    (((R0 0).mul (R0 0)).add ((R0 1).mul (R0 1))).add ((R0 2).mul (R0 2))
-  have sg : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => fac (ω₀ x.2) (R 0 x.2) := by
-    refine ContDiff.div ?_ sdd0 fun x => (dot_pos (hne 0 x.2)).ne'
-    exact (((s2 _ _).mul (R0 0)).add ((s2 _ _).mul (R0 1))).add ((s2 _ _).mul (R0 2))
-  refine ⟨fun t p => α₀ p + ((1 - α₀ p (R t p)) / dot (R t p) (R t p)) • dotL (R t p),
-    fun t p => fac (ω₀ p) (R 0 p) • det3L (R t p), ⟨⟨fun u => ?_, fun t n p => ?_⟩,
-      ⟨fun u w => ?_, fun t n p => ?_⟩, fun t p => ?_⟩, ?_, ?_⟩
-  · show ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => α₀ x.2 u +
-      ((1 - α₀ x.2 (R x.1 x.2)) / dot (R x.1 x.2) (R x.1 x.2)) * dot (R x.1 x.2) u
-    refine (s1 u).add (((contDiff_const.sub sα).div sdd fun x => (dot_pos (hne _ _)).ne').mul ?_)
-    exact (((R1 0).mul contDiff_const).add ((R1 1).mul contDiff_const)).add
-      ((R1 2).mul contDiff_const)
-  · have := p1 0 n p
-    simp only at this ⊢
-    rw [this, hF.2]
-  · show ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => fac (ω₀ x.2) (R 0 x.2) * det3 (R x.1 x.2) u w
-    refine sg.mul ?_
-    exact (((R1 0).mul contDiff_const).add ((R1 1).mul contDiff_const)).add
-      ((R1 2).mul contDiff_const)
-  · have := p2 0 n p
-    simp only at this ⊢
-    rw [this, hF.2, hF.2]
-  · refine pair_of ?_ (fac_spec (hP 0 p).1 (hP 0 p).2).1
-    show α₀ p (R t p) + ((1 - α₀ p (R t p)) / dot (R t p) (R t p)) * dot (R t p) (R t p) = 1
-    rw [div_mul_cancel₀ _ (dot_pos (hne t p)).ne']; ring
-  · funext p
-    have := (hP 0 p).2.1
-    simp only at this ⊢
-    rw [this, sub_self, zero_div, zero_smul, add_zero]
-  · funext p
-    exact (fac_spec (hP 0 p).1 (hP 0 p).2).2.symm
+/-- dot product with r as a form -/
+def dot (r : E) : E →ₗ[ℝ] ℝ :=
+  r 0 • LinearMap.proj 0 + r 1 • LinearMap.proj 1 + r 2 • LinearMap.proj 2
 
-/-! ### The example on the torus -/
+lemma dot_apply (r u : E) : dot r u = r 0 * u 0 + r 1 * u 1 + r 2 * u 2 := by simp [dot]
 
-noncomputable def RR (t : ℝ) (p : E) : E :=
-  ![t * Real.sin (2 * Real.pi * p 0), t * Real.sin (2 * Real.pi * p 1), 1]
+/-- the coefficient of a two-form with respect to r -/
+noncomputable def coef (w : E →ₗ[ℝ] E →ₗ[ℝ] ℝ) (r : E) : ℝ :=
+  (w (Pi.single 1 1) (Pi.single 2 1) * r 0 + w (Pi.single 2 1) (Pi.single 0 1) * r 1
+    + w (Pi.single 0 1) (Pi.single 1 1) * r 2) / (r 0 ^ 2 + r 1 ^ 2 + r 2 ^ 2)
 
-lemma sin_per (x : ℝ) (n : ℤ) : Real.sin (2 * Real.pi * (x + n)) = Real.sin (2 * Real.pi * x) := by
-  rw [show 2 * Real.pi * (x + n) = 2 * Real.pi * x + n * (2 * Real.pi) by ring,
-    Real.sin_add_int_mul_two_pi]
+lemma vol_coef (a : E →ₗ[ℝ] ℝ) (w : E →ₗ[ℝ] E →ₗ[ℝ] ℝ) (r : E) (hr : r ≠ 0)
+    (hp : IsPair a w) (h : IsReeb a w r) : vol (coef w r) r = w := by
+  have hs := sq_ne r hr
+  have alt := hp.1
+  have anti (u v : E) : w u v = - w v u := by
+    have := alt (u + v)
+    simp only [map_add, LinearMap.add_apply, alt] at this
+    linarith
+  have hrr := h.2
+  have e (u v : E) : w u v = u 0 * w (Pi.single 0 1) v + u 1 * w (Pi.single 1 1) v
+      + u 2 * w (Pi.single 2 1) v := form_eq (w.flip v) u
+  have k0 := hrr (Pi.single 0 1)
+  have k1 := hrr (Pi.single 1 1)
+  have k2 := hrr (Pi.single 2 1)
+  rw [e, alt] at k0 k1 k2
+  rw [anti (Pi.single 1 1) (Pi.single 0 1)] at k0
+  rw [anti (Pi.single 2 1) (Pi.single 1 1)] at k1
+  rw [anti (Pi.single 0 1) (Pi.single 2 1)] at k2
+  have fA : coef w r * r 0 = w (Pi.single 1 1) (Pi.single 2 1) := by
+    rw [coef, div_mul_eq_mul_div, div_eq_iff hs]
+    linear_combination (-r 1) * k2 + r 2 * k1
+  have fB : coef w r * r 1 = w (Pi.single 2 1) (Pi.single 0 1) := by
+    rw [coef, div_mul_eq_mul_div, div_eq_iff hs]
+    linear_combination r 0 * k2 - r 2 * k0
+  have fC : coef w r * r 2 = w (Pi.single 0 1) (Pi.single 1 1) := by
+    rw [coef, div_mul_eq_mul_div, div_eq_iff hs]
+    linear_combination (-r 0) * k1 + r 1 * k0
+  refine LinearMap.ext fun u => LinearMap.ext fun v => ?_
+  rw [vol_apply, e u v, form_eq (w (Pi.single 0 1)) v, form_eq (w (Pi.single 1 1)) v,
+    form_eq (w (Pi.single 2 1)) v]
+  simp only [alt]
+  rw [anti (Pi.single 1 1) (Pi.single 0 1), anti (Pi.single 2 1) (Pi.single 1 1),
+    anti (Pi.single 0 1) (Pi.single 2 1)]
+  linear_combination (u 1 * v 2 - u 2 * v 1) * fA + (u 2 * v 0 - u 0 * v 2) * fB
+    + (u 0 * v 1 - u 1 * v 0) * fC
 
-lemma cos_per (x : ℝ) (n : ℤ) : Real.cos (2 * Real.pi * (x + n)) = Real.cos (2 * Real.pi * x) := by
-  rw [show 2 * Real.pi * (x + n) = 2 * Real.pi * x + n * (2 * Real.pi) by ring,
-    Real.cos_add_int_mul_two_pi]
-
-lemma RR_field : IsField RR := by
-  constructor
-  · rw [contDiff_pi]
-    intro i
-    fin_cases i
-    · show ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => x.1 * Real.sin (2 * Real.pi * x.2 0)
-      fun_prop
-    · show ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => x.1 * Real.sin (2 * Real.pi * x.2 1)
-      fun_prop
-    · exact contDiff_const
+lemma part2 (α₀ : E → E →ₗ[ℝ] ℝ) (ω₀ : E → E →ₗ[ℝ] E →ₗ[ℝ] ℝ) (R : ℝ → E → E)
+    (h : IsDeformation (fun _ => α₀) (fun _ => ω₀) (fun _ => R 0)) (hR : IsField R)
+    (hn : ∀ t p, R t p ≠ 0) : ∃ α ω, IsDeformation α ω R ∧ α 0 = α₀ ∧ ω 0 = ω₀ := by
+  obtain ⟨⟨ha, ha'⟩, ⟨hw, hw'⟩, hp⟩ := h
+  obtain ⟨hr, hr'⟩ := hR
+  have hc (i : Fin 3) : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => R x.1 x.2 i := contDiff_pi.mp hr i
+  have hc0 (i : Fin 3) : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => R 0 x.2 i :=
+    (hc i).comp (contDiff_const.prodMk contDiff_snd)
+  have hs (t p) := sq_ne _ (hn t p)
+  have hv (p) := vol_coef _ _ _ (hn 0 p) (hp 0 p).1 (hp 0 p).2
+  have hcoef (p) : coef (ω₀ p) (R 0 p) ≠ 0 := by
+    intro h0
+    have h1 := hv p
+    simp only [h0] at h1
+    have hz (u v) : ω₀ p u v = 0 := by
+      have : ω₀ p u v = vol 0 (R 0 p) u v := by rw [h1]
+      rw [this, vol_apply, zero_mul]
+    have hk := (hp 0 p).1.2.2
+    have hh (u) (hu : α₀ p u = 0) : u = 0 := hk u hu (fun w _ => hz u w)
+    have a1 := hh (α₀ p (Pi.single 1 1) • Pi.single 0 1 - α₀ p (Pi.single 0 1) • Pi.single 1 1)
+      (by simp only [map_sub, map_smul, smul_eq_mul]; ring)
+    have a2 := hh (α₀ p (Pi.single 2 1) • Pi.single 0 1 - α₀ p (Pi.single 0 1) • Pi.single 2 1)
+      (by simp only [map_sub, map_smul, smul_eq_mul]; ring)
+    have b1 := congrFun a1 0
+    have b2 := congrFun a1 1
+    have b3 := congrFun a2 0
+    simp at b1 b2 b3
+    have : α₀ p (R 0 p) = 1 := (hp 0 p).2.1
+    rw [form_eq, b1, b2, b3] at this
+    simp at this
+  refine ⟨fun t p => α₀ p + ((1 - α₀ p (R t p)) / (R t p 0 ^ 2 + R t p 1 ^ 2 + R t p 2 ^ 2)) •
+      dot (R t p), fun t p => vol (coef (ω₀ p) (R 0 p)) (R t p), ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩, ?_, ?_⟩
+  · intro u
+    simp only [LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul, dot_apply]
+    have : ContDiff ℝ (⊤ : ℕ∞) fun x : ℝ × E => α₀ x.2 (R x.1 x.2) := by
+      simp_rw [form_eq (α₀ _) (R _ _)]
+      exact (((hc 0).mul (ha _)).add ((hc 1).mul (ha _))).add ((hc 2).mul (ha _))
+    refine (ha u).add (((contDiff_const.sub this).div ?_ fun x => hs x.1 x.2).mul ?_)
+    · exact (((hc 0).pow 2).add ((hc 1).pow 2)).add ((hc 2).pow 2)
+    · exact (((hc 0).mul contDiff_const).add ((hc 1).mul contDiff_const)).add
+        ((hc 2).mul contDiff_const)
   · intro t n p
-    simp only [RR, shift, sin_per]
+    have : α₀ (shift n p) = α₀ p := ha' 0 n p
+    simp only [this, hr']
+  · intro u w
+    simp only [vol_apply, coef]
+    refine ContDiff.mul (ContDiff.div ?_ ?_ fun x => hs 0 x.2) ?_
+    · exact (((hw _ _).mul (hc0 0)).add ((hw _ _).mul (hc0 1))).add ((hw _ _).mul (hc0 2))
+    · exact (((hc0 0).pow 2).add ((hc0 1).pow 2)).add ((hc0 2).pow 2)
+    · exact (((hc 0).mul contDiff_const).add ((hc 1).mul contDiff_const)).add
+        ((hc 2).mul contDiff_const)
+  · intro t n p
+    have : ω₀ (shift n p) = ω₀ p := hw' 0 n p
+    simp only [this, hr']
+  · intro t p
+    refine vol_pair _ _ _ (hcoef p) ?_
+    have := hs t p
+    simp only [LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul, dot_apply]
+    rw [← pow_two, ← pow_two, ← pow_two, div_mul_cancel₀ _ this]
+    ring
+  · funext p
+    have : α₀ p (R 0 p) = 1 := (hp 0 p).2.1
+    simp [this]
+  · funext p
+    exact hv p
 
-lemma RR_ne (t p) : RR t p ≠ 0 := fun h => by
-  have := congrFun h 2
-  simp [RR] at this
-
-/-- `dz`. -/
-def dz : E →ₗ[ℝ] ℝ := LinearMap.proj 2
-/-- `dx dy`. -/
-def dxy : E →ₗ[ℝ] E →ₗ[ℝ] ℝ := det3L ![0, 0, 1]
-
-lemma start : IsDeformation (fun _ _ => dz) (fun _ _ => dxy) (fun _ => RR 0) := by
-  refine ⟨⟨fun u => contDiff_const, fun _ _ _ => rfl⟩, ⟨fun u w => contDiff_const,
-    fun _ _ _ => rfl⟩, fun t p => ?_⟩
-  have h : RR 0 p = ![0, 0, 1] := by simp [RR]
-  have := pair_of (α := dz) (R := ![0, 0, 1]) (by simp [dz]) (one_ne_zero)
-  rw [one_smul] at this
-  show IsPair dz dxy ∧ IsReeb dz dxy (RR 0 p)
-  rw [h]; exact this
-
-/-- Uniqueness at the zeros of the sine. -/
-lemma const_of {x : ℝ → ℝ} (h : ∀ t, HasDerivAt x (Real.sin (2 * Real.pi * x t)) t)
+lemma scal_unique (x : ℝ → ℝ) (h : ∀ t, HasDerivAt x (Real.sin (2 * Real.pi * x t)) t)
     (h0 : Real.sin (2 * Real.pi * x 0) = 0) (t : ℝ) : x t = x 0 := by
-  have L : LipschitzWith (2 * Real.pi).toNNReal fun y : ℝ => Real.sin (2 * Real.pi * y) := by
-    refine LipschitzWith.of_dist_le_mul fun a b => ?_
-    rw [Real.coe_toNNReal _ Real.two_pi_pos.le, Real.dist_eq, Real.dist_eq]
-    refine (Real.abs_sin_sub_sin_le _ _).trans ?_
-    rw [← mul_sub, abs_mul, abs_of_pos Real.two_pi_pos]
-  have := ODE_solution_unique_univ (v := fun _ y => Real.sin (2 * Real.pi * y)) (s := fun _ => Set.univ)
-    (f := x) (g := fun _ => x 0) (t₀ := 0) (K := (2 * Real.pi).toNNReal)
-    (fun _ => L.lipschitzOnWith) (fun t => ⟨h t, Set.mem_univ _⟩)
-    (fun t => ⟨by rw [h0]; exact hasDerivAt_const _ _, Set.mem_univ _⟩) rfl
+  have hl : LipschitzWith (1 * ‖2 * Real.pi‖₊) (fun y : ℝ => Real.sin (2 * Real.pi * y)) :=
+    Real.lipschitzWith_sin.comp (lipschitzWith_smul (2 * Real.pi))
+  have := ODE_solution_unique_univ (v := fun _ y => Real.sin (2 * Real.pi * y))
+    (s := fun _ => Set.univ) (f := x) (g := fun _ => x 0) (t₀ := 0) (K := 1 * ‖2 * Real.pi‖₊)
+    (fun _ => hl.lipschitzOnWith) (fun t => ⟨h t, trivial⟩)
+    (fun t => ⟨by simpa [h0] using hasDerivAt_const t (x 0), trivial⟩) rfl
   exact congrFun this t
 
 lemma sin_zero_iff (x : ℝ) : Real.sin (2 * Real.pi * x) = 0 ↔
-    ∃ (a : Fin 2) (m : ℤ), x = m + (a : ℕ) / 2 := by
-  have hpi := Real.pi_pos
+    ∃ (a : Fin 2) (m : ℤ), x = m + ((a : ℕ) : ℝ) / 2 := by
   rw [Real.sin_eq_zero_iff]
+  have hpi := Real.pi_pos
   constructor
   · rintro ⟨n, hn⟩
     have hx : x = n / 2 := by
       have : Real.pi * (n - 2 * x) = 0 := by linear_combination hn
-      have := (mul_eq_zero.1 this).resolve_left hpi.ne'
-      linarith
-    rcases Int.even_or_odd' n with ⟨m, rfl | rfl⟩
-    · exact ⟨0, m, by rw [hx]; push_cast; simp⟩
-    · exact ⟨1, m, by rw [hx]; push_cast; simp; ring⟩
+      rcases mul_eq_zero.mp this with h | h
+      · exact absurd h hpi.ne'
+      · linarith
+    rcases Int.even_or_odd' n with ⟨k, rfl | rfl⟩
+    · exact ⟨0, k, by rw [hx]; push_cast; simp⟩
+    · exact ⟨1, k, by rw [hx]; push_cast; simp; ring⟩
   · rintro ⟨a, m, rfl⟩
     exact ⟨2 * m + (a : ℕ), by push_cast; ring⟩
 
-lemma circle_iff (p : E) : (∃ a b, p ∈ circle a b) ↔
+lemma X_circle {a b : Fin 2} {p : E} (hp : p ∈ circle a b) :
     Real.sin (2 * Real.pi * p 0) = 0 ∧ Real.sin (2 * Real.pi * p 1) = 0 := by
-  rw [sin_zero_iff, sin_zero_iff]
-  constructor
-  · rintro ⟨a, b, m, n, h1, h2⟩; exact ⟨⟨a, m, h1⟩, ⟨b, n, h2⟩⟩
-  · rintro ⟨⟨a, m, h1⟩, ⟨b, n, h2⟩⟩; exact ⟨a, b, m, n, h1, h2⟩
+  obtain ⟨m, n, h0, h1⟩ := hp
+  exact ⟨(sin_zero_iff _).2 ⟨a, m, h0⟩, (sin_zero_iff _).2 ⟨b, n, h1⟩⟩
 
-lemma orbit_comp {γ : ℝ → E} (h : IsOrbit X γ) (t : ℝ) :
-    HasDerivAt (fun s => γ s 0) (Real.sin (2 * Real.pi * γ t 0)) t ∧
-    HasDerivAt (fun s => γ s 1) (Real.sin (2 * Real.pi * γ t 1)) t ∧
-    HasDerivAt (fun s => γ s 2) 1 t := by
-  have := hasDerivAt_pi.1 (h t)
-  exact ⟨this 0, this 1, this 2⟩
-
-lemma line_orbit {p : E} (h0 : Real.sin (2 * Real.pi * p 0) = 0)
-    (h1 : Real.sin (2 * Real.pi * p 1) = 0) : IsOrbit X (line p) := by
+lemma line_orbit {a b : Fin 2} {p : E} (hp : p ∈ circle a b) : IsOrbit X (line p) := by
   intro t
+  obtain ⟨h0, h1⟩ := X_circle hp
   rw [hasDerivAt_pi]
   intro i
   fin_cases i
-  · show HasDerivAt (fun _ => p 0) (Real.sin (2 * Real.pi * p 0)) t
-    rw [h0]; exact hasDerivAt_const _ _
-  · show HasDerivAt (fun _ => p 1) (Real.sin (2 * Real.pi * p 1)) t
-    rw [h1]; exact hasDerivAt_const _ _
-  · show HasDerivAt (fun s => p 2 + s) 1 t
-    exact (hasDerivAt_id t).const_add _
+  · simpa [X, line, h0] using hasDerivAt_const t (p 0)
+  · simpa [X, line, h1] using hasDerivAt_const t (p 1)
+  · simpa [X, line] using (hasDerivAt_id t).const_add (p 2)
 
-lemma orbit_line {γ : ℝ → E} (h : IsOrbit X γ) (h0 : Real.sin (2 * Real.pi * γ 0 0) = 0)
-    (h1 : Real.sin (2 * Real.pi * γ 0 1) = 0) (t : ℝ) : γ t = line (γ 0) t := by
-  funext i
-  fin_cases i
-  · exact const_of (x := fun s => γ s 0) (fun t => (orbit_comp h t).1) h0 t
-  · exact const_of (x := fun s => γ s 1) (fun t => (orbit_comp h t).2.1) h1 t
-  · show γ t 2 = γ 0 2 + t
-    have hd : ∀ s, HasDerivAt (fun s => γ s 2 - s) 0 s := fun s =>
-      ((orbit_comp h s).2.2.sub (hasDerivAt_id s)).congr_deriv (sub_self 1)
-    have := is_const_of_deriv_eq_zero (fun s => (hd s).differentiableAt) (fun s => (hd s).deriv) t 0
-    simp only [sub_zero] at this
-    linarith
-
-lemma circle_sub {S : Set E} (hS : IsInvariant X S) {a b : Fin 2} {p : E} (hp : p ∈ S)
-    (hc : p ∈ circle a b) : circle a b ⊆ S := by
-  obtain ⟨-, -, per, ex, inv⟩ := hS
-  obtain ⟨h0, h1⟩ := (circle_iff p).1 ⟨a, b, hc⟩
-  obtain ⟨m, n, e0, e1⟩ := hc
-  rintro q ⟨m', n', f0, f1⟩
-  have hl := inv (line p) (line_orbit h0 h1) (by
-    have : line p 0 = p := by funext i; fin_cases i <;> simp [line]
-    rw [this]; exact hp) (q 2 - p 2)
-  have := per ![m' - m, n' - n, 0] _ hl
-  convert this using 1
-  funext i
-  fin_cases i
-  · simp [shift, line, f0, e0]; ring
-  · simp [shift, line, f1, e1]; ring
-  · simp [shift, line]
-
-lemma circle_closed (a b) : IsClosed (circle a b) := by
-  have h : ∀ (c : Fin 2) (i : Fin 3), IsClosed {p : E | ∃ m : ℤ, p i = m + ((c : ℕ) : ℝ) / 2} := by
-    intro c i
-    have h1 : IsClosed (Set.range ((↑) : ℤ → ℝ)) := Int.isClosedEmbedding_coe_real.isClosed_range
-    have h2 : Continuous fun p : E => p i - ((c : ℕ) : ℝ) / 2 := by fun_prop
-    convert h1.preimage h2 using 1
-    ext p
-    simp only [Set.mem_setOf_eq, Set.mem_preimage, Set.mem_range]
-    exact exists_congr fun m => ⟨fun h => by rw [h]; ring, fun h => by rw [h]; ring⟩
-  have e : circle a b = {p : E | ∃ m : ℤ, p 0 = m + ((a : ℕ) : ℝ) / 2} ∩
-      {p : E | ∃ m : ℤ, p 1 = m + ((b : ℕ) : ℝ) / 2} := by
+lemma circle_closed (a b : Fin 2) : IsClosed (circle a b) := by
+  have : circle a b = (fun p : E => p 0 - ((a : ℕ) : ℝ) / 2) ⁻¹' (Set.range ((↑) : ℤ → ℝ)) ∩
+      (fun p : E => p 1 - ((b : ℕ) : ℝ) / 2) ⁻¹' (Set.range ((↑) : ℤ → ℝ)) := by
     ext p
     constructor
-    · rintro ⟨m, n, h1, h2⟩; exact ⟨⟨m, h1⟩, ⟨n, h2⟩⟩
-    · rintro ⟨⟨m, h1⟩, ⟨n, h2⟩⟩; exact ⟨m, n, h1, h2⟩
-  rw [e]
-  exact (h a 0).inter (h b 1)
+    · rintro ⟨m, n, h0, h1⟩
+      exact ⟨⟨m, by simp [h0]⟩, ⟨n, by simp [h1]⟩⟩
+    · rintro ⟨⟨m, h0⟩, ⟨n, h1⟩⟩
+      exact ⟨m, n, by simp only at h0; linarith, by simp only at h1; linarith⟩
+  rw [this]
+  have hz : IsClosed (Set.range ((↑) : ℤ → ℝ)) := Int.isClosedEmbedding_coe_real.isClosed_range
+  exact (hz.preimage (by fun_prop)).inter (hz.preimage (by fun_prop))
 
-lemma circle_inv (a b) : IsInvariant X (circle a b) := by
-  refine ⟨⟨![(a : ℕ) / 2, (b : ℕ) / 2, 0], 0, 0, by simp, by simp⟩, circle_closed a b, ?_, ?_, ?_⟩
-  · rintro n p ⟨m, k, h1, h2⟩
-    refine ⟨m + n 0, k + n 1, ?_, ?_⟩
-    · simp only [shift, h1]; push_cast; ring
-    · simp only [shift, h2]; push_cast; ring
+lemma circle_inv (a b : Fin 2) : IsInvariant X (circle a b) := by
+  refine ⟨⟨![((a : ℕ) : ℝ) / 2, ((b : ℕ) : ℝ) / 2, 0], 0, 0, by simp, by simp⟩,
+    circle_closed a b, ?_, ?_, ?_⟩
+  · rintro k p ⟨m, n, h0, h1⟩
+    exact ⟨m + k 0, n + k 1, by simp only [shift, h0]; push_cast; ring,
+      by simp only [shift, h1]; push_cast; ring⟩
   · intro p hp
-    obtain ⟨h0, h1⟩ := (circle_iff p).1 ⟨a, b, hp⟩
-    exact ⟨line p, line_orbit h0 h1, by funext i; fin_cases i <;> simp [line]⟩
-  · intro γ hγ hp t
-    obtain ⟨h0, h1⟩ := (circle_iff _).1 ⟨a, b, hp⟩
-    rw [orbit_line hγ h0 h1]
-    exact hp
+    refine ⟨line p, line_orbit hp, ?_⟩
+    ext i
+    fin_cases i <;> simp [line]
+  · intro γ hγ h0 t
+    obtain ⟨s0, s1⟩ := X_circle h0
+    have hd (i : Fin 3) (t : ℝ) := (hasDerivAt_pi.mp (hγ t)) i
+    have e0 : γ t 0 = γ 0 0 :=
+      scal_unique (fun t => γ t 0) (fun t => by simpa [X] using hd 0 t) s0 t
+    have e1 : γ t 1 = γ 0 1 :=
+      scal_unique (fun t => γ t 1) (fun t => by simpa [X] using hd 1 t) s1 t
+    obtain ⟨m, n, h0, h1⟩ := h0
+    exact ⟨m, n, by rw [e0, h0], by rw [e1, h1]⟩
 
-/-- The Lyapunov function. -/
-noncomputable def lyap (p : E) : ℝ := -Real.cos (2 * Real.pi * p 0) - Real.cos (2 * Real.pi * p 1)
+lemma circle_sub {a b : Fin 2} {S : Set E} (hS : IsInvariant X S) {p : E} (hp : p ∈ circle a b)
+    (hpS : p ∈ S) : circle a b ⊆ S := by
+  intro q hq
+  have h1 : line p (q 2 - p 2) ∈ S := by
+    refine hS.2.2.2.2 (line p) (line_orbit hp) ?_ _
+    have : line p 0 = p := by ext i; fin_cases i <;> simp [line]
+    rwa [this]
+  obtain ⟨m, n, h0, h1'⟩ := hp
+  obtain ⟨m', n', h0', h1''⟩ := hq
+  have := hS.2.2.1 ![m' - m, n' - n, 0] _ h1
+  convert this using 1
+  ext i
+  fin_cases i
+  · simp [shift, line, h0, h0']; ring
+  · simp [shift, line, h1', h1'']; ring
+  · simp [shift, line]
 
-lemma meets {S : Set E} (hS : IsInvariant X S) : ∃ a b, ∃ p ∈ S, p ∈ circle a b := by
-  obtain ⟨⟨p0, hp0⟩, cl, per, ex, inv⟩ := hS
-  have hK : IsCompact (S ∩ Set.Icc 0 1) := isCompact_Icc.inter_left cl
-  have red : ∀ p ∈ S, ∃ q ∈ S ∩ Set.Icc 0 1, lyap q = lyap p := by
-    intro p hp
-    refine ⟨shift (fun i => -⌊p i⌋) p, ⟨per _ _ hp, ?_, ?_⟩, ?_⟩
+lemma exists_circle {S : Set E} (hS : IsInvariant X S) : ∃ a b, circle a b ⊆ S := by
+  let V : E → ℝ := fun p => Real.cos (2 * Real.pi * p 0) + Real.cos (2 * Real.pi * p 1)
+  have hVc : Continuous V := by fun_prop
+  have hK : IsCompact (S ∩ Set.Icc (0 : E) 1) := isCompact_Icc.inter_left hS.2.1
+  have hred (p : E) (hp : p ∈ S) : ∃ q ∈ S ∩ Set.Icc (0 : E) 1, V q = V p := by
+    refine ⟨shift (fun i => -⌊p i⌋) p, ⟨hS.2.2.1 _ _ hp, ?_, ?_⟩, ?_⟩
     · intro i
-      show (0 : ℝ) ≤ p i + ((-⌊p i⌋ : ℤ) : ℝ)
-      push_cast; linarith [Int.floor_le (p i)]
+      have := Int.floor_le (p i)
+      simpa [shift] using this
     · intro i
-      show p i + ((-⌊p i⌋ : ℤ) : ℝ) ≤ 1
-      push_cast; linarith [Int.lt_floor_add_one (p i)]
-    · simp only [lyap, shift, cos_per]
-  obtain ⟨q0, hq0, -⟩ := red p0 hp0
-  have hc : Continuous lyap := by unfold lyap; fun_prop
-  obtain ⟨q, hq, hmax⟩ := hK.exists_isMaxOn ⟨q0, hq0⟩ hc.continuousOn
-  have hm : ∀ p ∈ S, lyap p ≤ lyap q := by
-    intro p hp
-    obtain ⟨p', hp', e⟩ := red p hp
-    rw [← e]; exact hmax hp'
-  obtain ⟨γ, hγ, h0⟩ := ex q hq.1
-  have hin := inv γ hγ (by rw [h0]; exact hq.1)
-  have hd : HasDerivAt (fun t => lyap (γ t))
-      (2 * Real.pi * (Real.sin (2 * Real.pi * γ 0 0) ^ 2 + Real.sin (2 * Real.pi * γ 0 1) ^ 2))
-      0 := by
-    obtain ⟨d0, d1, -⟩ := orbit_comp hγ 0
-    have a0 := ((d0.const_mul (2 * Real.pi)).cos).neg
-    have a1 := (d1.const_mul (2 * Real.pi)).cos
-    exact (a0.sub a1).congr_deriv (by ring)
-  have hz := IsLocalMax.hasDerivAt_eq_zero (f := fun t => lyap (γ t)) (a := 0)
-    (Filter.Eventually.of_forall fun t => by
-      show lyap (γ t) ≤ lyap (γ 0)
-      rw [h0]; exact hm _ (hin t)) hd
-  have hs := (mul_eq_zero.1 hz).resolve_left Real.two_pi_pos.ne'
-  rw [h0] at hs
-  have s0 : Real.sin (2 * Real.pi * q 0) = 0 := by
-    nlinarith [sq_nonneg (Real.sin (2 * Real.pi * q 0)), sq_nonneg (Real.sin (2 * Real.pi * q 1))]
-  have s1 : Real.sin (2 * Real.pi * q 1) = 0 := by
-    nlinarith [sq_nonneg (Real.sin (2 * Real.pi * q 0)), sq_nonneg (Real.sin (2 * Real.pi * q 1))]
-  obtain ⟨a, b, h⟩ := (circle_iff q).2 ⟨s0, s1⟩
-  exact ⟨a, b, q, hq.1, h⟩
+      have := Int.lt_floor_add_one (p i)
+      simp [shift]; linarith
+    · have hh (y : ℝ) (k : ℤ) : Real.cos (2 * Real.pi * (y + ((-k : ℤ) : ℝ))) =
+          Real.cos (2 * Real.pi * y) := by
+        rw [← Real.cos_sub_int_mul_two_pi (2 * Real.pi * y) k]
+        congr 1; push_cast; ring
+      simp only [V, shift, hh]
+  obtain ⟨p0, hp0⟩ := hS.1
+  obtain ⟨q0, hq0, _⟩ := hred p0 hp0
+  obtain ⟨p, hp, hmin⟩ := hK.exists_isMinOn ⟨q0, hq0⟩ hVc.continuousOn
+  have hmin' (q : E) (hq : q ∈ S) : V p ≤ V q := by
+    obtain ⟨r, hr, e⟩ := hred q hq
+    rw [← e]; exact hmin hr
+  obtain ⟨γ, hγ, h0⟩ := hS.2.2.2.1 p hp.1
+  have hin := hS.2.2.2.2 γ hγ (h0 ▸ hp.1)
+  have hloc : IsLocalMin (fun t => V (γ t)) 0 :=
+    Filter.Eventually.of_forall fun t => by simp only [h0]; exact hmin' _ (hin t)
+  have hd (i : Fin 3) := (hasDerivAt_pi.mp (hγ 0)) i
+  have d0 := ((hd 0).const_mul (2 * Real.pi)).cos
+  have d1 := ((hd 1).const_mul (2 * Real.pi)).cos
+  have hz := hloc.hasDerivAt_eq_zero (d0.add d1)
+  simp only [h0, X, Matrix.cons_val_zero, Matrix.cons_val_one] at hz
+  have hpi := Real.pi_pos
+  have hz' : Real.sin (2 * Real.pi * p 0) ^ 2 + Real.sin (2 * Real.pi * p 1) ^ 2 = 0 := by
+    have : 2 * Real.pi * (Real.sin (2 * Real.pi * p 0) ^ 2 + Real.sin (2 * Real.pi * p 1) ^ 2) = 0 := by
+      linear_combination -hz
+    exact (mul_eq_zero.mp this).resolve_left (by positivity)
+  have s0 : Real.sin (2 * Real.pi * p 0) = 0 := by
+    nlinarith [sq_nonneg (Real.sin (2 * Real.pi * p 0)), sq_nonneg (Real.sin (2 * Real.pi * p 1))]
+  have s1 : Real.sin (2 * Real.pi * p 1) = 0 := by
+    nlinarith [sq_nonneg (Real.sin (2 * Real.pi * p 0)), sq_nonneg (Real.sin (2 * Real.pi * p 1))]
+  obtain ⟨a, m, ha⟩ := (sin_zero_iff _).1 s0
+  obtain ⟨b, n, hb⟩ := (sin_zero_iff _).1 s1
+  exact ⟨a, b, circle_sub hS ⟨m, n, ha, hb⟩ hp.1⟩
 
-lemma minimal_iff (S) : IsMinimalSet X S ↔ ∃ a b, S = circle a b := by
+lemma minimal_iff (S : Set E) : IsMinimalSet X S ↔ ∃ a b, S = circle a b := by
   constructor
   · rintro ⟨hS, hm⟩
-    obtain ⟨a, b, p, hp, hc⟩ := meets hS
-    exact ⟨a, b, (hm _ (circle_inv a b) (circle_sub hS hp hc)).symm⟩
+    obtain ⟨a, b, h⟩ := exists_circle hS
+    exact ⟨a, b, (hm _ (circle_inv a b) h).symm⟩
   · rintro ⟨a, b, rfl⟩
-    refine ⟨circle_inv a b, fun S' hS' hsub => ?_⟩
+    refine ⟨circle_inv a b, fun S' hS' hsub => hsub.antisymm ?_⟩
     obtain ⟨p, hp⟩ := hS'.1
-    exact Set.Subset.antisymm hsub (circle_sub hS' hp (hsub hp))
+    exact circle_sub hS' (hsub hp) hp
 
-lemma lin_X (q v : E) : lineDeriv ℝ X q v =
-    ![2 * Real.pi * Real.cos (2 * Real.pi * q 0) * v 0,
-      2 * Real.pi * Real.cos (2 * Real.pi * q 1) * v 1, 0] := by
+lemma lin_zero (y : ℝ → ℝ) (l : ℝ) (hl : l ≠ 0) (h : ∀ t, HasDerivAt y (l * y t) t)
+    (h1 : y 1 = y 0) (t : ℝ) : y t = 0 := by
+  have hd (t : ℝ) : HasDerivAt (fun t => y t * Real.exp (-l * t)) 0 t := by
+    have := (h t).mul (((hasDerivAt_id t).const_mul (-l)).exp)
+    refine this.congr_deriv ?_
+    simp only [id]
+    ring
+  have hc := is_const_of_deriv_eq_zero (fun t => (hd t).differentiableAt) (fun t => (hd t).deriv)
+  have e1 := hc 1 0
+  have et := hc t 0
+  simp only [mul_zero, Real.exp_zero, mul_one, h1] at e1 et
+  have hy : y 0 = 0 := by
+    by_contra hy
+    have : Real.exp (-l) = 1 := mul_left_cancel₀ hy (by rw [e1, mul_one])
+    rw [Real.exp_eq_one_iff] at this
+    exact hl (by linarith)
+  rw [hy] at et
+  exact (mul_eq_zero.mp et).resolve_right (Real.exp_pos _).ne'
+
+lemma lineDeriv_X (p w : E) : lineDeriv ℝ X p w =
+    ![2 * Real.pi * Real.cos (2 * Real.pi * p 0) * w 0,
+      2 * Real.pi * Real.cos (2 * Real.pi * p 1) * w 1, 0] := by
   apply HasLineDerivAt.lineDeriv
-  show HasDerivAt (fun t : ℝ => X (q + t • v)) _ 0
+  unfold HasLineDerivAt
   rw [hasDerivAt_pi]
-  have h : ∀ i, HasDerivAt (fun t : ℝ => Real.sin (2 * Real.pi * (q i + t * v i)))
-      (2 * Real.pi * Real.cos (2 * Real.pi * q i) * v i) 0 := by
-    intro i
-    have h1 : HasDerivAt (fun t : ℝ => 2 * Real.pi * (q i + t * v i)) (2 * Real.pi * v i) 0 := by
-      simpa using (((hasDerivAt_id (0 : ℝ)).mul_const (v i)).const_add (q i)).const_mul (2 * Real.pi)
-    refine h1.sin.congr_deriv ?_
-    simp only [zero_mul, add_zero]; ring
+  have hh (i : Fin 3) : HasDerivAt (fun t : ℝ => Real.sin (2 * Real.pi * (p i + t * w i)))
+      (2 * Real.pi * Real.cos (2 * Real.pi * p i) * w i) 0 := by
+    have := ((((hasDerivAt_id (0 : ℝ)).mul_const (w i)).const_add (p i)).const_mul
+      (2 * Real.pi)).sin
+    refine this.congr_deriv ?_
+    simp only [id, zero_mul, add_zero]
+    ring
   intro i
   fin_cases i
-  · exact h 0
-  · exact h 1
-  · exact hasDerivAt_const _ _
+  · simpa [X] using hh 0
+  · simpa [X] using hh 1
+  · simpa [X] using hasDerivAt_const (0 : ℝ) (1 : ℝ)
 
-lemma exp_zero {f : ℝ → ℝ} {c : ℝ} (hc : c ≠ 0) (h : ∀ t, HasDerivAt f (c * f t) t)
-    (h1 : f 1 = f 0) (t : ℝ) : f t = 0 := by
-  have hd : ∀ s, HasDerivAt (fun s => f s * Real.exp (-c * s)) 0 s := by
-    intro s
-    have h2 : HasDerivAt (fun s => Real.exp (-c * s)) (Real.exp (-c * s) * (-c)) s := by
-      simpa using ((hasDerivAt_id s).const_mul (-c)).exp
-    exact ((h s).mul h2).congr_deriv (by ring)
-  have hk := fun s => is_const_of_deriv_eq_zero (fun s => (hd s).differentiableAt)
-    (fun s => (hd s).deriv) s 0
-  have k1 := hk 1
-  simp only [mul_one, mul_zero, Real.exp_zero, h1] at k1
-  have h0 : f 0 = 0 := by
-    have : f 0 * (Real.exp (-c) - 1) = 0 := by linear_combination k1
-    refine (mul_eq_zero.1 this).resolve_right fun h3 => hc ?_
-    have h4 : Real.exp (-c) = 1 := by linarith
-    have := Real.exp_eq_one_iff (-c) |>.1 h4
-    linarith
-  have k2 := hk t
-  simp only [mul_zero, Real.exp_zero, mul_one, h0] at k2
-  exact (mul_eq_zero.1 k2).resolve_right (Real.exp_pos _).ne'
-
-lemma cos_ne {x : ℝ} (h : Real.sin x = 0) : 2 * Real.pi * Real.cos x ≠ 0 := by
-  refine mul_ne_zero Real.two_pi_pos.ne' fun h1 => ?_
-  have := Real.sin_sq_add_cos_sq x
-  rw [h, h1] at this; norm_num at this
-
-lemma nondeg {p : E} (h0 : Real.sin (2 * Real.pi * p 0) = 0)
-    (h1 : Real.sin (2 * Real.pi * p 1) = 0) (W : ℝ → E)
-    (hW : ∀ t, HasDerivAt W (lineDeriv ℝ X (line p t) (W t)) t) (h : W 1 = W 0) :
+lemma nondeg {a b : Fin 2} {p : E} (hp : p ∈ circle a b) (W : ℝ → E)
+    (hW : ∀ t, HasDerivAt W (lineDeriv ℝ X (line p t) (W t)) t) (h1 : W 1 = W 0) :
     ∃ c : ℝ, ∀ t, W t = c • X (line p t) := by
-  have d := fun t => hasDerivAt_pi.1 (hW t)
-  simp only [lin_X] at d
-  have z0 := exp_zero (f := fun t => W t 0) (cos_ne h0) (fun t => d t 0) (congrFun h 0)
-  have z1 := exp_zero (f := fun t => W t 1) (cos_ne h1) (fun t => d t 1) (congrFun h 1)
-  have z2 := fun t => is_const_of_deriv_eq_zero (f := fun t => W t 2)
-    (fun t => (d t 2).differentiableAt) (fun t => (d t 2).deriv) t 0
+  obtain ⟨s0, s1⟩ := X_circle hp
+  have hpi := Real.pi_pos
+  have hcos (y : ℝ) (h : Real.sin y = 0) : 2 * Real.pi * Real.cos y ≠ 0 := by
+    intro hc
+    have : Real.cos y = 0 := (mul_eq_zero.mp hc).resolve_left (by positivity)
+    have := Real.sin_sq_add_cos_sq y
+    simp_all
+  simp only [lineDeriv_X] at hW
+  have hd (i : Fin 3) (t : ℝ) := (hasDerivAt_pi.mp (hW t)) i
+  have z0 := lin_zero (fun t => W t 0) _ (hcos _ s0) (fun t => by simpa [line] using hd 0 t)
+    (by simp [h1])
+  have z1 := lin_zero (fun t => W t 1) _ (hcos _ s1) (fun t => by simpa [line] using hd 1 t)
+    (by simp [h1])
+  have hd2 (t : ℝ) : HasDerivAt (fun t => W t 2) 0 t := by simpa using hd 2 t
+  have z2 := is_const_of_deriv_eq_zero (fun t => (hd2 t).differentiableAt) (fun t => (hd2 t).deriv)
   refine ⟨W 0 2, fun t => ?_⟩
-  funext i
+  ext i
   fin_cases i
-  · show W t 0 = W 0 2 * Real.sin (2 * Real.pi * p 0)
-    rw [h0, mul_zero]; exact z0 t
-  · show W t 1 = W 0 2 * Real.sin (2 * Real.pi * p 1)
-    rw [h1, mul_zero]; exact z1 t
-  · show W t 2 = W 0 2 * 1
-    rw [mul_one]; exact z2 t
+  · simpa [X, line, s0] using z0 t
+  · simpa [X, line, s1] using z1 t
+  · simpa [X, line] using z2 t 0
 
-end OMA.P91906
+/-- the homotopy of fields in the example -/
+noncomputable def Rt (t : ℝ) (p : E) : E :=
+  ![t * Real.sin (2 * Real.pi * p 0), t * Real.sin (2 * Real.pi * p 1), 1]
 
-open OMA.P91906 OMA.S_mo_91906 in
+lemma sin_shift (y : ℝ) (k : ℤ) :
+    Real.sin (2 * Real.pi * (y + k)) = Real.sin (2 * Real.pi * y) := by
+  rw [← Real.sin_add_int_mul_two_pi (2 * Real.pi * y) k]
+  congr 1; ring
+
+lemma ex_def : IsDeformation (fun _ _ => LinearMap.proj 2) (fun t p => vol 1 (Rt t p)) Rt := by
+  refine ⟨⟨fun u => contDiff_const, fun _ _ _ => rfl⟩, ⟨fun u w => ?_, fun t n p => ?_⟩,
+    fun t p => vol_pair _ _ _ one_ne_zero (by simp [Rt])⟩
+  · simp only [vol_apply, Rt, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    fun_prop
+  · simp only [Rt, shift, sin_shift]
+
+end OMA_Helpers
+
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_91906.main := by
-  refine ⟨?_, flexible, ?_⟩
-  · intro V _ _ _ α ω h
-    obtain ⟨R, hR⟩ := reeb_exists h
-    exact ⟨R, hR, fun R' h' => reeb_unique h hR h'⟩
-  · obtain ⟨α, ω, hd, h1, h2⟩ := flexible (fun _ => dz) (fun _ => dxy) RR start RR_field RR_ne
-    refine ⟨α, ω, RR, hd, ?_, ?_, minimal_iff, ?_⟩
-    · intro p u w
-      rw [h1, h2]
-      refine ⟨rfl, ?_⟩
-      show det3 ![0, 0, 1] u w = _
-      simp [det3]
-    · funext p; simp [RR, X]
-    · intro a b p hp
-      obtain ⟨h0, h1⟩ := (circle_iff p).1 ⟨a, b, hp⟩
-      refine ⟨line_orbit h0 h1, ?_, nondeg h0 h1⟩
-      funext i; fin_cases i <;> simp [line, shift]
+  refine ⟨part1, part2, fun _ _ => LinearMap.proj 2, fun t p => vol 1 (Rt t p), Rt, ex_def,
+    fun p u w => ⟨rfl, ?_⟩, ?_, minimal_iff, fun a b p hp => ⟨line_orbit hp, ?_, nondeg hp⟩⟩
+  · simp [vol_apply, Rt]
+  · funext p
+    simp [Rt, X]
+  · ext i
+    fin_cases i <;> simp [line, shift]

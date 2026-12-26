@@ -1,52 +1,25 @@
 import OMAStatements.S_oeis_a067745
 
+-- Earlier proof: First Lean proof by @ShoQo (#23984), following Robert Israel's argument in OEIS.
+-- Problem: A067745, the numerator of (3n-2)/(n^(2n-1)(2n-1)4^(n-1)) is the odd part of 3n-2.
+-- First Lean proof: ShoQo (#23984).
+-- Proof (after Robert Israel's sketch in the entry): write 3n-2 = 2^v * o with o odd.
+-- o is coprime to n (a common factor divides 3n - (3n-2) = 2), to 2n-1 (since
+-- 3(2n-1) - 2(3n-2) = 1) and to 4, and 2^v <= 3n-2 <= 4^(n-1), so 2^v cancels into the
+-- denominator and o / (D / 2^v) is already in lowest terms.
 open Nat OMA.S_oeis_a067745
-
--- First Lean proof by @ShoQo (#23984), following Robert Israel's argument in OEIS.
-theorem OMA.solution : type_of% @OMA.S_oeis_a067745.main := by
-  intro n hn
-  let N := 3 * n - 2
-  let v := N.factorization 2
-  let o := N / 2 ^ v
-  have hn3 : 2 ≤ 3*n := by omega
-  have hn2 : 1 ≤ 2*n := by omega
-  have hN : 0 < N := by dsimp [N]; omega
-  have ho : 2^v * o = N := ordProj_mul_ordCompl_eq_self N 2
-  have c₂ : Coprime o 2 := (coprime_ordCompl prime_two hN.ne').symm
-  have od : o ∣ N := ⟨2^v, by rw [← ho, mul_comm]⟩
-  have cₙ : Coprime o n := by
-    have e : N + 2 = 3*n := by dsimp [N]; omega
-    exact ((coprime_add_iff_right od).2 c₂).coprime_dvd_right
-      (e ▸ dvd_mul_left n 3)
-  have cₘ : Coprime o (2*n-1) := by
-    apply Coprime.coprime_dvd_left od
-    apply Nat.isCoprime_iff_coprime.mp
-    refine ⟨-2, 3, ?_⟩
-    push_cast [N, Nat.cast_sub hn3, Nat.cast_sub hn2]
-    omega
-  have growth (k : ℕ) : 3*k+1 ≤ 4^k := by
-    induction k with
-    | zero => decide
-    | succ k ih => rw [pow_succ]; omega
-  have dvd₄ : 2^v ∣ 4^(n-1) := by
-    have le : 2^v ≤ 4^(n-1) := (le_of_dvd hN ⟨o, ho.symm⟩).trans
-      (by dsimp [N]; have := growth (n-1); omega)
-    rw [show (4 : ℕ) = 2^2 by decide, ← pow_mul] at le ⊢
-    exact (pow_dvd_pow_iff_le_right (by decide)).2 ((Nat.pow_le_pow_iff_right (by decide)).1 le)
-  let D := n^(2*n-1) * (2*n-1) * 4^(n-1)
-  have cD : Coprime o D := ((cₙ.pow_right _).mul_right cₘ).mul_right ((c₂.pow_right 2).pow_right _)
-  obtain ⟨q, hq⟩ : 2^v ∣ D := dvd₄.mul_left _
-  have Dpos : 0 < D := Nat.mul_pos (Nat.mul_pos (pow_pos (by omega) _) (by omega)) (pow_pos (by decide) _)
-  have qpos : 0 < q := by rw [hq] at Dpos; exact pos_of_mul_pos_right Dpos (zero_le _)
-  have cq := cD.coprime_dvd_right (hq ▸ dvd_mul_left q (2^v))
-  change a n = (o : ℤ)
-  have ha : a n = (Rat.divInt (N : ℤ) (D : ℤ)).num := by
-    rw [a, Rat.divInt_eq_div]
-    push_cast [N, D, Nat.cast_sub hn3, Nat.cast_sub hn2]
-    rfl
-  have cancel : Rat.divInt (N : ℤ) (D : ℤ) = Rat.divInt (o : ℤ) (q : ℤ) := by
-    rw [← ho, hq]
-    push_cast
-    exact Rat.divInt_mul_left (by positivity)
-  rw [ha, cancel, Rat.divInt_eq_div, Rat.num_div_eq_of_coprime (by exact_mod_cast qpos)
-    (by simpa using cq)]
+theorem OMA.solution : type_of% @OMA.S_oeis_a067745.main := fun
+  | k+1, _ => by
+    have ⟨w,j⟩ := le.dest (factorization_le_of_le_pow (by rw [pow_mul]; induction k <;> grind : 3*k+1≤2^(2*k)))
+    have e := ordProj_mul_ordCompl_eq_self (3*k+1) 2
+    have ⟨u,i⟩ := (coprime_ordCompl prime_two (by omega : 3*k+1≠0)).odd_of_left
+    set v := (3*k+1).factorization 2
+    rw [i] at e
+    zify at e
+    rw [a]
+    convert Rat.num_div_eq_of_coprime (a:=2*u+1) (b:=(k+1)^(2*k+1)*(2*k+1)*2^w) (by positivity) (Int.isCoprime_iff_gcd_eq_one.1 (.mul_right (.mul_right (.pow_right ⟨1+u*2^v,-3*u,by linear_combination u*e⟩) ⟨-2*2^v,3,by linear_combination -2*e⟩) (.pow_right ⟨1,-u,by ring⟩))) using 2 <;> push_cast
+    · rw [show (4:ℚ)^k = 2^v*2^w by rw [←pow_add,j,pow_mul]; norm_num, show 3*((k:ℚ)+1)-2 = (3*k+1:ℤ) by push_cast; ring, ←e, show 2*((k:ℚ)+1)-1=2*k+1 by ring]
+      push_cast
+      field_simp
+      rfl
+    exact_mod_cast i

@@ -36,7 +36,25 @@ export type Sample = {
   site: { live: boolean; waiting: number; landed: number; rejected: number; lastLandedAt: number | null; creditOwed: number } | null;
   ledger: { mainObservedAt: number | null; creditCheck: Report | null; sender: Report | null } | null;
   proposals: number | null;
+  /** Files that open pull requests carry and main does not have (lib/landable.ts). Missing: LANDABLE_COUNT is not "1", or
+   *  the sample is from before it. null: not known when the sample was read (never a guess). */
+  landable?: Landable | null;
 };
+/** lib/landable.ts: paths under proofs/, under statements/ and reductions/, and the ledger's through_at (ms). */
+export type Landable = { proofs: number; other: number; through: number };
+/**
+ * The oldest a count of files that can still land may be when a page shows it: the ledger's own limit when the collector
+ * read it (60 minutes behind, lib/acceptshadow.ts PR_LEDGER_MAX_LAG_MS: what the site itself still trusts to decide a
+ * receipt) plus the age a sample may have (SAMPLE_STALE_MS). At about 1,000 files landing an hour, of some 19,000, a
+ * count that old is off by a few percent, and the page says its time.
+ */
+export const LANDABLE_MAX_AGE_MS = 60 * MIN + SAMPLE_STALE_MS;
+/** What a page may show of it now, or null (then it shows nothing): a fresh sample, whole numbers, not too old, not from the future. */
+export function landableNow(s: Sample | null | undefined, now: number): Landable | null {
+  const l = s?.landable, whole = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!s || !l || !(now - s.at <= SAMPLE_STALE_MS) || !whole(l.proofs) || !whole(l.other) || !whole(l.through)) return null;
+  return l.through <= s.at && now - l.through <= LANDABLE_MAX_AGE_MS ? l : null;
+}
 
 /** "HH:MM:SS" as the last such time at or before `ref` (the merger's log lines carry no date). The log can be a save or
  *  two newer than the time of the save, which is another file: ten minutes are allowed. */
@@ -222,6 +240,8 @@ export function countsOf(s: Sample, merges: number[], groups = assess(s), decide
   for (const [bucket, x] of perHour) out.push({ bucket, k: "pr", n: x });
   if (s.merger?.waiting != null) out.push({ bucket: hourOf(s.at), k: "wait_pr", n: s.merger.waiting, set: true });
   if (s.site) out.push({ bucket: hourOf(s.at), k: "wait_site", n: s.site.waiting, set: true });
+  // (kept per hour so that a later page can say whether the count goes down; nothing reads it yet)
+  if (s.landable) out.push({ bucket: hourOf(s.at), k: "wait_land", n: s.landable.proofs, set: true });
   // (every website file decided so far: two hours of it give the pace of the queue, lib/parts-core.ts)
   if (decided && s.site) out.push({ bucket: hourOf(s.at), k: "done_site", n: s.site.landed + s.site.rejected, set: true });
   for (const c of groups.flatMap((g) => g.items)) {

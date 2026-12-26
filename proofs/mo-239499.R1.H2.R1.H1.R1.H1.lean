@@ -1,356 +1,106 @@
 import OMAReductions.R_mo_239499_R1_H2_R1_H1_R1
+import Mathlib
 
-/-!
-# Proof of `mo-239499.R1.H2.R1.H1.R1.H1`
+-- Credit: @bigdegenenergy
 
-We exclude all small semiprimes `p * q = 4 + n ^ 2` (with `n` odd, `p ≤ 100`, `p ≡ q ≡ 1 (mod 4)`,
-`p` prime with `p < q` or `p = 65` with `q ≠ 5`) satisfying the local sign condition
-`(2 : ZMod q) ^ ((p - 1) / 2) = if q % 8 = 1 then -1 else 1`.
+/-! A complete factor table handles the bounded cofactor. The other prime
+can be arbitrarily large before the divisibility condition is applied. -/
 
-## Proof Strategy
-1. Since `n` is odd, `4 + n ^ 2 ≡ 5 (mod 8)`, forcing `p % 8 = 5 → q % 8 = 1` and
-   `p % 8 = 1 → q % 8 = 5`.
-2. Hence `q` divides `2 ^ ((p - 1) / 2) + 1` when `p % 8 = 5`, and `2 ^ ((p - 1) / 2) - 1` when
-   `p % 8 = 1`.
-3. Only twelve values of `p ≤ 100` occur (`5, 13, 17, 29, 37, 41, 53, 61, 65, 73, 89, 97`), and all
-   prime divisors of the corresponding twelve numbers are `≤ 65537`, certified by a depth-9 binary
-   trial-division tree `noDivTree`.
-4. Only four pairs `(p, q)` survive the modular and order constraints: `(29, 113)`, `(61, 1321)`,
-   `(73, 109)`, and `(89, 397)`. Each is ruled out by an explicit square-root bracket
-   `s ^ 2 + 4 < p * q < (s + 1) ^ 2 + 4`.
--/
+namespace OMA.P_mo_239499_R1_H2_R1_H1_R1_H1
 
-namespace MO239499R1H2R1H1R1H1Proof
+open OMA.R_mo_239499_R1_H2_R1_H1_R1
 
-private def noDivTree (x : Nat) : Nat → Nat → Bool
-  | 0, d => decide (d < 2) || decide (x < d * d) || decide (x % d ≠ 0)
-  | k + 1, lo => noDivTree x k lo && noDivTree x k (lo + 2 ^ k)
+private def factorBound (p : ℕ) : ℕ :=
+  if p % 8 = 5 then 2 ^ ((p - 1) / 2) + 1 else 2 ^ ((p - 1) / 2) - 1
 
-private lemma noDivTree_sound (x k lo : Nat) (h : noDivTree x k lo = true) :
-    ∀ d, lo ≤ d → d < lo + 2 ^ k → 2 ≤ d → d * d ≤ x → x % d ≠ 0 := by
-  induction k generalizing lo with
-  | zero =>
-    intro d hlo hhi hd2 hdd
-    have hdeq : d = lo := by simp at hhi; omega
-    subst hdeq
-    simp only [noDivTree, Bool.or_eq_true, decide_eq_true_eq] at h
-    rcases h with (h1 | h2) | h3
-    · omega
-    · omega
-    · exact h3
-  | succ k ih =>
-    simp only [noDivTree, Bool.and_eq_true] at h
-    intro d hlo hhi hd2 hdd
-    by_cases hlt : d < lo + 2 ^ k
-    · exact ih lo h.1 d hlo hlt hd2 hdd
-    · exact ih (lo + 2 ^ k) h.2 d (by omega) (by rw [pow_succ] at hhi; omega) hd2 hdd
+private def smallFactors : ℕ → List ℕ
+  | 5 => [5]
+  | 13 => [5, 13]
+  | 17 => [3, 5, 17]
+  | 29 => [5, 29, 113]
+  | 37 => [5, 13, 37, 109]
+  | 41 => [3, 5, 5, 11, 31, 41]
+  | 53 => [5, 53, 157, 1613]
+  | 61 => [5, 5, 13, 41, 61, 1321]
+  | 65 => [3, 5, 17, 257, 65537]
+  | 73 => [3, 3, 3, 5, 7, 13, 19, 37, 73, 109]
+  | 89 => [3, 5, 23, 89, 397, 683, 2113]
+  | 97 => [3, 3, 5, 7, 13, 17, 97, 241, 257, 673]
+  | _ => []
 
-private lemma prime_of_noDivTree (x : Nat) (hx1 : 1 < x) (hxhi : x < 512 * 512)
-    (h : noDivTree x 9 0 = true) : x.Prime := by
-  by_contra hnp
-  let r := x.minFac
-  have hr : r.Prime := Nat.minFac_prime (by omega)
-  have hr2 : 2 ≤ r := hr.two_le
-  have hrr : r * r ≤ x := by
-    have hs := Nat.minFac_sq_le_self (by omega) hnp
-    simpa [pow_two] using hs
-  have hrlt : r < 512 := by nlinarith
-  exact noDivTree_sound x 9 0 h r (Nat.zero_le r) (by simpa using hrlt) hr2 hrr
-    (Nat.mod_eq_zero_of_dvd (Nat.minFac_dvd x))
+private theorem checked_prime_factors (p : Fin 101) (hp : (p : ℕ).Prime)
+    (hp4 : (p : ℕ) % 4 = 1) :
+    (smallFactors p).prod = factorBound p ∧
+      ∀ q ∈ (smallFactors p).toFinset, q.Prime ∧
+        ((((p : ℕ).Prime ∧ (p : ℕ) < q) ∨ ((p : ℕ) = 65 ∧ q ≠ 5)) → ((p : ℕ) * q) % 8 = 5 →
+          (Nat.sqrt ((p : ℕ) * q - 4)) ^ 2 ≠ (p : ℕ) * q - 4) := by
+  revert p
+  decide +kernel
 
-private lemma prime_dvd_list_prod {p : ℕ} {L : List ℕ}
-    (hp : p.Prime) (hL : ∀ q ∈ L, q.Prime) (hd : p ∣ L.prod) : p ∈ L := by
-  induction L with
-  | nil =>
-    simp only [List.prod_nil] at hd
-    exact absurd (Nat.dvd_one.mp hd) hp.ne_one
-  | cons a rest ih =>
-    simp only [List.prod_cons] at hd
-    rcases hp.dvd_mul.mp hd with ha | hrest
-    · have ha_pr : a.Prime := hL a (by simp)
-      have heq : p = a := (Nat.prime_dvd_prime_iff_eq hp ha_pr).mp ha
-      exact heq ▸ List.mem_cons_self
-    · exact List.mem_cons_of_mem a (ih (fun q hq => hL q (List.mem_cons_of_mem a hq)) hrest)
+private theorem checked_composite_factors :
+    (smallFactors 65).prod = factorBound 65 ∧
+      ∀ q ∈ (smallFactors 65).toFinset, q.Prime ∧ (q ≠ 5 → (65 * q) % 8 ≠ 5) := by
+  constructor
+  · norm_num [smallFactors, factorBound]
+  · intro q hq
+    simp only [smallFactors, List.mem_toFinset, List.mem_cons, List.not_mem_nil, or_false] at hq
+    rcases hq with rfl | rfl | rfl | rfl | rfl <;> norm_num
 
-private lemma dvd_two_pow_add_one {q e : ℕ} (hpow : (2 : ZMod q) ^ e = -1) :
-    q ∣ 2 ^ e + 1 := by
-  apply (ZMod.natCast_eq_zero_iff _ _).mp
-  push_cast
-  rw [hpow, neg_add_cancel]
+private theorem candidate_mod_eight {n : ℕ} (hn : n % 2 = 1) :
+    (4 + n ^ 2) % 8 = 5 := by
+  have h : n % 8 = 1 ∨ n % 8 = 3 ∨ n % 8 = 5 ∨ n % 8 = 7 := by omega
+  have hs : n ^ 2 % 8 = 1 := by
+    rw [Nat.pow_mod]
+    rcases h with h | h | h | h <;> norm_num [h]
+  rw [Nat.add_mod]
+  norm_num [hs]
 
-private lemma dvd_two_pow_sub_one {q e : ℕ} (hpow : (2 : ZMod q) ^ e = 1) :
-    q ∣ 2 ^ e - 1 := by
-  apply (ZMod.natCast_eq_zero_iff _ _).mp
-  have h1 : 1 ≤ 2 ^ e := Nat.one_le_pow e 2 (by decide)
-  have heq : (2 ^ e - 1) + 1 = 2 ^ e := Nat.sub_add_cancel h1
-  have hcast := congrArg (fun z : ℕ => (z : ZMod q)) heq
-  push_cast at hcast
-  rw [hpow] at hcast
-  linear_combination hcast
+private theorem cofactor_dvd_bound {p q : ℕ} (hp4 : p % 4 = 1) (hq4 : q % 4 = 1)
+    (hmod : (p * q) % 8 = 5) (hpass : (2 : ZMod q) ^ ((p - 1) / 2) = if q % 8 = 1 then -1 else 1) : q ∣ factorBound p := by
+  rw [Nat.mul_mod] at hmod
+  by_cases hp8 : p % 8 = 5
+  · have hq8 : q % 8 = 1 := by
+      rw [hp8] at hmod
+      rcases (show q % 8 = 1 ∨ q % 8 = 5 by omega) with h | h
+      · exact h
+      · norm_num [h] at hmod
+    rw [if_pos hq8] at hpass
+    rw [factorBound, if_pos hp8]
+    apply (ZMod.natCast_eq_zero_iff _ _).mp
+    push_cast
+    rw [hpass, neg_add_cancel]
+  · have hq8 : q % 8 ≠ 1 := by
+      rw [show p % 8 = 1 by omega] at hmod
+      omega
+    rw [if_neg hq8] at hpass
+    rw [factorBound, if_neg hp8]
+    have hc : (((2 ^ ((p - 1) / 2) : ℕ) : ZMod q)) = ((1 : ℕ) : ZMod q) := by
+      simpa only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] using hpass
+    exact ((ZMod.natCast_eq_natCast_iff _ _ _).mp hc).symm.dvd'
 
-private lemma ne_four_add_sq (a s n : ℕ)
-    (hlo : s * s + 4 < a) (hhi : a < (s + 1) * (s + 1) + 4) : a ≠ 4 + n ^ 2 := by
-  intro heq
-  by_cases hle : n ≤ s
-  · have : n * n ≤ s * s := Nat.mul_le_mul hle hle
-    nlinarith
-  · have : (s + 1) * (s + 1) ≤ n * n := Nat.mul_le_mul (by omega) (by omega)
-    nlinarith
+private theorem prime_has_certified_factor {p q : ℕ} (hq : q.Prime)
+    (hprod : (smallFactors p).prod = factorBound p)
+    (hcert : ∀ r ∈ (smallFactors p).toFinset, r.Prime)
+    (hd : q ∣ factorBound p) : q ∈ (smallFactors p).toFinset := by
+  apply List.mem_toFinset.mpr
+  exact mem_list_primes_of_dvd_prod (Nat.prime_iff.mp hq)
+    (fun r hr => Nat.prime_iff.mp (hcert r (List.mem_toFinset.mpr hr))) (hprod ▸ hd)
 
-private theorem p_109 : Nat.Prime 109 := prime_of_noDivTree 109 (by decide) (by decide) (by decide)
-private theorem p_113 : Nat.Prime 113 := prime_of_noDivTree 113 (by decide) (by decide) (by decide)
-private theorem p_157 : Nat.Prime 157 := prime_of_noDivTree 157 (by decide) (by decide) (by decide)
-private theorem p_241 : Nat.Prime 241 := prime_of_noDivTree 241 (by decide) (by decide) (by decide)
-private theorem p_257 : Nat.Prime 257 := prime_of_noDivTree 257 (by decide) (by decide) (by decide)
-private theorem p_397 : Nat.Prime 397 := prime_of_noDivTree 397 (by decide) (by decide) (by decide)
-private theorem p_673 : Nat.Prime 673 := prime_of_noDivTree 673 (by decide) (by decide) (by decide)
-private theorem p_683 : Nat.Prime 683 := prime_of_noDivTree 683 (by decide) (by decide) (by decide)
-private theorem p_1321 : Nat.Prime 1321 := prime_of_noDivTree 1321 (by decide) (by decide) (by decide)
-private theorem p_1613 : Nat.Prime 1613 := prime_of_noDivTree 1613 (by decide) (by decide) (by decide)
-private theorem p_2113 : Nat.Prime 2113 := prime_of_noDivTree 2113 (by decide) (by decide) (by decide)
-private theorem p_65537 : Nat.Prime 65537 := prime_of_noDivTree 65537 (by decide) (by decide) (by decide)
+theorem checked_small : H1 := by
+  intro n p q hn hcase hq hp4 hq4 hsmall hnprod hpass
+  have hmod : (p * q) % 8 = 5 := hnprod ▸ candidate_mod_eight hn
+  have hd := cofactor_dvd_bound hp4 hq4 hmod hpass
+  have hs : p * q - 4 = n ^ 2 := by omega
+  have hsq : (Nat.sqrt (p * q - 4)) ^ 2 = p * q - 4 := by rw [hs, Nat.sqrt_eq']
+  rcases hcase with hprime | ⟨rfl, hq5⟩
+  · obtain ⟨hproduct, hcert⟩ := checked_prime_factors ⟨p, by omega⟩ hprime.1 hp4
+    have hm := prime_has_certified_factor hq hproduct (fun r hr => (hcert r hr).1) hd
+    exact (hcert q hm).2 (Or.inl hprime) hmod hsq
+  · obtain ⟨hproduct, hcert⟩ := checked_composite_factors
+    have hm := prime_has_certified_factor hq hproduct (fun r hr => (hcert r hr).1) hd
+    exact (hcert q hm).2 hq5 hmod
 
-private lemma p_mem_candidates {p : ℕ} (hp : p.Prime ∨ p = 65) (hp4 : p % 4 = 1) (hp100 : p ≤ 100) :
-    p ∈ ([5, 13, 17, 29, 37, 41, 53, 61, 65, 73, 89, 97] : List ℕ) := by
-  have hk : p / 4 < 25 := by omega
-  have hpeq : p = 4 * (p / 4) + 1 := by omega
-  set k := p / 4
-  interval_cases k <;> rw [hpeq] at hp ⊢ <;> first | decide | (exfalso; norm_num at hp)
+end OMA.P_mo_239499_R1_H2_R1_H1_R1_H1
 
-end MO239499R1H2R1H1R1H1Proof
-
-theorem OMA.solution : OMA.R_mo_239499_R1_H2_R1_H1_R1.H1 := by
-  intro n p q hn hpc hq hp4 hq4 hp100 hprod hpow
-  have h5 : (p * q) % 8 = 5 := by
-    rw [← hprod, Nat.add_mod, Nat.pow_mod]
-    have hmod8 : n % 8 = 1 ∨ n % 8 = 3 ∨ n % 8 = 5 ∨ n % 8 = 7 := by omega
-    rcases hmod8 with h | h | h | h <;> rw [h]
-  have hp_cand : p ∈ ([5, 13, 17, 29, 37, 41, 53, 61, 65, 73, 89, 97] : List ℕ) :=
-    MO239499R1H2R1H1R1H1Proof.p_mem_candidates
-      (hpc.imp (fun h => h.1) (fun h => h.1)) hp4 hp100
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp_cand
-  rcases hp_cand with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · -- p = 5
-    have hq8 : q % 8 = 1 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_pos hq8] at hpow
-    have hd : q ∣ ([5] : List ℕ).prod :=
-      (by decide : 2 ^ ((5 - 1) / 2) + 1 = ([5] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_add_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by simp only [List.mem_singleton] at h; subst h; decide) hd
-    simp only [List.mem_singleton] at hmem; omega
-  · -- p = 13
-    have hq8 : q % 8 = 1 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_pos hq8] at hpow
-    have hd : q ∣ ([5, 13] : List ℕ).prod :=
-      (by decide : 2 ^ ((13 - 1) / 2) + 1 = ([5, 13] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_add_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl <;> decide) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl <;> omega
-  · -- p = 17
-    have hq8 : q % 8 = 5 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_neg (by omega)] at hpow
-    have hd : q ∣ ([3, 5, 17] : List ℕ).prod :=
-      (by decide : 2 ^ ((17 - 1) / 2) - 1 = ([3, 5, 17] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_sub_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl <;> decide) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl <;> rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-  · -- p = 29
-    have hq8 : q % 8 = 1 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_pos hq8] at hpow
-    have hd : q ∣ ([5, 29, 113] : List ℕ).prod :=
-      (by decide : 2 ^ ((29 - 1) / 2) + 1 = ([5, 29, 113] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_add_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_113) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl
-    · omega
-    · omega
-    · exact MO239499R1H2R1H1R1H1Proof.ne_four_add_sq (29 * 113) 57 n (by decide) (by decide) hprod.symm
-  · -- p = 37
-    have hq8 : q % 8 = 1 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_pos hq8] at hpow
-    have hd : q ∣ ([5, 13, 37, 109] : List ℕ).prod :=
-      (by decide : 2 ^ ((37 - 1) / 2) + 1 = ([5, 13, 37, 109] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_add_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_109) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl <;> omega
-  · -- p = 41
-    have hq8 : q % 8 = 5 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_neg (by omega)] at hpow
-    have hd : q ∣ ([3, 5, 5, 11, 31, 41] : List ℕ).prod :=
-      (by decide : 2 ^ ((41 - 1) / 2) - 1 = ([3, 5, 5, 11, 31, 41] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_sub_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> decide) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl <;> rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-  · -- p = 53
-    have hq8 : q % 8 = 1 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_pos hq8] at hpow
-    have hd : q ∣ ([5, 53, 157, 1613] : List ℕ).prod :=
-      (by decide : 2 ^ ((53 - 1) / 2) + 1 = ([5, 53, 157, 1613] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_add_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_157
-        · exact MO239499R1H2R1H1R1H1Proof.p_1613) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl <;> omega
-  · -- p = 61
-    have hq8 : q % 8 = 1 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_pos hq8] at hpow
-    have hd : q ∣ ([5, 5, 13, 41, 61, 1321] : List ℕ).prod :=
-      (by decide : 2 ^ ((61 - 1) / 2) + 1 = ([5, 5, 13, 41, 61, 1321] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_add_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_1321) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl
-    · omega
-    · omega
-    · omega
-    · rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-    · omega
-    · exact MO239499R1H2R1H1R1H1Proof.ne_four_add_sq (61 * 1321) 283 n (by decide) (by decide) hprod.symm
-  · -- p = 65
-    have hq8 : q % 8 = 5 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_neg (by omega)] at hpow
-    have hd : q ∣ ([3, 5, 17, 257, 65537] : List ℕ).prod :=
-      (by decide : 2 ^ ((65 - 1) / 2) - 1 = ([3, 5, 17, 257, 65537] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_sub_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_257
-        · exact MO239499R1H2R1H1R1H1Proof.p_65537) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl | rfl
-    · omega
-    · rcases hpc with ⟨hp65, _⟩ | ⟨_, hq5⟩
-      · exact absurd hp65 (by decide)
-      · exact hq5 rfl
-    · omega
-    · omega
-    · omega
-  · -- p = 73
-    have hq8 : q % 8 = 5 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_neg (by omega)] at hpow
-    have hd : q ∣ ([3, 3, 3, 5, 7, 13, 19, 37, 73, 109] : List ℕ).prod :=
-      (by decide : 2 ^ ((73 - 1) / 2) - 1 = ([3, 3, 3, 5, 7, 13, 19, 37, 73, 109] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_sub_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_109) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · omega
-    · omega
-    · omega
-    · rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-    · omega
-    · rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-    · omega
-    · rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-    · omega
-    · exact MO239499R1H2R1H1R1H1Proof.ne_four_add_sq (73 * 109) 89 n (by decide) (by decide) hprod.symm
-  · -- p = 89
-    have hq8 : q % 8 = 5 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_neg (by omega)] at hpow
-    have hd : q ∣ ([3, 5, 23, 89, 397, 683, 2113] : List ℕ).prod :=
-      (by decide : 2 ^ ((89 - 1) / 2) - 1 = ([3, 5, 23, 89, 397, 683, 2113] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_sub_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_397
-        · exact MO239499R1H2R1H1R1H1Proof.p_683
-        · exact MO239499R1H2R1H1R1H1Proof.p_2113) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · omega
-    · rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
-    · omega
-    · omega
-    · exact MO239499R1H2R1H1R1H1Proof.ne_four_add_sq (89 * 397) 187 n (by decide) (by decide) hprod.symm
-    · omega
-    · omega
-  · -- p = 97
-    have hq8 : q % 8 = 5 := by rw [Nat.mul_mod] at h5; omega
-    rw [if_neg (by omega)] at hpow
-    have hd : q ∣ ([3, 3, 5, 7, 13, 17, 97, 241, 257, 673] : List ℕ).prod :=
-      (by decide : 2 ^ ((97 - 1) / 2) - 1 = ([3, 3, 5, 7, 13, 17, 97, 241, 257, 673] : List ℕ).prod) ▸
-        MO239499R1H2R1H1R1H1Proof.dvd_two_pow_sub_one hpow
-    have hmem := MO239499R1H2R1H1R1H1Proof.prime_dvd_list_prod hq
-      (fun _ h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · decide
-        · exact MO239499R1H2R1H1R1H1Proof.p_241
-        · exact MO239499R1H2R1H1R1H1Proof.p_257
-        · exact MO239499R1H2R1H1R1H1Proof.p_673) hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      rcases hpc with ⟨_, hpq⟩ | ⟨h65, _⟩ <;> omega
+theorem OMA.solution : OMA.R_mo_239499_R1_H2_R1_H1_R1.H1 :=
+  OMA.P_mo_239499_R1_H2_R1_H1_R1_H1.checked_small

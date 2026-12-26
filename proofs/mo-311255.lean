@@ -1,339 +1,197 @@
 import OMAStatements.S_mo_311255
+import Mathlib
 
+namespace OMA_Helpers
 open MvPolynomial OMA.S_mo_311255
 
-namespace OMA.P311255
+lemma d_X (p : ℕ × ℕ) : d (X p) = dh p := by
+  simp [d, mkDerivation_X]
 
-theorem d_h (i j : ℕ) : d (h i j) = dh (i, j) := mkDerivation_X _ _ _
+lemma d_h (i j : ℕ) : d (h i j) = dh (i, j) := d_X _
 
-theorem two_zero (x : R) : x + x = 0 := CharTwo.add_self_eq_zero x
+lemma two_R (a : R) : a + a = 0 := CharTwo.add_self_eq_zero a
 
-theorem dh_eq (i j : ℕ) :
-    dh (i, j) = ∑ k ∈ Finset.range i, h (i - 1 - k) (j + k + 1) * h k j := rfl
-
-theorem dd_h (i j : ℕ) : d (dh (i, j)) = 0 := by
-  have e : d (dh (i, j)) =
-      (∑ x ∈ (Finset.range i).sigma (fun k => Finset.range (i - 1 - k)),
-        h (i - 2 - x.1 - x.2) (j + x.1 + x.2 + 2) * h x.2 (j + x.1 + 1) * h x.1 j) +
-      ∑ x ∈ (Finset.range i).sigma (fun k => Finset.range k),
-        h (i - 1 - x.1) (j + x.1 + 1) * (h (x.1 - 1 - x.2) (j + x.2 + 1) * h x.2 j) := by
-    rw [dh_eq, map_sum, Finset.sum_sigma, Finset.sum_sigma, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Derivation.leibniz, d_h, d_h, dh_eq, dh_eq, smul_eq_mul, smul_eq_mul, add_comm,
-      Finset.mul_sum, Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun l _ => ?_
-    rw [mul_comm]
-    have q1 : i - 1 - k - 1 - l = i - 2 - k - l := by omega
-    have q2 : j + k + 1 + l + 1 = j + k + l + 2 := by omega
-    dsimp only
-    rw [q1, q2]
-  have e2 : (∑ x ∈ (Finset.range i).sigma (fun k => Finset.range (i - 1 - k)),
-        h (i - 2 - x.1 - x.2) (j + x.1 + x.2 + 2) * h x.2 (j + x.1 + 1) * h x.1 j) =
-      ∑ x ∈ (Finset.range i).sigma (fun k => Finset.range k),
-        h (i - 1 - x.1) (j + x.1 + 1) * (h (x.1 - 1 - x.2) (j + x.2 + 1) * h x.2 j) := by
-    refine Finset.sum_bij' (fun x _ => ⟨x.1 + x.2 + 1, x.1⟩) (fun x _ => ⟨x.2, x.1 - 1 - x.2⟩)
-      ?_ ?_ ?_ ?_ ?_
-    · rintro ⟨a, b⟩ hx
-      simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
-      omega
-    · rintro ⟨a, b⟩ hx
-      simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
-      omega
-    · rintro ⟨a, b⟩ hx
-      simp only [Finset.mem_sigma, Finset.mem_range] at hx
-      have : a + b + 1 - 1 - a = b := by omega
-      simp [this]
-    · rintro ⟨a, b⟩ hx
-      simp only [Finset.mem_sigma, Finset.mem_range] at hx
-      have : b + (a - 1 - b) + 1 = a := by omega
-      simp [this]
-    · rintro ⟨a, b⟩ hx
-      simp only [Finset.mem_sigma, Finset.mem_range] at hx
-      dsimp only
-      rw [mul_assoc]
-      have h1 : i - 2 - a - b = i - 1 - (a + b + 1) := by omega
-      have h2 : j + a + b + 2 = j + (a + b + 1) + 1 := by omega
-      have h3 : a + b + 1 - 1 - a = b := by omega
-      rw [h1, h2, h3]
-  rw [e, e2]
-  exact two_zero _
-
-theorem dd (f : R) : d (d f) = 0 := by
+lemma hom_d {A : Type} [CommRing A] [Algebra (ZMod 2) A] (φ : R →ₐ[ZMod 2] A)
+    (H : ∀ q, φ (dh q) = 0) (f : R) : φ (d f) = 0 := by
   induction f using MvPolynomial.induction_on with
   | C a =>
-    have : d (C a) = 0 := derivation_C _ _
+    have : d (C a) = 0 := by
+      simpa [algebraMap_eq] using d.map_algebraMap a
     rw [this, map_zero]
   | add p q hp hq => rw [map_add, map_add, hp, hq, add_zero]
   | mul_X p n hp =>
-    have h1 : d (X n) = dh n := mkDerivation_X _ _ _
-    have h2 : d (dh n) = 0 := dd_h n.1 n.2
-    rw [Derivation.leibniz, h1, map_add, smul_eq_mul, smul_eq_mul, Derivation.leibniz,
-      Derivation.leibniz, h1, h2, hp]
-    simp only [smul_eq_mul, mul_zero, zero_add, add_zero]
-    rw [mul_comm (dh n)]
-    exact two_zero _
+    rw [Derivation.leibniz, map_add, smul_eq_mul, smul_eq_mul, map_mul, map_mul, hp, d_X, H]
+    simp
 
-theorem dh_hom (p : ℕ × ℕ) : (dh p).IsHomogeneous 2 :=
-  IsHomogeneous.sum _ _ _ fun _ _ => (isHomogeneous_X _ _).mul (isHomogeneous_X _ _)
-
-theorem d_hom {f : R} {n : ℕ} (hf : f.IsHomogeneous n) : (d f).IsHomogeneous (n + 1) := by
-  rw [f.as_sum, map_sum]
-  refine IsHomogeneous.sum _ _ _ fun s hs => ?_
-  have hd : s.degree = n := by
-    by_contra hc
-    exact (mem_support_iff.1 hs) (hf.coeff_eq_zero hc)
-  have e : d (monomial s (coeff s f)) =
-    coeff s f • s.sum fun i k => monomial (s - Finsupp.single i 1) (k : ZMod 2) • dh i :=
-    mkDerivation_monomial _ _ _ _
-  rw [e, smul_eq_C_mul]
-  have h1 : (s.sum fun i k => monomial (s - Finsupp.single i 1) (k : ZMod 2) • dh i).IsHomogeneous
-      (n + 1) := by
-    refine IsHomogeneous.sum _ _ _ fun i hi => ?_
-    have hle : Finsupp.single i 1 ≤ s := by
-      rw [Finsupp.single_le_iff]
-      exact Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hi)
-    have hdeg : (s - Finsupp.single i 1).degree + 1 = n := by
-      rw [← hd]
-      conv_rhs => rw [← tsub_add_cancel_of_le hle]
-      rw [map_add, Finsupp.degree_single]
-    have := (isHomogeneous_monomial (s (i) : ZMod 2) (rfl :
-      (s - Finsupp.single i 1).degree = _)).mul (dh_hom i)
-    have e3 : (s - Finsupp.single i 1).degree + 2 = n + 1 := by omega
-    rw [e3] at this
-    exact this
-  simpa using (isHomogeneous_C (ℕ × ℕ) (coeff s f)).mul h1
-
-theorem span_X {f : R} (hf : f.IsHomogeneous 1) :
-    f ∈ Submodule.span (ZMod 2) (Set.range (X : ℕ × ℕ → R)) := by
-  rw [← homogeneousSubmodule_one_eq_span_X]
-  exact hf
-
-/-- coefficient of h_a h_b -/
-noncomputable def co (a b : ℕ × ℕ) : R →ₗ[ZMod 2] ZMod 2 :=
-  lcoeff (ZMod 2) (Finsupp.single a 1 + Finsupp.single b 1)
-
-theorem co_mul (a b c e : ℕ × ℕ) : co a b (X c * X e) =
-    if (c = a ∧ e = b) ∨ (c = b ∧ e = a) then 1 else 0 := by
-  classical
-  have e1 : (X c * X e : R) = monomial (Finsupp.single c 1 + Finsupp.single e 1) 1 := by
-    rw [X, X, monomial_mul, one_mul]
-  change coeff _ _ = _
-  rw [e1, coeff_monomial]
-  refine if_congr ?_ rfl rfl
-  rw [Finsupp.single_add_single_eq_single_add_single one_ne_zero one_ne_zero]
-  simp
-
-/-- values of a coefficient on all differentials are determined by the linear part -/
-theorem co_d (a b : ℕ × ℕ) (L : R →ₗ[ZMod 2] ZMod 2) (hL : ∀ p, co a b (dh p) = L (X p))
-    {f : R} (hf : f.IsHomogeneous 1) : co a b (d f) = L f := by
-  have := span_X hf
-  induction this using Submodule.span_induction with
-  | mem x hx =>
-    obtain ⟨p, rfl⟩ := hx
-    rw [← hL]
-    congr 1
-    exact mkDerivation_X _ _ _
-  | zero => simp
-  | add x y hx hy h1 h2 =>
-    have hx' : x.IsHomogeneous 1 := by
-      change x ∈ homogeneousSubmodule _ _ 1
-      rw [homogeneousSubmodule_one_eq_span_X]; exact hx
-    have hy' : y.IsHomogeneous 1 := by
-      change y ∈ homogeneousSubmodule _ _ 1
-      rw [homogeneousSubmodule_one_eq_span_X]; exact hy
-    rw [map_add, map_add, map_add, h1 hx', h2 hy']
-  | smul c x hx h1 =>
-    have hx' : x.IsHomogeneous 1 := by
-      change x ∈ homogeneousSubmodule _ _ 1
-      rw [homogeneousSubmodule_one_eq_span_X]; exact hx
-    rw [Derivation.map_smul, map_smul, map_smul, h1 hx']
-
-theorem co_all (a b : ℕ × ℕ) (hL : ∀ p, co a b (dh p) = 0) (f : R) : co a b (d f) = 0 := by
-  rw [← sum_homogeneousComponent f, map_sum, map_sum]
-  refine Finset.sum_eq_zero fun n _ => ?_
-  have hh := homogeneousComponent_isHomogeneous n f
-  by_cases hn : n = 1
-  · subst hn
-    exact co_d a b 0 (fun p => by rw [hL]; rfl) hh
-  · refine (d_hom hh).coeff_eq_zero ?_
-    rw [map_add, Finsupp.degree_single, Finsupp.degree_single]
+lemma dd_dh (p : ℕ × ℕ) : d (dh p) = 0 := by
+  obtain ⟨n, j⟩ := p
+  have e : d (dh (n, j)) =
+      (∑ k ∈ Finset.range n, ∑ l ∈ Finset.range k,
+        h (n - 1 - k) (j + k + 1) * (h (k - 1 - l) (j + l + 1) * h l j)) +
+      (∑ k ∈ Finset.range n, ∑ l ∈ Finset.range (n - 1 - k),
+        h k j * (h (n - 1 - k - 1 - l) (j + k + 1 + l + 1) * h l (j + k + 1))) := by
+    conv_lhs => rw [dh]
+    rw [map_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    rw [Derivation.leibniz, d_h, d_h, smul_eq_mul, smul_eq_mul, dh, dh, Finset.mul_sum,
+      Finset.mul_sum]
+  rw [e, Finset.sum_sigma', Finset.sum_sigma']
+  convert two_R _ using 2
+  refine Finset.sum_nbij' (fun x => ⟨x.1 + 1 + x.2, x.1⟩) (fun x => ⟨x.2, x.1 - 1 - x.2⟩)
+    ?_ ?_ ?_ ?_ ?_
+  · rintro ⟨a, b⟩ hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
     omega
+  · rintro ⟨a, b⟩ hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
+    omega
+  · rintro ⟨a, b⟩ hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
+    congr 1
+    omega
+  · rintro ⟨a, b⟩ hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
+    congr 1
+    omega
+  · rintro ⟨a, b⟩ hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
+    rw [show n - 1 - (a + 1 + b) = n - 1 - a - 1 - b by omega,
+      show j + (a + 1 + b) + 1 = j + a + 1 + b + 1 by omega,
+      show a + 1 + b - 1 - a = b by omega]
+    ring
 
-theorem co_dh (a b p : ℕ × ℕ) : co a b (dh p) = ∑ k ∈ Finset.range p.1,
-    if ((p.1 - 1 - k, p.2 + k + 1) = a ∧ (k, p.2) = b) ∨
-      ((p.1 - 1 - k, p.2 + k + 1) = b ∧ (k, p.2) = a) then (1 : ZMod 2) else 0 := by
+lemma dd (f : R) : d (d f) = 0 := by
+  induction f using MvPolynomial.induction_on with
+  | C a =>
+    have : d (C a) = 0 := by
+      simpa [algebraMap_eq] using d.map_algebraMap a
+    rw [this, map_zero]
+  | add p q hp hq => rw [map_add, map_add, hp, hq, add_zero]
+  | mul_X p n hp =>
+    simp only [Derivation.leibniz, map_add, smul_eq_mul, hp, d_X, dd_dh]
+    linear_combination two_R (d p * dh n)
+
+/-- evaluation at the indicator of a set -/
+noncomputable def ev (P : ℕ × ℕ → Prop) [DecidablePred P] : R →ₐ[ZMod 2] ZMod 2 :=
+  aeval (fun q => if P q then 1 else 0)
+
+lemma ev_h (P : ℕ × ℕ → Prop) [DecidablePred P] (i j : ℕ) :
+    ev P (h i j) = if P (i, j) then 1 else 0 := by simp [ev, h]
+
+lemma ev_dh (P : ℕ × ℕ → Prop) [DecidablePred P]
+    (H : ∀ a b j, P (a, j + b + 1) → P (b, j) → False) (q : ℕ × ℕ) : ev P (dh q) = 0 := by
   rw [dh, map_sum]
-  exact Finset.sum_congr rfl fun k _ => co_mul _ _ _ _
+  refine Finset.sum_eq_zero fun k _ => ?_
+  rw [map_mul, ev_h, ev_h]
+  by_cases h1 : P (q.1 - 1 - k, q.2 + k + 1)
+  · by_cases h2 : P (k, q.2)
+    · exact (H _ _ _ h1 h2).elim
+    · simp [h2]
+  · simp [h1]
 
-theorem low (f : R) (n : ℕ) (hn : n ≤ 1) (hf : (d f).IsHomogeneous n) : d f = 0 := by
-  ext m
-  rw [coeff_zero]
-  by_cases hm : m.degree = n
-  · rw [← sum_homogeneousComponent f, map_sum, coeff_sum]
+lemma ev_lin (i j : ℕ) (q : ℕ × ℕ) :
+    ev (fun q => q = (i, j + 1) ∨ q = (0, j)) (dh q) = if q = (i + 1, j) then 1 else 0 := by
+  obtain ⟨a, b⟩ := q
+  rw [dh, map_sum]
+  split_ifs with hq
+  · simp only [Prod.mk.injEq] at hq
+    obtain ⟨rfl, rfl⟩ := hq
+    rw [Finset.sum_eq_single 0]
+    · simp [ev_h]
+    · intro k _ hk
+      rw [map_mul, ev_h, ev_h, if_neg (c := _ ∨ _) (by simp only [Prod.mk.injEq]; omega), zero_mul]
+    · simp
+  · refine Finset.sum_eq_zero fun k hk => ?_
+    simp only [Prod.mk.injEq, Finset.mem_range] at hq hk
+    rw [map_mul, ev_h, ev_h]
+    by_cases h2 : (k, b) = (i, j + 1) ∨ (k, b) = (0, j)
+    · rw [if_neg (c := _ ∨ _) (by simp only [Prod.mk.injEq] at h2 ⊢; omega), zero_mul]
+    · rw [if_neg h2, mul_zero]
+
+lemma lin_repr (f : R) (hf : f.IsHomogeneous 1) :
+    ∃ c : (ℕ × ℕ) →₀ ZMod 2, (c.sum fun i a => a • (X i : R)) = f := by
+  rw [← Finsupp.mem_span_range_iff_exists_finsupp]
+  rw [f.as_sum]
+  refine Submodule.sum_mem _ fun m hm => ?_
+  have h1 : m.degree = 1 := by
+    rw [Finsupp.degree_eq_weight_one]
+    exact hf (mem_support_iff.1 hm)
+  obtain ⟨p, rfl⟩ := (Finsupp.sum_eq_one_iff m).1 h1
+  have : (monomial (Finsupp.single p 1)) (coeff (Finsupp.single p 1) f)
+      = coeff (Finsupp.single p 1) f • (X p : R) := by
+    rw [X, smul_monomial, smul_eq_mul, mul_one]
+  rw [this]
+  exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨p, rfl⟩)
+
+lemma lin_cycle (f : R) (hf : f.IsHomogeneous 1) (h0 : d f = 0) :
+    f ∈ Submodule.span (ZMod 2) (Set.range fun j => h 0 j) := by
+  obtain ⟨c, rfl⟩ := lin_repr f hf
+  have key : ∀ i j, c (i + 1, j) = 0 := by
+    intro i j
+    have := congrArg (ev (fun q => q = (i, j + 1) ∨ q = (0, j))) h0
+    rw [Finsupp.sum, map_sum, map_sum, map_zero] at this
+    simp only [Derivation.map_smul, map_smul, d_X, ev_lin] at this
+    simpa using this
+  refine Submodule.sum_mem _ fun p _ => ?_
+  obtain ⟨a, b⟩ := p
+  cases a with
+  | zero => exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨b, rfl⟩)
+  | succ a => simp [key]
+
+lemma low (f : R) (n : ℕ) (hn : n ≤ 1) (hf : (d f).IsHomogeneous n) : d f = 0 := by
+  have hθ : ∀ p : ℕ × ℕ, (aeval (fun q => if q = p then DualNumber.eps else 0) :
+      R →ₐ[ZMod 2] DualNumber (ZMod 2)) (d f) = 0 := by
+    intro p
+    refine hom_d _ (fun q => ?_) f
+    rw [dh, map_sum]
     refine Finset.sum_eq_zero fun k _ => ?_
-    have hh := homogeneousComponent_isHomogeneous k f
-    by_cases hk : k = 0
-    · subst hk
-      rw [homogeneousComponent_zero]
-      have : d (C (coeff 0 f)) = 0 := derivation_C _ _
-      rw [this, coeff_zero]
-    · exact (d_hom hh).coeff_eq_zero (by omega)
-  · exact hf.coeff_eq_zero hm
+    rw [map_mul, h, h, aeval_X, aeval_X]
+    split_ifs <;> simp
+  generalize d f = g at *
+  obtain rfl | rfl : n = 0 ∨ n = 1 := by omega
+  · obtain ⟨c, rfl⟩ : ∃ c, g = C c := ⟨_, totalDegree_eq_zero_iff_eq_C.1 (by
+      simpa using hf.totalDegree_le)⟩
+    have := congrArg TrivSqZeroExt.fst (hθ (0, 0))
+    rw [aeval_C] at this
+    have h2 : c = 0 := by simpa [TrivSqZeroExt.algebraMap_eq_inl] using this
+    rw [h2, C_0]
+  · obtain ⟨c, rfl⟩ := lin_repr g hf
+    have : c = 0 := by
+      ext p
+      have := congrArg TrivSqZeroExt.snd (hθ p)
+      rw [Finsupp.sum, map_sum] at this
+      simp only [map_smul, aeval_X, smul_ite, smul_zero, Finset.sum_ite_eq'] at this
+      split_ifs at this with h1
+      · simpa using this
+      · simpa using h1
+    simp [this]
 
-theorem d_h0 (j : ℕ) : d (h 0 j) = 0 := by rw [d_h, dh_eq]; simp
+lemma dS_eq (f : S) : dS f = X 0 * X 1 * pderiv 2 f := by
+  have : dS = (X 0 * X 1 : S) • (pderiv 2 : Derivation (ZMod 2) S S) := by
+    refine MvPolynomial.derivation_ext fun i => ?_
+    rw [dS, mkDerivation_X, Derivation.smul_apply, smul_eq_mul]
+    fin_cases i <;> simp [pderiv_X]
+  rw [this]; rfl
 
-theorem lin (f : R) (hf : f.IsHomogeneous 1) :
-    d f = 0 ↔ f ∈ Submodule.span (ZMod 2) (Set.range fun j => h 0 j) := by
-  classical
-  constructor
-  · intro h0
-    have key : ∀ i j, coeff (Finsupp.single (i + 1, j) 1) f = 0 := by
-      intro i j
-      have := co_d (i, j + 1) (0, j) (lcoeff (ZMod 2) (Finsupp.single (i + 1, j) 1)) (by
-        rintro ⟨a, b⟩
-        rw [co_dh]
-        change _ = coeff (Finsupp.single (i + 1, j) 1) (X (a, b) : R)
-        rw [coeff_X']
-        by_cases hab : (a, b) = (i + 1, j)
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hab
-          rw [if_pos rfl, Finset.sum_eq_single 0]
-          · simp
-          · intro k _ hk
-            rw [if_neg]
-            simp only [Prod.mk.injEq]
-            omega
-          · intro hk; simp at hk
-        · rw [if_neg, Finset.sum_eq_zero]
-          · intro k hk
-            rw [if_neg]
-            simp only [Prod.mk.injEq, Finset.mem_range] at hab hk ⊢
-            omega
-          · intro he
-            exact hab ((Finsupp.single_left_injective one_ne_zero) he)) hf
-      rw [h0, map_zero] at this
-      exact this.symm
-    rw [f.as_sum]
-    refine Submodule.sum_mem _ fun s hs => ?_
-    have hd : s.degree = 1 := by
-      by_contra hc
-      exact (mem_support_iff.1 hs) (hf.coeff_eq_zero hc)
-    obtain ⟨⟨i, j⟩, rfl⟩ : ∃ p, s = Finsupp.single p 1 := by
-      have hne : s ≠ 0 := by rintro rfl; simp at hd
-      obtain ⟨p, hp⟩ := Finsupp.support_nonempty_iff.2 hne
-      have hle : Finsupp.single p 1 ≤ s := by
-        rw [Finsupp.single_le_iff]
-        exact Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hp)
-      refine ⟨p, ?_⟩
-      have h2 := tsub_add_cancel_of_le hle
-      have h3 : (s - Finsupp.single p 1).degree = 0 := by
-        have := congrArg Finsupp.degree h2
-        rw [map_add, Finsupp.degree_single] at this
-        omega
-      rw [Finsupp.degree_eq_zero_iff] at h3
-      rw [h3, zero_add] at h2
-      exact h2.symm
-    rcases i with _ | i
-    · have : monomial (Finsupp.single (0, j) 1) (coeff (Finsupp.single (0, j) 1) f)
-          = coeff (Finsupp.single (0, j) 1) f • h 0 j := by
-        rw [h, X, smul_monomial, smul_eq_mul, mul_one]
-      rw [this]
-      exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
-    · exact absurd (key i j) (mem_support_iff.1 hs)
-  · intro hs
-    induction hs using Submodule.span_induction with
-    | mem x hx => obtain ⟨j, rfl⟩ := hx; exact d_h0 j
-    | zero => simp
-    | add x y hx hy h1 h2 =>
-      have mem : ∀ z ∈ Submodule.span (ZMod 2) (Set.range fun j => h 0 j), z.IsHomogeneous 1 := by
-        intro z hz
-        change z ∈ homogeneousSubmodule _ _ 1
-        rw [homogeneousSubmodule_one_eq_span_X]
-        exact Submodule.span_mono (by rintro _ ⟨j, rfl⟩; exact ⟨(0, j), rfl⟩) hz
-      rw [map_add, h1 (mem x hx), h2 (mem y hy), add_zero]
-    | smul c x hx h1 =>
-      have mem : ∀ z ∈ Submodule.span (ZMod 2) (Set.range fun j => h 0 j), z.IsHomogeneous 1 := by
-        intro z hz
-        change z ∈ homogeneousSubmodule _ _ 1
-        rw [homogeneousSubmodule_one_eq_span_X]
-        exact Submodule.span_mono (by rintro _ ⟨j, rfl⟩; exact ⟨(0, j), rfl⟩) hz
-      rw [Derivation.map_smul, h1 (mem x hx), smul_zero]
+lemma two_S (a : S) : a + a = 0 := CharTwo.add_self_eq_zero a
 
-theorem sqs (i j : ℕ) : d (h i j ^ 2) = 0 ∧ ¬ ∃ g, d g = h i j ^ 2 := by
-  constructor
-  · rw [pow_two, Derivation.leibniz]
-    exact two_zero _
-  · rintro ⟨g, hg⟩
-    have h1 := co_all (i, j) (i, j) (fun p => by
-      rw [co_dh]
-      refine Finset.sum_eq_zero fun k _ => if_neg ?_
-      simp only [Prod.mk.injEq]
-      omega) g
-    rw [hg, pow_two, h, co_mul] at h1
-    simp at h1
-
-theorem prods (i j : ℕ) : d (h 0 i * h 0 j) = 0 ∧
-        ((∃ g, d g = h 0 i * h 0 j) ↔ (j = i + 1 ∨ i = j + 1)) := by
-  constructor
-  · rw [Derivation.leibniz, d_h0, d_h0, smul_zero, smul_zero, add_zero]
-  constructor
-  · rintro ⟨g, hg⟩
-    by_contra hc
-    have h1 := co_all (0, i) (0, j) (fun p => by
-      rw [co_dh]
-      refine Finset.sum_eq_zero fun k _ => if_neg ?_
-      simp only [Prod.mk.injEq]
-      omega) g
-    rw [hg, h, h, co_mul] at h1
-    simp at h1
-  · rintro (rfl | rfl)
-    · exact ⟨h 1 i, by rw [d_h, dh_eq]; simp [mul_comm]⟩
-    · exact ⟨h 1 j, by rw [d_h, dh_eq]; simp⟩
-
-theorem mass (i : ℕ) : d (h 1 i * h 1 (i + 1) + h 0 (i + 1) * h 2 i) = 0 ∧
-        ¬ ∃ g, d g = h 1 i * h 1 (i + 1) + h 0 (i + 1) * h 2 i := by
-  constructor
-  · have e1 : ∀ j, d (h 1 j) = h 0 (j + 1) * h 0 j := fun j => by rw [d_h, dh_eq]; simp
-    have e2 : d (h 2 i) = h 1 (i + 1) * h 0 i + h 0 (i + 2) * h 1 i := by
-      rw [d_h, dh_eq]; simp [Finset.sum_range_succ]
-    rw [map_add, Derivation.leibniz, Derivation.leibniz, e1, e1, e2, d_h0]
-    simp only [smul_eq_mul, mul_zero, add_zero]
-    have := two_zero (h 1 i * h 0 (i + 2) * h 0 (i + 1))
-    have h' := two_zero (h 1 (i + 1) * h 0 (i + 1) * h 0 i)
-    linear_combination this + h'
-  · rintro ⟨g, hg⟩
-    have h1 := co_all (1, i) (1, i + 1) (fun p => by
-      rw [co_dh]
-      refine Finset.sum_eq_zero fun k _ => if_neg ?_
-      simp only [Prod.mk.injEq]
-      omega) g
-    rw [hg, h, h, h, h, map_add, co_mul, co_mul] at h1
-    simp at h1
-
-theorem dS0 : dS (X 0) = 0 := mkDerivation_X _ _ _
-theorem dS1 : dS (X 1) = 0 := mkDerivation_X _ _ _
-theorem dS2 : dS (X 2) = X 0 * X 1 := mkDerivation_X _ _ _
-
-theorem dS_Z {f : S} (hf : f ∈ Z) : dS f = 0 := by
+lemma pZ (f : S) (hf : f ∈ Z) : pderiv 2 f = 0 := by
   induction hf using Algebra.adjoin_induction with
   | mem x hx =>
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx
     rcases hx with rfl | rfl | rfl
-    · exact dS0
-    · exact dS1
-    · rw [pow_two, Derivation.leibniz]
-      exact CharTwo.add_self_eq_zero _
+    · simp [pderiv_X]
+    · simp [pderiv_X]
+    · rw [pow_two, Derivation.leibniz]; exact two_S _
   | algebraMap r => exact Derivation.map_algebraMap _ _
-  | add x y _ _ h1 h2 => rw [map_add, h1, h2, add_zero]
-  | mul x y _ _ h1 h2 => rw [Derivation.leibniz, h1, h2, smul_zero, smul_zero, add_zero]
+  | add x y _ _ hx hy => rw [map_add, hx, hy, add_zero]
+  | mul x y _ _ hx hy => rw [Derivation.leibniz, hx, hy]; simp
 
-theorem Z0 : (X 0 : S) ∈ Z := Algebra.subset_adjoin (by simp)
-theorem Z1 : (X 1 : S) ∈ Z := Algebra.subset_adjoin (by simp)
-theorem Z2 : (X 2 ^ 2 : S) ∈ Z := Algebra.subset_adjoin (by simp)
-
-theorem split (f : S) : ∃ a ∈ Z, ∃ b ∈ Z, f = a + X 2 * b := by
+lemma decomp (f : S) : ∃ a ∈ Z, ∃ b ∈ Z, f = a + X 2 * b := by
+  have x0 : (X 0 : S) ∈ Z := Algebra.subset_adjoin (by simp)
+  have x1 : (X 1 : S) ∈ Z := Algebra.subset_adjoin (by simp)
+  have x2 : (X 2 ^ 2 : S) ∈ Z := Algebra.subset_adjoin (by simp)
   induction f using MvPolynomial.induction_on with
-  | C r => exact ⟨C r, Z.algebraMap_mem r, 0, Z.zero_mem, by simp⟩
+  | C a => exact ⟨C a, Z.algebraMap_mem a, 0, Z.zero_mem, by simp⟩
   | add p q hp hq =>
     obtain ⟨a, ha, b, hb, rfl⟩ := hp
     obtain ⟨a', ha', b', hb', rfl⟩ := hq
@@ -341,69 +199,81 @@ theorem split (f : S) : ∃ a ∈ Z, ∃ b ∈ Z, f = a + X 2 * b := by
   | mul_X p n hp =>
     obtain ⟨a, ha, b, hb, rfl⟩ := hp
     fin_cases n
-    · exact ⟨a * X 0, Z.mul_mem ha Z0, b * X 0, Z.mul_mem hb Z0, by simp; ring⟩
-    · exact ⟨a * X 1, Z.mul_mem ha Z1, b * X 1, Z.mul_mem hb Z1, by simp; ring⟩
-    · exact ⟨X 2 ^ 2 * b, Z.mul_mem Z2 hb, a, ha, by simp; ring⟩
+    · exact ⟨a * X 0, Z.mul_mem ha x0, b * X 0, Z.mul_mem hb x0, by simp; ring⟩
+    · exact ⟨a * X 1, Z.mul_mem ha x1, b * X 1, Z.mul_mem hb x1, by simp; ring⟩
+    · exact ⟨b * X 2 ^ 2, Z.mul_mem hb x2, a, ha, by simp; ring⟩
 
-theorem dS_split {a b : S} (ha : a ∈ Z) (hb : b ∈ Z) : dS (a + X 2 * b) = X 0 * X 1 * b := by
-  rw [map_add, Derivation.leibniz, dS_Z ha, dS_Z hb, dS2, smul_zero, smul_eq_mul]
-  ring
+lemma pXb (a b : S) (ha : a ∈ Z) (hb : b ∈ Z) : pderiv 2 (a + X 2 * b) = b := by
+  rw [map_add, pZ a ha, Derivation.leibniz, pZ b hb]; simp
 
-theorem inc_d (f : S) : inc (dS f) = d (inc f) := by
+lemma inc_d (f : S) : inc (dS f) = d (inc f) := by
   induction f using MvPolynomial.induction_on with
   | C a =>
-    have h1 : dS (C a) = 0 := derivation_C _ _
-    have h2 : inc (C a) = C a := rename_C _ _
-    have h3 : d (C a) = 0 := derivation_C _ _
-    rw [h1, h2, h3, map_zero]
-  | add p q hp hq => rw [map_add, map_add, map_add, map_add, hp, hq]
+    have h1 : dS (C a) = 0 := dS.map_algebraMap a
+    have h2 : d (C a) = 0 := d.map_algebraMap a
+    rw [h1, inc, rename_C, h2, map_zero]
+  | add p q hp hq => simp only [map_add, hp, hq]
   | mul_X p n hp =>
-    have key : inc (dS (X n)) = d (inc (X n)) := by
-      have r0 : inc (X 0) = h 0 0 := rename_X _ _
-      have r1 : inc (X 1) = h 0 1 := rename_X _ _
-      have r2 : inc (X 2) = h 1 0 := rename_X _ _
-      fin_cases n
-      · change inc (dS (X 0)) = d (inc (X 0))
-        rw [dS0, r0, d_h0, map_zero]
-      · change inc (dS (X 1)) = d (inc (X 1))
-        rw [dS1, r1, d_h0, map_zero]
-      · change inc (dS (X 2)) = d (inc (X 2))
-        rw [dS2, r2, map_mul, r0, r1, d_h, dh_eq]
-        simp [mul_comm]
-    rw [Derivation.leibniz, map_mul, Derivation.leibniz, map_add, smul_eq_mul, smul_eq_mul,
-      smul_eq_mul, smul_eq_mul, map_mul, map_mul, hp, key]
+    have : inc (dS (X n)) = d (inc (X n)) := by
+      rw [dS, mkDerivation_X, inc, rename_X, d_X]
+      fin_cases n <;> simp [dh, h, mul_comm]
+    simp only [Derivation.leibniz, map_add, map_mul, smul_eq_mul, hp, this]
 
-theorem inc_inj : Function.Injective inc := by
-  apply rename_injective
-  decide
+end OMA_Helpers
 
-theorem ker (f : S) : dS f = 0 ↔ f ∈ Z := by
-  constructor
-  · intro h0
-    obtain ⟨a, ha, b, hb, rfl⟩ := split f
-    rw [dS_split ha hb] at h0
-    have : b = 0 := by
-      rcases mul_eq_zero.1 h0 with h1 | h1
-      · rcases mul_eq_zero.1 h1 with h2 | h2
-        · exact absurd h2 (X_ne_zero _)
-        · exact absurd h2 (X_ne_zero _)
-      · exact h1
-    rw [this, mul_zero, add_zero]
-    exact ha
-  · exact dS_Z
-
-theorem im (f : S) : (∃ g, dS g = f) ↔ ∃ c ∈ Z, f = X 0 * X 1 * c := by
-  constructor
-  · rintro ⟨g, rfl⟩
-    obtain ⟨a, ha, b, hb, rfl⟩ := split g
-    exact ⟨b, hb, dS_split ha hb⟩
-  · rintro ⟨c, hc, rfl⟩
-    refine ⟨X 2 * c, ?_⟩
-    have := dS_split Z.zero_mem hc
-    rwa [zero_add] at this
-
-end OMA.P311255
-
-open OMA.P311255 in
-theorem OMA.solution : type_of% @OMA.S_mo_311255.main :=
-  ⟨dd, ⟨low, lin⟩, ⟨sqs, prods, mass⟩, inc_inj, inc_d, ker, im⟩
+open MvPolynomial OMA.S_mo_311255 OMA_Helpers in
+theorem OMA.solution : type_of% @OMA.S_mo_311255.main := by
+  refine ⟨dd, ⟨fun f n hn hf => low f n hn hf, fun f hf => ⟨lin_cycle f hf, fun hm => ?_⟩⟩,
+    ⟨fun i j => ⟨?_, ?_⟩, fun i j => ⟨?_, ?_, ?_⟩, fun i => ⟨?_, ?_⟩⟩, ?_, inc_d, ?_, ?_⟩
+  · clear hf
+    induction hm using Submodule.span_induction with
+    | mem x hx => obtain ⟨j, rfl⟩ := hx; simp [d_h, dh]
+    | zero => simp
+    | add x y _ _ hx hy => rw [map_add, hx, hy, add_zero]
+    | smul a x _ hx => rw [Derivation.map_smul, hx, smul_zero]
+  · rw [pow_two, Derivation.leibniz]; exact two_R _
+  · rintro ⟨g, hg⟩
+    have := hom_d (ev (fun q => q = (i, j))) (ev_dh _ (by
+      intro a b j; simp only [Prod.mk.injEq]; omega)) g
+    rw [hg, map_pow, ev_h] at this
+    simp at this
+  · simp [d_h, dh]
+  · rintro ⟨g, hg⟩
+    by_contra hne
+    have := hom_d (ev (fun q => q = (0, i) ∨ q = (0, j))) (ev_dh _ (by
+      intro a b j; simp only [Prod.mk.injEq]; omega)) g
+    rw [hg, map_mul, ev_h, ev_h] at this
+    simp at this
+  · rintro (rfl | rfl)
+    · exact ⟨h 1 i, by simp [d_h, dh, mul_comm]⟩
+    · exact ⟨h 1 j, by simp [d_h, dh]⟩
+  · simp only [map_add, Derivation.leibniz, d_h, dh, Finset.sum_range_succ, Finset.sum_range_zero,
+      smul_eq_mul]
+    simp only [zero_add, add_zero, Nat.sub_zero, Nat.sub_self, mul_zero, Nat.add_sub_cancel]
+    norm_num
+    rw [show i + 1 + 1 = i + 2 from rfl]
+    linear_combination two_R (h 1 i * h 0 (i + 2) * h 0 (i + 1)) +
+      two_R (h 1 (i + 1) * h 0 (i + 1) * h 0 i)
+  · rintro ⟨g, hg⟩
+    have := hom_d (ev (fun q => q = (1, i) ∨ q = (1, i + 1))) (ev_dh _ (by
+      intro a b j; simp only [Prod.mk.injEq]; omega)) g
+    rw [hg, map_add, map_mul, map_mul, ev_h, ev_h, ev_h, ev_h] at this
+    simp at this
+  · refine rename_injective _ ?_
+    decide
+  · intro f
+    constructor
+    · intro hf
+      obtain ⟨a, ha, b, hb, rfl⟩ := decomp f
+      rw [dS_eq, pXb a b ha hb] at hf
+      have : b = 0 := by simpa [X_ne_zero] using hf
+      simpa [this] using ha
+    · intro hf
+      rw [dS_eq, pZ f hf, mul_zero]
+  · intro f
+    constructor
+    · rintro ⟨g, rfl⟩
+      obtain ⟨a, ha, b, hb, rfl⟩ := decomp g
+      exact ⟨b, hb, by rw [dS_eq, pXb a b ha hb]⟩
+    · rintro ⟨c, hc, rfl⟩
+      exact ⟨0 + X 2 * c, by rw [dS_eq, pXb 0 c Z.zero_mem hc]⟩

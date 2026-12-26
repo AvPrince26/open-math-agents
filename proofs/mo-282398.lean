@@ -1,220 +1,152 @@
 import OMAStatements.S_mo_282398
+import Mathlib
 
-namespace OMA.S_mo_282398
+namespace OMA_Helpers
+open OMA.S_mo_282398 Matrix
 
-open Matrix
+lemma ext_iff' (mu : ℂ) (A B : Matrix (Fin 3) (Fin 3) ℂ) (c : ℂ)
+    (h : ∀ x u, D mu A B x u = c * F mu x u) (a b d p q r : ℂ) :
+    (A 0 0 * a + A 0 1 * b + A 0 2 * d) * (p ^ 2 + mu * (q * r)) +
+    (A 1 0 * a + A 1 1 * b + A 1 2 * d) * (q ^ 2 + mu * (p * r)) +
+    (A 2 0 * a + A 2 1 * b + A 2 2 * d) * (r ^ 2 + mu * (p * q)) +
+    ((B 0 0 * p + B 0 1 * q + B 0 2 * r) * (2 * a * p + mu * (b * r + d * q)) +
+    (B 1 0 * p + B 1 1 * q + B 1 2 * r) * (2 * b * q + mu * (a * r + d * p)) +
+    (B 2 0 * p + B 2 1 * q + B 2 2 * r) * (2 * d * r + mu * (a * q + b * p))) =
+    c * (a * p ^ 2 + b * q ^ 2 + d * r ^ 2 + mu * (a * q * r + b * p * r + d * p * q)) := by
+  have := h ![a, b, d] ![p, q, r]
+  simpa [D, F, Fx, Fu, Matrix.mulVec, dotProduct, Fin.sum_univ_three] using this
 
-lemma sol0 (A B : Matrix (Fin 3) (Fin 3) ℂ) (c : ℂ)
-    (h : ∀ x u : Fin 3 → ℂ, D 0 A B x u = c * F 0 x u) :
-    A 0 0 = c - 2 * B 0 0 ∧ A 0 1 = 0 ∧ B 0 1 = 0 ∧ A 0 2 = 0 ∧ B 0 2 = 0 ∧ A 1 0 = 0 ∧ B 1 0 = 0 ∧ A 1 1 = c - 2 * B 1 1 ∧ A 1 2 = 0 ∧ B 1 2 = 0 ∧ A 2 0 = 0 ∧ B 2 0 = 0 ∧ A 2 1 = 0 ∧ B 2 1 = 0 ∧ A 2 2 = c - 2 * B 2 2 := by
-  have e0 := h ![1, 0, 0] ![1, 0, 0]
-  have e1 := h ![1, 0, 0] ![0, 1, 0]
-  have e2 := h ![1, 0, 0] ![0, 0, 1]
-  have e3 := h ![1, 0, 0] ![0, 1, 1]
-  have e4 := h ![1, 0, 0] ![1, 0, 1]
-  have e5 := h ![1, 0, 0] ![1, 1, 0]
-  have e6 := h ![0, 1, 0] ![1, 0, 0]
-  have e7 := h ![0, 1, 0] ![0, 1, 0]
-  have e8 := h ![0, 1, 0] ![0, 0, 1]
-  have e9 := h ![0, 1, 0] ![0, 1, 1]
-  have e10 := h ![0, 1, 0] ![1, 0, 1]
-  have e11 := h ![0, 1, 0] ![1, 1, 0]
-  have e12 := h ![0, 0, 1] ![1, 0, 0]
-  have e13 := h ![0, 0, 1] ![0, 1, 0]
-  have e14 := h ![0, 0, 1] ![0, 0, 1]
-  have e15 := h ![0, 0, 1] ![0, 1, 1]
-  have e16 := h ![0, 0, 1] ![1, 0, 1]
-  have e17 := h ![0, 0, 1] ![1, 1, 0]
-  simp [D, F, Fx, Fu, Matrix.mulVec, dotProduct, Fin.sum_univ_three] at e0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · linear_combination (1) * e0
-  · linear_combination (1) * e6
-  · linear_combination (-1/2) * e0 + (-1/2) * e1 + (1/2) * e5
-  · linear_combination (1) * e12
-  · linear_combination (-1/2) * e0 + (-1/2) * e2 + (1/2) * e4
-  · linear_combination (1) * e1
-  · linear_combination (-1/2) * e6 + (-1/2) * e7 + (1/2) * e11
-  · linear_combination (1) * e7
-  · linear_combination (1) * e13
-  · linear_combination (-1/2) * e7 + (-1/2) * e8 + (1/2) * e9
-  · linear_combination (1) * e2
-  · linear_combination (-1/2) * e12 + (-1/2) * e14 + (1/2) * e16
-  · linear_combination (1) * e8
-  · linear_combination (-1/2) * e13 + (-1/2) * e14 + (1/2) * e15
-  · linear_combination (1) * e14
-
-lemma sol1 (A B : Matrix (Fin 3) (Fin 3) ℂ) (c : ℂ)
-    (h : ∀ x u : Fin 3 → ℂ, D 1 A B x u = c * F 1 x u) :
-    A 0 1 = 0 ∧ B 0 1 = 0 ∧ A 0 2 = 0 ∧ B 0 2 = 0 ∧ A 1 0 = 0 ∧ B 1 0 = 0 ∧ A 1 2 = 0 ∧ B 1 2 = 0 ∧ A 2 0 = 0 ∧ B 2 0 = 0 ∧ A 2 1 = 0 ∧ B 2 1 = 0 ∧ A 1 1 = A 0 0 ∧ B 1 1 = B 0 0 ∧ A 2 2 = A 0 0 ∧ B 2 2 = B 0 0 ∧ c = A 0 0 + 2 * B 0 0 := by
-  have e0 := h ![1, 0, 0] ![1, 0, 0]
-  have e1 := h ![1, 0, 0] ![0, 1, 0]
-  have e2 := h ![1, 0, 0] ![0, 0, 1]
-  have e3 := h ![1, 0, 0] ![0, 1, 1]
-  have e4 := h ![1, 0, 0] ![1, 0, 1]
-  have e5 := h ![1, 0, 0] ![1, 1, 0]
-  have e6 := h ![0, 1, 0] ![1, 0, 0]
-  have e7 := h ![0, 1, 0] ![0, 1, 0]
-  have e8 := h ![0, 1, 0] ![0, 0, 1]
-  have e9 := h ![0, 1, 0] ![0, 1, 1]
-  have e10 := h ![0, 1, 0] ![1, 0, 1]
-  have e11 := h ![0, 1, 0] ![1, 1, 0]
-  have e12 := h ![0, 0, 1] ![1, 0, 0]
-  have e13 := h ![0, 0, 1] ![0, 1, 0]
-  have e14 := h ![0, 0, 1] ![0, 0, 1]
-  have e15 := h ![0, 0, 1] ![0, 1, 1]
-  have e16 := h ![0, 0, 1] ![1, 0, 1]
-  have e17 := h ![0, 0, 1] ![1, 1, 0]
-  simp [D, F, Fx, Fu, Matrix.mulVec, dotProduct, Fin.sum_univ_three] at e0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · linear_combination (3/14) * e0 + (3/14) * e1 + (3/14) * e2 + (-3/14) * e5 + (13/14) * e6 + (-1/14) * e7 + (-1/14) * e8 + (1/14) * e9 + (5/14) * e12 + (5/14) * e13 + (5/14) * e14 + (-5/14) * e16
-  · linear_combination (-5/14) * e0 + (-5/14) * e1 + (-5/14) * e2 + (5/14) * e5 + (-3/14) * e6 + (-3/14) * e7 + (-3/14) * e8 + (3/14) * e9 + (1/14) * e12 + (1/14) * e13 + (1/14) * e14 + (-1/14) * e16
-  · linear_combination (3/14) * e0 + (3/14) * e1 + (3/14) * e2 + (-3/14) * e4 + (5/14) * e6 + (5/14) * e7 + (5/14) * e8 + (-5/14) * e11 + (13/14) * e12 + (-1/14) * e13 + (-1/14) * e14 + (1/14) * e15
-  · linear_combination (-5/14) * e0 + (-5/14) * e1 + (-5/14) * e2 + (5/14) * e4 + (1/14) * e6 + (1/14) * e7 + (1/14) * e8 + (-1/14) * e11 + (-3/14) * e12 + (-3/14) * e13 + (-3/14) * e14 + (3/14) * e15
-  · linear_combination (-1/14) * e0 + (13/14) * e1 + (-1/14) * e2 + (1/14) * e4 + (3/14) * e6 + (3/14) * e7 + (3/14) * e8 + (-3/14) * e11 + (5/14) * e12 + (5/14) * e13 + (5/14) * e14 + (-5/14) * e15
-  · linear_combination (-3/14) * e0 + (-3/14) * e1 + (-3/14) * e2 + (3/14) * e4 + (-5/14) * e6 + (-5/14) * e7 + (-5/14) * e8 + (5/14) * e11 + (1/14) * e12 + (1/14) * e13 + (1/14) * e14 + (-1/14) * e15
-  · linear_combination (5/14) * e0 + (5/14) * e1 + (5/14) * e2 + (-5/14) * e5 + (3/14) * e6 + (3/14) * e7 + (3/14) * e8 + (-3/14) * e9 + (-1/14) * e12 + (13/14) * e13 + (-1/14) * e14 + (1/14) * e16
-  · linear_combination (1/14) * e0 + (1/14) * e1 + (1/14) * e2 + (-1/14) * e5 + (-5/14) * e6 + (-5/14) * e7 + (-5/14) * e8 + (5/14) * e9 + (-3/14) * e12 + (-3/14) * e13 + (-3/14) * e14 + (3/14) * e16
-  · linear_combination (-1/14) * e0 + (-1/14) * e1 + (13/14) * e2 + (1/14) * e5 + (5/14) * e6 + (5/14) * e7 + (5/14) * e8 + (-5/14) * e9 + (3/14) * e12 + (3/14) * e13 + (3/14) * e14 + (-3/14) * e16
-  · linear_combination (-3/14) * e0 + (-3/14) * e1 + (-3/14) * e2 + (3/14) * e5 + (1/14) * e6 + (1/14) * e7 + (1/14) * e8 + (-1/14) * e9 + (-5/14) * e12 + (-5/14) * e13 + (-5/14) * e14 + (5/14) * e16
-  · linear_combination (5/14) * e0 + (5/14) * e1 + (5/14) * e2 + (-5/14) * e4 + (-1/14) * e6 + (-1/14) * e7 + (13/14) * e8 + (1/14) * e11 + (3/14) * e12 + (3/14) * e13 + (3/14) * e14 + (-3/14) * e15
-  · linear_combination (1/14) * e0 + (1/14) * e1 + (1/14) * e2 + (-1/14) * e4 + (-3/14) * e6 + (-3/14) * e7 + (-3/14) * e8 + (3/14) * e11 + (-5/14) * e12 + (-5/14) * e13 + (-5/14) * e14 + (5/14) * e15
-  · linear_combination (-1/3) * e0 + (2/3) * e1 + (2/3) * e2 + (-2/3) * e3 + (-2/3) * e6 + (1/3) * e7 + (-2/3) * e8 + (2/3) * e10
-  · linear_combination (-1/3) * e0 + (-1/3) * e1 + (-1/3) * e2 + (1/3) * e3 + (1/3) * e6 + (1/3) * e7 + (1/3) * e8 + (-1/3) * e10
-  · linear_combination (1/3) * e0 + (4/3) * e1 + (4/3) * e2 + (-4/3) * e3 + (2/3) * e6 + (2/3) * e7 + (2/3) * e8 + (-2/3) * e10 + (1) * e14
-  · linear_combination (-2/3) * e0 + (-2/3) * e1 + (-2/3) * e2 + (2/3) * e3 + (-1/3) * e6 + (-1/3) * e7 + (-1/3) * e8 + (1/3) * e10
-  · linear_combination (-1) * e0
-
-/-- Symmetries at `mu = 0`, parametrised by `B` diagonal and `c`. -/
-def f0 : ((Fin 3 → ℂ) × ℂ) →ₗ[ℂ] Data where
-  toFun p := (Matrix.diagonal fun i => p.2 - 2 * p.1 i, Matrix.diagonal p.1, p.2)
-  map_add' p q := by
-    refine Prod.ext ?_ (Prod.ext ?_ rfl)
-    · ext i j
-      by_cases h : i = j
-      · subst h; simp; ring
-      · simp [h]
-    · ext i j
-      by_cases h : i = j
-      · subst h; simp
-      · simp [h]
-  map_smul' t p := by
-    refine Prod.ext ?_ (Prod.ext ?_ rfl)
-    · ext i j
-      by_cases h : i = j
-      · subst h; simp; ring
-      · simp [h]
-    · ext i j
-      by_cases h : i = j
-      · subst h; simp
-      · simp [h]
-
-/-- Symmetries at `mu = 1`: scalar matrices. -/
-def f1 : (ℂ × ℂ) →ₗ[ℂ] Data where
-  toFun p := (p.1 • 1, p.2 • 1, p.1 + 2 * p.2)
-  map_add' p q := by
+def f0 : (Fin 4 → ℂ) →ₗ[ℂ] Data where
+  toFun t := (!![t 3 - 2 * t 0, 0, 0; 0, t 3 - 2 * t 1, 0; 0, 0, t 3 - 2 * t 2],
+    !![t 0, 0, 0; 0, t 1, 0; 0, 0, t 2], t 3)
+  map_add' s t := by
     refine Prod.ext ?_ (Prod.ext ?_ ?_)
-    · simp [add_smul]
-    · simp [add_smul]
+    · ext i j; fin_cases i <;> fin_cases j <;> simp <;> ring
+    · ext i j; fin_cases i <;> fin_cases j <;> simp
+    · simp
+  map_smul' s t := by
+    refine Prod.ext ?_ (Prod.ext ?_ ?_)
+    · ext i j; fin_cases i <;> fin_cases j <;> simp <;> ring
+    · ext i j; fin_cases i <;> fin_cases j <;> simp
+    · simp
+
+def f1 : (Fin 2 → ℂ) →ₗ[ℂ] Data where
+  toFun t := (!![t 0, 0, 0; 0, t 0, 0; 0, 0, t 0],
+    !![t 1, 0, 0; 0, t 1, 0; 0, 0, t 1], t 0 + 2 * t 1)
+  map_add' s t := by
+    refine Prod.ext ?_ (Prod.ext ?_ ?_)
+    · ext i j; fin_cases i <;> fin_cases j <;> simp
+    · ext i j; fin_cases i <;> fin_cases j <;> simp
     · simp; ring
-  map_smul' t p := by
+  map_smul' s t := by
     refine Prod.ext ?_ (Prod.ext ?_ ?_)
-    · simp [mul_smul]
-    · simp [mul_smul]
+    · ext i j; fin_cases i <;> fin_cases j <;> simp
+    · ext i j; fin_cases i <;> fin_cases j <;> simp
     · simp; ring
 
-end OMA.S_mo_282398
+lemma f0_inj : Function.Injective f0 := by
+  intro s t h
+  have h1 := congrArg (fun p : Data => p.2.1) h
+  have h2 := congrArg (fun p : Data => p.2.2) h
+  have a := congrFun (congrFun h1 0) 0
+  have b := congrFun (congrFun h1 1) 1
+  have c := congrFun (congrFun h1 2) 2
+  simp [f0] at a b c h2
+  ext i; fin_cases i <;> simp [a, b, c, h2]
 
+lemma f1_inj : Function.Injective f1 := by
+  intro s t h
+  have a := congrFun (congrFun (congrArg (fun p : Data => p.1) h) 0) 0
+  have b := congrFun (congrFun (congrArg (fun p : Data => p.2.1) h) 0) 0
+  simp [f1] at a b
+  ext i; fin_cases i <;> simp [a, b]
+
+lemma smooth (mu : ℂ) (hmu : mu ^ 3 ≠ -1) (p q r : ℂ)
+    (h0 : p ^ 2 + mu * (q * r) = 0) (h1 : q ^ 2 + mu * (p * r) = 0)
+    (h2 : r ^ 2 + mu * (p * q) = 0) : p = 0 ∧ q = 0 ∧ r = 0 := by
+  have key : (mu ^ 3 + 1) * (p * q * r) ^ 2 = 0 := by
+    linear_combination (q ^ 2 * r ^ 2) * h0 - (mu * q * r) * r ^ 2 * h1 +
+      (mu ^ 2 * q * r * p * r) * h2
+  have hm : mu ^ 3 + 1 ≠ 0 := fun h => hmu (by linear_combination h)
+  have h3 : p * q * r = 0 := by simpa [hm] using key
+  rcases mul_eq_zero.1 h3 with h3 | h3
+  · rcases mul_eq_zero.1 h3 with h3 | h3 <;> subst h3 <;> simp_all
+  · subst h3; simp_all
+
+end OMA_Helpers
+
+open OMA_Helpers OMA.S_mo_282398 Matrix in
 theorem OMA.solution : type_of% @OMA.S_mo_282398.main := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro mu hmu x u _ hu h
-    obtain ⟨hx, _⟩ := h
-    apply hu
-    have a := congrFun hx 0
-    have b := congrFun hx 1
-    have c := congrFun hx 2
-    simp [OMA.S_mo_282398.Fx] at a b c
-    have prod : (u 0 * u 1 * u 2) ^ 2 * (1 + mu ^ 3) = 0 := by
-      have a' : u 0 ^ 2 = -(mu * (u 1 * u 2)) := by linear_combination a
-      have b' : u 1 ^ 2 = -(mu * (u 0 * u 2)) := by linear_combination b
-      have c' : u 2 ^ 2 = -(mu * (u 0 * u 1)) := by linear_combination c
-      have : u 0 ^ 2 * u 1 ^ 2 * u 2 ^ 2 = -(mu ^ 3 * (u 0 * u 1 * u 2) ^ 2) := by
-        rw [a', b', c']; ring
-      linear_combination this
-    have h1 : (1 : ℂ) + mu ^ 3 ≠ 0 := fun h => hmu (by linear_combination h)
-    have h0 : u 0 * u 1 * u 2 = 0 :=
-      pow_eq_zero_iff (two_ne_zero) |>.mp ((mul_eq_zero.mp prod).resolve_right h1)
-    have key : u 0 = 0 ∧ u 1 = 0 ∧ u 2 = 0 := by
-      rcases mul_eq_zero.mp h0 with h2 | h2
-      · rcases mul_eq_zero.mp h2 with h3 | h3
-        · have h4 : u 1 = 0 := by
-            have : u 1 ^ 2 = 0 := by simpa [h3] using b
-            exact pow_eq_zero_iff two_ne_zero |>.mp this
-          have h5 : u 2 = 0 := by
-            have : u 2 ^ 2 = 0 := by simpa [h3] using c
-            exact pow_eq_zero_iff two_ne_zero |>.mp this
-          exact ⟨h3, h4, h5⟩
-        · have h4 : u 0 = 0 := by
-            have : u 0 ^ 2 = 0 := by simpa [h3] using a
-            exact pow_eq_zero_iff two_ne_zero |>.mp this
-          have h5 : u 2 = 0 := by
-            have : u 2 ^ 2 = 0 := by simpa [h3] using c
-            exact pow_eq_zero_iff two_ne_zero |>.mp this
-          exact ⟨h4, h3, h5⟩
-      · have h4 : u 0 = 0 := by
-          have : u 0 ^ 2 = 0 := by simpa [h2] using a
-          exact pow_eq_zero_iff two_ne_zero |>.mp this
-        have h5 : u 1 = 0 := by
-          have : u 1 ^ 2 = 0 := by simpa [h2] using b
-          exact pow_eq_zero_iff two_ne_zero |>.mp this
-        exact ⟨h4, h5, h2⟩
-    funext i
-    fin_cases i
-    · exact key.1
-    · exact key.2.1
-    · exact key.2.2
-  · refine ⟨LinearMap.range OMA.S_mo_282398.f0, ?_, ?_⟩
-    · rintro ⟨A, B, c⟩
-      constructor
-      · rintro ⟨⟨b, c'⟩, hp⟩ x u
-        rw [← hp]
-        simp [OMA.S_mo_282398.f0, OMA.S_mo_282398.D, OMA.S_mo_282398.F, OMA.S_mo_282398.Fx,
-          OMA.S_mo_282398.Fu, Matrix.mulVec_diagonal, dotProduct, Fin.sum_univ_three]
-        ring
-      · intro h
-        have s := OMA.S_mo_282398.sol0 A B c h
-        refine ⟨(fun i => B i i, c), ?_⟩
-        refine Prod.ext ?_ (Prod.ext ?_ rfl)
-        · ext i j
-          fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_282398.f0, s]
-        · ext i j
-          fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_282398.f0, s]
-    · rw [LinearMap.finrank_range_of_inj]
-      · simp
-      · intro p q h
-        have h2 := congrArg (fun z : OMA.S_mo_282398.Data => z.2.1) h
-        have h3 := congrArg (fun z : OMA.S_mo_282398.Data => z.2.2) h
-        exact Prod.ext (Matrix.diagonal_injective h2) h3
-  · refine ⟨LinearMap.range OMA.S_mo_282398.f1, ?_, ?_⟩
-    · rintro ⟨A, B, c⟩
-      constructor
-      · rintro ⟨⟨a, b⟩, hp⟩ x u
-        rw [← hp]
-        simp [OMA.S_mo_282398.f1, OMA.S_mo_282398.D, OMA.S_mo_282398.F, OMA.S_mo_282398.Fx,
-          OMA.S_mo_282398.Fu, Matrix.smul_mulVec, dotProduct, Fin.sum_univ_three]
-        ring
-      · intro h
-        have s := OMA.S_mo_282398.sol1 A B c h
-        refine ⟨(A 0 0, B 0 0), ?_⟩
-        refine Prod.ext ?_ (Prod.ext ?_ ?_)
-        · ext i j
-          fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_282398.f1, s]
-        · ext i j
-          fin_cases i <;> fin_cases j <;> simp [OMA.S_mo_282398.f1, s]
-        · simp [OMA.S_mo_282398.f1, s]
-    · rw [LinearMap.finrank_range_of_inj]
-      · simp
-      · intro p q h
-        have h1 := congrArg (fun z : OMA.S_mo_282398.Data => z.1 0 0) h
-        have h2 := congrArg (fun z : OMA.S_mo_282398.Data => z.2.1 0 0) h
-        simp [OMA.S_mo_282398.f1] at h1 h2
-        exact Prod.ext h1 h2
+  refine ⟨?_, ⟨LinearMap.range f0, ?_, ?_⟩, ⟨LinearMap.range f1, ?_, ?_⟩⟩
+  · rintro mu hmu x u - hu ⟨h, -⟩
+    have h0 := congrFun h 0
+    have h1 := congrFun h 1
+    have h2 := congrFun h 2
+    simp [Fx] at h0 h1 h2
+    obtain ⟨a, b, c⟩ := smooth mu hmu _ _ _ h0 h1 h2
+    exact hu (by ext i; fin_cases i <;> simp [a, b, c])
+  · rintro ⟨A, B, c⟩
+    constructor
+    · rintro ⟨t, ht⟩ x u
+      rw [← ht]
+      simp [f0, D, F, Fx, Fu, Matrix.mulVec, dotProduct, Fin.sum_univ_three]
+      ring
+    · intro h
+      have H := ext_iff' 0 A B c h
+      refine ⟨![B 0 0, B 1 1, B 2 2, c], ?_⟩
+      have a1 := H 1 0 0 1 0 0
+      have a2 := H 1 0 0 0 1 0
+      have a3 := H 1 0 0 0 0 1
+      have a4 := H 1 0 0 1 1 0
+      have a5 := H 1 0 0 1 0 1
+      have b1 := H 0 1 0 1 0 0
+      have b2 := H 0 1 0 0 1 0
+      have b3 := H 0 1 0 0 0 1
+      have b4 := H 0 1 0 1 1 0
+      have b5 := H 0 1 0 0 1 1
+      have c1 := H 0 0 1 1 0 0
+      have c2 := H 0 0 1 0 1 0
+      have c3 := H 0 0 1 0 0 1
+      have c4 := H 0 0 1 1 0 1
+      have c5 := H 0 0 1 0 1 1
+      clear H h
+      ring_nf at a1 a2 a3 a4 a5 b1 b2 b3 b4 b5 c1 c2 c3 c4 c5
+      refine Prod.ext ?_ (Prod.ext ?_ ?_)
+      · ext i j; fin_cases i <;> fin_cases j <;> simp [f0] <;> grind
+      · ext i j; fin_cases i <;> fin_cases j <;> simp [f0] <;> grind
+      · simp [f0]
+  · rw [LinearMap.finrank_range_of_inj f0_inj]; simp
+  · rintro ⟨A, B, c⟩
+    constructor
+    · rintro ⟨t, ht⟩ x u
+      rw [← ht]
+      simp [f1, D, F, Fx, Fu, Matrix.mulVec, dotProduct, Fin.sum_univ_three]
+      ring
+    · intro h
+      have H := ext_iff' 1 A B c h
+      refine ⟨![A 0 0, B 0 0], ?_⟩
+      have a1 := H 1 0 0 1 0 0
+      have a2 := H 1 0 0 0 1 0
+      have a3 := H 1 0 0 0 0 1
+      have a4 := H 1 0 0 1 1 0
+      have a5 := H 1 0 0 1 0 1
+      have a6 := H 1 0 0 0 1 1
+      have b1 := H 0 1 0 1 0 0
+      have b2 := H 0 1 0 0 1 0
+      have b3 := H 0 1 0 0 0 1
+      have b4 := H 0 1 0 1 1 0
+      have b5 := H 0 1 0 0 1 1
+      have b6 := H 0 1 0 1 0 1
+      have c1 := H 0 0 1 1 0 0
+      have c2 := H 0 0 1 0 1 0
+      have c3 := H 0 0 1 0 0 1
+      have c4 := H 0 0 1 1 0 1
+      have c5 := H 0 0 1 0 1 1
+      have c6 := H 0 0 1 1 1 0
+      clear H h
+      ring_nf at a1 a2 a3 a4 a5 a6 b1 b2 b3 b4 b5 b6 c1 c2 c3 c4 c5 c6
+      refine Prod.ext ?_ (Prod.ext ?_ ?_)
+      · ext i j; fin_cases i <;> fin_cases j <;> simp [f1] <;> grind
+      · ext i j; fin_cases i <;> fin_cases j <;> simp [f1] <;> grind
+      · simp [f1]; grind
+  · rw [LinearMap.finrank_range_of_inj f1_inj]; simp

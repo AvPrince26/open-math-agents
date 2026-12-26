@@ -101,7 +101,8 @@ def prepared(sending):
 
 def channel_block():
     env = os.environ
-    if (env.get("OMA_SUBMIT") or env.get("OMA_PREVIEW_KEY") or
+    # (OMA_SUBMIT=pr names the pull request channel itself: tools/oma.sh sends to the site by default since 25 December)
+    if (env.get("OMA_SUBMIT", "pr") not in ("", "pr") or env.get("OMA_PREVIEW_KEY") or
             env.get("OMA_SITE", "https://lefttosolve.com") != "https://lefttosolve.com" or
             env.get("GH_HOST", "github.com") != "github.com"):
         return "site, preview or uncertain channel"
@@ -225,6 +226,8 @@ def github(versions, batch):
 
 
 def report(public):
+    if (BATCH / "aside").is_dir():
+        print("Check .oma/batch/aside/ for private set-aside copies. These are not delivery records.")
     versions, blocked = records()
     try:
         verdict = read(".oma/verdict.json")

@@ -11,163 +11,105 @@ Theorem 3.1, https://arxiv.org/pdf/math/9907061#page=5.
 We also check unconditional convergence over ℕ × ℕ of the product of quotients.
 The numerator may have zero factors. All divisions of limits use nonvanishing
 of the denominator product, proved separately by absolute convergence.
+The periods τ, σ are taken in the upper half-plane, which carries the
+positivity of their imaginary parts.
 -/
 
 namespace GammaGrid
 
 noncomputable section
 
-def e (z : ℂ) := Complex.exp (2 * Real.pi * Complex.I * z)
-def term (z τ σ : ℂ) (i : ℕ × ℕ) := 1 - e (i.1 * τ + i.2 * σ + z)
-def line (z σ : ℂ) (k : ℕ) := 1 - e (k * σ + z)
-def grid (z τ σ : ℂ) := ∏' i, term z τ σ i
-def row (z σ : ℂ) := ∏' k, line z σ k
-def regular (z τ σ : ℂ) : Prop := ∀ j k : ℕ, e (j * τ + k * σ + z) ≠ 1
-def ratio (z τ σ : ℂ) (i : ℕ × ℕ) : ℂ :=
+variable (z τ σ : ℂ)
+
+def e := Complex.exp (2 * Real.pi * Complex.I * z)
+def term (i : ℕ × ℕ) := 1 - e (i.1 * τ + i.2 * σ + z)
+def line (k : ℕ) := 1 - e (k * σ + z)
+def grid := ∏' i, term z τ σ i
+def row := ∏' k, line z σ k
+def regular := ∀ j k : ℕ, e (j * τ + k * σ + z) ≠ 1
+def ratio (i : ℕ × ℕ) :=
     (1 - e (((i.1 + 1 : ℕ) : ℂ) * τ + ((i.2 + 1 : ℕ) : ℂ) * σ - z)) / term z τ σ i
-def elliptic (z τ σ : ℂ) := ∏' i, ratio z τ σ i
-def theta (z σ : ℂ) := ∏' k : ℕ, line z σ k * (1 - e (((k + 1 : ℕ) : ℂ) * σ - z))
+def elliptic := ∏' i, ratio z τ σ i
+def theta := ∏' k, line z σ k * (1 - e (((k + 1 : ℕ) : ℂ) * σ - z))
 
-lemma contract {τ : ℂ} (h : 0 < τ.im) : ‖e τ‖ < 1 := by
-  rw [e,Complex.norm_exp,Real.exp_lt_one_iff]
-  simp [Complex.mul_re,Complex.mul_im]
-  nlinarith [mul_pos Real.pi_pos h]
+end
 
-lemma multiple (z : ℂ) (j : ℕ) : e (j * z) = e z ^ j := by
-  unfold e
-  rw [← Complex.exp_nat_mul]
-  congr 1
-  ring
+variable {z w : ℂ} {τ σ : UpperHalfPlane}
 
-lemma add (z w : ℂ) : e (z+w) = e z * e w := by
-  simp only [e,mul_add,Complex.exp_add]
+lemma geo : Summable (‖e τ‖ ^ ·) :=
+  summable_geometric_of_lt_one (norm_nonneg _) τ.norm_exp_two_pi_I_lt_one
 
-lemma plus_one (z : ℂ) : e (z+1) = e z := by
-  rw [add,show e 1 = 1 by rw [e,mul_one,Complex.exp_two_pi_mul_I],mul_one]
+lemma multiple (j : ℕ) : e (j * z) = e z ^ j := by
+  rw [e, e, ← Complex.exp_nat_mul]
+  ring_nf
 
-lemma minus_one (z : ℂ) : e (z-1) = e z := by
-  simpa only [sub_add_cancel] using (plus_one (z-1)).symm
+lemma add : e (z + w) = e z * e w := by
+  simp [e, mul_add, Complex.exp_add]
 
-lemma row_ok {σ : ℂ} (hσ : 0 < σ.im) (z : ℂ) : Multipliable (line z σ) := by
-  unfold line
+lemma row_ok : HasProd (line z σ) (row z σ) := by
+  unfold line row
   simp only [sub_eq_add_neg]
-  apply multipliable_one_add_of_summable
-  simpa only [add,multiple,norm_neg,norm_mul,norm_pow] using
-    (summable_geometric_of_lt_one (norm_nonneg (e σ)) (contract hσ)).mul_right ‖e z‖
+  exact (multipliable_one_add_of_summable
+    (by simpa [add, multiple] using (@geo σ).mul_right ‖e z‖)).hasProd
 
-lemma abs_grid {τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (z : ℂ) :
-    Summable fun i : ℕ × ℕ => ‖-e (i.1 * τ + i.2 * σ + z)‖ := by
-  have a := summable_geometric_of_lt_one (norm_nonneg (e τ)) (contract hτ)
-  have b := summable_geometric_of_lt_one (norm_nonneg (e σ)) (contract hσ)
-  have h := a.mul_of_nonneg b (fun j => pow_nonneg (norm_nonneg _) j)
-    (fun k => pow_nonneg (norm_nonneg _) k)
-  simpa only [add,multiple,norm_neg,norm_mul,norm_pow] using h.mul_right ‖e z‖
+lemma abs_grid : Summable fun i : ℕ × ℕ => ‖-e (i.1 * τ + i.2 * σ + z)‖ := by
+  simpa [add, multiple] using ((@geo τ).mul_of_nonneg (@geo σ)
+    (fun _ => pow_nonneg (norm_nonneg _) _) fun _ => pow_nonneg (norm_nonneg _) _).mul_right ‖e z‖
 
-lemma grid_ok {τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (z : ℂ) :
-    Multipliable (term z τ σ) := by
-  unfold term
+lemma grid_ok : HasProd (term z τ σ) (grid z τ σ) ∧ (regular z τ σ → grid z τ σ ≠ 0) := by
+  unfold term grid
   simp only [sub_eq_add_neg]
-  exact multipliable_one_add_of_summable (abs_grid hτ hσ z)
-
-lemma nz {z τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (hz : regular z τ σ) :
-    grid z τ σ ≠ 0 := by
-  unfold grid term
-  simp only [sub_eq_add_neg]
-  apply tprod_one_add_ne_zero_of_summable _ (abs_grid hτ hσ z)
-  intro i
-  rw [← sub_eq_add_neg]
-  exact sub_ne_zero.mpr (hz i.1 i.2).symm
+  exact ⟨(multipliable_one_add_of_summable abs_grid).hasProd,
+    fun hz => tprod_one_add_ne_zero_of_summable (fun _ => mt add_neg_eq_zero.1 (hz _ _).symm) abs_grid⟩
 
 /-- Separate exactly the first row. No division at a zero of a numerator. -/
 def splitRow : (ℕ ⊕ ℕ × ℕ) ≃ ℕ × ℕ where
-  toFun := Sum.elim (fun k => (0,k)) (fun i => (i.1+1,i.2))
+  toFun := Sum.elim (0, ·) (Prod.map (· + 1) id)
   invFun := fun
-    | (0,k) => .inl k
-    | (j+1,k) => .inr (j,k)
-  left_inv := by rintro (k|⟨j,k⟩) <;> rfl
-  right_inv := by rintro ⟨_|j,k⟩ <;> rfl
+    | (0, k) => .inl k
+    | (j + 1, k) => .inr (j, k)
+  left_inv := by rintro (_ | _) <;> rfl
+  right_inv := by rintro ⟨_ | _, _⟩ <;> rfl
 
-lemma split_grid {τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (z : ℂ) :
-    grid z τ σ = row z σ * grid (z+τ) τ σ := by
-  let f := term z τ σ ∘ splitRow
-  have l : f ∘ Sum.inl = line z σ := by
-    funext k
-    change term z τ σ (0,k) = _
-    simp [term,line]
-  have r : f ∘ Sum.inr = term (z+τ) τ σ := by
-    funext i
-    change term z τ σ (i.1+1,i.2) = _
-    simp only [term,Nat.cast_add,Nat.cast_one]
-    ring_nf
-  have a : Multipliable (f ∘ Sum.inl) := l.symm ▸ row_ok hσ z
-  have b : Multipliable (f ∘ Sum.inr) := r.symm ▸ grid_ok hτ hσ (z+τ)
-  rw [grid,← splitRow.tprod_eq]
-  change ∏' i, f i = _
-  rw [Multipliable.tprod_sum a b]
-  change (∏' k, (f ∘ Sum.inl) k) * (∏' i, (f ∘ Sum.inr) i) = _
-  rw [l,r]
+lemma split_grid (z : ℂ) : grid z τ σ = row z σ * grid (z + τ) τ σ := by
+  have l : (term z τ σ ∘ splitRow) ∘ Sum.inl = line z σ :=
+    funext fun k => by simp [term, line, splitRow]
+  have r : (term z τ σ ∘ splitRow) ∘ Sum.inr = term (z + τ) τ σ :=
+    funext fun i => by simp [term, splitRow]; ring_nf
+  exact (splitRow.hasProd_iff.1 ((l ▸ row_ok).sum (r ▸ grid_ok.1))).tprod_eq
+
+lemma split_theta : theta z σ = row z σ * row (σ - z) σ :=
+  .trans (tprod_congr fun _ => by push_cast [line]; ring_nf) (row_ok.mul row_ok).tprod_eq
+
+lemma quotient (hz : grid z τ σ ≠ 0) :
+    HasProd (ratio z τ σ) (grid (τ + σ - z) τ σ / grid z τ σ) := by
+  convert grid_ok.1.div₀ grid_ok.1 hz using 1
   rfl
+  funext i
+  push_cast [ratio, term]
+  ring_nf
 
-lemma split_theta {σ : ℂ} (hσ : 0 < σ.im) (z : ℂ) :
-    theta z σ = row z σ * row (σ-z) σ := by
-  have eq : (fun k : ℕ => 1 - e (((k+1:ℕ):ℂ)*σ-z)) = line (σ-z) σ := by
-    funext k
-    simp only [line,Nat.cast_add,Nat.cast_one]
-    ring_nf
-  unfold theta
-  simp_rw [fun k => congrFun eq k]
-  exact (row_ok hσ z).tprod_mul (row_ok hσ (σ-z))
+lemma symm {τ σ : ℂ} : elliptic z τ σ = elliptic z σ τ :=
+  ((Equiv.prodComm ℕ ℕ).tprod_eq _).symm.trans (tprod_congr fun _ => by simp [ratio, term, add_comm])
 
-lemma quotient {z τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (hz : regular z τ σ) :
-    HasProd (ratio z τ σ) (grid (τ+σ-z) τ σ / grid z τ σ) := by
-  have eq : ratio z τ σ = fun i => term (τ+σ-z) τ σ i / term z τ σ i := by
-    funext i
-    simp only [ratio,term,Nat.cast_add,Nat.cast_one]
-    ring_nf
-  rw [eq]
-  exact (grid_ok hτ hσ _).hasProd.div₀ (grid_ok hτ hσ _).hasProd (nz hτ hσ hz)
+lemma periodic {τ σ : ℂ} : elliptic (z + 1) τ σ = elliptic z τ σ :=
+  tprod_congr fun _ => by simp [ratio, term, e, mul_add, mul_sub, Complex.exp_add, Complex.exp_sub]
 
-lemma symm (z τ σ : ℂ) : elliptic z τ σ = elliptic z σ τ := by
-  unfold elliptic
-  rw [← (Equiv.prodComm ℕ ℕ).tprod_eq (ratio z σ τ)]
-  exact tprod_congr fun i => by simp [ratio,term,add_comm]
+lemma shift (hz : regular z τ σ) : elliptic (z + τ) τ σ = theta z σ * elliptic z τ σ := by
+  have h := split_grid z ▸ grid_ok.2 hz
+  rw [elliptic, elliptic, (quotient (right_ne_zero_of_mul h)).tprod_eq, (quotient (grid_ok.2 hz)).tprod_eq,
+    split_theta, split_grid z, split_grid _, ← mul_div_assoc, div_eq_div_iff (right_ne_zero_of_mul h) h]
+  ring_nf
 
-lemma periodic (z τ σ : ℂ) : elliptic (z+1) τ σ = elliptic z τ σ := by
-  unfold elliptic
-  apply tprod_congr
-  intro i
-  simp only [ratio,term,← sub_sub,minus_one,← add_assoc,plus_one]
+lemma shift₂ (hz : regular z τ σ) : elliptic (z + σ) τ σ = theta z τ * elliptic z τ σ := by
+  have : regular z σ τ := fun j k => by simpa [add_comm] using hz k j
+  rw [symm, shift this, symm]
 
-lemma shift {z τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (hz : regular z τ σ) :
-    elliptic (z+τ) τ σ = theta z σ * elliptic z τ σ := by
-  have hz' : regular (z+τ) τ σ := by
-    intro j k
-    rw [show (j:ℂ)*τ + k*σ + (z+τ) = ((j+1:ℕ):ℂ)*τ + k*σ + z by push_cast; ring]
-    exact hz (j+1) k
-  rw [elliptic,elliptic,(quotient hτ hσ hz').tprod_eq,(quotient hτ hσ hz).tprod_eq,
-      split_theta hσ,
-      show τ+σ-(z+τ) = σ-z by ring,split_grid hτ hσ (σ-z),
-      show σ-z+τ = τ+σ-z by ring]
-  rw [← mul_div_assoc]
-  apply (div_eq_div_iff (nz hτ hσ hz') (nz hτ hσ hz)).mpr
-  rw [split_grid hτ hσ z]
-  ring
-
-lemma shift₂ {z τ σ : ℂ} (hτ : 0 < τ.im) (hσ : 0 < σ.im) (hz : regular z τ σ) :
-    elliptic (z+σ) τ σ = theta z τ * elliptic z τ σ := by
-  have ht : regular z σ τ := by
-    intro j k
-    rw [add_comm ((j:ℂ)*σ) ((k:ℂ)*τ)]
-    exact hz k j
-  rw [symm (z+σ) τ σ,shift hσ hτ ht,symm z σ τ]
-
-end
 end GammaGrid
-
-open GammaGrid
 
 theorem OMA.solution : type_of% @OMA.S_mo_354918.main := by
   intro z τ σ hτ hσ hz
-  have h : regular z τ σ := hz
-  exact ⟨(quotient hτ hσ h).multipliable,GammaGrid.symm z τ σ,periodic z τ σ,
-    shift hτ hσ h,shift₂ hτ hσ h⟩
+  lift τ to UpperHalfPlane using hτ
+  lift σ to UpperHalfPlane using hσ
+  exact ⟨(GammaGrid.quotient (GammaGrid.grid_ok.2 hz)).multipliable, GammaGrid.symm, GammaGrid.periodic,
+    GammaGrid.shift hz, GammaGrid.shift₂ hz⟩

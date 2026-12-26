@@ -1,83 +1,59 @@
 import OMAStatements.S_mo_418169
+import Mathlib
 
-open OMA.S_mo_418169
+theorem OMA_Helpers.snd_lh (G X : Type) [TopologicalSpace G] [DiscreteTopology G]
+    [TopologicalSpace X] : IsLocalHomeomorph (fun a : G × X => a.2) := by
+  rw [isLocalHomeomorph_iff_isOpenEmbedding_restrict]
+  rintro ⟨g, x⟩
+  have ho : IsOpen (({g} : Set G) ×ˢ (Set.univ : Set X)) := (isOpen_discrete _).prod isOpen_univ
+  refine ⟨_, ho.mem_nhds (by simp), ?_⟩
+  refine Topology.IsOpenEmbedding.of_continuous_injective_isOpenMap
+    (continuous_snd.comp continuous_subtype_val) ?_ (isOpenMap_snd.comp ho.isOpenMap_subtype_val)
+  rintro ⟨⟨a, b⟩, h1⟩ ⟨⟨c, d⟩, h2⟩ h
+  have h3 : a = g := h1.1
+  have h4 : c = g := h2.1
+  have h5 : b = d := h
+  subst h3 h4 h5
+  rfl
 
 theorem OMA.solution : type_of% @OMA.S_mo_418169.main := by
   refine ⟨?_, ?_⟩
   · intro G X _ _ _ _ _ _ _ _
-    have hs : IsLocalHomeomorph (fun a : G × X => a.2) := by
-      refine IsLocalHomeomorph.mk _ (fun a => ?_)
-      have hopen : IsOpen (({a.1} : Set G) ×ˢ (Set.univ : Set X)) :=
-        (isOpen_discrete _).prod isOpen_univ
-      refine ⟨{ toFun := fun b => b.2, invFun := fun x => (a.1, x),
-                source := ({a.1} : Set G) ×ˢ Set.univ, target := Set.univ,
-                map_source' := fun _ _ => trivial,
-                map_target' := fun x _ => ⟨rfl, trivial⟩,
-                left_inv' := ?_, right_inv' := fun _ _ => rfl,
-                open_source := hopen, open_target := isOpen_univ,
-                continuousOn_toFun := continuous_snd.continuousOn,
-                continuousOn_invFun := (continuous_const.prodMk continuous_id).continuousOn },
-              ⟨rfl, trivial⟩, fun _ _ => rfl⟩
-      rintro ⟨g, x⟩ ⟨hg, -⟩
-      have : g = a.1 := hg
-      subst this; rfl
-    have hshear : Continuous (fun a : G × X => (a.1, a.1 • a.2)) := by
-      have : Continuous (fun a : G × X => a.1 • a.2) :=
-        continuous_prod_of_discrete_left.2 (fun g => continuous_const_smul g)
-      exact continuous_fst.prodMk this
-    have hshear' : Continuous (fun a : G × X => (a.1, a.1⁻¹ • a.2)) := by
-      have : Continuous (fun a : G × X => a.1⁻¹ • a.2) :=
-        continuous_prod_of_discrete_left.2 (fun g => continuous_const_smul g⁻¹)
-      exact continuous_fst.prodMk this
+    have hc : Continuous (fun a : G × X => a.1 • a.2) :=
+      continuous_prod_of_discrete_left.2 fun g => continuous_const_smul g
+    have hc' : Continuous (fun a : G × X => a.1⁻¹ • a.2) :=
+      continuous_prod_of_discrete_left.2 fun g => continuous_const_smul g⁻¹
     let e : G × X ≃ₜ G × X :=
       { toFun := fun a => (a.1, a.1 • a.2)
         invFun := fun a => (a.1, a.1⁻¹ • a.2)
         left_inv := fun a => by simp
         right_inv := fun a => by simp
-        continuous_toFun := hshear
-        continuous_invFun := hshear' }
-    have ht : IsLocalHomeomorph (fun a : G × X => a.1 • a.2) := by
-      have := hs.comp e.isLocalHomeomorph
-      exact this
-    have hfin : ∀ z : X × X, {a : G × X | (a.2, a.1 • a.2) = z}.Finite := by
-      intro z
-      refine (Set.finite_range (fun g : G => (g, z.1))).subset ?_
-      rintro ⟨g, x⟩ h
-      exact ⟨g, by rw [← h]⟩
-    refine ⟨hs, ht, ?_, hfin, fun x => inferInstance⟩
-    have hc : Continuous (fun a : G × X => (a.2, a.1 • a.2)) :=
-      continuous_snd.prodMk (continuous_snd.comp hshear)
-    rw [isProperMap_iff_isClosedMap_and_compact_fibers]
-    refine ⟨hc, ?_, fun z => (hfin z).isCompact⟩
-    intro C hC
-    have : (fun a : G × X => (a.2, a.1 • a.2)) '' C =
-        ⋃ g : G, {z : X × X | z.2 = g • z.1 ∧ (g, z.1) ∈ C} := by
-      ext z
-      simp only [Set.mem_image, Set.mem_iUnion, Set.mem_setOf_eq]
-      constructor
-      · rintro ⟨⟨g, x⟩, h, rfl⟩
-        exact ⟨g, rfl, h⟩
-      · rintro ⟨g, h1, h2⟩
-        exact ⟨(g, z.1), h2, Prod.ext rfl h1.symm⟩
-    rw [this]
-    refine isClosed_iUnion_of_finite (fun g => ?_)
-    exact (isClosed_eq continuous_snd (continuous_fst.const_smul g)).inter
-      (hC.preimage (continuous_const.prodMk continuous_fst))
+        continuous_toFun := continuous_fst.prodMk hc
+        continuous_invFun := continuous_fst.prodMk hc' }
+    refine ⟨OMA_Helpers.snd_lh G X, (OMA_Helpers.snd_lh G X).comp e.isLocalHomeomorph, ?_, ?_, ?_⟩
+    · exact isProperMap_of_comp_of_t2 (continuous_snd.prodMk hc) continuous_fst
+        (isProperMap_snd_of_compactSpace (X := G) (Y := X))
+    · intro z
+      refine Set.Finite.of_finite_image (f := Prod.fst) (Set.toFinite _) ?_
+      rintro ⟨a, b⟩ h1 ⟨c, d⟩ h2 h
+      have h3 : b = z.1 := congrArg Prod.fst h1
+      have h4 : d = z.1 := congrArg Prod.fst h2
+      exact Prod.ext h (h3.trans h4.symm)
+    · intro x
+      infer_instance
   · intro R X _ _ s t hs hp x y
     have hK : IsCompact {r : R | s r = x ∧ t r = y} := by
       have := hp.isCompact_preimage (isCompact_singleton (x := (x, y)))
-      have h2 : (fun r => (s r, t r)) ⁻¹' {(x, y)} = {r : R | s r = x ∧ t r = y} := by
-        ext r; simp [Prod.ext_iff]
-      rwa [h2] at this
-    refine hK.finite ?_
-    rw [isDiscrete_iff_discreteTopology, discreteTopology_subtype_iff']
-    rintro r ⟨hr, hr'⟩
-    obtain ⟨e, hre, he⟩ := hs r
-    refine ⟨e.source, e.open_source, ?_⟩
-    ext q
-    constructor
-    · rintro ⟨hq, hq1, -⟩
-      have : e q = e r := by rw [← he]; rw [hq1, hr]
-      exact e.injOn hq hre this
-    · rintro rfl
-      exact ⟨hre, hr, hr'⟩
+      convert this using 1
+      ext r
+      simp
+    have hU : ∀ r : R, ∃ U ∈ nhds r, Set.InjOn s U := by
+      intro r
+      obtain ⟨U, hU, h⟩ := isLocalHomeomorph_iff_isOpenEmbedding_restrict.1 hs r
+      exact ⟨U, hU, Set.injOn_iff_injective.2 h.injective⟩
+    choose U hU hinj using hU
+    obtain ⟨F, hF, hcov⟩ := hK.elim_nhds_subcover U fun r _ => hU r
+    refine F.finite_toSet.subset fun r hr => ?_
+    obtain ⟨q, hq, hrq⟩ := Set.mem_iUnion₂.1 (hcov hr)
+    have : r = q := hinj q hrq (mem_of_mem_nhds (hU q)) (hr.1.trans (hF q hq).1.symm)
+    exact this ▸ hq

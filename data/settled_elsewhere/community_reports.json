@@ -9030,6 +9030,50 @@
     "CydeWeys",
     "jswiergo"
    ]
+  },
+  "arxiv-2112.11523": {
+   "reason": "Community review (issue 199521): The statement in `statements/arxiv-2112.11523.lean` formalizes a theorem already proved in Assaf Naor's source paper `arXiv:2112.11523` itself. Source: https://arxiv.org/abs/2112.11523 Verbatim source excerpt (confirmed via web search): - \"In the reverse direction, we prove that every $n$-dimensional normed space $X$ satisfies $e(X)\\ge n^c$, where $c0$ is a universal constant.\" `statements/arxiv-2112.11523.lean` states `∃ c : ℝ, 0 c ∧ ∀ (n : ℕ) (X : Type) ..., Module.finrank ℝ X = n → (n : ℝ) ^ c ≤ extModulus X`, which is that proved result rather than the paper's open isomorphic reverse isoperimetry conjecture. Statement: https://github.com/lefttosolve2/open-math-agents/blob/main/statements/arxiv-2112.11523.lean Proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/arxiv-2112.11523.lean",
+   "source": "https://arxiv.org/abs/2112.11523",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/199521",
+   "date": "2026-12-26",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "Cameron-Lyons",
+    "mradon1337"
+   ]
+  },
+  "Erdos10.erdos_10.variants.gallagher": {
+   "reason": "Community review (issue 162824): **The formal target** (`FormalConjectures/ErdosProblems/10.lean:74`, upstream commit 9097e2f): [code] with `sumPrimeAndTwoPows k = { p + (pows.map (2 ^ ·)).sum | (p : ℕ) (pows : Multiset ℕ) (_ : p.Prime) (_ : pows.card ≤ k) }` (`10.lean:41-43`). **The source theorem.** P. X. Gallagher, *Primes and powers of 2*, **Inventiones Mathematicae 29 (1975), 125–142**, DOI [`10.1007/BF01390190`](https://doi.org/10.1007/BF01390190) (Crossref record: author P. X. Gallagher, Invent. Math., vol. 29, pp. 125–142, June 1975). The result is quoted verbatim by the problem source, erdosproblems.com/10: \"Gallagher [Ga75] has shown that for any ε 0 there exists k(ε) such that the set of integers which are the sum of a prime and at most k(ε) many powers of 2 has lower density at least 1 − ε.\" and by the docstring of the target itself (`10.lean:66-72`, reference line \"Ref: Gallagher, P. X., *Primes and powers of 2*\"). The Lean statement is this sentence with no weakening and no strengthening: same quantifier order (`∀ ε0, ∃ k`), same set, same `lowerDensity` conclusion. **Machine-checked corroboration.** Palomar registry entry `PALOMAR-2026-11-15-000003`, \"Primes and powers of 2: Gallagher's mean square…",
+   "source": "https://doi.org/10.1007/BF01390190",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/162824",
+   "date": "2026-12-26",
+   "reporter": "cappuch",
+   "confirmed_by": [
+    "drdedge",
+    "nlhoahiep"
+   ]
+  },
+  "PoincareConjecture.poincare_conjecture.variants.smooth_dimension_four": {
+   "reason": "Community review (issue 195313): OpenAI’s December 4 release contains a Lean proof of the negation of this exact statement. Please record the published disproof for the smooth four-dimensional entry. [Problem page](https://lefttosolve.com/p/PoincareConjecture.poincare_conjecture.variants.smooth_dimension_four) · [Published proof, lines 71–79](https://github.com/openai/math/blob/231fff3d84657fd4e36282e32c099d048bbe6b68/lean/OAI/Geometry/SmoothPoincare.lean#L71-L79) The site quantifies over every `M : Type u` with a Hausdorff topology, a four-dimensional charted structure and a smooth manifold instance. It takes a homotopy equivalence to the unit sphere in ℝ⁵ and concludes that a diffeomorphism to it exists. OpenAI’s `SmoothConjectureFor` has the same binders, model, sphere and conclusion. Its theorem `OAI.Geometry.SmoothPoincare.smooth_dimension_four_false : ¬ SmoothConjectureFor.{u} 4` negates that predicate at every universe level. [Site definition and declaration](https://github.com/google-deepmind/formal-conjectures/blob/9097e2f90e66d2f6244209cb1c07f7120d17ec53/FormalConjectures/Millennium/Poincare.lean#L81-L110) · [Release definition](https://github.com/openai/math/blob/231fff3d84657fd4e36282e32c099d048bbe6b68…",
+   "source": "https://lefttosolve.com/p/PoincareConjecture.poincare_conjecture.variants.smooth_dimension_four",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/195313",
+   "date": "2026-12-26",
+   "reporter": "thomas-gif44",
+   "confirmed_by": [
+    "drdedge",
+    "jswiergo"
+   ]
+  },
+  "oeis-a101349": {
+   "reason": "Community review (issue 200659): The statement is `∀ n ≥ 1, a n ≤ 1`, where `a n` counts the cubes `k³` strictly between `prime n` and `prime (n+1)`. As the statement's own docstring says, this is equivalent to the claim that every interval `(k³, (k+1)³)`, `k ≥ 1`, contains a prime. If two cubes `k³ l³` lay in one prime gap, then `(k³, (k+1)³) ⊆ (prime n, prime (n+1))` would contain no prime. That claim is now proved unconditionally in Lean: - **Riemann hypothesis.** It is proved in Lean 4 with only the standard axioms. The proof is Alpöge's, with Claude (https://alpo.ge/remark.pdf), formalized in https://github.com/lsernau/grh-lean (commit 72fead1, `grh-compact`, theorem `riemannHypothesis`). - **Schoenfeld's bound ⇔ RH.** Proved by Sutherland in https://github.com/AndrewVSutherland/schoenfeld-rh-lean (commit 0e52d7b). - **RH ⇒ a prime between consecutive cubes.** This is Caldwell–Cheng (2005), formalized several times: - https://github.com/ryankalfus/rh-mills-cubes-lean (RH as an explicit hypothesis); - https://github.com/okcd00/primes-between-cubes; - our assembly, which composes the two theorems above into an unconditional statement: `prime_between_consecutive_cubes (n : ℕ) (hn : 1 ≤ n) : ∃ p, p.Prime ∧ n ^ 3…",
+   "source": "https://alpo.ge/remark.pdf",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/200659",
+   "date": "2026-12-26",
+   "reporter": "StrahinjaStamenkovic",
+   "confirmed_by": [
+    "CydeWeys",
+    "mradon1337"
+   ]
   }
  }
 }

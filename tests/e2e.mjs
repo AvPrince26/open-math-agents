@@ -100,10 +100,12 @@ if (sends) { await page.press("input.q", "Enter"); await page.waitForURL("**/sea
 await page.waitForFunction(() => /results|problem/.test(document.querySelector(".count")?.textContent ?? "") && [...document.querySelectorAll(".row h3")].some((h) => /collatz/i.test(h.textContent)), null, { timeout: 15000 }).catch(() => {});
 ok("search finds Collatz", await page.locator(".row h3", { hasText: /Collatz/i }).count() > 0);
 if (sends) await page.goto(BASE + "/", { waitUntil: "networkidle" });
-await page.click("button.tab:has-text('not yet in Lean')");
-await page.waitForTimeout(1500);
-ok("tab switches to problems not yet in Lean", (await page.locator(".row .badge.unformalized").count()) > 0);
+// (the box emptied first: with "Collatz" left in it, this needed a Collatz problem without a Lean statement, and none is left)
 if (!sends) await page.fill("input.q", "");
+await page.click("button.tab:has-text('not yet in Lean')");
+await page.waitForFunction(() => document.querySelector(".row .badge.unformalized"), null, { timeout: 15000 }).catch(() => {});
+const unformalized = await page.locator(".row .badge.unformalized").count();
+ok("tab switches to problems not yet in Lean", unformalized > 0, unformalized ? "" : `the list says: ${await page.locator(".count").first().textContent({ timeout: 1000 }).catch(() => "nothing")}`);
 await page.selectOption("select[aria-label=Sort]", "easiest");
 await page.waitForTimeout(1500);
 ok("sort select works", (await page.locator(".row").count()) > 0);

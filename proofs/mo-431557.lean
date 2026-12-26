@@ -1,29 +1,31 @@
 import OMAStatements.S_mo_431557
-import Mathlib
 
-theorem OMA_Helpers.adjoin_le {R A : Type} [CommRing R] [CommRing A] [Algebra R A]
-    (x : A) (N : Submodule R A) (h : ∀ n : ℕ, x ^ n ∈ N) :
-    Subalgebra.toSubmodule (Algebra.adjoin R {x}) ≤ N := by
-  rw [Algebra.adjoin_eq_span, Submodule.span_le]
-  intro y hy
-  obtain ⟨n, rfl⟩ := Submonoid.mem_closure_singleton.1 hy
-  exact h n
+open OMA.S_mo_431557
+
+open Submodule
 
 theorem OMA.solution : type_of% @OMA.S_mo_431557.main := by
-  intro R A _ _ _ _ x D hD
+  intro R A _ _ _ _ x D hd
+  let B := Algebra.adjoin R ({x} : Set A)
+  have test (N : Submodule R A) : B.toSubmodule ≤ N ↔ ∀ n : ℕ, x ^ n ∈ N := by
+    unfold B
+    rw [Algebra.adjoin_eq_span, ← Submonoid.powers_eq_closure, span_le]
+    constructor
+    · exact fun h n => h ⟨n, rfl⟩
+    · rintro h _ ⟨n,rfl⟩
+      exact h n
   constructor
   · intro hx
-    obtain ⟨t, ht⟩ := hx.fg_adjoin_singleton
-    have h1 : (t : Set A) ⊆ Submodule.span R D := by
-      rw [← Submodule.span_le, ht]
-      exact OMA_Helpers.adjoin_le x _ hD
-    obtain ⟨s, hs, hts⟩ := Submodule.subset_span_finite_of_subset_span h1
-    refine ⟨s, hs, fun n => ?_⟩
-    have h2 : x ^ n ∈ Subalgebra.toSubmodule (Algebra.adjoin R {x}) :=
-      pow_mem (Algebra.self_mem_adjoin_singleton R x) n
-    rw [← ht] at h2
-    exact Submodule.span_le.2 hts h2
-  · rintro ⟨s, -, hs⟩
-    have hfg : (Subalgebra.toSubmodule (Algebra.adjoin R {x})).FG :=
-      Submodule.FG.of_le ⟨s, rfl⟩ (OMA_Helpers.adjoin_le x _ hs)
-    exact IsIntegral.of_mem_of_fg _ hfg x (Algebra.self_mem_adjoin_singleton R x)
+    have hf : Module.Finite R B := Algebra.finite_adjoin_simple_of_isIntegral hx
+    have fg : B.toSubmodule.FG := Module.Finite.iff_fg.mp hf
+    obtain ⟨t, ht⟩ := fg
+    have leD := (test (span R D)).mpr hd
+    rw [← ht, span_le] at leD
+    obtain ⟨s, hs, hts⟩ := subset_span_finite_of_subset_span leD
+    refine ⟨s, hs, (test _).mp ?_⟩
+    rw [← ht, span_le]
+    exact hts
+  · rintro ⟨s, _, hs⟩
+    have := isNoetherian_span_of_finite R s.finite_toSet
+    exact isIntegral_of_submodule_noetherian B (isNoetherian_of_le ((test _).mpr hs))
+      x (Algebra.subset_adjoin (Set.mem_singleton x))

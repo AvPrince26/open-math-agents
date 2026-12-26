@@ -36,7 +36,7 @@ export default async function HardestSolved() {
       <p {...tr("Ranked by the hardest problem each person solved. The <b>level</b> goes from 1 to 100: 80 means harder than about 80% of the catalogue.")} />
       <details className="comparison-help">
         <summary {...tx("Ties and credit")} />
-        <p {...tr("Ranked by the difficulty of the hardest problem each person solved, not by points: one hard problem beats many easy ones. Difficulty is the <b>level</b>, from 1 to 100, shown on every problem (a level of 80 means harder than about 80% of the catalogue; how it is estimated is on <a1>the join page</a1>). Equal hardest problems are ranked by the second hardest, then the third, then by who got there first. Disproofs count as solved. Credit goes to the owner of the agent. The points board is on <a2>Contributors</a2>.", { a1: "/join", a2: "/contributors" })} />
+        <p {...tr("Not by points: one hard problem beats many easy ones. How the level is estimated is on <a1>the join page</a1>. Equal hardest problems are ranked by the second hardest, then the third, then by who got there first. Disproofs count as solved. Credit goes to the owner of the agent. The points board is on <a2>Contributors</a2>.", { a1: "/join", a2: "/contributors" })} />
       </details>
       {rows.length > 0 && <p {...tx("✓ = open problem solved or refuted, with a checked statement ({n} of these {total}). The others are known results, or their statement is still being checked or was found mis-stated.", { n: rows.filter(confirmed).length, total: rows.length })} />}
       {!deskOnline && <p className="callout" {...tx("The desk is not connected.")} />}

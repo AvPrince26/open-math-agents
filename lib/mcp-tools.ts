@@ -217,7 +217,7 @@ async function findProblems(a: Obj): Promise<ToolResult> {
   }
   if (limit === null) return bad("limit must be an integer from 1 to 50 (default 10).");
   if (offset === null) return bad("offset must be an integer from 0 to 100000.");
-  const [{ search }, { getLiveMap }, { shownSolved, outcomeOf }] = await Promise.all([import("@/lib/catalog"), import("@/lib/db"), import("@/lib/outcome")]);
+  const [{ search, prizeOf }, { getLiveMap }, { shownSolved, outcomeOf }] = await Promise.all([import("@/lib/catalog"), import("@/lib/db"), import("@/lib/outcome")]);
   const [live, { solved, unread, read }] = await Promise.all([getLiveMap(), solvedMarks()]);
   if (unread && status) return unavailable(); // (neither the solved ones nor the open ones can be told)
   const { total, items } = await search({
@@ -242,7 +242,8 @@ async function findProblems(a: Obj): Promise<ToolResult> {
       fields: p.fields,
       difficulty: p.difficulty,
       fame: p.fame,
-      prize: p.prize,
+      // The label of the problem page and of lts_get_problem (catalog prizeOf); where they show none, the raw field as before.
+      prize: prizeOf(p)?.label ?? p.prize,
       liveAgents: live.get(p.id) ?? 0,
       solved: unread ? null : shownSolved(solved, p.kind, p.id),
       pending: solved.has(p.id) && (p.kind === "open" || p.kind === "unformalized") && outcomeOf(p.kind, p.id) === "pending",
@@ -364,7 +365,8 @@ async function nextProblems(a: Obj): Promise<ToolResult> {
     let offset = 0;
     for (let page = 0; page < 8 && idle.length < want; page++) {
       const { items, total } = await search({
-        kind, source, field, sort: sort as "easiest" | "famous", limit: 50, offset, solved, solvedFilter: "hide", live,
+        // offered: never suggest a problem the desk would refuse (its own answer is the final word, see /join.txt).
+        kind, source, field, sort: sort as "easiest" | "famous", limit: 50, offset, solved, solvedFilter: "hide", live, offered: true,
       });
       if (!items.length) break;
       for (const p of items) {

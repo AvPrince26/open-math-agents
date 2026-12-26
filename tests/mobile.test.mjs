@@ -25,6 +25,15 @@ test("zoom is never blocked", () => {
   assert.doesNotMatch(css, /touch-action:\s*none/);
 });
 
+test("a tap beside an open menu closes it and nothing else: a layer of the summary's own covers the page under the header", () => {
+  const at = css.indexOf(".nav .drop[open] > summary::before {"), rule = css.slice(at, css.indexOf("}", at));
+  assert.ok(at > 0);
+  for (const part of ['content: ""', "position: fixed", "left: 0; right: 0; top: 60px", "height: calc(100dvh - 60px)", "z-index: 30"]) assert.ok(rule.includes(part), part);
+  assert.ok(css.slice(css.lastIndexOf("@media", at), at).startsWith("@media (max-width: 760px) {")); // where the lists are fixed to the screen
+  assert.match(css, /\.top \.wrap \{[^}]*height: 60px/); // the header it starts under
+  assert.match(css, /\.drop \.menu \{[^}]*z-index: 40/); // the list stays above the layer
+});
+
 const src = read("lib/render.ts");
 const markLong = await import("data:text/javascript," + encodeURIComponent(stripTypeScriptTypes(src.slice(src.indexOf("const LONG"), src.indexOf(": html;", src.indexOf("const LONG")) + 7)))).then((m) => m.markLong);
 const tex = (s) => katex.renderToString(s, { output: "html", throwOnError: false });
@@ -68,7 +77,7 @@ const ELSEWHERE = {
   "/track": "app/live/queue/page.tsx", "/live/tokens": "components/ProblemTokens.tsx", "/contributors/hardest": "app/contributors/page.tsx", "/review": "app/contributors/page.tsx", "/compare": "components/WeekRanks.tsx", "/verify": "components/Credit.tsx",
   "/vote": "components/VoteHome.tsx", "/submit": "components/SubmitBand.tsx", "/proposed": "components/SubmitBand.tsx", "/propose": "app/papers/how/page.tsx",
   "/biology/challenges": "app/biology/page.tsx", "/biology/verify": "app/biology/page.tsx", "/physics/verify": "app/physics/page.tsx",
-  "/login": "components/Nav.tsx", "/login/forgot": "app/login/page.tsx", "/account/work": "components/Nav.tsx", "/account": "components/Nav.tsx", "/account/following": "components/WorkView.tsx",
+  "/refused": "lib/refusal.ts", "/login": "components/Nav.tsx", "/login/forgot": "app/login/page.tsx", "/account/work": "components/Nav.tsx", "/account": "components/Nav.tsx", "/account/following": "app/account/work/page.tsx",
 };
 const UNLINKED = ["/account/settings", "/account/email", "/login/reset", "/owner/proposals", "/owner/reports", "/owner/attempts", "/labs"]; // from a message, a redirect, or for the owner alone
 

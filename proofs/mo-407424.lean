@@ -5,85 +5,40 @@ namespace Cofinal
 open FirstOrder FirstOrder.Language FirstOrder.Language.Structure
 open Filter Set Cardinal OMA.S_mo_407424
 
-private lemma finite_lang : Finite Language.graph.Symbols := by
-  let c : Language.graph.Symbols := Sum.inr ⟨2,adj⟩
-  have h : ∀ s : Language.graph.Symbols, s = c := by
-    rintro (⟨n,f⟩|⟨n,r⟩)
-    · exact isEmptyElim f
-    cases r
-    rfl
-  exact Finite.of_surjective (fun _ : Unit => c) (fun s => ⟨(),(h s).symm⟩)
-
-private abbrev ltStr : Language.graph.Structure ℕ where
-  RelMap | .adj => fun x => x 0 < x 1
-
-private def R {M : Type} [Language.graph.Structure M] (x y : M) : Prop :=
-  RelMap adj ![x,y]
-
-private lemma prodRel (U : Ultrafilter ℕ) {M : ℕ → Type}
-    [∀ i, Language.graph.Structure (M i)] (x y : ∀ i, M i) :
-    R (x : (U : Filter ℕ).Product M) (y : (U : Filter ℕ).Product M) ↔
-      ∀ᶠ i in (U : Filter ℕ), R (x i) (y i) := by
-  let b : Fin 2 → ∀ i, M i := ![x,y]
-  have hb : ![(x : (U : Filter ℕ).Product M), (y : (U : Filter ℕ).Product M)] =
-      (fun j => (b j : (U : Filter ℕ).Product M)) := by
-    funext j
-    fin_cases j <;> rfl
-  unfold R
-  rw [hb]
-  refine (relMap_quotient_mk' ((U : Filter ℕ).productSetoid M) adj b).trans ?_
-  change (∀ᶠ i in (U : Filter ℕ), RelMap adj (fun j => b j i)) ↔ _
-  have hx (i : ℕ) : (fun j => b j i) = ![x i,y i] := by
-    funext j
-    fin_cases j <;> rfl
-  simp_rw [hx]
-
+/-- Representatives of the ultrapower of `(ℕ, <)` inside the `V`-side
+structures. Relations are transported as vectors, so only one vector
+identity is checked by cases. -/
 private lemma representatives {U V : Ultrafilter ℕ} (h : Below U V) :
-    ∃ (M : ℕ → Type) (r : ∀ i, M i → M i → Prop)
-        (F : (ℕ → ℕ) → ∀ i, M i),
+    ∃ (M : ℕ → Type) (r : ∀ i, M i → M i → Prop) (F : (ℕ → ℕ) → ∀ i, M i),
       (∀ f g, (∀ᶠ n in (U : Filter ℕ), f n < g n) ↔
         ∀ᶠ n in (V : Filter ℕ), r n (F f n) (F g n)) ∧
       (∀ z : ∀ i, M i, ∃ f, ∀ᶠ n in (V : Filter ℕ), F f n = z n) := by
-  let _ := finite_lang
-  let _ := ltStr
-  let A := fun _ : ℕ => ℕ
-  obtain ⟨M,inst,_,⟨e⟩⟩ := h Language.graph A
-  let F (f : ℕ → ℕ) := Quotient.out (e (f : (U : Filter ℕ).Product A))
-  have he (f : ℕ → ℕ) : (F f : (V : Filter ℕ).Product M) = e (f : (U : Filter ℕ).Product A) :=
-    Quotient.out_eq _
-  refine ⟨M,fun _ => R,F,?_,?_⟩
-  · intro f g
-    rw [← prodRel V (F f) (F g),he,he]
-    let x := (f : (U : Filter ℕ).Product A)
-    let y := (g : (U : Filter ℕ).Product A)
-    have hxy : e ∘ ![x,y] = ![e x,e y] := by
-      funext j
-      fin_cases j <;> rfl
-    refine (prodRel U (M := A) f g).symm.trans ?_
-    have hh := e.map_rel adj ![x,y]
-    rw [hxy] at hh
-    exact hh.symm
-  intro z
-  obtain ⟨x,hx⟩ := e.surjective (z : (V : Filter ℕ).Product M)
-  obtain ⟨f,rfl⟩ := Quotient.exists_rep x
-  exact ⟨f,Quotient.exact ((he f).trans hx)⟩
+  let _ := @orderStructure ℕ ⟨(·<·)⟩
+  obtain ⟨M,_,_,⟨e⟩⟩ := h .order fun _ => ℕ
+  let F (f : ℕ → ℕ) := Quotient.out (e ⟦f⟧)
+  have he (f : ℕ → ℕ) : e ⟦f⟧ = ⟦F f⟧ := (Quotient.out_eq _).symm
+  refine ⟨M,fun _ a b => RelMap (L := .order) leSymb ![a,b],F,fun f g => ?_,fun z => ?_⟩
+  · refine .trans ?_ ((e.map_rel leSymb fun j => ⟦![f,g] j⟧).symm.trans ?_)
+    · exact Iff.symm (relMap_quotient_mk' _ _ _)
+    rw [show ⇑e ∘ (fun j => ⟦![f,g] j⟧) = fun j => ⟦F (![f,g] j)⟧ from funext fun j => he _]
+    refine Iff.trans (relMap_quotient_mk' _ _ _) (eventually_congr (.of_forall fun n => iff_of_eq ?_))
+    congr 1
+    ext j
+    fin_cases j <;> rfl
+  obtain ⟨⟨f⟩,hx⟩ := e.surjective ⟦z⟧
+  exact ⟨f,Quotient.exact ((he f).symm.trans hx)⟩
 
 private lemma initial {V : Ultrafilter ℕ} (hV : (V : Filter ℕ) ≤ cofinite)
     (p : ℕ → ℕ → Prop) (h : ∀ i, ∀ᶠ n in (V : Filter ℕ), p n i) :
     ∃ d : ℕ → ℕ, Tendsto d (V : Filter ℕ) atTop ∧ ∀ n k, k < d n → p n k := by
   classical
-  have H (n : ℕ) : ∃ k, n ≤ k ∨ ¬ p n k := ⟨n,Or.inl le_rfl⟩
-  refine ⟨fun n => Nat.find (H n), tendsto_atTop.2 ?_,?_⟩
-  · intro b
-    rw [Nat.cofinite_eq_atTop] at hV
-    have e : ∀ᶠ n in (V : Filter ℕ), ∀ k ∈ Set.Iio b, p n k :=
-      (eventually_all_finite (finite_Iio b)).mpr fun i _ => h i
-    filter_upwards [e,(eventually_ge_atTop b).filter_mono hV] with n hn hn'
-    by_contra! hlt
-    exact (Nat.find_spec (H n)).elim (fun h => (hlt.trans_le hn').not_ge h)
-      (fun h => h (hn _ hlt))
-  · intro n k hk
-    exact of_not_not fun h => Nat.find_min (H n) hk (Or.inr h)
+  refine ⟨fun n => Nat.findGreatest (fun k => ∀ j < k, p n j) n, tendsto_atTop.2 fun b => ?_,
+    fun n => Nat.findGreatest_spec (P := fun k => ∀ j < k, p n j) n.zero_le
+      fun _ h => (Nat.not_lt_zero _ h).elim⟩
+  rw [Nat.cofinite_eq_atTop] at hV
+  filter_upwards [(eventually_all_finite (finite_Iio b)).2 fun i _ => h i,
+    (eventually_ge_atTop b).filter_mono hV] with n hn hn'
+  exact Nat.le_findGreatest hn' hn
 
 private lemma above {U : Ultrafilter ℕ} {f : ℕ → ℕ} :
     Tendsto f (U : Filter ℕ) atTop ↔ ∀ k : ℕ, ∀ᶠ n in (U : Filter ℕ), k < f n :=
@@ -99,51 +54,41 @@ private lemma transfer (U V : Ultrafilter ℕ) (_hU : (U : Filter ℕ) ≤ cofin
     (hV : (V : Filter ℕ) ≤ cofinite) (h : Below U V) (I : Type) :
     HasBound U I ↔ HasBound V I := by
   obtain ⟨M,r,F,hr,hs⟩ := representatives h
-  let c (k : ℕ) := F (fun _ => k)
-  have he (f : ℕ → ℕ) : Tendsto f (U : Filter ℕ) atTop →
-      ∃ d : ℕ → ℕ, Tendsto d (V : Filter ℕ) atTop ∧
-        ∀ n k, k < d n → r n (c k n) (F f n) := by
-    intro hf
-    exact initial hV _ fun k => (hr _ _).mp (above.mp hf k)
-  have horder (k : ℕ) : ∀ᶠ n in (V : Filter ℕ), ∀ j ∈ Set.Iio k, r n (c j n) (c k n) :=
-    (eventually_all_finite (finite_Iio k)).mpr fun j hj =>
-      (hr _ _).mp (Eventually.of_forall fun _ => hj)
+  let c (k : ℕ) := F fun _ => k
+  have he (f : ℕ → ℕ) (hf : Tendsto f (U : Filter ℕ) atTop) :
+      ∃ d : ℕ → ℕ, Tendsto d (V : Filter ℕ) atTop ∧ ∀ n k, k < d n → r n (c k n) (F f n) :=
+    initial hV _ fun k => (hr _ _).1 (above.1 hf k)
+  have horder (k : ℕ) : ∀ᶠ n in (V : Filter ℕ), ∀ j ∈ Iio k, r n (c j n) (c k n) :=
+    (eventually_all_finite (finite_Iio k)).2 fun j hj => (hr _ _).1 (.of_forall fun _ => hj)
   obtain ⟨L,hL,hgood⟩ := initial hV _ horder
   have liftSmall (g : ℕ → ℕ) (hg : Tendsto g (V : Filter ℕ) atTop) :
-      ∃ (f k : ℕ → ℕ), Tendsto f (U : Filter ℕ) atTop ∧
-        ∀ᶠ n in (V : Filter ℕ), k n < g n ∧ F f n = c (k n) n := by
-    let k (n : ℕ) := min (g n) (L n) - 1
-    obtain ⟨f,hf⟩ := hs (fun n => c (k n) n)
-    refine ⟨f,k,above.mpr ?_,?_⟩
-    · intro i
-      apply (hr _ _).mpr
-      filter_upwards [hf,above.mp hg (i+1),above.mp hL (i+1)] with n hn h₁ h₂
+      ∃ f, Tendsto f (U : Filter ℕ) atTop ∧ ∀ᶠ n in (V : Filter ℕ), ∃ k < g n, F f n = c k n := by
+    obtain ⟨f,hf⟩ := hs fun n => c (min (g n) (L n) - 1) n
+    refine ⟨f,above.2 fun i => (hr _ _).2 ?_,?_⟩
+    · filter_upwards [hf,above.1 hg (i+1),above.1 hL (i+1)] with n hn h₁ h₂
       rw [hn]
-      exact hgood n (k n) (by unfold k; omega) i (show i < k n by unfold k; omega)
-    filter_upwards [hf,above.mp hg 0] with n hn h₁
-    exact ⟨by unfold k; omega,hn⟩
+      exact hgood n _ (by omega) i (mem_Iio.2 (by omega))
+    filter_upwards [hf,above.1 hg 0] with n hn h₁
+    exact ⟨_,by omega,hn⟩
   constructor
   · intro hu g hg
-    choose f k hf hk using fun i => liftSmall (g i) (hg i)
+    choose f hf hk using fun i => liftSmall (g i) (hg i)
     obtain ⟨b,hb,hb'⟩ := hu f hf
     obtain ⟨d,hd,hd'⟩ := he b hb
     refine ⟨d,hd,fun i => ?_⟩
     have H : ∀ᶠ n in (V : Filter ℕ), ¬ r n (F (f i) n) (F b n) := by
       rw [Ultrafilter.eventually_not, ← hr]
-      intro h'
-      obtain ⟨n,h₁,h₂⟩ := (h'.and (hb' i)).exists
-      exact h₁.not_ge h₂.le
-    filter_upwards [H,hk i] with n hn hk'
-    apply lt_of_le_of_lt _ hk'.1
-    exact le_of_not_gt fun hlt => hn (hk'.2.symm ▸ hd' n _ hlt)
+      exact fun h' => (h'.and (hb' i)).exists.elim fun _ h => lt_asymm h.1 h.2
+    filter_upwards [H,hk i] with n hn ⟨k,hk',he'⟩
+    exact (le_of_not_gt fun hlt => hn (he' ▸ hd' n _ hlt)).trans_lt hk'
   intro hv f hf
   choose d hd hd' using fun i => he (f i) (hf i)
   obtain ⟨g,hg,hg'⟩ := hv d hd
-  obtain ⟨b,k,hb,hk⟩ := liftSmall g hg
-  refine ⟨b,hb,fun i => (hr _ _).mpr ?_⟩
-  filter_upwards [hk,hg' i] with n hn hl
-  rw [hn.2]
-  exact hd' i n _ (hn.1.trans hl)
+  obtain ⟨b,hb,hk⟩ := liftSmall g hg
+  refine ⟨b,hb,fun i => (hr _ _).2 ?_⟩
+  filter_upwards [hk,hg' i] with n ⟨k,hk',hn⟩ hl
+  rw [hn]
+  exact hd' i n _ (hk'.trans hl)
 
 /-! Realizing lower cofinalities by independent functions. -/
 
@@ -154,30 +99,20 @@ private def Free (g : J → ℕ → ℕ) : Prop :=
 
 private lemma independent (h : #J ≤ 𝔠) : ∃ g : J → ℕ → ℕ, Free g := by
   classical
-  have hc : #J ≤ #(ℕ → Bool) := by
-    rw [← power_def, mk_bool, mk_nat]
-    exact h
-  obtain ⟨e⟩ := (Cardinal.le_def _ _).mp hc
-  let X := Σ t : Finset ℕ, (t → Bool) → ℕ
-  have : Nonempty X := ⟨⟨∅,fun _ => 0⟩⟩
-  obtain ⟨d,hd⟩ := exists_surjective_nat X
-  refine ⟨fun j n => (d n).2 (fun i => e j i), ?_⟩
-  intro s hs v
+  obtain ⟨e⟩ := (Cardinal.le_def _ _).1 (h.trans_eq mk_set_nat.symm)
+  have : Nonempty (Σ t : Finset ℕ, (t → Prop) → ℕ) := ⟨⟨∅,fun _ => 0⟩⟩
+  obtain ⟨d,hd⟩ := exists_surjective_nat (Σ t : Finset ℕ, (t → Prop) → ℕ)
+  refine ⟨fun j n => (d n).2 fun i => e j i,fun s hs v => ?_⟩
   have := hs.to_subtype
   have sep (a b : s) : ∃ n, e a n = e b n → a = b := by
     by_contra! h
     exact (h 0).2 (Subtype.ext (e.injective (funext fun n => (h n).1)))
   choose w hw using sep
-  let t := (finite_range (fun p : s × s => w p.1 p.2)).toFinset
-  let u : s → t → Bool := fun a k => e a k
-  have hu : Function.Injective u := by
-    intro a b hab
-    have hm : w a b ∈ t := by
-      simp only [t,Set.Finite.mem_toFinset]
-      exact ⟨(a,b),rfl⟩
-    exact hw a b (congrFun hab ⟨w a b,hm⟩)
-  let f := Function.extend u (fun a => v a) (fun _ => 0)
-  obtain ⟨n,hn⟩ := hd ⟨t,f⟩
+  let t := (finite_range fun p : s × s => w p.1 p.2).toFinset
+  let u (a : s) (k : t) := e a k
+  have hu : u.Injective := fun a b hab =>
+    hw a b (congrFun hab ⟨w a b,(Set.Finite.mem_toFinset _).2 ⟨(a,b),rfl⟩⟩)
+  obtain ⟨n,hn⟩ := hd ⟨t,Function.extend u (fun a => v a) fun _ => 0⟩
   refine ⟨n,fun j hj => ?_⟩
   dsimp only
   rw [hn]
@@ -191,25 +126,15 @@ private def Good (g : J → ℕ → ℕ) (D : Filter ℕ) : Prop :=
 
 private lemma maximal_filter (g : J → ℕ → ℕ) :
     ∃ D : Filter ℕ, Minimal (Good g) D := by
-  let S : Set (Filter ℕ)ᵒᵈ := {D | Good g D}
-  have ht : OrderDual.toDual (⊤ : Filter ℕ) ∈ S := by
-    intro s _ x hx
-    exact (show ∀ n, ¬ Box g s x n from eventually_top.mp hx) x (fun _ _ => rfl)
-  suffices ∀ c ⊆ S, IsChain (· ≤ ·) c → ∀ y ∈ c, ∃ b ∈ S, ∀ z ∈ c, z ≤ b by
-    obtain ⟨m,_,hm⟩ := zorn_le_nonempty₀ S this _ ht
-    exact ⟨m,hm.1,fun _ h e => hm.2 h e⟩
-  intro c hc chain y hy
-  let f : c → Filter ℕ := fun a => a.val
-  have : Nonempty c := ⟨⟨y,hy⟩⟩
-  have hd : Directed (· ≥ ·) f := by
-    intro a b
-    rcases chain.total a.property b.property with h|h
-    · exact ⟨b,h,le_rfl⟩
-    · exact ⟨a,le_rfl,h⟩
-  refine ⟨OrderDual.toDual (iInf f),?_,fun z hz => iInf_le f ⟨z,hz⟩⟩
-  intro s hs x hx
-  obtain ⟨a,ha⟩ := (mem_iInf_of_directed hd {n | ¬ Box g s x n}).mp hx
-  exact hc a.property s hs x ha
+  obtain ⟨m,-,hm⟩ := zorn_le_nonempty₀ {D : (Filter ℕ)ᵒᵈ | Good g D} (fun c hc chain y hy => by
+    let f : c → Filter ℕ := fun a => a.1
+    have : Nonempty c := ⟨⟨y,hy⟩⟩
+    have hd : Directed (· ≥ ·) f := fun a b =>
+      (chain.total a.2 b.2).elim (fun h => ⟨b,h,le_rfl⟩) fun h => ⟨a,le_rfl,h⟩
+    refine ⟨.toDual (iInf f),fun s hs x hx => ?_,fun z hz => iInf_le f ⟨z,hz⟩⟩
+    obtain ⟨a,ha⟩ := (mem_iInf_of_directed hd _).1 hx
+    exact hc a.2 s hs x ha) ⊥ fun s _ x hx => eventually_top.1 hx x fun _ _ => rfl
+  exact ⟨m,hm⟩
 
 /-- At the point x a finite set of coordinates from B forces A modulo D. -/
 private def LocalAt (g : J → ℕ → ℕ) (D : Filter ℕ) (B : Set J) (x : ℕ) (A : Set ℕ) : Prop :=
@@ -221,14 +146,9 @@ private def Early (g : J → ℕ → ℕ) (D : Filter ℕ) (B : Set J) (A : Set 
 private lemma has_box {g : J → ℕ → ℕ} {D : Filter ℕ} (hm : Minimal (Good g) D)
     {A : Set ℕ} (h : ∃ᶠ n in D, n ∈ A) : ∃ x, LocalAt g D univ x A := by
   by_contra! hn
-  have hh : Good g (D ⊓ 𝓟 Aᶜ) := by
-    intro s hs x hx
-    apply hn x
-    refine ⟨s,hs,subset_univ _,?_⟩
-    filter_upwards [eventually_inf_principal.mp hx] with n he
-    exact fun hb => by_contra fun ha => he ha hb
-  have le := hm.2 hh inf_le_left
-  exact h ((le.trans inf_le_right : D ≤ 𝓟 Aᶜ) (mem_principal_self _))
+  have hh : Good g (D ⊓ 𝓟 Aᶜ) := fun s hs x hx => hn x ⟨s,hs,subset_univ _,
+    (eventually_inf_principal.1 hx).mono fun n he hb => by_contra fun ha => he ha hb⟩
+  exact h ((hm.2 hh inf_le_left).trans inf_le_right (mem_principal_self _))
 
 variable {g : J → ℕ → ℕ} {D : Filter ℕ} {B C : Set J} {x : ℕ} {A A' : Set ℕ}
 
@@ -242,11 +162,11 @@ private lemma LocalAt.inter (h : LocalAt g D B x A) (h' : LocalAt g D B x A') :
   obtain ⟨s,hf,hs,hh⟩ := h
   obtain ⟨t,ht,hts,h'⟩ := h'
   refine ⟨s ∪ t,hf.union ht,union_subset hs hts,?_⟩
-  filter_upwards [hh,h'] with n hn hn'
-  exact fun b => ⟨hn fun j hj => b j (Or.inl hj),hn' fun j hj => b j (Or.inr hj)⟩
+  filter_upwards [hh,h'] with n hn hn' b
+  exact ⟨hn fun j hj => b j (Or.inl hj),hn' fun j hj => b j (Or.inr hj)⟩
 
 private lemma of_mem (h : A ∈ D) : Early g D B A :=
-  fun _ _ => ⟨∅,finite_empty,empty_subset _,(eventually_mem_set.mpr h).mono fun _ e _ => e⟩
+  fun _ _ => ⟨∅,finite_empty,empty_subset _,mem_of_superset h fun _ e _ => e⟩
 
 private lemma Early.mono (h : Early g D B A) (hBC : B ⊆ C) : Early g D C A :=
   fun x e => (h x e).mono hBC Subset.rfl
@@ -259,69 +179,41 @@ private lemma Early.inter (h : Early g D B A) (h' : Early g D B A') :
 private lemma eq_local (g : J → ℕ → ℕ) (D : Filter ℕ) (x : ℕ) {j : J} (hj : j ∈ B) :
     LocalAt g D B x {n | g j n = g j x} :=
   ⟨{j},finite_singleton _,singleton_subset_iff.mpr hj,
-    Eventually.of_forall fun _ h => h j (mem_singleton _)⟩
-
+    .of_forall fun _ h => h j (mem_singleton _)⟩
 
 private lemma value_early (hm : Good g D) {j : J} (hj : j ∈ B) (p : ℕ → Prop) :
-    Early g D B {n | p (g j n)} := by
-  intro x hx
+    Early g D B {n | p (g j n)} := fun x hx => by
   obtain ⟨s,hf,_,hh⟩ := hx.inter (eq_local g D x (mem_univ j))
-  obtain ⟨n,hb,hn⟩ := frequently_iff_forall_eventually_exists_and.mp (hm s hf x) hh
-  have he : p (g j x) := (hn hb).2 ▸ (show p (g j n) from (hn hb).1)
-  apply (eq_local g D x hj).mono Subset.rfl
-  intro m hm'
-  change g j m = g j x at hm'
-  change p (g j m)
-  rwa [hm']
+  obtain ⟨n,hb,hn⟩ := ((hm s hf x).and_eventually hh).exists
+  exact (eq_local g D x hj).mono Subset.rfl fun m hm =>
+    (congrArg p (Eq.trans hm (Eq.symm (hn hb).2))).mpr (hn hb).1
 
 private lemma compare_early {j : J} (hj : j ∈ B) {f : ℕ → ℕ}
     (hf : ∀ k, Early g D B {n | k < f n}) :
-    Early g D B {n | g j n < f n} := by
-  intro x hx
-  have ha : LocalAt g D univ x {n | g j x < f n} := by
-    apply (hx.inter (eq_local g D x (mem_univ j))).mono Subset.rfl
-    intro n hn
-    change g j x < f n
-    rw [← show g j n = g j x from hn.2]
-    exact hn.1
-  apply ((hf _ x ha).inter (eq_local g D x hj)).mono Subset.rfl
-  intro n hn
-  change g j n < f n
-  rw [show g j n = g j x from hn.2]
-  exact hn.1
+    Early g D B {n | g j n < f n} := fun x hx =>
+  ((hf _ x ((hx.inter (eq_local g D x (mem_univ j))).mono Subset.rfl fun _ hn =>
+    lt_of_eq_of_lt (Eq.symm hn.2) hn.1)).inter (eq_local g D x hj)).mono Subset.rfl
+    fun _ hn => lt_of_eq_of_lt hn.2 hn.1
 
 /-- All the sets forced using only coordinates in B and accepted by V
 generate a filter. -/
-private def part (g : J → ℕ → ℕ) (D : Filter ℕ) (B : Set J) (V : Ultrafilter ℕ) :
-    Filter ℕ where
-  sets := {s | ∃ A ∈ V, Early g D B A ∧ A ⊆ s}
-  univ_sets := ⟨univ,univ_mem,of_mem univ_mem,Subset.rfl⟩
-  sets_of_superset := by
-    rintro a b ⟨A,hA,hE,hs⟩ hab
-    exact ⟨A,hA,hE,hs.trans hab⟩
-  inter_sets := by
-    rintro a b ⟨A,hA,hE,hs⟩ ⟨B,hB,hF,ht⟩
-    exact ⟨A ∩ B,inter_mem hA hB,hE.inter hF,inter_subset_inter hs ht⟩
+private def part (g : J → ℕ → ℕ) (D : Filter ℕ) (B : Set J) (V : Ultrafilter ℕ) : Filter ℕ :=
+  FilterBasis.filter ⟨{A | A ∈ V ∧ Early g D B A},⟨univ,univ_mem,of_mem univ_mem⟩,
+    fun ⟨hA,hE⟩ ⟨hB,hF⟩ => ⟨_,⟨inter_mem hA hB,hE.inter hF⟩,Subset.rfl⟩⟩
 
 private lemma patch (hg : Free g) (hm : Minimal (Good g) D)
     {V : Ultrafilter ℕ} (hV : (V : Filter ℕ) ≤ D) {j : J} (hj : j ∉ B) (k : ℕ) :
     ∃ W : Ultrafilter ℕ, (W : Filter ℕ) ≤ part g D B V ∧ {n | g j n = k} ∈ W := by
-  have hp : ∃ᶠ n in part g D B V, g j n = k := by
-    apply frequently_iff_forall_eventually_exists_and.mpr
-    rintro p ⟨A,hA,hE,hs⟩
-    have hpos : ∃ᶠ n in D, n ∈ A :=
-      fun hn => (show ∀ᶠ n in (V : Filter ℕ), n ∈ A from hA).frequently (hV hn)
-    obtain ⟨x,hx⟩ := has_box hm hpos
+  classical
+  have hp : ∃ᶠ n in part g D B V, g j n = k := frequently_iff.2 fun ⟨A,⟨hA,hE⟩,hs⟩ => by
+    obtain ⟨x,hx⟩ := has_box hm
+      ((show ∀ᶠ n in (V : Filter ℕ), n ∈ A from hA).frequently.filter_mono hV)
     obtain ⟨s,hf,hsB,hh⟩ := hE x hx
-    classical
-    obtain ⟨y,hy⟩ := hg (insert j s) (hf.insert j) (fun i => if i = j then k else g i x)
-    obtain ⟨n,hb,hn⟩ := frequently_iff_forall_eventually_exists_and.mp
-      (hm.1 (insert j s) (hf.insert j) y) hh
-    refine ⟨n,?_,hs (hn ?_)⟩
-    · rw [hb j (mem_insert _ _),hy j (mem_insert _ _),if_pos rfl]
-    intro i hi
-    have he : i ≠ j := by rintro rfl; exact hj (hsB hi)
-    rw [hb i (mem_insert_of_mem _ hi),hy i (mem_insert_of_mem _ hi),if_neg he]
+    obtain ⟨y,hy⟩ := hg (insert j s) (hf.insert j) fun i => if i = j then k else g i x
+    obtain ⟨n,hb,hn⟩ := ((hm.1 _ (hf.insert j) y).and_eventually hh).exists
+    exact ⟨n,hs (hn fun i hi => (hb i (Or.inr hi)).trans ((hy i (Or.inr hi)).trans
+      (if_neg fun h : i = j => hj (h ▸ hsB hi)))),
+      (hb j (Or.inl rfl)).trans ((hy j (Or.inl rfl)).trans (if_pos rfl))⟩
   obtain ⟨W,hW⟩ := exists_ultrafilter_iff.mpr (frequently_iff_neBot.mp hp)
   exact ⟨W,hW.trans inf_le_left,(hW.trans inf_le_right) (mem_principal_self _)⟩
 
@@ -332,24 +224,18 @@ private lemma extend_stage (hg : Free g) (hm : Minimal (Good g) D)
       (∀ f : ℕ → ℕ, (∀ k, Early g D B {n | k < f n}) →
         Tendsto f (V : Filter ℕ) atTop → ∀ᶠ n in (W : Filter ℕ), g j n < f n) := by
   choose T hT ht using patch hg hm hV hj
-  let W := (hyperfilter ℕ).bind T
-  have h (A : Set ℕ) (he : Early g D B A) (ha : A ∈ V) : A ∈ W := by
-    change ∀ᶠ k in (hyperfilter ℕ : Filter ℕ), A ∈ T k
-    exact Eventually.of_forall fun k => hT k (show A ∈ part g D B V from ⟨A,ha,he,Subset.rfl⟩)
-  refine ⟨W,fun A ha => h A (of_mem ha) (hV ha), h,above.mpr ?_,?_⟩
-  · intro l
-    change ∀ᶠ k in (hyperfilter ℕ : Filter ℕ), ∀ᶠ n in (T k : Filter ℕ), l < g j n
+  have h (A : Set ℕ) (he : Early g D B A) (ha : A ∈ V) : A ∈ (hyperfilter ℕ).bind T :=
+    show ∀ᶠ k in (hyperfilter ℕ : Filter ℕ), A ∈ T k from
+      .of_forall fun k => hT k ⟨A,⟨ha,he⟩,Subset.rfl⟩
+  refine ⟨_,fun A ha => h A (of_mem ha) (hV ha),h,above.2 fun l => ?_,fun f he hf => ?_⟩
+  · show ∀ᶠ k in (hyperfilter ℕ : Filter ℕ), ∀ᶠ n in (T k : Filter ℕ), l < g j n
     filter_upwards [(eventually_gt_atTop l).filter_mono Nat.hyperfilter_le_atTop] with k hk
-    filter_upwards [ht k] with n hn
-    exact lt_of_lt_of_eq hk (Eq.symm hn)
-  intro f he hf
-  change ∀ᶠ k in (hyperfilter ℕ : Filter ℕ), ∀ᶠ n in (T k : Filter ℕ), g j n < f n
-  apply Eventually.of_forall
-  intro k
-  have hh : {n | k < f n} ∈ T k := hT k (show {n | k < f n} ∈ part g D B V from
-    ⟨_,above.mp hf k,he k,Subset.rfl⟩)
-  filter_upwards [ht k,hh] with n hn h'
-  exact lt_of_eq_of_lt hn h'
+    filter_upwards [ht k] with _ hn
+    omega
+  show ∀ᶠ k in (hyperfilter ℕ : Filter ℕ), ∀ᶠ n in (T k : Filter ℕ), g j n < f n
+  refine .of_forall fun k => ?_
+  filter_upwards [ht k,hT k ⟨_,⟨above.1 hf k,he k⟩,Subset.rfl⟩] with _ hn h'
+  omega
 
 private abbrev Ext (D : Filter ℕ) := {U : Ultrafilter ℕ // (U : Filter ℕ) ≤ D}
 
@@ -357,18 +243,20 @@ private abbrev Ext (D : Filter ℕ) := {U : Ultrafilter ℕ // (U : Filter ℕ) 
 only at the first stage of the recursion. -/
 private lemma limit_exists [NeBot D] {T : Type} [LinearOrder T] (w : T → Ext D) :
     ∃ V : Ext D, ∀ A : Set ℕ, ∀ t : T, (∀ s ≥ t, A ∈ (w s).val) → A ∈ V.val := by
-  cases isEmpty_or_nonempty T with
-  | inl he =>
-    exact ⟨⟨Ultrafilter.of D,Ultrafilter.of_le D⟩,fun _ t => isEmptyElim t⟩
-  | inr h =>
-    let L := Ultrafilter.of (atTop : Filter T)
-    refine ⟨⟨L.bind (fun t => (w t).val),?_⟩,?_⟩
-    · intro A hA
-      change ∀ᶠ t in (L : Filter T), A ∈ (w t).val
-      exact Eventually.of_forall fun t => (w t).property hA
-    intro A t ht
-    change ∀ᶠ s in (L : Filter T), A ∈ (w s).val
-    exact ((eventually_ge_atTop t).mono ht).filter_mono (Ultrafilter.of_le _)
+  cases isEmpty_or_nonempty T
+  · exact ⟨⟨_,Ultrafilter.of_le D⟩,fun _ t => isEmptyElim t⟩
+  let L := Ultrafilter.of (atTop : Filter T)
+  exact ⟨⟨L.bind fun t => (w t).val,fun A hA => show ∀ᶠ t in (L : Filter T), A ∈ (w t).val from
+    .of_forall fun t => (w t).2 hA⟩,fun A t ht => show ∀ᶠ s in (L : Filter T), A ∈ (w s).val from
+    ((eventually_ge_atTop t).mono ht).filter_mono (Ultrafilter.of_le _)⟩
+
+/-- Only countably many coordinates need to be retained. At each natural
+number where a finite box forces A, select one such witness. -/
+private lemma countable_support (g : J → ℕ → ℕ) (D : Filter ℕ) (A : Set ℕ) :
+    ∃ B : Set J, B.Countable ∧ Early g D B A := by
+  choose! s hf _ he using fun x (h : LocalAt g D univ x A) => h
+  exact ⟨⋃ x ∈ {x | LocalAt g D univ x A}, s x,(to_countable _).biUnion fun x h => (hf x h).countable,
+    fun x h => ⟨s x,hf x h,subset_biUnion_of_mem (u := s) h,he x h⟩⟩
 
 variable [LinearOrder J]
 
@@ -380,153 +268,79 @@ private lemma stages [WellFoundedLT J] (hg : Free g) (hm : Minimal (Good g) D) :
       (∀ j, Tendsto (g j) (U : Filter ℕ) atTop) ∧
       ∀ j f, Supported g D j f → Tendsto f (U : Filter ℕ) atTop →
         ∀ᶠ n in (U : Filter ℕ), g j n < f n := by
-  classical
-  have : NeBot D := by
-    refine ⟨fun h => hm.1 ∅ finite_empty 0 ?_⟩
-    rw [h]
-    simp
-  let before (j : J) (p : (i : J) → i < j → Ext D) :=
-    (limit_exists (fun i : Iio j => p i i.property)).choose
-  have step (j : J) (V : Ext D) := extend_stage hg hm V.property
-    (B := Iio j) (j := j) (lt_irrefl j)
-  let nextU (j : J) (V : Ext D) : Ext D :=
-    ⟨(step j V).choose,(step j V).choose_spec.1⟩
-  let body (j : J) (p : (i : J) → i < j → Ext D) := nextU j (before j p)
-  let W : J → Ext D := wellFounded_lt.fix body
-  let V (j : J) := before j (fun i _ => W i)
-  have he (j : J) : W j = nextU j (V j) := by
-    unfold W
-    rw [WellFounded.fix_eq]
-  have keep (i : J) (A : Set ℕ) (ha : Early g D (Iic i) A) (hw : A ∈ (W i).val) :
-      ∀ j, i < j → A ∈ (V j).val := by
-    intro j
-    refine wellFounded_lt.induction (C := fun k : J => i < k → A ∈ (V k).val) j ?_
-    · intro j ih hij
-      apply (limit_exists (fun k : Iio j => W k)).choose_spec A ⟨i,hij⟩
-      intro k hk
-      rcases lt_or_eq_of_le (show i ≤ k.val from hk) with hlt | heq
+  have : NeBot D := ⟨fun h => hm.1 ∅ finite_empty 0 (by simp [h])⟩
+  choose T h1 h2 h3 h4 using fun j (V : Ext D) => extend_stage hg hm V.2 (B := Iio j) (lt_irrefl j)
+  let V (j : J) (p : ∀ i < j, Ext D) := (limit_exists fun i : Iio j => p i i.2).choose
+  let W : J → Ext D := wellFounded_lt.fix fun j p => ⟨T j (V j p),h1 _ _⟩
+  have he j : W j = ⟨T j (V j fun i _ => W i),h1 _ _⟩ := wellFounded_lt.fix_eq _ _
+  have keep i A (ha : Early g D (Iic i) A) (hw : A ∈ (W i).val) j : i ≤ j → A ∈ (W j).val := by
+    induction j using WellFoundedLT.induction with
+    | ind j ih =>
+      intro hij
+      obtain hij|rfl := hij.lt_or_eq
       · rw [he]
-        exact (step k.val (V k.val)).choose_spec.2.1 A
-          (ha.mono (Iic_subset_Iio.mpr hlt)) (ih k.val (mem_Iio.mp k.property) hlt)
-      · rwa [← heq]
+        exact h2 _ _ A (ha.mono (Iic_subset_Iio.2 hij))
+          ((limit_exists _).choose_spec A ⟨i,hij⟩ fun k hk => ih k k.2 hk)
+      exact hw
   obtain ⟨U,hu⟩ := limit_exists W
-  have keep' (i : J) (A : Set ℕ) (ha : Early g D (Iic i) A) (hw : A ∈ (W i).val) :
-      A ∈ U.val := by
-    apply hu A i
-    intro j hij
-    rcases lt_or_eq_of_le hij with hlt|rfl
-    · rw [he]
-      exact (step j (V j)).choose_spec.2.1 A (ha.mono (Iic_subset_Iio.mpr hlt))
-        (keep i A ha hw j hlt)
-    · exact hw
-  have persist (i : J) (A : Set ℕ) (ha : Early g D (Iio i) A) (hv : A ∈ (V i).val) :
-      A ∈ U.val := by
-    apply keep' i A (ha.mono Iio_subset_Iic_self)
-    rw [he]
-    exact (step i (V i)).choose_spec.2.1 A ha hv
-  refine ⟨U.val,fun j => above.mpr fun k => ?_,?_⟩
-  · apply keep' j {n | k < g j n} (value_early hm.1 (mem_Iic.mpr le_rfl) (fun v => k < v))
-    rw [he]
-    exact above.mp (step j (V j)).choose_spec.2.2.1 k
-  intro j f hs hf
-  have hv : Tendsto f ((V j).val : Filter ℕ) atTop := by
-    apply above.mpr
-    intro k
-    by_contra hn
-    have hh := persist j _ (hs k).2 (Ultrafilter.eventually_not.mpr hn)
-    exact (Ultrafilter.eventually_not.mp hh) (above.mp hf k)
-  apply keep' j {n | g j n < f n}
-    (compare_early (mem_Iic.mpr le_rfl) fun k => (hs k).1.mono Iio_subset_Iic_self)
+  refine ⟨U.val,fun j => above.2 fun k => hu _ j (keep j _ (value_early hm.1 self_mem_Iic (k < ·)) ?_),
+    fun j f hs hf => hu _ j (keep j _
+      (compare_early self_mem_Iic fun k => (hs k).1.mono Iio_subset_Iic_self) ?_)⟩
+  · rw [he]
+    exact above.1 (h3 _ _) k
   rw [he]
-  exact (step j (V j)).choose_spec.2.2.2 f (fun k => (hs k).1) hv
-
-omit [LinearOrder J] in
-/-- Only countably many coordinates need to be retained. At each natural
-number where a finite box forces A, select one such witness. -/
-private lemma countable_support (g : J → ℕ → ℕ) (D : Filter ℕ) (A : Set ℕ) :
-    ∃ B : Set J, B.Countable ∧ Early g D B A := by
-  classical
-  have H (x : ℕ) : ∃ s : Set J, s.Finite ∧
-      (LocalAt g D univ x A → ∀ᶠ n in D, Box g s x n → n ∈ A) := by
-    by_cases h : LocalAt g D univ x A
-    · obtain ⟨s,hf,_,he⟩ := h
-      exact ⟨s,hf,fun _ => he⟩
-    exact ⟨∅,finite_empty,fun e => (h e).elim⟩
-  choose s hf he using H
-  exact ⟨⋃ x, s x,countable_iUnion fun x => (hf x).countable,
-    fun x h => ⟨s x,hf x,subset_iUnion s x,he x h⟩⟩
+  refine h4 _ _ f (fun k => (hs k).1) (above.2 fun k => of_not_not fun hn => ?_)
+  refine Ultrafilter.eventually_not.1
+    (hu _ j (keep j _ ((hs k).2.mono Iio_subset_Iic_self) ?_)) (above.1 hf k)
+  rw [he]
+  exact h2 _ _ _ (hs k).2 (Ultrafilter.eventually_not.2 hn)
 
 private lemma one_support (g : J → ℕ → ℕ) (D : Filter ℕ) (f : ℕ → ℕ)
     (hc : ℵ₀ < Order.cof J) : ∃ j, Supported g D j f := by
   choose s hs h using fun k => countable_support g D {n | k < f n}
   choose t ht h' using fun k => countable_support g D {n | ¬ k < f n}
-  have he : (⋃ k, s k ∪ t k).Countable := countable_iUnion fun k => (hs k).union (ht k)
-  have he' : ¬ IsCofinal (⋃ k, s k ∪ t k) := fun h =>
-    hc.not_ge ((Order.cof_le h).trans (mk_le_aleph0_iff.mpr he.to_subtype))
-  obtain ⟨j,hj⟩ := not_isCofinal_iff.mp he'
-  refine ⟨j,fun k => ⟨(h k).mono ?_,(h' k).mono ?_⟩⟩
-  · exact fun _ hx => hj _ (mem_iUnion.mpr ⟨k,Or.inl hx⟩)
-  · exact fun _ hx => hj _ (mem_iUnion.mpr ⟨k,Or.inr hx⟩)
-
-private lemma realizeOrder [WellFoundedLT J] [Nonempty J]
-    (hc : ℵ₀ < Order.cof J) (hr : Order.cof J = #J) (hle : #J ≤ 𝔠) :
-    ∃ U : Ultrafilter ℕ, (U : Filter ℕ) ≤ cofinite ∧
-      ∀ I : Type, HasBound U I ↔ #I < #J := by
-  classical
-  obtain ⟨g,hg⟩ := independent hle
-  obtain ⟨D,hm⟩ := maximal_filter g
-  obtain ⟨U,hu,h⟩ := stages hg hm
-  refine ⟨U,?_,fun I => ⟨?_,?_⟩⟩
-  · rcases U.le_cofinite_or_eq_pure with hfree|⟨n,rfl⟩
-    · exact hfree
-    let j := Classical.arbitrary J
-    have hh : g j n < g j n := above.mp (hu j) (g j n)
-    exact (lt_irrefl _ hh).elim
-  · intro hb
-    by_contra! hle'
-    obtain ⟨e⟩ := (Cardinal.le_def _ _).mp hle'
-    obtain ⟨f,hf,hf'⟩ := hb (fun i => g (Function.invFun e i)) (fun _ => hu _)
-    obtain ⟨j,hj⟩ := one_support g D f hc
-    obtain ⟨i,hi⟩ := Function.invFun_surjective e.injective j
-    have H := hf' i
-    rw [hi] at H
-    obtain ⟨n,h₁,h₂⟩ := ((h j f hj hf).and H).exists
-    exact h₁.not_ge h₂.le
-  intro hi f hf
-  choose j hj using fun i => one_support g D (f i) hc
-  have hn : ¬ IsCofinal (range j) := by
-    intro ht
-    exact hi.not_ge (hr.symm.le.trans ((Order.cof_le ht).trans mk_range_le))
-  obtain ⟨k,hk⟩ := not_isCofinal_iff.mp hn
-  refine ⟨g k,hu k,fun i => h k _ ?_ (hf i)⟩
-  have hs : Iio (j i) ⊆ Iio k := Iio_subset_Iio (hk _ (mem_range_self i)).le
-  exact fun l => ⟨(hj i l).1.mono hs,(hj i l).2.mono hs⟩
+  obtain ⟨j,hj⟩ := not_isCofinal_iff.1 fun h => hc.not_ge ((Order.cof_le h).trans
+    (mk_le_aleph0_iff.2 (countable_iUnion fun k => (hs k).union (ht k)).to_subtype))
+  exact ⟨j,fun k => ⟨(h k).mono fun _ hx => hj _ (mem_iUnion.2 ⟨k,Or.inl hx⟩),
+    (h' k).mono fun _ hx => hj _ (mem_iUnion.2 ⟨k,Or.inr hx⟩)⟩⟩
 
 private lemma realizeCard (κ : Cardinal.{0}) (hr : κ.IsRegular)
     (hu : ℵ₀ < κ) (hle : κ ≤ 𝔠) :
     ∃ U : Ultrafilter ℕ, (U : Filter ℕ) ≤ cofinite ∧
       ∀ I : Type, HasBound U I ↔ #I < κ := by
   have hc : Order.cof κ.ord.ToType = κ := (Ordinal.cof_toType _).trans hr.cof_ord
-  have : Nonempty κ.ord.ToType := Cardinal.mk_ne_zero_iff.mp
-    (by rw [mk_ord_toType]; exact (aleph0_pos.trans hu).ne')
-  simpa only [mk_ord_toType] using realizeOrder (J := κ.ord.ToType)
-    (hu.trans_eq hc.symm) (hc.trans (mk_ord_toType κ).symm)
-    (by rwa [mk_ord_toType])
+  obtain ⟨g,hg⟩ := independent (J := κ.ord.ToType) (by rwa [mk_ord_toType])
+  obtain ⟨D,hm⟩ := maximal_filter g
+  obtain ⟨U,hU,h⟩ := stages hg hm
+  replace hu := hu.trans_eq hc.symm
+  obtain ⟨j,-⟩ := one_support g D id hu
+  have : Nonempty _ := ⟨j⟩
+  refine ⟨U,le_cofinite_iff_eventually_ne.2 fun x =>
+    (above.1 (hU j) (g j x)).mono fun n h => ne_of_apply_ne (g j) h.ne',
+    fun I => ⟨fun hb => ?_,fun hi f hf => ?_⟩⟩
+  · by_contra! hle'
+    obtain ⟨e⟩ := (Cardinal.le_def _ _).1 ((mk_ord_toType κ).trans_le hle')
+    obtain ⟨f,hf,hf'⟩ := hb (fun i => g (Function.invFun e i)) fun _ => hU _
+    obtain ⟨j,hj⟩ := one_support g D f hu
+    obtain ⟨n,h₁,h₂⟩ := ((h j f hj hf).and (hf' (e j))).exists
+    rw [Function.leftInverse_invFun e.injective j] at h₂
+    exact lt_asymm h₁ h₂
+  choose j hj using fun i => one_support g D (f i) hu
+  obtain ⟨k,hk⟩ := (not_isCofinal_iff (s := range j)).1 fun ht =>
+    hi.not_ge (hc.ge.trans ((Order.cof_le ht).trans mk_range_le))
+  have hs i : Iio (j i) ⊆ Iio k := Iio_subset_Iio (hk _ ⟨i,rfl⟩).le
+  exact ⟨g k,hU k,fun i => h k _ (fun l => ⟨(hj i l).1.mono (hs i),(hj i l).2.mono (hs i)⟩) (hf i)⟩
 
 end Cofinal
 
-open OMA.S_mo_407424 Cofinal Cardinal
-
+open OMA.S_mo_407424 Cofinal Cardinal in
 theorem OMA.solution : type_of% @OMA.S_mo_407424.main := by
-  refine ⟨transfer,realizeCard,?_⟩
-  intro h
+  refine ⟨transfer,realizeCard,fun h => ?_⟩
   obtain ⟨U,hu,hu'⟩ := realizeCard ℵ₁ isRegular_aleph_one aleph0_lt_aleph_one h.le
   obtain ⟨V,hv,hv'⟩ := realizeCard (Order.succ ℵ₁)
     (isRegular_succ aleph0_lt_aleph_one.le)
     (aleph0_lt_aleph_one.trans (Order.lt_succ _)) (Order.succ_le_of_lt h)
-  let I := (ℵ₁ : Cardinal.{0}).ord.ToType
-  have hI : #I = ℵ₁ := mk_ord_toType _
-  have hn : ¬ HasBound U I := fun he => (hu' I |>.mp he).ne hI
-  have hy : HasBound V I := (hv' I).mpr (hI.trans_lt (Order.lt_succ _))
-  exact ⟨U,V,hu,hv,fun e => hn ((transfer U V hu hv e I).mpr hy),
-    fun e => hn ((transfer V U hv hu e I).mp hy)⟩
+  have hn : ¬ HasBound U (ℵ₁ : Cardinal.{0}).ord.ToType := mt (hu' _).1 (mk_ord_toType _).not_lt
+  have hy : HasBound V (ℵ₁ : Cardinal.{0}).ord.ToType := (hv' _).2 ((mk_ord_toType _).trans_lt (Order.lt_succ _))
+  exact ⟨U,V,hu,hv,fun e => hn ((transfer U V hu hv e _).2 hy),
+    fun e => hn ((transfer V U hv hu e _).1 hy)⟩

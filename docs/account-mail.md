@@ -1,6 +1,6 @@
 # The emails of accounts
 
-Eight messages, all but the last to people who gave their address themselves on `/account/settings` (or while creating an account):
+Nine messages, all but the last to people who gave their address themselves on `/account/settings` (or while creating an account):
 
 | Message | When | Limits |
 |---|---|---|
@@ -11,9 +11,10 @@ Eight messages, all but the last to people who gave their address themselves on 
 | Your proof (or reduction) is accepted, pull requests included | the box on `/account/settings` is ticked; it is not by default | the first at once, then at most one message every 6 hours with all the others |
 | Your files have been waiting for a long time | a second box, shown once `MAIL_WAITING` is `1`, is ticked too; it is not by default: something was sent over 14 days ago and is not decided | one message a week with all of it, never twice for the same file unless its state changes |
 | Somebody shortened your proof | a box of its own under the first, shown once `MAIL_SHORTER` is `1`, is ticked too; it is not by default | one message in 24 hours with all of them, never twice for the same one |
+| Your file was refused | a box of its own under the first, shown once `MAIL_REFUSED` is `1`, is ticked too; it is not by default | one message in 24 hours with all of them, never twice for the same refusal |
 | Most of today's emails are used | 80% of one of the four shares below is used; to `MAIL_REPLY_TO`, if set | once in 24 hours; a line `mail_room_low` in the log in any case |
 
-A ninth, the operations notice, is not for accounts: it goes to one person only, under rules of its own (`docs/ops-notice.md`).
+A tenth, the operations notice, is not for accounts: it goes to one person only, under rules of its own (`docs/ops-notice.md`).
 
 Code: `lib/mailcore.ts` (rules and texts, no Workers imports), `lib/accountmail.ts` (binding, database, queue),
 `supabase/migrations/041_account_mail.sql` (addresses, limits, once per proof), `046_mail_pull_requests.sql` (pull requests, the box ticked with a new address), `components/AccountMail.tsx`,
@@ -27,11 +28,15 @@ Code: `lib/mailcore.ts` (rules and texts, no Workers imports), `lib/accountmail.
 | `EMAIL`, a binding | since 24 Dec 2026 | sends from `MAIL_FROM` only. The domain must exist first: a deploy could be refused before. Without it nothing is sent, whatever the settings |
 | `MAIL_ACCEPTED` | `1` since 24 Dec 2026 | `1`: also the accepted emails (needs `MAIL_ENABLED` `1`) |
 | `MAIL_WAITING` | `1` since 25 Dec 2026 | `1`: also the emails about a long wait (needs `MAIL_ACCEPTED` `1`, and 051 applied) |
-| `MAIL_SHORTER` | not set | `1`: also the emails about shorter versions (needs `MAIL_ACCEPTED` `1`, and 062 applied) |
-| `MAIL_SHORTER_MAX` | not set: 25 | the most of those emails in 24 hours |
+| `MAIL_SHORTER` | `1` | `1`: also the emails about shorter versions (needs `MAIL_ACCEPTED` `1`, and 062 applied) |
+| `MAIL_SHORTER_MAX` | `25` | the most of those emails in 24 hours |
+| `MAIL_REFUSED` | `1` since 26 Dec 2026 | `1`: also the emails about refused files (needs `MAIL_ACCEPTED` `1`, and 064 applied) |
+| `MAIL_REFUSED_MAX` | `25` | the most of those emails in 24 hours |
+| `MAIL_REFUSED_WAIT` | `60` | minutes a file of the site's queue must have stayed refused before it is told: a whole number from 0 to 1440. Anything else, 1441 and above included: 60 |
+| `REFUSED_HELP` | `1` | `1`: the page `/refused` ("My proof was refused. What now?") is there, and these emails link to it |
 | `MAIL_FROM` | `notifications@mail.lefttosolve.com` | must equal the binding's `allowedSenderAddresses` and be on a domain set up in Email Sending |
 | `MAIL_REPLY_TO` | empty | where answers go |
-| `MAIL_DAILY_MAX` | `500` | messages in 24 hours, all together. Each kind has its own share and uses no other: 30% the messages about a change of address or login, 25% confirmations, 25% resets, 20% accepted emails together with those about a long wait and about shorter versions |
+| `MAIL_DAILY_MAX` | `900` | messages in 24 hours, all together. Each kind has its own share and uses no other: 30% the messages about a change of address or login, 25% confirmations, 25% resets, 20% accepted emails together with those about a long wait, about shorter versions and about refused files |
 
 With `MAIL_ENABLED` `0` the pages and routes are 404, `/account/settings` shows no address field, the cron's step returns at once.
 To switch on (done on 24 Dec 2026; again for another domain): apply 030, 038, 041 and 046 in that order, set up the domain and turn its "Email preview" off (below), add `EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["notifications@mail.lefttosolve.com"] })` and set `MAIL_ENABLED` to `1` in one change, with
@@ -82,7 +87,7 @@ It is not a step of the cron, whose memory is nearly used up. The merger posts i
 that post, with the list already in memory, a run takes up to 40 people who are due and sends up to 12 messages. Nobody due, or no room: one database call.
 If the merger stops, these emails stop too, so none is written from an old list.
 
-Limits, counted in the database: one message in 7 days for an account and for a mailbox, 50 an hour, a tenth of `MAIL_DAILY_MAX` in 24 hours (50 today), and
+Limits, counted in the database: one message in 7 days for an account and for a mailbox, 50 an hour, a tenth of `MAIL_DAILY_MAX` in 24 hours (90 today), and
 none once half of `MAIL_DAILY_MAX` is used by all the messages together. They and the accepted emails
 fit in the 20% of the accepted ones together, both ways, so a day never has more than `MAIL_DAILY_MAX` and the shares of confirmations, resets and warnings
 are never touched: an accepted email without room leaves later. Everybody is looked at once a day, those never looked at first: that spreads the first sending.
@@ -107,6 +112,65 @@ and empty lines; characters when the lines did not go down. Not readable after 3
 
 Nothing from before 062 was applied is ever told. The privacy page must say what the box is for when, and only when, `MAIL_SHORTER` is `1` (a test compares them).
 Undo: both switches `0`, the privacy page back, then `supabase/operations/062_shorter_news_rollback.sql` (before the undo of 051).
+
+## Your file was refused
+
+`lib/refusedcore.ts` says what is refused and in which words, `lib/refusedmail.ts` reads it, `lib/mailcore.ts` `runRefused` and `refusedMessage` send it,
+`064_mail_refused.sql` keeps who asked for it and what was told (undo: `supabase/operations/064_mail_refused_rollback.sql`, before the undo of 062).
+
+Where a refusal is seen, both only read:
+
+- A pull request sent on GitHub: the merger's list of the open pull requests (`app/api/pending/route.ts`, every 15 minutes) has `st: "rejected"`, the reason and the
+  commit it is about. Nothing else tells the site: `/api/verdict` records merges only. A pull request that was closed is no longer on the list (GitHub tells its
+  author), and neither are those whose title is no problem id, such as [batch] ones.
+- A file sent through the site: its row of the queue is in state `rejected` (one its author withdrew is left out), read by the index of the sender's name.
+
+Not told, in both places (`lib/refusedcore.ts` `NOT_TOLD`): a copy of something that is merged or queued already ("already on main", "changes nothing",
+"an earlier receipt has this file"). It can be the author's own file sent twice, and the message would say "refused" about a file that is merged.
+Not told either: a pull request the list marks refused without the commit it is about. The merger sends such rows while it has lost its reasons
+(`tools/pending_states.py`); telling them would tell the same refusal again once the reasons are back.
+
+The merger's and the checker's own text is never quoted. It can hold words of the file, which anybody can write, and a message from the site's address must not
+carry them. `lib/refusal.ts` already picks the site's own title, sentence and next step for each known reason; the email uses those, with a whole number (a line, a
+size) as the only thing taken from the message, and for a reason it does not know says so and points to the page of the file, which shows the message.
+
+The message groups everything by reason, what the author can correct first, then what stopped on our side, then the rest: six reasons and five files of each at
+most, the rest as a number, with a link to each file and to the person's page (`/account/work`).
+So it is one summary a day: everything refused since the last message, never one message a refusal.
+With `REFUSED_HELP` `1` each reason that has an entry of its own on the page "My proof was refused. What now?" (`app/refused/page.tsx`, `lib/refusal.ts`
+`helpHref`) also links to it, and one line links to "The same pull request, or a new one?". A reason without an entry has no such link: the top of the page
+says nothing about it. The link is a path of the site chosen from the reason's key, never from the
+message. Without `REFUSED_HELP` the message has no such link, since the page answers 404 then.
+
+A file of the site's queue is told only once it has stayed refused `MAIL_REFUSED_WAIT` minutes (60): the query leaves the younger rows out, and a file
+that was checked again or put back in the queue meanwhile is no longer refused, so it is never told. A day with only young refusals sends nothing.
+A file put back in the queue and refused again waits anew from its last refusal. A receipt that was told once is never told a second time, even when it
+is refused again for another reason: its page and the person's page show it. A young refusal is not lost: it is told at a later look, with the next
+message, so up to about a day later when a message has just left.
+A pull request is not held back: the merger's list has no time of a refusal, and keeping the time it was first seen needs a column in
+`oma_mail_refused`, which is not there. So "told refused, then merged after a new check" is still possible for a pull request.
+
+Who: those who ticked the box of these emails (`oma_mail_refs`), which counts only with the first; the stop link turns all of them off. Only what was refused after
+the box was ticked: the list has no date of a refusal, so the first look only writes down the pull requests already refused then, and a refusal in the minutes
+between the box and that look is not told. Never further back than 14 days. A pull request refused again after a new commit is told again; the same commit never twice.
+
+The database is given a person's whole list or is not asked about that person (`lib/mailcore.ts` `runRefused`): what the first look is not shown it cannot
+write down, and would tell as new later. It takes 1,000 items at once (`REFUSED_ITEMS`, the limit of `oma_mail_ref_take`). A person with more is left alone
+in that run: no message, nothing written, not even "nothing refused", and one line in the Worker's log, `mail_refused_too_many`, with the number only.
+The same for a person whose files the queue could not give whole: its answer stops at 4,000 rows for everybody together, each person it may have cut short is
+then asked about alone (`lib/refusedmail.ts`), and whoever alone fills an answer is left alone.
+They are looked at again every half hour or so; once the list fits it is handed over whole, and at a first look all of it is written down and none of it told.
+The message names five files of a reason and gives the rest as a number, so its count is always the number of refusals never told before.
+
+It runs beside the emails about a long wait, after the answer to the merger's post: up to 40 people who are due, 12 messages a run. Nobody due, or no room: one
+database call. If the merger stops, these emails stop too.
+
+Limits, counted in the database: one message in 24 hours for an account and for a mailbox, `MAIL_REFUSED_MAX` in 24 hours, inside the share of the accepted emails,
+none once half of `MAIL_DAILY_MAX` is used, for 12 hours after Cloudflare says its daily limit is reached, or for an hour after a refused message.
+
+The privacy page says what the box is for as live when, and only when, `MAIL_REFUSED` is `1` (a test compares them); until then it is under "Built, but not switched on yet".
+Online before 064 is applied: no box is shown (its question fails and is logged at each view of an account page that has an address) and nothing is sent; one database call fails at each post of the merger.
+While `MAIL_REFUSED` is not `1`, a request made by hand with the box's field stores nothing (`lib/accountmail.ts` `setRefused`).
 
 ## Once per proof
 
@@ -169,4 +233,4 @@ program (RFC 8058) and no login.
 
 ## Tests
 
-`tests/mail.test.mjs`, `tests/late.test.mjs`, and `tests/test_mail_sql.sh` (with `tests/mail-waiting-sql.mjs`) on a scratch PostgreSQL. Nothing is sent.
+`tests/mail.test.mjs`, `tests/late.test.mjs`, `tests/refused.test.mjs` (also run from `late.test.mjs`, which the workflow lists), and `tests/test_mail_sql.sh` (with `tests/mail-waiting-sql.mjs`, `tests/shorter-news-sql.mjs` and `tests/mail-refused-sql.mjs`) on a scratch PostgreSQL. Nothing is sent.

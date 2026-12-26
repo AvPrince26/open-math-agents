@@ -255,3 +255,108 @@ test("a flood is stopped in memory, before the database", async () => {
   for (let i = 0; i < 60; i++) await call({ ...good, problem: `G${i}` });
   assert.ok(count(raw) <= core.REPORTS_PER_MINUTE_ALL.max, "many addresses at once: the whole of them is limited too");
 });
+
+// The statement in words and the Lean statement next to each other on /p/<id>, with "Report a difference" (app/p/[id]/page.tsx,
+// components/ReportError.tsx, the .sbs rules of app/globals.css): the report is the one above, with the reason "statement".
+const problemPage = source("app/p/[id]/page.tsx"), reportForm = source("components/ReportError.tsx"), siteCss = source("app/globals.css");
+const wordsOf = (html) => [...html.matchAll(/(?:^|>)([^<>]+)/g)].map((m) => m[1]);
+
+test("a problem with both statements shows them in one panel; the others are as they were", () => {
+  // both, and no corrected version: a step has no statement of its own in words, a problem not formalized has no Lean statement
+  assert.match(problemPage, /const side = !!p && !unformal && !!p\.statement && !v2;/);
+  const panel = problemPage.slice(problemPage.indexOf('className="panel" id="statement"'));
+  const inside = panel.slice(0, panel.indexOf("\n          </div>"));
+  assert.match(inside, /\{side \? <div className="sbs"><div className="sbs-cols"><section>\{inWords\}<\/section><section id="lean">\{inLean\}<\/section><\/div><\/div> : inWords\}/);
+  // "Lean" in the links under the title leads somewhere on every page that has it, and to one place only
+  assert.match(problemPage, /\{!unformal && <a className="btn" href="#lean">Lean<\/a>\}/);
+  assert.match(problemPage, /\{!unformal && !side && <div className="panel" id="lean">\{inLean\}<\/div>\}/);
+  assert.equal(problemPage.split('id="lean"').length - 1, 2);
+  // nothing that was in the two panels is gone
+  const part = (name) => problemPage.slice(problemPage.indexOf(`const ${name} = (`), problemPage.indexOf("\n  );", problemPage.indexOf(`const ${name} = (`)));
+  for (const s of ['tx(v2 ? "Original problem description" : "Statement")', "{body}", "<PrizeText p={prizeOf(p)!} />", "erdosproblems.com status: <b>{word}</b>", "fit(plainTitle(variantWords("]) assert.ok(part("inWords").includes(s), s);
+  for (const s of ['tx(v2 ? "Submission target · v1 (Lean 4)" : "What must be proved, in Lean 4")', '<pre className="lean" {...own()}>{lean}</pre>', "answerPlaceholder(id)", "Stated here by a contributor and reviewed before merging"]) assert.ok(part("inLean").includes(s), s);
+  // the rule under the title of the Lean statement, only when they are side by side ("Statement" needs no line that says it is in words)
+  assert.doesNotMatch(part("inWords"), /sbs-note/);
+  assert.match(part("inLean"), /\{side && <p className="sbs-note" \{\.\.\.tx\("A proof must prove exactly this\."\)\} \/>\}/);
+});
+
+test("no Lean statement yet: one line says so, and there is no Lean box and nothing to compare", () => {
+  const unformal = problemPage.slice(problemPage.indexOf("if (p && unformal) {"), problemPage.indexOf("} else if (p) {"));
+  assert.match(unformal, /<p className="callout" \{\.\.\.tr\("No Lean statement yet\. It must be written and merged first: <code>\{file\}<\/code>\."/);
+  assert.doesNotMatch(unformal, /className="lean"/);
+  // `side` is false for it, so the form is the one every section has
+  const closed = renderToStaticMarkup(createElement(Form, { domain: "math", id: "A", compare: false }));
+  assert.deepEqual(wordsOf(closed), ["Report an error"]);
+});
+
+test("under the two statements: one sentence and two buttons, and nothing asked of the server before a report is sent", () => {
+  const panel = problemPage.slice(problemPage.indexOf('className="panel" id="statement"'));
+  assert.ok(panel.slice(0, panel.indexOf("\n          </div>")).includes('{REPORTS_ENABLED && reportsOpen() && <ReportError domain="math" id={id} compare={side} />}'));
+  const html = renderToStaticMarkup(createElement(Form, { domain: "math", id: "A", compare: true }));
+  assert.deepEqual(wordsOf(html), ["A proof is checked against the Lean statement only, so the two must say the same thing.", "Report a difference", "Report an error"]);
+  assert.doesNotMatch(html, /<form|<input|<textarea|href=/);
+  assert.equal(reportForm.split("fetch(").length - 1, 1, "one request in the whole component: the report itself");
+  // the page never reads the reports: no count, no mark that a problem was reported
+  assert.doesNotMatch(problemPage, /from "@\/lib\/reports(?:-core)?"/);
+  assert.doesNotMatch(reportForm, /listReports|markReport|lib\/reports"/);
+});
+
+test("\"Report a difference\" is the existing report with the reason \"statement\": same route, same rules, same limits", () => {
+  const diff = reportForm.slice(reportForm.indexOf('if (step === "diff") {'), reportForm.indexOf("  return (\n    <form", reportForm.indexOf('if (step === "diff") {')));
+  assert.match(diff, /<input type="hidden" name="reason" value="statement" \/>/);
+  assert.match(diff, /<textarea className="input" name="text" rows=\{3\} maxLength=\{TEXT_MAX\} \/>\{err\("text"\)\}/);
+  assert.match(diff, /\{foot\}/);
+  assert.doesNotMatch(diff, /type="radio"|name="link"/);
+  // the hidden field a person never fills, the privacy line and the buttons are those of the other form, written once
+  const foot = reportForm.slice(reportForm.indexOf("const foot = ("), reportForm.indexOf("\n  );", reportForm.indexOf("const foot = (")));
+  for (const s of ['<input name="website" tabIndex={-1} autoComplete="off" />', "Only the team reads reports. They are not published and do not say who sent them. No account needed. <a>Privacy</a>", '"Send report"', '"Cancel"']) assert.ok(foot.includes(s), s);
+  assert.equal(reportForm.split("{foot}").length - 1, 2);
+  assert.equal(reportForm.split('"/api/proposals/report"').length - 1, 1);
+  assert.ok(core.REASONS.includes("statement"));
+  // what the form sends, checked by the rules of the route
+  const sent = (text, more = {}) => core.validateReport({ domain: "math", problem: "Erdos20.erdos_20", reason: "statement", text, link: "", website: "", ...more });
+  assert.deepEqual(sent("The Lean statement drops the case n = 0."), { ok: true, value: { domain: "math", problem: "Erdos20.erdos_20", reason: "statement", text: "The Lean statement drops the case n = 0.", link: null } });
+  assert.deepEqual(sent("short"), { ok: false, errors: [{ field: "text", message: `Say what is wrong, in at least ${core.TEXT_MIN} characters.` }] });
+  assert.deepEqual(sent("x".repeat(core.TEXT_MAX + 1)).errors, [{ field: "text", message: `At most ${core.TEXT_MAX} characters.` }]);
+  assert.deepEqual(sent("A real sentence about a difference.", { website: "http://spam" }), { ok: false, errors: [], bot: true });
+  // those answers have translations in the form (SAID)
+  for (const s of ["Say what is wrong, in at least {n} characters.", "At most {n} characters.", "This problem is not on the site."]) assert.ok(reportForm.includes(`N("${s}")`), s);
+  // the fields are those of the report the tests above send through the route and store (`good`): nothing more travels
+  assert.deepEqual(Object.keys(good), ["domain", "problem", "reason", "text", "link", "website"]);
+  assert.equal(good.reason, "statement");
+  assert.match(reportForm, /body: JSON\.stringify\(\{ domain, problem: id, reason: of\("reason"\), text: of\("text"\), link: of\("link"\), website: of\("website"\) \}\)/);
+  // nothing new is stored: the table and its reasons are the ones of migrations/proposals/0002_reports.sql
+  assert.match(source("migrations/proposals/0002_reports.sql"), /reason IN \('statement', 'settled', 'trivial', 'typo', 'other'\)/);
+  assert.doesNotMatch(source("app/api/proposals/report/route.ts"), /compare|diff/);
+});
+
+test("after sending: who reads it, that it is not public, that nothing changes by itself; as the privacy page says", () => {
+  assert.ok(reportForm.includes('tr("<b>Thank you, your report was received.</b> Only the people who run the site read it. It is not published and does not say who sent it. Nothing changes on this page until a person has checked it.")'));
+  assert.ok(reportForm.includes('tr("<b>Thank you, your report was received.</b> It is not published. Nothing changes here until a person has checked it.")'), "the other reportForm says what it said");
+  assert.match(source("app/privacy/page.tsx"), /An error you report on a problem:<\/b> what you wrote\. Only the people who run the site read it, and we do not record who sent it\./);
+  // what is kept of a report: no name, no account, no address
+  const kept = source("lib/reports.ts").match(/INSERT INTO report \(([^)]*)\)/)[1].split(", ");
+  assert.deepEqual(kept, ["domain", "problem", "reason", "body", "link", "created_at", "ip_hash"]);
+  assert.doesNotMatch(source("app/api/proposals/report/route.ts"), /lib\/(db|desk|points|auth|submitstore|elsewherestore)"/);
+});
+
+test("the layout: one above the other, two columns only where the panel is wide enough, and the phone block is untouched", () => {
+  const from = siteCss.indexOf("/* Problem page: the statement in words and the Lean statement in one panel"), last = ".sbs-report > .sbs-buttons {";
+  const rules = siteCss.slice(from, siteCss.indexOf("}", siteCss.indexOf(last, from)) + 1);
+  assert.ok(from > 0 && rules.includes(last) && rules.length < 3600);
+  assert.ok(siteCss.indexOf(".sbs {") < siteCss.indexOf("/* Phones, second pass"), "not in the phone block, which one media query holds");
+  assert.match(rules, /\.sbs \{ container-type: inline-size; \}/);
+  assert.match(rules, /\.sbs-cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(rules, /\.sbs-cols > section \{ min-width: 0; \}/);
+  const [before, wide] = rules.split("@container (min-width: 620px) {");
+  assert.ok(wide, "two columns only inside the container query");
+  assert.match(wide, /\.sbs-cols \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  assert.doesNotMatch(before, /minmax\(0, 1fr\) minmax\(0, 1fr\)|white-space/);
+  // a column is as narrow as a phone: a long part of a formula scrolls in its own box (lib/render.ts marks it) and does not run over the Lean statement
+  assert.match(wide, /\.sbs \.statement \.katex\.long \{ display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; \}/);
+  assert.match(source("lib/render.ts"), /'<span class="katex long">'/);
+  // one above the other, the Lean code keeps the rule of the whole site: it scrolls inside its own box
+  assert.match(siteCss, /pre\.lean \{[^}]*overflow-x: auto;[^}]*white-space: pre; \}/);
+  assert.match(siteCss, /pre\.lean, \.prose pre, \.cite \{ max-width: 100%; \}/);
+  assert.doesNotMatch(rules, /position:\s*(?:fixed|sticky)|100vw|!important/);
+});

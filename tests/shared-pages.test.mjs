@@ -136,3 +136,66 @@ test("KV failing or silent: the page is rendered", async () => {
   assert.equal((await worker({ kv: silent }).get("/live")).text, "page 1");
   assert.ok(Date.now() - at < 3000);
 });
+
+// A link that carries another site's tag (?utm_source=chatgpt.com, ?fbclid=<one per click>): the page is the same, so the stored copy is too.
+test("a tagged address is answered with the page's own stored copy, and rendered as the page itself when there is none", async () => {
+  const w = worker();
+  assert.equal((await w.get("/prizes?utm_source=chatgpt.com")).state, null);
+  assert.deepEqual(w.renders, [`${ORIGIN}/prizes`], "rendered without the tag");
+  for (const path of ["/prizes", "/prizes?fbclid=IwAR0abc", "/prizes?utm_source=x&utm_medium=social&utm_campaign=y", "/prizes?gclid=1&srsltid=2&msclkid=3", "/prizes?utm_source="]) {
+    const r = await w.get(path);
+    assert.equal(r.state, "HIT", path);
+    assert.equal(r.text, "page 1", path);
+  }
+  assert.equal(w.renders.length, 1);
+  assert.equal([...w.stored.keys()].filter((k) => k.includes("/__html/")).length, 1, "one copy, under the page's address");
+  assert.ok([...w.stored.keys()].every((k) => !/utm_|clid/.test(k)));
+  // The page's own query stays, in the order it was written; only the tags go.
+  const c = worker();
+  await c.get("/contributors?utm_source=chatgpt.com&window=week&utm_medium=x");
+  assert.deepEqual(c.renders, [`${ORIGIN}/contributors?window=week`]);
+  assert.equal((await c.get("/contributors?window=week")).state, "HIT");
+  assert.equal((await c.get("/contributors?window=week&fbclid=1")).state, "HIT");
+  assert.equal((await c.get("/contributors?fbclid=1")).state, null, "another page of the site: its own copy");
+  assert.deepEqual(c.renders, [`${ORIGIN}/contributors?window=week`, `${ORIGIN}/contributors`]);
+});
+
+test("any other query is a page of its own, as before", async () => {
+  const w = worker(), odd = ["/prizes?x=1", "/prizes?ref=abc", "/prizes?UTM_SOURCE=x", "/prizes?utm%5Fsource=x", "/prizes?source=utm_source", "/prizes?utm=1", "/prizes?page=2",
+    "/prizes?my_gclid=1", "/prizes?gclid2=1", "/prizes?xutm_source=1", "/prizes?utm_source%5B%5D=1", "/prizes?utm_=1", "/prizes?utm_source.x=1"];
+  for (const path of odd) assert.equal((await w.get(path)).state, null, path);
+  assert.deepEqual(w.renders, odd.map((p) => ORIGIN + p));
+  assert.equal((await w.get("/prizes")).state, null);
+});
+
+test("what is never stored is asked as it was sent, tags included", async () => {
+  const w = worker();
+  await w.get("/account?utm_source=x");
+  await w.get("/login?fbclid=1");
+  await w.get("/api/solved?utm_source=x");
+  await w.get("/prizes?utm_source=x", { "User-Agent": "Mozilla/5.0", authorization: "Bearer t" });
+  await w.get("/prizes?utm_source=x&_rsc=1", { "User-Agent": "Mozilla/5.0", rsc: "1" });
+  assert.deepEqual(w.renders, ["/account?utm_source=x", "/login?fbclid=1", "/api/solved?utm_source=x", "/prizes?utm_source=x", "/prizes?utm_source=x&_rsc=1"].map((p) => ORIGIN + p));
+  assert.equal([...w.stored.keys()].filter((k) => k.includes("/__html")).length, 0);
+});
+
+test("a tagged address of /live, /board or /solved starts from the network's last copy like the page itself", async () => {
+  for (const path of ["/board", "/live", "/solved"]) {
+    const kv = kvStore();
+    await worker({ kv }).get(`${path}?utm_source=chatgpt.com`);
+    assert.equal(kv.calls.writes, 1, "the page made for a tagged address is the page: shared");
+    const b = worker({ kv }), first = await b.get(`${path}?fbclid=1`);
+    assert.equal(first.state, "STALE");
+    assert.equal(first.text, "page 1");
+    assert.deepEqual(b.renders, [ORIGIN + path], "made again behind the answer, as the page itself");
+    assert.equal((await b.get(path)).state, "HIT");
+  }
+});
+
+test("a crawler's copy of a tagged address is its copy of the page", async () => {
+  const w = worker(), bot = { "User-Agent": "Googlebot/2.1" };
+  await w.get("/prizes?utm_source=x", bot);
+  assert.equal((await w.get("/prizes", bot)).state, "HIT");
+  assert.equal((await w.get("/prizes?utm_source=x")).state, null, "people have their own copy, as before");
+  assert.deepEqual(w.renders, [`${ORIGIN}/prizes`, `${ORIGIN}/prizes`]);
+});

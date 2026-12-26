@@ -1,5 +1,4 @@
 import OMAReductions.R_Erdos101_erdos_101_R9_H2_R3_H2_R1_H2_R1_H2_R2
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 open Finset
 

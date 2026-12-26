@@ -1,378 +1,410 @@
+-- Credit: @jacobtop-tcg
 import OMAReductions.R_oeis_a350545_R1_H1_R2
 import Mathlib
 
--- Step oeis-a350545.R1.H1.R2.H1: Reflection symmetry of the sqrt k continued fraction cycle, norm identity and parity of consecutive denominators
--- Credit: @jacobtop-tcg
+-- Credit: @longvvy
 
-namespace OMA.IfCf
+namespace H1Aux350545
 
-theorem cf_zero (k : ℕ) : OMA.S_oeis_a350545.cfState k 0 = (0, 1) := rfl
+open OMA.S_oeis_a350545
 
-theorem cf_fst (k i : ℕ) : (OMA.S_oeis_a350545.cfState k (i + 1)).1 =
-    (OMA.S_oeis_a350545.cfState k i).2 *
-      ((Nat.sqrt k + (OMA.S_oeis_a350545.cfState k i).1) / (OMA.S_oeis_a350545.cfState k i).2) -
-      (OMA.S_oeis_a350545.cfState k i).1 := by
-  first | rfl | simp only [OMA.S_oeis_a350545.cfState] | simp [OMA.S_oeis_a350545.cfState]
+/-- A reduced triple `(e, m, d)` with `e * d + m^2 = k`. -/
+def Red (s k e m d : ℕ) : Prop :=
+  0 < e ∧ 0 < d ∧ e * d + m * m = k ∧ m ≤ s ∧ s < m + e ∧ s < m + d
 
-theorem cf_snd (k i : ℕ) : (OMA.S_oeis_a350545.cfState k (i + 1)).2 =
-    (k - (OMA.S_oeis_a350545.cfState k (i + 1)).1 * (OMA.S_oeis_a350545.cfState k (i + 1)).1) /
-      (OMA.S_oeis_a350545.cfState k i).2 := by
-  first | rfl | simp only [OMA.S_oeis_a350545.cfState] | simp [OMA.S_oeis_a350545.cfState]
+/-- One forward step on the pair `(m, d)`. -/
+def Fs (s k m d : ℕ) : ℕ × ℕ × ℕ :=
+  (d, d * ((s + m) / d) - m,
+    (k - (d * ((s + m) / d) - m) * (d * ((s + m) / d) - m)) / d)
 
-theorem cf_one (k : ℕ) : OMA.S_oeis_a350545.cfState k 1 =
-    (Nat.sqrt k, k - Nat.sqrt k * Nat.sqrt k) := by
-  first
-    | simp [OMA.S_oeis_a350545.cfState]
-    | (apply Prod.ext <;> simp [cf_fst, cf_snd, cf_zero])
+lemma red_symm {s k e m d : ℕ} (h : Red s k e m d) : Red s k d m e := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+  exact ⟨h2, h1, by rw [mul_comm]; exact h3, h4, h6, h5⟩
 
-theorem cf_fst' (k i : ℕ) : (OMA.S_oeis_a350545.cfState k (i + 2)).1 =
-    (OMA.S_oeis_a350545.cfState k (i + 1)).2 *
-      ((Nat.sqrt k + (OMA.S_oeis_a350545.cfState k (i + 1)).1) /
-        (OMA.S_oeis_a350545.cfState k (i + 1)).2) -
-      (OMA.S_oeis_a350545.cfState k (i + 1)).1 := cf_fst k (i + 1)
+lemma red_bound {s k e m d : ℕ} (hk : k < (s + 1) * (s + 1)) (h : Red s k e m d) :
+    d ≤ s + m := by
+  obtain ⟨he, hd, hk', hm, hse, hsd⟩ := h
+  by_contra hcon
+  push_neg at hcon
+  obtain ⟨p, rfl⟩ : ∃ p, s = m + p := ⟨s - m, by omega⟩
+  have h1 : (p + 1) * (2 * m + p + 1) ≤ e * d := Nat.mul_le_mul (by omega) (by omega)
+  nlinarith
 
-theorem cf_snd' (k i : ℕ) : (OMA.S_oeis_a350545.cfState k (i + 2)).2 =
-    (k - (OMA.S_oeis_a350545.cfState k (i + 2)).1 * (OMA.S_oeis_a350545.cfState k (i + 2)).1) /
-      (OMA.S_oeis_a350545.cfState k (i + 1)).2 := cf_snd k (i + 1)
-
-theorem arith_step (k s m d dp m' d' : ℕ) (hs : s * s < k) (hs2 : k < (s + 1) * (s + 1))
-    (hm0 : 1 ≤ m) (hm1 : m ≤ s) (hd : 0 < d) (h1 : s < m + d) (h2 : d ≤ s + m)
-    (hinv : dp * d + m * m = k) (hm' : m' = d * ((s + m) / d) - m)
-    (hd' : d' = (k - m' * m') / d) :
-    1 ≤ m' ∧ m' ≤ s ∧ 0 < d' ∧ s < m' + d' ∧ d' ≤ s + m' ∧ d * d' + m' * m' = k ∧
-      m = d * ((s + m') / d) - m' ∧ (2 ∣ d → 2 ∣ d' → 2 ∣ dp) := by
-  have hmod := Nat.div_add_mod (s + m) d
-  have hlt := Nat.mod_lt (s + m) hd
-  have hapos : 0 < (s + m) / d := Nat.div_pos h2 hd
-  have hde : d ≤ d * ((s + m) / d) := Nat.le_mul_of_pos_right d hapos
-  generalize (s + m) / d = a at *
-  generalize (s + m) % d = r at *
-  have hme : m' + m = d * a := by omega
-  have hm's : m' ≤ s := by omega
-  have hm'1 : 1 ≤ m' := by omega
-  have hdle : d ≤ s + m' := by omega
-  have hsd : s < m' + d := by omega
-  have hmle : m' * m' ≤ k := by nlinarith [Nat.mul_le_mul hm's hm's]
-  have e1 : (m' : ℤ) = d * a - m := by
-    have := congrArg (Nat.cast : ℕ → ℤ) hme
-    push_cast at this
-    linarith
-  have e2 : (k : ℤ) = dp * d + m * m := by exact_mod_cast hinv.symm
-  have hdvd : d ∣ k - m' * m' := by
-    have hz : (d : ℤ) ∣ ((k - m' * m' : ℕ) : ℤ) := by
-      rw [Nat.cast_sub hmle]
-      push_cast
-      refine ⟨(dp : ℤ) + 2 * a * m - a * a * d, ?_⟩
-      rw [e1, e2]; ring
-    exact_mod_cast hz
-  have hprod : d * d' + m' * m' = k := by
-    rw [hd', Nat.mul_div_cancel' hdvd]; omega
-  have hd'pos : 0 < d' := by
-    rcases Nat.eq_zero_or_pos d' with h | h
-    · rw [h] at hprod; nlinarith [Nat.mul_le_mul hm's hm's]
-    · exact h
-  have h4 : s < m' + d' := by
-    by_contra hcon
-    push_neg at hcon
-    nlinarith [Nat.mul_le_mul_right d' hdle, Nat.mul_le_mul_left (s + m') hcon]
-  have h5 : d' ≤ s + m' := by
-    by_contra hcon
-    push_neg at hcon
-    obtain ⟨c, hc⟩ : ∃ c, s + 1 = c + m' := ⟨s + 1 - m', by omega⟩
-    rw [hc] at hs2
-    have hcd : c ≤ d := by omega
-    have hcd' : c + m' + m' ≤ d' := by omega
-    nlinarith [Nat.mul_le_mul_right d' hcd, Nat.mul_le_mul_left c hcd']
-  have h6 : m = d * ((s + m') / d) - m' := by
-    have hq : (s + m') / d = a := by
-      have e7 : s + m' = (s - m) + d * a := by omega
-      rw [e7, Nat.add_mul_div_left _ _ hd, Nat.div_eq_of_lt (by omega), Nat.zero_add]
-    rw [hq]; omega
-  have hz : (d' : ℤ) = dp + 2 * a * m - a * a * d := by
-    have e3 : (d : ℤ) * d' + m' * m' = k := by exact_mod_cast hprod
-    have hd0 : (d : ℤ) ≠ 0 := by exact_mod_cast hd.ne'
-    apply mul_left_cancel₀ hd0
-    rw [e1, e2] at e3
-    linear_combination e3
-  refine ⟨hm'1, hm's, hd'pos, h4, h5, hprod, h6, ?_⟩
-  intro h2d h2d'
-  have h2 : (2 : ℤ) ∣ (dp : ℤ) := by
-    obtain ⟨u, hu⟩ := h2d
-    obtain ⟨v, hv⟩ := h2d'
-    refine ⟨(v : ℤ) - a * m + a * a * u, ?_⟩
-    have e4 : (dp : ℤ) = d' - 2 * a * m + a * a * d := by linarith
-    rw [e4, hu, hv]; push_cast; ring
-  exact_mod_cast h2
-
-theorem sq_facts (k : ℕ) (hk : ¬ IsSquare k) :
-    Nat.sqrt k * Nat.sqrt k < k ∧ k < (Nat.sqrt k + 1) * (Nat.sqrt k + 1) ∧ 1 ≤ Nat.sqrt k := by
-  have h1 : Nat.sqrt k * Nat.sqrt k ≤ k := by
-    first
-      | exact Nat.sqrt_le k
-      | (have h := Nat.sqrt_le' k; rw [sq] at h; exact h)
-  have h2 : k < (Nat.sqrt k + 1) * (Nat.sqrt k + 1) := by
-    first
-      | exact Nat.lt_succ_sqrt k
-      | (have h := Nat.lt_succ_sqrt' k; rw [sq] at h; exact h)
-  refine ⟨lt_of_le_of_ne h1 (fun h => hk ⟨_, h.symm⟩), h2, ?_⟩
-  apply Nat.sqrt_pos.mpr
-  rcases Nat.eq_zero_or_pos k with h | h
-  · exact absurd (⟨0, by simp [h]⟩ : IsSquare k) hk
-  · exact h
-
-theorem inv_all (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ) :
-    1 ≤ (OMA.S_oeis_a350545.cfState k (i + 1)).1 ∧
-    (OMA.S_oeis_a350545.cfState k (i + 1)).1 ≤ Nat.sqrt k ∧
-    0 < (OMA.S_oeis_a350545.cfState k (i + 1)).2 ∧
-    Nat.sqrt k < (OMA.S_oeis_a350545.cfState k (i + 1)).1 + (OMA.S_oeis_a350545.cfState k (i + 1)).2 ∧
-    (OMA.S_oeis_a350545.cfState k (i + 1)).2 ≤ Nat.sqrt k + (OMA.S_oeis_a350545.cfState k (i + 1)).1 ∧
-    (OMA.S_oeis_a350545.cfState k i).2 * (OMA.S_oeis_a350545.cfState k (i + 1)).2 +
-      (OMA.S_oeis_a350545.cfState k (i + 1)).1 * (OMA.S_oeis_a350545.cfState k (i + 1)).1 = k := by
-  obtain ⟨hs, hs2, hs1⟩ := sq_facts k hk
-  induction i with
-  | zero =>
-    simp only [Nat.zero_add, cf_one, cf_zero]
-    generalize Nat.sqrt k = s at *
-    have e : (s + 1) * (s + 1) = s * s + 2 * s + 1 := by ring
-    rw [e] at hs2
-    refine ⟨hs1, le_refl _, ?_, ?_, ?_, ?_⟩ <;> omega
-  | succ i ih =>
-    obtain ⟨a1, a2, a3, a4, a5, a6⟩ := ih
-    have h := arith_step k (Nat.sqrt k) _ _ _ _ _ hs hs2 a1 a2 a3 a4 a5 a6
-      (cf_fst k (i + 1)) (cf_snd k (i + 1))
-    exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1⟩
-
-theorem stepfacts (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ) :
-    (OMA.S_oeis_a350545.cfState k (i + 1)).1 = (OMA.S_oeis_a350545.cfState k (i + 1)).2 *
-      ((Nat.sqrt k + (OMA.S_oeis_a350545.cfState k (i + 2)).1) /
-        (OMA.S_oeis_a350545.cfState k (i + 1)).2) - (OMA.S_oeis_a350545.cfState k (i + 2)).1 ∧
-    (2 ∣ (OMA.S_oeis_a350545.cfState k (i + 1)).2 → 2 ∣ (OMA.S_oeis_a350545.cfState k (i + 2)).2 →
-      2 ∣ (OMA.S_oeis_a350545.cfState k i).2) := by
-  obtain ⟨hs, hs2, hs1⟩ := sq_facts k hk
-  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := inv_all k hk i
-  have h := arith_step k (Nat.sqrt k) _ _ _ _ _ hs hs2 a1 a2 a3 a4 a5 a6
-    (cf_fst k (i + 1)) (cf_snd k (i + 1))
-  exact ⟨h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
-
-theorem dpos (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ) : 0 < (OMA.S_oeis_a350545.cfState k i).2 := by
-  cases i with
-  | zero => rw [cf_zero]; exact Nat.one_pos
-  | succ i => exact (inv_all k hk i).2.2.1
-
-theorem up (k : ℕ) (hk : ¬ IsSquare k) (x y : ℕ)
-    (h1 : (OMA.S_oeis_a350545.cfState k x).2 = (OMA.S_oeis_a350545.cfState k (y + 2)).2)
-    (h2 : (OMA.S_oeis_a350545.cfState k (x + 1)).1 = (OMA.S_oeis_a350545.cfState k (y + 2)).1) :
-    (OMA.S_oeis_a350545.cfState k (x + 1)).2 = (OMA.S_oeis_a350545.cfState k (y + 1)).2 ∧
-    (OMA.S_oeis_a350545.cfState k (x + 2)).1 = (OMA.S_oeis_a350545.cfState k (y + 1)).1 := by
-  have hx := (inv_all k hk x).2.2.2.2.2
-  have hy : (OMA.S_oeis_a350545.cfState k (y + 1)).2 * (OMA.S_oeis_a350545.cfState k (y + 2)).2 +
-      (OMA.S_oeis_a350545.cfState k (y + 2)).1 * (OMA.S_oeis_a350545.cfState k (y + 2)).1 = k :=
-    (inv_all k hk (y + 1)).2.2.2.2.2
-  rw [h1, h2] at hx
-  have e : (OMA.S_oeis_a350545.cfState k (x + 1)).2 = (OMA.S_oeis_a350545.cfState k (y + 1)).2 := by
-    apply Nat.eq_of_mul_eq_mul_left (dpos k hk (y + 2))
-    rw [mul_comm (OMA.S_oeis_a350545.cfState k (y + 1)).2] at hy
+lemma mod_unique {s d a1 a2 m1 m2 x : ℕ} (h1 : x + m1 = d * a1) (h2 : x + m2 = d * a2)
+    (hm1 : m1 ≤ s) (hm2 : m2 ≤ s) (hs1 : s < m1 + d) (hs2 : s < m2 + d) : m1 = m2 := by
+  rcases lt_trichotomy a1 a2 with h | h | h
+  · have := Nat.mul_le_mul_left d (show a1 + 1 ≤ a2 from h)
+    rw [Nat.mul_add, Nat.mul_one] at this
     omega
-  refine ⟨e, ?_⟩
-  have a : (OMA.S_oeis_a350545.cfState k (x + 2)).1 = _ := cf_fst' k x
-  have b : (OMA.S_oeis_a350545.cfState k (y + 1)).1 = _ := (stepfacts k hk y).1
-  rw [e, h2] at a
-  exact a.trans b.symm
+  · subst h; omega
+  · have := Nat.mul_le_mul_left d (show a2 + 1 ≤ a1 from h)
+    rw [Nat.mul_add, Nat.mul_one] at this
+    omega
 
-theorem down (k : ℕ) (hk : ¬ IsSquare k) (x y : ℕ)
-    (h1 : (OMA.S_oeis_a350545.cfState k (x + 1)).2 = (OMA.S_oeis_a350545.cfState k y).2)
-    (h2 : (OMA.S_oeis_a350545.cfState k (x + 2)).1 = (OMA.S_oeis_a350545.cfState k y).1) :
-    (OMA.S_oeis_a350545.cfState k x).2 = (OMA.S_oeis_a350545.cfState k (y + 1)).2 ∧
-    (OMA.S_oeis_a350545.cfState k (x + 1)).1 = (OMA.S_oeis_a350545.cfState k (y + 1)).1 := by
-  have a : (OMA.S_oeis_a350545.cfState k (x + 1)).1 = _ := (stepfacts k hk x).1
-  rw [h1, h2] at a
-  have e : (OMA.S_oeis_a350545.cfState k (x + 1)).1 = (OMA.S_oeis_a350545.cfState k (y + 1)).1 :=
-    a.trans (cf_fst k y).symm
-  refine ⟨?_, e⟩
-  have hx := (inv_all k hk x).2.2.2.2.2
-  have hy := (inv_all k hk y).2.2.2.2.2
-  rw [h1, e] at hx
-  apply Nat.eq_of_mul_eq_mul_right (dpos k hk y)
-  rw [mul_comm (OMA.S_oeis_a350545.cfState k (y + 1)).2]
-  omega
+lemma fs_spec {s k e m d : ℕ} (hs1 : s * s < k) (hs2 : k < (s + 1) * (s + 1))
+    (h : Red s k e m d) :
+    ∃ a m' d', Fs s k m d = (d, m', d') ∧ m' + m = d * a ∧ Red s k d m' d' ∧
+      (e : ℤ) = d' + a * ((m' : ℤ) - m) := by
+  have hbd := red_bound hs2 h
+  obtain ⟨he, hd, hk', hm, hse, hsd⟩ := h
+  obtain ⟨a, ha⟩ : ∃ a, a = (s + m) / d := ⟨_, rfl⟩
+  have hdm := Nat.div_add_mod (s + m) d
+  have hr := Nat.mod_lt (s + m) hd
+  rw [← ha] at hdm
+  have ha1 : 0 < a := by rw [ha]; exact Nat.div_pos hbd hd
+  have hda1 : d * 1 ≤ d * a := Nat.mul_le_mul_left d ha1
+  have hma : m ≤ d * a := by omega
+  obtain ⟨m', hm'def⟩ : ∃ m', m' = d * a - m := ⟨_, rfl⟩
+  have hsum : m' + m = d * a := by omega
+  have hm's : m' ≤ s := by omega
+  have hm'd : s < m' + d := by omega
+  have hdle : d ≤ s + m' := by omega
+  have hm'sq : m' * m' ≤ s * s := Nat.mul_le_mul hm's hm's
+  have hm'k : m' * m' < k := lt_of_le_of_lt hm'sq hs1
+  obtain ⟨D, hDdef⟩ : ∃ D : ℤ, D = (e : ℤ) + a * ((m : ℤ) - m') := ⟨_, rfl⟩
+  have hsumz : (m' : ℤ) + m = d * a := by exact_mod_cast hsum
+  have hkz : (e : ℤ) * d + m * m = k := by exact_mod_cast hk'
+  have hdD : (d : ℤ) * D + m' * m' = k := by
+    rw [hDdef]
+    have : (m' : ℤ) = d * a - m := by linarith
+    rw [this]
+    linear_combination hkz
+  have hm'kz : (m' : ℤ) * m' < k := by exact_mod_cast hm'k
+  have hDpos : 0 < D := by
+    by_contra hc
+    push_neg at hc
+    have hdz : (0 : ℤ) < d := by exact_mod_cast hd
+    nlinarith
+  obtain ⟨d', hd'⟩ : ∃ d' : ℕ, (d' : ℤ) = D := ⟨D.toNat, Int.toNat_of_nonneg hDpos.le⟩
+  have hdd'z : (d : ℤ) * d' + m' * m' = k := by rw [hd']; exact hdD
+  have hdd' : d * d' + m' * m' = k := by exact_mod_cast hdd'z
+  have hd'pos : 0 < d' := by
+    rcases Nat.eq_zero_or_pos d' with h0 | h0
+    · rw [h0] at hdd'; omega
+    · exact h0
+  refine ⟨a, m', d', ?_, hsum, ⟨hd, hd'pos, hdd', hm's, hm'd, ?_⟩, ?_⟩
+  · unfold Fs
+    rw [← ha, ← hm'def]
+    have : (k - m' * m') / d = d' := by
+      have h2 : k - m' * m' = d * d' := by omega
+      rw [h2]; exact Nat.mul_div_cancel_left d' hd
+    rw [this]
+  · by_contra hcon
+    push_neg at hcon
+    obtain ⟨t, ht⟩ : ∃ t, s = m' + d' + t := ⟨s - m' - d', by omega⟩
+    have h1 : d * d' ≤ (s + m') * d' := Nat.mul_le_mul_right d' hdle
+    rw [ht] at h1 hs1
+    nlinarith [Nat.zero_le (t * t), Nat.zero_le (m' * t), Nat.zero_le (d' * t)]
+  · rw [hd', hDdef]; ring
 
-theorem m_of_one (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ)
-    (h : (OMA.S_oeis_a350545.cfState k (i + 1)).2 = 1) :
-    (OMA.S_oeis_a350545.cfState k (i + 1)).1 = Nat.sqrt k := by
-  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := inv_all k hk i
-  omega
+lemma fs_fs {s k e m d m' d' : ℕ} (hs1 : s * s < k) (hs2 : k < (s + 1) * (s + 1))
+    (h : Red s k e m d) (hF : Fs s k m d = (d, m', d')) : Fs s k m' d = (d, m, e) := by
+  obtain ⟨a, m'', d'', hF', hsum, _, _⟩ := fs_spec hs1 hs2 h
+  rw [hF] at hF'
+  obtain ⟨hm'', hd''⟩ : m' = m'' ∧ d' = d'' :=
+    ⟨congrArg (fun x => x.2.1) hF', congrArg (fun x => x.2.2) hF'⟩
+  subst hm'' hd''
+  obtain ⟨he, hd, hk', hm, hse, hsd⟩ := h
+  have h1 : a ≤ (s + m') / d :=
+    (Nat.le_div_iff_mul_le hd).mpr (by rw [Nat.mul_comm]; omega)
+  have h2 : (s + m') / d < a + 1 :=
+    (Nat.div_lt_iff_lt_mul hd).mpr (by rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm a d]; omega)
+  have hdiv : (s + m') / d = a := by omega
+  unfold Fs
+  rw [hdiv]
+  have e1 : d * a - m' = m := by omega
+  rw [e1]
+  have : (k - m * m) / d = e := by
+    have h3 : k - m * m = d * e := by have := Nat.mul_comm d e; omega
+    rw [h3]; exact Nat.mul_div_cancel_left e hd
+  rw [this]
 
-theorem d_one_state (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ)
-    (h : (OMA.S_oeis_a350545.cfState k (i + 1)).2 = 1) :
-    OMA.S_oeis_a350545.cfState k (i + 2) = OMA.S_oeis_a350545.cfState k 1 := by
-  have hm := m_of_one k hk i h
-  have f1 : (OMA.S_oeis_a350545.cfState k (i + 2)).1 = Nat.sqrt k := by
-    rw [cf_fst' k i, h, hm]; simp
-  have f2 : (OMA.S_oeis_a350545.cfState k (i + 2)).2 = k - Nat.sqrt k * Nat.sqrt k := by
-    rw [cf_snd' k i, f1, h]; simp
+lemma fs_inj {s k e1 m1 d1 e2 m2 d2 : ℕ} (hs1 : s * s < k) (hs2 : k < (s + 1) * (s + 1))
+    (h1 : Red s k e1 m1 d1) (h2 : Red s k e2 m2 d2)
+    (h : Fs s k m1 d1 = Fs s k m2 d2) : e1 = e2 ∧ m1 = m2 ∧ d1 = d2 := by
+  obtain ⟨a1, x1, y1, hF1, q1, _, _⟩ := fs_spec hs1 hs2 h1
+  obtain ⟨a2, x2, y2, hF2, q2, _, _⟩ := fs_spec hs1 hs2 h2
+  rw [hF1, hF2] at h
+  obtain ⟨hd, hx, hy⟩ : d1 = d2 ∧ x1 = x2 ∧ y1 = y2 :=
+    ⟨congrArg (fun x => x.1) h, congrArg (fun x => x.2.1) h, congrArg (fun x => x.2.2) h⟩
+  subst hd hx
+  obtain ⟨he1, hd1, hk1, hm1, hse1, hsd1⟩ := h1
+  obtain ⟨he2, hd2, hk2, hm2, hse2, hsd2⟩ := h2
+  have hm : m1 = m2 := mod_unique q1 q2 hm1 hm2 hsd1 hsd2
+  subst hm
+  refine ⟨?_, rfl, rfl⟩
+  exact Nat.eq_of_mul_eq_mul_right hd1 (by omega)
+
+lemma sqrt_bounds {k : ℕ} (hnsq : ¬ IsSquare k) :
+    Nat.sqrt k * Nat.sqrt k < k ∧ k < (Nat.sqrt k + 1) * (Nat.sqrt k + 1) :=
+  ⟨lt_of_le_of_ne (Nat.sqrt_le k) (fun h => hnsq ⟨Nat.sqrt k, h.symm⟩), Nat.lt_succ_sqrt k⟩
+
+lemma cf_succ (k n : ℕ) :
+    Fs (Nat.sqrt k) k (cfState k n).1 (cfState k n).2 =
+      ((cfState k n).2, (cfState k (n + 1)).1, (cfState k (n + 1)).2) := by
+  rfl
+
+lemma cf_one (k : ℕ) :
+    cfState k 1 = (Nat.sqrt k, k - Nat.sqrt k * Nat.sqrt k) := by
+  simp [cfState]
+
+def T (k n : ℕ) : ℕ × ℕ × ℕ :=
+  ((cfState k n).2, (cfState k (n + 1)).1, (cfState k (n + 1)).2)
+
+def Rr (x : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ := (x.2.2, x.2.1, x.1)
+
+lemma T_succ (k n : ℕ) :
+    T k (n + 1) = Fs (Nat.sqrt k) k (T k n).2.1 (T k n).2.2 :=
+  (cf_succ k (n + 1)).symm
+
+lemma T_zero (k : ℕ) : T k 0 = (1, Nat.sqrt k, k - Nat.sqrt k * Nat.sqrt k) := by
+  show ((cfState k 0).2, (cfState k 1).1, (cfState k 1).2) = _
   rw [cf_one]
-  exact Prod.ext f1 f2
+  rfl
 
-theorem cf_congr (k a b : ℕ)
-    (h : OMA.S_oeis_a350545.cfState k a = OMA.S_oeis_a350545.cfState k b) :
-    OMA.S_oeis_a350545.cfState k (a + 1) = OMA.S_oeis_a350545.cfState k (b + 1) := by
-  apply Prod.ext
-  · rw [cf_fst k a, cf_fst k b, h]
-  · rw [cf_snd k a, cf_snd k b, cf_fst k a, cf_fst k b, h]
-
-theorem shift (k p : ℕ)
-    (h : OMA.S_oeis_a350545.cfState k (p + 1) = OMA.S_oeis_a350545.cfState k 1) (n : ℕ) :
-    OMA.S_oeis_a350545.cfState k (p + (n + 1)) = OMA.S_oeis_a350545.cfState k (n + 1) := by
+lemma cf_red {k : ℕ} (hnsq : ¬ IsSquare k) (n : ℕ) :
+    Red (Nat.sqrt k) k (cfState k n).2 (cfState k (n + 1)).1 (cfState k (n + 1)).2 := by
+  obtain ⟨hs1, hs2⟩ := sqrt_bounds hnsq
   induction n with
-  | zero => exact h
-  | succ n ih => exact cf_congr k _ _ ih
+  | zero =>
+    show Red (Nat.sqrt k) k (cfState k 0).2 (cfState k 1).1 (cfState k 1).2
+    rw [cf_one]
+    have h0 : (cfState k 0).2 = 1 := rfl
+    rw [h0]
+    dsimp only
+    refine ⟨by omega, by omega, by omega, le_refl _, by omega, by omega⟩
+  | succ n ih =>
+    obtain ⟨a, m', d', hF, _, hred, _⟩ := fs_spec hs1 hs2 ih
+    have hc := cf_succ k (n + 1)
+    rw [hF] at hc
+    have e2 : m' = (cfState k (n + 1 + 1)).1 := congrArg (fun x => x.2.1) hc
+    have e3 : d' = (cfState k (n + 1 + 1)).2 := congrArg (fun x => x.2.2) hc
+    rw [← e2, ← e3]
+    exact hred
 
-theorem dper (k : ℕ) (hk : ¬ IsSquare k) (p : ℕ)
-    (hp : (OMA.S_oeis_a350545.cfState k (p + 1)).2 = 1) (n : ℕ) :
-    (OMA.S_oeis_a350545.cfState k (n + (p + 1))).2 = (OMA.S_oeis_a350545.cfState k n).2 := by
-  cases n with
-  | zero => simp [hp, cf_zero]
-  | succ n =>
-    rw [Nat.add_comm (n + 1) (p + 1)]
-    rw [shift k (p + 1) (d_one_state k hk p hp) n]
+lemma refl_step {k : ℕ} (hnsq : ¬ IsSquare k) (c n : ℕ) (h : T k n = Rr (T k (c + 1))) :
+    T k (n + 1) = Rr (T k c) := by
+  obtain ⟨hs1, hs2⟩ := sqrt_bounds hnsq
+  have hr := cf_red hnsq c
+  have key := fs_fs hs1 hs2 hr (cf_succ k (c + 1))
+  have h2 : (cfState k (n + 1)).1 = (cfState k (c + 1 + 1)).1 := congrArg (fun x => x.2.1) h
+  have h3 : (cfState k (n + 1)).2 = (cfState k (c + 1)).2 := congrArg (fun x => x.2.2) h
+  have e1 : Fs (Nat.sqrt k) k (cfState k (n + 1)).1 (cfState k (n + 1)).2 =
+      Fs (Nat.sqrt k) k (cfState k (c + 1 + 1)).1 (cfState k (c + 1)).2 := by rw [h2, h3]
+  exact (cf_succ k (n + 1)).symm.trans (e1.trans key)
 
-theorem dmul (k : ℕ) (hk : ¬ IsSquare k) (p : ℕ)
-    (hp : (OMA.S_oeis_a350545.cfState k (p + 1)).2 = 1) (q n : ℕ) :
-    (OMA.S_oeis_a350545.cfState k (n + q * (p + 1))).2 = (OMA.S_oeis_a350545.cfState k n).2 := by
+lemma refl_back {k : ℕ} (hnsq : ¬ IsSquare k) (c n : ℕ) (h : T k (n + 1) = Rr (T k c)) :
+    T k n = Rr (T k (c + 1)) := by
+  obtain ⟨hs1, hs2⟩ := sqrt_bounds hnsq
+  have hr := cf_red hnsq c
+  have key := fs_fs hs1 hs2 hr (cf_succ k (c + 1))
+  have hn := cf_red hnsq n
+  have hr2 := red_symm (cf_red hnsq (c + 1))
+  have heq : Fs (Nat.sqrt k) k (cfState k (n + 1)).1 (cfState k (n + 1)).2 =
+      Fs (Nat.sqrt k) k (cfState k (c + 1 + 1)).1 (cfState k (c + 1)).2 := by
+    rw [cf_succ k (n + 1), key]
+    exact h
+  obtain ⟨e, m, d⟩ := fs_inj hs1 hs2 hn hr2 heq
+  exact Prod.ext e (Prod.ext m d)
+
+lemma refl_fwd {k : ℕ} (hnsq : ¬ IsSquare k) :
+    ∀ i c n : ℕ, T k n = Rr (T k (c + i)) → T k (n + i) = Rr (T k c) := by
+  intro i
+  induction i with
+  | zero => intro c n h; exact h
+  | succ i ih =>
+    intro c n h
+    have h' := refl_step hnsq (c + i) n h
+    have := ih c (n + 1) h'
+    have e : n + (i + 1) = n + 1 + i := by omega
+    rw [e]; exact this
+
+lemma refl_bwd {k : ℕ} (hnsq : ¬ IsSquare k) :
+    ∀ i a c : ℕ, T k (a + i) = Rr (T k c) → T k a = Rr (T k (c + i)) := by
+  intro i
+  induction i with
+  | zero => intro a c h; exact h
+  | succ i ih =>
+    intro a c h
+    have h1 := refl_back hnsq c (a + i) h
+    have h2 := ih a (c + 1) h1
+    have e : c + 1 + i = c + (i + 1) := by omega
+    rw [e] at h2; exact h2
+
+lemma T_period {k p : ℕ} (hnsq : ¬ IsSquare k) (hp : 0 < p) (hd : (cfState k p).2 = 1) :
+    ∀ n, T k (n + p) = T k n := by
+  obtain ⟨hs1, hs2⟩ := sqrt_bounds hnsq
+  obtain ⟨q, rfl⟩ : ∃ q, p = q + 1 := ⟨p - 1, by omega⟩
+  obtain ⟨he, hd0, hk, hm, hse, hsd⟩ := cf_red hnsq q
+  rw [hd] at hk hsd
+  have hms : (cfState k (q + 1)).1 = Nat.sqrt k := by omega
+  have hF : Fs (Nat.sqrt k) k (Nat.sqrt k) 1 = (1, Nat.sqrt k, k - Nat.sqrt k * Nat.sqrt k) := by
+    simp [Fs]
+  have hT : T k (q + 1) = T k 0 := by
+    have h1 : T k (q + 1) = Fs (Nat.sqrt k) k (Nat.sqrt k) 1 := by
+      rw [T_succ k q]
+      show Fs (Nat.sqrt k) k (cfState k (q + 1)).1 (cfState k (q + 1)).2 = _
+      rw [hms, hd]
+    rw [h1, hF, T_zero]
+  intro n
+  induction n with
+  | zero => rw [Nat.zero_add]; exact hT
+  | succ n ih =>
+    have e : n + 1 + (q + 1) = (n + (q + 1)) + 1 := by omega
+    rw [e, T_succ k (n + (q + 1)), T_succ k n, ih]
+
+lemma d_mul {k p : ℕ} (hnsq : ¬ IsSquare k) (hp : 0 < p) (hd : (cfState k p).2 = 1) :
+    ∀ q n, (cfState k (n + p * q)).2 = (cfState k n).2 := by
+  intro q
   induction q with
-  | zero => rw [Nat.zero_mul, Nat.add_zero]
+  | zero => intro n; simp
   | succ q ih =>
-    rw [show n + (q + 1) * (p + 1) = (n + q * (p + 1)) + (p + 1) by ring, dper k hk p hp, ih]
+    intro n
+    have e : n + p * (q + 1) = (n + p * q) + p := by ring
+    rw [e]
+    have := congrArg (fun x => x.1) (T_period hnsq hp hd (n + p * q))
+    exact this.trans (ih n)
 
-theorem per_spec (k i : ℕ) (hi0 : 0 < i) (hi : (OMA.S_oeis_a350545.cfState k i).2 = 1) :
-    0 < OMA.S_oeis_a350545.period k ∧
-      (OMA.S_oeis_a350545.cfState k (OMA.S_oeis_a350545.period k)).2 = 1 :=
-  Nat.sInf_mem (s := {p : ℕ | 0 < p ∧ (OMA.S_oeis_a350545.cfState k p).2 = 1}) ⟨i, hi0, hi⟩
+lemma per_spec {k : ℕ} (h : ∃ p, 0 < p ∧ (cfState k p).2 = 1) :
+    0 < OMA.S_oeis_a350545.period k ∧ (cfState k (OMA.S_oeis_a350545.period k)).2 = 1 ∧
+      ∀ q, 0 < q → (cfState k q).2 = 1 → OMA.S_oeis_a350545.period k ≤ q := by
+  have hne : {p : ℕ | 0 < p ∧ (cfState k p).2 = 1}.Nonempty := h
+  have hmem := Nat.sInf_mem hne
+  exact ⟨hmem.1, hmem.2, fun q hq hd => Nat.sInf_le ⟨hq, hd⟩⟩
 
-theorem per_le (k i : ℕ) (hi0 : 0 < i) (hi : (OMA.S_oeis_a350545.cfState k i).2 = 1) :
-    OMA.S_oeis_a350545.period k ≤ i :=
-  Nat.sInf_le (s := {p : ℕ | 0 < p ∧ (OMA.S_oeis_a350545.cfState k p).2 = 1}) ⟨hi0, hi⟩
+lemma per_exists {k : ℕ} (hL : 0 < OMA.S_oeis_a350545.period k) :
+    ∃ p, 0 < p ∧ (cfState k p).2 = 1 := by
+  by_contra hne
+  push_neg at hne
+  have hempty : {p : ℕ | 0 < p ∧ (cfState k p).2 = 1} = ∅ := by
+    ext p
+    simp only [Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
+    rintro ⟨h1, h2⟩
+    exact hne p h1 h2
+  unfold OMA.S_oeis_a350545.period at hL
+  rw [hempty, Nat.sInf_empty] at hL
+  exact lt_irrefl _ hL
 
-theorem dvd_of_one (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ) (hi0 : 0 < i)
-    (hi : (OMA.S_oeis_a350545.cfState k i).2 = 1) : OMA.S_oeis_a350545.period k ∣ i := by
-  obtain ⟨hp0, hp1⟩ := per_spec k i hi0 hi
-  obtain ⟨p', hp'⟩ := Nat.exists_eq_succ_of_ne_zero hp0.ne'
-  have hple := fun r => per_le k r
-  rw [hp'] at hp1 hple ⊢
-  have hr : (OMA.S_oeis_a350545.cfState k (i % (p' + 1))).2 = 1 := by
-    have h := dmul k hk p' hp1 (i / (p' + 1)) (i % (p' + 1))
-    rw [Nat.mod_add_div' i (p' + 1)] at h
-    rw [← h]; exact hi
+lemma L_dvd {k : ℕ} (hnsq : ¬ IsSquare k) (hex : ∃ p, 0 < p ∧ (cfState k p).2 = 1)
+    (n : ℕ) (hn : 0 < n) (hd : (cfState k n).2 = 1) :
+    OMA.S_oeis_a350545.period k ∣ n := by
+  obtain ⟨hL, hdL, hmin⟩ := per_spec hex
+  have h1 : (cfState k (n % OMA.S_oeis_a350545.period k)).2 = 1 := by
+    have := d_mul hnsq hL hdL (n / OMA.S_oeis_a350545.period k)
+      (n % OMA.S_oeis_a350545.period k)
+    calc (cfState k (n % OMA.S_oeis_a350545.period k)).2
+        = (cfState k (n % OMA.S_oeis_a350545.period k +
+            OMA.S_oeis_a350545.period k * (n / OMA.S_oeis_a350545.period k))).2 := this.symm
+      _ = 1 := by rw [Nat.mod_add_div]; exact hd
   apply Nat.dvd_of_mod_eq_zero
   by_contra hne
-  have h3 := hple (i % (p' + 1)) (Nat.pos_of_ne_zero hne) hr
-  have h4 : i % (p' + 1) < p' + 1 := Nat.mod_lt i (Nat.succ_pos p')
-  change i % (p' + 1) ≠ 0 at hne
+  have hpos : 0 < n % OMA.S_oeis_a350545.period k := Nat.pos_of_ne_zero hne
+  have hle := hmin _ hpos h1
+  have hlt := Nat.mod_lt n hL
   omega
 
-theorem one_of_dvd (k : ℕ) (hk : ¬ IsSquare k) (i : ℕ) (hi0 : 0 < i)
-    (h : OMA.S_oeis_a350545.period k ∣ i) : (OMA.S_oeis_a350545.cfState k i).2 = 1 := by
-  have hne : ({p : ℕ | 0 < p ∧ (OMA.S_oeis_a350545.cfState k p).2 = 1} : Set ℕ).Nonempty := by
-    by_contra hcon
-    rw [Set.not_nonempty_iff_eq_empty] at hcon
-    have h0 : OMA.S_oeis_a350545.period k = 0 := by
-      unfold OMA.S_oeis_a350545.period
-      rw [hcon]; exact Nat.sInf_empty
-    rw [h0] at h
-    have := Nat.eq_zero_of_zero_dvd h
+lemma sumsq {x y : ℕ} (h : 4 ∣ x * x + y * y) : 2 ∣ x ∧ 2 ∣ y := by
+  rcases Nat.even_or_odd' x with ⟨u, hx | hx⟩ <;> rcases Nat.even_or_odd' y with ⟨v, hy | hy⟩
+  · exact ⟨by omega, by omega⟩
+  · exfalso
+    have : x * x + y * y = 4 * (u * u + v * v + v) + 1 := by subst hx hy; ring
     omega
-  obtain ⟨p, hp0, hp1⟩ := hne
-  obtain ⟨q0, q1⟩ := per_spec k p hp0 hp1
-  obtain ⟨p', hp'⟩ := Nat.exists_eq_succ_of_ne_zero q0.ne'
-  rw [hp'] at q1 h
-  obtain ⟨q, rfl⟩ := h
-  have h5 := dmul k hk p' q1 q 0
-  rw [Nat.zero_add, mul_comm] at h5
-  rw [h5]; rfl
+  · exfalso
+    have : x * x + y * y = 4 * (u * u + u + v * v) + 1 := by subst hx hy; ring
+    omega
+  · exfalso
+    have : x * x + y * y = 4 * (u * u + u + v * v + v) + 2 := by subst hx hy; ring
+    omega
 
-theorem refl1 (k : ℕ) (hk : ¬ IsSquare k) : ∀ i y : ℕ,
-    (OMA.S_oeis_a350545.cfState k (i + y + 1)).2 = 1 →
-    (OMA.S_oeis_a350545.cfState k i).2 = (OMA.S_oeis_a350545.cfState k (y + 1)).2 ∧
-    (OMA.S_oeis_a350545.cfState k (i + 1)).1 = (OMA.S_oeis_a350545.cfState k (y + 1)).1 := by
-  intro i
-  induction i with
+lemma inv2 {k : ℕ} (hnsq : ¬ IsSquare k) (n : ℕ) :
+    ¬ (2 ∣ (cfState k n).2 ∧ 2 ∣ (cfState k (n + 1)).1 ∧ 2 ∣ (cfState k (n + 1)).2) := by
+  obtain ⟨hs1, hs2⟩ := sqrt_bounds hnsq
+  induction n with
   | zero =>
-    intro y h
-    rw [Nat.zero_add] at h
-    exact ⟨by rw [h]; rfl, by rw [m_of_one k hk y h]; exact congrArg Prod.fst (cf_one k)⟩
-  | succ i ih =>
-    intro y h
-    have h' := ih (y + 1) (by rwa [show i + (y + 1) + 1 = i + 1 + y + 1 by omega])
-    exact up k hk i y h'.1 h'.2
+    rintro ⟨h, _, _⟩
+    have h0 : (cfState k 0).2 = 1 := rfl
+    rw [h0] at h
+    omega
+  | succ n ih =>
+    rintro ⟨h1, h2, h3⟩
+    apply ih
+    obtain ⟨a, m', d', hF, hsum, hred, hid⟩ := fs_spec hs1 hs2 (cf_red hnsq n)
+    have hc := cf_succ k (n + 1)
+    rw [hF] at hc
+    have e2 : m' = (cfState k (n + 1 + 1)).1 := congrArg (fun x => x.2.1) hc
+    have e3 : d' = (cfState k (n + 1 + 1)).2 := congrArg (fun x => x.2.2) hc
+    rw [← e2] at h2
+    rw [← e3] at h3
+    have hmeven : 2 ∣ (cfState k (n + 1)).1 := by
+      have : 2 ∣ m' + (cfState k (n + 1)).1 := by
+        rw [hsum]; exact dvd_mul_of_dvd_left h1 a
+      exact (Nat.dvd_add_right h2).mp this
+    have hez : (2 : ℤ) ∣ ((cfState k n).2 : ℤ) := by
+      rw [hid]
+      refine dvd_add (by exact_mod_cast h3) (dvd_mul_of_dvd_right ?_ _)
+      exact dvd_sub (by exact_mod_cast h2) (by exact_mod_cast hmeven)
+    exact ⟨by exact_mod_cast hez, hmeven, h1⟩
 
-theorem refl2 (k : ℕ) (hk : ¬ IsSquare k) (j : ℕ)
-    (h : (OMA.S_oeis_a350545.cfState k j).2 = (OMA.S_oeis_a350545.cfState k (j + 1)).2) :
-    ∀ t x : ℕ, x + t = j →
-    (OMA.S_oeis_a350545.cfState k x).2 = (OMA.S_oeis_a350545.cfState k (j + 1 + t)).2 ∧
-    (OMA.S_oeis_a350545.cfState k (x + 1)).1 = (OMA.S_oeis_a350545.cfState k (j + 1 + t)).1 := by
-  intro t
-  induction t with
-  | zero =>
-    intro x hx
-    rw [Nat.add_zero] at hx
-    rw [hx]
-    exact ⟨h, rfl⟩
-  | succ t ih =>
-    intro x hx
-    have h' := ih (x + 1) (by omega)
-    exact down k hk x (j + 1 + t) h'.1 h'.2
+end H1Aux350545
 
-theorem par (k : ℕ) (hk : ¬ IsSquare k) : ∀ i : ℕ,
-    ¬ (2 ∣ (OMA.S_oeis_a350545.cfState k i).2 ∧ 2 ∣ (OMA.S_oeis_a350545.cfState k (i + 1)).2) := by
-  intro i
-  induction i with
-  | zero =>
-    intro h
-    have h0 := h.1
-    rw [cf_zero] at h0
-    exact absurd h0 (by decide)
-  | succ i ih =>
-    intro h
-    exact ih ⟨(stepfacts k hk i).2 h.1 h.2, h.1⟩
-
-theorem sq_mod (x y : ℕ) (hy : ¬ 2 ∣ y) : ¬ 4 ∣ x * x + y * y := by
-  intro h
-  have h4 := Nat.mod_eq_zero_of_dvd h
-  rw [Nat.add_mod, Nat.mul_mod x x, Nat.mul_mod y y] at h4
-  have hx : x % 4 < 4 := Nat.mod_lt _ (by norm_num)
-  have hyo : y % 4 = 1 ∨ y % 4 = 3 := by omega
-  generalize x % 4 = a at *
-  generalize y % 4 = b at *
-  interval_cases a <;> rcases hyo with r | r <;> subst r <;> first | omega | simp at h4
-
-theorem main (k j : ℕ) (hk : ¬ IsSquare k) :
-    ((OMA.S_oeis_a350545.cfState k j).2 = (OMA.S_oeis_a350545.cfState k (j+1)).2 ↔ OMA.S_oeis_a350545.period k ∣ 2*j+1) ∧ ((OMA.S_oeis_a350545.cfState k j).2 = (OMA.S_oeis_a350545.cfState k (j+1)).2 → k = (OMA.S_oeis_a350545.cfState k (j+1)).1 ^ 2 + (OMA.S_oeis_a350545.cfState k j).2 ^ 2 ∧ ¬ 4 ∣ k) := by
+open H1Aux350545 OMA.S_oeis_a350545 in
+theorem OMA.solution : OMA.R_oeis_a350545_R1_H1_R2.H1 := by
+  intro k j hnsq
+  obtain ⟨hs1, hs2⟩ := sqrt_bounds hnsq
+  have eqv : T k j = Rr (T k j) ↔ (cfState k j).2 = (cfState k (j + 1)).2 := by
+    constructor
+    · intro h; exact congrArg (fun x => x.1) h
+    · intro h; exact Prod.ext h (Prod.ext rfl h.symm)
+  have dvals : T k (j + j) = Rr (T k 0) ↔ (cfState k (j + j + 1)).2 = 1 := by
+    constructor
+    · intro h; exact congrArg (fun x => x.2.2) h
+    · intro h1
+      obtain ⟨he, hd0, hk, hm, hse, hsd⟩ := cf_red hnsq (j + j)
+      rw [h1] at hk hsd
+      have hm' : (cfState k (j + j + 1)).1 = Nat.sqrt k := by omega
+      rw [hm'] at hk
+      have he' : (cfState k (j + j)).2 = k - Nat.sqrt k * Nat.sqrt k := by omega
+      rw [T_zero]
+      show ((cfState k (j + j)).2, (cfState k (j + j + 1)).1, (cfState k (j + j + 1)).2) =
+        (k - Nat.sqrt k * Nat.sqrt k, Nat.sqrt k, 1)
+      rw [he', hm', h1]
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · intro h
-    have h1 := (refl2 k hk j h j 0 (by omega)).1
-    rw [cf_zero] at h1
-    apply dvd_of_one k hk _ (by omega)
-    rw [show 2 * j + 1 = j + 1 + j by omega]
-    exact h1.symm
+    have h' := eqv.mpr h
+    have hb := refl_fwd hnsq j 0 j (by rw [Nat.zero_add]; exact h')
+    have h2 := dvals.mp hb
+    have := L_dvd hnsq ⟨j + j + 1, by omega, h2⟩ (j + j + 1) (by omega) h2
+    have e2 : 2 * j + 1 = j + j + 1 := by omega
+    rw [e2]; exact this
   · intro h
-    have h1 := one_of_dvd k hk _ (by omega) h
-    rw [show 2 * j + 1 = j + j + 1 by omega] at h1
-    exact (refl1 k hk j j h1).1
+    have hL : 0 < OMA.S_oeis_a350545.period k := by
+      rcases Nat.eq_zero_or_pos (OMA.S_oeis_a350545.period k) with h0 | h0
+      · rw [h0] at h
+        have := zero_dvd_iff.mp h
+        omega
+      · exact h0
+    have hex := per_exists hL
+    obtain ⟨hL', hdL, _⟩ := per_spec hex
+    obtain ⟨t, ht⟩ := h
+    have h1 : (cfState k (j + j + 1)).2 = 1 := by
+      have := d_mul hnsq hL hdL t 0
+      calc (cfState k (j + j + 1)).2
+          = (cfState k (0 + OMA.S_oeis_a350545.period k * t)).2 := by
+            rw [show j + j + 1 = 0 + OMA.S_oeis_a350545.period k * t by omega]
+        _ = (cfState k 0).2 := this
+        _ = 1 := rfl
+    have hb := dvals.mpr h1
+    have := refl_bwd hnsq j j 0 hb
+    rw [Nat.zero_add] at this
+    exact eqv.mp this
   · intro h
-    have hinv := (inv_all k hk j).2.2.2.2.2
-    rw [← h] at hinv
-    have hnorm : k = (OMA.S_oeis_a350545.cfState k (j+1)).1 ^ 2 + (OMA.S_oeis_a350545.cfState k j).2 ^ 2 := by
-      rw [sq, sq]; omega
-    refine ⟨hnorm, ?_⟩
-    have hp := par k hk j
-    rw [← h] at hp
-    have hodd : ¬ 2 ∣ (OMA.S_oeis_a350545.cfState k j).2 := fun hh => hp ⟨hh, hh⟩
-    rw [hnorm, sq, sq]
-    exact sq_mod _ _ hodd
-
-end OMA.IfCf
-
-theorem OMA.solution : OMA.R_oeis_a350545_R1_H1_R2.H1 := by
-  show ∀ k j : ℕ, ¬ IsSquare k → ((OMA.S_oeis_a350545.cfState k j).2 = (OMA.S_oeis_a350545.cfState k (j+1)).2 ↔ OMA.S_oeis_a350545.period k ∣ 2*j+1) ∧ ((OMA.S_oeis_a350545.cfState k j).2 = (OMA.S_oeis_a350545.cfState k (j+1)).2 → k = (OMA.S_oeis_a350545.cfState k (j+1)).1 ^ 2 + (OMA.S_oeis_a350545.cfState k j).2 ^ 2 ∧ ¬ 4 ∣ k)
-  intro k j hk
-  exact OMA.IfCf.main k j hk
+    obtain ⟨he, hd0, hk, hm, hse, hsd⟩ := cf_red hnsq j
+    rw [← h] at hk
+    constructor
+    · rw [sq, sq]; omega
+    · intro h4
+      have h4' : 4 ∣ (cfState k j).2 * (cfState k j).2 +
+          (cfState k (j + 1)).1 * (cfState k (j + 1)).1 := by
+        rw [hk]; exact h4
+      obtain ⟨h2d, h2m⟩ := sumsq h4'
+      exact inv2 hnsq j ⟨h2d, h2m, by rw [← h]; exact h2d⟩

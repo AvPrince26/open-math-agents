@@ -127,6 +127,9 @@ export const SCHEMA = [
   // receipts the accept lane is done with (lib/acceptlane.ts laneSkipMarks): a lane claim (claim opts.laneSkip) leaves
   // their submissions out, so the GitHub lanes take them; nothing else reads it (migration 0008: per mode; a new name, as
   // 0007's sub_lane_skip, without a mode, may exist on a D1 and IF NOT EXISTS would keep it)
+  // (fileWait claims, below: a receipt taken by a claim that may split its submission; its lapse then counts only with the
+  // files lapsing in the same sweep, whoever sweeps it (claim sweepLapsed); the mark goes once the receipt is no longer claimed)
+  `CREATE TABLE IF NOT EXISTS sub_split (seq INTEGER PRIMARY KEY)`,
   `CREATE TABLE IF NOT EXISTS sub_lane_skip2 (seq INTEGER NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('live', 'shadow')), at TEXT NOT NULL, claim TEXT NOT NULL, PRIMARY KEY (seq, mode))`,
   `CREATE INDEX IF NOT EXISTS sub_queue_submission ON sub_queue (submission)`,
   `CREATE INDEX IF NOT EXISTS sub_receipts_path ON sub_receipts (path, seq)`,
@@ -1429,7 +1432,7 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
   }
 
   // --- the queue (phase 2) -------------------------------------------------------------------------------------------
-  async claim(n: number, maxBytes: number, claim: string, leaseSeconds: number, now: Date, receivedBefore: string, opts: { main?: string; noLocal?: boolean; needsLocalOnly?: boolean; acceptedHolds?: boolean; laneSkip?: "live" | "shadow"; strictN?: boolean; newPaths?: boolean; openPrs?: ReadonlySet<number>; onReplay?: () => void; onUnserved?: (files: number) => void; large?: { file: number; bytes: number } } = {}): Promise<QueueFile[]> {
+  async claim(n: number, maxBytes: number, claim: string, leaseSeconds: number, now: Date, receivedBefore: string, opts: { main?: string; noLocal?: boolean; needsLocalOnly?: boolean; acceptedHolds?: boolean; laneSkip?: "live" | "shadow"; strictN?: boolean; newPaths?: boolean; openPrs?: ReadonlySet<number>; fileWait?: boolean; onReplay?: () => void; onUnserved?: (files: number) => void; large?: { file: number; bytes: number } } = {}): Promise<QueueFile[]> {
     await this.init();
     const nowIso = now.toISOString(), until = new Date(now.getTime() + leaseSeconds * 1000).toISOString();
     // (with every claim that has held each file, this one included: tools/site_batch.sh "landed earlier")
@@ -1458,7 +1461,7 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
     // (filing-order deferrals still behind an open pull request or batch: kept waiting, not claimed to be deferred again;
     // before the claim id is registered; fail open: a failed hold leaves the claim as it was)
     if (opts.openPrs?.size) {
-      const st = await this.holdBlocked(opts.openPrs, now).catch((e: unknown) => {
+      const st = await this.holdBlocked(opts.openPrs, now, !!opts.fileWait).catch((e: unknown) => {
         // (the message never breaks the claim: any value, any toString)
         let why = "unknown error";
         try {
@@ -1481,8 +1484,27 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
     // submission's are run once a submission (HAVING, per group; in the acquisition, once for the statement), not once
     // a file.
     const notHeld = (h: boolean, q: string, r: string, at: number) => h ? ` AND NOT ${prereqHeld(q, r, this.prereqDeps!.mainGenGuard, at, at + 1)}` : "";
-    const rowClaimable = (h: boolean, at: number) => `((q.state = 'queued' AND (q.retry_at IS NULL OR q.retry_at <= ?1)) OR (q.state = 'claimed' AND q.claim_until < ?1))
-      AND r.received_at <= ?2${notHeld(h, "q", "r", at)}`;
+    // (fileWait, the job's claim flag (tools/site_batch.sh SITE_CLAIM_FILE_WAIT); absent: as before: a PROOF behind an
+    // earlier outstanding receipt of its path from another submission waits on its own, as a file of no claim, while its
+    // submission's other files go (26 Dec: 8,994 of 14,121 queued files sat in submissions that one such file kept
+    // whole). Only a proof: nothing in a submission needs it, while its statement or reduction may be what the
+    // submission's other files need, so one of those behind an earlier receipt still keeps the submission waiting)
+    // (and only in a submission of proofs alone: one with a statement or reduction outstanding is never split, so a proof
+    // never leaves after the statement it needs, nor goes without the prerequisite record its submission gives it. Not
+    // correlated: SQLite builds the set of such submissions once a statement, one read of the queued and claimed rows,
+    // never a read of a submission's files a row (review: 200-file submissions made that 30-60 times slower))
+    // (in the acquisition, one submission ?5 a statement: there a probe of that submission's own rows by sub_queue_submission,
+    // as the set would be built again for each statement: review, 54 builds for a 200-file claim)
+    const proofsOnly = (sub: string) => /^\?[0-9]+$/.test(sub)
+      ? `NOT EXISTS (SELECT 1 FROM sub_queue qx JOIN sub_receipts rx ON rx.seq = qx.seq
+                  WHERE qx.submission = ${sub} AND qx.state IN ('queued', 'claimed') AND substr(rx.path, 1, 7) != 'proofs/')`
+      : `${sub} NOT IN (SELECT qx.submission FROM sub_queue qx JOIN sub_receipts rx ON rx.seq = qx.seq
+                  WHERE qx.state IN ('queued', 'claimed') AND substr(rx.path, 1, 7) != 'proofs/')`;
+    const behind = (q: string, r: string) => `EXISTS (SELECT 1 FROM sub_receipts r2 JOIN sub_queue q2 ON q2.seq = r2.seq
+                  WHERE r2.path = ${r}.path AND r2.seq < ${r}.seq AND q2.submission != ${q}.submission AND q2.state IN ('queued', 'claimed'))`;
+    const fileWaits = (q: string, r: string, sub = `${q}.submission`) => opts.fileWait ? ` AND NOT (substr(${r}.path, 1, 7) = 'proofs/' AND ${behind(q, r)} AND ${proofsOnly(sub)})` : "";
+    const rowClaimable = (h: boolean, at: number, sub?: string) => `((q.state = 'queued' AND (q.retry_at IS NULL OR q.retry_at <= ?1)) OR (q.state = 'claimed' AND q.claim_until < ?1))
+      AND r.received_at <= ?2${notHeld(h, "q", "r", at)}${fileWaits("q", "r", sub)}`;
     // (noLocal: a job without Lean; a submission with a file it must not check, needsLocal, is left to another claim.
     // needsLocalOnly: a job with Lean whose checking server is down or full (tools/site_batch.sh): only those submissions,
     // so the files no job without Lean may check still drain while the server cannot take the rest. Never both: the
@@ -1516,14 +1538,14 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
     const subReady = (sub: string, h: boolean, at: number) => `NOT EXISTS (SELECT 1 FROM sub_queue qa JOIN sub_receipts ra ON ra.seq = qa.seq WHERE qa.submission = ${sub} AND (
             (qa.state = 'queued' AND qa.retry_at > ?1) OR (qa.state = 'claimed' AND qa.claim_until >= ?1)
             OR (qa.state IN ('queued', 'claimed') AND EXISTS (SELECT 1 FROM sub_receipts r2 JOIN sub_queue q2 ON q2.seq = r2.seq
-                  WHERE r2.path = ra.path AND r2.seq < ra.seq AND q2.submission != qa.submission AND q2.state IN ('queued', 'claimed')))${accHold})${notHeld(h, "qa", "ra", at)})${noLocal(sub)}`;
+                  WHERE r2.path = ra.path AND r2.seq < ra.seq AND q2.submission != qa.submission AND q2.state IN ('queued', 'claimed'))${opts.fileWait ? ` AND NOT (substr(ra.path, 1, 7) = 'proofs/' AND ${proofsOnly(sub)})` : ""})${accHold})${notHeld(h, "qa", "ra", at)})${noLocal(sub)}`;
     // a statement carrying the hold that fails (fail open): the hold is dropped for the rest of this claim and the
     // statement runs again without it (a failed statement wrote nothing; files already taken stay taken)
     const holding = async <T>(f: (h: { since: string; gen: number } | null) => Promise<T>): Promise<T> => {
       if (hold) { try { return await f(hold); } catch { hold = null; } }
       return f(null);
     };
-    await this.sweepLapsed(now);
+    await this.sweepLapsed(now, !!opts.fileWait);
     await this.expireLone(now);
     await this.expireKept(now);
     let got = 0, bytes = 0, solo = false;
@@ -1682,8 +1704,15 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
           `UPDATE sub_queue SET state = 'claimed', claim = ?3, claim_until = ?4,
              attempts = attempts + (CASE WHEN state = 'queued' THEN 1 ELSE 0 END), updated_at = ?1
            WHERE submission = ?5 AND ${subReady("?5", !!hd, 7)} AND seq IN (SELECT q.seq FROM sub_queue q JOIN sub_receipts r ON r.seq = q.seq WHERE q.submission = ?5
-             AND q.seq IN (SELECT value FROM json_each(?6)) AND ${rowClaimable(!!hd, 7)})`,
+             AND q.seq IN (SELECT value FROM json_each(?6)) AND ${rowClaimable(!!hd, 7, "?5")})`,
         ).bind(nowIso, receivedBefore, claim, until, g.submission, g.seqs, ...(hd ? [hd.since, hd.gen] : [])).run()));
+        // (fileWait: the receipts this claim took are marked, so that a sweep by any claim, flagged or not, counts their lapse
+        // only with the files lapsing beside them: review, a proof claimed alone was quarantined on its first lapse when an
+        // older lane, the accept lane or a rollback swept it)
+        if (took && opts.fileWait) {
+          await this.db.prepare("INSERT OR IGNORE INTO sub_split (seq) SELECT seq FROM sub_queue WHERE submission = ?1 AND claim = ?2 AND state = 'claimed'")
+            .bind(g.submission, claim).run();
+        }
         if (took && pass === 1) extraFor.add(h);
         if (took) { taken.add(g.submission); got += took; bytes += Number(g.size); if (isLarge(g)) largeBytes += Number(g.size); progressed = true; per.set(h, (per.get(h) ?? 0) + took); turn.add(h); if (failed && (!othersWait || !Number(g.penalized))) refusedTaken += took; }
         if (starved && !took && slot !== null) { await this.starveRefund(slot); starvedSub = ""; slot = null; }   // the slot is spent only on a claim that took it
@@ -1710,7 +1739,7 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
    * path from anyone are receivable again). One transaction, so two claims never count one lapse twice. Only the
    * lapsed receipts change: nothing else is released or quarantined.
    */
-  private async sweepLapsed(now: Date) {
+  private async sweepLapsed(now: Date, fileWait = false) {
     const nowIso = now.toISOString(), gap = new Date(now.getTime() - KEEP_GAP_HOURS * 3600_000).toISOString();
     await this.db.batch([
       this.db.prepare(
@@ -1725,16 +1754,21 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
         `INSERT INTO sub_lapses (seq, n, last_at) SELECT seq, 1, ?1 FROM sub_queue WHERE state = 'claimed' AND claim_until < ?1
          ON CONFLICT (seq) DO UPDATE SET n = n + 1, last_at = excluded.last_at`,
       ).bind(nowIso),
+      // (fileWait: a submission may be claimed in parts, so only its files that lapse in this sweep count together (their
+      // sub_lapses row was just stamped ?1, above); absent: every file of the submission, as before, except a receipt a
+      // fileWait claim took (sub_split): counted as with the flag, whoever sweeps it. No mark: the same count as before)
       this.db.prepare(
         `UPDATE sub_queue SET
-           state = CASE WHEN (SELECT MAX(l.n) FROM sub_lapses l JOIN sub_queue q2 ON q2.seq = l.seq WHERE q2.submission = sub_queue.submission) >= ?2
+           state = CASE WHEN (SELECT MAX(l.n) FROM sub_lapses l JOIN sub_queue q2 ON q2.seq = l.seq WHERE q2.submission = sub_queue.submission${fileWait ? " AND l.last_at = ?1" : " AND (l.last_at = ?1 OR NOT EXISTS (SELECT 1 FROM sub_split sp WHERE sp.seq = sub_queue.seq))"}) >= ?2
              THEN 'quarantined' ELSE 'queued' END,
-           reason = CASE WHEN (SELECT MAX(l.n) FROM sub_lapses l JOIN sub_queue q2 ON q2.seq = l.seq WHERE q2.submission = sub_queue.submission) >= ?2
+           reason = CASE WHEN (SELECT MAX(l.n) FROM sub_lapses l JOIN sub_queue q2 ON q2.seq = l.seq WHERE q2.submission = sub_queue.submission${fileWait ? " AND l.last_at = ?1" : " AND (l.last_at = ?1 OR NOT EXISTS (SELECT 1 FROM sub_split sp WHERE sp.seq = sub_queue.seq))"}) >= ?2
              THEN ?3 ELSE reason END,
            claim = NULL, claim_until = NULL, attempts = MAX(attempts - 1, 0), updated_at = ?1
          WHERE state = 'claimed' AND claim_until < ?1`,
       ).bind(nowIso, LAPSES_ALONE + LAPSES_ALONE_MAX, QUARANTINE_REASON),
       this.db.prepare("DELETE FROM sub_taken WHERE seq IN (SELECT seq FROM sub_queue WHERE state = 'quarantined')"),
+      // (marks of receipts no longer claimed: swept just above, or reported since)
+      this.db.prepare("DELETE FROM sub_split WHERE seq NOT IN (SELECT seq FROM sub_queue WHERE state = 'claimed')"),
     ]);
   }
   /**
@@ -1813,7 +1847,7 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
    * or report wins). Returns how many were held.
    */
   /** Returns held (rows moved on), due (rows read), open (behind an open #N), freed (dropped for a due sibling). */
-  async holdBlocked(open: ReadonlySet<number>, now: Date): Promise<{ held: number; due: number; open: number; freed: number }> {
+  async holdBlocked(open: ReadonlySet<number>, now: Date, fileWait = false): Promise<{ held: number; due: number; open: number; freed: number }> {
     await this.init();
     const nowIso = now.toISOString(), until = new Date(now.getTime() + ORDER_HOLD_SECONDS * 1000).toISOString();
     // (a claim id is cYYYYMMDDHHMMSS...: the receipts first claimed before `week` are left to the job's week rule, and so
@@ -1844,16 +1878,24 @@ export class D1SubmitStore implements SubmitStore, QueueStore, MainIndexStore {
       // (driven by the candidates: each submission's rows by sub_queue_submission, never a read of the queue)
       const r = await this.db.prepare(
         `SELECT q.seq AS seq, q.submission AS submission, q.state AS state, q.reason AS reason,
-           (SELECT r.path FROM sub_receipts r WHERE r.seq = q.seq) AS path
+           (SELECT r.path FROM sub_receipts r WHERE r.seq = q.seq) AS path${fileWait ? `,
+           (SELECT 1 FROM sub_receipts r WHERE r.seq = q.seq AND substr(r.path, 1, 7) = 'proofs/'
+              AND EXISTS (SELECT 1 FROM sub_receipts r2 JOIN sub_queue q2 ON q2.seq = r2.seq
+                WHERE r2.path = r.path AND r2.seq < r.seq AND q2.submission != q.submission AND q2.state IN ('queued', 'claimed'))
+              AND q.submission NOT IN (SELECT qx.submission FROM sub_queue qx JOIN sub_receipts rx ON rx.seq = qx.seq
+                WHERE qx.state IN ('queued', 'claimed') AND substr(rx.path, 1, 7) != 'proofs/')) AS waits` : ""}
          FROM json_each(?1) s CROSS JOIN sub_queue q INDEXED BY sub_queue_submission ON q.submission = s.value
          WHERE (q.state = 'queued' AND (q.retry_at IS NULL OR q.retry_at <= ?2)) OR (q.state = 'claimed' AND q.claim_until < ?2)`,
-      ).bind(JSON.stringify(subs.slice(i, i + 500)), nowIso).all<{ seq: number; submission: string; state: string; reason: string | null; path: string | null }>();
+      ).bind(JSON.stringify(subs.slice(i, i + 500)), nowIso).all<{ seq: number; submission: string; state: string; reason: string | null; path: string | null; waits?: number | null }>();
       // (a queued file deferred only because its statement or reduction waits, tools/site_batch.sh defer_dependents "its
       // <path> waits", is no free sibling when that path is a file of the same submission held here, or another such
       // dependent of it (a statement, reduction, proof chain): it waits with it. Anything else frees the submission)
       const bySub = new Map<string, { seq: number; state: string; reason: string; path: string }[]>();
       for (const x of r.results) {
         if (pick.has(Number(x.seq))) continue;
+        // (fileWait: a proof that waits on its own behind an earlier receipt of its path is claimed by nobody now, so it
+        // frees nothing)
+        if (fileWait && Number(x.waits ?? 0) > 0) continue;
         const k = String(x.submission);
         bySub.set(k, [...(bySub.get(k) ?? []), { seq: Number(x.seq), state: String(x.state), reason: String(x.reason ?? ""), path: String(x.path ?? "") }]);
       }

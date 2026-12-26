@@ -1,52 +1,39 @@
 import OMAStatements.S_mo_199168
+import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_199168.main := by
-  constructor
+  refine ⟨?_, ?_⟩
   · intro G A B C _ _ _ _ _ _ _ _ d e hd he hed
-    have norm_inv : ∀ (M : Type) [AddCommGroup M] [DistribMulAction G M] (x : M) (g : G),
+    refine ⟨fun g b a hb => ⟨by rw [he, hb, smul_zero], by rw [smul_add, hd]⟩, ?_⟩
+    intro hA hB
+    have inv : ∀ (M : Type) [AddCommGroup M] [DistribMulAction G M] (x : M) (g : G),
         g • (∑ h : G, h • x) = ∑ h : G, h • x := by
       intro M _ _ x g
       rw [Finset.smul_sum]
-      exact Fintype.sum_equiv (Equiv.mulLeft g) _ _ (fun h => by simp [mul_smul])
-    have fixed : ∀ (M : Type) [AddCommGroup M] [DistribMulAction G M],
-        Function.Injective (fun x : M => Fintype.card G • x) → ∀ (x y : M),
-        Fintype.card G • y = ∑ h : G, h • x → ∀ g : G, g • y = y := by
-      intro M _ _ hinj x y hy g
-      apply hinj
-      show Fintype.card G • (g • y) = Fintype.card G • y
-      rw [smul_comm, hy, norm_inv M]
-    constructor
-    · intro g b a hb
-      refine ⟨by rw [he, hb, smul_zero], by rw [smul_add, hd]⟩
-    · intro hA hB
-      constructor
-      · intro b hb hinvb
-        choose a ha using hinvb
-        obtain ⟨b', hb'⟩ := hB.2 (∑ h : G, h • b)
-        obtain ⟨a', ha'⟩ := hA.2 (∑ h : G, a h)
-        simp only at hb' ha'
-        have hdiff : b' - b = d a' := by
-          apply hB.1
-          show Fintype.card G • (b' - b) = Fintype.card G • d a'
-          rw [smul_sub, hb', ← map_nsmul, ha', map_sum]
-          rw [← Finset.card_univ, ← Finset.sum_const, ← Finset.sum_sub_distrib]
-          exact Finset.sum_congr rfl (fun g _ => ha g)
-        refine ⟨b', fixed B hB.1 b b' hb', ?_, a', hdiff⟩
-        have : b' = b + d a' := by rw [← hdiff]; abel
-        rw [this, map_add, hb, hed, add_zero]
-      · intro a ha
-        obtain ⟨a', ha'⟩ := hA.2 (∑ h : G, h • a)
-        simp only at ha'
-        refine ⟨a', fixed A hA.1 a a' ha', ?_⟩
-        apply hB.1
-        show Fintype.card G • d a' = Fintype.card G • d a
-        rw [← map_nsmul, ha', map_sum, ← Finset.card_univ, ← Finset.sum_const]
-        exact Finset.sum_congr rfl (fun g _ => by rw [hd, ha])
-  · let d : ZMod 2 →+ ZMod 4 := ZMod.lift 2
-      ⟨(Int.castAddHom (ZMod 4)).comp (AddMonoidHom.mulLeft (2 : ℤ)), by decide⟩
-    refine ⟨d, ?_, ?_, ?_, ?_⟩
-    · unfold Function.Injective
-      decide
-    · decide
-    · decide
-    · decide
+      simp only [smul_smul]
+      exact Equiv.sum_comp (Equiv.mulLeft g) (fun h => h • x)
+    refine ⟨?_, ?_⟩
+    · intro b hb h
+      choose a ha using h
+      obtain ⟨a', ha'⟩ := hA.2 (∑ g, a g)
+      have ha2 : Fintype.card G • a' = ∑ g, a g := ha'
+      have key : Fintype.card G • (b + d a') = ∑ g : G, g • b := by
+        rw [smul_add, ← map_nsmul, ha2, map_sum]
+        simp only [← ha]
+        rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ]
+        abel
+      refine ⟨b + d a', fun g => hB.1 ?_, by rw [map_add, hb, hed, add_zero], a', by abel⟩
+      change Fintype.card G • (g • (b + d a')) = Fintype.card G • (b + d a')
+      rw [smul_comm, key, inv]
+    · intro a h
+      obtain ⟨a', ha'⟩ := hA.2 (∑ g : G, g • a)
+      have ha2 : Fintype.card G • a' = ∑ g : G, g • a := ha'
+      refine ⟨a', fun g => hA.1 ?_, hB.1 ?_⟩
+      · change Fintype.card G • (g • a') = Fintype.card G • a'
+        rw [smul_comm, ha2, inv]
+      · change Fintype.card G • d a' = Fintype.card G • d a
+        rw [← map_nsmul, ha2, map_sum]
+        simp only [hd, h]
+        rw [Finset.sum_const, Finset.card_univ]
+  · exact ⟨AddMonoidHom.mk' (fun a : ZMod 2 => if a = 0 then (0 : ZMod 4) else 2) (by decide),
+      by decide, by decide, by decide, by decide⟩

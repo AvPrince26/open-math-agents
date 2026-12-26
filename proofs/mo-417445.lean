@@ -1,154 +1,126 @@
 import OMAStatements.S_mo_417445
+import Mathlib
 
-open OMA.S_mo_417445 Metric Topology
-open scoped unitInterval
+namespace OMA_Helpers
+open Metric unitInterval
 
-namespace OMA.P417445
+variable {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
-variable {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
-  [Nontrivial E] {Y : Type} [TopologicalSpace Y]
+/-- The cone map from the cylinder over the sphere to the closed ball. -/
+def cone (E : Type) [NormedAddCommGroup E] [NormedSpace ℝ E] :
+    C(I × sphere (0 : E) 1, closedBall (0 : E) 1) where
+  toFun p := ⟨(1 - (p.1 : ℝ)) • (p.2 : E), by
+    have h1 := p.1.2.1
+    have h2 := p.1.2.2
+    have h3 : ‖(p.2 : E)‖ = 1 := by simpa using p.2.2
+    rw [mem_closedBall_zero_iff, norm_smul, h3, Real.norm_eq_abs, abs_of_nonneg (by linarith)]
+    linarith⟩
+  continuous_toFun := by fun_prop
 
-theorem nonemptyS : Nonempty (sphere (0 : E) 1) :=
-  (NormedSpace.sphere_nonempty.2 zero_le_one).to_subtype
+lemma cone_coe (u : I) (x : sphere (0 : E) 1) :
+    (cone E (u, x) : E) = (1 - (u : ℝ)) • (x : E) := rfl
 
-theorem extend (g : C(sphere (0 : E) 1, Y)) (h : g.Nullhomotopic) :
-    ∃ G : C(closedBall (0 : E) 1, Y), ∀ x : sphere (0 : E) 1,
-      G ⟨x, sphere_subset_closedBall x.2⟩ = g x := by
-  obtain ⟨y, ⟨H⟩⟩ := h
-  have : CompactSpace (sphere (0 : E) 1) := isCompact_iff_compactSpace.1 (isCompact_sphere _ _)
-  have mem : ∀ p : sphere (0 : E) 1 × I, (p.2 : ℝ) • (p.1 : E) ∈ closedBall (0 : E) 1 := by
-    intro p
-    rw [mem_closedBall_zero_iff, norm_smul, norm_eq_of_mem_sphere p.1, mul_one,
-      Real.norm_of_nonneg p.2.2.1]
-    exact p.2.2.2
-  let q : C(sphere (0 : E) 1 × I, closedBall (0 : E) 1) :=
-    ⟨fun p => ⟨(p.2 : ℝ) • (p.1 : E), mem p⟩,
-      ((continuous_subtype_val.comp continuous_snd).smul
-        (continuous_subtype_val.comp continuous_fst)).subtype_mk _⟩
-  have surj : Function.Surjective q := by
-    rintro ⟨z, hz⟩
-    rw [mem_closedBall_zero_iff] at hz
-    by_cases h0 : z = 0
-    · obtain ⟨x⟩ := nonemptyS (E := E)
-      refine ⟨(x, 0), Subtype.ext ?_⟩
-      simp [q, h0]
-    · have n0 : ‖z‖ ≠ 0 := norm_ne_zero_iff.2 h0
-      have hx : ‖z‖⁻¹ • z ∈ sphere (0 : E) 1 := by
-        rw [mem_sphere_zero_iff_norm, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ n0]
-      refine ⟨(⟨_, hx⟩, ⟨‖z‖, norm_nonneg _, hz⟩), Subtype.ext ?_⟩
-      simp [q, smul_smul, mul_inv_cancel₀ n0]
-  have quo : IsQuotientMap q := q.continuous.isClosedMap.isQuotientMap q.continuous surj
-  let f : C(sphere (0 : E) 1 × I, Y) :=
-    ⟨fun p => H (unitInterval.symm p.2, p.1),
-      H.continuous.comp ((unitInterval.continuous_symm.comp continuous_snd).prodMk
-        continuous_fst)⟩
-  have fac : Function.FactorsThrough f q := by
-    rintro ⟨x, t⟩ ⟨x', t'⟩ e
-    have e' : (t : ℝ) • (x : E) = (t' : ℝ) • (x' : E) := congrArg Subtype.val e
-    have tt : (t : ℝ) = t' := by
-      have := congrArg norm e'
-      rwa [norm_smul, norm_smul, norm_eq_of_mem_sphere x, norm_eq_of_mem_sphere x', mul_one,
-        mul_one, Real.norm_of_nonneg t.2.1, Real.norm_of_nonneg t'.2.1] at this
-    obtain rfl : t = t' := Subtype.ext tt
-    by_cases h0 : (t : ℝ) = 0
-    · have : t = 0 := Subtype.ext h0
-      subst this
-      simp [f]
-    · have : x = x' := Subtype.ext (smul_right_injective E h0 e')
-      rw [this]
-  refine ⟨quo.lift f fac, fun x => ?_⟩
-  have e : q (x, 1) = ⟨x, sphere_subset_closedBall x.2⟩ := Subtype.ext (by simp [q])
-  rw [← e]
-  have := DFunLike.congr_fun (quo.lift_comp f fac) (x, 1)
-  rw [ContinuousMap.comp_apply] at this
-  rw [this]
-  simp [f]
+lemma cone_norm (u : I) (x : sphere (0 : E) 1) : ‖(cone E (u, x) : E)‖ = 1 - (u : ℝ) := by
+  have h2 := u.2.2
+  have h3 : ‖(x : E)‖ = 1 := by simpa using x.2
+  rw [cone_coe, norm_smul, h3, Real.norm_eq_abs, abs_of_nonneg (by linarith), mul_one]
 
-theorem restrict (g : C(sphere (0 : E) 1, Y)) (G : C(closedBall (0 : E) 1, Y))
-    (hG : ∀ x : sphere (0 : E) 1, G ⟨x, sphere_subset_closedBall x.2⟩ = g x) :
-    g.Nullhomotopic := by
-  have mem : ∀ p : I × sphere (0 : E) 1,
-      (unitInterval.symm p.1 : ℝ) • (p.2 : E) ∈ closedBall (0 : E) 1 := by
-    intro p
-    rw [mem_closedBall_zero_iff, norm_smul, norm_eq_of_mem_sphere p.2, mul_one,
-      Real.norm_of_nonneg (unitInterval.symm p.1).2.1]
-    exact (unitInterval.symm p.1).2.2
-  have c : Continuous fun p : I × sphere (0 : E) 1 =>
-      (⟨(unitInterval.symm p.1 : ℝ) • (p.2 : E), mem p⟩ : closedBall (0 : E) 1) :=
-    ((continuous_subtype_val.comp (unitInterval.continuous_symm.comp continuous_fst)).smul
-      (continuous_subtype_val.comp continuous_snd)).subtype_mk _
-  refine ⟨G ⟨0, mem_closedBall_self zero_le_one⟩, ⟨
-    { toFun := fun p => G ⟨(unitInterval.symm p.1 : ℝ) • (p.2 : E), mem p⟩
-      continuous_toFun := G.continuous.comp c
-      map_zero_left := fun x => ?_
-      map_one_left := fun x => ?_ }⟩⟩
-  · rw [← hG x]
-    congr 1
-    exact Subtype.ext (by simp)
-  · change G _ = G _
-    congr 1
-    exact Subtype.ext (by simp)
+lemma cone_zero (x : sphere (0 : E) 1) : cone E (0, x) = ⟨x, sphere_subset_closedBall x.2⟩ := by
+  apply Subtype.ext
+  rw [cone_coe]
+  simp
 
-end OMA.P417445
+lemma cone_surj [Nontrivial E] (d : closedBall (0 : E) 1) : ∃ p, cone E p = d := by
+  by_cases hd : (d : E) = 0
+  · obtain ⟨x, hx⟩ := (NormedSpace.sphere_nonempty (x := (0 : E)) (r := 1)).2 zero_le_one
+    refine ⟨(1, ⟨x, hx⟩), Subtype.ext ?_⟩
+    rw [cone_coe, hd]
+    simp
+  · have hn : ‖(d : E)‖ ≠ 0 := norm_ne_zero_iff.2 hd
+    have h1 : ‖(d : E)‖ ≤ 1 := mem_closedBall_zero_iff.1 d.2
+    refine ⟨(⟨1 - ‖(d : E)‖, by linarith, by linarith [norm_nonneg (d : E)]⟩,
+      ⟨‖(d : E)‖⁻¹ • (d : E), ?_⟩), Subtype.ext ?_⟩
+    · rw [mem_sphere_zero_iff_norm, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ hn]
+    · rw [cone_coe]
+      simp [smul_smul, hn]
 
+end OMA_Helpers
+
+open Metric unitInterval OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_417445.main := by
-  intro E _ _ _ _ B _ _ _ A hA J _ Φ cover bdry inner inj Y _ s att hatt
+  intro E _ _ _ _ B _ _ _ A hA J _ Φ hcov hbd hint hinj Y _ s att hatt
   constructor
   · rintro ⟨t, ht⟩ j
-    refine OMA.P417445.restrict _ (t.comp (Φ j)) fun x => ?_
-    rw [ContinuousMap.comp_apply, ← hatt, ht]
-    rfl
-  · intro h
-    choose G hG using fun j => OMA.P417445.extend _ (h j)
-    have : CompactSpace A := isCompact_iff_compactSpace.1 hA.isCompact
-    have : CompactSpace (closedBall (0 : E) 1) :=
-      isCompact_iff_compactSpace.1 (isCompact_closedBall _ _)
-    let q : C(A ⊕ (Σ _ : J, closedBall (0 : E) 1), B) :=
-      ⟨Sum.elim Subtype.val (fun p => Φ p.1 p.2),
-        continuous_subtype_val.sumElim (continuous_sigma fun j => (Φ j).continuous)⟩
-    let f : C(A ⊕ (Σ _ : J, closedBall (0 : E) 1), Y) :=
-      ⟨Sum.elim s (fun p => G p.1 p.2),
-        s.continuous.sumElim (continuous_sigma fun j => (G j).continuous)⟩
-    have surj : Function.Surjective q := by
-      intro b
-      rcases cover b with hb | ⟨j, d, hd⟩
-      · exact ⟨Sum.inl ⟨b, hb⟩, rfl⟩
-      · exact ⟨Sum.inr ⟨j, d⟩, hd⟩
-    have quo : IsQuotientMap q := q.continuous.isClosedMap.isQuotientMap q.continuous surj
-    have le1 : ∀ d : closedBall (0 : E) 1, ‖(d : E)‖ ≤ 1 := fun d =>
-      mem_closedBall_zero_iff.1 d.2
-    have onb : ∀ j (d : closedBall (0 : E) 1), ‖(d : E)‖ = 1 →
-        ∀ a : A, (a : B) = Φ j d → G j d = s a := by
-      intro j d hd a ha
-      have hs : (d : E) ∈ sphere (0 : E) 1 := mem_sphere_zero_iff_norm.2 hd
-      have e1 : G j d = s (att j ⟨d, hs⟩) := by
-        have := hG j ⟨d, hs⟩
-        exact this
-      rw [e1]
-      congr 1
+    refine ⟨t (Φ j ⟨0, by simp⟩), ⟨⟨⟨fun p => t (Φ j (cone E p)), by fun_prop⟩, ?_, ?_⟩⟩⟩
+    · intro x
+      change t (Φ j (cone E (0, x))) = s (att j x)
+      rw [cone_zero, ← hatt, ht]
+    · intro x
+      change t (Φ j (cone E (1, x))) = t (Φ j ⟨0, by simp⟩)
+      congr 2
       apply Subtype.ext
-      rw [hatt, ha]
-    have mixed : ∀ (a : A) j (d : closedBall (0 : E) 1), (a : B) = Φ j d → s a = G j d := by
-      intro a j d e
-      rcases (le1 d).lt_or_eq with h1 | h1
-      · exact absurd (e ▸ a.2) (inner j d h1)
-      · exact (onb j d h1 a e).symm
-    have fac : Function.FactorsThrough f q := by
-      rintro (a | ⟨j, d⟩) (a' | ⟨j', d'⟩) e
-      · have : a = a' := Subtype.ext e
-        rw [this]
-      · exact mixed a j' d' e
-      · exact (mixed a' j d e.symm).symm
-      · change Φ j d = Φ j' d' at e
-        change G j d = G j' d'
-        rcases (le1 d).lt_or_eq with h1 | h1
-        · rcases (le1 d').lt_or_eq with h2 | h2
-          · obtain ⟨rfl, rfl⟩ := inj j j' d d' h1 h2 e
+      rw [cone_coe]
+      simp
+  · intro h
+    choose y hy using h
+    have H := fun j => (hy j).some
+    haveI : CompactSpace A := isCompact_iff_compactSpace.1 hA.isCompact
+    haveI : CompactSpace (sphere (0 : E) 1) :=
+      isCompact_iff_compactSpace.1 (isCompact_sphere _ _)
+    let p : C(A ⊕ (Σ _ : J, I × sphere (0 : E) 1), B) :=
+      ⟨Sum.elim (fun a => (a : B)) (fun z => Φ z.1 (cone E z.2)), by
+        refine continuous_subtype_val.sumElim (continuous_sigma fun j => ?_)
+        exact (Φ j).continuous.comp (cone E).continuous⟩
+    let F : C(A ⊕ (Σ _ : J, I × sphere (0 : E) 1), Y) :=
+      ⟨Sum.elim s (fun z => H z.1 z.2), by
+        refine s.continuous.sumElim (continuous_sigma fun j => ?_)
+        exact (H j).continuous⟩
+    have hsurj : Function.Surjective p := by
+      intro b
+      rcases hcov b with hb | ⟨j, d, rfl⟩
+      · exact ⟨Sum.inl ⟨b, hb⟩, rfl⟩
+      · obtain ⟨q, rfl⟩ := cone_surj d
+        exact ⟨Sum.inr ⟨j, q⟩, rfl⟩
+    have hq : Topology.IsQuotientMap p :=
+      p.continuous.isClosedMap.isQuotientMap p.continuous hsurj
+    have key : ∀ (a : A) j (u : I) (x : sphere (0 : E) 1),
+        (a : B) = Φ j (cone E (u, x)) → s a = H j (u, x) := by
+      intro a j u x hax
+      have hu : u = 0 := by
+        by_contra hu
+        have hpos : 0 < (u : ℝ) := unitInterval.pos_iff_ne_zero.2 hu
+        exact hint j (cone E (u, x)) (by rw [cone_norm]; linarith) (hax ▸ a.2)
+      subst hu
+      rw [cone_zero, ← hatt] at hax
+      rw [Subtype.ext hax, (H j).apply_zero]
+      rfl
+    have hF : Function.FactorsThrough F p := by
+      rintro (a | ⟨j, u, x⟩) (b | ⟨k, v, z⟩) hab
+      · exact congrArg s (Subtype.ext hab)
+      · exact key a k v z hab
+      · exact (key b j u x hab.symm).symm
+      · change Φ j (cone E (u, x)) = Φ k (cone E (v, z)) at hab
+        change H j (u, x) = H k (v, z)
+        by_cases hm : Φ j (cone E (u, x)) ∈ A
+        · rw [← key ⟨_, hm⟩ j u x rfl, ← key ⟨_, hm⟩ k v z hab]
+        · have lt : ∀ i (d : closedBall (0 : E) 1), Φ i d ∉ A → ‖(d : E)‖ < 1 := by
+            intro i d hd
+            have h1 : ‖(d : E)‖ ≤ 1 := mem_closedBall_zero_iff.1 d.2
+            exact lt_of_le_of_ne h1 fun h => hd (hbd i d h)
+          obtain ⟨rfl, hd⟩ := hinj j k _ _ (lt _ _ hm) (lt _ _ (hab ▸ hm)) hab
+          have huv : u = v := by
+            have := congrArg (fun d : closedBall (0 : E) 1 => ‖(d : E)‖) hd
+            simp only [cone_norm] at this
+            exact Subtype.ext (by linarith)
+          subst huv
+          by_cases hu : u = 1
+          · subst hu
+            rw [(H j).apply_one, (H j).apply_one]
             rfl
-          · exact absurd (e ▸ bdry j' d' h2) (inner j d h1)
-        · have m := bdry j d h1
-          rw [onb j d h1 ⟨_, m⟩ rfl]
-          exact mixed ⟨_, m⟩ j' d' e
-    refine ⟨quo.lift f fac, fun a => ?_⟩
-    have := DFunLike.congr_fun (quo.lift_comp f fac) (Sum.inl a)
-    exact this
+          · have hne : (1 - (u : ℝ)) ≠ 0 := fun h0 => hu (Subtype.ext (by
+              simp only [Set.Icc.coe_one]; linarith))
+            have h2 := congrArg (fun d : closedBall (0 : E) 1 => (d : E)) hd
+            simp only [cone_coe] at h2
+            rw [Subtype.ext (smul_right_injective E hne h2)]
+    refine ⟨hq.lift F hF, fun a => ?_⟩
+    exact DFunLike.congr_fun (hq.lift_comp F hF) (Sum.inl a)

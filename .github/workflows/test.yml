@@ -128,7 +128,7 @@ jobs:
           bash tests/test_unread_group_head.sh
           bash tests/test_unread_head_api.sh
       - name: Credit retry recovery
-        run: python3 -I tests/test_credit_retries.py && python3 -I tests/test_writer_credit.py && python3 -I tests/test_credit_backfill.py && python3 -I tests/test_credit_batch.py && python3 -I tests/test_credit_hold.py && bash tests/test_merger_late_credit.sh
+        run: python3 -I tests/test_credit_retries.py && python3 -I tests/test_writer_credit.py && python3 -I tests/test_credit_backfill.py && python3 -I tests/test_credit_batch.py && python3 -I tests/test_unregistered_reductions.py && python3 -I tests/test_credit_hold.py && bash tests/test_merger_late_credit.sh
       - name: Credit check (credited exactly once) and its 15-minute snapshot writer, fail closed, codes only
         run: python3 -I tests/test_credit_check.py && python3 -I tests/test_credit_drain.py && python3 -I tests/test_status_snapshot.py
       - name: PR ledger and PR intake (the ledger credit at acceptance reads; its workflow starts without git)
@@ -157,7 +157,7 @@ jobs:
         timeout-minutes: 5
         run: bash tests/test_verdict_prepath.sh
       - name: Queue recovery, dispatch and worker limits
-        run: bash tests/test_verdict_slot_clean.sh && bash tests/test_merger_refresh_nonblock.sh && bash tests/test_merger_main_prefetch.sh && bash tests/test_merger_main_rest.sh && bash tests/test_merger_retry_backoff.sh && bash tests/test_merger_early_on_main.sh && bash tests/test_landed_tip.sh && bash tests/test_verdict_post_order.sh && bash tests/test_merger_redo.sh && bash tests/test_merger_workers.sh && bash tests/test_merger_batch_dispatch.sh && bash tests/test_merger_slot_sync.sh && bash tests/test_merger_warm_refresh.sh && bash tests/test_merger_resync.sh && bash tests/test_merger_slot_budget.sh && bash tests/test_merger_badrow.sh && bash tests/test_merger_spool.sh && bash tests/test_merger_backoff.sh && bash tests/test_merger_review_vote_schedule.sh && bash tests/test_verdict_lint_local.sh && bash tests/test_merger_api_refs.sh && bash tests/test_merger_gm_ticks.sh && bash tests/test_merger_intake.sh && bash tests/test_git_merge_slot_batch.sh && bash tests/test_git_merge_local_main.sh
+        run: bash tests/test_verdict_slot_clean.sh && bash tests/test_merger_refresh_nonblock.sh && bash tests/test_merger_main_prefetch.sh && bash tests/test_merger_main_rest.sh && bash tests/test_merger_retry_backoff.sh && bash tests/test_merger_early_on_main.sh && bash tests/test_landed_tip.sh && bash tests/test_verdict_post_order.sh && bash tests/test_merger_redo.sh && bash tests/test_merger_workers.sh && bash tests/test_merger_standby.sh && bash tests/test_merger_batch_dispatch.sh && bash tests/test_merger_slot_sync.sh && bash tests/test_merger_warm_refresh.sh && bash tests/test_merger_resync.sh && bash tests/test_merger_slot_budget.sh && bash tests/test_merger_batch_yield.sh && bash tests/test_merger_badrow.sh && bash tests/test_merger_step_wait.sh && bash tests/test_merger_spool.sh && bash tests/test_merger_backoff.sh && bash tests/test_merger_review_vote_schedule.sh && bash tests/test_verdict_lint_local.sh && bash tests/test_merger_api_refs.sh && bash tests/test_merger_gm_ticks.sh && bash tests/test_merger_intake.sh && bash tests/test_git_merge_slot_batch.sh && bash tests/test_git_merge_local_main.sh
       - name: Cloudflare deployment state and retry
         run: bash tests/test_cloudflare_deploy_state.sh
       - name: Completed proof check discovery
@@ -427,7 +427,7 @@ jobs:
       - *get-tree
       - *open-tree   # (bash, git, jq and python only: no Node here)
       - name: The site's queue landed by the batch job (tools/site_batch.sh against a mock site)
-        run: bash tests/test_site_batch.sh
+        run: bash tests/test_site_batch.sh && bash tests/test_site_unread_rest.sh
       - name: Opt-in site landing coalescing (local bare origins)
         run: bash tests/test_site_land_coalesce.sh
       - name: This run's one read of the repository (.github/read_tree.sh, a Git that refuses reads)
@@ -477,17 +477,17 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Submissions through the site (signed manifests, door checks, receipt chain, D1 store, the queue)
-        run: node --experimental-strip-types --no-warnings --test tests/submit.test.mjs tests/withdraw.test.mjs tests/prereqhold.test.mjs tests/hzreceipt.test.mjs tests/acceptshadow.test.mjs tests/mirror-points.test.mjs tests/acceptroute.test.mjs tests/acceptaudit.test.mjs tests/acceptledger9.test.mjs tests/acceptledger10.test.mjs tests/acceptledger12.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/submit.test.mjs tests/withdraw.test.mjs tests/prereqhold.test.mjs tests/filewait.test.mjs tests/hzreceipt.test.mjs tests/acceptshadow.test.mjs tests/mirror-points.test.mjs tests/acceptroute.test.mjs tests/acceptaudit.test.mjs tests/acceptledger9.test.mjs tests/acceptledger10.test.mjs tests/acceptledger12.test.mjs tests/acceptadmit.test.mjs tests/acceptenv.test.mjs tests/acceptlane.test.mjs tests/pathreserve.test.mjs tests/leaseref.test.mjs tests/hfblob.test.mjs tests/hfbackfill.test.mjs tests/r2mirror.test.mjs
       - name: The site's index of main (lib/mainindex.ts, tools/main_sync.py, the main_sync queue action, --main-observe)
-        run: node --experimental-strip-types --no-warnings --test tests/mainindex.test.mjs tests/acceptadmit.test.mjs && bash tests/test_main_sync.sh && bash tests/test_main_sync_facts.sh && bash tests/test_main_observe.sh
+        run: node --experimental-strip-types --no-warnings --test tests/mainindex.test.mjs && bash tests/test_main_sync.sh && bash tests/test_main_sync_facts.sh && bash tests/test_main_observe.sh
       - name: Status and queue pages (rules, collector, alerts)
-        run: node --experimental-strip-types --no-warnings --test tests/opsstatus.test.mjs tests/parts.test.mjs tests/livefeed.test.mjs tests/ever-joined.test.mjs tests/excerpts.test.mjs tests/events-shared.test.mjs tests/calendar.test.mjs tests/live-copy.test.mjs tests/cold-memory.test.mjs tests/late-ledger.test.mjs tests/no-rebuild.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/opsstatus.test.mjs tests/parts.test.mjs tests/livefeed.test.mjs tests/ever-joined.test.mjs tests/excerpts.test.mjs tests/events-shared.test.mjs tests/calendar.test.mjs tests/live-copy.test.mjs tests/cold-memory.test.mjs tests/late-ledger.test.mjs tests/no-rebuild.test.mjs tests/edgecache-global.test.mjs tests/edgecache-lru.test.mjs tests/ledger-cache.test.mjs tests/ledger-read.test.mjs tests/ledgerstatus.test.mjs tests/outcome-settled.test.mjs tests/settled-zero.test.mjs tests/tokenusage.test.mjs tests/desk-taken-route.test.mjs
       - name: Team board helpers (snippet rules, PLAN parsing, credit matching, suggestions)
         id: team
         run: node --experimental-strip-types --no-warnings --test tests/team.test.mjs
       - name: Contributor badges, chart series, submission snapshots, profile handle case, announced claims and queue place estimates (display only)
         id: badges
-        run: node --experimental-strip-types --no-warnings --test tests/badges.test.mjs tests/profile-handle.test.mjs tests/pending-snapshot.test.mjs tests/earliest-pr.test.mjs tests/taken-core.test.mjs tests/otherprs.test.mjs tests/queueplace.test.mjs tests/upstreamdecls.test.mjs tests/auditstatic.test.mjs tests/catalog-integrity.test.mjs tests/auditors.test.mjs tests/levels.test.mjs tests/claims.test.mjs
+        run: node --experimental-strip-types --no-warnings --test tests/badges.test.mjs tests/profile-handle.test.mjs tests/pending-snapshot.test.mjs tests/earliest-pr.test.mjs tests/taken-core.test.mjs tests/otherprs.test.mjs tests/queueplace.test.mjs tests/upstreamdecls.test.mjs tests/auditstatic.test.mjs tests/catalog-integrity.test.mjs tests/auditors.test.mjs tests/levels.test.mjs tests/claims.test.mjs tests/board-position.test.mjs tests/handoffs.test.mjs tests/track.test.mjs tests/country.test.mjs tests/prize-units.test.mjs tests/dupes.test.mjs tests/proposals.test.mjs tests/proposed-page.test.mjs tests/evidence.test.mjs
       - name: PDF certificates (what they say, their code, the file; lib/cert.ts needs transform-types)
         run: node --experimental-transform-types --no-warnings --test tests/certpdf.test.mjs tests/cert-fallback.test.mjs
       - name: Rewritten statements (content/rewrites, scripts/rewrites.mjs, scripts/rewrites_pack.py)
@@ -549,7 +549,7 @@ jobs:
       - name: Log in with GitHub, Google, X and LinkedIn (state and PKCE, signed cookies, providers off unless set, profiles claimed only through GitHub OAuth; the login tables on PostgreSQL)
         id: auth
         run: |
-          node --experimental-strip-types --no-warnings --test tests/auth.test.mjs tests/password.test.mjs tests/mail.test.mjs tests/late.test.mjs tests/shorter-news.test.mjs tests/refusal.test.mjs tests/profile-tabs.test.mjs tests/account-said.test.mjs tests/bugs25.test.mjs tests/account-work.test.mjs tests/i18n.test.mjs tests/follow.test.mjs tests/vote.test.mjs tests/api-inputs.test.mjs tests/profile-light.test.mjs tests/signout.test.mjs tests/legal.test.mjs tests/reports.test.mjs tests/attempt-records.test.mjs
+          node --experimental-strip-types --no-warnings --test tests/auth.test.mjs tests/password.test.mjs tests/mail.test.mjs tests/late.test.mjs tests/shorter-news.test.mjs tests/refusal.test.mjs tests/refused-help.test.mjs tests/profile-tabs.test.mjs tests/profile-waiting.test.mjs tests/account-said.test.mjs tests/bugs25.test.mjs tests/account-work.test.mjs tests/i18n.test.mjs tests/follow.test.mjs tests/vote.test.mjs tests/api-inputs.test.mjs tests/profile-light.test.mjs tests/signout.test.mjs tests/legal.test.mjs tests/reports.test.mjs tests/attempt-records.test.mjs tests/landable.test.mjs
           # the runner's preinstalled PostgreSQL (off by default), for supabase/migrations/030_social_login.sql
           sudo systemctl start postgresql.service
           for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done

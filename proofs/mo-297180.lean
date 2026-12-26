@@ -1,194 +1,162 @@
 import OMAStatements.S_mo_297180
+import Mathlib
 
-open OMA.S_mo_297180 Complex Set Filter Topology InnerProductSpace
-open scoped Laplacian
+open OMA.S_mo_297180 Complex Topology InnerProductSpace ComplexConjugate
 
-namespace OMA.P_mo_297180
+namespace OMA_Helpers
 
 variable {E : Type} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
 
-lemma wirtinger (u v : E) :
-    let e := (‖u‖ ^ 2 + ‖v‖ ^ 2) / 2
-    kahlerForm u v ≤ e ∧ (kahlerForm u v = e ↔ v = I • u) ∧
-      -e ≤ kahlerForm u v ∧ (kahlerForm u v = -e ↔ v = -(I • u)) := by
-  dsimp
-  have hm := norm_sub_sq (𝕜 := ℂ) v (I • u)
-  have hp := norm_add_sq (𝕜 := ℂ) v (I • u)
-  rw [inner_re_symm (𝕜 := ℂ) v (I • u), norm_smul, norm_I, one_mul] at hm hp
-  change ‖v - I • u‖ ^ 2 = _ - 2 * kahlerForm u v + _ at hm
-  change ‖v + I • u‖ ^ 2 = _ + 2 * kahlerForm u v + _ at hp
-  refine ⟨by nlinarith [sq_nonneg ‖v - I • u‖], ?_, by nlinarith [sq_nonneg ‖v + I • u‖], ?_⟩
-  · rw [← sub_eq_zero (a := v) (b := I • u), ← norm_eq_zero, ← sq_eq_zero_iff]
-    constructor <;> intro h <;> linarith
-  · have hv : ‖v + I • u‖ ^ 2 = 0 ↔ v = -(I • u) := by
-      rw [sq_eq_zero_iff, norm_eq_zero, add_eq_zero_iff_eq_neg]
-    rw [← hv]
-    constructor <;> intro h <;> linarith
+lemma conf {f : ℂ → E} {z : ℂ} (h : DifferentiableAt ℂ f z) : IsConformalAt f z := by
+  have hc : IsComplexPoint f z := (differentiableAt_complex_iff_differentiableAt_real.mp h).2
+  unfold IsComplexPoint at hc
+  simp [IsConformalAt, hc, norm_smul, metric, inner_self_eq_norm_sq_to_K,
+    pow_two]
 
-lemma continuation {φ : ℂ → E} {U : Set ℂ} (ho : IsOpen U) (hc : IsPreconnected U)
-    (hh : HarmonicOnNhd φ U) {a : ℂ} (ha : a ∈ U)
-    (hz : ∃ᶠ z in nhdsWithin a {a}ᶜ, IsComplexPoint φ z) : DifferentiableOn ℂ φ U := by
-  intro z hzU
-  have hd : ∀ x ∈ U, DifferentiableAt ℝ φ x :=
-    fun x hx => (hh x hx).1.differentiableAt (by decide)
-  refine (differentiableAt_complex_iff_differentiableAt_real.mpr ⟨hd z hzU, ?_⟩).differentiableWithinAt
-  let w := dY φ z - I • dX φ z
-  change dY φ z = I • dX φ z
-  suffices w = 0 from sub_eq_zero.mp this
-  let L : E →L[ℂ] ℂ := innerSL ℂ w
-  let A : E →L[ℝ] ℝ := reCLM.comp (L.restrictScalars ℝ)
-  let B : E →L[ℝ] ℝ := imCLM.comp (L.restrictScalars ℝ)
-  let part := fun (C : E →L[ℝ] ℝ) x =>
-    (fderiv ℝ (C ∘ φ) x 1 : ℂ) - I * fderiv ℝ (C ∘ φ) x I
-  have han (C : E →L[ℝ] ℝ) : AnalyticOnNhd ℂ (part C) U :=
-    fun x hx => HarmonicAt.analyticAt_complex_partial ((hh x hx).comp_CLM C)
-  let g := fun x => part A x - I * part B x
-  have hg : AnalyticOnNhd ℂ g U := (han A).sub (analyticOnNhd_const.mul (han B))
-  have he x (hx : x ∈ U) : g x = -I * (starRingEnd ℂ) (L (dY φ x - I • dX φ x)) := by
-    apply Complex.ext <;>
-      simp [g, part, fderiv_comp x A.differentiableAt (hd x hx),
-        fderiv_comp x B.differentiableAt (hd x hx), A, B, dX, dY, Complex.mul_re,
-        Complex.mul_im, smul_eq_mul] <;> ring
-  have hU : ∀ᶠ x in nhdsWithin a {a}ᶜ, x ∈ U :=
-    nhdsWithin_le_nhds (ho.mem_nhds ha)
-  have hf : ∃ᶠ x in nhdsWithin a {a}ᶜ, g x = 0 :=
-    (hz.and_eventually hU).mono fun x ⟨hx, hxU⟩ => by rw [he x hxU, hx, sub_self]; simp
-  have hzero := hg.eqOn_zero_of_preconnected_of_frequently_eq_zero hc ha hf hzU
-  change g z = 0 at hzero
-  rw [he z hzU] at hzero
-  change -I * (starRingEnd ℂ) (L w) = 0 at hzero
-  have hs := (mul_eq_zero.mp hzero).resolve_left (neg_ne_zero.mpr I_ne_zero)
-  have hw : L w = 0 := (starRingEnd ℂ).injective (hs.trans (map_zero _).symm)
-  exact inner_self_eq_zero.mp hw
+lemma bounds (x y : E) :
+    kahlerForm x y ≤ (‖x‖^2 + ‖y‖^2)/2 ∧
+    (kahlerForm x y = (‖x‖^2 + ‖y‖^2)/2 ↔ y = I • x) ∧
+    -((‖x‖^2 + ‖y‖^2)/2) ≤ kahlerForm x y ∧
+    (kahlerForm x y = -((‖x‖^2 + ‖y‖^2)/2) ↔ y = -(I • x)) := by
+  have h := norm_sub_sq (𝕜 := ℂ) (I • x) y
+  have k := norm_add_sq (𝕜 := ℂ) (I • x) y
+  rw [norm_smul, norm_I, one_mul] at h k
+  unfold kahlerForm metric
+  simp only [RCLike.re_to_complex] at h k
+  refine ⟨by linarith [sq_nonneg ‖I • x - y‖], ?_, by linarith [sq_nonneg ‖I • x + y‖], ?_⟩
+  · rw [eq_comm (a := y), ← sub_eq_zero (b := y), ← norm_eq_zero, ← sq_eq_zero_iff]
+    constructor <;> intro <;> linarith
+  · rw [← add_eq_zero_iff_eq_neg (a := y), add_comm y, ← norm_eq_zero, ← sq_eq_zero_iff]
+    constructor <;> intro <;> linarith
 
+lemma propagate {f : ℂ → E} {U : Set ℂ} (ho : IsOpen U) (hc : IsPreconnected U)
+    (hf : HarmonicOnNhd f U) {p : ℂ} (hp : p ∈ U)
+    (ha : ∃ᶠ z in 𝓝[≠] p, IsComplexPoint f z) : DifferentiableOn ℂ f U := by
+  have hd := fun z hz => (hf z hz).1.differentiableAt two_ne_zero
+  intro z hz
+  refine (differentiableAt_complex_iff_differentiableAt_real.mpr ⟨hd z hz, ?_⟩).differentiableWithinAt
+  change dY f z = I • dX f z
+  suffices hh : ∀ L : E →L[ℂ] ℂ, L (dY f z) = L (I • dX f z) by
+    let v := dY f z - I • dX f z
+    have hv : inner ℂ v v = 0 := by
+      change innerSL ℂ v (dY f z - I • dX f z) = 0
+      rw [map_sub, hh, sub_self]
+    exact sub_eq_zero.mp (inner_self_eq_zero.mp hv)
+  intro L
+  let D := fun (l : E →L[ℝ] ℝ) (w : ℂ) => (l (dX f w) : ℂ) - I * l (dY f w)
+  have an (l : E →L[ℝ] ℝ) : AnalyticOnNhd ℂ (D l) U := by
+    intro w hw
+    apply (_root_.HarmonicAt.analyticAt_complex_partial ((hf w hw).comp_CLM l)).congr
+    filter_upwards [ho.mem_nhds hw] with t ht
+    simp [D, dX, dY, fderiv_comp t l.differentiableAt (hd t ht)]
+  let A := reCLM.comp (L.restrictScalars ℝ)
+  let B := imCLM.comp (L.restrictScalars ℝ)
+  have he (w : ℂ) : D A w = I * D B w ↔ L (dY f w) = L (I • dX f w) := by
+    simp [D, A, B, Complex.ext_iff]
+    constructor <;> rintro ⟨h,k⟩ <;> constructor <;> linarith
+  apply (he z).mp
+  apply (an A).eqOn_of_preconnected_of_frequently_eq
+    (g := fun w => I * D B w) (fun w hw => analyticAt_const.mul (an B w hw)) hc hp _ hz
+  exact ha.mono fun w hw => (he w).mpr (congrArg L hw)
 
-lemma planeCases {f : ℂ → ℂ} {z : ℂ} (h : IsConformalAt f z) :
-    kahlerForm (dX f z) (dY f z) = energy f z ∨
-      kahlerForm (dX f z) (dY f z) = -energy f z := by
-  let c := inner ℂ (dX f z) (dY f z)
-  have hr : c.re = 0 := h.2
-  have hi : kahlerForm (dX f z) (dY f z) = c.im := by
-    simp [kahlerForm, metric, c, inner_smul_left, Complex.mul_re] <;> ring
-  have hs : c.im ^ 2 = energy f z ^ 2 := by
-    have hn : normSq c = energy f z ^ 2 := by
-      simp [c, RCLike.inner_apply, normSq_eq_norm_sq, norm_mul, energy, h.1] <;> ring
-    rw [normSq_apply, hr] at hn
-    nlinarith
-  rw [hi]
-  exact sq_eq_sq_iff_eq_or_eq_neg.mp hs
-
-lemma continuousKahler {f : ℂ → ℂ} {U : Set ℂ} (ho : IsOpen U)
-    (hd : ContDiffOn ℝ 1 f U) :
-    ContinuousOn (fun z => kahlerForm (dX f z) (dY f z)) U := by
-  have hfd := hd.continuousOn_fderiv_of_isOpen ho le_rfl
-  have hdx : ContinuousOn (dX f) U := hfd.clm_apply continuousOn_const
-  have hdy : ContinuousOn (dY f) U := hfd.clm_apply continuousOn_const
-  have hI : ContinuousOn (fun _ : ℂ => I) U := continuousOn_const
-  have hi : ContinuousOn (fun z => I • dX f z) U := hI.smul hdx
-  have hinner : ContinuousOn (fun z => inner ℂ (I • dX f z) (dY f z)) U := hi.inner hdy
-  exact continuous_re.comp_continuousOn hinner
-
-lemma antiHolomorphicAt {f : ℂ → ℂ} {z : ℂ} (hf : DifferentiableAt ℝ f z)
-    (ha : IsAntiComplexPoint f z) : DifferentiableAt ℂ (fun x => (starRingEnd ℂ) (f x)) z := by
-  let C : ℂ →L[ℝ] ℂ := conjCLE.toContinuousLinearMap
-  change DifferentiableAt ℂ (C ∘ f) z
-  have hdC : HasFDerivAt (C ∘ f) (C.comp (fderiv ℝ f z)) z :=
-    C.hasFDerivAt.comp z hf.hasFDerivAt
-  refine differentiableAt_complex_iff_differentiableAt_real.mpr ⟨hdC.differentiableAt, ?_⟩
-  rw [hdC.fderiv]
-  change C (dY f z) = I • C (dX f z)
-  change dY f z = -(I • dX f z) at ha
-  rw [ha]
-  simp [C, smul_eq_mul]
-
-lemma plane {f : ℂ → ℂ} {U : Set ℂ} (ho : IsOpen U) (hc : IsPreconnected U)
-    (hd : ContDiffOn ℝ 1 f U) (hn : ∀ z ∈ U, IsConformalAt f z ∧ dX f z ≠ 0) :
-    DifferentiableOn ℂ f U ∨ DifferentiableOn ℂ (fun z => (starRingEnd ℂ) (f z)) U := by
-  let k : ℂ → ℝ := fun z => kahlerForm (dX f z) (dY f z)
-  have hp (z : ℂ) (hz : z ∈ U) : 0 < energy f z := by
-    have hpos : 0 < ‖dX f z‖ := norm_pos_iff.mpr (hn z hz).2
-    unfold energy
-    positivity
-  have hcase (z : ℂ) (hz : z ∈ U) : k z = energy f z ∨ k z = -energy f z :=
-    planeCases (hn z hz).1
-  have hne (z : ℂ) (hz : z ∈ U) : k z ≠ 0 := by
-    rcases hcase z hz with h | h <;> rw [h] <;> linarith [hp z hz]
-  have hreal (z : ℂ) (hz : z ∈ U) : DifferentiableAt ℝ f z :=
-    (hd.differentiableOn one_ne_zero z hz).differentiableAt (ho.mem_nhds hz)
-  rcases hc.mapsTo_Ioi_or_Iio (continuousKahler ho hd : ContinuousOn k U) hne with h | h
+lemma dichotomy (f : ℂ → ℂ) (U : Set ℂ) (ho : IsOpen U) (hc : IsPreconnected U)
+    (hf : ContDiffOn ℝ 1 f U) (hi : ∀ z ∈ U, IsConformalAt f z ∧ dX f z ≠ 0) :
+    DifferentiableOn ℂ f U ∨ DifferentiableOn ℂ (fun z => conj (f z)) U := by
+  let r := fun z => dY f z / dX f z
+  have hd := fun z hz => hf.contDiffAt (ho.mem_nhds (x := z) hz)
+  have hr : ContinuousOn r U := by
+    intro z hz
+    have h := (hd z hz).continuousAt_fderiv one_ne_zero
+    exact ((h.clm_apply continuousAt_const).div (h.clm_apply continuousAt_const)
+      (hi z hz).2).continuousWithinAt
+  have vals (z) (hz : z ∈ U) : r z = I ∨ r z = -I := by
+    obtain ⟨⟨hn, he⟩, hx⟩ := hi z hz
+    have h0 : (r z).re = 0 := by
+      simp [metric, RCLike.inner_apply] at he
+      simp only [r, div_re, ← add_div, he, zero_div]
+    have h1 : ‖r z‖ = 1 := by unfold r; rw [norm_div, ← hn, div_self (norm_ne_zero_iff.mpr hx)]
+    have h2 := Complex.sq_norm (r z)
+    rw [h1, normSq_apply, h0] at h2
+    have h3 : ((r z).im - 1) * ((r z).im + 1) = 0 := by nlinarith
+    rcases mul_eq_zero.mp h3 with h|h
+    · left
+      exact Complex.ext (by simpa using h0) (by simp; linarith)
+    · right
+      exact Complex.ext (by simpa using h0) (by simp; linarith)
+  by_cases h : ∀ z ∈ U, r z = I
   · left
     intro z hz
-    have ht : 0 < k z := h hz
-    have he := (hcase z hz).resolve_right (by linarith [hp z hz])
-    have hcr : IsComplexPoint f z := (wirtinger (dX f z) (dY f z)).2.1.mp he
     exact (differentiableAt_complex_iff_differentiableAt_real.mpr
-      ⟨hreal z hz, hcr⟩).differentiableWithinAt
-  · right
-    intro z hz
-    have ht : k z < 0 := h hz
-    have he := (hcase z hz).resolve_left (by linarith [hp z hz])
-    have hcr : IsAntiComplexPoint f z := (wirtinger (dX f z) (dY f z)).2.2.2.mp he
-    exact (antiHolomorphicAt (hreal z hz) hcr).differentiableWithinAt
+      ⟨(hd z hz).differentiableAt one_ne_zero, (div_eq_iff (hi z hz).2).mp (h z hz)⟩).differentiableWithinAt
+  right
+  push Not at h
+  obtain ⟨a, ha, hn⟩ := h
+  intro z hz
+  have hm : r z = -I := by
+    refine (vals z hz).resolve_left fun he => ?_
+    obtain ⟨w, hw, hw'⟩ := hc.intermediate_value ha hz (f := fun t => (r t).im)
+      (continuous_im.comp_continuousOn hr) (show (0 : ℝ) ∈ Set.Icc (r a).im (r z).im by
+        simp [(vals a ha).resolve_left hn, he])
+    rcases vals w hw with hw|hw <;> simp [hw] at hw'
+  have hy : dY f z = -I * dX f z := (div_eq_iff (hi z hz).2).mp hm
+  have df := (hd z hz).differentiableAt one_ne_zero
+  change DifferentiableWithinAt ℂ (conjCLE ∘ f) U z
+  refine (differentiableAt_complex_iff_differentiableAt_real.mpr
+    ⟨conjCLE.differentiableAt.comp z df, ?_⟩).differentiableWithinAt
+  unfold dY dX at hy
+  rw [fderiv_comp z conjCLE.differentiableAt df, conjCLE.fderiv]
+  simp [hy]
 
-noncomputable def zzMap : ℂ →L[ℝ] EuclideanSpace ℂ (Fin 2) :=
-  (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 2 => ℂ)).symm.toContinuousLinearMap.comp
-    (ContinuousLinearMap.pi fun i => if i = 0 then ContinuousLinearMap.id ℝ ℂ else conjCLE.toContinuousLinearMap)
-
-lemma zzMap_apply (z : ℂ) : zzMap z = zzbar z := by
-  ext i
-  fin_cases i <;> rfl
-
-lemma exampleResult : HarmonicOnNhd zzbar univ ∧
+lemma exampleMap : HarmonicOnNhd zzbar Set.univ ∧
     ∀ z : ℂ, IsConformalAt zzbar z ∧ dX zzbar z ≠ 0 ∧
       ¬ IsComplexPoint zzbar z ∧ ¬ IsAntiComplexPoint zzbar z := by
-  have he : (zzMap : ℂ → EuclideanSpace ℂ (Fin 2)) = zzbar := funext zzMap_apply
-  have hx (z : ℂ) : dX zzbar z = zzbar 1 := by rw [dX, ← he, zzMap.fderiv]
-  have hy (z : ℂ) : dY zzbar z = zzbar I := by rw [dY, ← he, zzMap.fderiv]
-  refine ⟨?_, ?_⟩
-  · rw [← he]
-    intro z _
-    refine ⟨zzMap.contDiff.contDiffAt, Eventually.of_forall fun x => ?_⟩
-    have hf : fderiv ℝ zzMap = fun _ => zzMap := funext fun _ => zzMap.fderiv
-    simp [laplacian_eq_iteratedFDeriv_complexPlane, iteratedFDeriv_two_apply, hf]
-  · intro z
-    unfold IsConformalAt IsComplexPoint IsAntiComplexPoint
-    rw [hx, hy]
-    refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
-    · apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
-      simp [EuclideanSpace.norm_sq_eq, zzbar, Fin.sum_univ_two]
-    · simp [metric, PiLp.inner_apply, RCLike.inner_apply, zzbar, Fin.sum_univ_two]
-    · intro h
-      have := congrArg (fun v : EuclideanSpace ℂ (Fin 2) => v 0) h
-      simpa [zzbar] using this
-    · intro h
-      have hI : -I = I := by
-        simpa [zzbar] using congrArg (fun v : EuclideanSpace ℂ (Fin 2) => v 1) h
-      have := congrArg Complex.im hI
-      norm_num at this
-    · intro h
-      have hI : I = -I := by
-        simpa [zzbar] using congrArg (fun v : EuclideanSpace ℂ (Fin 2) => v 0) h
-      have := congrArg Complex.im hI
-      norm_num at this
+  let L : ℂ →L[ℝ] EuclideanSpace ℂ (Fin 2) :=
+    (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 2 => ℂ)).symm.toContinuousLinearMap.comp
+      (ContinuousLinearMap.pi ![ContinuousLinearMap.id ℝ ℂ, conjCLE.toContinuousLinearMap])
+  have he : zzbar = ⇑L := by
+    funext z
+    ext i
+    fin_cases i <;> rfl
+  constructor
+  · rw [he]
+    exact fun z _ => (analyticAt_id.harmonicAt.comp_CLM L)
+  intro z
+  have hd : fderiv ℝ zzbar z = L := by rw [he, L.fderiv]
+  have hx : dX zzbar z = zzbar 1 := by rw [dX, hd, he]
+  have hy : dY zzbar z = zzbar I := by rw [dY, hd, he]
+  unfold IsConformalAt IsComplexPoint IsAntiComplexPoint
+  rw [hx, hy]
+  refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
+    simp [PiLp.norm_sq_eq_of_L2, Fin.sum_univ_two, zzbar]
+  · simp [metric, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fin.sum_univ_two, zzbar]
+  · intro h
+    simpa [zzbar] using congrArg (fun v : EuclideanSpace ℂ (Fin 2) => v 0) h
+  · intro h
+    have hh := congrArg (fun v : EuclideanSpace ℂ (Fin 2) => (v 1).im) h
+    norm_num [zzbar] at hh
+  · intro h
+    have hh := congrArg (fun v : EuclideanSpace ℂ (Fin 2) => (v 0).im) h
+    norm_num [zzbar] at hh
 
-end OMA.P_mo_297180
+end OMA_Helpers
 
-open OMA.P_mo_297180
+open OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_297180.main := by
-  refine ⟨?_, fun φ z => wirtinger (dX φ z) (dY φ z), ?_, fun _ _ => plane, exampleResult⟩
-  · intro E _ _ _ φ U ho hd
-    refine ⟨fun z hz => (hd.analyticOnNhd ho z hz).harmonicAt, fun z hz => ?_⟩
-    have h := (differentiableAt_complex_iff_differentiableAt_real.mp
-      ((hd z hz).differentiableAt (ho.mem_nhds hz))).2
-    change dY φ z = I • dX φ z at h
-    simp [IsConformalAt, h, metric, norm_smul, inner_smul_right, inner_self_eq_norm_sq_to_K,
-      Complex.mul_re, ← ofReal_pow]
-  · intro E _ _ φ U ho hc hh
-    refine ⟨fun ⟨a, ha, hz⟩ => continuation ho hc hh ha hz, ?_⟩
-    rintro ⟨V, hv, ⟨a, ha⟩, hVU, hV⟩
-    apply continuation ho hc hh (hVU ha)
-    have hVn : ∀ᶠ z in nhdsWithin a {a}ᶜ, z ∈ V :=
-      nhdsWithin_le_nhds (hv.mem_nhds ha)
-    exact (hVn.mono fun z hz => (differentiableAt_complex_iff_differentiableAt_real.mp
-      ((hV z hz).differentiableAt (hv.mem_nhds hz))).2).frequently
+  refine ⟨?_, ?_, ?_, dichotomy, exampleMap⟩
+  · intro E _ _ _ f U ho hf
+    exact ⟨fun z hz => (hf.analyticOnNhd ho z hz).harmonicAt,
+      fun z hz => conf (hf.differentiableAt (ho.mem_nhds hz))⟩
+  · intro E _ _ f z
+    exact bounds (dX f z) (dY f z)
+  · intro E _ _ f U ho hc hf
+    constructor
+    · rintro ⟨p, hp, ha⟩
+      exact propagate ho hc hf hp ha
+    · rintro ⟨V, hv, ⟨p, hp⟩, hs, hd⟩
+      apply propagate ho hc hf (hs hp)
+      apply Filter.Eventually.frequently
+      filter_upwards [mem_nhdsWithin_of_mem_nhds (hv.mem_nhds hp)] with z hz
+      exact (differentiableAt_complex_iff_differentiableAt_real.mp
+        (hd.differentiableAt (hv.mem_nhds hz))).2

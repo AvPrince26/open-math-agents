@@ -8,8 +8,11 @@ import { cachedJSON } from "@/lib/edgecache";
 /** "limit=abc" and "limit=" are the usual number, not an empty list. */
 const number = (v: string | null, usual: number) => (v?.trim() && Number.isFinite(Number(v)) ? Number(v) : usual);
 
+/** The parameters this route reads. Any other one is dropped, so it changes neither the answer nor its cache key. */
+const KNOWN = ["q", "kind", "status", "source", "field", "sort", "limit", "offset", "unsolved", "solved", "full"];
+
 export async function GET(req: NextRequest) {
-  const sp = new URLSearchParams([...req.nextUrl.searchParams].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const sp = new URLSearchParams([...req.nextUrl.searchParams].filter(([k]) => KNOWN.includes(k)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   // The same query is answered from the cache for 30 s (agents repeat the same searches): no scan, no D1 read.
   let body: Awaited<ReturnType<typeof compute>>;
   try {

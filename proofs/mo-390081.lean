@@ -3,308 +3,253 @@ import Mathlib
 
 open CategoryTheory OMA.S_mo_390081
 
-section
+namespace OMA_Helpers
+
 variable {S : Type 1} [Category.{0} S] (K : SmoothSite S)
 
-/-- Smooth objects over s. -/
-structure Sm (s : S) where
-  a : S
-  p : a ⟶ s
-  hp : K.P p
+def st (s : S) : Setoid (Σ a : S, {p : a ⟶ s // K.P p}) where
+  r x y := ∃ e : x.1 ≅ y.1, e.hom ≫ y.2.1 = x.2.1
+  iseqv :=
+    { refl := fun x => ⟨Iso.refl _, by simp⟩
+      symm := by
+        rintro x y ⟨e, he⟩
+        exact ⟨e.symm, by simp [← he]⟩
+      trans := by
+        rintro x y z ⟨e, he⟩ ⟨e', he'⟩
+        exact ⟨e ≪≫ e', by simp [← he, ← he']⟩ }
 
-def smRel (s : S) (x y : Sm K s) : Prop := ∃ e : x.a ≅ y.a, e.hom ≫ y.p = x.p
-
-def smSetoid (s : S) : Setoid (Sm K s) where
-  r := smRel K s
-  iseqv := ⟨fun x => ⟨Iso.refl _, by simp⟩, fun ⟨e, h⟩ => ⟨e.symm, by simp [← h]⟩,
-    fun ⟨e, h⟩ ⟨e', h'⟩ => ⟨e ≪≫ e', by simp [h, h']⟩⟩
-
-def Cl (s : S) : Type 1 := Quotient (smSetoid K s)
+def Q (s : S) : Type 1 := Quotient (st K s)
 
 variable {K}
 
-def cl {a s : S} (p : a ⟶ s) (hp : K.P p) : Cl K s := Quotient.mk (smSetoid K s) ⟨a, p, hp⟩
+def cl {a s : S} (p : a ⟶ s) (hp : K.P p) : Q K s := Quotient.mk (st K s) ⟨a, p, hp⟩
 
-lemma cl_eq {a b s : S} {p : a ⟶ s} {q : b ⟶ s} (hp : K.P p) (hq : K.P q) :
+theorem cl_iff {a b s : S} (p : a ⟶ s) (q : b ⟶ s) (hp : K.P p) (hq : K.P q) :
     cl p hp = cl q hq ↔ ∃ e : a ≅ b, e.hom ≫ q = p :=
-  ⟨fun h => Quotient.exact (s := smSetoid K s) h, fun h => Quotient.sound (s := smSetoid K s) h⟩
+  ⟨fun h => Quotient.exact (s := st K s) h, fun h => Quotient.sound (s := st K s) h⟩
 
-lemma cl_ex {s : S} (x : Cl K s) : ∃ (a : S) (p : a ⟶ s) (hp : K.P p), x = cl p hp := by
-  induction x using Quotient.inductionOn with
-  | h x => exact ⟨x.a, x.p, x.hp, rfl⟩
-
-lemma cl_cart {a a' b c d : S} {u : a ⟶ b} {v : a ⟶ c} {u' : a' ⟶ b} {v' : a' ⟶ c}
-    {f : b ⟶ d} {g : c ⟶ d} (h : K.Cart u v f g) (h' : K.Cart u' v' f g) (hu : K.P u)
-    (hu' : K.P u') : cl u hu = cl u' hu' := by
-  obtain ⟨e, he, _⟩ := K.unique_up_to_iso h h'
-  exact (cl_eq _ _).mpr ⟨e, he⟩
-
-lemma P_id (s : S) : K.P (𝟙 s) := K.P_iso (Iso.refl s)
-
-lemma paste' {a a' b c c' d : S} {u : a ⟶ b} {v : a ⟶ c} {f : b ⟶ d} {g : c ⟶ d}
-    {u' : a' ⟶ a} {v' : a' ⟶ c'} {q : c' ⟶ c}
-    (h : K.Cart u v f g) (h' : K.Cart u' v' v q) : K.Cart (u' ≫ u) v' f (q ≫ g) :=
-  K.symm (K.paste (K.symm h) (K.symm h'))
-
-noncomputable section
-
-def pbObj {b c d : S} (f : b ⟶ d) (g : c ⟶ d) (hg : K.P g) : S := (K.exists_cart f g hg).choose
-def pbU {b c d : S} (f : b ⟶ d) (g : c ⟶ d) (hg : K.P g) : pbObj f g hg ⟶ b :=
-  (K.exists_cart f g hg).choose_spec.choose
-def pbV {b c d : S} (f : b ⟶ d) (g : c ⟶ d) (hg : K.P g) : pbObj f g hg ⟶ c :=
-  (K.exists_cart f g hg).choose_spec.choose_spec.choose
-lemma pb_cart {b c d : S} (f : b ⟶ d) (g : c ⟶ d) (hg : K.P g) :
-    K.Cart (pbU f g hg) (pbV f g hg) f g :=
-  (K.exists_cart f g hg).choose_spec.choose_spec.choose_spec
-
-/-- Pullback of classes. -/
-def pbF {s t : S} (f : s ⟶ t) : Cl K t → Cl K s :=
-  Quotient.lift (s := smSetoid K t)
-    (fun x => cl (pbU f x.p x.hp) (K.stable (pb_cart f x.p x.hp) x.hp)) (by
-      rintro ⟨a, p, hp⟩ ⟨b, q, hq⟩ ⟨e, he⟩
-      simp only at e he
-      subst he
-      exact cl_cart (K.replace_iso e q (pb_cart f (e.hom ≫ q) hp)) (pb_cart f q hq) _ _)
-
-lemma pbF_cl {a b c d : S} {u : a ⟶ b} {v : a ⟶ c} {f : b ⟶ d} {p : c ⟶ d}
-    (h : K.Cart u v f p) (hp : K.P p) : pbF f (cl p hp) = cl u (K.stable h hp) :=
-  cl_cart (pb_cart f p hp) h _ _
-
-def shF {s t : S} (p : s ⟶ t) (hp : K.P p) : Cl K s → Cl K t :=
-  Quotient.lift (s := smSetoid K s) (fun x => cl (x.p ≫ p) (K.P_comp _ _ x.hp hp)) (by
-    rintro ⟨a, q, hq⟩ ⟨b, r, hr⟩ ⟨e, he⟩
-    simp only at e he
-    subst he
-    exact (cl_eq _ _).mpr ⟨e, by simp⟩)
-
-lemma shF_cl {a s t : S} (q : a ⟶ s) (p : s ⟶ t) (hq : K.P q) (hp : K.P p) :
-    shF p hp (cl q hq) = cl (q ≫ p) (K.P_comp q p hq hp) := rfl
-
-/-- Product of classes: fibre product over the base. -/
-def mulFun {s : S} (x y : Cl K s) : Cl K s :=
-  Quotient.lift (s := smSetoid K s) (fun x : Sm K s => shF x.p x.hp (pbF x.p y)) (by
-    rintro ⟨a, p, hp⟩ ⟨b, q, hq⟩ ⟨e, he⟩
-    simp only at e he
-    subst he
-    obtain ⟨c, r, hr, rfl⟩ := cl_ex y
-    simp only
-    have h1 := pb_cart (e.hom ≫ q) r hr
-    have h2 := K.symm (K.replace_iso e q (K.symm h1))
-    rw [pbF_cl h1, pbF_cl h2, shF_cl, shF_cl]
-    exact (cl_eq _ _).mpr ⟨Iso.refl _, by simp⟩) x
-
-lemma mulFun_cl {x a b s : S} {u : x ⟶ a} {v : x ⟶ b} {p : a ⟶ s} {q : b ⟶ s}
-    (h : K.Cart u v p q) (hp : K.P p) (hq : K.P q) :
-    mulFun (cl p hp) (cl q hq) = cl (u ≫ p) (K.P_comp _ _ (K.stable h hq) hp) := by
-  show shF p hp (pbF p (cl q hq)) = _
-  rw [pbF_cl h, shF_cl]
-
-lemma cl_congr {a s : S} {p q : a ⟶ s} (h : p = q) (hp : K.P p) (hq : K.P q) :
+theorem cl_congr {a s : S} {p q : a ⟶ s} (h : p = q) (hp : K.P p) (hq : K.P q) :
     cl p hp = cl q hq := by subst h; rfl
 
-lemma mulFun_comm {s : S} (x y : Cl K s) : mulFun x y = mulFun y x := by
-  obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-  obtain ⟨b, q, hq, rfl⟩ := cl_ex y
-  have h := pb_cart p q hq
-  rw [mulFun_cl h hp hq, mulFun_cl (K.symm h) hq hp]
+theorem cl_surj {s : S} (x : Q K s) : ∃ (a : S) (p : a ⟶ s) (hp : K.P p), x = cl p hp := by
+  induction x using Quotient.inductionOn with
+  | h x => exact ⟨x.1, x.2.1, x.2.2, rfl⟩
+
+theorem cart_cl {a a' b c c' d : S} {u : a ⟶ b} {v : a ⟶ c} {u' : a' ⟶ b} {v' : a' ⟶ c'}
+    {f : b ⟶ d} {p : c ⟶ d} {p' : c' ⟶ d} (h : K.Cart u v f p) (h' : K.Cart u' v' f p')
+    (e : c ≅ c') (he : e.hom ≫ p' = p) (hu : K.P u) (hu' : K.P u') : cl u hu = cl u' hu' := by
+  subst he
+  obtain ⟨i, hi, _⟩ := K.unique_up_to_iso (K.replace_iso e p' h) h'
+  exact (cl_iff _ _ _ _).2 ⟨i, hi⟩
+
+noncomputable def pull {s t : S} (f : s ⟶ t) : Q K t → Q K s :=
+  Quotient.lift (s := st K t)
+    (fun x => cl (K.exists_cart f x.2.1 x.2.2).choose_spec.choose
+      (K.stable (K.exists_cart f x.2.1 x.2.2).choose_spec.choose_spec.choose_spec x.2.2))
+    (by
+      rintro x y ⟨e, he⟩
+      exact cart_cl (K.exists_cart f x.2.1 x.2.2).choose_spec.choose_spec.choose_spec
+        (K.exists_cart f y.2.1 y.2.2).choose_spec.choose_spec.choose_spec e he _ _)
+
+theorem pull_cl {a b c d : S} {u : a ⟶ b} {v : a ⟶ c} {f : b ⟶ d} {p : c ⟶ d}
+    (h : K.Cart u v f p) (hp : K.P p) : pull f (cl p hp) = cl u (K.stable h hp) :=
+  cart_cl (K.exists_cart f p hp).choose_spec.choose_spec.choose_spec h (Iso.refl _) (by simp) _ _
+
+def sharp {s t : S} (p : s ⟶ t) (hp : K.P p) : Q K s → Q K t :=
+  Quotient.lift (s := st K s) (fun x => cl (x.2.1 ≫ p) (K.P_comp _ _ x.2.2 hp))
+    (by
+      rintro x y ⟨e, he⟩
+      exact (cl_iff _ _ _ _).2 ⟨e, by rw [← he, Category.assoc]⟩)
+
+theorem sharp_cl {a s t : S} (q : a ⟶ s) (p : s ⟶ t) (hq : K.P q) (hp : K.P p) :
+    sharp p hp (cl q hq) = cl (q ≫ p) (K.P_comp q p hq hp) := rfl
+
+theorem P_id (s : S) : K.P (𝟙 s) := K.P_iso (Iso.refl s)
+
+theorem pull_id (s : S) (x : Q K s) : pull (𝟙 s) x = x := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  exact pull_cl (K.symm (K.id_cart p)) hp
+
+theorem pull_comp {s t r : S} (f : s ⟶ t) (g : t ⟶ r) (x : Q K r) :
+    pull (f ≫ g) x = pull f (pull g x) := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  obtain ⟨b, u, v, h⟩ := K.exists_cart g p hp
+  obtain ⟨b', u', v', h'⟩ := K.exists_cart f u (K.stable h hp)
+  rw [pull_cl h hp, pull_cl h' _, pull_cl (K.paste h h') hp]
+
+theorem sharp_id (s : S) (h : K.P (𝟙 s)) (x : Q K s) : sharp (𝟙 s) h x = x := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  exact cl_congr (Category.comp_id p) _ _
+
+theorem sharp_comp {s t r : S} (p : s ⟶ t) (q : t ⟶ r) (hp : K.P p) (hq : K.P q) (x : Q K s) :
+    sharp (p ≫ q) (K.P_comp p q hp hq) x = sharp q hq (sharp p hp x) := by
+  obtain ⟨a, l, hl, rfl⟩ := cl_surj x
+  exact cl_congr (Category.assoc l p q).symm _ _
+
+theorem base_change {a b c d : S} {u : a ⟶ b} {v : a ⟶ c} {f : b ⟶ d} {p : c ⟶ d}
+    (h : K.Cart u v f p) (hp : K.P p) (x : Q K c) :
+    pull f (sharp p hp x) = sharp u (K.stable h hp) (pull v x) := by
+  obtain ⟨e, q, hq, rfl⟩ := cl_surj x
+  obtain ⟨b', u', v', h'⟩ := K.exists_cart v q hq
+  rw [pull_cl h' hq, sharp_cl, sharp_cl,
+    pull_cl (K.symm (K.paste (K.symm h) (K.symm h'))) _]
+
+noncomputable def mul {s : S} (x y : Q K s) : Q K s :=
+  Quotient.lift (s := st K s) (fun x => sharp x.2.1 x.2.2 (pull x.2.1 y))
+    (by
+      rintro ⟨a, p, hp⟩ ⟨b, q, hq⟩ ⟨e, he⟩
+      dsimp only at e he ⊢
+      obtain ⟨c, r, hr, rfl⟩ := cl_surj y
+      obtain ⟨a', u, v, h⟩ := K.exists_cart p r hr
+      obtain ⟨b', u', v', h'⟩ := K.exists_cart q r hr
+      subst he
+      obtain ⟨i, _, hi⟩ := K.unique_up_to_iso (K.replace_iso e q (K.symm h)) (K.symm h')
+      rw [pull_cl h hr, pull_cl h' hr]
+      exact (cl_iff _ _ _ _).2 ⟨i, by rw [← Category.assoc, hi, Category.assoc]⟩) x
+
+theorem mul_cl {a s : S} (p : a ⟶ s) (hp : K.P p) (y : Q K s) :
+    mul (cl p hp) y = sharp p hp (pull p y) := rfl
+
+theorem mul_comm' {s : S} (x y : Q K s) : mul x y = mul y x := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  obtain ⟨b, q, hq, rfl⟩ := cl_surj y
+  obtain ⟨c, u, v, h⟩ := K.exists_cart p q hq
+  rw [mul_cl, mul_cl, pull_cl h hq, pull_cl (K.symm h) hp]
   exact cl_congr (K.comm h) _ _
 
-lemma mulFun_one {s : S} (x : Cl K s) : mulFun x (cl (𝟙 s) (P_id s)) = x := by
-  obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-  rw [mulFun_cl (K.id_cart p) hp (P_id s)]
-  exact cl_congr (by simp) _ _
+theorem pull_mul {s t : S} (f : s ⟶ t) (x y : Q K t) :
+    pull f (mul x y) = mul (pull f x) (pull f y) := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  obtain ⟨c, u, v, h⟩ := K.exists_cart f p hp
+  rw [mul_cl, base_change h hp, pull_cl h hp, mul_cl, ← pull_comp, ← pull_comp, K.comm h]
 
-lemma mulFun_assoc {s : S} (x y z : Cl K s) :
-    mulFun (mulFun x y) z = mulFun x (mulFun y z) := by
-  obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-  obtain ⟨b, q, hq, rfl⟩ := cl_ex y
-  obtain ⟨c, r, hr, rfl⟩ := cl_ex z
-  have hX := pb_cart p q hq
-  have hZ := pb_cart q r hr
-  set x1 := pbU p q hq
-  set x2 := pbV p q hq
-  set z1 := pbU q r hr
-  set z2 := pbV q r hr
-  have hz1 : K.P z1 := K.stable hZ hr
-  have hY := pb_cart x2 z1 hz1
-  rw [mulFun_cl hX hp hq, mulFun_cl hZ hq hr]
-  have h1 := K.paste hZ hY
-  rw [← K.comm hX] at h1
-  rw [mulFun_cl h1 _ hr, mulFun_cl (paste' hX hY) hp _]
-  exact cl_congr (by simp) _ _
+theorem sharp_mul {s t : S} (p : s ⟶ t) (hp : K.P p) (x : Q K s) (y : Q K t) :
+    sharp p hp (mul x (pull p y)) = mul (sharp p hp x) y := by
+  obtain ⟨a, q, hq, rfl⟩ := cl_surj x
+  rw [mul_cl, sharp_cl, mul_cl, ← pull_comp, sharp_comp]
 
-instance clMon (s : S) : CommMonoid (Cl K s) where
-  mul := mulFun
+theorem one_mul' {s : S} (x : Q K s) : mul (cl (𝟙 s) (P_id s)) x = x := by
+  rw [mul_cl, pull_id, sharp_id]
+
+noncomputable instance inst (s : S) : CommMonoid (Q K s) where
+  mul := mul
   one := cl (𝟙 s) (P_id s)
-  mul_assoc := mulFun_assoc
-  mul_one := mulFun_one
-  one_mul x := (mulFun_comm _ _).trans (mulFun_one x)
-  mul_comm := mulFun_comm
+  mul_assoc x y z := by
+    change mul (mul x y) z = mul x (mul y z)
+    obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+    rw [mul_cl, mul_cl, pull_mul, sharp_mul]
+  one_mul := one_mul'
+  mul_one x := (mul_comm' _ _).trans (one_mul' x)
+  mul_comm := mul_comm'
 
-lemma mul_cl {x a b s : S} {u : x ⟶ a} {v : x ⟶ b} {p : a ⟶ s} {q : b ⟶ s}
-    (h : K.Cart u v p q) (hp : K.P p) (hq : K.P q) :
-    cl p hp * cl q hq = cl (u ≫ p) (K.P_comp _ _ (K.stable h hq) hp) := mulFun_cl h hp hq
-
-lemma one_cl (s : S) : (1 : Cl K s) = cl (𝟙 s) (P_id s) := rfl
-
-lemma pbF_mul {s t : S} (f : s ⟶ t) (x y : Cl K t) :
-    pbF f (x * y) = pbF f x * pbF f y := by
-  obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-  obtain ⟨b, q, hq, rfl⟩ := cl_ex y
-  have hX := pb_cart p q hq
-  have hp' := pb_cart f p hp
-  have hq' := pb_cart f q hq
-  have hP : K.P (pbU f p hp) := K.stable hp' hp
-  have hQ : K.P (pbU f q hq) := K.stable hq' hq
-  have hU := pb_cart (pbU f p hp) (pbU f q hq) hQ
-  have hx1 : K.P (pbU p q hq) := K.stable hX hq
-  have hV := pb_cart (pbV f p hp) (pbU p q hq) hx1
-  rw [mul_cl hX hp hq, pbF_cl hp' hp, pbF_cl hq' hq, mul_cl hU hP hQ,
-    pbF_cl (paste' hp' hV)]
-  have h1 := K.paste hX hV
-  rw [← K.comm hp'] at h1
-  have h2 := K.paste hq' hU
-  obtain ⟨e, he, _⟩ := K.unique_up_to_iso h1 h2
-  exact (cl_eq _ _).mpr ⟨e, by rw [← Category.assoc, he]⟩
-
-/-- The geometric formalism of smooth morphisms. -/
-def geom (K : SmoothSite S) : Formalism K where
-  obj := Cl K
-  mon := clMon
+variable (K) in
+noncomputable def G : Formalism K where
+  obj := Q K
+  mon := inst
   pull f :=
-    { toFun := pbF f
-      map_one' := pbF_cl (K.id_cart f) (P_id _)
-      map_mul' := pbF_mul f }
-  sharp p hp := shF p hp
-  pull_id s x := by
-    obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-    exact pbF_cl (K.symm (K.id_cart p)) hp
-  pull_comp f g x := by
-    obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-    have h1 := pb_cart g p hp
-    have h2 := pb_cart f (pbU g p hp) (K.stable h1 hp)
-    show pbF (f ≫ g) (cl p hp) = pbF f (pbF g (cl p hp))
-    rw [pbF_cl h1, pbF_cl h2, pbF_cl (K.paste h1 h2)]
-  sharp_id s h x := by
-    obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-    rw [shF_cl]
-    exact cl_congr (by simp) _ _
-  sharp_comp p q hp hq x := by
-    obtain ⟨a, r, hr, rfl⟩ := cl_ex x
-    simp only [shF_cl]
-    exact cl_congr (by simp) _ _
-  base_change {a b c d u v f p} h hp x := by
-    obtain ⟨e, q, hq, rfl⟩ := cl_ex x
-    have h1 := pb_cart v q hq
-    show pbF f (shF p hp (cl q hq)) = shF u _ (pbF v (cl q hq))
-    rw [shF_cl, pbF_cl h1, shF_cl, pbF_cl (paste' h h1)]
-  projection {s t} p hp x y := by
-    obtain ⟨c, r, hr, rfl⟩ := cl_ex x
-    obtain ⟨b, q, hq, rfl⟩ := cl_ex y
-    have hM := pb_cart p q hq
-    have hm1 : K.P (pbU p q hq) := K.stable hM hq
-    have hN := pb_cart r (pbU p q hq) hm1
-    show shF p hp (pbF p (cl q hq) * cl r hr) = cl q hq * shF p hp (cl r hr)
-    rw [pbF_cl hM, mul_comm, mul_cl hN hr hm1, shF_cl, shF_cl, mul_comm,
-      mul_cl (K.paste hM hN) (K.P_comp r p hr hp) hq]
-    exact cl_congr (by simp) _ _
+    { toFun := pull f
+      map_one' := pull_cl (K.id_cart f) (P_id _)
+      map_mul' := pull_mul f }
+  sharp := sharp
+  pull_id := pull_id
+  pull_comp := pull_comp
+  sharp_id := sharp_id
+  sharp_comp := sharp_comp
+  base_change := base_change
+  projection p hp x y := by
+    change sharp p hp (mul (pull p y) x) = mul y (sharp p hp x)
+    rw [mul_comm', sharp_mul, mul_comm']
 
-section univ
-variable (C : Formalism K)
+theorem sharp_iso (C : Formalism K) {a b : S} (e : a ≅ b) :
+    C.sharp e.hom (K.P_iso e) 1 = 1 := by
+  have h1 : K.Cart (𝟙 a) (e.hom ≫ e.symm.hom) e.hom e.hom := by
+    apply K.replace_iso e.symm e.hom
+    have := K.id_cart e.hom
+    simpa using this
+  have h2 := C.base_change h1 (K.P_iso e) 1
+  rw [map_one, C.sharp_id] at h2
+  have h3 := C.pull_comp e.inv e.hom (C.sharp e.hom (K.P_iso e) 1)
+  rw [h2, map_one, e.inv_hom_id, C.pull_id] at h3
+  exact h3
 
-lemma sharp_iso {a b : S} (e : a ≅ b) (h : K.P e.hom) : C.sharp e.hom h 1 = 1 := by
-  have h1 : K.Cart (𝟙 a) (𝟙 a) e.hom e.hom := by
-    have h2 : K.Cart (𝟙 a) e.hom e.hom (e.symm.hom ≫ e.hom) := by
-      have := K.id_cart e.hom
-      simpa using this
-    have h3 := K.replace_iso e.symm e.hom h2
-    simpa using h3
-  have h4 := C.base_change h1 h 1
-  rw [map_one, C.sharp_id] at h4
-  have h5 := congrArg (C.pull e.inv) h4
-  rw [← C.pull_comp, map_one, e.inv_hom_id, C.pull_id] at h5
-  exact h5
+theorem sharp_congr (C : Formalism K) {a b : S} {p q : a ⟶ b} (h : p = q) (hp : K.P p)
+    (hq : K.P q) (x : C.obj a) : C.sharp p hp x = C.sharp q hq x := by subst h; rfl
 
-lemma sharp_congr {a s : S} {p q : a ⟶ s} (h : p = q) (hp : K.P p) (hq : K.P q) (x : C.obj a) :
-    C.sharp p hp x = C.sharp q hq x := by subst h; rfl
+def ph (C : Formalism K) (s : S) : Q K s → C.obj s :=
+  Quotient.lift (s := st K s) (fun x => C.sharp x.2.1 x.2.2 1)
+    (by
+      rintro ⟨a, p, hp⟩ ⟨b, q, hq⟩ ⟨e, he⟩
+      dsimp only at e he ⊢
+      rw [← sharp_congr C he (K.P_comp _ _ (K.P_iso e) hq) hp, C.sharp_comp _ _ (K.P_iso e) hq,
+        sharp_iso])
 
-def uFun (s : S) : Cl K s → C.obj s :=
-  Quotient.lift (s := smSetoid K s) (fun x => C.sharp x.p x.hp 1) (by
-    rintro ⟨a, p, hp⟩ ⟨b, q, hq⟩ ⟨e, he⟩
-    simp only at e he
-    subst he
-    simp only
-    rw [C.sharp_comp e.hom q (K.P_iso e) hq, sharp_iso])
+theorem ph_cl (C : Formalism K) {a s : S} (p : a ⟶ s) (hp : K.P p) :
+    ph C s (cl p hp) = C.sharp p hp 1 := rfl
 
-lemma uFun_cl {a s : S} (p : a ⟶ s) (hp : K.P p) : uFun C s (cl p hp) = C.sharp p hp 1 := rfl
+theorem ph_pull (C : Formalism K) {s t : S} (f : s ⟶ t) (x : Q K t) :
+    ph C s (pull f x) = C.pull f (ph C t x) := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  obtain ⟨c, u, v, h⟩ := K.exists_cart f p hp
+  rw [pull_cl h hp, ph_cl, ph_cl, C.base_change h hp, map_one]
 
-lemma uFun_mul {s : S} (x y : Cl K s) : uFun C s (x * y) = uFun C s x * uFun C s y := by
-  obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-  obtain ⟨b, q, hq, rfl⟩ := cl_ex y
-  have h := pb_cart p q hq
-  rw [mul_cl h hp hq, uFun_cl, uFun_cl, uFun_cl, C.sharp_comp _ _ (K.stable h hq) hp]
-  have h1 := C.base_change h hq 1
-  rw [map_one] at h1
-  rw [← h1, ← mul_one (C.pull p (C.sharp q hq 1)), C.projection, mul_comm]
+theorem ph_sharp (C : Formalism K) {s t : S} (p : s ⟶ t) (hp : K.P p) (x : Q K s) :
+    ph C t (sharp p hp x) = C.sharp p hp (ph C s x) := by
+  obtain ⟨a, q, hq, rfl⟩ := cl_surj x
+  rw [sharp_cl, ph_cl, ph_cl, C.sharp_comp]
 
-def uHom (s : S) : Cl K s →* C.obj s where
-  toFun := uFun C s
-  map_one' := C.sharp_id s (P_id s) 1
-  map_mul' := uFun_mul C
+theorem ph_mul (C : Formalism K) {s : S} (x y : Q K s) :
+    ph C s (mul x y) = ph C s x * ph C s y := by
+  obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+  rw [mul_cl, ph_sharp, ph_pull, ph_cl, mul_comm, ← C.projection, mul_one]
 
-def univHom : (geom K).Hom C where
-  app s := uHom C s
-  app_pull {s t} f x := by
-    obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-    have h := pb_cart f p hp
-    show uFun C s (pbF f (cl p hp)) = C.pull f (uFun C t (cl p hp))
-    rw [pbF_cl h, uFun_cl, uFun_cl, C.base_change h hp, map_one]
-  app_sharp {s t} p hp x := by
-    obtain ⟨a, q, hq, rfl⟩ := cl_ex x
-    show uFun C t (shF p hp (cl q hq)) = C.sharp p hp (uFun C s (cl q hq))
-    rw [shF_cl, uFun_cl, uFun_cl, C.sharp_comp q p hq hp]
+noncomputable def phi (C : Formalism K) : (G K).Hom C where
+  app s :=
+    { toFun := ph C s
+      map_one' := C.sharp_id s _ 1
+      map_mul' := ph_mul C }
+  app_pull := ph_pull C
+  app_sharp := ph_sharp C
 
-lemma univ_unique (ψ : (geom K).Hom C) : ψ = univHom C := by
-  have h : ψ.app = (univHom C).app := by
+theorem phi_unique (C : Formalism K) (ψ : (G K).Hom C) : ψ = phi C := by
+  have key : ψ.app = (phi C).app := by
     funext s
-    apply MonoidHom.ext
-    intro x
-    obtain ⟨a, p, hp, rfl⟩ := cl_ex x
-    have h1 : cl p hp = (geom K).sharp p hp 1 := cl_congr (Category.id_comp p).symm _ _
-    show ψ.app s (cl p hp) = C.sharp p hp 1
-    rw [h1, ψ.app_sharp, map_one]
+    ext x
+    obtain ⟨a, p, hp, rfl⟩ := cl_surj x
+    have h1 : cl p hp = (G K).sharp p hp 1 := cl_congr (Category.id_comp p).symm _ _
+    rw [h1, ψ.app_sharp, (phi C).app_sharp, map_one, map_one]
   cases ψ
-  simp only at h
-  subst h
+  dsimp only at key
+  subst key
   rfl
 
-end univ
-end
-end
+def site (P : MorphismProperty S) [P.IsMultiplicative] [P.RespectsIso]
+    [P.IsStableUnderBaseChange]
+    (H : ∀ {b c d : S} (f : b ⟶ d) (g : c ⟶ d), P g → Limits.HasPullback f g) :
+    SmoothSite S where
+  P f := P f
+  Cart u v f g := IsPullback u v f g
+  P_iso e := P.of_isIso e.hom
+  P_comp f g := P.comp_mem f g
+  comm h := h.w
+  symm h := h.flip
+  stable h hg := P.of_isPullback h.flip hg
+  exists_cart f g hg := by
+    haveI := H f g hg
+    exact ⟨_, _, _, IsPullback.of_hasPullback f g⟩
+  unique_up_to_iso h h' := ⟨h.isoIsPullback _ _ h', by simp, by simp⟩
+  id_cart f := IsPullback.of_horiz_isIso ⟨by simp⟩
+  replace_iso e g h := IsPullback.of_iso h (Iso.refl _) (Iso.refl _) e (Iso.refl _)
+    (by simp) (by simp) (by simp) (by simp)
+  paste h h' := h'.paste_vert h
 
+end OMA_Helpers
+
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_390081.main := by
   refine ⟨?_, ?_⟩
   · intro S _ K
-    refine ⟨geom K, fun {a s} p hp => (cl p hp : Cl K s), ?_, fun p q hp hq => cl_eq hp hq,
-      fun h hp => pbF_cl h hp, fun q p hq hp => rfl, fun C => ⟨univHom C, fun p hp => rfl,
-        univ_unique C⟩⟩
-    intro s
-    exact cl_ex
-  · intro S _ P _ _ _ hpb
-    refine ⟨{
-      P := fun f => P f
-      Cart := fun u v f g => IsPullback u v f g
-      P_iso := fun e => P.of_isIso e.hom
-      P_comp := fun f g hf hg => P.comp_mem f g hf hg
-      comm := fun h => h.w
-      symm := fun h => h.flip
-      stable := fun h hg => P.of_isPullback h.flip hg
-      exists_cart := fun f g hg => by
-        have := hpb f g hg
-        exact ⟨_, _, _, IsPullback.of_hasPullback f g⟩
-      unique_up_to_iso := fun h h' => ⟨h.isoIsPullback _ _ h', by simp, by simp⟩
-      id_cart := fun f => IsPullback.of_horiz_isIso ⟨by simp⟩ |>.flip.flip
-      replace_iso := fun {a b c c' d u v f} e g h => by
-        refine IsPullback.of_iso h (Iso.refl _) (Iso.refl _) e (Iso.refl _) ?_ ?_ ?_ ?_ <;> simp
-      paste := fun h h' => (h'.flip.paste_horiz h.flip).flip }, fun f => Iff.rfl,
-      fun u v f g => Iff.rfl⟩
+    refine ⟨G K, fun p hp => cl p hp, fun s x => cl_surj x, fun p q hp hq => cl_iff p q hp hq,
+      fun h hp => pull_cl h hp, fun q p hq hp => rfl, fun C => ⟨phi C, fun p hp => rfl,
+      phi_unique C⟩⟩
+  · intro S _ P _ _ _ H
+    exact ⟨site P H, fun f => Iff.rfl, fun u v f g => Iff.rfl⟩

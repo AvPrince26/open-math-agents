@@ -1,12 +1,8 @@
 import OMAReductions.R_mo_342609_R1_H1_R2_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_R1
-import Mathlib
 
 -- Credit: @bigdegenenergy
 -- The hypotheses are inconsistent: 3 divides u and 27 does not, so v3(u) = 2.
 -- Then p = 3 has p % 8 = 3 and exponent 2 mod 4, which the mod 8 hypothesis excludes.
-
-namespace OMA.P_mo_342609_R1_H1_R2_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_R1_H1
-end OMA.P_mo_342609_R1_H1_R2_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_R1_H1
 
 theorem OMA.solution : OMA.R_mo_342609_R1_H1_R2_H1_R1_H1_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_R1.H1 := by
   intro u hodd hsq _hc4 h3 _h5 _h7 _hex _hup _hlow _hA _hk hj h27 _hcard _h8 _h13 _hno

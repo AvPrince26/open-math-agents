@@ -14,7 +14,6 @@ import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
-
 namespace OddWeirdSubproblems
 
 open Finset
@@ -115,6 +114,30 @@ theorem slot_prod_upper {ss : List Slot} {xs : Coordinates}
     simp only [List.map_cons, List.prod_cons]
     refine mul_le_mul (slot_index_le h₁) ih ?_ ((index_nonneg _ _).trans (slot_index_le h₁))
     exact coordinate_prod_nonneg _
+
+theorem tailFits_of_sorted {xs : Coordinates} {p : ℕ}
+    (hp : 2 < p)
+    (hlo : ∀ x ∈ xs, p ≤ x.1)
+    (hlocal : ∀ x ∈ xs, x.1.Prime ∧ Odd x.1 ∧ 0 < x.2)
+    (horder : xs.Pairwise (fun x y => x.1 < y.1)) : TailFits p xs := by
+  induction xs generalizing p with
+  | nil => trivial
+  | cons x xs ih =>
+    obtain ⟨q, e⟩ := x
+    have hq := hlo (q, e) (by simp)
+    obtain ⟨hprime, hodd, he⟩ := hlocal (q, e) (by simp)
+    change p ≤ q at hq
+    obtain ⟨horder, htail⟩ := List.pairwise_cons.mp horder
+    refine ⟨hq, by omega, hprime, hodd, he, ih (by omega) ?_ ?_ htail⟩
+    · intro z hz
+      have hlt := horder z hz
+      have hzodd := (hlocal z (List.mem_cons_of_mem _ hz)).2.1
+      obtain ⟨a, ha⟩ := hodd
+      obtain ⟨b, hb⟩ := hzodd
+      change q < z.1 at hlt
+      omega
+    · intro z hz
+      exact hlocal z (List.mem_cons_of_mem _ hz)
 
 def PrimeCoordinates (xs : Coordinates) : Prop :=
   (∀ x ∈ xs, x.1.Prime) ∧ xs.Pairwise (fun x y => x.1 < y.1)
@@ -533,10 +556,95 @@ end OddWeirdSubproblems
 
 namespace OddWeirdSubproblems
 
+open scoped BigOperators
+
+def primeCoordinates (n : ℕ) : List (ℕ × ℕ) :=
+  n.primeFactors.sort.map (fun p => (p, n.factorization p))
+
+theorem mem_primeCoordinates {n p a : ℕ} :
+    (p, a) ∈ primeCoordinates n ↔ p ∈ n.primeFactors ∧ a = n.factorization p := by
+  simp only [primeCoordinates, List.mem_map, Finset.mem_sort, Prod.mk.injEq]
+  constructor
+  · rintro ⟨q, hq, rfl, rfl⟩
+    exact ⟨hq, rfl⟩
+  · rintro ⟨hp, rfl⟩
+    exact ⟨p, hp, rfl, rfl⟩
+
+theorem primeCoordinates_pairwise (n : ℕ) :
+    (primeCoordinates n).Pairwise (fun x y => x.1 < y.1) := by
+  simpa only [primeCoordinates, List.pairwise_map] using n.primeFactors.sortedLT_sort.pairwise
+
+theorem primeCoordinates_length (n : ℕ) :
+    (primeCoordinates n).length = n.primeFactors.card := by
+  simp [primeCoordinates, Finset.length_sort]
+
+theorem primeCoordinates_prime_pos {n : ℕ} {x : ℕ × ℕ}
+    (hx : x ∈ primeCoordinates n) : x.1.Prime ∧ 0 < x.2 := by
+  obtain ⟨p, a⟩ := x
+  obtain ⟨hp, rfl⟩ := mem_primeCoordinates.mp hx
+  exact ⟨Nat.prime_of_mem_primeFactors hp, by
+    rw [Nat.pos_iff_ne_zero, ← Finsupp.mem_support_iff, Nat.support_factorization]
+    exact hp⟩
+
+theorem primeCoordinates_odd {n : ℕ} (hn : Odd n) {x : ℕ × ℕ}
+    (hx : x ∈ primeCoordinates n) : Odd x.1 := by
+  obtain ⟨p, a⟩ := x
+  exact hn.of_dvd_nat (Nat.dvd_of_mem_primeFactors (mem_primeCoordinates.mp hx).1)
+
+theorem primeCoordinates_prod_map (n : ℕ) (f : ℕ × ℕ → ℕ) :
+    ((primeCoordinates n).map f).prod =
+      ∏ p ∈ n.primeFactors, f (p, n.factorization p) := by
+  rw [primeCoordinates, List.map_map, ← List.prod_toFinset _ (Finset.sort_nodup _ _),
+    Finset.sort_toFinset]
+  rfl
+
+theorem primeCoordinates_prod {n : ℕ} (hn : n ≠ 0) :
+    ((primeCoordinates n).map (fun x => x.1 ^ x.2)).prod = n := by
+  rw [primeCoordinates_prod_map]
+  exact (Nat.prod_primeFactors_pow_factorization hn).symm
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+def tailMinimum : ℕ → ℕ → ℕ
+  | _, 0 => 1
+  | p, r + 1 => p * tailMinimum (p + 2) r
+
+theorem tailMinimum_mono {p q : ℕ} (hpq : p ≤ q) (r : ℕ) :
+    tailMinimum p r ≤ tailMinimum q r := by
+  induction r generalizing p q with
+  | zero => simp [tailMinimum]
+  | succ r ih => exact Nat.mul_le_mul hpq (ih (by omega))
+
+theorem tailMinimum_le_number {ys : Coordinates} {p : ℕ} (h : TailFits p ys) :
+    tailMinimum p ys.length ≤ number ys := by
+  induction ys generalizing p with
+  | nil => simp [tailMinimum, number]
+  | cons y ys ih =>
+    obtain ⟨q, e⟩ := y
+    obtain ⟨hpq, _, hprime, _, he, ht⟩ := h
+    rw [number_cons]
+    simp only [List.length_cons, tailMinimum]
+    refine Nat.mul_le_mul (hpq.trans ?_) ?_
+    · simpa using (Nat.pow_le_pow_right hprime.pos (show 1 ≤ e by omega))
+    · exact (tailMinimum_mono (show p + 2 ≤ q + 2 by omega) _).trans (ih ht)
+
 def Box.ClosedBelow (b : Box) (B : ℕ) : Prop :=
   ∀ xs ys, b.Matches xs ys → PrimeCoordinates (xs ++ ys) →
     number (xs ++ ys) < B → (number (xs ++ ys)).Weird →
     (∀ d ∈ (number (xs ++ ys)).properDivisors, d.Deficient) → False
+
+theorem closeBelow_of_minimum_ge {b : Box} {B : ℕ}
+    (hB : B ≤ number b.minimum * tailMinimum b.next b.remaining) :
+    b.ClosedBelow B := by
+  intro xs ys ⟨hf, ht, hy⟩ hcoord hlt hw _
+  have hxpos : 0 < number xs := number_pos (primeCoordinates_left hcoord).1
+  have hx : number b.minimum ≤ number xs := Nat.le_of_dvd hxpos (minimum_dvd hf)
+  have hy' := tailMinimum_le_number ht
+  rw [hy] at hy'
+  rw [number_append] at hlt
+  exact hlt.not_ge (hB.trans (Nat.mul_le_mul hx hy'))
 
 theorem closedBelow_of_closed {b : Box} (h : b.Closed) (B : ℕ) : b.ClosedBelow B :=
   fun xs ys hm hv _ hw hp => h xs ys hm hv hw hp
@@ -1512,6 +1620,12 @@ end OddWeirdSubproblems
 
 namespace OddWeirdSubproblems
 
+def divisorsFromCoordinates : Coordinates → List ℕ
+  | [] => [1]
+  | (p, e) :: fs =>
+    let ds := divisorsFromCoordinates fs
+    (List.range (e + 1)).flatMap (fun i => ds.map (fun d => d * p ^ i))
+
 def mergeDivisors : ℕ → List ℕ → List ℕ → List ℕ
   | 0, xs, ys => xs ++ ys
   | _ + 1, [], ys => ys
@@ -1522,22 +1636,14 @@ def mergeDivisors : ℕ → List ℕ → List ℕ → List ℕ
 
 def sortDivisors : ℕ → List ℕ → List ℕ
   | 0, ds => ds
-  | _ + 1, [] => []
-  | _ + 1, [d] => [d]
   | fuel + 1, ds =>
-    let (lo, hi) := ds.splitAt (ds.length / 2)
-    mergeDivisors ds.length (sortDivisors fuel lo) (sortDivisors fuel hi)
+    if ds.length < 2 then ds
+    else
+      let mid := ds.length / 2
+      mergeDivisors ds.length (sortDivisors fuel (ds.take mid)) (sortDivisors fuel (ds.drop mid))
 
-private def divisorLayers (p : ℕ) (ds : List ℕ) : ℕ → ℕ → List ℕ
-  | 0, w => ds.map (· * w)
-  | e + 1, w =>
-    let scale := ds.map (· * w)
-    let rest := divisorLayers p ds e (w * p)
-    mergeDivisors (ds.length * (e + 2)) scale rest
-
-def sortedDivisors : Coordinates → List ℕ
-  | [] => [1]
-  | (p, e) :: fs => divisorLayers p (sortedDivisors fs) e 1
+def sortedDivisors (fs : Coordinates) : List ℕ :=
+  sortDivisors 30 (divisorsFromCoordinates fs)
 
 def smallPrefix : ℕ → List ℕ → List ℕ
   | _, [] => []
@@ -1630,19 +1736,7 @@ theorem threshold_odd_product_le {b : Box} {q : ℕ} (hq : Odd q)
   exact (Nat.mul_le_mul_left d hqk).trans (Nat.mul_div_le _ _)
 
 def chooseWideSlot (b : Box) : Option ℕ :=
-  let num := (b.slots.map Slot.upperNum).prod
-  let den := (b.slots.map Slot.upperDen).prod
-  let limit := if b.remaining = 1 then
-      if num < 2 * den && (2 * den - 1) / (2 * den - num) - b.next < 20
-      then b.next else 0
-    else if b.remaining = 2 && 100 < b.next then b.next * b.next else b.next
-  ((b.slots.zipIdx.filter (fun (s, _) => !s.fixed)).foldl
-    (fun best (s, i) =>
-      let key := s.prime ^ (s.exponent + 1)
-      if (limit = 0 || b.remaining = 0 || key < limit) &&
-        key < best.1
-      then (key, some i) else best)
-    (b.slots.foldl (fun n s => max n (s.prime ^ (s.exponent + 1) + 1)) 1, none)).2
+  b.slots.findIdx? (fun s => !s.fixed)
 
 end OddWeirdSubproblems
 
@@ -1761,17 +1855,9 @@ def readLengthPrefixed (bs : List ℕ) : Option (List ℕ × List ℕ) := do
   let (n, rest) ← readVarNat 64 bs
   readNatList n rest
 
-private def readPackedBytes : ℕ → ℕ → ℕ → List ℕ → List ℕ
-  | 0, n, v, tail => (List.range n).foldr (fun i acc => ((v >>> (8 * i)) % 256) :: acc) tail
-  | fuel + 1, n, v, tail =>
-    if n ≤ 8 then readPackedBytes 0 n v tail
-    else
-      let mid := n / 2
-      let bits := 8 * mid
-      readPackedBytes fuel mid (v % (1 <<< bits))
-        (readPackedBytes fuel (n - mid) (v >>> bits) tail)
-
-def bytesFromNat (n v : ℕ) : List ℕ := readPackedBytes 16 n v []
+def bytesFromNat : ℕ → ℕ → List ℕ
+  | 0, _ => []
+  | n + 1, v => v % 256 :: bytesFromNat n (v / 256)
 
 private def readLittleBytes : ℕ → List ℕ → Option (ℕ × List ℕ)
   | 0, data => some (0, data)
@@ -2544,37 +2630,17 @@ theorem gapUpTo_of_central_and_low {n C G : ℕ}
   have hle : (∑ v ∈ t, v) ≤ S := sum_le_sum_of_subset hsmall
   omega
 
-private def spreadLowBits : ℕ → ℕ → ℕ
-  | 0, _ => 0
-  | g + 1, bits => bits ||| (spreadLowBits g bits >>> 1)
-
-private theorem spreadLowBits_sound {g bits j : ℕ}
-    (h : (spreadLowBits g bits).testBit j = true) :
-    ∃ i < g, bits.testBit (j + i) = true := by
-  induction g generalizing j with
-  | zero => simp [spreadLowBits] at h
-  | succ g ih =>
-    simp only [spreadLowBits, Nat.testBit_or, Nat.testBit_shiftRight, Bool.or_eq_true] at h
-    rcases h with h | h
-    · exact ⟨0, Nat.zero_lt_succ _, by simpa using h⟩
-    · obtain ⟨i, hi, hbit⟩ := ih h
-      refine ⟨i + 1, by omega, ?_⟩
-      rw [show j + (i + 1) = 1 + j + i by omega]
-      exact hbit
-
 def lowDensityOk (ds : List ℕ) (C G : ℕ) : Bool :=
-  let mask := 2 ^ (C + 1 - G) - 1
-  decide ((spreadLowBits G (subsetBits ds) &&& mask) = mask)
+  let bits := subsetBits ds
+  (List.range (C + 1 - G)).all (fun j =>
+    (List.range G).any (fun i => bits.testBit (j + i)))
 
 theorem lowDensityOk_sound {ds : List ℕ} {C G : ℕ} (hn : ds.Nodup)
     (h : lowDensityOk ds C G = true) : DenseLowSums ds.toFinset C G := by
   intro j hj
-  simp only [lowDensityOk, decide_eq_true_eq] at h
-  have hbit := congrArg (fun bits : ℕ => bits.testBit j) h
-  have hj' : j < C + 1 - G := by omega
-  simp only [Nat.testBit_and, Nat.testBit_two_pow_sub_one, decide_eq_true hj', Bool.and_true] at hbit
-  obtain ⟨i, hi, hsum⟩ := spreadLowBits_sound hbit
-  exact ⟨j + i, by omega, by omega, testBit_subsetBits hn hsum⟩
+  simp only [lowDensityOk, List.all_eq_true, List.any_eq_true, List.mem_range] at h
+  obtain ⟨i, hi, hbit⟩ := h j (by omega)
+  exact ⟨j + i, by omega, by omega, testBit_subsetBits hn hbit⟩
 
 def lowModulusOk (ds : List ℕ) (C M : ℕ) : Bool :=
   let bits := subsetBits ds
@@ -3620,6 +3686,12 @@ theorem paletteModulus_dvd_append {b : Box} {xs : Coordinates}
       Nat.gcd_dvd_right _ _
     rw [divisorSum_append]
     exact dvd_mul_of_dvd_left (hg.trans (fixedPowerSum_prod_dvd hfit)) _
+
+theorem paletteModulus_dvd_of_matches {b : Box} {xs ys : Coordinates}
+    (hmatch : b.Matches xs ys) :
+    paletteModulus b ∣ 2 * number (xs ++ ys) ∧
+      paletteModulus b ∣ divisorSum (xs ++ ys) :=
+  paletteModulus_dvd_append hmatch.1 ys
 
 end OddWeirdSubproblems
 
@@ -6030,49 +6102,628 @@ end OddWeirdSubproblems
 
 namespace OddWeirdSubproblems
 
-def rawFangClosedBelow (slots : List (ℕ × ℕ × Bool)) (next remaining bound : ℕ) : Prop :=
-  ∀ xs ys : List (ℕ × ℕ),
-    List.Forall₂ (fun s x =>
-      x.1.Prime ∧ s.1 = x.1 ∧ s.2.1 ≤ x.2 ∧ (s.2.2 = true → s.2.1 = x.2)) slots xs ∧
-    (ys.foldr (fun x rest cutoff =>
-      cutoff ≤ x.1 ∧ 2 < x.1 ∧ x.1.Prime ∧ Odd x.1 ∧ 0 < x.2 ∧ rest (x.1 + 2))
-      (fun _ : ℕ => True) next) ∧ ys.length = remaining →
-    ((∀ x ∈ xs ++ ys, x.1.Prime) ∧ (xs ++ ys).Pairwise (fun x y => x.1 < y.1)) →
-    let n := ((xs ++ ys).map fun (p, e) => p ^ e).prod
-    n < bound → n.Weird → (∀ d ∈ n.properDivisors, d.Deficient) → False
+def threeTailHeadOk (B : ℕ) (ss : List Slot) (p : ℕ) (hint : ℕ × ℕ × ℕ × ℕ) : Bool :=
+  let b : Box := ⟨ss ++ [⟨p, 1, false⟩], p + 2, 2⟩
+  !mayBeOddPrime p ||
+    decide (B ≤ number b.minimum * (tailPrimeFloor b.next 2).prod) ||
+    decide (2 * number (ss.map Slot.minimum) * p ≤ divisorSum (ss.map Slot.minimum) * (1 + p)) ||
+    exponentCapOk B b ||
+    twoTailBandOk B b hint.1 hint.2.1 hint.2.2.1 hint.2.2.2
 
-private theorem rawTail_eq (ys : Coordinates) (next : ℕ) :
-    ys.foldr (fun x rest cutoff =>
-      cutoff ≤ x.1 ∧ 2 < x.1 ∧ x.1.Prime ∧ Odd x.1 ∧ 0 < x.2 ∧ rest (x.1 + 2))
-      (fun _ : ℕ => True) next = TailFits next ys := by
-  induction ys generalizing next with
-  | nil => rfl
-  | cons y ys ih =>
-    obtain ⟨q, e⟩ := y
-    simp only [List.foldr_cons, TailFits, ih]
+private theorem threeTailHeadOk_closes {B p : ℕ} {ss : List Slot} {hint : ℕ × ℕ × ℕ × ℕ}
+    (hp : p.Prime) (ho : Odd p)
+    (h : threeTailHeadOk B ss p hint = true) :
+    (⟨ss ++ [⟨p, 1, false⟩], p + 2, 2⟩ : Box).ClosedBelow B := by
+  have hp2 : 1 < p + 2 := by omega
+  have ho2 : Odd (p + 2) := by
+    obtain ⟨i, hi⟩ := ho
+    exact ⟨i + 1, by omega⟩
+  simp only [threeTailHeadOk, mayBeOddPrime_of_prime hp, Bool.not_true, Bool.false_or,
+    Bool.or_eq_true, decide_eq_true_eq] at h
+  rcases h with ((hsize | hmin) | hcap) | hband
+  · exact closeBelow_of_ranked_minimum_ge ho2 hsize
+  · exact closedBelow_of_closed (close_nondeficient_squarefree_prefix (by decide) hmin) B
+  · exact exponentCapOk_closes hp2 ho2 hcap
+  · exact twoTailBandOk_closes hp2 ho2 hband
 
-theorem box_closedBelow_iff_raw {slots : List (ℕ × ℕ × Bool)} {next remaining bound : ℕ} :
-    (⟨slots.map (fun s => ⟨s.1, s.2.1, s.2.2⟩), next, remaining⟩ : Box).ClosedBelow bound ↔
-      rawFangClosedBelow slots next remaining bound := by
-  simp only [Box.ClosedBelow, Box.Matches, Slot.Fits, PrimeCoordinates, number,
-    rawFangClosedBelow, List.forall₂_map_left_iff, rawTail_eq] <;> rfl
+def threeTailHeadsOk (B : ℕ) (b : Box) (hints : List (ℕ × ℕ × ℕ × ℕ)) : Bool :=
+  let start := twoTailStart b
+  let stop := start + 2 * hints.length
+  decide (b.remaining = 3 ∧ divisorSum b.minimum < 2 * number b.minimum ∧
+    B ≤ number b.minimum * tailMinimum stop 3) &&
+  hints.zipIdx.all (fun ⟨hint, i⟩ => threeTailHeadOk B b.slots (start + 2 * i) hint)
+
+theorem threeTailHeadsOk_closes {B : ℕ} {b : Box} {hints : List (ℕ × ℕ × ℕ × ℕ)}
+    (hodd : Odd b.next) (hok : threeTailHeadsOk B b hints = true) : b.ClosedBelow B := by
+  simp only [threeTailHeadsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hok
+  obtain ⟨⟨hr, hdef, hsize⟩, hheads⟩ := hok
+  rcases b with ⟨ss, next, r⟩
+  change r = 3 at hr
+  subst r
+  let b : Box := ⟨ss, next, 3⟩
+  let start := twoTailStart b
+  have hbase : Odd (max next (nextThreshold b)) := by
+    rcases le_total next (nextThreshold b) with h | h
+    · simpa only [max_eq_right h] using nextThreshold_odd b
+    · simpa only [max_eq_left h] using hodd
+  have hstart : Odd start := firstAllowedOdd_odd hbase 32
+  apply closeBelow_jump_next (stop := start)
+  swap
+  · intro p hlo hhi hp hop
+    have hlt : p < nextThreshold b := by
+      by_contra! h
+      exact hhi.not_ge (firstAllowedOdd_le_prime hbase hop hp (max_le hlo h) 32)
+    have hbound := threshold_odd_product_le hop hlt hdef
+    have hmul := congrArg (· * p) (Nat.sub_add_cancel hdef.le)
+    apply closedBelow_of_closed
+    apply close_nondeficient_squarefree_prefix (by decide)
+    let u := number (ss.map Slot.minimum)
+    let s := divisorSum (ss.map Slot.minimum)
+    change (2 * u - s) * p ≤ s at hbound
+    change ((2 * u - s) + s) * p = (2 * u) * p at hmul
+    change 2 * u * p ≤ s * (1 + p)
+    rw [Nat.add_mul] at hmul
+    rw [Nat.mul_add, Nat.mul_one]
+    omega
+  apply closeBelow_jump_next (stop := start + 2 * hints.length)
+  · exact closeBelow_of_minimum_ge hsize
+  · intro p hlo hhi hp hop
+    let i := (p - start) / 2
+    have hi : start + 2 * i = p := by
+      obtain ⟨a, ha⟩ := hstart
+      obtain ⟨c, hc⟩ := hop
+      change start = 2 * a + 1 at ha
+      dsimp [i]
+      omega
+    have hil : i < hints.length := by omega
+    have hmem : (hints[i], i) ∈ hints.zipIdx := by
+      apply List.mem_iff_getElem.mpr
+      refine ⟨i, by simpa using hil, ?_⟩
+      simp [List.getElem_zipIdx]
+    have hhead := hheads _ hmem
+    change threeTailHeadOk B ss (start + 2 * i) hints[i] = true at hhead
+    rw [hi] at hhead
+    exact threeTailHeadOk_closes hp hop hhead
 
 end OddWeirdSubproblems
-namespace OddWeirdSubproblems
-private def cofactorEffectiveLow (bits total : ℕ) : ℕ :=
-  let mask := 2 ^ (total / 2 + 1) - 1
-  let missing := mask ^^^ (mask &&& bits)
-  if missing = 0 then 0 else highestPresent 13 missing 0 + 1
 
-def buildCofactorCover8192 (fs : Coordinates) : CentralCoverData :=
-  let n := number fs
-  let total := divisorSum fs - n
-  let ds := (sortedDivisors fs).takeWhile (· < n)
-  let seed := smallPrefix 8192 ds
-  let low := cofactorEffectiveLow (subsetBits seed) seed.sum
-  let high := seed.sum - low
-  let growth := CentralCoverData.growUntil low (total / 2) high (ds.drop seed.length)
-  ⟨seed, growth, low, high⟩
+namespace OddWeirdSubproblems
+
+private def readThreeTailHints : ℕ → List ℕ → Option ((List (ℕ × ℕ × ℕ × ℕ)) × List ℕ)
+  | 0, rest => some ([], rest)
+  | count + 1, source => do
+    let (H, rest) ← readVarNat 64 source
+    let (hint, rest) ←
+      if H = 0 then some ((0, 0, 0, 0), rest)
+      else do
+        let (Q, rest) ← readVarNat 64 rest
+        let (G, rest) ← readVarNat 64 rest
+        let (k, rest) ← readVarNat 64 rest
+        some ((H, Q, G, k), rest)
+    let (hints, rest) ← readThreeTailHints count rest
+    some (hint :: hints, rest)
+
+private def readThreeTailHeadPruning (B : ℕ) (b : Box) (data : List ℕ) :
+    Option (Bool × List ℕ) :=
+  match data with
+  | 131 :: 0 :: rest => do
+    let (count, rest) ← readVarNat 64 rest
+    let (hints, rest) ← readThreeTailHints count rest
+    if Odd b.next ∧ threeTailHeadsOk B b hints = true then some (true, rest) else none
+  | _ => (twoTailPruning B).verify b data
+
+def threeTailHeadPruning (B : ℕ) : BoundedBranchPruning B where
+  verify := readThreeTailHeadPruning B
+  sound := by
+    intro b data tail h
+    unfold readThreeTailHeadPruning at h
+    split at h
+    · obtain ⟨⟨count, rest⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨hints, remaining⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      split at h
+      · rename_i hok
+        exact threeTailHeadsOk_closes hok.1 hok.2
+      · contradiction
+    · exact (twoTailPruning B).sound h
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private def maxIncrement (s : Slot) (room : ℕ) : ℕ :=
+  if s.fixed then 0 else Nat.log s.prime room
+
+private def sharedExponentBudgetAux (done : Coordinates) (room : ℕ) : List Slot → Bool
+  | [] => capNonabundant done
+  | s :: ss =>
+    capNonabundant (done ++ (s :: ss).map (exponentCapSlot room)) ||
+      (List.range (maxIncrement s room + 1)).all fun e =>
+        sharedExponentBudgetAux (done ++ [(s.prime, s.exponent + e)])
+          (room / s.prime ^ e) ss
+
+def sharedExponentBudgetOk (B : ℕ) (b : Box) : Bool :=
+  sharedExponentBudgetAux [] (exponentBudget B b) (exponentCapSlots b)
+
+private theorem indexProduct_append (as bs : Coordinates) :
+    indexProduct (as ++ bs) = indexProduct as * indexProduct bs := by
+  simp [indexProduct, List.prod_append]
+
+private theorem indexProduct_le_two {cs : Coordinates} (h : capNonabundant cs = true) :
+    indexProduct cs ≤ 2 := by
+  have hsum : (divisorSum cs : ℚ) ≤ 2 * number cs := by
+    exact_mod_cast (of_decide_eq_true h : divisorSum cs ≤ 2 * number cs)
+  unfold indexProduct
+  rw [coordinate_index_eq]
+  refine (div_le_div_of_nonneg_right hsum (by positivity)).trans ?_
+  by_cases hz : (number cs : ℚ) = 0 <;> simp [hz]
+
+private theorem sharedExponentBudgetAux_sound {ss : List Slot} {xs : Coordinates}
+    (hf : List.Forall₂ NumericalFit ss xs) {done : Coordinates} {room : ℕ}
+    (hc : exponentCost ss xs ≤ room)
+    (hok : sharedExponentBudgetAux done room ss = true) :
+    indexProduct (done ++ xs) ≤ 2 := by
+  induction hf generalizing done room with
+  | nil => exact indexProduct_le_two (by simpa [sharedExponentBudgetAux] using hok)
+  | @cons s x ss xs hx hf ih =>
+    rw [sharedExponentBudgetAux, Bool.or_eq_true] at hok
+    rcases hok with hcap | hsplit
+    · rw [indexProduct_append]
+      refine (mul_le_mul_of_nonneg_left (indexProduct_cap (.cons hx hf) hc)
+        (coordinate_prod_nonneg done)).trans ?_
+      change indexProduct done * indexProduct ((s :: ss).map (exponentCapSlot room)) ≤ 2
+      rw [← indexProduct_append]
+      exact indexProduct_le_two hcap
+    · let e := x.2 - s.exponent
+      have hp : 0 < s.prime := Nat.zero_lt_one.trans hx.1
+      have hpow : 0 < s.prime ^ e := pow_pos hp _
+      have htailPos := (cost_pos_and_bound hf).2.1
+      change s.prime ^ e * exponentCost ss xs ≤ room at hc
+      have hcharge : exponentCost ss xs ≤ room / s.prime ^ e :=
+        (Nat.le_div_iff_mul_le hpow).2 (by rw [Nat.mul_comm]; exact hc)
+      have he : e ≤ maxIncrement s room := by
+        cases hfix : s.fixed
+        · simpa [maxIncrement, hfix] using
+            Nat.le_log_of_pow_le hx.1 ((Nat.le_mul_of_pos_right _ htailPos).trans hc)
+        · simp [maxIncrement, hfix, e, hx.2.2.2 hfix]
+      have hbranch := List.all_eq_true.mp hsplit e
+        (List.mem_range.mpr (Nat.lt_succ_of_le he))
+      let y := (s.prime, s.exponent + e)
+      have hhead : index x.1 x.2 ≤ index y.1 y.2 :=
+        index_le_of_numericalFit hx (Nat.add_sub_of_le hx.2.2.1).ge
+      have hbound : indexProduct (done ++ y :: xs) ≤ 2 := by
+        simpa only [List.append_assoc, List.singleton_append] using ih hcharge hbranch
+      have hmono : indexProduct (done ++ x :: xs) ≤ indexProduct (done ++ y :: xs) := by
+        rw [indexProduct_append, indexProduct_append]
+        apply mul_le_mul_of_nonneg_left _ (coordinate_prod_nonneg done)
+        exact mul_le_mul_of_nonneg_right hhead (coordinate_prod_nonneg xs)
+      exact hmono.trans hbound
+
+theorem sharedExponentBudgetOk_closes {b : Box} {B : ℕ} (hnext : 1 < b.next)
+    (hodd : Odd b.next) (hok : sharedExponentBudgetOk B b = true) : b.ClosedBelow B := by
+  intro xs ys hmatch hcoords hsize hw _
+  have hf := numericalFit_of_matches hnext hodd hmatch
+  have hcost : exponentCost (exponentCapSlots b) (xs ++ ys) ≤ exponentBudget B b := by
+    obtain ⟨hpos, _, hbound⟩ := cost_pos_and_bound hf
+    unfold exponentBudget
+    rw [← exponentCapSlots_minimum_eq]
+    apply (Nat.le_div_iff_mul_le hpos).2
+    rw [Nat.mul_comm]
+    exact hbound.trans (by omega)
+  have h := sharedExponentBudgetAux_sound hf hcost hok
+  change indexProduct (xs ++ ys) ≤ 2 at h
+  unfold indexProduct at h
+  rw [coordinate_index_eq, divisorSum_eq hcoords, ← Nat.abundancyIndex] at h
+  exact (Nat.abundant_iff_two_lt_abundancyIndex.mp hw.1).not_ge h
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private def readSharedExponentPruning {B : ℕ} (fallback : BoundedBranchPruning B)
+    (b : Box) (data : List ℕ) : Option (Bool × List ℕ) :=
+  match data with
+  | 132 :: 0 :: tail =>
+    if 1 < b.next ∧ Odd b.next ∧ sharedExponentBudgetOk B b = true then
+      some (true, tail)
+    else none
+  | _ => fallback.verify b data
+
+def sharedExponentPruning {B : ℕ} (fallback : BoundedBranchPruning B) :
+    BoundedBranchPruning B where
+  verify := readSharedExponentPruning fallback
+  sound := by
+    intro b data tail h
+    unfold readSharedExponentPruning at h
+    split at h
+    · split at h
+      · rename_i hok
+        exact sharedExponentBudgetOk_closes hok.1 hok.2.1 hok.2.2
+      · contradiction
+    · exact fallback.sound h
+
+end OddWeirdSubproblems
+
+open scoped BigOperators
+
+namespace OddWeirdSubproblems
+
+theorem fang_multiplicative_mean {qs : List ℕ} {z : ℕ}
+    (hprod : qs.prod ≤ z ^ qs.length) :
+    (z + 1) ^ qs.length * qs.prod ≤ z ^ qs.length * (qs.map (· + 1)).prod := by
+  by_cases hn : qs.length = 0
+  · simp [List.length_eq_zero_iff.mp hn]
+  let q (i : Fin qs.length) : ℝ := qs[i.val]
+  let P : ℝ := ∏ i : Fin qs.length, q i
+  let D : ℝ := ∏ i : Fin qs.length, (q i + 1)
+  let w : ℝ := (qs.length : ℝ)⁻¹
+  let p : ℝ := P ^ w
+  let d : ℝ := D ^ w
+  have hq (i : Fin qs.length) : 0 ≤ q i := Nat.cast_nonneg _
+  have hq1 (i : Fin qs.length) : 0 < q i + 1 :=
+    add_pos_of_nonneg_of_pos (hq i) zero_lt_one
+  have hP0 : 0 ≤ P := Finset.prod_nonneg fun i _ => hq i
+  have hD0 : 0 < D := Finset.prod_pos fun i _ => hq1 i
+  have hd0 : 0 < d := Real.rpow_pos_of_pos hD0 w
+  have hw0 : 0 ≤ w := inv_nonneg.mpr (Nat.cast_nonneg _)
+  have hw : (∑ _i : Fin qs.length, w) = 1 := by
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, w]
+      using mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hn : (qs.length : ℝ) ≠ 0)
+  have mean_le (f : Fin qs.length → ℝ) (hf : ∀ i, 0 ≤ f i) :
+      (∏ i, f i) ^ w ≤ ∑ i, w * f i := by
+    rw [← Real.finsetProd_rpow Finset.univ f (fun i _ => hf i)]
+    exact Real.geom_mean_le_arith_mean_weighted Finset.univ (fun _ => w) f
+      (fun _ _ => hw0) hw (fun i _ => hf i)
+  have hratio := mean_le (fun i => q i / (q i + 1))
+    (fun i => div_nonneg (hq i) (hq1 i).le)
+  have hcomplement := mean_le (fun i => 1 / (q i + 1))
+    (fun i => div_nonneg zero_le_one (hq1 i).le)
+  rw [Finset.prod_div_distrib, Real.div_rpow hP0 hD0.le] at hratio
+  rw [Finset.prod_div_distrib, Finset.prod_const_one, Real.div_rpow zero_le_one hD0.le,
+    Real.one_rpow] at hcomplement
+  have hsum :
+      (∑ i : Fin qs.length, w * (q i / (q i + 1))) +
+        (∑ i : Fin qs.length, w * (1 / (q i + 1))) = 1 := by
+    rw [← Finset.sum_add_distrib]
+    calc
+      _ = ∑ _i : Fin qs.length, w := by
+        apply Finset.sum_congr rfl
+        intro i _
+        rw [← mul_add, ← add_div, div_self (hq1 i).ne', mul_one]
+      _ = 1 := hw
+  have hmean : p + 1 ≤ d := by
+    rw [← one_mul d, ← div_le_iff₀ hd0, add_div]
+    exact (add_le_add hratio hcomplement).trans_eq hsum
+  have hP : P = (qs.prod : ℝ) := by
+    change (∏ i : Fin qs.length, (qs[i.val] : ℝ)) = _
+    rw [← Nat.cast_prod (fun i : Fin qs.length => qs[i.val]) Finset.univ,
+      Fin.prod_univ_getElem]
+  have hD : D = ((qs.map Nat.succ).prod : ℝ) := by
+    let shifted (i : Fin qs.length) : ℕ := qs[i.val].succ
+    have hshifted : (∏ i, shifted i) = (qs.map Nat.succ).prod :=
+      Fin.prod_univ_fun_getElem qs Nat.succ
+    calc
+      D = ∏ i, (shifted i : ℝ) := by simp only [D, shifted, q, Nat.cast_succ]
+      _ = ((∏ i, shifted i) : ℕ) := (Nat.cast_prod shifted Finset.univ).symm
+      _ = ((qs.map Nat.succ).prod : ℝ) := congrArg (fun x : ℕ => (x : ℝ)) hshifted
+  have hz0 : 0 ≤ (z : ℝ) := Nat.cast_nonneg _
+  have hPz : P ≤ (z : ℝ) ^ qs.length := by
+    rw [hP]
+    exact_mod_cast hprod
+  have hpz : p ≤ (z : ℝ) := by
+    calc
+      p ≤ ((z : ℝ) ^ qs.length) ^ w := Real.rpow_le_rpow hP0 hPz hw0
+      _ = (z : ℝ) := Real.pow_rpow_inv_natCast hz0 hn
+  have hlinear : ((z : ℝ) + 1) * p ≤ (z : ℝ) * d := by
+    calc
+      ((z : ℝ) + 1) * p = (z : ℝ) * p + p := by rw [add_mul, one_mul]
+      _ ≤ (z : ℝ) * p + z := add_le_add_right hpz _
+      _ = (z : ℝ) * (p + 1) := by rw [mul_add, mul_one]
+      _ ≤ (z : ℝ) * d := mul_le_mul_of_nonneg_left hmean hz0
+  have hpowered := pow_le_pow_left₀
+    (mul_nonneg (add_nonneg hz0 zero_le_one) (Real.rpow_nonneg hP0 w)) hlinear qs.length
+  change (((z : ℝ) + 1) * (P ^ (qs.length : ℝ)⁻¹)) ^ qs.length ≤
+    ((z : ℝ) * (D ^ (qs.length : ℝ)⁻¹)) ^ qs.length at hpowered
+  rw [mul_pow, mul_pow, Real.rpow_inv_natCast_pow hP0 hn,
+    Real.rpow_inv_natCast_pow hD0.le hn, hP, hD] at hpowered
+  exact_mod_cast hpowered
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private def exponentOneCoordinates (qs : List ℕ) : Coordinates :=
+  qs.map fun q => (q, 1)
+
+private theorem number_exponentOneCoordinates (qs : List ℕ) :
+    number (exponentOneCoordinates qs) = qs.prod := by
+  induction qs with
+  | nil => rfl
+  | cons q qs ih =>
+    rw [show exponentOneCoordinates (q :: qs) = (q, 1) :: exponentOneCoordinates qs from rfl]
+    rw [number_cons, pow_one, ih, List.prod_cons]
+
+private theorem divisorSum_exponentOneCoordinates (qs : List ℕ) :
+    divisorSum (exponentOneCoordinates qs) = (qs.map (· + 1)).prod := by
+  induction qs with
+  | nil => rfl
+  | cons q qs ih =>
+    change powerSum q 1 * divisorSum (exponentOneCoordinates qs) = _
+    rw [ih, List.map_cons, List.prod_cons]
+    have hs : powerSum q 1 = q + 1 := by simp [powerSum, Nat.add_comm]
+    rw [hs]
+
+theorem not_deficient_of_tail_mean {fs : Coordinates} {qs : List ℕ} {z : ℕ}
+    (hv : PrimeCoordinates (fs ++ qs.map fun q => (q, 1))) (hz : 0 < z)
+    (hprod : qs.prod ≤ z ^ qs.length)
+    (hlower : 2 * number fs * z ^ qs.length ≤ divisorSum fs * (z + 1) ^ qs.length) :
+    ¬ (number (fs ++ qs.map fun q => (q, 1))).Deficient := by
+  have hi := (Nat.mul_le_mul_right qs.prod hlower).trans
+    (by simpa only [Nat.mul_assoc] using
+      Nat.mul_le_mul_left (divisorSum fs) (fang_multiplicative_mean hprod))
+  have hsum : 2 * (number fs * qs.prod) ≤ divisorSum fs * (qs.map (· + 1)).prod := by
+    have hc : 2 * (number fs * qs.prod) * z ^ qs.length ≤
+        divisorSum fs * (qs.map (· + 1)).prod * z ^ qs.length := by
+      simpa only [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using hi
+    exact le_of_mul_le_mul_right hc (pow_pos hz _)
+  rw [deficient_iff_divisorSum_lt hv, not_lt, number_append, divisorSum_append]
+  change 2 * (number fs * number (exponentOneCoordinates qs)) ≤
+    divisorSum fs * divisorSum (exponentOneCoordinates qs)
+  simpa only [number_exponentOneCoordinates, divisorSum_exponentOneCoordinates] using hsum
+
+private theorem primeCoordinates_of_primes_eq {xs ys : Coordinates}
+    (heq : xs.map Prod.fst = ys.map Prod.fst) (hv : PrimeCoordinates ys) :
+    PrimeCoordinates xs := by
+  have hprime (cs : Coordinates) :
+      (∀ x ∈ cs, Nat.Prime x.1) ↔ ∀ p ∈ cs.map Prod.fst, Nat.Prime p := by simp
+  have hordered (cs : Coordinates) :
+      cs.Pairwise (fun x y => x.1 < y.1) ↔ (cs.map Prod.fst).Pairwise (· < ·) :=
+    List.pairwise_map.symm
+  exact ⟨(hprime xs).mpr (heq.symm ▸ (hprime ys).mp hv.1),
+    (hordered xs).mpr (heq.symm ▸ (hordered ys).mp hv.2)⟩
+
+private theorem number_exponentOne_dvd {ys : Coordinates} {p : ℕ} (h : TailFits p ys) :
+    number (exponentOneCoordinates (ys.map Prod.fst)) ∣ number ys := by
+  induction ys generalizing p with
+  | nil => simp [exponentOneCoordinates]
+  | cons y ys ih =>
+    obtain ⟨q, e⟩ := y
+    obtain ⟨_, _, _, _, he, ht⟩ := h
+    change q ^ 1 * number (exponentOneCoordinates (ys.map Prod.fst)) ∣
+      q ^ e * number ys
+    exact Nat.mul_dvd_mul (pow_dvd_pow _ he) (ih ht)
+
+def oldDecrementTailMeanOk (B : ℕ) (b : Box) (i z : ℕ) : Bool :=
+  let m := number b.minimum
+  let ds := decrement b.minimum i
+  let k := b.remaining
+  decide (0 < z ∧ number ds < m ∧ B ≤ m * (z ^ k + 1) ∧
+    2 * number ds * z ^ k ≤ divisorSum ds * (z + 1) ^ k)
+
+theorem oldDecrementTailMeanOk_closes {B : ℕ} {b : Box} {i z : ℕ}
+    (hok : oldDecrementTailMeanOk B b i z = true) : b.ClosedBelow B := by
+  intro xs ys hmatch hv hsize hw hproper
+  unfold oldDecrementTailMeanOk at hok
+  obtain ⟨hz, hdec, hB, hsum⟩ := of_decide_eq_true hok
+  let qs := ys.map Prod.fst
+  let ds := decrement b.minimum i
+  let ys' := exponentOneCoordinates qs
+  have hymap : ys'.map Prod.fst = ys.map Prod.fst := by
+    simp [ys', qs, exponentOneCoordinates, List.map_map, Function.comp_def]
+  have hminmap : b.minimum.map Prod.fst = xs.map Prod.fst := by
+    have matchesPrimes {ss : List Slot} {xs : Coordinates} (h : List.Forall₂ Slot.Fits ss xs) :
+        (ss.map Slot.minimum).map Prod.fst = xs.map Prod.fst := by
+      induction h with
+      | nil => rfl
+      | cons h _ ih => simp only [List.map_cons, Slot.minimum, h.2.1, ih]
+    exact matchesPrimes hmatch.1
+  have hv' : PrimeCoordinates (ds ++ ys') := by
+    refine primeCoordinates_of_primes_eq ?_ hv
+    simp only [List.map_append, ds, decrement_primes, hminmap, hymap]
+  have hxs : number b.minimum ∣ number xs := minimum_dvd hmatch.1
+  have hys : number ys' ∣ number ys := number_exponentOne_dvd hmatch.2.1
+  have hxsle := Nat.le_of_dvd (number_pos (primeCoordinates_left hv).1) hxs
+  have hyspos : 0 < number ys := number_pos (fun p hp => hv.1 p (List.mem_append_right _ hp))
+  have hysle := Nat.le_of_dvd hyspos hys
+  have hys'pos : 0 < number ys' :=
+    number_pos (fun p hp => hv'.1 p (List.mem_append_right _ hp))
+  have hbound : qs.prod ≤ z ^ qs.length := by
+    rw [← number_exponentOneCoordinates qs]
+    change number ys' ≤ z ^ qs.length
+    have hq : qs.length = b.remaining := by simpa [qs] using hmatch.2.2
+    rw [hq]
+    by_contra! hlarge
+    apply hsize.not_ge
+    rw [number_append]
+    exact hB.trans (Nat.mul_le_mul hxsle ((Nat.succ_le_of_lt hlarge).trans hysle))
+  have hdvd : number (ds ++ ys') ∣ number (xs ++ ys) := by
+    rw [number_append, number_append]
+    exact Nat.mul_dvd_mul ((decrement_dvd _ _).trans hxs) hys
+  have hlt : number (ds ++ ys') < number (xs ++ ys) := by
+    rw [number_append, number_append]
+    exact (Nat.mul_lt_mul_of_pos_right hdec hys'pos).trans_le (Nat.mul_le_mul hxsle hysle)
+  have hnondef := not_deficient_of_tail_mean hv' hz hbound (by
+    simpa only [qs, List.length_map, hmatch.2.2] using hsum)
+  exact hnondef (hproper _ (Nat.mem_properDivisors.mpr ⟨hdvd, hlt⟩))
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private def readTailMeanPruning {B : ℕ} (fallback : BoundedBranchPruning B)
+    (b : Box) (data : List ℕ) : Option (Bool × List ℕ) :=
+  match data with
+  | 133 :: 0 :: tail => do
+    let (i, tail) ← readVarNat 64 tail
+    let (z, tail) ← readVarNat 64 tail
+    if oldDecrementTailMeanOk B b i z then some (true, tail) else none
+  | _ => fallback.verify b data
+
+def tailMeanPruning {B : ℕ} (fallback : BoundedBranchPruning B) :
+    BoundedBranchPruning B where
+  verify := readTailMeanPruning fallback
+  sound := by
+    intro b data tail h
+    unfold readTailMeanPruning at h
+    split at h
+    · obtain ⟨⟨i, rest⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨z, rest⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      split at h
+      · exact oldDecrementTailMeanOk_closes ‹_›
+      · contradiction
+    · exact fallback.sound h
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private theorem prod_le_power {ps : List ℕ} {z : ℕ} (h : ∀ p ∈ ps, p ≤ z) :
+    ps.prod ≤ z ^ ps.length := by
+  induction ps with
+  | nil => simp
+  | cons p ps ih =>
+      rw [List.prod_cons, List.length_cons, pow_succ']
+      exact Nat.mul_le_mul (h p (by simp)) (ih fun q hq => h q (by simp [hq]))
+
+private theorem tailExponentPositive {ys : Coordinates} {p : ℕ} (ht : TailFits p ys) :
+    ∀ y ∈ ys, 0 < y.2 := by
+  induction ys generalizing p with
+  | nil => simp
+  | cons y ys ih =>
+      obtain ⟨q, e⟩ := y
+      obtain ⟨_, _, _, _, he, ht⟩ := ht
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact he
+      · exact ih ht x hx
+
+theorem dropLastTailMean_closes {B z : ℕ} {b : Box}
+    (hr : 0 < b.remaining) (hz : 0 < z)
+    (hB : B ≤ number b.minimum * (z ^ b.remaining + 1))
+    (hsum : 2 * number b.minimum * z ^ (b.remaining - 1) ≤
+      divisorSum b.minimum * (z + 1) ^ (b.remaining - 1)) :
+    b.ClosedBelow B := by
+  intro xs ys hmatch hv hsize _ hproper
+  have hne : ys ≠ [] := by
+    intro h
+    rw [h] at hmatch
+    have := hmatch.2.2
+    simp at this
+    omega
+  let zs := ys.dropLast
+  let last := ys.getLast hne
+  have hsplit : zs ++ [last] = ys := List.dropLast_concat_getLast hne
+  have hlast : last ∈ ys := by
+    rw [← hsplit]
+    simp
+  have hp : last.1.Prime := hv.1 last (List.mem_append_right _ hlast)
+  have he := tailExponentPositive hmatch.2.1 last hlast
+  have hsub {y : ℕ × ℕ} (hy : y ∈ zs) : y ∈ ys := List.dropLast_subset _ hy
+  have hvz : PrimeCoordinates (xs ++ zs) := by
+    apply primeCoordinates_left (ys := [last])
+    rw [List.append_assoc, hsplit]
+    exact hv
+  let ps := zs.map Prod.fst
+  let slots := zs.map fun y => (⟨y.1, 1, false⟩ : Slot)
+  have hfits : List.Forall₂ Slot.Fits slots zs := by
+    change List.Forall₂ Slot.Fits (zs.map fun y => ⟨y.1, 1, false⟩) zs
+    rw [List.forall₂_map_left_iff, List.forall₂_same]
+    intro y hy
+    exact ⟨hvz.1 y (List.mem_append_right xs hy), rfl,
+      tailExponentPositive hmatch.2.1 y (hsub hy), by simp⟩
+  have hbases : slots.map Slot.minimum = ps.map (fun q => (q, 1)) := by
+    simp [slots, ps, Slot.minimum, List.map_map, Function.comp_def]
+  have hproduct : number (slots.map Slot.minimum) = ps.prod := by
+    rw [hbases]
+    simp [number, List.map_map, Function.comp_def]
+  have hvalid : PrimeCoordinates (b.minimum ++ ps.map (fun q => (q, 1))) := by
+    rw [← hbases]
+    simpa only [Box.minimum, List.map_append] using minimum_valid (List.rel_append hmatch.1 hfits) hvz
+  have hminDvd := minimum_dvd hmatch.1
+  have hbaseDvd : ps.prod ∣ number zs := hproduct ▸ minimum_dvd hfits
+  have hxsPos : 0 < number xs := number_pos (primeCoordinates_left hv).1
+  have hzsPos : 0 < number zs :=
+    number_pos fun y hy => hvz.1 y (List.mem_append_right xs hy)
+  have hminLe := Nat.le_of_dvd hxsPos hminDvd
+  have hbaseLe := Nat.le_of_dvd hzsPos hbaseDvd
+  have hpLe : last.1 ≤ last.1 ^ last.2 := by
+    simpa using Nat.pow_le_pow_right hp.pos he
+  have hfullBase : ps.prod * last.1 ≤ number ys := by
+    rw [← hsplit, number_append]
+    exact Nat.mul_le_mul hbaseLe (by simpa [number] using hpLe)
+  have hroom : ps.prod * last.1 ≤ z ^ b.remaining := by
+    by_contra! hlarge
+    apply hsize.not_ge
+    rw [number_append]
+    exact hB.trans (Nat.mul_le_mul hminLe ((Nat.succ_le_of_lt hlarge).trans hfullBase))
+  have hlen : ps.length = b.remaining - 1 := by
+    simp [ps, zs, hmatch.2.2]
+  have hprefixRoom : ps.prod ≤ z ^ ps.length := by
+    by_contra! hlarge
+    have hzlast : z < last.1 := by
+      by_contra! hlz
+      apply hlarge.not_ge
+      apply prod_le_power
+      intro p hp
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hp
+      have hnext := (List.pairwise_append.mp hv.2).2.1.rel_dropLast_getLast hy
+      exact hnext.le.trans hlz
+    have hpow : z ^ b.remaining = z ^ ps.length * z := by
+      have hr' : b.remaining = ps.length + 1 := by omega
+      rw [hr', pow_succ]
+    rw [hpow] at hroom
+    exact hroom.not_gt ((Nat.mul_lt_mul_of_pos_right hlarge hz).trans_le
+      (Nat.mul_le_mul_left _ hzlast.le))
+  have hnondef := not_deficient_of_tail_mean hvalid hz hprefixRoom (by simpa only [hlen] using hsum)
+  have hdvd : number (b.minimum ++ ps.map (fun q => (q, 1))) ∣ number (xs ++ ys) := by
+    rw [← hbases, number_append, hproduct, number_append, ← hsplit, number_append]
+    exact Nat.mul_dvd_mul hminDvd (dvd_mul_of_dvd_left hbaseDvd _)
+  have htailLt : number zs < number ys := by
+    rw [← hsplit, number_append]
+    have hpPow : 1 < number [last] := hp.one_lt.trans_le (by simpa [number] using hpLe)
+    simpa using Nat.mul_lt_mul_of_pos_left hpPow hzsPos
+  have hlt : number (b.minimum ++ ps.map (fun q => (q, 1))) < number (xs ++ ys) := by
+    rw [← hbases, number_append, hproduct, number_append]
+    exact (Nat.mul_le_mul hminLe hbaseLe).trans_lt
+      (Nat.mul_lt_mul_of_pos_left htailLt hxsPos)
+  exact hnondef (hproper _ (Nat.mem_properDivisors.mpr ⟨hdvd, hlt⟩))
+
+def dropLastTailMeanOk (B : ℕ) (b : Box) (z : ℕ) : Bool :=
+  decide (0 < b.remaining ∧ 0 < z ∧ B ≤ number b.minimum * (z ^ b.remaining + 1) ∧
+    2 * number b.minimum * z ^ (b.remaining - 1) ≤
+      divisorSum b.minimum * (z + 1) ^ (b.remaining - 1))
+
+theorem dropLastTailMeanOk_closes {B z : ℕ} {b : Box}
+    (hok : dropLastTailMeanOk B b z = true) : b.ClosedBelow B := by
+  obtain ⟨hr, hz, hB, hsum⟩ := of_decide_eq_true hok
+  exact dropLastTailMean_closes hr hz hB hsum
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private def readDropLastTailMean {B : ℕ} (fallback : BoundedBranchPruning B)
+    (b : Box) (data : List ℕ) : Option (Bool × List ℕ) :=
+  match data with
+  | 134 :: 0 :: tail => do
+    let (z, tail) ← readVarNat 64 tail
+    if dropLastTailMeanOk B b z then some (true, tail) else none
+  | _ => fallback.verify b data
+
+def dropLastTailMeanPruning {B : ℕ} (fallback : BoundedBranchPruning B) :
+    BoundedBranchPruning B where
+  verify := readDropLastTailMean fallback
+  sound := by
+    intro b data tail h
+    unfold readDropLastTailMean at h
+    split at h
+    · obtain ⟨⟨z, rest⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      split at h
+      · exact dropLastTailMeanOk_closes ‹_›
+      · contradiction
+    · exact fallback.sound h
 
 end OddWeirdSubproblems
 
@@ -6169,6 +6820,90 @@ theorem freshSizeLiftOk_sound {B C G base total P : ℕ}
         apply ih (P := p + 2) (by omega) ht' hf' hlen
           (by simpa only [next, List.append_assoc, List.singleton_append] using hB)
           hb' hs' (hCT.trans htMono) hratio' hok'
+
+private theorem fixed_core_eq {ss : List Slot} {xs : Coordinates}
+    (hfits : List.Forall₂ Slot.Fits ss xs)
+    (hfixed : ∀ s ∈ ss, s.fixed = true) :
+    xs = ss.map Slot.minimum := by
+  induction hfits with
+  | nil => rfl
+  | @cons s x ss xs hx _ ih =>
+    have he : x = s.minimum := Prod.ext hx.2.1.symm (hx.2.2.2 (hfixed s (by simp))).symm
+    simp [he, ih (fun t ht => hfixed t (List.mem_cons_of_mem _ ht))]
+
+def boundedTailPaletteOk (B : ℕ) (b : Box) (G k : ℕ) (ceilings : List ℕ) : Bool :=
+  let pre := b.minimum.take k
+  let data := buildCentralCover pre
+  let m := number b.minimum
+  let T := divisorSum b.minimum - m
+  b.slots.all Slot.fixed && data.ok (number pre) (divisorSum pre - number pre) &&
+    lowDensityOk data.seed data.low G && lowModulusOk data.seed data.low (paletteModulus b) &&
+    decide (2 ≤ b.next ∧ Odd b.next ∧ 0 < G ∧ 0 < data.low ∧ data.low ≤ m ∧
+      2 * data.low ≤ divisorSum pre - number pre ∧ 2 * data.low ≤ T ∧ m ≤ 2 * T) &&
+    knownTailLiftOk data.low G pre (b.minimum.drop k) &&
+    freshSizeLiftOk B data.low G m T (tailPrimeFloor b.next b.remaining) ceilings
+
+theorem boundedTailPaletteOk_closes {B : ℕ} {b : Box} {G k : ℕ} {ceilings : List ℕ}
+    (hok : boundedTailPaletteOk B b G k ceilings = true) : b.ClosedBelow B := by
+  intro xs ys hmatch hv hsize hw _
+  have hmod := paletteModulus_dvd_of_matches hmatch
+  simp only [boundedTailPaletteOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨hfixed, hdata⟩, hliftlow⟩, hlowmod⟩, hP, hodd, hG, hC, hCm, hpre, hCT,
+    hratio⟩, hknown⟩, hfresh⟩ := hok
+  have he := fixed_core_eq hmatch.1 hfixed
+  change xs = b.minimum at he
+  subst xs
+  let data := buildCentralCover (b.minimum.take k)
+  have hvmin := primeCoordinates_left hv
+  obtain ⟨hcover, hnd, hseed⟩ :=
+    prefixCoverFromData hvmin hdata hpre hC hG hliftlow hknown
+  have hT := properSum_of_validCoordinates hvmin
+  have htail : knownTailLiftOk data.low G b.minimum ys = true :=
+    freshSizeLiftOk_sound hP hmatch.2.1 (tailPrimeFloor_correct hodd hmatch.2.1 _)
+      (by rw [tailPrimeFloor_length, hmatch.2.2]) hsize le_rfl le_rfl hCT hratio hfresh
+  have hdense := (lowDensityOk_sound hnd hliftlow).mono hseed
+  have hfull := knownTailLiftOk_sound hv hC hG (hT.symm ▸ hCT) hdense (hT.symm ▸ hcover) htail
+  have hdiv : number b.minimum ∣ number (b.minimum ++ ys) := by
+    rw [number_append]
+    exact dvd_mul_right _ _
+  have hsub := properDivisors_subset_of_dvd hw.1.pos hdiv
+  apply hw.2
+  rw [divisorSum_eq hv] at hmod
+  apply pseudoperfect_of_central_and_modulus hw.1
+    (hCm.trans (Nat.le_of_dvd hw.1.pos hdiv)) hfull _ hmod.1 hmod.2
+  intro x hx hdx
+  obtain ⟨s, hss, hsum⟩ := lowModulusOk_sound hnd hlowmod x hx hdx
+  exact ⟨s, hss.trans (hseed.trans hsub), hsum⟩
+
+end OddWeirdSubproblems
+
+namespace OddWeirdSubproblems
+
+private def readBoundedTailPalette {B : ℕ} (fallback : BoundedBranchPruning B)
+    (b : Box) (data : List ℕ) : Option (Bool × List ℕ) :=
+  match data with
+  | 136 :: 0 :: tail => do
+    let (k, tail) ← readVarNat 64 tail
+    let (G, tail) ← readVarNat 64 tail
+    let (ceilings, tail) ← readNatList b.remaining tail
+    if boundedTailPaletteOk B b G k ceilings then some (true, tail) else none
+  | _ => fallback.verify b data
+
+def boundedTailPalettePruning {B : ℕ} (fallback : BoundedBranchPruning B) :
+    BoundedBranchPruning B where
+  verify := readBoundedTailPalette fallback
+  sound := by
+    intro b data tail h
+    unfold readBoundedTailPalette at h
+    split at h
+    · obtain ⟨⟨k, _⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨G, _⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨ceilings, _⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      split at h
+      · exact boundedTailPaletteOk_closes ‹_›
+      · contradiction
+    · exact fallback.sound h
 
 end OddWeirdSubproblems
 
@@ -6335,7 +7070,7 @@ private def cofactorFixedSigma (b : Box) : ℕ :=
 
 def cofactorPaletteOk (B : ℕ) (b : Box) (G k : ℕ) (ceilings residues : List ℕ) : Bool :=
   let pre := b.minimum.take k
-  let data := buildCofactorCover8192 pre
+  let data := buildCentralCover pre
   let m := number b.minimum
   let T := divisorSum b.minimum - m
   let S := cofactorFixedSigma b
@@ -6360,35 +7095,6 @@ private theorem odd_excess_mod_four {n E S : ℕ} (hn : Odd n)
     omega
   · exact Or.inl hs
 
-private theorem prefixCoverFromCofactorData8192 {b : Box} {G k : ℕ}
-    (hv : PrimeCoordinates b.minimum) :
-    let pre := b.minimum.take k
-    let data := buildCofactorCover8192 pre
-    data.ok (number pre) (divisorSum pre - number pre) = true →
-    2 * data.low ≤ divisorSum pre - number pre →
-    0 < data.low → 0 < G → lowDensityOk data.seed data.low G = true →
-    knownTailLiftOk data.low G pre (b.minimum.drop k) = true →
-    Covered (number b.minimum).properDivisors data.low
-      (divisorSum b.minimum - number b.minimum - data.low) ∧
-    data.seed.Nodup ∧ data.seed.toFinset ⊆ (number b.minimum).properDivisors := by
-  intro pre data hdata hCT hC hG hlow htail
-  let ys := b.minimum.drop k
-  have heq : pre ++ ys = b.minimum := List.take_append_drop k _
-  have hv' : PrimeCoordinates (pre ++ ys) := heq.symm ▸ hv
-  have hpre := primeCoordinates_left hv'
-  have hsum := properSum_of_validCoordinates hpre
-  have hcovered := CentralCoverData.sound hsum hdata
-  have ⟨hnd, hsub⟩ := CentralCoverData.seed_sound hdata
-  have hdense := (lowDensityOk_sound hnd hlow).mono hsub
-  have hc := knownTailLiftOk_sound hv' hC hG
-    (hsum.symm ▸ hCT) hdense (hsum.symm ▸ hcovered) htail
-  have hdvd : number pre ∣ number b.minimum := by
-    rw [← heq, number_append]
-    exact dvd_mul_right _ _
-  rw [heq, properSum_of_validCoordinates hv] at hc
-  exact ⟨hc, hnd, hsub.trans (properDivisors_subset_of_dvd (number_pos hv.1) hdvd)⟩
-
-set_option maxHeartbeats 0 in
 theorem cofactorPaletteOk_closes {B : ℕ} {b : Box} {G k : ℕ}
     {ceilings residues : List ℕ}
     (hok : cofactorPaletteOk B b G k ceilings residues = true) : b.ClosedBelow B := by
@@ -6397,7 +7103,7 @@ theorem cofactorPaletteOk_closes {B : ℕ} {b : Box} {G k : ℕ}
   let u := number xs
   let n := number (xs ++ ys)
   let pre := b.minimum.take k
-  let data := buildCofactorCover8192 pre
+  let data := buildCentralCover pre
   let C := data.low
   let T := divisorSum b.minimum - m
   let S := cofactorFixedSigma b
@@ -6415,7 +7121,7 @@ theorem cofactorPaletteOk_closes {B : ℕ} {b : Box} {G k : ℕ}
     odd_number_of_factors fun x hx => (List.mem_append.mp hx).elim
       (odd_of_fits hmatch.1 (fun s hs => (hslots s hs).1) x)
       (odd_of_residue_tail hmatch.2.1 x)
-  obtain ⟨hcover, hnd, hseed⟩ := prefixCoverFromCofactorData8192 hvmin hdata hpreT hC hG hlow hknown
+  obtain ⟨hcover, hnd, hseed⟩ := prefixCoverFromData hvmin hdata hpreT hC hG hlow hknown
   have hTm : (∑ d ∈ m.properDivisors, d) = T := properSum_of_validCoordinates hvmin
   have hdense : DenseLowSums m.properDivisors C G := (lowDensityOk_sound hnd hlow).mono hseed
   obtain ⟨extra, hExtra, hEq, hprimes⟩ := residue_number_of_fits_mul hmatch.1
@@ -6542,1213 +7248,215 @@ def cofactorPalettePruning {B : ℕ} (fallback : BoundedBranchPruning B) :
       · contradiction
     · exact fallback.sound h
 
-theorem checkRankNineCofactorBlock_closes {B : ℕ} {b : Box} {cuts : List Box}
-    (hcuts : ClosedBelowCuts B cuts) (fuel count value : ℕ)
-    (hlo : 1 < b.next) (hodd : Odd b.next)
+theorem checkCofactorPaletteBlock_closes {B : ℕ} {b : Box} {cuts : List Box}
+    (fallback : BoundedBranchPruning B) (hcuts : ClosedBelowCuts B cuts)
+    (fuel count value : ℕ) (hlo : 1 < b.next) (hodd : Odd b.next)
     (hc : checkBoundedBlockWithPruning fangOddSplit true B
-        (cofactorPalettePruning (twoTailPruning B)) fuel b cuts count value = true) :
-    b.ClosedBelow B :=
+      (cofactorPalettePruning (boundedTailPalettePruning
+        (dropLastTailMeanPruning (tailMeanPruning (sharedExponentPruning fallback)))))
+      fuel b cuts count value = true) : b.ClosedBelow B :=
   checkBoundedBlockWithPruning_closes hcuts fuel count value hlo hodd hc
+
+end OddWeirdSubproblems
+namespace OddWeirdSubproblems
+
+private theorem oddPrimesBelowThirtyThree {p : ℕ} (hp : p.Prime) (hlt : p < 33)
+    (h2 : p ≠ 2) :
+    p ∈ ([3, 5, 7, 11, 13, 17, 19, 23, 29, 31] : List ℕ) := by
+  have checked : ∀ i : Fin 33, i.val.Prime → i.val ≠ 2 →
+      i.val ∈ ([3, 5, 7, 11, 13, 17, 19, 23, 29, 31] : List ℕ) := by decide
+  exact checked ⟨p, hlt⟩ hp h2
+
+theorem fangSupportPrefix_of_divisibility {n next : ℕ} {ps : List ℕ}
+    (ho : Odd n) (hnext : next ≤ 33)
+    (hvalid : ps.all (fun p => decide (p.Prime ∧ 3 ≤ p ∧ p < next)) = true)
+    (hdiv : ∀ p ∈ ([3, 5, 7, 11, 13, 17, 19, 23, 29, 31] : List ℕ),
+      p < next → (p ∣ n ↔ p ∈ ps)) :
+    n.primeFactors.filter (· < next) = ps.toFinset := by
+  ext p
+  rw [Finset.mem_filter, List.mem_toFinset]
+  constructor
+  · rintro ⟨hmem, hlt⟩
+    have hp := Nat.prime_of_mem_primeFactors hmem
+    have hd := Nat.dvd_of_mem_primeFactors hmem
+    have h2' : p ≠ 2 := fun e => ho.not_two_dvd_nat (e ▸ hd)
+    exact (hdiv p (oddPrimesBelowThirtyThree hp (hlt.trans_le hnext) h2') hlt).mp hd
+  · intro hmem
+    obtain ⟨hp, h3, hlt⟩ := of_decide_eq_true (List.all_eq_true.mp hvalid p hmem)
+    have hp' := oddPrimesBelowThirtyThree hp (hlt.trans_le hnext) (by omega)
+    exact ⟨Nat.mem_primeFactors.mpr ⟨hp, (hdiv p hp' hlt).mpr hmem, ho.pos.ne'⟩, hlt⟩
 
 end OddWeirdSubproblems
 
 namespace OddWeirdSubproblems
 
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block0 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],151,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 164 0x1df8068704030089030409b4cd870fe4b8bb0a8deccf030195da0dc61d00090189010f9a9b30ed0500080d01004bde09d1040300890900053501a90216018103b401a6303f0281086820201c02010101100501a71a000b35010a87bf27de0500083b0103040107008101a502019101b3018b03cc346808142c1030110c0501a302031f000d2b01058de79c02c0b107000f13011bde05f8040300890800110101000100
-      (by decide) ⟨75, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block1 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],139,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block0 (.nil))
-      18 243 0x3040304030404b399bb03b8b98f0201abae0e8f0403008918000701900111b3df32f60500053001050601020003040304179ae3d89904d293f8850202a6df12c2160006250102000000000bc1de29b50a000a720165d5f143a8bd0219bf05b90b00077601060e01bd020100000304070800060a01b70401030006430101af0401000001a90201a0018a1d082410246010010a0501a702031b0010010107640105ecb19902cdf70700103f0101030081000de104830403008903040485e3929b049f8691d705b6ccebcb032dc307aa2300070c0104cfe81ab60403008909000608010501010504010304060300060101000100
-      (by decide) ⟨69, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block2 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨127,1,false⟩],129,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      19 313 0x30403e5018f018e01c601b86d019f7402e4020e0d0c0000000801fc02b401ae20400d01ed261e01020c2a0007150102a102df02a101d621351a019b0d000501a0010b3c0102970200063c01092c01ff0100054901c301e8038d028c3c01d001981801a401c21a010c1400050c010601c901071d01f90401000003040304070001db020e00050a01da040200040005310101cf04010000018703b76101fa018f48038101c001c0010a00000002f301cd03a1029f1754018402b41d410a0000002f00067001040408000400053401c50202c301907001ca6a01b91f03a108090a0501c102747c0b01ca1101f903bf4001010a0501bf02050000010700810000000001c10202da5c01901d4e018e1830100c04010c0501bf020300003980e902cdc89503f0a1d1031fb706c20403008903046300210101000100
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block3 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,3,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨127,1,false⟩],129,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      23 250 0x2b1020006080102950200086b01040002000d01e1016bf50ac104000601fa0103040106008102a108000501860182117c05a101d702ef0c01cc301817020c0000000197531d4d02c403f60e0a08010a000000250005019801051c01000002870400060a0100000281020100000304030407000106008101e1024e76039701f93101b010018f31010a0501df2700051b01d5023a6f66018b0187081c641010100f01010e0501d30203000001cb02010000028b01d303f62701c601b53001b00309042010010e35000b250101c5020100006adbe169e2ad69ca890315af05af0403008903041a00220101000eaad02baa04030089000000000e00
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block4 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],129,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block1 (.nil))
-      14 272 0x27c606c005000a01ac01c5e00ec604000b6a01148aeb34ba050007170164850aac04000801ac01d492138a0400070c010da4db2ad505000c01ac01f49a179104000701ac0196a2e5d5c305bde1899cf705ac8790ab9b0340f408aa1600050a0142b7c75fb305000c01ac01dfd29c02d7fc06000d01ac0104bdc1cccd18e307000a01850125a306ae040006290103040001bab00e9c08000b6a0112f6f0330400085a015ea40a8f0403008903040002c0c812d41000070c010cc2ea29dc05000b490103d7b516d0050006270106c5878ee1db08a38af1d9a70af8dbccc49b033abf07fc1700050a013ece925da504030089090007180106adf7ec02d0ad0403008900000000030411000d0101000100
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block5 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨113,1,false⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 145 0x31bb078004030089030403040001f7a70fd513000b4901198f8338bd0500090d017d8e0b920400091e0110ceee2df705000b300104f1c618f40500093501538aaa66dc040300890900074b0108b886a902f2ae0700061501051301000005cd9c99c01ad6c60a00090e0103ebda168b0500060e0103040041a78a5b8804030089000000000105008114000d0101000100
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block6 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨109,1,false⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 329 0x504d703b95a0201fc3d01af212512010c0000006d1803bf02a00e387a01bc04010a22000773010000030406050006730197024c305c01df17028d1402a1460d0c010c12000501fa01289c06a80400050a0101c98c0e900403008909000801f8010786d88ccf0399f5cea3020bcb0399040300896bcdd09715c2dceb0202a1e90fff21000a6001040100075c010107008101930201000900065001f282a703c6d9bb020186810af00403008970f99c83ff8f5dc4ecb6a7e3021a96b036b12300091c01b29f9f859704bb97cce0eb02058eafc2028ff61300063d0102000304040006510101910201040006480105a8a7ff0991d5b302198904da040300890ff19a8cbcff0396d282bfb30238cdd14ffd0403008903040400030404000000018d020301db12614878186d23010a05024200061301030400800304030407000304070d000a0101000100
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block7 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨109,1,false⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block6 (.nil))
-      14 213 0x3040304030404070008420159ad08f00400071701b09bc4818d01c6b8a9c899024df508a510000818010c82b1a79502b3d6d4d1020f9bf229bb1000062a01020003040400075a011aa304e80403008915b2a6e6f50183c1dce3d10201a8c00c99040300890304040003040400000001990201ea02f95f1b510963481f060a0501970203000001850230019c3421120185019b019c3c1410010c050254000c3a0103040700030407005c7c2801d73201a001a40190170d170e0c1900051c0108000000018302010800110101000304000000000700
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block8 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨107,1,false⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 238 0x2e001a801019001980e01f809096c6c360c070e0000001b04a701fc02a01533481e060a02010c00000003040200000001070081000001a30201000001060081019b0201000003040001d0d70eb10403008952000c5101cba0c70194ec0600067d01019f0215604801b5170c260a07111818140201021005019d1800053f01c902a71303b5116701d801080000002903de270384373b6c6c7c5d0a1c000b42010197021801b71602b8492f182868010a0501950203000001850203e3582202276801902f18020a05022900050e011bdbd03baa0403008909000a0101001affa9c704e5d904030089000000001000
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block9 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨107,1,false⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block8 (.nil))
-      12 281 0x3040004dd8416d9040300890c000601f7010201000502a2010050adcf5dcb040300890a000702900117d19732e0040300890900074001a50203b61501bf6a1d01bb6c77193a0e010c0501a3020300001402d90c02e501a913018f01a201d2730a002b00060e010644010868010189020007019d010901ad0191e48b01d1a206000a019a011716048b01fc720a38010368120e04010e11000870019d01000524018f0395662a6501bd01c90d360c06010c1000053901080100070c0101950200053901070081030007390107f8a2e702cce90700063c013e0c01ac1302991c6f02f90e050a0e000531010304060300061301970201000001910201000a000814010186fccfe30adca3040300890c0007010100030400000500
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block10 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],109,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block5 (.cons rankEightOnceFiveonlycomponent_38Block4 (.cons rankEightOnceFiveonlycomponent_38Block3 (.cons rankEightOnceFiveonlycomponent_38Block2 (.cons rankEightOnceFiveonlycomponent_38Block7 (.nil))))))
-      15 302 0x5060105280102aba8fd03be9ac50202a0930ff90e000b01b7011da1fa39c005000601920103040304030404070008330116de04bd040300891fec9b0113e90497040400891bf3b986ef1fc3b99fd30203efcf14f52400061d0102000304020006000651014d9eb734aeab022aef06930b000660010400000001a5abbb04a498cf04f0e1d30371d60a82040300890186e799bb0160e6ba68cb0404260009270109eab3fe02f98c07000d01840106c3d4c3a51b94d108000b29012ad506cd04030089030403040ef288ef14c583e315d5cfc70301d5aa0ee31e000b340115d5a235a30500072401489d08cc0403008906eabbeda509b5929ca105f493c8ed0347d59060f21d000b270107a3d2d202ddac0700081501030400000004ead5f0ef1994ec0403008911000f0101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block11 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],105,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block10 (.cons rankEightOnceFiveonlycomponent_38Block9 (.nil)))
-      12 228 0x3cee0799050005150111f303f30403008903040002b0a7108c10000b5d011ef4803a850500090e010199f80bb9050009780114b9862f9a05000b43010681dc19040007330107fa8fbb09d1efdf01f6e393037aa50a1000066101669da069c705000b0192010ab0fca502fccd040300890b00071701000006f2c2c4d61bb4fc0a00082001050e0103bfc113c20500060e010304003bb7da50be0800093a010684d49502a29a07000615017b01000715010196ab8201800600072601770201030005100113fbdba9048fe607000911010283c8a3a10eef81040300890c000d0101000100
-      (by decide) ⟨52, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block12 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨101,2,true⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 344 0x3040029bf05f807000a460165ff90e76484adc37e97fd87031abd04ea0403008915000501ac018ce0d79302aaa2e0d701c2dbbafb030189a00ae714000901d5010ee09d26fd05000d028d0109e5f3f002e7b0070008310113b091991d9badf90ea4fde103729609ca110006180156d9da9567a4e7e12a92bdb10304baee15b712000601820103040304070001b90202ac0194011b0287490116481860010c0502000001ba05a51201ac01b301e10720571101010c00003100050401030408030005470101b3020100000106008101a9026201a0466a616001b40d01872c0c010c0501a70203000056fac303e29df701fbb2bb032eeb06e83400050a0101ea9b0f9f0403008909000f0101000894a9c5cf04c4bfca9303e7ddcb870326adb43eed1600061d0106bbb4b7eb08d6f3d3df098fcd8cc30301bfe385018cc5170008140103040000007face2b60a8fe004030089000000001400
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block13 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 320 0x4f018901a9048301a74a01c54222030a10000801dc01970201c501eb7f6c47251957028801920a0502001400060181019301000a73010501b2018b0224018701d54b0184019c3a0f0805018902031400070a018702010000010700810181020e02645a480601cc4e019030300a1a0d0e05021f001001e401646c039e122e0c01d35605240f160c00000003040800000001951a000d0e0191020100040005040103040700018f2901f8652401ba6d4812762d4748242436090602021400000001c358731304b2181d2902010a2c000b6a01018902000003040188040200000185021f1e0189190201ce2001080501830241142d361a01a4133d303010010c057f02050000019457165320751301f0181602010c00000002d5520182460181180742080000003b01b3019414402a0809085f000b0e017f02010300110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block14 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 153 0x3040200062f01052d0195020100000191020100000053b908ca040300890015000a6201a101000d0e019d0201000400050401030407030005460101930200060d01920100050d018f0200000304018e0402000001cb6502dc543902bd164848180005110102df751002c05104c61d1f0c010a0e0009220101070081000001890243202a01a804263402b90805018302031900110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block15 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block13 (.nil))
-      16 349 0x30402000601900103040700018d022401f601018801b5422f121f02a048190c05020000028c01a66e4b0902e803c7670c0204010c2d000701e0010801b001823f53601c018004a80c2e030c000901ae018502019d02a61d33420417711837240804010e050183020318000501010c01d40199023501de4f547e233a030805020e00052c010628012f0a5704901e121c02842e0e306c360f020101121400093601019502010005000504010304070002f25f200e019f01ad540810610a000000041f192e01d1028e03e50a03210005300103040803000634018b02017c625b4f0197100e02010a05018902030000019001d201bb7a01c0603e160c22000535010107008103040407000631018902010000039a7860036730711813400d010c00000070038601dc01d902a016186131010a25000b1c010183020602e91209010a6c0e6a090a050211001401010002b580b1b20fced90403008900000f00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block16 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨97,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 139 0x101001060401008003040700030407000000000d0005040103040800000001b50800060d01b40402000001af0700063001ae04020000626c1001d20a4c3c0e2e5715010c13000b0101050d01a504010000018f0200000304018e0402000002ff6c7a102a491a2d242d1b010c2000091b01018b02420186153810560a010805018902031200170101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block17 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨97,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 192 0x1d50201c5215e5a0e58625d01010a0501d3020314000b1c01cb021d123e72122d3842486c0c010c05021100052001051c0101bb021a01fe3d34602c300d02020a0501b51200067901030407030005040103040800000001b5021501957b019208264020180602010c0501b30203000002e01201f06301a601e624125a24484404010e32000b3b0101ab0201c15f1d0630016f1040010a0501a702030000019302010000018d02117101810b01b0018f01010805018b02033000170101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block18 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block17 (.nil))
-      14 138 0x1d90200080a0101d102010000030407007c03ab01d810387501af018c0190010a1a0005610101060081000001bf0800054c01b9026202aa44029818020d5f2c1610010c0501b50203000001af0266320724028a46240d080501ad020300000f02fe03d31907243a2b4f2801fc250c000000030408000000019502010000019102014f00190101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block19 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨97,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 228 0x1db020008210101ff02821b6502551e01cf484848010c1000081c01d3010006350107000003000701b20103040200097101c10201de5d03925259600316080501bf020300000107008101bb02011c0005018501064a01b102702a182101be021816621404010c0501ad0203000000004203bb112602e66202a7280800000001b403ee2e0180025f31483018181818013900063f010a400101970201000001930201000003d00d01ef0101e6244801ea7e4701010c0000005f0e019741597f595a2436074130190e000000030408360010190121dce641b8040300890900110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block20 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨97,1,true⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 302 0x1d7026c02971d3e3e2247018b420c4848240b0101100501d30203001c00050401030407002c3403b70f01b36f01b130240d0a00000001ff0c01a901fa5b0362540c48183029060101100000002b02c211100b03c53c050800000002ae7d71192001e801a8510846000d01c9010401000a5401c30201f502c46c020631080404010a0501c10201c52c4a3b01ef3f0d05080501bf020500002f3a5501f3726001a67a3513183030010e3600093701030404000304020700062901086b01bd020103000517010394172f185f1c01d51801d818010c0f00050101062f01010300810304080700063c01b30204019201b7592738084020100b060c0501ad02030000019902010000030408000000019502010000018d02012e000d180101c0b793019caa040300890b000f0101000100
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block21 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block19 (.nil))
-      16 234 0x1d702172a01c5018d4801a6263c30240c010c0501d3020318000a0e0101cf0201000500050401030407000401c901e423240d06000000603e01c90f7645531919000816010621010679010304080300083e01bd020200050a01bc0402000400055c0101b7040100002c01f001b101ed03102007114602010c0000002e23019d1a01a35b0801080000002700073b01ad0201c25730300b103401080820200b0d04020102120501a7020300000384265918754b403830010a00000003040800010700813400061001019502010000019102010a0009140119c7a9cb0584c7040300890b00130101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block22 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨97,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 212 0x1e502029511032502e879019f200c010a0501e3022a019d646c0191474818544804201503060401021205042c000a0e0101db02010400052d0105290102a3019d01bd1022301824180606010c0000000414000a3e01c7040103000634010700030408050007240101c10200062e01c00402000002936f02793a01fd2401a80c0112000f2c01b50100052c019b020200051f019a0402000008e31545250a0c050705080a11000508010801000522010304019504010000018f0202cc355c3f2810111b0428060101010e05021d001b0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block23 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block22 (.nil))
-      17 208 0x80801030400800304070001cb025401920183246c252c7b78432918000701ab01fe720603c403019703b93701010d00064901050601060081000001c50201a701f116340284090301d9080501c10203000001b9021e09037e01e402b5019f01a335010a2e00056001085a081601c403bb2c6b370a0000000107008113000531019d02010000029b039344232942375d01d57e6c6b01010e00000001f402d03803e56401970c0708270009240101970202b401cb1e0602b104450f032448010c05020000019102011b001d0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block24 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨97,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 327 0x1f30201ac02db0c1024026c019501af48242413000572010501f10202e43603029d1402a0246c482103010c0501ef1700073a010736010501d701e7027a1343422e051f02a04801840c010c0501e5020c029401971801b4697402c446270a0501e30205002a000504010304070001d601d1018d496c018761500c480c3c3c0b1600063c01038608028d3d01bb01bf01ef016c010a0000005e04a64845033516450f1938310c000000038001bb01ad606901aa05093f40201806010101103900110101050d01d10401000001cb0700063701ca0402000001892d78039d4d1f6c486b260a00000001c60383374b5e4818011f00060a01053801062001bf020000030401be040200007961018803630e222508160009230101a30201000001060081019d02010000030408000000019502011a000d16014c89f262a5040300890900110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block25 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,2,false⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 277 0x30402000506010501f90107000106008101db0800064101da0100054101c84801a503900b018402a705019101fb241100053e0101c675039c3801029708044448280601020e0000000304021800065901d301000501a90101d20402000001be0c0b049c03b001c70c41040206010c0000003601d803b401a702ec2c04310800000003e8461001f201af6a02a2246c6c241e06010e003e0006410107700104080200055f0101c50202ae01d126018901de2252052a2e08010c0501c10202b10b01b04d01ab17602d1b2c331a0c0501bf020500000104008101a73500050601a10201000001990201a34301cb01e8766802b44407020a05020000030403040420000e170104bce817eb040300890900130101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block26 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block18 (.cons rankEightOnceFiveonlycomponent_38Block16 (.cons rankEightOnceFiveonlycomponent_38Block21 (.cons rankEightOnceFiveonlycomponent_38Block20 (.nil)))))
-      16 364 0x30402000601d6010701e8015f1301ac01ec61604818381315010c0501c7020d01e65b02b82d2e65543321481814050e24000701e401029d04f82301a301c525117f027c12010c0012000601ed0101060081000001c10204c7030d0740513c186c01be02010c0501bf1b000501f001b7022e010d08317a73410c010a0501b50202a92601d37a02884f1118240c30010c0501b3020500000032e4078c2d00050a0101fdf60fef0403008909000b010108270103008101e10205d5114b0c7d1c4902a2080501df020316000914010701a00101d1020104000b3201c90203e87002882c0e01b1591e4e010a0501c7026d2101fc01cf184c01f93824010a0501c502050028000504010304070001b70201b501b6543143297401080501b50203000003040800000001b32100052001a90202a837482d010f37100c60032105080e0501a702030000019102010000018d021a0601af484b453c3c3018110501020e05018b020337001d0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block27 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨97,1,false⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      21 250 0x304030404000601980108b104010400063501000006d7040005080106d602000801c401059b0200050801059a020008019a0104ef020006019101ee040200066a0104070001b105af7701854f1f048d2906012e030c00000002d23b01f92d01de03bc584040010a2600092f017918028002b32203c43f029118190a000000018b01b04401c526018a01cb601c050a2200050101084701051701cd0100061701cc0100061701081901039d0200050801039c02000619010400010600810600051301f90100061301f804020000050006240102e5020000030402e40402000002d3e2db0196968f02299307ba0404008903042000250101000100
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block28 : (⟨[⟨3,1,true⟩,⟨5,6,false⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨97,1,true⟩],151,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      23 255 0x3a31404a902f601c80b0d0c040d00093f010101d103d901c11703e0101e02010e000d5401e7020200052c01e6040200001f028601a7018502d701a303ce6710010a160005100105018d010c2301b104010000018205ec01bb1401ef57019a2804050a15000901010542018904010300071c01f50202b70302932402910d722e02010a0502ef02031500067d0102dd0201b502e8018203db7e3e043001e0110a0502db1600061c01030402a7024403d801cd01c701fa03833331080502a502030000030402990201000004040281020100000290a08e9fcf01b0c2a8cfe3019dafc7bfe70315da069304030089450006010112140103040200110101000100
-      (by decide) ⟨75, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block29 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨97,1,false⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block28 (.nil))
-      18 172 0x19c5058404030089030400800d00084f0109c904010400054101800304000007b5070005080107b4040204000554019402861d019001935d300190202018090c11000b440105e3020300050e01e2040200000304000800063801d1010006380101ff028c01e9018a3001ea062a01862010110c0000001600061e01090101050601020000000304059f04010000030403040711000c0101060f0113add831ca040300890900050101000100
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block30 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block27 (.cons rankEightOnceFiveonlycomponent_38Block29 (.nil)))
-      28 242 0x30403040039cf07c709000a220106560111febbb11185bd8107f1fab90302a08d10f412000d018e0120f1af3cfa0500067c01050701c10100050d010cc00402000009870800051f0109860200082c0106c504010400051a01040400030404990700050d0104980402000003d9020900050a01d8040203000601850103a904010000030408000d01010e17010191df0c830500093d0109380106aea5b305a5fde7098dec9b03018fc50ba00403008902c5a7e98b0286a187df01f9d2f4a3036ce3a66eef2b000714010611010bd5b0ce038fde040300890b00050101000304000000089ace8eab1ce5b50403008900001400
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block31 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨97,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block30 (.cons rankEightOnceFiveonlycomponent_38Block26 (.cons rankEightOnceFiveonlycomponent_38Block23 (.cons rankEightOnceFiveonlycomponent_38Block25 (.cons rankEightOnceFiveonlycomponent_38Block24 (.nil))))))
-      22 414 0x8080103040080040005019901d70202b41727287401d9507b0c010a0501d312000502bd01cf0201000001c30201ed01d41d5b03d82701a40925070a0501c102018901d601b43a3248256b47061f010c0501bf0205000000148a04bb370005090164b209fd0403008908001702a701259005b40403008901ef02397201ab4101900182336b4101bb6c2423020e05022000072f01e50201b2402501ec3302b03942040101010c0501e302029a7901aa4b2501c23e67315e25010c050400000304072d00065201cf025f5003d50501e0400401080502000002aa018002d706554836130800000004040800000001c7020187541b30114f02985048310a0501c502019d6a7701a501ab434d31080501c1020500000107008101bb0201a721019701920c1501ac18164a481404010e05020000019f0203a14f01852b303c01b4481830151308010e05019d02030000019902070187785d01c047194276090a0501970238018401dc120960053f745048280402010210050400000191020101b6001e010106190105110115abcb8bd82eb6c60403008903040e00050101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block32 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],99,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block11 (.cons rankEightOnceFiveonlycomponent_38Block12 (.nil)))
-      19 216 0xb83d3cb0dbbfb8d0bfe898b0eb6b0cd043c9406fa040300890304041c000701910146b2ccdf20e4818119a18bbb0354b9089f1100075e0108c9e71ddc050006520103040304070001850201000002a501a704a2191d67015e24010a1a00054b01040100050f01018302010000010700810a00082f010fceaff8d309c6c9badf01f4c1f293031caf9c36871500070e0102f0e5ec01c2f3040300890000000e00073901082b0109d3bff52da4d0a502078e991bca04040089120005150104cdafd78e16999104040089030406000304061300060101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block33 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨89,2,true⟩,⟨97,1,false⟩],123,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 250 0x3040304010400810800093801e704010300072e01df040100000f03dd6701b811020637028d02b212010c16000710010c0101052901c9040100001801ea7001eb726701d701b448250a14000635010600810300055601c10100065601c001000601aa010304080001c601853f01de01a60196026c02f12d10030c00001900065e01cc12028c03b001fa074201de24010a0f000a0101105401af0100061101ae040200000107008102a90b00064301a8040200002601cd01d61e4e2501a15a3612172f01020e170005150101aa019f2f554102c46c0e164701010c10000e010100029903000508010298040200000304000001cf020100001000
-      (by decide) ⟨61, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block34 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨89,2,true⟩,⟨97,1,false⟩],123,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 216 0x862010622010de302000801cc0102855502936001cb372f01af240a02010c00000014000636010e01cd32018a18019101ff0a02010a0f001301010a7c0109bf02000614010304008004000868010bc904010400050701d90100061301d801000a4b0108b3020005080108b20402040008460107f30200062501f2040200006406951d2d2f2701a8080e030a000000150008130107bf020300050e01be0402030008140103040791040106000519018001000701010005e5030005080105e4040300050b010000000002fd020000030402fc040200001100
-      (by decide) ⟨61, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block35 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨89,2,true⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 191 0x43f022205d701c53001b101ff6c24010c11000a3901cf010006018001522d019503de643e5c45028f040e2202010e000014000a4b0104008103000672010b4701bf020100005d0503d5424020790281061000054a0101070081000003d001db56019001831168019035611e010c1800050d010835010d3901bb010006390102ce5119018201bb6c3c2301010a0e000601010908010106008103040807000d110101ad020104000f0101006f02311808018b2d30230e080502000000001300
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block36 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨89,2,true⟩],99,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 472 0x2cbb06df0500062a012893b32ab9f7021eab05be0404008901cb92fae301fad4b0e7028494d59b030197da0ca22400090e010fb49a2c9e05000618010602b0010501e2010ceee7cc0397ea07000832010f9abaa11da7dc9d0cb6f9e5030195f90af012000618011ee58fb938a3d6a14e8ad5bd0305edde1811000601cb0107060103040304070500066a01f502673e5c01c160392760576302050c0501f10201b6028b3c28560a0477018d0c0c48482f0101100501ef020500000304010600810000000001ed0201cf039a2b0e01be1501f301900a320c010c0501e902425f02a40d01cf028209270190010a050400000106008101db0201000004cfc1db76a6df0288cef3033ca907de7f00050a0102add011a60403008909000a01010801c9010abfb9ac970b90c395ab06dee9a48f0332afdf47a91500075901ddeac3830d84969dc719ca86a69b0301fbeedb019fbf16000a150100000001a7a0c2e10bbebb0b0008660103041ed8bbd714d784f12fe1b8cf036ef409ad1300073d010ba1e621dd0500063101078fde9b09e1b7ff0aa4fd93030298c40ef0040300890af0b6e2fb1195ffd79717b6f9b88b0325a1853dac2b00070e0103e4adc301dd96070009100140aa85fe078ff8040300890b00070101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block37 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨89,1,false⟩],91,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block36 (.cons rankEightOnceFiveonlycomponent_38Block35 (.cons rankEightOnceFiveonlycomponent_38Block34 (.cons rankEightOnceFiveonlycomponent_38Block33 (.nil)))))
-      21 178 0x1fe5b4fd36e2d7a1020e898b24f8040400890304060001d53401a001d0096c24010822000526012f673301af02b2038b181308000000280189038502a20302c4323a3601970b010c21000601010e4e019f0201ab3d6a18472301da0a02010a05019d02031400053501a003ac050f696a01c92d05050c00071a010504010304080041384a173a60201048190a0f00050101081901019302010000030408000609017b02010300070101050401030406000400
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block38 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      17 277 0x1cd02010400061b0101c702666b3d1f4a01810a048c22030a0501c5130006390107005c01db3b3110038e5201bd22012424420501011016000901b30101b5021a3d1901a101db5401dd12250d0a0501b3020316000b019501b10201ac0148770191180501a01b30240b01010e0501ad0203000039019f246c01af26420187144601fe2248010e0000006e01b72e01e43101c7125701c924121224250e00000001050081004c00064301a702121c01a176018270781e423016030c05020000018f020100005c4102a401a2080285011212010a0000006502c83e05a733232501080000000304083d00051901018b022d1b554156281d019433490a05018902031400180101001be3d7ae04d7a20403008900000e00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block39 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block38 (.nil))
-      17 146 0x606010304030407000106008101bd0c00055501b70202f72001846401a17a0161080501b5022f01018201d76e050702ac243d0a0501b30205000002bb03bf3501cb55029902a32908000000010700813c00050e01ad0201000003040808000623019302010000018f0201090014010105100101d194990191ac070006110100000002e98fefd910f0d90403008900001100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block40 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 260 0x51501c7040103000a150102b50200061f01b4040203000501db010501d70103040803000701d301028f02000624018e0402000008019a029e02a0180c741c331612000a28010283020005080102820402000003040800792e51019b02db4701976c48250a18000b018e01030401ef0401000001c3022d0801b46433526e3b490d0a0501c1024c0b200c562123320c30181830010e0501bf0205000001b90273324a470187080f092f020a0501b54300051401af021b6112561b03018d01080501ad020300120005240101ab0268019b080f31470601bb2e1a18010c05020000019f02010000030407000107008124002001010001bbe4b4fb0c968c0403008900000f00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block41 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨83,2,false⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 330 0x1101c2677a606c0e1901f90f393611020e000000047a1301bc02981801913b0c161a18181817021000002a00073101262f01af4e6b0f14494823010c00055e0104fa231601a50e5b7f595a2d2d4845020101101300074a01030402000000024f01a604c601e901d301c60a08010a16000c0101071f010295040100005d02ae76018902ab0d018d01936c5a12010c00001a00075c01010600810000000001ff020000030401fe0402000001cf020100006375381b059401805636141201ea010c002c00090601070081000001c50201000001b9020100000388687201d02202c42701d503130a00000003040800000001b5023701b8175d6f6c02018a04010a0502000001a90202d74201f703a301c61a640654130a0501a7020300000304070001a50201985b02864701840c41500805026b000b01010a13012e87f14cbd040300890900090101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block42 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨83,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 284 0x506010501ae010700018c1d4e26029601d8028c3e240f000501cb015e03d0634673650e01a6754b0c010c0000004148029c01b378783f67340a0c6060240a010101120028000501c1010000000300056401e1136931019b01f601ae01823801b422030c000000010317000608010648010b4601b30401000002a701a8029d6b2401256b0d7a096c12126c6c42040102141d000523010700000002a5020700051801a40402000003040304010600810d00083e010304028b0401000001d70201000001cd02010000029a04876216018331303c60010a00000001fb01e407291b0c1b028e0c018448310c3600091d0101bf020100000304008003040400030401a902010000001700121b0102dae812c6040300890900110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block43 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block40 (.nil))
-      21 319 0x50e01dd0100080e01051201c70401000003040708000547010524019d0401000002a8393d01a804d3019b0a03830813000902830102910200052a010290040200001c4502a4656b01da019001902a01ae23260c18000c5901fb01000501b20101fa0402000001c90210019102865501cb600b01241818010c0501c7020402c305400e0101cf5d213d3d0d18010e0501c5020500007a0386018301f12f7e45394403252423020e004800064c010000000001c1023e582b02d3055b01ba0402010a0501bf02030000162404fe660103902524481f29010c00000003040800000001b5022502c70d01e4090e7603080501b3020300000107008101b102213102e9086001b30d262248240d0c0502000003040304070001a1026801ca0102dd3c01bf0c0408010a05027b00240101000b85f48702f9f204030089000000001000
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block44 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      27 346 0x3bac80cd1ab4ccb513e9c1fd0332da06a91100050a0120f0eb39d00403008909000901d7010901cf013203e1036801ea0298081302be070e00080189010b3201bb0100050e010600810300052401ab0100052401ad02b901a201a91e3002ea019321160f000c01de01030402910401000001d9022001ae01b7532b01b26c01fc02010a0501d31d00054c01cd0216019444029b018f01b52f3d18480c010c0502000001e001b36c7f2301fb5d03c012010a00270006220105018b01c10201d50457114c6818540123220248010e0501bf1500052f0107008101bd02010000030400800304070001ab02242b01a00294018701992431170c3c4602010e0501a70203000001e13801dd028e2b0c2e3c03e7019011020c000000251401cd03c54901a2028e028e5a130a00000001ae0579130401901e02028002a10a65000b0f0101a3020104002801010004aefea001edcd04030089000000001000
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block45 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block44 (.nil))
-      15 159 0x3040006c9e219e2080005018501090801030400800304070001dc0293018501ae01e91a5225081600070a010b4501d7040100000104008102c5020c00053401c404020000114001cd04c701ad5333215701d90a000000407345100c03d901c803e201e40d0a26000b2601030402a504010000001bb6059b0d00050a0101898e0bd40403008909000d0101060f016fe6866aa1040300890900050101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block46 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 164 0x39b20896040300890304030400029efe12a313000d7b011d92e741f30403008909000735010191970cff0500082301428fa4c7438fb7b30db6a4d7031dde05f11100050a0113a48935cc05000d4a0105d5f31d88050008240107c4d5b307c5cfaf03c2d7eb03019fb00d931200050a0167ac9477ed05000714010611010b91c3ed03b09107000519010507010304000000000009cbe995b11f90900403008900001500
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block47 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block39 (.nil))
-      21 246 0x3040004eecd169508000501e20107060103040304070001c9020902f60e5d3a02bc02c56308010a0501c70201ac01996b0197461f029002c80c010a0501c52e00052c01c302131a01ff03c73001900e02b502010a0501c10204a95c4a2430031c01be3c2b48250c0501bf2700053001b70201fb02a6380f01d30124115b02b80c010c0501b5020f029c01a50f02e81901a51a721e48010c0501b302050000019b0201000001970202967b0e02a760019b3a0f4816324601020e05019502030000018f02015500180101050e0152d8ad5bb1050009100108b2fcd202c9c00700081101002ffb8deaf745cce404030089000000001100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block48 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨83,1,false⟩,⟨97,1,false⟩],195,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 193 0x2602bb02c101881e50302461190a0000001301c5155e021e01ab03b012070a00000002ab3c2d03a65f47180f0800000001be737d02931828105501c85320010c40000d580102fb0c22029d02931f360a0e010a0000001803fe01c401da7b019c01b419081f00051c0106270168018b2001c2039602e85d03150101020c110005480104000107008100000304080b000d2c0101df020300052901de040200003b4701bd01c4147303a9483414361101010e17000e010100030401d5040100000900
-      (by decide) ⟨97, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block49 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],219,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      9 193 0x18d01ad3402ba190c196c051c5624483c0a01010112000000152a03ab43019d024602ea632b02010c0000000701867902ba1601b63a0a01a03900055b01592701e83d01800a51605e023f020c000000019d2f019a019101a63946331e000d740105040103040803000558010a5b01030401e30401000001b701d401b82449523d6a02010a000000019903da0f777e01bc6c0124000a2c013601f56e02a95e018101b4195322064466050101101500070e010106008103040807000c0101000100
-      (by decide) ⟨109, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block50 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],119,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block48 (.cons rankEightOnceFiveonlycomponent_38Block49 (.nil)))
-      14 301 0x304090801da02cd049a5201eb0901830d6c250c0000007d018101805012094f1e4c01be48482c020102102b000506010701f7010e029901fb0401000006210103e102824d02d56408000000028d47018d7a01c20f07755948484601020e00000003d50501a101c601d72102a101c8060d0a00000002ee60580a019e49019703a0231902030c00000001b70278332d0803a82803885d000d019e010508010500810300050f01f10100060f01f004020000000001db020a0005018c01da040200000a0a071001c7697719400f00053f0101ae296604150305018b122a0c0d0005120165210634011701d8220e01c030010c0f000d3b014901b52901d47905610601d80c000a20010504010304080001d501b37102a2520e01981e06010a130018010100030401c3040100000900
-      (by decide) ⟨59, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block51 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block50 (.nil))
-      15 270 0x2f361b490453560a3028080b000538010823440301c4112418080448200468020101011200000013525a1701bb32100c6c250a0000003501eb106d0f01811f1d070401010c35000b3c01019b2c371e0d303f30180a000525011d0d01a4019e3c02aa3249090203e1040c00000002018e2d01dd4906424102ef20001055018f07323001a56141010800000001df5b01d91d1402864e22121900052c01687617029379180804660a682004482401101200091701053b297602b92d01e501dd31010a0e000f18010304080003040807001146017f040100000c0302ea481813041918190a0000000801df6b01f316785312090a0a0000005b5e635f2c4b7703082d0016010100030477040100000800
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block52 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],163,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 184 0x3001023010513013201a36c0199018012190119530d000654010c018e013901ba794d019902c233792a70360e00054d011101c74502ad05018e0183117f010a0000002f445f01c402b41b018801be0800000027029601ce7d254c3201902c050a30000c5601850f02b7175e0f6e186c0a02010c0e00070101051e01ce0103876c2e01d4122a0636019f040c000000001400081001050401030408000106008108001101010001b3020000030401b2040200000e00
-      (by decide) ⟨81, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block53 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨83,1,false⟩,⟨97,1,false⟩],381,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 200 0x30402fc70590701c524487b2501a401d8010c13000e5b01a3040100007b0b049201ab11573401080000001002c202b6306c01f6605702020a000000261402961b04cd206020140d30000a180101900186040c32181a01f04801910e00133b0191040100003f02a101d93a0a480180043a1a182f01010e17000512015e562a01ab02811f240b01010a0d00080101092e01038b0401000002bb3a4e16230c200201010a1200061501ad2202c60196142e781204030a0d0006010105040103040803000c0101000100
-      (by decide) ⟨190, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block54 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨83,1,false⟩,⟨97,1,false⟩],347,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 176 0x30400000400050801870100053d010403040804000a4701ff01d6461d018c250c4818210f1817020e1100130101053101f30401000003876301915d6f2f1656111201010c140009370101070081040008260102ed020000030402ec04020000028330110d0187742a06180c0a0101010e0000000022000d2f014c5b0664028d5703013c0b01010c0e00051401018f02950a01ed1201a4017e12010a0000000013000504010304080300100101000100
-      (by decide) ⟨173, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block55 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],423,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 273 0x304030401030081080005430199040100000803ec016a164c3401e01c313360201806031000000001a802ac01c501f201f01601a03208010a2c000f01ea01048b0200054401048a040200001004a55f6b666f047d4f0a0201130006470101fc01db01c503926c6c3438163218084c1e2a4602011217000e01b401ff0100062d01fe040200003301b802ed01c37401c7774e0864160f0c160007019101095801f50100060801f404020300057a010408000564018703261f4814641004043030280602011200000001bc02a55b0851029c5b091d3908030c0000002804e12a019501d847446d242868050c3d000c2f01a2028d0a600298043d0740051b1808010e11001c010100030403db040100000900
-      (by decide) ⟨211, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block56 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨83,1,false⟩,⟨97,1,false⟩],347,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block54 (.cons rankEightOnceFiveonlycomponent_38Block53 (.nil)))
-      14 182 0x3040e02c4472902a26d084a1a610a0010000501bf010003a66f01e203530188019501ab0e00092b0103008103000f018701b3040100002a675a01c42602bb0801ae0c0d0a130005120101b04802da0302b825220192080d00075a010b4e01ad020200054901ac040200005d018903c34c019001dd100708000000150005060104030408000399540134420c1001a00b01e548090c1500160101000304039904010000000002fd020000030402fc0402000000001a00
-      (by decide) ⟨173, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block57 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],135,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block52 (.nil))
-      17 205 0x2a483603011c5008040410200c020102100000001a4d15303123080b29220e1f00056f01332b01aa08303e2e0e0900060e011d5b302a4e114f540c010a0b000b64013c481520041c040b01080414101f01011000000040400701eb0b3c1b4b06010a20000939010402fa082d0d0818540c010a000000019501b22a18051430540636301c000512016d01c8028b521c091c08242424010c0f000d310101bc0817038901c10c6c028e2d3f01a2010c12000a0101050401030408030012010100030401a304010000030400000d00
-      (by decide) ⟨67, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block58 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,2,true⟩,⟨17,1,true⟩,⟨43,1,true⟩,⟨83,1,false⟩,⟨97,1,false⟩],1485,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 212 0x601b40100800200060c0124df02000a7501238702000612010a0182011cc102000801820100001f930400050f011f920200063a011df70200052b011df60402000001cb2f101d134001c9371e6240010c150007250108380119830200052501198204020400060c0116890200060c01050f01f90100065d0115ab0200052b0115aa04020400050101073e0112db04010000030400800304080d000735010edf02000003040ede04020000028a018e58500c0186012d0a3d01010c1d00050801080100050b0103040ddf04010600070101000100
-      (by decide) ⟨742, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block59 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],135,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block58 (.nil))
-      15 182 0x6100107040180030403000a670135eb0200051f0135ea041af90500051f011af5040400000600081d01478f0200051d01478e0423d1050005480123c70404040005600180000034e10500052b0134e004020400070c01e104010300082d0123ad040100000600081d011eed02000535011eec040fbb05000518010fb6040404000701010003040bcd0405e70800051d0105e60403000003040000000004810200000304048004028102010003040280040400002300
-      (by decide) ⟨67, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block60 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block51 (.cons rankEightOnceFiveonlycomponent_38Block59 (.cons rankEightOnceFiveonlycomponent_38Block57 (.cons rankEightOnceFiveonlycomponent_38Block56 (.cons rankEightOnceFiveonlycomponent_38Block55 (.nil))))))
-      18 241 0x304030416240403c203b441010281080000001c01f80197029001cc62304a18010a22000506010701840107008103000f4401cd04010300055301800100072201c304010000038a1363641401a524066402605e02010e16000c1201bb04010004000d690103a704010000000002db0a0005080102da040300050901000001f1020500050e01f0040203000a3b01018704010000010400814d7b7810019e08620190180b01010c0000004b01c74f012d6c240c09696c2d39030202100000003100102a010105008103a455018b1102cb5501c60f03010a000000010600811a0007010105040103040803000a0101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block61 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨89,2,true⟩],137,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 332 0x3040200070a01bf04010300075e01a904010300054601b0733c01db64018f0b2b6c0b000501f6010801f35e5301805433254618260d0e000b4e0101dc028f01de0189120a01980555123636320430050212170006680105008103000d0180019901000501bd01fc01902f7a2701ba01b60704951e050210000a01ba0102a1020300055801a0040200004c02f17827028b0191018601801003140006700153261c02891302aa205802b20402010c1000060189018518564f6e481201ea48242103192d0102101200060101103d0191040100005f630f0190160197028301f001992403010c1700052001080001be4703f157018c1201a06606010a11000d2401030402810401000001896c7301d1761d0a32274c02010c17000e01010001f502661966018907114749182f01010c0501f1020b480f01c90a26180701a10b0d1601020e0501ef020500002e00
-      (by decide) ⟨68, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block62 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨89,2,true⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block61 (.nil))
-      13 89 0x82f010c55016c01b3345f7a01ed1c0601d805072a3636360110000000010400811b000701010a2e01930201000000002248483e018d1501882422030a14000710010304030408000304080900080101000189020100000700
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block63 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨89,2,true⟩],157,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 221 0x30402000801ef0107ad020005080107ac04020400074601800904e11f4d1701ee3201836d310e00066a016e01e202f20190550187142a019630530e0c1200060101104d01f501000601aa010304020006340105cb02000613010b7d0105b3020300052301b2040200002a3f019c67029e3c01993f0a1100113a0105890401040008270104f50200063401f4010006340101a701b2019001ec3012060c01e2030a00000013000d2301db0401000004cb020800051601ca04020300051601800100060101060e01049d04010000030400000000030402bf040100001400
-      (by decide) ⟨78, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block64 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨89,2,true⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block63 (.nil))
-      17 194 0x60801090c01c7040103000e018e01019202c0442104ae0194130136010a0f0012018b01e70202963002803d4b3f0a03080501e5023801a5784f4a0192487816030a0501e30205000058019f01835b300196586d773c25010c35000c4a01db0201000000002476070b364b01874929100e070c15000e010106040104080003990201870180512a2107080f000b0101072901c50201d9500c2b0f27240a02010a0501c1020701fb1d400648150408050400000304220005010100019d020100000700
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block65 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩,⟨89,4,false⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 86 0x100080c0102c10201000006000628010b0e01c50100060e010722019d0201000003040080030400800d000a31010800000004000712018902010300050a01030100080a010104008104000e010100030407000500
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block66 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩],91,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block60 (.cons rankEightOnceFiveonlycomponent_38Block47 (.cons rankEightOnceFiveonlycomponent_38Block46 (.cons rankEightOnceFiveonlycomponent_38Block45 (.cons rankEightOnceFiveonlycomponent_38Block43 (.cons rankEightOnceFiveonlycomponent_38Block41 (.cons rankEightOnceFiveonlycomponent_38Block42 (.nil))))))))
-      21 145 0x29ae48101a8ff0800057b01071401051701e50401030006170103040200053e01cf0100063e01ce0402000536010700310220018d6803b04f01b424018d251412010e0000003103ac3d372901d801840d0824000b160102a3020000030402a204020b000b310125c7a49805b8e6040300890b00081b0105110118f8ab84b432989b0403008903040e000d0101000100
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block67 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨83,1,false⟩],85,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block66 (.cons rankEightOnceFiveonlycomponent_38Block65 (.cons rankEightOnceFiveonlycomponent_38Block64 (.cons rankEightOnceFiveonlycomponent_38Block62 (.nil)))))
-      18 141 0x6a021f7e465c0301d524250a0000001c01a55401ca312501c520043601010c21000b5201044f7f23017d1e725e0f0a0b000d3501166902bb01935001985c6e01d7020a00000037523303b01601b901ab30064f05057f010e2400070b0101070081040008010108180169022250018e510b0a081c0c010a0502100007010105040103040700000000000800
-      (by decide) ⟨42, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block68 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨79,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      17 133 0x1271317f048a120188504848202701010e1100076a0101070081000001e30203bc6a26675f171a01080501df020300001a000f0a01081401074001040407000405000506010930019b0200000304019a040200000584277701f30a019f2f0a08000000030408000000019523000c0e01018f020100050005040103040703001a0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block69 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 214 0x50601054501070001d502018704d209315f18611760010a0501d30203000001cd02011f01e30380322e01ac042d6738050c0502000047048104ee02d72866060501010a3e000501890103040600000500085b01c10202b77f018460660a019818371110090c0501bf020300003c4d0288019002fb1c01971202a046262e3806241e05021200000001050081380006260101a30200080c010000019d02010000030408000107008100000195020116001b01010003040deff6bd8d0ea8e0f9e9020cf6c9249004030089030404000304040000002100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block70 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨79,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 105 0x28302261702ab02ad07030201080502810203000015000f0a01081001084401053e0103040700059401cc700202c621611e019c5a12010c1500050801080100052601030401a70401000001a30a00080a01019b020100000304070003040404070f001c0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block71 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block70 (.nil))
-      19 139 0x30412ecc6c71cfaa6fb0226bd05c1040300890304040003040400001c00060601054901070003040000030401e50401000001dd0201000001cf02019b02850663286901922401d401d00c01280005180101ad0203cd0c03831d450a375d01b4028d7f250c050200170009060103040600030404040609002101010008e9b3c802d1de0403008900000e00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block72 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨79,2,false⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      17 251 0x2e019e656602be363c6f243312010c0f0005190111486e18185a526c4201f01248242424220102121400092d01029902000003040298040200000107008101dd0201000012029c02e714040b37147e6d0a24000a019901d10201000001bf2901c53202e06e06360c070a1300083701c5021a251a1202f17c7801080501c10201e401944005187729130c010a0501bf0205000003e20901e4144b245a13082f00084701c10201ed2b056f0181583801080501bf0203000001b1160006320107010005340101bb018104b410150461070800000009018b01b755500f01d86d081b0009180101ad020100000304030406000304070f001c0101000100
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block73 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨79,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      19 75 0x650011c0e010c3401103c01081801053d01d50401000004040700090c010b1601061201040407000405000508010080030407000304070001a9020000030401a804021500230101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block74 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      22 385 0x506010702a50101804d0e028a01d54801f01e01a27020010c1200074e010601d10101a308410443029001a001845424220101010e13000d029e0102db0200063601da0100053601fa0c03b50b02a85948486903361101010e0000000015000701dc0100000200050d01c70401000002a9070005110102a8020005110106008101e7020000030401e60402000001db02061a01f44f540c76019e0c42061830181702100502000001cb025e01bb1f3560020a0d0181330a0501c7020803c360057c03240c030948482e0101011005040000018702a1356802d61701c601902b6203010c00000004040800000001c702028701860a6001a80c1136020b1830240a0102100501c5026801fb018130561931018e61010a0504019a00082c0102954a01fa01922501aa2b12126c6c4502020e0000000304080001070081000001b30201000003040304072b0026010100059c88bd06f5a9d90226d905c30403008924e9ea9b87dd2796a48caff90257b0f55df804030089030404000304040000003200
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block75 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨79,2,false⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 202 0xa250104040803000b200102cf020300051e01ce04020007018a010800030404000e019f01030402ad040500054f010801000501860101ed024301bf46019f3401a8302026030a05021300072201e1023301c648282048300c3c1818081c0802010101120501df020300000107008101d10201000001cd02012b00091d01b70201fa655e0e01fd08440e3e01840c010c0502000003040304070001a9020182344b5e01ac01900190540c310a0501a7020333001301010a130132ec8750ad040300890900090101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block76 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block75 (.nil))
-      13 263 0x806010601a10106019f0100000200051701fb040100040005018d0106730102e50200061101e40402030006018a0102c1020006019201c00402030005550102fee913be0403008909000801010a7c0119b4adf0ad058abcb0890211f203e00f00081601499ea6e5588a93e10203bfb212e40e000a01970104010006019301052001030403cb0401000700090a010600030407000304030408000304000001060081140008130102e3020000030402e2090007550105500101fdedd502daa1910201cef00ce30403008932f6c3e7efcd4efdf592aea90228b3f33ff02400081c010184af8a988502a2d485ce810207f291d302bfb4040300890304020003040200000000002400
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block77 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨79,1,true⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      22 184 0xc0a01110187010c019f01a44330063202038c483c0b01010c0e000701a30101f1020300057201f00402000001e7022d01ac292f6a01d70302c5080501e50201b41301be3e019a363612362403212422010210050400003000094901d5023901d501028804303a7a2401d90a05021200051801071401040407000404070001bd020100000e000814010000030401b9040100000304030407000304070001ab021b62207509019101c362080501a702032700290101000100
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block78 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨79,2,false⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      19 246 0x1d1292203c001d901cf3e4b01c32e08010c12000508010404060300065a010600810300060101052d01ef0100054c01ef5b01fb02bb02018001df1401e62412010c001300050191010601000601890102c9020000030402c804020000603c01d101d82c1002f506081900090101050e01f904010300085501030401eb0401000001db020195029e0c038138240c245a7f0a0502000001d5027c4201910502a24124483c0a02010c0501d3020334000827016b028903804e029501a201eb3239010a000000010700810000000001bf0201000003040304070001af02394103c61f2901d86d2c1b250a0501ad02033c00230101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block79 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block77 (.cons rankEightOnceFiveonlycomponent_38Block78 (.nil)))
-      14 232 0x304030404000601ad010201000e01ad01080c01b30100060c01056f019504010300050701e7010005080102e602000601cb01000197ac0ca0040300890a000701010d01900101a39db5bee701b6e09dc8bb0278a309de110008170104dac5aacf78c188c30217bef630da0f00062401020003040205000946016af7c6c5d771f5f5eaab0202848e0ea9040300890304040003040400001d00060601051e01070001ec394b7e7d01a201c001f0307236365a130e150008100104060200090101051501870401000400091d0103e5020005080103e404020005000504010304070300080101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block80 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,3,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨79,1,false⟩],151,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 190 0x30402918eb6c2950290ded3c0d1022ac9079c13000601b101040003040400000008000507018f0100050801158e040204000637010600030404000c018e010a4e010080020006460101b28b0459870201000304598504030000030403040700030401a102dd5242390202e401c0302010010c2a000712010fe10200051b010fe00402040008360103040ee5040100000c9f0a000508010c9e040200000304070075d9bdc90198a989f50206dafb22890403008903041f00150101000100
-      (by decide) ⟨75, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block81 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block80 (.nil))
-      16 141 0x30403040400062a01070003040400070182010c5e011d87fd43c604030089090007100104030404000304020800075201038ce7f6ee8501ecceeecb810213d704f41100091701828cdffd4d9c93990203ec9718c804030089030402000304021900070101061801a4e3c303baf80600051901050701030400000000000a89fed8f31ff3df0403008900001500
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block82 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block71 (.cons rankEightOnceFiveonlycomponent_38Block69 (.cons rankEightOnceFiveonlycomponent_38Block68 (.nil))))
-      21 339 0x5060107029a0101cd0201cc4831027d019101d72404010a0501c71400057201a00503aa0d3b1a0a6f6301df0a0000005902c2766401b17c1704203612010c1f00066001055a01040408030005018e0101c5025c616661100185613b3030181601020e0501c1020a4869537101901d0618490a0504000001bb02473101a73221029b01bb0c0c010a0501b50203000001f10182762d02f96f0d5f6c010a000000030408000000019d020100000199021a024601ce527d018b0a56010a050197022802cf0c7f01019a01950b01010a05019502050000019102010189001401010d770102fbb4a99a11a6dc040300890c00055e0132b1f9bcc047abc40403008900000304100006460102b0f59fd57c90fcc902f4f2e7bf01c08ec4b30432e6ed47d0040300890304040003040400000069020f018d1502c6122b4872366339070c0502003b0005040103040703000c0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block83 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨97,1,false⟩],129,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 244 0x87c0102a90200064c01a80100084c010501cc01ef0c066c3d3c019e01990a028c523c0b020e00000001d95503e5605d02e30c0c020722000660010e01a70102990200066801980402000005000c01ad0101fb020006019001fa010006019001030401060400086b010537018b0401000003964402967e1839018b7401a8010a0000160005040103040803000601010504010304040000000281080005410102800402000002a64727606b1501e00d10000c0a0100000106008103040800010700810e0009010107210101f5020300051c01f40402000003040080030403040600030406120006010100030401dd040100000900
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block84 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 176 0x40300053f010401000b0187011c03a0442022470608000d01ad010a6401010500810000000700070e0106040106000200084401594c74233904562b2717010b00056b01038b018f0187031601ae2b020800000003470301e8165154018516010a1d00070a01060100050e010304030408000304080900093501711b7515028f230801ad24250a000000010700810304040000005501da01997c390b018e01b601d80f0c010c2c001a0101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block85 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨79,1,false⟩,⟨97,1,false⟩],437,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 165 0x3040304000500082a01d3040103000964010004b30201050005140107018201040100066001065e019f0100076a01c302c35c1d17154b31080a0005110102b90c420f0347601818010a0c0009010106350104970203000524019604020000050006040100800200062801000003fd020500061a01050c0104950401000000000800051901f90401000400050401030402000000000003ed020000030403ec040200001500
-      (by decide) ⟨218, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block86 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨79,1,false⟩,⟨97,1,false⟩],437,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 210 0x3040304040006410105fb020300052a01fa010006018e01030403043801bf01a6093701be1f028318091200070196010a1601b104010004000504010304020300097e0105990200077e0103881d4304a7101001a4019e030a0e0007600106530105830201f2480a56019201b7372901bf090a050581020300180005040103040400000004ff0800065101fe040200054901072201f10100052201f01a4f01ed7c14019001fd21030a0e00090101052101dd040100040005040103040803000c01010004b9020000030404b8040200000e00
-      (by decide) ⟨218, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block87 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block86 (.cons rankEightOnceFiveonlycomponent_38Block85 (.nil)))
-      16 221 0x801010d01da0105e50200051b0105e40402f5020100030402f204040e00060180010485020300052601840100080180010304000003e1023d01a70a26019c480401a5080503df02030019000504010304040300083d01dd0100053d01ef0100060f01ee04020300052601d70100060d01d60100053201cb020200051401ca040203000a010106210103b5040300072901029902000508010298040204000508018000000300061001000100062201bb0100060a0100000197020100000800060601030406000304060000000000019302000003040192040200001900
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block88 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩],99,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block82 (.cons rankEightOnceFiveonlycomponent_38Block81 (.cons rankEightOnceFiveonlycomponent_38Block79 (.cons rankEightOnceFiveonlycomponent_38Block76 (.cons rankEightOnceFiveonlycomponent_38Block74 (.cons rankEightOnceFiveonlycomponent_38Block73 (.cons rankEightOnceFiveonlycomponent_38Block72 (.nil))))))))
-      21 125 0x39b02000644019a0402000400080e010534010601000504010304070023018e01b16c2448755a01982523020c140009270102c5020300052801c4040200000304030408003b04c47001db330b2701081600111a0102b3040104000b0101091d01030400000001d4a3b7910cf8cc040300890304061400080101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block89 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨89,2,true⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 178 0xe01b901199502000508011994040200000600060201030402000601010654010af104030005018601060a01080801061f010200030402050005370107f30200061d01f20402030006590100800304040003040400000007b5020f00050a01b40402000000000304079704010d0005010105380106a3020005080106a2020007110100038d0204000514018c0402000003040080000001b302010000030403040600030406000000000001ad020100002500
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block90 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨89,2,true⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block89 (.nil))
-      14 170 0x3f401ab0c01c72301a1634601b4180c010c120005090101040200063e01051e018b0100061601040100063a01081401d301000828010304040300081401dd0100061401010700810400091801c7040100000500091c010745010304029f040100000304008003040304060003040600000001951a00063001150c30394d02c20c0d0800000039462619460d192c150c064848460102100000002100080b017102010300070101000100
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block91 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨83,1,false⟩],87,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 210 0x304020006620104db0200061901da010008190108018801049d0200050801049c04020005000701cb01071701b90100060801b8040203000d2d01ed0100060801ec0100062d01063d01040100082901c904010004000501850106480103c30200062b01c20100062b01080100050101051901bf04010004000504010304070300062101a5010005080103a404020400062601093f01092b0102e50401b3020100030401b2040300000304008001b7020118000c0101051201060601030406000304060000000000030401a5040100001400
-      (by decide) ⟨43, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block92 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨83,1,false⟩],197,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 235 0x701010b01d00101c4f1030005260101c4f00462050006250162b8040400000600062301040100074b0140ef020005750140ee0420b90500051e0120b702000601ab01053e01072c0132e50419b3050005018d0119b204030400063201062e0102000200062a01020000000400067901198504010400072b0105690123e5040104000c30010400000014050006360114e0020006150103040600000013890800050801138804020400052b0180030407000304070800080101000de102000003040de00406f10d0005180106f0040400000304000000000304049d04028f0201000304028e040300001e00
-      (by decide) ⟨98, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block93 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩,⟨83,1,false⟩],87,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block91 (.nil))
-      14 150 0x37140467550e3e4908000000019267475d018e0e70130817000b5a013110011e01bc3427095f020b00050f01851e320e5045022401010a00000001a328051f125a1e01960202c101010c1e000742010304070300071701164d01ce01ae2a1901bf01d001bc250a1000130101080b01790401000400051d0103040800000059020100000b000606010304060003040600000000000c00
-      (by decide) ⟨43, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block94 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨79,1,false⟩],85,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block88 (.cons rankEightOnceFiveonlycomponent_38Block87 (.cons rankEightOnceFiveonlycomponent_38Block84 (.cons rankEightOnceFiveonlycomponent_38Block83 (.cons rankEightOnceFiveonlycomponent_38Block90 (.nil))))))
-      18 100 0x304020500054a010304020300066901070101055c01075e019502010300102b0171020103000701010b0401070003040080000008000e38010102008104000b260106060103040600030406000000018102000003040180040215000d0101000100
-      (by decide) ⟨42, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block95 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 207 0x7701000709010a23016f0215457566631c56200402a10a05021000195d014d3001954301b41e45510f3933160c0f000c5b017101a36801c95d5a430308000000410296761e06083807190c6c4701010e1e00085d010d5b017501000c790173026a462201f501a84a0d2526010a0f000c4d0101c6123b1336780c436501a30a000000235601a25801b63624126220018c010c20000510010800000000050009330103047302380203ab0b03512d050805021000051101070d0100807102010006000504010304070300080101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block96 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 198 0x5c6502c820451c482f121e16030c0000000f02b3354f180901b8100e230a1e000a01930107008103000f5001dd0100051701b70100067b01b604020300073901af01000539019e01c72001d201d82001e41c24010a0000004063029d1a12750c02a30c0d0a1f000f0101053801a504010000019201eb090c01aa019645310c12000511010a461f029f01c22702a3483c0d0a0e000b320101a30200051b0101a20402000001990201d601ba2f05077801ad440805020018000504010304070300160101000100
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block97 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,2,false⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 283 0x53501a70402000702a70102920c3111029b535a126e6a4824242423021013000737010a3101028502000003040284040200003501a92601a3028d6c592835018e48250c1e00051201030408000400066e01091201f904010300063801082e0101e7040100005b6501a43a02da028f01a201b301b4260a1700060101067901bd0201000000060009670101b50201ba2601a501910c612f301b1401240a010101100501b31a00051c0107008101ab0201d3020e1c40019e01c82844050a0501a7170005460188018f3c01e401850b4c01d66a4824250c0000002403b4018d01b8090c064c02f6010a000000030408290005250101a702731c018302853e3a630948010a0501a302030000019d0201000003040720001e0101000100
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block98 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,1,true⟩],107,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 300 0x181018701ca019a3060193512010a0000000280413a01eb05a50e220c480d0a0000003f466003a35401b178512d00070e010c6001095c010285040100004001cd0380755c14520117019001010c1600070a010304040300092d01055b01fb020200052801fa0402000001957b1d1201a11f01d71201a53003010c00001800094c01000100051c0101e7040100000702eb421e0b01d701fe02b3350444310c17000526010606010636010000000001bd020100000802c179038b563531310800000003040800000001b5021201fe01b31201ac53060501b32e00051c0107008101ab02070e7d400d3101ae5b49600e030c0501a70203000001a9024d294c100502ac060501a70201ab40127e019b5401512f010a0501a302050000019d0201000003040747001a0101000100
-      (by decide) ⟨53, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block99 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      23 408 0x506010702d301286302900190172303fa01fa1a01a84842040101011000000001051b000a019601000002930400062f01920402000001a301f402d4183202b2019301bd60482422021800073f0107010007650102870200000304028604020000580191028303a82401fa01d0066a071c00053901b84a1603ac535a0401a34848042b010110000b0286010501a80101f1040100000802ce7a02db12246d01f401df010a00000001021a00050601060081000001c5022720019901b730540c01ee1a27211814020102100501c10207183801bd711302c8080c01c04818240c3001100501bf02053900071a01bb023e6f5701811d1a620d01fb0e66050c050200000107008101b1025d0102f621300c0c39018703454818070f010101120501ad0203000002d101b73961591203029e08004500061001040100065401ad0201000003040304070001bd029003fc6b018775250188019105011c00051501028a02a7657302040b01c0038c01a212010c000000087d717c78461305111802bf48240d0e00000003042a00080c01019d02010400230101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block100 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,1,true⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 231 0x6c197101bc5e0c100191596e41080c0f0006018d010400810004000601b9010b3e0102910200053e019301d4315a028e0524506c01ce1a0d0c00000003d10201a85502d73c01e5591f000745010763010b019601fb0401000001cb0700063301ca0100056b01b25859092c028d0c60180d0a0000006e01f301a8180a3e4819190006240106590101c10200063801c00402000073720f039f01a801c0180d081100050801080100083701b5040200051f010304080300071d0101b3020300051e01b20402000001a50201000003040700010700811300080e01030401a1040106001b0101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block101 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      19 198 0x6060103040304070002af020900050a01ae040203000724019f0401000002a002c601cc6e791826038a2f310c010c160005080106018d0103040287040100000800056501d30100060d01d20100050d01c9020200054d01c80402000001bb02070c16028c5c0d02931533490a0502000001b9020a1f01e56f5c482426029e2424080f0e0e0501b5021f01bc2601926601cf02f02202019024010c0501b30205000003040105008101a70217028f02ac5a052c582b01fc010a0501a302036600230101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block102 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,2,false⟩,⟨73,1,true⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      23 373 0x602ab01024d02b51e02db01d90c01b5018f01fd0a000000010400811800066901052901af0100062901ae04020000551803c504a30c019d01e82b4a2002250c1600053a0107010005710102a1020300053b01a00402000003b601b3600d0183216a01ae2f241c7424010e0000005e02cd01e501ce0d310503082700050e01054101060081030006310102870401000002a802f501b6223a2622038e020d0a0000003716019601ee06e6019a01941c482f01010c2a00050701030402000701a001d30100060d01d20100050d01c9020000030401c8040200000107008101bb02019f02ce019b166c7d4828050201010c0502000001b902110d01a843606901e403831c0c08010c0501b50201dd313101c92402a0490b0c010a0501b3020500000304030407000b039d205d01b67301ad640801ac02070c000000019701ec02f10d0182018444018001f060601810070101100185000d220101a70201842378018801a31701c002080501a302031500210101000100
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block103 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block96 (.cons rankEightOnceFiveonlycomponent_38Block97 (.cons rankEightOnceFiveonlycomponent_38Block99 (.cons rankEightOnceFiveonlycomponent_38Block98 (.nil)))))
-      15 219 0x103008102bb0600061501ba01000b15011545010a018f01cb3102cb3602f7038c5125020612010c1000070101051301b904010300061301000002a9040005080102a8040204000a3d01018d43055701e801d45d30141a01020c1000063d0107008100000299020b0a3e1f01b5401f7d3018181817020e0502950203001e00050401030407003d4f018c2d18354f187f060a10000a3101f90100063101f801000b31010504010304080001c3051f2902fe324603080f0009140101ef020000030401ee04020b0010010100039acbf4bd11fff80403008900000f00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block104 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block95 (.nil))
-      10 133 0x71020103000a1b016f024423019e5c1401b47e6f210d000d6001093f01351c01902550031225294830010c0e000e3e016d020196018b1f3c2443180b000f4101073f016f021d02396301db01b7032103010a0f00081e01082a016d02320185019d2a0185352401080502000012000b18010b080100800304070003040709000a0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block105 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],129,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 207 0xe2a0102810200052c010280040200007a430292300c54486c6c2424250c1400122d01ed0100062d01ec0402000001ec701b01df01d501e90f03120113000c01810106490101e70200067f01e60402000577010080030407000304070900063401cb040100001d40414701152801830c3c18182a0401021000000001a41f413a4b01a7018a07082600070101070a01c1040100000500052b01b90401000001a103520701a301d801da6a3a330a00000000180005040103040800000001b5020000030401b4040211001d0101000100
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block106 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],105,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block105 (.nil))
-      14 211 0x3b0d4712323a01d749483016030d0006130114044301b648414f42065a36010c0e00050f01297002f80e4335011809000a1001067e01155c01c304010000018e50080a2f028f0678120303010c00001600055001029502434c4a2c3a3b19190b0006100164480f17641f160118490a0b00066a019824018d1b351f0b01860a00102e01050801a3040100000304070005040104080003af061a167101f20c0d080e000d0101052601f1040100000b60019d246c01aa0d2e01aa250a13000b160102910200000304029004020b000f0101000100
-      (by decide) ⟨52, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block107 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,2,false⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 229 0x519019f04010004000504010304080300053001028d0200050d01028c0200053201f70100062501f60402000003bf480b1201bb5a126c1102112423020e160007430101f1020300054201f00402000001d90201000a000504010304070001ce7d5f552501a5050302e7010a00000030094f01a201de69716a0190241e070c2500070101070a01d3040100000000030401c904010d00073201c1024e241c0c2d3c484404010a0501bf1000051901bb02176001b338019b380547013018010c0501b5020300000107008101b5020d0a018002a7485f3002080501b302032f00250101000100
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block108 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block107 (.nil))
-      16 203 0x30405d3040108000a150104fb020300051201fa04020004000504010304070300050c01048304010400095c01ed04010000230b08018c01c557121102ad01cc100315000616013e01863101a16f01af01926c481c08011000071401b313416c01c60c16171b0648490d000857010800000300125701c70401000040260c15597f1a029106420190070c000000251201cb02f90151631e06010a240007210150019e028d3b3101ad071e722325250c1000081401040702000f15010304038d040106000f0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block109 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,1,true⟩],133,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 242 0x10700810005000a2c01f7040100000e02a9411708019c6c495f2f0112000869010504010304040000000600072501f10100052501db02010004000504010304070001d5020700050a01d4040203000601830101c904010000018d01c1327801bf6b01b56315186c240127442510000000470c03ee2a02e16b2431170118010c2d000b700101c1026d251b0848370928083030210c0501bf0203000001bb027e312f4001803822120410201c02010101100501b5020300003001aa02f41601cd01e35a122e7f07010c00000000480005040103040800000001b5025763274b0288400c01080501b3020318001d0101000100
-      (by decide) ⟨66, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block110 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,1,true⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block109 (.nil))
-      17 212 0x3d5a02bc6201906102c903029d070a0f000b0101051501fd04010004000504010304070004850600050f01048404020400056301ef0100060d01ee0100050d01db0100061f01da04020000050006040100800304040003040400000003c90e00063701c80402000003ac216045274e6630240d0a110005110101c101e8152779171801c10b000641010919018f0200000304038e04020000010700810011000a2e019f040100002b03c0552601820e06045f620a00001400080c010504010304080300070d010304028d04010600150101000100
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block111 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,2,false⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      22 329 0x2a208370202d401816b48420501010c10000e4e01af040100006401b601e908018802a06c127606023d2f2c1a0101011200000001af06271f03bd65241b63130a0000005e02f91202ca1d674602240507013d000c01c701050e019b040103000a320102830401000001fd0800061701fc040200050f01030407030005110101dd020300050e01dc040203000801b901030401d10401000002ff02ea410193018c046a2d77070b170005500104040800000001c7021b43696f241801894318610a0501c5022101d66c250396252938080501c10205000001983f03ec2101da243e2f2402a10a00000001820a0601e405827767236d1212010c0000002515417349192019019f2408050c5e000b3d0101c10201b901ad3703993d34060501bf1000051a01bb0201bb04281b7e2a01bf6119018f17020c0501b502030000010700811d00230101000100
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block112 : (⟨[⟨3,1,true⟩,⟨5,6,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],133,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      17 250 0x4b201aa58793001ad0749474503250c10000508010304080300062a01ff0214362301ae7b0d5811080502000004d303a65f5a0a1a01b40c18010a1e000c7a01f7020100000a02d502b901fd01b424302c230e27250c0000000b01bf028501ca31160148780c3c30180c03070102122f000a4101df02010004000504010304070001d90600056d01cf02010000261e3902d901cd0c080202010a00000004018004cc02cb3602280108000000002500083001c502010000039f3417171a480847353c18182d01010210000000039d387301c401b12e051f59190a002900070a01070081030006100101bf0201000001b902010a001d0101000100
-      (by decide) ⟨66, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block113 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block112 (.nil))
-      14 235 0x18a0b4301a01401dc5c640c0636302004060402011200000001cf02b224346c6c1b01b4484641130c0000007603d243594e650600003600081201eb018420039b01e91a0600000c000f019001052b01a504020006019001050401060601030408000304080700094c010399020000030403980402000002a902019005415714018a156060010a0502000000003d6f01d540450d018f2c00052b0103a5351c14602008111710101c02010101101200091f010b01d601c702b73f01970201080d0005090101070081000500090d010295020100050008130121faea8d05e6ff040300890b00070101000100
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block114 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],103,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block113 (.nil))
-      17 243 0x1b55001e7018f7f632e03080c00090101050f01af040100000000059909000508010598040204000501ac010501a80101a254039c056d0518661d140c000613010181050628029d430189065a3d0a0e000d38010497020005380104960402000065137f0540019011133a030a12000512015721320d2c043025060104010c0d000e5301ff0100067d01fe0402000002b22a5a01f0301914064830540d0c1400071e01080001fb481901a70c0606131d0617100311071206011217000714010701000f0101052f01e90401000400050c01120801008003040200030700050e0103d7020000030403d604020b00090101000100
-      (by decide) ⟨51, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block115 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,2,false⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      23 298 0x7103a401d31c366c01b43e2e32120436110101100000001700074801bb02028901a804019e01d840083018010a0502b9021703dd0d7c5f7d0101080502b70205000001b57001e22e01cf038d7701bc12130a000000010500813d00061401051201a501000643010801000901a201028b0201fd260c02bf50300188240c2c03020c050215000668010283024602a71f02a43101a60201080502811200056901e901000671010700251e02d602ab01ad1002b43c01880212010c00150006060108440101e30201aa01df5502b02e1948210f1701010c0502000001d71900050601cd020100000106008101c7020e01b1210b324601ce0b01010a0501c502030000010700810000000001bf02010000030400800304073500270101003bc5eb56fb04030089000000000e00
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block116 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block115 (.nil))
-      16 195 0xa180106f702000e1801008002000601b50105f504010005000704010700030404c50600061101c404020300074201b50100064201b404020000091c01ad028803e6603f39660607654825160006160105b45c1105316c240190120c3d356c010e11000d6001049b02000608019a04020006070191010006170190040200040005040103040200000004830800050801048204020000030401d701bd3601814d01a80201900c0804010c1a000b10010801000d1301030403b9040106000f0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block117 : (⟨[⟨3,1,true⟩,⟨5,6,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,1,true⟩],139,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      17 173 0x85c0102850212018201cf4001b301f4080602010a05028102031700063b0101e9020008018f0102dd02c05c01e13e60301811080d0006660105c3781f7c7a0193073f11010a0d000a01010c4a01e30100050601d70100054401cd0201000004040800000001c702072502935e1301a12f01c0340d0a0501c502030000018303cd01cf25601818781801c10a0000000304370006150101bf0201000001b9020100000304070f001c0101000100
-      (by decide) ⟨69, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block118 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,1,true⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block117 (.nil))
-      15 257 0x30403d61a043a31018206010800000002cb1101db018502f40d1311081d000b22010701bc01a901d4693c1201b07c1004018018090c1000051801130101057c0103bb04010000028a0d04ac02a0140e184a0c2a05020c000000010700811d00076101bb022102e40182652b701c35080502b9021903c6304059531e2e08010a0502b7020500003928019002fe01b5752d31080000005138594c2843043f315030110c0000006316049a1a3c693b08390f401c03020e0000000304005900081401a502010004000504010304080300071b01028b022c6a2a02ba3001b60a40380404010c0502140005010108130101ffd98801b49a040300890b00070101000100
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block119 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,2,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      19 299 0x50601055201070001bc01c603877e0a3c019002d12f10000570014601d9531d049401d7018d047848181305010e00001500095801062301058d04010000000004f9020b00051401f8040200064c01040304020400063b010404bb0401000003041804fc4e19018d263d79081400061301b0227c6f1802a101a71503010a00000010000635010b019f01e3020000030403e20402000002cf02370102d2019e231701540c1d01af010c0502cb020300000103008102b702493b7b01b0602e0184019e30010a0502b3020300000301e904da5960082401d81c20701818010e0000001c03eb01a501fa1a1702b4297801d818010c6900092a0102990201c002f7453f02df181c0190181818010c050200000051f609b71d000f140103c0ab158b040300890900110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block120 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block119 (.cons rankEightOnceFiveonlycomponent_38Block118 (.nil)))
-      14 170 0x3040200062e0106fd02000e2e0101a301af01880203a61501de123b01b60a11000d6e0105f90401000500070401070003045b5d45059f19019701090e00061c010107008104000b4001c7010006400108010009280104b70200064e01b6040200054601018c1a2618790b1802d001f15f18010c10000b01010527019b0401000005000604010080020008080103040400030500050e0104850200000304048404020b000d0101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block121 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block108 (.cons rankEightOnceFiveonlycomponent_38Block106 (.cons rankEightOnceFiveonlycomponent_38Block110 (.cons rankEightOnceFiveonlycomponent_38Block111 (.nil)))))
-      19 225 0x30406c706000801e30105d30203000501d201d2040203000801d20102eb472a592f03e85603080b000d01880104a1020005080104a0040300060f010403040400000003f3020a00057401f20402000001da01a8632101a35a0419776c019c190c00000001030081000004a7018f01019801fb1706019025230e1624010e33000515012d01a30a0a018d03b00190216b01950f0006140102de01fb3203d1018d1f071b76010a0f0005010112160103ad040104000b0101071a0106140105d70401000006000b24011110010604010080030407000304070900080101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block122 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,1,true⟩],133,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 295 0x3b028f01be540184724842242102020c000012000504010824010527018d040100000901f50c2e08286c02e824250a1200050180010301000701970102870200051b0102860200055a01eb020902ae57270199182301b608050210000a01ce0101e8250d5a05616b540c18244601020e000000160281019001875567033a246c60302409020210000029000a7e01e50100060d01e40402000001d9020800050a01d804020300072101cd0100056a01ea3311567f01d101b40a1a010a000000040408001400074901c7040100007c0297056701b66c3e1519250a00000001d346594923091a01b201ff3c0c010c0000003f01935f20306d01836040210a35000926010107008100000000030401bf0401000001bb02010015000504010304070300200101000100
-      (by decide) ⟨66, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block123 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,2,false⟩],129,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 307 0x4c36060187018e018602e41202fa010a00000033029f01da022901900601f6240d0a00000002fe3902845a03b0028e3b28080233000a18014902ca752901af01973403e85a130a0f00105001b904010000018601d701a76901d8194601af3602be06160005140101d3018a0902ac03e8543c53310a020f000514010594018e01d301b04d166c13595a12010c11000601010a12019b0100051201055601063a010293040104000a0182010304080300077e0101ef0200061101ee0402000400056b0101e1020300050a01e004020300070a01d5040100000000030401cf0401000004040800000001c7020389125e6901a337243a306f0a0501c5022c783b1c0d01eb4c721e490a0501c1022e02916c2a1d01b601bd1a24150f010c050600000304008003040700010700815900230101000100
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block124 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block122 (.nil))
-      13 244 0x3fb4a018e02985d0183473d06020401100006018401028f03bf38019701a9533001d80d000e01cf0107c30200060801c2040203000a250101b67c6e2302be511503bd080c000b470106ab04010005000504010304070300063501f10401000071028554029e440c0d0760010a00000001a23a018c36402402966c480c15040c2500103101d10401000004b5020800052401b4040200000a5602742a1804443c04221a04010e14000f2d01049b0401000003dd020900052001dc040200000e5101f301ab0451650b08100009010106170103cb0401000002bf020900050a01be040200000000030402a704010d00170101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block125 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,2,false⟩,⟨73,1,true⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      22 253 0x106008102d30600066e01d2010005018501cd03aa440403ae6c136d340b000601cb0102912902cf01821761018f080000002d7f2401ee039837711601020a1c00052801061901028902f2029c702401902503200c360501010e13000b0101050d01b904010000029d07000617019c040200050f01080100070180010295020005210102940200052101f70202000561010700030408050007130101ef0200061b01ee04020000010600810900050d01e10401000001d7020800050a01d604020300072101cf040100002504bb7e0187120190480345010a0000000404081900051701030401c704010000030403040700010700811200270101000100
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block126 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,2,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block125 (.nil))
-      15 218 0x3040304003df00798040300890d00084601099b0401040006110107c10200060801c0040200057301070003040303ac0201de031904403d4340010c00000001c004b60301d117052b4904010a2400091001080101087e01059d020006420102da01aa3d01cd7c331c02c9080d00096d0104dd025152039046019d5d186018154b190c05020015000504010304040300073c0104d90401000003042f03c401914f1c01443e01195f090c000000707b03f14b044801910f05040a270005100100000000010400810800060c01030403f704010600110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block127 : (⟨[⟨3,1,true⟩,⟨5,6,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,1,true⟩],129,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      22 295 0xc420702c1755201e502c46c010a0e000c5701c501000501d001ba5c340402b73c7824018c4006070c0000000103b46c3b355201d8301847011f00051201059e5f0188482e603b05170702010c0000006a4403fe1a6005072a019c130a1f000d01cd0102a502010000029d0202a5028020121f5002920608010a05029b02120e01bd018e02d70e132d506f21010c0504000001fd0203d2019901825501a724217f2c0d0a0501fb02034600075a01f50100065001080100056b0101e70202bd7751304802018e4008301818181402010101120501e51b00051d01db0100051d01d50203c5460195386a43050810010a0501d30203000001cb0201000001c502012000061b0101c3020c02d00803d36c2501a3105a3624250c050200000304071a00260101000100
-      (by decide) ⟨64, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block128 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,1,true⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block127 (.nil))
-      12 254 0x1864703b76f03bc01ab6d08246d0a0f0007750105ab020300050c01aa04020300091201930100061201030402000801940105850401000500050401030100055401051301f10401000003040104008104970d0006360196040200000205be5016019020402040010a1200050f010e029a029203af3703060000000d000a0185010489020000030404880402000000001805ca1e3a18600830180216280601010110000000028c7357606046590186530701010c33000948010304080300073c0102e10201d30b01a201af018f01b0180e02010a0502dd02186403c22e181e019a6b080502db02052700050e01658bb271a7040300890900090101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block129 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,2,false⟩,⟨73,1,true⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block128 (.nil))
-      15 94 0x61b0109fd020005080109fc040204000c1801008000000400050801ff04010004000704010700030403040286665102a359550f1c2a1604010c15000601010e1601d5040100000304080009000a1001030405bb04010600090101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block130 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,2,false⟩,⟨73,1,true⟩],115,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      23 317 0x601fa0102fb0203cb2e02a421018201a8181501910c0e010c0502f5020300002103c203f36053019c592017020a00000007c77602bb101512086620403f020c00000006019a01ac7602a12f30380298190a4e0009018501070e01db02010000030401040081000002b70202a6019201ff6001a3611c600311440701010e0502b326000801a8010401000701a20102810200057f018f04f101ba606064019850041805140c00000004900701d81001ad019b4001986802810a00000004de01b602bb2b01f1774806250104010c38000b610101f1027f02ec271d3703b918540c540c010c0502000003040400000001e50202c701dd32421948015f01c001c10a0501e30203000001dd0201000001d502720383018201c61501f36e0b080501d3020300000304030456002801010005f9921bbd04030089000000000e00
-      (by decide) ⟨57, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block131 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,2,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block130 (.nil))
-      15 155 0x3040200050601055f010700020006720106cb020300054601ca0100065d011b038604b001875a0f135c287c04010c0000003f7704ad0e1601c001a4046018482808010e2500070b0101040200083301082d0106a70401040006170103010005350105c7020005080105c6040300051f01030401030081000000000a00051101d30401030006110104c3020000030404c204020b00110101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block132 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block131 (.cons rankEightOnceFiveonlycomponent_38Block129 (.nil)))
-      15 115 0xb0801800304070003040700090c01c504010300082f0106a30200082f01030405c30401000001be6f7804b11a01d860080448482424010e1a00070101051301d10401000003040000000004c1020000030404c0040200000023b905f71d00050a0101b1a00da1040300890900150101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block133 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,3,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨73,1,false⟩],179,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      30 194 0x3042dbd04000517012dbc020008590122cd0401000017d30800050f0117d20402000004040bdf0a00050d010bde0402000008c10800050d0108c00402000007eb080005080107ea0200073201800304040003040304069f0b00051901069e0402040006490105c104010400050701f3010005080104f204020000030408002a0101060801030402000501010007d9caeb03c6d6f704de87db03019ffe0efa0403008904c69ba6d305c88789b705e28383cb035b9fa57fe604030089000000003400
-      (by decide) ⟨89, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block134 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block121 (.cons rankEightOnceFiveonlycomponent_38Block120 (.cons rankEightOnceFiveonlycomponent_38Block116 (.cons rankEightOnceFiveonlycomponent_38Block114 (.cons rankEightOnceFiveonlycomponent_38Block132 (.cons rankEightOnceFiveonlycomponent_38Block126 (.cons rankEightOnceFiveonlycomponent_38Block124 (.cons rankEightOnceFiveonlycomponent_38Block123 (.nil)))))))))
-      18 185 0x708010719010701000501bc01059b0200060199019a040203000501ab018003040304050006240104d7020005080104d60200067e01263d01b95203f201d701d40560310a0f000a4d01f70100050d0103f60402000002d30800054a0102d2040204000f01010b1b0102b7430296019a191206483b0706010c10000d2901069904010000000005fb0a0005080105fa040200050005040103040703000a01010001000511011cadd29fa735c28e040300890304000000001200
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block135 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block104 (.cons rankEightOnceFiveonlycomponent_38Block103 (.cons rankEightOnceFiveonlycomponent_38Block101 (.cons rankEightOnceFiveonlycomponent_38Block100 (.cons rankEightOnceFiveonlycomponent_38Block102 (.nil))))))
-      15 137 0x30403040304070700064101f6049302733102ff1e0747010c000a2a01052d01df040103000a2d0152018701df01f63b03bc1802460d0a0000001200071d01c90100061d01c80402000400070401070003040400061101029f0200000304029e04020b000a010105100109c69dbf02dfac07000811010036c48abc9b4a9bb204030089000000001100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block136 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],149,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 196 0x380395024401bd1c200723020a00000030722b62631531724a22021b00051301010102a73901d4270602a63c0507010c00000003b224042020693e6e2b010a1f0009019301071801050100060801010600810304080700094e0101ad020300056e01ac04020000265204582a3c08040336331632180805100000001901e702c765033b6b0a230a0a0000000192019f01b12406062f0807222e026f200101103d000b1b01200518018e6c02b806064801c61b1c0c100012010100030401a1040100000900
-      (by decide) ⟨74, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block137 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨73,1,false⟩,⟨97,1,false⟩],287,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 194 0x304030404000b4301f30401000002e9070006019601e804020000242401a61602e2087e423030180601020e1600074101083f010107008104000d019401db04010000325001b74603dd02902d6a01020a000000141b02d5072c019b7a1908210005240100000000040408001702a201a30302c40e2402a024242e08100101011000000000210011370102db020300053401da040200006b01aa531f02e1191e05060501010c14000718010304080003040807000e010100030402c5040100000900
-      (by decide) ⟨143, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block138 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],287,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 205 0x3040304010200810800094301a90100094301a90100060d01a804020000039b07000636019a040200000190450e02b5454e02b83110001001b70105110189040100000104008103830b00055c01038204020000029b20018301d3051e1a018301cf4b0a1600082e01107901e904010000167c02a02920039701c804126c01a2010c160011470102e9020300054a01e8040200004602af2901c00f1501d861050501010c1500071b01028a3502b701b20f24481112020a0e000b140108010010010100030402d1040100000900
-      (by decide) ⟨143, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block139 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],149,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block138 (.cons rankEightOnceFiveonlycomponent_38Block137 (.nil)))
-      14 146 0x5d6672c0285126b7a140202c60a0e000e5001c10401000001ad01a37d154407134a01bd071200067201073f01053b016501fe72580c50481c300513482a050101101200051401100101052301af0401000003040000000003040800010700811300092b01af0100062b01ae0402000018105b060202a02d01a506010a120010010100029f0200000304029e040200000e00
-      (by decide) ⟨74, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block140 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],251,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 239 0x6102fa6804013c31316f240c063650400c040101011400000001dc0194384e0501a3782a4101242700054f01462a038e4b1901bf66063636362016010e0000002902cc18360c029c040c5430161b0c00000004b601f5018052070740130832000d4901557e187d755136571566060b00050180011e02845c01c401ae726a1e06010a0e000b73013301a80801b76c2101ed2408043c01a001020e1300145f01990401000003040700081f010000457003bb0401b9250601840b020a10000601010504010304080001a2018f2a3d4a021e06484602010c1300070b01010700810400130101000304028b040100000900
-      (by decide) ⟨125, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block141 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,1,true⟩,⟨73,1,false⟩,⟨97,1,false⟩],221,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 184 0x68019a0a01a35a491e233b1346030c00000001cf2e3601b93b30241026261a2c362100057f0141030394592c01c430480a0f0a0000007d0197102809028708019028090a1e00110101053401f5040103000e75015a480e5f670201882c0c010a0c00080101083401eb020000030401ea040200002b78290727040535271c460101010e0000003501b13c4b032d1809090501010c2c00071e01019c01961c223e010609000710010d0e010504010304080300100101000100
-      (by decide) ⟨110, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block142 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,false⟩,⟨97,1,false⟩],995,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 270 0x30400800400072501f70100065e010199038f02ce686c36220c240a02010c10000e3901a70401000001b201b405221e018001a3194321174a15000701c4019a02bc019a043d644f0f02010a0d000f6a010a950401000003040800084b0109c5020300055301c40100056201b601d23c03b125172011080b00063a01a80501892e180237392042661818010e10000514013c02f6018e5c180201b22601d8010a0f000b01010c6201099b020006620108d9020300051a01d80402000001b01f01c6018a39018a504303010a1400063901004d68592d75482030060802010c0e00061501d6783f1f300e4e0432121a030c0d00070b010107008100000600080e010304089904010600070101000100
-      (by decide) ⟨497, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block143 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],1365,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 147 0x304020006150100001bb704000508011bb602000a13011ae902000508011ae80200076c01800000158705000546011586040200005d01e803960301be018a16221848440202010e1900074f0103ac5a019a36503001d80145030a0e000d0101051301eb0100061301ea0402000004060005130112b1020005080112b004020000030408000b010100030410b3040100000900
-      (by decide) ⟨682, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block144 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨73,1,false⟩,⟨97,1,false⟩],793,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block142 (.nil))
-      12 246 0xa17010cb902000508010cb8040300050f010601ef0100000b850400050d010b840200050d01b30100060d01b2040200000ab50700061101b401000851010aa102000540010aa00402000001e95c1f364001e250018010040c010c1600067401fa4e01f90f7e521c7c08010a0c0011720109cf02000501820109ce04020400096301e30100060e01071401eb0100065501010600810400084101088d04010000018b1201835001960a0a36080404401030100c0401121c0005100101ab150293484e4a1001080b00110101051301a70401000003040080000007a3020000030407a2040200000000030406e104012000090101000100
-      (by decide) ⟨396, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block145 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],173,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block144 (.cons rankEightOnceFiveonlycomponent_38Block143 (.nil)))
-      15 138 0x60201030400000ee1020700051201e0040203000f2801b901000628013e01875d5e2c0401ba0602101e1f11010e11000f32010ea3040104000641010cbb0200050d010cba040200000aed020900051401ec04020300080101080c010ad5040100000600061101069904038d02020000030400000000030403890401c5020100030401c4040300002100
-      (by decide) ⟨86, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block146 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block139 (.cons rankEightOnceFiveonlycomponent_38Block136 (.nil)))
-      18 213 0xf010105040103040800018c260411200b2530100e00056501018548270414106c01080a0007580163032c6e4e2a06030809000548012102b71001c206037938244206010c0000000c0701a26f701a27360c0196244812130e0000000c4b01c901887002bc0c300005620102844601bf2b063e018b4130110d000f610113530101950200000304019404020000180f3e091b040d7708050a0000002018555b100d7004080000004b131b3a620b01010800000001903401a866244a264647020a40000d0101060b0103046f04010500050101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block147 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block146 (.cons rankEightOnceFiveonlycomponent_38Block145 (.cons rankEightOnceFiveonlycomponent_38Block141 (.cons rankEightOnceFiveonlycomponent_38Block140 (.nil)))))
-      17 195 0x2000801b90118830200053f011882040c8702010003040c810404000001ed028901bf281612300601d8010a00000001050081260008570101070081040006310102870200055b01028604020000165a0c47240838301f020a0000006a03a70c1c01560a60230d032c01010e24000a2701bb3c3301952a02ba0109366c36010c0000000013000504010304080300050101072101fb0100062101fa0100062101051501dd04010000030407000501010001ad020000030401ac0402000000001000
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block148 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨89,2,true⟩],175,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 257 0x304018201c04f019f04bb019001906a02011200064f015d567601b501c9021602b101d566060f000668010f640105990200060e01075601c1040100000304008001dd28110201811e019459240d16000552010a4e01890100064e018804020005460101a02501ff01d001b2203a0601aa028432010c13000b01010524019f04010000196f01965c145001c3019b5a130a1300091901049f0200051901049e0402000004040809000a3501ed0100060d01ec0402000003e30700062801e2040200001d01a35e02f606060e100101b9184818190e17000a1f01bb0100061f01ba040200000500051501b90401030009010100039902000003040398040200000e00
-      (by decide) ⟨87, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block149 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨89,2,true⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block148 (.nil))
-      12 207 0x1b6020102891802980603803b0e17010c13000c4001d3010006018a01143203a70929792c4e161101010c0e0007130157157f018f3074193d146d0a0000000f000962010c4a01c102270f613a490601902422030a0501bf0203000012251c580601f54708120c0601b46a030e2600050e011c4a0302c32202c706090006100107008103000d3c01bd02010004000d1e011c01cf0901c201973601d836330102010c00000000150005040103040803000c01010001af02375530230c061c1a184601020c0501ad020300001800
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block150 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨89,2,true⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 225 0xb78019a9f04018d9d0201000304018d8f040310000516018001000c550123d102000801e101059b0200052801059a040200001201cb01d0019f02aa01a74e190b0909010c18000a21018f0100050801038e04020400065c01030408030010018c01f304010300070e01e9040103000b2401d30401000001a03d1d01810a0190018a2a242423020c16000e5001c90401030008440108000184590c1c100f291e12010d000c250102b7020300052401b6040200000d01cf012901fc1e4e3404110a12000901010610010304029f0401000003040a000501010001d3020100000700
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block151 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨89,4,false⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 68 0x62c010507010a2d0102b7020009490108180101d302010000060006040100800304030406001101010a17010104008104000609017f0201030007010100030407000500
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block152 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨89,1,false⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block151 (.cons rankEightOnceFiveonlycomponent_38Block150 (.cons rankEightOnceFiveonlycomponent_38Block149 (.nil))))
-      17 159 0x40c660a583e0601ae0c0d0a000000210b342901c31e0d241b024836120120000c7701662a053250751e01960a0a58250c0e000929016f0708260d1a6901906c2202010c0000000d1c028f01ba01830101a86b02361f00051a010816019e01986c01a3091e01fb223f370a0e00071b01018e0d01e602ea2b361201ab019905043968020e14000f0101080b017f02010300070101050401030407000400
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block153 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],95,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 199 0xc0288341f065838241c0701010c0e000701ba0101a62b19018926220b5602090a0000000f01d03b244e4a340705010a0000006c1941450b0a180606093f48420501011030000a6301e0010b5a6601f80825080a00070801054d0107008103000e010105680195040100003e4a5e06107a06010800000013021d01a10c080430181812120c010e000000034c762f69211d032c000b2a01f85a018f195549730901a23601d8010c1000080101050401030408030008010100018b0200000304018a040200000e00
-      (by decide) ⟨47, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block154 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],199,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 218 0x3040800019d6601df02a116061401c4361224361d180101101900092901062c01028102000501e10102800402000001e9701004796a01fa0202010a130006630106008103000e01a8010501b301f504010000420e471e670401aa0a22030a000000591801019b2b3752231f070a2000072301056b018b7f5943161e0c010a0000004d612c15394224170b0101010c1c000a5f01b915090301cd090b4f5064360c00102f010f21014601d101fb02f2121c01ab17155a01a2010c120006010105040103040803001201010001df020000030401de040200000e00
-      (by decide) ⟨99, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block155 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨73,1,false⟩,⟨83,1,false⟩],565,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 293 0x6130108810203000501dc01800100060195010304000007d70600064701d604020000250a03b801bf7a01b401804311090a00000017000b1201f504010300086001076b01dd0100076b0180000007d10500053b0107d00402000002c501b33a2f330603a808110006018e01201402b303af66270402e0403606050c00001200066701050081000006f10700061301f004020300061d01000006d90400061b01d8040200000500051101d1040100000304000006bb020000030406ba04020000604801f5255f112a2c273603010c2400056401080001f501cd01880209690401080e0005120101dc01ce11067f11302c04010a0d00063d0182039921146348552802070a000000325602c0770d2b0f01194830190c1d001e010100030405e3040100000900
-      (by decide) ⟨282, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block156 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],803,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 241 0x1c501ce0b02a6084f01b11f3b7e44051000067e0101bf0403e91808047e410185246804170d2401101400090101050d01ff0401000008cb0208000501c701ca0402000003043101b07f01e9601004044b0d18080e52602e0201121c00143f01b5010006018f01008002d625630e6801940261018d01803e030c1300064f01fe02a2012f455f02800d08000000000f00105001af0100055001ad055e2a0611018c5360180d0b30010e00000001fd01b20505018308019c5450710a2200071801028a01a43a7201e40608274f01a830610c00000014000a1a010304078b0401000003040800010700811000090101000100
-      (by decide) ⟨401, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block157 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],199,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block155 (.cons rankEightOnceFiveonlycomponent_38Block156 (.nil)))
-      12 226 0x304030400000cab0800061301aa01000a13010c9b02000508010c9a04020400051001800100060e010bbb0200080e01051701ed01000623010801930109bd020005250109bc02000a510106a30401000003040304080b00076d0105cd0200062c01cc04020000010300810900051e01b704010300076401f90100066401f80402000005060006570105b404020400093401f50401000001f7019f01ab0908145719016f36130c0000003d01be1c01ea0801c0283008010a2600090101051701e5040103000b01010004b5020000030404b404029b0201000304029a040400001800
-      (by decide) ⟨99, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block158 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],95,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block157 (.cons rankEightOnceFiveonlycomponent_38Block154 (.nil)))
-      17 193 0x173a01bc17185b0b5b04010a0000006e03930e120201061700074101111701ca3f0123120c0d77360b362a0101100000001244041c7402a14724120c01a9596b020e00000001bc12040293451c0440018001a01c050c3a000e01010f1e01215a5d02a25302971c506c6903010c000000001300072d010304080300143b01d904010000012001c10f09603001080f000526010800061913019601b6241a406c130a0f0014010100030401c70465020237011f0222330950110a0561020400001900
-      (by decide) ⟨47, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block159 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,1,true⟩,⟨73,1,false⟩,⟨83,1,false⟩],357,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 253 0x47605b01bf060287122524490c0006390114513503a801d0260194230106018a0f00053d0102957b01bd347b1a321802a003810a0000007201bf7302da01c26e367c134e1f000c66012808048603a030061a2e102612010c00001100164a01c30401000001ee13301d1b1130043a270a11000672019701fa019f251b77190325090a00000001e201f40647491002040e1b00136e01050801a70401030005230104080001bf6201b9045612241d070d0a10000c4a01a10100064a01a00402000026151c2044211808080e00051f01019c774e0e0d64180908000000700901de01843c0d232a06010a1a0014010100038902000003040388040200000e00
-      (by decide) ⟨178, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block160 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],357,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 219 0x30400800400073d01cf0100056501d0540148093f0324451808041e063538100000001002c50501e631697b10170d0c2100092a01010500810400092801b1010005019201d101b71201c43c7001b0243c5c04010c1000090101091901a10100053e01a50100063e01a401000621010532019504010300050d01040100055701fd0100063201fc040203000d5001ef0401000004830700050801048204020400052d01063301df020200050a01de04020300072401d50401000001f22a0801de06623407081000050e010801000a010100030403b7040100000900
-      (by decide) ⟨178, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block161 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨83,1,false⟩],95,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block160 (.cons rankEightOnceFiveonlycomponent_38Block159 (.nil)))
-      17 124 0x20006770109c1020005170109c00404e5050005770104e0040400000395020900053101940100060f0102ff020300054001fe040203000625010818011a28631b770e1702080900071e010304080003040807000d01010a120102e5040100000304080007010100030401f5047f02010003047a040300001100
-      (by decide) ⟨47, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block162 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩],85,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block152 (.cons rankEightOnceFiveonlycomponent_38Block147 (.cons rankEightOnceFiveonlycomponent_38Block135 (.cons rankEightOnceFiveonlycomponent_38Block134 (.cons rankEightOnceFiveonlycomponent_38Block133 (.nil))))))
-      22 141 0x31ad08db0500065e010304099b85ad0fb0bff90d9d9bf90301f6e513be14000d540119ed8d46a2040300890900065c010304007fb70dee07000b31011dfe06d80403008972b597608c9b4483bf0321d6078b040300891a00072e01118d8d3993050011310109f7b4e503cce407000a1901030402000511010af4828c852198a1040300890c000f0101000100
-      (by decide) ⟨42, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block163 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨73,1,false⟩,⟨79,1,false⟩],151,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 233 0x55b0b01871610044c0a0e3012061004020102120000007101820901902438161d035e0c010c0000003d105e019f3b0621512406360d0c0000002401a001d7310b1a38030c4500056c011d200307028613233506030a0c000e019d01160d01b30543144c2721081017020e0000001d5c6f046101b8211a00056f01166d4c481923540108000a630134684d02d7018803410508000000018e01d702fb0183204f2d018740010a1e00054a010304070300071f01153e4f37018b018501854801fc6c6c1c0c1100070c0108150101060081000500050401030408030010010100030401a3040100000900
-      (by decide) ⟨75, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block164 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨79,1,false⟩],227,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 212 0x602010c01d801238d0200052301238c0411cb05000501b10111c604040005000d01d1010c9502000508010c940200061701052e018000000ea105000508010ea00402000500050401030402000616010dfd020300051201fc040200000500066c01070e01e7040200057201060a010d97040100000600051501ef040103000a48010ab502000508010ab40402040006290109450105240106d7020000030406d60403af020100030403ab0404000003040080030403041f000d01010001eb020100000700060601030407000304070000000a00
-      (by decide) ⟨113, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block165 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨73,1,false⟩,⟨79,1,false⟩],101,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block163 (.cons rankEightOnceFiveonlycomponent_38Block164 (.nil)))
-      13 150 0x1e3020006018101e2040458162507011069080501000304710404000001955a7a07050b40052f0b01010c0000000801aa3c1904385405080000001931018501161a120d2d5d0a3f00080101065b010751010801000532014401b6346e6b70571309000a2f010c260101970200000304019604020b00070801070f010801000701010512010606010304070003040700000000000c00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block166 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],75,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block67 (.cons rankEightOnceFiveonlycomponent_38Block37 (.cons rankEightOnceFiveonlycomponent_38Block32 (.cons rankEightOnceFiveonlycomponent_38Block31 (.cons rankEightOnceFiveonlycomponent_38Block15 (.cons rankEightOnceFiveonlycomponent_38Block14 (.cons rankEightOnceFiveonlycomponent_38Block94 (.cons rankEightOnceFiveonlycomponent_38Block93 (.cons rankEightOnceFiveonlycomponent_38Block92 (.nil))))))))))
-      25 239 0x517018001000d01d20102910200060a01000001cb020100000304060b00052e0106000304060500065001c5020000030401c404650201000304620404000000005702011900063001030402000606010304030407000190370702f201840c01b56b6c383415270a0102100000000104008122000659010197025f018816605b0298050181018f482b0302010e0501950203000001060081019302010000018d0201fe744e4002803201843018302c050c05018b0203912c346f018029019166302c04010c050189020553001531010797e9aa02b0e60700091101298586c7da40b0eb040300890c00170101000100
-      (by decide) ⟨37, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block167 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨71,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 160 0x7d01000709010a4701750201da08355e0189115a050601af0a050200007302707313486c553601ba0805710203000026000b610107c0fce402b7c50700066f017b01000c0d0177020100040006040104070003870284664c4a0f320508000000442f01c602814762625824010a0000006c019001977d08011e451d1330540a030e32000b0e0171020103000a0101007fd0c9b20a84c204040089000000001000
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block168 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨71,2,false⟩],109,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 326 0x602be2f3d036705029d03220a000000072f03d8323a6e02a90118011c00081a010600000001b601f5038c3001ab556b2116030a000015000601b90109470102950200050801029404020005000a01a401ff0100060d01fe0402000001cd020000030401cc040200003c02a9123103d9482402c83201a30a21000501010701bd01c3027e5302cc196a59480315010a0501c102261901c85501c001d83a020c010a0501bf0205000001b70201c977280101b01001c8250b2c04010c0501b50201d947242602f539091f10110a0501b302050000038d0d02d001bf2d01a002018f08000062000504010304080300064d01b302130201d054420d2401a5021632010c0502000001a70201000003040700440199481b018a02ee01fb496c2c000611018f6202d748246c3701cf1a250a000000010500811400060a0101a3020104001b0101000100
-      (by decide) ⟨54, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block169 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,3,false⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨71,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      20 296 0x506010801f5018f0386074135192403b10a0a5514120f000515010202da606375252101a1091803de0101011100064701062101350603a359029a02b00825080c0006028201060081000005000b3f01b30100053f018001961a019001a31402e215039e24484007020e1400051f010700000002a5020700051401a404020300066b0108019a010304028b0401000001d50a00060d01d40100050d01cb020000030401ca04020a0006060106660105018501bd0201000001b90202eb3101cc01832c3f018160280b01010c0501b50202f23301fb5f7b68163d3c020a0504000003040304070001a90201eb271f02a801f7018318540c010a0501a702567f18603c1a2301ef02f21a0c010c050400000107008161002201010001f4c189019d920403008900000e00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block170 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨71,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      24 248 0x3040005d7eb17fb08000502850107060103040304070002d7020900050a01d604020300072301c304010000143d02e1029f6c01d72424054201010c1500050801000100071f0102a50401000002c4331b028b01ae0186571001d84820050c0000001b00063e01000001e50400060d01e40100050d01d90100060d01d80100050d01cb0100061101ca040200000104008101c70b0005080101c60402000003040600030401b302029b056701ba70018030029a6a030a0501ad0203000001ab024d212e04b6240501e24d104824010c0501a702033c00240101050e0160d5a162e7050006100100000009e8d4b502e4a10403008900001000
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block171 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨71,2,false⟩],111,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      26 243 0x30404a5020500050e01a4040203000501010501a50104950401040005019d01084801e702070a0703ec5201d03830180c0b020c0502e1020300007d0398095401b001db0302c46a030a00000002e501fb01a90d2f6b10700f020a3800070101062101000002cb0400051f01ab0222424f722002c02630183c0c010c05021200063c0102a10201000002810800064201070100062801f90100053401fc4a22028e1a09029d01b75a130a00000003040800000001e91900050a0106008101dd0500050601d70201000001cd0201000a000908010304008003040707002201010811013ef9a459b4040300890900070101000100
-      (by decide) ⟨55, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block172 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,3,false⟩,⟨43,1,true⟩,⟨71,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 344 0x806010304070003040600051001ed0100071001000100065d0106c7040104000a028601030402030005470105df04010000030402f5174b2a019b01eb0401c001a0018048190c000000019c21019d029c019f2e4a02d00c0804580860181602011236000501010601830100000200051101e504010300063e0104d3020000030404d204020b000501c0010403810401000001a402ca03a5163d60018801f908000000211606ab7a0c314701d83a01cd01010c28000a01aa01e10202ab49185a292f31480101d60e00051501dd02019b02f101bb3c590201c0272c6c01010c0502db020500000103008102bb0215542801e53601b65e54133518142f00051701b90201fd029d1801f214603001d21e07292c03020e0502b702050000030400800304040001a9869b02d5b1df02f7edd30350e509d9350011160103d9fa15d70403008909001201010002cac9d201b6dc0403008900000e00
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block173 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨71,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block172 (.cons rankEightOnceFiveonlycomponent_38Block171 (.nil)))
-      17 174 0xa18010acf02000b18010b720108b30401000500070401070003040e01e92b1b4e5d01bf7c16030a000000203a376501b15c019d01bc04010a2200081d01ee380199121c174b440190050a0d000701010b0e01ef0401000000000700071001d3010008100100000200052701a90401000400050801060c0100800304060500050401030100050e0105850200000304058404020b000c0101002bf3e48005f1b20403008900000000030400001400
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block174 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩],101,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block167 (.cons rankEightOnceFiveonlycomponent_38Block170 (.cons rankEightOnceFiveonlycomponent_38Block169 (.cons rankEightOnceFiveonlycomponent_38Block168 (.nil)))))
-      15 236 0x304000000000600051101e5040200077c0102cf0200062e01ce0402000400067c01b67701bb3f01b101ad2c01d601010a00000001070081160007019001a3020000030402a204020a000b770120bcd2a50587f7070009110103a694adec12a09504030a0007019f013888da8bb74ba0a1040300890000750f000c0d010d500101e15a4905661230180c4773130c0000007639065202f15d2b2321040a0000000304080000000027000a4b0102c2e9f5f10ffaf50800053501051101730100071101070d01008071020100060005040103040703000612012af088d48441e795040400890c00090101000100
-      (by decide) ⟨50, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block175 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨71,1,false⟩,⟨97,1,false⟩],321,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 173 0x29801b9612601fa0d0189762e7a02010c000000066803c71b01800189603748010a22000506010c37010106008104000f018901ef040100005401ad2301811a1802881710000f480105440115028c0568151d750a02010b0012450102d7020300054001d6040200004501be5902906964082301010a12000b220108000963025c740f019301aa5a130e000525010d2101030402d704010000113e634401b86c300611020a14000c0101000100
-      (by decide) ⟨160, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block176 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨97,1,false⟩],387,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 155 0x50a01c704010300075901b50401030006430103932b0e144201f60d7c03df210a0e00080101084d01a3020200052b01a2040200000304008002a93f16450601901201df3a2c0a1700072b01010700810400081d0103a304010000000001a31801e8497e441201dd081400072c01030408001a1e6001f70e65472501fc490a1100051401241401e0137101c04c443a5622030c0f00140101000100
-      (by decide) ⟨193, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block177 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨71,1,false⟩,⟨97,1,false⟩],321,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block175 (.nil))
-      12 185 0x3040304040500082d01b30100064f01b20100064f014b0c6501ed02b801ad028756720604030c11000b0101052701a1040100005c120d01bc122e0e2a01da4111000853011551010a4601cc04e4120c2c59018f7e173148010e12000a5f01a30100062701a204020000019b01ad11029d26028c164816030a140005400107380191010006150190010006150108010006230183010006080182040200000304030408000304080e000c010100030402f30401000000000b00
-      (by decide) ⟨160, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block178 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,true⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨97,1,false⟩],157,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 213 0x751102aa36686869410702f237010c0000004301ce4901ca205b01d701a80a030a2100055101071801050081030005490107008100000006000a7101b90100067101b804020000576b0901ad7130460308000000300144352802a960011b000c22010a0e0101060081000500050401030402000e6f01052101ab0401000058137e6b4d2b181816030a1000093a0101a9020000030401a8040200004d511c5b3b300811080000007a5721100b223b0d23010a0000003901820715273c183130000a13012f5c2757061e2601d7080a00100101000100
-      (by decide) ⟨78, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block179 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block178 (.cons rankEightOnceFiveonlycomponent_38Block177 (.cons rankEightOnceFiveonlycomponent_38Block176 (.nil))))
-      16 187 0x3040304030401040081000000000e0009018d01fb04010300076001fd0100063e01fc0402000004fc039001a801fa31114e0e1100064901028e0f01b402e8660661019101be24241809040e14000c3201e70100063201e6040200000e01ae644101f402fc0a5201040a130005250100000304080500070101071101cf020200050c01ce04020300080c01038304010400081f0102c10401a3023f022b1e164d1205312a280602010e05031700050101000304019d040100000900
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block180 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨97,1,false⟩],241,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      16 217 0x2b701a31f01914501f801a0770d0e000611018d5b01a229403c54018e020b000652010401000601a40140039202850b039b01d8181240030a0f000e019601bd010006019601bc04020000661f4601cc019669690601840d1200051001951302058d2139363060010a00000001dd3f0401823f02a801cc03093601a2010c000023000d350103040800060189476d03d301f04c74111f60310c00000002a9018265048201b40a406c115506010c2800090d010106008104001101010002ab020400050e01aa0402000003040000000003040295040100001300
-      (by decide) ⟨120, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block181 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨71,1,false⟩,⟨97,1,false⟩],1603,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 202 0x30418930600062601065702de2b4a02e06001900190010a0f000f670115a30401040005019b01800100085501140100056b010a227504960c3c24550b20019e030c0f000739010e029d2c019b01bc04350b255c0d0006120101e003e822011b046059070b000a6401115c01129d04010400060c01118902000a0c0110d902000a46010f87040100000d66770801e0018c04260a200c050c150005200100000f0a01df1202a058600305010a0f00090101090c01f10100080c0103040dd104010600070101000100
-      (by decide) ⟨801, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block182 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨97,1,false⟩],185,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block181 (.nil))
-      16 246 0x400061d0101aef70300053c0101aef60457bd060005200157bb02000801de010c019c0151bf0428eb0500051b0128df04030400067e01169b0200052101169a040b8f05000501a3010b8d040404000c170120fb020005080120fa0200091701800000000017ef070005080117ee04020400057b010400001587020600050a018604020300060e01158d040104000a1e0114bd04010400071401c50401000003040700060101063a0112870401000000000cc30a000508010cc204020400081d0108f1020000030408f00404b90c0005180104b804040000030400000000030403cf0401e9020100030401e7040300001e00
-      (by decide) ⟨92, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block183 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨97,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block182 (.cons rankEightOnceFiveonlycomponent_38Block180 (.nil)))
-      18 165 0x2a929390b4503486c120c06245a0408030202121600085b01dd01e709233c064e271b070a0c00061701e501b434210201af232a2a4101010c00100007780106008103001542018f040100003b16492c22306017133630010c0000140005180101dc2301bc04342d060900071801030408000304080700090101081001028102000a1001051501f104010000030407000501010001b9020000030401b8040200000e00
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block184 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩],99,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block174 (.cons rankEightOnceFiveonlycomponent_38Block173 (.nil)))
-      21 248 0x2cea08eb05000b029e0119e2d947a00500092c0177ec0e870403008909e588ff36d3b0d3188da29f031cd906f01900050a010ff5b639fa050011180109c3cbdb03d39d07000a0192010701c4010b9babcf8b21d3d608000779010dee03a70400050a0107d8841bee0500055a010d08010304070003040080000009930c000508010992040300060701d1010005080107d004020400065101068502000003040684040200000d00063c0105e7040100000025bc068c0b00050a0101bbb00dd10403008909000901010a31010182d8d372f204030089000000000e000617010511011d93f1b48336a1f50403008903040e00090101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block185 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨89,2,true⟩],187,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 252 0x5570180010008550106fb0401000002ac01b402f005019b06555e01974c442417070403100000001f00071701e50100061701e404020300053c01800100061701058902030005120188040203000501c301040100092701ad040100003801bd1204c05201cd1b586c250a1300070c010c01920105af040100002901ee25028c670c060601d830302901040201101a00063401c50183023318414808080a000512012b2e01c9484e01872d4e0c0d0a0d000509010107008104000a0101051c01df0100060d01de0402000004d30700060f01d20100060f010495020300050a0194040203000612010495040104000b010100030403e3040100000900
-      (by decide) ⟨93, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block186 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨89,2,true⟩],93,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 107 0x2912401b02d290957720c1002010c11000b340102981c393d06276d6c1a0402010c0e000a220105008100040005040103040800010700810009000f320101850253325406021b2b4602010a050183020300000000344523400d12170901a1020a23000e0101000100
-      (by decide) ⟨46, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block187 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨89,2,true⟩],229,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      18 235 0x2000a01910106fd02000801f80107018101d70401000001a529039160019006097d0411000501a7014e1001f20b018c2c6201962404080e000d01a8016116580603c41e01903c0624066d0c0f00067a018f03c7603c24134859063006602a070e1000060101103c01b1020200050e01b0010006018801062901038504010400064f015901c35301b52e01c26c2201020a00001000103e01f9040100007e435a29305a1c2723010a100005140101f65f02c70d403d7248440103010c0f000910010801000b0101051301df0401030008130102c3020005080102c20402000003040800050101000100
-      (by decide) ⟨114, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block188 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨89,4,false⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 87 0x6ff04000a5f0102e1020009530103040200072401e502010000050007040180030403000e0101071c01bd0100051c01070a0103040600010500810800060a01018502010400110101005d02010000030407000a00
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block189 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨89,1,false⟩],91,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block188 (.cons rankEightOnceFiveonlycomponent_38Block186 (.cons rankEightOnceFiveonlycomponent_38Block185 (.cons rankEightOnceFiveonlycomponent_38Block187 (.nil)))))
-      18 223 0x1e502303034090b0c061e070a1f0c061000065301e30215019c0e23192a110d080c00064501090401030408000107008108000b4501e502412502bc31775f1802080501e3020191010601cb1f6b065b3b1f05481e040102100501df0205000002e31a7f207202863873504b36010c39000c6201d1020100001b6b03486a360c01b4064428010c13000a4501cd020c0191232a0d390b6114010a0501c7020300002c3501ed57274224360a0920000612013301d17b0c018337050c13010a0d000b0101060a0101bb02010400050101005d0201000500050401030407000400
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block190 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],147,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 162 0xc02bf095c310c492e01840804010c0000001101dc019601a60119018948481f00054301122230019c0184018a660a2601910e000a31017701a21e364e026a240c0d0f074f3636560410010214000000018801b903140801d46c1b02910127000c3301046e1c01a201e43a01ee180c010a0e000b220105ab1601d90e019d51330301ba040a0f000c140107008103000f010100019f0200000304019e040200000e00
-      (by decide) ⟨73, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block191 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],215,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 180 0x1fc6c3a01cd02d6051d030b000a5401055d019d04010300085d01075701055301018301d1180d423e173048010c00060188012001d17e01ae4073481d2b490a0d00052d0105430106008103040806000f6601028f0200052d01028e040204000615010304080003b501e2273975411f01080f000e3b01ff0100063b01fe0402000001b718213a01a87501b31201130a000000491803af06431d2f691c0d0a22001001010001f3020000030401f2040200000e00
-      (by decide) ⟨107, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block192 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,true⟩,⟨17,2,false⟩,⟨43,1,true⟩,⟨71,1,false⟩,⟨83,1,false⟩],719,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 140 0x304019e1801ad247d3b0198060e050a10000b3a0107e3020300053901e204020000217101dd676b737e01f10f0006350101cf01a67a01a80c060e701d43602a04030e12000b0101072701b101000a27010800020008360106c10200062301c004020300060c0107b50401000000000800050d01c30401000006a1020000030406a004021000070101000100
-      (by decide) ⟨359, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block193 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],719,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 190 0x60189011ef102000508011ef004020400093c01f64f02a33a028b0425018108000d000e4a0112f902000614010c360111c902000636010304030402cd2401a3029402925408050811000c1201e7040103000a0101051d01cd04010300051d01800304030405000847010bd702000508010bd604030005090100000aeb04000543010aea040200000182406b21341c671115018f06030c15000512010e019c01e0046b24201e37210a0d0014010100098502000003040984040200000e00
-      (by decide) ⟨359, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block194 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,true⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],215,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block191 (.nil))
-      13 130 0x4d2f460101c201ba0a7224250a0d000616013d2701a701d80b2228019501c61b1c0c10000c21010a3101f90100063101f8040203000e55014d347b1a557e301701010a0b000d350101ed020000030401ec0402000001287a641412110e15000626010756511f44770671431e05020c0d000c010105040103040803000e0101000100
-      (by decide) ⟨107, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block195 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block190 (.nil))
-      12 166 0x81801251c2701955a090948470102172e020e000012000f018b010f1605362e02018c094318301801180e0000003360026d261508018137191e00081401265a0e01c8382201c105120b000b1601293901754101ff72240190010c001662010193020005080101920402000003040800061a0153247a241b0f41020800000b00080c010d080100000003000504010304080002c55e0d194105362a0b020a1000140101000100
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block196 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,1,true⟩,⟨71,2,false⟩,⟨83,1,false⟩],461,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 171 0x4e01d12a080102e06a4b6506483612010e00000005d546750287792a063021531c010c23000e4701b30401000001e35b019355019f51400a6c3636010c0000000b437701a5722e01f001c006010a000000039b011f7701d40196180108350011540104a304010400054c0104080066018053180e01a0660d080000005301a35c21029a018b0624242422030c21000913012e600b030182102001080a0014010100030403fb040100000900
-      (by decide) ⟨230, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block197 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],413,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      11 188 0x30400800400062301068104010000030401040081000005cf1000061f01ce040203000b3301b5040100000104008105b5020c00052201b4010005018401eb1c54080449775a0601c10a0c000d5b010304059d040100003802e66e2a083c044830010a000000410c11019d1d190a1030201804242040011029000a2b01f70100062b01f6040200005601f35a19019c190704204008190c14000e01010004e30300061101e20402000509010000049102000003040490040200000f00
-      (by decide) ⟨206, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block198 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],99,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block197 (.cons rankEightOnceFiveonlycomponent_38Block196 (.nil)))
-      19 167 0x6060106160111d70408ff05000501ba0108eb040304000b69010e01922e205a1f5f18010a0b00086a01040802000e5801ef020200055301ee0402000055018b51251f102c05080000002a2901882c019a121e42061d00091201164405495225336008010a0b000801010504010304080300090101091001cd01000c10010304039d0401000003040a0005010100028f0200000304028e04018902010003040187040400001800
-      (by decide) ⟨49, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block199 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨83,1,false⟩],85,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block198 (.cons rankEightOnceFiveonlycomponent_38Block195 (.cons rankEightOnceFiveonlycomponent_38Block194 (.cons rankEightOnceFiveonlycomponent_38Block193 (.cons rankEightOnceFiveonlycomponent_38Block192 (.nil))))))
-      18 239 0xa10010dab0200061a0103040200060a010c9f040100000600051501b70401030006240105220181010006080180040200060701bf0100061301be04020000030600050192010a870200050d010a860402000009e7020900050c01e60402030008310109b5040100002b02fc087d01b816221a16110a0000000a019503051f01f94801846c790a2400090101051501a70401000005000855010885020005110108840402040006240105cf020000030405ce043a3235484002222b111300071f0102e70404040008200101d704033427023b182c3701010a05010003046b0403160007010100030463040100000800
-      (by decide) ⟨42, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block200 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨79,1,false⟩],105,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 207 0x7c01864101b06675254f5b0a0a11000a7b010504010606010304080003040800018c01810184330602b90801c601ea370a19000a140107008103001001930101af02030005019701ae040200006510122b0c7c010502010a00000001a3184a082e5e0201080000000f1d0188237a312700072401053801665a123d0d04034401482e030c0000002b01857001f61903061900054501070000005101052940031430018e0601904701010e15000915010291018a72261c1401dc13080c00180101000304019f040100000900
-      (by decide) ⟨52, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block201 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨79,1,false⟩],105,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 191 0x1001101db011de5040ef30500051e010ef204030400060a010a01bd012bd70415ed0500052f0115eb0403000006000a7e0136e904010400065601060000002cd906000525012cd80416ad050005250116ac04040005000f6e01158d0200000304158c040ad10c000526010ac60404040006260109450109310109f1040581050005420104f804030400050c01800304030405000613010c0101051201060601030407000304070000000000030401f7047f02010003047b040300001c00
-      (by decide) ⟨52, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block202 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨79,1,false⟩],81,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block201 (.cons rankEightOnceFiveonlycomponent_38Block200 (.nil)))
-      15 96 0x20005140180000005c902010000000004db0d00060a01000002d502010600144a0102c3020000030402c20401a3020100030401a10404150010150108010009010109160106060103040700030407070008010100030469040100000800
-      (by decide) ⟨40, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block203 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,false⟩,⟨43,2,false⟩,⟨71,1,false⟩,⟨73,1,false⟩],191,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 160 0x8600101e0120c04c76746304f2a03851e04021000067401124901e70401000001b703a83e0c0f182f01aa232301011400065f013e2d5401b07d0199790c020b000a600105040103040803000d0101055901dd04010000065f03e0024316176c361a160501010e1500083501a026206906028f070a11010c070c0e0007130103876309300271494549010a0c001201010001d5020000030401d4040200000e00
-      (by decide) ⟨95, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block204 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,false⟩,⟨17,1,true⟩,⟨43,1,true⟩,⟨71,1,false⟩,⟨73,1,false⟩],331,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      10 189 0x7401b96c01c70e01a51b120601db364c202013041000000018000516010200810300071e01c10100091e01055c010501010a14019f04010000030407000829010530019d040100000901f02301060339046e4503010c00000000170005040103040803000a45018101000511010380040200000107008102fb0c00063c01fa040200000c4048223c060601ab2a040a00000058115950206e232f10110a1f000b0101050d01e10401000002e1020000030402e004021000070101000100
-      (by decide) ⟨165, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block205 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨73,1,false⟩],119,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block203 (.nil))
-      14 253 0x1001cd01018401d15d4a25706e2424010a0d000d01ab0101c7021a1012407c2c183e02010a0501c502062416214f0804043030071504010e0501c10201821c1a040d57010413090a050600000a2558420a03081123302f020c0000004401127a180d17470d12065000054101261727292838110108000a540146681712660b5501080000000b093d2f0e55072849190a17000720010b1001b0141506191020240c0c00056c01100b7b019248010608000c01010504010404080300114d01030401bf040100001032550b131d2430051003250c000000662a020c274809031503160f24000a170115018c161f1649731c133501010c0e00120101000100
-      (by decide) ⟨59, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block206 : (⟨[⟨3,1,true⟩,⟨5,5,false⟩,⟨13,1,true⟩,⟨17,1,true⟩,⟨43,1,true⟩,⟨71,1,true⟩,⟨73,1,false⟩],1861,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      15 184 0x304690d6401b402c30b32091b0d0e0006120101a23603d7550a6b19020c550c000e5d011b8302000511011b82040204000615011aeb02000508011aea04030005480108780119f50401040006580102926516610b22030f010a000811017110696c3e224e300201810a0c000b0101063d011695020000030416940402000001c92a0a01ad25300c54180c06031b1824090301122200050c010800010700810600070c01b30100080c010304108704010600050101000100
-      (by decide) ⟨930, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block207 : (⟨[⟨3,1,true⟩,⟨5,3,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨73,1,false⟩],119,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block206 (.nil))
-      22 261 0xc01010c01b60106c2e10403a1bd0700051c0103a1b004030500061b011db90200051b011db8040ee105000527010edc02000801ba0149e70200053d0149e60402040008540131df0418f305000501930118ef0403000003044101c1720298321817310a0a04010c17000944011c8502000511011c8402000830011beb02000508011bea0200073e01800100081d011aed0401000017830800051f0117820402000000000800073c010416eb0401000000000ec50b000508010ec404020400081d0109ed0200051f0109ec0404f7020100030404f604040000030412000501010003e3020000030403e204240f1a3608040410020f1e020c050100030401f1040400002300
-      (by decide) ⟨59, rfl⟩ (by decide +kernel)
-end
-
-set_option maxRecDepth 32000 in
-set_option maxHeartbeats 0 in
-mutual
-  private theorem rankEightOnceFiveonlycomponent_38Block208 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨71,1,false⟩,⟨73,1,false⟩],75,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block207 (.cons rankEightOnceFiveonlycomponent_38Block205 (.cons rankEightOnceFiveonlycomponent_38Block204 (.nil))))
-      18 242 0x72901cd040100005f03a001ba3d01db2c3c302c05120005018d0105008103000a0101051101930401000001040081040a000601a2010401000501a2016d1f730f2001031b0a090a0b000510011b018d422001b7107505080b00130101050d01e10401000003d90700060f01d804020300052501b30100062501b20402000001c9574f13732501b51948310a000000010700811900052901b10100062901b0040200002d133f4a330240130f150b201c050e140007010106110103910200051101039004020400061b0102cb0200051a0102ca0401a7020100030401a504040e000501010077020000030476040200000c00
-      (by decide) ⟨37, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block209 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],73,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block166 (.cons rankEightOnceFiveonlycomponent_38Block162 (.cons rankEightOnceFiveonlycomponent_38Block161 (.cons rankEightOnceFiveonlycomponent_38Block158 (.cons rankEightOnceFiveonlycomponent_38Block153 (.cons rankEightOnceFiveonlycomponent_38Block165 (.nil)))))))
-      20 194 0x200062f0123c5020000030423c40411e90c0005410111e20404040005140180000004b102010700050d01eb0201000003040700051201060601030407000304070700096401029f0401950201000304018f04030e00084e016504010000170f30083f1708380a190a00000048214b120b0104040f1324261c0401021000000007482534380191101201010a33000b3401010400810000060010140101060081040007010105040103040803000701010c110103045f040105000b0101000100
-      (by decide) ⟨36, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block210 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨67,4,true⟩],91,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      14 130 0xd22010000000004000e0e010c14010304008001cd020108000a0101071201bd02010300050a01060100080a0101070081040007010108490111d19dc3139192cf0fc48da10308b5931d930403008933b89ee901e682988301c3bfd7c302f689d0dd04bff2a0f17396ecfd03faed9ff1072a89e24198040300894100070101000100
-      (by decide) ⟨45, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block211 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨67,4,true⟩,⟨83,1,false⟩],85,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      13 65 0x825010648010781020104000b0e0110270102bb0200113701102801030400800000000008000508010600810000000001ad02010b000f0101006f020100000600
-      (by decide) ⟨42, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block212 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨67,4,true⟩],75,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block211 (.cons rankEightOnceFiveonlycomponent_38Block210 (.nil)))
-      17 91 0x91201061301e902010300060b010933010a4d01090c01030081030008390101c102000615010e3e01770100080c01000002ad02010000080007040180030400000006000d190167020100040005040103040703000c0101000100
-      (by decide) ⟨37, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block213 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨67,4,true⟩,⟨71,1,false⟩],73,1⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.nil)
-      12 72 0x608010831010c9502010400081501051b01800100050101082401008003040400061a01030402000c22010287020104000612010304080300050901010600810400140101000100
-      (by decide) ⟨36, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block214 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩,⟨67,1,false⟩],69,2⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block213 (.cons rankEightOnceFiveonlycomponent_38Block212 (.nil)))
-      17 97 0x304018c5e008207000608010b2b010b1801800100092501fb0201000003040080030403040d000f01010a22010304080001070081000000000c00080c010187020104000701010515010010b39191fc228fdb0404008903040600030406001500
-      (by decide) ⟨34, rfl⟩ (by decide +kernel)
-
-  private theorem rankEightOnceFiveonlycomponent_38Block215 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-    checkRankNineCofactorBlock_closes (B := 10 ^ 21) (.cons rankEightOnceFiveonlycomponent_38Block214 (.cons rankEightOnceFiveonlycomponent_38Block209 (.cons rankEightOnceFiveonlycomponent_38Block208 (.cons rankEightOnceFiveonlycomponent_38Block202 (.cons rankEightOnceFiveonlycomponent_38Block199 (.cons rankEightOnceFiveonlycomponent_38Block189 (.cons rankEightOnceFiveonlycomponent_38Block184 (.cons rankEightOnceFiveonlycomponent_38Block183 (.cons rankEightOnceFiveonlycomponent_38Block179 (.nil))))))))))
-      26 144 0x39011c0c01a101866520040d0183482423010110000000018c01960188551e06031f01862453020c00000009722601c002b51a5a2424010a3800092801191201e1041a7806029401a2370a00000001c82e551d78066c0b615a12010c1f000d26013602a114161401ed01de37355a070a01010e0000000107008119001019017502000003047404020900210101000100
-      (by decide) ⟨31, rfl⟩ (by decide +kernel)
-end
-
-theorem rankEightOnceFiveonlycomponent_38_closed : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
-  rankEightOnceFiveonlycomponent_38Block215
+theorem pseudoperfect_of_fangSpecifiedPrefix {n next remaining : ℕ} {ss : List Slot}
+    (root : Box.ClosedBelow ⟨ss, next, remaining⟩ (10 ^ 21))
+    (hn : n < 10 ^ 21) (ho : Odd n) (ha : n.Abundant)
+    (hproper : ∀ d ∈ n.properDivisors, d.Deficient)
+    (hfits : ∀ s ∈ ss, Slot.Fits s (s.prime, n.factorization s.prime)) (hnext : 2 < next)
+    (hcard : n.primeFactors.card = ss.length + remaining)
+    (hsorted : (ss.map Slot.prime).Pairwise (· < ·))
+    (hprefix : n.primeFactors.filter (· < next) = (ss.map Slot.prime).toFinset) :
+    n.Pseudoperfect := by
+  let tailPrimes := n.primeFactors.filter (next ≤ ·)
+  have memSmall (p : ℕ) : p ∈ ss.map Slot.prime ↔ p ∈ n.primeFactors ∧ p < next := by
+    rw [← List.mem_toFinset, ← hprefix, Finset.mem_filter]
+  have memLarge (p : ℕ) : p ∈ tailPrimes.sort ↔ p ∈ n.primeFactors ∧ next ≤ p := by
+    simp only [tailPrimes, Finset.mem_sort, Finset.mem_filter]
+  have hsort : n.primeFactors.sort = (ss.map Slot.prime) ++ tailPrimes.sort := by
+    apply n.primeFactors.sortedLT_sort.pairwise.eq_of_mem_iff
+    · refine List.pairwise_append.mpr ⟨hsorted, tailPrimes.sortedLT_sort.pairwise, ?_⟩
+      intro p hp q hq
+      exact ((memSmall p).mp hp).2.trans_le ((memLarge q).mp hq).2
+    · intro p
+      rw [Finset.mem_sort, List.mem_append, memSmall, memLarge]
+      constructor
+      · intro hp
+        by_cases hlt : p < next
+        · exact Or.inl ⟨hp, hlt⟩
+        · exact Or.inr ⟨hp, Nat.le_of_not_gt hlt⟩
+      · rintro (⟨hp, _⟩ | ⟨hp, _⟩) <;> exact hp
+  let xs : Coordinates := ss.map (fun s => (s.prime, n.factorization s.prime))
+  let ys : Coordinates := tailPrimes.sort.map (fun p => (p, n.factorization p))
+  have hcoords : primeCoordinates n = xs ++ ys := by
+    simp only [primeCoordinates, hsort, List.map_append, List.map_map, Function.comp_def, xs, ys]
+  have hvalid : PrimeCoordinates (xs ++ ys) := by
+    rw [← hcoords]
+    exact ⟨fun x hx => (primeCoordinates_prime_pos hx).1, primeCoordinates_pairwise n⟩
+  have hslots : List.Forall₂ Slot.Fits ss xs := by
+    change List.Forall₂ Slot.Fits ss (ss.map fun s => (s.prime, n.factorization s.prime))
+    rw [List.forall₂_map_right_iff, List.forall₂_same]
+    exact hfits
+  have htail : TailFits next ys := by
+    apply tailFits_of_sorted hnext _ _ (List.pairwise_append.mp hvalid.2).2.1
+    · intro x hx
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+      exact ((memLarge p).mp hp).2
+    · intro x hx
+      have hmem : x ∈ primeCoordinates n := hcoords.symm ▸ List.mem_append_right xs hx
+      exact ⟨(primeCoordinates_prime_pos hmem).1, primeCoordinates_odd ho hmem,
+        (primeCoordinates_prime_pos hmem).2⟩
+  have hlength : ys.length = remaining := by
+    have hlen := primeCoordinates_length n
+    rw [hcoords, List.length_append, hcard] at hlen
+    have hxs : xs.length = ss.length := by simp [xs]
+    omega
+  have hnumber : number (xs ++ ys) = n := by
+    rw [← hcoords]
+    exact primeCoordinates_prod ho.pos.ne'
+  by_contra hno
+  exact root xs ys ⟨hslots, htail, hlength⟩ hvalid (hnumber.symm ▸ hn)
+    (hnumber.symm ▸ ⟨ha, hno⟩) (hnumber.symm ▸ hproper)
+
+end OddWeirdSubproblems
+
+-- Step Erdos470.erdos_470.variants.odd_weird_10_pow_21.R1.H1.R2.H3.R1.H3.R2.H3.R3.H3.R1.H2.R1.H2.R1.H2.R1.H2.R1.H2.R1.H3.R1.H1.R1.H2: hypothesis H2 of reduction Erdos470.erdos_470.variants.odd_weird_10_pow_21.R1.H1.R2.H3.R1.H3.R2.H3.R3.H3.R1.H2.R1.H2.R1.H2.R1.H2.R1.H2.R1.H3.R1.H1.R1
+-- Credit: @willdannemann-code
+-- Certificate generated with a replay generator for the OddWeirdSubproblems interpreter
+-- (library reused from the accepted proof Erdos470.erdos_470.variants.odd_weird_10_pow_21.R1.H1.R2.H4.R1.H1.R3.H2.R1.H2.R1.H4).
+
+namespace OddWeirdSubproblems
+
+def closesDef (slots : List (ℕ × ℕ × Bool)) (next remaining bound : ℕ) : Prop :=
+    ∀ xs ys : List (ℕ × ℕ),
+      List.Forall₂ (fun s x =>
+        x.1.Prime ∧ s.1 = x.1 ∧ s.2.1 ≤ x.2 ∧ (s.2.2 = true → s.2.1 = x.2)) slots xs ∧
+      (ys.foldr (fun x rest cutoff =>
+        cutoff ≤ x.1 ∧ 2 < x.1 ∧ x.1.Prime ∧ Odd x.1 ∧ 0 < x.2 ∧ rest (x.1 + 2))
+        (fun _ : ℕ => True) next) ∧ ys.length = remaining →
+      ((∀ x ∈ xs ++ ys, x.1.Prime) ∧ (xs ++ ys).Pairwise (fun x y => x.1 < y.1)) →
+      let n := ((xs ++ ys).map fun (p, e) => p ^ e).prod
+      n < bound → n.Weird → (∀ d ∈ n.properDivisors, d.Deficient) → False
+
+def tupleSlot (t : ℕ × ℕ × Bool) : Slot := ⟨t.1, t.2.1, t.2.2⟩
+
+theorem tailFits_iff_foldr (ys : Coordinates) (p : ℕ) :
+    TailFits p ys ↔ ys.foldr (fun x rest cutoff =>
+        cutoff ≤ x.1 ∧ 2 < x.1 ∧ x.1.Prime ∧ Odd x.1 ∧ 0 < x.2 ∧ rest (x.1 + 2))
+        (fun _ : ℕ => True) p := by
+  induction ys generalizing p with
+  | nil => simp [TailFits]
+  | cons y ys ih =>
+    obtain ⟨q, e⟩ := y
+    simp only [TailFits, List.foldr_cons]
+    rw [ih]
+
+theorem forall₂_tupleSlot (slots : List (ℕ × ℕ × Bool)) (xs : Coordinates) :
+    List.Forall₂ Slot.Fits (slots.map tupleSlot) xs ↔ List.Forall₂ (fun s x =>
+        x.1.Prime ∧ s.1 = x.1 ∧ s.2.1 ≤ x.2 ∧ (s.2.2 = true → s.2.1 = x.2)) slots xs := by
+  rw [List.forall₂_map_left_iff]
+  rfl
+
+theorem closes_of_closedBelow {slots : List (ℕ × ℕ × Bool)} {next remaining bound : ℕ}
+    (h : (⟨slots.map tupleSlot, next, remaining⟩ : Box).ClosedBelow bound) :
+    closesDef slots next remaining bound := by
+  intro xs ys ⟨hf, ht, hl⟩ hv n hlt hw hp
+  exact h xs ys ⟨(forall₂_tupleSlot slots xs).mpr hf, (tailFits_iff_foldr ys next).mpr ht, hl⟩ hv hlt hw hp
+
+theorem closedBelow_of_closes {slots : List (ℕ × ℕ × Bool)} {next remaining bound : ℕ}
+    (h : closesDef slots next remaining bound) :
+    (⟨slots.map tupleSlot, next, remaining⟩ : Box).ClosedBelow bound := by
+  intro xs ys ⟨hf, ht, hl⟩ hv hlt hw hp
+  exact h xs ys ⟨(forall₂_tupleSlot slots xs).mp hf, (tailFits_iff_foldr ys next).mp ht, hl⟩ hv hlt hw hp
 
 end OddWeirdSubproblems
 
 open OddWeirdSubproblems
 
+set_option maxRecDepth 32000 in
+set_option maxHeartbeats 0 in
 theorem OMA.solution : OMA.R_Erdos470_erdos_470_variants_odd_weird_10_pow_21_R1_H1_R2_H3_R1_H3_R2_H3_R3_H3_R1_H2_R1_H2_R1_H2_R1_H2_R1_H2_R1_H3_R1_H1_R1.H2 := by
-  change rawFangClosedBelow [(3, 1, true), (5, 2, false), (13, 1, false), (17, 1, false), (43, 1, false)] 63 3 (10 ^ 21)
-  exact box_closedBelow_iff_raw.mp rankEightOnceFiveonlycomponent_38_closed
+  have blk0 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩],73,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 464 0x382dccf0589ed830206d1d187b487d3960ae0cfbe9da1b207040089040700000014b497a7d2f82188b2ddac0704008900000297bbbfc7018ad1d6fb0216d3d8f5dcd60704008900000197020000040701960402000000000407018d040100000000018b0200000407018a04610203000075e284b701bd85c8cb021cd5cda9cba60704008904070700039aafb1e701f7c89ebb0219e185fabbcefa070400890407008000000000040771040100000000000004076f0401000002fef1efdf019fa9adb30224e983eaeb8907040089040707000000000000000000000000000000000000000000000002e4cdef01d6b9b30209c5d9ead2a0e5980edc88ffb9ba9c070400891a98d0a9ba91010fbbbbd59ea0b517ecd5eca8b60704008900000407000016efb4e1010babd1a9d68bc0a20704008904070080040707000407070049ee9981011efaffe4a3e6070400890407070049e087b10124dac9cfbcb20704008900006502010000000000000000000000000000000073ecbf02b5b693020cba95949989b9b611f4dddaf1dcd0070400890407000001c79d948fb7029bc0b993cb021dcfaed680ee2accdff1c8070400890000002dd59aff8e41d6cc930704008900000000000000000000000003cd00
+      (by decide) ⟨36, rfl⟩ (by decide +kernel)
+  have blk1 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,4,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 421 0x368e9381c39daf24c8cbbcaba8830202cab08cf6b28ceab604d3cdda80daa98c08f1f0938edca0070400890407000019bcb3bb9f36ecfbe7b7020192a9d6e1ebf0a00287e69781c2b603f7fcc2f1d20704008900000407000011e6ae9481b98503c7d68480a5810202baecdfccbcb7e8ae04b7ceef86a19ea008bcb3aa8fe3de07040089040700000015e5e7f09e9ee627a5c2bddca84b88d194b607040089000006faffdae706b8d1cbdb0222fe9dea8e98d83f89b7ca8eda07040089040706004e98fcbf0a9cc1f2b30228a9cc92f789c146dabbf08cac070400890048d5d9e6b5ef7fb5eacdea070400890000049be49adf05f2b2bef3022e8ca0f9b4b5864ad7f4c9c9c207040089038c9ce88fa7028a8dc8a19b0250e5e0b0e8fc0182f4a182f10704008900000cb4cfddbf0a87b0e9830238cca7b0ccbcf357a3f8effac00704008960d6ca82d1015bd5e9a290e3018dafc4a28807040089000003a7978ab70397edb8bb0242f3debcabbb97609cb1c9eb8407040089006792ee91c2a40194acb18c980704008900000000000000000000000000000000000000000000000003a200
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk2 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.cons blk0 (.cons blk1 (.nil)))
+      400 585 0x407000074d6f4b3e6ca950282ceb7d6bbfeb5020fddc4febfdec0eef81cae85b1c9b8e6ba369780dedad1da070400890407000010b988d480950e92efefa38902018bb1fdc1a79db001fba5e9bdecc203e08b909ab2070400890000040700000009d38de4cfa811b2d6938a219df8ca07040089000004b897bf05ae92b302049f9bc7ffb0f5d007d3a8d6c3b2a207040089000fbecfa8eb821bf6a6b7c407040089040706000407060001fdd78f03e08ef30205bf8cc1d38ed1bf09d0ea8db4e6e0070400890009f3c79cafe48d11aec8a3dcbe07040089000053ab93cdef01c3aab3c9a30211ed94b286cf1fa6edb2f00704008900000012ef8aeff4fa070400890407008000000000040701bf04010000001686b4e1bce007040089040707000018a7cbeb80a6070400890000019302000004070192046502030000001bf3e7968390070400890407070075020000040774046502030000002cc1cfa5f138b4dfae070400890000000000000000000000000000000000000000000000000000000000000000004894ff99f701828ccde901f8c5f0070400890073ecf792cd01d0edecaf0704008904070600000185c3d4fba801ea90f8ee0704008977020000040776044f020300000001a4f7e794e70704008904070700000004076304010000000000000000000000000000000198d1c6c7df01f7a7e3d7070400890001a9b9ea81ea0704008904070700000004075f04010000000000000000000000000001bbb3f6acba02a181b6b9070400890407060000000000000000000000000000000000000004c600
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk3 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,2,true⟩,⟨17,1,true⟩,⟨43,1,true⟩],71,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 620 0xddbb0cfe8a91885f6c9a107040089000ebf88e5e5e907040089000002cb020000040702ca0401a7020100040701a5047f020500000010f7fa9095a207040089040707000000040701d70401ca090352090201af090805010004076b0465020400000015b7ccb6aba407040089040707000019b4eeaaeff90704008904070080000000000407019d04010000001bc3dfa89ae10704008904070700001ccf9fe7d2a40704008904070700001eeeb0e885ca0704008900000189020000040701880402000000208281a981ac0704008904070700018102000004070180047f02030000000000000000000000000000000000000000000000000000000000000000000000000000000fd6cbd4a5bf19b397e081070400890011b3a8fed48b0704008904070700001397c4abb1dc070400890407008000000000040701c70465020100040763046102040000001682dcc89cc00704008904070700001a8df78dd2b4070400890000019502000004070194046502030000001ca49dabac830704008904070700001db3c6d8f8c00704008904070700001fdac5f1d0e3070400890000018302000004070182040200000020f29bdcdcca070400890407070000000000000000000000000000000000000000000000000000000000000000139fd8e9aef71dd7b79fac07040089040706000016e0b68bada820dcd3c5bd070400890018faada1d2c70704008904070700000004077704010000002086d3bb82ad07040089040707000021a9898fb7c7070400890407070000000000000000000000000000000000001cbbcee3b2dc25c888f8c507040089040706000000000000000000000000000000000004e900
+      (by decide) ⟨35, rfl⟩ (by decide +kernel)
+  have blk4 : (⟨[⟨3,1,true⟩,⟨5,2,true⟩,⟨13,4,true⟩,⟨17,2,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 467 0x23ccf8db078fb1df020195c7969689b89d9a028dcfd1b882cc8804838cd6e799f40704008901baafffd9c702a2f987e7e70208e688d1c9889bad0fee8bfbcfb89b1ea6b1cdcd99070400890000040700003fcee1b944f1d3af0238a9bfdfaae1f58c65c5b3e9959aea01c1feeebbc58e070400890001a7d4a587a8b7f802aea0fcbfd5ba04c1b9a1b6da0704008900003eabeaa6a946b1dcddfd020481ead8deaca6079eacc29db40704008927e5e8bbbd07fae1d8d90204aef4b3c3c5b007d480daacdc0704008925b0ffb8bb2e8bc0cdaf0204edb3f59aaf8f07eeeae6b4b1070400891cb7c4d1b552f4f5c7d10205c187d1eef3ee08bfa98acbae070400891b8891c2d92c83aacfb5020699ab8d918bcc08f4fda2dad6070400891fdfcdcae306acdca8c702079dd290dc968e09c5bbc6f1d3070400893cfce0eccb59b5fb99ef020898beecfff2ff0ab0e3f790a40704008951bfe6a7cf5dc3afbfa30208d8b794a2bdab0ae6b88f9fcd0704008943dddb8b955ae2fa86b102099a87cce9efb90b81a29ba7a1070400890ed6e3f3d95094e29ba50209dde2e9e5c3d20bb6f6b3b6ca070400890000000000000000000000000000000000000000000000000000000000000000000000000000000003d000
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk5 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩],97,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 492 0x48e7d4e72adde6eb0206f0b1afc0ebd6c808dbdea0a9cfaf07040089000989df968db8da0bc0a7c0e28a070400890000618ae4deab69d8ab91ef020c9bc0f19f88070400893edefca7910cc698ee9d020cb9edde91f6070400891389bc99a544c2c3d7c1020cf6c7b7f7d30704008903f189f6d35786b2c9f7020d94f4a4eac2070400895eb4b183e73e82aef3bb020dd1cdfed09f0704008913bbdffc8919bb8c9295020fa687f8f4a5070400893b9af2869d4cc681d3d9020fe2e1d2da8207040089000000000000000000000000000000000000000000000000000004cdf5fed080e1c701069f898d8992f4aebd07e182ceb0d39384070400892abdbbe5b2af2bf6c88481c3020a83b38cc4beec0cbaf3d8f2f007040089040706000407060007c5d1c6b0c7f0f725a5a0c592c0a69b020781bda1d08ceea7c608b1cfa29f9cc5d807040089000aea82a2e4f8ec0cfa858e8d840704008904070600040706000187eec38d018bedcba90209f8e4e5a38de6e20bd6d390e1cc840704008904070000000e9d8bb2abb010dac3b2ea0704008900006babeffb4de7dbdf020af2b1bebe92dede0cabbddca6d6ee07040089000ce5b8ced0c1f00ebee6d2a2c00704008900001086cfce83010fa5909e9dc007040089000000000000000000000000000000000000000003e900
+      (by decide) ⟨48, rfl⟩ (by decide +kernel)
+  have blk6 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩],79,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.cons blk5 (.nil))
+      400 480 0x183d886c91aab9af5020388dce39babfbfb04ddd2f789e490070400890407000009fbf694e301089fe7a980ad0704008910cee9c5c10108eaa7fdb9940704008910aae8e3b90109cdd3c3afc707040089109afa97a50109ffa9a6aae107040089099daad0ff010a989497e8ae070400897efb9ce10108ebf4dd94e7d8070400890407070010d1b691dd010ae2d4eca1940704008910e9e1f6a9010b94aacf9cae0704008911bbe1a0e7010cc296e9cbc80704008902c6dae0b3010cf3ecccc6e2070400890fa5b58a91010dbeada0ffc80704008905b983d0eb010dd79892bd95070400890bf7c1f8f5010ed3aec9f1960704008904f2daf7cf010eec99bbaee207040089000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000065a6ebd514a1af910203e7e1e6dabcd6f205bdc0b7d5c4c10704008935adffe1f09f16d4d3b3e0830205f09b8effcec108b9eacc9c92070400890000000987d9d3d99a0d83f18fa90704008900000887cc9781d7faa701cea8eb80ab98bb0203c6fca5d0dbf5898104d8aff2a8c4c0d80704008906cde299b0b701a993d1f08b0207ad898cf4c7b609d9e9d9cec407040089040706000407060000000000000000000000000003dd00
+      (by decide) ⟨39, rfl⟩ (by decide +kernel)
+  have blk7 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,true⟩,⟨73,1,true⟩],89,2⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 410 0x40defcfdb72dc2d7becb020896cedba7ca0704008930becba19f3ac79ffef30208f2ccfcd6fc0704008949fdcbb9932faf9ab0f70209a0cc8daed4070400891ad8a9f6e905aba1fe950209b7cbd5dac00704008937afdddbdd3bf7bda4990209e5cae6b2990704008904c186eae711988781db0208bfa2cbee99ff070400890407008000000000040703a3040100000998f898cf22b4d6c483020aaac9bfb5de0704008939c6e4f0c12c8ad2d5cd020bcbc6b9e8d40704008949e9a3d3b50ee1edc3f1020bf9c5cac0ac0704008934e0fe81a70ac6ccb3bb020cbec4a3c3f10704008936abe2a6fd4c81ddb999020cd5c3ebefde070400894beaec93e30f95af9dc7020dc8c1d5cafb070400893df1cdd3b94dc2f2f5a5020ddfc19df6e70704008916d997cccb04c584dc8f020ea4bff6faac0704008917ae8ad7d545e8cbf691020ee9becffdf10704008949fffea4e91f8b85a6f5020f97bde0d5ca07040089000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000039700
+      (by decide) ⟨44, rfl⟩ (by decide +kernel)
+  have blk8 : (⟨[⟨3,1,true⟩,⟨5,4,true⟩,⟨13,1,true⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.cons blk6 (.cons blk7 (.nil)))
+      400 403 0x3070cafb2dbb48702bcd6f8d79b021d84dcf0ffd1f99c34acc9da91b0c264818ce7b6940704008900000407000006cb8c94b502e1d886dd0204a9cdd1b69ef8b007e686c789b9c20ef2dce1c9b2070400896ddce8b0c701d4e687cd8b020cee94bb85acce1797dce39db42ca5d7b9d8070400890000000004070000040701fcb2c694c29901bba188d8e9d9021bd4c6bb94e3b2d231eefbb6b0a2f45fa2a8f795bc070400890000040700000001f58c83ec84ca03b9ee83a9bc06cc9393d407040089000006f5cd91c389bbd705d6d9c9feeac08b026be2c0d3c6a6cce201c2a4fbe2abe7e407040089000389aaff94d5ae05c58eb4c9a0070400890407060004070600040727e4badf40a69df30202ccfd88cda1cec803def1dbbce487070400890004c7ecb999beee06c7d8afdfc8070400890000000000000000000000000000000000000000000000000000000ea98ae596cd19e8dbc8af31a9be93070400890016fe8cace5cc29b887ebde0704008904070600002eb2e7f6b051ada18f0192d591070400890000000000000000039000
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk9 : (⟨[⟨3,1,true⟩,⟨5,6,true⟩,⟨13,1,true⟩,⟨17,2,true⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 471 0x4ced9b981d08136af9ae7c8ebe50205b3f9c6c0bbc3c68e09dfbad7b8dcf2c012cf9a92859abe0704008904070000002ff39b8ba5b88656adb9ecd98801a4fd85b8d607040089000018b2e7b8f50ab186aec1020192e5c385de940288d2898c8a0704008918faf7ced90ffffba2e502019fd5f3a8a7df0297fca8f0da0704008919d48aedff1091e5c2d302728da0d5ad91c101a48da7e59792070400890e99f5a7fe97099a92f381ab0201c7ffd0bcf1cc029fd1b8e38107040089000000000fbbd1f1e113cdb299dd0201c9b6b3ddceb302b6d0e8b9f8070400890eb1e5f88508b0ecbb910201e2d2c8dda5d402c5fb889ec80704008902f6cea5bf16cceffab30201b7f5b8bbadb3c901f2d8ffa5b5a007040089040706000fb7b683ef08cbc9a3f30202abc5a4a4c6c402fbcef7bede0704008904f8ddf2c71780bff09b0201fae980db95b28f02b7d9bde3cffa07040089040706000ba9fbecd912e3bacbf50202d0c7badf94f50392cea795d5070400890b94d7b99d189fd897f90202e3f3d4b6988203a1f8c6faa40704008914e6e5a8ab09d585f7ff0202f7ddc9d5f6bc03a9cdd6eccc070400890000000000000000000000000000000000000000000000000000000000000000000000000000000003d400
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk10 : (⟨[⟨3,1,true⟩,⟨5,8,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.nil)
+      400 544 0x1c6b6be9fad8fdded02e5dce980d1acc305abb5938ecb8e070400890027d7d99fecc6b68247c5e1e6bea4e00188d7b782ebbc070400890000018fa1828501cba392c70207f7f89ff99e94ba0ea7c6e1a0f0801bab8b80bedf070400890000040700000005c286a1ca8bdbdabd09f8f09fd8c0b1eb12ffe1f3f9a8e00703008904070000000496a1e4b4db98fc07c3978693a7fa0eb08dbbc1be0704008900002cc0abc08f1fa7def3e3025cb3f59d9bd0c1dd01a6cbc8c38bf9d302bea1c7d887be0704008902e297d1f88f0195829896df0205b7bea0d5f590c009e5eae9e3809612dbb1abc0f20704008900000028d1ce86c2c9eb49a1c6b3b5a1018bfba8f1b907040089000000000000000890a99883e59c0ed3c19ed9da1bff888cde0704008900000002ef92e7b995ad8fb50595f384b4cac6bb09f0c2f79de2b60704008958ccf0d6d7289de3e7cd021c9efbe180fcbba732f58fe4fcac8561a2cfeaf785070400890000040700000015afb6eecfc49f26c3bd86c3cd49cdaa909d070400890000030715aca6b7cdb712b2acfade83023eeb94c6e285a8ac71a4aca1eab8b201d8b693ce80e40704008900000407000005abdca7f90ab9cbd2910209adc493c5c0bef010eef7a1b6ff82209cc3aed5f20704008904eccba59ca70285dbbd80eb021be8f1beaefdde3293d099f3a45fe8ae9ea807040089000000000001d0889bc484a502f78d80facb05ccceabe607040089000000000000049d00
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk11 : (⟨[⟨3,1,true⟩,⟨5,4,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.cons blk8 (.cons blk9 (.cons blk10 (.nil))))
+      400 640 0x4070000000000000000000000000000000000000000000000000000000004070195018c000000000000040701b6019600040701ee019a0407028e019c00040702bb01a0040702fc01a300040703eb01a8000000040705bd01b60000040705d201c500040705cc01d100000407058d01ea0407059f01f500040705930291390083000ed7dfafa0e0e2c21abceb8488c9b832ca98f2e0c7070400890000019efe92b503ececc6890213aac6aff8b6a09d22ed94c0e5dcab42cae890e6c907040089000190cc958ff3c4a60284d6eacbc5b403f281cbd19b070400890000000004070000006db585b5bbde01c5a0c3babc02f8ebfef30704008900002ea5b3e1cad3cb09a18aad8ef78f568586dff6fcf30305d6b0dd80e8c9d9c00a9dc481e89df0f613c5e5a3f8e6e9070300890407000033baf7d6af019af5fbc6f30202c1dbf8ede2f1b004c3fff38fe8a608d487b9c6a20704008900000407000000000008a9a1befcb20f80bcb0c81cd4faf7070400890000000000000001d583e9bc90038086f2ae05dddbb8070400890000000a89e09fcecc8386e5129597f0f0ec9b8322da92f0bedfe8070300890407000007b1ea9aa507c88db3f70207d0ed9fe0efd7e40de18ba1e8aad21aa4bbdda186070400890000004b929fbff7a8b30187bbf7f1ba990282e785c1e107040089000018ffcca7fdbcc327a9d1ff91f4870201dfb7dac6fbbdd5bc0392e884cdbac7ba0681c6e0d6ebfe07040089040700000dd7b8e3c72efaa0ced30262f5e19988fffc01b2aaeadc88fa02d4d9bcccbe0704008900000005e3ee9fee879c0ab5eae8a7da13f49ca6de0704008900000000040700000004afecddb19407f1a796a20f889cf60704008900000000000004fd00
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  have blk12 : (⟨[⟨3,1,true⟩,⟨5,2,false⟩,⟨13,1,false⟩,⟨17,1,false⟩,⟨43,1,false⟩],63,3⟩ : Box).ClosedBelow (10 ^ 21) :=
+    checkCofactorPaletteBlock_closes (threeTailHeadPruning (10 ^ 21)) (.cons blk2 (.cons blk3 (.cons blk4 (.cons blk11 (.nil)))))
+      400 304 0x4070000000594909db2e9a6bdb609a68b9dc7e5bfec11e1ccedfbe497070300890032e3daf099ac8a8f5bc5e4de8d9edd01aef29c93a6cd070400890000040700000db4a282a32d98eda2e70257ba9eb8bbe884d0019dd594d095a5ee02ad9b86f6e1f80704008902edcff188e702f1dfc0fdd30205929ceae088fbf909a2d4b7b881d711db86c7c2ea0704008900000026baeddad699c745ab81a3bbe50184bb9f8ca507040089000000000002fad7989c87ad05aad8d6f7830a989feece070400890000001d90c4aba3bf34c1eecaad64a9e2bd0704008900000000040700000002f99eadd3e905a88bbae70a93a39a070400890007b4ea88b6cc0daec89dc619c3f8de07040089000bf2fccc88ec15b9d299a607040089040706000000000000000000000000000000000002ad00
+      (by decide) ⟨31, rfl⟩ (by decide +kernel)
+  exact closes_of_closedBelow (slots := [(3, 1, true), (5, 2, false), (13, 1, false), (17, 1, false), (43, 1, false)]) blk12

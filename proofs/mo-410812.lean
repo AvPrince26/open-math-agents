@@ -1,129 +1,106 @@
 import OMAStatements.S_mo_410812
-import Mathlib
 
 open OMA.S_mo_410812
+open Filter Set Real
+open scoped Topology Interval
+
+private theorem green2_first (r : ℝ) (hr : r ≠ 0) :
+    deriv green2 r = -(1 / (2 * π)) * r⁻¹ :=
+  ((Real.hasDerivAt_log hr).const_mul _).deriv
+
+private theorem green2_second (r : ℝ) (hr : 0 < r) :
+    deriv (deriv green2) r = -(1 / (2 * π)) * (-1 / r ^ 2) := by
+  have he : deriv green2 =ᶠ[𝓝 r] (fun x => -(1 / (2 * π)) * x⁻¹) := by
+    filter_upwards [eventually_ne_nhds hr.ne'] with x hx
+    exact green2_first x hx
+  rw [he.deriv_eq]
+  simpa only [neg_div, one_div] using
+    ((hasDerivAt_inv hr.ne').const_mul (-(1 / (2 * π)))).deriv
+
+private theorem greenD_first (d : ℕ) (r : ℝ) (hr : r ≠ 0) :
+    deriv (greenD d) r = ((2 - (d : ℤ) : ℤ) : ℝ) * r ^ (2 - (d : ℤ) - 1) :=
+  (hasDerivAt_zpow (2 - (d : ℤ)) r (Or.inl hr)).deriv
 
 theorem OMA.solution : type_of% @OMA.S_mo_410812.main := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · -- (1) 2D fundamental solution G_2(r) = -(1/(2π)) log r
-    intro r hr
-    have hd1_all : ∀ s : ℝ, 0 < s → deriv green2 s = -1 / (2 * Real.pi * s) := fun s hs => by
-      unfold green2
-      have h := (Real.hasDerivAt_log hs.ne').const_mul (-(1 / (2 * Real.pi)))
-      rw [h.deriv]; field_simp [Real.pi_pos.ne', hs.ne']
-    have hd1 : deriv green2 r = -1 / (2 * Real.pi * r) := hd1_all r hr
-    have hfd1 : deriv green2 =ᶠ[nhds r] fun s : ℝ => -1 / (2 * Real.pi * s) := by
-      filter_upwards [isOpen_Ioi.mem_nhds hr] with s hs
-      exact hd1_all s hs
-    have hd2 : deriv (deriv green2) r = 1 / (2 * Real.pi * r ^ 2) := by
-      rw [hfd1.deriv_eq]
-      have hlin : HasDerivAt (fun s : ℝ => 2 * Real.pi * s) (2 * Real.pi) r := by
-        simpa using (hasDerivAt_id' r).const_mul (2 * Real.pi)
-      have h := (hasDerivAt_const r (-1 : ℝ)).fun_div hlin (by positivity)
-      rw [h.deriv]; field_simp [Real.pi_pos.ne', hr.ne']; ring
-    have hharm : deriv (deriv green2) r + r⁻¹ * deriv green2 r = 0 := by
-      rw [hd2, hd1]; field_simp [Real.pi_pos.ne', hr.ne']; ring
-    have hflux : (∫ _θ in (0 : ℝ)..(2 * Real.pi), (-deriv green2 r) * r) = 1 := by
-      rw [hd1, intervalIntegral.integral_const, smul_eq_mul]
-      field_simp [Real.pi_pos.ne', hr.ne']; ring
-    exact ⟨hd1, hharm, hflux⟩
-  · -- (2) 2D asymptotics: +∞ as r → 0⁺, -∞ as r → +∞
-    unfold green2
-    constructor
-    · exact Filter.Tendsto.const_mul_atBot_of_neg (neg_neg_of_pos (by positivity) : -(1 / (2 * Real.pi)) < 0)
-        Real.tendsto_log_nhdsGT_zero
-    · exact Filter.Tendsto.const_mul_atTop_of_neg (neg_neg_of_pos (by positivity) : -(1 / (2 * Real.pi)) < 0)
-        Real.tendsto_log_atTop
-  · -- (3) Higher-dimensional G_d(r) = r^(2-d) for d ≥ 3
-    intro d hd
-    have hdm2 : (d : ℝ) - 2 ≠ 0 := by
-      have : (3 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
-      linarith
-    have hdm2_pos : 0 < (d : ℝ) - 2 := by
-      have : (3 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
-      linarith
-    have hd1_all : ∀ s : ℝ, 0 < s →
-        deriv (greenD d) s = (2 - (d : ℝ)) * s ^ (1 - (d : ℤ)) := fun s hs => by
-      unfold greenD
-      have h := hasDerivAt_zpow (2 - (d : ℤ)) s (Or.inl hs.ne')
-      rw [h.deriv]
-      push_cast; congr 1; congr 1; omega
-    have hharm : ∀ r : ℝ, 0 < r →
-        deriv (deriv (greenD d)) r + (((d : ℝ) - 1) / r) * deriv (greenD d) r = 0 := fun r hr => by
-      have hfd1 : deriv (greenD d) =ᶠ[nhds r] fun s : ℝ => (2 - (d : ℝ)) * s ^ (1 - (d : ℤ)) := by
-        filter_upwards [isOpen_Ioi.mem_nhds hr] with s hs
-        exact hd1_all s hs
-      have hd2 : deriv (deriv (greenD d)) r =
-          (2 - (d : ℝ)) * (1 - (d : ℝ)) * r ^ (-(d : ℤ)) := by
-        rw [hfd1.deriv_eq]
-        have h := (hasDerivAt_zpow (1 - (d : ℤ)) r (Or.inl hr.ne')).const_mul (2 - (d : ℝ))
-        rw [h.deriv]
-        have hexp : (1 - (d : ℤ)) - 1 = -(d : ℤ) := by omega
-        rw [hexp]; push_cast; ring
-      rw [hd2, hd1_all r hr]
-      have hpow : r ^ (1 - (d : ℤ)) / r = r ^ (-(d : ℤ)) := by
-        rw [div_eq_mul_inv, ← zpow_sub_one₀ hr.ne']; congr 1; omega
-      calc (2 - (d : ℝ)) * (1 - (d : ℝ)) * r ^ (-(d : ℤ)) +
-            ((d : ℝ) - 1) / r * ((2 - (d : ℝ)) * r ^ (1 - (d : ℤ)))
-          = (2 - (d : ℝ)) * (1 - (d : ℝ)) * r ^ (-(d : ℤ)) +
-            ((d : ℝ) - 1) * (2 - (d : ℝ)) * (r ^ (1 - (d : ℤ)) / r) := by ring
-        _ = 0 := by rw [hpow]; ring
-    have h0 : Filter.Tendsto (greenD d) (nhdsWithin 0 (Set.Ioi 0)) Filter.atTop := by
-      unfold greenD
-      have hfn : ∀ r : ℝ, r ^ (2 - (d : ℤ)) = (r ^ (d - 2))⁻¹ := fun r => by
-        rw [show (2 - (d : ℤ)) = -((d - 2 : ℕ) : ℤ) by omega, zpow_neg, zpow_natCast]
-      simp_rw [hfn]
-      have hp : Filter.Tendsto (fun r : ℝ => r ^ (d - 2)) (nhdsWithin 0 (Set.Ioi 0))
-          (nhdsWithin 0 (Set.Ioi 0)) := by
-        rw [tendsto_nhdsWithin_iff]
-        refine ⟨?_, ?_⟩
-        · have hc : Continuous (fun r : ℝ => r ^ (d - 2)) := by fun_prop
-          simpa [zero_pow (by omega : d - 2 ≠ 0)] using (hc.continuousAt (x := 0)).tendsto.mono_left nhdsWithin_le_nhds
-        · filter_upwards [self_mem_nhdsWithin] with r hr
-          exact pow_pos (show 0 < r from hr) _
-      exact tendsto_inv_nhdsGT_zero.comp hp
-    have hinf : Filter.Tendsto (greenD d) Filter.atTop (nhds 0) := by
-      unfold greenD
-      have hfn : ∀ r : ℝ, r ^ (2 - (d : ℤ)) = (r ^ (d - 2))⁻¹ := fun r => by
-        rw [show (2 - (d : ℤ)) = -((d - 2 : ℕ) : ℤ) by omega, zpow_neg, zpow_natCast]
-      simp_rw [hfn]
-      exact tendsto_inv_atTop_zero.comp (Filter.tendsto_pow_atTop (by omega : d - 2 ≠ 0))
-    exact ⟨hharm, h0, hinf⟩
-  · -- (4) 1D uniformly elliptic Dirichlet uniqueness
-    intro x0 x1 lam a u hx hlam ha hu0 hu1 hdiff hca hcdu x hxmem
-    have hprod : ∀ t ∈ Set.uIcc x0 x1,
-        HasDerivAt (fun s => u s * (a s * deriv u s)) (a t * (deriv u t) ^ 2) t := fun t ht => by
-      obtain ⟨hdu, hda, hdiv⟩ := hdiff t ht
-      have h := hdu.hasDerivAt.fun_mul hda.hasDerivAt
-      rw [hdiv] at h
-      have hv : deriv u t * (a t * deriv u t) + u t * 0 = a t * (deriv u t) ^ 2 := by ring
-      rwa [hv] at h
-    have hftc : (∫ t in x0..x1, a t * (deriv u t) ^ 2) = 0 := by
-      rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hprod hca.intervalIntegrable, hu0, hu1]
-      ring
-    have hnn : ∀ t ∈ Set.Icc x0 x1, 0 ≤ a t * (deriv u t) ^ 2 := fun t ht => by
-      have hmem : t ∈ Set.uIcc x0 x1 := by rwa [Set.uIcc_of_le hx]
-      exact mul_nonneg (by linarith [ha t hmem]) (sq_nonneg _)
-    have hzero_on : ∀ t ∈ Set.Ioo x0 x1, deriv u t = 0 := fun t ht => by
-      by_contra hne
-      have hpos : 0 < a t * (deriv u t) ^ 2 := by
-        have hmem : t ∈ Set.uIcc x0 x1 := by rw [Set.uIcc_of_le hx]; exact ⟨ht.1.le, ht.2.le⟩
-        exact mul_pos (by linarith [ha t hmem]) (sq_pos_of_ne_zero hne)
-      have hlt_int : 0 < ∫ s in x0..x1, a s * (deriv u s) ^ 2 :=
-        intervalIntegral.integral_pos (by linarith [ht.1, ht.2])
-          (hca.mono (by rw [Set.uIcc_of_le hx])) (fun t ht => hnn t ⟨ht.1.le, ht.2⟩) ⟨t, ⟨ht.1.le, ht.2.le⟩, hpos⟩
-      linarith
-    by_cases hx1 : x = x1
-    · rw [hx1]; exact hu1
-    have hxlt : x < x1 := lt_of_le_of_ne hxmem.2 hx1
-    have hsub : Set.uIcc x0 x ⊆ Set.uIcc x0 x1 := by
-      rw [Set.uIcc_of_le hxmem.1, Set.uIcc_of_le hx]
-      exact Set.Icc_subset_Icc_right hxmem.2
-    have hftc_u := intervalIntegral.integral_eq_sub_of_hasDerivAt
-      (fun t ht => (hdiff t (hsub ht)).1.hasDerivAt)
-      (hcdu.mono hsub).intervalIntegrable
-    have hiu0 : (∫ t in x0..x, deriv u t) = 0 := by
-      rw [intervalIntegral.integral_of_le hxmem.1]
-      exact MeasureTheory.setIntegral_eq_zero_of_forall_eq_zero fun t ht =>
-        hzero_on t ⟨ht.1, lt_of_le_of_lt ht.2 hxlt⟩
-    linarith
+  have hp : 0 < π := Real.pi_pos
+  have hcoef : -(1 / (2 * π)) < 0 := neg_lt_zero.mpr (by positivity)
+  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_⟩
+  · intro r hr
+    refine ⟨?_, ?_, ?_⟩
+    · rw [green2_first r hr.ne']
+      field_simp
+    · rw [green2_second r hr, green2_first r hr.ne']
+      field_simp
+      <;> ring
+    · rw [intervalIntegral.integral_const, green2_first r hr.ne']
+      simp only [sub_zero, smul_eq_mul]
+      field_simp
+      <;> ring
+  · exact Tendsto.const_mul_atBot_of_neg hcoef Real.tendsto_log_nhdsGT_zero
+  · exact Tendsto.const_mul_atTop_of_neg hcoef Real.tendsto_log_atTop
+  · intro d hd
+    let n : ℤ := 2 - (d : ℤ)
+    have hn : n < 0 := by dsimp [n]; omega
+    refine ⟨?_, ?_, ?_⟩
+    · intro r hr
+      have h₁ : deriv (greenD d) r = (n : ℝ) * r ^ (n - 1) :=
+        greenD_first d r hr.ne'
+      have he : deriv (greenD d) =ᶠ[𝓝 r] (fun x => (n : ℝ) * x ^ (n - 1)) := by
+        filter_upwards [eventually_ne_nhds hr.ne'] with x hx
+        exact greenD_first d x hx
+      rw [he.deriv_eq, h₁, ((hasDerivAt_zpow (n - 1) r (Or.inl hr.ne')).const_mul
+        (n : ℝ)).deriv]
+      have hw : r ^ (n - 1) = r ^ (n - 1 - 1) * r := by
+        calc
+          r ^ (n - 1) = r ^ ((n - 1 - 1) + 1) := by congr 1 <;> omega
+          _ = r ^ (n - 1 - 1) * r := by rw [zpow_add₀ hr.ne', zpow_one]
+      rw [hw]
+      have hnR : (n : ℝ) = 2 - (d : ℝ) := by dsimp [n]; push_cast; ring
+      push_cast
+      rw [hnR]
+      field_simp
+      <;> ring
+    · change Tendsto (fun r : ℝ => r ^ n) (𝓝[>] 0) atTop
+      simpa only [Real.rpow_intCast] using
+        (tendsto_rpow_neg_nhdsGT_zero (show (n : ℝ) < 0 by exact_mod_cast hn))
+    · exact tendsto_zpow_atTop_zero hn
+  · intro x0 x1 lam a u h01 hlam ha hu0 hu1 hd _ _ x hx
+    let f : ℝ → ℝ := fun t => a t * deriv u t
+    have hdu : ∀ t ∈ Icc x0 x1, DifferentiableAt ℝ u t := by
+      intro t ht
+      exact (hd t (by rwa [uIcc_of_le h01])).1
+    have hdf : ∀ t ∈ Icc x0 x1, DifferentiableAt ℝ f t := by
+      intro t ht
+      exact (hd t (by rwa [uIcc_of_le h01])).2.1
+    have hflux : ∀ t ∈ Icc x0 x1, f t = f x0 := by
+      intro t ht
+      rcases ht.1.eq_or_lt with he | he
+      · rw [← he]
+      · obtain ⟨c, hc, hs⟩ := exists_deriv_eq_slope f he
+          (fun y hy => (hdf y ⟨hy.1, hy.2.trans ht.2⟩).continuousAt.continuousWithinAt)
+          (fun y hy => (hdf y ⟨hy.1.le, hy.2.le.trans ht.2⟩).differentiableWithinAt)
+        have hz : deriv f c = 0 :=
+          (hd c (by rw [uIcc_of_le h01]; exact ⟨hc.1.le, hc.2.le.trans ht.2⟩)).2.2
+        rw [hz, eq_comm, div_eq_zero_iff] at hs
+        exact sub_eq_zero.mp (hs.resolve_right (sub_ne_zero.mpr he.ne'))
+    rcases h01.eq_or_lt with he | he
+    · rw [le_antisymm (hx.2.trans he.ge) hx.1, hu0]
+    · obtain ⟨c, hc, hs⟩ := exists_deriv_eq_slope u he
+        (fun y hy => (hdu y hy).continuousAt.continuousWithinAt)
+        (fun y hy => (hdu y ⟨hy.1.le, hy.2.le⟩).differentiableWithinAt)
+      have hf0 : f x0 = 0 := by
+        rw [← hflux c ⟨hc.1.le, hc.2.le⟩]
+        dsimp [f]
+        rw [hs, hu0, hu1, sub_self, zero_div, mul_zero]
+      rcases hx.1.eq_or_lt with hxe | hxe
+      · rw [← hxe, hu0]
+      · obtain ⟨y, hy, hyu⟩ := exists_deriv_eq_slope u hxe
+          (fun t ht => (hdu t ⟨ht.1, ht.2.trans hx.2⟩).continuousAt.continuousWithinAt)
+          (fun t ht => (hdu t ⟨ht.1.le, ht.2.le.trans hx.2⟩).differentiableWithinAt)
+        have hyI : y ∈ Icc x0 x1 := ⟨hy.1.le, hy.2.le.trans hx.2⟩
+        have hay : 0 < a y := hlam.trans_le (ha y (by rwa [uIcc_of_le h01]))
+        have hfy := (hflux y hyI).trans hf0
+        change a y * deriv u y = 0 at hfy
+        have hy0 := (mul_eq_zero.mp hfy).resolve_left hay.ne'
+        rw [hy0, eq_comm, div_eq_zero_iff, hu0, sub_zero] at hyu
+        exact hyu.resolve_right (sub_ne_zero.mpr hxe.ne')

@@ -1,13 +1,7 @@
 import OMAStatements.S_mo_185834
-theorem OMA.solution : type_of% @OMA.S_mo_185834.main := by
-  intro A _ 𝒜 _ hcomm n β hn hβ hu a
-  have h := hcomm n n β β hβ hβ
-  have hodd : Odd (n * n).natAbs := Int.natAbs_odd.mpr (hn.mul hn)
-  rw [hodd.neg_one_pow, neg_one_zsmul] at h
-  obtain ⟨u, rfl⟩ := hu
-  have h2 : (2 : A) * ((u * u : Aˣ) : A) = 0 := by
-    rw [Units.val_mul, two_mul]
-    nth_rewrite 1 [h]
-    rw [neg_add_cancel]
-  have h3 : (2 : A) = 0 := (Units.mul_left_eq_zero (u * u)).mp h2
-  rw [nsmul_eq_mul, Nat.cast_ofNat, h3, zero_mul]
+
+-- MathOverflow 185834, the comment. Graded commutativity with x = y = β of odd degree n gives
+-- β² = (-1)^{n²} β² = -β², so 2β² = 0; β² is a unit, hence 2 = 0 in A.
+theorem OMA.solution : type_of% @OMA.S_mo_185834.main := fun A _ _ _ h n b o m u a => by
+  have := h n n b b m m
+  simp_all [Odd.neg_one_pow, eq_neg_iff_add_eq_zero, ← two_mul, IsUnit.mul_left_eq_zero]

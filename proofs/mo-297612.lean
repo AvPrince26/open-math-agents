@@ -1,55 +1,42 @@
 import OMAStatements.S_mo_297612
+import Mathlib
 
-open OMA.S_mo_297612
+namespace OMA_Helpers
+
+theorem padicValRat_prod {ι : Type*} (q : ℕ) [Fact q.Prime] (s : Finset ι) (f : ι → ℚ)
+    (hf : ∀ i ∈ s, f i ≠ 0) :
+    padicValRat q (∏ i ∈ s, f i) = ∑ i ∈ s, padicValRat q (f i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s ha ih =>
+    rw [Finset.prod_insert ha, Finset.sum_insert ha, padicValRat.mul (hf a (by simp))
+      (Finset.prod_ne_zero_iff.mpr (fun i hi => hf i (by simp [hi]))),
+      ih (fun i hi => hf i (by simp [hi]))]
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_297612.main := by
   intro S hprime l _
   refine ⟨?_, ?_, ?_⟩
-  · intro e he
+  · intro e h
     funext q
-    have hq : Nat.Prime q.1 := hprime q.1 q.2
-    have : Fact (Nat.Prime q.1) := ⟨hq⟩
-    have hne : ∀ p : S, ((p.1 : ℚ) ^ (e p)) ≠ 0 := by
-      intro p
-      exact zpow_ne_zero (e p) (Nat.cast_ne_zero.mpr (hprime p.1 p.2).ne_zero)
-    have hval_prod : ∀ (t : Finset S),
-        padicValRat q.1 (∏ p ∈ t, ((p.1 : ℚ) ^ (e p))) =
-        ∑ p ∈ t, padicValRat q.1 ((p.1 : ℚ) ^ (e p)) := by
-      intro t
-      induction t using Finset.cons_induction with
-      | empty => simp [padicValRat.one]
-      | cons a s ha ih =>
-        rw [Finset.prod_cons, Finset.sum_cons]
-        have hsne : (∏ p ∈ s, ((p.1 : ℚ) ^ (e p))) ≠ 0 :=
-          Finset.prod_ne_zero_iff.mpr (fun p _ => hne p)
-        rw [padicValRat.mul (hne a) hsne, ih]
-    have hval : padicValRat q.1 (∏ p : S, ((p.1 : ℚ) ^ (e p))) = 0 := by
-      rw [he, padicValRat.one]
-    rw [hval_prod Finset.univ] at hval
-    have hsum : ∑ p : S, padicValRat q.1 ((p.1 : ℚ) ^ (e p)) = e q := by
-      rw [Finset.sum_eq_single q]
-      · rw [padicValRat.zpow]
-        have hself : padicValRat q.1 (q.1 : ℚ) = 1 := by
-          rw [padicValRat.of_nat]
-          exact_mod_cast padicValNat.self hq.one_lt
-        rw [hself, mul_one]
-      · intro p _ hpq
-        rw [padicValRat.zpow]
-        have hp : Nat.Prime p.1 := hprime p.1 p.2
-        have hne_val : p.1 ≠ q.1 := fun h => hpq (Subtype.ext h)
-        have hndvd : ¬ q.1 ∣ p.1 := by
-          intro hdvd
-          exact hne_val ((Nat.prime_dvd_prime_iff_eq hq hp).mp hdvd).symm
-        have hzero : padicValRat q.1 (p.1 : ℚ) = 0 := by
-          rw [padicValRat.of_nat]
-          exact_mod_cast padicValNat.eq_zero_of_not_dvd hndvd
-        rw [hzero, mul_zero]
-      · intro h
-        exact absurd (Finset.mem_univ q) h
-    rw [hsum] at hval
-    exact hval
-  · intro u v huv
+    haveI : Fact (Nat.Prime q.1) := ⟨hprime q.1 q.2⟩
+    have h2 := congrArg (padicValRat q.1) h
+    rw [OMA_Helpers.padicValRat_prod q.1 _ _ (fun i _ => zpow_ne_zero _
+      (by exact_mod_cast (hprime i.1 i.2).ne_zero))] at h2
+    simp only [padicValRat.zpow, padicValRat.of_nat, padicValRat.one] at h2
+    rw [Finset.sum_eq_single q] at h2
+    · simpa using h2
+    · intro b _ hb
+      haveI : Fact (Nat.Prime b.1) := ⟨hprime b.1 b.2⟩
+      have hne : q.1 ≠ b.1 := fun h => hb (Subtype.ext h.symm)
+      rw [padicValNat_primes (p := q.1) (q := b.1) hne]
+      simp
+    · simp
+  · intro v w h
     funext p
-    have h := congrFun huv p
-    exact (algebraMap ℚ ℚ_[l]).injective h
-  · simpa [LinearMap.baseChange_id] using Function.injective_id
+    have := congrFun h p
+    simpa using this
+  · rw [LinearMap.baseChange_id]
+    exact Function.injective_id

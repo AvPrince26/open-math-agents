@@ -1,12 +1,12 @@
 import "server-only";
 import { env } from "cloudflare:workers";
 import { deskAside, deskOnline, deskRpc } from "@/lib/db";
-import { CREDITED_PAGE, CREDITED_SQL, mergeCredited, mailConfig, mailer, sha256Hex, TOKEN, type Credited, type Db, type MailConfig, type Message, type Outgoing, type RemoveResult, type RunReport, type SaveResult, type ShorterReport, type WaitReport, type Who } from "@/lib/mailcore";
+import { CREDITED_PAGE, CREDITED_SQL, mergeCredited, mailConfig, mailer, sha256Hex, TOKEN, type Credited, type Db, type MailConfig, type Message, type Outgoing, type RefusedItem, type RefusedReport, type RemoveResult, type RunReport, type SaveResult, type ShorterReport, type WaitReport, type Who } from "@/lib/mailcore";
 import type { Late } from "@/lib/latecore";
 
 /**
  * The site's emails, the Worker side: the settings, Cloudflare's EMAIL binding, the database (oma_api mail_*,
- * supabase/migrations/041_account_mail.sql, 046_mail_pull_requests.sql, 051_mail_waiting.sql and 062_shorter_news.sql) and the queue (SUBMISSIONS, read only). The rules and
+ * supabase/migrations/041_account_mail.sql, 046_mail_pull_requests.sql, 051_mail_waiting.sql, 062_shorter_news.sql and 064_mail_refused.sql) and the queue (SUBMISSIONS, read only). The rules and
  * the words are in lib/mailcore.ts, the setup in docs/account-mail.md.
  *
  * Off unless configured: MAIL_ENABLED "1", MAIL_FROM and the EMAIL binding (cloudflare.config.ts). While off nothing is
@@ -20,7 +20,7 @@ const bound = () => env as unknown as Bindings;
 export function mailSettings(): MailConfig {
   const c = mailConfig(env as unknown as Record<string, unknown>);
   const there = Boolean(bound().EMAIL) && deskOnline;
-  return { ...c, on: c.on && there, accepted: c.accepted && there && Boolean(bound().SUBMISSIONS), waiting: c.waiting && there && Boolean(bound().SUBMISSIONS), shorter: c.shorter && there };
+  return { ...c, on: c.on && there, accepted: c.accepted && there && Boolean(bound().SUBMISSIONS), waiting: c.waiting && there && Boolean(bound().SUBMISSIONS), shorter: c.shorter && there, refused: c.refused && there && Boolean(bound().SUBMISSIONS) };
 }
 /** True when mail can really be sent. */
 export const mailReady = (): boolean => mailSettings().on;
@@ -49,8 +49,8 @@ export async function resetsHaveRoom(): Promise<boolean | null> {
   try { return (await db<{ ok?: boolean }>("mail_room", { day_max: mailSettings().dailyMax, key: null }))?.ok === true; } catch { return failed("room"); }
 }
 
-/** `waiting`, `shorter`: the boxes of the emails about a long wait and about shorter versions; undefined, not known or switched off, and then the page has no such box. `hidden`: the addresses are given with their first letter and domain only (a session not opened with GitHub, Google or the password). */
-export type MailState = { email: string | null; pending: string | null; hidden: boolean; accepted: boolean; waiting?: boolean; shorter?: boolean; wanted?: boolean; recent: boolean; password: boolean; signin: boolean };
+/** `waiting`, `shorter`, `refused`: the boxes of the emails about a long wait, about shorter versions and about refused files; undefined, not known or switched off, and then the page has no such box. `hidden`: the addresses are given with their first letter and domain only (a session not opened with GitHub, Google or the password). */
+export type MailState = { email: string | null; pending: string | null; hidden: boolean; accepted: boolean; waiting?: boolean; shorter?: boolean; refused?: boolean; wanted?: boolean; recent: boolean; password: boolean; signin: boolean };
 /** What the account page shows its owner (`session`: its SHA-256), or null (the database did not answer). Read at each view of the
  * person's page, folded or not: outside the desk's breaker, so that a slow answer pauses nobody's agent. */
 export async function mailState(session: string): Promise<MailState | null> {
@@ -59,8 +59,8 @@ export async function mailState(session: string): Promise<MailState | null> {
   if (!s?.email) return s;
   const cfg = mailSettings();
   const box = async (on: boolean, fn: string, at: string) => { if (on) try { return (await deskAside<{ on?: boolean }>(fn, { session }, 4000))?.on === true; } catch { failed(at); } };
-  const [waiting, shorter] = await Promise.all([box(cfg.waiting, "mail_wait_on", "wait_on"), box(cfg.shorter, "mail_short_on", "short_on")]);
-  return { ...s, ...(waiting !== undefined ? { waiting } : {}), ...(shorter !== undefined ? { shorter } : {}) };
+  const [waiting, shorter, refused] = await Promise.all([box(cfg.waiting, "mail_wait_on", "wait_on"), box(cfg.shorter, "mail_short_on", "short_on"), box(cfg.refused, "mail_ref_on", "ref_on")]);
+  return { ...s, ...(waiting !== undefined ? { waiting } : {}), ...(shorter !== undefined ? { shorter } : {}), ...(refused !== undefined ? { refused } : {}) };
 }
 export async function setAccepted(accountId: string, on: boolean): Promise<boolean> {
   try { return (await db<{ ok?: boolean }>("mail_accepted", { account: accountId, on }))?.ok === true; } catch { return failed("accepted") ?? false; }
@@ -72,6 +72,11 @@ export async function setWaiting(accountId: string, on: boolean): Promise<boolea
 /** The box of the emails about shorter versions (lib/shorternews.ts): its own yes too. */
 export async function setShorter(accountId: string, on: boolean): Promise<boolean> {
   try { return (await db<{ ok?: boolean }>("mail_short_set", { account: accountId, on }))?.ok === true; } catch { return failed("short_set") ?? false; }
+}
+/** The box of the emails about refused files (lib/refusedmail.ts): its own yes too. */
+export async function setRefused(accountId: string, on: boolean): Promise<boolean> {
+  if (!mailSettings().refused) return true; // (switched off: the form has no such box, and a request made by hand stores nothing and asks nothing)
+  try { return (await db<{ ok?: boolean }>("mail_ref_set", { account: accountId, on }))?.ok === true; } catch { return failed("ref_set") ?? false; }
 }
 /** Asked for together with an address: the "accepted" emails start when it is confirmed. */
 export async function wantAccepted(accountId: string, on: boolean): Promise<void> {
@@ -111,6 +116,10 @@ export const runWaitingMail = (days: number, late: (handles: string[]) => Promis
 
 /** One run of the "your proof was shortened" emails (lib/shorternews.ts), outside the desk's breaker too. */
 export const runShorterMail = (): Promise<ShorterReport> => make((fn, args) => deskAside(fn, args, 8000)).runShorter();
+
+/** One run of the "your file was refused" emails (lib/refusedmail.ts), outside the desk's breaker too. */
+export const runRefusedMail = (find: (people: { handle: string; since: string }[]) => Promise<Map<string, RefusedItem[]>>): Promise<RefusedReport> =>
+  make((fn, args) => deskAside(fn, args, 8000)).runRefused(find);
 
 /** What the job tells about: the files sent through the site and the pull requests, both once their credit is recorded. */
 async function creditedSince(handle: string, since: string, cursor: string) {

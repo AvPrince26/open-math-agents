@@ -1,240 +1,260 @@
 import OMAStatements.S_mo_460457
+import Mathlib
 
-open OMA.S_mo_460457
-open Filter Polynomial
+namespace OMA_Helpers
+open OMA.S_mo_460457 Polynomial
 
-namespace OMA.P_mo_460457
+lemma ld (p : ℕ) [Fact p.Prime] (a : ℤ → ℚ_[p]) (n : ℤ) :
+    OMA.S_mo_460457.logDeriv p a n = (n : ℚ_[p]) * a n := rfl
 
-theorem eventually_geom {r : ℝ} (hr : 0 ≤ r) (hr' : r < 1) (C : ℝ)
-    {ε : ℝ} (hε : 0 < ε) : ∃ N : ℕ, ∀ k ≥ N, C * r ^ k < ε := by
-  have h := (tendsto_pow_atTop_nhds_zero_of_lt_one hr hr').const_mul C
-  rw [mul_zero] at h
-  exact eventually_atTop.mp (h.eventually (gt_mem_nhds hε))
+lemma C3 {K : Type} [Field K] : (C (3 : K) : K[X]) = 3 := map_ofNat C 3
 
-theorem padicInv_le (p : ℕ) [Fact p.Prime] {n : ℤ} (hn : n ≠ 0) :
-    ‖(n : ℚ_[p])‖⁻¹ ≤ (n.natAbs : ℝ) := by
-  rw [Padic.norm_eq_zpow_neg_valuation (Int.cast_ne_zero.mpr hn), ← zpow_neg, neg_neg,
-    Padic.valuation_intCast, zpow_natCast]
-  change (p : ℝ) ^ padicValNat p n.natAbs ≤ (n.natAbs : ℝ)
-  exact_mod_cast Nat.le_of_dvd (Int.natAbs_pos.mpr hn) (pow_padicValNat_dvd (p := p))
-
-theorem primitive {p : ℕ} [Fact p.Prime] {g : ℤ → ℚ_[p]} (hg : g 0 = 0) :
-    OMA.S_mo_460457.logDeriv p (fun n => g n / (n : ℚ_[p])) = g := by
-  funext n
-  by_cases hn : n = 0
-  · simp [hn, OMA.S_mo_460457.logDeriv, hg]
-  · rw [OMA.S_mo_460457.logDeriv, mul_div_cancel₀ _ (Int.cast_ne_zero.mpr hn)]
-
-theorem daggerPrimitive {p : ℕ} [Fact p.Prime] {g : ℤ → ℚ_[p]}
-    (h : IsDaggerLaurent p g) : IsDaggerLaurent p (fun n => g n / (n : ℚ_[p])) := by
-  obtain ⟨C, r, hC, hr, hr', h⟩ := h
-  let s := (1 + r) / 2
-  let q := s / r
-  have hs : r < s := by dsimp [s]; linarith
-  have hq : 1 < q := (lt_div_iff₀ hr).2 (by simpa using hs)
-  have hq0 : 0 < q - 1 := sub_pos.mpr hq
-  refine ⟨C / (q - 1), s, div_pos hC hq0, hr.trans hs, by dsimp [s]; linarith, ?_⟩
-  intro n
-  by_cases hn : n = 0
-  · simp [hn, (div_pos hC hq0).le]
-  have hk : (n.natAbs : ℝ) ≤ q ^ n.natAbs / (q - 1) :=
-    (le_div_iff₀ hq0).2 (by linarith [one_add_mul_sub_le_pow (show -1 ≤ q by linarith) n.natAbs])
-  have hqr : r * q = s := by dsimp [q]; field_simp
-  rw [norm_div, div_eq_mul_inv]
-  calc
-    _ ≤ (C * r ^ n.natAbs) * (q ^ n.natAbs / (q - 1)) :=
-      mul_le_mul (h n) ((padicInv_le p hn).trans hk) (inv_nonneg.mpr (norm_nonneg _)) (by positivity)
-    _ = _ := by rw [← hqr, mul_pow]; ring
-
-theorem tateCounter (p : ℕ) [Fact p.Prime] :
-    ∃ g, IsTateLaurent p g ∧ g 0 = 0 ∧
-      ¬ ∃ f, IsTateLaurent p f ∧ OMA.S_mo_460457.logDeriv p f = g := by
-  classical
-  let g : ℤ → ℚ_[p] := fun n => if ∃ k : ℕ, n = (p : ℤ)^k then (n : ℚ_[p]) else 0
-  refine ⟨g, ?_, by simp [g], ?_⟩
-  · intro ε hε
-    obtain ⟨N, hN⟩ := eventually_geom (norm_nonneg (p : ℚ_[p])) Padic.norm_p_lt_one 1 hε
-    refine ⟨p ^ N, fun n hn => ?_⟩
-    dsimp [g]
-    split_ifs with h
-    · obtain ⟨k, rfl⟩ := h
-      rw [Int.natAbs_pow, Int.natAbs_natCast] at hn
-      have hk : N ≤ k := (pow_le_pow_iff_right₀ (Fact.out : p.Prime).one_lt).mp hn
-      simpa only [Int.cast_pow, Int.cast_natCast, norm_pow, one_mul] using hN k hk
-    · simpa using hε
-  · rintro ⟨f, hf, he⟩
-    obtain ⟨N, hN⟩ := hf 1 zero_lt_one
-    have hp : 1 < p := (Fact.out : p.Prime).one_lt
-    have hlarge : N ≤ p ^ N := (N.lt_pow_self hp).le
-    have hn : N ≤ ((p : ℤ)^N).natAbs := by simpa [Int.natAbs_pow] using hlarge
-    have heN := congrFun he ((p : ℤ)^N)
-    simp only [OMA.S_mo_460457.logDeriv, g, if_pos (show ∃ k : ℕ, (p : ℤ)^N = (p : ℤ)^k from ⟨N, rfl⟩)] at heN
-    have hne : (((p : ℤ)^N : ℤ) : ℚ_[p]) ≠ 0 :=
-      Int.cast_ne_zero.mpr (pow_ne_zero _ (by exact_mod_cast (Fact.out : p.Prime).ne_zero))
-    have hfN : f ((p : ℤ)^N) = 1 := mul_left_cancel₀ hne (heN.trans (mul_one _).symm)
-    simpa [hfN] using hN _ hn
-
-theorem ellipticDerivative {K : Type} [Field K] (a b : K) :
-    (ellipticPoly a b).derivative = C (3 : K) * X ^ 2 + C a := by
-  simp [ellipticPoly, derivative_add, derivative_mul, derivative_X_pow, C_ofNat] <;> norm_num
-
-theorem diffCoeff {K : Type} [Field K] (a b : K) (Q : K[X]) {n : ℕ} (h : Q.natDegree ≤ n) :
-    (ellipticDiff a b Q).coeff (n + 2) = Q.coeff n * ((n : K) + 2⁻¹ * 3) := by
-  have hex : ellipticDiff a b Q = Q.derivative * X^3 + C a * (Q.derivative * X) +
-      C b * Q.derivative + C ((2 : K)⁻¹ * 3) * (Q * X^2) + C (2⁻¹ * a) * Q := by
-    rw [ellipticDiff, ellipticDerivative]
-    simp only [ellipticPoly, map_mul]
+lemma coeff_diff {K : Type} [Field K] [CharZero K] (a b : K) (Q : K[X]) (k : ℕ) :
+    (ellipticDiff a b Q).coeff (k + 2) = ((k : K) + 3 / 2) * Q.coeff k
+      + a * ((k : K) + 5 / 2) * Q.coeff (k + 2) + b * ((k : K) + 3) * Q.coeff (k + 3) := by
+  have h : ellipticDiff a b Q = derivative Q * X ^ 3 + C a * (derivative Q * X) + C b * derivative Q
+      + C (3 / 2) * (Q * X ^ 2) + C (a / 2) * Q := by
+    have h1 : (C (3 / 2) : K[X]) = C 2⁻¹ * 3 := by
+      rw [← C3, ← C_mul]; congr 1; ring
+    have h2 : (C (a / 2) : K[X]) = C 2⁻¹ * C a := by
+      rw [← C_mul]; congr 1; ring
+    rw [h1, h2]
+    simp only [ellipticDiff, ellipticPoly, derivative_add, derivative_mul, derivative_C,
+      derivative_X, derivative_X_pow]
+    simp
+    rw [C3]
     ring
-  have hz (k : ℕ) (hk : n < k) : Q.coeff k = 0 := coeff_eq_zero_of_natDegree_lt (h.trans_lt hk)
-  rw [hex]
-  simp only [coeff_add, coeff_C_mul, coeff_mul_X_pow', coeff_mul_X, coeff_derivative, hz (n+2) (by omega),
-    hz (n+3) (by omega), show n+2-1+1 = n+2 by omega, show n+2-2 = n by omega,
-    show 2 ≤ n+2 by omega, if_true, zero_mul, mul_zero, add_zero]
-  cases n with
-  | zero => simp; ring
-  | succ n =>
-    rw [if_pos (by omega), show n.succ+2-3 = n by omega]
-    simp only [Nat.succ_eq_add_one, Nat.cast_add, Nat.cast_one]
+  rw [h]
+  simp only [coeff_add, coeff_C_mul, coeff_mul_X_pow]
+  rw [show k + 2 = (k + 1) + 1 from rfl, coeff_mul_X]
+  rcases k with _ | k
+  · simp [coeff_mul_X_pow', coeff_derivative]
+    ring
+  · rw [show k + 1 + 1 + 1 = k + 3 from rfl, coeff_mul_X_pow]
+    simp only [coeff_derivative, add_assoc, Nat.reduceAdd]
+    push_cast
     ring
 
-theorem diffAdd {K : Type} [Field K] (a b : K) (Q R : K[X]) :
-    ellipticDiff a b (Q + R) = ellipticDiff a b Q + ellipticDiff a b R := by
-  simp only [ellipticDiff, derivative_add]; ring
-
-theorem diffSub {K : Type} [Field K] (a b : K) (Q R : K[X]) :
-    ellipticDiff a b (Q - R) = ellipticDiff a b Q - ellipticDiff a b R := by
+lemma diff_sub {K : Type} [Field K] (a b : K) (P Q : K[X]) :
+    ellipticDiff a b (P - Q) = ellipticDiff a b P - ellipticDiff a b Q := by
   simp only [ellipticDiff, derivative_sub]; ring
 
-theorem normalForm {K : Type} [Field K] [CharZero K] (a b : K) (P : K[X]) :
-    ∃! t : K × K × K[X], P = C t.1 + C t.2.1 * X + ellipticDiff a b t.2.2 := by
-  have hne (n : ℕ) : (n : K) + 2⁻¹ * 3 ≠ 0 := by
-    intro h
-    have h2 : (2 : K) ≠ 0 := by norm_num
-    field_simp at h
-    have hn : ((n * 2 + 3 : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    exact hn (by simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, mul_zero] using h)
-  have hex (S : K[X]) : ∃ u v T, S = C u + C v * X + ellipticDiff a b T := by
-    induction S using (measure (fun S : K[X] => S.natDegree)).wf.induction with
-    | h S ih =>
-      by_cases hl : S.natDegree < 2
-      · refine ⟨S.coeff 0, S.coeff 1, 0, ?_⟩
-        simpa [Finset.sum_range_succ, ellipticDiff] using S.as_sum_range_C_mul_X_pow' hl
-      · let n := S.natDegree - 2
-        have hd : n + 2 = S.natDegree := by dsimp [n]; omega
-        let T := C (S.coeff (n+2) / ((n : K) + 2⁻¹ * 3)) * X ^ n
-        have hT : T.natDegree ≤ n := natDegree_C_mul_X_pow_le _ _
-        have hs : (S - ellipticDiff a b T).natDegree < S.natDegree := by
-          rw [← hd, Nat.lt_succ_iff, natDegree_le_iff_coeff_eq_zero]
-          intro k hk
-          have hn : n ≤ k - 2 := by omega
-          have hk' : k - 2 + 2 = k := by omega
-          rw [coeff_sub, ← hk', diffCoeff a b T (hT.trans hn)]
-          by_cases he : k = n+2
-          · subst k
-            simp [T, coeff_C_mul_X_pow, div_mul_cancel₀ _ (hne n)]
-          · rw [coeff_eq_zero_of_natDegree_lt (show S.natDegree < k-2+2 by omega),
-              coeff_eq_zero_of_natDegree_lt (show T.natDegree < k-2 by omega)]
-            ring
-        obtain ⟨u, v, U, hU⟩ := ih _ hs
-        exact ⟨u, v, U+T, by rw [diffAdd]; linear_combination hU⟩
-  obtain ⟨u, v, Q, hQ⟩ := hex P
-  refine ⟨⟨u,v,Q⟩, hQ, ?_⟩
-  rintro ⟨x,y,R⟩ hR
-  change P = C x + C y * X + ellipticDiff a b R at hR
-  have hh : ellipticDiff a b (R-Q) = C (u-x) + C (v-y) * X := by
-    rw [diffSub, map_sub, map_sub]; linear_combination hQ - hR
-  have he : R-Q = 0 := by
-    by_contra hn
-    have hc := congrArg (fun S : K[X] => S.coeff ((R-Q).natDegree+2)) hh
-    rw [diffCoeff a b _ le_rfl, coeff_natDegree] at hc
-    simp [coeff_add, coeff_C_mul, coeff_C, coeff_X, show (R-Q).natDegree+2 ≠ 0 by omega,
-      show (R-Q).natDegree+2 ≠ 1 by omega, show 1 ≠ (R-Q).natDegree+2 by omega,
-      show 0 ≠ (R-Q).natDegree+2 by omega] at hc
-    exact hne _ (hc.resolve_left hn)
-  have hR' := sub_eq_zero.mp he
-  rw [hR', sub_self, ellipticDiff, derivative_zero, zero_mul, mul_zero, zero_mul, zero_add] at hh
-  have hu := congrArg (fun S : K[X] => S.coeff 0) hh
-  have hv := congrArg (fun S : K[X] => S.coeff 1) hh
-  simp [coeff_add, coeff_C_mul] at hu hv
-  exact Prod.ext (sub_eq_zero.mp hu.symm).symm (Prod.ext (sub_eq_zero.mp hv.symm).symm hR')
+lemma diff_add {K : Type} [Field K] (a b : K) (P Q : K[X]) :
+    ellipticDiff a b (P + Q) = ellipticDiff a b P + ellipticDiff a b Q := by
+  simp only [ellipticDiff, derivative_add]; ring
 
-end OMA.P_mo_460457
+lemma half_ne {K : Type} [Field K] [CharZero K] (k : ℕ) : (k : K) + 3 / 2 ≠ 0 := by
+  intro h
+  have : ((2 * k + 3 : ℕ) : K) = 0 := by push_cast; linear_combination 2 * h
+  exact absurd (Nat.cast_eq_zero.mp this) (by omega)
 
-open OMA.P_mo_460457
+lemma diff_ker {K : Type} [Field K] [CharZero K] (a b c d : K) (Q : K[X])
+    (h : C c + C d * X + ellipticDiff a b Q = 0) : c = 0 ∧ d = 0 ∧ Q = 0 := by
+  have hQ : Q = 0 := by
+    by_contra hQ
+    have h1 := congrArg (fun P => coeff P (Q.natDegree + 2)) h
+    simp only [coeff_add, coeff_diff, coeff_zero, coeff_C_mul] at h1
+    rw [coeff_eq_zero_of_natDegree_lt (show Q.natDegree < Q.natDegree + 2 by omega),
+      coeff_eq_zero_of_natDegree_lt (show Q.natDegree < Q.natDegree + 3 by omega)] at h1
+    simp [coeff_C, coeff_X, half_ne, hQ] at h1
+  subst hQ
+  have h0 := congrArg (fun P => coeff P 0) h
+  have h1 := congrArg (fun P => coeff P 1) h
+  simp [ellipticDiff, coeff_C] at h0 h1
+  exact ⟨h0, h1, rfl⟩
 
-set_option maxHeartbeats 1000000 in
+lemma diff_ex {K : Type} [Field K] [CharZero K] (a b : K) (n : ℕ) :
+    ∀ P : K[X], (∀ m, n + 2 ≤ m → P.coeff m = 0) →
+      ∃ c d Q, P = C c + C d * X + ellipticDiff a b Q := by
+  induction n with
+  | zero =>
+    intro P hP
+    refine ⟨P.coeff 0, P.coeff 1, 0, ?_⟩
+    ext m
+    rcases m with _ | _ | m
+    · simp [ellipticDiff]
+    · simp [ellipticDiff, coeff_C]
+    · rw [hP _ (by omega)]
+      simp [ellipticDiff, coeff_C, coeff_X]
+  | succ n ih =>
+    intro P hP
+    obtain ⟨c, d, Q, h⟩ := ih (P - ellipticDiff a b (C (P.coeff (n + 2) / ((n : K) + 3 / 2)) * X ^ n)) (by
+      intro m hm
+      obtain ⟨k, rfl⟩ : ∃ k, m = k + 2 := ⟨m - 2, by omega⟩
+      rw [coeff_sub, coeff_diff]
+      simp only [coeff_C_mul, coeff_X_pow]
+      rw [if_neg (show ¬ k + 2 = n by omega), if_neg (show ¬ k + 3 = n by omega)]
+      by_cases hk : k = n
+      · subst hk
+        have := half_ne (K := K) k
+        rw [if_pos rfl, mul_one, mul_div_cancel₀ _ this]
+        ring
+      · rw [if_neg hk, hP _ (by omega)]
+        ring)
+    refine ⟨c, d, Q + C (P.coeff (n + 2) / ((n : K) + 3 / 2)) * X ^ n, ?_⟩
+    rw [diff_add]
+    linear_combination h
+
+lemma inv_norm_le (p : ℕ) [Fact p.Prime] (n : ℤ) : ‖(n : ℚ_[p])‖⁻¹ ≤ n.natAbs := by
+  by_cases hn : n = 0
+  · simp [hn]
+  have h0 : (n : ℚ_[p]) ≠ 0 := by exact_mod_cast hn
+  rw [Padic.norm_eq_zpow_neg_valuation h0, Padic.valuation_intCast, zpow_neg, inv_inv, zpow_natCast]
+  have : p ^ padicValInt p n ∣ n.natAbs := pow_padicValNat_dvd
+  exact_mod_cast Nat.le_of_dvd (by omega) this
+
+lemma alg_dagger (p : ℕ) [Fact p.Prime] (a : ℤ → ℚ_[p]) (h : IsAlgLaurent p a) :
+    IsDaggerLaurent p a := by
+  obtain ⟨N, hN⟩ := h
+  have hs : ∀ n ∈ Finset.Icc (-(N : ℤ)) N, 0 ≤ ‖a n‖ * 2 ^ n.natAbs := fun n _ => by positivity
+  have hS := Finset.sum_nonneg hs
+  refine ⟨1 + ∑ n ∈ Finset.Icc (-(N : ℤ)) N, ‖a n‖ * 2 ^ n.natAbs, 1 / 2,
+    by linarith, by norm_num, by norm_num, fun n => ?_⟩
+  by_cases hn : N ≤ n.natAbs
+  · rw [hN n hn, norm_zero]; positivity
+  · have := Finset.single_le_sum hs (show n ∈ Finset.Icc (-(N : ℤ)) N by
+      rw [Finset.mem_Icc]; omega)
+    rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
+    linarith
+
+lemma dagger_tate (p : ℕ) [Fact p.Prime] (a : ℤ → ℚ_[p]) (h : IsDaggerLaurent p a) :
+    IsTateLaurent p a := by
+  obtain ⟨C, r, hC, h0, h1, h⟩ := h
+  intro ε hε
+  obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one (div_pos hε hC) h1
+  refine ⟨N, fun n hn => (h n).trans_lt ?_⟩
+  have := (pow_le_pow_of_le_one h0.le h1.le hn).trans_lt hN
+  rw [lt_div_iff₀ hC] at this
+  linarith
+
+lemma dagger_prim (p : ℕ) [Fact p.Prime] (g : ℤ → ℚ_[p]) (h : IsDaggerLaurent p g) :
+    IsDaggerLaurent p (fun n => (n : ℚ_[p])⁻¹ * g n) := by
+  obtain ⟨C, r, hC, h0, h1, h⟩ := h
+  have hs0 : 0 < √r := Real.sqrt_pos.mpr h0
+  have hs1 : √r < 1 := by rw [Real.sqrt_lt' one_pos]; simpa using h1
+  obtain ⟨M, hM⟩ := (tendsto_self_mul_const_pow_of_lt_one hs0.le hs1).bddAbove_range
+  have hM' : ∀ n : ℕ, (n : ℝ) * √r ^ n ≤ M := fun n => hM ⟨n, rfl⟩
+  have hM0 : 0 ≤ M := by simpa using hM' 0
+  refine ⟨C * (M + 1), √r, by positivity, hs0, hs1, fun n => ?_⟩
+  rw [norm_mul, norm_inv]
+  calc _ ≤ (n.natAbs : ℝ) * (C * r ^ n.natAbs) :=
+        mul_le_mul (inv_norm_le p n) (h n) (norm_nonneg _) (by positivity)
+    _ = C * (n.natAbs * √r ^ n.natAbs) * √r ^ n.natAbs := by
+        have : r ^ n.natAbs = √r ^ n.natAbs * √r ^ n.natAbs := by
+          rw [← mul_pow, Real.mul_self_sqrt h0.le]
+        rw [this]; ring
+    _ ≤ _ := by
+        have := hM' n.natAbs
+        gcongr
+        linarith
+
+lemma prim_eq (p : ℕ) [Fact p.Prime] (g : ℤ → ℚ_[p]) (n : ℤ) (hn : n ≠ 0) :
+    OMA.S_mo_460457.logDeriv p (fun n => (n : ℚ_[p])⁻¹ * g n) n = g n := by
+  have h0 : (n : ℚ_[p]) ≠ 0 := by exact_mod_cast hn
+  rw [ld, mul_inv_cancel_left₀ h0]
+
+lemma prim_eq' (p : ℕ) [Fact p.Prime] (g : ℤ → ℚ_[p]) (h : g 0 = 0) :
+    OMA.S_mo_460457.logDeriv p (fun n => (n : ℚ_[p])⁻¹ * g n) = g := by
+  funext n
+  by_cases hn : n = 0
+  · subst hn; simp [ld, h]
+  · exact prim_eq p g n hn
+
+lemma tate_counter (p : ℕ) [Fact p.Prime] : ∃ g, IsTateLaurent p g ∧ g 0 = 0 ∧
+    ¬ ∃ f, IsTateLaurent p f ∧ OMA.S_mo_460457.logDeriv p f = g := by
+  classical
+  have hp : 1 < p := (Fact.out : p.Prime).one_lt
+  refine ⟨fun n => if ∃ k : ℕ, n = (p : ℤ) ^ k then (n : ℚ_[p]) else 0, ?_, by simp, ?_⟩
+  · intro ε hε
+    obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one hε
+      (show ((p : ℝ)⁻¹) < 1 from inv_lt_one_of_one_lt₀ (by exact_mod_cast hp))
+    refine ⟨p ^ N, fun n hn => ?_⟩
+    dsimp only
+    split_ifs with hk
+    · obtain ⟨k, rfl⟩ := hk
+      have hNk : N ≤ k := by
+        rw [Int.natAbs_pow, Int.natAbs_natCast] at hn
+        exact (Nat.pow_le_pow_iff_right hp).mp hn
+      push_cast
+      rw [norm_pow, Padic.norm_p]
+      exact (pow_le_pow_of_le_one (by positivity)
+        (inv_le_one_of_one_le₀ (by exact_mod_cast hp.le)) hNk).trans_lt hN
+    · simpa using hε
+  · rintro ⟨f, hf, h⟩
+    obtain ⟨N, hN⟩ := hf 1 one_pos
+    have h1 := hN ((p : ℤ) ^ N) (by
+      rw [Int.natAbs_pow, Int.natAbs_natCast]
+      exact (Nat.lt_pow_self hp).le)
+    have h2 := congrFun h ((p : ℤ) ^ N)
+    rw [ld, if_pos ⟨N, rfl⟩] at h2
+    have h0 : (((p : ℤ) ^ N : ℤ) : ℚ_[p]) ≠ 0 := by
+      have : (p : ℤ) ^ N ≠ 0 := pow_ne_zero _ (by omega)
+      exact_mod_cast this
+    rw [mul_eq_left₀ h0] at h2
+    rw [h2] at h1
+    simp at h1
+
+end OMA_Helpers
+
+open OMA_Helpers OMA.S_mo_460457 in
 theorem OMA.solution : type_of% @OMA.S_mo_460457.main := by
   refine ⟨?_, ?_, ?_⟩
-  · intro p hp
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, tateCounter p⟩
-    · rintro a ⟨N, hN⟩
-      let M := ∑ n ∈ Finset.Icc (-(N : ℤ)) (N : ℤ), ‖a n‖
-      have hM : 0 ≤ M := Finset.sum_nonneg (fun _ _ => norm_nonneg _)
-      have hC : 0 < (1+M)/(1/2 : ℝ)^N := by positivity
-      refine ⟨(1+M)/(1/2 : ℝ)^N, 1/2, hC, by norm_num, by norm_num, ?_⟩
-      intro n
-      by_cases hn : N ≤ n.natAbs
-      · rw [hN n hn, norm_zero]; positivity
-      · have hm : n ∈ Finset.Icc (-(N : ℤ)) (N : ℤ) := by
-          rw [Finset.mem_Icc, ← abs_le, Int.abs_eq_natAbs]
-          exact_mod_cast (show n.natAbs ≤ N by omega)
-        have hb : ‖a n‖ ≤ M := Finset.single_le_sum (fun _ _ => norm_nonneg _) hm
-        calc
-          _ ≤ 1 + M := by linarith
-          _ = (1+M)/(1/2 : ℝ)^N * (1/2)^N := (div_mul_cancel₀ _ (by positivity)).symm
-          _ ≤ _ := mul_le_mul_of_nonneg_left
-            (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)) hC.le
-    · rintro a ⟨C,r,_,hr,hr',h⟩ ε hε
-      obtain ⟨N,hN⟩ := eventually_geom hr.le hr' C hε
-      exact ⟨N, fun n hn => (h n).trans_lt (hN _ hn)⟩
-    · rintro a ⟨N,hN⟩
-      exact ⟨N, fun n hn => by simp [OMA.S_mo_460457.logDeriv, hN n hn]⟩
-    · rintro a ⟨C,r,hC,hr,hr',h⟩
-      exact ⟨C,r,hC,hr,hr',fun n => by
-        rw [OMA.S_mo_460457.logDeriv, norm_mul]
-        exact (mul_le_of_le_one_left (norm_nonneg _) (Padic.norm_int_le_one n)).trans (h n)⟩
-    · rintro g ⟨N,hN⟩
+  · intro p _
+    refine ⟨alg_dagger p, dagger_tate p, ?_, ?_, ?_, ?_, ?_, tate_counter p⟩
+    · rintro a ⟨N, h⟩
+      exact ⟨N, fun n hn => by simp [ld, h n hn]⟩
+    · rintro a ⟨C, r, hC, h0, h1, h⟩
+      refine ⟨C, r, hC, h0, h1, fun n => le_trans ?_ (h n)⟩
+      rw [ld, norm_mul]
+      exact mul_le_of_le_one_left (norm_nonneg _) (Padic.norm_int_le_one n)
+    · rintro g ⟨N, h⟩
       constructor
-      · intro hg
-        exact ⟨_, ⟨N, fun n hn => by simp [hN n hn]⟩, primitive hg⟩
-      · rintro ⟨f,_,hf⟩; rw [← hf]; simp [OMA.S_mo_460457.logDeriv]
+      · intro h0
+        exact ⟨_, ⟨N, fun n hn => by simp [h n hn]⟩, prim_eq' p g h0⟩
+      · rintro ⟨f, _, rfl⟩
+        simp [ld]
     · intro g h
       constructor
-      · exact fun hg => ⟨_, daggerPrimitive h, primitive hg⟩
-      · rintro ⟨f,_,hf⟩; rw [← hf]; simp [OMA.S_mo_460457.logDeriv]
+      · intro h0
+        exact ⟨_, dagger_prim p g h, prim_eq' p g h0⟩
+      · rintro ⟨f, _, rfl⟩
+        simp [ld]
     · intro g h
-      let z : ℤ → ℚ_[p] := fun n => if n = 0 then 0 else g n
-      have hz : IsDaggerLaurent p z := by
-        obtain ⟨C,r,hC,hr,hr',h⟩ := h
-        refine ⟨C,r,hC,hr,hr',fun n => ?_⟩
-        dsimp [z]
-        split_ifs
-        · simpa using (show 0 ≤ C*r^n.natAbs by positivity)
-        · exact h n
-      refine ⟨(fun n => if n = 0 then g 0 else 0), _, ⟨1, fun n hn => ?_⟩,
-        daggerPrimitive hz, fun n => ?_, by simp⟩
-      · have : n ≠ 0 := by rintro rfl; simp at hn
-        simp [this]
-      · rw [congrFun (primitive (g := z) (by simp [z])) n]
-        by_cases hn : n = 0 <;> simp [z, hn]
+      refine ⟨fun n => if n = 0 then g 0 else 0, _, ⟨1, fun n hn => ?_⟩, dagger_prim p g h,
+        fun n => ?_, by simp⟩
+      · exact if_neg (by omega)
+      · by_cases hn : n = 0
+        · subst hn; simp [ld]
+        · rw [prim_eq p g n hn]; simp [hn]
   · intro K _ _ a b
-    refine ⟨?_, normalForm a b⟩
-    rw [ellipticDerivative]
-    simp only [ellipticPoly, map_add, map_mul, map_pow, map_natCast, C_ofNat]
-    ring
-  · intro K _ HB HG HT HB' HG' HT' _ _ _ _ _ _ _ _ _ _ _ _
-      i q i' q' fB fG fT hi hq he hi' hq' he' hB hT hbijB hbijT
+    refine ⟨?_, fun P => ?_⟩
+    · simp only [ellipticPoly, Polynomial.derivative_add, Polynomial.derivative_mul,
+        Polynomial.derivative_C, Polynomial.derivative_X, Polynomial.derivative_X_pow,
+        map_add, map_mul, map_pow, map_ofNat]
+      simp
+      rw [C3]
+      ring
+    · obtain ⟨c, d, Q, h⟩ := diff_ex a b (P.natDegree) P
+        (fun m hm => Polynomial.coeff_eq_zero_of_natDegree_lt (by omega))
+      refine ⟨(c, d, Q), h, ?_⟩
+      rintro ⟨c', d', Q'⟩ h'
+      dsimp only at h'
+      obtain ⟨h1, h2, h3⟩ := diff_ker a b (c' - c) (d' - d) (Q' - Q) (by
+        rw [diff_sub, Polynomial.C_sub, Polynomial.C_sub]
+        linear_combination h - h')
+      rw [sub_eq_zero.mp h1, sub_eq_zero.mp h2, sub_eq_zero.mp h3]
+  · intro K _ HB HG HT HB' HG' HT' _ _ _ _ _ _ _ _ _ _ _ _ i q i' q' fB fG fT
+      hi hq hex hi' hq' hex' h1 h2 hB hT
     constructor
-    · apply (injective_iff_map_eq_zero fG).2
+    · rw [injective_iff_map_eq_zero]
       intro x hx
-      have hqx : q x = 0 := hbijT.1 (by rw [← hT, hx, map_zero, map_zero])
-      obtain ⟨b,rfl⟩ := (he x).1 hqx
-      have hb : fB b = 0 := hi' (by rw [← hB, hx, map_zero])
-      rw [show b = 0 from hbijB.1 (by rw [hb, map_zero]), map_zero]
+      have hqx : q x = 0 := hT.1 (by rw [← h2, hx, map_zero, map_zero])
+      obtain ⟨y, rfl⟩ := (hex x).mp hqx
+      have : fB y = 0 := hi' (by rw [← h1, hx, map_zero])
+      rw [hB.1 (this.trans (map_zero fB).symm), map_zero]
     · intro y
-      obtain ⟨t,ht⟩ := hbijT.2 (q' y)
-      obtain ⟨x,hx⟩ := hq t
-      obtain ⟨b,hb⟩ := (he' (y - fG x)).1 (by rw [map_sub, hT, hx, ht, sub_self])
-      obtain ⟨a,ha⟩ := hbijB.2 b
-      refine ⟨i a + x, ?_⟩
-      rw [map_add, hB, ha, hb, sub_add_cancel]
+      obtain ⟨t, ht⟩ := hT.2 (q' y)
+      obtain ⟨x, rfl⟩ := hq t
+      obtain ⟨z, hz⟩ := (hex' (y - fG x)).mp (by rw [map_sub, h2, ht, sub_self])
+      obtain ⟨w, rfl⟩ := hB.2 z
+      exact ⟨x + i w, by rw [map_add, h1, hz]; abel⟩

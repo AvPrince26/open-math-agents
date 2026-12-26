@@ -1,638 +1,489 @@
 import OMAStatements.S_mo_135113
+import Mathlib
 
-open OMA.S_mo_135113 MeasureTheory
+open OMA.S_mo_135113 MeasureTheory Set
 
-namespace OMA.P135113
+namespace OMA_Helpers
 
-/-! ### Integrals over the unit cube -/
+lemma tre (z : GaussianInt) : z.toComplex.re = z.re := (GaussianInt.intCast_re z).symm
+lemma tim (z : GaussianInt) : z.toComplex.im = z.im := (GaussianInt.intCast_im z).symm
 
-noncomputable def m : Measure ℝ := volume.restrict (Set.Ioc 0 1)
+noncomputable def M (g : Gam) : Matrix (Fin 3) (Fin 3) ℂ :=
+  !![1, 0, 0; starRingEnd ℂ g.1.toComplex, 1, 0; 0, 0, 1]
 
-instance : IsFiniteMeasure m := by unfold m; infer_instance
+noncomputable def A (g : Gam) : E →L[ℂ] E := LinearMap.toContinuousLinearMap (Matrix.toLin' (M g))
 
-theorem m_int (u : ℝ → ℝ) : ∫ x, u x ∂m = ∫ x in (0 : ℝ)..1, u x := by
-  rw [intervalIntegral.integral_of_le zero_le_one]; rfl
+lemma A_apply (g : Gam) (v : E) :
+    A g v = ![v 0, starRingEnd ℂ g.1.toComplex * v 0 + v 1, v 2] := by
+  ext i
+  fin_cases i <;> simp [A, M, Matrix.mulVec, dotProduct, Fin.sum_univ_three]
 
-/-- A finite measure carried by a compact set. -/
-def Good {X : Type} [TopologicalSpace X] [MeasurableSpace X] (μ : Measure X) : Prop :=
-  ∃ K : Set X, IsCompact K ∧ μ Kᶜ = 0
+lemma act_eq (g : Gam) :
+    act g = fun p => A g p + ![g.1.toComplex, g.2.1.toComplex, g.2.2.toComplex] := by
+  funext p
+  ext i
+  fin_cases i <;> simp [A_apply, act]
+  ring
 
-theorem good_m : Good m := by
-  refine ⟨Set.Icc 0 1, isCompact_Icc, ?_⟩
-  rw [m, Measure.restrict_apply measurableSet_Icc.compl]
-  have : (Set.Icc (0 : ℝ) 1)ᶜ ∩ Set.Ioc 0 1 = ∅ := by
-    ext x; simp only [Set.mem_inter_iff, Set.mem_compl_iff, Set.mem_Icc, Set.mem_Ioc, Set.mem_empty_iff_false, iff_false]
-    rintro ⟨h1, h2, h3⟩; exact h1 ⟨h2.le, h3⟩
-  rw [this, measure_empty]
+lemma act_hasC (g : Gam) (p : E) : HasFDerivAt (𝕜 := ℂ) (act g) (A g) p := by
+  rw [act_eq]
+  exact (A g).hasFDerivAt.add_const _
 
-theorem good_prod {X Y : Type} [TopologicalSpace X] [MeasurableSpace X] [TopologicalSpace Y] [MeasurableSpace Y]
-    {μ : Measure X} {ν : Measure Y} [IsFiniteMeasure μ] [IsFiniteMeasure ν] (h : Good μ) (h' : Good ν) :
-    Good (μ.prod ν) := by
-  obtain ⟨K, hK, h1⟩ := h
-  obtain ⟨L, hL, h2⟩ := h'
-  refine ⟨K ×ˢ L, hK.prod hL, measure_mono_null (t := Kᶜ ×ˢ Set.univ ∪ Set.univ ×ˢ Lᶜ) ?_ ?_⟩
-  · rintro ⟨x, y⟩ hxy
-    by_cases hx : x ∈ K
-    · exact Or.inr ⟨trivial, fun hy => hxy ⟨hx, hy⟩⟩
-    · exact Or.inl ⟨hx, trivial⟩
-  · refine measure_union_null ?_ ?_ <;> rw [Measure.prod_prod] <;> simp [h1, h2]
+lemma act_fderivR (g : Gam) (p : E) : fderiv ℝ (act g) p = (A g).restrictScalars ℝ :=
+  ((act_hasC g p).restrictScalars ℝ).fderiv
 
-theorem good_int {X : Type} [TopologicalSpace X] [T2Space X] [MeasurableSpace X] [OpensMeasurableSpace X]
-    {μ : Measure X} [IsFiniteMeasure μ] (h : Good μ) {u : X → ℝ} (hu : Continuous u) : Integrable u μ := by
-  obtain ⟨K, hK, h0⟩ := h
-  have h1 : IntegrableOn u K μ := hu.continuousOn.integrableOn_compact hK
-  have h2 : μ.restrict K = μ := Measure.restrict_eq_self_of_ae_mem (by rw [ae_iff]; exact h0)
-  rwa [IntegrableOn, h2] at h1
+lemma A_det (g : Gam) : (A g).det = 1 := by
+  have : (A g).det = LinearMap.det (Matrix.toLin' (M g)) := rfl
+  rw [this, LinearMap.det_toLin', M, Matrix.det_fin_three]
+  simp
 
-theorem per_shift {u : ℝ → ℝ} (hu : ∀ t, u (t + 1) = u t) (c : ℝ) : ∫ t, u (t + c) ∂m = ∫ t, u t ∂m := by
-  rw [m_int, m_int, intervalIntegral.integral_comp_add_right]
-  have := (show Function.Periodic u 1 from hu).intervalIntegral_add_eq c 0
-  rw [zero_add] at *
-  rwa [add_comm 1 c]
+lemma toC_inj {z : GaussianInt} (h : z.toComplex = 0) : z = 0 :=
+  GaussianInt.toComplex_eq_zero.1 h
 
-theorem ftc {u u' : ℝ → ℝ} (h : ∀ x, HasDerivAt u (u' x) x) (hc : Continuous u') : ∫ x, u' x ∂m = u 1 - u 0 := by
-  rw [m_int]
-  exact intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _ => h x) (hc.intervalIntegrable _ _)
+lemma fin_ball (R : ℝ) : {z : GaussianInt | ‖z.toComplex‖ ≤ R}.Finite := by
+  have h : ((fun z : GaussianInt => (z.re, z.im)) ⁻¹'
+      ((Icc (-⌈R⌉) ⌈R⌉) ×ˢ (Icc (-⌈R⌉) ⌈R⌉))).Finite := by
+    apply Set.Finite.preimage
+    · intro a _ b _ hab
+      simp only [Prod.mk.injEq] at hab
+      exact Zsqrtd.ext hab.1 hab.2
+    · exact (finite_Icc _ _).prod (finite_Icc _ _)
+  refine h.subset ?_
+  intro z hz
+  have h1 := abs_le.1 ((Complex.abs_re_le_norm _).trans hz)
+  have h2 := abs_le.1 ((Complex.abs_im_le_norm _).trans hz)
+  have hc := Int.le_ceil R
+  simp only [tre, tim] at h1 h2
+  simp only [mem_preimage, mem_prod, mem_Icc]
+  refine ⟨⟨?_, ?_⟩, ?_, ?_⟩ <;> (rify; linarith)
 
-noncomputable abbrev m2 : Measure (ℝ × ℝ) := m.prod m
-noncomputable abbrev m3 : Measure (ℝ × ℝ × ℝ) := m.prod m2
-noncomputable abbrev m4 : Measure (ℝ × ℝ × ℝ × ℝ) := m.prod m3
-
-theorem g2 : Good m2 := good_prod good_m good_m
-theorem g3 : Good m3 := good_prod good_m g2
-theorem g4 : Good m4 := good_prod good_m g3
-
-theorem int_x {F F' : ℝ × ℝ × ℝ × ℝ → ℝ} (hF : Continuous F) (hc : Continuous F')
-    (hd : ∀ x y s t, HasDerivAt (fun x => F (x, y, s, t)) (F' (x, y, s, t)) x)
-    (ht : ∀ x y s t, F (x, y, s, t + 1) = F (x, y, s, t))
-    (hx : ∀ y s t, F (1, y, s, t + y) = F (0, y, s, t)) : ∫ q, F' q ∂m4 = 0 := by
-  rw [integral_prod_symm _ (good_int g4 hc)]
-  have h1 : ∀ r : ℝ × ℝ × ℝ, ∫ x, F' (x, r) ∂m = F (1, r) - F (0, r) := fun ⟨y, s, t⟩ =>
-    ftc (u := fun x => F (x, y, s, t)) (fun x => hd x y s t) (by fun_prop)
-  simp only [h1]
-  have c1 : Continuous fun r : ℝ × ℝ × ℝ => F (1, r) := by fun_prop
-  have c0 : Continuous fun r : ℝ × ℝ × ℝ => F (0, r) := by fun_prop
-  rw [integral_sub (good_int g3 c1) (good_int g3 c0), integral_prod _ (good_int g3 c1),
-    integral_prod _ (good_int g3 c0), sub_eq_zero]
-  refine integral_congr_ae (Filter.Eventually.of_forall fun y => ?_)
-  have c1' : Continuous fun r : ℝ × ℝ => F (1, y, r) := by fun_prop
-  have c0' : Continuous fun r : ℝ × ℝ => F (0, y, r) := by fun_prop
-  simp only
-  rw [integral_prod _ (good_int g2 c1'), integral_prod _ (good_int g2 c0')]
-  refine integral_congr_ae (Filter.Eventually.of_forall fun s => ?_)
-  simp only
-  rw [← per_shift (u := fun t => F (1, y, s, t)) (fun t => ht 1 y s t) y]
-  simp only [hx]
-
-theorem int_y {F F' : ℝ × ℝ × ℝ × ℝ → ℝ} (hF : Continuous F) (hc : Continuous F')
-    (hd : ∀ x y s t, HasDerivAt (fun y => F (x, y, s, t)) (F' (x, y, s, t)) y)
-    (ht : ∀ x y s t, F (x, y, s, t + 1) = F (x, y, s, t))
-    (hy : ∀ x s t, F (x, 1, s, t - x) = F (x, 0, s, t)) : ∫ q, F' q ∂m4 = 0 := by
-  rw [integral_prod _ (good_int g4 hc)]
-  refine integral_eq_zero_of_ae (Filter.Eventually.of_forall fun x => ?_)
-  have hc' : Continuous fun r : ℝ × ℝ × ℝ => F' (x, r) := by fun_prop
-  simp only [Pi.zero_apply]
-  rw [integral_prod_symm _ (good_int g3 hc')]
-  have h1 : ∀ r : ℝ × ℝ, ∫ y, F' (x, y, r) ∂m = F (x, 1, r) - F (x, 0, r) := fun ⟨s, t⟩ =>
-    ftc (u := fun y => F (x, y, s, t)) (fun y => hd x y s t) (by fun_prop)
-  simp only [h1]
-  have c1 : Continuous fun r : ℝ × ℝ => F (x, 1, r) := by fun_prop
-  have c0 : Continuous fun r : ℝ × ℝ => F (x, 0, r) := by fun_prop
-  rw [integral_sub (good_int g2 c1) (good_int g2 c0), integral_prod _ (good_int g2 c1),
-    integral_prod _ (good_int g2 c0), sub_eq_zero]
-  refine integral_congr_ae (Filter.Eventually.of_forall fun s => ?_)
-  simp only
-  rw [← per_shift (u := fun t => F (x, 1, s, t)) (fun t => ht x 1 s t) (-x)]
-  simp only [← sub_eq_add_neg, hy]
-
-theorem int_s {F F' : ℝ × ℝ × ℝ × ℝ → ℝ} (c : ℝ → ℝ → ℝ) (hcc : Continuous fun q : ℝ × ℝ => c q.1 q.2)
-    (hc : Continuous F')
-    (hd : ∀ x y s t, HasDerivAt (fun s => F (x, y, s, t)) (F' (x, y, s, t)) s)
-    (hs : ∀ x y s t, F (x, y, s + 1, t) = F (x, y, s, t)) : ∫ q, c q.1 q.2.1 * F' q ∂m4 = 0 := by
-  have h0 : Continuous fun q : ℝ × ℝ × ℝ × ℝ => c q.1 q.2.1 * F' q :=
-    (hcc.comp (by fun_prop : Continuous fun q : ℝ × ℝ × ℝ × ℝ => (q.1, q.2.1))).mul hc
-  rw [integral_prod _ (good_int g4 h0)]
-  refine integral_eq_zero_of_ae (Filter.Eventually.of_forall fun x => ?_)
-  simp only [Pi.zero_apply]
-  have h0' : Continuous fun r : ℝ × ℝ × ℝ => c x r.1 * F' (x, r) :=
-    h0.comp (by fun_prop : Continuous fun r : ℝ × ℝ × ℝ => (x, r))
-  rw [integral_prod _ (good_int g3 h0')]
-  refine integral_eq_zero_of_ae (Filter.Eventually.of_forall fun y => ?_)
-  simp only [Pi.zero_apply]
-  rw [integral_const_mul]
-  have hc' : Continuous fun r : ℝ × ℝ => F' (x, y, r) := by fun_prop
-  rw [integral_prod_symm _ (good_int g2 hc')]
-  have h1 : ∀ t, ∫ s, F' (x, y, s, t) ∂m = 0 := fun t => by
-    rw [ftc (u := fun s => F (x, y, s, t)) (fun s => hd x y s t) (by fun_prop)]
-    have := hs x y 0 t
-    rw [zero_add] at this
-    rw [this, sub_self]
-  simp only [h1, integral_zero, mul_zero]
-
-theorem int_t {F F' : ℝ × ℝ × ℝ × ℝ → ℝ} (c : ℝ → ℝ → ℝ) (hcc : Continuous fun q : ℝ × ℝ => c q.1 q.2)
-    (hc : Continuous F')
-    (hd : ∀ x y s t, HasDerivAt (fun t => F (x, y, s, t)) (F' (x, y, s, t)) t)
-    (ht : ∀ x y s t, F (x, y, s, t + 1) = F (x, y, s, t)) : ∫ q, c q.1 q.2.1 * F' q ∂m4 = 0 := by
-  have h0 : Continuous fun q : ℝ × ℝ × ℝ × ℝ => c q.1 q.2.1 * F' q :=
-    (hcc.comp (by fun_prop : Continuous fun q : ℝ × ℝ × ℝ × ℝ => (q.1, q.2.1))).mul hc
-  rw [integral_prod _ (good_int g4 h0)]
-  refine integral_eq_zero_of_ae (Filter.Eventually.of_forall fun x => ?_)
-  simp only [Pi.zero_apply]
-  have h0' : Continuous fun r : ℝ × ℝ × ℝ => c x r.1 * F' (x, r) :=
-    h0.comp (by fun_prop : Continuous fun r : ℝ × ℝ × ℝ => (x, r))
-  rw [integral_prod _ (good_int g3 h0')]
-  refine integral_eq_zero_of_ae (Filter.Eventually.of_forall fun y => ?_)
-  simp only [Pi.zero_apply]
-  rw [integral_const_mul]
-  have hc' : Continuous fun r : ℝ × ℝ => F' (x, y, r) := by fun_prop
-  rw [integral_prod _ (good_int g2 hc')]
-  have h1 : ∀ s, ∫ t, F' (x, y, s, t) ∂m = 0 := fun s => by
-    rw [ftc (u := fun t => F (x, y, s, t)) (fun t => hd x y s t) (by fun_prop)]
-    have := ht x y s 0
-    rw [zero_add] at this
-    rw [this, sub_self]
-  simp only [h1, integral_zero, mul_zero]
-
-/-! ### The action -/
-
-theorem act_apply (g : Gam) (p : E) (i : Fin 3) : act g p i =
-    ![p 0 + g.1.toComplex, p 1 + starRingEnd ℂ g.1.toComplex * p 0 + g.2.1.toComplex, p 2 + g.2.2.toComplex] i := rfl
-
-noncomputable def lin (g : Gam) : E →L[ℂ] E :=
-  ContinuousLinearMap.pi ![ContinuousLinearMap.proj 0,
-    ContinuousLinearMap.proj 1 + starRingEnd ℂ g.1.toComplex • ContinuousLinearMap.proj 0, ContinuousLinearMap.proj 2]
-
-theorem lin_apply (g : Gam) (v : E) : lin g v = ![v 0, v 1 + starRingEnd ℂ g.1.toComplex * v 0, v 2] := by
-  funext i; fin_cases i <;> simp [lin]
-
-theorem act_eq (g : Gam) : act g = fun p => lin g p + ![g.1.toComplex, g.2.1.toComplex, g.2.2.toComplex] := by
-  funext p i; rw [lin_apply]; fin_cases i <;> simp [act]
-
-theorem act_deriv (g : Gam) (p : E) : HasFDerivAt (act g) (lin g) p := by
-  rw [act_eq]; exact (lin g).hasFDerivAt.add_const _
-
-theorem act_deriv_real (g : Gam) (p : E) : fderiv ℝ (act g) p = (lin g).restrictScalars ℝ :=
-  ((act_deriv g p).restrictScalars ℝ).fderiv
-
-/-! ### Frame -/
-
-noncomputable def e0 : E := ![1, 0, 0]
-noncomputable def e0' : E := ![Complex.I, 0, 0]
-noncomputable def z : E := ![0, 1, 0]
-noncomputable def z' : E := ![0, Complex.I, 0]
-
-noncomputable def P (q : ℝ × ℝ × ℝ × ℝ) : E := ![q.1 + q.2.1 * Complex.I, q.2.2.1 + q.2.2.2 * Complex.I, 0]
-
-theorem P_cont : Continuous P := by
-  refine continuous_pi fun i => ?_
-  fin_cases i <;> simp [P] <;> fun_prop
-
-noncomputable def XX (p : E) : E := e0 + ((p 0).re • z - (p 0).im • z')
-noncomputable def YY (p : E) : E := e0' + ((p 0).im • z + (p 0).re • z')
-
-theorem lin_z (g : Gam) : lin g z = z := by rw [lin_apply]; funext i; fin_cases i <;> simp [z]
-theorem lin_z' (g : Gam) : lin g z' = z' := by rw [lin_apply]; funext i; fin_cases i <;> simp [z']
-theorem lin_XX (g : Gam) (p : E) : lin g (XX p) = XX (act g p) := by
-  rw [lin_apply]; funext i
-  fin_cases i
-  · simp [XX, e0, z, z', act]
-  · apply Complex.ext <;> simp [XX, e0, z, z', act] <;> ring
-  · simp [XX, e0, z, z', act]
-theorem lin_YY (g : Gam) (p : E) : lin g (YY p) = YY (act g p) := by
-  rw [lin_apply]; funext i
-  fin_cases i
-  · simp [YY, e0', z, z', act]
-  · apply Complex.ext <;> simp [YY, e0', z, z', act] <;> ring
-  · simp [YY, e0', z, z', act]
-
-section forms
-variable (ω : E → E [⋀^Fin 2]→L[ℝ] ℝ)
-
-noncomputable def W (u v : E) (p : E) : ℝ := ω p ![u, v]
-
-variable {ω}
-
-theorem upd0 (u v x : E) : Function.update ![u, v] 0 x = ![x, v] := by funext i; fin_cases i <;> rfl
-theorem upd1 (u v x : E) : Function.update ![u, v] 1 x = ![u, x] := by funext i; fin_cases i <;> rfl
-
-theorem W_add_left (u u' v p : E) : W ω (u + u') v p = W ω u v p + W ω u' v p := by
-  have := (ω p).map_update_add ![u, v] 0 u u'
-  simp only [upd0] at this
-  exact this
-theorem W_smul_left (c : ℝ) (u v p : E) : W ω (c • u) v p = c * W ω u v p := by
-  have := (ω p).map_update_smul ![u, v] 0 c u
-  simp only [upd0] at this
-  exact this
-theorem W_add_right (u v v' p : E) : W ω u (v + v') p = W ω u v p + W ω u v' p := by
-  have := (ω p).map_update_add ![u, v] 1 v v'
-  simp only [upd1] at this
-  exact this
-theorem W_smul_right (c : ℝ) (u v p : E) : W ω u (c • v) p = c * W ω u v p := by
-  have := (ω p).map_update_smul ![u, v] 1 c v
-  simp only [upd1] at this
-  exact this
-theorem W_self (u p : E) : W ω u u p = 0 :=
-  (ω p).map_eq_zero_of_eq ![u, u] (i := 0) (j := 1) rfl (by decide)
-theorem W_neg (u v p : E) : W ω u v p = -W ω v u p := by
-  have h := W_self (ω := ω) (u + v) p
-  rw [W_add_left, W_add_right, W_add_right, W_self, W_self] at h
+lemma near (z : ℂ) : ∃ g : GaussianInt, ‖z + g.toComplex‖ ≤ 2 := by
+  refine ⟨⟨-⌊z.re⌋, -⌊z.im⌋⟩, ?_⟩
+  refine (Complex.norm_le_abs_re_add_abs_im _).trans ?_
+  have h1 := Int.floor_le z.re
+  have h2 := Int.lt_floor_add_one z.re
+  have h3 := Int.floor_le z.im
+  have h4 := Int.lt_floor_add_one z.im
+  have e1 : |(z + GaussianInt.toComplex ⟨-⌊z.re⌋, -⌊z.im⌋⟩).re| ≤ 1 := by
+    simp only [Complex.add_re, tre]
+    push_cast
+    rw [abs_le]; constructor <;> linarith
+  have e2 : |(z + GaussianInt.toComplex ⟨-⌊z.re⌋, -⌊z.im⌋⟩).im| ≤ 1 := by
+    simp only [Complex.add_im, tim]
+    push_cast
+    rw [abs_le]; constructor <;> linarith
   linarith
 
-theorem W_smooth (h : ContDiff ℝ (⊤ : ℕ∞) ω) (u v : E) : ContDiff ℝ (⊤ : ℕ∞) (W ω u v) :=
-  (ContinuousAlternatingMap.apply ℝ E ℝ ![u, v]).contDiff.comp h
+lemma cocpt (p : E) : ∃ g, act g p ∈ Metric.closedBall (0 : E) 2 := by
+  obtain ⟨a, ha⟩ := near (p 0)
+  obtain ⟨b, hb⟩ := near (p 1 + starRingEnd ℂ a.toComplex * p 0)
+  obtain ⟨c, hc⟩ := near (p 2)
+  refine ⟨(a, b, c), ?_⟩
+  rw [mem_closedBall_zero_iff, pi_norm_le_iff_of_nonneg (by norm_num)]
+  intro i
+  fin_cases i <;> simpa [act]
 
-/-- Closedness on three fixed vectors. -/
-theorem W_closed (h : ClosedForm ω) (u v w p : E) :
-    fderiv ℝ (W ω v w) p u - fderiv ℝ (W ω u w) p v + fderiv ℝ (W ω u v) p w = 0 := by
-  have h1 : extDeriv ω p ![u, v, w] = 0 := by rw [h.2.1]; rfl
-  rw [extDeriv_apply (h.1.differentiable (by simp) p), Fin.sum_univ_three] at h1
-  have r0 : (0 : Fin 3).removeNth ![u, v, w] = ![v, w] := by funext i; fin_cases i <;> rfl
-  have r1 : (1 : Fin 3).removeNth ![u, v, w] = ![u, w] := by funext i; fin_cases i <;> rfl
-  have r2 : (2 : Fin 3).removeNth ![u, v, w] = ![u, v] := by funext i; fin_cases i <;> rfl
-  rw [r0, r1, r2] at h1
-  simp at h1
-  change fderiv ℝ (fun p => ω p ![v, w]) p u - fderiv ℝ (fun p => ω p ![u, w]) p v +
-    fderiv ℝ (fun p => ω p ![u, v]) p w = 0
-  linarith
+lemma pd (K : Set E) (hK : IsCompact K) : {g | (act g '' K ∩ K).Nonempty}.Finite := by
+  obtain ⟨R, hR⟩ := hK.isBounded.exists_norm_le
+  refine ((fin_ball (2 * R)).prod ((fin_ball (2 * R + 2 * R * R)).prod (fin_ball (2 * R)))).subset ?_
+  rintro ⟨a, b, c⟩ ⟨_, ⟨p, hp, rfl⟩, hq⟩
+  have h1 := fun i => (norm_le_pi_norm p i).trans (hR p hp)
+  have h2 := fun i => (norm_le_pi_norm _ i).trans (hR _ hq)
+  have hR0 : 0 ≤ R := (norm_nonneg _).trans (h1 0)
+  have a0 := h2 0
+  have a1 := h2 1
+  have a2 := h2 2
+  simp only [act, Matrix.cons_val] at a0 a1 a2
+  have ha : ‖a.toComplex‖ ≤ 2 * R := by
+    have := norm_sub_le (p 0 + a.toComplex) (p 0)
+    rw [add_sub_cancel_left] at this
+    linarith [h1 0]
+  have hc : ‖c.toComplex‖ ≤ 2 * R := by
+    have := norm_sub_le (p 2 + c.toComplex) (p 2)
+    rw [add_sub_cancel_left] at this
+    linarith [h1 2]
+  refine ⟨ha, ?_, hc⟩
+  have := norm_sub_le (p 1 + starRingEnd ℂ a.toComplex * p 0 + b.toComplex)
+    (p 1 + starRingEnd ℂ a.toComplex * p 0)
+  rw [add_sub_cancel_left] at this
+  have h3 := norm_add_le (p 1) (starRingEnd ℂ a.toComplex * p 0)
+  rw [norm_mul, RCLike.norm_conj] at h3
+  have h4 : ‖a.toComplex‖ * ‖p 0‖ ≤ 2 * R * R := by gcongr; exact h1 0
+  change ‖b.toComplex‖ ≤ _
+  linarith [h1 1]
 
-theorem inv2 (h : ClosedForm ω) (g : Gam) (p u v : E) : ω (act g p) ![lin g u, lin g v] = ω p ![u, v] := by
-  have h1 := congrArg (fun η => η ![u, v]) (h.2.2 g p)
-  simp only [ContinuousAlternatingMap.compContinuousLinearMap_apply, act_deriv_real] at h1
-  rw [← h1]; congr 1; funext i; fin_cases i <;> rfl
+noncomputable def om : E [⋀^Fin 2]→L[ℝ] ℝ :=
+  { toFun := fun v => (v 0 0 * v 1 1 - v 0 1 * v 1 0).re + (v 0 2).re * (v 1 2).im
+      - (v 0 2).im * (v 1 2).re
+    map_update_add' := by
+      intro _ v i x y
+      fin_cases i <;> simp [Function.update] <;> ring
+    map_update_smul' := by
+      intro _ v i c x
+      fin_cases i <;> simp [Function.update] <;> ring
+    cont := by fun_prop
+    map_eq_zero_of_eq' := by
+      intro v i j h hij
+      have : v 0 = v 1 := by
+        fin_cases i <;> fin_cases j <;> simp_all
+      simp only [this]
+      ring_nf
+      simp }
 
-/-- The three periodic functions. -/
-noncomputable def ff (ω : E → E [⋀^Fin 2]→L[ℝ] ℝ) (p : E) : ℝ := W ω e0' z p + (p 0).re * W ω z' z p
-noncomputable def gg (ω : E → E [⋀^Fin 2]→L[ℝ] ℝ) (p : E) : ℝ := W ω e0 z p - (p 0).im * W ω z' z p
-noncomputable def hh (ω : E → E [⋀^Fin 2]→L[ℝ] ℝ) (p : E) : ℝ := W ω (XX p) (YY p) p
+lemma om_apply (v w : E) : om ![v, w] = (v 0 * w 1 - v 1 * w 0).re + (v 2).re * (w 2).im
+      - (v 2).im * (w 2).re := rfl
 
-theorem ff_eq (p : E) : ff ω p = W ω (YY p) z p := by
-  rw [YY, W_add_left, W_add_left, W_smul_left, W_smul_left, W_self, ff]; ring
-theorem gg_eq (p : E) : gg ω p = W ω (XX p) z p := by
-  rw [XX, sub_eq_add_neg, ← neg_smul, W_add_left, W_add_left, W_smul_left, W_smul_left, W_self, gg]; ring
+lemma pull (o : E [⋀^Fin 2]→L[ℝ] ℝ) (g : Gam) (v w : E) :
+    (o.compContinuousLinearMap ((A g).restrictScalars ℝ)) ![v, w] = o ![A g v, A g w] := by
+  change o _ = _
+  congr 1
+  ext i; fin_cases i <;> rfl
 
-theorem ff_inv (h : ClosedForm ω) (g : Gam) (p : E) : ff ω (act g p) = ff ω p := by
-  rw [ff_eq, ff_eq, W, W, ← inv2 h g p, lin_z, lin_YY]
-theorem gg_inv (h : ClosedForm ω) (g : Gam) (p : E) : gg ω (act g p) = gg ω p := by
-  rw [gg_eq, gg_eq, W, W, ← inv2 h g p, lin_z, lin_XX]
-theorem hh_inv (h : ClosedForm ω) (g : Gam) (p : E) : hh ω (act g p) = hh ω p := by
-  rw [hh, hh, W, W, ← inv2 h g p, lin_YY, lin_XX]
-
-noncomputable def reL : E →L[ℝ] ℝ := Complex.reCLM.comp (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 3 => ℂ) 0)
-noncomputable def imL : E →L[ℝ] ℝ := Complex.imCLM.comp (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 3 => ℂ) 0)
-
-theorem hh_eq (p : E) : hh ω p = W ω e0 e0' p + imL p * W ω e0 z p + reL p * W ω e0 z' p - reL p * W ω e0' z p +
-    imL p * W ω e0' z' p + (reL p ^ 2 + imL p ^ 2) * W ω z z' p := by
-  rw [hh, XX, YY, sub_eq_add_neg, ← neg_smul]
-  simp only [W_add_left, W_add_right, W_smul_left, W_smul_right, W_self]
-  rw [W_neg z e0', W_neg z' e0', W_neg z' z]
-  change _ = _ + (p 0).im * _ + (p 0).re * _ - (p 0).re * _ + (p 0).im * _ + ((p 0).re ^ 2 + (p 0).im ^ 2) * _
-  ring
-
-theorem ff_smooth (h : ClosedForm ω) : ContDiff ℝ (⊤ : ℕ∞) (ff ω) :=
-  (W_smooth h.1 _ _).add (reL.contDiff.mul (W_smooth h.1 _ _))
-theorem gg_smooth (h : ClosedForm ω) : ContDiff ℝ (⊤ : ℕ∞) (gg ω) :=
-  (W_smooth h.1 _ _).sub (imL.contDiff.mul (W_smooth h.1 _ _))
-theorem hh_smooth (h : ClosedForm ω) : ContDiff ℝ (⊤ : ℕ∞) (hh ω) := by
-  have e : hh ω = fun p => W ω e0 e0' p + imL p * W ω e0 z p + reL p * W ω e0 z' p - reL p * W ω e0' z p +
-    imL p * W ω e0' z' p + (reL p ^ 2 + imL p ^ 2) * W ω z z' p := funext hh_eq
-  rw [e]
-  have a := reL.contDiff (n := ((⊤ : ℕ∞) : WithTop ℕ∞))
-  have b := imL.contDiff (n := ((⊤ : ℕ∞) : WithTop ℕ∞))
-  have w := fun u v => W_smooth h.1 u v
-  exact ((((w _ _).add (b.mul (w _ _))).add (a.mul (w _ _))).sub (a.mul (w _ _))).add (b.mul (w _ _)) |>.add
-    (((a.pow 2).add (b.pow 2)).mul (w _ _))
-
-theorem W_diff (h : ClosedForm ω) (u v p : E) : DifferentiableAt ℝ (W ω u v) p :=
-  (W_smooth h.1 u v).differentiable (by simp) p
-
-theorem dff (h : ClosedForm ω) (p v : E) : fderiv ℝ (ff ω) p v =
-    fderiv ℝ (W ω e0' z) p v + ((p 0).re * fderiv ℝ (W ω z' z) p v + reL v * W ω z' z p) := by
-  have h1 := (W_diff h e0' z p).hasFDerivAt.add (reL.hasFDerivAt (x := p) |>.mul (W_diff h z' z p).hasFDerivAt)
-  have : HasFDerivAt (ff ω) _ p := h1
-  rw [this.fderiv]
-  simp only [ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
-  change _ + ((p 0).re * _ + _) = _
-  ring
-
-theorem dgg (h : ClosedForm ω) (p v : E) : fderiv ℝ (gg ω) p v =
-    fderiv ℝ (W ω e0 z) p v - ((p 0).im * fderiv ℝ (W ω z' z) p v + imL v * W ω z' z p) := by
-  have h1 := (W_diff h e0 z p).hasFDerivAt.sub (imL.hasFDerivAt (x := p) |>.mul (W_diff h z' z p).hasFDerivAt)
-  have : HasFDerivAt (gg ω) _ p := h1
-  rw [this.fderiv]
-  simp only [ContinuousLinearMap.sub_apply, ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
-  change _ - ((p 0).im * _ + _) = _
-  ring
-
-theorem dhh (h : ClosedForm ω) (p : E) : fderiv ℝ (hh ω) p z =
-    fderiv ℝ (W ω e0 e0') p z + (p 0).im * fderiv ℝ (W ω e0 z) p z + (p 0).re * fderiv ℝ (W ω e0 z') p z
-      - (p 0).re * fderiv ℝ (W ω e0' z) p z + (p 0).im * fderiv ℝ (W ω e0' z') p z
-      + ((p 0).re ^ 2 + (p 0).im ^ 2) * fderiv ℝ (W ω z z') p z := by
-  have hl : ∀ {F : E → ℝ}, DifferentiableAt ℝ F p → HasDerivAt (fun τ : ℝ => F (p + τ • z)) (fderiv ℝ F p z) 0 := by
-    intro F hF
-    have h1 : HasDerivAt (fun τ : ℝ => p + τ • z) z 0 := by
-      simpa using ((hasDerivAt_id (0 : ℝ)).smul_const z).const_add p
-    have h2 : HasFDerivAt F (fderiv ℝ F p) (p + (0 : ℝ) • z) := by simpa using hF.hasFDerivAt
-    exact h2.comp_hasDerivAt 0 h1
-  have hre : ∀ τ : ℝ, reL (p + τ • z) = (p 0).re := fun τ => by
-    change (p 0 + τ • z 0).re = _; simp [z]
-  have him : ∀ τ : ℝ, imL (p + τ • z) = (p 0).im := fun τ => by
-    change (p 0 + τ • z 0).im = _; simp [z]
-  have h1 := hl ((hh_smooth h).differentiable (by simp) p)
-  have e : (fun τ : ℝ => hh ω (p + τ • z)) = fun τ : ℝ => W ω e0 e0' (p + τ • z) + (p 0).im * W ω e0 z (p + τ • z)
-      + (p 0).re * W ω e0 z' (p + τ • z) - (p 0).re * W ω e0' z (p + τ • z) + (p 0).im * W ω e0' z' (p + τ • z)
-      + ((p 0).re ^ 2 + (p 0).im ^ 2) * W ω z z' (p + τ • z) := by
-    funext τ; rw [hh_eq, hre, him]
-  rw [e] at h1
-  have w := fun u v => hl (W_diff h u v p)
-  exact h1.unique ((((((w e0 e0').add ((w e0 z).const_mul _)).add ((w e0 z').const_mul _)).sub
-    ((w e0' z).const_mul _)).add ((w e0' z').const_mul _)).add ((w z z').const_mul _))
-
-/-- The structure equation: `2 ω(i z, z)` is a combination of derivatives of periodic functions. -/
-theorem structure_eq (h : ClosedForm ω) (p : E) :
-    2 * W ω z' z p = fderiv ℝ (ff ω) p e0 + (p 0).re * fderiv ℝ (ff ω) p z - (p 0).im * fderiv ℝ (ff ω) p z'
-      - fderiv ℝ (gg ω) p e0' - (p 0).im * fderiv ℝ (gg ω) p z - (p 0).re * fderiv ℝ (gg ω) p z'
-      + fderiv ℝ (hh ω) p z := by
-  have a1 : reL e0 = 1 := by simp [reL, e0]
-  have a2 : reL z = 0 := by simp [reL, z]
-  have a3 : reL z' = 0 := by simp [reL, z']
-  have b1 : imL e0' = 1 := by simp [imL, e0']
-  have b2 : imL z = 0 := by simp [imL, z]
-  have b3 : imL z' = 0 := by simp [imL, z']
-  rw [dff h, dff h, dff h, dgg h, dgg h, dgg h, dhh h, a1, a2, a3, b1, b2, b3]
-  have c1 := W_closed h e0 e0' z p
-  have c2 := W_closed h e0 z' z p
-  have c3 := W_closed h z e0' z p
-  have c4 := W_closed h z' e0' z p
-  have c5 := W_closed h z z' z p
-  have s1 : W ω z e0' = fun p => -W ω e0' z p := funext fun p => W_neg _ _ _
-  have s2 : W ω z' e0' = fun p => -W ω e0' z' p := funext fun p => W_neg _ _ _
-  have s3 : W ω z z = fun _ => 0 := funext fun p => W_self _ _
-  rw [s1] at c3
-  rw [s2] at c4
-  rw [s3] at c3 c5
-  simp only [fderiv_fun_neg, fderiv_fun_const, ContinuousLinearMap.neg_apply, Pi.zero_apply,
-    ContinuousLinearMap.zero_apply] at c3 c4 c5
-  linear_combination -c1 - (p 0).re * c2 + (p 0).im * c4 - ((p 0).re ^ 2 + (p 0).im ^ 2) * c5
-
-end forms
-
-/-! ### No positive form -/
-
-theorem dP (x y s t : ℝ) : HasDerivAt (fun x => P (x, y, s, t)) e0 x ∧ HasDerivAt (fun y => P (x, y, s, t)) e0' y ∧
-    HasDerivAt (fun s => P (x, y, s, t)) z s ∧ HasDerivAt (fun t => P (x, y, s, t)) z' t := by
-  have h1 : ∀ (a : ℝ) (c : ℂ), HasDerivAt (fun a : ℝ => (a : ℂ) + c) 1 a := fun a c =>
-    (hasDerivAt_id a).ofReal_comp.add_const c
-  have h2 : ∀ (a : ℝ) (c : ℂ), HasDerivAt (fun a : ℝ => c + (a : ℂ) * Complex.I) Complex.I a := fun a c => by
-    simpa using ((hasDerivAt_id a).ofReal_comp.mul_const Complex.I).const_add c
-  refine ⟨hasDerivAt_pi.2 fun i => ?_, hasDerivAt_pi.2 fun i => ?_, hasDerivAt_pi.2 fun i => ?_,
-    hasDerivAt_pi.2 fun i => ?_⟩ <;> fin_cases i
-  · exact h1 x ((y : ℂ) * Complex.I)
-  · exact hasDerivAt_const x ((s : ℂ) + t * Complex.I)
-  · exact hasDerivAt_const x (0 : ℂ)
-  · exact h2 y (x : ℂ)
-  · exact hasDerivAt_const y ((s : ℂ) + t * Complex.I)
-  · exact hasDerivAt_const y (0 : ℂ)
-  · exact hasDerivAt_const s ((x : ℂ) + y * Complex.I)
-  · exact h1 s ((t : ℂ) * Complex.I)
-  · exact hasDerivAt_const s (0 : ℂ)
-  · exact hasDerivAt_const t ((x : ℂ) + y * Complex.I)
-  · exact h2 t (s : ℂ)
-  · exact hasDerivAt_const t (0 : ℂ)
-
-theorem P_s (x y s t : ℝ) : P (x, y, s + 1, t) = act (0, 1, 0) (P (x, y, s, t)) := by
-  funext i; fin_cases i <;> simp [P, act]; ring
-theorem P_t (x y s t : ℝ) : P (x, y, s, t + 1) = act (0, ⟨0, 1⟩, 0) (P (x, y, s, t)) := by
-  funext i; fin_cases i <;> simp [P, act, GaussianInt.toComplex_def]; ring
-theorem P_x (y s t : ℝ) : P (1, y, s, t + y) = act (1, 0, 0) (P (0, y, s, t)) := by
-  funext i; fin_cases i <;> simp [P, act] <;> ring
-theorem P_y (x s t : ℝ) : P (x, 1, s, t - x) = act (⟨0, 1⟩, 0, 0) (P (x, 0, s, t)) := by
-  funext i; fin_cases i <;> simp [P, act, GaussianInt.toComplex_def] <;> ring
-
-instance : IsProbabilityMeasure m := ⟨by simp [m]⟩
-
-section final
-variable {F : E → ℝ}
-
-theorem cont_d (hF : ContDiff ℝ (⊤ : ℕ∞) F) (v : E) : Continuous fun q => fderiv ℝ F (P q) v :=
-  ((hF.continuous_fderiv (by simp)).comp P_cont).clm_apply continuous_const
-
-theorem chain (hF : ContDiff ℝ (⊤ : ℕ∞) F) {c : ℝ → E} {v : E} {a : ℝ} (h : HasDerivAt c v a) :
-    HasDerivAt (fun a => F (c a)) (fderiv ℝ F (c a) v) a :=
-  ((hF.differentiable (by simp) (c a)).hasFDerivAt).comp_hasDerivAt a h
-
-variable (hF : ContDiff ℝ (⊤ : ℕ∞) F) (hi : ∀ g p, F (act g p) = F p)
-include hF hi
-
-theorem Ix : ∫ q, fderiv ℝ F (P q) e0 ∂m4 = 0 :=
-  int_x (F := fun q => F (P q)) (hF.continuous.comp P_cont) (cont_d hF _)
-    (fun x y s t => chain hF (dP x y s t).1) (fun x y s t => by simp only [P_t, hi]) fun y s t => by simp only [P_x, hi]
-
-theorem Iy : ∫ q, fderiv ℝ F (P q) e0' ∂m4 = 0 :=
-  int_y (F := fun q => F (P q)) (hF.continuous.comp P_cont) (cont_d hF _)
-    (fun x y s t => chain hF (dP x y s t).2.1) (fun x y s t => by simp only [P_t, hi]) fun y s t => by simp only [P_y, hi]
-
-theorem Is (c : ℝ → ℝ → ℝ) (hc : Continuous fun q : ℝ × ℝ => c q.1 q.2) :
-    ∫ q, c q.1 q.2.1 * fderiv ℝ F (P q) z ∂m4 = 0 :=
-  int_s (F := fun q => F (P q)) c hc (cont_d hF _)
-    (fun x y s t => chain hF (dP x y s t).2.2.1) (fun x y s t => by simp only [P_s, hi])
-
-theorem It (c : ℝ → ℝ → ℝ) (hc : Continuous fun q : ℝ × ℝ => c q.1 q.2) :
-    ∫ q, c q.1 q.2.1 * fderiv ℝ F (P q) z' ∂m4 = 0 :=
-  int_t (F := fun q => F (P q)) c hc (cont_d hF _)
-    (fun x y s t => chain hF (dP x y s t).2.2.2) (fun x y s t => by simp only [P_t, hi])
-
-end final
-
-theorem no_taming (ω : E → E [⋀^Fin 2]→L[ℝ] ℝ) (h : ClosedForm ω)
-    (hpos : ∀ p v, v ≠ 0 → 0 < ω p ![v, Complex.I • v]) : False := by
-  have hz : z ≠ 0 := fun h0 => by simpa [z] using congrFun h0 1
-  have hz' : Complex.I • z = z' := by funext i; fin_cases i <;> simp [z, z']
-  have hN : ∀ p, 0 < -(2 * W ω z' z p) := fun p => by
-    have := hpos p z hz
-    rw [hz'] at this
-    rw [W_neg]
-    have h2 : W ω z z' p = ω p ![z, z'] := rfl
-    rw [h2]; linarith
-  have re0 : ∀ q, (P q 0).re = q.1 := fun q => by simp [P]
-  have im0 : ∀ q, (P q 0).im = q.2.1 := fun q => by simp [P]
-  have f1 := ff_smooth h
-  have g1 := gg_smooth h
-  have h1 := hh_smooth h
-  have f2 := ff_inv h
-  have g2 := gg_inv h
-  have h2 := hh_inv h
-  have cx : Continuous fun q : ℝ × ℝ => (fun x _ : ℝ => x) q.1 q.2 := continuous_fst
-  have cy : Continuous fun q : ℝ × ℝ => (fun _ y : ℝ => y) q.1 q.2 := continuous_snd
-  have c1 : Continuous fun q : ℝ × ℝ => (fun _ _ : ℝ => (1 : ℝ)) q.1 q.2 := continuous_const
-  have qx : Continuous fun q : ℝ × ℝ × ℝ × ℝ => q.1 := continuous_fst
-  have qy : Continuous fun q : ℝ × ℝ × ℝ × ℝ => q.2.1 := by fun_prop
-  have I1 := Ix f1 f2
-  have I2 := Is f1 f2 (fun x _ => x) cx
-  have I3 := It f1 f2 (fun _ y => y) cy
-  have I4 := Iy g1 g2
-  have I5 := Is g1 g2 (fun _ y => y) cy
-  have I6 := It g1 g2 (fun x _ => x) cx
-  have I7 := Is h1 h2 (fun _ _ => 1) c1
-  have k1 := good_int g4 (cont_d f1 e0)
-  have k2 := good_int g4 (qx.mul (cont_d f1 z))
-  have k3 := good_int g4 (qy.mul (cont_d f1 z'))
-  have k4 := good_int g4 (cont_d g1 e0')
-  have k5 := good_int g4 (qy.mul (cont_d g1 z))
-  have k6 := good_int g4 (qx.mul (cont_d g1 z'))
-  have k7 := good_int g4 ((continuous_const (y := (1 : ℝ))).mul (cont_d h1 z))
-  have key : ∫ q, 2 * W ω z' z (P q) ∂m4 = 0 := by
-    have e : (fun q => 2 * W ω z' z (P q)) = fun q => fderiv ℝ (ff ω) (P q) e0 + q.1 * fderiv ℝ (ff ω) (P q) z
-        - q.2.1 * fderiv ℝ (ff ω) (P q) z' - fderiv ℝ (gg ω) (P q) e0' - q.2.1 * fderiv ℝ (gg ω) (P q) z
-        - q.1 * fderiv ℝ (gg ω) (P q) z' + 1 * fderiv ℝ (hh ω) (P q) z := by
-      funext q
-      rw [structure_eq h, re0, im0, one_mul]
-    have k12 := k1.add k2
-    have k13 := k12.sub k3
-    have k14 := k13.sub k4
-    have k15 := k14.sub k5
-    have k16 := k15.sub k6
-    rw [e]
-    refine (integral_add k16 k7).trans ?_
-    refine (congrArg₂ (· + ·) ((integral_sub k15 k6).trans (congrArg₂ (· - ·) ((integral_sub k14 k5).trans
-      (congrArg₂ (· - ·) ((integral_sub k13 k4).trans (congrArg₂ (· - ·) ((integral_sub k12 k3).trans
-      (congrArg₂ (· - ·) ((integral_add k1 k2).trans (congrArg₂ (· + ·) I1 I2)) I3)) I4)) I5)) I6)) I7).trans ?_
-    norm_num
-  have cN : Continuous fun q => -(2 * W ω z' z (P q)) :=
-    (continuous_const.mul ((W_smooth h.1 z' z).continuous.comp P_cont)).neg
-  have hp : 0 < ∫ q, -(2 * W ω z' z (P q)) ∂m4 := by
-    rw [integral_pos_iff_support_of_nonneg (fun q => (hN (P q)).le) (good_int g4 cN)]
-    have : Function.support (fun q => -(2 * W ω z' z (P q))) = Set.univ := by
-      ext q; simp only [Function.mem_support, Set.mem_univ, iff_true]; exact (hN (P q)).ne'
-    rw [this, measure_univ]; exact one_pos
-  rw [integral_neg, key, neg_zero] at hp
-  exact lt_irrefl _ hp
-
-/-! ### The symplectic form -/
-
-noncomputable def sig : E [⋀^Fin 2]→L[ℝ] ℝ where
-  toFun v := (v 0 0 * v 1 1 - v 0 1 * v 1 0).re + (starRingEnd ℂ (v 0 2) * v 1 2).im
-  map_update_add' := by
-    intro inst v i x y
-    obtain rfl : inst = instDecidableEqFin 2 := Subsingleton.elim _ _
-    fin_cases i <;> simp <;> ring
-  map_update_smul' := by
-    intro inst v i c x
-    obtain rfl : inst = instDecidableEqFin 2 := Subsingleton.elim _ _
-    fin_cases i <;> simp <;> ring
-  map_eq_zero_of_eq' := by
-    intro v i j hv hij
-    have : v 0 = v 1 := by
-      fin_cases i <;> fin_cases j <;> simp_all
-    simp only [this]
-    simp; ring
-  cont := by fun_prop
-
-theorem sig_apply (v : Fin 2 → E) :
-    sig v = (v 0 0 * v 1 1 - v 0 1 * v 1 0).re + (starRingEnd ℂ (v 0 2) * v 1 2).im := rfl
-
-theorem sig_closed : ClosedForm fun _ => sig := by
-  refine ⟨contDiff_const, ?_, fun g p => ?_⟩
+lemma om_closed : ClosedForm (fun _ => om) := by
+  refine ⟨contDiff_const, ?_, ?_⟩
   · funext p
-    refine ContinuousAlternatingMap.ext fun v => ?_
+    ext v
     rw [extDeriv_apply (differentiableAt_const _)]
     simp
-  · refine ContinuousAlternatingMap.ext fun v => ?_
-    rw [ContinuousAlternatingMap.compContinuousLinearMap_apply, act_deriv_real, sig_apply, sig_apply]
-    simp only [Function.comp, ContinuousLinearMap.coe_restrictScalars', lin_apply]
-    congr 2
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
+  · intro g p
+    ext v
+    rw [act_fderivR]
+    have e : v = ![v 0, v 1] := by ext i; fin_cases i <;> rfl
+    rw [e, pull, om_apply, om_apply, A_apply, A_apply]
+    simp only [Matrix.cons_val]
+    congr 3
     ring
 
-theorem sig_nondeg (v : E) (h : ∀ w, sig ![v, w] = 0) : v = 0 := by
-  have h0 := h ![0, starRingEnd ℂ (v 0), 0]
-  have h1 := h ![starRingEnd ℂ (v 1), 0, 0]
-  have h2 := h ![0, 0, Complex.I * v 2]
-  simp only [sig_apply] at h0 h1 h2
-  have q : ∀ a : ℂ, a.re * a.re + a.im * a.im = 0 → a = 0 := fun a ha =>
-    Complex.normSq_eq_zero.1 (by rw [Complex.normSq_apply]; exact ha)
-  funext i
-  fin_cases i
-  · refine q _ ?_; simp at h0; simp; linarith
-  · refine q _ ?_; simp at h1; simp; linarith
-  · refine q _ ?_; simp at h2; simp; linarith
+lemma om_nd (v : E) (h : ∀ w, om ![v, w] = 0) : v = 0 := by
+  have a1 := h ![0, 1, 0]
+  have a2 := h ![0, Complex.I, 0]
+  have a3 := h ![1, 0, 0]
+  have a4 := h ![Complex.I, 0, 0]
+  have a5 := h ![0, 0, 1]
+  have a6 := h ![0, 0, Complex.I]
+  simp [om_apply] at a1 a2 a3 a4 a5 a6
+  ext i
+  fin_cases i <;> apply Complex.ext <;> simp [*]
 
-/-! ### The quotient -/
+noncomputable def iota : (Fin 4 → ℝ) →L[ℝ] E := LinearMap.toContinuousLinearMap
+  { toFun := fun q => ![q 0 + q 1 * Complex.I, q 2 + q 3 * Complex.I, 0]
+    map_add' := by
+      intro x y; ext i; fin_cases i <;> simp <;> ring
+    map_smul' := by
+      intro c x; ext i; fin_cases i <;> simp <;> ring }
 
-theorem tre (x : GaussianInt) : (GaussianInt.toComplex x).re = x.re := GaussianInt.re_toComplex x.re x.im
-theorem tim (x : GaussianInt) : (GaussianInt.toComplex x).im = x.im := GaussianInt.im_toComplex x.re x.im
+lemma iota_apply (q : Fin 4 → ℝ) :
+    iota q = ![q 0 + q 1 * Complex.I, q 2 + q 3 * Complex.I, 0] := rfl
 
-theorem fin_ball (R : ℝ) : {x : GaussianInt | ‖GaussianInt.toComplex x‖ ≤ R}.Finite := by
-  refine Set.Finite.subset (((Set.finite_Icc (-⌈R⌉) ⌈R⌉).prod (Set.finite_Icc (-⌈R⌉) ⌈R⌉)).image
-    fun a : ℤ × ℤ => (⟨a.1, a.2⟩ : GaussianInt)) ?_
-  intro x hx
-  have hx' : ‖GaussianInt.toComplex x‖ ≤ R := hx
-  have h1 := (Complex.abs_re_le_norm _).trans hx'
-  have h2 := (Complex.abs_im_le_norm _).trans hx'
-  rw [tre] at h1
-  rw [tim] at h2
-  have c : ∀ k : ℤ, |(k : ℝ)| ≤ R → k ∈ Set.Icc (-⌈R⌉) ⌈R⌉ := fun k hk => by
-    have h3 : |k| ≤ ⌈R⌉ := by exact_mod_cast hk.trans (Int.le_ceil R)
-    exact abs_le.1 h3
-  exact ⟨(x.re, x.im), ⟨c _ h1, c _ h2⟩, rfl⟩
+abbrev ex : E := ![1, 0, 0]
+abbrev ey : E := ![Complex.I, 0, 0]
+abbrev eu : E := ![0, 1, 0]
+abbrev ev : E := ![0, Complex.I, 0]
 
-theorem round_c (w : ℂ) : ∃ a : GaussianInt, ‖w + a.toComplex‖ ≤ 1 := by
-  refine ⟨⟨-round w.re, -round w.im⟩, (Complex.norm_le_abs_re_add_abs_im _).trans ?_⟩
-  rw [Complex.add_re, Complex.add_im, tre, tim]
-  have h1 := abs_sub_round w.re
-  have h2 := abs_sub_round w.im
-  push_cast
-  rw [← sub_eq_add_neg, ← sub_eq_add_neg]; linarith
+lemma i0 : iota (Pi.single 0 1) = ex := by
+  rw [iota_apply]; ext i; fin_cases i <;> simp
+lemma i1 : iota (Pi.single 1 1) = ey := by
+  rw [iota_apply]; ext i; fin_cases i <;> simp
+lemma i2 : iota (Pi.single 2 1) = eu := by
+  rw [iota_apply]; ext i; fin_cases i <;> simp
+lemma i3 : iota (Pi.single 3 1) = ev := by
+  rw [iota_apply]; ext i; fin_cases i <;> simp
 
-end OMA.P135113
+noncomputable def X (p : E) : E := ![1, starRingEnd ℂ (p 0), 0]
+noncomputable def Y (p : E) : E := ![Complex.I, Complex.I * starRingEnd ℂ (p 0), 0]
 
-open OMA.P135113 in
-theorem OMA.solution : type_of% @OMA.S_mo_135113.main := by
-  refine ⟨⟨fun p => ?_, fun g h => ⟨(g.1 + h.1, g.2.1 + h.2.1 + star g.1 * h.1, g.2.2 + h.2.2), fun p => ?_⟩,
-    fun g => ⟨(-g.1, -g.2.1 + star g.1 * g.1, -g.2.2), fun p => ?_⟩⟩, fun g p h => ?_, fun K hK => ?_,
-    ⟨Metric.closedBall 0 1, isCompact_closedBall _ _, fun p => ?_⟩, fun g => ⟨fun p => (act_deriv g p).differentiableAt,
-    fun p => ?_⟩, ⟨fun _ => sig, sig_closed, fun _ => sig_nondeg⟩, fun ⟨ω, h, hpos⟩ => no_taming ω h hpos⟩
-  · funext i; fin_cases i <;> simp [act]
-  · funext i; fin_cases i <;> simp [act, GaussianInt.toComplex_star] <;> ring
-  · funext i; fin_cases i <;> simp [act, GaussianInt.toComplex_star]; ring
-  · have h0 : p 0 + g.1.toComplex = p 0 := congrFun h 0
-    have h1 : p 1 + starRingEnd ℂ g.1.toComplex * p 0 + g.2.1.toComplex = p 1 := congrFun h 1
-    have h2 : p 2 + g.2.2.toComplex = p 2 := congrFun h 2
-    have a0 : g.1.toComplex = 0 := add_eq_left.1 h0
-    rw [a0, map_zero, zero_mul, add_zero] at h1
-    have a1 := add_eq_left.1 h1
-    have a2 := add_eq_left.1 h2
-    exact Prod.ext (GaussianInt.toComplex_eq_zero.1 a0) (Prod.ext (GaussianInt.toComplex_eq_zero.1 a1)
-      (GaussianInt.toComplex_eq_zero.1 a2))
-  · obtain ⟨R, hR⟩ := hK.isBounded.exists_norm_le
-    refine Set.Finite.subset ((fin_ball (2 * R)).prod ((fin_ball (2 * R + 2 * R * R)).prod (fin_ball (2 * R)))) ?_
-    rintro g ⟨_, ⟨p, hp, rfl⟩, hq⟩
-    have b : ∀ i, ‖p i‖ ≤ R := fun i => (norm_le_pi_norm p i).trans (hR p hp)
-    have b' : ∀ i, ‖act g p i‖ ≤ R := fun i => (norm_le_pi_norm _ i).trans (hR _ hq)
-    have t0 : ‖g.1.toComplex‖ ≤ 2 * R := by
-      have e : g.1.toComplex = act g p 0 - p 0 := by simp [act]
-      rw [e]; exact (norm_sub_le _ _).trans (by linarith [b 0, b' 0])
-    refine ⟨t0, ?_, ?_⟩
-    · have e : g.2.1.toComplex = act g p 1 - p 1 - starRingEnd ℂ g.1.toComplex * p 0 := by simp [act]; ring
-      change ‖g.2.1.toComplex‖ ≤ _
-      rw [e]
-      have h3 : ‖starRingEnd ℂ g.1.toComplex * p 0‖ ≤ 2 * R * R := by
-        rw [norm_mul, RCLike.norm_conj]
-        exact mul_le_mul t0 (b 0) (norm_nonneg _) ((norm_nonneg _).trans t0)
-      exact (norm_sub_le _ _).trans (by linarith [norm_sub_le (act g p 1) (p 1), b 1, b' 1])
-    · have e : g.2.2.toComplex = act g p 2 - p 2 := by simp [act]
-      change ‖g.2.2.toComplex‖ ≤ _
-      rw [e]; exact (norm_sub_le _ _).trans (by linarith [b 2, b' 2])
-  · obtain ⟨a, ha⟩ := round_c (p 0)
-    obtain ⟨b, hb⟩ := round_c (p 1 + starRingEnd ℂ a.toComplex * p 0)
-    obtain ⟨c, hc⟩ := round_c (p 2)
-    refine ⟨(a, b, c), ?_⟩
-    rw [mem_closedBall_zero_iff, pi_norm_le_iff_of_nonneg zero_le_one]
-    intro i
+lemma X_iota (q : Fin 4 → ℝ) : X (iota q) = ex + (q 0 • eu + (-q 1) • ev) := by
+  ext i; fin_cases i <;> simp [X, iota_apply]
+lemma Y_iota (q : Fin 4 → ℝ) : Y (iota q) = ey + (q 1 • eu + q 0 • ev) := by
+  ext i; fin_cases i <;> simp [Y, iota_apply]
+  apply Complex.ext <;> simp
+
+section form
+variable (o : E [⋀^Fin 2]→L[ℝ] ℝ)
+
+lemma upd (x a c : E) : Function.update ![a, c] 0 x = ![x, c] := by
+  ext i; fin_cases i <;> rfl
+lemma add_left (a b c : E) : o ![a + b, c] = o ![a, c] + o ![b, c] := by
+  have := o.map_update_add ![a, c] 0 a b
+  rwa [upd, upd, upd] at this
+lemma smul_left (r : ℝ) (b c : E) : o ![r • b, c] = r * o ![b, c] := by
+  have := o.map_update_smul ![b, c] 0 r b
+  rwa [upd, upd] at this
+lemma anti (a b : E) : o ![b, a] = - o ![a, b] := by
+  have := o.toAlternatingMap.map_swap ![a, b] (show (0 : Fin 2) ≠ 1 by decide)
+  have e : ![a, b] ∘ Equiv.swap (0 : Fin 2) 1 = ![b, a] := by
+    ext i; fin_cases i <;> simp
+  rw [e] at this
+  exact this
+lemma self0 (a : E) : o ![a, a] = 0 := by
+  have := anti o a a
+  linarith
+lemma add_right (a b c : E) : o ![c, a + b] = o ![c, a] + o ![c, b] := by
+  rw [anti o (a+b) c, add_left, anti o a c, anti o b c]; ring
+lemma smul_right (r : ℝ) (b c : E) : o ![c, r • b] = r * o ![c, b] := by
+  rw [anti o (r • b) c, smul_left, anti o b c]; ring
+
+lemma exY (q : Fin 4 → ℝ) : o ![Y (iota q), eu] = o ![ey, eu] - q 0 * o ![eu, ev] := by
+  rw [Y_iota]
+  simp only [add_left, smul_left, self0, anti o eu ev]
+  ring
+lemma exX (q : Fin 4 → ℝ) : o ![X (iota q), eu] = o ![ex, eu] + q 1 * o ![eu, ev] := by
+  rw [X_iota]
+  simp only [add_left, smul_left, self0, anti o eu ev]
+  ring
+lemma exXY (q : Fin 4 → ℝ) : o ![X (iota q), Y (iota q)] =
+    o ![ex, ey] + q 0 * o ![ex, ev] + q 1 * o ![ey, ev]
+    - q 0 * o ![Y (iota q), eu] + q 1 * o ![X (iota q), eu] := by
+  rw [exX, exY, Y_iota, X_iota]
+  simp only [add_left, smul_left, add_right, smul_right, self0, anti o eu ev, anti o ey eu,
+    anti o ey ev]
+  ring
+end form
+
+lemma closed3 {ω : E → E [⋀^Fin 2]→L[ℝ] ℝ} (hd : Differentiable ℝ ω) (h : extDeriv ω = 0)
+    (p a b c : E) : fderiv ℝ (fun p => ω p ![b, c]) p a - fderiv ℝ (fun p => ω p ![a, c]) p b
+      + fderiv ℝ (fun p => ω p ![a, b]) p c = 0 := by
+  have h1 := extDeriv_apply (hd p) ![a, b, c]
+  rw [h] at h1
+  have r0 : (0 : Fin 3).removeNth ![a, b, c] = ![b, c] := by
+    ext i; fin_cases i <;> rfl
+  have r1 : (1 : Fin 3).removeNth ![a, b, c] = ![a, c] := by
+    ext i; fin_cases i <;> rfl
+  have r2 : (2 : Fin 3).removeNth ![a, b, c] = ![a, b] := by
+    ext i; fin_cases i <;> rfl
+  rw [Fin.sum_univ_three, r0, r1, r2] at h1
+  simp at h1
+  linarith
+
+lemma ibound {n : ℕ} (a b : Fin n → ℝ) (hab : a ≤ b) (f : (Fin n → ℝ) → ℝ) (C : ℝ)
+    (h : ∀ x ∈ Icc a b, |f x| ≤ C) : |∫ x in Icc a b, f x| ≤ C * ∏ i, (b i - a i) := by
+  have := norm_setIntegral_le_of_norm_le_const (μ := volume) (s := Icc a b) (f := f) (C := C)
+    isCompact_Icc.measure_lt_top h
+  rwa [Measure.real, Real.volume_Icc_pi_toReal hab] at this
+
+/-- key estimate -/
+lemma key {ω : E → E [⋀^Fin 2]→L[ℝ] ℝ} (hs : ContDiff ℝ (⊤ : ℕ∞) ω) (h : extDeriv ω = 0)
+    (C c : ℝ) (hY : ∀ p, |ω p ![Y p, eu]| ≤ C) (hX : ∀ p, |ω p ![X p, eu]| ≤ C)
+    (hXY : ∀ p, |ω p ![X p, Y p]| ≤ C) (hc : ∀ p, c ≤ ω p ![eu, ev]) (R : ℝ) (hR : 1 ≤ R) :
+    c * R ≤ 8 * C := by
+  have hd : Differentiable ℝ ω := hs.differentiable (by simp)
+  have hC : 0 ≤ C := (abs_nonneg _).trans (hX 0)
+  have hsW : ∀ a b, ContDiff ℝ (⊤ : ℕ∞) (fun p => ω p ![a, b]) := fun a b =>
+    ((ContinuousAlternatingMap.apply ℝ E ℝ ![a, b]).contDiff).comp hs
+  let W : E → E → (Fin 4 → ℝ) → ℝ := fun a b q => ω (iota q) ![a, b]
+  let D : E → E → (Fin 4 → ℝ) → ((Fin 4 → ℝ) →L[ℝ] ℝ) := fun a b q =>
+    (fderiv ℝ (fun p => ω p ![a, b]) (iota q)).comp iota
+  have hW : ∀ a b q, HasFDerivAt (W a b) (D a b q) q := fun a b q =>
+    (((hsW a b).differentiable (by simp) (iota q)).hasFDerivAt).comp q iota.hasFDerivAt
+  have hWc : ∀ a b, Continuous (W a b) := fun a b =>
+    (hsW a b).continuous.comp iota.continuous
+  let P : Fin 4 → ((Fin 4 → ℝ) →L[ℝ] ℝ) := fun i => ContinuousLinearMap.proj i
+  have hP : ∀ i q, HasFDerivAt (fun q : Fin 4 → ℝ => q i) (P i) q := fun i q =>
+    (P i).hasFDerivAt
+  let f : Fin 4 → (Fin 4 → ℝ) → ℝ := ![
+    fun q => W ey eu q - q 0 * W eu ev q,
+    fun q => -W ex eu q - q 1 * W eu ev q,
+    fun q => W ex ey q + q 0 * W ex ev q + q 1 * W ey ev q,
+    fun q => -(q 1 * W ey eu q) - q 0 * W ex eu q]
+  let f' : Fin 4 → (Fin 4 → ℝ) → ((Fin 4 → ℝ) →L[ℝ] ℝ) := ![
+    fun q => D ey eu q - (q 0 • D eu ev q + W eu ev q • P 0),
+    fun q => -D ex eu q - (q 1 • D eu ev q + W eu ev q • P 1),
+    fun q => D ex ey q + (q 0 • D ex ev q + W ex ev q • P 0)
+      + (q 1 • D ey ev q + W ey ev q • P 1),
+    fun q => -(q 1 • D ey eu q + W ey eu q • P 1) - (q 0 • D ex eu q + W ex eu q • P 0)]
+  have hf : ∀ i q, HasFDerivAt (f i) (f' i q) q := by
+    intro i q
     fin_cases i
-    · exact ha
-    · exact hb
-    · exact hc
-  · rw [(act_deriv g p).fderiv]
-    change LinearMap.det (lin g : E →ₗ[ℂ] E) = 1
-    rw [← LinearMap.det_toMatrix', Matrix.det_fin_three]
-    simp [LinearMap.toMatrix'_apply, lin_apply]
+    · exact (hW _ _ q).sub ((hP 0 q).mul (hW _ _ q))
+    · exact (hW _ _ q).neg.sub ((hP 1 q).mul (hW _ _ q))
+    · exact ((hW _ _ q).add ((hP 0 q).mul (hW _ _ q))).add ((hP 1 q).mul (hW _ _ q))
+    · exact ((hP 1 q).mul (hW _ _ q)).neg.sub ((hP 0 q).mul (hW _ _ q))
+  have hdiv : (fun q => ∑ i, f' i q (Pi.single i 1)) = fun q => -2 * W eu ev q := by
+    funext q
+    have c1 := closed3 hd h (iota q) ex ey eu
+    have c2 := closed3 hd h (iota q) ex eu ev
+    have c3 := closed3 hd h (iota q) ey eu ev
+    rw [Fin.sum_univ_four]
+    simp only [f', D, P, Matrix.cons_val, ContinuousLinearMap.add_apply,
+      ContinuousLinearMap.sub_apply, ContinuousLinearMap.neg_apply, ContinuousLinearMap.smul_apply,
+      ContinuousLinearMap.comp_apply, i0, i1, i2, i3, ContinuousLinearMap.proj_apply, smul_eq_mul]
+    simp only [Pi.single_eq_same, ne_eq, Fin.reduceEq, not_false_eq_true, Pi.single_eq_of_ne]
+    linear_combination c1 - q 0 * c2 - q 1 * c3
+  have hR0 : 0 ≤ R := by linarith
+  let b : Fin 4 → ℝ := ![R, R, R^2, R^2]
+  have hb : (0 : Fin 4 → ℝ) ≤ b := by
+    intro i; fin_cases i <;> simp [b] <;> positivity
+  have hWi : IntegrableOn (fun q => -2 * W eu ev q) (Icc 0 b) :=
+    (continuous_const.mul (hWc _ _)).continuousOn.integrableOn_compact isCompact_Icc
+  have hdt := integral_divergence_of_hasFDerivAt_off_countable' 0 b hb f f' ∅ countable_empty
+    (fun i => fun q _ => (hf i q).continuousAt.continuousWithinAt) (fun q _ i => hf i q)
+    (by rw [hdiv]; exact hWi)
+  rw [hdiv] at hdt
+  have hvol : (volume : Measure (Fin 4 → ℝ)).real (Icc 0 b) = R^6 := by
+    rw [Measure.real, Real.volume_Icc_pi_toReal hb, Fin.prod_univ_four]
+    simp [b]; ring
+  have hlow : (∫ q in Icc 0 b, -2 * W eu ev q) ≤ -2 * c * R^6 := by
+    have := setIntegral_mono_on hWi (integrableOn_const (C := -2 * c)
+      (isCompact_Icc.measure_lt_top.ne)) measurableSet_Icc
+      (fun q _ => by have := hc (iota q); simp only [W]; linarith)
+    rw [setIntegral_const, hvol, smul_eq_mul] at this
+    linarith
+  have hbd : ∀ i, ∀ q ∈ Icc 0 b, |f i q| ≤ (![C, C, 3 * R * C, 3 * R * C] : Fin 4 → ℝ) i := by
+    intro i q hq
+    have y := hY (iota q)
+    have x := hX (iota q)
+    have xy := hXY (iota q)
+    have q0 : 0 ≤ q 0 := hq.1 0
+    have q1 : 0 ≤ q 1 := hq.1 1
+    have r0 : q 0 ≤ R := hq.2 0
+    have r1 : q 1 ≤ R := hq.2 1
+    have t0 : |q 0 * ω (iota q) ![Y (iota q), eu]| ≤ R * C := by
+      rw [abs_mul, abs_of_nonneg q0]; gcongr
+    have t1 : |q 1 * ω (iota q) ![X (iota q), eu]| ≤ R * C := by
+      rw [abs_mul, abs_of_nonneg q1]; gcongr
+    have t2 : |q 1 * ω (iota q) ![Y (iota q), eu]| ≤ R * C := by
+      rw [abs_mul, abs_of_nonneg q1]; gcongr
+    have t3 : |q 0 * ω (iota q) ![X (iota q), eu]| ≤ R * C := by
+      rw [abs_mul, abs_of_nonneg q0]; gcongr
+    have hRC : C ≤ R * C := le_mul_of_one_le_left hC hR
+    rw [abs_le] at y x xy t0 t1 t2 t3
+    have ey := exY (ω (iota q)) q
+    have ex := exX (ω (iota q)) q
+    have exy := exXY (ω (iota q)) q
+    fin_cases i
+    · simp only [f, W, Fin.zero_eta, Matrix.cons_val]
+      rw [abs_le]; constructor <;> linarith [y.1, y.2]
+    · simp only [f, W, Fin.mk_one, Matrix.cons_val]
+      rw [abs_le]; constructor <;> linarith [x.1, x.2]
+    · simp only [f, W, Fin.reduceFinMk, Matrix.cons_val]
+      rw [abs_le]; constructor <;> linarith [xy.1, xy.2, t0.1, t0.2, t1.1, t1.2]
+    · simp only [f, W, Fin.reduceFinMk, Matrix.cons_val]
+      rw [ey] at t2
+      rw [ex] at t3
+      rw [abs_le]; constructor <;> linarith [t2.1, t2.2, t3.1, t3.2]
+  have hface : ∀ i : Fin 4, ∀ t ∈ Icc (0 : ℝ) (b i),
+      |∫ x in Icc ((0 : Fin 4 → ℝ) ∘ i.succAbove) (b ∘ i.succAbove), f i (i.insertNth t x)| ≤
+      (![C, C, 3 * R * C, 3 * R * C] : Fin 4 → ℝ) i * ∏ j, (b (i.succAbove j) - 0) := by
+    intro i t ht
+    refine ibound _ _ (fun j => hb _) _ _ ?_
+    intro x hx
+    apply hbd
+    rw [Fin.insertNth_mem_Icc]
+    exact ⟨ht, hx⟩
+  have hT : ∀ i : Fin 4, -(2 * ((![C, C, 3 * R * C, 3 * R * C] : Fin 4 → ℝ) i *
+      ∏ j, (b (i.succAbove j) - 0))) ≤
+      (∫ x in Icc ((0 : Fin 4 → ℝ) ∘ i.succAbove) (b ∘ i.succAbove), f i (i.insertNth (b i) x)) -
+      ∫ x in Icc ((0 : Fin 4 → ℝ) ∘ i.succAbove) (b ∘ i.succAbove),
+        f i (i.insertNth ((0 : Fin 4 → ℝ) i) x) := by
+    intro i
+    have h1 := abs_le.1 (hface i (b i) ⟨hb i, le_rfl⟩)
+    have h2 := abs_le.1 (hface i ((0 : Fin 4 → ℝ) i) ⟨le_rfl, hb i⟩)
+    linarith [h1.1, h2.2]
+  have hsum := Finset.sum_le_sum (fun i (_ : i ∈ (Finset.univ : Finset (Fin 4))) => hT i)
+  rw [← hdt] at hsum
+  have hfin := hsum.trans hlow
+  rw [Fin.sum_univ_four] at hfin
+  simp only [Fin.prod_univ_three] at hfin
+  have s : ∀ i j, b (Fin.succAbove i j) = ![![R, R^2, R^2], ![R, R^2, R^2], ![R, R, R^2],
+      ![R, R, R^2]] i j := by
+    intro i j; fin_cases i <;> fin_cases j <;> rfl
+  simp only [s, Matrix.cons_val] at hfin
+  have hp : 0 < R^5 := by positivity
+  have : (c * R) * R^5 ≤ (8 * C) * R^5 := by nlinarith [hfin]
+  exact le_of_mul_le_mul_right this hp
+
+lemma inv {ω : E → E [⋀^Fin 2]→L[ℝ] ℝ} (h : ClosedForm ω) (V U : E → E)
+    (hV : ∀ g p, A g (V p) = V (act g p)) (hU : ∀ g p, A g (U p) = U (act g p)) (g : Gam) (p : E) :
+    ω (act g p) ![V (act g p), U (act g p)] = ω p ![V p, U p] := by
+  rw [← h.2.2 g p, act_fderivR, pull, hV, hU]
+
+lemma cts {ω : E → E [⋀^Fin 2]→L[ℝ] ℝ} (h : ClosedForm ω) (V U : E → E)
+    (hV : Continuous V) (hU : Continuous U) : Continuous (fun p => ω p ![V p, U p]) := by
+  have h1 : Continuous (fun p => ![V p, U p]) := by
+    refine continuous_pi fun i => ?_
+    fin_cases i
+    · exact hV
+    · exact hU
+  exact h.1.continuous.eval h1
+
+lemma bdd {ω : E → E [⋀^Fin 2]→L[ℝ] ℝ} (h : ClosedForm ω) (V U : E → E)
+    (hV : ∀ g p, A g (V p) = V (act g p)) (hU : ∀ g p, A g (U p) = U (act g p))
+    (cV : Continuous V) (cU : Continuous U) : ∃ C, ∀ p, |ω p ![V p, U p]| ≤ C := by
+  obtain ⟨C, hC⟩ := (isCompact_closedBall (0 : E) 2).exists_bound_of_continuousOn
+    (cts h V U cV cU).continuousOn
+  refine ⟨C, fun p => ?_⟩
+  obtain ⟨g, hg⟩ := cocpt p
+  rw [← inv h V U hV hU g p]
+  exact hC _ hg
+
+lemma X_inv (g : Gam) (p : E) : A g (X p) = X (act g p) := by
+  rw [A_apply]; ext i; fin_cases i <;> simp [X, act]
+  ring
+lemma Y_inv (g : Gam) (p : E) : A g (Y p) = Y (act g p) := by
+  rw [A_apply]; ext i; fin_cases i <;> simp [Y, act]
+  ring
+lemma u_inv (g : Gam) (p : E) : A g ((fun _ => eu) p) = (fun _ => eu) (act g p) := by
+  rw [A_apply]; ext i; fin_cases i <;> simp
+lemma v_inv (g : Gam) (p : E) : A g ((fun _ => ev) p) = (fun _ => ev) (act g p) := by
+  rw [A_apply]; ext i; fin_cases i <;> simp
+lemma X_cts : Continuous X := by
+  refine continuous_pi fun i => ?_
+  fin_cases i <;> simp [X] <;> fun_prop
+lemma Y_cts : Continuous Y := by
+  refine continuous_pi fun i => ?_
+  fin_cases i <;> simp [Y] <;> fun_prop
+
+lemma no_kahler : ¬ ∃ ω, ClosedForm ω ∧ ∀ p v, v ≠ 0 → 0 < ω p ![v, Complex.I • v] := by
+  rintro ⟨ω, h, hpos⟩
+  obtain ⟨C1, h1⟩ := bdd h Y (fun _ => eu) Y_inv u_inv Y_cts continuous_const
+  obtain ⟨C2, h2⟩ := bdd h X (fun _ => eu) X_inv u_inv X_cts continuous_const
+  obtain ⟨C3, h3⟩ := bdd h X Y X_inv Y_inv X_cts Y_cts
+  obtain ⟨p0, _, hp0⟩ := (isCompact_closedBall (0 : E) 2).exists_isMinOn
+    ⟨0, by simp⟩ (cts h (fun _ => eu) (fun _ => ev) continuous_const continuous_const).continuousOn
+  have hv : Complex.I • eu = ev := by ext i; fin_cases i <;> simp
+  have hu : eu ≠ 0 := fun h => by simpa using congrFun h 1
+  have hc := hpos p0 eu hu
+  rw [hv] at hc
+  have hmin : ∀ p, ω p0 ![eu, ev] ≤ ω p ![eu, ev] := by
+    intro p
+    obtain ⟨g, hg⟩ := cocpt p
+    rw [← inv h (fun _ => eu) (fun _ => ev) u_inv v_inv g p]
+    exact hp0 hg
+  set c := ω p0 ![eu, ev]
+  have k := key h.1 h.2.1 (max C1 (max C2 C3)) c (fun p => (h1 p).trans (by simp))
+    (fun p => (h2 p).trans (by simp)) (fun p => (h3 p).trans (by simp)) hmin
+  have hC : 0 ≤ max C1 (max C2 C3) := ((abs_nonneg _).trans (h1 0)).trans (by simp)
+  have := k (8 * max C1 (max C2 C3) / c + 1) (by
+    have : 0 ≤ 8 * max C1 (max C2 C3) / c := by positivity
+    linarith)
+  rw [mul_add, mul_div_cancel₀ _ hc.ne'] at this
+  linarith
+
+end OMA_Helpers
+
+open OMA_Helpers in
+theorem OMA.solution : type_of% @OMA.S_mo_135113.main := by
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, pd, ⟨_, isCompact_closedBall (0 : E) 2, cocpt⟩, ?_,
+    ⟨fun _ => om, om_closed, fun _ v hv => om_nd v hv⟩, no_kahler⟩
+  · intro p
+    ext i; fin_cases i <;> simp [act]
+  · rintro ⟨a, b, c⟩ ⟨a', b', c'⟩
+    refine ⟨(a + a', b + b' + star a * a', c + c'), fun p => ?_⟩
+    ext i; fin_cases i <;> simp [act, GaussianInt.toComplex_star] <;> ring
+  · rintro ⟨a, b, c⟩
+    refine ⟨(-a, -b + star a * a, -c), fun p => ?_⟩
+    ext i; fin_cases i <;> simp [act, GaussianInt.toComplex_star]
+    ring
+  · rintro ⟨a, b, c⟩ p h
+    have h0 := congrFun h 0
+    have h1 := congrFun h 1
+    have h2 := congrFun h 2
+    simp only [act, Matrix.cons_val, add_eq_left] at h0 h2
+    have ha := toC_inj h0
+    have hc := toC_inj h2
+    subst ha hc
+    simp [act] at h1
+    simp [h1]
+  · intro g
+    refine ⟨fun p => (act_hasC g p).differentiableAt, fun p => ?_⟩
+    rw [(act_hasC g p).fderiv, A_det]

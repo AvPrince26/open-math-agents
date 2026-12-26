@@ -1,31 +1,32 @@
 import OMAStatements.S_mo_413650
+import Mathlib
 
-open OMA.S_mo_413650
+namespace OMA_Helpers
 
-private lemma twoRhoPairMu_eq (n r : ℕ) :
-    twoRhoPairMu n r = (r : ℤ) * ((n : ℤ) - (r : ℤ)) := by
+theorem pair_eq (n r : ℕ) :
+    OMA.S_mo_413650.twoRhoPairMu n r = (r : ℤ) * ((n : ℤ) - (r : ℤ)) := by
+  unfold OMA.S_mo_413650.twoRhoPairMu
   induction r with
-  | zero => simp [twoRhoPairMu]
+  | zero => simp
   | succ k ih =>
-    simp only [twoRhoPairMu, Finset.sum_range_succ] at ih ⊢
-    rw [ih]
+    rw [Finset.sum_range_succ, ih]
     push_cast
     ring
 
+end OMA_Helpers
+
 theorem OMA.solution : type_of% @OMA.S_mo_413650.main := by
-  intro n r p hr
-  refine ⟨twoRhoPairMu_eq n r, ?_, ?_, ?_, ?_⟩
-  · rw [twoRhoPairMu_eq n r, twoRhoPairMu_eq n (n - r)]
-    have hsub : ((n - r : ℕ) : ℤ) = (n : ℤ) - (r : ℤ) := Nat.cast_sub hr
-    rw [hsub]
+  intro n r p h
+  refine ⟨OMA_Helpers.pair_eq n r, ?_, ?_, ?_, ?_⟩
+  · rw [OMA_Helpers.pair_eq, OMA_Helpers.pair_eq, Nat.cast_sub h]
     ring
-  · intro hr0 hrn
-    rw [twoRhoPairMu_eq n r]
-    have h1 : (0 : ℤ) < r := by exact_mod_cast hr0
-    have h2 : (0 : ℤ) < (n : ℤ) - (r : ℤ) := by
-      have : (r : ℤ) < n := by exact_mod_cast hrn
+  · intro h0 h1
+    rw [OMA_Helpers.pair_eq]
+    have a : (0 : ℤ) < r := by exact_mod_cast h0
+    have b : (0 : ℤ) < (n : ℤ) - r := by
+      have : (r : ℤ) < n := by exact_mod_cast h1
       linarith
-    exact mul_pos h1 h2
-  · rw [← pow_add, Nat.add_sub_cancel' hr]
-  · intro hp hr1
+    exact mul_pos a b
+  · rw [← pow_add, Nat.add_sub_cancel' h]
+  · intro hp hr
     exact Nat.one_lt_pow (by omega) (by omega)

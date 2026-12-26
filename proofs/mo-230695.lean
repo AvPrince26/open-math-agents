@@ -1,78 +1,66 @@
 import OMAStatements.S_mo_230695
+import Mathlib
 
-namespace OMA.Proof_mo_230695
+namespace OMA_Helpers
 
-lemma comm_pow {A : Type} [Ring A] [Algebra ℂ A] (a b : A) (h : a * b - b * a = 1) (n : ℕ) :
-    a * b ^ (n + 1) - b ^ (n + 1) * a = ((n : ℂ) + 1) • b ^ n := by
+theorem comm_pow {A : Type} [NormedRing A] [NormedAlgebra ℂ A] (a b : A) (c : ℂ)
+    (h : a * b - b * a = c • (1 : A)) (n : ℕ) :
+    a ^ (n + 1) * b - b * a ^ (n + 1) = (((n : ℂ) + 1) * c) • a ^ n := by
   induction n with
   | zero => simpa using h
   | succ n ih =>
-    have e : a * b ^ (n + 1 + 1) - b ^ (n + 1 + 1) * a
-        = (a * b ^ (n + 1) - b ^ (n + 1) * a) * b + b ^ (n + 1) * (a * b - b * a) := by
-      rw [pow_succ b (n + 1)]
+    have e : a ^ (n + 1 + 1) * b - b * a ^ (n + 1 + 1)
+        = a ^ (n + 1) * (a * b - b * a) + (a ^ (n + 1) * b - b * a ^ (n + 1)) * a := by
+      rw [pow_succ a (n + 1)]
       noncomm_ring
-    rw [e, ih, h, mul_one, smul_mul_assoc, ← pow_succ]
+    rw [e, h, ih, mul_smul_comm, mul_one, smul_mul_assoc, ← pow_succ, ← add_smul]
+    congr 1
     push_cast
-    rw [add_smul ((n : ℂ) + 1) 1, one_smul]
+    ring
 
-lemma no_heisenberg {A : Type} [NormedRing A] [NormedAlgebra ℂ A] [Nontrivial A] (a b : A) :
-    a * b - b * a ≠ 1 := by
-  intro h1
-  have hex : ∃ n, b ^ n = 0 := by
-    by_contra hne
-    push_neg at hne
-    obtain ⟨n, hn⟩ := exists_nat_gt (2 * ‖a‖ * ‖b‖)
-    have e := comm_pow a b h1 n
-    have hpos : 0 < ‖b ^ n‖ := norm_pos_iff.mpr (hne n)
-    have hb : ‖b ^ (n + 1)‖ ≤ ‖b ^ n‖ * ‖b‖ := by
-      rw [pow_succ]
-      exact norm_mul_le _ _
-    have hle : ‖((n : ℂ) + 1) • b ^ n‖ ≤ 2 * ‖a‖ * ‖b‖ * ‖b ^ n‖ := by
-      rw [← e]
-      have t1 : ‖a * b ^ (n + 1)‖ ≤ ‖a‖ * (‖b ^ n‖ * ‖b‖) :=
-        (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_left hb (norm_nonneg _))
-      have t2 : ‖b ^ (n + 1) * a‖ ≤ (‖b ^ n‖ * ‖b‖) * ‖a‖ :=
-        (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right hb (norm_nonneg _))
-      have t3 := norm_sub_le (a * b ^ (n + 1)) (b ^ (n + 1) * a)
-      nlinarith
-    have hn1 : ‖(n : ℂ) + 1‖ = (n : ℝ) + 1 := by
-      have : ((n : ℂ) + 1) = ((n + 1 : ℕ) : ℂ) := by push_cast; ring
-      rw [this, Complex.norm_natCast]
-      push_cast
-      ring
-    rw [norm_smul, hn1] at hle
-    nlinarith
-  classical
-  have hmin := @Nat.find_min _ _ hex
-  have hspec := Nat.find_spec hex
-  cases hk : Nat.find hex with
-  | zero =>
-    rw [hk, pow_zero] at hspec
-    exact one_ne_zero hspec
-  | succ m =>
-    rw [hk] at hspec
-    have e := comm_pow a b h1 m
-    rw [hspec, mul_zero, zero_mul, sub_zero] at e
-    have hm : b ^ m = 0 := by
-      rcases smul_eq_zero.mp e.symm with h0 | h0
-      · exfalso
-        have hne : ((m : ℂ) + 1) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero m
-        exact hne h0
-      · exact h0
-    exact hmin (by rw [hk]; exact Nat.lt_succ_self m) hm
+theorem no_ccr {A : Type} [NormedRing A] [NormedAlgebra ℂ A] [Nontrivial A] (a b : A) (c : ℂ)
+    (hc : c ≠ 0) : a * b - b * a ≠ c • (1 : A) := by
+  intro h
+  have hn : ∀ n : ℕ, a ^ n ≠ 0 := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      intro h0
+      have h1 := comm_pow a b c h n
+      rw [h0, zero_mul, mul_zero, sub_zero] at h1
+      rcases smul_eq_zero.mp h1.symm with h2 | h2
+      · exact mul_ne_zero (Nat.cast_add_one_ne_zero n) hc h2
+      · exact ih h2
+  have hcpos : 0 < ‖c‖ := norm_pos_iff.mpr hc
+  obtain ⟨n, hN⟩ := exists_nat_gt (2 * ‖a‖ * ‖b‖ / ‖c‖)
+  rw [div_lt_iff₀ hcpos] at hN
+  have hp : 0 < ‖a ^ n‖ := norm_pos_iff.mpr (hn n)
+  have h1 := congrArg norm (comm_pow a b c h n)
+  have h3 : ‖(n : ℂ) + 1‖ = (n : ℝ) + 1 := by
+    have := Complex.norm_natCast (n + 1)
+    push_cast at this
+    exact this
+  rw [norm_smul, norm_mul, h3] at h1
+  have h4 := norm_sub_le (a ^ (n + 1) * b) (b * a ^ (n + 1))
+  have h5 := norm_mul_le (a ^ (n + 1)) b
+  have h6 := norm_mul_le b (a ^ (n + 1))
+  have h7 : ‖a ^ (n + 1)‖ ≤ ‖a ^ n‖ * ‖a‖ := by
+    rw [pow_succ]
+    exact norm_mul_le _ _
+  have h8 := mul_le_mul_of_nonneg_right h7 (norm_nonneg b)
+  have h9 := mul_lt_mul_of_pos_right hN hp
+  have h10 := mul_pos hcpos hp
+  nlinarith
 
-end OMA.Proof_mo_230695
+end OMA_Helpers
 
-open OMA.S_mo_230695 OMA.Proof_mo_230695 in
 theorem OMA.solution : type_of% @OMA.S_mo_230695.main := by
   intro A _ _ _ a b c hc
-  refine ⟨?_, ?_, ?_⟩
-  · intro h
-    apply no_heisenberg (c⁻¹ • a) b
-    rw [smul_mul_assoc, mul_smul_comm, ← smul_sub, h, smul_smul, inv_mul_cancel₀ hc, one_smul]
+  refine ⟨OMA_Helpers.no_ccr a b c hc, ?_, ?_⟩
   · ext i j
     fin_cases i <;> fin_cases j <;>
-      simp [pauliX, pauliY, pauliZ] <;> ring
+      simp [OMA.S_mo_230695.pauliX, OMA.S_mo_230695.pauliY, OMA.S_mo_230695.pauliZ] <;> ring
   · ext i j
     fin_cases i <;> fin_cases j <;>
-      simp [pauliX, pauliY, pauliZ] <;> norm_num
+      simp [OMA.S_mo_230695.pauliX, OMA.S_mo_230695.pauliY, OMA.S_mo_230695.pauliZ] <;> norm_num

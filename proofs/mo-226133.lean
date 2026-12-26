@@ -1,303 +1,244 @@
 import OMAStatements.S_mo_226133
 
-open OMA.S_mo_226133
+open OMA.S_mo_226133 Topology Set Filter
+open scoped unitInterval
+namespace OMA_Helpers
 
-namespace OMA.P226133
+variable {X : Type*} [TopologicalSpace X] {r : X → ℝ} {a : ℝ}
 
-variable {X : Type} [TopologicalSpace X]
+structure Move (r : X → ℝ) (a : ℝ) where
+  H : I × X → X
+  cont : Continuous H
+  start : ∀ x, H (0,x) = x
+  fixed : ∀ x, r x ≤ a → ∀ t, H (t,x) = x
+  step : ∀ x, H (1,x) = x ∨ r (H (1,x)) < r x
 
-/-- A deformation of `X`, constant on the central fibre, whose end covers the map `b` of the base. -/
-def Push (f : X → ℂ) (b : ℂ → ℂ) : Prop :=
-  ∃ g : C(X, X), Nonempty (ContinuousMap.HomotopyRel (ContinuousMap.id X) g (f ⁻¹' {0})) ∧
-    ∀ x, f (g x) = b (f x)
+def Move.refl (r : X → ℝ) (a : ℝ) : Move r a :=
+  ⟨Prod.snd,continuous_snd,fun _ => rfl,fun _ _ _ => rfl,fun _ => .inl rfl⟩
 
-lemma Push.id (f : X → ℂ) : Push f (fun z => z) :=
-  ⟨ContinuousMap.id X, ⟨ContinuousMap.HomotopyRel.refl _ _⟩, fun _ => rfl⟩
+lemma Move.le (M : Move r a) (x : X) : r (M.H (1,x)) ≤ r x := by
+  rcases M.step x with h|h
+  · rw [h]
+  · exact h.le
 
-lemma rel_comp {A : Set X} {g₁ g₂ : C(X, X)}
-    (H₁ : ContinuousMap.HomotopyRel (ContinuousMap.id X) g₁ A)
-    (H₂ : ContinuousMap.HomotopyRel (ContinuousMap.id X) g₂ A) :
-    Nonempty (ContinuousMap.HomotopyRel (ContinuousMap.id X) (g₂.comp g₁) A) := by
-  have hfix : ∀ x ∈ A, g₁ x = x := fun x hx => (H₁.fst_eq_snd hx).symm
-  refine ⟨H₁.trans ?_⟩
-  refine ⟨⟨⟨fun p => H₂ (p.1, g₁ p.2), by fun_prop⟩, ?_, ?_⟩, ?_⟩
-  · intro x; simp
-  · intro x; simp
-  · intro t x hx
-    change H₂ (t, g₁ x) = g₁ x
-    rw [hfix x hx]
-    exact H₂.eq_fst t hx
+def Move.comp {b : ℝ} (M : Move r a) (N : Move r b) (h : a ≤ b) : Move r a where
+  H p := M.H (p.1,N.H p)
+  cont := M.cont.comp (continuous_fst.prodMk N.cont)
+  start x := by rw [N.start,M.start]
+  fixed x hx t := by rw [N.fixed x (hx.trans h),M.fixed x hx]
+  step x := by
+    rcases N.step x with e|e
+    · rw [e]; exact M.step x
+    · exact .inr ((M.le _).trans_lt e)
 
-lemma Push.comp {f : X → ℂ} {b₁ b₂ : ℂ → ℂ} (h₁ : Push f b₁) (h₂ : Push f b₂) :
-    Push f (fun z => b₂ (b₁ z)) := by
-  obtain ⟨g₁, ⟨H₁⟩, e₁⟩ := h₁
-  obtain ⟨g₂, ⟨H₂⟩, e₂⟩ := h₂
-  exact ⟨g₂.comp g₁, rel_comp H₁ H₂, fun x => by simp [e₁, e₂]⟩
-
-/-- the cutoff -/
-noncomputable def cut (z₀ : ℂ) (ρ : ℝ) (z : ℂ) : ℝ := max 0 (ρ - ‖z - z₀‖)
-
-lemma cut_nonneg (z₀ : ℂ) (ρ : ℝ) (z : ℂ) : 0 ≤ cut z₀ ρ z := le_max_left _ _
-
-lemma cut_cont (z₀ : ℂ) (ρ : ℝ) : Continuous (cut z₀ ρ) := by unfold cut; fun_prop
-
-lemma cut_le (z₀ : ℂ) {ρ : ℝ} (hρ : 0 ≤ ρ) (z : ℂ) : cut z₀ ρ z ≤ ρ :=
-  max_le hρ (by linarith [norm_nonneg (z - z₀)])
-
-/-- the radial move -/
-noncomputable def mv (z₀ : ℂ) (ρ : ℝ) (t : ℝ) (z : ℂ) : ℂ := ((1 - t * cut z₀ ρ z : ℝ) : ℂ) * z
-
-lemma mv_cont (z₀ : ℂ) (ρ : ℝ) : Continuous (fun p : ℝ × ℂ => mv z₀ ρ p.1 p.2) := by
-  have := cut_cont z₀ ρ
-  unfold mv
-  fun_prop
-
-lemma mv_norm_le (z₀ : ℂ) {ρ : ℝ} (hρ : 0 ≤ ρ) (hρ1 : ρ ≤ 1) {t : ℝ} (ht : 0 ≤ t) (ht1 : t ≤ 1)
-    (z : ℂ) : ‖mv z₀ ρ t z‖ ≤ ‖z‖ := by
-  have h0 := cut_nonneg z₀ ρ z
-  have h1 := cut_le z₀ hρ z
-  have h2 : 0 ≤ t * cut z₀ ρ z := mul_nonneg ht h0
-  have h3 : t * cut z₀ ρ z ≤ 1 := by nlinarith
-  rw [mv, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (by linarith)]
-  nlinarith [norm_nonneg z]
-
-lemma mv_eq (z₀ : ℂ) {ρ : ℝ} {z : ℂ} (hz : ρ ≤ ‖z - z₀‖) (t : ℝ) : mv z₀ ρ t z = z := by
-  have : cut z₀ ρ z = 0 := max_eq_left (by linarith)
-  simp [mv, this]
-
-lemma mv_dist (z₀ : ℂ) {ρ : ℝ} {t : ℝ} (ht : 0 ≤ t) (ht1 : t ≤ 1)
-    {z : ℂ} (hz1 : ‖z‖ ≤ 1) (hz : ‖z - z₀‖ < ρ) : ‖mv z₀ ρ t z - z₀‖ ≤ ρ := by
-  have hc : cut z₀ ρ z = ρ - ‖z - z₀‖ := max_eq_right (by linarith)
-  have e : mv z₀ ρ t z - z₀ = (z - z₀) - ((t * cut z₀ ρ z : ℝ) : ℂ) * z := by
-    simp only [mv]; push_cast; ring
-  have h0 := cut_nonneg z₀ ρ z
-  rw [e]
-  refine (norm_sub_le _ _).trans ?_
-  rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (mul_nonneg ht h0)]
-  have a : t * cut z₀ ρ z ≤ cut z₀ ρ z := by nlinarith
-  have b : t * cut z₀ ρ z * ‖z‖ ≤ cut z₀ ρ z := by
-    nlinarith [mul_nonneg ht h0, norm_nonneg z]
-  linarith
-
-lemma mv_lt (z₀ : ℂ) {ρ : ℝ} (hρ1 : ρ ≤ 1) {z : ℂ} (hz : ‖z - z₀‖ < ρ) (h0 : z ≠ 0) :
-    ‖mv z₀ ρ 1 z‖ < ‖z‖ := by
-  have hc : cut z₀ ρ z = ρ - ‖z - z₀‖ := max_eq_right (by linarith)
-  have hp : 0 < ‖z‖ := norm_pos_iff.mpr h0
-  have := norm_nonneg (z - z₀)
-  rw [mv, norm_mul, Complex.norm_real, Real.norm_eq_abs, one_mul, hc, abs_of_nonneg (by linarith)]
-  nlinarith
-
-/-- One radial move in one trivialization. -/
-lemma push_one (f : X → ℂ) (hf : Continuous f) (h1 : ∀ x, ‖f x‖ ≤ 1) (z₀ : ℂ) (ρ : ℝ)
-    (hρ : 0 ≤ ρ) (hρ1 : ρ ≤ 1) (U : Set ℂ) (hU : IsOpen U) (hb : Metric.closedBall z₀ ρ ⊆ U)
-    (F : Type) [TopologicalSpace F]
-    (e : {x : X // f x ∈ U} ≃ₜ {z : ℂ // z ∈ U ∧ ‖z‖ ≤ 1} × F)
-    (he : ∀ x, ((e x).1 : ℂ) = f x) : Push f (mv z₀ ρ 1) := by
+lemma strictCompact (hr : Continuous r) (s : Set X) (hk : IsCompact s)
+    (hm : ∀ x ∈ s, ∃ M : Move r a, r (M.H (1,x)) < r x) :
+    ∃ M : Move r a, ∀ x ∈ s, r (M.H (1,x)) < r x := by
   classical
-  have hin : ∀ (t : unitInterval) (z : ℂ), z ∈ U → ‖z‖ ≤ 1 → mv z₀ ρ t z ∈ U ∧ ‖mv z₀ ρ t z‖ ≤ 1 := by
-    intro t z hz hz1
-    refine ⟨?_, (mv_norm_le z₀ hρ hρ1 t.2.1 t.2.2 z).trans hz1⟩
-    by_cases h : ‖z - z₀‖ < ρ
+  let U (M : Move r a) := {x | r (M.H (1,x)) < r x}
+  have ho (M : Move r a) : IsOpen (U M) :=
+    isOpen_lt (hr.comp (M.cont.comp (continuous_const.prodMk continuous_id))) hr
+  obtain ⟨t,ht⟩ := hk.elim_finite_subcover U ho (fun x hx =>
+    mem_iUnion.mpr (hm x hx))
+  have aux (l : Finset (Move r a)) : ∃ M : Move r a, ∀ N ∈ l, U N ⊆ U M := by
+    induction l using Finset.induction_on with
+    | empty => exact ⟨Move.refl _ _,by simp⟩
+    | @insert N l _ ih =>
+      obtain ⟨M,hM⟩ := ih
+      refine ⟨M.comp N le_rfl,?_⟩
+      intro P hp x hx
+      change r (M.H (1,N.H (1,x))) < r x
+      rcases N.step x with h|h
+      · rw [h]
+        rcases Finset.mem_insert.mp hp with rfl|hp
+        · change r (P.H (1,x)) < r x at hx
+          exact (lt_irrefl _ ((congrArg r h) ▸ hx)).elim
+        · exact hM P hp hx
+      · exact (M.le _).trans_lt h
+  obtain ⟨M,hM⟩ := aux t
+  refine ⟨M,fun x hx => ?_⟩
+  obtain ⟨N,hN⟩ := mem_iUnion.mp (ht hx)
+  obtain ⟨hn,hx'⟩ := mem_iUnion.mp hN
+  exact hM N hn hx'
+
+lemma band (hr : Continuous r) {d b s : ℝ} (hdb : d < b)
+    (hk : IsCompact {x | r x ≤ s})
+    (hm : ∀ x, d < r x → ∃ M : Move r d, r (M.H (1,x)) < r x) :
+    ∃ M : Move r d, ∀ x, r x ≤ s → r (M.H (1,x)) < b := by
+  let K := {x | r x ≤ s} ∩ {x | b ≤ r x}
+  have hK : IsCompact K := hk.inter_right (isClosed_le continuous_const hr)
+  rcases K.eq_empty_or_nonempty with h|h
+  · refine ⟨Move.refl _ _,fun x hx => lt_of_not_ge fun hn => ?_⟩
+    exact (Set.notMem_empty x) (h ▸ (show x ∈ K from ⟨hx,hn⟩) : x ∈ (∅ : Set X))
+  obtain ⟨M,hM⟩ := strictCompact hr K hK (fun x hx => hm x (hdb.trans_le hx.2))
+  obtain ⟨z,hz,hmin⟩ := hK.exists_isMinOn h
+    (hr.sub (hr.comp (M.cont.comp (continuous_const.prodMk continuous_id)))).continuousOn
+  let e := r z - r (M.H (1,z))
+  have he : 0 < e := sub_pos.mpr (hM z hz)
+  have aux (n : ℕ) : ∃ N : Move r d, ∀ x, r x ≤ s →
+      r (N.H (1,x)) < b ∨ r (N.H (1,x)) ≤ s - n * e := by
+    induction n with
+    | zero => exact ⟨Move.refl _ _, fun x hx => .inr (by simpa [Move.refl])⟩
+    | succ n ih =>
+      obtain ⟨N,hN⟩ := ih
+      refine ⟨M.comp N le_rfl,fun x hx => ?_⟩
+      change r (M.H (1,N.H (1,x))) < b ∨ r (M.H (1,N.H (1,x))) ≤ _
+      by_cases hl : r (N.H (1,x)) < b
+      · exact .inl ((M.le _).trans_lt hl)
+      have hd : e ≤ r (N.H (1,x)) - r (M.H (1,N.H (1,x))) :=
+        hmin (show N.H (1,x) ∈ K from ⟨(N.le x).trans hx,le_of_not_gt hl⟩)
+      right
+      push_cast
+      linarith [(hN x hx).resolve_left hl]
+  obtain ⟨n,hn⟩ := exists_nat_gt ((s-b)/e)
+  obtain ⟨N,hN⟩ := aux n
+  exact ⟨N,fun x hx => (hN x hx).elim id (fun hh => by linarith [(div_lt_iff₀ he).mp hn])⟩
+
+lemma movement {X : Type} [TopologicalSpace X] {f : X → ℂ} (hf : Continuous f)
+    (h1 : ∀ x, ‖f x‖ ≤ 1) (hl : LocallyTrivialOffZero f) (x : X) (hx : 0 < ‖f x‖) :
+    ∃ M : Move (fun x => ‖f x‖) 0, ‖f (M.H (1,x))‖ < ‖f x‖ := by
+  classical
+  obtain ⟨U, hU, hxU, F, _, e, he⟩ := hl (f x) (h1 x) (norm_pos_iff.mp hx)
+  obtain ⟨d', hd', hb'⟩ := Metric.nhds_basis_closedBall.mem_iff.mp (hU.mem_nhds hxU)
+  obtain ⟨d, hd, hd1, hb⟩ : ∃ d : ℝ, 0 < d ∧ d ≤ 1 ∧ Metric.closedBall (f x) d ⊆ U :=
+    ⟨min d' 1, lt_min hd' one_pos, min_le_right _ _,
+      (Metric.closedBall_subset_closedBall (min_le_left _ _)).trans hb'⟩
+  let l (z : ℂ) : ℝ := max 0 (d - ‖z - f x‖)
+  have lc : Continuous l := by unfold l; fun_prop
+  have l0 (z : ℂ) : 0 ≤ l z := le_max_left _ _
+  have l1 (z : ℂ) : l z ≤ 1 := max_le zero_le_one (by linarith [norm_nonneg (z - f x)])
+  let φ (p : I × X) : ℂ := ((1 - p.1.1 * l (f p.2) : ℝ) : ℂ) * f p.2
+  have φc : Continuous φ := by unfold φ; fun_prop
+  have tl (p : I × X) : 0 ≤ p.1.1 * l (f p.2) ∧ p.1.1 * l (f p.2) ≤ l (f p.2) :=
+    ⟨mul_nonneg p.1.2.1 (l0 _), mul_le_of_le_one_left (l0 _) p.1.2.2⟩
+  have φn (p : I × X) : ‖φ p‖ = (1 - p.1.1 * l (f p.2)) * ‖f p.2‖ := by
+    unfold φ
+    rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg]
+    linarith [tl p, l1 (f p.2)]
+  have φ1 (p : I × X) : ‖φ p‖ ≤ 1 := by
+    rw [φn]
+    exact mul_le_one₀ (by linarith [(tl p).1]) (norm_nonneg _) (h1 _)
+  have φU (p : I × X) (hp : f p.2 ∈ U) : φ p ∈ U := by
+    by_cases h : l (f p.2) = 0
+    · simpa [φ, h] using hp
     · apply hb
+      have hl : l (f p.2) = d - ‖f p.2 - f x‖ := by
+        rcases max_choice 0 (d - ‖f p.2 - f x‖) with h' | h'
+        · exact (h h').elim
+        · exact h'
+      have hdiff : φ p - f p.2 = -(((p.1.1 * l (f p.2) : ℝ) : ℂ) * f p.2) := by
+        simp only [φ]; push_cast; ring
+      have hn : ‖φ p - f p.2‖ ≤ l (f p.2) := by
+        rw [hdiff, norm_neg, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (tl p).1]
+        exact (mul_le_of_le_one_right (tl p).1 (h1 _)).trans (tl p).2
       rw [Metric.mem_closedBall, dist_eq_norm]
-      exact mv_dist z₀ t.2.1 t.2.2 hz1 h
-    · rw [mv_eq z₀ (not_lt.mp h)]; exact hz
-  let N : unitInterval × {x : X // f x ∈ U} → X := fun p =>
-    (e.symm (⟨mv z₀ ρ p.1 (e p.2).1, hin p.1 _ (e p.2).1.2.1 (e p.2).1.2.2⟩, (e p.2).2) : X)
-  have hN : Continuous N := by
-    have c1 : Continuous fun p : unitInterval × {x : X // f x ∈ U} =>
-        mv z₀ ρ p.1 (e p.2).1 :=
-      (mv_cont z₀ ρ).comp (by fun_prop : Continuous fun p : unitInterval × {x : X // f x ∈ U} =>
-        ((p.1 : ℝ), ((e p.2).1 : ℂ)))
-    exact continuous_subtype_val.comp (e.symm.continuous.comp
-      ((c1.subtype_mk _).prodMk (by fun_prop)))
-  have hNf : ∀ p, f (N p) = mv z₀ ρ p.1 (f p.2) := by
-    intro p
-    have := he (e.symm (⟨mv z₀ ρ p.1 (e p.2).1, hin p.1 _ (e p.2).1.2.1 (e p.2).1.2.2⟩, (e p.2).2))
-    rw [Homeomorph.apply_symm_apply] at this
-    refine this.symm.trans ?_
-    change mv z₀ ρ p.1 ((e p.2).1 : ℂ) = _
-    exact congrArg _ (he p.2)
-  have hNid : ∀ p, mv z₀ ρ p.1 (f p.2) = f p.2 → N p = p.2 := by
-    intro p hp
-    have : (⟨mv z₀ ρ p.1 (e p.2).1, hin p.1 _ (e p.2).1.2.1 (e p.2).1.2.2⟩, (e p.2).2) = e p.2 := by
-      refine Prod.ext (Subtype.ext ?_) rfl
-      change mv z₀ ρ p.1 (e p.2).1 = (e p.2).1
-      rw [he, hp]
-    simp only [N, this, Homeomorph.symm_apply_apply]
-  let M : unitInterval × X → X := fun p => if h : f p.2 ∈ U then N (p.1, ⟨p.2, h⟩) else p.2
-  have hMid : ∀ p, mv z₀ ρ p.1 (f p.2) = f p.2 → M p = p.2 := by
-    intro p hp
-    by_cases h : f p.2 ∈ U
-    · simp only [M, h, dif_pos]; exact hNid (p.1, ⟨p.2, h⟩) hp
-    · simp only [M, h, dif_neg, not_false_eq_true]
-  have hMf : ∀ p, f (M p) = mv z₀ ρ p.1 (f p.2) := by
-    intro p
-    by_cases h : f p.2 ∈ U
-    · simp only [M, h, dif_pos]; exact hNf (p.1, ⟨p.2, h⟩)
-    · simp only [M, h, dif_neg, not_false_eq_true]
-      rw [mv_eq]
-      by_contra hc
-      exact h (hb (by rw [Metric.mem_closedBall, dist_eq_norm]; linarith))
-  have hMc : Continuous M := by
-    rw [continuous_iff_continuousAt]
-    intro p
-    by_cases h : f p.2 ∈ U
-    · have ho : IsOpen {q : unitInterval × X | f q.2 ∈ U} := hU.preimage (by fun_prop)
-      have : ContinuousOn M {q : unitInterval × X | f q.2 ∈ U} := by
-        rw [continuousOn_iff_continuous_restrict]
-        have : Set.domRestrict {q : unitInterval × X | f q.2 ∈ U} M =
-            fun q => N (q.1.1, ⟨q.1.2, q.2⟩) := by
-          funext q
-          have hq : f q.1.2 ∈ U := q.2
-          change M q.1 = _
-          simp only [M, hq, dif_pos]
-        rw [this]
-        exact hN.comp (by fun_prop)
-      exact this.continuousAt (ho.mem_nhds h)
-    · have hfar : ρ < ‖f p.2 - z₀‖ := by
-        by_contra hc
-        exact h (hb (by rw [Metric.mem_closedBall, dist_eq_norm]; linarith))
-      have ho : IsOpen {q : unitInterval × X | ρ < ‖f q.2 - z₀‖} :=
-        isOpen_lt continuous_const (by fun_prop)
-      have : M =ᶠ[nhds p] fun q => q.2 := by
-        filter_upwards [ho.mem_nhds hfar] with q hq
-        exact hMid q (mv_eq z₀ (le_of_lt hq) _)
-      exact continuousAt_snd.congr this.symm
-  refine ⟨⟨fun x => M (1, x), by fun_prop⟩, ⟨⟨⟨⟨M, hMc⟩, ?_, ?_⟩, ?_⟩⟩, ?_⟩
-  · intro x
-    exact hMid (0, x) (by simp [mv])
-  · intro x; rfl
-  · intro t x hx
-    have hx0 : f x = 0 := hx
-    exact hMid (t, x) (by simp [mv, hx0])
-  · intro x
-    have := hMf (1, x)
-    simpa using this
-
-/-- A finite round of moves. -/
-lemma push_round (f : X → ℂ) (hf : Continuous f) (h1 : ∀ x, ‖f x‖ ≤ 1)
-    (r : ℂ → ℝ) (hr : ∀ z, r z ≤ 1)
-    (T : Finset ℂ) (hT : ∀ z₀ ∈ T, 0 ≤ r z₀ ∧ Push f (mv z₀ (r z₀) 1)) :
-    ∃ b : ℂ → ℂ, Continuous b ∧ Push f b ∧ (∀ z, ‖b z‖ ≤ ‖z‖) ∧
-      ∀ z ≠ 0, (∃ z₀ ∈ T, ‖z - z₀‖ < r z₀) → ‖b z‖ < ‖z‖ := by
-  classical
-  induction T using Finset.induction_on with
-  | empty => exact ⟨fun z => z, continuous_id, Push.id f, fun _ => le_rfl, by simp⟩
-  | insert a T ha ih =>
-    obtain ⟨b, bc, bp, ble, blt⟩ := ih (fun z hz => hT z (Finset.mem_insert_of_mem hz))
-    obtain ⟨ra, pa⟩ := hT a (Finset.mem_insert_self _ _)
-    have ac : Continuous (mv a (r a) 1) :=
-      (mv_cont a (r a)).comp (by fun_prop : Continuous fun z : ℂ => ((1 : ℝ), z))
-    have ale := fun z => mv_norm_le a ra (hr a) zero_le_one le_rfl z
-    refine ⟨fun z => b (mv a (r a) 1 z), bc.comp ac, pa.comp bp, fun z => (ble _).trans (ale z), ?_⟩
-    rintro z hz ⟨w, hw, hzw⟩
-    by_cases h : ‖z - a‖ < r a
-    · exact (ble _).trans_lt (mv_lt a (hr a) h hz)
-    · change ‖b (mv a (r a) 1 z)‖ < ‖z‖
-      rw [mv_eq a (not_lt.mp h)]
-      rcases Finset.mem_insert.mp hw with rfl | hw
-      · exact absurd hzw h
-      · exact blt z hz ⟨w, hw, hzw⟩
-
-lemma push_small (f : X → ℂ) (hf : Continuous f) (h1 : ∀ x, ‖f x‖ ≤ 1)
-    (hl : LocallyTrivialOffZero f) (ε : ℝ) (hε : 0 < ε) :
-    ∃ b : ℂ → ℂ, Push f b ∧ ∀ z, ‖z‖ ≤ 1 → ‖b z‖ < ε := by
-  classical
-  let R : Set ℝ := {r | 0 ≤ r ∧ ∃ b : ℂ → ℂ, Push f b ∧ ∀ z, ‖z‖ ≤ 1 → ‖b z‖ ≤ r}
-  have hR1 : (1 : ℝ) ∈ R := ⟨zero_le_one, fun z => z, Push.id f, fun z hz => hz⟩
-  have hbdd : BddBelow R := ⟨0, fun r hr => hr.1⟩
-  have h0 : 0 ≤ sInf R := le_csInf ⟨1, hR1⟩ fun r hr => hr.1
-  have hle1 : sInf R ≤ 1 := csInf_le hbdd hR1
-  have hz : sInf R = 0 := by
-    by_contra hne
-    set s := sInf R with hs
-    have hspos : 0 < s := lt_of_le_of_ne h0 (Ne.symm hne)
-    have loc : ∀ z₀ : ℂ, ∃ ρ : ℝ, ρ ≤ 1 ∧ (‖z₀‖ ≤ 1 → z₀ ≠ 0 → 0 < ρ ∧ Push f (mv z₀ ρ 1)) := by
-      intro z₀
-      by_cases hz₀ : ‖z₀‖ ≤ 1 ∧ z₀ ≠ 0
-      · obtain ⟨U, hU, hzU, F, _, e, he⟩ := hl z₀ hz₀.1 hz₀.2
-        obtain ⟨δ, hδ, hδU⟩ := Metric.isOpen_iff.mp hU z₀ hzU
-        refine ⟨min (δ / 2) 1, min_le_right _ _, fun _ _ => ⟨by positivity, ?_⟩⟩
-        refine push_one f hf h1 z₀ _ (by positivity) (min_le_right _ _) U hU ?_ F e he
-        refine (Metric.closedBall_subset_ball ?_).trans hδU
-        exact (min_le_left _ _).trans_lt (by linarith)
-      · exact ⟨0, zero_le_one, fun a b => absurd ⟨a, b⟩ hz₀⟩
-    choose ρ hρ1 hρ using loc
-    have hsph : ∀ z ∈ Metric.sphere (0 : ℂ) s, ‖z‖ ≤ 1 ∧ z ≠ 0 := by
-      intro z hz
-      rw [mem_sphere_zero_iff_norm] at hz
-      exact ⟨by rw [hz]; exact hle1, by rw [← norm_pos_iff, hz]; exact hspos⟩
-    obtain ⟨T, hTs, hTc⟩ := (isCompact_sphere (0 : ℂ) s).elim_nhds_subcover
-      (fun z => Metric.ball z (ρ z))
-      (fun z hz => Metric.ball_mem_nhds z (hρ z (hsph z hz).1 (hsph z hz).2).1)
-    obtain ⟨b, bc, bp, ble, blt⟩ := push_round f hf h1 ρ hρ1 T (fun z hz =>
-      ⟨(hρ z (hsph z (hTs z hz)).1 (hsph z (hTs z hz)).2).1.le,
-        (hρ z (hsph z (hTs z hz)).1 (hsph z (hTs z hz)).2).2⟩)
-    have hlt : ∀ z ∈ Metric.closedBall (0 : ℂ) s, ‖b z‖ < s := by
-      intro z hz
-      rw [mem_closedBall_zero_iff] at hz
-      rcases hz.lt_or_eq with h | h
-      · exact (ble z).trans_lt h
-      · have hz' : z ∈ Metric.sphere (0 : ℂ) s := by rwa [mem_sphere_zero_iff_norm]
-        rw [← h]
-        refine blt z (hsph z hz').2 ?_
-        have := hTc hz'
-        simp only [Set.mem_iUnion, Metric.mem_ball, dist_eq_norm] at this
-        obtain ⟨w, hw, hzw⟩ := this
-        exact ⟨w, hw, hzw⟩
-    obtain ⟨zm, hzm, hmax⟩ := (isCompact_closedBall (0 : ℂ) s).exists_isMaxOn
-      ⟨0, by simp [h0]⟩ (bc.norm.continuousOn)
-    set m := ‖b zm‖ with hm
-    have hms : m < s := hlt zm hzm
-    have hopen : IsOpen {z : ℂ | ‖b z‖ < (m + s) / 2} := isOpen_lt bc.norm continuous_const
-    have hsub : Metric.closedBall (0 : ℂ) s ⊆ {z : ℂ | ‖b z‖ < (m + s) / 2} := by
-      intro z hz
-      have : ‖b z‖ ≤ m := hmax hz
-      change ‖b z‖ < (m + s) / 2
+      have := norm_sub_le_norm_sub_add_norm_sub (φ p) (f p.2) (f x)
       linarith
-    obtain ⟨δ, hδ, hδs⟩ := (isCompact_closedBall (0 : ℂ) s).exists_cthickening_subset_open hopen hsub
-    obtain ⟨r, ⟨hr0, b', bp', hb'⟩, hrs⟩ := exists_lt_of_csInf_lt ⟨1, hR1⟩
-      (show sInf R < s + δ by linarith)
-    have hmem : (m + s) / 2 ∈ R := by
-      refine ⟨by linarith [norm_nonneg (b zm)], fun z => b (b' z), bp'.comp bp, fun z hz => ?_⟩
-      have h2 := hb' z hz
-      have : b' z ∈ Metric.cthickening δ (Metric.closedBall (0 : ℂ) s) := by
-        rw [cthickening_closedBall hδ.le h0, mem_closedBall_zero_iff]
-        linarith
-      exact le_of_lt (hδs this)
-    have := csInf_le hbdd hmem
-    linarith
-  obtain ⟨r, ⟨_, b, bp, hb⟩, hrs⟩ := exists_lt_of_csInf_lt ⟨1, hR1⟩ (show sInf R < ε by rw [hz]; exact hε)
-  exact ⟨b, bp, fun z hz => (hb z hz).trans_lt hrs⟩
+  let H (p : I × X) : X := if h : f p.2 ∈ U then
+    (e.symm (⟨φ p, φU p h, φ1 p⟩, (e ⟨p.2, h⟩).2)).1 else p.2
+  have fH (p : I × X) (h : f p.2 ∈ U) : f (H p) = φ p := by
+    simp only [H, dif_pos h]
+    rw [← he, e.apply_symm_apply]
+  have fix (p : I × X) (hp : φ p = f p.2) : H p = p.2 := by
+    by_cases h : f p.2 ∈ U
+    · simp only [H, dif_pos h]
+      have : ((⟨φ p, φU p h, φ1 p⟩, (e ⟨p.2, h⟩).2) : {z : ℂ // z ∈ U ∧ ‖z‖ ≤ 1} × F)
+          = e ⟨p.2, h⟩ := by
+        refine Prod.ext (Subtype.ext ?_) rfl
+        rw [he]; exact hp
+      rw [this, e.symm_apply_apply]
+    · simp only [H, dif_neg h]
+  have hstep (y : X) (hy : l (f y) ≠ 0) (hy0 : f y ≠ 0) : ‖f (H (1,y))‖ < ‖f y‖ := by
+    have hyU : f y ∈ U := by
+      apply hb
+      rw [Metric.mem_closedBall, dist_eq_norm]
+      by_contra hc
+      exact hy (max_eq_left (by linarith))
+    rw [fH (1,y) hyU, φn]
+    have h3 := lt_of_le_of_ne (l0 (f y)) (Ne.symm hy)
+    have h4 := norm_pos_iff.mpr hy0
+    have : (((1 : I) : ℝ)) = 1 := rfl
+    simp only [this]
+    nlinarith
+  refine ⟨⟨H, ?_, fun y => fix _ (by simp [φ]), ?_, ?_⟩, hstep x ?_ (norm_pos_iff.mp hx)⟩
+  · rw [continuous_iff_continuousAt]
+    intro p
+    by_cases h : f p.2 ∈ U
+    · have ho : IsOpen {q : I × X | f q.2 ∈ U} := hU.preimage (hf.comp continuous_snd)
+      refine ContinuousOn.continuousAt (s := {q : I × X | f q.2 ∈ U}) ?_ (ho.mem_nhds h)
+      rw [continuousOn_iff_continuous_restrict]
+      have hg : Continuous (fun q : {q : I × X | f q.2 ∈ U} =>
+          (e.symm (⟨φ q.1, φU q.1 q.2, φ1 q.1⟩, (e ⟨q.1.2, q.2⟩).2)).1) := by
+        refine continuous_subtype_val.comp (e.symm.continuous.comp (Continuous.prodMk ?_ ?_))
+        · exact (φc.comp continuous_subtype_val).subtype_mk _
+        · exact continuous_snd.comp (e.continuous.comp
+            ((continuous_snd.comp continuous_subtype_val).subtype_mk _))
+      refine hg.congr fun q => ?_
+      have hq : f q.1.2 ∈ U := q.2
+      change _ = H q.1
+      simp only [H, dif_pos hq]
+    · have ho : IsOpen {q : I × X | f q.2 ∈ (Metric.closedBall (f x) d)ᶜ} :=
+        Metric.isClosed_closedBall.isOpen_compl.preimage (hf.comp continuous_snd)
+      apply continuousAt_snd.congr
+      filter_upwards [ho.mem_nhds (fun hc => h (hb hc))] with q hq
+      refine (fix q ?_).symm
+      have hq' : ¬ ‖f q.2 - f x‖ ≤ d := by
+        intro hh; exact hq (by rwa [Metric.mem_closedBall, dist_eq_norm])
+      have : l (f q.2) = 0 := max_eq_left (by linarith)
+      simp [φ, this]
+  · intro y hy t
+    have : f y = 0 := norm_le_zero_iff.mp hy
+    exact fix _ (by simp [φ, this])
+  · intro y
+    by_cases h : l (f y) = 0
+    · exact .inl (fix _ (by simp [φ, h]))
+    by_cases h' : f y = 0
+    · exact .inl (fix _ (by simp [φ, h']))
+    exact .inr (hstep y h h')
+  · have : l (f x) = d := by simp [l, hd.le]
+    rw [this]; exact hd.ne'
 
-end OMA.P226133
+end OMA_Helpers
 
-open OMA.P226133 in
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_226133.main := by
-  intro X _ f hf h1 hl hn
-  obtain ⟨V, hV, hAV, K, hK, K0, K1, KA⟩ := hn
-  have hc : Continuous f := hf.continuous
-  -- by properness a tube over a small disc lies in `V`
-  have htube : ∃ ε > 0, ∀ x, ‖f x‖ < ε → x ∈ V := by
-    have hcl : IsClosed (f '' Vᶜ) := hf.isClosedMap _ hV.isClosed_compl
-    have h0 : (0 : ℂ) ∈ (f '' Vᶜ)ᶜ := by
+  intro X _ f hf h1 hl ⟨V, hV, hAV, K, hK, K0, K1, KA⟩
+  have hr : Continuous (fun x => ‖f x‖) := hf.continuous.norm
+  obtain ⟨b, hb, hbV⟩ : ∃ b : ℝ, 0 < b ∧ ∀ x, ‖f x‖ < b → x ∈ V := by
+    have hc : IsClosed (f '' Vᶜ) := hf.isClosedMap _ hV.isClosed_compl
+    have h0 : (0:ℂ) ∈ (f '' Vᶜ)ᶜ := by
       rintro ⟨x, hx, hx0⟩
       exact hx (hAV hx0)
-    obtain ⟨ε, hε, hs⟩ := Metric.isOpen_iff.mp hcl.isOpen_compl 0 h0
-    refine ⟨ε, hε, fun x hx => ?_⟩
-    by_contra hxV
-    exact hs (by simpa using hx : f x ∈ Metric.ball (0 : ℂ) ε) ⟨x, hxV, rfl⟩
-  obtain ⟨ε, hε, htube⟩ := htube
-  obtain ⟨b, ⟨g, ⟨H⟩, hg⟩, hb⟩ := push_small f hc h1 hl ε hε
-  have hgV : ∀ x, g x ∈ V := fun x => htube _ (by rw [hg]; exact hb _ (h1 x))
-  have hfix : ∀ x ∈ f ⁻¹' {0}, g x = x := fun x hx => (H.fst_eq_snd hx).symm
-  have hKc : Continuous fun p : unitInterval × X => K (p.1, g p.2) :=
-    hK.comp_continuous (by fun_prop) (fun p => ⟨trivial, hgV p.2⟩)
-  refine ⟨⟨fun x => K (1, g x), hKc.comp (Continuous.prodMk_right (1 : unitInterval))⟩, fun x => K1 _ (hgV x), ⟨H.trans ?_⟩⟩
-  refine ⟨⟨⟨fun p => K (p.1, g p.2), hKc⟩, ?_, ?_⟩, ?_⟩
-  · intro x; exact K0 _ (hgV x)
-  · intro x; rfl
-  · intro t x hx
-    change K (t, g x) = g x
-    rw [hfix x hx, KA t x hx]
+    obtain ⟨b, hb, hs⟩ := Metric.mem_nhds_iff.mp (hc.isOpen_compl.mem_nhds h0)
+    refine ⟨b, hb, fun x hx => ?_⟩
+    by_contra hn
+    exact hs (show f x ∈ Metric.ball 0 b by simpa using hx) ⟨x, hn, rfl⟩
+  have hk : IsCompact {x | ‖f x‖ ≤ 1} := by
+    have := hf.isCompact_preimage (isCompact_closedBall (0:ℂ) 1)
+    convert this using 1
+    ext x; simp
+  obtain ⟨M, hM⟩ := band hr hb hk (movement hf.continuous h1 hl)
+  have hMV (x : X) : M.H (1,x) ∈ V := hbV _ (hM x (h1 x))
+  have hA (x : X) (hx : x ∈ f ⁻¹' {0}) (t : I) : M.H (t,x) = x :=
+    M.fixed x (by simp [show f x = 0 from hx]) t
+  have c1 : Continuous (fun x => M.H (1,x)) := M.cont.comp (continuous_const.prodMk continuous_id)
+  have c2 : Continuous (fun p : I × X => K (p.1, M.H (1,p.2))) :=
+    hK.comp_continuous (continuous_fst.prodMk (c1.comp continuous_snd))
+      (fun p => ⟨mem_univ _, hMV _⟩)
+  let m : C(X,X) := ⟨_, c1⟩
+  let r : C(X,X) := ⟨fun x => K (1, M.H (1,x)), c2.comp (continuous_const.prodMk continuous_id)⟩
+  let h₁ : ContinuousMap.HomotopyRel (ContinuousMap.id X) m (f ⁻¹' {0}) :=
+    { toFun := M.H
+      continuous_toFun := M.cont
+      map_zero_left := M.start
+      map_one_left := fun _ => rfl
+      prop' := fun t x hx => hA x hx t }
+  let h₂ : ContinuousMap.HomotopyRel m r (f ⁻¹' {0}) :=
+    { toFun := fun p => K (p.1, M.H (1,p.2))
+      continuous_toFun := c2
+      map_zero_left := fun x => K0 _ (hMV x)
+      map_one_left := fun _ => rfl
+      prop' := fun t x hx => by
+        change K (t, M.H (1,x)) = M.H (1,x)
+        rw [hA x hx, KA t x hx] }
+  exact ⟨r, fun x => K1 _ (hMV x), ⟨h₁.trans h₂⟩⟩

@@ -1,181 +1,163 @@
 import OMAStatements.S_mo_333000
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_333000
-open CongruenceSubgroup
 
-namespace OMA.P_mo_333000
-
-abbrev SL := Matrix.SpecialLinearGroup (Fin 2) ℤ
-
-lemma det_eq (g : SL) :
-    g.1 0 0 * g.1 1 1 - g.1 0 1 * g.1 1 0 = 1 := by
-  simpa only [Matrix.det_fin_two] using g.2
-
-lemma smul_eq (g : SL) (z : UpperHalfPlane) :
-    (↑(g • z) : ℂ) =
-      ((g.1 0 0 : ℂ) * z + (g.1 0 1 : ℂ)) /
-        ((g.1 1 0 : ℂ) * z + (g.1 1 1 : ℂ)) := by
-  simpa using UpperHalfPlane.coe_specialLinearGroup_apply g z
-
-lemma denom_ne (g : SL) (z : UpperHalfPlane) :
-    (g.1 1 0 : ℂ) * z + (g.1 1 1 : ℂ) ≠ 0 := by
+lemma denom_ne (γ : Matrix.SpecialLinearGroup (Fin 2) ℤ) (τ : UpperHalfPlane) :
+    ((γ.1 1 0 : ℂ) * (τ : ℂ) + (γ.1 1 1 : ℂ)) ≠ 0 := by
   intro h
   have him := congrArg Complex.im h
-  simp [Complex.mul_im] at him
-  have hc : g.1 1 0 = 0 := by
-    rcases him with hc | hz
-    · exact_mod_cast hc
-    · exact (z.im_ne_zero hz).elim
-  have hb : (g.1 1 1 : ℂ) = 0 := by simpa [hc] using h
-  have hb' : g.1 1 1 = 0 := by exact_mod_cast hb
-  simpa [hc, hb'] using det_eq g
+  have hre := congrArg Complex.re h
+  have hdet := γ.2
+  rw [Matrix.det_fin_two] at hdet
+  simp at him hre
+  have h0 : γ.1 1 0 = 0 := by
+    rcases him with h | h
+    · exact h
+    · exact absurd h τ.im_pos.ne'
+  have h1 : γ.1 1 1 = 0 := by
+    rw [h0] at hre
+    simpa using hre
+  rw [h0, h1] at hdet
+  simp at hdet
 
-def raised (g : SL) (d : ℕ) (q : ℤ) (hq : g.1 1 0 = (d : ℤ) * q) : SL :=
-  ⟨!![g.1 0 0, (d : ℤ) * g.1 0 1; q, g.1 1 1], by
-    rw [Matrix.det_fin_two_of]
-    have h := det_eq g
-    rw [hq] at h
-    linear_combination h⟩
+lemma coe_smul (g : Matrix.SpecialLinearGroup (Fin 2) ℤ) (τ : UpperHalfPlane) :
+    ((g • τ : UpperHalfPlane) : ℂ) =
+      ((g.1 0 0 : ℂ) * τ + (g.1 0 1 : ℂ)) / ((g.1 1 0 : ℂ) * τ + (g.1 1 1 : ℂ)) := by
+  simpa using UpperHalfPlane.coe_specialLinearGroup_apply g τ
 
-lemma raised_smul (g : SL) (d : ℕ) (hd : 0 < d) (q : ℤ)
-    (hq : g.1 1 0 = (d : ℤ) * q) (z : UpperHalfPlane) :
-    scaleUpper d hd (g • z) = raised g d q hq • scaleUpper d hd z := by
+lemma level (d : ℕ) (hd : 0 < d) (γ : Matrix.SpecialLinearGroup (Fin 2) ℤ) (c : ℤ)
+    (hc : γ.1 1 0 = d * c) :
+    ∃ g : Matrix.SpecialLinearGroup (Fin 2) ℤ, g.1 0 0 = γ.1 0 0 ∧ g.1 1 0 = c ∧
+      g.1 1 1 = γ.1 1 1 ∧ ∀ τ, scaleUpper d hd (γ • τ) = g • scaleUpper d hd τ := by
+  have hdet := γ.2
+  rw [Matrix.det_fin_two, hc] at hdet
+  obtain ⟨g, h0, h1, h2, h3⟩ : ∃ g : Matrix.SpecialLinearGroup (Fin 2) ℤ,
+      g.1 0 0 = γ.1 0 0 ∧ g.1 0 1 = d * γ.1 0 1 ∧ g.1 1 0 = c ∧ g.1 1 1 = γ.1 1 1 :=
+    ⟨⟨!![γ.1 0 0, d * γ.1 0 1; c, γ.1 1 1], by rw [Matrix.det_fin_two_of]; linarith⟩,
+      rfl, rfl, rfl, rfl⟩
+  refine ⟨g, h0, h2, h3, fun τ => ?_⟩
   apply UpperHalfPlane.ext
-  change (d : ℂ) * (↑(g • z) : ℂ) = ↑(raised g d q hq • scaleUpper d hd z)
-  rw [smul_eq, smul_eq]
-  change (d : ℂ) * _ = ((g.1 0 0 : ℂ) * ((d : ℂ) * z) +
-    (((d : ℤ) * g.1 0 1 : ℤ) : ℂ)) / ((q : ℂ) * ((d : ℂ) * z) + (g.1 1 1 : ℂ))
+  have e : ∀ t, ((scaleUpper d hd t : UpperHalfPlane) : ℂ) = d * t := fun _ => rfl
+  rw [coe_smul, e, e, coe_smul, h0, h1, h2, h3, hc, ← mul_div_assoc]
   push_cast
-  rw [hq]
-  push_cast
-  rw [← mul_div_assoc]
   congr 1 <;> ring
 
-lemma raised_factor (g : SL) (d : ℕ) (hd : 0 < d) (q : ℤ)
-    (hq : g.1 1 0 = (d : ℤ) * q) (z : UpperHalfPlane) :
-    (g.1 1 0 : ℂ) * z + (g.1 1 1 : ℂ) =
-      ((raised g d q hq).1 1 0 : ℂ) * (scaleUpper d hd z : ℂ) +
-        ((raised g d q hq).1 1 1 : ℂ) := by
-  change (g.1 1 0 : ℂ) * z + (g.1 1 1 : ℂ) =
-    (q : ℂ) * ((d : ℂ) * z) + (g.1 1 1 : ℂ)
-  rw [hq]
+lemma levelMod (M d N : ℕ) (hd : 0 < d) (h : M * d ∣ N) (k : ℤ) (f : UpperHalfPlane → ℂ)
+    (G H : Subgroup (Matrix.SpecialLinearGroup (Fin 2) ℤ))
+    (hG : ∀ γ ∈ G, (N : ℤ) ∣ γ.1 1 0)
+    (hGH : ∀ γ ∈ G, ∀ g : Matrix.SpecialLinearGroup (Fin 2) ℤ, g.1 0 0 = γ.1 0 0 →
+      (M : ℤ) ∣ g.1 1 0 → g.1 1 1 = γ.1 1 1 → g ∈ H)
+    (hf : IsWeightKMod H k f) : IsWeightKMod G k (levelRaise d hd f) := by
+  intro γ hγ τ
+  obtain ⟨m, hm⟩ := hG γ hγ
+  obtain ⟨n, rfl⟩ := h
+  have hc : γ.1 1 0 = d * (M * (n * m)) := by rw [hm]; push_cast; ring
+  obtain ⟨g, h0, h1, h2, h3⟩ := level d hd γ _ hc
+  have := hf g (hGH γ hγ g h0 ⟨_, h1⟩ h2) (scaleUpper d hd τ)
+  unfold levelRaise
+  rw [h3, this, h1, h2, hc]
+  have e : ((scaleUpper d hd τ : UpperHalfPlane) : ℂ) = d * τ := rfl
+  rw [e]
+  congr 2
   push_cast
   ring
 
-lemma reduce_one {M N : ℕ} (hm : (M : ℤ) ∣ (N : ℤ)) {a : ℤ}
-    (ha : (a : ZMod N) = 1) : (a : ZMod M) = 1 := by
-  have hh : ((a - 1 : ℤ) : ZMod N) = 0 := by simp [ha]
-  have hz := (ZMod.intCast_zmod_eq_zero_iff_dvd (a - 1) M).mpr
-    (hm.trans ((ZMod.intCast_zmod_eq_zero_iff_dvd (a - 1) N).mp hh))
-  exact sub_eq_zero.mp (by simpa using hz)
+lemma mem1 (N : ℕ) (γ : Matrix.SpecialLinearGroup (Fin 2) ℤ) :
+    γ ∈ CongruenceSubgroup.Gamma1 N ↔
+      (N : ℤ) ∣ 1 - γ.1 0 0 ∧ (N : ℤ) ∣ 1 - γ.1 1 1 ∧ (N : ℤ) ∣ γ.1 1 0 := by
+  rw [CongruenceSubgroup.Gamma1_mem, ← ZMod.intCast_eq_intCast_iff_dvd_sub,
+    ← ZMod.intCast_eq_intCast_iff_dvd_sub, ← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_one]
 
-lemma neg_mem (N : ℕ) : (-1 : SL) ∈ Gamma0 N := by
-  simp [Gamma0_mem, Matrix.SpecialLinearGroup.coe_neg, Matrix.one_apply]
+lemma mem0 (N : ℕ) (γ : Matrix.SpecialLinearGroup (Fin 2) ℤ) :
+    γ ∈ CongruenceSubgroup.Gamma0 N ↔ (N : ℤ) ∣ γ.1 1 0 := by
+  rw [CongruenceSubgroup.Gamma0_mem, ← ZMod.intCast_zmod_eq_zero_iff_dvd]
 
-end OMA.P_mo_333000
+lemma neg_mem0 (N : ℕ) :
+    (-1 : Matrix.SpecialLinearGroup (Fin 2) ℤ) ∈ CongruenceSubgroup.Gamma0 N := by
+  rw [mem0]; simp
 
-open OMA.P_mo_333000
+end OMA_Helpers
 
+open OMA_Helpers OMA.S_mo_333000 in
 theorem OMA.solution : type_of% @OMA.S_mo_333000.main := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro g z
-    have h (a b : ℂ) : HasDerivAt (fun w : ℂ => a * w + b) a (z : ℂ) := by
-      simpa using (((hasDerivAt_id (z : ℂ)).const_mul a).add_const b)
-    have hh := (h (g.1 0 0) (g.1 0 1)).div (h (g.1 1 0) (g.1 1 1)) (denom_ne g z)
-    have hdet : (g.1 0 0 : ℂ) * (g.1 1 1 : ℂ) -
-        (g.1 0 1 : ℂ) * (g.1 1 0 : ℂ) = 1 := by exact_mod_cast det_eq g
-    have hn : (g.1 0 0 : ℂ) * ((g.1 1 0 : ℂ) * z + (g.1 1 1 : ℂ)) -
-        ((g.1 0 0 : ℂ) * z + (g.1 0 1 : ℂ)) * (g.1 1 0 : ℂ) = 1 := by
-      linear_combination hdet
-    rw [hn, one_div] at hh
-    exact hh
-  · intro k f g z hc hz hf hmod hdiff
-    let w : ℂ := (g.1 1 0 : ℂ) * z + (g.1 1 1 : ℂ)
-    have hw : w ≠ 0 := denom_ne g z
-    change f (g • z) = w ^ k * f z at hmod
-    change f (g • z) * (w ^ (2 : ℕ))⁻¹ = f z at hdiff
-    rw [hmod, mul_right_comm] at hdiff
-    have he : w ^ k * (w ^ (2 : ℕ))⁻¹ = 1 :=
-      mul_right_cancel₀ hf (by simpa only [one_mul] using hdiff)
-    have he' : w ^ k = w ^ (2 : ℤ) := by
-      simpa using (mul_inv_eq_iff_eq_mul₀ (pow_ne_zero 2 hw)).mp he
-    have hab : (1 : ℝ) ≤ |(g.1 1 0 : ℝ)| := by
-      exact_mod_cast Int.one_le_abs hc
-    have him : |w.im| = |(g.1 1 0 : ℝ)| * z.im := by
-      simp [w, Complex.mul_im, abs_mul, abs_of_pos z.im_pos]
-    have hn : 1 < ‖w‖ := (show 1 < |w.im| by rw [him]; nlinarith).trans_le
-      (Complex.abs_im_le_norm w)
-    apply zpow_right_injective₀ (show 0 < ‖w‖ by linarith) (ne_of_gt hn)
-    simpa only [norm_zpow] using congrArg norm he'
+  · intro γ τ
+    have hne := denom_ne γ τ
+    have hdet := γ.2
+    rw [Matrix.det_fin_two] at hdet
+    have hdet' : (γ.1 0 0 : ℂ) * γ.1 1 1 - γ.1 0 1 * γ.1 1 0 = 1 := by exact_mod_cast hdet
+    have h1 := ((hasDerivAt_id (τ : ℂ)).const_mul (γ.1 0 0 : ℂ)).add_const (γ.1 0 1 : ℂ)
+    have h2 := ((hasDerivAt_id (τ : ℂ)).const_mul (γ.1 1 0 : ℂ)).add_const (γ.1 1 1 : ℂ)
+    refine (h1.div h2 hne).congr_deriv ?_
+    rw [inv_eq_one_div]
+    simp only [id]
+    congr 1
+    linear_combination hdet'
+  · intro k f γ τ hc him hf h1 h2
+    have hne := denom_ne γ τ
+    rw [h1] at h2
+    set w := (γ.1 1 0 : ℂ) * (τ : ℂ) + (γ.1 1 1 : ℂ) with hw
+    have h3 : w ^ (k - 2) = 1 := by
+      apply mul_right_cancel₀ hf
+      rw [one_mul, zpow_sub₀ hne]
+      calc _ = w ^ k * f τ * (w ^ 2)⁻¹ := by
+            rw [div_eq_mul_inv]; norm_cast; ring
+        _ = _ := h2
+    have h4 : 1 < ‖w‖ := by
+      refine lt_of_lt_of_le ?_ (Complex.abs_im_le_norm w)
+      have : w.im = γ.1 1 0 * τ.im := by simp [hw]
+      rw [this, abs_mul, abs_of_pos τ.im_pos]
+      have : (1 : ℝ) ≤ |(γ.1 1 0 : ℝ)| := by exact_mod_cast Int.one_le_abs hc
+      nlinarith
+    have h5 := congrArg norm h3
+    rw [norm_zpow, norm_one, zpow_eq_one_iff_right₀ (by positivity) h4.ne'] at h5
+    omega
   · intro p hp a b k hk
     constructor
     · intro h
-      have he : (p : ℤ) ^ (k - 1) = (p : ℤ) := by
-        simpa using congrArg (Polynomial.eval (0 : ℤ)) h
-      rw [he] at h
-      have h₁ := congrArg (fun P : Polynomial ℤ => P.coeff 1) (add_right_cancel h)
-      have hab : a = b := by simpa [Polynomial.coeff_sub,
-        Polynomial.coeff_X_pow, Polynomial.coeff_C_mul] using h₁
-      have hpow : (p : ℤ) ^ (k - 1) = (p : ℤ) ^ (1 : ℕ) := by
-        simpa using he
-      have hpos : (1 : ℤ) < (p : ℤ) := by exact_mod_cast hp.one_lt
-      have hh := pow_right_injective₀ (show (0 : ℤ) < p by omega) (ne_of_gt hpos) hpow
-      exact ⟨hab, by omega⟩
+      have h0 := congrArg (Polynomial.eval 0) h
+      have h1 := congrArg (Polynomial.eval 1) h
+      simp at h0 h1
+      have h2 : p ^ (k - 1) = p ^ 1 := by rw [pow_one]; exact_mod_cast h0
+      have h3 := Nat.pow_right_injective hp.two_le h2
+      constructor <;> [linarith; omega]
     · rintro ⟨rfl, rfl⟩
       simp
-  · intro M d N hd hN k f
-    have hMN : (M : ℤ) ∣ (N : ℤ) := by
-      exact_mod_cast (dvd_trans (dvd_mul_right M d) hN)
-    have transfer (g : SL) (hg : (g.1 1 0 : ZMod N) = 0) :
-        ∃ q : ℤ, ∃ hq : g.1 1 0 = (d : ℤ) * q, (q : ZMod M) = 0 := by
-      have hh : ((M : ℤ) * (d : ℤ)) ∣ g.1 1 0 := by
-        exact dvd_trans (by exact_mod_cast hN)
-          ((ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp hg)
-      obtain ⟨t, ht⟩ := hh
-      exact ⟨(M : ℤ) * t, by rw [ht]; ring,
-        (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mpr (dvd_mul_right _ _)⟩
-    constructor
-    · intro hf g hg z
-      obtain ⟨q, hq, hqM⟩ := transfer g (Gamma0_mem.mp hg)
-      simpa only [levelRaise, raised_smul g d hd q hq, raised_factor g d hd q hq z] using
-        hf (raised g d q hq) (Gamma0_mem.mpr hqM) (scaleUpper d hd z)
-    · intro hf g hg z
-      obtain ⟨haa, hbb, hc⟩ := (Gamma1_mem N g).mp hg
-      obtain ⟨q, hq, hqM⟩ := transfer g hc
-      have hg' : raised g d q hq ∈ Gamma1 M :=
-        (Gamma1_mem _ _).mpr ⟨reduce_one hMN haa, reduce_one hMN hbb, hqM⟩
-      simpa only [levelRaise, raised_smul g d hd q hq, raised_factor g d hd q hq z] using
-        hf _ hg' (scaleUpper d hd z)
-  · intro d hd a s _
-    let F : ℕ → ℂ := fun n => oldformCoeff d a n / (n : ℂ) ^ s
-    have hi : Function.Injective (fun n : ℕ => d * n) := fun x y h =>
-      Nat.eq_of_mul_eq_mul_left hd h
-    have hs : Function.support F ⊆ Set.range (fun n : ℕ => d * n) := by
-      intro n hn
-      by_contra hn'
-      have hnd : ¬ d ∣ n := fun ⟨m, hm⟩ => hn' ⟨m, hm.symm⟩
-      exact hn (by simp [F, oldformCoeff, hnd])
-    change ∑' n, F n = _
-    rw [← hi.tsum_eq hs]
-    simp only [F, oldformCoeff, dvd_mul_right, if_true, Nat.mul_div_cancel_left _ hd,
-      Nat.cast_mul, Complex.natCast_mul_natCast_cpow, Complex.cpow_neg, ← tsum_mul_left]
-    apply tsum_congr
-    intro n
-    rw [div_eq_mul_inv, mul_inv, div_eq_mul_inv]
-    ring
-  · intro N k hk f hf z
-    have hfix : (-1 : SL) • z = z := by
-      apply UpperHalfPlane.ext
-      rw [smul_eq]
-      simp [Matrix.SpecialLinearGroup.coe_neg, Matrix.one_apply]
-    have hh := hf (-1) (neg_mem N) z
-    rw [hfix] at hh
-    simp [Matrix.SpecialLinearGroup.coe_neg, Matrix.one_apply, hk.neg_one_zpow] at hh
-    linear_combination (1 / 2 : ℂ) * hh
+  · intro M d N hd h k f
+    have hM : (M : ℤ) ∣ N := by exact_mod_cast (Dvd.intro _ rfl).trans h
+    refine ⟨levelMod M d N hd h k f _ _ (fun γ hγ => (mem0 _ _).1 hγ)
+      (fun γ hγ g h0 h1 h2 => (mem0 _ _).2 h1),
+      levelMod M d N hd h k f _ _ (fun γ hγ => ((mem1 _ _).1 hγ).2.2)
+      (fun γ hγ g h0 h1 h2 => (mem1 _ _).2 ?_)⟩
+    have := (mem1 _ _).1 hγ
+    rw [h0, h2]
+    exact ⟨hM.trans this.1, hM.trans this.2.1, h1⟩
+  · intro d hd a s ha
+    have hinj : Function.Injective (fun n : ℕ => d * n) :=
+      fun x y h => Nat.eq_of_mul_eq_mul_left hd h
+    rw [← tsum_mul_left, ← hinj.tsum_eq]
+    · apply tsum_congr
+      intro n
+      simp only [oldformCoeff, dvd_mul_right, if_true, Nat.mul_div_cancel_left n hd]
+      rw [Nat.cast_mul, Complex.natCast_mul_natCast_cpow, Complex.cpow_neg]
+      rw [div_eq_mul_inv, div_eq_mul_inv, mul_inv]
+      ring
+    · intro n hn
+      by_contra hcon
+      apply hn
+      have : ¬ d ∣ n := fun ⟨m, hm⟩ => hcon ⟨m, hm.symm⟩
+      simp [oldformCoeff, this]
+  · intro N k hk f hf τ
+    have h := hf (-1) (neg_mem0 N) τ
+    rw [ModularGroup.SL_neg_smul, one_smul] at h
+    simp [hk.neg_one_zpow] at h
+    exact self_eq_neg.1 h
   · intro N
-    refine ⟨neg_mem N, ?_⟩
-    rw [Gamma1_mem]
-    simp [Matrix.SpecialLinearGroup.coe_neg, Matrix.one_apply]
-    have he : (-1 : ZMod N) = 1 ↔ (2 : ZMod N) = 0 := by
-      rw [neg_eq_iff_add_eq_zero, one_add_one_eq_two]
-    rw [he, ← Nat.cast_ofNat, ZMod.natCast_eq_zero_iff, Nat.dvd_prime Nat.prime_two]
+    refine ⟨neg_mem0 N, ?_⟩
+    rw [mem1]
+    have : (N : ℤ) ∣ 2 ↔ N = 1 ∨ N = 2 := by
+      rw [← Nat.dvd_prime Nat.prime_two]; norm_cast
+    rw [← this]
+    simp

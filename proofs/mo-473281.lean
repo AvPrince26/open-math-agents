@@ -1,89 +1,66 @@
 import OMAStatements.S_mo_473281
+import Mathlib
 
-open OMA.S_mo_473281
-open scoped Manifold ContinuousMap
-open Bundle
+open scoped Manifold ContinuousMap Topology
 
-theorem OMA.bundle_he {B : Type} [TopologicalSpace B] (F : Type) [NormedAddCommGroup F]
-    [NormedSpace ℝ F] (V : B → Type) [∀ b, AddCommGroup (V b)] [∀ b, Module ℝ (V b)]
-    [TopologicalSpace (TotalSpace F V)] [∀ b, TopologicalSpace (V b)] [FiberBundle F V]
-    [VectorBundle ℝ F V] : Nonempty (TotalSpace F V ≃ₕ B) := by
-  let p : C(TotalSpace F V, B) := ⟨TotalSpace.proj, FiberBundle.continuous_proj F V⟩
-  have hz : Continuous (fun b : B => (⟨b, 0⟩ : TotalSpace F V)) := by
-    rw [continuous_iff_continuousAt]
-    intro b
-    rw [FiberBundle.continuousAt_totalSpace]
-    refine ⟨continuousAt_id, ?_⟩
-    refine (continuousAt_const (y := (0 : F))).congr ?_
-    have hb := (trivializationAt F V b).open_baseSet.mem_nhds
-      (FiberBundle.mem_baseSet_trivializationAt' b)
-    filter_upwards [hb] with c hc
-    exact (congrArg Prod.snd ((trivializationAt F V b).zeroSection ℝ hc)).symm
-  let z : C(B, TotalSpace F V) := ⟨_, hz⟩
-  have hsm : Continuous (fun q : unitInterval × TotalSpace F V =>
-      (⟨q.2.proj, (q.1 : ℝ) • q.2.2⟩ : TotalSpace F V)) := by
-    rw [continuous_iff_continuousAt]
-    intro q
-    rw [FiberBundle.continuousAt_totalSpace]
-    refine ⟨((FiberBundle.continuous_proj F V).comp continuous_snd).continuousAt, ?_⟩
-    set e := trivializationAt F V q.2.proj with he
-    have hq : q.2 ∈ e.source := by
-      rw [e.mem_source]; exact FiberBundle.mem_baseSet_trivializationAt' _
-    have h1 : ContinuousAt (fun q : unitInterval × TotalSpace F V => (q.1 : ℝ) • (e q.2).2) q := by
-      have a : ContinuousAt (fun q : unitInterval × TotalSpace F V => e q.2) q :=
-        ContinuousAt.comp (g := e) (f := Prod.snd) (e.continuousAt hq) continuousAt_snd
-      exact ((continuous_subtype_val.comp continuous_fst).continuousAt).smul a.snd
-    refine h1.congr ?_
-    have hb : {r : unitInterval × TotalSpace F V | r.2.proj ∈ e.baseSet} ∈ nhds q :=
-      (e.open_baseSet.preimage ((FiberBundle.continuous_proj F V).comp continuous_snd)).mem_nhds
-        (FiberBundle.mem_baseSet_trivializationAt' _)
-    filter_upwards [hb] with r hr
-    exact (e.linear ℝ hr).map_smul _ _ |>.symm
-  have H : (z.comp p).Homotopic (ContinuousMap.id (TotalSpace F V)) := by
-    refine ⟨{ toFun := fun q => ⟨q.2.proj, (q.1 : ℝ) • q.2.2⟩
-              continuous_toFun := hsm
-              map_zero_left := ?_
-              map_one_left := ?_ }⟩
-    · intro v
-      simp only [Set.Icc.coe_zero, zero_smul]
-      rfl
-    · intro v
-      simp only [Set.Icc.coe_one, one_smul]
-      rfl
-  have H2 : p.comp z = ContinuousMap.id B := by
-    ext b; rfl
-  exact ⟨⟨p, z, H, H2 ▸ ContinuousMap.Homotopic.refl _⟩⟩
+namespace OMA_Helpers
+
+variable {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] {H : Type} [TopologicalSpace H]
+  (I : ModelWithCorners ℝ E H) (M : Type) [TopologicalSpace M] [ChartedSpace H M]
+  [IsManifold I 1 M]
+
+theorem cont_scale : Continuous (fun p : unitInterval × TangentBundle I M =>
+    (⟨p.2.proj, (p.1 : ℝ) • p.2.snd⟩ : TangentBundle I M)) := by
+  have hp : Continuous (fun v : TangentBundle I M => v.proj) :=
+    FiberBundle.continuous_proj E (TangentSpace I : M → Type)
+  rw [continuous_iff_continuousAt]
+  rintro ⟨t, v⟩
+  rw [FiberBundle.continuousAt_totalSpace]
+  refine ⟨(hp.comp continuous_snd).continuousAt, ?_⟩
+  let e := trivializationAt E (TangentSpace I : M → Type) v.proj
+  have hv : v.proj ∈ e.baseSet := FiberBundle.mem_baseSet_trivializationAt' v.proj
+  have h1 : ContinuousAt (fun p : unitInterval × TangentBundle I M =>
+      (p.1 : ℝ) • (e p.2).2) (t, v) := by
+    have h2 : ContinuousAt e v := e.continuousAt (e.mem_source.2 hv)
+    have h3 : ContinuousAt (fun p : unitInterval × TangentBundle I M => e p.2) (t, v) :=
+      ContinuousAt.comp (f := Prod.snd) (g := e) h2 continuousAt_snd
+    exact (continuous_subtype_val.comp continuous_fst).continuousAt.smul h3.snd
+  refine h1.congr ?_
+  have h4 : ∀ᶠ p : unitInterval × TangentBundle I M in 𝓝 (t, v), p.2.proj ∈ e.baseSet :=
+    (hp.comp continuous_snd).continuousAt.eventually (e.open_baseSet.mem_nhds hv)
+  filter_upwards [h4] with p hb
+  exact ((e.linear ℝ hb).map_smul (p.1 : ℝ) p.2.snd).symm
+
+theorem cont_zero : Continuous (fun x : M => (⟨x, 0⟩ : TangentBundle I M)) :=
+  Bundle.Trivialization.continuous_zeroSection (F := E) (E := (TangentSpace I : M → Type)) ℝ
+
+theorem equiv : Nonempty (TangentBundle I M ≃ₕ M) := by
+  have hp : Continuous (fun v : TangentBundle I M => v.proj) :=
+    FiberBundle.continuous_proj E (TangentSpace I : M → Type)
+  refine ⟨⟨⟨_, hp⟩, ⟨_, cont_zero I M⟩, ⟨⟨⟨_, cont_scale I M⟩, ?_, ?_⟩⟩, ?_⟩⟩
+  · intro v
+    simp
+  · intro v
+    simp
+  · exact ContinuousMap.Homotopic.refl _
+
+theorem noncompact [Nontrivial E] [Nonempty M] [T2Space M] :
+    ¬ CompactSpace (TangentBundle I M) := by
+  intro h
+  obtain ⟨x⟩ := ‹Nonempty M›
+  have hc := FiberBundle.totalSpaceMk_isClosedEmbedding E (TangentSpace I : M → Type) x
+  have h1 : CompactSpace E := hc.compactSpace
+  have : NoncompactSpace E := NormedSpace.noncompactSpace ℝ E
+  exact not_compactSpace_iff.2 this h1
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_473281.main := by
   intro E _ _ H _ I M _ _ _
-  have h1 : Nonempty (TangentBundle I M ≃ₕ M) := OMA.bundle_he E (TangentSpace I)
-  refine ⟨h1, ?_, ?_⟩
-  · intro _ hM _ hc
-    obtain ⟨x⟩ := hM
-    let e := trivializationAt E (TangentSpace I : M → Type _) x
-    have hx : x ∈ e.baseSet := FiberBundle.mem_baseSet_trivializationAt' x
-    let S : Set (TangentBundle I M) := TotalSpace.proj ⁻¹' {x}
-    have hS : IsCompact S :=
-      (isClosed_singleton.preimage
-        (FiberBundle.continuous_proj E (TangentSpace I : M → Type _))).isCompact
-    have hsub : S ⊆ e.source := by
-      intro v hv
-      rw [e.mem_source]
-      have : v.proj = x := hv
-      rw [this]; exact hx
-    have himg : (fun v => (e v).2) '' S = Set.univ := by
-      refine Set.eq_univ_of_forall (fun w => ?_)
-      have hw : (x, w) ∈ e.target := by
-        rw [e.target_eq]; exact ⟨hx, Set.mem_univ _⟩
-      refine ⟨e.toOpenPartialHomeomorph.symm (x, w), ?_, ?_⟩
-      · exact e.proj_symm_apply hw
-      · exact congrArg Prod.snd (e.apply_symm_apply hw)
-    have hco : IsCompact (Set.univ : Set E) := by
-      rw [← himg]
-      exact hS.image_of_continuousOn (continuous_snd.comp_continuousOn
-        (e.continuousOn.mono hsub))
-    exact NoncompactSpace.noncompact_univ (X := E) hco
-  · intro E' _ _ H' _ I' M' _ _ _ ⟨φ⟩
-    obtain ⟨a⟩ := h1
-    obtain ⟨b⟩ := OMA.bundle_he E' (TangentSpace I' : M' → Type _)
-    exact ⟨(a.symm.trans φ.toHomotopyEquiv).trans b⟩
+  refine ⟨OMA_Helpers.equiv I M, ?_, ?_⟩
+  · intro _ _ _
+    exact OMA_Helpers.noncompact I M
+  · rintro E' _ _ H' _ I' M' _ _ _ ⟨f⟩
+    obtain ⟨a⟩ := OMA_Helpers.equiv I M
+    obtain ⟨b⟩ := OMA_Helpers.equiv I' M'
+    exact ⟨(a.symm.trans f.toHomotopyEquiv).trans b⟩

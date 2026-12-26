@@ -1,301 +1,248 @@
 import OMAStatements.S_mo_309868
+import Mathlib
 
+namespace OMA_Helpers
 open OMA.S_mo_309868
 
-namespace OMA.P309868
-
-/-- two surjections with the same kernel have isomorphic targets -/
-theorem same_ker {A B C : Type} [AddCommGroup A] [AddGroup B] [AddGroup C] (f : A →+ B)
-    (g : A →+ C) (hf : Function.Surjective f) (hg : Function.Surjective g)
-    (h : ∀ a, f a = 0 ↔ g a = 0) : Nonempty (B ≃+ C) := by
-  have e : f.ker = g.ker := by
-    ext a
-    rw [AddMonoidHom.mem_ker, AddMonoidHom.mem_ker, h]
-  exact ⟨(QuotientAddGroup.quotientKerEquivOfSurjective f hf).symm.trans
-    ((QuotientAddGroup.quotientAddEquivOfEq e).trans
-      (QuotientAddGroup.quotientKerEquivOfSurjective g hg))⟩
-
-theorem quot {R : Type} [CommRing R] (P : Type) [AddCommGroup P] (v : Fin 3 → R) (i : Fin 3)
-    (hi : IsUnit (v i)) (g : (Fin 3 → R) →+ P) (hg : Function.Surjective g)
-    (h : ∀ w, g w = 0 ↔ ∃ r : R, r • v = w) : Nonempty (P ≃+ (Fin 2 → R)) := by
-  obtain ⟨u, hu⟩ := hi.exists_right_inv
-  let t : (Fin 3 → R) →+ (Fin 2 → R) :=
-    { toFun := fun w k => w (i.succAbove k) - u * w i * v (i.succAbove k)
-      map_zero' := by ext k; simp
-      map_add' := fun a b => by ext k; simp; ring }
-  have ht : ∀ w k, t w k = w (i.succAbove k) - u * w i * v (i.succAbove k) := fun _ _ => rfl
-  refine same_ker g t hg ?_ ?_
-  · intro y
-    refine ⟨i.insertNth 0 y, ?_⟩
-    ext k
-    rw [ht]
+lemma quot {A P : Type} [CommRing A] [AddCommGroup P] (f : A →+ (Fin 3 → A))
+    (g : (Fin 3 → A) →+ P) (hf : ∀ a k, f a k = a * f 1 k) (h : Ex f g)
+    (hg : Function.Surjective g) (hu : ∃ i, IsUnit (f 1 i)) : Nonempty (P ≃+ (Fin 2 → A)) := by
+  obtain ⟨i, u, hu⟩ := hu
+  let s : (Fin 2 → A) →+ (Fin 3 → A) :=
+    { toFun := fun v => i.insertNth (0 : A) v
+      map_zero' := by
+        ext k
+        refine Fin.succAboveCases i ?_ (fun l => ?_) k <;> simp
+      map_add' := by
+        intro v w
+        ext k
+        refine Fin.succAboveCases i ?_ (fun l => ?_) k <;> simp }
+  have s0 : ∀ v, s v i = 0 := fun v => by simp [s]
+  have s1 : ∀ v l, s v (i.succAbove l) = v l := fun v l => by simp [s]
+  refine ⟨(AddEquiv.ofBijective (g.comp s) ⟨?_, ?_⟩).symm⟩
+  · rw [injective_iff_map_eq_zero]
+    intro v hv
+    obtain ⟨a, ha⟩ := (h (s v)).1 hv
+    have h1 : a * (u : A) = 0 := by rw [hu, ← hf, ha, s0]
+    have h2 : a = 0 := by simpa using h1
+    ext l
+    rw [← s1 v l, ← ha, h2]
     simp
-  · intro w
-    rw [h]
-    constructor
-    · rintro ⟨r, rfl⟩
+  · intro p
+    obtain ⟨b, rfl⟩ := hg p
+    have h0 : g (f (b i * ↑u⁻¹)) = 0 := (h _).2 ⟨_, rfl⟩
+    refine ⟨fun l => (b - f (b i * ↑u⁻¹)) (i.succAbove l), ?_⟩
+    have : s (fun l => (b - f (b i * ↑u⁻¹)) (i.succAbove l)) = b - f (b i * ↑u⁻¹) := by
       ext k
-      rw [ht]
-      simp only [Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-      linear_combination (-r * v (i.succAbove k)) * hu
-    · intro hw
-      refine ⟨u * w i, ?_⟩
-      ext k
-      rcases Fin.eq_self_or_eq_succAbove i k with rfl | ⟨k, rfl⟩
-      · simp only [Pi.smul_apply, smul_eq_mul]
-        linear_combination w k * hu
-      · have := congrFun hw k
-        rw [ht] at this
-        simp only [Pi.smul_apply, smul_eq_mul]
-        exact (sub_eq_zero.1 this).symm
+      refine Fin.succAboveCases i ?_ (fun l => ?_) k
+      · rw [s0, Pi.sub_apply, hf, ← hu]; simp
+      · rw [s1]
+    rw [AddMonoidHom.comp_apply, this, map_sub, h0, sub_zero]
 
-theorem int_lin (f : ℤ →+ (Fin 3 → ℤ)) (r : ℤ) : f r = r • f 1 := by
-  rw [← map_zsmul]; simp
+lemma homZ (f : ℤ →+ (Fin 3 → ℤ)) (a : ℤ) (k) : f a k = a * f 1 k := by
+  have : f a = a • f 1 := by rw [← map_zsmul]; simp
+  rw [this]; simp
 
-theorem zmod_lin (f : ZMod 6 →+ (Fin 3 → ZMod 6)) (r : ZMod 6) : f r = r • f 1 := by
-  have := (f.toZModLinearMap 6).map_smul r 1
-  simpa using this
+lemma hom6 (f : ZMod 6 →+ (Fin 3 → ZMod 6)) (a : ZMod 6) (k) : f a k = a * f 1 k := by
+  have : f a = a.val • f 1 := by rw [← map_nsmul]; simp
+  rw [this]; simp
 
-theorem p3 (P : Type) [AddCommGroup P] (f : ℤ →+ (Fin 3 → ℤ)) (g : (Fin 3 → ℤ) →+ P)
-    (h : Ex f g) (hg : Function.Surjective g) (hi : ∃ i, IsUnit (f 1 i)) :
-    Nonempty (P ≃+ (Fin 2 → ℤ)) := by
-  obtain ⟨i, hi⟩ := hi
-  refine quot P (f 1) i hi g hg fun w => ?_
-  rw [h w]
-  exact exists_congr fun r => by rw [int_lin f r]
-
-theorem p6 (P6 : Type) [AddCommGroup P6]
-    (f6 : ZMod 6 →+ (Fin 3 → ZMod 6)) (g6 : (Fin 3 → ZMod 6) →+ P6) (del : P6 →+ ℤ)
-    (f5 : ℤ →+ (Fin 3 → ℤ)) (h1 : Ex f6 g6) (h2 : Ex g6 del) (h3 : Ex del f5)
-    (hi : ∃ i, IsUnit (f6 1 i)) (h5 : ∃ i, IsUnit (f5 1 i)) :
-    Nonempty (P6 ≃+ (Fin 2 → ZMod 6)) := by
-  obtain ⟨i, hi⟩ := hi
-  obtain ⟨k, hk⟩ := h5
-  have hd : ∀ x, del x = 0 := by
-    intro x
-    have h0 : f5 (del x) = 0 := (h3 _).2 ⟨x, rfl⟩
-    rw [int_lin] at h0
-    have := congrFun h0 k
-    simp only [Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at this
-    exact (mul_eq_zero.1 this).resolve_right hk.ne_zero
-  refine quot P6 (f6 1) i hi g6 (fun x => (h2 x).1 (hd x)) fun w => ?_
-  rw [h1 w]
-  exact exists_congr fun r => by rw [zmod_lin f6 r]
-
-theorem tors (n : ℕ) (hn : 1 < n) : (∃ (f : ℤ →+ (Fin 3 → ℤ))
-      (g : (Fin 3 → ℤ) →+ (Fin 2 → ℤ) × ZMod n),
+lemma split (n : ℕ) (hn : 1 < n) :
+    (∃ (f : ℤ →+ (Fin 3 → ℤ)) (g : (Fin 3 → ℤ) →+ (Fin 2 → ℤ) × ZMod n),
         Function.Injective f ∧ Ex f g ∧ Function.Surjective g) ∧
       IsEmpty ((Fin 2 → ℤ) × ZMod n ≃+ (Fin 2 → ℤ)) := by
   constructor
-  · let f : ℤ →+ (Fin 3 → ℤ) :=
-      { toFun := fun a => ![a * n, 0, 0]
-        map_zero' := by ext k; fin_cases k <;> simp
-        map_add' := fun a b => by ext k; fin_cases k <;> simp [add_mul] }
-    let g : (Fin 3 → ℤ) →+ (Fin 2 → ℤ) × ZMod n :=
-      { toFun := fun w => (![w 1, w 2], (w 0 : ZMod n))
-        map_zero' := by
-          refine Prod.ext ?_ (by simp)
-          ext k; fin_cases k <;> simp
-        map_add' := fun a b => by
-          refine Prod.ext ?_ (by simp)
-          ext k; fin_cases k <;> simp }
-    have hf : ∀ a, f a = ![a * n, 0, 0] := fun _ => rfl
-    have hg : ∀ w, g w = (![w 1, w 2], (w 0 : ZMod n)) := fun _ => rfl
-    refine ⟨f, g, ?_, ?_, ?_⟩
-    · intro a b hab
-      rw [hf, hf] at hab
-      have := congrFun hab 0
-      simp only [Matrix.cons_val_zero] at this
-      exact mul_right_cancel₀ (by exact_mod_cast (by omega : n ≠ 0)) this
-    · intro w
-      rw [hg]
+  · refine ⟨⟨⟨fun a => ![n * a, 0, 0], by ext k; fin_cases k <;> simp⟩, ?_⟩,
+      ⟨⟨fun v => (![v 1, v 2], (v 0 : ZMod n)), ?_⟩, ?_⟩, ?_, ?_, ?_⟩
+    · intro a b; ext k; fin_cases k <;> simp [mul_add]
+    · ext k
+      · fin_cases k <;> simp
+      · simp
+    · intro a b
+      ext k
+      · fin_cases k <;> simp
+      · simp
+    · intro a b h
+      have h0 := congrFun h 0
+      simp at h0
+      omega
+    · intro b
       constructor
       · intro h
-        have h1 := congrFun (congrArg Prod.fst h) 0
-        have h2 := congrFun (congrArg Prod.fst h) 1
-        have h3 := congrArg Prod.snd h
-        simp at h1 h2 h3
-        obtain ⟨c, hc⟩ := (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).1 h3
+        have h1 : (![b 1, b 2] : Fin 2 → ℤ) = 0 := congrArg Prod.fst h
+        have h2 : ((b 0 : ℤ) : ZMod n) = 0 := congrArg Prod.snd h
+        obtain ⟨c, hc⟩ := (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).1 h2
+        have h3 := congrFun h1 0
+        have h4 := congrFun h1 1
+        simp at h3 h4
         refine ⟨c, ?_⟩
-        rw [hf]
         ext k
-        fin_cases k
-        · simp [hc, mul_comm]
-        · simp [h1]
-        · simp [h2]
+        fin_cases k <;> simp [hc, h3, h4]
       · rintro ⟨a, rfl⟩
-        rw [hf]
-        refine Prod.ext ?_ (by simp)
-        ext k; fin_cases k <;> simp
-    · rintro ⟨y, z⟩
-      obtain ⟨a, rfl⟩ := ZMod.intCast_surjective z
-      refine ⟨![a, y 0, y 1], ?_⟩
-      rw [hg]
-      refine Prod.ext ?_ (by simp)
-      ext k; fin_cases k <;> simp
+        ext k
+        · fin_cases k <;> simp
+        · simp
+    · rintro ⟨v, c⟩
+      obtain ⟨m, rfl⟩ := ZMod.intCast_surjective c
+      refine ⟨![m, v 0, v 1], ?_⟩
+      ext k
+      · fin_cases k <;> simp
+      · simp
   · refine ⟨fun e => ?_⟩
-    have h1 : n • (e (0, 1)) = 0 := by
-      rw [← map_nsmul]
-      have : n • ((0, 1) : (Fin 2 → ℤ) × ZMod n) = 0 := by
-        refine Prod.ext (by simp) (by simp)
-      rw [this, map_zero]
-    have h2 : e (0, 1) = 0 := (smul_eq_zero.1 h1).resolve_left (by omega)
-    rw [AddEquiv.map_eq_zero_iff] at h2
-    have h3 : (1 : ZMod n) = 0 := congrArg Prod.snd h2
-    have : Fact (1 < n) := ⟨hn⟩
-    exact one_ne_zero h3
+    have h1 : n • ((0, 1) : (Fin 2 → ℤ) × ZMod n) = 0 := by ext <;> simp
+    have h2 : n • e (0, 1) = 0 := by rw [← map_nsmul, h1, map_zero]
+    have h3 : e (0, 1) = 0 := (smul_eq_zero.1 h2).resolve_left (by omega)
+    have h4 := (map_eq_zero_iff e e.injective).1 h3
+    have h5 : (1 : ZMod n) = 0 := congrArg Prod.snd h4
+    haveI : Fact (1 < n) := ⟨hn⟩
+    exact one_ne_zero h5
 
-theorem p1 (N : ℕ) [NeZero N] (P : Type) [AddGroup P] (i : ZMod N →+ ℤ × ZMod N)
+lemma ext2 {P : Type} [AddCommGroup P] (t x : P) (k m : ℤ) (ht : ∀ n : ℤ, n • t = 0 → n = 0)
+    (hx : x + x = m • t) (hs : ∀ y, ∃ n : ℤ, y = n • t ∨ y = n • t + x)
+    (hn : ∀ n : ℤ, x ≠ n • t) :
+    (m = 2 * k + 1 → Nonempty (ℤ ≃+ P)) ∧ (m = 2 * k → Nonempty (ℤ × ZMod 2 ≃+ P)) := by
+  constructor
+  · rintro rfl
+    have hz : (2 : ℤ) • (x - k • t) = t := by
+      have : (2 : ℤ) • (x - k • t) = (x + x) - (2 * k) • t := by module
+      rw [this, hx]; module
+    refine ⟨AddEquiv.ofBijective (zmultiplesHom P (x - k • t)) ⟨?_, ?_⟩⟩
+    · rw [injective_iff_map_eq_zero]
+      intro n h
+      apply ht
+      rw [← hz, smul_comm]
+      rw [zmultiplesHom_apply] at h
+      rw [h, smul_zero]
+    · intro y
+      obtain ⟨n, rfl | rfl⟩ := hs y
+      · refine ⟨2 * n, ?_⟩
+        rw [zmultiplesHom_apply, mul_comm, mul_smul, hz]
+      · refine ⟨2 * (n + k) + 1, ?_⟩
+        rw [zmultiplesHom_apply, add_smul, mul_comm, mul_smul, hz]
+        module
+  · rintro rfl
+    have hz : (2 : ℤ) • (x - k • t) = 0 := by
+      have : (2 : ℤ) • (x - k • t) = (x + x) - (2 * k) • t := by module
+      rw [this, hx]; module
+    let l : ZMod 2 →+ P := ZMod.lift 2 ⟨zmultiplesHom P (x - k • t), by simpa using hz⟩
+    have l1 : l 1 = x - k • t := by
+      have := ZMod.lift_coe 2 ⟨zmultiplesHom P (x - k • t), by simpa using hz⟩ 1
+      simpa using this
+    have h2 : ∀ c : ZMod 2, c = 0 ∨ c = 1 := by decide
+    refine ⟨AddEquiv.ofBijective ((zmultiplesHom P t).coprod l) ⟨?_, ?_⟩⟩
+    · rw [injective_iff_map_eq_zero]
+      rintro ⟨n, c⟩ h
+      rw [AddMonoidHom.coprod_apply, zmultiplesHom_apply] at h
+      rcases h2 c with rfl | rfl
+      · rw [map_zero, add_zero] at h
+        rw [ht n h]; rfl
+      · exfalso
+        simp only [l1] at h
+        apply hn (k - n)
+        rw [sub_smul, ← sub_eq_zero, ← h]; abel
+    · intro y
+      obtain ⟨n, rfl | rfl⟩ := hs y
+      · exact ⟨(n, 0), by simp⟩
+      · refine ⟨(n + k, 1), ?_⟩
+        rw [AddMonoidHom.coprod_apply, zmultiplesHom_apply]
+        simp only [l1]
+        module
+
+lemma pi1 (N : ℕ) [NeZero N] (P : Type) [AddGroup P] (i : ZMod N →+ ℤ × ZMod N)
       (j : ℤ × ZMod N →+ P) (del : P →+ ZMod 2)
-      (hi : Function.Injective i) (h1 : Ex i j) (h2 : Ex j del) (h3 : Function.Surjective del)
+      (hi : Function.Injective i) (h1 : Ex i j) (h2 : Ex j del)
       (hc : ∀ a x, j a + x = x + j a) :
         (∀ x y : P, x + y = y + x) ∧
         ∀ x, del x ≠ 0 → ∃ a : ℤ × ZMod N, j a = x + x ∧
           (Odd a.1 → Nonempty (ℤ ≃+ P)) ∧ (Even a.1 → Nonempty (ℤ × ZMod 2 ≃+ P)) := by
-  have two : ∀ a b : ZMod 2, a ≠ 0 → b ≠ 0 → a + b = 0 := by decide
-  -- the kernel of j is the torsion subgroup
-  have k1 : ∀ k, (i k).1 = 0 := by
-    intro k
-    have h : N • i k = 0 := by rw [← map_nsmul]; simp
-    have h' := congrArg Prod.fst h
-    simp only [Prod.smul_fst, Prod.fst_zero] at h'
-    exact (smul_eq_zero.1 h').resolve_left (NeZero.ne N)
-  have k2 : ∀ c, ∃ k, i k = (0, c) := by
-    have inj : Function.Injective fun k => (i k).2 := fun a b hab =>
-      hi (Prod.ext ((k1 a).trans (k1 b).symm) hab)
+  have i1 : ∀ c, (i c).1 = 0 := by
     intro c
-    obtain ⟨k, hk⟩ := (Finite.injective_iff_surjective.1 inj) c
-    exact ⟨k, Prod.ext (k1 k) hk⟩
-  have kj : ∀ a, j a = 0 ↔ a.1 = 0 := by
+    have h : N • i c = 0 := by rw [← map_nsmul]; simp
+    have h' : N • (i c).1 = 0 := congrArg Prod.fst h
+    exact (smul_eq_zero.1 h').resolve_left (NeZero.ne N)
+  have i2 : Function.Injective (fun c => (i c).2) := fun a b h =>
+    hi (Prod.ext (by rw [i1, i1]) h)
+  have i3 := Finite.surjective_of_injective i2
+  have j0 : ∀ a, j a = 0 ↔ a.1 = 0 := by
     intro a
     rw [h1 a]
     constructor
-    · rintro ⟨k, rfl⟩; exact k1 k
+    · rintro ⟨c, rfl⟩; exact i1 c
     · intro h
-      obtain ⟨k, hk⟩ := k2 a.2
-      exact ⟨k, hk.trans (Prod.ext h.symm rfl)⟩
-  have jz : ∀ a, j a = a.1 • j (1, 0) := by
-    intro a
-    rw [← map_zsmul, ← sub_eq_zero, ← map_sub, kj]
-    simp
-  have cover : ∀ x, del x ≠ 0 → ∀ y, (∃ a, y = j a) ∨ ∃ a, y = x + j a := by
-    intro x hx y
+      obtain ⟨c, hc⟩ := i3 a.2
+      exact ⟨c, Prod.ext (by rw [i1, h]) hc⟩
+  have d2 : ∀ a b : ZMod 2, a ≠ 0 → b ≠ 0 → a - b = 0 := by decide
+  have d3 : ∀ a : ZMod 2, a + a = 0 := by decide
+  have key : ∀ x y, del x ≠ 0 → del y ≠ 0 → ∃ a, y = j a + x := by
+    intro x y hx hy
+    obtain ⟨a, ha⟩ := (h2 (y - x)).1 (by rw [map_sub]; exact d2 _ _ hy hx)
+    exact ⟨a, by rw [ha, sub_add_cancel]⟩
+  have hcomm : ∀ x y : P, x + y = y + x := by
+    intro x y
+    by_cases hx : del x = 0
+    · obtain ⟨a, rfl⟩ := (h2 x).1 hx
+      exact hc a y
     by_cases hy : del y = 0
     · obtain ⟨a, rfl⟩ := (h2 y).1 hy
-      exact Or.inl ⟨a, rfl⟩
-    · right
-      have : del (-x + y) = 0 := by
-        rw [map_add, map_neg]
-        exact two _ _ (neg_ne_zero.2 hx) hy
-      obtain ⟨a, ha⟩ := (h2 _).1 this
-      exact ⟨a, by rw [ha, add_neg_cancel_left]⟩
-  obtain ⟨x0, hx0⟩ := h3 1
-  have hx0' : del x0 ≠ 0 := by rw [hx0]; exact one_ne_zero
-  have comm : ∀ x y : P, x + y = y + x := by
-    intro x y
-    rcases cover x0 hx0' x with ⟨a, rfl⟩ | ⟨a, rfl⟩
-    · exact hc a y
-    · rcases cover x0 hx0' y with ⟨b, rfl⟩ | ⟨b, rfl⟩
-      · exact (hc b _).symm
-      · have e1 := hc a x0
-        have e2 := hc b x0
-        have e3 := hc a (j b)
-        rw [add_assoc, ← add_assoc (j a), e1, add_assoc x0 (j a), e3, add_assoc x0 (j b) (x0 + j a),
-          ← add_assoc (j b) x0, e2, add_assoc x0 (j b)]
-  refine ⟨comm, fun x hx => ?_⟩
-  letI : AddCommGroup P := { (inferInstance : AddGroup P) with add_comm := comm }
-  obtain ⟨a, ha⟩ := (h2 (x + x)).1 (by rw [map_add]; exact two _ _ hx hx)
-  refine ⟨a, ha, ?_, ?_⟩
-  · rintro ⟨s, hs⟩
-    have hz : ∀ m : ℤ, m • j (1, 0) = 0 → m = 0 := by
-      intro m hm
-      have := jz (m, 0)
-      rw [hm, kj] at this
-      exact this
-    set z := j (1, 0) with hzdef
-    set w := x - s • z with hw
-    have hw2 : (2 : ℤ) • w = z := by
-      have e : x + x = (2 * s + 1) • z := by rw [← ha, jz, hs]
-      rw [hw, two_zsmul]
-      have : x - s • z + (x - s • z) = (x + x) - (2 * s) • z := by
-        rw [mul_smul, two_zsmul]; abel
-      rw [this, e, add_smul, one_smul]; abel
-    refine ⟨AddEquiv.ofBijective (zmultiplesHom P w) ⟨?_, ?_⟩⟩
-    · rw [injective_iff_map_eq_zero]
-      intro m hm
-      rw [zmultiplesHom_apply] at hm
-      apply hz
-      rw [← hw2, smul_comm, hm, smul_zero]
-    · intro y
-      rcases cover x hx y with ⟨b, rfl⟩ | ⟨b, rfl⟩
-      · refine ⟨b.1 * 2, ?_⟩
-        rw [zmultiplesHom_apply, mul_smul, hw2, ← jz]
-      · refine ⟨1 + (s + b.1) * 2, ?_⟩
-        rw [zmultiplesHom_apply, add_smul, mul_smul, hw2, one_smul, jz b, add_smul, hw]
-        abel
-  · rintro ⟨s, hs⟩
-    have hz : ∀ m : ℤ, m • j (1, 0) = 0 → m = 0 := by
-      intro m hm
-      have := jz (m, 0)
-      rw [hm, kj] at this
-      exact this
-    have hdz : ∀ m : ℤ, del (m • j (1, 0)) = 0 := by
-      intro m
-      exact (h2 _).2 ⟨(m, 0), jz (m, 0)⟩
-    set z := j (1, 0) with hzdef
-    set w := x - s • z with hw
-    have hw2 : (2 : ℤ) • w = 0 := by
-      have e : x + x = (s + s) • z := by rw [← ha, jz, hs]
-      rw [hw, two_zsmul]
-      have : x - s • z + (x - s • z) = (x + x) - (s + s) • z := by
-        rw [add_smul]; abel
-      rw [this, e, sub_self]
-    let l : ZMod 2 →+ P := ZMod.lift 2 ⟨zmultiplesHom P w, by
-      rw [zmultiplesHom_apply]; exact_mod_cast hw2⟩
-    have l0 : l 0 = 0 := map_zero l
-    have l1 : l 1 = w := by
-      have := ZMod.lift_coe 2 ⟨zmultiplesHom P w, by
-        rw [zmultiplesHom_apply]; exact_mod_cast hw2⟩ 1
-      simpa using this
-    have hdw : del w ≠ 0 := by rw [hw, map_sub, hdz, sub_zero]; exact hx
-    have c2 : ∀ e : ZMod 2, e = 0 ∨ e = 1 := by decide
-    refine ⟨AddEquiv.ofBijective ((zmultiplesHom P z).coprod l) ⟨?_, ?_⟩⟩
-    · rw [injective_iff_map_eq_zero]
-      rintro ⟨m, e⟩ hm
-      rw [AddMonoidHom.coprod_apply, zmultiplesHom_apply] at hm
-      rcases c2 e with rfl | rfl
-      · rw [l0, add_zero] at hm
-        rw [hz m hm]; rfl
-      · rw [l1] at hm
-        exfalso
-        apply hdw
-        have := congrArg del hm
-        rwa [map_add, hdz, zero_add, map_zero] at this
-    · intro y
-      rcases cover x hx y with ⟨b, rfl⟩ | ⟨b, rfl⟩
-      · refine ⟨(b.1, 0), ?_⟩
-        rw [AddMonoidHom.coprod_apply, zmultiplesHom_apply, l0, add_zero, ← jz]
-      · refine ⟨(s + b.1, 1), ?_⟩
-        rw [AddMonoidHom.coprod_apply, zmultiplesHom_apply, l1, jz b, add_smul, hw]
-        abel
+      exact (hc a x).symm
+    obtain ⟨a, rfl⟩ := key x y hx hy
+    rw [← add_assoc, ← hc a x]
+  refine ⟨hcomm, fun x hx => ?_⟩
+  obtain ⟨a, ha⟩ := (h2 (x + x)).1 (by rw [map_add]; exact d3 _)
+  refine ⟨a, ha, ?_⟩
+  letI : AddCommGroup P := { ‹AddGroup P› with add_comm := hcomm }
+  have jt : ∀ b, j b = b.1 • j (1, 0) := by
+    intro b
+    rw [← map_zsmul, ← sub_eq_zero, ← map_sub, j0]
+    simp
+  have H := fun k => ext2 (P := P) (j (1, 0)) x k a.1
+    (by intro n h; rw [← map_zsmul, j0] at h; simpa using h)
+    (by rw [← ha]; exact jt a)
+    (by
+      intro y
+      by_cases hy : del y = 0
+      · obtain ⟨b, rfl⟩ := (h2 y).1 hy
+        exact ⟨b.1, Or.inl (jt b)⟩
+      · obtain ⟨b, rfl⟩ := key x y hx hy
+        exact ⟨b.1, Or.inr (by rw [← jt b])⟩)
+    (by
+      intro n h
+      apply hx
+      rw [h2 x]
+      exact ⟨n • (1, 0), by rw [map_zsmul]; exact h.symm⟩)
+  constructor
+  · rintro ⟨k, hk⟩
+    exact (H k).1 hk
+  · rintro ⟨k, hk⟩
+    exact (H k).2 (by omega)
 
-theorem central (E : Type) [Group E] [TopologicalSpace E] [IsTopologicalGroup E] [ConnectedSpace E]
-      (D : Subgroup E) [hD : D.Normal] [DiscreteTopology D] : D ≤ Subgroup.center E := by
+lemma central (E : Type) [Group E] [TopologicalSpace E] [IsTopologicalGroup E]
+    [ConnectedSpace E] (D : Subgroup E) [hD : D.Normal] [DiscreteTopology D] :
+    D ≤ Subgroup.center E := by
   intro d hd
   rw [Subgroup.mem_center_iff]
-  intro g
-  let f : E → D := fun g => ⟨g * d * g⁻¹, hD.conj_mem d hd g⟩
-  have hf : Continuous f := by
-    refine Continuous.subtype_mk ?_ _
+  intro e
+  let φ : E → D := fun e => ⟨e * d * e⁻¹, hD.conj_mem d hd e⟩
+  have hφ : Continuous φ := by
+    apply Continuous.subtype_mk
     fun_prop
-  have h := PreconnectedSpace.constant (inferInstance : PreconnectedSpace E) hf (x := g) (y := 1)
-  have h' : g * d * g⁻¹ = 1 * d * 1⁻¹ := congrArg Subtype.val h
-  rw [one_mul, inv_one, mul_one] at h'
-  exact mul_inv_eq_iff_eq_mul.1 h'
+  have h := congrArg Subtype.val (PreconnectedSpace.constant inferInstance hφ (x := e) (y := 1))
+  simp only [φ, one_mul, inv_one, mul_one] at h
+  exact mul_inv_eq_iff_eq_mul.1 h
 
-end OMA.P309868
+end OMA_Helpers
 
-open OMA.P309868 in
-theorem OMA.solution : type_of% @OMA.S_mo_309868.main :=
-  ⟨p3, fun P5 P6 _ _ f6 g6 del f5 g5 h1 h2 h3 h4 h5 hi hk =>
-    ⟨p6 P6 f6 g6 del f5 h1 h2 h3 hi hk, p3 P5 f5 g5 h4 h5 hk⟩, tors, p1, central⟩
+open OMA_Helpers OMA.S_mo_309868 in
+theorem OMA.solution : type_of% @OMA.S_mo_309868.main := by
+  refine ⟨fun P _ f g h hg hu => quot f g (homZ f) h hg hu, ?_, split, ?_, ?_⟩
+  · intro P5 P6 _ _ f6 g6 del f5 g5 e1 e2 e3 e4 hg u6 u5
+    refine ⟨quot f6 g6 (hom6 f6) e1 (fun p => (e2 p).1 ?_) u6, quot f5 g5 (homZ f5) e4 hg u5⟩
+    obtain ⟨k, hk⟩ := u5
+    have h : f5 (del p) = 0 := (e3 _).2 ⟨p, rfl⟩
+    have h' := congrFun h k
+    rw [homZ] at h'
+    exact (mul_eq_zero.1 h').resolve_right hk.ne_zero
+  · intro N _ P _ i j del hi h1 h2 _ hc
+    exact pi1 N P i j del hi h1 h2 hc
+  · intro E _ _ _ _ D _ _
+    exact central E D

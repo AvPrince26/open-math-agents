@@ -1,41 +1,48 @@
 import OMAStatements.S_mo_303623
+import Mathlib
 
-open OMA.S_mo_303623
-
-private lemma normSq_units_pos (z : ℂˣ) : 0 < Complex.normSq (z : ℂ) :=
-  Complex.normSq_pos.mpr z.ne_zero
-
+open OMA.S_mo_303623 in
 theorem OMA.solution : type_of% @OMA.S_mo_303623.main := by
-  intro a b c z
-  rcases a with ⟨ba, za⟩
-  rcases b with ⟨bb, zb⟩
-  rcases c with ⟨bc, zc⟩
+  have hs : ∀ x : ℂˣ, Complex.normSq ((star x : ℂˣ) : ℂ) = Complex.normSq (x : ℂ) := by
+    intro x
+    rw [Units.coe_star]
+    exact Complex.normSq_conj _
+  have hp : ∀ x : ℂˣ, 0 < Complex.normSq (x : ℂ) := fun x => Complex.normSq_pos.mpr x.ne_zero
+  have hq : ∀ r : ℝ, 0 < r → ∃ x : ℂˣ, Complex.normSq (x : ℂ) = r := by
+    intro r hr
+    have h : ((Real.sqrt r : ℝ) : ℂ) ≠ 0 := by
+      exact_mod_cast (Real.sqrt_pos.mpr hr).ne'
+    refine ⟨Units.mk0 _ h, ?_⟩
+    rw [Units.val_mk0, Complex.normSq_ofReal, Real.mul_self_sqrt hr.le]
+  have hneg : ∀ x : ℂˣ, star (-x) = -star x := by
+    intro x
+    ext
+    simp
+  rintro ⟨a, x⟩ ⟨b, y⟩ ⟨c, w⟩ z
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · cases ba <;> cases bb <;> cases bc <;> apply Prod.ext <;>
-      first | rfl | (apply Units.ext; simp [WRmul, mul_assoc, mul_neg, neg_mul])
-  · cases ba <;> apply Prod.ext <;> first | rfl | (apply Units.ext; simp [WRmul, WRone])
-  · cases ba <;> apply Prod.ext <;> first | rfl | (apply Units.ext; simp [WRmul, WRone])
-  · cases ba <;> apply Prod.ext <;> first | rfl | (apply Units.ext; simp [WRmul, WRinv, WRone])
-  · cases ba <;> apply Prod.ext <;> first | rfl | (apply Units.ext; simp [WRmul, WRinv, WRone])
-  · apply Prod.ext <;> first | rfl | (apply Units.ext; simp [WRmul, jElem])
-  · apply Prod.ext <;> first | rfl | (apply Units.ext; simp [WRmul, WRinv, jElem])
-  · cases ba <;> cases bb <;>
-      simp [phi, WRmul, Complex.normSq_mul, Complex.normSq_neg, Complex.normSq_conj, mul_neg, neg_mul]
-  · cases ba <;> simp [phi] <;> exact (normSq_units_pos za).ne'
+  · cases a <;> cases b <;> cases c <;>
+      simp [WRmul, hneg, mul_assoc, mul_comm, mul_left_comm]
+  · cases a <;> simp [WRmul, WRone]
+  · cases a <;> simp [WRmul, WRone]
+  · cases a <;> simp [WRmul, WRone, WRinv, hneg]
+  · cases a <;> simp [WRmul, WRone, WRinv, hneg]
+  · simp [WRmul, jElem]
+  · simp [WRmul, jElem, WRinv]
+  · cases a <;> cases b <;> simp [WRmul, phi, hs, Complex.normSq_mul, Complex.normSq_neg]
+  · have := (hp x).ne'
+    cases a <;> simp [phi]
   · intro r hr
-    by_cases hpos : 0 < r
-    · let u : ℂ := Real.sqrt r
-      have hu : u ≠ 0 := by
-        simp [u, (Real.sqrt_pos.mpr hpos).ne']
-      refine ⟨(false, Units.mk0 u hu), ?_⟩
-      simp [phi, u, Complex.normSq_ofReal, Real.mul_self_sqrt hpos.le]
-    · have hneg : 0 < -r := by linarith [lt_of_le_of_ne (not_lt.mp hpos) hr]
-      let u : ℂ := Real.sqrt (-r)
-      have hu : u ≠ 0 := by
-        simp [u, (Real.sqrt_pos.mpr hneg).ne']
-      refine ⟨(true, Units.mk0 u hu), ?_⟩
-      simp [phi, u, Complex.normSq_ofReal, Real.mul_self_sqrt hneg.le]
-  · cases ba
+    rcases lt_or_gt_of_ne hr with h | h
+    · obtain ⟨u, hu⟩ := hq (-r) (by linarith)
+      exact ⟨(true, u), by simp [phi, hu]⟩
+    · obtain ⟨u, hu⟩ := hq r h
+      exact ⟨(false, u), by simp [phi, hu]⟩
+  · have := hp x
+    cases a
     · simp [phi]
-    · simp [phi]
-      linarith [normSq_units_pos za]
+    · simp only [phi, if_true]
+      constructor
+      · intro h
+        linarith
+      · rintro ⟨h, _⟩
+        cases h

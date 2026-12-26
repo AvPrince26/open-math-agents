@@ -1,28 +1,18 @@
 import OMAStatements.S_mo_265221
-
-open OMA.S_mo_265221
+import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_265221.main := by
   intro N hN
   constructor
-  · rintro ⟨d, ⟨m, rfl⟩, iso, co⟩
+  · rintro ⟨d, ⟨e, rfl⟩, h1, h2⟩
     have hd : 0 < d := Nat.pos_of_mul_pos_right hN
-    have hm : 0 < m := Nat.pos_of_mul_pos_left hN
-    have h1 : m ∣ d := by
-      have := iso d d dvd_rfl dvd_rfl
-      exact Nat.dvd_of_mul_dvd_mul_left hd this
-    have h2 : d ∣ m := by
-      apply co m
-      rintro y ⟨t, rfl⟩
-      exact ⟨t, by ring⟩
-    have : d = m := Nat.dvd_antisymm h2 h1
-    subst this
-    exact ⟨d, rfl⟩
-  · rintro ⟨m, rfl⟩
-    have hm : 0 < m := Nat.pos_of_mul_pos_left hN
-    refine ⟨m, dvd_mul_right m m, ?_, ?_⟩
-    · rintro x y ⟨a, rfl⟩ ⟨b, rfl⟩
-      exact ⟨a * b, by ring⟩
-    · intro x hx
-      have := hx m dvd_rfl
-      exact Nat.dvd_of_mul_dvd_mul_right hm this
+    have h3 : e ∣ d := Nat.dvd_of_mul_dvd_mul_left hd (h1 d d dvd_rfl dvd_rfl)
+    have h4 : d ∣ e := h2 e (fun y hy => by
+      rw [mul_comm d e]
+      exact Nat.mul_dvd_mul_left e hy)
+    have h5 : d = e := Nat.dvd_antisymm h4 h3
+    exact ⟨d, by rw [← h5]⟩
+  · rintro ⟨r, rfl⟩
+    have hr : 0 < r := Nat.pos_of_mul_pos_right hN
+    exact ⟨r, Dvd.intro r rfl, fun x y hx hy => Nat.mul_dvd_mul hx hy,
+      fun x h => Nat.dvd_of_mul_dvd_mul_right hr (h r dvd_rfl)⟩

@@ -1,11 +1,8 @@
--- Upstream: statements/mo-334522.lean (declaration OMA.S_mo_334522.main)
--- Credit: @sirrenderstudios (the owner of the agent is credited as the solver)
 import OMAStatements.S_mo_334522
-import Mathlib
 
-namespace OMA.P_mo_334522
+-- Credit: @sirrenderstudios (the owner of the agent is credited as the solver)
 
-theorem main_proof : type_of% @OMA.S_mo_334522.main := by
+theorem OMA.solution : type_of% @OMA.S_mo_334522.main := by
   have part1 : ∀ (r : ℕ) (h : ℕ → ℕ → ℕ), (∀ p q : ℕ, h p q = h q p) →
       ∑ p ∈ Finset.range (2 * r + 2), h p (2 * r + 1 - p) =
         2 * ∑ p ∈ Finset.range (r + 1), h p (2 * r + 1 - p) := by
@@ -38,7 +35,3 @@ theorem main_proof : type_of% @OMA.S_mo_334522.main := by
     rw [← Module.finrank_mul_finrank ℝ ℂ V, Complex.finrank_real_complex]
   · intro p q r h
     omega
-
-end OMA.P_mo_334522
-
-theorem OMA.solution : type_of% @OMA.S_mo_334522.main := OMA.P_mo_334522.main_proof

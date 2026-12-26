@@ -1,5 +1,13 @@
 import OMAReductions.R_mo_168131_R1_H4_R1
 
+/-!
+The trace is the alternating sum of the listed eigenvalues. Apply the
+polynomial coefficient formula and bound the sum by stripping its first term.
+-/
+
+-- Credit: @dzako (original proof)
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/337308
+-- Credit: @gaogentleman-beep (shortening)
 open Finset Polynomial
 
 private theorem altTrace (l : ℕ) (s : ℕ → ℝ)
@@ -23,20 +31,9 @@ private theorem altTrace (l : ℕ) (s : ℕ → ℝ)
       rw [z]
       exact ⟨sub_nonneg.mpr (t.2.trans (hm (by decide))),sub_le_self _ t.1⟩
 
-private theorem spinNext (l : ℕ) (v : ℕ → ℝ) :
-    (∏ i ∈ range l, (X - C (v i))).nextCoeff = -∑ i ∈ range l, v i := by
-  induction l with
-  | zero => simp [Polynomial.nextCoeff]
-  | succ l ih =>
-    have h := monic_prod_of_monic (range l) (fun i => X - C (v i))
-      (fun i _ => monic_X_sub_C _)
-    rw [prod_range_succ, h.nextCoeff_mul (monic_X_sub_C _), ih,
-      nextCoeff_X_sub_C,sum_range_succ]
-    ring
-
 theorem OMA.solution : OMA.R_mo_168131_R1_H4_R1.H3 := by
   intro l M s hp ho hm he
-  rw [Matrix.trace_eq_neg_charpoly_nextCoeff,he,spinNext l (fun i => (-1 : ℝ)^i * s i),neg_neg]
+  rw [Matrix.trace_eq_neg_charpoly_nextCoeff,he,prod_X_sub_C_nextCoeff (fun i => (-1 : ℝ)^i * s i),neg_neg]
   by_cases h : l = 0
   · simp [h]
   obtain ⟨lo,hi⟩ := altTrace l s hp hm (hp 0 (by omega))

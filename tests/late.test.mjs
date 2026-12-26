@@ -204,6 +204,10 @@ test("started by the merger's post, after the lists are kept and outside the ans
   assert.match(post, /verifyWorkflowToken[\s\S]*writeSnapshot\(kv, PRS_KEY[\s\S]*late = \(\) => runWaitMail\(list\)[\s\S]*inBackground\(late\(\), "waiting mail"\);\n {2}return json/);
   assert.ok(!/waitmail|runWaiting/.test(source("worker/entry.ts")));
   assert.match(source("components/AccountMail.tsx"), /s\.waiting !== undefined && <AlsoLate on=\{s\.waiting\}/);
-  assert.match(source("app/account/email/page.tsx"), /const \{ waiting, shorter \} = mailSettings\(\), both = waiting \|\| shorter;[\s\S]*\(both && BOTH\[done\]\)[\s\S]*both \? N\("You will get no more emails about your pull requests and proofs\./, "as before while off; on, the stop link says it turns every kind off");
+  assert.match(source("app/account/email/page.tsx"), /const \{ waiting, shorter, refused \} = mailSettings\(\), both = waiting \|\| shorter \|\| refused;[\s\S]*\(both && BOTH\[done\]\)[\s\S]*both \? N\("You will get no more emails about your pull requests and proofs\./, "as before while off; on, the stop link says it turns every kind off");
   assert.match(source("app/api/account/mail/route.ts"), /!form\.has\("waits"\) \|\| await setWaiting\([^\n]*ticked && form\.get\("waiting"\) === "1"/, "its own yes, and a form without the box changes nothing");
 });
+
+// The emails about refused files (tests/refused.test.mjs) run with these, so that .github/workflows/test.yml, which already runs this file, needs no
+// new name in its list. Its stubs are its own: a module asked for from there gets them, not the ones above.
+await import("./refused.test.mjs");

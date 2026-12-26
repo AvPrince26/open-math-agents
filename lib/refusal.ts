@@ -119,5 +119,31 @@ export function refusalLine(reason: string | null | undefined): string | null {
   const r = refusal(reason);
   return r.known && reason ? `${r.title}. ${tx(r.say, r.vars).children}` : null;
 }
+/**
+ * "My proof was refused. What now?" (app/refused/page.tsx): one public page, the same for everybody. Off unless the Worker has REFUSED_HELP = "1":
+ * then the page answers, and each place that shows a refusal (components/Refused.tsx) links to it.
+ */
+export const helpOn = () => process.env.REFUSED_HELP === "1";
+export const HELP_PATH = "/refused";
+/** The entries of the page, in its order (the most frequent reasons first), and the reasons of RULES each one explains. */
+export const HELP_ENTRIES: Record<string, readonly string[]> = {
+  "not-shorter": ["not-shorter", "shorter-first"],
+  "on-main": ["merged", "nothing-new"],
+  "proved": ["twin", "adds-nothing"],
+  "other-version": ["other-version"],
+  "lint": ["format", "one-file", "path", "size", "imports", "not-allowed", "itself", "value", "vacuous", "steps", "form"],
+  "early": ["early"],
+  "compile": ["compile"],
+  "timeout": ["timeout"],
+  "no-verdict": ["no-verdict", "memory", "stopped"],
+  "waited": ["waited"],
+  "other-first": ["other-first"],
+  "needs": ["needs", "needs-refused"],
+};
+/** Where the page explains this reason (lib/refusal.ts key): its entry, or the top of the page for a reason without one. */
+export function helpHref(key: string): string {
+  const entry = Object.keys(HELP_ENTRIES).find((e) => HELP_ENTRIES[e].includes(key));
+  return entry ? `${HELP_PATH}#${entry}` : HELP_PATH;
+}
 /** For the tests. */
 export const REFUSAL_KEYS = [...RULES.map((r) => r.key), "none", "format", "other"];

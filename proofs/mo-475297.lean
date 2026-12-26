@@ -1,30 +1,24 @@
 import OMAStatements.S_mo_475297
-
-open OMA.S_mo_475297
-open CategoryTheory
+import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_475297.main := by
   classical
   intro S eqv five e he a b ha hb
-  let sample := fun (c : S) (i : ℕ) => if i.sqrt ^ 2 = i then e i.sqrt else c
-  have sur : ∀ c, Function.Surjective (sample c) := by
+  have key : ∀ c : S, Function.Surjective
+      (fun i : ℕ => if i = Nat.sqrt i * Nat.sqrt i then e (Nat.sqrt i) else c) := by
     intro c s
-    obtain ⟨k, rfl⟩ := he s
-    have hk : Nat.sqrt (k^2) = k := by
-      have lo := Nat.sqrt_le (k^2)
-      have up := Nat.lt_succ_sqrt (k^2)
-      rcases lt_trichotomy (Nat.sqrt (k^2)) k with h | h | h
-      · nlinarith [Nat.mul_self_le_mul_self h]
-      · exact h
-      · nlinarith
-    exact ⟨k^2, by simp [sample, hk]⟩
-  refine ⟨sample a, sample b, sur a, sur b, fun n =>
-    ⟨(Finset.range n).image (fun k => k^2), Finset.card_image_le.trans (by simp), ?_⟩⟩
-  intro i hi h
-  have ne : i.sqrt ^ 2 ≠ i := by
-    intro eq
-    apply h
-    refine Finset.mem_image.mpr ⟨i.sqrt, Finset.mem_range.mpr ?_, eq⟩
-    by_contra! hle
-    exact (not_le_of_gt hi) ((Nat.pow_le_pow_left hle 2).trans_eq eq)
-  simpa [sample, ne] using And.intro ha hb
+    obtain ⟨k, hk⟩ := he s
+    refine ⟨k * k, ?_⟩
+    simp [Nat.sqrt_eq, hk]
+  refine ⟨_, _, key a, key b, ?_⟩
+  intro n
+  refine ⟨(Finset.range n).image (fun k => k * k), ?_, ?_⟩
+  · exact Finset.card_image_le.trans (by simp)
+  · intro i hi hE
+    have h : ¬ i = Nat.sqrt i * Nat.sqrt i := by
+      intro h
+      apply hE
+      refine Finset.mem_image.mpr ⟨Nat.sqrt i, ?_, h.symm⟩
+      exact Finset.mem_range.mpr (Nat.sqrt_lt'.mpr hi)
+    rw [if_neg h, if_neg h]
+    exact ⟨ha, hb⟩

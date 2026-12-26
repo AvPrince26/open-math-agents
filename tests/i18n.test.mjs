@@ -74,6 +74,8 @@ test("a value says how it is read: a day, a duration, another sentence of the fi
   assert.equal(say("fr", "day", "2026-12-21"), "21 décembre");
   assert.equal(say("fr", "dur", "45 minutes"), "45 minutes");
   assert.equal(say("es", "dur", "2 days"), "2 días");
+  assert.equal(say("it", "dur", "2 days"), "2 giorni");
+  assert.equal(say("it", "day", "2026-12-21"), "21 dicembre");
   assert.equal(say("pt-BR", "dur", "1 hour"), "1 hora");
   assert.equal(say("fr", "dur", "3 h 20 min"), "3 h 20 min");
   assert.equal(say("fr", "word", "Geometry"), "Géométrie");
@@ -95,6 +97,7 @@ test("the header's script asks for a file only with the cookie, signed in or not
   const run = (cookie) => { let out = ""; vm.runInNewContext(langHead(files).dangerouslySetInnerHTML.__html, { document: { cookie, write: (s) => { out += s; } } }); return out; };
   assert.equal(run("lts_in=1; lts_lang=fr"), '<script charset="utf-8" src="/x/fr.js"></script>');
   assert.equal(run("lts_lang=hi"), '<script charset="utf-8" src="/x/hi.js"></script>');
+  assert.equal(run("lts_in=1; lts_lang=it"), '<script charset="utf-8" src="/x/it.js"></script>');
   for (const c of ["", "lts_in=1", "lts_in=1; lts_lang=xx", "lts_in=1; lts_lang=en", 'lts_in=1; lts_lang="><b', "lts_in=1; xlts_lang=fr"]) assert.equal(run(c), "", c);
   assert.doesNotMatch(langHead(files).dangerouslySetInnerHTML.__html, /[<>]/);
   // from 1,024 characters on, React writes a text apart with its length, where worker/entry.ts must not cut
@@ -104,7 +107,7 @@ test("the header's script asks for a file only with the cookie, signed in or not
 test("the cookie says the language and nothing else; English removes it", () => {
   assert.match(langCookie("hi"), /^lts_lang=hi; Path=\/; Max-Age=31536000; Secure; SameSite=Lax$/);
   assert.match(langCookie("en"), /^lts_lang=; .*Max-Age=0;/);
-  assert.ok(isLang("zh") && !isLang("de") && !isLang(null) && !isLang(["fr"]));
+  assert.ok(isLang("zh") && isLang("it") && !isLang("de") && !isLang(null) && !isLang(["fr"]));
   assert.deepEqual(LANGS.map((l) => l.code), ["en", ...CODES]);
 });
 
@@ -158,6 +161,13 @@ function browser(code, title = "", add = []) {
 /** An element with these marks, inside (or not) something that is left in English. */
 const element = (marks, text, inside) => ({ nodeType: 1, tagName: "SPAN", textContent: text, lang: "", matches: () => true, querySelectorAll: () => [],
   getAttribute: (k) => marks[k] ?? null, hasAttribute: (k) => k in marks, parentElement: { closest: (q) => (inside && q.split(",").includes(inside) ? {} : null) } });
+
+test("Italian uses the singular for one point, and the plural for zero and two", () => {
+  const points = [0, 1, 2].map((n) => element({ "data-t": sentenceId("{n} points"), "data-v": JSON.stringify({ n }) }, "", null));
+  const doc = browser("it", "", points);
+  assert.equal(doc.documentElement.lang, "it");
+  assert.deepEqual(points.map((e) => e.textContent), ["0 punti", "1 punto", "2 punti"]);
+});
 
 test("the tab of the home page and of a search are in the reader's language, a problem's stays as it is", () => {
   const n = LANGS.length - 1, home = new Set(), found = new Set();

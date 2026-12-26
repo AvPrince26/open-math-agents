@@ -1,119 +1,83 @@
 import OMAStatements.S_mo_309944
+import Mathlib
 
-open OMA.S_mo_309944
 open unitInterval Filter Topology
 
+namespace OMA_Helpers
+
+noncomputable def st {X : Type*} [DecidableEq X] (F : ℕ → Finset X → X) : ℕ → Finset X
+  | 0 => ∅
+  | n + 1 => insert (F n (st F n)) (st F n)
+
+lemma exists_inj {X : Type*} (U : ℕ → Set X) (hU : ∀ n, (U n).Infinite) :
+    ∃ m : ℕ → X, Function.Injective m ∧ ∀ n, m n ∈ U n := by
+  classical
+  have h : ∀ n (s : Finset X), ∃ x, x ∈ U n ∧ x ∉ s := fun n s => by
+    obtain ⟨x, hx, hs⟩ := (hU n).exists_notMem_finset s
+    exact ⟨x, hx, hs⟩
+  choose F hF hF' using h
+  have hmono : Monotone (st F) := monotone_nat_of_le_succ fun n => by
+    simp only [st]
+    exact Finset.subset_insert _ _
+  have key : ∀ i j, i < j → F i (st F i) ≠ F j (st F j) := fun i j hij he => by
+    have h1 : F i (st F i) ∈ st F (i + 1) := by
+      simp only [st]
+      exact Finset.mem_insert_self _ _
+    exact hF' j (st F j) (he ▸ hmono (Nat.succ_le_of_lt hij) h1)
+  refine ⟨fun n => F n (st F n), fun i j he => ?_, fun n => hF _ _⟩
+  rcases lt_trichotomy i j with h | h | h
+  · exact absurd he (key i j h)
+  · exact h
+  · exact absurd he.symm (key j i h)
+
+end OMA_Helpers
+
 theorem OMA.solution : type_of% @OMA.S_mo_309944.main := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro g
-    obtain ⟨lim, φ, hφ, h⟩ := CompactSpace.tendsto_subseq g
-    exact ⟨φ, hφ, lim, fun k => (tendsto_pi_nhds.mp h) k⟩
-  · have hb : ∀ n k : ℕ, (1 / 2 + ((k : ℝ) + 1) / (2 * ((k : ℝ) + 2) * ((n : ℝ) + 1))) ∈ Set.Icc (0 : ℝ) 1 := by
-      intro n k
-      have h1 : ((k : ℝ) + 1) / (2 * ((k : ℝ) + 2) * ((n : ℝ) + 1)) ≤ 1 / 2 := by
-        rw [div_le_iff₀ (by positivity)]
-        have : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-        have : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-        nlinarith
-      have h2 : 0 ≤ ((k : ℝ) + 1) / (2 * ((k : ℝ) + 2) * ((n : ℝ) + 1)) := by positivity
-      constructor <;> linarith
-    let h : I := ⟨1 / 2, by norm_num, by norm_num⟩
-    refine ⟨fun n k => (⟨_, hb n k⟩, h), ?_, (h, h), fun k => ?_⟩
-    · intro n a b hab
-      have e := congrArg (fun p : Square => (p.1 : ℝ)) hab
-      simp only [add_right_inj] at e
-      rw [div_eq_div_iff (by positivity) (by positivity)] at e
-      have : ((n : ℝ) + 1) * ((a : ℝ) - b) = 0 := by linear_combination e / 2
-      rcases mul_eq_zero.mp this with h0 | h0
-      · exact absurd h0 (by positivity)
-      · exact_mod_cast (sub_eq_zero.mp h0)
+  refine ⟨fun g => ?_, ?_, ?_, ?_⟩
+  · obtain ⟨a, φ, hφ, h⟩ := CompactSpace.tendsto_subseq g
+    exact ⟨φ, hφ, a, fun k => (tendsto_pi_nhds.1 h) k⟩
+  · have hm : ∀ n : ℕ, (1 / ((n : ℝ) + 1)) ∈ Set.Icc (0 : ℝ) 1 := fun n =>
+      ⟨by positivity, by
+        rw [div_le_one (by positivity)]
+        linarith [Nat.cast_nonneg (α := ℝ) n]⟩
+    refine ⟨fun n k => (⟨1 / (((n + k : ℕ) : ℝ) + 1), hm _⟩, 0), fun n i j h => ?_, (0, 0),
+      fun k => ?_⟩
+    · have h1 := congrArg (fun p : I × I => (p.1 : ℝ)) h
+      simp only [one_div, inv_inj, add_left_inj, Nat.cast_inj] at h1
+      omega
     · refine Tendsto.prodMk_nhds ?_ tendsto_const_nhds
       rw [tendsto_subtype_rng]
-      have := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul
-        (((k : ℝ) + 1) / (2 * ((k : ℝ) + 2)))
-      have := this.const_add (1 / 2)
-      rw [mul_zero, add_zero] at this
-      refine this.congr (fun n => ?_)
-      show _ = 1 / 2 + ((k : ℝ) + 1) / (2 * ((k : ℝ) + 2) * ((n : ℝ) + 1))
-      rw [div_mul_div_comm, mul_one]
-  · rintro m C hC hp ⟨a, ha, b, hb, ha0, hb1⟩
-    have hc : (Set.image (fun p : Square => (p.1 : ℝ)) C).Countable :=
+      exact (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).comp (tendsto_add_atTop_nat k)
+  · rintro m C hC hp ⟨a, ha, b, hb, h0, h1⟩
+    have hc : ((fun p : I × I => (p.1 : ℝ)) '' C).Countable :=
       ((Set.countable_range m).mono hC).image _
-    have hpc := hp.image (fun p : Square => (p.1 : ℝ)) (by fun_prop)
-    have hsub : Set.Icc (0 : ℝ) 1 ⊆ Set.image (fun p : Square => (p.1 : ℝ)) C := by
-      apply hpc.Icc_subset
-      · exact ⟨a, ha, by simp [ha0]⟩
-      · exact ⟨b, hb, by simp [hb1]⟩
-    have := Cardinal.Real.Icc_countable_iff.mp (hc.mono hsub)
-    norm_num at this
-  · have line : ∀ c : ℝ, Dense ((fun x : I => (x : ℝ)) ⁻¹' Set.range (fun q : ℚ => (q : ℝ) + c)) := by
-      intro c x
-      have d : Dense (Set.range (fun q : ℚ => (q : ℝ) + c)) :=
-        (Homeomorph.addRight c).surjective.denseRange.comp Rat.denseRange_cast
-          (Homeomorph.addRight c).continuous
-      rw [closure_subtype]
-      have h1 : Set.Ioo (0 : ℝ) 1 ∩ Set.range (fun q : ℚ => (q : ℝ) + c) ⊆
-          (fun x : I => (x : ℝ)) '' ((fun x : I => (x : ℝ)) ⁻¹' Set.range (fun q : ℚ => (q : ℝ) + c)) := by
-        rintro y ⟨hy, hr⟩
-        exact ⟨⟨y, hy.1.le, hy.2.le⟩, hr, rfl⟩
-      have h2 := closure_mono (d.open_subset_closure_inter (isOpen_Ioo (a := (0 : ℝ)) (b := 1)))
-      rw [closure_closure, closure_Ioo zero_ne_one] at h2
-      exact closure_mono h1 (h2 x.2)
-    have cnt : ∀ c : ℝ, ((fun x : I => (x : ℝ)) ⁻¹' Set.range (fun q : ℚ => (q : ℝ) + c)).Countable :=
-      fun c => (Set.countable_range _).preimage Subtype.val_injective
-    obtain ⟨E, hEc, hEd⟩ := TopologicalSpace.exists_countable_dense I
-    set D : ℝ → Set Square := fun c =>
-      ((fun x : I => (x : ℝ)) ⁻¹' Set.range (fun q : ℚ => (q : ℝ) + c)) ×ˢ E with hD
-    have Dd : ∀ c, Dense (D c) := fun c => (line c).prod hEd
-    have Dc : ∀ c, (D c).Countable := fun c => (cnt c).prod hEc
-    have Di : ∀ c, (D c).Infinite := by
-      intro c hf
-      have : D c = Set.univ := by
-        rw [← hf.isClosed.closure_eq]; exact (Dd c).closure_eq
-      rw [this] at hf
-      have : Infinite I := Set.Infinite.to_subtype (Set.Icc_infinite zero_lt_one)
-      exact Set.infinite_univ hf
-    have dis : Disjoint (D 0) (D (Real.sqrt 2)) := by
-      rw [Set.disjoint_left]
-      rintro p ⟨⟨q, hq⟩, _⟩ ⟨⟨r, hr⟩, _⟩
-      apply irrational_sqrt_two
-      refine ⟨q - r, ?_⟩
-      simp only at hq hr
-      push_cast
-      linarith
-    have en : ∀ c, ∃ e : ℕ → Square, Function.Injective e ∧ Set.range e = D c := by
-      intro c
-      have : Countable (D c) := (Dc c).to_subtype
-      have : Infinite (D c) := (Di c).to_subtype
-      obtain ⟨d⟩ := nonempty_denumerable (D c)
-      refine ⟨fun n => ((Denumerable.eqv (D c)).symm n : Square),
-        Subtype.val_injective.comp (Denumerable.eqv (D c)).symm.injective, ?_⟩
-      rw [show (fun n => ((Denumerable.eqv (D c)).symm n : Square))
-          = Subtype.val ∘ (Denumerable.eqv (D c)).symm from rfl,
-        (Denumerable.eqv (D c)).symm.surjective.range_comp, Subtype.range_coe]
-    obtain ⟨e, ei, er⟩ := en 0
-    obtain ⟨f, fi, fr⟩ := en (Real.sqrt 2)
-    set m : ℕ → Square := fun n => if n % 2 = 0 then e (n / 2) else f (n / 2) with hm
-    have m0 : ∀ k, m (2 * k) = e k := by
-      intro k
-      have h1 : 2 * k % 2 = 0 := by omega
-      have h2 : 2 * k / 2 = k := by omega
-      simp only [hm, h1, h2, if_true]
-    have m1 : ∀ k, m (2 * k + 1) = f k := by
-      intro k
-      have h1 : (2 * k + 1) % 2 = 1 := by omega
-      have h2 : (2 * k + 1) / 2 = k := by omega
-      simp only [hm, h1, h2, one_ne_zero, if_false]
-    have ne : ∀ i j, e i ≠ f j := by
-      intro i j h
-      exact Set.disjoint_left.mp dis (er ▸ Set.mem_range_self i) (h ▸ fr ▸ Set.mem_range_self j)
-    refine ⟨m, ?_, ?_, ?_⟩
-    · intro a b h
-      rcases Nat.even_or_odd' a with ⟨i, rfl | rfl⟩ <;>
-        rcases Nat.even_or_odd' b with ⟨j, rfl | rfl⟩ <;> simp only [m0, m1] at h
-      · rw [ei h]
-      · exact absurd h (ne _ _)
-      · exact absurd h.symm (ne _ _)
-      · rw [fi h]
-    · simp only [m0, er]; exact (Dd 0).closure_eq
-    · simp only [m1, fr]; exact (Dd _).closure_eq
+    have hq := hp.image (fun p : I × I => (p.1 : ℝ)) (by fun_prop)
+    have hs := hq.Icc_subset (Set.mem_image_of_mem _ ha) (Set.mem_image_of_mem _ hb)
+    have h2 := Cardinal.le_aleph0_iff_set_countable.2 (hc.mono hs)
+    simp only [h0, h1] at h2
+    rw [Cardinal.mk_Icc_real (by norm_num)] at h2
+    exact absurd h2 (not_le.2 Cardinal.aleph0_lt_continuum)
+  · obtain ⟨b, hbc, hbe, hb⟩ := TopologicalSpace.exists_countable_basis (I × I)
+    have hbn : b.Nonempty := by
+      obtain ⟨o, ho, _⟩ := hb.exists_subset_of_mem_open (Set.mem_univ ((0, 0) : I × I)) isOpen_univ
+      exact ⟨o, ho⟩
+    obtain ⟨U, hU⟩ := hbc.exists_eq_range hbn
+    have hinf : ∀ n, (U n).Infinite := fun n => by
+      have hn : U n ∈ b := hU ▸ Set.mem_range_self n
+      have hne : (U n).Nonempty := Set.nonempty_iff_ne_empty.2 fun h => hbe (h ▸ hn)
+      obtain ⟨x, hx⟩ := hne
+      exact infinite_of_mem_nhds x ((hb.isOpen hn).mem_nhds hx)
+    obtain ⟨m, hm, hmU⟩ := OMA_Helpers.exists_inj (fun n => U (n / 2)) fun n => hinf _
+    refine ⟨m, hm, ?_, ?_⟩
+    · refine Dense.closure_eq (hb.dense_iff.2 fun o ho _ => ?_)
+      rw [hU] at ho
+      obtain ⟨n, rfl⟩ := ho
+      refine ⟨m (2 * n), ?_, n, rfl⟩
+      have := hmU (2 * n)
+      rwa [show 2 * n / 2 = n by omega] at this
+    · refine Dense.closure_eq (hb.dense_iff.2 fun o ho _ => ?_)
+      rw [hU] at ho
+      obtain ⟨n, rfl⟩ := ho
+      refine ⟨m (2 * n + 1), ?_, n, rfl⟩
+      have := hmU (2 * n + 1)
+      rwa [show (2 * n + 1) / 2 = n by omega] at this

@@ -1,18 +1,21 @@
 import OMAStatements.S_mo_397598
-import Mathlib
+
+open OMA.S_mo_397598
 
 theorem OMA.solution : type_of% @OMA.S_mo_397598.main := by
-  intro G _ _ c h
-  refine ⟨fun x y => ?_, fun b x => ?_⟩
-  · have h1 : ∑ z, (c x y + c (x+y) z) = ∑ z, (c y z + c x (y+z)) :=
-      Finset.sum_congr rfl fun z _ => h x y z
-    have h2 : ∑ z, c x (y+z) = ∑ z, c x z :=
-      Equiv.sum_comp (Equiv.addLeft y) (fun z => c x z)
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h1
-    simp only [OMA.S_mo_397598.row]
+  intro G inst fin c hc
+  have shift (f : G → ℤ) (x : G) : ∑ z, f (x+z) = ∑ z, f z :=
+    Equiv.sum_comp (Equiv.addLeft x) f
+  constructor
+  · intro x y
+    have h : ∑ z : G, (c x y + c (x+y) z) = ∑ z : G, (c y z + c x (y+z)) :=
+      Finset.sum_congr rfl fun z _ => hc x y z
+    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+      nsmul_eq_mul, shift (c x) y] at h
+    unfold row
     linarith
-  · have h2 : ∑ z, b (x+z) = ∑ z, b z :=
-      Equiv.sum_comp (Equiv.addLeft x) (fun z => b z)
-    simp only [OMA.S_mo_397598.row, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    linarith
+  · intro b x
+    unfold row
+    simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
+      Finset.card_univ, nsmul_eq_mul, shift b x]
+    ring

@@ -103,9 +103,9 @@ cat > "$fx/api-bin/curl" <<'PYCURL'
 #!/usr/bin/env python3
 import io, json, os, re, runpy, subprocess, sys, time
 from pathlib import Path
-from unittest.mock import patch
 args = sys.argv[1:]
 if args and args[-1] == 'https://mirror.mock.test/api/queue':
+    from unittest.mock import patch
     raw = sys.stdin.buffer.read()
     with patch.dict(os.environ, {'MOCK_SITE': os.environ['MOCK_SITE'], 'MOCK_PORT_FILE': ''}), \
          patch.object(sys, 'argv', ['mock_site.py', '0']), \

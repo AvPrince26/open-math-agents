@@ -1,94 +1,68 @@
 import OMAStatements.S_mo_320058
-import Mathlib
-
-namespace OMA.S_mo_320058
-
-open MvPolynomial
-
-lemma euler_ne_zero (k : ℕ) : euler k ≠ 0 :=
-  Finset.prod_ne_zero_iff.mpr fun i _ => X_ne_zero i
-
-lemma euler_hom (k : ℕ) : (euler k).IsHomogeneous k := by
-  have := IsHomogeneous.prod (Finset.univ : Finset (Fin k)) (fun i => (X i : H k)) (fun _ => 1)
-    (fun i _ => isHomogeneous_X _ i)
-  simpa [euler] using this
-
-lemma esymm_hom (k i : ℕ) : (esymm (Fin k) (ZMod 2) i).IsHomogeneous i := by
-  refine IsHomogeneous.sum _ _ _ fun t ht => ?_
-  have := IsHomogeneous.prod t (fun i => (X i : H k)) (fun _ => 1)
-    (fun i _ => isHomogeneous_X _ i)
-  simpa [(Finset.mem_powersetCard.mp ht).2] using this
-
-lemma totalSq_euler (k : ℕ) :
-    totalSq k (euler k) = ∑ j ∈ Finset.range (k + 1), euler k * esymm (Fin k) (ZMod 2) j := by
-  have h1 : totalSq k (euler k) = euler k * ∏ i : Fin k, (1 + X i : H k) := by
-    rw [euler, map_prod, ← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    simp only [totalSq, aeval_X]
-    ring
-  rw [h1, Finset.prod_one_add, Finset.sum_powerset, ← Finset.mul_sum]
-  simp [esymm]
-
-lemma sq_euler (k j : ℕ) :
-    sq k k j (euler k) = if j ≤ k then euler k * esymm (Fin k) (ZMod 2) j else 0 := by
-  have hh : ∀ i, (euler k * esymm (Fin k) (ZMod 2) i).IsHomogeneous (k + i) := fun i =>
-    (euler_hom k).mul (esymm_hom k i)
-  rw [sq, totalSq_euler, map_sum]
-  have : ∀ i ∈ Finset.range (k + 1),
-      homogeneousComponent (k + j) (euler k * esymm (Fin k) (ZMod 2) i) =
-        if i = j then euler k * esymm (Fin k) (ZMod 2) j else 0 := by
-    intro i _
-    rw [homogeneousComponent_of_mem (hh i)]
-    by_cases h : i = j
-    · subst h; simp
-    · rw [if_neg h, if_neg (by omega)]
-  rw [Finset.sum_congr rfl this, Finset.sum_ite_eq']
-  simp
-
-lemma wEuler_eq (k j : ℕ) (h : j ≤ k) : wEuler k j = esymm (Fin k) (ZMod 2) j := by
-  rw [wEuler, twistedEuler, Finset.prod_X_add_C_coeff _ _ (by simp)]
-  simp only [Finset.card_univ, Fintype.card_fin, esymm]
-  rw [Nat.sub_sub_self h]
-
-lemma twisted_natDegree (k : ℕ) : (twistedEuler k).natDegree = k := by
-  rw [twistedEuler, Polynomial.natDegree_prod_of_monic _ _
-    (fun i _ => Polynomial.monic_X_add_C _)]
-  simp
-
-end OMA.S_mo_320058
-
-open MvPolynomial OMA.S_mo_320058 in
+-- ID: mo-320058
+-- UTC: 2026-12-25T11:06:40Z
+-- SHA: 9a623f9a7cc7bac9b732ea8d383610a781163ce7
+-- Model: GPT-6
+open OMA.S_mo_320058
+open MvPolynomial Finset
+set_option maxHeartbeats 800000 in
 theorem OMA.solution : type_of% @OMA.S_mo_320058.main := by
+  classical
   intro k
-  refine ⟨?_, fun j h => wEuler_eq k j h, ?_, ?_, ?_⟩
-  · intro j h w
-    rw [IsThomClass, sq_euler, if_pos h, wEuler_eq k j h]
-    exact ⟨fun e => (mul_left_cancel₀ (euler_ne_zero k) e).symm, fun e => by rw [e]⟩
-  · intro j h
-    rw [sq_euler, if_neg (by omega)]
-  · have h1 : twistedEuler k = ∑ j ∈ Finset.range (k + 1),
-        Polynomial.C (esymm (Fin k) (ZMod 2) j) * Polynomial.X ^ (k - j) := by
-      conv_lhs => rw [(twistedEuler k).as_sum_range_C_mul_X_pow, twisted_natDegree]
-      rw [← Finset.sum_range_reflect]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      have hj' : j ≤ k := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
-      have e : k + 1 - 1 - j = k - j := by omega
-      rw [e, ← wEuler_eq k j hj', wEuler]
-    rw [h1, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j hj => ?_
-    have hj' : j ≤ k := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
-    rw [sq_euler, if_pos hj', Polynomial.C_mul, mul_assoc]
-  · intro S j hj hS
-    rw [wEuler_eq k j hj, esymm, map_sum]
-    refine Finset.sum_eq_zero fun t ht => ?_
-    have htc : t.card = j := (Finset.mem_powersetCard.mp ht).2
-    have : ∃ i ∈ t, i ∈ S := by
-      by_contra hc
-      push Not at hc
-      have hd : Disjoint t S := Finset.disjoint_left.mpr hc
-      have := Finset.card_le_univ (t ∪ S)
-      rw [Finset.card_union_of_disjoint hd, Fintype.card_fin] at this
-      omega
-    obtain ⟨i, hi, hiS⟩ := this
+  let E := esymm (Fin k) (ZMod 2)
+  have tw : twistedEuler k = ∑ j ∈ range (k+1),
+      Polynomial.C (E j) * Polynomial.X ^ (k-j) := by
+    simpa only [E, twistedEuler, Fintype.card_fin] using prod_C_add_X_eq_sum_esymm (ZMod 2) (Fin k)
+  have we (j : ℕ) (hj : j ≤ k) : wEuler k j = E j := by
+    simpa only [E, wEuler, twistedEuler, Fintype.card_fin, Nat.sub_sub_self hj] using
+      prod_X_add_C_coeff (ZMod 2) (Fin k) (k-j) (by simp)
+  have es : (∏ i : Fin k, (1 + (X i : H k))) = ∑ j ∈ range (k+1), E j := by
+    have h := congrArg (Polynomial.eval (1 : H k)) tw
+    simpa [twistedEuler, Polynomial.eval_prod, Polynomial.eval_finsetSum] using h
+  have ts : totalSq k (euler k) = ∑ j ∈ range (k+1), euler k * E j := by
+    rw [← Finset.mul_sum, ← es]
+    unfold euler
+    rw [map_prod, ← prod_mul_distrib]
+    apply prod_congr rfl
+    intro i _
+    simp [totalSq, mul_add, pow_two]
+  have hp (s : Finset (Fin k)) : IsHomogeneous (∏ i ∈ s, (X i : H k)) s.card := by
+    simpa using IsHomogeneous.prod s (fun i => (X i : H k)) (fun _ => 1)
+      (fun i _ => isHomogeneous_X _ i)
+  have he : IsHomogeneous (euler k) k := by simpa [euler] using hp univ
+  have hom (j : ℕ) : IsHomogeneous (euler k * E j) (k+j) := by
+    apply he.mul
+    unfold E esymm
+    apply IsHomogeneous.sum
+    intro s hs
+    exact (mem_powersetCard.mp hs).2 ▸ hp s
+  have form (j : ℕ) : sq k k j (euler k) = if j ≤ k then euler k * E j else 0 := by
+    unfold OMA.S_mo_320058.sq
+    rw [ts, map_sum]
+    simp_rw [fun i => homogeneousComponent_of_mem (m := k+j) (hom i), Nat.add_left_cancel_iff]
+    simp
+  have ne : euler k ≠ 0 := Finset.prod_ne_zero_iff.mpr fun i _ => X_ne_zero i
+  refine ⟨?_, we, ?_, ?_, ?_⟩
+  · intro j hj w
+    rw [IsThomClass, form, if_pos hj, we j hj, mul_right_inj' ne, eq_comm]
+  · intro j hj
+    rw [form, if_neg (not_le.mpr hj)]
+  · rw [tw, Finset.mul_sum]
+    apply sum_congr rfl
+    intro j hj
+    rw [form, if_pos (Nat.le_of_lt_succ (mem_range.mp hj)), map_mul, mul_assoc]
+  · intro S j hj h
+    rw [we j hj]
+    unfold E esymm
+    rw [map_sum]
+    apply sum_eq_zero
+    intro t ht
+    have nd : ¬ Disjoint t S := by
+      intro hd
+      have hb := card_le_univ (t ∪ S)
+      rw [card_union_of_disjoint hd, (mem_powersetCard.mp ht).2, Fintype.card_fin] at hb
+      exact h.not_ge hb
+    obtain ⟨i,hi,hiS⟩ := Finset.not_disjoint_iff.mp nd
     rw [map_prod]
     exact Finset.prod_eq_zero hi (by simp [hiS])
+

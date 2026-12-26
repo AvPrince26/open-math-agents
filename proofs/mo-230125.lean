@@ -1,199 +1,166 @@
 import OMAStatements.S_mo_230125
+import Mathlib
 
-open OMA.S_mo_230125
-open MvPolynomial
+namespace OMA_Helpers
+open MvPolynomial OMA.S_mo_230125
 
-noncomputable def OMA.ind {n : ℕ} (S : Finset (Fin n)) : Fin n →₀ ℕ := ∑ i ∈ S, Finsupp.single i 1
+lemma card_lt {n k : ℕ} (hk : k ≤ n) :
+    (Finset.univ.filter fun j : Fin n => j.val < k).card = k := by
+  rw [Fin.card_filter_val_lt]; omega
 
-theorem OMA.ind_apply {n : ℕ} (S : Finset (Fin n)) (j : Fin n) :
-    OMA.ind S j = if j ∈ S then 1 else 0 := by
-  classical
-  simp [OMA.ind, Finsupp.single_apply]
-
-theorem OMA.ind_support {n : ℕ} (S : Finset (Fin n)) : (OMA.ind S).support = S := by
-  ext j
-  simp [OMA.ind_apply]
-
-theorem OMA.ind_sub {n : ℕ} (S : Finset (Fin n)) (i : Fin n) :
-    OMA.ind S - Finsupp.single i 1 = OMA.ind (S.erase i) := by
-  ext j
-  rw [Finsupp.tsub_apply, OMA.ind_apply, OMA.ind_apply, Finsupp.single_apply]
-  by_cases h : j = i
-  · subst h; simp
-    split <;> rfl
-  · have h' : ¬ i = j := fun e => h e.symm
-    simp [h, h', Finset.mem_erase]
-
-theorem OMA.coeff_cls_mul {n : ℕ} (c : Fin n → ℚ) (p : MvPolynomial (Fin n) ℚ) (S : Finset (Fin n)) :
-    coeff (OMA.ind S) (cls c * p) = ∑ i ∈ S, c i * coeff (OMA.ind (S.erase i)) p := by
-  classical
-  simp only [cls, Finset.sum_mul, coeff_sum, mul_assoc, coeff_C_mul, coeff_X_mul', OMA.ind_support,
-    OMA.ind_sub, mul_ite, mul_zero]
-  rw [Finset.sum_ite_mem, Finset.univ_inter]
-
-theorem OMA.coeff_pow {n : ℕ} (c : Fin n → ℚ) :
-    ∀ (k : ℕ) (S : Finset (Fin n)),
-      coeff (OMA.ind S) (cls c ^ k) = if S.card = k then (k.factorial : ℚ) * ∏ i ∈ S, c i else 0 := by
-  intro k
-  induction k with
-  | zero =>
-    intro S
-    rcases S.eq_empty_or_nonempty with rfl | h
-    · simp [OMA.ind]
-    · have hne : OMA.ind S ≠ 0 := by
-        intro e
-        have := congrArg Finsupp.support e
-        rw [OMA.ind_support, Finsupp.support_zero] at this
-        exact h.ne_empty this
-      rw [pow_zero, coeff_one, if_neg (Ne.symm hne), if_neg (by simpa using h.ne_empty)]
-  | succ k ih =>
-    intro S
-    rw [pow_succ', OMA.coeff_cls_mul]
-    by_cases h : S.card = k + 1
-    · rw [if_pos h]
-      have : ∀ i ∈ S, c i * coeff (OMA.ind (S.erase i)) (cls c ^ k)
-          = (k.factorial : ℚ) * ∏ j ∈ S, c j := by
-        intro i hi
-        rw [ih, if_pos (by rw [Finset.card_erase_of_mem hi]; omega),
-          ← Finset.mul_prod_erase S c hi]
-        ring
-      rw [Finset.sum_congr rfl this, Finset.sum_const, h, nsmul_eq_mul, Nat.factorial_succ]
-      push_cast; ring
-    · rw [if_neg h]
-      refine Finset.sum_eq_zero (fun i hi => ?_)
-      have : 0 < S.card := Finset.card_pos.mpr ⟨i, hi⟩
-      rw [ih, if_neg (by rw [Finset.card_erase_of_mem hi]; omega), mul_zero]
-
-/-- Every exponent below the all ones exponent is an indicator. -/
-theorem OMA.is_ind {n : ℕ} (u v : Fin n →₀ ℕ) (h : u + v = OMA.ind Finset.univ) :
-    u = OMA.ind u.support ∧ v = OMA.ind (u.supportᶜ) := by
-  have key : ∀ j, u j + v j = 1 := by
+lemma prod_cls {n : ℕ} (c a : Fin n → ℚ) (k : ℕ) (hk : k ≤ n) :
+    cls c ^ k * cls a ^ (n - k) = ∏ j : Fin n, cls (fun i => if j.val < k then c i else a i) := by
+  have h : ∀ j : Fin n, cls (fun i => if j.val < k then c i else a i)
+      = if j.val < k then cls c else cls a := by
     intro j
-    have := DFunLike.congr_fun h j
-    simpa [OMA.ind_apply] using this
+    split_ifs <;> rfl
+  have h1 := card_lt hk
+  have h2 := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin n)))
+    (fun j => j.val < k)
+  rw [Finset.card_univ, Fintype.card_fin, h1] at h2
+  have h3 : (Finset.univ.filter fun j : Fin n => ¬ j.val < k).card = n - k := by omega
+  simp_rw [h]
+  rw [Finset.prod_ite, Finset.prod_const, Finset.prod_const, h1, h3]
+
+lemma num_eq {n : ℕ} (c a : Fin n → ℚ) (k : ℕ) (hk : k ≤ n) :
+    num c a k = ∑ s : Equiv.Perm (Fin n), ∏ j, (if j.val < k then c (s j) else a (s j)) := by
+  have key : ∀ (M : Fin n → Fin n → ℚ) (p : Fin n → Fin n),
+      ∏ j, (C (M j (p j)) * X (p j) : MvPolynomial (Fin n) ℚ)
+        = monomial (∑ j, Finsupp.single (p j) 1) (∏ j, M j (p j)) := by
+    intro M p
+    rw [monomial_sum_prod]
+    refine Finset.prod_congr rfl fun j _ => ?_
+    rw [C_mul_X_eq_monomial]
+  unfold num
+  rw [prod_cls c a k hk]
+  unfold cls
+  rw [Finset.prod_univ_sum, coeff_sum]
+  symm
+  refine Finset.sum_of_injOn (fun s : Equiv.Perm (Fin n) => (s : Fin n → Fin n)) ?_ ?_ ?_ ?_
+  · intro s _ t _ h
+    exact DFunLike.coe_injective h
+  · intro s _
+    simp
+  · intro p _ hp
+    rw [key (fun j i => if j.val < k then c i else a i) p, coeff_monomial, if_neg]
+    intro h
+    apply hp
+    have hs : Function.Surjective p := by
+      intro i
+      by_contra hne
+      push Not at hne
+      have := DFunLike.congr_fun h i
+      simp [Finsupp.finset_sum_apply, Finsupp.single_apply, hne] at this
+    exact ⟨Equiv.ofBijective p (Finite.surjective_iff_bijective.mp hs), by simp, rfl⟩
+  · intro s _
+    rw [key (fun j i => if j.val < k then c i else a i) s, coeff_monomial, if_pos]
+    exact Equiv.sum_comp s (fun i => Finsupp.single i 1)
+
+lemma part1 {n : ℕ} (c a : Fin n → ℚ) (hc : ∀ i, 0 ≤ c i) (ha : ∀ i, 0 < a i) (k : ℕ)
+    (hk : k ≤ n) : 0 ≤ num c a k ∧
+      (0 < num c a k ↔ k ≤ (Finset.univ.filter fun i => 0 < c i).card) := by
+  have h0 : ∀ s : Equiv.Perm (Fin n), ∀ j : Fin n,
+      0 ≤ (if j.val < k then c (s j) else a (s j)) := by
+    intro s j
+    split_ifs
+    · exact hc _
+    · exact (ha _).le
+  rw [num_eq c a k hk]
+  have hn : ∀ s ∈ (Finset.univ : Finset (Equiv.Perm (Fin n))),
+      0 ≤ ∏ j, (if j.val < k then c (s j) else a (s j)) :=
+    fun s _ => Finset.prod_nonneg fun j _ => h0 s j
+  refine ⟨Finset.sum_nonneg hn, ?_⟩
+  rw [Finset.sum_pos_iff_of_nonneg hn]
   constructor
-  · ext j
-    have := key j
-    rw [OMA.ind_apply]
-    by_cases hu : u j = 0
-    · simp [hu]
-    · have : u j = 1 := by omega
-      simp [this]
-  · ext j
-    have := key j
-    rw [OMA.ind_apply]
-    by_cases hu : u j = 0
-    · simp [hu]; omega
-    · simp [hu]; omega
+  · rintro ⟨s, _, hs⟩
+    calc k = ((Finset.univ.filter fun j : Fin n => j.val < k).map s.toEmbedding).card := by
+          rw [Finset.card_map, card_lt hk]
+      _ ≤ _ := by
+          apply Finset.card_le_card
+          intro i hi
+          simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+          obtain ⟨j, hj, rfl⟩ := hi
+          have := Finset.prod_ne_zero_iff.mp hs.ne' j (Finset.mem_univ _)
+          rw [if_pos hj] at this
+          exact lt_of_le_of_ne (hc _) (Ne.symm this)
+  · intro h
+    obtain ⟨T, hT, hTk⟩ := Finset.exists_subset_card_eq h
+    have e : {j : Fin n // j.val < k} ≃ {i : Fin n // i ∈ T} := by
+      apply Fintype.equivOfCardEq
+      rw [Fintype.card_subtype, card_lt hk, Fintype.card_coe, hTk]
+    refine ⟨e.extendSubtype, Finset.mem_univ _, Finset.prod_pos fun j _ => ?_⟩
+    split_ifs with hj
+    · exact (Finset.mem_filter.mp (hT (e.extendSubtype_mem j hj))).2
+    · exact ha _
 
-theorem OMA.num_eq {n : ℕ} (c a : Fin n → ℚ) (k : ℕ) :
-    num c a k = ∑ x ∈ Finset.HasAntidiagonal.antidiagonal (OMA.ind (Finset.univ : Finset (Fin n))),
-      coeff x.1 (cls c ^ k) * coeff x.2 (cls a ^ (n - k)) := by
-  classical
-  exact coeff_mul _ _ _
+lemma num_one {m : ℕ} (c a : Fin (m+1) → ℚ) (ha : ∀ i, 0 < a i) :
+    ∃ K : ℚ, 0 < K ∧ num c a 1 = K * ∑ i, c i / a i := by
+  have hs : ∀ j : Fin (m+1), ∑ s : Equiv.Perm (Fin (m+1)), c (s j) / a (s j)
+      = ∑ s : Equiv.Perm (Fin (m+1)), c (s 0) / a (s 0) := by
+    intro j
+    rw [← Equiv.sum_comp (Equiv.mulRight (Equiv.swap 0 j))]
+    simp
+  have h1 : ((m+1 : ℕ) : ℚ) * ∑ s : Equiv.Perm (Fin (m+1)), c (s 0) / a (s 0)
+      = ((m+1).factorial : ℚ) * ∑ i, c i / a i := by
+    calc _ = ∑ j : Fin (m+1), ∑ s : Equiv.Perm (Fin (m+1)), c (s j) / a (s j) := by
+          simp_rw [hs]; simp
+      _ = ∑ s : Equiv.Perm (Fin (m+1)), ∑ i, c i / a i := by
+          rw [Finset.sum_comm]
+          exact Finset.sum_congr rfl fun s _ => Equiv.sum_comp s (fun i => c i / a i)
+      _ = _ := by simp [Fintype.card_perm]
+  have h2 : num c a 1 = (∏ i, a i) * ∑ s : Equiv.Perm (Fin (m+1)), c (s 0) / a (s 0) := by
+    rw [num_eq c a 1 (by omega), Finset.mul_sum]
+    refine Finset.sum_congr rfl fun s _ => ?_
+    rw [← Equiv.prod_comp s a, Fin.prod_univ_succ, Fin.prod_univ_succ]
+    have := (ha (s 0)).ne'
+    simp
+    field_simp
+  have hm : (0:ℚ) < ((m+1 : ℕ) : ℚ) := by positivity
+  refine ⟨(∏ i, a i) * ((m+1).factorial / ((m+1 : ℕ) : ℚ)), ?_, ?_⟩
+  · have : 0 < ∏ i, a i := Finset.prod_pos fun i _ => ha i
+    positivity
+  · rw [h2, mul_assoc]
+    congr 1
+    rw [div_mul_eq_mul_div, eq_div_iff hm.ne', ← h1, mul_comm]
 
-theorem OMA.nef {n : ℕ} (c a : Fin n → ℚ) (hc : ∀ i, 0 ≤ c i) (ha : ∀ i, 0 < a i) (k : ℕ)
-    (hk : k ≤ n) :
-    0 ≤ num c a k ∧ (0 < num c a k ↔ k ≤ (Finset.univ.filter fun i => 0 < c i).card) := by
-  classical
-  have hterm : ∀ x ∈ Finset.HasAntidiagonal.antidiagonal (OMA.ind (Finset.univ : Finset (Fin n))),
-      0 ≤ coeff x.1 (cls c ^ k) * coeff x.2 (cls a ^ (n - k)) := by
-    intro x hx
-    rw [Finset.HasAntidiagonal.mem_antidiagonal] at hx
-    obtain ⟨h1, h2⟩ := OMA.is_ind _ _ hx
-    rw [h1, h2, OMA.coeff_pow, OMA.coeff_pow]
-    refine mul_nonneg ?_ ?_
-    · split
-      · exact mul_nonneg (Nat.cast_nonneg _) (Finset.prod_nonneg (fun i _ => hc i))
-      · exact le_rfl
-    · split
-      · exact mul_nonneg (Nat.cast_nonneg _) (Finset.prod_nonneg (fun i _ => (ha i).le))
-      · exact le_rfl
-  have hnn : 0 ≤ num c a k := by
-    rw [OMA.num_eq]; exact Finset.sum_nonneg hterm
-  refine ⟨hnn, ?_, ?_⟩
-  · intro hpos
-    rw [OMA.num_eq] at hpos
-    obtain ⟨x, hx, hxne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
-    rw [Finset.HasAntidiagonal.mem_antidiagonal] at hx
-    obtain ⟨h1, _⟩ := OMA.is_ind _ _ hx
-    have h3 := left_ne_zero_of_mul hxne
-    rw [h1, OMA.coeff_pow] at h3
-    split at h3
-    · rename_i hcard
-      rw [← hcard]
-      refine Finset.card_le_card (fun i hi => ?_)
-      rw [Finset.mem_filter]
-      refine ⟨Finset.mem_univ _, lt_of_le_of_ne (hc i) (fun e => h3 ?_)⟩
-      rw [Finset.prod_eq_zero hi e.symm, mul_zero]
-    · exact absurd rfl h3
-  · intro hle
-    obtain ⟨S, hS, hScard⟩ := Finset.exists_subset_card_eq hle
-    rw [OMA.num_eq]
-    refine Finset.sum_pos' hterm ⟨(OMA.ind S, OMA.ind Sᶜ), ?_, ?_⟩
-    · rw [Finset.HasAntidiagonal.mem_antidiagonal]
-      exact Finset.sum_add_sum_compl S _
-    · rw [OMA.coeff_pow, OMA.coeff_pow, if_pos hScard,
-        if_pos (by rw [Finset.card_compl, Fintype.card_fin, hScard])]
-      refine mul_pos (mul_pos ?_ (Finset.prod_pos (fun i hi => ?_)))
-        (mul_pos ?_ (Finset.prod_pos (fun i _ => ha i)))
-      · exact_mod_cast Nat.factorial_pos k
-      · exact (Finset.mem_filter.mp (hS hi)).2
-      · exact_mod_cast Nat.factorial_pos (n - k)
+lemma sum_w {m : ℕ} (c : Fin (m+1) → ℚ) (i : Fin (m+1)) (t : ℚ) :
+    ∑ j, c j / (if j = i then 1 / (1 + t) else 1) = (∑ j, c j) + c i * t := by
+  have : ∀ j, c j / (if j = i then 1 / (1 + t) else 1) = c j + if j = i then c i * t else 0 := by
+    intro j
+    split_ifs with h
+    · subst h; simp; ring
+    · simp
+  simp_rw [this, Finset.sum_add_distrib]
+  simp
 
-theorem OMA.one {n : ℕ} (c a : Fin n → ℚ) :
-    num c a 1 = ((n - 1).factorial : ℚ) * ∑ i, c i * ∏ j ∈ Finset.univ.erase i, a j := by
-  have e : num c a 1 = coeff (OMA.ind Finset.univ) (cls c * cls a ^ (n - 1)) := by
-    unfold num OMA.ind; rw [pow_one]
-  rw [e, OMA.coeff_cls_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl (fun i hi => ?_)
-  rw [OMA.coeff_pow, if_pos (by rw [Finset.card_erase_of_mem hi, Finset.card_univ, Fintype.card_fin])]
-  ring
+end OMA_Helpers
 
-theorem OMA.sign {n : ℕ} (c : Fin n → ℚ) (p : Fin n) (hp : 0 < c p) :
-    ∃ b : Fin n → ℚ, (∀ i, 0 < b i) ∧ 0 < num c b 1 := by
-  classical
-  set M := ∑ i, |c i| with hM
-  have hM0 : 0 ≤ M := Finset.sum_nonneg (fun _ _ => abs_nonneg _)
-  set ε := c p / (M + 1) with hε
-  have hε0 : 0 < ε := div_pos hp (by linarith)
-  let b : Fin n → ℚ := fun i => if i = p then ε else 1
-  have hb : ∀ i, 0 < b i := fun i => by simp only [b]; split <;> linarith
-  refine ⟨b, hb, ?_⟩
-  rw [OMA.one]
-  refine mul_pos (by exact_mod_cast Nat.factorial_pos _) ?_
-  have h1 : ∏ j ∈ Finset.univ.erase p, b j = 1 :=
-    Finset.prod_eq_one (fun j hj => by simp [b, (Finset.mem_erase.mp hj).1])
-  have h2 : ∀ i ∈ Finset.univ.erase p, ∏ j ∈ Finset.univ.erase i, b j = ε := by
-    intro i hi
-    have hip := (Finset.mem_erase.mp hi).1
-    rw [Finset.prod_eq_single p]
-    · simp [b]
-    · intro j _ hj; simp [b, hj]
-    · intro h
-      exact absurd (Finset.mem_erase.mpr ⟨hip.symm, Finset.mem_univ _⟩) h
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ p), h1, mul_one,
-    Finset.sum_congr rfl (fun i hi => by rw [h2 i hi]), ← Finset.sum_mul]
-  have h3 : -M ≤ ∑ i ∈ Finset.univ.erase p, c i := by
-    have a : |∑ i ∈ Finset.univ.erase p, c i| ≤ M :=
-      (Finset.abs_sum_le_sum_abs _ _).trans
-        (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) (fun _ _ _ => abs_nonneg _))
-    exact (abs_le.mp a).1
-  have h4 : ε * (M + 1) = c p := by rw [hε]; field_simp
-  have h5 := mul_le_mul_of_nonneg_right h3 hε0.le
-  nlinarith
-
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_230125.main := by
-  constructor
-  · intro n c a hc ha k hk
-    obtain ⟨h0, h1⟩ := OMA.nef c a hc ha k hk
+  refine ⟨fun n c a hc ha k hk => ?_, fun n c hneg hpos => ?_⟩
+  · obtain ⟨h0, h1⟩ := part1 c a hc ha k hk
     refine ⟨h1, ?_⟩
     rw [← not_le, ← h1, not_lt]
     exact ⟨fun h => h.le, fun h => le_antisymm h h0⟩
-  · intro n c ⟨q, hq⟩ ⟨p, hp⟩
-    obtain ⟨b, hb, hbpos⟩ := OMA.sign c p hp
-    obtain ⟨a, ha, hapos⟩ := OMA.sign (fun i => -c i) q (by linarith)
-    refine ⟨a, b, ha, hb, ?_, hbpos⟩
-    rw [OMA.one] at hapos ⊢
-    simp only [neg_mul, Finset.sum_neg_distrib, mul_neg] at hapos
-    linarith
+  · obtain ⟨i, hi⟩ := hneg
+    obtain ⟨j, hj⟩ := hpos
+    obtain _ | m := n
+    · exact i.elim0
+    have hw : ∀ (l : Fin (m+1)) (t : ℚ), 0 ≤ t →
+        ∀ x : Fin (m+1), 0 < (if x = l then 1 / (1 + t) else (1:ℚ)) := by
+      intro l t ht x
+      split_ifs <;> positivity
+    set S := ∑ x, c x with hS
+    have ht1 : 0 ≤ (|S| + 1) / (- c i) := div_nonneg (by positivity) (by linarith)
+    have ht2 : 0 ≤ (|S| + 1) / c j := by positivity
+    refine ⟨_, _, hw i _ ht1, hw j _ ht2, ?_, ?_⟩
+    · obtain ⟨K, hK, h⟩ := num_one c _ (hw i _ ht1)
+      rw [h, sum_w]
+      have : c i * ((|S| + 1) / (- c i)) = -(|S| + 1) := by
+        have := hi.ne
+        field_simp
+      rw [this]
+      exact mul_neg_of_pos_of_neg hK (by linarith [le_abs_self S])
+    · obtain ⟨K, hK, h⟩ := num_one c _ (hw j _ ht2)
+      rw [h, sum_w, mul_div_cancel₀ _ hj.ne']
+      exact mul_pos hK (by linarith [neg_abs_le S])

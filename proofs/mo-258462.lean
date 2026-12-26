@@ -1,69 +1,56 @@
 import OMAStatements.S_mo_258462
+import Mathlib
 
-open OMA.S_mo_258462
-
-
+open MeasureTheory Metric in
 theorem OMA.solution : type_of% @OMA.S_mo_258462.main := by
-  constructor
+  refine ⟨?_, ?_⟩
   · intro V _ _ _ ω hω
     ext v
-    have ht : Filter.Tendsto (fun j => Function.update v j 0) Filter.atTop (nhds v) := by
-      rw [tendsto_pi_nhds]
-      intro i
-      apply tendsto_const_nhds.congr'
-      filter_upwards [Filter.eventually_gt_atTop i] with j hj
-      rw [Function.update_of_ne (Nat.ne_of_lt hj)]
-    have h1 := (hω.tendsto v).comp ht
-    have h2 : (ω ∘ fun j => Function.update v j 0) = fun _ => (0 : ℝ) := by
-      funext j
-      exact ω.map_coord_zero j (Function.update_self j 0 v)
-    rw [h2] at h1
-    exact tendsto_nhds_unique h1 tendsto_const_nhds
+    by_contra hv
+    have hopen : IsOpen {w : ℕ → V | ω w ≠ 0} := isOpen_ne_fun hω continuous_const
+    obtain ⟨I, u, hu, hsub⟩ := isOpen_pi_iff.1 hopen v (by simpa using hv)
+    obtain ⟨n, hn⟩ := Infinite.exists_notMem_finset I
+    have hmem : Function.update v n 0 ∈ {w : ℕ → V | ω w ≠ 0} := by
+      apply hsub
+      intro i hi
+      have hne : i ≠ n := fun h => hn (h ▸ hi)
+      rw [Function.update_of_ne hne]
+      exact (hu i hi).2
+    exact hmem (ω.map_update_zero v n)
   · intro E _ _ _ _ _ hE μ hμ ⟨r, hr, hfin⟩
     obtain ⟨R, f, hR, hf, hsep⟩ := exists_seq_norm_le_one_le_norm_sub (𝕜 := ℝ) hE
-    have hR0 : 0 < R := by linarith
-    set c := r / (2 * R) with hc
-    have hc0 : 0 < c := by positivity
-    have hcR : c * R = r / 2 := by
-      rw [hc]
-      field_simp
-    have hcr : c < r / 2 := by
-      have := mul_lt_mul_of_pos_left hR hc0
-      linarith
-    set ρ := c / 2 with hρ
-    have hρ0 : 0 < ρ := by positivity
-    have htr : ∀ a : E, μ (Metric.ball a ρ) = μ (Metric.ball 0 ρ) := by
-      intro a
-      have h := MeasureTheory.measure_preimage_add μ a (Metric.ball a ρ)
-      have h2 : (fun x => a + x) ⁻¹' Metric.ball a ρ = Metric.ball 0 ρ := by
-        ext x
-        simp [Metric.mem_ball, dist_eq_norm]
-      rw [h2] at h
+    have hR0 : 0 < R + 1 := by linarith
+    set d : ℝ := r / (R + 1) with hd
+    have hd0 : 0 < d := div_pos hr hR0
+    have hdr : d * R + d = r := by rw [hd]; field_simp
+    have htrans : ∀ x : E, μ (ball x (d / 2)) = μ (ball 0 (d / 2)) := by
+      intro x
+      have h := measure_preimage_add μ x (ball x (d / 2))
+      rw [preimage_add_ball, sub_self] at h
       exact h.symm
-    have hdis : Pairwise (Function.onFun Disjoint fun n => Metric.ball (c • f n) ρ) := by
+    have hdisj : Pairwise (Function.onFun Disjoint fun n => ball (d • f n) (d / 2)) := by
       intro m n hmn
-      apply Metric.ball_disjoint_ball
-      rw [dist_eq_norm, ← smul_sub, norm_smul, Real.norm_of_nonneg hc0.le]
-      have := mul_le_mul_of_nonneg_left (hsep hmn) hc0.le
+      apply ball_disjoint_ball
+      rw [dist_eq_norm, ← smul_sub, norm_smul, Real.norm_of_nonneg hd0.le]
+      have := hsep hmn
+      nlinarith
+    have hsub : (⋃ n, ball (d • f n) (d / 2)) ⊆ ball 0 r := by
+      refine Set.iUnion_subset fun n => ball_subset_ball' ?_
+      rw [dist_zero_right, norm_smul, Real.norm_of_nonneg hd0.le]
+      have := mul_le_mul_of_nonneg_left (hf n) hd0.le
       linarith
-    have hsub : (⋃ n, Metric.ball (c • f n) ρ) ⊆ Metric.ball 0 r := by
-      refine Set.iUnion_subset fun n => Metric.ball_subset_ball' ?_
-      rw [dist_zero_right, norm_smul, Real.norm_of_nonneg hc0.le]
-      have := mul_le_mul_of_nonneg_left (hf n) hc0.le
-      linarith
-    have h0 : μ (Metric.ball 0 ρ) = 0 := by
+    have hzero : μ (ball 0 (d / 2)) = 0 := by
       by_contra hne
-      have h1 := MeasureTheory.measure_iUnion (μ := μ) hdis (fun n => measurableSet_ball)
-      simp only [htr] at h1
+      have h1 := measure_iUnion (μ := μ) hdisj fun n => measurableSet_ball
+      simp only [htrans] at h1
       rw [ENNReal.tsum_const_eq_top_of_ne_zero hne] at h1
-      have h2 := MeasureTheory.measure_mono (μ := μ) hsub
+      have h2 := measure_mono (μ := μ) hsub
       rw [h1] at h2
-      exact absurd (lt_of_le_of_lt h2 hfin) (lt_irrefl _)
-    have hcov : (Set.univ : Set E) ⊆ ⋃ n, Metric.ball (TopologicalSpace.denseSeq E n) ρ := by
-      intro x _
-      obtain ⟨n, hn⟩ := (TopologicalSpace.denseRange_denseSeq E).exists_dist_lt x hρ0
+      exact absurd hfin (not_lt.2 h2)
+    rw [← Measure.measure_univ_eq_zero]
+    have hcov : (⋃ n, ball (TopologicalSpace.denseSeq E n) (d / 2)) = Set.univ := by
+      refine Set.eq_univ_of_forall fun x => ?_
+      obtain ⟨n, hn⟩ := (TopologicalSpace.denseRange_denseSeq E).exists_dist_lt x (half_pos hd0)
       exact Set.mem_iUnion.2 ⟨n, hn⟩
-    have : μ Set.univ = 0 :=
-      MeasureTheory.measure_mono_null hcov
-        (MeasureTheory.measure_iUnion_null fun n => (htr _).trans h0)
-    exact MeasureTheory.Measure.measure_univ_eq_zero.1 this
+    rw [← hcov]
+    exact measure_iUnion_null fun n => (htrans _).trans hzero

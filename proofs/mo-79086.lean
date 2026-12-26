@@ -1,118 +1,49 @@
 import OMAStatements.S_mo_79086
 
-open MvPolynomial Finset Finsupp
+section
 
-def Tq (k : Type) [CommRing k] (M : AddSubmonoid (Fin 2 →₀ ℕ)) : Subalgebra k (MvPolynomial (Fin 2) k) where
-  carrier := {p | ∀ d ∈ p.support, d ∈ M}
-  mul_mem' := by
-    classical
-    intro p q hp hq d hd
-    obtain ⟨a, ha, b, hb, rfl⟩ := mem_add.1 (MvPolynomial.support_mul p q hd)
-    exact M.add_mem (hp a ha) (hq b hb)
-  add_mem' := by
-    classical
-    intro p q hp hq d hd
-    rcases mem_union.1 (MvPolynomial.support_add hd) with h | h
-    · exact hp d h
-    · exact hq d h
-  algebraMap_mem' := by
-    classical
-    intro c d hd
-    have h : d = 0 := by
-      by_contra h
-      rw [MvPolynomial.mem_support_iff, MvPolynomial.algebraMap_eq, coeff_C, if_neg (Ne.symm h)] at hd
-      exact hd rfl
-    rw [h]; exact M.zero_mem
+open MvPolynomial Finset
 
-def Uq : AddSubmonoid (Fin 2 →₀ ℕ) where
-  carrier := {d | d 0 = 0 → d 1 = 0}
-  zero_mem' := by intro _; rfl
-  add_mem' := by
-    intro a b ha hb h
-    simp only [Set.mem_setOf_eq, Finsupp.add_apply] at *
+def Tq {k : Type} [CommRing k] (c N : ℕ) : Subalgebra k (MvPolynomial (Fin 2) k) where
+  carrier := {p | ∀ d ∈ p.support, d 1 ≤ (c * d 1 + N) * d 0}
+  mul_mem' hp hq d hd := by
+    obtain ⟨a, ha, b, hb, rfl⟩ := mem_add.1 (support_mul _ _ hd)
+    have := hp a ha
+    have := hq b hb
+    simp [add_mul, mul_add] at *
     omega
+  add_mem' hp hq d hd := (mem_union.1 (support_add hd)).elim (hp d) (hq d)
+  algebraMap_mem' _ d hd := by simp [mem_singleton.1 (support_monomial_subset hd)]
 
-def Vq (N : ℕ) : AddSubmonoid (Fin 2 →₀ ℕ) where
-  carrier := {d | d 1 ≤ N * d 0}
-  zero_mem' := by simp
-  add_mem' := by
-    intro a b ha hb
-    simp only [Set.mem_setOf_eq, Finsupp.add_apply, mul_add] at *
-    omega
-
-lemma genq (k : Type) [CommRing k] (m : ℕ) : (X 0 : MvPolynomial (Fin 2) k) * X 1 ^ m
-    = monomial (single 0 1 + single 1 m) 1 := by
-  rw [X_pow_eq_monomial, X, monomial_mul, one_mul]
-
-lemma twoq (k : Type) [CommRing k] [Nontrivial k] : ¬ (Algebra.adjoin k (Set.range fun m : ℕ => (X 0 : MvPolynomial (Fin 2) k) * X 1 ^ m)).FG := by
-  classical
+lemma twoq (k : Type) [CommRing k] [Nontrivial k] : ¬ (Algebra.adjoin k (Set.range fun m => (X 0 : MvPolynomial (Fin 2) k) * X 1 ^ m)).FG := by
   rintro ⟨t, ht⟩
-  have h1 : Algebra.adjoin k (Set.range fun m : ℕ => (X 0 : MvPolynomial (Fin 2) k) * X 1 ^ m) ≤ Tq k Uq := by
-    apply Algebra.adjoin_le
-    rintro _ ⟨m, rfl⟩ d hd
-    simp only [genq] at hd
-    have := mem_singleton.1 (support_monomial_subset hd)
-    subst this
-    intro h
-    simp at h
-  let N := t.sup fun p => p.support.sup fun d => d 1
-  have h2 : Algebra.adjoin k (t : Set (MvPolynomial (Fin 2) k)) ≤ Tq k (Vq N) := by
-    apply Algebra.adjoin_le
-    intro p hp d hd
-    have hu : d 0 = 0 → d 1 = 0 := h1 (ht ▸ Algebra.subset_adjoin hp) d hd
-    have a1 : d 1 ≤ p.support.sup fun d => d 1 := le_sup (f := fun d : Fin 2 →₀ ℕ => d 1) hd
-    have a2 : (p.support.sup fun d => d 1) ≤ N :=
-      le_sup (f := fun p : MvPolynomial (Fin 2) k => p.support.sup fun d => d 1) hp
-    change d 1 ≤ N * d 0
-    rcases Nat.eq_zero_or_pos (d 0) with h | h
-    · rw [hu h]; exact Nat.zero_le _
-    · exact (a1.trans a2).trans (Nat.le_mul_of_pos_right _ h)
-  rw [ht] at h2
-  have h3 := h2 (Algebra.subset_adjoin ⟨N + 1, rfl⟩)
-  simp only [genq] at h3
-  have h4 : (single 0 1 + single 1 (N+1) : Fin 2 →₀ ℕ) 1 ≤ N * (single 0 1 + single 1 (N+1) : Fin 2 →₀ ℕ) 0 := h3 (single 0 1 + single 1 (N+1)) (by
-    rw [MvPolynomial.mem_support_iff, coeff_monomial, if_pos rfl]; exact one_ne_zero)
-  simp at h4
+  let N := t.sup (degreeOf 1)
+  simpa [Tq, support_X_pow, -mem_support_iff] using Algebra.adjoin_le (S := Tq 0 N) (fun p hp d hd =>
+    (Algebra.adjoin_le (S := Tq 1 0) (Set.range_subset_iff.2 fun m d hd => by simp_all [support_X_pow]) (ht ▸ Algebra.subset_adjoin hp) d hd).trans
+      (Nat.mul_le_mul_right _ (by simpa using (monomial_le_degreeOf 1 hd).trans (le_sup hp)))) (ht.ge (Algebra.subset_adjoin ⟨N + 1, rfl⟩))
 
+open Polynomial in
 lemma keyq (k : Type) [CommRing k] (n : ℕ) (S : Subalgebra k (MvPolynomial (Fin n) k))
-    (hS : ∀ i : Fin n, esymm (Fin n) k (i.val + 1) ∈ S) : Module.Finite S (MvPolynomial (Fin n) k) := by
-  have hX : ∀ i : Fin n, IsIntegral S (X i : MvPolynomial (Fin n) k) := by
-    intro i
-    rw [← neg_neg (X i : MvPolynomial (Fin n) k)]
-    apply IsIntegral.neg
-    refine ⟨Polynomial.X ^ n + ∑ j : Fin n, Polynomial.C (⟨_, hS j⟩ : S) * Polynomial.X ^ (n - (j.val + 1)), ?_, ?_⟩
-    · apply Polynomial.monic_X_pow_add
-      refine (Polynomial.degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe n)).2 fun j _ => ?_)
-      refine (Polynomial.degree_C_mul_X_pow_le _ _).trans_lt ?_
-      have := j.2
-      exact WithBot.coe_lt_coe.2 (by omega : n - (j.val + 1) < n)
-    · have h := congrArg (Polynomial.eval (-X i)) (prod_C_add_X_eq_sum_esymm k (Fin n))
-      rw [Polynomial.eval_prod, prod_eq_zero (mem_univ i) (by simp), Polynomial.eval_finset_sum,
-        sum_range_succ', Fintype.card_fin, sum_range] at h
-      simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, esymm_zero, one_mul, Nat.sub_zero] at h
-      rw [Polynomial.eval₂_add, Polynomial.eval₂_finset_sum]
-      simp only [Polynomial.eval₂_mul, Polynomial.eval₂_C, Polynomial.eval₂_pow, Polynomial.eval₂_X]
-      rw [add_comm]
-      exact h.symm
-  haveI : Algebra.IsIntegral S (MvPolynomial (Fin n) k) := ⟨fun p => by
-    induction p using MvPolynomial.induction_on with
-    | C a => exact isIntegral_algebraMap (x := algebraMap k S a)
-    | add p q hp hq => exact hp.add hq
-    | mul_X p i hp => exact hp.mul (hX i)⟩
-  haveI : Algebra.FiniteType S (MvPolynomial (Fin n) k) :=
-    Algebra.FiniteType.of_restrictScalars_finiteType k S _
-  exact Algebra.IsIntegral.finite
+    (hS : ∀ i : Fin n, esymm (Fin n) k (i + 1) ∈ S) : Module.Finite S (MvPolynomial (Fin n) k) := by
+  have hX (i : Fin n) : IsIntegral S (X i : MvPolynomial _ k) := by
+    have : ∏ j, (Polynomial.X + Polynomial.C (X j : MvPolynomial (Fin n) k)) ∈ lifts (algebraMap S _) := by
+      rw [prod_C_add_X_eq_sum_esymm]
+      refine sum_mem fun j hj => mul_mem (C'_mem_lifts ?_) (X_pow_mem_lifts _ _)
+      cases j
+      exact ⟨1, by simp⟩
+      exact ⟨⟨_, hS ⟨_, by simpa using hj⟩⟩, rfl⟩
+    obtain ⟨q, hq, -, hm⟩ := lifts_and_natDegree_eq_and_monic this
+      (monic_prod_of_monic _ _ fun j _ => monic_X_add_C _)
+    exact .of_neg ⟨q, hm, by rw [← Polynomial.eval_map, hq, Polynomial.eval_prod, prod_eq_zero (mem_univ i) (by simp)]⟩
+  exact @Algebra.IsIntegral.finite _ _ _ _ _ ⟨fun p => p.induction_on (fun a => isIntegral_algebraMap (x := algebraMap k S a))
+    (fun _ _ => .add) fun _ i h => h.mul (hX i)⟩ (.of_restrictScalars_finiteType k S _)
 
 theorem OMA.solution : type_of% @OMA.S_mo_79086.main := by
-  refine ⟨?_, fun k _ _ => twoq k, ?_⟩
-  · intro k _ _ n hn h
-    have := (Algebra.IsIntegral.isIntegral (R := Polynomial k) (X ⟨0, hn⟩ : MvPolynomial (Fin n) (Polynomial k))).isAlgebraic
-    exact transcendental_X (Polynomial k) _ this
-  · intro k _ n G _ ρ R invG
-    have hR : ∀ i : Fin n, esymm (Fin n) k (i.val + 1) ∈ R := fun i => Algebra.subset_adjoin ⟨i, rfl⟩
-    have hle : R ≤ invG := by
-      apply Algebra.adjoin_le
-      rintro _ ⟨i, rfl⟩ g
-      exact rename_esymm (Fin n) k _ (ρ g)
-    exact ⟨⟨(Set.finite_range _).toFinset, by rw [Set.Finite.coe_toFinset]⟩, hle,
-      keyq k n R hR, keyq k n invG fun i => hle (hR i)⟩
+  refine ⟨fun k _ _ n hn h => transcendental_X (Polynomial k) (⟨0, hn⟩ : Fin n) (Algebra.IsAlgebraic.isAlgebraic _),
+    @twoq, ?_⟩
+  intro k _ n G _ ρ R invG
+  have hle : R ≤ invG := Algebra.adjoin_le fun _ ⟨i, e⟩ g => e ▸ rename_esymm _ _ _ (ρ g)
+  exact ⟨Subalgebra.fg_def.2 ⟨_, Set.finite_range _, rfl⟩, hle, keyq _ _ R fun i => Algebra.subset_adjoin ⟨i, rfl⟩,
+    keyq _ _ invG fun i => hle (Algebra.subset_adjoin ⟨i, rfl⟩)⟩
+
+end

@@ -1,701 +1,533 @@
-import OMAReductions.R_mo_373281_R1
-import Mathlib
-
 -- Credit: @bigdegenenergy
-/-!
-# Proof of mo-373281.R1.H2: No simply connected compact complex 1-manifold is Calabi-Yau
+-- Credit: @longvvy
+import OMAReductions.R_mo_373281_R1
 
-We prove `OMA.R_mo_373281_R1.H2`: for every `X : ClosedComplexManifold.{0} 1`, `¬ IsCalabiYau X`.
-Given a nowhere-vanishing holomorphic 1-form `vol` on a simply connected compact complex 1-manifold:
-1. On every chart disk, Morera's theorem (`DifferentiableOn.isExactOn_ball`) yields a local
-   holomorphic primitive of `vol`.
-2. Any two local primitives differ by a constant on every connected subset of their overlap.
-3. Integrating `vol` along any path via a Lebesgue-number subdivision gives a path increment
-   independent of subdivision (via clamping and `Finset.sum_range_sub`) and invariant under
-   path homotopy (via a 2D square-grid telescoping sum on `I × I`).
-4. Since `X` is simply connected, this defines a global holomorphic primitive `F : X → ℂ`
-   whose chart derivatives match `vol`.
-5. Compactness gives a global maximum of `‖F‖` at some `p₀ ∈ X`; by the Maximum Modulus
-   Principle (`Complex.eqOn_of_isPreconnected_of_isMaxOn_norm`), `F` is locally constant near `p₀`,
-   forcing `vol` to vanish at `p₀`, a contradiction.
--/
+namespace MO373281H2
 
-namespace OMA.P_mo_373281_R1_H2
-
-open scoped ContDiff Manifold unitInterval
+open scoped ContDiff Manifold Topology
 open OMA.S_mo_373281
 
 noncomputable section
 
-private def ofCLM : ℂ →L[ℂ] ComplexCoordinates 1 :=
-  ContinuousLinearMap.pi fun _ => ContinuousLinearMap.id ℂ ℂ
+private def toCoord (w : ℂ) : ComplexCoordinates 1 := fun _ => w
 
-private def toCLM : ComplexCoordinates 1 →L[ℂ] ℂ :=
-  ContinuousLinearMap.proj (0 : Fin 1)
+private def fromCoord (z : ComplexCoordinates 1) : ℂ := z 0
 
-private def e1 : ComplexCoordinates 1 := ofCLM 1
+private def e0 : ComplexCoordinates 1 := toCoord 1
 
-private lemma toCLM_ofCLM (w : ℂ) : toCLM (ofCLM w) = w := rfl
-
-private lemma ofCLM_toCLM (z : ComplexCoordinates 1) : ofCLM (toCLM z) = z := by
+private lemma toCoord_fromCoord (z : ComplexCoordinates 1) : toCoord (fromCoord z) = z := by
   ext i
   fin_cases i
   rfl
 
-private lemma eq_smul_e1 (v : ComplexCoordinates 1) : v = toCLM v • e1 := by
-  ext i
-  fin_cases i
-  simp [toCLM, e1, ofCLM]
+private lemma fromCoord_toCoord (w : ℂ) : fromCoord (toCoord w) = w := rfl
 
-private def evalE1 : (ComplexCoordinates 1 [⋀^Fin 1]→L[ℂ] ℂ) →L[ℂ] ℂ :=
+private lemma norm_toCoord (w : ℂ) : ‖toCoord w‖ = ‖w‖ := by
+  simp [toCoord, Pi.norm_def]
+
+private lemma dist_toCoord (w₁ w₂ : ℂ) : dist (toCoord w₁) (toCoord w₂) = dist w₁ w₂ := by
+  rw [dist_eq_norm, dist_eq_norm]
+  have hsub : toCoord w₁ - toCoord w₂ = toCoord (w₁ - w₂) := by
+    ext i
+    rfl
+  rw [hsub, norm_toCoord]
+
+private lemma dist_fromCoord (z₁ z₂ : ComplexCoordinates 1) :
+    dist (fromCoord z₁) (fromCoord z₂) = dist z₁ z₂ := by
+  rw [← dist_toCoord, toCoord_fromCoord, toCoord_fromCoord]
+
+private def coordEquiv : ComplexCoordinates 1 ≃L[ℂ] ℂ :=
+  ContinuousLinearEquiv.funUnique (Fin 1) ℂ ℂ
+
+private lemma coordEquiv_apply (z : ComplexCoordinates 1) : coordEquiv z = fromCoord z := rfl
+
+private lemma coordEquiv_symm_apply (w : ℂ) : coordEquiv.symm w = toCoord w := rfl
+
+private def evalFormCLM : (ComplexCoordinates 1 [⋀^Fin 1]→L[ℂ] ℂ) →L[ℂ] ℂ :=
   LinearMap.mkContinuous
-    { toFun := fun L => L ![e1]
+    { toFun := fun α => α ![e0]
       map_add' := fun _ _ => rfl
       map_smul' := fun _ _ => rfl }
     1
-    (fun L => by
-      have h1 : ‖L ![e1]‖ ≤ ‖L‖ * ∏ i : Fin 1, ‖(![e1] : Fin 1 → ComplexCoordinates 1) i‖ :=
-        L.le_opNorm ![e1]
-      have he1 : ‖e1‖ = 1 := by
-        rw [Pi.norm_def]
-        simp [e1, ofCLM]
-      simpa [he1] using h1)
+    (fun α => by
+      have h := α.le_opNorm ![e0]
+      have he0 : ‖e0‖ = 1 := by simpa [e0] using norm_toCoord 1
+      simpa [he0] using h)
 
-private def coef {X : ClosedComplexManifold.{0} 1} (vol : HolomorphicForm X 1)
-    (e : ComplexChart X) (w : ℂ) : ℂ :=
-  vol.form e (ofCLM w) ![e1]
-
-private lemma coef_ne_zero {X : ClosedComplexManifold.{0} 1} (vol : HolomorphicForm X 1)
-    (e : ComplexChart X) (w : ℂ) (hne : vol.form e (ofCLM w) ≠ 0) :
-    coef vol e w ≠ 0 := by
-  intro hzero
-  apply hne
+private lemma alt_eq_zero_of_apply_e0 (α : ComplexCoordinates 1 [⋀^Fin 1]→L[ℂ] ℂ)
+    (h0 : α ![e0] = 0) : α = 0 := by
   ext v
-  have hv : v = Function.update ![e1] 0 (toCLM (v 0) • e1) := by
-    funext i
+  have hv : v = Function.update ![e0] 0 (v 0 0 • e0) := by
+    ext i j
     fin_cases i
-    simpa using eq_smul_e1 (v 0)
-  rw [hv, ContinuousAlternatingMap.map_update_smul]
-  have hupd : Function.update (![e1] : Fin 1 → ComplexCoordinates 1) 0 e1 = ![e1] := by
+    fin_cases j
+    simp [e0, toCoord]
+  rw [hv, α.map_update_smul]
+  have hupd : Function.update (![e0] : Fin 1 → ComplexCoordinates 1) 0 e0 = ![e0] := by
     ext i
     fin_cases i
-    rfl
-  rw [hupd]
-  change toCLM (v 0) * coef vol e w = 0
-  rw [hzero, mul_zero]
+    simp
+  rw [hupd, h0, smul_zero]
+  rfl
 
-private lemma coef_differentiableOn {X : ClosedComplexManifold.{0} 1} (vol : HolomorphicForm X 1)
-    (e : ComplexChart X) :
-    DifferentiableOn ℂ (coef vol e) (ofCLM ⁻¹' e.val.target) := by
+section Manif
+
+variable (X : ClosedComplexManifold.{0} 1)
+
+private def formScalar (vol : HolomorphicForm X 1) (e : ComplexChart X) (w : ℂ) : ℂ :=
+  vol.form e (toCoord w) ![e0]
+
+private lemma formScalar_differentiableOn (vol : HolomorphicForm X 1) (e : ComplexChart X)
+    {z₀ : ComplexCoordinates 1} {r : ℝ} (hsub : Metric.ball z₀ r ⊆ e.val.target) :
+    DifferentiableOn ℂ (formScalar X vol e) (Metric.ball (fromCoord z₀) r) := by
   have h1 : DifferentiableOn ℂ (vol.form e) e.val.target := (vol.holomorphic e).differentiableOn
-  have h2 : DifferentiableOn ℂ (fun w : ℂ => vol.form e (ofCLM w)) (ofCLM ⁻¹' e.val.target) :=
-    h1.comp ofCLM.differentiable.differentiableOn (fun _ hw => hw)
-  exact evalE1.differentiable.differentiableOn.comp h2 (fun _ _ => Set.mem_univ _)
+  have h2 : DifferentiableOn ℂ (fun w : ℂ => toCoord w) (Metric.ball (fromCoord z₀) r) :=
+    coordEquiv.symm.differentiable.differentiableOn
+  have hmaps : Set.MapsTo toCoord (Metric.ball (fromCoord z₀) r) e.val.target := by
+    intro w hw
+    apply hsub
+    rw [Metric.mem_ball] at hw ⊢
+    rw [← toCoord_fromCoord z₀, dist_toCoord]
+    exact hw
+  have h3 : DifferentiableOn ℂ (fun w : ℂ => vol.form e (toCoord w))
+      (Metric.ball (fromCoord z₀) r) := h1.comp h2 hmaps
+  exact (evalFormCLM.differentiable.differentiableOn).comp h3 (Set.mapsTo_univ _ _)
 
-private lemma coef_comp_transition {X : ClosedComplexManifold.{0} 1} (vol : HolomorphicForm X 1)
-    (e e' : ComplexChart X) (w : ℂ)
-    (hw : ofCLM w ∈ e.val.target) (hw' : e.val.symm (ofCLM w) ∈ e'.val.source) :
-    let τ : ℂ → ℂ := fun z => toCLM (e'.val (e.val.symm (ofCLM z)))
-    DifferentiableAt ℂ τ w ∧ coef vol e' (τ w) * deriv τ w = coef vol e w := by
-  intro τ
-  let transition : ComplexCoordinates 1 → ComplexCoordinates 1 := e'.val ∘ e.val.symm
-  have hcomp := X.analytic.compatible e.2 e'.2
-  rw [contDiffGroupoid, mem_groupoid_of_pregroupoid, contDiffPregroupoid] at hcomp
-  dsimp only at hcomp
-  have hcd : ContDiffOn ℂ ω transition (e.val.symm.trans e'.val).source := by
-    simpa [modelWithCornersSelf_coe, modelWithCornersSelf_coe_symm, Set.range_id, transition] using
-      hcomp.1
-  have hmem : ofCLM w ∈ (e.val.symm.trans e'.val).source := ⟨hw, hw'⟩
-  have hdiff_tr : DifferentiableAt ℂ transition (ofCLM w) :=
-    (hcd.differentiableOn (by simp)).differentiableAt
-      ((e.val.symm.trans e'.val).open_source.mem_nhds hmem)
-  let L := fderiv ℂ transition (ofCLM w)
-  have hL : HasFDerivAt transition L (ofCLM w) := hdiff_tr.hasFDerivAt
-  have hτf : HasFDerivAt τ (toCLM.comp (L.comp ofCLM)) w :=
-    (toCLM.hasFDerivAt.comp (ofCLM w) hL).comp w ofCLM.hasFDerivAt
-  have hτd : HasDerivAt τ (toCLM (L e1)) w := by
-    simpa [e1] using hτf.hasDerivAt
-  refine ⟨hτd.differentiableAt, ?_⟩
-  rw [hτd.deriv]
-  have hcompat := vol.compatible e e' (ofCLM w) hw hw'
-  have heval := congrArg (fun M => M ![e1]) hcompat
-  dsimp only [ContinuousAlternatingMap.compContinuousLinearMap_apply] at heval
-  have harg : (L ∘ ![e1]) = Function.update ![e1] 0 (toCLM (L e1) • e1) := by
-    funext i
-    fin_cases i
-    simpa [Function.comp_apply] using eq_smul_e1 (L e1)
-  have hupd : Function.update (![e1] : Fin 1 → ComplexCoordinates 1) 0 e1 = ![e1] := by
-    ext i
-    fin_cases i
-    rfl
-  change (vol.form e' (transition (ofCLM w))) (L ∘ ![e1]) = vol.form e (ofCLM w) ![e1] at heval
-  rw [harg, ContinuousAlternatingMap.map_update_smul, hupd] at heval
-  have htr_eq : transition (ofCLM w) = ofCLM (τ w) := (ofCLM_toCLM (transition (ofCLM w))).symm
-  rw [htr_eq] at heval
-  change toCLM (L e1) * coef vol e' (τ w) = coef vol e w at heval
-  rw [mul_comm]
-  exact heval
+private def chartOf (x : X.carrier) : ComplexChart X :=
+  ⟨chartAt (ComplexCoordinates 1) x, chart_mem_atlas (ComplexCoordinates 1) x⟩
 
-private def IsPrimOn {X : ClosedComplexManifold.{0} 1} (vol : HolomorphicForm X 1)
-    (U : Set X.carrier) (f : X.carrier → ℂ) : Prop :=
-  ∀ (e : ComplexChart X) (w : ℂ),
-    ofCLM w ∈ e.val.target → e.val.symm (ofCLM w) ∈ U →
-      HasDerivAt (fun z => f (e.val.symm (ofCLM z))) (coef vol e w) w
+private lemma exists_chartBall (x : X.carrier) :
+    ∃ r > 0, Metric.ball ((chartOf X x).val x) r ⊆ (chartOf X x).val.target :=
+  Metric.isOpen_iff.mp (chartOf X x).val.open_target _
+    ((chartOf X x).val.map_source (mem_chart_source (ComplexCoordinates 1) x))
 
-private lemma exists_local_prim {X : ClosedComplexManifold.{0} 1} (vol : HolomorphicForm X 1)
-    (p : X.carrier) :
-    ∃ (U : Set X.carrier) (f : X.carrier → ℂ),
-      IsOpen U ∧ p ∈ U ∧ IsPathConnected U ∧ IsPrimOn vol U f := by
-  let e : ComplexChart X := ⟨chartAt (ComplexCoordinates 1) p, chart_mem_atlas _ p⟩
-  let w₀ : ℂ := toCLM (e.val p)
-  have hw₀ : w₀ ∈ ofCLM ⁻¹' e.val.target := by
-    change ofCLM (toCLM (e.val p)) ∈ e.val.target
-    rw [ofCLM_toCLM]
-    exact e.val.map_source (mem_chart_source _ p)
-  have hopen_pre : IsOpen (ofCLM ⁻¹' e.val.target) := e.val.open_target.preimage ofCLM.continuous
-  obtain ⟨r, hrpos, hrsub⟩ := Metric.isOpen_iff.mp hopen_pre w₀ hw₀
-  obtain ⟨g, hg⟩ := ((coef_differentiableOn vol e).mono hrsub).isExactOn_ball
-  let U : Set X.carrier := e.val.source ∩ (fun x => toCLM (e.val x)) ⁻¹' Metric.ball w₀ r
-  let f : X.carrier → ℂ := fun x => g (toCLM (e.val x))
-  have hUopen : IsOpen U :=
-    e.val.isOpen_inter_preimage (Metric.isOpen_ball.preimage toCLM.continuous)
-  have hpU : p ∈ U := ⟨mem_chart_source _ p, Metric.mem_ball_self hrpos⟩
-  have hUeq : U = (fun w => e.val.symm (ofCLM w)) '' Metric.ball w₀ r := by
-    ext x
-    constructor
-    · rintro ⟨hxs, hxb⟩
-      refine ⟨toCLM (e.val x), hxb, ?_⟩
-      dsimp only
-      rw [ofCLM_toCLM, e.val.left_inv hxs]
-    · rintro ⟨w, hwb, rfl⟩
-      have hwt : ofCLM w ∈ e.val.target := hrsub hwb
-      refine ⟨e.val.map_target hwt, ?_⟩
-      simpa [e.val.right_inv hwt, toCLM_ofCLM] using hwb
-  have hUpath : IsPathConnected U := by
-    rw [hUeq]
-    have hball_pc : IsPathConnected (Metric.ball w₀ r) :=
-      (convex_ball w₀ r).isPathConnected ⟨w₀, Metric.mem_ball_self hrpos⟩
-    have hcont : ContinuousOn (fun w => e.val.symm (ofCLM w)) (Metric.ball w₀ r) :=
-      e.val.continuousOn_symm.comp ofCLM.continuous.continuousOn (fun w hw => hrsub hw)
-    exact hball_pc.image' hcont
-  refine ⟨U, f, hUopen, hpU, hUpath, ?_⟩
-  intro e' w hw hwU
-  have hw_src : e'.val.symm (ofCLM w) ∈ e.val.source := hwU.1
-  let τ : ℂ → ℂ := fun z => toCLM (e.val (e'.val.symm (ofCLM z)))
-  have hcomp := coef_comp_transition vol e' e w hw hw_src
-  have hτw : τ w ∈ Metric.ball w₀ r := hwU.2
-  have hg_at : HasDerivAt g (coef vol e (τ w)) (τ w) := hg (τ w) hτw
-  have hτ_at : HasDerivAt τ (deriv τ w) w := hcomp.1.hasDerivAt
-  have hchain : HasDerivAt (g ∘ τ) (coef vol e (τ w) * deriv τ w) w := hg_at.comp w hτ_at
-  rw [hcomp.2] at hchain
-  exact hchain
+private noncomputable def rOf (x : X.carrier) : ℝ :=
+  (exists_chartBall X x).choose
 
-private lemma prim_diff_const_on_preconnected {X : ClosedComplexManifold.{0} 1}
-    (vol : HolomorphicForm X 1) {U₁ U₂ S : Set X.carrier} {f₁ f₂ : X.carrier → ℂ}
-    (hU₁ : IsOpen U₁) (hU₂ : IsOpen U₂)
-    (hf₁ : IsPrimOn vol U₁ f₁) (hf₂ : IsPrimOn vol U₂ f₂)
-    (hS : IsPreconnected S) (hSU : S ⊆ U₁ ∩ U₂)
-    {x y : X.carrier} (hx : x ∈ S) (hy : y ∈ S) :
-    f₁ y - f₁ x = f₂ y - f₂ x := by
-  let d : X.carrier → ℂ := fun p => f₁ p - f₂ p
-  have hloc : ∀ p ∈ U₁ ∩ U₂, ∃ V : Set X.carrier, IsOpen V ∧ p ∈ V ∧ V ⊆ U₁ ∩ U₂ ∧
-      ∀ q ∈ V, d q = d p := by
+private lemma rOf_pos (x : X.carrier) : 0 < rOf X x :=
+  (exists_chartBall X x).choose_spec.1
+
+private lemma ball_subset_target (x : X.carrier) :
+    Metric.ball ((chartOf X x).val x) (rOf X x) ⊆ (chartOf X x).val.target :=
+  (exists_chartBall X x).choose_spec.2
+
+private def ballSet (x : X.carrier) : Set X.carrier :=
+  (chartOf X x).val.source ∩ (chartOf X x).val ⁻¹' Metric.ball ((chartOf X x).val x) (rOf X x)
+
+private lemma mem_ballSet_self (x : X.carrier) : x ∈ ballSet X x :=
+  ⟨mem_chart_source (ComplexCoordinates 1) x, Metric.mem_ball_self (rOf_pos X x)⟩
+
+private lemma isOpen_ballSet (x : X.carrier) : IsOpen (ballSet X x) :=
+  (chartOf X x).val.continuousOn.isOpen_inter_preimage
+    (chartOf X x).val.open_source Metric.isOpen_ball
+
+private lemma ballSet_eq_image (x : X.carrier) :
+    ballSet X x = (chartOf X x).val.symm '' Metric.ball ((chartOf X x).val x) (rOf X x) := by
+  ext y
+  constructor
+  · rintro ⟨hy_src, hy_ball⟩
+    exact ⟨(chartOf X x).val y, hy_ball, (chartOf X x).val.left_inv hy_src⟩
+  · rintro ⟨z, hz_ball, rfl⟩
+    have hz_tgt : z ∈ (chartOf X x).val.target := ball_subset_target X x hz_ball
+    exact ⟨(chartOf X x).val.map_target hz_tgt, by
+      simpa [(chartOf X x).val.right_inv hz_tgt] using hz_ball⟩
+
+private lemma isPreconnected_ballSet (x : X.carrier) : IsPreconnected (ballSet X x) := by
+  rw [ballSet_eq_image]
+  exact (convex_ball _ _).isPreconnected.image _
+    ((chartOf X x).val.continuousOn_symm.mono (ball_subset_target X x))
+
+private lemma exists_primChart (vol : HolomorphicForm X 1) (x : X.carrier) :
+    ∃ g : ℂ → ℂ, ∀ w ∈ Metric.ball (fromCoord ((chartOf X x).val x)) (rOf X x),
+      HasDerivAt g (formScalar X vol (chartOf X x) w) w :=
+  (formScalar_differentiableOn X vol (chartOf X x) (ball_subset_target X x)).isExactOn_ball
+
+private noncomputable def primChart (vol : HolomorphicForm X 1) (x : X.carrier) : ℂ → ℂ :=
+  (exists_primChart X vol x).choose
+
+private lemma hasDerivAt_primChart (vol : HolomorphicForm X 1) (x : X.carrier)
+    {w : ℂ} (hw : w ∈ Metric.ball (fromCoord ((chartOf X x).val x)) (rOf X x)) :
+    HasDerivAt (primChart X vol x) (formScalar X vol (chartOf X x) w) w :=
+  (exists_primChart X vol x).choose_spec w hw
+
+private noncomputable def prim (vol : HolomorphicForm X 1) (x : X.carrier) (y : X.carrier) : ℂ :=
+  primChart X vol x (fromCoord ((chartOf X x).val y))
+
+private lemma continuousOn_prim (vol : HolomorphicForm X 1) (x : X.carrier) :
+    ContinuousOn (prim X vol x) (ballSet X x) := by
+  have hdiff : DifferentiableOn ℂ (primChart X vol x)
+      (Metric.ball (fromCoord ((chartOf X x).val x)) (rOf X x)) :=
+    fun w hw => (hasDerivAt_primChart X vol x hw).differentiableAt.differentiableWithinAt
+  have h1 : ContinuousOn (fun y : X.carrier => fromCoord ((chartOf X x).val y)) (ballSet X x) :=
+    coordEquiv.continuous.continuousOn.comp
+      ((chartOf X x).val.continuousOn.mono Set.inter_subset_left) (Set.mapsTo_univ _ _)
+  have hmaps : Set.MapsTo (fun y : X.carrier => fromCoord ((chartOf X x).val y))
+      (ballSet X x) (Metric.ball (fromCoord ((chartOf X x).val x)) (rOf X x)) := by
+    intro y hy
+    rw [Metric.mem_ball, dist_fromCoord]
+    exact hy.2
+  exact hdiff.continuousOn.comp h1 hmaps
+
+private lemma prim_sub_eq_locally (vol : HolomorphicForm X 1) (x₁ x₂ p : X.carrier)
+    (hp₁ : p ∈ ballSet X x₁) (hp₂ : p ∈ ballSet X x₂) :
+    ∃ W : Set X.carrier, IsOpen W ∧ p ∈ W ∧ W ⊆ ballSet X x₁ ∩ ballSet X x₂ ∧
+      ∀ y ∈ W, prim X vol x₁ y - prim X vol x₁ p = prim X vol x₂ y - prim X vol x₂ p := by
+  let e₁ := chartOf X x₁
+  let e₂ := chartOf X x₂
+  let U : Set X.carrier := ballSet X x₁ ∩ ballSet X x₂
+  have hU_open : IsOpen U := (isOpen_ballSet X x₁).inter (isOpen_ballSet X x₂)
+  have hpU : p ∈ U := ⟨hp₁, hp₂⟩
+  let S : Set (ComplexCoordinates 1) := e₁.val.target ∩ e₁.val.symm ⁻¹' U
+  have hS_open : IsOpen S :=
+    e₁.val.continuousOn_symm.isOpen_inter_preimage e₁.val.open_target hU_open
+  have hpS : e₁.val p ∈ S :=
+    ⟨e₁.val.map_source hp₁.1, by simpa [e₁.val.left_inv hp₁.1] using hpU⟩
+  obtain ⟨δ, hδ_pos, hδ_sub⟩ := Metric.isOpen_iff.mp hS_open (e₁.val p) hpS
+  let W : Set X.carrier := e₁.val.source ∩ e₁.val ⁻¹' Metric.ball (e₁.val p) δ
+  have hW_open : IsOpen W :=
+    e₁.val.continuousOn.isOpen_inter_preimage e₁.val.open_source Metric.isOpen_ball
+  have hpW : p ∈ W := ⟨hp₁.1, Metric.mem_ball_self hδ_pos⟩
+  have hW_sub : W ⊆ U := by
+    intro y ⟨hy_src, hy_ball⟩
+    have hyS : e₁.val y ∈ S := hδ_sub hy_ball
+    simpa [e₁.val.left_inv hy_src] using hyS.2
+  refine ⟨W, hW_open, hpW, hW_sub, ?_⟩
+  let transition : ComplexCoordinates 1 → ComplexCoordinates 1 :=
+    fun z => e₂.val (e₁.val.symm z)
+  let φ : ℂ → ℂ := fun w => fromCoord (transition (toCoord w))
+  let g : ℂ → ℂ := fun w => primChart X vol x₂ (φ w) - primChart X vol x₁ w
+  let c₀ : ℂ := fromCoord (e₁.val p)
+  have hcomp_chart := X.analytic.compatible e₁.2 e₂.2
+  rw [contDiffGroupoid, mem_groupoid_of_pregroupoid, contDiffPregroupoid] at hcomp_chart
+  have htr_contDiff : ContDiffOn ℂ ω transition (e₁.val.symm.trans e₂.val).source := by
+    have h1 := hcomp_chart.1
+    simpa [modelWithCornersSelf_coe, modelWithCornersSelf_coe_symm, Set.range_id,
+      transition, Function.comp_def] using h1
+  have hg_deriv : ∀ w ∈ Metric.ball c₀ δ, HasDerivAt g 0 w := by
+    intro w hw
+    have hz_ball : toCoord w ∈ Metric.ball (e₁.val p) δ := by
+      rw [Metric.mem_ball] at hw ⊢
+      rw [← toCoord_fromCoord (e₁.val p), dist_toCoord]
+      exact hw
+    have hzS : toCoord w ∈ S := hδ_sub hz_ball
+    have hz_tgt : toCoord w ∈ e₁.val.target := hzS.1
+    have hyU : e₁.val.symm (toCoord w) ∈ U := hzS.2
+    have hy₁ : e₁.val.symm (toCoord w) ∈ ballSet X x₁ := hyU.1
+    have hy₂ : e₁.val.symm (toCoord w) ∈ ballSet X x₂ := hyU.2
+    have hw₁ : w ∈ Metric.ball (fromCoord (e₁.val x₁)) (rOf X x₁) := by
+      rw [Metric.mem_ball, ← fromCoord_toCoord w, dist_fromCoord]
+      have hmem : e₁.val (e₁.val.symm (toCoord w)) ∈ Metric.ball (e₁.val x₁) (rOf X x₁) := hy₁.2
+      rwa [e₁.val.right_inv hz_tgt] at hmem
+    have hφw₂ : φ w ∈ Metric.ball (fromCoord (e₂.val x₂)) (rOf X x₂) := by
+      rw [Metric.mem_ball, dist_fromCoord]
+      exact hy₂.2
+    have hderiv₁ : HasDerivAt (primChart X vol x₁) (formScalar X vol e₁ w) w :=
+      hasDerivAt_primChart X vol x₁ hw₁
+    have hderiv₂ : HasDerivAt (primChart X vol x₂) (formScalar X vol e₂ (φ w)) (φ w) :=
+      hasDerivAt_primChart X vol x₂ hφw₂
+    have hz_ov : toCoord w ∈ (e₁.val.symm.trans e₂.val).source := ⟨hz_tgt, hy₂.1⟩
+    have htr_diffAt : DifferentiableAt ℂ transition (toCoord w) :=
+      (htr_contDiff.differentiableOn (by simp)).differentiableAt
+        ((e₁.val.symm.trans e₂.val).open_source.mem_nhds hz_ov)
+    set L : ComplexCoordinates 1 →L[ℂ] ComplexCoordinates 1 := fderiv ℂ transition (toCoord w)
+    have hL : HasFDerivAt transition L (toCoord w) := htr_diffAt.hasFDerivAt
+    have hφ_fderiv : HasFDerivAt φ
+        (coordEquiv.toContinuousLinearMap.comp (L.comp coordEquiv.symm.toContinuousLinearMap)) w :=
+      coordEquiv.hasFDerivAt.comp w (hL.comp w coordEquiv.symm.hasFDerivAt)
+    have hφ_deriv : HasDerivAt φ (fromCoord (L e0)) w := by
+      simpa [coordEquiv_apply, coordEquiv_symm_apply, e0] using hφ_fderiv.hasDerivAt
+    have hcomp_deriv : HasDerivAt (fun u => primChart X vol x₂ (φ u))
+        (formScalar X vol e₂ (φ w) * fromCoord (L e0)) w :=
+      hderiv₂.comp w hφ_deriv
+    have hval_eq : formScalar X vol e₂ (φ w) * fromCoord (L e0) = formScalar X vol e₁ w := by
+      have hcompat := vol.compatible e₁ e₂ (toCoord w) hz_tgt hy₂.1
+      have hcompat_apply :
+          vol.form e₂ (transition (toCoord w)) (L ∘ ![e0]) =
+            vol.form e₁ (toCoord w) ![e0] := by
+        have := congrArg (fun α => α ![e0]) hcompat
+        simpa [transition, L] using this
+      have hto : toCoord (φ w) = transition (toCoord w) := toCoord_fromCoord _
+      have hLe0 : (L ∘ (![e0] : Fin 1 → ComplexCoordinates 1)) =
+          Function.update ![e0] 0 (fromCoord (L e0) • e0) := by
+        ext i j
+        fin_cases i
+        fin_cases j
+        simp [fromCoord, e0, toCoord]
+      have hupd : Function.update (![e0] : Fin 1 → ComplexCoordinates 1) 0 e0 = ![e0] := by
+        ext i
+        fin_cases i
+        simp
+      calc formScalar X vol e₂ (φ w) * fromCoord (L e0)
+          = fromCoord (L e0) • vol.form e₂ (transition (toCoord w)) ![e0] := by
+            simp [formScalar, hto, mul_comm, smul_eq_mul]
+        _ = vol.form e₂ (transition (toCoord w)) (Function.update ![e0] 0 (fromCoord (L e0) • e0)) := by
+            rw [(vol.form e₂ (transition (toCoord w))).map_update_smul, hupd]
+        _ = vol.form e₂ (transition (toCoord w)) (L ∘ ![e0]) := by
+            rw [hLe0]
+        _ = vol.form e₁ (toCoord w) ![e0] := hcompat_apply
+        _ = formScalar X vol e₁ w := rfl
+    have hsub := hcomp_deriv.sub hderiv₁
+    rw [hval_eq, sub_self] at hsub
+    exact hsub
+  have hg_diff : DifferentiableOn ℂ g (Metric.ball c₀ δ) :=
+    fun w hw => (hg_deriv w hw).differentiableAt.differentiableWithinAt
+  have hg_zero : ∀ w ∈ Metric.ball c₀ δ, fderivWithin ℂ g (Metric.ball c₀ δ) w = 0 := by
+    intro w hw
+    rw [fderivWithin_of_isOpen Metric.isOpen_ball hw]
+    exact (hg_deriv w hw).hasFDerivAt.fderiv.trans (by ext; simp)
+  intro y hyW
+  have hy_ball : fromCoord (e₁.val y) ∈ Metric.ball c₀ δ := by
+    rw [Metric.mem_ball, dist_fromCoord]
+    exact hyW.2
+  have hc0_ball : c₀ ∈ Metric.ball c₀ δ := Metric.mem_ball_self hδ_pos
+  have heq := (convex_ball c₀ δ).is_const_of_fderivWithin_eq_zero hg_diff hg_zero hy_ball hc0_ball
+  have hφy : φ (fromCoord (e₁.val y)) = fromCoord (e₂.val y) := by
+    simp [φ, transition, toCoord_fromCoord, e₁.val.left_inv hyW.1]
+  have hφp : φ c₀ = fromCoord (e₂.val p) := by
+    simp [φ, c₀, transition, toCoord_fromCoord, e₁.val.left_inv hp₁.1]
+  change primChart X vol x₂ (φ (fromCoord (e₁.val y))) - primChart X vol x₁ (fromCoord (e₁.val y)) =
+    primChart X vol x₂ (φ c₀) - primChart X vol x₁ c₀ at heq
+  rw [hφy, hφp] at heq
+  change primChart X vol x₁ (fromCoord (e₁.val y)) - primChart X vol x₁ c₀ =
+    primChart X vol x₂ (fromCoord (e₂.val y)) - primChart X vol x₂ (fromCoord (e₂.val p))
+  linear_combination -heq
+
+private structure DiscreteC where
+  val : ℂ
+
+private instance : TopologicalSpace DiscreteC := ⊥
+
+private instance : DiscreteTopology DiscreteC := ⟨rfl⟩
+
+private structure Sheet (X : ClosedComplexManifold.{0} 1) (vol : HolomorphicForm X 1) where
+  base : X.carrier
+  val : ℂ
+
+private instance (vol : HolomorphicForm X 1) : TopologicalSpace (Sheet X vol) where
+  IsOpen S := ∀ p ∈ S, ∃ V : Set X.carrier, IsOpen V ∧ p.base ∈ V ∧ V ⊆ ballSet X p.base ∧
+    ∀ y ∈ V, (⟨y, p.val + prim X vol p.base y - prim X vol p.base p.base⟩ : Sheet X vol) ∈ S
+  isOpen_univ := fun p _ => ⟨ballSet X p.base, isOpen_ballSet X p.base,
+    mem_ballSet_self X p.base, Set.Subset.rfl, fun _ _ => trivial⟩
+  isOpen_inter S T hS hT := fun p ⟨hpS, hpT⟩ => by
+    obtain ⟨V₁, hV₁_open, hpV₁, hV₁_sub, hV₁⟩ := hS p hpS
+    obtain ⟨V₂, hV₂_open, hpV₂, hV₂_sub, hV₂⟩ := hT p hpT
+    exact ⟨V₁ ∩ V₂, hV₁_open.inter hV₂_open, ⟨hpV₁, hpV₂⟩,
+      Set.inter_subset_left.trans hV₁_sub,
+      fun y ⟨hy₁, hy₂⟩ => ⟨hV₁ y hy₁, hV₂ y hy₂⟩⟩
+  isOpen_sUnion s hs := fun p ⟨S, hSs, hpS⟩ => by
+    obtain ⟨V, hV_open, hpV, hV_sub, hV⟩ := hs S hSs p hpS
+    exact ⟨V, hV_open, hpV, hV_sub, fun y hy => ⟨S, hSs, hV y hy⟩⟩
+
+private lemma isEvenlyCovered_sheetProj (vol : HolomorphicForm X 1) (x : X.carrier) :
+    IsEvenlyCovered (Sheet.base : Sheet X vol → X.carrier) x DiscreteC := by
+  refine ⟨inferInstance, ballSet X x, mem_ballSet_self X x, isOpen_ballSet X x, ?_, ?_⟩
+  · -- IsOpen (Sheet.base ⁻¹' ballSet X x)
     intro p hp
-    let e : ComplexChart X := ⟨chartAt (ComplexCoordinates 1) p, chart_mem_atlas _ p⟩
-    let w₀ : ℂ := toCLM (e.val p)
-    let W : Set ℂ := ofCLM ⁻¹' (e.val.target ∩ e.val.symm ⁻¹' (U₁ ∩ U₂))
-    have hWopen : IsOpen W :=
-      (e.val.isOpen_inter_preimage_symm (hU₁.inter hU₂)).preimage ofCLM.continuous
-    have hw₀ : w₀ ∈ W := by
-      refine ⟨?_, ?_⟩
-      · change ofCLM (toCLM (e.val p)) ∈ e.val.target
-        rw [ofCLM_toCLM]
-        exact e.val.map_source (mem_chart_source _ p)
-      · change e.val.symm (ofCLM (toCLM (e.val p))) ∈ U₁ ∩ U₂
-        rw [ofCLM_toCLM, e.val.left_inv (mem_chart_source _ p)]
-        exact hp
-    obtain ⟨r, hrpos, hrsub⟩ := Metric.isOpen_iff.mp hWopen w₀ hw₀
-    let h : ℂ → ℂ := fun z => d (e.val.symm (ofCLM z))
-    have hh_deriv : ∀ z ∈ Metric.ball w₀ r, HasDerivAt h 0 z := by
-      intro z hz
-      have hzw : z ∈ W := hrsub hz
-      have h1 := hf₁ e z hzw.1 hzw.2.1
-      have h2 := hf₂ e z hzw.1 hzw.2.2
-      have hsub := h1.sub h2
-      rw [sub_self] at hsub
-      exact hsub
-    have hh_const : ∀ z ∈ Metric.ball w₀ r, h z = h w₀ := by
-      intro z hz
-      exact Metric.isOpen_ball.is_const_of_deriv_eq_zero
-        (convex_ball w₀ r).isPreconnected
-        (fun u hu => (hh_deriv u hu).differentiableAt.differentiableWithinAt)
-        (fun u hu => (hh_deriv u hu).deriv)
-        hz (Metric.mem_ball_self hrpos)
-    let V : Set X.carrier := e.val.source ∩ (fun q => toCLM (e.val q)) ⁻¹' Metric.ball w₀ r
-    refine ⟨V, e.val.isOpen_inter_preimage (Metric.isOpen_ball.preimage toCLM.continuous),
-      ⟨mem_chart_source _ p, Metric.mem_ball_self hrpos⟩, ?_, ?_⟩
-    · intro q ⟨hqs, hqb⟩
-      have hqw := hrsub hqb
-      have hqeq : e.val.symm (ofCLM (toCLM (e.val q))) = q := by
-        rw [ofCLM_toCLM, e.val.left_inv hqs]
-      simpa [hqeq] using hqw.2
-    · intro q ⟨hqs, hqb⟩
-      have hc := hh_const (toCLM (e.val q)) hqb
-      have hqeq : e.val.symm (ofCLM (toCLM (e.val q))) = q := by
-        rw [ofCLM_toCLM, e.val.left_inv hqs]
-      have hpeq : e.val.symm (ofCLM w₀) = p := by
-        rw [show w₀ = toCLM (e.val p) from rfl, ofCLM_toCLM, e.val.left_inv (mem_chart_source _ p)]
-      simpa [h, hqeq, hpeq] using hc
-  let A : Set X.carrier := {q ∈ U₁ ∩ U₂ | d q = d x}
-  let B : Set X.carrier := {q ∈ U₁ ∩ U₂ | d q ≠ d x}
-  have hAopen : IsOpen A := by
-    rw [isOpen_iff_forall_mem_open]
-    intro q ⟨hqU, hqd⟩
-    obtain ⟨V, hVo, hqV, hVU, hVc⟩ := hloc q hqU
-    exact ⟨V, fun z hz => ⟨hVU hz, (hVc z hz).trans hqd⟩, hVo, hqV⟩
-  have hBopen : IsOpen B := by
-    rw [isOpen_iff_forall_mem_open]
-    intro q ⟨hqU, hqd⟩
-    obtain ⟨V, hVo, hqV, hVU, hVc⟩ := hloc q hqU
-    exact ⟨V, fun z hz => ⟨hVU hz, fun heq => hqd ((hVc z hz).symm.trans heq)⟩, hVo, hqV⟩
-  have hcov : S ⊆ A ∪ B := by
-    intro q hq
-    by_cases heq : d q = d x
-    · exact Or.inl ⟨hSU hq, heq⟩
-    · exact Or.inr ⟨hSU hq, heq⟩
-  have hnotB : y ∉ B := by
-    intro hyB
-    obtain ⟨z, _, hzA, hzB⟩ := hS A B hAopen hBopen hcov ⟨x, hx, hSU hx, rfl⟩ ⟨y, hy, hyB⟩
-    exact hzB.2 hzA.2
-  have hdy : d y = d x := by
-    by_contra hne
-    exact hnotB ⟨hSU hy, hne⟩
-  dsimp only [d] at hdy
-  linear_combination hdy
+    exact ⟨ballSet X x ∩ ballSet X p.base,
+      (isOpen_ballSet X x).inter (isOpen_ballSet X p.base),
+      ⟨hp, mem_ballSet_self X p.base⟩,
+      Set.inter_subset_right,
+      fun y hy => hy.1⟩
+  · let H : (Sheet.base ⁻¹' ballSet X x : Set (Sheet X vol)) ≃ₜ (ballSet X x) × DiscreteC :=
+      { toFun := fun e => (⟨e.1.base, e.2⟩, ⟨e.1.val - prim X vol x e.1.base⟩)
+        invFun := fun uc => ⟨⟨uc.1.1, uc.2.val + prim X vol x uc.1.1⟩, uc.1.2⟩
+        left_inv := fun ⟨⟨b, v⟩, hb⟩ => by
+          ext; simp
+        right_inv := fun ⟨⟨b, hb⟩, ⟨c⟩⟩ => by
+          ext <;> simp
+        continuous_toFun := by
+          rw [continuous_def]
+          intro T hT
+          rw [isOpen_induced_iff]
+          refine ⟨{ p : Sheet X vol | ∃ hp : p.base ∈ ballSet X x,
+            (⟨p.base, hp⟩, ⟨p.val - prim X vol x p.base⟩) ∈ T }, ?_, ?_⟩
+          · intro p ⟨hp, hpT⟩
+            have hT_nhds : T ∈ 𝓝 (⟨p.base, hp⟩, ⟨p.val - prim X vol x p.base⟩) := hT.mem_nhds hpT
+            rw [nhds_prod_eq, Filter.mem_prod_iff] at hT_nhds
+            obtain ⟨A, hA, B, hB, hAB⟩ := hT_nhds
+            rw [mem_nhds_iff] at hA
+            obtain ⟨A₀, hA₀_sub, hA₀_open, hpA₀⟩ := hA
+            rw [isOpen_induced_iff] at hA₀_open
+            obtain ⟨V₀, hV₀_open, hV₀_eq⟩ := hA₀_open
+            have hpV₀ : p.base ∈ V₀ := by
+              have : (⟨p.base, hp⟩ : ballSet X x) ∈ Subtype.val ⁻¹' V₀ := by
+                rwa [hV₀_eq]
+              exact this
+            obtain ⟨W, hW_open, hpW, hW_sub, hW_eq⟩ :=
+              prim_sub_eq_locally X vol p.base x p.base (mem_ballSet_self X p.base) hp
+            refine ⟨V₀ ∩ W, hV₀_open.inter hW_open, ⟨hpV₀, hpW⟩,
+              Set.inter_subset_right.trans (hW_sub.trans Set.inter_subset_left), ?_⟩
+            intro y ⟨hyV₀, hyW⟩
+            have hyx : y ∈ ballSet X x := (hW_sub hyW).2
+            refine ⟨hyx, ?_⟩
+            have hval : (p.val + prim X vol p.base y - prim X vol p.base p.base) - prim X vol x y =
+                p.val - prim X vol x p.base := by
+              have hdiff := hW_eq y hyW
+              linear_combination hdiff
+            rw [hval]
+            have hyA : (⟨y, hyx⟩ : ballSet X x) ∈ A := hA₀_sub (by rw [← hV₀_eq]; exact hyV₀)
+            exact hAB ⟨hyA, mem_of_mem_nhds hB⟩
+          · ext ⟨p, hp⟩
+            exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hp, h⟩⟩
+        continuous_invFun := by
+          rw [continuous_def]
+          intro S hS
+          rw [isOpen_induced_iff] at hS
+          obtain ⟨S', hS'_open, rfl⟩ := hS
+          rw [isOpen_iff_mem_nhds]
+          rintro ⟨⟨p, hp⟩, ⟨c⟩⟩ hmem
+          obtain ⟨V₁, hV₁_open, hpV₁, hV₁_sub, hV₁⟩ := hS'_open ⟨p, c + prim X vol x p⟩ hmem
+          obtain ⟨W, hW_open, hpW, hW_sub, hW_eq⟩ :=
+            prim_sub_eq_locally X vol p x p (mem_ballSet_self X p) hp
+          let V : Set X.carrier := V₁ ∩ W
+          have hV_open : IsOpen V := hV₁_open.inter hW_open
+          have hpV : p ∈ V := ⟨hpV₁, hpW⟩
+          have hset_open : IsOpen ((Subtype.val ⁻¹' V : Set (ballSet X x)) ×ˢ ({⟨c⟩} : Set DiscreteC)) :=
+            (hV_open.preimage continuous_subtype_val).prod (isOpen_discrete _)
+          refine Filter.mem_of_superset (hset_open.mem_nhds ⟨hpV, rfl⟩) ?_
+          rintro ⟨⟨y, hy⟩, ⟨c'⟩⟩ ⟨hyV, hc'⟩
+          have hc_eq : c' = c := congrArg DiscreteC.val hc'
+          have hval : c' + prim X vol x y =
+              (c + prim X vol x p) + prim X vol p y - prim X vol p p := by
+            have hdiff := hW_eq y hyV.2
+            rw [hc_eq]
+            linear_combination -hdiff
+          show (⟨y, c' + prim X vol x y⟩ : Sheet X vol) ∈ S'
+          rw [hval]
+          exact hV₁ y hyV.1 }
+    exact ⟨H, fun _ => rfl⟩
 
-private lemma clamp_sub_eq {a b x y : I} (hab : a ≤ b) (hxy : x ≤ y) (g : I → ℂ) :
-    (if max a x ≤ min b y then g (min b y) - g (max a x) else 0) =
-      g (max a (min b y)) - g (max a (min b x)) := by
-  by_cases h : max a x ≤ min b y
-  · rw [if_pos h]
-    have h1 : max a (min b y) = min b y := max_eq_right (le_trans (le_max_left a x) h)
-    have h2 : max a (min b x) = max a x := by
-      have hxb : x ≤ b := le_trans (le_max_right a x) (le_trans h (min_le_left b y))
-      rw [min_eq_right hxb]
-    rw [h1, h2]
-  · rw [if_neg h]
-    have hlt : min b y < max a x := lt_of_not_ge h
-    have hcases : y < a ∨ b < x := by
-      rcases lt_max_iff.mp hlt with hya | hbx
-      · rcases min_lt_iff.mp hya with hba | hya'
-        · exact absurd hab (not_le_of_gt hba)
-        · exact Or.inl hya'
-      · rcases min_lt_iff.mp hbx with hbx' | hyx
-        · exact Or.inr hbx'
-        · exact absurd hxy (not_le_of_gt hyx)
-    rcases hcases with hya | hbx
-    · have h1 : max a (min b y) = a := max_eq_left (le_trans (min_le_right b y) hya.le)
-      have h2 : max a (min b x) = a := max_eq_left (le_trans (min_le_right b x) (le_trans hxy hya.le))
-      rw [h1, h2, sub_self]
-    · have h1 : max a (min b y) = b := by
-        rw [min_eq_left (le_trans hbx.le hxy), max_eq_right hab]
-      have h2 : max a (min b x) = b := by
-        rw [min_eq_left hbx.le, max_eq_right hab]
-      rw [h1, h2, sub_self]
+private lemma isCoveringMap_sheetProj (vol : HolomorphicForm X 1) :
+    IsCoveringMap (Sheet.base : Sheet X vol → X.carrier) := fun x =>
+  (isEvenlyCovered_sheetProj X vol x).to_isEvenlyCovered_preimage
 
-private lemma sum_clamp_eq {s : ℕ → I} {M : ℕ} (hs0 : s 0 = 0) (hsM : s M = 1)
-    (hmono : Monotone s) {a b : I} (hab : a ≤ b) (g : I → ℂ) :
-    ∑ j ∈ Finset.range M,
-      (if max a (s j) ≤ min b (s (j + 1)) then g (min b (s (j + 1))) - g (max a (s j)) else 0) =
-      g b - g a := by
-  have hterm : ∀ j ∈ Finset.range M,
-      (if max a (s j) ≤ min b (s (j + 1)) then g (min b (s (j + 1))) - g (max a (s j)) else 0) =
-        g (max a (min b (s (j + 1)))) - g (max a (min b (s j))) :=
-    fun j _ => clamp_sub_eq hab (hmono (Nat.le_succ j)) g
-  rw [Finset.sum_congr rfl hterm, Finset.sum_range_sub (fun j => g (max a (min b (s j)))) M,
-    hsM, hs0]
-  have h1 : max a (min b (1 : I)) = b := by
-    rw [min_eq_left (show b ≤ (1 : I) from unitInterval.le_one b), max_eq_right hab]
-  have h0 : max a (min b (0 : I)) = a := by
-    rw [min_eq_right (show (0 : I) ≤ b from unitInterval.nonneg b),
-      max_eq_left (show (0 : I) ≤ a from unitInterval.nonneg a)]
-  rw [h1, h0]
-
-private theorem no_calabiYau_dim_one (X : ClosedComplexManifold.{0} 1) : ¬ IsCalabiYau X := by
+private lemma not_isCalabiYau_dim_one : ¬ IsCalabiYau X := by
   rintro ⟨hSC, _, ⟨vol, hvol⟩, _⟩
   have : SimplyConnectedSpace X.carrier := hSC
-  have hcov_all : ∀ p : X.carrier, ∃ (U : Set X.carrier) (f : X.carrier → ℂ),
-      IsOpen U ∧ p ∈ U ∧ IsPathConnected U ∧ IsPrimOn vol U f :=
-    fun p => exists_local_prim vol p
-  let U : X.carrier → Set X.carrier := fun p => (hcov_all p).choose
-  let f : X.carrier → X.carrier → ℂ := fun p => (hcov_all p).choose_spec.choose
-  have hUopen : ∀ p, IsOpen (U p) := fun p => (hcov_all p).choose_spec.choose_spec.1
-  have hpU : ∀ p, p ∈ U p := fun p => (hcov_all p).choose_spec.choose_spec.2.1
-  have hUpath : ∀ p, IsPathConnected (U p) := fun p => (hcov_all p).choose_spec.choose_spec.2.2.1
-  have hfprim : ∀ p, IsPrimOn vol (U p) (f p) :=
-    fun p => (hcov_all p).choose_spec.choose_spec.2.2.2
-  let HasPathInc (γ : I → X.carrier) (v : ℂ) : Prop :=
-    ∃ (t : ℕ → I) (N : ℕ) (p : ℕ → X.carrier),
-      t 0 = 0 ∧ Monotone t ∧ t N = 1 ∧
-      (∀ i < N, γ '' Set.Icc (t i) (t (i + 1)) ⊆ U (p i)) ∧
-      v = ∑ i ∈ Finset.range N, (f (p i) (γ (t (i + 1))) - f (p i) (γ (t i)))
-  have exists_pathInc : ∀ (γ : I → X.carrier), Continuous γ → ∃ v, HasPathInc γ v := by
-    intro γ hγ
-    have hc1 : ∀ p : X.carrier, IsOpen (γ ⁻¹' U p) := fun p => (hUopen p).preimage hγ
-    have hc2 : (Set.univ : Set I) ⊆ ⋃ p : X.carrier, γ ⁻¹' U p := by
-      intro t _
-      exact Set.mem_iUnion.mpr ⟨γ t, hpU (γ t)⟩
-    obtain ⟨t, ht0, hmono, ⟨N, hN⟩, hsub⟩ :=
-      exists_monotone_Icc_subset_open_cover_unitInterval hc1 hc2
-    let p : ℕ → X.carrier := fun i => (hsub i).choose
-    refine ⟨∑ i ∈ Finset.range N, (f (p i) (γ (t (i + 1))) - f (p i) (γ (t i))),
-      t, N, p, ht0, hmono, hN N le_rfl, ?_, rfl⟩
-    intro i _
-    exact Set.image_subset_iff.mpr (hsub i).choose_spec
-  have pathInc_unique : ∀ (γ : I → X.carrier), Continuous γ →
-      ∀ {v₁ v₂}, HasPathInc γ v₁ → HasPathInc γ v₂ → v₁ = v₂ := by
-    intro γ hγ v₁ v₂ ⟨t₁, N₁, p₁, ht₁0, hmono₁, ht₁N, hsub₁, hv₁⟩
-      ⟨t₂, N₂, p₂, ht₂0, hmono₂, ht₂N, hsub₂, hv₂⟩
-    rw [hv₁, hv₂]
-    have hLHS : ∑ i ∈ Finset.range N₁, (f (p₁ i) (γ (t₁ (i + 1))) - f (p₁ i) (γ (t₁ i))) =
-        ∑ i ∈ Finset.range N₁, ∑ j ∈ Finset.range N₂,
-          (if max (t₁ i) (t₂ j) ≤ min (t₁ (i + 1)) (t₂ (j + 1))
-           then f (p₁ i) (γ (min (t₁ (i + 1)) (t₂ (j + 1)))) - f (p₁ i) (γ (max (t₁ i) (t₂ j)))
-           else 0) := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      exact (sum_clamp_eq ht₂0 ht₂N hmono₂ (hmono₁ (Nat.le_succ i)) (fun u => f (p₁ i) (γ u))).symm
-    have hRHS : ∑ j ∈ Finset.range N₂, (f (p₂ j) (γ (t₂ (j + 1))) - f (p₂ j) (γ (t₂ j))) =
-        ∑ j ∈ Finset.range N₂, ∑ i ∈ Finset.range N₁,
-          (if max (t₂ j) (t₁ i) ≤ min (t₂ (j + 1)) (t₁ (i + 1))
-           then f (p₂ j) (γ (min (t₂ (j + 1)) (t₁ (i + 1)))) - f (p₂ j) (γ (max (t₂ j) (t₁ i)))
-           else 0) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      exact (sum_clamp_eq ht₁0 ht₁N hmono₁ (hmono₂ (Nat.le_succ j)) (fun u => f (p₂ j) (γ u))).symm
-    rw [hLHS, hRHS, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j hj => Finset.sum_congr rfl fun i hi => ?_
-    rw [max_comm (t₂ j) (t₁ i), min_comm (t₂ (j + 1)) (t₁ (i + 1))]
-    split_ifs with hab
-    · have hi' : i < N₁ := Finset.mem_range.mp hi
-      have hj' : j < N₂ := Finset.mem_range.mp hj
-      set a := max (t₁ i) (t₂ j)
-      set b := min (t₁ (i + 1)) (t₂ (j + 1))
-      have hSsub : γ '' Set.Icc a b ⊆ U (p₁ i) ∩ U (p₂ j) := by
-        rintro _ ⟨u, hu, rfl⟩
-        exact ⟨hsub₁ i hi' ⟨u, ⟨le_trans (le_max_left _ _) hu.1,
-          le_trans hu.2 (min_le_left _ _)⟩, rfl⟩,
-          hsub₂ j hj' ⟨u, ⟨le_trans (le_max_right _ _) hu.1,
-          le_trans hu.2 (min_le_right _ _)⟩, rfl⟩⟩
-      exact prim_diff_const_on_preconnected vol (hUopen (p₁ i)) (hUopen (p₂ j))
-        (hfprim (p₁ i)) (hfprim (p₂ j))
-        (isPreconnected_Icc.image γ hγ.continuousOn) hSsub
-        ⟨a, Set.left_mem_Icc.mpr hab, rfl⟩ ⟨b, Set.right_mem_Icc.mpr hab, rfl⟩
-    · rfl
-  have pathInc_homotopy : ∀ {x₀ x₁ : X.carrier} (γ₀ γ₁ : Path x₀ x₁)
-      (H : Path.Homotopy γ₀ γ₁) {v₀ v₁ : ℂ},
-      HasPathInc γ₀ v₀ → HasPathInc γ₁ v₁ → v₀ = v₁ := by
-    intro x₀ x₁ γ₀ γ₁ H v₀ v₁ hv₀ hv₁
-    have hc1 : ∀ p : X.carrier, IsOpen ((H : I × I → X.carrier) ⁻¹' U p) :=
-      fun p => (hUopen p).preimage H.continuous
-    have hc2 : (Set.univ : Set (I × I)) ⊆ ⋃ p : X.carrier, (H : I × I → X.carrier) ⁻¹' U p := by
-      intro z _
-      exact Set.mem_iUnion.mpr ⟨H z, hpU (H z)⟩
-    obtain ⟨s, hs0, hmono, ⟨M, hM⟩, hsub⟩ :=
-      exists_monotone_Icc_subset_open_cover_unitInterval_prod_self hc1 hc2
-    have hMpos : 0 < M := by
-      by_contra h0
-      have hMeq : M = 0 := Nat.eq_zero_of_not_pos h0
-      have h01 : (0 : I) = 1 := by rw [← hs0, ← hMeq, hM M le_rfl]
-      exact zero_ne_one (congrArg Subtype.val h01)
-    let q : ℕ → ℕ → X.carrier := fun i j => (hsub i j).choose
-    have hqsub : ∀ i j,
-        (H : I × I → X.carrier) '' (Set.Icc (s i) (s (i + 1)) ×ˢ Set.Icc (s j) (s (j + 1))) ⊆
-          U (q i j) :=
-      fun i j => Set.image_subset_iff.mpr (hsub i j).choose_spec
-    let colL : ℕ → ℂ := fun i =>
-      ∑ j ∈ Finset.range M, (f (q i j) (H (s i, s (j + 1))) - f (q i j) (H (s i, s j)))
-    let colR : ℕ → ℂ := fun i =>
-      ∑ j ∈ Finset.range M,
-        (f (q i j) (H (s (i + 1), s (j + 1))) - f (q i j) (H (s (i + 1), s j)))
-    have hcol_eq : ∀ i, colR i = colL i := by
-      intro i
-      have hdiff : colR i - colL i =
-          ∑ j ∈ Finset.range M,
-            ((f (q i j) (H (s (i + 1), s (j + 1))) - f (q i j) (H (s i, s (j + 1)))) -
-             (f (q i j) (H (s (i + 1), s j)) - f (q i j) (H (s i, s j)))) := by
-        simp only [colR, colL, ← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun j _ => by ring
-      let hedge : ℕ → ℂ := fun j =>
-        if j < M then f (q i j) (H (s (i + 1), s j)) - f (q i j) (H (s i, s j)) else 0
-      have hterm : ∀ j ∈ Finset.range M,
-          (f (q i j) (H (s (i + 1), s (j + 1))) - f (q i j) (H (s i, s (j + 1)))) -
-          (f (q i j) (H (s (i + 1), s j)) - f (q i j) (H (s i, s j))) =
-            hedge (j + 1) - hedge j := by
-        intro j hj
-        have hjlt : j < M := Finset.mem_range.mp hj
-        have hleft : hedge j = f (q i j) (H (s (i + 1), s j)) - f (q i j) (H (s i, s j)) :=
-          if_pos hjlt
-        rw [hleft]
-        congr 1
-        by_cases hj1 : j + 1 < M
-        · rw [show hedge (j + 1) =
-            f (q i (j + 1)) (H (s (i + 1), s (j + 1))) - f (q i (j + 1)) (H (s i, s (j + 1)))
-            from if_pos hj1]
-          let seg : I → X.carrier := fun u => H (u, s (j + 1))
-          have hseg_cont : Continuous seg := H.continuous.comp (continuous_id.prodMk continuous_const)
-          have hSsub : seg '' Set.Icc (s i) (s (i + 1)) ⊆ U (q i j) ∩ U (q i (j + 1)) := by
-            rintro _ ⟨u, hu, rfl⟩
-            exact ⟨hqsub i j ⟨(u, s (j + 1)), ⟨hu, Set.right_mem_Icc.mpr (hmono (Nat.le_succ j))⟩, rfl⟩,
-              hqsub i (j + 1) ⟨(u, s (j + 1)), ⟨hu, Set.left_mem_Icc.mpr (hmono (Nat.le_succ (j + 1)))⟩, rfl⟩⟩
-          exact prim_diff_const_on_preconnected vol (hUopen (q i j)) (hUopen (q i (j + 1)))
-            (hfprim (q i j)) (hfprim (q i (j + 1)))
-            (isPreconnected_Icc.image seg hseg_cont.continuousOn) hSsub
-            ⟨s i, Set.left_mem_Icc.mpr (hmono (Nat.le_succ i)), rfl⟩
-            ⟨s (i + 1), Set.right_mem_Icc.mpr (hmono (Nat.le_succ i)), rfl⟩
-        · rw [show hedge (j + 1) = 0 from if_neg hj1]
-          have hsj1 : s (j + 1) = 1 := hM (j + 1) (by omega)
-          rw [hsj1, H.target, H.target, sub_self]
-      have hsum : colR i - colL i = hedge M - hedge 0 := by
-        rw [hdiff, Finset.sum_congr rfl hterm, Finset.sum_range_sub hedge M]
-      have hM0 : hedge M = 0 := if_neg (lt_irrefl M)
-      have h00 : hedge 0 = 0 := by
-        rw [show hedge 0 = f (q i 0) (H (s (i + 1), s 0)) - f (q i 0) (H (s i, s 0))
-          from if_pos hMpos, hs0, H.source, H.source, sub_self]
-      rw [hM0, h00, sub_self] at hsum
-      exact sub_eq_zero.mp hsum
-    have hstep : ∀ i, colR i = colL (i + 1) := by
-      intro i
-      refine Finset.sum_congr rfl fun j _ => ?_
-      let seg : I → X.carrier := fun v => H (s (i + 1), v)
-      have hseg_cont : Continuous seg := H.continuous.comp (continuous_const.prodMk continuous_id)
-      have hSsub : seg '' Set.Icc (s j) (s (j + 1)) ⊆ U (q i j) ∩ U (q (i + 1) j) := by
-        rintro _ ⟨v, hv, rfl⟩
-        exact ⟨hqsub i j ⟨(s (i + 1), v), ⟨Set.right_mem_Icc.mpr (hmono (Nat.le_succ i)), hv⟩, rfl⟩,
-          hqsub (i + 1) j ⟨(s (i + 1), v), ⟨Set.left_mem_Icc.mpr (hmono (Nat.le_succ (i + 1))), hv⟩, rfl⟩⟩
-      exact prim_diff_const_on_preconnected vol (hUopen (q i j)) (hUopen (q (i + 1) j))
-        (hfprim (q i j)) (hfprim (q (i + 1) j))
-        (isPreconnected_Icc.image seg hseg_cont.continuousOn) hSsub
-        ⟨s j, Set.left_mem_Icc.mpr (hmono (Nat.le_succ j)), rfl⟩
-        ⟨s (j + 1), Set.right_mem_Icc.mpr (hmono (Nat.le_succ j)), rfl⟩
-    have hind : ∀ k, colL k = colL 0 := by
-      intro k
-      induction k with
-      | zero => rfl
-      | succ k ih => rw [← hstep k, hcol_eq k, ih]
-    have h0_inc : HasPathInc γ₀ (colL 0) := by
-      refine ⟨s, M, fun j => q 0 j, hs0, hmono, hM M le_rfl, ?_, ?_⟩
-      · intro j _
-        rintro _ ⟨v, hv, rfl⟩
-        have hEq : γ₀ v = H (s 0, v) := by rw [hs0]; exact (H.apply_zero v).symm
-        rw [hEq]
-        exact hqsub 0 j ⟨(s 0, v), ⟨Set.left_mem_Icc.mpr (hmono (Nat.le_succ 0)), hv⟩, rfl⟩
-      · refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [hs0, H.apply_zero]
-        rfl
-    have h1_inc : HasPathInc γ₁ (colR (M - 1)) := by
-      have hM1 : M - 1 + 1 = M := Nat.sub_add_cancel hMpos
-      refine ⟨s, M, fun j => q (M - 1) j, hs0, hmono, hM M le_rfl, ?_, ?_⟩
-      · intro j _
-        rintro _ ⟨v, hv, rfl⟩
-        have hEq : γ₁ v = H (s (M - 1 + 1), v) := by
-          rw [hM1, hM M le_rfl]; exact (H.apply_one v).symm
-        rw [hEq]
-        exact hqsub (M - 1) j
-          ⟨(s (M - 1 + 1), v), ⟨Set.right_mem_Icc.mpr (hmono (Nat.le_succ (M - 1))), hv⟩, rfl⟩
-      · refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [hM1, hM M le_rfl, H.apply_one]
-        rfl
-    have hv0_eq : v₀ = colL 0 := pathInc_unique γ₀ γ₀.continuous hv₀ h0_inc
-    have hv1_eq : v₁ = colR (M - 1) := pathInc_unique γ₁ γ₁.continuous hv₁ h1_inc
-    rw [hv0_eq, hv1_eq, hcol_eq (M - 1), hind (M - 1)]
+  have : LocallyPathConnectedSpace X.carrier :=
+    ChartedSpace.locallyPathConnectedSpace (ComplexCoordinates 1) X.carrier
+  have hcov : IsCoveringMap (Sheet.base : Sheet X vol → X.carrier) := isCoveringMap_sheetProj X vol
   obtain ⟨x₀⟩ := (inferInstance : Nonempty X.carrier)
-  have hjoined : ∀ x : X.carrier, Joined x₀ x := fun x => PathConnectedSpace.joined x₀ x
-  let γOf : (x : X.carrier) → Path x₀ x := fun x => (hjoined x).somePath
-  let F : X.carrier → ℂ := fun x => (exists_pathInc (γOf x) (γOf x).continuous).choose
-  have hF_spec : ∀ x, HasPathInc (γOf x) (F x) :=
-    fun x => (exists_pathInc (γOf x) (γOf x).continuous).choose_spec
-  have hF_any : ∀ {x : X.carrier} (γ : Path x₀ x) {v : ℂ}, HasPathInc γ v → F x = v := by
-    intro x γ v hv
-    obtain ⟨H⟩ := SimplyConnectedSpace.paths_homotopic (γOf x) γ
-    exact pathInc_homotopy (γOf x) γ H (hF_spec x) hv
-  have hF_local : ∀ (p x y : X.carrier), x ∈ U p → y ∈ U p → F y = F x + (f p y - f p x) := by
-    intro p x y hx hy
-    obtain ⟨γ₂, hγ₂⟩ := (hUpath p).joinedIn x hx y hy
-    obtain ⟨t, N, q, ht0, hmono, htN, hsub, hv⟩ := hF_spec x
-    let half : I → I := fun u => ⟨(u : ℝ) / 2, by constructor <;> linarith [unitInterval.nonneg u, unitInterval.le_one u]⟩
-    let t' : ℕ → I := fun i => if i ≤ N then half (t i) else 1
-    let q' : ℕ → X.carrier := fun i => if i < N then q i else p
-    have ht'0 : t' 0 = 0 := by
-      ext
-      simp [t', half, ht0]
-    have ht'N : t' N = ⟨1 / 2, by norm_num⟩ := by
-      ext
-      simp [t', half, htN]
-    have ht'N1 : t' (N + 1) = 1 := by
-      ext
-      simp [t']
-    have hmono' : Monotone t' := by
-      intro i j hij
-      change (t' i : ℝ) ≤ (t' j : ℝ)
-      by_cases hi : i ≤ N <;> by_cases hj : j ≤ N
-      · simp only [t', if_pos hi, if_pos hj, half]
-        have : (t i : ℝ) ≤ (t j : ℝ) := hmono hij
-        linarith
-      · simp only [t', if_pos hi, if_neg hj, half]
-        change (t i : ℝ) / 2 ≤ 1
-        linarith [unitInterval.le_one (t i)]
-      · omega
-      · simp only [t', if_neg hi, if_neg hj, le_refl]
-    have htrans_inc : HasPathInc ((γOf x).trans γ₂) (F x + (f p y - f p x)) := by
-      refine ⟨t', N + 1, q', ht'0, hmono', ht'N1, ?_, ?_⟩
-      · intro i hi
-        by_cases hiN : i < N
-        · rw [show q' i = q i from if_pos hiN]
-          rintro _ ⟨u, ⟨hu1, hu2⟩, rfl⟩
-          have hu_le : (u : ℝ) ≤ 1 / 2 := by
-            have h1 : (u : ℝ) ≤ (t' (i + 1) : ℝ) := hu2
-            have h2 : (t' (i + 1) : ℝ) ≤ (t' N : ℝ) := hmono' (by omega)
-            rw [ht'N] at h2
-            linarith
-          have h2u : 2 * (u : ℝ) ∈ Set.Icc (0 : ℝ) 1 := by
-            constructor <;> linarith [unitInterval.nonneg u]
-          let u2 : I := ⟨2 * (u : ℝ), h2u⟩
-          have htrans_val : ((γOf x).trans γ₂) u = γOf x u2 := by
-            rw [Path.trans_apply, dif_pos hu_le]
-          rw [htrans_val]
-          refine hsub i hiN ⟨u2, ⟨?_, ?_⟩, rfl⟩
-          · change (t i : ℝ) ≤ 2 * (u : ℝ)
-            have h1 : (t' i : ℝ) ≤ (u : ℝ) := hu1
-            simp only [t', if_pos (le_of_lt hiN), half] at h1
-            linarith
-          · change 2 * (u : ℝ) ≤ (t (i + 1) : ℝ)
-            have h1 : (u : ℝ) ≤ (t' (i + 1) : ℝ) := hu2
-            simp only [t', if_pos (Nat.succ_le_of_lt hiN), half] at h1
-            linarith
-        · have hiEq : i = N := by omega
-          subst i
-          rw [show q' N = p from if_neg (lt_irrefl N)]
-          rintro _ ⟨u, ⟨hu1, _⟩, rfl⟩
-          have hu_ge : 1 / 2 ≤ (u : ℝ) := by
-            have h1 : (t' N : ℝ) ≤ (u : ℝ) := hu1
-            rw [ht'N] at h1
-            exact h1
-          by_cases heq : (u : ℝ) = 1 / 2
-          · have hu_le : (u : ℝ) ≤ 1 / 2 := le_of_eq heq
-            have hval : ((γOf x).trans γ₂) u = x := by
-              rw [Path.trans_apply, dif_pos hu_le]
-              have h1 : (⟨2 * (u : ℝ), by constructor <;> linarith⟩ : I) = 1 := by
-                ext; simp [heq]
-              simp [h1]
-            rw [hval]
-            exact hx
-          · have hu_gt : ¬ (u : ℝ) ≤ 1 / 2 := not_le.mpr (lt_of_le_of_ne hu_ge (Ne.symm heq))
-            rw [Path.trans_apply, dif_neg hu_gt]
-            exact hγ₂ _
-      · rw [Finset.sum_range_succ, hv]
-        congr 1
-        · refine Finset.sum_congr rfl fun i hi => ?_
-          have hiN : i < N := Finset.mem_range.mp hi
-          rw [show q' i = q i from if_pos hiN]
-          have ht1_le : (t' (i + 1) : ℝ) ≤ 1 / 2 := by
-            have := hmono' (show i + 1 ≤ N by omega)
-            rw [ht'N] at this
-            exact this
-          have ht0_le : (t' i : ℝ) ≤ 1 / 2 := by
-            have := hmono' (show i ≤ N by omega)
-            rw [ht'N] at this
-            exact this
-          have h1 : ((γOf x).trans γ₂) (t' (i + 1)) = γOf x (t (i + 1)) := by
-            rw [Path.trans_apply, dif_pos ht1_le]
-            congr 1
-            ext
-            simp [t', if_pos (Nat.succ_le_of_lt hiN), half]
-            ring
-          have h0 : ((γOf x).trans γ₂) (t' i) = γOf x (t i) := by
-            rw [Path.trans_apply, dif_pos ht0_le]
-            congr 1
-            ext
-            simp [t', if_pos (le_of_lt hiN), half]
-            ring
-          rw [h1, h0]
-        · rw [show q' N = p from if_neg (lt_irrefl N)]
-          have hN1_val : ((γOf x).trans γ₂) (t' (N + 1)) = y := by
-            rw [ht'N1]
-            exact ((γOf x).trans γ₂).target
-          have hN_le : (t' N : ℝ) ≤ 1 / 2 := by rw [ht'N]
-          have hN_val : ((γOf x).trans γ₂) (t' N) = x := by
-            rw [Path.trans_apply, dif_pos hN_le]
-            have h1 : (⟨2 * (t' N : ℝ), by constructor <;> linarith [unitInterval.nonneg (t' N)]⟩ : I) = 1 := by
-              ext; simp [ht'N]
-            simp [h1]
-          rw [hN1_val, hN_val]
-    exact (hF_any ((γOf x).trans γ₂) htrans_inc)
-  have hF_prim : IsPrimOn vol Set.univ F := by
-    intro e w hw _
-    let p := e.val.symm (ofCLM w)
-    have hlocal_eq : ∀ᶠ z in nhds w,
-        F (e.val.symm (ofCLM z)) = f p (e.val.symm (ofCLM z)) + (F p - f p p) := by
-      have hopen : IsOpen (ofCLM ⁻¹' (e.val.target ∩ e.val.symm ⁻¹' U p)) :=
-        (e.val.isOpen_inter_preimage_symm (hUopen p)).preimage ofCLM.continuous
-      have hmem : w ∈ ofCLM ⁻¹' (e.val.target ∩ e.val.symm ⁻¹' U p) := ⟨hw, hpU p⟩
-      filter_upwards [hopen.mem_nhds hmem] with z hz
-      have hEq := hF_local p p (e.val.symm (ofCLM z)) (hpU p) hz.2
-      linear_combination hEq
-    have hderiv_fp : HasDerivAt (fun z => f p (e.val.symm (ofCLM z)) + (F p - f p p))
-        (coef vol e w) w :=
-      (hfprim p e w hw (hpU p)).add_const (F p - f p p)
-    exact hderiv_fp.congr_of_eventuallyEq hlocal_eq
-  have hF_cont : Continuous F := by
+  obtain ⟨s, ⟨_, hs_proj⟩, _⟩ :=
+    hcov.existsUnique_continuousMap_lifts (ContinuousMap.id X.carrier) x₀ ⟨x₀, 0⟩ rfl
+  have hs_base : ∀ y : X.carrier, (s y).base = y := fun y => congrFun hs_proj y
+  let G : X.carrier → ℂ := fun y => (s y).val
+  have hG_local : ∀ x : X.carrier, ∀ y ∈ ballSet X x,
+      G y - prim X vol x y = G x - prim X vol x x := by
+    intro x
+    let ψ : ballSet X x → DiscreteC := fun y => ⟨G y.1 - prim X vol x y.1⟩
+    have hψ_cont : Continuous ψ := by
+      rw [continuous_def]
+      intro U _
+      rw [isOpen_induced_iff]
+      refine ⟨⋃ c ∈ U, s ⁻¹' { p : Sheet X vol | p.base ∈ ballSet X x ∧ p.val - prim X vol x p.base = c.val },
+        ?_, ?_⟩
+      · refine isOpen_biUnion fun c _ => ?_
+        have hS_open : IsOpen { p : Sheet X vol | p.base ∈ ballSet X x ∧ p.val - prim X vol x p.base = c.val } := by
+          intro p ⟨hp, hpc⟩
+          obtain ⟨W, hW_open, hpW, hW_sub, hW_eq⟩ :=
+            prim_sub_eq_locally X vol p.base x p.base (mem_ballSet_self X p.base) hp
+          refine ⟨W, hW_open, hpW, hW_sub.trans Set.inter_subset_left, fun y hy => ?_⟩
+          refine ⟨(hW_sub hy).2, ?_⟩
+          have hdiff := hW_eq y hy
+          linear_combination hpc + hdiff
+        exact hS_open.preimage s.continuous
+      · ext ⟨y, hy⟩
+        simp only [Set.mem_preimage, Set.mem_iUnion, Set.mem_ofPred_eq, hs_base, G, ψ]
+        constructor
+        · rintro ⟨c, hcU, -, hc_eq⟩
+          have hceq : (⟨(s y).val - prim X vol x y⟩ : DiscreteC) = c := by
+            cases c
+            simpa using hc_eq
+          rwa [hceq]
+        · intro hyU
+          exact ⟨⟨(s y).val - prim X vol x y⟩, hyU, hy, rfl⟩
+    have : PreconnectedSpace (ballSet X x) :=
+      isPreconnected_iff_preconnectedSpace.mp (isPreconnected_ballSet X x)
+    have hconst : ∀ y : ballSet X x, ψ y = ψ ⟨x, mem_ballSet_self X x⟩ := by
+      have hcl : IsClopen (ψ ⁻¹' {ψ ⟨x, mem_ballSet_self X x⟩}) :=
+        ⟨(isClosed_discrete _).preimage hψ_cont, (isOpen_discrete _).preimage hψ_cont⟩
+      rcases isClopen_iff.mp hcl with hemp | huniv
+      · exfalso
+        have : (⟨x, mem_ballSet_self X x⟩ : ballSet X x) ∈ (∅ : Set (ballSet X x)) := by
+          rw [← hemp]
+          exact rfl
+        exact this
+      · intro y
+        have hy : y ∈ ψ ⁻¹' {ψ ⟨x, mem_ballSet_self X x⟩} := by rw [huniv]; trivial
+        exact hy
+    intro y hy
+    exact congrArg DiscreteC.val (hconst ⟨y, hy⟩)
+  have hG_cont : Continuous G := by
     rw [continuous_iff_continuousAt]
-    intro p
-    let e : ComplexChart X := ⟨chartAt (ComplexCoordinates 1) p, chart_mem_atlas _ p⟩
-    let w₀ : ℂ := toCLM (e.val p)
-    have hw₀ : ofCLM w₀ ∈ e.val.target := by
-      rw [show w₀ = toCLM (e.val p) from rfl, ofCLM_toCLM]
-      exact e.val.map_source (mem_chart_source _ p)
-    have hchart_cont : ContinuousAt (fun z => F (e.val.symm (ofCLM z))) w₀ :=
-      (hF_prim e w₀ hw₀ trivial).continuousAt
-    have he_cont : ContinuousAt (fun q => toCLM (e.val q)) p :=
-      ContinuousAt.comp (g := fun z => toCLM z) toCLM.continuous.continuousAt
-        (e.val.continuousAt (mem_chart_source _ p))
-    have hcomp_cont : ContinuousAt (fun q => F (e.val.symm (ofCLM (toCLM (e.val q))))) p :=
-      ContinuousAt.comp (g := fun z => F (e.val.symm (ofCLM z))) hchart_cont he_cont
-    refine hcomp_cont.congr ?_
-    filter_upwards [e.val.open_source.mem_nhds (mem_chart_source _ p)] with q hq
-    rw [ofCLM_toCLM, e.val.left_inv hq]
-  obtain ⟨p₀, _, hp₀max⟩ := isCompact_univ.exists_isMaxOn Set.univ_nonempty hF_cont.norm.continuousOn
-  let e : ComplexChart X := ⟨chartAt (ComplexCoordinates 1) p₀, chart_mem_atlas _ p₀⟩
-  let w₀ : ℂ := toCLM (e.val p₀)
-  have hw₀ : w₀ ∈ ofCLM ⁻¹' e.val.target := by
-    change ofCLM (toCLM (e.val p₀)) ∈ e.val.target
-    rw [ofCLM_toCLM]
-    exact e.val.map_source (mem_chart_source _ p₀)
-  obtain ⟨r, hrpos, hrsub⟩ :=
-    Metric.isOpen_iff.mp (e.val.open_target.preimage ofCLM.continuous) w₀ hw₀
-  let h : ℂ → ℂ := fun z => F (e.val.symm (ofCLM z))
-  have hh_deriv : ∀ z ∈ Metric.ball w₀ r, HasDerivAt h (coef vol e z) z :=
-    fun z hz => hF_prim e z (hrsub hz) trivial
+    intro x
+    have hcont_add : ContinuousOn (fun y => prim X vol x y + (G x - prim X vol x x)) (ballSet X x) :=
+      (continuousOn_prim X vol x).add continuousOn_const
+    have hcont_on : ContinuousOn G (ballSet X x) :=
+      hcont_add.congr fun y hy => by
+        have h := hG_local x y hy
+        linear_combination h
+    exact hcont_on.continuousAt ((isOpen_ballSet X x).mem_nhds (mem_ballSet_self X x))
+  obtain ⟨p, -, hp_max⟩ :=
+    isCompact_univ.exists_isMaxOn Set.univ_nonempty (continuous_norm.comp hG_cont).continuousOn
+  let e := chartOf X p
+  let w₀ : ℂ := fromCoord (e.val p)
+  let r : ℝ := rOf X p
+  let h : ℂ → ℂ := fun w => G (e.val.symm (toCoord w))
+  have hh_eq : ∀ w ∈ Metric.ball w₀ r,
+      h w = primChart X vol p w + (G p - prim X vol p p) := by
+    intro w hw
+    have hz_ball : toCoord w ∈ Metric.ball (e.val p) r := by
+      rw [Metric.mem_ball] at hw ⊢
+      rw [← toCoord_fromCoord (e.val p), dist_toCoord]
+      exact hw
+    have hz_tgt : toCoord w ∈ e.val.target := ball_subset_target X p hz_ball
+    have hy_mem : e.val.symm (toCoord w) ∈ ballSet X p := by
+      rw [ballSet_eq_image]
+      exact ⟨toCoord w, hz_ball, rfl⟩
+    have hloc := hG_local p (e.val.symm (toCoord w)) hy_mem
+    have hprim : prim X vol p (e.val.symm (toCoord w)) = primChart X vol p w := by
+      dsimp only [prim, e]
+      rw [e.val.right_inv hz_tgt, fromCoord_toCoord]
+    dsimp only [h]
+    linear_combination hloc + hprim
+  have hh_deriv : ∀ w ∈ Metric.ball w₀ r, HasDerivAt h (formScalar X vol e w) w := by
+    intro w hw
+    have h1 : HasDerivAt (fun u => primChart X vol p u + (G p - prim X vol p p))
+        (formScalar X vol e w) w :=
+      (hasDerivAt_primChart X vol p hw).add_const _
+    refine h1.congr_of_eventuallyEq ?_
+    filter_upwards [Metric.isOpen_ball.mem_nhds hw] with u hu
+    exact hh_eq u hu
+  have hh_diff : DifferentiableOn ℂ h (Metric.ball w₀ r) :=
+    fun w hw => (hh_deriv w hw).differentiableAt.differentiableWithinAt
   have hh_max : IsMaxOn (norm ∘ h) (Metric.ball w₀ r) w₀ := by
-    intro z _
-    have hp0eq : h w₀ = F p₀ := by
-      simp [h, w₀, ofCLM_toCLM, e.val.left_inv (mem_chart_source _ p₀)]
-    change ‖h z‖ ≤ ‖h w₀‖
-    rw [hp0eq]
-    exact hp₀max (Set.mem_univ _)
+    intro w _
+    have hp_eq : h w₀ = G p := by
+      simp [h, w₀, toCoord_fromCoord, e.val.left_inv (mem_chart_source (ComplexCoordinates 1) p)]
+    change ‖h w‖ ≤ ‖h w₀‖
+    rw [hp_eq]
+    exact hp_max (Set.mem_univ _)
   have hh_const : Set.EqOn h (Function.const ℂ (h w₀)) (Metric.ball w₀ r) :=
     Complex.eqOn_of_isPreconnected_of_isMaxOn_norm
-      (convex_ball w₀ r).isPreconnected Metric.isOpen_ball
-      (fun z hz => (hh_deriv z hz).differentiableAt.differentiableWithinAt)
-      (Metric.mem_ball_self hrpos) hh_max
-  have hderiv_zero : HasDerivAt h 0 w₀ :=
-    (hasDerivAt_const w₀ (h w₀)).congr_of_eventuallyEq
-      (Filter.eventually_of_mem (Metric.isOpen_ball.mem_nhds (Metric.mem_ball_self hrpos)) hh_const)
-  have hcoef0 : coef vol e w₀ = 0 :=
-    (hh_deriv w₀ (Metric.mem_ball_self hrpos)).unique hderiv_zero
-  exact coef_ne_zero vol e w₀ (hvol e (ofCLM w₀) hw₀) hcoef0
+      (convex_ball w₀ r).isPreconnected Metric.isOpen_ball hh_diff
+      (Metric.mem_ball_self (rOf_pos X p)) hh_max
+  have hderiv_zero : HasDerivAt h 0 w₀ := by
+    refine (hasDerivAt_const w₀ (h w₀)).congr_of_eventuallyEq ?_
+    filter_upwards [Metric.isOpen_ball.mem_nhds (Metric.mem_ball_self (rOf_pos X p))] with u hu
+    exact hh_const hu
+  have hscal_zero : formScalar X vol e w₀ = 0 :=
+    (hh_deriv w₀ (Metric.mem_ball_self (rOf_pos X p))).unique hderiv_zero
+  have hform_zero : vol.form e (e.val p) = 0 := by
+    apply alt_eq_zero_of_apply_e0
+    simpa [formScalar, w₀, toCoord_fromCoord] using hscal_zero
+  exact hvol e (e.val p) (e.val.map_source (mem_chart_source (ComplexCoordinates 1) p)) hform_zero
+
+end Manif
 
 end
 
-end OMA.P_mo_373281_R1_H2
+end MO373281H2
 
 theorem OMA.solution : OMA.R_mo_373281_R1.H2 :=
-  OMA.P_mo_373281_R1_H2.no_calabiYau_dim_one
+  fun X => MO373281H2.not_isCalabiYau_dim_one X

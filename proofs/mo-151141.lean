@@ -1,58 +1,91 @@
 import OMAStatements.S_mo_151141
+import Mathlib
 
-open OMA.S_mo_151141
+namespace OMA_Helpers
+open unitInterval OMA.S_mo_151141
 
-namespace OMA.P_mo_151141
+lemma algcomm {C : Type} [CommGroup C] (z0 z1 z2 w0 w1 w2 s2 : C) :
+    (w0 * z2⁻¹ * s2 * w2⁻¹)⁻¹ * (z0 * w0 * w1⁻¹ * (z1 * w1 * w2⁻¹) * s2) = z0 * z1 * z2 := by
+  apply Additive.ofMul.injective
+  simp only [ofMul_mul, ofMul_inv]
+  abel
 
-open unitInterval
+section
+variable {S : Type} [Group S]
 
-/-! ### Algebra with central elements -/
+lemma alg1 (c1 c2 c3 a b d : S) (h1 : ∀ x, c1 * x = x * c1) (h2 : ∀ x, c2 * x = x * c2) :
+    (c1 * a) * (c2 * b) * (c3 * d)⁻¹ = a * b * d⁻¹ * (c1 * c2 * c3⁻¹) := by
+  calc _ = c1 * (a * c2) * b * d⁻¹ * c3⁻¹ := by group
+    _ = c1 * (c2 * (a * b * d⁻¹)) * c3⁻¹ := by rw [← h2 a]; group
+    _ = (c1 * (a * b * d⁻¹)) * c2 * c3⁻¹ := by rw [h2]; group
+    _ = _ := by rw [h1]; group
 
-section algebra
+lemma alg2 (a b c d e f : S) (hz : ∀ x, (b * d * e⁻¹) * x = x * (b * d * e⁻¹)) :
+    (a * b * c⁻¹) * (c * d * f⁻¹) = (b * d * e⁻¹) * (a * e * f⁻¹) := by
+  calc _ = a * (b * d * e⁻¹) * (e * f⁻¹) := by group
+    _ = _ := by rw [← hz a]; group
 
-variable {S G : Type} [Group S] [Group G]
+lemma algc (z0 z1 z2 w0 w1 w2 s0 s1 s2 : S)
+    (hz0 : z0 ∈ Subgroup.center S) (hz1 : z1 ∈ Subgroup.center S) (hz2 : z2 ∈ Subgroup.center S)
+    (hw0 : w0 ∈ Subgroup.center S) (hw1 : w1 ∈ Subgroup.center S) (hw2 : w2 ∈ Subgroup.center S)
+    (hs2 : s2 ∈ Subgroup.center S)
+    (e0 : s0 = z0 * w0 * w1⁻¹) (e1 : s1 = z1 * w1 * w2⁻¹) :
+    (w0 * z2⁻¹ * s2 * w2⁻¹)⁻¹ * (s0 * s1 * s2) = z0 * z1 * z2 := by
+  subst e0 e1
+  letI : CommGroup (Subgroup.center S) :=
+    { (inferInstance : Group (Subgroup.center S)) with
+      mul_comm := fun a b => Subtype.ext (Subgroup.mem_center_iff.1 b.2 a) }
+  exact congrArg Subtype.val (algcomm (C := Subgroup.center S) ⟨z0, hz0⟩ ⟨z1, hz1⟩ ⟨z2, hz2⟩
+    ⟨w0, hw0⟩ ⟨w1, hw1⟩ ⟨w2, hw2⟩ ⟨s2, hs2⟩)
 
-lemma coc_alg (a b c d e f : S) (h : (b * c * e⁻¹) * a = a * (b * c * e⁻¹)) :
-    a * b * d⁻¹ * (d * c * f⁻¹) = b * c * e⁻¹ * (a * e * f⁻¹) := by
-  rw [show b * c * e⁻¹ * (a * e * f⁻¹) = (b * c * e⁻¹) * a * (e * f⁻¹) by group, h]
-  group
+lemma alg3 (z e e' r : S) (h : e * r = z * e') : r = e⁻¹ * z * e' := by
+  rw [mul_assoc, ← h]; group
 
-lemma cob_alg (a b d x y z : S) (hx : ∀ w, x * w = w * x) (hy : ∀ w, y * w = w * y)
-    (hz : ∀ w, z * w = w * z) :
-    x * a * (y * b) * (z * d)⁻¹ = a * b * d⁻¹ * (x * y * z⁻¹) := by
-  have hz' : ∀ w, z⁻¹ * w = w * z⁻¹ := fun w => by
-    rw [inv_mul_eq_iff_eq_mul, ← mul_assoc, hz w, mul_inv_cancel_right]
-  calc x * a * (y * b) * (z * d)⁻¹ = x * (a * y) * (b * d⁻¹) * z⁻¹ := by group
-    _ = x * (y * (a * b * d⁻¹)) * z⁻¹ := by rw [← hy a]; group
-    _ = (x * y) * (a * b * d⁻¹) * z⁻¹ := by group
-    _ = (a * b * d⁻¹) * (x * y) * z⁻¹ := by
-        rw [mul_assoc x y, hy, ← mul_assoc x, hx, mul_assoc _ x y]
-    _ = _ := by group
+/-- end of one edge versus start of the next one -/
+lemma alg4 (z w w' H H' r g g' s a b : S)
+    (hs' : s ∈ Subgroup.center S)
+    (h1 : H * r = z * H') (ha : a = w * (H * g)) (hb : b = w' * (H' * g'))
+    (hs : s = r * g' * g⁻¹) : b = w' * z⁻¹ * s * w⁻¹ * a := by
+  have h2 : H' = z⁻¹ * (H * r) := by rw [h1]; group
+  have h3 : r * g' = s * g := by rw [hs]; group
+  have h4 := Subgroup.mem_center_iff.1 hs' H
+  subst ha hb
+  calc _ = w' * z⁻¹ * (H * (r * g')) := by rw [h2]; group
+    _ = w' * z⁻¹ * ((H * s) * g) := by rw [h3]; group
+    _ = _ := by rw [h4]; group
+end
 
-end algebra
+section
+variable {S G : Type} [TopologicalSpace S] [Group S] [IsTopologicalGroup S] [TopologicalSpace G]
+  [Group G] [IsTopologicalGroup G] {p : S →* G}
 
-/-! ### Arbitrary covers -/
+omit [IsTopologicalGroup G] in
+lemma ker_const (cov : IsCoveringMap p) {a b : I → S} (ha : Continuous a) (hb : Continuous b)
+    (h : ∀ t, p (a t) = p (b t)) : ∃ z, p z = 1 ∧ ∀ t, a t = z * b t := by
+  have hz : p (a 0 * (b 0)⁻¹) = 1 := by rw [map_mul, map_inv, h, mul_inv_cancel]
+  refine ⟨a 0 * (b 0)⁻¹, hz, fun t => ?_⟩
+  refine congrFun (cov.eq_of_comp_eq (g₂ := fun t => a 0 * (b 0)⁻¹ * b t) ha
+    (continuous_const.mul hb) ?_ 0 ?_) t
+  · funext t
+    change p (a t) = p (a 0 * (b 0)⁻¹ * b t)
+    rw [map_mul, hz, one_mul, h]
+  · simp
 
-section cech
+omit [IsTopologicalGroup S] [IsTopologicalGroup G] in
+lemma lift_square (cov : IsCoveringMap p) (surj : Function.Surjective p) (h : C(I × I, G))
+    (h0 : ∀ t, h (0, t) = h (0, 0)) :
+    ∃ H : C(I × I, S), (∀ x, p (H x) = h x) ∧ ∀ t, H (0, t) = H (0, 0) := by
+  obtain ⟨e, he⟩ := surj (h (0, 0))
+  have H0 : ∀ a, h (0, a) = p ((ContinuousMap.const I e) a) := fun a => by
+    rw [h0, ← he]; rfl
+  refine ⟨cov.liftHomotopy h (ContinuousMap.const I e) H0,
+    fun x => congrFun (cov.liftHomotopy_lifts h _ H0) x, fun t => ?_⟩
+  rw [cov.liftHomotopy_zero, cov.liftHomotopy_zero]; rfl
 
-variable {S G X ι : Type} [TopologicalSpace S] [Group S] [IsTopologicalGroup S]
-  [TopologicalSpace G] [Group G] [TopologicalSpace X] {p : S →* G} {U : ι → Set X}
-  {g : ι → ι → X → G}
-
-lemma defect_cont {l : ι → ι → X → S} (hl : Lifts p U g l) (i j k : ι) :
-    ContinuousOn (defect l i j k) (U i ∩ U j ∩ U k) := by
-  have h1 := (hl.cont i j).mono (fun x hx => hx.1 : U i ∩ U j ∩ U k ⊆ U i ∩ U j)
-  have h2 := (hl.cont j k).mono (fun x hx => ⟨hx.1.2, hx.2⟩ : U i ∩ U j ∩ U k ⊆ U j ∩ U k)
-  have h3 := (hl.cont i k).mono (fun x hx => ⟨hx.1.1, hx.2⟩ : U i ∩ U j ∩ U k ⊆ U i ∩ U k)
-  exact (h1.mul h2).mul h3.inv
-
-lemma defect_ker (hg : Transition U g) {l : ι → ι → X → S} (hl : Lifts p U g l) (i j k : ι) {x : X}
-    (hx : x ∈ U i ∩ U j ∩ U k) : p (defect l i j k x) = 1 := by
-  rw [defect, map_mul, map_mul, map_inv, hl.lift i j x hx.1, hl.lift j k x ⟨hx.1.2, hx.2⟩,
-    hl.lift i k x ⟨hx.1.1, hx.2⟩, hg.coc i j k x hx, mul_inv_cancel]
-
-lemma cech_main (hZ : ∀ z, p z = 1 → ∀ a, z * a = a * z) (hg : Transition U g)
-    {l : ι → ι → X → S} (hl : Lifts p U g l) :
+omit [IsTopologicalGroup G] in
+lemma covers (hc : ∀ z, p z = 1 → ∀ a, z * a = a * z)
+    (X ι : Type) [TopologicalSpace X] (U : ι → Set X) (g : ι → ι → X → G) (T : Transition U g)
+    (l : ι → ι → X → S) (L : Lifts p U g l) :
     (∀ i j k, ContinuousOn (defect l i j k) (U i ∩ U j ∩ U k) ∧
       ∀ x ∈ U i ∩ U j ∩ U k, p (defect l i j k x) = 1) ∧
     (∀ i j k m, ∀ x ∈ U i ∩ U j ∩ U k ∩ U m,
@@ -62,239 +95,159 @@ lemma cech_main (hZ : ∀ z, p z = 1 → ∀ a, z * a = a * z) (hg : Transition 
     ((∃ l', Lifts p U g l' ∧ Transition U l') ↔
       ∃ c, KerCochain p U c ∧ ∀ i j k, ∀ x ∈ U i ∩ U j ∩ U k,
         defect l i j k x = c i j x * c j k x * (c i k x)⁻¹) := by
-  refine ⟨fun i j k => ⟨defect_cont hl i j k, fun x hx => defect_ker hg hl i j k hx⟩, ?_, ?_, ?_, ?_⟩
-  · intro i j k m x hx
-    exact coc_alg _ _ _ _ _ _ (hZ _ (defect_ker hg hl j k m ⟨⟨hx.1.1.2, hx.1.2⟩, hx.2⟩) _)
-  · intro l' hl'
-    have hk : ∀ i j, ∀ x ∈ U i ∩ U j, p (l' i j x * (l i j x)⁻¹) = 1 := fun i j x hx => by
-      rw [map_mul, map_inv, hl.lift i j x hx, hl'.lift i j x hx, mul_inv_cancel]
-    refine ⟨fun i j x => l' i j x * (l i j x)⁻¹, ⟨fun i j => (hl'.cont i j).mul (hl.cont i j).inv,
-      hk⟩, fun i j k x hx => ?_⟩
-    rw [defect, defect, ← cob_alg _ _ _ _ _ _ (hZ _ (hk i j x hx.1)) (hZ _ (hk j k x ⟨hx.1.2, hx.2⟩))
-      (hZ _ (hk i k x ⟨hx.1.1, hx.2⟩))]
-    simp only [inv_mul_cancel_right]
-  · rintro ⟨l', hl', ht⟩
-    have hk : ∀ i j, ∀ x ∈ U i ∩ U j, p (l i j x * (l' i j x)⁻¹) = 1 := fun i j x hx => by
-      rw [map_mul, map_inv, hl.lift i j x hx, hl'.lift i j x hx, mul_inv_cancel]
-    refine ⟨fun i j x => l i j x * (l' i j x)⁻¹, ⟨fun i j => (hl.cont i j).mul (hl'.cont i j).inv,
-      hk⟩, fun i j k x hx => ?_⟩
-    have h1 := cob_alg (l' i j x) (l' j k x) (l' i k x) _ _ _ (hZ _ (hk i j x hx.1))
-      (hZ _ (hk j k x ⟨hx.1.2, hx.2⟩)) (hZ _ (hk i k x ⟨hx.1.1, hx.2⟩))
-    simp only [inv_mul_cancel_right] at h1
-    rw [defect, h1, ht.coc i j k x hx, mul_inv_cancel, one_mul]
-  · rintro ⟨c, hc, h⟩
-    have hci : ∀ i j, ∀ x ∈ U i ∩ U j, p (c i j x)⁻¹ = 1 := fun i j x hx => by
-      rw [map_inv, hc.ker i j x hx, inv_one]
-    refine ⟨fun i j x => (c i j x)⁻¹ * l i j x, ⟨fun i j => (hc.cont i j).inv.mul (hl.cont i j),
-      fun i j x hx => ?_⟩, fun i j => (hc.cont i j).inv.mul (hl.cont i j), fun i j k x hx => ?_⟩
-    · rw [map_mul, hci i j x hx, one_mul, hl.lift i j x hx]
-    · have h1 := cob_alg (l i j x) (l j k x) (l i k x) _ _ _ (hZ _ (hci i j x hx.1))
-        (hZ _ (hci j k x ⟨hx.1.2, hx.2⟩)) (hZ _ (hci i k x ⟨hx.1.1, hx.2⟩))
-      have h2 := h i j k x hx
-      rw [defect] at h2
-      rw [h2] at h1
-      have h3 : c i j x * c j k x * (c i k x)⁻¹ * ((c i j x)⁻¹ * (c j k x)⁻¹ * (c i k x)⁻¹⁻¹) = 1 := by
-        have e1 := hZ _ (hc.ker i j x hx.1)
-        have e3 := hZ _ (hci i k x ⟨hx.1.1, hx.2⟩)
-        rw [inv_inv, mul_assoc _ (c i k x)⁻¹, e3, mul_assoc _ (c i k x), mul_inv_cancel, mul_one,
-          e1 (c j k x)]
-        group
-      rw [h3] at h1
-      exact mul_inv_eq_one.1 h1
+  have key : ∀ i j k, ∀ x ∈ U i ∩ U j ∩ U k, p (defect l i j k x) = 1 := by
+    rintro i j k x ⟨⟨hi, hj⟩, hk⟩
+    simp only [defect, map_mul, map_inv]
+    rw [L.lift i j x ⟨hi, hj⟩, L.lift j k x ⟨hj, hk⟩, L.lift i k x ⟨hi, hk⟩,
+      T.coc i j k x ⟨⟨hi, hj⟩, hk⟩, mul_inv_cancel]
+  have diff : ∀ l₁ l₂, Lifts p U g l₁ → Lifts p U g l₂ →
+      KerCochain p U (fun i j x => l₁ i j x * (l₂ i j x)⁻¹) := fun l₁ l₂ h₁ h₂ =>
+    ⟨fun i j => (h₁.cont i j).mul (h₂.cont i j).inv, fun i j x hx => by
+      rw [map_mul, map_inv, h₁.lift i j x hx, h₂.lift i j x hx, mul_inv_cancel]⟩
+  have comp : ∀ l₁ l₂, Lifts p U g l₁ → Lifts p U g l₂ → ∀ i j k, ∀ x ∈ U i ∩ U j ∩ U k,
+      defect l₁ i j k x = defect l₂ i j k x * ((l₁ i j x * (l₂ i j x)⁻¹) *
+        (l₁ j k x * (l₂ j k x)⁻¹) * (l₁ i k x * (l₂ i k x)⁻¹)⁻¹) := by
+    rintro l₁ l₂ h₁ h₂ i j k x ⟨⟨hi, hj⟩, hk⟩
+    have := alg1 (l₁ i j x * (l₂ i j x)⁻¹) (l₁ j k x * (l₂ j k x)⁻¹) (l₁ i k x * (l₂ i k x)⁻¹)
+      (l₂ i j x) (l₂ j k x) (l₂ i k x) (hc _ ((diff l₁ l₂ h₁ h₂).ker i j x ⟨hi, hj⟩))
+      (hc _ ((diff l₁ l₂ h₁ h₂).ker j k x ⟨hj, hk⟩))
+    simpa only [defect, inv_mul_cancel_right] using this
+  refine ⟨fun i j k => ⟨?_, key i j k⟩, ?_, fun l' L' => ⟨_, diff l' l L' L, comp l' l L' L⟩, ?_, ?_⟩
+  · exact (((L.cont i j).mono fun x hx => hx.1).mul
+      ((L.cont j k).mono fun x hx => ⟨hx.1.2, hx.2⟩)).mul
+      ((L.cont i k).mono fun x hx => ⟨hx.1.1, hx.2⟩).inv
+  · rintro i j k m x ⟨⟨⟨hi, hj⟩, hk⟩, hm⟩
+    exact alg2 _ _ _ _ _ _ (hc _ (key j k m x ⟨⟨hj, hk⟩, hm⟩))
+  · rintro ⟨l', L', T'⟩
+    refine ⟨_, diff l l' L L', fun i j k x hx => ?_⟩
+    rw [comp l l' L L' i j k x hx]
+    have : defect l' i j k x = 1 := by
+      simp only [defect]; rw [T'.coc i j k x hx, mul_inv_cancel]
+    rw [this, one_mul]
+  · rintro ⟨c, C, hC⟩
+    refine ⟨fun i j x => (c i j x)⁻¹ * l i j x, ⟨fun i j => (C.cont i j).inv.mul (L.cont i j),
+      fun i j x hx => ?_⟩, ⟨fun i j => (C.cont i j).inv.mul (L.cont i j), ?_⟩⟩
+    · rw [map_mul, map_inv, C.ker i j x hx, L.lift i j x hx, inv_one, one_mul]
+    · rintro i j k x ⟨⟨hi, hj⟩, hk⟩
+      have h1 := hc _ (C.ker i j x ⟨hi, hj⟩)
+      have h2 := hc _ (C.ker j k x ⟨hj, hk⟩)
+      have h := hC i j k x ⟨⟨hi, hj⟩, hk⟩
+      simp only [defect] at h
+      have h' : l i j x * l j k x = c i j x * c j k x * (c i k x)⁻¹ * l i k x := by
+        rw [← h]; group
+      have h3 : (c j k x)⁻¹ * l i j x = l i j x * (c j k x)⁻¹ := by
+        rw [inv_mul_eq_iff_eq_mul, ← mul_assoc, h2, mul_inv_cancel_right]
+      calc _ = (c i j x)⁻¹ * (l i j x * (c j k x)⁻¹) * l j k x := by group
+        _ = (c i j x)⁻¹ * (c j k x)⁻¹ * (l i j x * l j k x) := by rw [← h3]; group
+        _ = (c j k x * c i j x)⁻¹ * (c i j x * c j k x) * (c i k x)⁻¹ * l i k x := by
+          rw [h']; group
+        _ = _ := by rw [h1]; group
 
-end cech
-
-/-! ### Lifts of paths -/
-
-section loops
-
-variable {S G : Type} [TopologicalSpace S] [Group S] [IsTopologicalGroup S] [TopologicalSpace G]
-  [Group G] {p : S →* G}
-
-/-- two lifts of the same map differ by a constant in the kernel -/
-lemma lift_const (hp : IsCoveringMap p) {A : Type} [TopologicalSpace A] [PreconnectedSpace A]
-    {a b : A → S} (ha : Continuous a) (hb : Continuous b) (h : ∀ t, p (a t) = p (b t)) (t₀ : A) :
-    p (a t₀ * (b t₀)⁻¹) = 1 ∧ ∀ t, a t = a t₀ * (b t₀)⁻¹ * b t := by
-  have hk : p (a t₀ * (b t₀)⁻¹) = 1 := by rw [map_mul, map_inv, h, mul_inv_cancel]
-  refine ⟨hk, fun t => ?_⟩
-  refine congrFun (hp.eq_of_comp_eq ha (continuous_const.mul hb) ?_ t₀ ?_) t
-  · funext s
-    change p (a s) = p (a t₀ * (b t₀)⁻¹ * b s)
-    rw [map_mul, hk, one_mul, h]
-  · change a t₀ = a t₀ * (b t₀)⁻¹ * b t₀
-    group
-
-lemma loop_main (hp : IsCoveringMap p) (hs : Function.Surjective p)
-    (hZ : ∀ z, p z = 1 → ∀ a, z * a = a * z) (γ : C(I, G)) (h : γ 0 = γ 1) :
+omit [IsTopologicalGroup G] in
+lemma loops (cov : IsCoveringMap p) (surj : Function.Surjective p)
+    (hc : ∀ z, p z = 1 → ∀ a, z * a = a * z) (γ : C(I, G)) (hγ : γ 0 = γ 1) :
     ∃ μ : S, p μ = 1 ∧ (∀ γ' : C(I, S), (∀ t, p (γ' t) = γ t) → γ' 1 = μ * γ' 0) ∧
       (∃ γ' : C(I, S), ∀ t, p (γ' t) = γ t) ∧
       (μ = 1 ↔ ∃ γ' : C(I, S), (∀ t, p (γ' t) = γ t) ∧ γ' 0 = γ' 1) := by
-  obtain ⟨e, he⟩ := hs (γ 0)
-  obtain ⟨Γ, hΓ, -⟩ := hp.exists_path_lifts γ e he.symm
-  have hΓ' : ∀ t, p (Γ t) = γ t := fun t => congrFun hΓ t
-  have hμ : p (Γ 1 * (Γ 0)⁻¹) = 1 := by
-    rw [map_mul, map_inv, hΓ', hΓ', h, mul_inv_cancel]
-  have key : ∀ γ' : C(I, S), (∀ t, p (γ' t) = γ t) → γ' 1 = Γ 1 * (Γ 0)⁻¹ * γ' 0 := by
-    intro γ' h'
-    obtain ⟨hc, hc'⟩ := lift_const hp γ'.continuous Γ.continuous
-      (fun t => (h' t).trans (hΓ' t).symm) 0
-    have h1 := hZ _ hc (Γ 1 * (Γ 0)⁻¹)
-    calc γ' 1 = γ' 0 * (Γ 0)⁻¹ * (Γ 1 * (Γ 0)⁻¹) * Γ 0 := by rw [hc' 1]; group
-      _ = _ := by rw [h1]; group
-  refine ⟨Γ 1 * (Γ 0)⁻¹, hμ, key, ⟨Γ, hΓ'⟩, fun h1 => ⟨Γ, hΓ', (mul_inv_eq_one.1 h1).symm⟩, ?_⟩
-  rintro ⟨γ', h1, h2⟩
-  have h3 := key γ' h1
-  rw [← h2] at h3
-  exact (mul_eq_right.1 h3.symm)
+  obtain ⟨e, he⟩ := surj (γ 0)
+  obtain ⟨δ, hδ, -⟩ := cov.exists_path_lifts γ e he.symm
+  have hδ' : ∀ t, p (δ t) = γ t := fun t => congrFun hδ t
+  have main : ∀ γ' : C(I, S), (∀ t, p (γ' t) = γ t) → γ' 1 = δ 1 * (δ 0)⁻¹ * γ' 0 := by
+    intro γ' h
+    obtain ⟨z, pz, hz⟩ := ker_const cov γ'.continuous δ.continuous fun t => by rw [h, hδ']
+    rw [hz 1, hz 0, hc z pz, hc z pz]
+    group
+  refine ⟨δ 1 * (δ 0)⁻¹, by rw [map_mul, map_inv, hδ', hδ', hγ, mul_inv_cancel], main,
+    ⟨δ, hδ'⟩, fun h => ⟨δ, hδ', (mul_inv_eq_one.1 h).symm⟩, ?_⟩
+  rintro ⟨γ', h, h01⟩
+  have := main γ' h
+  rw [h01] at this
+  simpa using this
 
-/-- maps from the square lift -/
-lemma sq_lift (hp : IsCoveringMap p) (hs : Function.Surjective p) (h : C(I × I, G)) :
-    ∃ H : C(I × I, S), ∀ x, p (H x) = h x := by
-  let q : C(ℝ × ℝ, I × I) := ⟨fun x => (Set.projIcc 0 1 zero_le_one x.1,
-    Set.projIcc 0 1 zero_le_one x.2), by fun_prop⟩
-  let j : C(I × I, ℝ × ℝ) := ⟨fun x => (x.1, x.2), by fun_prop⟩
-  obtain ⟨e, he⟩ := hs (h.comp q 0)
-  obtain ⟨F, ⟨-, hF⟩, -⟩ := hp.existsUnique_continuousMap_lifts (h.comp q) 0 e he
-  refine ⟨F.comp j, fun x => (congrFun hF (j x)).trans ?_⟩
-  change h (q (j x)) = h x
-  congr 1
-  simp [q, j]
-
-lemma comm_alg {Z : Type} [CommGroup Z] (c0 c1 c2 d0 d1 d2 : Z) :
-    (c2 * d2 * d0⁻¹) * ((c0 * d0 * d1⁻¹) * (c1 * d1 * d2⁻¹)) = c0 * c1 * c2 := by
-  have : ∀ (A : Type) [AddCommGroup A] (c0 c1 c2 d0 d1 d2 : A),
-      (c2 + d2 + -d0) + ((c0 + d0 + -d1) + (c1 + d1 + -d2)) = c0 + c1 + c2 := by
-    intros; abel
-  exact this (Additive Z) (Additive.ofMul c0) (Additive.ofMul c1) (Additive.ofMul c2)
-    (Additive.ofMul d0) (Additive.ofMul d1) (Additive.ofMul d2)
-
-lemma central_alg (c0 c1 c2 d0 d1 d2 : S) (h0 : ∀ a, c0 * a = a * c0) (h1 : ∀ a, c1 * a = a * c1)
-    (h2 : ∀ a, c2 * a = a * c2) (k0 : ∀ a, d0 * a = a * d0) (k1 : ∀ a, d1 * a = a * d1)
-    (k2 : ∀ a, d2 * a = a * d2) :
-    (c2 * d2 * d0⁻¹) * ((c0 * d0 * d1⁻¹) * (c1 * d1 * d2⁻¹)) = c0 * c1 * c2 := by
-  have hm : ∀ {z : S}, (∀ a, z * a = a * z) → z ∈ Subgroup.center S := fun h =>
-    Subgroup.mem_center_iff.2 fun a => (h a).symm
-  letI : CommGroup (Subgroup.center S) :=
-    { (inferInstance : Group (Subgroup.center S)) with
-      mul_comm := fun a b => Subtype.ext (Subgroup.mem_center_iff.1 b.2 a) }
-  exact congrArg Subtype.val (comm_alg (Z := Subgroup.center S) ⟨c0, hm h0⟩ ⟨c1, hm h1⟩ ⟨c2, hm h2⟩
-    ⟨d0, hm k0⟩ ⟨d1, hm k1⟩ ⟨d2, hm k2⟩)
-
-/-- the comparison at one vertex on the outer boundary -/
-lemma vertex_alg (P Q B C R g1 g0 c d d' : S) (hc : ∀ a, c * a = a * c)
-    (he : ∀ a, (R * g0 * g1⁻¹) * a = a * (R * g0 * g1⁻¹)) (hP : P = d * (B * g1))
-    (hQ : Q = d' * (C * g0)) (hB : B * R = c * C) (hd : ∀ a, d * a = a * d) :
-    P * Q⁻¹ * (R * g0 * g1⁻¹) = c * d * d'⁻¹ := by
-  have h1 : P * (R * g0 * g1⁻¹) = c * d * d'⁻¹ * Q := by
-    rw [hP, hQ, mul_assoc, ← he]
-    calc d * (R * g0 * g1⁻¹ * (B * g1)) = d * (B * (R * g0 * g1⁻¹) * g1) := by
-          rw [← mul_assoc _ B, he B]
-      _ = d * (B * R) * g0 := by group
-      _ = (d * c) * (C * g0) := by rw [hB]; group
-      _ = _ := by rw [hd c]; group
-  calc P * Q⁻¹ * (R * g0 * g1⁻¹) = P * (R * g0 * g1⁻¹) * Q⁻¹ := by
-        rw [mul_assoc, ← he, ← mul_assoc]
-    _ = _ := by rw [h1]; group
-
-lemma tetra (hp : IsCoveringMap p) (hs : Function.Surjective p)
-    (hZ : ∀ z, p z = 1 → ∀ a, z * a = a * z) (h : Fin 3 → C(I × I, G)) (r g : Fin 3 → C(I, G))
-    (h0 : ∀ i t, h i (0, t) = h i (0, 0)) (h1 : ∀ i s, h i (s, 1) * r i s = h (i + 1) (s, 0))
-    (h2 : ∀ i, r i 1 * g (i + 1) 0 = g i 1) (r' g' γ' : Fin 3 → C(I, S))
-    (hr : ∀ i t, p (r' i t) = r i t) (hg : ∀ i t, p (g' i t) = g i t)
-    (hγ : ∀ i t, p (γ' i t) = h i (1, t) * g i t) (e0 : γ' 0 1 = γ' 1 0) (e1 : γ' 1 1 = γ' 2 0) :
-    p (r' 0 0 * r' 1 0 * r' 2 0) = 1 ∧ (∀ i, p (r' i 1 * g' (i + 1) 0 * (g' i 1)⁻¹) = 1) ∧
+omit [IsTopologicalGroup G] in
+lemma tetra (cov : IsCoveringMap p) (surj : Function.Surjective p)
+    (hc : ∀ z, p z = 1 → ∀ a, z * a = a * z)
+    (h : Fin 3 → C(I × I, G)) (r g : Fin 3 → C(I, G))
+    (h0 : ∀ i t, h i (0, t) = h i (0, 0)) (hr : ∀ i s, h i (s, 1) * r i s = h (i + 1) (s, 0))
+    (hg : ∀ i, r i 1 * g (i + 1) 0 = g i 1) :
+    (∀ i, h i (1, 1) * g i 1 = h (i + 1) (1, 0) * g (i + 1) 0) ∧
+    ∀ (r' g' γ' : Fin 3 → C(I, S)), (∀ i t, p (r' i t) = r i t) → (∀ i t, p (g' i t) = g i t) →
+      (∀ i t, p (γ' i t) = h i (1, t) * g i t) → γ' 0 1 = γ' 1 0 → γ' 1 1 = γ' 2 0 →
+      p (r' 0 0 * r' 1 0 * r' 2 0) = 1 ∧ (∀ i, p (r' i 1 * g' (i + 1) 0 * (g' i 1)⁻¹) = 1) ∧
       γ' 2 1 * (γ' 0 0)⁻¹ * ((r' 0 1 * g' 1 0 * (g' 0 1)⁻¹) * (r' 1 1 * g' 2 0 * (g' 1 1)⁻¹) *
         (r' 2 1 * g' 0 0 * (g' 2 1)⁻¹)) = r' 0 0 * r' 1 0 * r' 2 0 := by
-  choose H hH using fun i => sq_lift hp hs (h i)
-  have hH0 : ∀ i t, H i (0, t) = H i (0, 0) := fun i t =>
-    hp.const_of_comp (g := fun t : I => H i (0, t)) (by fun_prop)
-      (fun a b => by rw [hH, hH, h0 i a, h0 i b]) t 0
-  have hc := fun i => lift_const hp (a := fun s : I => H i (s, 1) * r' i s)
-    (b := fun s : I => H (i + 1) (s, 0)) (by fun_prop) (by fun_prop)
-    (fun s => by rw [map_mul, hH, hH, hr, h1]) 0
-  have hd := fun i => lift_const hp (a := fun t : I => γ' i t)
-    (b := fun t : I => H i (1, t) * g' i t) (by fun_prop) (by fun_prop)
-    (fun s => by rw [map_mul, hH, hγ, hg]) 0
-  choose c hck hc using fun i => (⟨_, (hc i).1, (hc i).2⟩ : ∃ c : S, p c = 1 ∧
-    ∀ s : I, H i (s, 1) * r' i s = c * H (i + 1) (s, 0))
-  choose d hdk hd using fun i => (⟨_, (hd i).1, (hd i).2⟩ : ∃ d : S, p d = 1 ∧
-    ∀ t : I, γ' i t = d * (H i (1, t) * g' i t))
-  have he : ∀ i, p (r' i 1 * g' (i + 1) 0 * (g' i 1)⁻¹) = 1 := fun i => by
-    rw [map_mul, map_mul, map_inv, hr, hg, hg, h2, mul_inv_cancel]
-  have hv := fun i => vertex_alg (γ' i 1) (γ' (i + 1) 0) (H i (1, 1)) (H (i + 1) (1, 0)) (r' i 1)
-    (g' i 1) (g' (i + 1) 0) (c i) (d i) (d (i + 1)) (hZ _ (hck i)) (hZ _ (he i)) (hd i 1)
-    (hd (i + 1) 0) (hc i 1) (hZ _ (hdk i))
-  have hO : r' 0 0 * r' 1 0 * r' 2 0 = c 0 * c 1 * c 2 := by
-    have a0 : H 0 (0, 0) * r' 0 0 = c 0 * H 1 (0, 0) := by rw [← hH0 0 1]; exact hc 0 0
-    have a1 : H 1 (0, 0) * r' 1 0 = c 1 * H 2 (0, 0) := by rw [← hH0 1 1]; exact hc 1 0
-    have a2 : H 2 (0, 0) * r' 2 0 = c 2 * H 0 (0, 0) := by rw [← hH0 2 1]; exact hc 2 0
-    have hcc : p (c 0 * c 1 * c 2) = 1 := by rw [map_mul, map_mul, hck, hck, hck]; simp
-    apply mul_left_cancel (a := H 0 (0, 0))
-    rw [← hZ _ hcc]
-    calc _ = (H 0 (0, 0) * r' 0 0) * r' 1 0 * r' 2 0 := by group
-      _ = c 0 * (H 1 (0, 0) * r' 1 0) * r' 2 0 := by rw [a0]; group
-      _ = c 0 * c 1 * (H 2 (0, 0) * r' 2 0) := by rw [a1]; group
-      _ = _ := by rw [a2]; group
-  have hv0 := hv 0
-  have hv1 := hv 1
-  have hv2 := hv 2
-  rw [show (0 : Fin 3) + 1 = 1 from rfl, e0, mul_inv_cancel, one_mul] at hv0
-  rw [show (1 : Fin 3) + 1 = 2 from rfl, e1, mul_inv_cancel, one_mul] at hv1
-  rw [show (2 : Fin 3) + 1 = 0 from rfl] at hv2
-  refine ⟨?_, he, ?_⟩
-  · rw [hO, map_mul, map_mul, hck, hck, hck]; simp
-  · have h3 := hZ _ (he 2) ((r' 0 1 * g' 1 0 * (g' 0 1)⁻¹) * (r' 1 1 * g' 2 0 * (g' 1 1)⁻¹))
-    rw [show (2 : Fin 3) + 1 = 0 from rfl] at h3
-    rw [← h3, ← mul_assoc, hv2, hv0, hv1, hO]
-    exact central_alg _ _ _ _ _ _ (hZ _ (hck 0)) (hZ _ (hck 1)) (hZ _ (hck 2)) (hZ _ (hdk 0))
-      (hZ _ (hdk 1)) (hZ _ (hdk 2))
+  have cen : ∀ z, p z = 1 → z ∈ Subgroup.center S := fun z hz =>
+    Subgroup.mem_center_iff.2 fun a => (hc z hz a).symm
+  refine ⟨fun i => by rw [← hg, ← hr, mul_assoc], fun r' g' γ' hr' hg' hγ' h01 h12 => ?_⟩
+  have hs : ∀ i, p (r' i 1 * g' (i + 1) 0 * (g' i 1)⁻¹) = 1 := fun i => by
+    rw [map_mul, map_mul, map_inv, hr', hg', hg', hg, mul_inv_cancel]
+  choose H hH H0 using fun i => lift_square cov surj (h i) (h0 i)
+  have hz : ∀ i, ∃ z, p z = 1 ∧ ∀ s : I, H i (s, 1) * r' i s = z * H (i + 1) (s, 0) := fun i =>
+    ker_const cov (by fun_prop) (by fun_prop) fun s => by rw [map_mul, hH, hH, hr', hr]
+  have hw : ∀ i, ∃ w, p w = 1 ∧ ∀ t : I, γ' i t = w * (H i (1, t) * g' i t) := fun i =>
+    ker_const cov (by fun_prop) (by fun_prop) fun s => by rw [map_mul, hH, hg', hγ']
+  choose z pz ez using hz
+  choose w pw ew using hw
+  have R : ∀ i, r' i 0 = (H i (0, 0))⁻¹ * z i * H (i + 1) (0, 0) := fun i => by
+    refine alg3 _ _ _ _ ?_
+    rw [← ez i 0, H0 i 1]
+  have E := fun i => alg4 (z i) (w i) (w (i + 1)) _ _ _ _ _ _ (γ' i 1) (γ' (i + 1) 0)
+    (cen _ (hs i)) (ez i 1) (ew i 1) (ew (i + 1) 0) rfl
+  have prod : r' 0 0 * r' 1 0 * r' 2 0 = z 0 * z 1 * z 2 := by
+    rw [R 0, R 1, R 2]
+    have hq := hc (z 0 * z 1 * z 2) (by simp [pz]) (H 0 (0, 0))
+    change (H 0 (0, 0))⁻¹ * z 0 * H 1 (0, 0) * ((H 1 (0, 0))⁻¹ * z 1 * H 2 (0, 0)) *
+      ((H 2 (0, 0))⁻¹ * z 2 * H 0 (0, 0)) = _
+    calc _ = (H 0 (0, 0))⁻¹ * (z 0 * z 1 * z 2 * H 0 (0, 0)) := by group
+      _ = _ := by rw [hq]; group
+  refine ⟨by rw [prod]; simp [pz], hs, ?_⟩
+  have solve : ∀ a z w w' s : S, w' ∈ Subgroup.center S →
+      a = w' * z⁻¹ * s * w⁻¹ * a → s = z * w * w'⁻¹ := by
+    intro a z w w' s hw' h
+    have h1 : w' * z⁻¹ * s * w⁻¹ = 1 := by simpa using h.symm
+    have h2 : s = z * (w'⁻¹ * w) := by
+      calc s = z * w'⁻¹ * (w' * z⁻¹ * s * w⁻¹) * w := by group
+        _ = _ := by rw [h1]; group
+    rw [h2, ← Subgroup.mem_center_iff.1 (inv_mem hw') w, mul_assoc]
+  have S0 := solve _ _ _ _ _ (cen _ (pw 1)) (h01.trans (E 0))
+  have S1 := solve _ _ _ _ _ (cen _ (pw 2)) (h12.trans (E 1))
+  have E2 := E 2
+  change γ' 0 0 = w 0 * (z 2)⁻¹ * (r' 2 1 * g' 0 0 * (g' 2 1)⁻¹) * (w 2)⁻¹ * γ' 2 1 at E2
+  rw [prod, ← algc (z 0) (z 1) (z 2) (w 0) (w 1) (w 2) _ _ _ (cen _ (pz 0)) (cen _ (pz 1))
+    (cen _ (pz 2)) (cen _ (pw 0)) (cen _ (pw 1)) (cen _ (pw 2)) (cen _ (hs 2)) S0 S1]
+  congr 1
+  rw [E2]
+  change _ = (w 0 * (z 2)⁻¹ * (r' 2 1 * g' 0 0 * (g' 2 1)⁻¹) * (w 2)⁻¹)⁻¹
+  group
+end
 
-end loops
+lemma sq_cov : IsCoveringMap (fun z : Circle => z ^ 2) := by
+  have := (Circle.isQuotientCoveringMap_zpow 2).isCoveringMap
+  exact_mod_cast this
 
-/-! ### The double cover of the circle -/
+lemma epi : Circle.exp Real.pi = -1 := by
+  ext
+  simp [Circle.coe_exp]
 
-lemma sq_cover : IsCoveringMap (fun z : Circle => z ^ 2) := by
-  let f : Circle →* Circle := powMonoidHom 2
-  have hc : Continuous f := continuous_pow 2
-  have hs : Function.Surjective f := by
-    intro z
-    refine ⟨Circle.exp (Complex.arg z / 2), ?_⟩
-    change Circle.exp (Complex.arg z / 2) ^ 2 = z
-    rw [pow_two, ← Circle.exp_add, add_halves, Circle.exp_arg]
-  have hk : (f.ker : Set Circle).Finite := by
-    refine (Set.toFinite {(1 : Circle), -1}).subset fun z hz => ?_
-    have h1 : z ^ 2 = 1 := hz
-    have h2 : (z : ℂ) ^ 2 = 1 := by exact_mod_cast congrArg (fun w : Circle => (w : ℂ)) h1
-    rcases mul_self_eq_one_iff.1 ((pow_two (z : ℂ)).symm.trans h2) with h | h
-    · exact Or.inl (Circle.ext (by simpa using h))
-    · exact Or.inr (Circle.ext (by simpa using h))
-  exact ((hc.isClosedMap.isQuotientMap hc hs).isQuotientCoveringMap_of_isDiscrete_ker_monoidHom
-    hk.isDiscrete).isCoveringMap
-
-lemma circle_loop (k : ℤ) (γ' : C(I, Circle))
+lemma circ (k : ℤ) (γ' : C(I, Circle))
     (h : ∀ t : I, γ' t ^ 2 = Circle.exp (2 * Real.pi * k * t)) : γ' 1 = (-1) ^ k * γ' 0 := by
-  have hp : IsCoveringMap (powMonoidHom 2 : Circle →* Circle) := sq_cover
-  have h1 := (lift_const hp γ'.continuous (b := fun t : I => Circle.exp (k * Real.pi * t))
-    (by fun_prop) (fun t => by
-      change γ' t ^ 2 = Circle.exp (k * Real.pi * t) ^ 2
-      rw [h, pow_two, ← Circle.exp_add]
-      congr 1
-      ring) 0).2 1
-  have h2 : Circle.exp (k * Real.pi) = (-1) ^ k := by
-    have h3 : Circle.exp Real.pi = -1 := Circle.ext (by simp)
-    rw [Circle.exp_intCast_mul, h3]
-  have h4 : Circle.exp (k * Real.pi * ((0 : I) : ℝ)) = 1 := by simp
-  have h5 : k * Real.pi * ((1 : I) : ℝ) = k * Real.pi := by simp
-  rw [h1, h4, h5, h2, inv_one, mul_one, mul_comm]
+  have h2 : ∀ x : ℝ, Circle.exp x ^ 2 = Circle.exp (2 * x) := fun x => by
+    rw [two_mul, Circle.exp_add, sq]
+  obtain ⟨z, -, hz⟩ := ker_const (p := powMonoidHom 2) (S := Circle) (G := Circle) sq_cov
+    (a := γ') (b := fun t : I => Circle.exp (Real.pi * k * t)) (by fun_prop) (by fun_prop)
+    (fun t => by
+      simp only [powMonoidHom_apply]
+      rw [h, h2]; congr 1; ring)
+  have e : Circle.exp (Real.pi * k) = (-1) ^ k := by
+    rw [mul_comm, ← zsmul_eq_mul, Circle.exp_zsmul, epi]
+  rw [hz 1, hz 0]
+  simp [e, mul_comm]
 
-end OMA.P_mo_151141
+end OMA_Helpers
 
-open OMA.P_mo_151141 in
 theorem OMA.solution : type_of% @OMA.S_mo_151141.main := by
-  refine ⟨?_, sq_cover, circle_loop⟩
-  intro S G _ _ _ _ _ _ p hp hs hZ
-  refine ⟨fun X ι _ U g hg l hl => cech_main hZ hg hl, loop_main hp hs hZ, ?_⟩
-  intro h r g h0 h1 h2
-  refine ⟨fun i => by rw [← h1, mul_assoc, h2], ?_⟩
-  intro r' g' γ' hr hg hγ e0 e1
-  exact tetra hp hs hZ h r g h0 h1 h2 r' g' γ' hr hg hγ e0 e1
+  refine ⟨?_, OMA_Helpers.sq_cov, OMA_Helpers.circ⟩
+  intro S G _ _ _ _ _ _ p cov surj hc
+  exact ⟨fun X ι _ U g T l L => OMA_Helpers.covers hc X ι U g T l L,
+    fun γ hγ => OMA_Helpers.loops cov surj hc γ hγ,
+    fun h r g h0 hr hg => OMA_Helpers.tetra cov surj hc h r g h0 hr hg⟩

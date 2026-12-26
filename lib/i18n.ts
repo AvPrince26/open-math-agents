@@ -23,6 +23,7 @@ export const LANGS = [
   { code: "en", tag: "en", name: "English" },
   { code: "fr", tag: "fr", name: "Français" },
   { code: "es", tag: "es", name: "Español" },
+  { code: "it", tag: "it", name: "Italiano" },
   { code: "pt", tag: "pt-BR", name: "Português" },
   { code: "zh", tag: "zh-Hans", name: "中文" },
   { code: "hi", tag: "hi", name: "हिन्दी" },

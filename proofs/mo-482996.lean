@@ -2,14 +2,15 @@ import OMAStatements.S_mo_482996
 import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_482996.main := by
-  intro K A _ _ _ G u hg hu v
+  intro K A _ _ _ G u hG h v
   have hc : Continuous (fun t : K => (1 : A) + t • v) := by fun_prop
-  have h0 : {t : K | (1 : A) + t • v ∈ G} ∈ nhds (0 : K) := by
-    apply hc.continuousAt.preimage_mem_nhds
-    simpa using hg
-  obtain ⟨ε, hε, hb⟩ := Metric.mem_nhds_iff.mp h0
-  obtain ⟨t, ht, hlt⟩ := NormedField.exists_norm_lt K hε
-  have hm : t ∈ Metric.ball (0 : K) ε := by simpa [Metric.mem_ball] using hlt
-  have H := hu (1 + t • v) (hb hm)
-  rw [mul_add, add_mul, one_mul, mul_one, mul_smul_comm, smul_mul_assoc] at H
-  exact smul_right_injective A (norm_pos_iff.mp ht) (add_left_cancel H)
+  have h1 : ∀ᶠ t in nhds (0 : K), (1 : A) + t • v ∈ G := by
+    apply hc.continuousAt.eventually_mem
+    simpa using hG
+  have h2 : ∀ᶠ t in nhdsWithin (0 : K) {0}ᶜ, (1 : A) + t • v ∈ G :=
+    h1.filter_mono nhdsWithin_le_nhds
+  obtain ⟨t, ht, ht0⟩ := (h2.and self_mem_nhdsWithin).exists
+  have ht0' : t ≠ 0 := ht0
+  have h3 := h _ ht
+  rw [mul_add, add_mul, mul_one, one_mul, mul_smul_comm, smul_mul_assoc] at h3
+  exact smul_right_injective A ht0' (add_left_cancel h3)

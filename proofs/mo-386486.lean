@@ -1,182 +1,98 @@
 import OMAStatements.S_mo_386486
-open OMA.S_mo_386486 QuotientGroup Function Abelianization Multiplicative
+import Mathlib
+namespace OMA_H_C
+open OMA.S_mo_386486
 variable {G : Type} [Group G]
 lemma eqv (a b : CentExt2 G) (f : @MonoidHom a.E b.E a.grp.toMulOne b.grp.toMulOne)
     (i : ∀ z, f (a.ι z) = b.ι z) (p : ∀ x, b.π (f x) = a.π x) : ExtEquiv a b := by
   letI := a.grp
   letI := b.grp
-  refine ⟨MulEquiv.ofBijective f ⟨?_, ?_⟩, i, p⟩
-  · intro x y h
-    obtain ⟨z,hz⟩ := (a.exact (x / y)).mp (by rw [map_div, ← p, ← p, h, div_self'])
-    have t := i z
-    rw [hz,map_div,h,div_self',← map_one b.ι] at t
-    rw [b.ι_inj t.symm,map_one] at hz
-    exact div_eq_one.mp hz.symm
-  · intro y
-    obtain ⟨x,hx⟩ := a.π_surj (b.π y)
-    obtain ⟨z,hz⟩ := (b.exact (y / f x)).mp (by rw [map_div,p,hx,div_self'])
-    exact ⟨a.ι z * x, by rw [map_mul,i,hz,div_mul_cancel]⟩
+  refine ⟨MulEquiv.ofBijective f ⟨(injective_iff_map_eq_one f).2 fun x h => ?_, fun y => ?_⟩, i, p⟩
+  · obtain ⟨z,rfl⟩ := (a.exact x).1 (by rw [← p, h, map_one])
+    rw [i, ← map_one b.ι] at h
+    rw [b.ι_inj h, map_one]
+  · obtain ⟨x,hx⟩ := a.π_surj (b.π y)
+    obtain ⟨z,hz⟩ := (b.exact (y / f x)).1 (by simp [p, hx])
+    exact ⟨a.ι z * x, by simp [i, hz]⟩
 
 lemma uniq {H : Type} [Group H] (a : CentExt2 H) (h : commutator G = ⊤)
     (s t : @MonoidHom G a.E _ a.grp.toMulOne) (p : ∀ x, a.π (s x) = a.π (t x)) : s = t := by
   letI := a.grp
-  choose d hd using fun x => (a.exact (s x / t x)).mp (by rw [map_div,p,div_self'])
-  let m : G →* mu2 := ⟨⟨d, a.ι_inj (by simp [hd])⟩, fun x y => a.ι_inj (by
-    change a.ι (d (x*y)) = a.ι (d x * d y)
-    rw [map_mul,hd,map_mul,map_mul,div_eq_iff_eq_mul,mul_assoc,← mul_assoc (a.ι (d y)),a.central (d y) (t x),mul_assoc,← mul_assoc]
-    rw [show a.ι (d x) * t x = s x by rw [hd,div_mul_cancel], show a.ι (d y) * t y = s y by rw [hd,div_mul_cancel]]
-    )⟩
+  choose d hd using fun x => (a.exact (s x * (t x)⁻¹)).1 (by simp [p])
   ext x
-  have u := commutator_subset_ker m (show x ∈ commutator G by rw [h]; trivial)
-  change d x = 1 at u
-  exact div_eq_one.mp (by rw [← hd,u,map_one])
+  have u : d x = 1 := Abelianization.commutator_subset_ker (.mk' d fun x y => a.ι_inj (by
+    rw [map_mul, hd x, mul_assoc, ← a.central, hd y, hd, map_mul, map_mul]; group)) (h.ge (Subgroup.mem_top x))
+  rw [← mul_inv_eq_one, ← hd, u, map_one]
 
-lemma bij (h : IsMu2SC (commutator G)) : Bijective (pullExtQ (of : G →* Abelianization G)) := by
-  let q : G →* Abelianization G := of
-  have qs : Surjective q := mk_surjective
-  have k (x : G) : q x = 1 ↔ x ∈ commutator G := by
-    rw [← ker_of G]
-    rfl
+lemma bij (h : IsMu2SC (commutator G)) : Function.Bijective (pullExtQ (Abelianization.of : G →* Abelianization G)) := by
+  let q : G →* Abelianization G := Abelianization.of
+  let C := commutator G
+  have qs : Function.Surjective q := QuotientGroup.mk_surjective
+  have k (x : G) : q x = 1 ↔ x ∈ C := QuotientGroup.eq_one_iff x
   constructor
-  · intro A B
-    induction A using Quotient.inductionOn with
-    | _ a =>
-      induction B using Quotient.inductionOn with
-      | _ b =>
-        intro H
-        obtain ⟨f,i,p⟩ : ExtEquiv (pullExt q a) (pullExt q b) := Quotient.exact H
-        letI := a.grp
-        letI := b.grp
-        letI := (pullExt q a).grp
-        letI := (pullExt q b).grp
-        let r : (pullExt q a).E →* a.E := ⟨⟨fun x => x.1.1,rfl⟩,fun _ _ => rfl⟩
-        let v : (pullExt q a).E →* b.E := ⟨⟨fun x => (f x).1.1, by rw [map_one]; rfl⟩,fun x y => by dsimp only; rw [map_mul]; rfl⟩
-        have pv (x) : b.π (v x) = a.π (r x) := (f x).2.trans ((congrArg q (p x)).trans x.2.symm)
-        let s : commutator G →* (pullExt q a).E :=
-          ⟨⟨fun x => ⟨(1,x.val), (map_one a.π).trans ((k _).mpr x.property).symm⟩,by apply Subtype.ext; simp; rfl⟩,
-            fun x y => by apply Subtype.ext; exact Prod.ext (one_mul _).symm rfl⟩
-        have u : v.comp s = 1 := uniq b (G := commutator G) h.1 _ _ (fun x => (pv (s x)).trans ((map_one a.π).trans (map_one b.π).symm))
-        have w : r.ker ≤ v.ker := by
-          intro x hx
-          change x.1.1 = 1 at hx
-          let y : commutator G := ⟨x.1.2,(k _).mp (by rw [← x.2,hx,map_one])⟩
-          have e : s y = x := Subtype.ext (Prod.ext hx.symm rfl)
-          change v x = 1
-          rw [← e]
-          exact DFunLike.congr_fun u y
-        have rs : Surjective r := by
-          intro x
-          obtain ⟨g,hg⟩ := qs (a.π x)
-          exact ⟨⟨(x,g),hg.symm⟩,rfl⟩
-        let l := liftEquiv r.ker rs rfl
-        let m := (lift r.ker v w).comp l.symm.toMonoidHom
-        have mv (x) : m (r x) = v x := by
-          change lift r.ker v w (l.symm (l (QuotientGroup.mk x))) = _
-          rw [MulEquiv.symm_apply_apply]
-          rfl
-        apply Quotient.sound
-        apply eqv a b m
-        · intro z
-          exact (mv ((pullExt q a).ι z)).trans (congrArg (fun x : (pullExt q b).E => x.1.1) (i z))
-        · intro x
-          obtain ⟨y,rfl⟩ := rs x
-          rw [mv,pv]
-  · intro A
-    induction A using Quotient.inductionOn with
-    | _ a =>
-      letI := a.grp
-      let C := commutator G
-      obtain ⟨t,pt⟩ := h.2 (pullExt C.subtype a)
-      letI := (pullExt C.subtype a).grp
-      let s : C →* a.E := ⟨⟨fun x => (t x).1.1,by rw [map_one]; rfl⟩, fun x y => by dsimp only; rw [map_mul]; rfl⟩
-      have ps (x : C) : a.π (s x) = x.val := (t x).2.trans (congrArg Subtype.val (pt x))
-      let N := s.range
-      have hn : N.Normal := by
-        constructor
-        rintro _ ⟨x,rfl⟩ g
-        let c : C →* C := ⟨⟨fun y => ⟨a.π g * y.val * (a.π g)⁻¹, (k _).mp (by rw [map_mul,map_mul,map_inv,(k _).mpr y.property]; simp)⟩,by apply Subtype.ext; simp⟩,
-          fun y z => by apply Subtype.ext; change _ * (y.val*z.val) * _ = (_ * y.val * _) * (_ * z.val * _); group⟩
-        let d : C →* a.E := ⟨⟨fun y => g * s y * g⁻¹,by simp⟩,fun y z => by dsimp only; rw [map_mul]; group⟩
-        have e : s.comp c = d := uniq a (G := C) h.1 _ _ (fun y => by
-          change a.π (s (c y)) = a.π (g * s y * g⁻¹)
-          rw [ps,map_mul,map_mul,map_inv,ps]; rfl)
-        exact ⟨c x,DFunLike.congr_fun e x⟩
-      letI := hn
-      let r := mk' N
-      let b := lift N (q.comp a.π) (by
-        rintro _ ⟨x,rfl⟩
-        change q (a.π (s x)) = 1
-        rw [ps]; exact (k _).mpr x.property)
-      have pb (x) : b (r x) = q (a.π x) := rfl
-      let e : CentExt2 (Abelianization G) :=
-        { E := a.E ⧸ N
-          grp := inferInstance
-          ι := r.comp a.ι
-          π := b
-          ι_inj := by
-            intro x y he
-            change r (a.ι x) = r (a.ι y) at he
-            have mem : a.ι x / a.ι y ∈ N := (eq_one_iff _).mp (show r _ = 1 by rw [map_div,he,div_self'])
-            obtain ⟨z,hz⟩ := mem
-            have z1 : z = 1 := Subtype.ext (by rw [← ps,hz,map_div,(a.exact _).mpr ⟨x,rfl⟩,(a.exact _).mpr ⟨y,rfl⟩,div_self']; rfl)
-            rw [z1,map_one] at hz
-            exact a.ι_inj (div_eq_one.mp hz.symm)
-          π_surj := by
-            intro x
-            obtain ⟨g,rfl⟩ := qs x
-            obtain ⟨y,hy⟩ := a.π_surj g
-            exact ⟨r y, by rw [pb,hy]⟩
-          exact := by
-            intro x
-            obtain ⟨y,rfl⟩ := mk_surjective x
-            change b (r y) = 1 ↔ ∃ z, r (a.ι z) = r y
-            rw [pb]
-            constructor
-            · intro hy
-              let z : C := ⟨a.π y,(k _).mp hy⟩
-              obtain ⟨w,hw⟩ := (a.exact (y / s z)).mp (by rw [map_div,ps]; exact div_self' _)
-              exact ⟨w,by rw [hw,map_div,show r (s z) = 1 from (eq_one_iff _).mpr ⟨z,rfl⟩,div_one]⟩
-            · rintro ⟨w,hw⟩
-              rw [← pb,← hw,pb,(a.exact _).mpr ⟨w,rfl⟩,map_one]
-          central := by
-            intro z x
-            obtain ⟨y,rfl⟩ := mk_surjective x
-            change r (a.ι z) * r y = r y * r (a.ι z)
-            rw [← map_mul,← map_mul,a.central] }
-      refine ⟨Quotient.mk _ e, Quotient.sound ?_⟩
-      apply (extSetoid G).iseqv.symm
-      letI := (pullExt q e).grp
-      apply eqv a (pullExt q e) (⟨⟨fun x => ⟨(r x,a.π x),pb x⟩,by apply Subtype.ext; simp; rfl⟩,fun x y => by apply Subtype.ext; exact Prod.ext (map_mul r x y) (map_mul a.π x y)⟩)
-      · intro z
-        exact Subtype.ext (Prod.ext rfl ((a.exact _).mpr ⟨z,rfl⟩))
-      · intro x
-        rfl
+  · rintro ⟨a⟩ ⟨b⟩ H
+    obtain ⟨f,i,p⟩ : ExtEquiv (pullExt q a) (pullExt q b) := Quotient.exact H
+    letI := a.grp
+    letI := b.grp
+    letI := (pullExt q a).grp
+    letI := (pullExt q b).grp
+    let r : (pullExt q a).E →* a.E := ⟨⟨fun x => x.1.1,rfl⟩,fun _ _ => rfl⟩
+    let v : (pullExt q a).E →* b.E := (MonoidHom.fst _ _).comp ((Subgroup.subtype _).comp f.toMonoidHom)
+    have pv (x) : b.π (v x) = a.π (r x) := (f x).2.trans ((congrArg q (p x)).trans x.2.symm)
+    let s : C →* (pullExt q a).E := (MonoidHom.prod 1 C.subtype).codRestrict _ fun x => (map_one a.π).trans ((k _).2 x.2).symm
+    have u : v.comp s = 1 := uniq b h.1 _ _ fun x => (pv (s x)).trans ((map_one a.π).trans (map_one b.π).symm)
+    have rs : Function.Surjective r := fun x => let ⟨g,hg⟩ := qs (a.π x); ⟨⟨(x,g),hg.symm⟩,rfl⟩
+    let m := r.liftOfSurjective rs ⟨v, fun x hx => (Subtype.ext (Prod.ext hx.symm rfl) : s ⟨x.1.2,(k _).1 (x.2.symm.trans ((congrArg a.π hx).trans (map_one _)))⟩ = x) ▸ DFunLike.congr_fun u _⟩
+    have mv (x) : m (r x) = v x := r.liftOfRightInverse_comp_apply _ _ _ x
+    exact Quotient.sound (eqv a b m (fun z => (mv ((pullExt q a).ι z)).trans (congrArg (fun x : (pullExt q b).E => x.1.1) (i z))) fun x => by obtain ⟨y,rfl⟩ := rs x; rw [mv, pv])
+  · rintro ⟨a⟩
+    letI := a.grp
+    obtain ⟨t,pt⟩ := h.2 (pullExt C.subtype a)
+    letI := (pullExt C.subtype a).grp
+    let s : C →* a.E := (MonoidHom.fst _ _).comp ((Subgroup.subtype _).comp t)
+    have ps (x : C) : a.π (s x) = x.val := (t x).2.trans (congrArg Subtype.val (pt x))
+    let N := s.range
+    have hn : N.Normal := ⟨by
+      rintro _ ⟨x,rfl⟩ g
+      exact ⟨_, DFunLike.congr_fun (uniq a h.1 (s.comp (MulAut.conjNormal (a.π g)).toMonoidHom) ((MulAut.conj g).toMonoidHom.comp s) fun y => by simp [ps]) x⟩⟩
+    let r := QuotientGroup.mk' N
+    let b := QuotientGroup.lift N (q.comp a.π) (by rintro _ ⟨x,rfl⟩; simp [ps, k])
+    have pb (x) : b (r x) = q (a.π x) := rfl
+    let e : CentExt2 (Abelianization G) :=
+      { E := a.E ⧸ N
+        grp := inferInstance
+        ι := r.comp a.ι
+        π := b
+        ι_inj := (injective_iff_map_eq_one _).2 fun x he => by
+          obtain ⟨z,hz⟩ := (QuotientGroup.eq_one_iff (a.ι x)).1 he
+          rw [show z = 1 from Subtype.ext (by rw [← ps, hz, (a.exact _).2 ⟨x,rfl⟩]; rfl), map_one] at hz
+          exact (map_eq_one_iff _ a.ι_inj).1 hz.symm
+        π_surj := .of_comp (g := r) (qs.comp a.π_surj)
+        exact := by
+          rintro ⟨y⟩
+          exact ⟨fun hy => let ⟨w,hw⟩ := (a.exact (y * s ⟨_,(k (a.π y)).1 hy⟩⁻¹)).1 (by simp [ps]); ⟨w,(congrArg r hw).trans (QuotientGroup.mk_mul_of_mem y ⟨_,rfl⟩)⟩,
+            fun ⟨w,hw⟩ => hw ▸ (congrArg q ((a.exact _).2 ⟨w,rfl⟩)).trans (map_one q)⟩
+        central := by rintro z ⟨y⟩; exact congrArg r (a.central z y) }
+    refine ⟨Quotient.mk _ e, (Quotient.sound ?_).symm⟩
+    letI := (pullExt q e).grp
+    exact eqv a _ ((r.prod a.π).codRestrict _ pb) (fun z => Subtype.ext (Prod.ext rfl ((a.exact _).2 ⟨z,rfl⟩))) fun _ => rfl
 
-section
-variable (a : CentExt2 G) (h : ∀ x : a.E, ∃ y : a.E, @HMul.hMul a.E a.E a.E (@instHMul _ a.grp.toMul) y y = x)
-include h
-lemma trivialHom (f : @MonoidHom a.E mu2 a.grp.toMulOne _) (x : a.E) : f x = 1 := by
-  letI := a.grp
+lemma tH {M : Type} [Group M] (h : ∀ x : M, ∃ y, y * y = x) (f : M →* mu2) (x : M) : f x = 1 := by
   obtain ⟨y,rfl⟩ := h x
   rw [map_mul]
   exact (show ∀ z : mu2, z*z = 1 by decide) _
-lemma neq : ¬ ExtEquiv a (splitExt G) := by
-  rintro ⟨f,i,p⟩
+lemma neq (a : CentExt2 G) (h : ∀ f : @MonoidHom a.E mu2 a.grp.toMulOne _, ∀ x, f x = 1) :
+    ¬ ExtEquiv a (splitExt G) := by
+  rintro ⟨f,i,-⟩
   letI := a.grp
   letI := (splitExt G).grp
-  let m : a.E →* mu2 := (MonoidHom.fst mu2 G).comp f.toMonoidHom
-  have u := trivialHom a h m (a.ι (ofAdd 1))
-  change (f _).1 = 1 at u
-  rw [i] at u
-  exact (show ofAdd (1 : ZMod 2) ≠ 1 by decide) u
-end
+  exact (by decide : Multiplicative.ofAdd (1 : ZMod 2) ≠ 1) ((congrArg Prod.fst (i _)).symm.trans (h ((MonoidHom.fst _ _).comp f.toMonoidHom) _))
+end OMA_H_C
+open OMA_H_C OMA.S_mo_386486 in
 theorem OMA.solution : type_of% @OMA.S_mo_386486.main := by
   letI := sqExtC.grp
   letI := sqExtU.grp
-  have hc (x : sqExtC.E) : ∃ y, y * y = x := by obtain ⟨y,hy⟩ := sqExtC.π_surj x; exact ⟨y,(pow_two y).symm.trans hy⟩
-  have c := neq sqExtC hc
-  have u := neq sqExtU (fun x => by obtain ⟨y,hy⟩ := sqExtU.π_surj x; exact ⟨y,(pow_two y).symm.trans hy⟩)
-  refine ⟨fun G H _ _ f a b h => Quotient.exact (congrArg (pullExtQ f) (Quotient.sound h)),fun G _ h => bij h,?_,⟨c,fun e => c (Quotient.exact e)⟩,⟨u,fun e => u (Quotient.exact e)⟩,trivialHom sqExtC hc⟩
-  intro K _ n hn
-  letI : Nonempty (Fin n) := ⟨⟨0,hn⟩⟩
-  exact ⟨Matrix.GeneralLinearGroup.det_surjective,fun _ => Iff.rfl⟩
+  have sC := fun x => (sqExtC.π_surj x).imp fun y => (pow_two y).symm.trans
+  have c := neq sqExtC (tH sC)
+  have u := neq sqExtU (tH fun x => (sqExtU.π_surj x).imp fun y => (pow_two y).symm.trans)
+  exact ⟨fun _ _ _ _ f _ _ h => Quotient.exact (congrArg (pullExtQ f) (Quotient.sound h)), fun _ _ => bij, fun _ _ n hn => have : Nonempty (Fin n) := ⟨⟨0,hn⟩⟩; ⟨Matrix.GeneralLinearGroup.det_surjective, fun _ => Iff.rfl⟩, ⟨c, c ∘ Quotient.exact⟩, ⟨u, u ∘ Quotient.exact⟩, tH sC⟩

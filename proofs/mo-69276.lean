@@ -1,77 +1,64 @@
 import OMAStatements.S_mo_69276
 import Mathlib
 
-namespace OMA_Helpers
+-- ID: mo-69276
+-- UTC: 2026-12-25T09:41:50Z
+-- SHA: a2631c86286db9a52674d55c157ab7b8241e2937
+-- Model: GPT-6
+
 open OMA.S_mo_69276 Filter Topology
-
-lemma u_tendsto (m : ℕ) (hm : 0 < m) :
-    Tendsto (fun t : ℝ => (t ^ m) ^ 2) (𝓝[≠] 0) (𝓝 0) := by
-  have h : Continuous (fun t : ℝ => (t ^ m) ^ 2) := by fun_prop
-  have h2 := h.tendsto 0
-  simp only [zero_pow hm.ne', zero_pow two_ne_zero] at h2
-  exact h2.mono_left nhdsWithin_le_nhds
-
-lemma metric_zero (m k : ℕ) (b : ℝ → ℝ) : metric m k b 0 = b 0 := by
-  simp [metric, raw, small]
-
-lemma metric_one (m : ℕ) (b : ℝ → ℝ) : metric m 1 b = b := by
-  funext t
-  by_cases ht : t = 0
-  · subst ht
-    exact metric_zero m 1 b
-  · have : (t ^ m) ^ 2 ≠ 0 := pow_ne_zero _ (pow_ne_zero _ ht)
-    simp only [metric, raw, small, if_neg ht, pow_one]
-    rw [inv_mul_cancel₀ this, one_mul]
-
-lemma key (m : ℕ) (hm : 0 < m) (b : ℝ → ℝ) (hb : Continuous b) (hpos : 0 < b 0) (k : ℕ)
-    (h : ContinuousAt (metric m k b) 0) : k = 1 := by
-  have h1 : Tendsto (metric m k b) (𝓝[≠] 0) (𝓝 (b 0)) := by
-    have := h.tendsto
-    rw [metric_zero] at this
-    exact this.mono_left nhdsWithin_le_nhds
-  have hb1 : Tendsto b (𝓝[≠] 0) (𝓝 (b 0)) := (hb.tendsto 0).mono_left nhdsWithin_le_nhds
-  have hu := u_tendsto m hm
-  rcases k with _ | _ | j
-  · exfalso
-    have h2 := h1.mul hu
-    have h3 : Tendsto b (𝓝[≠] 0) (𝓝 (b 0 * 0)) := by
-      refine h2.congr' ?_
-      filter_upwards [self_mem_nhdsWithin] with t ht
-      have ht' : t ≠ 0 := ht
-      have : (t ^ m) ^ 2 ≠ 0 := pow_ne_zero _ (pow_ne_zero _ ht')
-      simp only [metric, raw, small, if_neg ht']
-      rw [pow_zero, mul_one, mul_right_comm, inv_mul_cancel₀ this, one_mul]
-    have := tendsto_nhds_unique hb1 h3
-    linarith
-  · rfl
-  · exfalso
-    have h2 := (hu.pow (j + 1)).mul hb1
-    have h3 : Tendsto (metric m (j + 1 + 1) b) (𝓝[≠] 0) (𝓝 (0 ^ (j + 1) * b 0)) := by
-      refine h2.congr' ?_
-      filter_upwards [self_mem_nhdsWithin] with t ht
-      have ht' : t ≠ 0 := ht
-      have : (t ^ m) ^ 2 ≠ 0 := pow_ne_zero _ (pow_ne_zero _ ht')
-      simp only [metric, raw, small, if_neg ht']
-      rw [pow_succ' _ (j + 1), inv_mul_cancel_left₀ this]
-    have := tendsto_nhds_unique h1 h3
-    rw [zero_pow (Nat.succ_ne_zero j), zero_mul] at this
-    linarith
-
-lemma raw_eq (m : ℕ) : metric m 0 (fun _ => 1) = raw m := by
-  funext t
-  simp [metric]
-
-end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_69276.main := by
   intro m hm
-  refine ⟨fun h => ?_, fun b hb hpos => ?_⟩
-  · rw [← OMA_Helpers.raw_eq] at h
-    exact absurd (OMA_Helpers.key m hm _ continuous_const one_pos 0 h) (by decide)
-  · refine ⟨OMA_Helpers.metric_one m b, ?_, fun k => ⟨?_, ?_⟩⟩
-    · rw [OMA_Helpers.metric_one]
-      exact hb
-    · exact OMA_Helpers.key m hm b hb.continuous (hpos 0) k
-    · rintro rfl
-      rw [OMA_Helpers.metric_one]
-      exact hb.continuous.continuousAt
+  let f : ℝ → ℝ := fun t => (t ^ m) ^ 2
+  have hf : ContinuousAt f 0 := by unfold f; fun_prop
+  have f0 : f 0 = 0 := by simp [f, zero_pow hm.ne']
+  have eq : ∀ t : ℝ, t ≠ 0 → raw m t * f t = 1 := by
+    intro t ht
+    simp [raw, ht, f]
+  have jump : ∀ b : ℝ → ℝ, ContinuousAt b 0 → 0 < b 0 →
+      ¬ ContinuousAt (metric m 0 b) 0 := by
+    intro b hb hpos hc
+    have lim := (hc.mul hf).continuousWithinAt (s := ({0} : Set ℝ)ᶜ)
+    have h : Tendsto b (𝓝[≠] (0 : ℝ)) (𝓝 (metric m 0 b 0 * f 0)) := by
+      apply lim.tendsto.congr'
+      filter_upwards [self_mem_nhdsWithin] with t ht
+      change t ≠ 0 at ht
+      change metric m 0 b t * f t = b t
+      simp only [metric, pow_zero, mul_one]
+      rw [mul_right_comm, eq t ht, one_mul]
+    have e := tendsto_nhds_unique h (hb.tendsto.mono_left nhdsWithin_le_nhds)
+    rw [f0, mul_zero] at e
+    exact hpos.ne e
+  constructor
+  · simpa [metric, show metric m 0 (fun _ => 1) = raw m by ext; simp [metric]] using
+      jump (fun _ => 1) continuousAt_const zero_lt_one
+  intro b hb hpos
+  have one : metric m 1 b = b := by
+    funext t
+    by_cases ht : t = 0
+    · simp [ht, metric, raw, small]
+    · simp only [metric, pow_one, small, if_neg ht]
+      rw [eq t ht, one_mul]
+  refine ⟨one, by rw [one]; exact hb, ?_⟩
+  intro k
+  constructor
+  · intro hc
+    cases k with
+    | zero => exact (jump b hb.continuous.continuousAt (hpos 0) hc).elim
+    | succ n =>
+      by_cases hn : n = 0
+      · simp [hn]
+      have h : Tendsto (metric m (n+1) b) (𝓝[≠] (0 : ℝ)) (𝓝 (f 0 ^ n * b 0)) := by
+        apply (((hf.pow n).mul hb.continuous.continuousAt).tendsto.mono_left nhdsWithin_le_nhds).congr'
+        filter_upwards [self_mem_nhdsWithin] with t ht
+        change t ≠ 0 at ht
+        change f t ^ n * b t = metric m (n+1) b t
+        simp only [metric, small, if_neg ht]
+        rw [pow_succ' _ n, ← mul_assoc, eq t ht, one_mul]
+      have e := tendsto_nhds_unique h (hc.tendsto.mono_left nhdsWithin_le_nhds)
+      simp [f0, zero_pow hn, metric, small, raw] at e
+      exact ((hpos 0).ne e).elim
+  · rintro rfl
+    rw [one]
+    exact hb.continuous.continuousAt

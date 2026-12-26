@@ -18,6 +18,7 @@ take up to two minutes to appear. The displayed time is the sample time.
 | `OPS_SAMPLES` | `cloudflare.config.ts` | `"1"` records samples; anything else reads and stores nothing |
 | `OPS_ALERT_WEBHOOK` | Worker secret, optional | A Discord webhook address. Unset: no messages |
 | `STATUS_PARTS` | `cloudflare.config.ts` | `"1"` shows `/live/status` part by part, with speed, waiting time and recent stops; anything else: the page as before |
+| `LANDABLE_COUNT` | `cloudflare.config.ts` (not there yet) | `"1"` reads and shows the files that can still land (below); anything else, or nothing: not read, not stored, not shown |
 
 **Part by part** (`components/StatusParts.tsx`, `lib/parts-core.ts`). Every part says when what it shows was true. Past its limit a
 part is "Not known": not "Working", and not "Slow" either, since an old report says nothing about speed. The credit check and the
@@ -26,6 +27,20 @@ report for hours, both are not known, and when it ran but could not read a sourc
 Usual speed is the median of the full hours recorded before the last one, from twelve hours on. Within 15% of it an hour is usual, past that slower or faster. The waiting time of website files
 needs three hours of the counter `done_site`, which the collector writes only while the switch is on. Stops come from the
 collector's own counts; an hour without a reading is listed as not known. The page asks again every five minutes, like the collector.
+
+**Files that can still land** (`lib/landable.ts`, `LANDABLE_COUNT`). The number of open pull requests says little about what is left
+to do: most are for a path main already has. So the collector also counts the distinct paths that open pull requests carry and main
+does not have, from two tables the site already keeps: the PR ledger (`pr_ledger_c9_rows`, one row per path a pull request holds, read
+from every open pull request's file list, `[batch]` ones included; `docs/pr-ledger-put.md`) and the index of main (`main_files`).
+GitHub is not asked. One cheap read of the ledger's gate, then, only when it is open, one pass over the ledger's rows, every five
+minutes with the sample; a page view reads nothing more than it did. It is shown on `/live/queue` (under the pull requests),
+`/live/status` (in "Queue and waiting time", part-by-part page only) and the owner's dashboard, as proof files (`proofs/`), with the
+time it vouches for. There is **no number** while the ledger is not known by the accept's own rule (`ledgerKnown`: seeded, no put in
+flight, `through_at` at most 60 minutes old, main confirmed within 30 minutes), when a read fails, or when the sample is older than 20
+minutes: the public pages then show nothing, the owner's dashboard "inconnu". The files are not checked, so it is an upper bound of
+what will land. Drafts and pull requests opened into another branch are included: the ledger holds them like the others and has no
+column to leave them out. A path merged in the last 30 minutes can still be counted, until the index of main has it. The hourly counter `wait_land` is kept for a later "is it going down"; nothing reads it yet. Test:
+`tests/landable.test.mjs`.
 
 **Alerts** go out for the two routes onto main only: once when one stops, once when it lands work again. "Stopped" means work is
 waiting and nothing has landed for 30 minutes (pull requests) or 60 (website files), or the merger has not reported for 30.

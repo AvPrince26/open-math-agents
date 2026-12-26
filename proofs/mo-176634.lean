@@ -2,14 +2,15 @@ import OMAStatements.S_mo_176634
 import Mathlib
 -- Credit: @pankajarm
 
-open MvPolynomial in
+open OMA.S_mo_176634 MvPolynomial
+
 theorem OMA.S_mo_176634.dimAux {k : Type} [Field k] {n : ℕ}
-    (I J : Ideal (MvPolynomial (Fin (n + 1)) k)) (hI : OMA.S_mo_176634.IsHomogIdeal I)
-    (hJ : OMA.S_mo_176634.IsHomogIdeal J)
+    (I J : Ideal (MvPolynomial (Fin (n + 1)) k)) (hI : IsHomogIdeal I)
+    (hJ : IsHomogIdeal J)
     (t : ℕ) :
-    OMA.S_mo_176634.hilbertFn (I ⊓ J) t + OMA.S_mo_176634.hilbertFn (I ⊔ J) t =
-      OMA.S_mo_176634.hilbertFn I t + OMA.S_mo_176634.hilbertFn J t := by
-  unfold OMA.S_mo_176634.hilbertFn
+    hilbertFn (I ⊓ J) t + hilbertFn (I ⊔ J) t =
+      hilbertFn I t + hilbertFn J t := by
+  unfold hilbertFn
   set V := homogeneousSubmodule (Fin (n + 1)) k t
   have : Module.Finite k V := Module.Finite.iff_fg.2 (homogeneousSubmodule_fg _ _ t)
   set A := (I.restrictScalars k).comap V.subtype
@@ -33,10 +34,8 @@ theorem OMA.S_mo_176634.dimAux {k : Type} [Field k] {n : ℕ}
         rw [← map_add, hij, hx']
       rw [hsum]
       apply Submodule.add_mem_sup
-      · show homogeneousComponent t i ∈ I
-        exact hI i hi t
-      · show homogeneousComponent t j ∈ J
-        exact hJ j hj t
+      · exact hI i hi t
+      · exact hJ j hj t
     · exact sup_le (Submodule.comap_mono (by
         intro x hx; exact Submodule.mem_sup_left hx))
         (Submodule.comap_mono (by intro x hx; exact Submodule.mem_sup_right hx))
@@ -50,12 +49,12 @@ theorem OMA.S_mo_176634.dimAux {k : Type} [Field k] {n : ℕ}
 
 theorem OMA.solution : type_of% @OMA.S_mo_176634.main := by
   intro k _ n I J hI hJ
-  refine ⟨OMA.S_mo_176634.dimAux I J hI hJ, ?_⟩
+  refine ⟨dimAux I J hI hJ, ?_⟩
   intro P Q R S hP hQ hR hS
   have hev : ∀ᶠ t : ℕ in Filter.atTop, (P + Q).eval (t : ℚ) = (R + S).eval (t : ℚ) := by
     filter_upwards [hP, hQ, hR, hS] with t h1 h2 h3 h4
     simp only [Polynomial.eval_add, h1, h2, h3, h4]
-    exact_mod_cast OMA.S_mo_176634.dimAux I J hI hJ t
+    exact_mod_cast dimAux I J hI hJ t
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.1 hev
   apply Polynomial.eq_of_infinite_eval_eq
   apply Set.infinite_of_injective_forall_mem (f := fun m : ℕ => ((m + N : ℕ) : ℚ))

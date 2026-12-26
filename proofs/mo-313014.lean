@@ -1,266 +1,205 @@
 import OMAStatements.S_mo_313014
 import Mathlib
 
-namespace OMA.S_mo_313014
-
+namespace OMA_Helpers
+open OMA.S_mo_313014
 open scoped Topology Topology.Homotopy unitInterval
 
-section
-variable {L : Type} [LieRing L] [LieAlgebra ℂ L] (d : Fin 4 → L →ₗ[ℂ] L) (A : Fin 4 → L)
+section alg
+variable {L : Type} [LieRing L] [LieAlgebra ℂ L]
 
-/-- The curvature on constant vector fields expands into its components. -/
-lemma curv_eq (u v : Fin 4 → ℂ) : curv d A u v = ∑ i, ∑ j, (u i * v j) • F d A i j := by
-  have h1 : ∀ a b : Fin 4 → ℂ, (∑ i, a i • d i) (∑ j, b j • A j) =
-      ∑ i, ∑ j, (a i * b j) • d i (A j) := by
-    intro a b
-    rw [LinearMap.sum_apply]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [LinearMap.smul_apply, map_sum, Finset.smul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [map_smul, smul_smul]
-  have h2 : (∑ j, v j • d j) (∑ i, u i • A i) = ∑ i, ∑ j, (u i * v j) • d j (A i) := by
-    rw [h1, Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by rw [mul_comm]
-  have h3 : ⁅∑ i, u i • A i, ∑ j, v j • A j⁆ = ∑ i, ∑ j, (u i * v j) • ⁅A i, A j⁆ := by
-    rw [sum_lie_sum]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
-      rw [smul_lie, lie_smul, smul_smul]
-  rw [curv, h1 u v, h2, h3, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [F, smul_add, smul_sub]
+lemma curv_eq (d : Fin 4 → L →ₗ[ℂ] L) (A : Fin 4 → L) (u v : Fin 4 → ℂ) :
+    curv d A u v = (u 0 * v 1 - u 1 * v 0) • F d A 0 1 + (u 2 * v 3 - u 3 * v 2) • F d A 2 3
+      + (u 0 * v 2 - u 2 * v 0) • F d A 0 2 + (u 3 * v 1 - u 1 * v 3) • F d A 3 1
+      + (u 0 * v 3 - u 3 * v 0) • F d A 0 3 + (u 1 * v 2 - u 2 * v 1) • F d A 1 2 := by
+  have h10 := (lie_skew (A 1) (A 0)).symm
+  have h20 := (lie_skew (A 2) (A 0)).symm
+  have h30 := (lie_skew (A 3) (A 0)).symm
+  have h21 := (lie_skew (A 2) (A 1)).symm
+  have h13 := (lie_skew (A 1) (A 3)).symm
+  have h32 := (lie_skew (A 3) (A 2)).symm
+  simp only [curv, F, Fin.sum_univ_four, LinearMap.add_apply, LinearMap.smul_apply, map_add,
+    map_smul, lie_add, add_lie, smul_lie, lie_smul, lie_self, h10, h20, h30, h21, h13, h32]
+  module
 
-lemma F_self (i : Fin 4) : F d A i i = 0 := by simp [F]
-
-lemma F_swap (i j : Fin 4) : F d A j i = -F d A i j := by
-  rw [F, F, ← lie_skew (A i) (A j)]
-  abel
-
-/-- The curvature along the twistor directions is a quadratic polynomial in z whose coefficients are
-the anti-self-duality expressions. -/
-lemma curv_tw (z : ℂ) : curv d A (twU z) (twV z) =
-    ((F d A 0 2 + F d A 3 1) + Complex.I • (F d A 0 3 + F d A 1 2)) +
-      z • ((-2 * Complex.I) • (F d A 0 1 + F d A 2 3)) +
-      (z * z) • ((F d A 0 2 + F d A 3 1) - Complex.I • (F d A 0 3 + F d A 1 2)) := by
-  have hI : Complex.I * Complex.I = -1 := Complex.I_mul_I
+lemma curv_tw (d : Fin 4 → L →ₗ[ℂ] L) (A : Fin 4 → L) (z : ℂ) :
+    curv d A (twU z) (twV z) = (-2 * Complex.I * z) • (F d A 0 1 + F d A 2 3)
+      + (1 + z ^ 2) • (F d A 0 2 + F d A 3 1)
+      + (Complex.I * (1 - z ^ 2)) • (F d A 0 3 + F d A 1 2) := by
+  have hI := Complex.I_sq
   rw [curv_eq]
-  simp only [Fin.sum_univ_four, F_self, smul_zero, F_swap d A 0 1, F_swap d A 0 2, F_swap d A 0 3,
-    F_swap d A 1 2, F_swap d A 1 3, F_swap d A 2 3, twU, twV, Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.cons_val]
-  match_scalars <;> first
-    | ring1
-    | linear_combination (1 + z ^ 2) * hI
+  have e1 : twU z 0 * twV z 1 - twU z 1 * twV z 0 = -2 * Complex.I * z := by
+    simp [twU, twV]; ring
+  have e2 : twU z 2 * twV z 3 - twU z 3 * twV z 2 = -2 * Complex.I * z := by
+    simp [twU, twV]; ring
+  have e3 : twU z 0 * twV z 2 - twU z 2 * twV z 0 = 1 + z ^ 2 := by
+    simp [twU, twV]; ring
+  have e4 : twU z 3 * twV z 1 - twU z 1 * twV z 3 = 1 + z ^ 2 := by
+    simp only [twU, twV, Matrix.cons_val]; linear_combination (-1 - z ^ 2) * hI
+  have e5 : twU z 0 * twV z 3 - twU z 3 * twV z 0 = Complex.I * (1 - z ^ 2) := by
+    simp [twU, twV]; ring
+  have e6 : twU z 1 * twV z 2 - twU z 2 * twV z 1 = Complex.I * (1 - z ^ 2) := by
+    simp [twU, twV]; ring
+  rw [e1, e2, e3, e4, e5, e6]
+  module
 
-lemma quad (P Q R : L) (a b c : ℂ) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
-    (ha : P + a • Q + (a * a) • R = 0) (hb : P + b • Q + (b * b) • R = 0)
-    (hc : P + c • Q + (c * c) • R = 0) : P = 0 ∧ Q = 0 ∧ R = 0 := by
-  have e1 : (a - b) • (Q + (a + b) • R) = 0 := by
-    have : (a - b) • (Q + (a + b) • R) =
-      (P + a • Q + (a * a) • R) - (P + b • Q + (b * b) • R) := by module
-    rw [this, ha, hb, sub_zero]
-  have e2 : (a - c) • (Q + (a + c) • R) = 0 := by
-    have : (a - c) • (Q + (a + c) • R) =
-      (P + a • Q + (a * a) • R) - (P + c • Q + (c * c) • R) := by module
-    rw [this, ha, hc, sub_zero]
-  have f1 := (smul_eq_zero.mp e1).resolve_left (sub_ne_zero.mpr hab)
-  have f2 := (smul_eq_zero.mp e2).resolve_left (sub_ne_zero.mpr hac)
-  have e3 : (b - c) • R = 0 := by
-    have : (b - c) • R = (Q + (a + b) • R) - (Q + (a + c) • R) := by module
-    rw [this, f1, f2, sub_zero]
-  have hR := (smul_eq_zero.mp e3).resolve_left (sub_ne_zero.mpr hbc)
-  have hQ : Q = 0 := by simpa [hR] using f1
-  exact ⟨by simpa [hR, hQ] using ha, hQ, hR⟩
+lemma asd_curv (d : Fin 4 → L →ₗ[ℂ] L) (A : Fin 4 → L) (h : IsASD d A) (z : ℂ) :
+    curv d A (twU z) (twV z) = 0 := by
+  obtain ⟨h1, h2, h3⟩ := h
+  rw [curv_tw, h1, h2, h3]; simp
 
-lemma asd_of_three (a b c : ℂ) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
-    (ha : curv d A (twU a) (twV a) = 0) (hb : curv d A (twU b) (twV b) = 0)
+lemma three (d : Fin 4 → L →ₗ[ℂ] L) (A : Fin 4 → L) (a b c : ℂ) (hab : a ≠ b) (hac : a ≠ c)
+    (hbc : b ≠ c) (ha : curv d A (twU a) (twV a) = 0) (hb : curv d A (twU b) (twV b) = 0)
     (hc : curv d A (twU c) (twV c) = 0) : IsASD d A := by
   rw [curv_tw] at ha hb hc
-  obtain ⟨h1, h2, h3⟩ := quad _ _ _ a b c hab hac hbc ha hb hc
-  have e1 : (2 : ℂ) • (F d A 0 2 + F d A 3 1) = 0 := by
-    have : (2 : ℂ) • (F d A 0 2 + F d A 3 1) =
-      ((F d A 0 2 + F d A 3 1) + Complex.I • (F d A 0 3 + F d A 1 2)) +
-      ((F d A 0 2 + F d A 3 1) - Complex.I • (F d A 0 3 + F d A 1 2)) := by module
-    rw [this, h1, h3, add_zero]
-  have f1 := (smul_eq_zero.mp e1).resolve_left two_ne_zero
-  rw [f1, zero_add] at h1
-  exact ⟨(smul_eq_zero.mp h2).resolve_left (by simp [Complex.I_ne_zero]), f1,
-    (smul_eq_zero.mp h1).resolve_left Complex.I_ne_zero⟩
+  unfold IsASD
+  generalize F d A 0 1 + F d A 2 3 = P at *
+  generalize F d A 0 2 + F d A 3 1 = Q at *
+  generalize F d A 0 3 + F d A 1 2 = R at *
+  have h1 : (a - b) • ((-2 * Complex.I) • P + (a + b) • (Q - Complex.I • R)) = 0 := by
+    linear_combination (norm := module) ha - hb
+  have h2 : (a - c) • ((-2 * Complex.I) • P + (a + c) • (Q - Complex.I • R)) = 0 := by
+    linear_combination (norm := module) ha - hc
+  have h1' := (smul_eq_zero.mp h1).resolve_left (sub_ne_zero.mpr hab)
+  have h2' := (smul_eq_zero.mp h2).resolve_left (sub_ne_zero.mpr hac)
+  have h3 : (b - c) • (Q - Complex.I • R) = 0 := by
+    linear_combination (norm := module) h1' - h2'
+  have h3' := (smul_eq_zero.mp h3).resolve_left (sub_ne_zero.mpr hbc)
+  rw [h3', smul_zero, add_zero] at h1'
+  have hP : P = 0 := (smul_eq_zero.mp h1').resolve_left (by simp)
+  subst hP
+  have h4 : (2 : ℂ) • Q = 0 := by
+    linear_combination (norm := module) ha + (1 - a ^ 2) • h3'
+  have hQ : Q = 0 := (smul_eq_zero.mp h4).resolve_left (by simp)
+  subst hQ
+  have hR : R = 0 := by simpa using h3'
+  exact ⟨rfl, rfl, hR⟩
 
-lemma asd_iff : IsASD d A ↔ ∀ z : ℂ, curv d A (twU z) (twV z) = 0 := by
+end alg
+
+section top
+variable {G : Type} [TopologicalSpace G] (x : G)
+
+def e3 : Fin 2 ⊕ Fin 1 ≃ Fin 3 := finSumFinEquiv
+def il (t : I^ (Fin 3)) : I^ (Fin 2) := fun i => t (e3 (Sum.inl i))
+def ir (t : I^ (Fin 3)) : I^ (Fin 1) := fun i => t (e3 (Sum.inr i))
+def jn (a : I^ (Fin 2)) (b : I^ (Fin 1)) : I^ (Fin 3) :=
+  fun k => Sum.elim a b (e3.symm k)
+
+lemma il_jn (a b) : il (jn a b) = a := by
+  funext i; simp only [il, jn, Equiv.symm_apply_apply, Sum.elim_inl]
+lemma ir_jn (a b) : ir (jn a b) = b := by
+  funext i; simp only [ir, jn, Equiv.symm_apply_apply, Sum.elim_inr]
+lemma cil : Continuous il := by unfold il; fun_prop
+lemma cir : Continuous ir := by unfold ir; fun_prop
+lemma cjn : Continuous (fun p : (I^ (Fin 2)) × (I^ (Fin 1)) => jn p.1 p.2) := by
+  refine continuous_pi fun k => ?_
+  obtain ⟨k, rfl⟩ := e3.surjective k
+  rcases k with k | k <;> simp only [jn, Equiv.symm_apply_apply, Sum.elim_inl, Sum.elim_inr] <;>
+    fun_prop
+
+lemma bd_iff (t : I^ (Fin 3)) :
+    t ∈ Cube.boundary (Fin 3) ↔ il t ∈ Cube.boundary (Fin 2) ∨ ir t ∈ Cube.boundary (Fin 1) := by
   constructor
-  · rintro ⟨h1, h2, h3⟩ z
-    rw [curv_tw, h1, h2, h3]
-    simp
-  · intro h
-    exact asd_of_three d A 0 1 2 (by norm_num) (by norm_num) (by norm_num) (h 0) (h 1) (h 2)
+  · rintro ⟨k, hk⟩
+    obtain ⟨k, rfl⟩ := e3.surjective k
+    rcases k with k | k
+    · exact Or.inl ⟨k, hk⟩
+    · exact Or.inr ⟨k, hk⟩
+  · rintro (⟨k, hk⟩ | ⟨k, hk⟩)
+    · exact ⟨e3 (Sum.inl k), hk⟩
+    · exact ⟨e3 (Sum.inr k), hk⟩
 
-lemma F_map {M : Type} [LieRing M] [LieAlgebra ℂ M] (φ : L →ₗ⁅ℂ⁆ M) (d' : Fin 4 → M →ₗ[ℂ] M)
-    (h : ∀ i x, φ (d i x) = d' i (φ x)) (i j : Fin 4) :
-    F d' (fun i => φ (A i)) i j = φ (F d A i j) := by
-  rw [F, F, map_add, map_sub, LieHom.map_lie, h, h]
+noncomputable def E : Ω^ (Fin 2) (Ω^ (Fin 1) G x) GenLoop.const ≃ₜ Ω^ (Fin 3) G x :=
+  (GenLoop.genLoopGenLoopEquiv x).trans (GenLoop.congr x e3)
 
-end
+lemma E_apply (p : Ω^ (Fin 2) (Ω^ (Fin 1) G x) GenLoop.const) (t) :
+    E x p t = p (il t) (ir t) := rfl
 
-section
-variable {Y : Type} [TopologicalSpace Y] {y : Y} {m k : ℕ}
+lemma E_jn (p : Ω^ (Fin 2) (Ω^ (Fin 1) G x) GenLoop.const) (a b) :
+    E x p (jn a b) = p a b := by rw [E_apply, il_jn, ir_jn]
 
-/-- Uncurrying cubes. -/
-def unc (f : Ω^ (Fin m) (Ω^ (Fin k) Y y) GenLoop.const) : Ω^ (Fin (m + k)) Y y :=
-  GenLoop.congr y finSumFinEquiv (GenLoop.genLoopGenLoopEquiv y f)
+lemma hom_iff (p q : Ω^ (Fin 2) (Ω^ (Fin 1) G x) GenLoop.const) :
+    GenLoop.Homotopic p q ↔ GenLoop.Homotopic (E x p) (E x q) := by
+  constructor
+  · rintro ⟨H⟩
+    refine ⟨⟨⟨⟨fun s => H (s.1, il s.2) (ir s.2), ?_⟩, ?_, ?_⟩, ?_⟩⟩
+    · have h1 : Continuous fun s : I × (I^ (Fin 3)) => H (s.1, il s.2) :=
+        H.continuous.comp (continuous_fst.prodMk (cil.comp continuous_snd))
+      have h2 : Continuous fun s : I × (I^ (Fin 3)) => ir s.2 := cir.comp continuous_snd
+      exact h1.eval h2
+    · intro t
+      exact congrArg (fun g : Ω^ (Fin 1) G x => g (ir t)) (H.apply_zero (il t))
+    · intro t
+      exact congrArg (fun g : Ω^ (Fin 1) G x => g (ir t)) (H.apply_one (il t))
+    · intro s t ht
+      change H (s, il t) (ir t) = p (il t) (ir t)
+      rcases (bd_iff t).1 ht with h | h
+      · exact congrArg (fun g : Ω^ (Fin 1) G x => g (ir t)) (H.eq_fst s h)
+      · rw [GenLoop.boundary _ _ h, GenLoop.boundary _ _ h]
+  · rintro ⟨H⟩
+    have hb : ∀ (s : I) (a) (b), b ∈ Cube.boundary (Fin 1) → H (s, jn a b) = x := by
+      intro s a b hb
+      have hm : jn a b ∈ Cube.boundary (Fin 3) := (bd_iff _).2 (Or.inr (by rwa [ir_jn]))
+      exact (H.eq_fst s hm).trans ((E x p).2 _ hm)
+    have hc : Continuous fun r : (I × (I^ (Fin 2))) × (I^ (Fin 1)) => H (r.1.1, jn r.1.2 r.2) :=
+      H.continuous.comp ((continuous_fst.comp continuous_fst).prodMk
+        (cjn.comp ((continuous_snd.comp continuous_fst).prodMk continuous_snd)))
+    refine ⟨⟨⟨⟨fun s => ⟨⟨fun b => H (s.1, jn s.2 b), ?_⟩, fun b h => hb _ _ _ h⟩, ?_⟩, ?_, ?_⟩, ?_⟩⟩
+    · exact hc.comp (continuous_const.prodMk continuous_id)
+    · exact Continuous.subtype_mk (ContinuousMap.continuous_of_continuous_uncurry _ hc) _
+    · intro a
+      refine GenLoop.ext _ _ fun b => ?_
+      exact (H.apply_zero (jn a b)).trans (E_jn x p a b)
+    · intro a
+      refine GenLoop.ext _ _ fun b => ?_
+      exact (H.apply_one (jn a b)).trans (E_jn x q a b)
+    · intro s a ha
+      refine GenLoop.ext _ _ fun b => ?_
+      exact (H.eq_fst s ((bd_iff _).2 (Or.inl (by rwa [il_jn])))).trans (E_jn x p a b)
 
-/-- Currying cubes. -/
-def cur (g : Ω^ (Fin (m + k)) Y y) : Ω^ (Fin m) (Ω^ (Fin k) Y y) GenLoop.const :=
-  (GenLoop.genLoopGenLoopEquiv y).symm ((GenLoop.congr y finSumFinEquiv).symm g)
+lemma E_trans (p q : Ω^ (Fin 2) (Ω^ (Fin 1) G x) GenLoop.const) :
+    E x (GenLoop.transAt 0 p q) = GenLoop.transAt 0 (E x p) (E x q) := by
+  have hl : ∀ (t : I^ (Fin 3)) (r : I), il (Function.update t 0 r) = Function.update (il t) 0 r := by
+    intro t r; funext i; fin_cases i <;> rfl
+  have hr : ∀ (t : I^ (Fin 3)) (r : I), ir (Function.update t 0 r) = ir t := by
+    intro t r; funext i; fin_cases i; rfl
+  have h0 : ∀ t : I^ (Fin 3), il t 0 = t 0 := fun t => rfl
+  refine GenLoop.ext _ _ fun t => ?_
+  rw [E_apply]
+  simp only [GenLoop.transAt, GenLoop.coe_copy, h0]
+  split_ifs
+  · rw [E_apply, hl, hr]
+  · rw [E_apply, hl, hr]
 
-lemma unc_cur (g : Ω^ (Fin (m + k)) Y y) : unc (cur g) = g := by simp [unc, cur]
-
-lemma cur_unc (f : Ω^ (Fin m) (Ω^ (Fin k) Y y) GenLoop.const) : cur (unc f) = f := by
-  simp [unc, cur]
-
-lemma unc_apply (f : Ω^ (Fin m) (Ω^ (Fin k) Y y) GenLoop.const) (u : Fin (m + k) → I) :
-    unc f u = (f fun i => u (Fin.castAdd k i)) fun j => u (Fin.natAdd m j) := rfl
-
-lemma cur_apply (g : Ω^ (Fin (m + k)) Y y) (s : Fin m → I) (t : Fin k → I) :
-    cur g s t = g (Fin.append s t) := by
-  change g _ = _
-  congr 1
-  funext i
-  induction i using Fin.addCases with
-  | left i =>
-    change Sum.elim s t (finSumFinEquiv.symm (Fin.castAdd k i)) = _
-    simp
-  | right i =>
-    change Sum.elim s t (finSumFinEquiv.symm (Fin.natAdd m i)) = _
-    simp
-
-lemma unc_hom {f f' : Ω^ (Fin m) (Ω^ (Fin k) Y y) GenLoop.const} (h : GenLoop.Homotopic f f') :
-    GenLoop.Homotopic (unc f) (unc f') := by
-  obtain ⟨H⟩ := h
-  have hc : Continuous fun p : I × (Fin (m + k) → I) =>
-      (H (p.1, fun i => p.2 (Fin.castAdd k i))) fun j => p.2 (Fin.natAdd m j) := by
-    have h1 : Continuous fun p : I × (Fin (m + k) → I) =>
-        H (p.1, fun i => p.2 (Fin.castAdd k i)) := H.continuous.comp (by fun_prop)
-    have h2 : Continuous fun p : I × (Fin (m + k) → I) =>
-        fun j : Fin k => p.2 (Fin.natAdd m j) := by fun_prop
-    exact h1.eval h2
-  refine ⟨⟨⟨⟨_, hc⟩, fun u => ?_, fun u => ?_⟩, ?_⟩⟩
-  · change (H (0, _)) _ = unc f u
-    rw [H.apply_zero]; rfl
-  · change (H (1, _)) _ = unc f' u
-    rw [H.apply_one]; rfl
-  · intro t u hu
-    change (H (t, _)) _ = unc f u
-    by_cases hb : (fun i => u (Fin.castAdd k i)) ∈ Cube.boundary (Fin m)
-    · rw [H.eq_fst t hb]; rfl
-    · have hb' : (fun j => u (Fin.natAdd m j)) ∈ Cube.boundary (Fin k) := by
-        obtain ⟨i, hi⟩ := hu
-        induction i using Fin.addCases with
-        | left i => exact absurd ⟨i, hi⟩ hb
-        | right i => exact ⟨i, hi⟩
-      refine Eq.trans ?_ ((unc f).2 u hu).symm
-      exact (H (t, fun i => u (Fin.castAdd k i))).2 _ hb'
-
-lemma cur_hom {g g' : Ω^ (Fin (m + k)) Y y} (h : GenLoop.Homotopic g g') :
-    GenLoop.Homotopic (cur g) (cur g') := by
-  obtain ⟨H⟩ := h
-  have happ : Continuous fun q : (I × (Fin m → I)) × (Fin k → I) =>
-      ((q.1.1, Fin.append q.1.2 q.2) : I × (Fin (m + k) → I)) := by
-    refine (continuous_fst.comp continuous_fst).prodMk (continuous_pi fun i => ?_)
-    refine Fin.addCases (fun i => ?_) (fun i => ?_) i
-    · simp only [Fin.append_left]; fun_prop
-    · simp only [Fin.append_right]; fun_prop
-  have hbd : ∀ (s : Fin m → I) (t : Fin k → I), (s ∈ Cube.boundary (Fin m) ∨
-      t ∈ Cube.boundary (Fin k)) → Fin.append s t ∈ Cube.boundary (Fin (m + k)) := by
-    rintro s t (⟨i, hi⟩ | ⟨i, hi⟩)
-    · exact ⟨Fin.castAdd k i, by simpa using hi⟩
-    · exact ⟨Fin.natAdd m i, by simpa using hi⟩
-  let K : C((I × (Fin m → I)) × (Fin k → I), Y) := ⟨_, H.continuous.comp happ⟩
-  have hK : ∀ q, K q = H (q.1.1, Fin.append q.1.2 q.2) := fun _ => rfl
-  let L : C(I × (Fin m → I), Ω^ (Fin k) Y y) :=
-    ⟨fun p => ⟨K.curry p, fun t ht => by
-      change K (p, t) = y
-      rw [hK, H.eq_fst _ (hbd _ _ (Or.inr ht))]
-      exact g.2 _ (hbd _ _ (Or.inr ht))⟩, K.curry.continuous.subtype_mk _⟩
-  have hL : ∀ p t, L p t = H (p.1, Fin.append p.2 t) := fun _ _ => rfl
-  refine ⟨⟨⟨L, fun s => ?_, fun s => ?_⟩, ?_⟩⟩
-  · refine GenLoop.ext _ _ fun t => ?_
-    change L (0, s) t = cur g s t
-    rw [hL, H.apply_zero, cur_apply]; rfl
-  · refine GenLoop.ext _ _ fun t => ?_
-    change L (1, s) t = cur g' s t
-    rw [hL, H.apply_one, cur_apply]; rfl
-  · intro r s hs
-    refine GenLoop.ext _ _ fun t => ?_
-    change L (r, s) t = cur g s t
-    rw [hL, H.eq_fst _ (hbd _ _ (Or.inl hs)), cur_apply]; rfl
-
-lemma unc_trans (i₀ : Fin m) (f f' : Ω^ (Fin m) (Ω^ (Fin k) Y y) GenLoop.const) :
-    unc (GenLoop.transAt i₀ f f') = GenLoop.transAt (Fin.castAdd k i₀) (unc f) (unc f') := by
-  have hupd : ∀ (u : Fin (m + k) → I) (a : I),
-      (fun i => Function.update u (Fin.castAdd k i₀) a (Fin.castAdd k i)) =
-        Function.update (fun i => u (Fin.castAdd k i)) i₀ a := by
-    intro u a
-    funext i
-    by_cases h : i = i₀
-    · subst h; simp
-    · rw [Function.update_of_ne h, Function.update_of_ne]
-      exact fun h' => h (Fin.castAdd_injective _ _ h')
-  have hupd' : ∀ (u : Fin (m + k) → I) (a : I),
-      (fun j => Function.update u (Fin.castAdd k i₀) a (Fin.natAdd m j)) =
-        fun j => u (Fin.natAdd m j) := by
-    intro u a
-    funext j
-    rw [Function.update_of_ne]
-    intro h
-    have := congrArg Fin.val h
-    simp at this
-    have := i₀.isLt
-    omega
-  ext u
-  rw [unc_apply]
-  simp only [GenLoop.transAt, GenLoop.coe_copy]
-  split_ifs with h
-  · rw [unc_apply, hupd, hupd']
-  · rw [unc_apply, hupd, hupd']
-
-/-- Homotopy groups of iterated loop spaces. -/
-def piEquiv (Y : Type) [TopologicalSpace Y] (y : Y) (m k : ℕ) :
-    π_ m (Ω^ (Fin k) Y y) GenLoop.const ≃ π_ (m + k) Y y where
-  toFun := Quotient.map unc fun _ _ => unc_hom
-  invFun := Quotient.map cur fun _ _ => cur_hom
-  left_inv := by
-    rintro ⟨f⟩
-    exact congrArg (Quotient.mk _) (cur_unc f)
-  right_inv := by
-    rintro ⟨g⟩
-    exact congrArg (Quotient.mk _) (unc_cur g)
-
-/-- The isomorphism of charge groups. -/
-noncomputable def charge (Y : Type) [TopologicalSpace Y] (y : Y) (m k : ℕ) :
-    π_ (m + 1) (Ω^ (Fin k) Y y) GenLoop.const ≃* π_ (m + 1 + k) Y y where
-  toEquiv := piEquiv Y y (m + 1) k
+noncomputable def EE : π_ 2 (Ω^ (Fin 1) G x) GenLoop.const ≃* π_ 3 G x where
+  toEquiv := Quotient.congr (E x).toEquiv (hom_iff x)
   map_mul' := by
-    rintro ⟨f⟩ ⟨f'⟩
-    have h1 := HomotopyGroup.mul_spec (i := (0 : Fin (m + 1))) (p := f) (q := f')
-    have h2 := HomotopyGroup.mul_spec (i := Fin.castAdd k (0 : Fin (m + 1)))
-      (p := unc f) (q := unc f')
-    refine (congrArg (piEquiv Y y (m + 1) k) h1).trans (Eq.trans ?_ h2.symm)
-    exact congrArg (Quotient.mk _) (unc_trans 0 f' f)
+    rintro ⟨p⟩ ⟨q⟩
+    have h1 := HomotopyGroup.mul_spec (i := (0 : Fin 2)) (p := p) (q := q)
+    have h2 := HomotopyGroup.mul_spec (i := (0 : Fin 3)) (p := E x p) (q := E x q)
+    refine (congrArg (Quotient.congr (E x).toEquiv (hom_iff x)) h1).trans (Eq.trans ?_ h2.symm)
+    exact congrArg (Quotient.mk _) (E_trans x q p)
 
-end
+end top
+end OMA_Helpers
 
-end OMA.S_mo_313014
-
-open OMA.S_mo_313014 in
+open OMA_Helpers OMA.S_mo_313014 in
 theorem OMA.solution : type_of% @OMA.S_mo_313014.main := by
-  refine ⟨fun L _ _ d A => ⟨asd_iff d A, fun a b c => asd_of_three d A a b c⟩, ?_,
-    fun G _ _ _ => ⟨charge G 1 1 1⟩⟩
-  intro L _ _ ι M _ _ φ d d' A hinj hd
-  have hF := fun s i j => F_map d A (φ s) (d' s) (hd s) i j
-  have key : ∀ i j k l : Fin 4, F d A i j + F d A k l = 0 ↔
-      ∀ s, F (d' s) (fun i => φ s (A i)) i j + F (d' s) (fun i => φ s (A i)) k l = 0 := by
-    intro i j k l
-    simp only [hF, ← map_add]
-    exact ⟨fun h s => by rw [h, map_zero], fun h => hinj _ h⟩
-  simp only [IsASD, key, forall_and]
+  refine ⟨fun L _ _ d A => ⟨⟨asd_curv d A, fun h => ?_⟩, three d A⟩, ?_, fun G _ _ _ => ⟨EE 1⟩⟩
+  · exact three d A 0 1 2 (by norm_num) (by norm_num) (by norm_num) (h _) (h _) (h _)
+  · intro L _ _ ι M _ _ φ d d' A hinj hd
+    have hF : ∀ s i j, φ s (F d A i j) = F (d' s) (fun i => φ s (A i)) i j := by
+      intro s i j
+      simp only [F, map_add, map_sub, LieHom.map_lie, hd]
+    constructor
+    · rintro ⟨h1, h2, h3⟩ s
+      refine ⟨?_, ?_, ?_⟩
+      · rw [← hF, ← hF, ← map_add, h1, map_zero]
+      · rw [← hF, ← hF, ← map_add, h2, map_zero]
+      · rw [← hF, ← hF, ← map_add, h3, map_zero]
+    · intro h
+      refine ⟨hinj _ fun s => ?_, hinj _ fun s => ?_, hinj _ fun s => ?_⟩
+      · rw [map_add, hF, hF]; exact (h s).1
+      · rw [map_add, hF, hF]; exact (h s).2.1
+      · rw [map_add, hF, hF]; exact (h s).2.2

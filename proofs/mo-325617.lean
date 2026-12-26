@@ -1,491 +1,351 @@
 import OMAStatements.S_mo_325617
 import Mathlib
 
-namespace OMA.P325617
+namespace OMA_Helpers
 open OMA.S_mo_325617
 open scoped RealInnerProductSpace
 
-section calc1
-variable {F : Type} [NormedAddCommGroup F] [NormedSpace ℝ F] {a b : ℝ}
+section
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
-theorem at_of_on {f : ℝ → ℝ → F} {n : WithTop ℕ∞}
-    (h : ContDiffOn ℝ n (Function.uncurry f) (Set.univ ×ˢ Set.Ioo a b)) (u : ℝ) {t : ℝ}
-    (ht : t ∈ Set.Ioo a b) : ContDiffAt ℝ n (Function.uncurry f) (u, t) :=
-  h.contDiffAt ((isOpen_univ.prod isOpen_Ioo).mem_nhds ⟨Set.mem_univ u, ht⟩)
+lemma nh {a b u t : ℝ} (ht : t ∈ Set.Ioo a b) : (Set.univ ×ˢ Set.Ioo a b : Set (ℝ × ℝ)) ∈ nhds (u, t) :=
+  (isOpen_univ.prod isOpen_Ioo).mem_nhds ⟨trivial, ht⟩
 
-theorem hdu (u t : ℝ) : HasDerivAt (fun x : ℝ => (x, t)) ((1 : ℝ), (0 : ℝ)) u :=
-  (hasDerivAt_id u).prodMk (hasDerivAt_const u t)
-
-theorem hdt (u t : ℝ) : HasDerivAt (fun s : ℝ => (u, s)) ((0 : ℝ), (1 : ℝ)) t :=
+lemma lineT (u t : ℝ) : HasDerivAt (fun s : ℝ => (u, s)) ((0 : ℝ), (1 : ℝ)) t :=
   (hasDerivAt_const t u).prodMk (hasDerivAt_id t)
 
-theorem diff_t {f : ℝ → ℝ → F}
-    (h : ContDiffOn ℝ 3 (Function.uncurry f) (Set.univ ×ˢ Set.Ioo a b)) (u : ℝ) {t : ℝ}
-    (ht : t ∈ Set.Ioo a b) : HasDerivAt (fun s => f u s) (deriv (fun s => f u s) t) t := by
-  have h1 := ((at_of_on h u ht).differentiableAt (by norm_num)).hasFDerivAt
-  exact (h1.comp_hasDerivAt t (hdt u t)).differentiableAt.hasDerivAt
+lemma lineU (u t : ℝ) : HasDerivAt (fun x : ℝ => (x, t)) ((1 : ℝ), (0 : ℝ)) u :=
+  (hasDerivAt_id u).prodMk (hasDerivAt_const u t)
 
-theorem diff_u {f : ℝ → ℝ → F}
-    (h : ContDiffOn ℝ 3 (Function.uncurry f) (Set.univ ×ˢ Set.Ioo a b)) (u : ℝ) {t : ℝ}
-    (ht : t ∈ Set.Ioo a b) : HasDerivAt (fun x => f x t) (deriv (fun x => f x t) u) u := by
-  have h1 := ((at_of_on h u ht).differentiableAt (by norm_num)).hasFDerivAt
-  exact (h1.comp_hasDerivAt u (hdu u t)).differentiableAt.hasDerivAt
+lemma fd {F : ℝ → ℝ → E} {a b : ℝ}
+    (hF : ContDiffOn ℝ 3 (Function.uncurry F) (Set.univ ×ˢ Set.Ioo a b)) {u t : ℝ}
+    (ht : t ∈ Set.Ioo a b) : DifferentiableAt ℝ (Function.uncurry F) (u, t) :=
+  (hF.contDiffAt (nh ht)).differentiableAt (by norm_num)
 
-theorem app {G : ℝ × ℝ → F} {D : ℝ × ℝ →L[ℝ] F} {c : ℝ → ℝ × ℝ} {c' : ℝ × ℝ} {x : ℝ}
-    (h : HasFDerivAt G D (c x)) (hc : HasDerivAt c c' x) :
-    HasDerivAt (fun y => G (c y)) (D c') x := h.comp_hasDerivAt x hc
+lemma sliceT {F : ℝ → ℝ → E} {a b : ℝ}
+    (hF : ContDiffOn ℝ 3 (Function.uncurry F) (Set.univ ×ˢ Set.Ioo a b)) {u t : ℝ}
+    (ht : t ∈ Set.Ioo a b) :
+    HasDerivAt (fun s => F u s) (fderiv ℝ (Function.uncurry F) (u, t) (0, 1)) t :=
+  HasFDerivAt.comp_hasDerivAt (l := Function.uncurry F) t (fd hF ht).hasFDerivAt (lineT u t)
 
-theorem slice_d {G : ℝ × ℝ → (ℝ × ℝ →L[ℝ] F)} {D : ℝ × ℝ →L[ℝ] (ℝ × ℝ →L[ℝ] F)} {c : ℝ → ℝ × ℝ}
-    {c' : ℝ × ℝ} {x : ℝ} (h : HasFDerivAt G D (c x)) (hc : HasDerivAt c c' x) (v : ℝ × ℝ) :
-    HasDerivAt (fun y => G (c y) v) (D c' v) x := by
-  have h1 : HasDerivAt (fun y => G (c y)) (D c') x := h.comp_hasDerivAt x hc
-  have h2 := h1.clm_apply (hasDerivAt_const x v)
-  simpa using h2
+lemma sliceU {F : ℝ → ℝ → E} {a b : ℝ}
+    (hF : ContDiffOn ℝ 3 (Function.uncurry F) (Set.univ ×ˢ Set.Ioo a b)) {u t : ℝ}
+    (ht : t ∈ Set.Ioo a b) :
+    HasDerivAt (fun x => F x t) (fderiv ℝ (Function.uncurry F) (u, t) (1, 0)) u :=
+  HasFDerivAt.comp_hasDerivAt (l := Function.uncurry F) (f := fun x : ℝ => (x, t)) u
+    (fd hF ht).hasFDerivAt (lineU u t)
 
-/-- Mixed partial derivatives agree. -/
-theorem clairaut {f p q : ℝ → ℝ → F}
-    (h : ContDiffOn ℝ 3 (Function.uncurry f) (Set.univ ×ˢ Set.Ioo a b))
-    (hp : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun x => f x t) (p u t) u)
-    (hq : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => f u s) (q u t) t)
-    (u : ℝ) {t : ℝ} (ht : t ∈ Set.Ioo a b) {r : F} (hr : HasDerivAt (fun s => p u s) r t) :
-    HasDerivAt (fun x => q x t) r u := by
-  have hc := at_of_on h u ht
-  have hfp : ∀ u, ∀ t ∈ Set.Ioo a b, p u t = fderiv ℝ (Function.uncurry f) (u, t) (1, 0) := by
-    intro u t ht
-    have h1 := ((at_of_on h u ht).differentiableAt (by norm_num)).hasFDerivAt
-    have h2 : HasDerivAt (fun x => f x t) (fderiv ℝ (Function.uncurry f) (u, t) (1, 0)) u :=
-      app (c := fun x => (x, t)) h1 (hdu u t)
-    exact (hp u t ht).unique h2
-  have hfq : ∀ u, ∀ t ∈ Set.Ioo a b, q u t = fderiv ℝ (Function.uncurry f) (u, t) (0, 1) := by
-    intro u t ht
-    have h1 := ((at_of_on h u ht).differentiableAt (by norm_num)).hasFDerivAt
-    have h2 : HasDerivAt (fun s => f u s) (fderiv ℝ (Function.uncurry f) (u, t) (0, 1)) t :=
-      app (c := fun s => (u, s)) h1 (hdt u t)
-    exact (hq u t ht).unique h2
-  have h2 : ContDiffAt ℝ 1 (fderiv ℝ (Function.uncurry f)) (u, t) :=
-    hc.fderiv_right (by norm_num)
-  have h3 := (h2.differentiableAt (by norm_num)).hasFDerivAt
-  have hsym : IsSymmSndFDerivAt ℝ (Function.uncurry f) (u, t) :=
+lemma mixed {F Fu Ft : ℝ → ℝ → E} {a b : ℝ}
+    (hF : ContDiffOn ℝ 3 (Function.uncurry F) (Set.univ ×ˢ Set.Ioo a b))
+    (h1 : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun x => F x t) (Fu u t) u)
+    (h2 : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => F u s) (Ft u t) t)
+    (u : ℝ) {t : ℝ} (ht : t ∈ Set.Ioo a b) :
+    ∃ X, HasDerivAt (fun s => Fu u s) X t ∧ HasDerivAt (fun x => Ft x t) X u := by
+  have hc := hF.contDiffAt (nh (u := u) ht)
+  have hs : IsSymmSndFDerivAt ℝ (Function.uncurry F) (u, t) :=
     hc.isSymmSndFDerivAt (by simp; norm_num)
-  have e1 : HasDerivAt (fun x => fderiv ℝ (Function.uncurry f) (x, t) (0, 1))
-      (fderiv ℝ (fderiv ℝ (Function.uncurry f)) (u, t) (1, 0) (0, 1)) u :=
-    slice_d (c := fun x => (x, t)) h3 (hdu u t) (0, 1)
-  have e2 : HasDerivAt (fun s => fderiv ℝ (Function.uncurry f) (u, s) (1, 0))
-      (fderiv ℝ (fderiv ℝ (Function.uncurry f)) (u, t) (0, 1) (1, 0)) t :=
-    slice_d (c := fun s => (u, s)) h3 (hdt u t) (1, 0)
-  have e3 : HasDerivAt (fun s => p u s)
-      (fderiv ℝ (fderiv ℝ (Function.uncurry f)) (u, t) (0, 1) (1, 0)) t := by
-    refine e2.congr_of_eventuallyEq ?_
-    filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs using hfp u s hs
-  rw [hr.unique e3, hsym.eq (0, 1) (1, 0)]
-  have : (fun x => q x t) = fun x => fderiv ℝ (Function.uncurry f) (x, t) (0, 1) :=
-    funext fun x => hfq x t ht
-  rw [this]; exact e1
+  have hd : DifferentiableAt ℝ (fderiv ℝ (Function.uncurry F)) (u, t) :=
+    (hc.fderiv_right (m := 1) (by norm_num)).differentiableAt (by norm_num)
+  refine ⟨fderiv ℝ (fderiv ℝ (Function.uncurry F)) (u, t) (0, 1) (1, 0), ?_, ?_⟩
+  · have h := (HasFDerivAt.comp_hasDerivAt (f := fun s : ℝ => (u, s)) t hd.hasFDerivAt
+      (lineT u t)).clm_apply (hasDerivAt_const t ((1 : ℝ), (0 : ℝ)))
+    simp only [map_zero, add_zero] at h
+    refine h.congr_of_eventuallyEq ?_
+    filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs
+    exact (h1 u s hs).unique (sliceU hF hs)
+  · have h := (HasFDerivAt.comp_hasDerivAt (f := fun x : ℝ => (x, t)) u hd.hasFDerivAt
+      (lineU u t)).clm_apply (hasDerivAt_const u ((0 : ℝ), (1 : ℝ)))
+    simp only [map_zero, add_zero] at h
+    rw [hs.eq (0, 1) (1, 0)]
+    refine h.congr_of_eventuallyEq ?_
+    filter_upwards with x
+    exact (h2 x t ht).unique (sliceT hF ht)
+end
 
-end calc1
+lemma frame_eqs {T N B : E3} (h : Orthonormal ℝ ![T, N, B]) :
+    ⟪T, T⟫ = 1 ∧ ⟪N, N⟫ = 1 ∧ ⟪B, B⟫ = 1 ∧ ⟪T, N⟫ = 0 ∧ ⟪T, B⟫ = 0 ∧ ⟪N, B⟫ = 0 ∧
+    ⟪N, T⟫ = 0 ∧ ⟪B, T⟫ = 0 ∧ ⟪B, N⟫ = 0 := by
+  have h' := orthonormal_iff_ite.1 h
+  exact ⟨by simpa using h' 0 0, by simpa using h' 1 1, by simpa using h' 2 2,
+    by simpa using h' 0 1, by simpa using h' 0 2, by simpa using h' 1 2,
+    by simpa using h' 1 0, by simpa using h' 2 0, by simpa using h' 2 1⟩
 
-section main
-variable {a b : ℝ} {γ T N B : ℝ → ℝ → E3} {g κ τ : ℝ → ℝ → ℝ}
+/-- derivative of a constant inner product along t -/
+lemma const_inner {P Q : ℝ → E3} {P' Q' : E3} {a b t c : ℝ} (ht : t ∈ Set.Ioo a b)
+    (hP : HasDerivAt P P' t) (hQ : HasDerivAt Q Q' t) (h : ∀ s ∈ Set.Ioo a b, ⟪P s, Q s⟫ = c) :
+    ⟪P t, Q'⟫ + ⟪P', Q t⟫ = 0 := by
+  refine (hP.inner ℝ hQ).unique ((hasDerivAt_const t c).congr_of_eventuallyEq ?_)
+  filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs using h s hs
 
-theorem tab (h : IsFlow a b γ T N B g κ τ) (u : ℝ) {t : ℝ} (ht : t ∈ Set.Ioo a b) :
-    ⟪T u t, T u t⟫ = 1 ∧ ⟪N u t, N u t⟫ = 1 ∧ ⟪B u t, B u t⟫ = 1 ∧
-    ⟪T u t, N u t⟫ = 0 ∧ ⟪N u t, T u t⟫ = 0 ∧ ⟪T u t, B u t⟫ = 0 ∧ ⟪B u t, T u t⟫ = 0 ∧
-    ⟪N u t, B u t⟫ = 0 ∧ ⟪B u t, N u t⟫ = 0 := by
-  have h1 := orthonormal_iff_ite.mp (h.frame u t ht)
-  exact ⟨by simpa using h1 0 0, by simpa using h1 1 1, by simpa using h1 2 2,
-    by simpa using h1 0 1, by simpa using h1 1 0, by simpa using h1 0 2, by simpa using h1 2 0,
-    by simpa using h1 1 2, by simpa using h1 2 1⟩
-
-/-- Expansion in the frame. -/
-theorem expand (h : IsFlow a b γ T N B g κ τ) (u : ℝ) {t : ℝ} (ht : t ∈ Set.Ioo a b) (v : E3) :
-    v = ⟪T u t, v⟫ • T u t + ⟪N u t, v⟫ • N u t + ⟪B u t, v⟫ • B u t := by
-  have ho := h.frame u t ht
-  let e : Module.Basis (Fin 3) ℝ E3 := basisOfOrthonormalOfCardEqFinrank ho (by simp)
-  have he : (e : Fin 3 → E3) = ![T u t, N u t, B u t] :=
-    coe_basisOfOrthonormalOfCardEqFinrank ho (by simp)
-  let o : OrthonormalBasis (Fin 3) ℝ E3 := e.toOrthonormalBasis (by rw [he]; exact ho)
-  have hoe : (o : Fin 3 → E3) = ![T u t, N u t, B u t] := by
-    rw [Module.Basis.coe_toOrthonormalBasis, he]
-  have h1 := (o.sum_repr v).symm
-  simp only [o.repr_apply_apply, hoe, Fin.sum_univ_three] at h1
-  simpa using h1
-
-/-- Derivative of a constant inner product. -/
-theorem dconst {x y : ℝ → E3} {x' y' : E3} {t c : ℝ} (ht : t ∈ Set.Ioo a b)
-    (hx : HasDerivAt x x' t) (hy : HasDerivAt y y' t)
-    (hc : ∀ s ∈ Set.Ioo a b, ⟪x s, y s⟫ = c) : ⟪x t, y'⟫ + ⟪x', y t⟫ = 0 := by
-  have h1 := hx.inner ℝ hy
-  have h2 : HasDerivAt (fun s => ⟪x s, y s⟫) 0 t := by
-    refine (hasDerivAt_const t c).congr_of_eventuallyEq ?_
-    filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs using hc s hs
-  exact h1.unique h2
-
-/-- All evolution equations of the frame that are needed. -/
-theorem evol (h : IsFlow a b γ T N B g κ τ) (u : ℝ) {t : ℝ} (ht : t ∈ Set.Ioo a b) :
+lemma key {a b : ℝ} {γ T N B : ℝ → ℝ → E3} {g κ τ : ℝ → ℝ → ℝ}
+    (H : IsFlow a b γ T N B g κ τ) (u : ℝ) {t : ℝ} (ht : t ∈ Set.Ioo a b) :
+    HasDerivAt (fun s => √(τ u s)) (κ u t) t ∧
     HasDerivAt (fun s => g u s) (-(κ u t * (√(τ u t))⁻¹ * g u t)) t ∧
-    HasDerivAt (fun s => τ u s) (2 * √(τ u t) * κ u t) t ∧
-    ⟪deriv (fun s => N u s) t, B u t⟫ = 0 := by
-  have hw : ∀ u, ∀ t ∈ Set.Ioo a b, 0 < √(τ u t) := fun u t ht => Real.sqrt_pos.mpr (h.τ_pos u t ht)
-  have hsq : ∀ u, ∀ t ∈ Set.Ioo a b, √(τ u t) * √(τ u t) = τ u t := fun u t ht =>
-    Real.mul_self_sqrt (h.τ_pos u t ht).le
-  let Tt : ℝ → ℝ → E3 := fun u t => deriv (fun s => T u s) t
-  let Nt : ℝ → ℝ → E3 := fun u t => deriv (fun s => N u s) t
-  let Bt : ℝ → ℝ → E3 := fun u t => deriv (fun s => B u s) t
-  let gt : ℝ → ℝ → ℝ := fun u t => deriv (fun s => g u s) t
-  have hT : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => T u s) (Tt u t) t :=
-    fun u t ht => diff_t h.smooth_T u ht
-  have hN : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => N u s) (Nt u t) t :=
-    fun u t ht => diff_t h.smooth_N u ht
-  have hB : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => B u s) (Bt u t) t :=
-    fun u t ht => diff_t h.smooth_B u ht
-  have hg : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => g u s) (gt u t) t :=
-    fun u t ht => diff_t h.smooth_g u ht
-  -- derivative of sqrt tau in u
-  let σ : ℝ → ℝ := fun x => deriv (fun y => τ y t) x / (2 * √(τ x t))
-  have hσ : ∀ u, HasDerivAt (fun x => √(τ x t)) (σ u) u := fun u =>
-    (diff_u h.smooth_τ u ht).sqrt (h.τ_pos u t ht).ne'
-  -- first commutation, for the position vector
-  have E1 : ∀ u, g u t • Tt u t + gt u t • T u t
-      = (√(τ u t))⁻¹ • (g u t • (-(κ u t) • T u t + τ u t • B u t))
-        + (-(σ u) / √(τ u t) ^ 2) • N u t := by
-    intro u
-    have h1 := (hg u t ht).smul (hT u t ht)
-    have h2 := clairaut h.smooth_γ h.deriv_γ h.flow u ht h1
-    have h3 := ((hσ u).inv (hw u t ht).ne').smul (h.deriv_N u t ht)
-    exact h2.unique h3
-  have T0 : ∀ u, ⟪T u t, Tt u t⟫ = 0 := by
-    intro u
-    have h1 := dconst ht (hT u t ht) (hT u t ht) (fun s hs => (tab h u hs).1)
-    rw [real_inner_comm (T u t) (Tt u t)] at h1
+    ∃ Nt, HasDerivAt (fun s => N u s) Nt t ∧ ⟪Nt, B u t⟫ = 0 := by
+  set Tt : ℝ → ℝ → E3 := fun u t => fderiv ℝ (Function.uncurry T) (u, t) (0, 1) with hTt
+  set Bt : ℝ → ℝ → E3 := fun u t => fderiv ℝ (Function.uncurry B) (u, t) (0, 1) with hBt
+  set Nt : ℝ → ℝ → E3 := fun u t => fderiv ℝ (Function.uncurry N) (u, t) (0, 1) with hNt
+  have dT : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => T u s) (Tt u t) t :=
+    fun u t ht => sliceT H.smooth_T ht
+  have dB : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => B u s) (Bt u t) t :=
+    fun u t ht => sliceT H.smooth_B ht
+  have dN : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => N u s) (Nt u t) t :=
+    fun u t ht => sliceT H.smooth_N ht
+  have fr := fun u t ht => frame_eqs (H.frame u t ht)
+  -- first step
+  have A : ∀ x, ∃ w gt, HasDerivAt (fun y => √(τ y t)) w x ∧ HasDerivAt (fun s => g x s) gt t ∧
+      gt = -(κ x t * (√(τ x t))⁻¹ * g x t) ∧ g x t * ⟪Tt x t, N x t⟫ = - w / τ x t ∧
+      ⟪Tt x t, B x t⟫ = √(τ x t) := by
+    intro x
+    have hτ := H.τ_pos x t ht
+    have hq := Real.sqrt_pos.2 hτ
+    have hg := H.g_pos x t ht
+    have hw := (sliceU (u := x) H.smooth_τ ht).sqrt hτ.ne'
+    have hgt := sliceT (u := x) H.smooth_g ht
+    obtain ⟨X, h1, h2⟩ := mixed H.smooth_γ H.deriv_γ H.flow x ht
+    have e1 := h1.unique (hgt.smul (dT x t ht))
+    have e2 := h2.unique ((hw.inv hq.ne').smul (H.deriv_N x t ht))
+    obtain ⟨tt, nn, bb, tn, tb, nb, nt, bt, bn⟩ := fr x t ht
+    have t1 := const_inner ht (dT x t ht) (dT x t ht) (c := 1) (fun s hs => (fr x s hs).1)
+    rw [real_inner_comm] at t1
+    have t0 : ⟪Tt x t, T x t⟫ = 0 := by linarith
+    have e := e1.symm.trans e2
+    have eT := congrArg (fun v => ⟪v, T x t⟫) e
+    have eN := congrArg (fun v => ⟪v, N x t⟫) e
+    have eB := congrArg (fun v => ⟪v, B x t⟫) e
+    simp only [inner_add_left, real_inner_smul_left, tt, nn, bb, tn, tb, nb, nt, bt, bn, t0,
+      Pi.inv_apply, Real.sq_sqrt hτ.le] at eT eN eB
+    refine ⟨_, _, hw, hgt, ?_, ?_, ?_⟩
+    · linarith
+    · linarith
+    · have hs := Real.mul_self_sqrt hτ.le
+      apply mul_left_cancel₀ hg.ne'
+      have : (√(τ x t))⁻¹ * τ x t = √(τ x t) := by
+        field_simp; nlinarith
+      rw [← this]; linarith
+  -- second step : N_t is orthogonal to B
+  have C : ∀ x, ⟪Nt x t, B x t⟫ = 0 := by
+    intro x
+    obtain ⟨w, gt, hw, hgt, -, a1, a2⟩ := A x
+    have hτ := H.τ_pos x t ht
+    have hg := H.g_pos x t ht
+    have hκ := H.κ_pos x t ht
+    obtain ⟨X, h1, h2⟩ := mixed H.smooth_T H.deriv_T dT x ht
+    obtain ⟨tt, nn, bb, tn, tb, nb, nt, bt, bn⟩ := fr x t ht
+    have e1 := h1.unique ((hgt.mul (sliceT (u := x) H.smooth_κ ht)).smul (dN x t ht))
+    have e2 := (h2.inner ℝ (H.deriv_B x t ht)).unique
+      (hw.congr_of_eventuallyEq (Filter.Eventually.of_forall fun y => (A y).choose_spec.choose_spec.2.2.2.2))
+    have eB := congrArg (fun v => ⟪v, B x t⟫) e1
+    simp only [inner_add_left, real_inner_smul_left, real_inner_smul_right, nb, Pi.mul_apply] at eB e2
+    have : g x t * τ x t * ⟪Tt x t, N x t⟫ = -w := by
+      calc _ = (g x t * ⟪Tt x t, N x t⟫) * τ x t := by ring
+        _ = _ := by rw [a1]; field_simp
+    have h0 : (g x t * κ x t) * ⟪Nt x t, B x t⟫ = 0 := by linarith
+    exact (mul_eq_zero.1 h0).resolve_left (mul_pos hg hκ).ne'
+  have D : ∀ x, ⟪Bt x t, N x t⟫ = 0 := by
+    intro x
+    have h := const_inner ht (dN x t ht) (dB x t ht) (fun s hs => (fr x s hs).2.2.2.2.2.1)
+    rw [C x, real_inner_comm] at h
     linarith
-  have TB : ∀ u, ⟪Tt u t, B u t⟫ = √(τ u t) := by
-    intro u
-    obtain ⟨-, -, t3, -, -, t6, -, t8, -⟩ := tab h u ht
-    have h1 := congrArg (fun v => ⟪v, B u t⟫) (E1 u)
-    simp only [inner_add_left, real_inner_smul_left, t3, t6, t8] at h1
-    have hgp := h.g_pos u t ht
-    have hwp := hw u t ht
-    have h2 : (√(τ u t))⁻¹ * τ u t = √(τ u t) := by
-      rw [inv_mul_eq_iff_eq_mul₀ hwp.ne', hsq u t ht]
-    refine mul_left_cancel₀ hgp.ne' ?_
-    linear_combination h1 + g u t * h2
-  have TN : ∀ u, g u t * ⟪Tt u t, N u t⟫ = -(σ u) / √(τ u t) ^ 2 := by
-    intro u
-    obtain ⟨-, t2, -, t4, -, -, -, -, t9⟩ := tab h u ht
-    have h1 := congrArg (fun v => ⟪v, N u t⟫) (E1 u)
-    simp only [inner_add_left, real_inner_smul_left, t2, t4, t9] at h1
-    linarith
-  have G1 : ∀ u, gt u t = -(κ u t * (√(τ u t))⁻¹ * g u t) := by
-    intro u
-    obtain ⟨t1, -, -, t4, -, t6, -, -, -⟩ := tab h u ht
-    have h1 := congrArg (fun v => ⟪T u t, v⟫) (E1 u)
-    simp only [inner_add_right, real_inner_smul_right, t1, t4, t6, T0 u] at h1
-    linarith
-  -- second commutation, for the tangent
-  have NB : ∀ u, ⟪Nt u t, B u t⟫ = 0 := by
-    intro u
-    have hgk : HasDerivAt (fun s => g u s * κ u s)
-        (gt u t * κ u t + g u t * deriv (fun s => κ u s) t) t :=
-      (hg u t ht).mul (diff_t h.smooth_κ u ht)
-    have h1 := hgk.smul (hN u t ht)
-    have h2 := clairaut h.smooth_T h.deriv_T hT u ht h1
-    have h3 := h2.inner ℝ (h.deriv_B u t ht)
-    have h4 : (fun x => ⟪Tt x t, B x t⟫) = fun x => √(τ x t) := funext TB
-    rw [h4] at h3
-    have h5 := h3.unique (hσ u)
-    obtain ⟨-, -, -, -, -, -, -, t8, -⟩ := tab h u ht
-    simp only [inner_add_left, real_inner_smul_left, real_inner_smul_right, t8] at h5
-    have h6 := TN u
-    have h7 := hsq u t ht
-    have hwp := hw u t ht
-    have h8 : g u t * ⟪Tt u t, N u t⟫ * τ u t = -(σ u) := by
-      rw [h6, sq, h7]; exact div_mul_cancel₀ _ (h.τ_pos u t ht).ne'
-    have h9 : g u t * κ u t * ⟪Nt u t, B u t⟫ = 0 := by nlinarith [h5, h8]
-    have := mul_pos (h.g_pos u t ht) (h.κ_pos u t ht)
-    exact (mul_eq_zero.mp h9).resolve_left this.ne'
-  refine ⟨by rw [← G1]; exact hg u t ht, ?_, NB u⟩
-  -- third commutation, for the binormal
-  have hBt : ∀ u, ⟪T u t, Bt u t⟫ = -√(τ u t) := by
-    intro u
-    have h1 := dconst ht (hT u t ht) (hB u t ht) (fun s hs => (tab h u hs).2.2.2.2.2.1)
-    rw [TB u] at h1; linarith
-  have hBN : ∀ u, ⟪N u t, Bt u t⟫ = 0 := by
-    intro u
-    have h1 := dconst ht (hN u t ht) (hB u t ht) (fun s hs => (tab h u hs).2.2.2.2.2.2.2.1)
-    rw [NB u] at h1; linarith
-  let τt := deriv (fun s => τ u s) t
-  have hτ : HasDerivAt (fun s => τ u s) τt t := diff_t h.smooth_τ u ht
-  have h1 := (((hg u t ht).mul hτ).neg).smul (hN u t ht)
-  have h2 := clairaut h.smooth_B h.deriv_B hB u ht h1
-  -- differentiate the inner product with N, which vanishes identically
-  have hBB : ⟪B u t, Bt u t⟫ = 0 := by
-    have := dconst ht (hB u t ht) (hB u t ht) (fun s hs => (tab h u hs).2.2.1)
-    rw [real_inner_comm (B u t) (Bt u t)] at this
-    linarith
-  have hNNt : ⟪N u t, Nt u t⟫ = 0 := by
-    have := dconst ht (hN u t ht) (hN u t ht) (fun s hs => (tab h u hs).2.1)
-    rw [real_inner_comm (N u t) (Nt u t)] at this
-    linarith
-  have h3 := (h.deriv_N u t ht).inner ℝ h2
-  have h4 : (fun x => ⟪N x t, Bt x t⟫) = fun _ => (0 : ℝ) := funext hBN
-  rw [h4] at h3
-  have h5 := h3.unique (hasDerivAt_const u (0 : ℝ))
-  obtain ⟨-, t2, -, -, -, -, -, -, -⟩ := tab h u ht
-  simp only [inner_add_left, inner_add_right, real_inner_smul_left, real_inner_smul_right, t2,
-    hNNt, hBt u, hBB] at h5
-  have h6 : (√(τ u t))⁻¹ * τ u t = √(τ u t) := by
-    rw [inv_mul_eq_iff_eq_mul₀ (hw u t ht).ne', hsq u t ht]
-  have h7 : τt = 2 * √(τ u t) * κ u t := by
-    refine mul_left_cancel₀ (h.g_pos u t ht).ne' ?_
-    have h8 := G1 u
-    rw [h8] at h5
-    linear_combination (-1 : ℝ) * h5 + κ u t * g u t * h6
-  rw [← h7]; exact hτ
+  obtain ⟨w, gt, hw, hgt, a0, a1, a2⟩ := A u
+  have hτ := H.τ_pos u t ht
+  have hg := H.g_pos u t ht
+  have hq := Real.sqrt_pos.2 hτ
+  obtain ⟨tt, nn, bb, tn, tb, nb, nt, bt, bn⟩ := fr u t ht
+  refine ⟨?_, a0 ▸ hgt, Nt u t, dN u t ht, C u⟩
+  obtain ⟨X, h1, h2⟩ := mixed H.smooth_B H.deriv_B dB u ht
+  have hτt := sliceT (u := u) H.smooth_τ ht
+  have e1 := h1.unique ((hgt.mul hτt).neg.smul (dN u t ht))
+  have e2 := (h2.inner ℝ (H.deriv_N u t ht)).unique
+    ((hasDerivAt_const u (0 : ℝ)).congr_of_eventuallyEq (Filter.Eventually.of_forall D))
+  have b1 := const_inner ht (dB u t ht) (dB u t ht) (c := 1) (fun s hs => (fr u s hs).2.2.1)
+  rw [real_inner_comm] at b1
+  have b2 := const_inner ht (dT u t ht) (dB u t ht) (fun s hs => (fr u s hs).2.2.2.2.1)
+  rw [a2, real_inner_comm] at b2
+  have n1 := const_inner ht (dN u t ht) (dN u t ht) (c := 1) (fun s hs => (fr u s hs).2.1)
+  rw [real_inner_comm] at n1
+  have b0 : ⟪Bt u t, B u t⟫ = 0 := by linarith
+  have n0 : ⟪Nt u t, N u t⟫ = 0 := by linarith
+  have b3 : ⟪Bt u t, T u t⟫ = -√(τ u t) := by linarith
+  have eN := congrArg (fun v => ⟪v, N u t⟫) e1
+  simp only [inner_add_left, inner_add_right, real_inner_smul_left, real_inner_smul_right,
+    nn, n0, b0, b3] at eN e2
+  have hs := Real.mul_self_sqrt hτ.le
+  convert hτt.sqrt hτ.ne' using 1
+  rw [eq_div_iff (by positivity)]
+  apply mul_left_cancel₀ hg.ne'
+  have h3 : gt * τ u t = -(κ u t * √(τ u t) * g u t) := by
+    rw [a0]
+    nth_rewrite 2 [← hs]
+    field_simp
+  linarith
 
-end main
-
-section example1
-
-theorem vec_deriv {a b c : ℝ → ℝ} {a' b' c' x : ℝ} (ha : HasDerivAt a a' x) (hb : HasDerivAt b b' x)
-    (hc : HasDerivAt c c' x) : HasDerivAt (fun y => (!₂[a y, b y, c y] : E3)) !₂[a', b', c'] x := by
-  have h1 : HasDerivAt (fun y => (![a y, b y, c y] : Fin 3 → ℝ)) ![a', b', c'] x := by
+lemma vec {f1 f2 f3 : ℝ → ℝ} {d1 d2 d3 x : ℝ} {v : E3} (h1 : HasDerivAt f1 d1 x)
+    (h2 : HasDerivAt f2 d2 x) (h3 : HasDerivAt f3 d3 x) (e1 : v 0 = d1) (e2 : v 1 = d2)
+    (e3 : v 2 = d3) :
+    HasDerivAt (fun y => (!₂[f1 y, f2 y, f3 y] : E3)) v x := by
+  have h : HasDerivAt (fun y => ![f1 y, f2 y, f3 y]) ![d1, d2, d3] x := by
     rw [hasDerivAt_pi]
-    intro i; fin_cases i
-    · exact ha
-    · exact hb
-    · exact hc
-  exact (EuclideanSpace.equiv (Fin 3) ℝ).symm.toContinuousLinearMap.hasFDerivAt.comp_hasDerivAt x h1
+    intro i
+    fin_cases i
+    · exact h1
+    · exact h2
+    · exact h3
+  have e : v = !₂[d1, d2, d3] := by
+    ext i
+    fin_cases i
+    · exact e1
+    · exact e2
+    · exact e3
+  rw [e]
+  exact (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 3 => ℝ)).symm.hasFDerivAt.comp_hasDerivAt x h
 
-theorem vec_smooth {a b c : ℝ × ℝ → ℝ} (ha : ContDiff ℝ 3 a) (hb : ContDiff ℝ 3 b)
-    (hc : ContDiff ℝ 3 c) : ContDiff ℝ 3 (fun y => (!₂[a y, b y, c y] : E3)) := by
+lemma vecC {f1 f2 f3 : ℝ × ℝ → ℝ} (h1 : ContDiff ℝ 3 f1)
+    (h2 : ContDiff ℝ 3 f2) (h3 : ContDiff ℝ 3 f3) (S : Set (ℝ × ℝ)) :
+    ContDiffOn ℝ 3 (fun p => (!₂[f1 p, f2 p, f3 p] : E3)) S := by
+  apply ContDiff.contDiffOn
   rw [contDiff_euclidean]
-  intro i; fin_cases i
-  · exact ha
-  · exact hb
-  · exact hc
+  intro i
+  fin_cases i
+  · exact h1
+  · exact h2
+  · exact h3
 
-theorem vec_inner (a b c a' b' c' : ℝ) :
-    ⟪(!₂[a, b, c] : E3), !₂[a', b', c']⟫ = a * a' + b * b' + c * c' := by
-  simp [PiLp.inner_apply, Fin.sum_univ_three]; ring
-
-theorem vec_smul (r a b c : ℝ) : r • (!₂[a, b, c] : E3) = !₂[r * a, r * b, r * c] := by
-  refine PiLp.ext fun i => ?_
-  fin_cases i <;> simp
-
-theorem vec_add (a b c a' b' c' : ℝ) :
-    (!₂[a, b, c] : E3) + !₂[a', b', c'] = !₂[a + a', b + b', c + c'] := by
-  refine PiLp.ext fun i => ?_
-  fin_cases i <;> simp
-
-theorem vec_eq {a b c a' b' c' : ℝ} (h1 : a = a') (h2 : b = b') (h3 : c = c') :
-    (!₂[a, b, c] : E3) = !₂[a', b', c'] := by rw [h1, h2, h3]
-
-theorem ortho3 {a b c : E3} (h11 : ⟪a, a⟫ = 1) (h22 : ⟪b, b⟫ = 1) (h33 : ⟪c, c⟫ = 1)
-    (h12 : ⟪a, b⟫ = 0) (h13 : ⟪a, c⟫ = 0) (h23 : ⟪b, c⟫ = 0) : Orthonormal ℝ ![a, b, c] := by
-  have h21 : ⟪b, a⟫ = 0 := by rw [real_inner_comm]; exact h12
-  have h31 : ⟪c, a⟫ = 0 := by rw [real_inner_comm]; exact h13
-  have h32 : ⟪c, b⟫ = 0 := by rw [real_inner_comm]; exact h23
-  rw [orthonormal_iff_ite]
-  intro i j
-  fin_cases i <;> fin_cases j
-  · exact h11
-  · exact h12
-  · exact h13
-  · exact h21
-  · exact h22
-  · exact h23
-  · exact h31
-  · exact h32
-  · exact h33
-
-theorem helicoid : IsFlow (-1) 0
-    (fun u t => !₂[Real.sinh (-t) * Real.cos u, Real.sinh (-t) * Real.sin u, u])
-    (fun u t => !₂[-(Real.sinh (-t) * Real.sin u / Real.cosh t),
-      Real.sinh (-t) * Real.cos u / Real.cosh t, 1 / Real.cosh t])
-    (fun u _ => !₂[-Real.cos u, -Real.sin u, 0])
-    (fun u t => !₂[Real.sin u / Real.cosh t, -(Real.cos u / Real.cosh t),
-      Real.sinh (-t) / Real.cosh t])
-    (fun _ t => Real.cosh t) (fun _ t => Real.sinh (-t) / Real.cosh t ^ 2)
-    (fun _ t => 1 / Real.cosh t ^ 2) := by
-  have hc : ∀ t, Real.cosh t ≠ 0 := fun t => (Real.cosh_pos t).ne'
-  have hcs : ∀ t, Real.cosh t ^ 2 = Real.sinh (-t) ^ 2 + 1 := by
-    intro t; rw [Real.sinh_neg, Real.cosh_sq]; ring
-  have hsc : ∀ u, Real.sin u ^ 2 = 1 - Real.cos u ^ 2 := fun u => Real.sin_sq u
-  have c1 : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.cosh p.2) := Real.contDiff_cosh.comp contDiff_snd
-  have c2 : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.sinh (-p.2)) :=
-    Real.contDiff_sinh.comp contDiff_snd.neg
-  have c3 : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.cos p.1) := Real.contDiff_cos.comp contDiff_fst
-  have c4 : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.sin p.1) := Real.contDiff_sin.comp contDiff_fst
-  have hc2 : ∀ p : ℝ × ℝ, Real.cosh p.2 ≠ 0 := fun p => hc p.2
-  refine
-    { smooth_γ := (vec_smooth (c2.mul c3) (c2.mul c4) contDiff_fst).contDiffOn
-      smooth_T := (vec_smooth ((c2.mul c4).div c1 hc2).neg ((c2.mul c3).div c1 hc2)
-        (contDiff_const.div c1 hc2)).contDiffOn
-      smooth_N := (vec_smooth c3.neg c4.neg contDiff_const).contDiffOn
-      smooth_B := (vec_smooth (c4.div c1 hc2) (c3.div c1 hc2).neg (c2.div c1 hc2)).contDiffOn
-      smooth_g := c1.contDiffOn
-      smooth_κ := (c2.div (c1.pow 2) fun p => pow_ne_zero 2 (hc2 p)).contDiffOn
-      smooth_τ := (contDiff_const.div (c1.pow 2) fun p => pow_ne_zero 2 (hc2 p)).contDiffOn
-      frame := ?_
-      g_pos := fun u t _ => Real.cosh_pos t
-      κ_pos := ?_
-      τ_pos := fun u t _ => by have := Real.cosh_pos t; positivity
-      deriv_γ := ?_
-      deriv_T := ?_
-      deriv_N := ?_
-      deriv_B := ?_
-      flow := ?_ }
+lemma ex : ∃ (T N B : ℝ → ℝ → E3) (g κ τ : ℝ → ℝ → ℝ),
+      IsFlow (-1) 0 (fun u t => !₂[Real.sinh (-t) * Real.cos u, Real.sinh (-t) * Real.sin u, u])
+        T N B g κ τ := by
+  have cne : ∀ t, Real.cosh t ≠ 0 := fun t => (Real.cosh_pos t).ne'
+  have cs : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.sinh (-p.2)) := Real.contDiff_sinh.comp contDiff_snd.neg
+  have cc : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.cosh p.2) := Real.contDiff_cosh.comp contDiff_snd
+  have ci : ContDiff ℝ 3 (fun p : ℝ × ℝ => (Real.cosh p.2)⁻¹) := cc.inv fun p => cne _
+  have co : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.cos p.1) := Real.contDiff_cos.comp contDiff_fst
+  have si : ContDiff ℝ 3 (fun p : ℝ × ℝ => Real.sin p.1) := Real.contDiff_sin.comp contDiff_fst
+  have hch : ∀ t, Real.cosh t ^ 2 = Real.sinh t ^ 2 + 1 := fun t => Real.cosh_sq t
+  refine ⟨fun u t => !₂[-(Real.sinh (-t) * Real.sin u * (Real.cosh t)⁻¹),
+      Real.sinh (-t) * Real.cos u * (Real.cosh t)⁻¹, (Real.cosh t)⁻¹],
+    fun u t => !₂[-Real.cos u, -Real.sin u, 0],
+    fun u t => !₂[Real.sin u * (Real.cosh t)⁻¹, -(Real.cos u * (Real.cosh t)⁻¹),
+      Real.sinh (-t) * (Real.cosh t)⁻¹],
+    fun u t => Real.cosh t, fun u t => Real.sinh (-t) * (Real.cosh t)⁻¹ ^ 2,
+    fun u t => (Real.cosh t)⁻¹ ^ 2, ?_⟩
+  constructor
+  · exact vecC (cs.mul co) (cs.mul si) contDiff_fst _
+  · exact vecC ((cs.mul si).mul ci).neg ((cs.mul co).mul ci) ci _
+  · exact vecC co.neg si.neg contDiff_const _
+  · exact vecC (si.mul ci) (co.mul ci).neg (cs.mul ci) _
+  · exact cc.contDiffOn
+  · exact (cs.mul (ci.pow 2)).contDiffOn
+  · exact (ci.pow 2).contDiffOn
   · intro u t _
-    have hS : Real.sin u ^ 2 + Real.cos u ^ 2 = 1 := Real.sin_sq_add_cos_sq u
-    have h1 := hcs t
-    have hq : (Real.cosh t)⁻¹ * Real.cosh t = 1 := inv_mul_cancel₀ (hc t)
-    simp only [div_eq_mul_inv]
-    apply ortho3 <;> rw [vec_inner]
-    · linear_combination ((Real.cosh t)⁻¹ ^ 2 * Real.sinh (-t) ^ 2) * hS - (Real.cosh t)⁻¹ ^ 2 * h1
-        + ((Real.cosh t)⁻¹ * Real.cosh t + 1) * hq
-    · linear_combination hS
-    · linear_combination ((Real.cosh t)⁻¹ ^ 2) * hS - (Real.cosh t)⁻¹ ^ 2 * h1
-        + ((Real.cosh t)⁻¹ * Real.cosh t + 1) * hq
-    · ring
-    · linear_combination (-Real.sinh (-t) * (Real.cosh t)⁻¹ ^ 2) * hS
-    · ring
+    have h1 := Real.sin_sq_add_cos_sq u
+    have h2 := hch t
+    have h3 := cne t
+    rw [orthonormal_iff_ite]
+    intro i j
+    fin_cases i <;> fin_cases j <;>
+      simp [PiLp.inner_apply, Fin.sum_univ_three, -EuclideanSpace.norm_eq, -inner_self_eq_norm_sq_to_K] <;> field_simp <;> grind
+  · intro u t _; exact Real.cosh_pos t
   · intro u t ht
-    have h1 : 0 < Real.sinh (-t) := Real.sinh_pos_iff.mpr (by linarith [ht.2])
+    have := Real.sinh_pos_iff.2 (neg_pos.2 ht.2)
     have := Real.cosh_pos t
     positivity
   · intro u t _
-    have h := hc t
-    have h1 := vec_deriv ((Real.hasDerivAt_cos u).const_mul (Real.sinh (-t)))
-      ((Real.hasDerivAt_sin u).const_mul (Real.sinh (-t))) (hasDerivAt_id u)
-    refine HasDerivAt.congr_deriv h1 (Eq.symm ?_)
-    rw [vec_smul]
-    refine vec_eq ?_ ?_ ?_ <;> field_simp <;> ring
+    have := Real.cosh_pos t
+    positivity
   · intro u t _
-    have h := hc t
-    have h1 := vec_deriv (((Real.hasDerivAt_sin u).const_mul (Real.sinh (-t))).div_const
-        (Real.cosh t)).neg (((Real.hasDerivAt_cos u).const_mul (Real.sinh (-t))).div_const
-        (Real.cosh t)) (hasDerivAt_const u (1 / Real.cosh t))
-    refine HasDerivAt.congr_deriv h1 (Eq.symm ?_)
-    rw [vec_smul]
-    refine vec_eq ?_ ?_ ?_ <;> field_simp <;> ring
+    have h3 := cne t
+    refine vec ((Real.hasDerivAt_cos u).const_mul _) ((Real.hasDerivAt_sin u).const_mul _)
+      (hasDerivAt_id u) ?_ ?_ ?_ <;> simp <;> field_simp
   · intro u t _
-    have h := hc t
-    have h0 := hcs t
-    have h1 := vec_deriv (Real.hasDerivAt_cos u).neg (Real.hasDerivAt_sin u).neg
-      (hasDerivAt_const u (0 : ℝ))
-    refine HasDerivAt.congr_deriv h1 (Eq.symm ?_)
-    have hq : (Real.cosh t)⁻¹ * Real.cosh t = 1 := inv_mul_cancel₀ h
-    simp only [div_eq_mul_inv, vec_smul, vec_add]
-    refine vec_eq ?_ ?_ ?_
-    · linear_combination (-Real.sin u * (Real.cosh t)⁻¹ ^ 2 * (Real.cosh t)⁻¹ * Real.cosh t) * h0
-        + Real.sin u * ((Real.cosh t)⁻¹ ^ 2 * Real.cosh t ^ 2 + (Real.cosh t)⁻¹ * Real.cosh t + 1) * hq
-    · linear_combination (Real.cos u * (Real.cosh t)⁻¹ ^ 2 * (Real.cosh t)⁻¹ * Real.cosh t) * h0
-        - Real.cos u * ((Real.cosh t)⁻¹ ^ 2 * Real.cosh t ^ 2 + (Real.cosh t)⁻¹ * Real.cosh t + 1) * hq
-    · ring
+    have h3 := cne t
+    refine vec (((Real.hasDerivAt_sin u).const_mul _).mul_const _).neg
+      (((Real.hasDerivAt_cos u).const_mul _).mul_const _)
+      (hasDerivAt_const u _) ?_ ?_ ?_ <;> simp <;> field_simp
   · intro u t _
-    have h := hc t
-    have h1 := vec_deriv ((Real.hasDerivAt_sin u).div_const (Real.cosh t))
-      ((Real.hasDerivAt_cos u).div_const (Real.cosh t)).neg
-      (hasDerivAt_const u (Real.sinh (-t) / Real.cosh t))
-    refine HasDerivAt.congr_deriv h1 (Eq.symm ?_)
-    rw [vec_smul]
-    refine vec_eq ?_ ?_ ?_ <;> field_simp <;> ring
+    have h3 := cne t
+    have h2 := hch t
+    refine vec (Real.hasDerivAt_cos u).neg (Real.hasDerivAt_sin u).neg
+      (hasDerivAt_const u _) ?_ ?_ ?_ <;> simp <;> field_simp <;> grind
   · intro u t _
-    have h := hc t
-    have h2 : √(1 / Real.cosh t ^ 2) = 1 / Real.cosh t := by
-      rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq (Real.cosh_pos t).le]
-    have h3 : HasDerivAt (fun s => Real.sinh (-s)) (-Real.cosh t) t := by
-      have := (Real.hasDerivAt_sinh (-t)).comp t (hasDerivAt_neg t)
-      simpa [Real.cosh_neg, Function.comp_def] using this
-    have h1 := vec_deriv (h3.mul_const (Real.cos u)) (h3.mul_const (Real.sin u)) (hasDerivAt_const t u)
-    refine HasDerivAt.congr_deriv h1 (Eq.symm ?_)
-    rw [h2, vec_smul]
-    refine vec_eq ?_ ?_ ?_ <;> simp
+    have h3 := cne t
+    refine vec ((Real.hasDerivAt_sin u).mul_const _) ((Real.hasDerivAt_cos u).mul_const _).neg
+      (hasDerivAt_const u _) ?_ ?_ ?_ <;> simp <;> field_simp
+  · intro u t _
+    have h3 := cne t
+    have hs : HasDerivAt (fun s => Real.sinh (-s)) (-Real.cosh t) t := by
+      simpa using (hasDerivAt_neg t).sinh
+    have hq : √((Real.cosh t)⁻¹ ^ 2) = (Real.cosh t)⁻¹ :=
+      Real.sqrt_sq (inv_nonneg.2 (Real.cosh_pos t).le)
+    simp only [hq]
+    refine vec (hs.mul_const _) (hs.mul_const _)
+      (hasDerivAt_const t _) ?_ ?_ ?_ <;> simp
 
-end example1
+end OMA_Helpers
 
-end OMA.P325617
-
-open OMA.P325617 OMA.S_mo_325617 in
+open OMA.S_mo_325617 OMA_Helpers in
 open scoped RealInnerProductSpace in
 theorem OMA.solution : type_of% @OMA.S_mo_325617.main := by
-  refine ⟨?_, _, _, _, _, _, _, helicoid⟩
-  intro a b γ T N B g κ τ h
-  have hs : ∀ u, ∀ t ∈ Set.Ioo a b, 0 < √(τ u t) := fun u t ht => Real.sqrt_pos.mpr (h.τ_pos u t ht)
-  have hsd : ∀ u, ∀ t ∈ Set.Ioo a b, HasDerivAt (fun s => √(τ u s)) (κ u t) t := by
-    intro u t ht
-    have h1 := (evol h u ht).2.1.sqrt (h.τ_pos u t ht).ne'
-    have h2 : 2 * √(τ u t) * κ u t / (2 * √(τ u t)) = κ u t := by
-      have := (hs u t ht).ne'
-      field_simp
-    rwa [h2] at h1
-  refine ⟨?_, fun u t ht => ⟨hsd u t ht, (evol h u ht).1⟩, ?_⟩
+  refine ⟨fun a b γ T N B g κ τ H => ⟨?_, fun u t ht => ⟨(key H u ht).1, (key H u ht).2.1⟩, ?_⟩, ex⟩
   · intro u t ht
-    have eu : ∀ x, Xu γ x t = g x t • T x t := fun x => (h.deriv_γ x t ht).deriv
-    have et : ∀ s ∈ Set.Ioo a b, Xt γ u s = (√(τ u s))⁻¹ • N u s := fun s hs => (h.flow u s hs).deriv
-    obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9⟩ := tab h u ht
-    have hgp := h.g_pos u t ht
-    have hsp := hs u t ht
-    have hgram : 0 < gram γ u t := by
-      unfold gram
-      rw [eu, et t ht]
-      simp only [real_inner_smul_left, real_inner_smul_right, t1, t2, t4]
-      have : 0 < (√(τ u t))⁻¹ := inv_pos.mpr hsp
-      have := mul_pos (mul_pos hgp hgp) (mul_pos this this)
-      nlinarith [this]
-    have huu : ⟪Xuu γ u t, B u t⟫ = 0 := by
-      have h1 : (fun x => Xu γ x t) = fun x => g x t • T x t := funext eu
-      have h2 : HasDerivAt (fun x => g x t • T x t)
-          (g u t • ((g u t * κ u t) • N u t) + deriv (fun x => g x t) u • T u t) u :=
-        (diff_u h.smooth_g u ht).smul (h.deriv_T u t ht)
-      rw [Xuu, h1, h2.deriv]
-      simp only [inner_add_left, real_inner_smul_left, t6, t8, mul_zero, add_zero]
-    have htt : ⟪Xtt γ u t, B u t⟫ = 0 := by
-      have h2 : HasDerivAt (fun s => (√(τ u s))⁻¹ • N u s)
-          ((√(τ u t))⁻¹ • deriv (fun s => N u s) t + (-(κ u t) / √(τ u t) ^ 2) • N u t) t :=
-        ((hsd u t ht).inv hsp.ne').smul (diff_t h.smooth_N u ht)
-      have h4 : (fun s => Xt γ u s) =ᶠ[nhds t] fun s => (√(τ u s))⁻¹ • N u s := by
-        filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs using et s hs
-      rw [Xtt, h4.deriv_eq, h2.deriv]
-      simp only [inner_add_left, real_inner_smul_left, t8, (evol h u ht).2.2, mul_zero, add_zero]
-    have hF : ⟪Xu γ u t, Xt γ u t⟫ = 0 := by
-      rw [eu, et t ht]
-      simp only [real_inner_smul_left, real_inner_smul_right, t4, mul_zero]
-    refine ⟨hgram, ?_, ?_, ?_, ?_⟩
-    · have := (h.frame u t ht).1 2
-      simpa using this
-    · rw [eu]; simp only [real_inner_smul_left, t6, mul_zero]
-    · rw [et t ht]; simp only [real_inner_smul_left, t8, mul_zero]
+    obtain ⟨tt, nn, bb, tn, tb, nb, nt, bt, bn⟩ := frame_eqs (H.frame u t ht)
+    obtain ⟨hk, hg, Nt, hN, hNB⟩ := key H u ht
+    have hτ := H.τ_pos u t ht
+    have hq := Real.sqrt_pos.2 hτ
+    have gp := H.g_pos u t ht
+    have eu : ∀ x, Xu γ x t = g x t • T x t := fun x => (H.deriv_γ x t ht).deriv
+    have et : ∀ s ∈ Set.Ioo a b, Xt γ u s = (√(τ u s))⁻¹ • N u s := fun s hs => (H.flow u s hs).deriv
+    have euu : ⟪Xuu γ u t, B u t⟫ = 0 := by
+      have h := (((sliceU (u := u) H.smooth_g ht).smul (H.deriv_T u t ht)).congr_of_eventuallyEq
+        (f₁ := fun x => Xu γ x t) (Filter.Eventually.of_forall eu)).deriv
+      have h2 : Xuu γ u t = deriv (fun x => Xu γ x t) u := rfl
+      rw [h2, h]
+      simp [inner_add_left, real_inner_smul_left, tb, nb]
+    have ett : ⟪Xtt γ u t, B u t⟫ = 0 := by
+      have h := (((hk.inv hq.ne').smul hN).congr_of_eventuallyEq (f₁ := fun s => Xt γ u s) (by
+          filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs using et s hs)).deriv
+      have h2 : Xtt γ u t = deriv (fun s => Xt γ u s) t := rfl
+      rw [h2, h]
+      simp [inner_add_left, real_inner_smul_left, hNB, nb]
+    have f0 : ⟪Xu γ u t, Xt γ u t⟫ = 0 := by
+      rw [eu, et t ht]; simp [real_inner_smul_left, real_inner_smul_right, tn]
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · unfold gram
+      rw [f0, eu, et t ht]
+      simp only [real_inner_smul_left, real_inner_smul_right, tt, nn]
+      have : 0 < (√(τ u t))⁻¹ := inv_pos.2 hq
+      have := mul_pos (mul_pos gp gp) (mul_pos this this)
+      linarith
+    · have := real_inner_self_eq_norm_sq (B u t)
+      rw [bb] at this
+      nlinarith [norm_nonneg (B u t)]
+    · rw [eu]; simp [real_inner_smul_left, tb]
+    · rw [et t ht]; simp [real_inner_smul_left, nb]
     · unfold meanCurv
-      rw [huu, htt, hF]; simp
-  · intro u s hs' t ht hst
-    have hsub : Set.Icc s t ⊆ Set.Ioo a b := fun r hr =>
-      ⟨lt_of_lt_of_le hs'.1 hr.1, lt_of_le_of_lt hr.2 ht.2⟩
-    have hcont : ContinuousOn (fun r => κ u r) (Set.Icc s t) := fun r hr =>
-      (diff_t h.smooth_κ u (hsub hr)).continuousAt.continuousWithinAt
-    have hint : ∫ r in s..t, κ u r = √(τ u t) - √(τ u s) := by
-      refine intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun r => √(τ u r)) ?_ ?_
-      · intro r hr
-        rw [Set.uIcc_of_le hst] at hr
-        exact hsd u r (hsub hr)
-      · refine ContinuousOn.intervalIntegrable ?_
-        rw [Set.uIcc_of_le hst]; exact hcont
-    have hnn : 0 ≤ ∫ r in s..t, κ u r :=
-      intervalIntegral.integral_nonneg hst fun r hr => (h.κ_pos u r (hsub hr)).le
+      rw [euu, ett, f0]; simp
+  · intro u s hs t ht hst
+    have sub : ∀ r ∈ Set.Icc s t, r ∈ Set.Ioo a b := fun r hr =>
+      ⟨hs.1.trans_le hr.1, hr.2.trans_lt ht.2⟩
+    have hc : ContinuousOn (fun r => κ u r) (Set.uIcc s t) := by
+      rw [Set.uIcc_of_le hst]
+      intro r hr
+      exact (sliceT H.smooth_κ (sub r hr)).continuousAt.continuousWithinAt
+    have hI := intervalIntegral.integral_eq_sub_of_hasDerivAt
+      (f := fun r => √(τ u r)) (f' := fun r => κ u r) (a := s) (b := t)
+      (fun r hr => (key H u (sub r (by rwa [Set.uIcc_of_le hst] at hr))).1) hc.intervalIntegrable
+    have hp : 0 ≤ ∫ r in s..t, κ u r :=
+      intervalIntegral.integral_nonneg hst fun r hr => (H.κ_pos u r (sub r hr)).le
     refine ⟨?_, ?_, ?_⟩
-    · rw [hint, add_sub_cancel, Real.sq_sqrt (h.τ_pos u t ht).le]
-    · have : √(τ u s) ≤ √(τ u t) := by linarith
-      exact (Real.sqrt_le_sqrt_iff (h.τ_pos u t ht).le).mp this
-    · refine antitoneOn_of_deriv_nonpos (convex_Icc s t) (f := fun r => g u r) ?_ ?_ ?_
-        (Set.left_mem_Icc.mpr hst) (Set.right_mem_Icc.mpr hst) hst
-      · exact fun r hr => (evol h u (hsub hr)).1.continuousAt.continuousWithinAt
-      · intro r hr
-        exact (evol h u (hsub (interior_subset hr))).1.differentiableAt.differentiableWithinAt
-      · intro r hr
-        have hr' := hsub (interior_subset hr)
-        rw [(evol h u hr').1.deriv]
-        have h1 := h.κ_pos u r hr'
-        have h2 := inv_pos.mpr (hs u r hr')
-        have h3 := h.g_pos u r hr'
-        have := mul_pos (mul_pos h1 h2) h3
-        linarith
+    · rw [hI, add_sub_cancel, Real.sq_sqrt (H.τ_pos u t ht).le]
+    · rw [hI] at hp
+      exact (Real.sqrt_le_sqrt_iff (H.τ_pos u t ht).le).1 (sub_nonneg.1 hp)
+    · have hg := fun r hr => (key H u (sub r hr)).2.1
+      refine antitoneOn_of_deriv_nonpos (f := fun r => g u r) (convex_Icc s t)
+        (fun r hr => (hg r hr).continuousAt.continuousWithinAt)
+        (fun r hr => (hg r (interior_subset hr)).differentiableAt.differentiableWithinAt)
+        (fun r hr => ?_) (Set.left_mem_Icc.2 hst) (Set.right_mem_Icc.2 hst) hst
+      have hr' := interior_subset hr
+      rw [(hg r hr').deriv]
+      have h1 := H.κ_pos u r (sub r hr')
+      have h2 := H.g_pos u r (sub r hr')
+      have : 0 ≤ κ u r * (√(τ u r))⁻¹ * g u r := by positivity
+      linarith

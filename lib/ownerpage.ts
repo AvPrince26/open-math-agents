@@ -2,7 +2,7 @@
  * The owner's dashboard as one page of HTML, in French (docs/owner-dashboard.md). No script and nothing loaded from anywhere; every
  * name that comes from outside (addresses, sites, programs) goes through esc(). Pure: tests/ownerdash.test.mjs.
  */
-import { MIN, SAMPLE_STALE_MS, type Sample } from "@/lib/opsstatus-core";
+import { MIN, SAMPLE_STALE_MS, landableNow, type Sample } from "@/lib/opsstatus-core";
 import { DAY, HOUR, MERGES_AN_HOUR, PRICES, billOf, fullHours, gained, isRobot, lastDay, mergerSilent, type Key, type Line, type Merged, type Named, type Part, type Parts, type Point, type Why } from "@/lib/ownerfigures";
 
 export type HourRow = { at: number; pr: number | null; site: number | null };
@@ -10,6 +10,7 @@ export type Dash = {
   now: number; sample: Sample | null; hours: HourRow[]; trail: Point[]; parts: Parts;
   /** The Worker secrets that are not there (or not of the right form). Any: Cloudflare is not asked. */ unset: string[];
   /** Dollars a month, from the private database. */ supabase?: number | null;
+  /** LANDABLE_COUNT is "1": the queue also shows the files that can still land (lib/landable.ts), or "inconnu". */ landable?: boolean;
   /** The site's own database did not answer. */ dbDown?: boolean; /** Said on the page itself: made-up figures. */ demo?: boolean;
 };
 
@@ -41,6 +42,8 @@ const country = (c: string) => { try { return /^[A-Z]{2}$/.test(c) && c !== "XX"
 
 const tile = (label: string, value: string, m: Mark, note = "", big = false) =>
   `<div class="t${big ? " big" : ""}"><span class="l">${label}</span><b>${value}</b>${mark(m)}${note ? `<span class="s">${note}</span>` : ""}</div>`;
+/** A tile two columns wide, for the queue's five tiles (LAND_CSS): the open pull requests and this one, then the three others. */
+const wide = (...a: Parameters<typeof tile>) => tile(...a).replace('<div class="t', '<div class="t w2');
 /** `text`: the cells hold words, which may go on to the next line; otherwise a figure is never cut, and a wide table scrolls. */
 const table = (head: string[], rows: string[][], text = false) => rows.length
   ? `<div class="w${text ? "" : " n"}"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="s">Rien sur cette période.</p>`;
@@ -90,8 +93,12 @@ ${more(`<p class="s">Le minimum compte les pull requests, comme l'alerte par ema
 function queue(d: Dash): string {
   const s = d.sample, old = s && d.now - s.at > SAMPLE_STALE_MS;
   const t = (label: string, n: number | null | undefined, note = "") => tile(label, n === null || n === undefined ? "inconnu" : int(n), n === null || n === undefined ? "inconnu" : "mesuré", note);
+  // (files that open pull requests carry and main does not have; "inconnu", never a guess, while the PR ledger is not known)
+  const land = d.landable ? landableNow(s, d.now) : null;
+  const files = !d.landable ? "" : wide("Fichiers de preuve qui peuvent encore arriver sur main", land ? int(land.proofs) : "inconnu", land ? "mesuré" : "inconnu",
+    land ? `dans les pull requests ouvertes, absents de main ; compté à ${clock(land.through)}, avant toute vérification : c'est un maximum` : "le registre des pull requests n'est pas à jour, ou le relevé est ancien");
   return `<section><h2>File d'attente</h2>${old ? `<p class="st bad"><i aria-hidden="true">!</i> Le relevé s'est arrêté ${ago(d.now - s.at)} : ces chiffres sont anciens.</p>` : ""}
-<div class="g4">${t("Pull requests ouvertes", s?.checks?.open)}${t("Vérifiées, à merger", s?.merger?.waiting)}${t("Fichiers du site en attente", s?.site?.waiting)}${t("Vérifications en cours", s?.checks?.running, s?.checks?.queued == null ? "" : `${int(s.checks.queued)} attendent`)}</div>
+<div class="${d.landable ? "gq" : "g4"}">${t("Pull requests ouvertes", s?.checks?.open)}${files}${t("Vérifiées, à merger", s?.merger?.waiting)}${t("Fichiers du site en attente", s?.site?.waiting)}${t("Vérifications en cours", s?.checks?.running, s?.checks?.queued == null ? "" : `${int(s.checks.queued)} attendent`)}</div>
 ${s ? `<p class="s">Relevé ${ago(d.now - s.at)}. Détail : <a href="/live/status">état des robots</a>, <a href="/live/queue">file d'attente</a>.</p>` : `<p class="s">Aucun relevé.</p>`}</section>`;
 }
 
@@ -168,9 +175,12 @@ svg{display:block;width:100%;height:auto}svg text{font-size:11px;fill:var(--fa)}
 .demo{position:sticky;top:0;background:#8a4b08;color:#fff;text-align:center;font-weight:650;padding:7px 12px}code{overflow-wrap:anywhere}
 @media(max-width:760px){.g3{grid-template-columns:minmax(0,1fr)}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:20px 16px 40px}.t{padding:12px}svg text{font-size:18px}}`;
 
+/** Only with LANDABLE_COUNT on: five tiles in the queue. Three columns, the new tile two wide; on a phone two columns, the wide tile on its own row. */
+const LAND_CSS = `.gq{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}.gq .w2{grid-column:span 2}@media(max-width:760px){.gq{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense}}`;
+
 export function pageHtml(d: Dash, nonce: string): string {
   const asked = Math.max(0, ...Object.values(d.parts).map((p) => p?.at ?? 0));
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Tableau de bord</title><style nonce="${nonce}">${CSS}</style></head><body>${d.demo ? `<div class="demo">Données d'exemple : aucun de ces chiffres n'est réel</div>` : ""}<main>
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Tableau de bord</title><style nonce="${nonce}">${CSS}${d.landable ? LAND_CSS : ""}</style></head><body>${d.demo ? `<div class="demo">Données d'exemple : aucun de ces chiffres n'est réel</div>` : ""}<main>
 <header><h1>Tableau de bord</h1><span class="s">Page privée, faite à ${clock(d.now)}. ${asked ? `Cloudflare lu ${ago(d.now - asked)}. ` : ""}<a href="/owner">Actualiser</a></span></header>
 ${d.dbDown ? `<p class="call"><b>La base du site ne répond pas.</b> Les merges et la file sont inconnus pour le moment.</p>` : ""}${sources(d)}${merges(d)}${queue(d)}${visits(d)}${costs(d)}
 <p class="s">Mesuré : lu à la source. Estimé : calculé, ou compté sur un échantillon. Inconnu : aucune source ne le dit. <a href="/account">Mon compte</a> (pour se déconnecter).</p></main></body></html>`;

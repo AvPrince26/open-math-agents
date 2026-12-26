@@ -1,58 +1,43 @@
 import OMAStatements.S_mo_252438
+import Mathlib
 
 open Polynomial
 
 theorem OMA.solution : type_of% @OMA.S_mo_252438.main := by
   intro R K L _ _ _ _ _ _ _ _ _ _ _
-  have hinj : Function.Injective (Polynomial.map (algebraMap R K)) :=
-    Polynomial.map_injective _ (IsFractionRing.injective R K)
-  have lift : ∀ P : K[X], (∀ k, IsIntegral R (P.coeff k)) → ∃ Q : R[X], Q.map (algebraMap R K) = P := by
-    intro P h
-    refine (mem_lifts P).mp ((lifts_iff_coeff_lifts P).mpr fun k => ?_)
-    exact IsIntegrallyClosed.isIntegral_iff.mp (h k)
-  have power : ∀ P : K[X], P.Monic → ∀ n : ℕ, n ≠ 0 →
-      (∃ Q : R[X], Q.map (algebraMap R K) = P ^ n) → ∃ Q : R[X], Q.map (algebraMap R K) = P := by
-    rintro P hP n hn ⟨Q, hQ⟩
-    have hQm : Q.Monic := by
-      apply monic_of_injective (IsFractionRing.injective R K)
-      rw [hQ]; exact hP.pow n
-    obtain ⟨g, hg⟩ := IsIntegrallyClosed.eq_map_mul_C_of_dvd K hQm
-      (show P ∣ Q.map (algebraMap R K) by rw [hQ]; exact dvd_pow_self P hn)
-    rw [hP.leadingCoeff, C_1, mul_one] at hg
-    exact ⟨g, hg⟩
-  refine ⟨fun P hP => ?_, fun Q hQ => ?_, power⟩
-  · set P' := P.map (algebraMap K L) with hP'
-    have hsplit : P' = (P'.roots.map fun a => X - C a).prod :=
-      (IsAlgClosed.splits P').eq_prod_roots_of_monic (hP.map _)
-    constructor
-    · intro h
-      have hco : ∀ k, IsIntegral R (P.coeff k) := by
-        intro k
-        have : IsIntegral R (P'.coeff k) := by
-          let S := integralClosure R L
-          have : P' ∈ lifts (algebraMap S L) := by
-            rw [hsplit]
-            refine Subsemiring.multiset_prod_mem _ _ fun q hq => ?_
-            obtain ⟨a, ha, rfl⟩ := Multiset.mem_map.mp hq
-            refine (mem_lifts _).mpr ⟨X - C (⟨a, h a ha⟩ : S), ?_⟩
-            rw [Polynomial.map_sub, map_X, map_C]
-            rfl
-          obtain ⟨b, hb⟩ := (lifts_iff_coeff_lifts P').mp this k
-          rw [← hb]
-          exact b.2
-        rw [hP', coeff_map] at this
-        exact (isIntegral_algebraMap_iff (algebraMap K L).injective).mp this
-      obtain ⟨Q, hQ⟩ := lift P hco
-      exact ⟨Q, hQ, fun Q' hQ' => hinj (hQ'.trans hQ.symm)⟩
-    · rintro ⟨Q, hQ, -⟩ a ha
-      have hQm : Q.Monic := by
-        apply monic_of_injective (IsFractionRing.injective R K)
-        rw [hQ]; exact hP
-      refine ⟨Q, hQm, ?_⟩
-      have hr := (mem_roots'.mp ha).2
-      rw [IsRoot.def, hP', ← hQ, Polynomial.map_map, ← IsScalarTower.algebraMap_eq,
-        eval_map] at hr
-      exact hr
-  · have pb := AdjoinRoot.powerBasis' hQ
-    exact ⟨Module.Free.of_basis (AdjoinRoot.powerBasis' hQ).basis,
-      (Module.finrank_eq_card_basis (AdjoinRoot.powerBasis' hQ).basis).trans (by simp)⟩
+  have hinj : Function.Injective (algebraMap R K) := IsFractionRing.injective R K
+  have key : ∀ P : K[X], P.Monic →
+      (∀ a ∈ (P.map (algebraMap K L)).roots, IsIntegral R a) →
+        ∃ Q : R[X], Q.map (algebraMap R K) = P := by
+    intro P hP h
+    have hl : P.map (algebraMap K L) ∈ lifts (algebraMap (integralClosure R L) L) := by
+      have hs := (IsAlgClosed.splits (P.map (algebraMap K L))).eq_prod_roots_of_monic
+        (hP.map (algebraMap K L))
+      rw [hs]
+      refine Subsemiring.multiset_prod_mem _ _ ?_
+      intro q hq
+      obtain ⟨a, ha, rfl⟩ := Multiset.mem_map.1 hq
+      refine (mem_lifts _).2 ⟨X - C ⟨a, h a ha⟩, ?_⟩
+      rw [Polynomial.map_sub, map_X, map_C]
+      rfl
+    obtain ⟨T, hT⟩ := (mem_lifts _).1 hl
+    refine (mem_lifts _).1 ((lifts_iff_coeff_lifts P).2 fun n => ?_)
+    have hc : IsIntegral R (algebraMap K L (P.coeff n)) := by
+      rw [← coeff_map, ← hT, coeff_map]
+      exact (T.coeff n).2
+    exact IsIntegrallyClosed.isIntegral_iff.1
+      ((isIntegral_algebraMap_iff (algebraMap K L).injective).1 hc)
+  have back : ∀ P : K[X], P.Monic → (∃ Q : R[X], Q.map (algebraMap R K) = P) →
+      ∀ a ∈ (P.map (algebraMap K L)).roots, IsIntegral R a := by
+    rintro P hP ⟨Q, rfl⟩ a ha
+    refine ⟨Q, monic_of_injective hinj hP, ?_⟩
+    have := (mem_roots'.1 ha).2
+    rwa [Polynomial.map_map, ← IsScalarTower.algebraMap_eq, IsRoot.def, eval_map] at this
+  refine ⟨fun P hP => ⟨fun h => ?_, fun h => back P hP h.exists⟩, fun Q hQ => ?_, ?_⟩
+  · obtain ⟨Q, hQ⟩ := key P hP h
+    exact ⟨Q, hQ, fun Q' hQ' => map_injective _ hinj (hQ'.trans hQ.symm)⟩
+  · exact ⟨hQ.free_quotient, finrank_quotient_span_eq_natDegree' hQ⟩
+  · intro P hP n hn h
+    refine key P hP fun a ha => back (P ^ n) (hP.pow n) h a ?_
+    rw [Polynomial.map_pow, roots_pow]
+    exact (Multiset.mem_nsmul_of_ne_zero hn).2 ha

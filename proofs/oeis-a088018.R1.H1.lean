@@ -1,46 +1,18 @@
 import OMAReductions.R_oeis_a088018_R1
 import Mathlib
 
-private def PP : ℕ → ℕ → ℕ
-  | 0, a => a
-  | k + 1, a => PP k a * PP k (a + 2 ^ k)
-
-private lemma dP : ∀ k a d, a ≤ d → d < a + 2 ^ k → d ∣ PP k a
-  | 0, a, d, h, l => by
-    obtain rfl : d = a := by omega
-    exact dvd_rfl
-  | k + 1, a, d, h, l => by
-    rw [pow_succ] at l
-    unfold PP
-    rcases Nat.lt_or_ge d (a + 2 ^ k) with c | c
-    · exact Dvd.dvd.mul_right (dP k a d h c) _
-    · exact Dvd.dvd.mul_left (dP k (a + 2 ^ k) d c (by omega)) _
-
-private abbrev G (k m : ℕ) : Prop :=
-  2 ^ k + 1 < m ∧ m < (2 + 2 ^ k) * (2 + 2 ^ k) ∧ Nat.gcd m (PP k 2) = 1
-
-private lemma pg {k m : ℕ} (h : G k m) : m.Prime := by
-  obtain ⟨h1, hm, h⟩ := h
-  have t := Nat.two_pow_pos k
-  rw [Nat.prime_def_le_sqrt]
-  refine ⟨by omega, fun d hd hs hdvd => ?_⟩
-  have s := Nat.le_sqrt.1 hs
-  have l : d < 2 + 2 ^ k := by
-    by_contra c
-    have := Nat.mul_le_mul (not_lt.1 c) (not_lt.1 c)
-    linarith
-  have := Nat.dvd_gcd hdvd (dP k 2 d hd l)
-  rw [h] at this
-  have := Nat.le_of_dvd one_pos this
-  omega
-
-private abbrev Q (m : ℕ) : Prop := m = 2 ∨ m = 3 ∨ G 1 m ∨ G 3 m ∨ G 6 m
+private abbrev Q (m : ℕ) : Prop :=
+  ∃ B ∈ [13, 180, 2100], 1 < m ∧ m < B * B ∧ m.Coprime (min (m - 1) B).factorial
 
 private lemma pq {m : ℕ} (h : Q m) : m.Prime := by
-  rcases h with rfl | rfl | h | h | h
-  · exact Nat.prime_two
-  · exact Nat.prime_three
-  all_goals exact pg h
+  obtain ⟨B, -, d, e, f⟩ := h
+  rw [Nat.coprime_factorial_iff (by omega)] at f
+  by_contra hp
+  have := Nat.minFac_sq_le_self (by omega) hp
+  have := (Nat.not_prime_iff_minFac_lt (by omega)).1 hp
+  rcases min_lt_iff.1 f with g | g
+  · omega
+  nlinarith
 
 private abbrev A (j : ℕ) : Prop := ∃ k < 150, j + 7 + k + 2 ≤ 2 * (j + 7) ∧ Q (j + 7 + k) ∧ Q (j + 7 + k + 2)
 

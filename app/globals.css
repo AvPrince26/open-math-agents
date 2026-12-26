@@ -217,6 +217,10 @@ section.block { padding: 36px 0; }
 .recs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
 @media (max-width: 1000px) { .recs { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .recs { grid-template-columns: 1fr; } }
+/* three lists (home page, "Where to start"): no empty fourth column, and in two columns the last one takes the whole row */
+.recs.recs3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1000px) { .recs.recs3 { grid-template-columns: repeat(2, 1fr); } .recs.recs3 > .rec:last-child { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .recs.recs3 { grid-template-columns: 1fr; } }
 .rec { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .rec .k { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .rec ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -321,6 +325,8 @@ section.block { padding: 36px 0; }
 @media (max-width: 920px) { .pgrid { grid-template-columns: 1fr; } }
 /* Problem page: the copy line under the title on narrow screens; on wide screens the right column holds it and stays in view. */
 .cta-top { display: none; }
+/* the same line and button in the right-hand column: one column wide, they would show a second time, three screens lower */
+@media (max-width: 920px) { .cta-side { display: none; } }
 @media (max-width: 920px) { .cta-top { display: grid; gap: 8px; margin: 14px 0 4px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-2); } }
 @media (min-width: 921px) { .pgrid > aside { position: sticky; top: 16px; align-self: start; } }
 .panel { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 20px; }
@@ -404,6 +410,37 @@ table.t td.n, table.t th.n { text-align: right; font-variant-numeric: tabular-nu
 pre.lean, .prose pre, .cite { max-width: 100%; }
 .ptitle { overflow-wrap: anywhere; }
 
+/* Problem page: the statement in words and the Lean statement in one panel (app/p/[id]/page.tsx). One above the other, with a line between;
+   next to each other once the panel itself is wide enough for two columns (a container query: the right-hand column of the page takes room too).
+   A browser without container queries keeps one above the other. One above the other, a long line of Lean scrolls inside its own box, as
+   everywhere on the site; in two columns it goes on to the next line instead, so that the whole statement can be read beside the other. */
+.sbs { container-type: inline-size; }
+.sbs-cols { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sbs-cols > section { min-width: 0; }
+.sbs-cols > section + section { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
+.sbs .sbs-note { margin: 8px 0 0; color: var(--muted); font-size: 0.85rem; line-height: 1.45; } /* under the Lean box */
+@container (min-width: 620px) {
+  .sbs-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+  .sbs-cols > section + section { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 24px; border-left: 1px solid var(--line); }
+  .sbs .statement { font-size: 1.08rem; }
+  .sbs pre.lean { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* a column is no wider than a phone: a long part of a formula scrolls in its own box, as on a phone (lib/render.ts, .katex.long below), instead of running over the Lean statement; a shadow marks the side that has more */
+  .sbs .statement .katex.long { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
+  .sbs .statement :is(.katex-display, .katex.long) {
+    background:
+      linear-gradient(to right, var(--card) 40%, transparent) left / 32px 100% local,
+      linear-gradient(to left, var(--card) 40%, transparent) right / 32px 100% local,
+      linear-gradient(to right, color-mix(in srgb, var(--text) 20%, transparent), transparent) left / 12px 100% scroll,
+      linear-gradient(to left, color-mix(in srgb, var(--text) 20%, transparent), transparent) right / 12px 100% scroll,
+      var(--card);
+    background-repeat: no-repeat;
+  }
+}
+/* under the two: why they must agree, and the two buttons (components/ReportError.tsx) */
+.sbs-report { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.sbs-report > p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.sbs-report > .sbs-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+
 /* phones: the header must fit whatever fallback font the device uses */
 @media (max-width: 440px) {
   .top .wrap { gap: 2px; padding: 0 10px; }
@@ -456,6 +493,10 @@ html, body { overflow-x: clip; }
   .mobile-menu-group .sciences { padding: 4px 8px 6px; }
   .nav .mobile-menu .menu a { min-height: 44px; white-space: normal; }
   .nav .mobile-menu .sciences a { font-size: .93rem; }
+  /* An open menu no longer covers the whole screen on a phone: a tap beside it, to close it, also followed the link under the
+     finger (measured 25 Dec 2026: "Menu" open on the home page, a tap under it opened another page). This layer under the header
+     is the summary's own, so the tap closes the menu and nothing else. Nothing is drawn. */
+  .nav .drop[open] > summary::before { content: ""; position: fixed; left: 0; right: 0; top: 60px; height: calc(100vh - 60px); height: calc(100dvh - 60px); z-index: 30; cursor: default; }
 }
 /* room for every word from 761 px, in the longest language */
 @media (min-width: 761px) and (max-width: 920px) { .top .brand b { display: none; } }
@@ -662,7 +703,6 @@ main a, main code, main li, main td, .pt, .cert code { overflow-wrap: anywhere; 
 .tot-rest { background: var(--bg-2); border: 1px solid var(--line-2); }
 .tot-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .tot-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
-.tot-open { color: var(--faint); }
 .tot-next { margin-top: 8px; font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tot-mini { display: inline-block; width: 120px; height: 6px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
 .tot-mini span { display: block; height: 100%; background: var(--accent); }
@@ -761,6 +801,7 @@ table.t td.nw { white-space: nowrap; }
 .pi-title { font-weight: 600; margin-right: 8px; }
 .pi-sub { color: var(--faint); font-size: .82rem; margin-top: 2px; overflow-wrap: anywhere; }
 .pi-amt { font-weight: 700; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.pi-amt a { color: inherit; }
 @media (max-width: 640px) { .prize-item { grid-template-columns: 1fr; } .pi-amt { text-align: left; order: -1; font-size: .95rem; } }
 /* Sortable table headers */
 .sortbtn { all: unset; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
@@ -1612,6 +1653,11 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
 .pt-figs dt { color: var(--muted); font-size: .9rem; } .pt-figs small { display: block; color: var(--faint); font-size: .8rem; }
 .pt-figs dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; } .pt-figs dd b { font-weight: inherit; }
 .pt-figs > div:first-child dd { font: 500 2.5rem/1 var(--serif); color: var(--accent); }
+/* Work that is waiting (components/WaitingLine.tsx): under the figures and apart from them, in the size of a note. */
+.pt-wait { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; line-height: 1.45; }
+.pt-wait > a, .pt-wait > b { display: block; color: var(--text); } .pt-wait b { font-weight: 650; } .pt-wait small { display: block; margin-top: 3px; color: var(--faint); font-size: .78rem; }
+.rankcard .pt-wait { margin-top: 14px; padding-bottom: 0; }
+.pt-wait [data-wait] { display: inline-block; }
 .pt aside .medals { flex-direction: column; align-items: flex-start; gap: 7px; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
 .pt aside .medal { padding: 0; border: 0; background: none; border-radius: 6px; } .pt aside .medal.plain { --m: var(--accent); }
 .pt aside .medal:not(.none) .mt small { display: none; } .pt aside .medal.none small { font: .8rem/1.4 var(--sans); color: var(--faint); } .pt aside .medal .mt b { font-weight: 500; white-space: normal; } .pt aside .medal-ico { width: 18px; height: 22px; }
@@ -1648,6 +1694,7 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
   .pt-figs > div { flex-direction: column-reverse; justify-content: flex-end; align-items: flex-start; gap: 3px; padding: 0; border: 0; }
   .pt-figs dt { font-size: .75rem; line-height: 1.25; } .pt-figs small { display: none; }
   .pt-figs dd, .pt-figs > div:first-child dd { font: 500 1.35rem/1.1 var(--serif); }
+  .pt > aside > .pt-wait { border-top: 0; padding-bottom: 0; }
   .pt aside .medals { flex-flow: row wrap; gap: 6px 14px; padding-top: 0; margin-top: 12px; border: 0; }
   .pt-main .history-row { grid-template-columns: minmax(0, 1fr) auto; }
 }
@@ -1662,6 +1709,36 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
 @media (max-width: 400px) { html[data-lang] .pt-tabs a { padding-inline: 5px; font-size: .86rem; } html[data-lang] .pt-tabs b { display: none; } }
 @media (max-width: 380px) { .pt-figs { gap: 8px; } .pt-figs dt { font-size: .72rem; } }
 @media (max-width: 345px) { .pt-tabs a { padding-inline: 4px; font-size: .84rem; } .pt-tabs b { display: none; } html[data-lang] .pt-tabs a { padding-inline: 3px; font-size: .76rem; } .pt-figs { gap: 6px; } html[data-lang] .pt-figs dt { font-size: .64rem; } }
+
+/* A person's own page (app/account/work/page.tsx, components/WorkView.tsx): the column and the tabs of the profile above, with its classes.
+   Who is there is sent first and the figures come with the work, so the column is in two pieces; what is said after a change is above
+   both, and the settings under everything. */
+.pt-own .pt-main { min-height: 0; }
+.pt-said > .callout { margin: 0 0 18px; }
+.pt-own > aside .eyebrow2 { margin-bottom: 12px; } .pt-own > aside .updated { margin: 10px 0 0; } .pt-own > aside .sub { margin: 8px 0 0; }
+.pt-own .pt-actions .signout { display: contents; }
+/* (the link to one's data is sent with the name, before the work is read: it shows once the part it opens is on the page) */
+.pt-own:not(:has(#data)) .pt-actions a[href="#data"] { display: none; }
+/* (a figure's label says how it is counted, and is a sentence of its own: whole on a phone too, and begun with a capital) */
+.pt-own .pt-figs small { display: block; } .pt-own .pt-figs dt::first-letter { text-transform: uppercase; }
+/* One part at a time. Its tab is a plain link to "#the part": until components/WorkAnchor.tsx runs, and without it, the address opens the
+   part it names, or something inside one; then the open part is the one marked "on". (A browser without :has() shows both until then.) */
+.pt-parts > :not(.on) { display: none; }
+.pt-parts:not(.js) > :is(:target, :has(:target)) { display: block; }
+.pt-parts:not(.js):has(:target) > .on:not(:target, :has(:target)) { display: none; }
+.pt-parts [id] { scroll-margin-top: 190px; }
+@media (min-width: 901px) {
+  /* Four lines: what is said, the person, the figures, and the rest of the tabs' height. What follows (the settings) takes the lines after. */
+  .pt-own { grid-template-rows: auto auto auto 1fr; }
+  .pt-own > * { grid-column: 1 / -1; } .pt-own > .pt-said { grid-row: 1; }
+  .pt-own > aside { grid-column: 1; grid-row: 2; position: static; } .pt-own > aside ~ aside { grid-row: 3; }
+  .pt-own > .pt-main { grid-column: 2; grid-row: 2 / span 3; }
+}
+@media (max-width: 900px) {
+  /* Six figures with whole labels: three to a line. The two pieces of the column are one under the other, as close as on a profile. */
+  .pt-own .pt-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: normal; gap: 12px 10px; }
+  .pt-own > aside ~ aside { margin-top: -18px; } .pt-own > .pt-said:empty { display: none; } .pt-said > .callout:last-child { margin-bottom: 0; }
+}
 
 /* Phones, second pass (measured at 390, 360 and 320 px). Only below 641 px: nothing above it changes. */
 @media (max-width: 640px) {
@@ -1714,6 +1791,7 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
   /* Room for a thumb. Padding on an inline link enlarges what can be touched without moving the text. */
   .crumbs a, .hp-who a, .c-owner a, .action-title a, .h2 a, .profile-heading a, .linkbtn, .submit-band-more { padding-block: 14px; }
   .pi-title a { padding-block: 10px 4px; }
+  .pi-amt a { padding-block: 12px 4px; }
   .pi-sub a { padding-block: 6px 12px; }
   .rec li a { padding-block: 11px; }
   .backed .slot { min-height: 44px; }
@@ -1732,4 +1810,20 @@ main.pt { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: 0 40p
   .profile > a[href^="/track"] { display: inline-block; padding-block: 10px 14px; }
   .profile-clock { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .profile-clock input { width: 20px; height: 20px; margin: 0; }
+
+  /* Third pass (25 Dec 2026, measured at 360, 375, 390 and 412 px). The globe is as tall as "Menu" beside it. */
+  .top .lang-menu > summary { min-height: 44px; }
+  /* What the second pass missed: four texts under 12 px, and the certificate field of /verify under 16 px (its size is set inline). */
+  .usecases .kick, .usecases .card .src, .supporter, .pt-figs dt { font-size: .75rem; }
+  main textarea.input { font-size: 1rem !important; }
+  /* /live/queue: the charts are drawn 460 wide, so their 11 px figures came out at 7 px on a phone. 14 of their units is 9 to 11 px
+     (larger, the four dates of the axis touch); the widest figure of the left axis then needs the frame's own margin. */
+  .q-chart svg { overflow: visible; }
+  .q-chart text { font-size: 14px; }
+  /* The bars of a profile: a name too long for the line is written whole, on two lines (in French "Problème ouvert, énoncé en cours d…"). */
+  .hbar .hl { white-space: normal; }
+  /* Home page, "Solved by source": the table is wider than a phone and scrolls in its own box, and its first column, the only one
+     that may wrap, was left 14 px: one letter a line, a row 450 px tall. Now it is as wide as its words (a row: 41 to 86 px). */
+  .srcstats table.t :is(th, td):first-child { min-width: 10rem; overflow-wrap: normal; }
+  .srcstats table.t th { white-space: nowrap; }
 }

@@ -3,7 +3,8 @@
  * node --test and a fake sender. lib/accountmail.ts gives it the binding, the database and the settings.
  *
  * Six messages: confirm your address, your address is being changed (to the old one), reset your password, your proof is
- * accepted, your files have been waiting for a long time (051_mail_waiting.sql, lib/latecore.ts), your proof was shortened by somebody (062_shorter_news.sql). The limits, the single use of the
+ * accepted, your files have been waiting for a long time (051_mail_waiting.sql, lib/latecore.ts), your proof was shortened by somebody (062_shorter_news.sql), your file was
+ * refused (064_mail_refused.sql, lib/refusedcore.ts). The limits, the single use of the
  * tokens and "once per proof" are the database's (supabase/migrations/041_account_mail.sql), inside its transactions.
  *
  * The links that open something (confirm, reset) carry their token after a "#": a browser never sends that part, so no
@@ -16,14 +17,17 @@ import type { Short } from "@/lib/shortercore";
 // ---------------------------------------------------------------------------------------------------------------------
 // Settings. Off unless MAIL_ENABLED is "1", MAIL_FROM is an address and the EMAIL binding is there.
 
-export type MailConfig = { base: string; from: string; replyTo: string | null; dailyMax: number; on: boolean; accepted: boolean; waiting: boolean; shorter: boolean; shorterMax: number; links: boolean };
+export type MailConfig = { base: string; from: string; replyTo: string | null; dailyMax: number; on: boolean; accepted: boolean; waiting: boolean; shorter: boolean; shorterMax: number; refused: boolean; refusedMax: number; refusedWait: number; help: boolean; links: boolean };
 export const FROM_NAME = "Left to Solve";
-export const DAILY_MAX_DEFAULT = 500, SHORTER_MAX_DEFAULT = 25;
+export const DAILY_MAX_DEFAULT = 500, SHORTER_MAX_DEFAULT = 25, REFUSED_MAX_DEFAULT = 25;
+/** A file refused in the site's queue is told only once it has stayed refused this many minutes (MAIL_REFUSED_WAIT, 0 to 1440): one that is checked again
+ * or put back in the queue meanwhile is never told as refused. */
+export const REFUSED_WAIT_DEFAULT = 60;
 
 export function mailConfig(env: Record<string, unknown>): MailConfig {
   const s = (k: string) => (typeof env[k] === "string" ? (env[k] as string).trim() : "");
   const from = cleanEmail(s("MAIL_FROM")) ?? "";
-  const max = Number(s("MAIL_DAILY_MAX")), few = Number(s("MAIL_SHORTER_MAX"));
+  const max = Number(s("MAIL_DAILY_MAX")), few = Number(s("MAIL_SHORTER_MAX")), refs = Number(s("MAIL_REFUSED_MAX")), wait = s("MAIL_REFUSED_WAIT");
   const on = s("MAIL_ENABLED") === "1" && from !== "";
   return {
     base: (s("NEXT_PUBLIC_SITE_URL") || "https://lefttosolve.com").replace(/\/+$/, ""),
@@ -34,6 +38,12 @@ export function mailConfig(env: Record<string, unknown>): MailConfig {
     waiting: on && s("MAIL_ACCEPTED") === "1" && s("MAIL_WAITING") === "1",
     shorter: on && s("MAIL_ACCEPTED") === "1" && s("MAIL_SHORTER") === "1",
     shorterMax: Number.isSafeInteger(few) && few > 0 ? few : SHORTER_MAX_DEFAULT,
+    // (its own box under the first, the same stop link: never on without it)
+    refused: on && s("MAIL_ACCEPTED") === "1" && s("MAIL_REFUSED") === "1",
+    refusedMax: Number.isSafeInteger(refs) && refs > 0 ? Math.min(refs, 100_000) : REFUSED_MAX_DEFAULT,
+    refusedWait: /^\d{1,4}$/.test(wait) && Number(wait) <= 1440 ? Number(wait) : REFUSED_WAIT_DEFAULT,
+    // (the page "My proof was refused. What now?", app/refused/page.tsx: a message links to it only while it is there)
+    help: s("REFUSED_HELP") === "1",
     // "links": nothing is sent any more, but the links of messages already sent still work (unsubscribe above all)
     links: on || s("MAIL_ENABLED") === "links",
   };
@@ -129,6 +139,7 @@ export type SaveResult = { ok: true } | { error: "bad_email" | Refused };
 export type RemoveResult = { ok: true } | { error: Refused };
 export type WaitReport = { looked: number; sent: number; items: number; failed: number };
 export type ShorterReport = { sent: number; proofs: number; failed: number };
+export type RefusedReport = { looked: number; sent: number; items: number; failed: number };
 export type RunReport = { accounts: number; sent: number; proofs: number; waiting: number; failed: number };
 
 /** Accounts looked at per run of the cron (every minute), and the time after which a run starts nothing new. */
@@ -141,6 +152,10 @@ export const WAIT_LOOK = 40, WAIT_HOUR = 50, WAIT_PER_RUN = 12;
 export const WAIT_MS = 15_000;
 /** The "your proof was shortened" emails: the most per run (four runs an hour). In 24 hours: MAIL_SHORTER_MAX, counted in the database. */
 export const SHORTER_PER_RUN = 8, SHORTER_MS = 8000;
+/** The "your file was refused" emails: people looked at per run (four runs an hour), the most messages a run, and the most of one person's refusals the
+ * database takes at once (064: above 1,000 oma_mail_ref_take answers "too_many" and writes nothing). It is always given the whole list or nothing
+ * (runRefused). In 24 hours: MAIL_REFUSED_MAX, counted in the database (oma_mail_ref_room). */
+export const REFUSED_LOOK = 40, REFUSED_PER_RUN = 12, REFUSED_ITEMS = 1000, REFUSED_MS = 12_000;
 /** The cursor stays this far behind the clock: a credit is dated when its request began and written a little later. */
 export const CURSOR_LAG_MS = 15 * 60_000;
 
@@ -160,7 +175,7 @@ export function mailer(d: Deps) {
       log({ event: "mail_send_failed", kind: m.kind, outcome, code: code ?? "none" });
     }
     // (lost: the row stays 'sending' and is closed as 'unknown' later; it is never sent again)
-    try { await d.db(m.kind === "waiting" ? "mail_wait_done" : m.kind === "shorter" ? "mail_short_done" : "mail_done", { mail, outcome, code }); } catch { log({ event: "mail_done_lost", kind: m.kind, outcome }); }
+    try { await d.db(m.kind === "waiting" ? "mail_wait_done" : m.kind === "shorter" ? "mail_short_done" : m.kind === "refused" ? "mail_ref_done" : "mail_done", { mail, outcome, code }); } catch { log({ event: "mail_done_lost", kind: m.kind, outcome }); }
     return outcome;
   }
 
@@ -339,6 +354,51 @@ export function mailer(d: Deps) {
       }
       return out;
     },
+
+    /**
+     * One run of "your file was refused" (lib/refusedmail.ts). `find` gives, for each person looked at, what of theirs is refused now and was refused
+     * since `since`. The database lends an account to one run only, writes down the pull requests already refused when the box was ticked, and opens a
+     * message only for something never told, at most one in 24 hours (oma_mail_ref_take). Nobody due, or no room: one call.
+     *
+     * The database gets a person's whole list or is not asked about that person. At the first look it writes down the pull requests it is given as
+     * "refused before the box"; one left out of the list would be told as new at a later look. So whoever has more than REFUSED_ITEMS, or a list that
+     * `find` could not read whole (`cut`), is left alone in this run: no "nothing refused" either (that also says "all seen from here on"), nothing
+     * written, nothing sent, one line of log with the number alone. The loan ends by itself, and they are looked at again: once the list fits it is
+     * handed over whole, and if that is their first look all of it is written down and none of it told.
+     */
+    async runRefused(find: (people: { handle: string; since: string }[]) => Promise<RefusedFound>): Promise<RefusedReport> {
+      const out: RefusedReport = { looked: 0, sent: 0, items: 0, failed: 0 };
+      if (!d.cfg.refused) return out;
+      const started = now(), room = { max: d.cfg.refusedMax, day_max: d.cfg.dailyMax };
+      const due = await d.db<{ account: string; handle: string; since: string }[]>("mail_ref_due", { limit: REFUSED_LOOK, ...room });
+      if (!Array.isArray(due) || !due.length) return out;
+      out.looked = due.length;
+      const found = await find(due.map((a) => ({ handle: a.handle.toLowerCase(), since: a.since })));
+      const of = (a: { handle: string }) => found.get(a.handle.toLowerCase()) ?? [];
+      const cut = (a: { handle: string }) => found.cut?.has(a.handle.toLowerCase()) === true, over = (a: { handle: string }) => cut(a) || of(a).length > REFUSED_ITEMS;
+      for (const a of due.filter(over)) log({ event: "mail_refused_too_many", count: of(a).length, ...(cut(a) ? { cut: true } : {}) });
+      const none = due.filter((a) => !over(a) && !of(a).length);
+      if (none.length) await d.db("mail_ref_none", { accounts: none.map((a) => a.account) });
+      for (const a of due.filter((x) => !over(x) && of(x).length)) {
+        if (out.sent + out.failed >= REFUSED_PER_RUN || now() - started > REFUSED_MS) break; // the loan ends by itself: another run
+        try {
+          const items = of(a), token = newToken();
+          const t = await d.db<{ mail?: string; email?: string; fresh?: { key: string; mark: string }[] }>("mail_ref_take", {
+            account: a.account, items: items.map((i) => ({ key: i.key, mark: i.mark })), unsub: await sha256Hex(token), ...room,
+          });
+          if (!t?.mail || !t.email) continue;
+          // (each of them once, whatever the list holds: the number the message gives is the number never told before)
+          const fresh = new Set((t.fresh ?? []).map((f) => `${f.key}@${f.mark}`)), told = items.filter((i) => fresh.delete(`${i.key}@${i.mark}`));
+          const o = await deliver(t.mail, t.email, refusedMessage({ base: d.cfg.base, items: told, token, help: d.cfg.help }));
+          if (o === "sent") { out.sent++; out.items += told.length; } else out.failed++;
+          if (o === "not_sent") break;
+        } catch {
+          out.failed++;
+          log({ event: "mail_error", at: "refused" });
+        }
+      }
+      return out;
+    },
   };
 }
 
@@ -375,7 +435,7 @@ const REDUCTION = /^reductions\//;
 // The words and the look: plain text and html, the site's colours (app/globals.css) written inline, light only. No
 // picture, script, web font or counted link: opening or clicking a message tells the site nothing.
 
-export type Message = { kind: "confirm" | "reset" | "notice" | "accepted" | "waiting" | "shorter" | "alert"; subject: string; text: string; html: string; headers: Record<string, string> };
+export type Message = { kind: "confirm" | "reset" | "notice" | "accepted" | "waiting" | "shorter" | "refused" | "alert"; subject: string; text: string; html: string; headers: Record<string, string> };
 export type AcceptedItem = { id: string; onMain: boolean; reduction?: boolean };
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -595,6 +655,62 @@ export function shorterMessage(o: { base: string; total: number; items: Short[];
     html: page(title, lead, p(esc(lead)) + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border:1px solid #e5e5e5;border-radius:14px">${items.map((i, k) =>
       `<tr><td style="padding:11px 16px;${k ? "border-top:1px solid #e5e5e5;" : ""}font:400 14px/1.45 ${MONO};word-break:break-word"><a href="${esc(page_(i))}" style="color:#1452b8;text-decoration:underline">${esc(i.id)}</a><br><span style="font:400 13px/1.5 ${SANS};color:#6b6b6b">${esc(line(i))}</span></td></tr>`).join("")}${more ? `<tr><td style="padding:11px 16px;border-top:1px solid #e5e5e5;font:400 14px/1.45 ${SANS};color:#333333">${more}</td></tr>` : ""}</table>`
       + p(esc(keep)) + button(mine, "See your page"),
+      `<p style="${SMALL}">${why} ${link(stop, "Stop the emails about your work")}</p>`),
+  };
+}
+
+/**
+ * Something of somebody's that was refused (lib/refusedcore.ts). key: "pr:<number>" or "r:<receipt number>". mark: the commit the refusal is about, or "".
+ * why, title, say, next: the reason in the site's own plain words (lib/refusal.ts), chosen from the checker's message and never a copy of it: that
+ * message can quote a file. fix: its author can correct it. ours: it stopped on our side, the file was not judged. help: where the page "My proof was
+ * refused. What now?" explains this reason ("/refused#compile": lib/refusal.ts helpHref), a path of the site and never a text of anybody's.
+ */
+export type RefusedItem = { key: string; mark: string; path: string; why: string; title: string; say: string; next: string; fix?: boolean; ours?: boolean; help?: string };
+/** What is refused of each person looked at (GitHub names in lower case). cut: the people whose list could not be read whole; a run leaves them alone. */
+export type RefusedFound = Map<string, RefusedItem[]> & { cut?: ReadonlySet<string> };
+/** Reasons shown in one message, and lines for each; the page has them all. */
+export const REFUSED_GROUPS = 6, REFUSED_SHOWN = 5;
+
+/**
+ * What of somebody's was refused since the last message, by reason: why in plain words, and what they can do next. What they can correct comes first,
+ * then what stopped on our side, then the rest. Nothing written by the checker, the merger or anybody else is quoted: the page of each file has that.
+ * help (REFUSED_HELP): each reason that has an entry of its own on the page "My proof was refused. What now?" also links to it (one without an entry
+ * has no such link: the top of the page says nothing about it), and one line says where the page answers "the same pull request, or a new one?". Off:
+ * the message is word for word what it was.
+ */
+export function refusedMessage(o: { base: string; items: RefusedItem[]; token: string; help?: boolean }): Message {
+  const total = o.items.length, one = total === 1, n = (x: number) => x.toLocaleString("en-US");
+  const name = (i: RefusedItem) => i.path.replace(/^(proofs|statements|reductions)\//, "").replace(/\.lean$/, "");
+  const isPr = (i: RefusedItem) => i.key.startsWith("pr:"), num = (i: RefusedItem) => i.key.replace(/^\w+:/, "");
+  const href = (i: RefusedItem) => (isPr(i) ? REPO_PULLS + num(i) : `${o.base}/r/${num(i)}`);
+  const line = (i: RefusedItem) => (isPr(i) ? `Pull request #${num(i)}` : `Receipt ${num(i)}`);
+  const what = o.items.every((i) => i.path.startsWith("proofs/")) ? "proof" : "file", title = one ? `Your ${what} was refused` : `${n(total)} of your ${what}s were refused`;
+  const lead = `${one ? "It was" : "They were"} not merged. Here is why, and what you can do next.`;
+  const rank = (i: RefusedItem) => (i.fix ? 0 : i.ours ? 1 : 2), keys = [...new Set([...o.items].sort((a, b) => rank(a) - rank(b)).map((i) => i.why))];
+  const groups = keys.slice(0, REFUSED_GROUPS).map((why) => {
+    const all = o.items.filter((i) => i.why === why), first = all[0];
+    // (one of them: its own words; several: a sentence only when it is the same for all)
+    const say = all.every((i) => i.say === first.say) ? first.say : "", next = all.every((i) => i.next === first.next) ? first.next : "Your page says what to do for each.";
+    // (the same reason has the same entry; a path of the site only, "/refused#<entry>": a reason without an entry gets no link)
+    const more = o.help && first.help && /^\/refused#[a-z-]{1,40}$/.test(first.help) && all.every((i) => i.help === first.help) ? `${o.base}${first.help}` : "";
+    return { title: first.title, say, next, more, shown: all.slice(0, REFUSED_SHOWN), rest: Math.max(0, all.length - REFUSED_SHOWN) };
+  });
+  const where = o.help ? `${o.base}/refused#where` : "", ask = "The same pull request, or a new one?";
+  const others = keys.slice(REFUSED_GROUPS).reduce((k, why) => k + o.items.filter((i) => i.why === why).length, 0);
+  const more = others > 0 ? `${n(others)} more, refused for other reasons, ${others === 1 ? "is" : "are"} on your page.` : "";
+  const mine = `${o.base}/account/work`, stop = `${o.base}/account/email?stop=${o.token}`;
+  const full = "Your page lists everything you sent. The page of each file has the checker's own message.";
+  const why = "You ticked the box about refused files in your account settings. At most one a day.";
+  const rest = (k: number) => `and ${n(k)} more, on your page`;
+  const row = (label: string, text: string) => `<p style="margin:0 0 6px;font:400 15px/1.5 ${SANS};color:#333333"><b style="color:#000000">${label}</b> ${esc(text)}</p>`;
+  return {
+    kind: "refused", subject: one && name(o.items[0]).length <= 80 ? `${title}: ${name(o.items[0])}` : title,
+    headers: { "List-Unsubscribe": `<${o.base}/api/mail/unsubscribe?t=${o.token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+    text: `${title}\n\n${lead}\n\n${groups.map((g) => `${g.shown.map((i) => `- ${name(i)}\n  ${line(i)}\n  ${href(i)}`).join("\n")}${g.rest ? `\n- ${rest(g.rest)}` : ""}\n\n  Why: ${g.title}.${g.say ? ` ${g.say}` : ""}\n  What you can do: ${g.next}${g.more ? `\n  More about this reason: ${g.more}` : ""}`).join("\n\n")}\n\n${more ? `${more}\n\n` : ""}${where ? `${ask} ${where}\n\n` : ""}${full}\nYour page: ${mine}\n\n--\n${why}\nStop the emails about your work: ${stop}\n`,
+    html: page(title, lead, p(esc(lead)) + groups.map((g) =>
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border:1px solid #e5e5e5;border-radius:14px">${g.shown.map((i, k) =>
+        `<tr><td style="padding:11px 16px;${k ? "border-top:1px solid #e5e5e5;" : ""}font:400 14px/1.45 ${MONO};word-break:break-word"><a href="${esc(href(i))}" style="color:#1452b8;text-decoration:underline">${esc(name(i))}</a><br><span style="font:400 13px/1.5 ${SANS};color:#6b6b6b">${esc(line(i))}</span></td></tr>`).join("")}${g.rest ? `<tr><td style="padding:11px 16px;border-top:1px solid #e5e5e5;font:400 14px/1.45 ${SANS};color:#333333">${rest(g.rest)}</td></tr>` : ""}<tr><td style="padding:13px 16px 9px;border-top:1px solid #e5e5e5;background:#fafafa;border-radius:0 0 14px 14px">${row("Why.", `${g.title}.${g.say ? ` ${g.say}` : ""}`)}${row("What you can do.", g.next)}${g.more ? `<p style="margin:0 0 6px;font:400 15px/1.5 ${SANS};color:#333333">${link(g.more, "More about this reason")}</p>` : ""}</td></tr></table>`).join("")
+      + (more ? p(esc(more)) : "") + (where ? `<p style="margin:0 0 16px;font:400 15px/1.5 ${SANS};color:#333333">${link(where, ask)}</p>` : "") + p(esc(full)) + button(mine, "See your page"),
       `<p style="${SMALL}">${why} ${link(stop, "Stop the emails about your work")}</p>`),
   };
 }

@@ -24,11 +24,14 @@ const NOTES: Record<string, string> = {
   first_only: N("Only the first box could be saved. Please try again in a few minutes."),
 };
 
+/** ?mail=refs_fail. Apart from NOTES: it has no Chinese or Hindi translation yet (docs/languages.md: left to a reader of the language), and
+ * tests/account-said.test.mjs asks one of every sentence of NOTES. It is shown in English there until then. */
+const REFS_FAIL = N("The box about refused files could not be saved. The other boxes are saved. Please try again in a few minutes.");
 /** Where accounts have no password (AUTH_PASSWORDS off), none is asked for. */
 const LOGIN_AGAIN = N("Nothing was changed: this needs a login with GitHub or Google less than 15 minutes ago.");
 
 /** What ?mail= says, or null: also at the top of the page (components/AccountSettings.tsx AccountSaid). */
-export const mailNote = (note: unknown): string | null => (note === "login_again" && !authSettings().passwords ? LOGIN_AGAIN : typeof note === "string" && Object.hasOwn(NOTES, note) ? NOTES[note] : null);
+export const mailNote = (note: unknown): string | null => (note === "refs_fail" ? REFS_FAIL : note === "login_again" && !authSettings().passwords ? LOGIN_AGAIN : typeof note === "string" && Object.hasOwn(NOTES, note) ? NOTES[note] : null);
 
 /** The email part of the account settings, for its signed-in owner only: the address, its confirmation, and the box for the
  * "accepted" emails (not ticked until its owner does). Adding, changing or removing it asks for the password, unless this login was just made with
@@ -67,6 +70,7 @@ export default async function AccountMail({ session, github, query }: { session:
         <TellMe on={s.accepted} />
         {s.waiting !== undefined && <AlsoLate on={s.waiting} />}
         {s.shorter !== undefined && <AlsoShorter on={s.shorter} />}
+        {s.refused !== undefined && <AlsoRefused on={s.refused} />}
         <button type="submit" name="do" value="prefs" className="btn" {...tx("Save")} />
       </form>
     ) : <p className="sub" {...tx("Link GitHub to be told when your pull requests and proofs are accepted: they are credited to GitHub accounts.")} />)}
@@ -103,6 +107,18 @@ function AlsoShorter({ on }: { on: boolean }) {
       <input type="hidden" name="shorts" value="1" />
       <input type="checkbox" name="shorter" value="1" defaultChecked={on} style={{ marginTop: 5 }} />
       <span><span {...tx("Also at most one email a day when somebody's shorter version replaces a proof of yours.")} />{" "}<span className="sub" {...tx("It works only when the first box is ticked too.")} /></span>
+    </label>
+  );
+}
+
+/** The box of the emails about refused files (lib/refusedmail.ts), shown once they are switched on: as the two above, never ticked for anybody, since the
+ * first box was ticked for accepted work. The reason is given in the site's own words; the checker's message stays on the page of the file. */
+function AlsoRefused({ on }: { on: boolean }) {
+  return (
+    <label style={{ display: "flex", gap: 10, alignItems: "flex-start", maxWidth: 520, margin: "0 0 14px 24px" }}>
+      <input type="hidden" name="refs" value="1" />
+      <input type="checkbox" name="refused" value="1" defaultChecked={on} style={{ marginTop: 5 }} />
+      <span><span {...tx("Also at most one email a day when a pull request or a file of yours is refused, with the reason in plain words.")} />{" "}<span className="sub" {...tx("It works only when the first box is ticked too.")} /></span>
     </label>
   );
 }

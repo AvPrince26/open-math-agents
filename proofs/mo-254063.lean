@@ -1,265 +1,221 @@
 import OMAStatements.S_mo_254063
+import Mathlib
 
-namespace OMA.S_mo_254063
+open Filter Topology OMA.S_mo_254063
 
-open Filter Topology
+namespace OMA_Helpers
 
 lemma normSq_nonneg (k : Mode) : 0 ≤ normSq k :=
-  Finset.sum_nonneg fun _ _ => sq_nonneg _
+  Finset.sum_nonneg fun i _ => sq_nonneg _
 
-lemma summ {w : ℕ → Mode → ℝ} (hw : IsRegulator w) (n : ℕ) (a : Mode → ℝ) (C : ℝ)
-    (h : ∀ k, |a k| ≤ C) : Summable (fun k => w n k * a k) := by
-  refine Summable.of_norm_bounded ((hw.summable n).mul_right C) fun k => ?_
-  rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hw.nonneg n k)]
-  exact mul_le_mul_of_nonneg_left (h k) (hw.nonneg n k)
+lemma normSq_single (j : Fin 4) (z : ℤ) : normSq (Pi.single j z) = (z : ℝ) ^ 2 := by
+  unfold normSq
+  rw [Finset.sum_eq_single j]
+  · simp
+  · intro b _ hb
+    simp [hb]
+  · simp
 
-lemma term_bound {m : ℝ} (hm : 0 < m) (φ : ℝ) (k : Mode) :
-    |(2 + Real.cos φ) / (normSq k + m ^ 2)| ≤ 3 / m ^ 2 := by
-  have h1 := Real.neg_one_le_cos φ
-  have h2 := Real.cos_le_one φ
-  have h3 := normSq_nonneg k
-  have h4 : 0 < m ^ 2 := by positivity
-  rw [abs_of_nonneg (div_nonneg (by linarith) (by linarith))]
-  exact div_le_div₀ (by norm_num) (by linarith) h4 (by linarith)
-
-lemma not_summable (C : ℝ) (hC : 0 < C) :
-    ¬ Summable (fun k : Mode => 1 / (2 * normSq k + C)) := by
-  intro hs
-  set T := ∑' k : Mode, 1 / (2 * normSq k + C) with hT
-  have hpos : ∀ k : Mode, 0 ≤ 1 / (2 * normSq k + C) := fun k => by
-    have := normSq_nonneg k
-    positivity
-  have hT0 : 0 ≤ T := tsum_nonneg hpos
-  have key : ∀ N : ℕ, (N : ℝ) ^ 4 / (8 * (N : ℝ) ^ 2 + C) ≤ T := by
-    intro N
-    let s : Finset Mode := Fintype.piFinset fun _ : Fin 4 => Finset.Ico (0 : ℤ) N
-    have hcard : s.card = N ^ 4 := by
-      simp [s, Fintype.card_piFinset]
-    have hb : ∀ k ∈ s, 1 / (8 * (N : ℝ) ^ 2 + C) ≤ 1 / (2 * normSq k + C) := by
-      intro k hk
-      have hk' := Fintype.mem_piFinset.mp hk
-      have hi : ∀ i, (k i : ℝ) ^ 2 ≤ (N : ℝ) ^ 2 := by
-        intro i
-        have h := Finset.mem_Ico.mp (hk' i)
-        have h0 : (0 : ℝ) ≤ k i := by exact_mod_cast h.1
-        have h1 : (k i : ℝ) ≤ N := by exact_mod_cast h.2.le
-        exact pow_le_pow_left₀ h0 h1 2
-      have hn : normSq k ≤ 4 * (N : ℝ) ^ 2 := by
-        unfold normSq
-        rw [Fin.sum_univ_four]
-        linarith [hi 0, hi 1, hi 2, hi 3]
-      have := normSq_nonneg k
-      exact one_div_le_one_div_of_le (by linarith) (by linarith)
-    have h1 := Finset.card_nsmul_le_sum s _ _ hb
-    have h2 := hs.sum_le_tsum s (fun k _ => hpos k)
-    rw [hcard, nsmul_eq_mul] at h1
-    push_cast at h1
-    calc (N : ℝ) ^ 4 / (8 * (N : ℝ) ^ 2 + C) = (N : ℝ) ^ 4 * (1 / (8 * (N : ℝ) ^ 2 + C)) := by ring
-      _ ≤ _ := h1
-      _ ≤ T := h2
-  obtain ⟨N, hN⟩ := exists_nat_gt (T * (8 + C) + 1)
-  have hN1 : (1 : ℝ) ≤ N := by
-    have : 0 ≤ T * (8 + C) := by positivity
-    linarith
-  have h := key N
-  have hN2 : (1 : ℝ) ≤ (N : ℝ) ^ 2 := one_le_pow₀ hN1
-  rw [div_le_iff₀ (by positivity)] at h
-  have h3 : T * (8 * (N : ℝ) ^ 2 + C) ≤ T * (8 + C) * (N : ℝ) ^ 2 := by
-    have : T * C * 1 ≤ T * C * (N : ℝ) ^ 2 :=
-      mul_le_mul_of_nonneg_left hN2 (by positivity)
-    nlinarith
-  have h4 : (N : ℝ) ^ 2 * (N : ℝ) ^ 2 ≤ T * (8 + C) * (N : ℝ) ^ 2 := by nlinarith
-  have h5 : (N : ℝ) ^ 2 ≤ T * (8 + C) := le_of_mul_le_mul_right h4 (by positivity)
-  nlinarith
-
-lemma trig (φ α : ℝ) : (Real.sin (α / 2) ^ 2) ^ 2 / 2 ≤
-    (1 - Real.cos φ) ^ 2 + (1 - Real.cos (φ + α)) ^ 2 := by
-  have e1 : 1 - Real.cos φ = 2 * Real.sin (φ / 2) ^ 2 := by
-    rw [Real.sin_sq_eq_half_sub, show 2 * (φ / 2) = φ by ring]; ring
-  have e2 : 1 - Real.cos (φ + α) = 2 * Real.sin ((φ + α) / 2) ^ 2 := by
-    rw [Real.sin_sq_eq_half_sub, show 2 * ((φ + α) / 2) = φ + α by ring]; ring
-  have e3 : Real.sin (α / 2) = Real.sin ((φ + α) / 2) * Real.cos (φ / 2)
-      - Real.cos ((φ + α) / 2) * Real.sin (φ / 2) := by
-    rw [← Real.sin_sub]; congr 1; ring
-  rw [e1, e2]
-  set A := Real.sin ((φ + α) / 2)
-  set B := Real.cos ((φ + α) / 2)
-  set D := Real.cos (φ / 2)
-  set E := Real.sin (φ / 2)
-  have hD : D ^ 2 ≤ 1 := Real.cos_sq_le_one _
-  have hB : B ^ 2 ≤ 1 := Real.cos_sq_le_one _
-  have h1 : Real.sin (α / 2) ^ 2 ≤ 2 * (A ^ 2 + E ^ 2) := by
-    rw [e3]
-    have h2 : A ^ 2 * D ^ 2 ≤ A ^ 2 * 1 := mul_le_mul_of_nonneg_left hD (sq_nonneg _)
-    have h3 : E ^ 2 * B ^ 2 ≤ E ^ 2 * 1 := mul_le_mul_of_nonneg_left hB (sq_nonneg _)
-    nlinarith [sq_nonneg (A * D + B * E)]
-  have h4 : (Real.sin (α / 2) ^ 2) ^ 2 ≤ (2 * (A ^ 2 + E ^ 2)) ^ 2 :=
-    pow_le_pow_left₀ (sq_nonneg _) h1 2
-  nlinarith [sq_nonneg (A ^ 2 - E ^ 2)]
-
-lemma braid_zero (Θ : Matrix (Fin 4) (Fin 4) ℝ) (k : Mode) : braid Θ k 0 = 0 := by
-  simp [braid]
-
-lemma braid_add_right (Θ : Matrix (Fin 4) (Fin 4) ℝ) (k p q : Mode) :
-    braid Θ k (p + q) = braid Θ k p + braid Θ k q := by
-  simp only [braid, Pi.add_apply, Int.cast_add, mul_add, Finset.sum_add_distrib]
-
-lemma braid_add_left (Θ : Matrix (Fin 4) (Fin 4) ℝ) (k l p : Mode) :
-    braid Θ (k + l) p = braid Θ k p + braid Θ l p := by
-  simp only [braid, Pi.add_apply, Int.cast_add, add_mul, mul_add, Finset.sum_add_distrib]
-
-lemma braid_single (Θ : Matrix (Fin 4) (Fin 4) ℝ) (i j : Fin 4) :
-    braid Θ (Pi.single i 1) (Pi.single j 1) = 2 * Real.pi * Θ i j := by
+lemma braid_single (Θ : Matrix (Fin 4) (Fin 4) ℝ) (k : Mode) (j : Fin 4) (z : ℤ) :
+    braid Θ k (Pi.single j z) = z * (2 * Real.pi * ∑ i, (k i : ℝ) * Θ i j) := by
   unfold braid
-  congr 1
-  rw [Finset.sum_eq_single i, Finset.sum_eq_single j]
-  · simp
-  · intro b _ hb; simp [Pi.single_eq_of_ne hb]
-  · simp
-  · intro b _ hb; simp [Pi.single_eq_of_ne hb]
-  · simp
-
-lemma normSq_double (p : Mode) : normSq (p + p) = 4 * normSq p := by
-  simp only [normSq, Pi.add_apply, Int.cast_add, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun i _ => by ring
-
-lemma normSq_zero : normSq 0 = 0 := by simp [normSq]
-
-lemma normSq_shift (k : Mode) (i : Fin 4) :
-    normSq (k + Pi.single i 1) ≤ 2 * normSq k + 2 := by
-  have h : ∀ l : Fin 4, ((k + Pi.single i 1 : Mode) l : ℝ) ^ 2 ≤
-      2 * (k l : ℝ) ^ 2 + 2 * (if l = i then 1 else 0) := by
-    intro l
-    by_cases hl : l = i
-    · subst hl
-      simp only [Pi.add_apply, Pi.single_eq_same, Int.cast_add, Int.cast_one, if_true]
-      nlinarith [sq_nonneg ((k l : ℝ) - 1)]
-    · simp only [Pi.add_apply, Pi.single_eq_of_ne hl, add_zero, if_neg hl]
-      nlinarith [sq_nonneg (k l : ℝ)]
-  calc normSq (k + Pi.single i 1)
-      ≤ ∑ l : Fin 4, (2 * (k l : ℝ) ^ 2 + 2 * (if l = i then (1 : ℝ) else 0)) :=
-        Finset.sum_le_sum fun l _ => h l
-    _ = 2 * normSq k + 2 := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-        simp [normSq]
-
-lemma combination {m g : ℝ} (hm : 0 < m) {w : ℕ → Mode → ℝ} (hw : IsRegulator w)
-    (Θ : Matrix (Fin 4) (Fin 4) ℝ) (p : Mode) (n : ℕ) :
-    3 * selfEnergy Θ m g w n 0 - 4 * selfEnergy Θ m g w n p + selfEnergy Θ m g w n (p + p) =
-      g * ∑' k : Mode, w n k *
-        (2 * (1 - Real.cos (braid Θ k p)) ^ 2 / (normSq k + m ^ 2)) := by
-  have S : ∀ q, Summable (fun k : Mode =>
-      w n k * ((2 + Real.cos (braid Θ k q)) / (normSq k + m ^ 2))) := fun q =>
-    summ hw n _ _ fun k => term_bound hm _ k
-  have H := (((S 0).hasSum.mul_left 3).sub ((S p).hasSum.mul_left 4)).add (S (p + p)).hasSum
-  unfold selfEnergy
-  have E : ∀ k : Mode, w n k * (2 * (1 - Real.cos (braid Θ k p)) ^ 2 / (normSq k + m ^ 2)) =
-      3 * (w n k * ((2 + Real.cos (braid Θ k 0)) / (normSq k + m ^ 2)))
-      - 4 * (w n k * ((2 + Real.cos (braid Θ k p)) / (normSq k + m ^ 2)))
-      + w n k * ((2 + Real.cos (braid Θ k (p + p))) / (normSq k + m ^ 2)) := by
-    intro k
-    rw [braid_zero, braid_add_right, ← two_mul, Real.cos_two_mul, Real.cos_zero]
-    ring
-  rw [tsum_congr E, H.tsum_eq]
+  have h : ∀ i, ∑ l, (k i : ℝ) * Θ i l * ((Pi.single j z : Mode) l : ℝ)
+      = (k i : ℝ) * Θ i j * z := by
+    intro i
+    rw [Finset.sum_eq_single j]
+    · simp
+    · intro b _ hb
+      simp [hb]
+    · simp
+  simp_rw [h]
+  rw [← Finset.sum_mul]
   ring
 
-theorem hard {Θ : Matrix (Fin 4) (Fin 4) ℝ} {m g : ℝ} (hm : 0 < m) (hg : 0 < g)
-    {w : ℕ → Mode → ℝ} (hw : IsRegulator w) (hR : OneLoopRenormalizable Θ m g w)
-    (i j : Fin 4) : ∃ z : ℤ, Θ i j = z := by
-  by_contra hz
-  push Not at hz
-  obtain ⟨δm, δZ, h⟩ := hR
-  set p : Mode := Pi.single j 1 with hp
-  obtain ⟨Γ0, h0⟩ := h 0
-  obtain ⟨Γ1, h1⟩ := h p
-  obtain ⟨Γ2, h2⟩ := h (p + p)
-  have hT := ((h0.const_mul 3).sub (h1.const_mul 4)).add h2
-  set a : Mode → ℝ := fun k => 2 * (1 - Real.cos (braid Θ k p)) ^ 2 / (normSq k + m ^ 2) with ha
-  have hT' : Tendsto (fun n => g * ∑' k : Mode, w n k * a k) atTop
-      (𝓝 (3 * Γ0 - 4 * Γ1 + Γ2)) := by
-    refine hT.congr fun n => ?_
-    rw [ha, ← combination hm hw Θ p n, normSq_double, normSq_zero]
-    ring
-  have hm2 : 0 < m ^ 2 := by positivity
-  have ha0 : ∀ k, 0 ≤ a k := fun k => by
-    have := normSq_nonneg k
-    simp only [ha]
+/-- Logarithmic-type divergence on the lattice. -/
+lemma not_summable_lattice (c C : ℝ) (hc : 0 < c) (hC : 0 < C) :
+    ¬ Summable (fun k : Mode => c / (2 * normSq k + C)) := by
+  intro h
+  let φ : (Σ n : ℕ, Fin (n + 1)) → Mode := fun x => ![(x.1 : ℤ), ((x.2 : ℕ) : ℤ), 0, 0]
+  have hφ : Function.Injective φ := by
+    rintro ⟨a, b⟩ ⟨a', b'⟩ hab
+    have h0 := congrFun hab 0
+    have h1 := congrFun hab 1
+    simp [φ] at h0 h1
+    subst h0
+    simp only [Sigma.mk.injEq, heq_eq_eq, true_and]
+    exact Fin.ext h1
+  have h2 := (h.comp_injective hφ).sigma
+  have h3 : Summable (fun n : ℕ => (c / (4 + C)) * (1 / ((n + 1 : ℕ) : ℝ))) := by
+    refine Summable.of_nonneg_of_le (fun n => by positivity) (fun n => ?_) h2
+    rw [tsum_fintype]
+    have h4 : ∀ i : Fin (n + 1), c / ((4 + C) * ((n : ℝ) + 1) ^ 2) ≤
+        ((fun k : Mode => c / (2 * normSq k + C)) ∘ φ) ⟨n, i⟩ := by
+      intro i
+      have hi : ((i : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.lt_succ_iff.mp i.2
+      have hi0 : (0 : ℝ) ≤ ((i : ℕ) : ℝ) := Nat.cast_nonneg _
+      have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg _
+      have e : normSq (φ ⟨n, i⟩) = (n : ℝ) ^ 2 + ((i : ℕ) : ℝ) ^ 2 := by
+        simp [normSq, φ, Fin.sum_univ_four]
+      simp only [Function.comp]
+      rw [e]
+      apply div_le_div_of_nonneg_left hc.le (by positivity)
+      have : ((i : ℕ) : ℝ) ^ 2 ≤ (n : ℝ) ^ 2 := by gcongr
+      nlinarith [mul_nonneg hC.le hn, mul_nonneg hC.le (sq_nonneg (n : ℝ))]
+    refine le_trans (le_of_eq ?_) (Finset.sum_le_sum fun i _ => h4 i)
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    push_cast
+    field_simp
+  have h5 := (summable_mul_left_iff (by positivity : c / (4 + C) ≠ 0)).mp h3
+  exact Real.not_summable_one_div_natCast
+    ((summable_nat_add_iff (f := fun n : ℕ => 1 / (n : ℝ)) 1).mp h5)
+
+lemma trig (a b : ℝ) :
+    (1 - Real.cos b) ^ 2 / 8 ≤ (1 - Real.cos a) ^ 2 + (1 - Real.cos (a + b)) ^ 2 := by
+  have h1 : 1 - Real.cos b ≤ 2 * (1 - Real.cos a) + 2 * (1 - Real.cos (a + b)) := by
+    have hb : Real.cos b = Real.cos (a + b) * Real.cos a + Real.sin (a + b) * Real.sin a := by
+      rw [← Real.cos_sub]; congr 1; ring
+    rw [hb]
+    nlinarith [Real.sin_sq_add_cos_sq a, Real.sin_sq_add_cos_sq (a + b),
+      sq_nonneg (Real.sin a + Real.sin (a + b)), sq_nonneg (Real.cos a + Real.cos (a + b) - 2)]
+  have h0 := Real.cos_le_one b
+  nlinarith [sq_nonneg ((1 - Real.cos a) - (1 - Real.cos (a + b)))]
+
+lemma not_summable_main (m : ℝ) (hm : 0 < m) (v : Fin 4 → ℝ) (i : Fin 4)
+    (hv : ¬ ∃ z : ℤ, v i = z) :
+    ¬ Summable (fun k : Mode =>
+      (1 - Real.cos (2 * Real.pi * ∑ l, (k l : ℝ) * v l)) ^ 2 / (normSq k + m ^ 2)) := by
+  intro h
+  set f := (fun k : Mode =>
+      (1 - Real.cos (2 * Real.pi * ∑ l, (k l : ℝ) * v l)) ^ 2 / (normSq k + m ^ 2)) with hf
+  have h' : Summable (fun k : Mode => f (k + Pi.single i 1)) :=
+    h.comp_injective (add_left_injective (Pi.single i 1 : Mode))
+  have hb : Real.cos (2 * Real.pi * v i) ≠ 1 := by
+    intro hc
+    obtain ⟨z, hz⟩ := (Real.cos_eq_one_iff _).mp hc
+    refine hv ⟨z, ?_⟩
+    have := Real.pi_pos
+    have h2 : 2 * Real.pi * (v i - z) = 0 := by linarith
+    rcases mul_eq_zero.mp h2 with h3 | h3
+    · linarith
+    · linarith
+  have hpos : 0 < (1 - Real.cos (2 * Real.pi * v i)) ^ 2 / 8 := by
+    have : 1 - Real.cos (2 * Real.pi * v i) ≠ 0 := fun h => hb (by linarith)
     positivity
-  have hab : ∀ k, |a k| ≤ 8 / m ^ 2 := by
-    intro k
-    rw [abs_of_nonneg (ha0 k)]
-    have h1 := Real.neg_one_le_cos (braid Θ k p)
-    have h2 := Real.cos_le_one (braid Θ k p)
-    have h3 := normSq_nonneg k
-    refine div_le_div₀ (by norm_num) ?_ hm2 (by linarith)
-    nlinarith
-  have hsum : Summable a := by
-    refine summable_of_sum_le ha0 (c := (3 * Γ0 - 4 * Γ1 + Γ2) / g) fun s => ?_
-    rw [le_div_iff₀ hg, mul_comm]
-    have hl : Tendsto (fun n => g * ∑ k ∈ s, w n k * a k) atTop (𝓝 (g * ∑ k ∈ s, 1 * a k)) :=
-      (tendsto_finsetSum s fun k _ => (hw.tendsto_one k).mul_const (a k)).const_mul g
-    simp only [one_mul] at hl
-    refine le_of_tendsto_of_tendsto' hl hT' fun n => ?_
-    exact mul_le_mul_of_nonneg_left ((summ hw n a _ hab).sum_le_tsum s
-      fun k _ => mul_nonneg (hw.nonneg n k) (ha0 k)) hg.le
-  set e : Mode := Pi.single i 1 with he
-  have hshift : Summable (fun k : Mode => a (k + e)) := (Equiv.addRight e).summable_iff.mpr hsum
-  have hs0 : Real.sin (2 * Real.pi * Θ i j / 2) ≠ 0 := by
-    rw [show 2 * Real.pi * Θ i j / 2 = Real.pi * Θ i j by ring]
-    intro h
-    obtain ⟨z, hz'⟩ := Real.sin_eq_zero_iff.mp h
-    apply hz z
-    have := Real.pi_ne_zero
-    field_simp at hz'
-    linarith
-  set c : ℝ := (Real.sin (2 * Real.pi * Θ i j / 2) ^ 2) ^ 2 / 2 with hc
-  have hc0 : 0 < c := by positivity
-  apply not_summable (2 + m ^ 2) (by positivity)
-  refine Summable.of_nonneg_of_le (fun k => ?_) (fun k => ?_)
-    ((hsum.add hshift).mul_left (1 / (2 * c)))
+  refine not_summable_lattice _ (2 + m ^ 2) hpos (by positivity)
+    (Summable.of_nonneg_of_le (fun k => ?_) (fun k => ?_) (h.add h'))
   · have := normSq_nonneg k
     positivity
   · have hk := normSq_nonneg k
-    have hk' := normSq_nonneg (k + e)
-    have hsh := normSq_shift k i
-    have ht := trig (braid Θ k p) (2 * Real.pi * Θ i j)
-    have hb : braid Θ (k + e) p = braid Θ k p + 2 * Real.pi * Θ i j := by
-      rw [braid_add_left, he, hp, braid_single]
-    have hD : 0 < 2 * normSq k + (2 + m ^ 2) := by positivity
-    have l1 : 2 * (1 - Real.cos (braid Θ k p)) ^ 2 / (2 * normSq k + (2 + m ^ 2)) ≤ a k := by
-      simp only [ha]
-      exact div_le_div_of_nonneg_left (by positivity) (by positivity) (by linarith)
-    have l2 : 2 * (1 - Real.cos (braid Θ k p + 2 * Real.pi * Θ i j)) ^ 2 /
-        (2 * normSq k + (2 + m ^ 2)) ≤ a (k + e) := by
-      simp only [ha, hb]
-      exact div_le_div_of_nonneg_left (by positivity) (by positivity) (by linarith)
-    have l3 : 2 * c / (2 * normSq k + (2 + m ^ 2)) ≤ a k + a (k + e) := by
-      refine le_trans ?_ (add_le_add l1 l2)
-      rw [← add_div]
-      exact div_le_div_of_nonneg_right (by linarith) hD.le
-    calc 1 / (2 * normSq k + (2 + m ^ 2))
-        = 1 / (2 * c) * (2 * c / (2 * normSq k + (2 + m ^ 2))) := by field_simp
-      _ ≤ _ := mul_le_mul_of_nonneg_left l3 (by positivity)
+    have hk' := normSq_nonneg (k + Pi.single i 1)
+    have hle : normSq (k + Pi.single i 1) ≤ 2 * normSq k + 2 := by
+      have e1 : normSq (k + Pi.single i 1) ≤ 2 * normSq k + 2 * normSq (Pi.single i 1) := by
+        unfold normSq
+        rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+        refine Finset.sum_le_sum fun l _ => ?_
+        simp only [Pi.add_apply]
+        push_cast
+        nlinarith [sq_nonneg ((k l : ℝ) - ((Pi.single i 1 : Mode) l : ℝ))]
+      rw [normSq_single] at e1
+      simpa using e1
+    have ha : 2 * Real.pi * ∑ l, ((k + Pi.single i 1 : Mode) l : ℝ) * v l
+        = 2 * Real.pi * ∑ l, (k l : ℝ) * v l + 2 * Real.pi * v i := by
+      have : ∑ l, ((Pi.single i 1 : Mode) l : ℝ) * v l = v i := by
+        rw [Finset.sum_eq_single i]
+        · simp
+        · intro b _ hb
+          simp [hb]
+        · simp
+      simp only [Pi.add_apply, Int.cast_add, add_mul, Finset.sum_add_distrib]
+      rw [this]; ring
+    simp only [hf]
+    rw [ha]
+    have ht := trig (2 * Real.pi * ∑ l, (k l : ℝ) * v l) (2 * Real.pi * v i)
+    have hm2 : 0 < m ^ 2 := by positivity
+    refine (div_le_div_of_nonneg_right ht (by positivity)).trans ?_
+    rw [add_div]
+    refine add_le_add ?_ ?_
+    · exact div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith)
+    · exact div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith)
 
-theorem easy {Θ : Matrix (Fin 4) (Fin 4) ℝ} {m g : ℝ} {w : ℕ → Mode → ℝ}
-    (hZ : ∀ i j, ∃ z : ℤ, Θ i j = z) : OneLoopRenormalizable Θ m g w := by
-  choose z hz using hZ
-  have hcos : ∀ k p, Real.cos (braid Θ k p) = 1 := by
-    intro k p
-    have : braid Θ k p = ((∑ i, ∑ j, k i * z i j * p j : ℤ) : ℝ) * (2 * Real.pi) := by
-      simp only [braid, hz]
-      push_cast
-      ring
-    rw [this, Real.cos_int_mul_two_pi]
-  refine ⟨fun n => - selfEnergy Θ m g w n 0, fun _ => 0, fun p => ⟨normSq p + m ^ 2, ?_⟩⟩
-  refine tendsto_const_nhds.congr fun n => ?_
-  have : selfEnergy Θ m g w n p = selfEnergy Θ m g w n 0 := by
-    simp only [selfEnergy, hcos]
-  rw [this]
-  ring
+lemma summable_term (Θ : Matrix (Fin 4) (Fin 4) ℝ) (m : ℝ) (hm : 0 < m) (w : Mode → ℝ)
+    (h0 : ∀ k, 0 ≤ w k) (hw : Summable w) (p : Mode) :
+    Summable (fun k => w k * ((2 + Real.cos (braid Θ k p)) / (normSq k + m ^ 2))) := by
+  refine Summable.of_nonneg_of_le (fun k => ?_) (fun k => ?_) (hw.mul_right (3 / m ^ 2))
+  · have := normSq_nonneg k
+    have h1 := Real.neg_one_le_cos (braid Θ k p)
+    exact mul_nonneg (h0 k) (div_nonneg (by linarith) (by positivity))
+  · have := normSq_nonneg k
+    have h1 := Real.cos_le_one (braid Θ k p)
+    refine mul_le_mul_of_nonneg_left ?_ (h0 k)
+    exact div_le_div₀ (by norm_num) (by linarith) (by positivity) (by linarith)
 
-end OMA.S_mo_254063
+end OMA_Helpers
 
+open OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_254063.main := by
   intro Θ _ m g hm hg w hw
-  exact ⟨fun h i j => OMA.S_mo_254063.hard hm hg hw h i j, OMA.S_mo_254063.easy⟩
+  constructor
+  · rintro ⟨δm, δZ, H⟩ i j
+    by_contra hz
+    obtain ⟨Γ0, H0⟩ := H (Pi.single j 0)
+    obtain ⟨Γ1, H1⟩ := H (Pi.single j 1)
+    obtain ⟨Γ2, H2⟩ := H (Pi.single j 2)
+    set f := (fun k : Mode =>
+      (1 - Real.cos (2 * Real.pi * ∑ l, (k l : ℝ) * Θ l j)) ^ 2 / (normSq k + m ^ 2)) with hf
+    have hf0 : ∀ k, 0 ≤ f k := fun k => by
+      have := normSq_nonneg k
+      simp only [hf]
+      positivity
+    have key : ∀ n, HasSum (fun k => w n k * f k)
+        (3 / 2 * (∑' k, w n k * ((2 + Real.cos (braid Θ k (Pi.single j 0))) / (normSq k + m ^ 2)))
+        - 2 * (∑' k, w n k * ((2 + Real.cos (braid Θ k (Pi.single j 1))) / (normSq k + m ^ 2)))
+        + 1 / 2 * (∑' k, w n k *
+          ((2 + Real.cos (braid Θ k (Pi.single j 2))) / (normSq k + m ^ 2)))) := by
+      intro n
+      have s := fun p => (summable_term Θ m hm (w n) (hw.nonneg n) (hw.summable n) p).hasSum
+      have t := (((s (Pi.single j 0)).mul_left (3 / 2)).sub
+        ((s (Pi.single j 1)).mul_left 2)).add ((s (Pi.single j 2)).mul_left (1 / 2))
+      have e : (fun k => w n k * f k) = fun k =>
+          3 / 2 * (w n k * ((2 + Real.cos (braid Θ k (Pi.single j 0))) / (normSq k + m ^ 2)))
+          - 2 * (w n k * ((2 + Real.cos (braid Θ k (Pi.single j 1))) / (normSq k + m ^ 2)))
+          + 1 / 2 * (w n k *
+            ((2 + Real.cos (braid Θ k (Pi.single j 2))) / (normSq k + m ^ 2))) := by
+        funext k
+        simp only [hf, braid_single]
+        push_cast
+        rw [zero_mul, one_mul, Real.cos_zero, Real.cos_two_mul]
+        ring
+      rw [e]
+      exact t
+    have lim := ((H0.const_mul (3 / 2)).sub (H1.const_mul 2)).add (H2.const_mul (1 / 2))
+    have lim2 : Tendsto (fun n => g * ∑' k, w n k * f k) atTop
+        (𝓝 (3 / 2 * Γ0 - 2 * Γ1 + 1 / 2 * Γ2)) := by
+      refine lim.congr fun n => ?_
+      rw [(key n).tsum_eq]
+      simp only [normSq_single, selfEnergy]
+      push_cast
+      ring
+    refine not_summable_main m hm (fun l => Θ l j) i hz ?_
+    refine summable_of_sum_le (c := (3 / 2 * Γ0 - 2 * Γ1 + 1 / 2 * Γ2) / g) hf0 fun u => ?_
+    rw [le_div_iff₀ hg, mul_comm]
+    have l3 : Tendsto (fun n => g * ∑ k ∈ u, w n k * f k) atTop (𝓝 (g * ∑ k ∈ u, f k)) := by
+      refine Tendsto.const_mul g (tendsto_finset_sum _ fun k _ => ?_)
+      simpa using (hw.tendsto_one k).mul_const (f k)
+    refine le_of_tendsto_of_tendsto' l3 lim2 fun n => ?_
+    refine mul_le_mul_of_nonneg_left ?_ hg.le
+    exact (key n).summable.sum_le_tsum u fun k _ => mul_nonneg (hw.nonneg n k) (hf0 k)
+  · intro hz
+    choose z hz using hz
+    refine ⟨fun n => - selfEnergy Θ m g w n 0, fun _ => 0, fun p => ⟨normSq p + m ^ 2, ?_⟩⟩
+    have hc : ∀ k q, Real.cos (braid Θ k q) = 1 := by
+      intro k q
+      rw [Real.cos_eq_one_iff]
+      refine ⟨∑ i, ∑ j, k i * z i j * q j, ?_⟩
+      unfold braid
+      simp only [hz]
+      push_cast
+      ring
+    have e : ∀ n, selfEnergy Θ m g w n p = selfEnergy Θ m g w n 0 := by
+      intro n
+      simp only [selfEnergy, hc]
+    simp [e]

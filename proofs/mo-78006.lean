@@ -1,314 +1,299 @@
 import OMAStatements.S_mo_78006
 import Mathlib
 
-namespace OMA.P78006
+namespace OMA_Helpers
 open OMA.S_mo_78006
+
 variable {n : ℕ}
 
-@[simp] lemma mulX_mono (i : Fin n) (a : Fin n → ℤ) : mulX i (mono a) = mono (a + Pi.single i 1) := by
+lemma mulX_mono (i : Fin n) (a : Fin n → ℤ) : mulX i (mono a) = mono (a + Pi.single i 1) := by
   simp [mulX, mono]
 
-@[simp] lemma der_mono (i : Fin n) (a : Fin n → ℤ) :
+lemma der_mono (i : Fin n) (a : Fin n → ℤ) :
     der i (mono a) = (a i : ℂ) • mono (a - Pi.single i 1) := by
   simp [der, mono]
 
-lemma ext_mono {F G : Laurent n →ₗ[ℂ] Laurent n} (h : ∀ a, F (mono a) = G (mono a)) : F = G := by
-  refine Finsupp.lhom_ext' fun a => LinearMap.ext_ring ?_
-  simpa [mono] using h a
+lemma mulX_apply (i : Fin n) (f : Laurent n) (b : Fin n → ℤ) :
+    mulX i f b = f (b - Pi.single i 1) := by
+  induction f using Finsupp.induction_linear with
+  | zero => simp
+  | add f g hf hg => simp [hf, hg]
+  | single a c =>
+    have h : (Finsupp.single a c : Laurent n) = c • mono a := by simp [mono]
+    rw [h, map_smul, mulX_mono]
+    simp only [mono, Finsupp.smul_apply, Finsupp.single_apply, eq_sub_iff_add_eq]
 
-theorem weyl (i j : Fin n) (f : Laurent n) :
-    der i (mulX j f) - mulX j (der i f) = (if i = j then f else 0) ∧
-      mulX i (mulX j f) = mulX j (mulX i f) ∧ der i (der j f) = der j (der i f) := by
-  refine ⟨?_, ?_, ?_⟩
-  · have : (der i ∘ₗ mulX j - mulX j ∘ₗ der i) = if i = j then LinearMap.id else 0 := by
-      refine ext_mono fun a => ?_
-      by_cases h : i = j
-      · subst h
-        have e1 : a + Pi.single i 1 - Pi.single i 1 = a := by abel
-        have e2 : a - Pi.single i 1 + Pi.single i 1 = a := by abel
-        simp [e1, e2, add_smul]
-      · have e : a + Pi.single j 1 - Pi.single i 1 = a - Pi.single i 1 + Pi.single j 1 := by abel
-        simp [h, e]
-    have := LinearMap.congr_fun this f
-    by_cases h : i = j <;> simpa [h] using this
-  · have : mulX i ∘ₗ mulX j = mulX j ∘ₗ mulX i := by
-      refine ext_mono fun a => ?_
-      simp [add_right_comm]
-    exact LinearMap.congr_fun this f
-  · have : der i ∘ₗ der j = der j ∘ₗ der i := by
-      refine ext_mono fun a => ?_
-      by_cases h : i = j
-      · rw [h]
-      · have h' : j ≠ i := fun e => h e.symm
-        simp [h, h', smul_smul, sub_right_comm, mul_comm]
-    exact LinearMap.congr_fun this f
+lemma der_apply (i : Fin n) (f : Laurent n) (b : Fin n → ℤ) :
+    der i f b = ((b i : ℂ) + 1) * f (b + Pi.single i 1) := by
+  induction f using Finsupp.induction_linear with
+  | zero => simp
+  | add f g hf hg => simp [hf, hg, mul_add]
+  | single a c =>
+    have h : (Finsupp.single a c : Laurent n) = c • mono a := by simp [mono]
+    rw [h, map_smul, der_mono]
+    simp only [mono, Finsupp.smul_apply, Finsupp.single_apply, sub_eq_iff_eq_add]
+    by_cases hab : a = b + Pi.single i 1
+    · subst hab
+      simp
+      ring
+    · simp [hab]
 
-/-- The Euler operator x_i ∂_i is diagonal in the monomials. -/
-lemma euler_apply (i : Fin n) (f : Laurent n) (a : Fin n → ℤ) :
-    (mulX i (der i f)) a = (a i : ℂ) * f a := by
-  have : mulX i ∘ₗ der i = Finsupp.linearCombination ℂ (fun a : Fin n → ℤ => (a i : ℂ) • mono a) := by
-    refine ext_mono fun a => ?_
-    have e2 : a - Pi.single i 1 + Pi.single i 1 = a := by abel
-    simp only [LinearMap.comp_apply, der_mono, map_smul, mulX_mono, e2]
-    simp [mono]
-  have h2 := LinearMap.congr_fun this f
-  rw [LinearMap.comp_apply] at h2
-  rw [h2, Finsupp.linearCombination_apply, Finsupp.sum_apply]
-  simp only [mono, Finsupp.smul_apply, Finsupp.single_apply, smul_eq_mul]
-  rw [Finsupp.sum, Finset.sum_eq_single a]
-  · simp [mul_comm]
-  · intro b _ hb; simp [hb]
-  · intro h; simp [Finsupp.notMem_support_iff.1 h]
+def neg (a : Fin n → ℤ) : Finset (Fin n) := Finset.univ.filter fun i => a i < 0
 
-/-- A D-submodule contains every monomial occurring in one of its elements. -/
-lemma mono_mem {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) :
-    ∀ (k : ℕ) (f : Laurent n), f.support.card ≤ k → f ∈ W → ∀ a, f a ≠ 0 → mono a ∈ W := by
+lemma mem_neg (a : Fin n → ℤ) (i : Fin n) : i ∈ neg a ↔ a i < 0 := by simp [neg]
+
+lemma neg_negInd (I : Finset (Fin n)) : neg (negInd I) = I := by
+  ext i
+  rw [mem_neg]
+  by_cases h : i ∈ I <;> simp [negInd, h]
+
+lemma mono_mem_of_mem {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) (a : Fin n → ℤ) :
+    ∀ (k : ℕ) (f : Laurent n), f.support.card ≤ k → f ∈ W → f a ≠ 0 → mono a ∈ W := by
   intro k
   induction k with
   | zero =>
-    intro f hk _ a ha
-    have : f.support = ∅ := Finset.card_eq_zero.1 (Nat.le_zero.1 hk)
-    exact absurd (Finsupp.mem_support_iff.2 ha) (by simp [this])
+    intro f hk _ ha
+    have : f = 0 := by simpa using hk
+    simp [this] at ha
   | succ k ih =>
-    intro f hk hf a ha
+    intro f hk hf ha
     by_cases h : ∃ b, b ≠ a ∧ f b ≠ 0
     · obtain ⟨b, hba, hb⟩ := h
-      obtain ⟨i, hi⟩ := Function.ne_iff.1 hba
-      let g := mulX i (der i f) - (b i : ℂ) • f
-      have hg : ∀ c, g c = ((c i : ℂ) - b i) * f c := by
-        intro c; simp [g, euler_apply, sub_mul]
-      have hgW : g ∈ W := W.sub_mem ((hW i).1 _ ((hW i).2 _ hf)) (W.smul_mem _ hf)
-      refine ih g ?_ hgW a ?_
-      · have : g.support ⊂ f.support := by
-          refine (Finset.ssubset_iff_of_subset fun c hc => ?_).2 ⟨b, Finsupp.mem_support_iff.2 hb, ?_⟩
-          · rw [Finsupp.mem_support_iff, hg] at hc
-            exact Finsupp.mem_support_iff.2 (right_ne_zero_of_mul hc)
-          · simp [Finsupp.mem_support_iff, hg]
-        have := Finset.card_lt_card this
+      obtain ⟨i, hi⟩ := Function.ne_iff.mp hba
+      have key : ∀ c, (mulX i (der i f) - (b i : ℂ) • f) c = ((c i : ℂ) - b i) * f c := by
+        intro c
+        rw [Finsupp.sub_apply, mulX_apply, der_apply]
+        simp
+        ring
+      refine ih (mulX i (der i f) - (b i : ℂ) • f) ?_ ?_ ?_
+      · have hlt : (mulX i (der i f) - (b i : ℂ) • f).support ⊂ f.support := by
+          refine Finset.ssubset_iff_subset_ne.mpr ⟨?_, ?_⟩
+          · intro c hc
+            rw [Finsupp.mem_support_iff, key] at hc
+            exact Finsupp.mem_support_iff.mpr (right_ne_zero_of_mul hc)
+          · intro he
+            have : b ∈ f.support := Finsupp.mem_support_iff.mpr hb
+            rw [← he, Finsupp.mem_support_iff, key] at this
+            simp at this
+        have := Finset.card_lt_card hlt
         omega
-      · rw [hg]
-        refine mul_ne_zero (sub_ne_zero.2 ?_) ha
-        exact fun e => hi (by exact_mod_cast e.symm)
+      · exact W.sub_mem ((hW i).1 _ ((hW i).2 _ hf)) (W.smul_mem _ hf)
+      · rw [key]
+        refine mul_ne_zero ?_ ha
+        rw [sub_ne_zero]
+        exact_mod_cast hi.symm
     · push Not at h
-      have : f = f a • mono a := by
+      have hfa : mono a = (f a)⁻¹ • f := by
         ext c
         by_cases hc : c = a
-        · subst hc; simp [mono]
-        · simp [mono, Ne.symm hc, h c hc]
-      have h2 := W.smul_mem (f a)⁻¹ hf
-      rw [this] at h2
-      simpa [smul_smul, ha, mono] using h2
+        · subst hc
+          simp [mono, ha]
+        · simp [mono, h c hc, Finsupp.single_apply, Ne.symm hc]
+      rw [hfa]
+      exact W.smul_mem _ hf
 
-lemma mem_iff {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) (f : Laurent n) :
-    f ∈ W ↔ ∀ a, f a ≠ 0 → mono a ∈ W := by
-  refine ⟨fun hf => mono_mem hW _ f le_rfl hf, fun h => ?_⟩
-  rw [← Finsupp.sum_single f]
-  refine W.sum_mem fun a ha => ?_
-  have : Finsupp.single a (f a) = f a • mono a := by simp [mono]
-  rw [this]
-  exact W.smul_mem _ (h a (Finsupp.mem_support_iff.1 ha))
-
-lemma up {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) {a : Fin n → ℤ} (h : mono a ∈ W) (i : Fin n) (k : ℕ) :
-    mono (a + Pi.single i (k : ℤ)) ∈ W := by
-  induction k with
-  | zero => simpa using h
-  | succ k ih =>
-    have := (hW i).1 _ ih
-    rw [mulX_mono, add_assoc, ← Pi.single_add] at this
-    exact_mod_cast this
-
-lemma down {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) {a : Fin n → ℤ} (h : mono a ∈ W) (i : Fin n) (k : ℕ)
-    (hk : a i < 0 ∨ (k : ℤ) ≤ a i) : mono (a - Pi.single i (k : ℤ)) ∈ W := by
-  induction k with
-  | zero => simpa using h
-  | succ k ih =>
-    have := (hW i).2 _ (ih (by push_cast at hk; omega))
-    rw [der_mono, sub_sub, ← Pi.single_add] at this
-    have hv : (a - Pi.single i (k : ℤ) : Fin n → ℤ) i = a i - k := by simp
-    rw [hv] at this
-    have hne : ((a i - k : ℤ) : ℂ) ≠ 0 := by
-      rw [Int.cast_ne_zero]; push_cast at hk; omega
-    have h2 := W.smul_mem ((a i - k : ℤ) : ℂ)⁻¹ this
-    rw [smul_smul, inv_mul_cancel₀ hne, one_smul] at h2
-    exact_mod_cast h2
-
-lemma change {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) {a : Fin n → ℤ} (h : mono a ∈ W) (i : Fin n) (m : ℤ)
-    (hm : 0 ≤ a i → 0 ≤ m) : mono (Function.update a i m) ∈ W := by
-  rcases le_total (a i) m with hle | hle
-  · have := up hW h i (m - a i).toNat
-    convert this using 2
-    ext j
-    by_cases hj : j = i
-    · subst hj; simp; omega
-    · simp [hj]
-  · have := down hW h i (a i - m).toNat (by omega)
-    convert this using 2
-    ext j
-    by_cases hj : j = i
-    · subst hj; simp; omega
-    · simp [hj]
-
-lemma reach {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) {a b : Fin n → ℤ} (h : mono a ∈ W)
-    (hab : ∀ i, 0 ≤ a i → 0 ≤ b i) : mono b ∈ W := by
-  have : ∀ s : Finset (Fin n), mono (fun i => if i ∈ s then b i else a i) ∈ W := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty => simpa using h
-    | insert i s hi ih =>
-      have := change hW ih i (b i) (by simpa [hi] using hab i)
+lemma step {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) (a : Fin n → ℤ) (h : mono a ∈ W)
+    (i : Fin n) (t : ℤ) (ht : t < 0 → a i < 0) : mono (Function.update a i t) ∈ W := by
+  have up : ∀ k : ℕ, mono (Function.update a i (a i + k)) ∈ W := by
+    intro k
+    induction k with
+    | zero => simpa using h
+    | succ k ih =>
+      have := (hW i).1 _ ih
+      rw [mulX_mono] at this
       convert this using 2
       ext j
       by_cases hj : j = i
-      · subst hj; simp
+      · subst hj
+        simp
+        ring
       · simp [hj]
-  simpa using this Finset.univ
+  have down : ∀ k : ℕ, (∀ j < k, a i - (j : ℤ) ≠ 0) →
+      mono (Function.update a i (a i - k)) ∈ W := by
+    intro k
+    induction k with
+    | zero => intro _; simpa using h
+    | succ k ih =>
+      intro hk
+      have := (hW i).2 _ (ih fun j hj => hk j (by omega))
+      rw [der_mono] at this
+      have h0 : ((Function.update a i (a i - k) i : ℤ) : ℂ) ≠ 0 := by
+        rw [Function.update_self]
+        exact_mod_cast hk k (by omega)
+      have := (W.smul_mem_iff h0).mp this
+      convert this using 2
+      ext j
+      by_cases hj : j = i
+      · subst hj
+        simp
+        ring
+      · simp [hj]
+  rcases le_total (a i) t with hl | hl
+  · have := up (t - a i).toNat
+    rwa [show a i + ((t - a i).toNat : ℤ) = t by omega] at this
+  · have := down (a i - t).toNat (by intro j hj; omega)
+    rwa [show a i - ((a i - t).toNat : ℤ) = t by omega] at this
 
-/-- The set of coordinates with negative exponent. -/
-def neg (a : Fin n → ℤ) : Finset (Fin n) := Finset.univ.filter fun i => a i < 0
+lemma move {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) {a b : Fin n → ℤ} (h : mono a ∈ W)
+    (hab : neg b ⊆ neg a) : mono b ∈ W := by
+  have key : ∀ s : Finset (Fin n), mono (fun i => if i ∈ s then b i else a i) ∈ W := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty => simpa using h
+    | insert i s his ih =>
+      have := step hW _ ih i (b i) (by
+        intro hb
+        simpa [his] using (mem_neg a i).mp (hab ((mem_neg b i).mpr hb)))
+      convert this using 2
+      ext j
+      by_cases hj : j = i
+      · subst hj
+        simp
+      · simp [hj]
+  simpa using key Finset.univ
 
-lemma mem_neg (a : Fin n → ℤ) (i : Fin n) : i ∈ neg a ↔ a i < 0 := by
-  simp only [neg, Finset.mem_filter, Finset.mem_univ, true_and]
-
-lemma neg_negInd (I : Finset (Fin n)) : neg (negInd I) = I := by
-  ext i; rw [mem_neg]; by_cases h : i ∈ I <;> simp [negInd, h]
-
-lemma mono_iff {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) (a : Fin n → ℤ) :
-    mono a ∈ W ↔ mono (negInd (neg a)) ∈ W := by
-  constructor <;> intro h <;> refine reach hW h fun i => ?_
-  · intro hi; simp [negInd, mem_neg, not_lt.2 hi]
-  · intro hi
-    by_contra hc
-    simp [negInd, mem_neg, not_le.1 hc] at hi
-
-/-- The D-submodule attached to a simplicial complex. -/
-def ofLower (S : LowerSet (Finset (Fin n))) : Submodule ℂ (Laurent n) where
-  carrier := {f | ∀ a, f a ≠ 0 → neg a ∈ S}
-  zero_mem' := by intro a h; simp at h
-  add_mem' := by
-    intro f g hf hg a h
-    by_cases h1 : f a = 0
-    · exact hg a (by simpa [h1] using h)
-    · exact hf a h1
-  smul_mem' := by
-    intro c f hf a h
-    exact hf a (by intro e; simp [e] at h)
-
-lemma mono_mem_ofLower (S : LowerSet (Finset (Fin n))) (a : Fin n → ℤ) :
-    mono a ∈ ofLower S ↔ neg a ∈ S := by
+lemma mem_iff {W : Submodule ℂ (Laurent n)} (hW : IsDSub W) (f : Laurent n) :
+    f ∈ W ↔ ∀ a, f a ≠ 0 → mono (negInd (neg a)) ∈ W := by
   constructor
-  · intro h; exact h a (by simp [mono])
-  · intro h b hb
-    by_cases e : a = b
-    · exact e ▸ h
-    · simp [mono, e] at hb
+  · intro hf a ha
+    exact move hW (mono_mem_of_mem hW a _ f le_rfl hf ha) (by rw [neg_negInd])
+  · intro h
+    rw [← Finsupp.sum_single f]
+    refine W.sum_mem fun a ha => ?_
+    have h1 : mono a ∈ W := move hW (h a (Finsupp.mem_support_iff.mp ha)) (by rw [neg_negInd])
+    have h2 : (Finsupp.single a (f a) : Laurent n) = f a • mono a := by simp [mono]
+    change Finsupp.single a (f a) ∈ W
+    rw [h2]
+    exact W.smul_mem _ h1
 
-lemma stable_of_mono (S : LowerSet (Finset (Fin n))) (T : Laurent n →ₗ[ℂ] Laurent n)
-    (h : ∀ a, neg a ∈ S → T (mono a) ∈ ofLower S) : ∀ f ∈ ofLower S, T f ∈ ofLower S := by
-  intro f hf
-  rw [← Finsupp.sum_single f, Finsupp.sum, map_sum]
-  refine Submodule.sum_mem _ fun a ha => ?_
-  have : Finsupp.single a (f a) = f a • mono a := by simp [mono]
-  rw [this, map_smul]
-  exact Submodule.smul_mem _ _ (h a (hf a (Finsupp.mem_support_iff.1 ha)))
+noncomputable def ofL (J : LowerSet (Finset (Fin n))) : Submodule ℂ (Laurent n) :=
+  Finsupp.supported ℂ ℂ {a | neg a ∈ J}
 
-lemma isDSub_ofLower (S : LowerSet (Finset (Fin n))) : IsDSub (ofLower S) := by
-  intro i
+lemma mem_ofL (J : LowerSet (Finset (Fin n))) (f : Laurent n) :
+    f ∈ ofL J ↔ ∀ a, neg a ∉ J → f a = 0 := by
+  rw [ofL, Finsupp.mem_supported']
+  rfl
+
+lemma mono_mem_ofL (J : LowerSet (Finset (Fin n))) (b : Fin n → ℤ) :
+    mono b ∈ ofL J ↔ neg b ∈ J := by
+  rw [mem_ofL]
   constructor
-  · refine stable_of_mono S _ fun a ha => ?_
-    rw [mulX_mono, mono_mem_ofLower]
-    refine S.lower (fun j hj => ?_) ha
-    simp only [mem_neg, Pi.add_apply] at hj ⊢
-    by_cases h : j = i
-    · subst h; simp at hj; omega
-    · simpa [h] using hj
-  · refine stable_of_mono S _ fun a ha => ?_
-    rw [der_mono]
-    by_cases h0 : a i = 0
+  · intro h
+    by_contra hb
+    have := h b hb
+    simp [mono] at this
+  · intro hb a ha
+    have : b ≠ a := by rintro rfl; exact ha hb
+    simp [mono, Finsupp.single_apply, this]
+
+lemma ofL_isDSub (J : LowerSet (Finset (Fin n))) : IsDSub (ofL J) := by
+  refine fun i => ⟨fun f hf => ?_, fun f hf => ?_⟩
+  · rw [mem_ofL] at hf ⊢
+    intro b hb
+    rw [mulX_apply]
+    refine hf _ fun h => hb (J.lower (fun j hj => ?_) h)
+    rw [mem_neg] at hj ⊢
+    by_cases hji : j = i
+    · subst hji
+      simp
+      omega
+    · simpa [hji] using hj
+  · rw [mem_ofL] at hf ⊢
+    intro b hb
+    rw [der_apply]
+    by_cases h0 : b i = -1
     · simp [h0]
-    refine Submodule.smul_mem _ _ ?_
-    rw [mono_mem_ofLower]
-    refine S.lower (fun j hj => ?_) ha
-    simp only [mem_neg, Pi.sub_apply] at hj ⊢
-    by_cases h : j = i
-    · subst h; simp at hj; omega
-    · simpa [h] using hj
+    · rw [hf, mul_zero]
+      refine fun h => hb (J.lower (fun j hj => ?_) h)
+      rw [mem_neg] at hj ⊢
+      by_cases hji : j = i
+      · subst hji
+        simp
+        omega
+      · simpa [hji] using hj
 
-/-- The simplicial complex attached to a D-submodule. -/
-def toLower (W : {W : Submodule ℂ (Laurent n) // IsDSub W}) : LowerSet (Finset (Fin n)) where
-  carrier := {I | mono (negInd I) ∈ W.1}
-  lower' := by
-    intro I J hJI hI
-    refine reach W.2 hI fun i hi => ?_
-    by_cases h : i ∈ J
-    · simp [negInd, hJI h] at hi
-    · simp [negInd, h]
-
-lemma mem_toLower (W : {W : Submodule ℂ (Laurent n) // IsDSub W}) (I : Finset (Fin n)) :
-    I ∈ toLower W ↔ mono (negInd I) ∈ W.1 := Iff.rfl
-
-def iso : {W : Submodule ℂ (Laurent n) // IsDSub W} ≃o LowerSet (Finset (Fin n)) where
-  toFun := toLower
-  invFun S := ⟨ofLower S, isDSub_ofLower S⟩
+noncomputable def Phi (n : ℕ) :
+    {W : Submodule ℂ (Laurent n) // IsDSub W} ≃o LowerSet (Finset (Fin n)) where
+  toFun W := ⟨{I | mono (negInd I) ∈ W.1}, fun I K hKI hI =>
+    move W.2 hI (by rw [neg_negInd, neg_negInd]; exact hKI)⟩
+  invFun J := ⟨ofL J, ofL_isDSub J⟩
   left_inv W := by
     apply Subtype.ext
     ext f
-    rw [mem_iff W.2]
-    refine forall_congr' fun a => imp_congr_right fun _ => ?_
-    rw [mem_toLower, ← mono_iff W.2]
-  right_inv S := by
+    rw [mem_iff W.2, mem_ofL]
+    exact forall_congr' fun a => not_imp_comm
+  right_inv J := by
     ext I
-    show I ∈ toLower _ ↔ I ∈ S
-    rw [mem_toLower, mono_mem_ofLower, neg_negInd]
+    change mono (negInd I) ∈ ofL J ↔ I ∈ J
+    rw [mono_mem_ofL, neg_negInd]
   map_rel_iff' := by
-    intro W W'
+    intro W V
     constructor
     · intro h f hf
-      rw [mem_iff W'.2]
-      intro a ha
-      rw [mono_iff W'.2]
-      exact h ((mono_iff W.2 a).1 ((mem_iff W.2 f).1 hf a ha))
-    · intro h I hI; exact h hI
+      rw [mem_iff W.2] at hf
+      exact (mem_iff V.2 f).mpr fun a ha => h (hf a ha)
+    · intro h I hI
+      exact h hI
 
-lemma least_eq : Submodule.span ℂ {f : Laurent n | ∃ a : Fin n → ℤ, (∀ i, 0 ≤ a i) ∧ f = mono a}
-    = ofLower (LowerSet.Iic ∅) := by
-  apply le_antisymm
-  · rw [Submodule.span_le]
-    rintro _ ⟨a, ha, rfl⟩
-    rw [SetLike.mem_coe, mono_mem_ofLower, LowerSet.mem_Iic_iff]
-    intro i hi
-    rw [mem_neg] at hi
-    exact absurd (ha i) (by omega)
-  · intro f hf
-    rw [← Finsupp.sum_single f]
-    refine Submodule.sum_mem _ fun a ha => ?_
-    have : Finsupp.single a (f a) = f a • mono a := by simp [mono]
-    rw [this]
-    refine Submodule.smul_mem _ _ (Submodule.subset_span ⟨a, fun i => ?_, rfl⟩)
-    have h := hf a (Finsupp.mem_support_iff.1 ha)
-    rw [LowerSet.mem_Iic_iff] at h
-    by_contra hc
-    have : i ∈ neg a := by rw [mem_neg]; omega
-    simpa using h this
+lemma span_eq (n : ℕ) :
+    Submodule.span ℂ {f : Laurent n | ∃ a : Fin n → ℤ, (∀ i, 0 ≤ a i) ∧ f = mono a} =
+      ofL (LowerSet.Iic ∅) := by
+  rw [ofL, Finsupp.supported_eq_span_single]
+  congr 1
+  ext f
+  constructor
+  · rintro ⟨a, ha, rfl⟩
+    refine ⟨a, ?_, rfl⟩
+    simp [neg, Finset.filter_eq_empty_iff, ha]
+  · rintro ⟨a, ha, rfl⟩
+    refine ⟨a, ?_, rfl⟩
+    simpa [neg, Finset.filter_eq_empty_iff] using ha
 
-end OMA.P78006
+end OMA_Helpers
 
-open OMA.P78006 OMA.S_mo_78006 in
+open OMA.S_mo_78006 OMA_Helpers in
 theorem OMA.solution : type_of% @OMA.S_mo_78006.main := by
   intro n
-  refine ⟨weyl, ⟨iso, mem_toLower, fun I => ⟨fun i hi => ?_, fun i hi => ?_⟩⟩, ?_, ?_⟩
-  · show mulX i (mono (negInd I)) ∈ ofLower (LowerSet.Iio I)
-    rw [mulX_mono, mono_mem_ofLower, LowerSet.mem_Iio_iff]
-    refine (Finset.ssubset_iff_of_subset fun j hj => ?_).2 ⟨i, hi, ?_⟩
-    · by_contra hc
-      have hji : j ≠ i := fun e => hc (e ▸ hi)
-      simp [mem_neg, negInd, hc, hji] at hj
-    · simp [mem_neg, negInd, hi]
-  · simp [negInd, hi]
-  · rw [least_eq]; exact isDSub_ofLower _
+  refine ⟨fun i j f => ⟨?_, ?_, ?_⟩, ⟨Phi n, fun W I => Iff.rfl, fun I => ⟨fun i hi => ?_, fun i hi => ?_⟩⟩, ?_, ?_⟩
+  · ext b
+    rw [Finsupp.sub_apply, der_apply, mulX_apply, mulX_apply, der_apply]
+    by_cases h : i = j
+    · subst h
+      simp
+      ring
+    · have e : b + Pi.single i 1 - Pi.single j 1 = b - Pi.single j 1 + Pi.single i 1 := by abel
+      simp [h, e]
+  · ext b
+    simp only [mulX_apply]
+    rw [sub_right_comm]
+  · ext b
+    simp only [der_apply]
+    rw [add_right_comm b]
+    by_cases h : i = j
+    · subst h
+      rfl
+    · simp [h, Ne.symm h]
+      ring
+  · change _ ∈ ofL (LowerSet.Iio I)
+    rw [mulX_mono, mono_mem_ofL, LowerSet.mem_Iio_iff, Finset.lt_iff_ssubset,
+      Finset.ssubset_iff_of_subset]
+    · refine ⟨i, hi, ?_⟩
+      rw [mem_neg]
+      simp [negInd, hi]
+    · intro j hj
+      by_contra hjI
+      have hji : j ≠ i := by rintro rfl; exact hjI hi
+      rw [mem_neg] at hj
+      simp [negInd, hjI, hji] at hj
+  · rw [der_mono]
+    simp [negInd, hi]
+  · rw [span_eq]
+    exact ofL_isDSub _
   · intro W hW hne
-    obtain ⟨f, hf, hf0⟩ := W.ne_bot_iff.1 hne
-    obtain ⟨a, ha⟩ := Finsupp.ne_iff.1 hf0
-    have hm := (mem_iff hW f).1 hf a (by simpa using ha)
-    rw [Submodule.span_le]
+    obtain ⟨f, hf, hf0⟩ := W.ne_bot_iff.mp hne
+    obtain ⟨a, ha⟩ := Finsupp.ne_iff.mp hf0
+    refine Submodule.span_le.mpr ?_
     rintro _ ⟨b, hb, rfl⟩
-    exact reach hW hm fun i _ => hb i
+    refine move hW (mono_mem_of_mem hW a _ f le_rfl hf ha) fun i hi => ?_
+    rw [mem_neg] at hi
+    exact absurd (hb i) (not_le.mpr hi)

@@ -46,7 +46,7 @@ test("an error, an empty list or no list at all: unread", async () => {
 test("each page says it in one line, in each language, and never takes the place of its shared copy", () => {
   const as = read("components/AsOf.tsx"), said = /data-unread="proofs" \{\.\.\.tx\("([^"]+)"\)\}/.exec(as)[1];
   assert.match(as, /if \(unread\) \{\s*unstable_noStore\(\);/);
-  for (const l of ["es", "fr", "hi", "pt", "zh"]) assert.ok(JSON.parse(read(`content/i18n/${l}.json`))[said], l);
+  for (const l of ["es", "fr", "hi", "it", "pt", "zh"]) assert.ok(JSON.parse(read(`content/i18n/${l}.json`))[said], l);
   for (const s of ["cs", "chemistry", "physics"]) for (const f of [`app/${s}/page.tsx`, `app/${s}/p/[id]/page.tsx`]) assert.match(read(f), /<AsOf at=\{[^}]+\} unread=\{/, f);
   const w = read("worker/entry.ts"), re = (name) => { const m = new RegExp(`const ${name} = /(.+)/;`).exec(w); return new RegExp(m[1]); };
   const unread = re("UNREAD"), maybe = re("MAY_BE_UNREAD");

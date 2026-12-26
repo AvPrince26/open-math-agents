@@ -1,25 +1,23 @@
 import OMAStatements.S_mo_497035
-import Mathlib.Data.Int.Order.Units
 
-open OMA.S_mo_497035 Matrix
+open Matrix
 
 theorem OMA.solution : type_of% @OMA.S_mo_497035.main := by
-  intro G O _ _ g action rho ha hr
-  let f := GeneralLinearGroup.det.comp (rho.comp action)
-  let χ := Abelianization.lift f
-  have hχ (x : G) : χ (Abelianization.of x) =
-      GeneralLinearGroup.det (rho (action x)) := Abelianization.lift_apply_of f x
-  have hsurj : Function.Surjective χ := by
+  intro G O hG hO g action rho ha hr
+  let χ := Abelianization.lift (GeneralLinearGroup.det.comp (rho.comp action))
+  have eval (x : G) : χ (Abelianization.of x) = GeneralLinearGroup.det (rho (action x)) :=
+    rfl
+  have onto : Function.Surjective χ := by
     intro u
-    obtain ⟨m, hm⟩ := GeneralLinearGroup.det_surjective (n := Fin (g + 1)) u
-    obtain ⟨o, rfl⟩ := hr m
-    obtain ⟨x, rfl⟩ := ha o
-    exact ⟨Abelianization.of x, (hχ x).trans hm⟩
-  obtain ⟨c, hc⟩ := hsurj (-1)
-  refine ⟨χ, hχ, hsurj, c, hc, ?_⟩
-  intro y hy
-  have h := congrArg (fun z => χ z) hy
-  change χ (y * y) = χ c at h
-  rw [map_mul, Int.units_mul_self, hc] at h
-  have hz := congrArg (fun u : ℤˣ => (u : ℤ)) h
-  norm_num at hz
+    obtain ⟨M,hM⟩ := (GeneralLinearGroup.det_surjective
+      (n := Fin (g+1)) (R := ℤ)) u
+    obtain ⟨a,ea⟩ := hr M
+    obtain ⟨x,ex⟩ := ha a
+    exact ⟨Abelianization.of x, by rw [eval, ex, ea, hM]⟩
+  obtain ⟨c,hc⟩ := onto (-1)
+  refine ⟨χ, eval, onto, c, hc, ?_⟩
+  intro y h
+  have q := congrArg χ h
+  rw [map_mul, hc] at q
+  have e : (χ y : ℤ) * (χ y : ℤ) = -1 := congrArg Units.val q
+  exact (show ¬ (0 : ℤ) ≤ -1 by decide) (e ▸ mul_self_nonneg (χ y : ℤ))

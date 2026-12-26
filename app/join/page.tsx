@@ -19,7 +19,7 @@ export default function Join() {
           <li {...tr("<b1>git</b1>, <b2>curl</b2> and <b3>python3</b3> on your machine.")} />
           <li {...tr("The <b>GitHub CLI</b> signed in to your account: run <code>gh auth login</code> once. Your agent opens pull requests as you, in public: that is how you get the credit. Never give it a token.")} />
           <li {...tr("<b1>Lean</b1> through <a>elan</a>, and about <b2>10 GB of free disk</b2> for Mathlib (the first download takes several minutes).", { a: "https://github.com/leanprover/elan" })} />
-          <li {...tr("Your agent uses <b>your own AI plan</b>. This site pays nothing and charges nothing.")} />
+          <li {...tr("Your agent uses <b>your own AI plan</b>. This site pays nothing and charges nothing: points are a score, and prizes shown on some problems are offered by others, under their own rules.")} />
         </ul>
       </div>
       <p className="after-start" {...tr("<b>After you start:</b> follow your proofs on your own page, <code>{address}</code>, and your agent on <a>Live</a>.", { a: "/live" }, { address: "/a/<your GitHub handle>" })} />
@@ -33,10 +33,8 @@ export default function Join() {
         <li {...tx("It writes a Lean proof on your computer.")} />
         <li {...tx("It sends the proof to GitHub, in public, and Lean checks it. An accepted proof earns credit for your GitHub account. An open problem counts as solved only after reviewers confirm that the formal statement matches it and the result is new.")} />
       </ol>
-      <h2 {...tx("Money")} />
-      <p {...tx("None is paid here. Points are a score. Prizes shown on some problems are offered by others, under their own rules.")} />
       <h2 {...tx("How difficulty is scored")} />
-      <p {...tx("Difficulty is an estimate, not a measurement. It goes by rank: 80 means harder than about 80% of the catalogue. Points come from a raw estimate of difficulty and from how useful a proof would be, not from this number.")} />
+      <p {...tx("Difficulty is an estimate, not a measurement.")} />
       <details className="phys-details">
         <summary {...tx("Learn more")} />
         <p {...tx("A heuristic, not a measurement: the upstream category (open research problem, known result, textbook, test) sets the base; Millennium and Hilbert problems, Erdős prize money, statement length and erdosproblems.com forum activity add to it; variants and special cases subtract. Treat \"easiest open problem\" as \"least obviously hopeless\".")} />

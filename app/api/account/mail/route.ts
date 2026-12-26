@@ -1,4 +1,4 @@
-import { mailReady, removeEmail, saveEmail, setAccepted, setShorter, setWaiting, wantAccepted } from "@/lib/accountmail";
+import { mailReady, removeEmail, saveEmail, setAccepted, setRefused, setShorter, setWaiting, wantAccepted } from "@/lib/accountmail";
 import { accountFromCookies, authSettings, notFound, seeOther } from "@/lib/auth";
 import { sameOrigin } from "@/lib/authcore";
 import { readCapped } from "@/lib/deskthrottle";
@@ -6,7 +6,7 @@ import { originOfRequest, passwordProof } from "@/lib/passwordauth";
 
 /**
  * POST /api/account/mail (components/AccountMail.tsx on /account, this site only). Field do: save | remove | prefs.
- * prefs: the box "accepted", ticked or not, and where the form has them (fields waits, shorts) the boxes "waiting" and "shorter", which count only with the first. With save, the same box is remembered until the address is confirmed.
+ * prefs: the box "accepted", ticked or not, and where the form has them (fields waits, shorts, refs) the boxes "waiting", "shorter" and "refused", which count only with the first. With save, the same box is remembered until the address is confirmed.
  * save and remove also need the password, checked here with the same limit on tries as changing it, or a GitHub or Google
  * sign-in under 15 minutes old. The database applies that rule again (038 oma_auth_who): without either it refuses.
  */
@@ -24,7 +24,9 @@ export async function POST(req: Request): Promise<Response> {
   if (what === "prefs") {
     const late = form.get("waiting") === "1", saved = !form.has("waits") || await setWaiting(me.account.account, ticked && form.get("waiting") === "1");
     const shorts = !form.has("shorts") || await setShorter(me.account.account, ticked && form.get("shorter") === "1");
+    const refs = !form.has("refs") || await setRefused(me.account.account, ticked && form.get("refused") === "1");
     if (!shorts) return back(saved ? "shorts_fail" : "first_only");
+    if (!refs) return back(saved ? "refs_fail" : "first_only");
     if (!form.has("waits")) return back(ticked ? "on" : "off");
     return back(!saved ? (ticked ? "half_on" : "half_off") : ticked ? (late ? "both" : "first") : late ? "late_alone" : "neither"); // (components/AccountMail.tsx NOTES)
   }

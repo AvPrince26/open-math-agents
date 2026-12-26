@@ -1,96 +1,81 @@
 import OMAStatements.S_mo_514279
+import Mathlib
 
-open OMA.S_mo_514279
-
-namespace OMA.P_mo_514279
-
-lemma abs_le_add_dist (a x : ℝ) : |x| ≤ |a| + |a - x| := by
-  calc
-    |x| = |a + (x - a)| := by rw [add_sub_left_comm, sub_self, add_zero]
-    _ ≤ |a| + |x - a| := abs_add_le _ _
-    _ = |a| + |a - x| := by rw [abs_sub_comm x a]
-
-lemma eval_distance (P : Polynomial ℤ) (a x : ℝ) (h : |a - x| ≤ 1) :
-    |Polynomial.aeval a P - Polynomial.aeval x P| ≤
-      |a - x| * liouvilleConst P a := by
-  have hm : max |a| |x| ≤ |a| + 1 :=
-    max_le (by linarith) ((abs_le_add_dist a x).trans (add_le_add_right h _))
-  simp only [Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range, algebraMap_int_eq,
-    Int.coe_castRingHom, ← Finset.sum_sub_distrib, ← mul_sub]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  unfold liouvilleConst
-  refine le_trans ?_ (mul_le_mul_of_nonneg_left (le_max_right _ _) (abs_nonneg _))
-  rw [Finset.mul_sum]
-  apply Finset.sum_le_sum
-  intro k _
-  rw [abs_mul]
-  have hk : |a ^ k - x ^ k| ≤ |a - x| * k * (|a| + 1) ^ (k - 1) :=
-    (abs_pow_sub_pow_le (a := a) (b := x) (n := k)).trans
-      (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (le_max_of_le_left (abs_nonneg _)) hm _)
-        (by positivity))
-  calc
-    |(P.coeff k : ℝ)| * |a ^ k - x ^ k| ≤
-        |(P.coeff k : ℝ)| * (|a - x| * k * (|a| + 1) ^ (k - 1)) :=
-      mul_le_mul_of_nonneg_left hk (abs_nonneg _)
-    _ = _ := by ring
-
-end OMA.P_mo_514279
-
-open OMA.P_mo_514279
+open OMA.S_mo_514279 in
+theorem OMA_Helpers.lower (P : Polynomial ℤ) (α : ℝ) (h0 : Polynomial.aeval α P = 0)
+    (hr : ∀ (p : ℤ) (q : ℕ), 0 < q → Polynomial.aeval ((p : ℝ) / (q : ℝ)) P ≠ 0)
+    (p : ℤ) (q : ℕ) (hq : 0 < q) :
+    1 / (liouvilleConst P α * (q : ℝ) ^ P.natDegree) ≤ |α - (p : ℝ) / (q : ℝ)| := by
+  have hC : 1 ≤ liouvilleConst P α := le_max_left _ _
+  have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq
+  have hqd : (1 : ℝ) ≤ (q : ℝ) ^ P.natDegree := one_le_pow₀ hq1
+  have hpos : 0 < liouvilleConst P α * (q : ℝ) ^ P.natDegree := by positivity
+  rcases le_total 1 |α - (p : ℝ) / (q : ℝ)| with h | h
+  · refine le_trans ?_ h
+    rw [div_le_one hpos]
+    nlinarith
+  have hint : (1 : ℝ) ≤ (q : ℝ) ^ P.natDegree * |Polynomial.aeval ((p : ℝ) / (q : ℝ)) P| := by
+    have := one_le_pow_mul_abs_eval_div (K := ℝ) (f := P) (a := p) (b := (q : ℤ))
+      (by exact_mod_cast hq) (by
+        have := hr p q hq
+        rw [Polynomial.aeval_def, ← Polynomial.eval_map] at this
+        exact_mod_cast this)
+    rw [Polynomial.aeval_def, ← Polynomial.eval_map]
+    exact_mod_cast this
+  have hx : |(p : ℝ) / q| ≤ |α| + 1 := by
+    have := abs_sub_abs_le_abs_sub ((p : ℝ) / q) α
+    rw [abs_sub_comm] at this
+    linarith
+  have hup : |Polynomial.aeval ((p : ℝ) / (q : ℝ)) P| ≤
+      |α - (p : ℝ) / q| * liouvilleConst P α := by
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left (le_max_right _ _) (abs_nonneg _))
+    rw [← sub_zero (Polynomial.aeval ((p : ℝ) / (q : ℝ)) P), ← h0,
+      Polynomial.aeval_eq_sum_range, Polynomial.aeval_eq_sum_range, ← Finset.sum_sub_distrib,
+      Finset.mul_sum]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => ?_)
+    rw [← smul_sub, zsmul_eq_mul, abs_mul]
+    have h1 := abs_pow_sub_pow_le ((p : ℝ) / q) α k
+    have h2 : max |(p : ℝ) / q| |α| ^ (k - 1) ≤ (|α| + 1) ^ (k - 1) :=
+      pow_le_pow_left₀ (le_max_of_le_right (abs_nonneg _)) (max_le hx (by linarith)) _
+    rw [abs_sub_comm ((p : ℝ) / q) α] at h1
+    calc _ ≤ |(P.coeff k : ℝ)| * (|α - (p : ℝ) / q| * k * (|α| + 1) ^ (k - 1)) := by
+          refine mul_le_mul_of_nonneg_left (h1.trans ?_) (abs_nonneg _)
+          exact mul_le_mul_of_nonneg_left h2 (by positivity)
+      _ = _ := by ring
+  rw [div_le_iff₀ hpos]
+  have := mul_le_mul_of_nonneg_left hup (zero_le_one.trans hqd)
+  linarith
 
 theorem OMA.solution : type_of% @OMA.S_mo_514279.main := by
-  intro P a ha hroot
-  let C := liouvilleConst P a
-  have hC : 1 ≤ C := le_max_left _ _
-  have hCpos : 0 < C := lt_of_lt_of_le zero_lt_one hC
-  have lower (p : ℤ) (q : ℕ) (hq : 0 < q) :
-      1 / (C * (q : ℝ) ^ P.natDegree) ≤ |a - (p : ℝ) / q| := by
-    have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq
-    have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-    have hd : 0 < (q : ℝ) ^ P.natDegree := pow_pos hqpos _
-    by_cases h : |a - (p : ℝ) / q| ≤ 1
-    · have hne : (P.map (algebraMap ℤ ℝ)).eval ((p : ℝ) / (q : ℤ)) ≠ 0 := by
-        simpa only [Polynomial.eval_map_algebraMap, Int.cast_natCast] using hroot p q hq
-      have he : (1 : ℝ) ≤ (q : ℝ) ^ P.natDegree *
-          |Polynomial.aeval ((p : ℝ) / q) P| := by
-        simpa only [Polynomial.eval_map_algebraMap, Int.cast_natCast] using
-          one_le_pow_mul_abs_eval_div (Int.natCast_pos.mpr hq) hne
-      have hb := eval_distance P a ((p : ℝ) / q) h
-      rw [ha, zero_sub, abs_neg] at hb
-      apply (div_le_iff₀ (mul_pos hCpos hd)).mpr
-      calc
-        1 ≤ (q : ℝ) ^ P.natDegree * |Polynomial.aeval ((p : ℝ) / q) P| := he
-        _ ≤ (q : ℝ) ^ P.natDegree * (|a - (p : ℝ) / q| * C) :=
-          mul_le_mul_of_nonneg_left hb hd.le
-        _ = _ := by ring
-    · exact ((div_le_one (mul_pos hCpos hd)).mpr
-        (one_le_mul_of_one_le_of_one_le hC (one_le_pow₀ hq1))).trans (le_of_lt (lt_of_not_ge h))
-  refine ⟨hC, lower, ?_⟩
-  intro A hA p q hq happrox
+  intro P α h0 hr
+  refine ⟨le_max_left _ _, OMA_Helpers.lower P α h0 hr, ?_⟩
+  intro A hA p q hq h
+  have hl := (OMA_Helpers.lower P α h0 hr p q hq).trans h
+  have hC : 1 ≤ OMA.S_mo_514279.liouvilleConst P α := le_max_left _ _
   have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq
-  have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  have hd : 0 < (q : ℝ) ^ P.natDegree := pow_pos hqpos _
-  have hqBound : (q : ℝ) ≤ A * C := by
-    have h := (div_le_div_iff₀ (mul_pos hCpos hd) (pow_pos hqpos _)).mp
-      ((lower p q hq).trans happrox)
-    rw [one_mul, pow_succ] at h
-    exact (mul_le_mul_iff_of_pos_right hd).mp (by simpa only [mul_comm, mul_left_comm, mul_assoc] using h)
-  have hdist : |a - (p : ℝ) / q| ≤ A :=
-    happrox.trans (div_le_self hA.le (one_le_pow₀ hq1))
-  have hpDiv : |(p : ℝ)| / (q : ℝ) ≤ |a| + A := by
-    simpa only [abs_div, abs_of_pos hqpos] using
-      (abs_le_add_dist a ((p : ℝ) / q)).trans (add_le_add_right hdist _)
-  have hpBound : |(p : ℝ)| ≤ (A * C) * (|a| + A) :=
-    ((div_le_iff₀ hqpos).mp hpDiv).trans (by
-      rw [mul_comm (|a| + A) (q : ℝ)]
-      exact mul_le_mul_of_nonneg_right hqBound (by positivity))
-  have hpFloor : p.natAbs ≤ ⌊(A * C) * (|a| + A)⌋₊ := by
-    apply Nat.le_floor
-    rw [← Int.cast_natCast, Int.natCast_natAbs, Int.cast_abs]
-    exact hpBound
-  have hpInt : |p| ≤ (⌊(A * C) * (|a| + A)⌋₊ : ℤ) := by
+  have hq0 : (0 : ℝ) < q := by linarith
+  have hQ : (q : ℝ) ≤ A * OMA.S_mo_514279.liouvilleConst P α := by
+    rw [div_le_div_iff₀ (by positivity) (by positivity), pow_succ] at hl
+    have hd : (0 : ℝ) < (q : ℝ) ^ P.natDegree := by positivity
+    refine le_of_mul_le_mul_left ?_ hd
+    linarith
+  have hx : |(p : ℝ) / q| ≤ |α| + A := by
+    have h1 := abs_sub_abs_le_abs_sub ((p : ℝ) / q) α
+    rw [abs_sub_comm] at h1
+    have h2 : A / (q : ℝ) ^ (P.natDegree + 1) ≤ A :=
+      div_le_self hA.le (one_le_pow₀ hq1)
+    linarith
+  have hp : |(p : ℝ)| ≤ (A * OMA.S_mo_514279.liouvilleConst P α) * (|α| + A) := by
+    rw [abs_div, abs_of_pos hq0, div_le_iff₀ hq0] at hx
+    have := mul_le_mul_of_nonneg_left hQ (by positivity : 0 ≤ |α| + A)
+    linarith
+  have hB : |p| ≤ (⌊(A * OMA.S_mo_514279.liouvilleConst P α) * (|α| + A)⌋₊ : ℤ) := by
     rw [Int.abs_eq_natAbs]
-    exact_mod_cast hpFloor
-  unfold explicitSolutionBox
-  exact Finset.mk_mem_product (Finset.mem_Icc.mpr (abs_le.mp hpInt))
-    (Finset.mem_Icc.mpr ⟨hq, Nat.le_floor hqBound⟩)
+    have : p.natAbs ≤ ⌊(A * OMA.S_mo_514279.liouvilleConst P α) * (|α| + A)⌋₊ := by
+      apply Nat.le_floor
+      rw [Nat.cast_natAbs, Int.cast_abs]
+      exact hp
+    exact_mod_cast this
+  unfold OMA.S_mo_514279.explicitSolutionBox
+  exact Finset.mem_product.2 ⟨Finset.mem_Icc.2 (abs_le.1 hB),
+    Finset.mem_Icc.2 ⟨hq, Nat.le_floor hQ⟩⟩

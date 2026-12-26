@@ -92,6 +92,7 @@ export default async function CsProblemPage({ params }: Props) {
           <div className="cta-top">
             <b {...tx("Send your agent here")} />
             <CopyPrompt text={prompt} label={N("Copy the prompt")} />
+            <span className="cs-muted" {...tr("The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
             <span className="cs-muted" {...tr("<b>Answers are open</b>: <a>how to send one</a>.", { a: { href: "#check", here: true } })} />
           </div>
         </>
@@ -144,7 +145,7 @@ export default async function CsProblemPage({ params }: Props) {
             {open && x.twin ? <p className="callout cs-lean" {...tr("<b>Take it as a mathematics problem.</b> <a>{id}</a> asks this same question, and its Lean statement is in place: <code>{cmd}</code>. A proof of it answers both.", { a: { href: `/p/${x.twin}`, here: true }, code: { className: "phys-cmd" } }, { id: x.twin, cmd: `tools/oma.sh next --problem ${x.twin}` })} /> : null}
             {open && p.check === "lean" && !x.listed && !x.twin ? <p className="cs-muted" {...tx("The desk does not hand this one out yet: it is not in the mathematics catalogue.")} /> : null}
             <dl className="kv" style={{ marginTop: 14 }}>
-              <dt {...tx("To send")} /><dd {...tx(c.deliverable)} />
+              {p.check === "lean" && state === "ready" && !x.twin ? null : <><dt {...tx("To send")} /><dd {...tx(c.deliverable)} /></>}{/* (ready: the notice above says "What is due now is its proof, or a proof of its negation.") */}
               <dt {...tx("The check")} /><dd {...tx(shown(c.check))} />
               <dt {...tx("Points")} /><dd {...tx(shown(POINTS[p.check]))} />
               {p.lean_elsewhere ? <><dt {...tx("Elsewhere")} /><dd {...tr("<a>A formal version</a> is published by another project. It has not been compiled or reviewed here.", { a: p.lean_elsewhere })} /></> : null}
@@ -183,7 +184,7 @@ export default async function CsProblemPage({ params }: Props) {
 
         <aside>
           {open ? (
-            <div className="panel">
+            <div className="panel cta-side">{/* (not on phones, where .cta-top above has the same line, button and link to the brief) */}
               <h4 {...tx("Send your agent here")} />
               <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 0 }} {...tr("Copy this line into your agent. The <a>agent brief</a> tells it the rest.", { a: { href: `${href}/agent.txt`, here: true } })} />
               <CopyPrompt text={prompt} label={N("Copy the prompt")} />

@@ -1,356 +1,318 @@
 import OMAStatements.S_mo_412263
 import Mathlib
 
+namespace OMA_Helpers
 open MvPolynomial OMA.S_mo_412263
 
-lemma lf_smul {K σ : Type} [Field K] [Fintype σ] {e : ℕ} {F : MvPolynomial σ K} (hF : F.IsHomogeneous e)
-    (c : K) (x : σ → K) : eval (c • x) F = c ^ e * eval x F := by
+lemma eval_smul_hom {K : Type} [Field K] {σ : Type} [Fintype σ] {F : MvPolynomial σ K} {e : ℕ}
+    (hF : F.IsHomogeneous e) (c : K) (x : σ → K) : eval (c • x) F = c ^ e * eval x F := by
   rw [eval_eq', eval_eq', Finset.mul_sum]
   refine Finset.sum_congr rfl fun s hs => ?_
-  have hdeg : ∑ i, s i = e := by
-    have := hF (mem_support_iff.1 hs)
-    rw [← this, Finsupp.weight_apply, Finsupp.sum_fintype _ _ (by simp)]
+  have hsum : ∑ i, s i = e := by
+    simpa [Finsupp.weight_apply, Finsupp.sum_fintype] using hF (mem_support_iff.mp hs)
+  simp only [Pi.smul_apply, smul_eq_mul, mul_pow, Finset.prod_mul_distrib,
+    Finset.prod_pow_eq_pow_sum, hsum]
+  ring
+
+lemma poly_eval_aeval {K : Type} [Field K] {σ : Type} (F : MvPolynomial σ K)
+    (g : σ → Polynomial K) (u : K) :
+    (aeval g F).eval u = eval (fun i => (g i).eval u) F := by
+  induction F using MvPolynomial.induction_on <;> simp_all
+
+lemma mv_eval_aeval {K : Type} [Field K] {σ τ : Type} (F : MvPolynomial σ K)
+    (g : σ → MvPolynomial τ K) (u : τ → K) :
+    eval u (aeval g F) = eval (fun i => eval u (g i)) F := by
+  induction F using MvPolynomial.induction_on <;> simp_all
+
+lemma root_or_const {K : Type} [Field K] [IsAlgClosed K] {σ : Type} (F : MvPolynomial σ K)
+    (g : σ → Polynomial K) :
+    (∃ u, eval (fun i => (g i).eval u) F = 0) ∨ ∃ c, ∀ u, eval (fun i => (g i).eval u) F = c := by
+  by_cases hd : (aeval g F).degree = 0
+  · right
+    refine ⟨(aeval g F).coeff 0, fun u => ?_⟩
+    rw [← poly_eval_aeval]
+    nth_rw 1 [Polynomial.eq_C_of_degree_eq_zero hd]
     simp
-  simp only [Pi.smul_apply, smul_eq_mul, mul_pow, Finset.prod_mul_distrib]
-  rw [Finset.prod_pow_eq_pow_sum, hdeg]; ring
+  · left
+    obtain ⟨u, hu⟩ := IsAlgClosed.exists_root _ hd
+    exact ⟨u, by rw [← poly_eval_aeval]; exact hu⟩
 
-section
-variable {K : Type} [Field K] {m d : ℕ}
+lemma exists_zero {K : Type} [Field K] [IsAlgClosed K] [CharZero K] {m e : ℕ}
+    {F : MvPolynomial (Fin (m + 1 + 1)) K} (hF : F.IsHomogeneous e) (he : 0 < e) :
+    ∃ x : Fin (m + 1 + 1) → K, x ≠ 0 ∧ eval x F = 0 := by
+  let z : K → Fin (m + 1 + 1) → K := fun u i => if i = 0 then u else if i = 1 then 1 else 0
+  let y : K → Fin (m + 1 + 1) → K := fun v i => if i = 0 then 1 else if i = 1 then v else 0
+  have ez : ∀ u, (fun i => (if i = 0 then Polynomial.X else if i = 1 then 1 else 0 :
+      Polynomial K).eval u) = z u := by
+    intro u; funext i; simp only [z]; split_ifs <;> simp
+  have ey : ∀ u, (fun i => (if i = 0 then 1 else if i = 1 then Polynomial.X else 0 :
+      Polynomial K).eval u) = y u := by
+    intro u; funext i; simp only [y]; split_ifs <;> simp
+  have hz1 : ∀ u, z u ≠ 0 := fun u h => by
+    have := congrFun h 1; simp [z] at this
+  have hy0 : ∀ u, y u ≠ 0 := fun u h => by
+    have := congrFun h 0; simp [y] at this
+  rcases root_or_const F (fun i => (if i = 0 then Polynomial.X else if i = 1 then 1 else 0 :
+      Polynomial K)) with ⟨u, hu⟩ | ⟨c1, hc1⟩
+  · exact ⟨z u, hz1 u, by rw [ez] at hu; exact hu⟩
+  rcases root_or_const F (fun i => (if i = 0 then 1 else if i = 1 then Polynomial.X else 0 :
+      Polynomial K)) with ⟨u, hu⟩ | ⟨c2, hc2⟩
+  · exact ⟨y u, hy0 u, by rw [ey] at hu; exact hu⟩
+  simp only [ez] at hc1
+  simp only [ey] at hc2
+  by_cases h0 : c1 = 0
+  · exact ⟨z 0, hz1 0, by rw [hc1, h0]⟩
+  exfalso
+  have e1 : z 1 = y 1 := rfl
+  have e2 : y 2 = (2 : K) • z (1 / 2) := by
+    funext i; simp only [y, z, Pi.smul_apply, smul_eq_mul]; split_ifs <;> norm_num
+  have h1 := hc2 1
+  rw [← e1, hc1] at h1
+  have h2 := hc2 2
+  rw [e2, eval_smul_hom hF, hc1, ← h1] at h2
+  have h3 : (2 : K) ^ e = 1 := mul_right_cancel₀ h0 (h2.trans (one_mul c1).symm)
+  have h4 : ((2 ^ e : ℕ) : K) = ((1 : ℕ) : K) := by push_cast; exact h3
+  have h5 := Nat.cast_injective h4
+  have := Nat.one_lt_two_pow he.ne'
+  omega
 
-/-- The universal form, dehomogenised. -/
-noncomputable def lfPhi (K : Type) [Field K] (m d : ℕ) (i : Fin (m + 1)) :
-    Polynomial (MvPolynomial (Fin (m + 1) × Fin (d + 1)) K) :=
-  ∑ j : Fin (d + 1), Polynomial.C (X (i, j)) * Polynomial.X ^ (j : ℕ)
+lemma natDeg_aeval_le {K : Type} [Field K] {σ : Type} [Fintype σ] {F : MvPolynomial σ K}
+    {e D : ℕ} (hF : F.IsHomogeneous e) (g : σ → Polynomial K)
+    (hg : ∀ i, (g i).natDegree ≤ D) : (aeval g F).natDegree ≤ D * e := by
+  rw [aeval_def, eval₂_eq']
+  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun s hs => ?_
+  have hsum : ∑ i, s i = e := by
+    simpa [Finsupp.weight_apply, Finsupp.sum_fintype] using hF (mem_support_iff.mp hs)
+  calc _ ≤ (∏ i, g i ^ s i).natDegree := by
+        rw [Polynomial.algebraMap_eq]; exact Polynomial.natDegree_C_mul_le _ _
+    _ ≤ ∑ i, (g i ^ s i).natDegree := Polynomial.natDegree_prod_le _ _
+    _ ≤ ∑ i, s i * D := Finset.sum_le_sum fun i _ =>
+        Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hg i))
+    _ = D * e := by rw [← Finset.sum_mul, hsum, mul_comm]
 
-noncomputable def lfPsi (d : ℕ) (F : MvPolynomial (Fin (m + 1)) K) :
-    Polynomial (MvPolynomial (Fin (m + 1) × Fin (d + 1)) K) := aeval (lfPhi K m d) F
-
-/-- Coefficients homogeneous of degree n and degree at most d n. -/
-def LfGood (d n : ℕ) (p : Polynomial (MvPolynomial (Fin (m + 1) × Fin (d + 1)) K)) : Prop :=
-  (∀ k, (p.coeff k).IsHomogeneous n) ∧ p.natDegree ≤ d * n
-
-lemma lf_good_mul {n n' : ℕ} {p q : Polynomial (MvPolynomial (Fin (m + 1) × Fin (d + 1)) K)}
-    (hp : LfGood d n p) (hq : LfGood d n' q) : LfGood d (n + n') (p * q) := by
-  constructor
-  · intro k
-    rw [Polynomial.coeff_mul]
-    exact IsHomogeneous.sum _ _ _ fun x _ => (hp.1 _).mul (hq.1 _)
-  · refine Polynomial.natDegree_mul_le.trans ?_
-    rw [mul_add]; exact add_le_add hp.2 hq.2
-
-lemma lf_good_C (c : K) : LfGood (m := m) d 0 (Polynomial.C (C c)) := by
-  constructor
-  · intro k
-    rw [Polynomial.coeff_C]; split_ifs
-    · exact isHomogeneous_C _ _
-    · exact isHomogeneous_zero _ _ _
-  · simp
-
-lemma lf_good_phi (i : Fin (m + 1)) : LfGood d 1 (lfPhi K m d i) := by
-  constructor
-  · intro k
-    rw [lfPhi, Polynomial.finset_sum_coeff]
-    refine IsHomogeneous.sum _ _ _ fun j _ => ?_
-    rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-    split_ifs
-    · rw [mul_one]; exact isHomogeneous_X _ _
-    · rw [mul_zero]; exact isHomogeneous_zero _ _ _
-  · rw [mul_one, lfPhi]
-    refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-    exact (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (by have := j.2; lia)
-
-lemma lf_good_pow {p : Polynomial (MvPolynomial (Fin (m + 1) × Fin (d + 1)) K)} (hp : LfGood d 1 p) (n : ℕ) :
-    LfGood d n (p ^ n) := by
-  induction n with
-  | zero => simpa using lf_good_C (m := m) (d := d) (1 : K)
-  | succ n ih => rw [pow_succ]; exact lf_good_mul ih hp
-
-lemma lf_good_prod (s : Fin (m + 1) → ℕ) (S : Finset (Fin (m + 1))) :
-    LfGood d (∑ i ∈ S, s i) (∏ i ∈ S, lfPhi K m d i ^ s i) := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simpa using lf_good_C (m := m) (d := d) (1 : K)
-  | insert i S hi ih =>
-    rw [Finset.sum_insert hi, Finset.prod_insert hi]
-    exact lf_good_mul (lf_good_pow (lf_good_phi i) _) ih
-
-lemma lf_good_psi {e : ℕ} (F : MvPolynomial (Fin (m + 1)) K) (hF : F.IsHomogeneous e) :
-    LfGood d e (lfPsi d F) := by
-  have key : ∀ s ∈ F.support, LfGood d e (aeval (lfPhi K m d) (monomial s (coeff s F))) := by
-    intro s hs
-    have hdeg : ∑ i, s i = e := by
-      have := hF (mem_support_iff.1 hs)
-      rw [← this, Finsupp.weight_apply, Finsupp.sum_fintype _ _ (by simp)]
-      simp
-    rw [aeval_monomial, Finsupp.prod_fintype _ _ (by simp)]
-    have := lf_good_mul (lf_good_C (m := m) (d := d) (coeff s F)) (lf_good_prod (K := K) (d := d) s Finset.univ)
-    rw [zero_add, hdeg] at this
-    exact this
-  rw [lfPsi, F.as_sum, map_sum]
-  constructor
-  · intro k
-    rw [Polynomial.finset_sum_coeff]
-    exact IsHomogeneous.sum _ _ _ fun s hs => (key s hs).1 k
-  · exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun s hs => (key s hs).2
-
-lemma lf_eval (F : MvPolynomial (Fin (m + 1)) K) (a : Fin (m + 1) × Fin (d + 1) → K) (s : K) :
-    ((lfPsi d F).map (eval a)).eval s = eval (form a s 1) F := by
-  have h : ((Polynomial.evalRingHom s).comp (Polynomial.mapRingHom (eval a))).comp
-      (aeval (lfPhi K m d) : MvPolynomial (Fin (m + 1)) K →ₐ[K] _).toRingHom = eval (form a s 1) := by
-    apply MvPolynomial.ringHom_ext
-    · intro c; simp [← Polynomial.C_eq_algebraMap, MvPolynomial.algebraMap_eq, Polynomial.algebraMap_apply]
-    · intro i
-      simp [lfPhi, form, Polynomial.eval_finset_sum, Polynomial.map_sum]
-  exact DFunLike.congr_fun h F
-
-variable [Infinite K]
-
-/-- Vanishing for all t different from zero implies vanishing at t = 0. -/
-lemma lf_all (F : MvPolynomial (Fin (m + 1)) K) (a : Fin (m + 1) × Fin (d + 1) → K) (s : K)
-    (h : ∀ t : K, t ≠ 0 → eval (form a s t) F = 0) (t : K) : eval (form a s t) F = 0 := by
-  let q : Polynomial K := aeval (fun i => ∑ j : Fin (d + 1),
-    Polynomial.C (a (i, j) * s ^ (j : ℕ)) * Polynomial.X ^ (d - (j : ℕ))) F
-  have hq : ∀ t, q.eval t = eval (form a s t) F := by
-    intro t
-    have h : (Polynomial.evalRingHom t).comp (aeval (fun i => ∑ j : Fin (d + 1),
-        Polynomial.C (a (i, j) * s ^ (j : ℕ)) * Polynomial.X ^ (d - (j : ℕ))) :
-          MvPolynomial (Fin (m + 1)) K →ₐ[K] _).toRingHom = eval (form a s t) := by
-      apply MvPolynomial.ringHom_ext
-      · intro c; simp
-      · intro i; simp [form, Polynomial.eval_finset_sum]
-    exact DFunLike.congr_fun h F
-  have h0 : q = 0 := by
-    apply Polynomial.eq_zero_of_infinite_isRoot
-    refine Set.Infinite.mono (s := {0}ᶜ) ?_ (Set.finite_singleton (0 : K)).infinite_compl
-    intro t ht
-    change q.eval t = 0
-    rw [hq]; exact h t ht
-  rw [← hq, h0, Polynomial.eval_zero]
-
-lemma lf_scale (a : Fin (m + 1) × Fin (d + 1) → K) (s t : K) (ht : t ≠ 0) :
-    form a s t = t ^ d • form a (s / t) 1 := by
-  funext i
-  simp only [form, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  have hj : (j : ℕ) ≤ d := by have := j.2; lia
-  have : t ^ d = t ^ (j : ℕ) * t ^ (d - (j : ℕ)) := by rw [← pow_add]; congr 1; lia
-  rw [this, div_pow]; field_simp; simp
-
-lemma lf_liesIn_iff {e : ℕ} (F : MvPolynomial (Fin (m + 1)) K) (hF : F.IsHomogeneous e)
-    (a : Fin (m + 1) × Fin (d + 1) → K) :
-    LiesIn F a ↔ ∀ k : Fin (d * e + 1), eval a ((lfPsi d F).coeff k) = 0 := by
-  constructor
-  · intro h k
-    have h0 : (lfPsi d F).map (eval a) = 0 := by
-      apply Polynomial.eq_zero_of_infinite_isRoot
-      refine Set.Infinite.mono (s := Set.univ) ?_ Set.infinite_univ
-      intro s _
-      change Polynomial.eval s _ = 0
-      rw [lf_eval]; exact h s 1
-    have := congrArg (fun p => Polynomial.coeff p k) h0
-    simpa using this
-  · intro h
-    have h0 : (lfPsi d F).map (eval a) = 0 := by
-      ext k
-      rw [Polynomial.coeff_map, Polynomial.coeff_zero]
-      by_cases hk : k < d * e + 1
-      · exact h ⟨k, hk⟩
-      · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by have := (lf_good_psi (d := d) F hF).2; lia), map_zero]
-    intro s t
-    refine lf_all F a s ?_ t
-    intro t ht
-    rw [lf_scale a s t ht]
-    have h1 : eval (form a (s / t) 1) F = 0 := by rw [← lf_eval, h0, Polynomial.eval_zero]
-    rw [lf_smul hF, h1, mul_zero]
-end
-
-/-- Krull height bound: fewer positive degree forms than variables have a nonzero common zero. -/
-lemma lf_common_zero {K σ : Type} [Field K] [IsAlgClosed K] [Fintype σ] {N e : ℕ} (he : 0 < e)
-    (G : Fin N → MvPolynomial σ K) (hG : ∀ k, (G k).IsHomogeneous e) (hN : N < Fintype.card σ) :
-    ∃ a : σ → K, a ≠ 0 ∧ ∀ k, eval a (G k) = 0 := by
-  by_contra hcon
-  push Not at hcon
-  let I : Ideal (MvPolynomial σ K) := Ideal.span (Set.range G)
-  let m0 : Ideal (MvPolynomial σ K) := RingHom.ker (eval (0 : σ → K))
-  haveI hm0 : m0.IsPrime := RingHom.ker_isPrime _
-  have hI0 : I ≤ m0 := by
-    rw [Ideal.span_le]; rintro _ ⟨k, rfl⟩
-    have := lf_smul (hG k) (0 : K) (0 : σ → K)
-    rw [zero_smul, zero_pow he.ne', zero_mul] at this
-    exact this
-  have hmin : m0 ∈ I.minimalPrimes := by
-    refine ⟨⟨hm0, hI0⟩, ?_⟩
-    rintro Q ⟨hQ, hIQ⟩ -
-    intro p hp
-    have hrad : p ∈ I.radical := by
-      rw [← MvPolynomial.vanishingIdeal_zeroLocus_eq_radical (K := K) I]
-      rw [MvPolynomial.mem_vanishingIdeal_iff]
-      intro x hx
-      have hx0 : x = 0 := by
-        by_contra hne
-        obtain ⟨k, hk⟩ := hcon x hne
-        apply hk
-        have := hx (G k) (Ideal.subset_span ⟨k, rfl⟩)
-        simpa [MvPolynomial.aeval_eq_eval] using this
-      rw [hx0, MvPolynomial.aeval_eq_eval]
-      exact hp
-    exact hQ.radical_le_iff.2 hIQ hrad
-  have h1 := Ideal.height_le_card_of_mem_minimalPrimes_span (Set.finite_range G) hmin
-  have h2 : (Set.range G).ncard ≤ N := by
-    rw [← Set.image_univ]
-    exact (Set.ncard_image_le Set.finite_univ).trans (by simp [Set.ncard_univ])
-  have hdim : ringKrullDim (MvPolynomial σ K) = Fintype.card σ := by
-    rw [MvPolynomial.ringKrullDim_of_isNoetherianRing, ringKrullDim_eq_zero_of_field, zero_add,
-      Nat.card_eq_fintype_card]
-  haveI : FiniteRingKrullDim (MvPolynomial σ K) := by
-    rw [finiteRingKrullDim_iff_ne_bot_and_top, hdim]
-    exact ⟨WithBot.natCast_ne_bot _, fun h => ENat.coe_ne_top (Fintype.card σ) (WithBot.coe_injective h)⟩
-  obtain ⟨m, hm, hmh⟩ := Ideal.exists_isMaximal_height (R := MvPolynomial σ K)
-  obtain ⟨x, hx⟩ := (MvPolynomial.isMaximal_iff_eq_vanishingIdeal_singleton (K := K)).1 hm
-  have tr : ∀ c : σ → K, ∀ p, aeval (fun i => X i + C (c i)) (aeval (fun i => X i - C (c i)) p) = (p : MvPolynomial σ K) := by
-    intro c p
-    have : (aeval (fun i => X i + C (c i)) : MvPolynomial σ K →ₐ[K] MvPolynomial σ K).comp
-        (aeval (fun i => X i - C (c i))) = AlgHom.id K _ := by
-      apply MvPolynomial.algHom_ext; intro i; simp [← MvPolynomial.algebraMap_eq]
-    exact DFunLike.congr_fun this p
-  have tr' : ∀ c : σ → K, ∀ p, aeval (fun i => X i - C (c i)) (aeval (fun i => X i + C (c i)) p) = (p : MvPolynomial σ K) := by
-    intro c p
-    have : (aeval (fun i => X i - C (c i)) : MvPolynomial σ K →ₐ[K] MvPolynomial σ K).comp
-        (aeval (fun i => X i + C (c i))) = AlgHom.id K _ := by
-      apply MvPolynomial.algHom_ext; intro i; simp [← MvPolynomial.algebraMap_eq]
-    exact DFunLike.congr_fun this p
-  let T : MvPolynomial σ K ≃+* MvPolynomial σ K :=
-    { (aeval (fun i => X i + C (x i)) : MvPolynomial σ K →ₐ[K] MvPolynomial σ K).toRingHom with
-      invFun := aeval (fun i => X i - C (x i))
-      left_inv := tr' x
-      right_inv := tr x }
-  have hT : m0.comap T = m := by
-    ext p
-    rw [hx, MvPolynomial.mem_vanishingIdeal_singleton_iff, Ideal.mem_comap, RingHom.mem_ker]
-    have : (eval (0 : σ → K)).comp T.toRingHom = eval x := by
-      apply MvPolynomial.ringHom_ext
-      · intro c; simp [T, MvPolynomial.algebraMap_eq]
-      · intro i; simp [T]
-    have h3 := DFunLike.congr_fun this p
-    rw [MvPolynomial.aeval_eq_eval]
-    change _ = _ ↔ eval x p = 0
-    rw [← h3]; rfl
-  have h4 : m0.height = m.height := by rw [← hT]; exact (RingEquiv.height_comap T m0).symm
-  rw [hdim, ← h4] at hmh
-  have h5 : m0.height = (Fintype.card σ : ℕ∞) := by exact_mod_cast hmh
-  rw [h5] at h1
-  have h6 : Fintype.card σ ≤ (Set.range G).ncard := by exact_mod_cast h1
-  lia
-
-section
-variable {K : Type} [Field K] [IsAlgClosed K] [CharZero K]
-
-lemma lf_exists_morphism (d : ℕ) : ∃ a : Fin (2 + 1) × Fin (d + 1) → K, IsMorphism a := by
-  refine ⟨fun q => if q.1 = 0 then (if q.2 = Fin.last d then 1 else 0) else
-    if q.1 = 1 then (if q.2 = 0 then 1 else 0) else 0, ?_⟩
-  rintro s t (hs | ht)
-  · refine ⟨0, ?_⟩
-    simp [form, hs]
-  · refine ⟨1, ?_⟩
-    simp [form, ht]
-
-/-- The univariate polynomial of the i-th form. -/
-noncomputable def lfPoly {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K) (i : Fin (m + 1)) : Polynomial K :=
+noncomputable def fp {K : Type} [Field K] {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K)
+    (i : Fin (m + 1)) : Polynomial K :=
   ∑ j : Fin (d + 1), Polynomial.C (a (i, j)) * Polynomial.X ^ (j : ℕ)
 
-lemma lf_poly_eval {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K) (i : Fin (m + 1)) (s : K) :
-    (lfPoly a i).eval s = form a s 1 i := by
-  simp [lfPoly, form, Polynomial.eval_finset_sum]
+lemma fp_eval {K : Type} [Field K] {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K)
+    (i : Fin (m + 1)) (s : K) : (fp a i).eval s = form a s 1 i := by
+  simp [fp, form, Polynomial.eval_finsetSum]
 
-lemma lf_poly_coeff {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K) (i : Fin (m + 1)) (j : Fin (d + 1)) :
-    (lfPoly a i).coeff j = a (i, j) := by
-  rw [lfPoly, Polynomial.finset_sum_coeff, Finset.sum_eq_single j]
+lemma fp_natDeg {K : Type} [Field K] {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K)
+    (i : Fin (m + 1)) : (fp a i).natDegree ≤ d :=
+  Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ =>
+    (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (Nat.lt_succ_iff.mp j.2)
+
+lemma fp_coeff {K : Type} [Field K] {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K)
+    (i : Fin (m + 1)) : (fp a i).coeff d = a (i, Fin.last d) := by
+  simp only [fp, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow]
+  rw [Finset.sum_eq_single (Fin.last d)]
   · simp
-  · intro b _ hb
-    rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, if_neg, mul_zero]
-    exact fun h => hb (Fin.ext h.symm)
+  · intro j _ hj
+    have : d ≠ (j : ℕ) := fun h => hj (Fin.ext (by simp [h]))
+    simp [this]
   · simp
 
-/-- Coprime polynomial solutions of the Fermat equation are constant, also when some of them vanish. -/
-lemma lf_flt {n : ℕ} (hn : 3 ≤ n) {p q r : Polynomial K} (hc : IsCoprime p q) (h : p ^ n + q ^ n = r ^ n) :
-    p.natDegree = 0 ∧ q.natDegree = 0 ∧ r.natDegree = 0 := by
-  have hn0 : n ≠ 0 := by lia
-  have unit : ∀ u v : Polynomial K, IsUnit u → u ^ n = v ^ n → u.natDegree = 0 ∧ v.natDegree = 0 := by
-    intro u v hu huv
-    refine ⟨Polynomial.natDegree_eq_zero_of_isUnit hu, Polynomial.natDegree_eq_zero_of_isUnit ?_⟩
-    exact (isUnit_pow_iff hn0).1 (huv ▸ hu.pow n)
-  rcases eq_or_ne p 0 with rfl | hp
-  · have hq : IsUnit q := isCoprime_zero_left.1 hc
-    rw [zero_pow hn0, zero_add] at h
-    obtain ⟨h1, h2⟩ := unit q r hq h
-    exact ⟨by simp, h1, h2⟩
-  rcases eq_or_ne q 0 with rfl | hq
-  · have hp : IsUnit p := isCoprime_zero_right.1 hc
-    rw [zero_pow hn0, add_zero] at h
-    obtain ⟨h1, h2⟩ := unit p r hp h
-    exact ⟨h1, by simp, h2⟩
-  rcases eq_or_ne r 0 with rfl | hr
-  · rw [zero_pow hn0] at h
-    have h1 : IsCoprime (p ^ n) (q ^ n) := hc.pow
-    have h2 : p ^ n = -q ^ n := by linear_combination h
-    rw [h2, IsCoprime.neg_left_iff, isCoprime_self, isUnit_pow_iff hn0] at h1
-    have h3 : IsUnit p := by
-      rw [← isUnit_pow_iff hn0, h2]; exact (h1.pow n).neg
-    exact ⟨Polynomial.natDegree_eq_zero_of_isUnit h3, Polynomial.natDegree_eq_zero_of_isUnit h1, by simp⟩
-  exact Polynomial.flt hn (by exact_mod_cast hn0) hp hq hr hc h
-
-lemma lf_fermat {n d : ℕ} (hn : 3 ≤ n) (a : Fin (2 + 1) × Fin (d + 1) → K) (hm : IsMorphism a)
-    (h : LiesIn (X 0 ^ n + X 1 ^ n - X 2 ^ n) a) : d = 0 := by
-  have hn0 : n ≠ 0 := by lia
-  have heq : ∀ s t, form a s t 0 ^ n + form a s t 1 ^ n = form a s t 2 ^ n := by
-    intro s t; have := h s t; simp only [map_sub, map_add, map_pow, eval_X] at this
-    linear_combination this
-  have hpoly : lfPoly a 0 ^ n + lfPoly a 1 ^ n = lfPoly a 2 ^ n := by
-    apply Polynomial.funext; intro s
-    simp only [Polynomial.eval_add, Polynomial.eval_pow, lf_poly_eval]; exact heq s 1
-  have hcop : IsCoprime (lfPoly a 0) (lfPoly a 1) := by
-    rw [Polynomial.isCoprime_iff_aeval_ne_zero_of_isAlgClosed K K]
-    intro s
-    by_contra hcon
-    push Not at hcon
-    simp only [Polynomial.coe_aeval_eq_eval, lf_poly_eval] at hcon
-    obtain ⟨i, hi⟩ := hm s 1 (Or.inr one_ne_zero)
-    have h2 := heq s 1
-    rw [hcon.1, hcon.2, zero_pow hn0, zero_add] at h2
-    have h3 := pow_eq_zero_iff hn0 |>.1 h2.symm
-    fin_cases i
-    · exact hi hcon.1
-    · exact hi hcon.2
-    · exact hi h3
-  obtain ⟨h0, h1, h2⟩ := lf_flt hn hcop hpoly
-  by_contra hd
-  obtain ⟨i, hi⟩ := hm 1 0 (Or.inl one_ne_zero)
-  apply hi
-  have hdeg : (lfPoly a i).natDegree = 0 := by fin_cases i <;> assumption
-  have hlast : a (i, Fin.last d) = 0 := by
-    rw [← lf_poly_coeff a]
-    exact Polynomial.coeff_eq_zero_of_natDegree_lt (by rw [hdeg, Fin.val_last]; lia)
-  rw [form, Finset.sum_eq_single (Fin.last d)]
-  · simp [hlast]
+lemma form_one_zero {K : Type} [Field K] {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K)
+    (i : Fin (m + 1)) : form a 1 0 i = a (i, Fin.last d) := by
+  unfold form
+  rw [Finset.sum_eq_single (Fin.last d)]
+  · simp
   · intro j _ hj
     have : d - (j : ℕ) ≠ 0 := by
-      have := Fin.val_lt_last hj; lia
-    simp [zero_pow this]
+      have := j.2
+      have : (j : ℕ) ≠ d := fun h => hj (Fin.ext (by simp [h]))
+      omega
+    simp [this]
   · simp
-end
 
+lemma form_scale {K : Type} [Field K] {m d : ℕ} (a : Fin (m + 1) × Fin (d + 1) → K)
+    (s t : K) (ht : t ≠ 0) : form a s t = t ^ d • form a (s / t) 1 := by
+  funext i
+  simp only [form, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, one_pow, mul_one]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  have hj : (j : ℕ) ≤ d := Nat.lt_succ_iff.mp j.2
+  have : t ^ d = t ^ (j : ℕ) * t ^ (d - j) := by rw [← pow_add, Nat.add_sub_cancel' hj]
+  rw [this, div_pow]
+  field_simp
+
+lemma liesIn_of_points {K : Type} [Field K] [CharZero K] {m d e : ℕ}
+    {F : MvPolynomial (Fin (m + 1)) K} (hF : F.IsHomogeneous e)
+    (a : Fin (m + 1) × Fin (d + 1) → K)
+    (h : ∀ k : Fin (d * e + 1), eval (form a ((k : ℕ) : K) 1) F = 0) : LiesIn F a := by
+  have : Infinite K := Infinite.of_injective (Nat.cast : ℕ → K) Nat.cast_injective
+  have hQ : aeval (fp a) F = 0 := by
+    refine Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero _
+      (f := fun k : Fin (d * e + 1) => ((k : ℕ) : K))
+      (fun x y hxy => Fin.ext (Nat.cast_injective hxy)) (fun k => ?_) ?_
+    · rw [poly_eval_aeval]; simp only [fp_eval]; exact h k
+    · simpa using Nat.lt_succ_of_le (natDeg_aeval_le hF _ (fp_natDeg a))
+  have hne : ∀ s t : K, t ≠ 0 → eval (form a s t) F = 0 := by
+    intro s t ht
+    rw [form_scale a s t ht, eval_smul_hom hF]
+    have := congrArg (Polynomial.eval (s / t)) hQ
+    rw [poly_eval_aeval] at this
+    simp only [fp_eval, Polynomial.eval_zero] at this
+    rw [this, mul_zero]
+  intro s t
+  by_cases ht : t = 0
+  · subst ht
+    have key : ∀ x : K, (fun i => Polynomial.eval x (∑ j : Fin (d + 1),
+        Polynomial.C (a (i, j) * s ^ (j : ℕ)) * Polynomial.X ^ (d - (j : ℕ)))) = form a s x := by
+      intro x
+      funext i
+      simp [form, Polynomial.eval_finsetSum]
+    have hR : aeval (fun i => ∑ j : Fin (d + 1),
+        Polynomial.C (a (i, j) * s ^ (j : ℕ)) * Polynomial.X ^ (d - (j : ℕ))) F = 0 := by
+      apply Polynomial.eq_zero_of_infinite_isRoot
+      refine Set.Infinite.mono (s := {(0 : K)}ᶜ) (fun x hx => ?_)
+        (Set.finite_singleton _).infinite_compl
+      simp only [Set.mem_ofPred_eq, Polynomial.IsRoot, poly_eval_aeval, key]
+      exact hne s x hx
+    have := congrArg (Polynomial.eval 0) hR
+    rw [poly_eval_aeval, key, Polynomial.eval_zero] at this
+    exact this
+  · exact hne s t ht
+
+lemma fermat_part {K : Type} [Field K] [IsAlgClosed K] [CharZero K] (n d : ℕ) (hn : 3 ≤ n)
+    (a : Fin (2 + 1) × Fin (d + 1) → K) (hm : IsMorphism a)
+    (hl : LiesIn (X 0 ^ n + X 1 ^ n - X 2 ^ n) a) : d = 0 := by
+  by_contra hd
+  have hn0 : n ≠ 0 := by omega
+  have hrel : ∀ s, (form a s 1 0) ^ n + (form a s 1 1) ^ n = (form a s 1 2) ^ n := fun s => by
+    have := hl s 1
+    simp at this
+    linear_combination this
+  have hpoly : fp a 0 ^ n + fp a 1 ^ n = fp a 2 ^ n :=
+    Polynomial.funext fun s => by simp [fp_eval, hrel]
+  have nocommon : ∀ u, ¬ (form a u 1 0 = 0 ∧ form a u 1 1 = 0 ∧ form a u 1 2 = 0) :=
+    fun u h => by
+      obtain ⟨i, hi⟩ := hm u 1 (Or.inr one_ne_zero)
+      fin_cases i <;> simp_all
+  have cop01 : IsCoprime (fp a 0) (fp a 1) :=
+    (Polynomial.isCoprime_iff_aeval_ne_zero_of_isAlgClosed K K _ _).2 fun u => by
+      simp only [Polynomial.coe_aeval_eq_eval, fp_eval]
+      by_contra h
+      push_neg at h
+      apply nocommon u
+      have := hrel u
+      rw [h.1, h.2, zero_pow hn0, add_zero] at this
+      exact ⟨h.1, h.2, (pow_eq_zero_iff hn0).mp this.symm⟩
+  have cop02 : IsCoprime (fp a 0) (fp a 2) :=
+    (Polynomial.isCoprime_iff_aeval_ne_zero_of_isAlgClosed K K _ _).2 fun u => by
+      simp only [Polynomial.coe_aeval_eq_eval, fp_eval]
+      by_contra h
+      push_neg at h
+      apply nocommon u
+      have := hrel u
+      rw [h.1, h.2, zero_pow hn0, zero_add] at this
+      exact ⟨h.1, (pow_eq_zero_iff hn0).mp this, h.2⟩
+  have k2 : (fp a 0).natDegree = 0 → (fp a 1).natDegree = 0 → (fp a 2).natDegree = 0 := by
+    intro h0 h1
+    have := Polynomial.natDegree_add_le (fp a 0 ^ n) (fp a 1 ^ n)
+    rw [hpoly] at this
+    simp only [Polynomial.natDegree_pow, h0, h1] at this
+    simp at this
+    omega
+  have k1 : (fp a 0).natDegree = 0 → (fp a 2).natDegree = 0 → (fp a 1).natDegree = 0 := by
+    intro h0 h2
+    have e : fp a 1 ^ n = fp a 2 ^ n - fp a 0 ^ n := by rw [← hpoly]; ring
+    have := Polynomial.natDegree_sub_le (fp a 2 ^ n) (fp a 0 ^ n)
+    rw [← e] at this
+    simp only [Polynomial.natDegree_pow, h0, h2] at this
+    simp at this
+    omega
+  have hdeg : (fp a 0).natDegree = 0 ∧ (fp a 1).natDegree = 0 ∧ (fp a 2).natDegree = 0 := by
+    by_cases h0 : fp a 0 = 0
+    · rw [h0, isCoprime_zero_left] at cop01
+      have e0 : (fp a 0).natDegree = 0 := by rw [h0]; simp
+      have e1 := Polynomial.natDegree_eq_zero_of_isUnit cop01
+      exact ⟨e0, e1, k2 e0 e1⟩
+    by_cases h1 : fp a 1 = 0
+    · rw [h1, isCoprime_zero_right] at cop01
+      have e0 := Polynomial.natDegree_eq_zero_of_isUnit cop01
+      have e1 : (fp a 1).natDegree = 0 := by rw [h1]; simp
+      exact ⟨e0, e1, k2 e0 e1⟩
+    by_cases h2 : fp a 2 = 0
+    · rw [h2, isCoprime_zero_right] at cop02
+      have e0 := Polynomial.natDegree_eq_zero_of_isUnit cop02
+      have e2 : (fp a 2).natDegree = 0 := by rw [h2]; simp
+      exact ⟨e0, k1 e0 e2, e2⟩
+    exact Polynomial.flt hn (by exact_mod_cast hn0) h0 h1 h2 cop01 hpoly
+  obtain ⟨h0, h1, h2⟩ := hdeg
+  have hall : ∀ i, (fp a i).natDegree = 0 := by
+    intro i; fin_cases i
+    · exact h0
+    · exact h1
+    · exact h2
+  obtain ⟨i, hi⟩ := hm 1 0 (Or.inl one_ne_zero)
+  rw [form_one_zero, ← fp_coeff a i] at hi
+  apply hi
+  apply Polynomial.coeff_eq_zero_of_natDegree_lt
+  rw [hall i]
+  omega
+
+end OMA_Helpers
+
+open MvPolynomial OMA.S_mo_412263 in
 theorem OMA.solution : type_of% @OMA.S_mo_412263.main := by
   intro K _ _ _
-  refine ⟨?_, fun n d hn => ⟨lf_exists_morphism d, fun a hm h => lf_fermat hn a hm h⟩⟩
-  intro m d e F hF
-  refine ⟨fun k => (lfPsi d F).coeff k, fun k => (lf_good_psi F hF).1 k, lf_liesIn_iff F hF, ?_, ?_⟩
-  · intro P hP
-    refine (Ideal.height_le_card_of_mem_minimalPrimes_span (Set.finite_range _) hP).trans ?_
-    have h2 : (Set.range fun k : Fin (d * e + 1) => (lfPsi d F).coeff k).ncard ≤ d * e + 1 := by
-      rw [← Set.image_univ]
-      exact (Set.ncard_image_le Set.finite_univ).trans (by simp [Set.ncard_univ])
-    exact_mod_cast h2
-  · intro he hlt
-    obtain ⟨a, ha, h⟩ := lf_common_zero he (fun k : Fin (d * e + 1) => (lfPsi d F).coeff k)
-      (fun k => (lf_good_psi F hF).1 k) (by simpa using hlt)
-    exact ⟨a, ha, (lf_liesIn_iff F hF a).2 h⟩
+  classical
+  refine ⟨fun m d e F hF => ?_, fun n d hn => ⟨?_, OMA_Helpers.fermat_part n d hn⟩⟩
+  · refine ⟨fun k => aeval (fun i => ∑ j : Fin (d + 1),
+      C (((k : ℕ) : K) ^ (j : ℕ)) * X (i, j)) F, fun k => ?_, fun a => ?_, fun P hP => ?_,
+      fun he hlt => ?_⟩
+    · have := hF.aeval (fun i => ∑ j : Fin (d + 1), C (((k : ℕ) : K) ^ (j : ℕ)) * X (i, j))
+        (n := 1) (fun i => IsHomogeneous.sum _ _ _ fun j _ => isHomogeneous_C_mul_X _ _)
+      simpa using this
+    · have key : ∀ k : Fin (d * e + 1), eval a (aeval (fun i => ∑ j : Fin (d + 1),
+          C (((k : ℕ) : K) ^ (j : ℕ)) * X (i, j)) F) = eval (form a ((k : ℕ) : K) 1) F := by
+        intro k
+        rw [OMA_Helpers.mv_eval_aeval]
+        refine congrArg (fun x => eval x F) ?_
+        funext i
+        simp [form, mul_comm]
+      simp only [key]
+      exact ⟨fun h k => h _ _, OMA_Helpers.liesIn_of_points hF a⟩
+    · rw [show Set.range (fun k : Fin (d * e + 1) => aeval (fun i => ∑ j : Fin (d + 1),
+          C (((k : ℕ) : K) ^ (j : ℕ)) * X (i, j)) F) = ↑(Finset.univ.image (fun k : Fin (d * e + 1) =>
+          aeval (fun i => ∑ j : Fin (d + 1), C (((k : ℕ) : K) ^ (j : ℕ)) * X (i, j)) F)) by simp] at hP
+      refine (Ideal.height_le_card_of_mem_minimalPrimes_span_finset hP).trans ?_
+      have := Finset.card_image_le (s := (Finset.univ : Finset (Fin (d * e + 1))))
+        (f := fun k : Fin (d * e + 1) => aeval (fun i => ∑ j : Fin (d + 1),
+          C (((k : ℕ) : K) ^ (j : ℕ)) * X (i, j)) F)
+      simp only [Finset.card_univ, Fintype.card_fin] at this
+      exact_mod_cast this
+    · obtain _ | m := m
+      · exfalso; nlinarith
+      obtain ⟨x, hx, hx0⟩ := OMA_Helpers.exists_zero hF he
+      have hform : ∀ s t : K, form (fun p : Fin (m + 1 + 1) × Fin (d + 1) =>
+          if p.2 = 0 then x p.1 else 0) s t = t ^ d • x := by
+        intro s t
+        funext i
+        unfold form
+        rw [Finset.sum_eq_single 0]
+        · simp [mul_comm]
+        · intro j _ hj; simp [hj]
+        · simp
+      refine ⟨fun p => if p.2 = 0 then x p.1 else 0, fun h => hx ?_, fun s t => ?_⟩
+      · funext i
+        have := congrFun h (i, 0)
+        simpa using this
+      · rw [hform, OMA_Helpers.eval_smul_hom hF, hx0, mul_zero]
+  · refine ⟨fun p => if p.1 = 0 ∧ p.2 = Fin.last d then 1 else if p.1 = 1 ∧ p.2 = 0 then 1 else 0,
+      fun s t hst => ?_⟩
+    by_cases hs : s = 0
+    · refine ⟨1, ?_⟩
+      have ht : t ≠ 0 := hst.resolve_left (not_not.mpr hs)
+      unfold form
+      rw [Finset.sum_eq_single 0]
+      · simp [ht]
+      · intro j _ hj; simp [hj]
+      · simp
+    · refine ⟨0, ?_⟩
+      unfold form
+      rw [Finset.sum_eq_single (Fin.last d)]
+      · simp [hs]
+      · intro j _ hj; simp [hj]
+      · simp

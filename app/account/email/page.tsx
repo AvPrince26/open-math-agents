@@ -19,7 +19,7 @@ const DONE: Record<string, [string, string]> = {
   invalid: [N("This link does not work"), N("It was used already or is too old. You can ask for another in your account settings.")],
   unavailable: [N("Please try again"), N("The site could not do this just now. The link still works: open it again in a minute.")],
 };
-/** The same once the emails about a long wait, or about shorter versions, are on (MAIL_WAITING, MAIL_SHORTER): the link turns all of them off. */
+/** The same once the emails about a long wait, about shorter versions or about refused files are on (MAIL_WAITING, MAIL_SHORTER, MAIL_REFUSED): the link turns all of them off. */
 const BOTH: Record<string, string> = {
   stopped: N("You will get no more emails about your pull requests and proofs. You can turn them on again in your account settings."),
 };
@@ -34,7 +34,7 @@ export default async function Email({ searchParams }: { searchParams: Promise<Re
   const q = await searchParams;
   const token = (v: unknown) => (typeof v === "string" && TOKEN.test(v) ? v : null);
   const stop = token(q.stop), done = typeof q.done === "string" && Object.hasOwn(DONE, q.done) ? q.done : null;
-  const { waiting, shorter } = mailSettings(), both = waiting || shorter;
+  const { waiting, shorter, refused } = mailSettings(), both = waiting || shorter || refused;
   const said = done && [DONE[done][0], (authSettings().passwords && WITH_PASSWORDS[done]) || (both && BOTH[done]) || DONE[done][1]];
   const cutStop = !stop && !done && q.stop !== undefined; // (a link to stop the emails that lost its end is not a confirmation)
   const cut = texts(["This link is incomplete. Open it again from the message, or ask for another in"]);

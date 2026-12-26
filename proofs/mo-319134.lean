@@ -1,142 +1,82 @@
 import OMAStatements.S_mo_319134
 
-open scoped Topology
-
 theorem key {G : Type*} [Group G] [TopologicalSpace G] [IsTopologicalGroup G] [CompactSpace G]
-    {M : Type*} [AddCommGroup M] [DistribMulAction G M]
+    {M : Type*} [AddCommGroup M] (n : ℕ) (f : (Fin (n + 2) → G) → M) (σ : G → M →+ M)
     (P : Subgroup G → Prop) (Ptop : P ⊤) (Pinf : ∀ a b, P a → P b → P (a ⊓ b))
-    (n : ℕ) (f : (Fin (n + 2) → G) → M)
-    (eq : ∀ g h, f (fun i => g * h i) = g • f h)
-    (lc : ∀ h : Fin (n + 2) → G, ∃ N : Subgroup G, P N ∧ N.Normal ∧ IsOpen (N : Set G) ∧ ∀ u : Fin (n + 2) → G, (∀ i, u i ∈ N) → f (fun i => h i * u i) = f h)
+    (eq : ∀ g h, f ((g * ·) ∘ h) = σ g (f h))
+    (lc : ∀ h : Fin (n + 2) → G, ∃ N, P N ∧ IsOpen (N : Set G) ∧ ∀ u, (∀ i, u i ∈ N) → f (h * u) = f h)
     (coc : ∀ h : Fin (n + 3) → G, ∑ i : Fin (n + 3), (-1 : ℤ) ^ i.val • f (i.removeNth h) = 0) :
-    ∃ N : Subgroup G, P N ∧ N.Normal ∧ IsOpen (N : Set G) ∧ ∃ b : (Fin (n + 1) → G) → M, 0 < Nat.card (G ⧸ N) ∧
-      (∀ g h, b (fun i => g * h i) = g • b h) ∧
-      (∀ h : Fin (n + 1) → G, ∀ u : Fin (n + 1) → G, (∀ i, u i ∈ N) → b (fun i => h i * u i) = b h) ∧
-      (∀ h : Fin (n + 2) → G, ∑ i : Fin (n + 2), (-1 : ℤ) ^ i.val • b (i.removeNth h) = Nat.card (G ⧸ N) • f h) := by
-  classical
-  choose N hP hN hO hc using lc
-  let U : (Fin (n + 2) → G) → Set (Fin (n + 2) → G) := fun h => {x | ∀ i, (h i)⁻¹ * x i ∈ N h}
-  have Uo : ∀ h, IsOpen (U h) := fun h => by
-    have : U h = ⋂ i, (fun x : Fin (n+2) → G => (h i)⁻¹ * x i) ⁻¹' (N h : Set G) := by
-      ext x; simp [U]
-    rw [this]
-    exact isOpen_iInter_of_finite fun i => (hO h).preimage (continuous_const.mul (continuous_apply i))
-  obtain ⟨t, ht⟩ := isCompact_univ.elim_finite_subcover U Uo (fun x _ => Set.mem_iUnion.mpr ⟨x, fun i => by simp⟩)
-  have big : ∀ s : Finset (Fin (n + 2) → G), ∃ W : Subgroup G, P W ∧ W.Normal ∧ IsOpen (W : Set G) ∧ ∀ h ∈ s, W ≤ N h := by
-    intro s
-    induction s using Finset.induction with
-    | empty => exact ⟨⊤, Ptop, inferInstance, by simp, by simp⟩
-    | insert a s _ ih =>
-      obtain ⟨W, w1, w2, w3, w4⟩ := ih
-      have := hN a
-      refine ⟨N a ⊓ W, Pinf _ _ (hP a) w1, inferInstance, ?_, ?_⟩
-      · rw [Subgroup.coe_inf]; exact (hO a).inter w3
-      · intro h hh
-        rcases Finset.mem_insert.mp hh with rfl | hh
-        · exact inf_le_left
-        · exact inf_le_right.trans (w4 h hh)
-  obtain ⟨W, w1, w2, w3, w4⟩ := big t
-  have inv : ∀ h u : Fin (n + 2) → G, (∀ i, u i ∈ W) → f (fun i => h i * u i) = f h := by
+    ∃ N, P N ∧ IsOpen (N : Set G) ∧ ∃ b : (Fin (n + 1) → G) → M, 0 < Nat.card (G ⧸ N) ∧
+      (∀ g h, b (fun i => g * h i) = σ g (b h)) ∧
+      (∀ h u : Fin (n + 1) → G, (∀ i, u i ∈ N) → b (h * u) = b h) ∧
+      ∀ h : Fin (n + 2) → G, ∑ i : Fin (n + 2), (-1 : ℤ) ^ i.val • b (i.removeNth h) = Nat.card (G ⧸ N) • f h := by
+  choose N hP hO hc using lc
+  obtain ⟨t, ht⟩ := isCompact_univ.elim_finite_subcover (fun h => {x : Fin (n + 2) → G | ∀ i, (h i)⁻¹ * x i ∈ N h})
+    (fun h => by
+      simp only [Set.ofPred_forall]
+      exact isOpen_iInter_of_finite fun i => (hO h).preimage (by fun_prop))
+    fun x _ => Set.mem_iUnion.2 ⟨x, by simp⟩
+  obtain ⟨w1, w3⟩ := t.inf_induction (p := fun W => P W ∧ IsOpen (W : Set G)) ⟨Ptop, isOpen_univ⟩
+    (fun a ⟨h1, h2⟩ b ⟨h3, h4⟩ => ⟨Pinf a b h1 h3, h2.inter h4⟩) fun h _ => ⟨hP h, hO h⟩
+  have inv : ∀ h u : Fin (n + 2) → G, (∀ i, u i ∈ t.inf N) → f (h * u) = f h := by
     intro h u hu
-    have := ht (Set.mem_univ h)
-    simp only [Set.mem_iUnion] at this
-    obtain ⟨a, ha, hx⟩ := this
-    have e1 := hc a (fun i => (a i)⁻¹ * h i) hx
-    have e2 := hc a (fun i => (a i)⁻¹ * h i * u i) (fun i => mul_mem (hx i) (w4 a ha (hu i)))
-    simp only [mul_assoc, mul_inv_cancel_left] at e1 e2
-    rw [e1, e2]
-  have : Finite (G ⧸ W) := Subgroup.quotient_finite_of_isOpen W w3
-  have : Fintype (G ⧸ W) := Fintype.ofFinite _
-  let b : (Fin (n + 1) → G) → M := fun h => ∑ q : G ⧸ W, f (Fin.cons q.out h)
-  have rep : ∀ (x y : G) (h : Fin (n+1) → G), (QuotientGroup.mk x : G ⧸ W) = QuotientGroup.mk y → f (Fin.cons x h) = f (Fin.cons y h) := by
+    obtain ⟨a, ha, hx⟩ := Set.mem_iUnion₂.1 (@ht h trivial)
+    simpa [mul_assoc] using (hc a (a⁻¹ * h * u) fun i => mul_mem (hx i) (Finset.inf_le (f := N) ha (hu i))).trans
+      (hc a (a⁻¹ * h) hx).symm
+  have := @Fintype.ofFinite _ (Subgroup.quotient_finite_of_isOpen _ w3)
+  let b : (Fin (n + 1) → G) → M := fun h => ∑ q : G ⧸ t.inf N, f (Fin.cons q.out h)
+  have rep : ∀ (x y : G) (h : Fin (n + 1) → G), (x : G ⧸ t.inf N) = y → f (Fin.cons x h) = f (Fin.cons y h) := by
     intro x y h e
-    rw [QuotientGroup.eq] at e
-    have := inv (Fin.cons x h) (Fin.cons (x⁻¹ * y) (fun _ => 1)) (fun i => by
-      cases i using Fin.cases
-      · simpa using e
-      · simp)
-    rw [← this]
+    rw [← inv _ (Fin.cons (x⁻¹ * y) 1) (Fin.forall_fin_succ.2 ⟨QuotientGroup.eq.1 e, fun _ => one_mem _⟩)]
     congr 1
     funext i
     cases i using Fin.cases <;> simp
-  refine ⟨W, w1, w2, w3, b, Nat.card_pos, ?_, ?_, ?_⟩
-  · intro g h
-    simp only [b]
-    rw [Finset.smul_sum]
+  refine ⟨_, w1, w3, b, Nat.card_pos, fun g h => ?_, fun h u hu => Finset.sum_congr rfl fun q _ => ?_, fun h => ?_⟩
+  · simp only [b, map_sum]
     symm
-    refine Fintype.sum_equiv (MulAction.toPerm (QuotientGroup.mk g : G ⧸ W)) _ _ (fun q => ?_)
-    rw [← eq]
-    have e : (fun i => g * (Fin.cons q.out h : Fin (n+2) → G) i) = Fin.cons (g * q.out) (fun i => g * h i) := by
-      funext i
-      cases i using Fin.cases <;> simp
-    rw [e]
+    refine Fintype.sum_equiv (MulAction.toPerm g) _ _ fun q => ?_
+    rw [← eq, Fin.comp_cons]
     apply rep
-    rw [QuotientGroup.out_eq', MulAction.toPerm_apply, smul_eq_mul, QuotientGroup.mk_mul, QuotientGroup.out_eq']
-  · intro h u hu
-    refine Finset.sum_congr rfl (fun q _ => ?_)
-    have := inv (Fin.cons q.out h) (Fin.cons 1 u) (fun i => by
-      cases i using Fin.cases
-      · simp
-      · simpa using hu _)
-    rw [← this]
+    rw [QuotientGroup.out_eq']
+    exact MulAction.Quotient.mk_smul_out _ g q
+  · rw [← inv (Fin.cons q.out h) (Fin.cons 1 u) (Fin.forall_fin_succ.2 ⟨one_mem _, hu⟩)]
     congr 1
     funext i
     cases i using Fin.cases <;> simp
-  · intro h
-    have step : ∀ x : G, f h = ∑ j : Fin (n+2), (-1 : ℤ) ^ j.val • f (Fin.cons x (j.removeNth h)) := by
+  · have step : ∀ x : G, f h = ∑ j : Fin (n + 2), (-1 : ℤ) ^ j.val • f (Fin.cons x (j.removeNth h)) := by
       intro x
       have := coc (Fin.cons x h)
       rw [Fin.sum_univ_succ] at this
-      have e0 : (0 : Fin (n+3)).removeNth (Fin.cons x h : Fin (n+3) → G) = h := by
-        funext i; simp [Fin.removeNth]
-      have es : ∀ j : Fin (n+2), (j.succ).removeNth (Fin.cons x h : Fin (n+3) → G) = Fin.cons x (j.removeNth h) := by
-        intro j
-        funext i
-        cases i using Fin.cases <;> simp [Fin.removeNth, Fin.succ_succAbove_succ]
-      simp only [e0, es, Fin.val_zero, pow_zero, one_smul, Fin.val_succ, pow_succ, mul_neg, mul_one, neg_smul, Finset.sum_neg_distrib] at this
-      exact add_neg_eq_zero.mp this
+      simp [pow_succ, ← Fin.cons_comp_succ_succAbove, add_neg_eq_zero] at this ⊢
+      exact this
     simp only [b, Finset.smul_sum]
-    rw [Finset.sum_comm, Finset.sum_congr rfl (fun (q : G ⧸ W) _ => (step q.out).symm), Finset.sum_const, Finset.card_univ, Nat.card_eq_fintype_card]
+    rw [Finset.sum_comm]
+    simp [← step]
 
 theorem OMA.solution : type_of% @OMA.S_mo_319134.main := by
   intro G _ _ _ _ _ M _ _ isCocycle isCochain
   refine (and_iff_left_of_imp fun gen => ⟨?_, ?_⟩).2 fun n f hf => ?_
-  · obtain ⟨N, -, hN, hO, b, hk, b1, b2, b3⟩ := key (fun _ => True) trivial (fun _ _ _ _ => trivial) n f hf.1
-      (fun h => (hf.2.1 h).imp fun N a => ⟨trivial, a⟩) hf.2.2
+  · obtain ⟨N, hN, hO, b, hk, b1, b2, b3⟩ := key n f (DistribSMul.toAddMonoidHom M) Subgroup.Normal inferInstance
+      (fun _ _ _ _ => inferInstance) hf.1 hf.2.1 hf.2.2
     exact ⟨_, b, hk, ⟨b1, fun h => ⟨N, hN, hO, b2 h⟩⟩, b3⟩
   · intro div n f hf
     obtain ⟨k, b, hk, hb, e⟩ := gen n f hf
     choose d hd hu using fun m => div k hk m
-    let D : M →+ M := AddMonoidHom.mk' d (fun x y => (hu (x+y) (d x + d y) (by simp only [smul_add, hd])).symm)
-    have Dg : ∀ (g : G) (m : M), D (g • m) = g • D m := fun g m =>
-      (hu (g • m) (g • d m) (by simp only [← smul_comm g k, hd])).symm
-    refine ⟨fun h => D (b h), ⟨fun g h => ?_, fun h => ?_⟩, fun h => ?_⟩
-    · show D (b _) = g • D (b h)
-      rw [hb.1, Dg]
+    let D : M →+ M := AddMonoidHom.mk' d fun x y => (hu _ _ (by simp only [smul_add, hd])).symm
+    refine ⟨fun h => D (b h), ⟨fun g h => (congrArg D (hb.1 g h)).trans
+      (hu (g • b h) (g • d (b h)) (by simp only [← smul_comm g k, hd])).symm, fun h => ?_⟩, fun h => ?_⟩
     · obtain ⟨N, a, c, r⟩ := hb.2 h
       exact ⟨N, a, c, fun u hu => congrArg D (r u hu)⟩
-    · simp only [← map_zsmul, ← map_sum]
-      rw [e]
-      exact (hu (k • f h) (f h) rfl).symm
+    · simp only [← map_zsmul, ← map_sum, e]
+      exact (hu _ _ rfl).symm
   · intro K _ n f eq lc coc
-    letI : DistribMulAction (SeparableClosure K ≃ₐ[K] SeparableClosure K) (Additive (SeparableClosure K)ˣ) :=
-      { smul := fun g m => Additive.ofMul (Units.map g.toRingEquiv.toRingHom.toMonoidHom (Additive.toMul m))
-        one_smul := fun _ => rfl
-        mul_smul := fun _ _ _ => rfl
-        smul_zero := fun g => map_one (Units.map g.toRingEquiv.toRingHom.toMonoidHom)
-        smul_add := fun g x y => map_mul (Units.map g.toRingEquiv.toRingHom.toMonoidHom) x.toMul y.toMul }
-    obtain ⟨N, ⟨L, hL⟩, hN, hO, b, hk, b1, b2, b3⟩ := key
-      (fun N => ∃ L : FiniteGaloisIntermediateField K (SeparableClosure K), L.fixingSubgroup ≤ N)
-      ⟨⊥, le_top⟩
-      (fun a b ⟨L1, h1⟩ ⟨L2, h2⟩ => ⟨L1 ⊔ L2, le_inf
-        ((IntermediateField.fixingSubgroup_le (le_sup_left : L1 ≤ L1 ⊔ L2)).trans h1)
-        ((IntermediateField.fixingSubgroup_le (le_sup_right : L2 ≤ L1 ⊔ L2)).trans h2)⟩)
-      n f eq
-      (fun h => (lc h).elim fun L hL => ⟨L.fixingSubgroup, ⟨L, le_rfl⟩, inferInstance, L.1.fixingSubgroup_isOpen, hL⟩)
-      coc
-    refine ⟨_, b, hk, b1, fun h => ⟨L, fun u hu => b2 h u (fun i => hL (hu i))⟩, b3, fun _ => ?_⟩
-    have : Subsingleton (SeparableClosure K ≃ₐ[K] SeparableClosure K) := ⟨fun x y => by
+    obtain ⟨N, ⟨L, hL⟩, -, b, hk, b1, b2, b3⟩ := key n f (fun g => (Units.map g.toMonoidHom).toAdditive)
+      (fun N => ∃ L : FiniteGaloisIntermediateField K _, L.fixingSubgroup ≤ N) ⟨⊥, le_top⟩
+      (fun a b ⟨L1, h1⟩ ⟨L2, h2⟩ => ⟨L1 ⊔ L2, IntermediateField.fixingSubgroup_sup.trans_le (inf_le_inf h1 h2)⟩)
+      eq (fun h => (lc h).elim fun L hL => ⟨_, ⟨L, le_rfl⟩, L.fixingSubgroup_isOpen, hL⟩) coc
+    refine ⟨_, b, hk, b1, fun h => ⟨L, fun u hu => b2 h u fun i => hL (hu i)⟩, b3, fun _ => ?_⟩
+    have : Subsingleton Gal(SeparableClosure K/K) := ⟨fun x y => by
       ext z
-      obtain ⟨w, rfl⟩ := IsSepClosed.algebraMap_surjective K (SeparableClosure K) z
+      obtain ⟨w, rfl⟩ := IsSepClosed.algebraMap_surjective K _ z
       simp⟩
-    exact Nat.card_of_subsingleton 1
+    exact Nat.card_unique (α := Quotient _)

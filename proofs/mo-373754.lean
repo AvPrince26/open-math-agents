@@ -1,5 +1,4 @@
 import OMAStatements.S_mo_373754
-import Mathlib
 open OMA.S_mo_373754
 private noncomputable def shear (t : ℝ) : E →ₗ[ℝ] E where
  toFun x := ![x 0 + t/2*x 2, x 1, Real.sqrt (1-(t/2)^2)*x 2]
@@ -20,14 +19,8 @@ private lemma bound (a b : V) : ds (p a) (p b) ≤ 3 := by
  simp only [ds,p0,p1,p2]; split_ifs <;> norm_num
 theorem OMA.solution : type_of% @OMA.S_mo_373754.main := by
  refine ⟨shear, ?_, ?_, ?_, ?_, ?_⟩
- · intro x; apply Continuous.continuousOn; apply continuous_pi; intro i; fin_cases i
-   · change Continuous (fun t : ℝ => x 0 + t/2*x 2); fun_prop
-   · exact continuous_const
-   · change Continuous (fun t : ℝ => Real.sqrt (1-(t/2)^2)*x 2); fun_prop
- · intro x; ext i; fin_cases i
-   · change x 0 + (0:ℝ)/2*x 2 = x 0; norm_num
-   · rfl
-   · change Real.sqrt (1-((0:ℝ)/2)^2)*x 2 = x 2; norm_num
+ · exact fun x => (continuous_pi fun i => by fin_cases i <;> simp [shear] <;> fun_prop).continuousOn
+ · exact fun x => by ext i; fin_cases i <;> simp [shear]
  · intro t ht
    have hn := (Real.sqrt_pos.2 (posi ht)).ne'
    constructor

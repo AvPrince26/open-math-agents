@@ -1,75 +1,69 @@
 import OMAStatements.S_mo_158533
 
 theorem OMA.solution : type_of% @OMA.S_mo_158533.main := by
-  intro E _ _ _ _ P Q hPQ hQP hfix hrange hopen d
-  have hQQ (x : E) : Q (Q x) = Q x := hfix _ (hPQ x)
-  let A : E →L[ℝ] E := P + Q
-  have hA (x : E) : A x = P x + Q x := rfl
-  have hker (x : E) (hx : A x = 0) : x = 0 := by
-    have hq := congrArg Q hx
-    rw [hA, map_add, hQP, zero_add, hQQ, map_zero] at hq
-    have hp := hx
-    rw [hA, hq, add_zero] at hp
-    exact (hfix x hp).symm.trans hq
-  have hinj : Function.Injective A := by
-    intro x y hxy
-    apply sub_eq_zero.mp
-    apply hker
-    rw [map_sub, hxy, sub_self]
-  have hsurj : Function.Surjective A := by
+  intro E _ _ _ _ P Q pq qp fix lift op d
+  have qq (x : E) := fix (Q x) (pq x)
+  have split (y : E) : ∃ x, P x + Q y = y := by
+    obtain ⟨x,h⟩ := lift (y - Q y) (by rw [map_sub, qq, sub_self])
+    exact ⟨x, by rw [h, sub_add_cancel]⟩
+  let T := P + Q
+  have sur : Function.Surjective T := by
     intro y
-    have hy : Q (y - Q y) = 0 := by rw [map_sub, hQQ, sub_self]
-    obtain ⟨x, hx⟩ := hrange _ hy
+    obtain ⟨x,h⟩ := split y
     refine ⟨x - Q x + Q y, ?_⟩
-    rw [hA, map_add, map_sub, hPQ, sub_zero, hPQ, add_zero,
-      map_add, map_sub, hQQ, sub_self, zero_add, hQQ, hx, sub_add_cancel]
-  let e : E ≃ₗ[ℝ] E := LinearEquiv.ofBijective A.toLinearMap ⟨hinj, hsurj⟩
-  have he (x : E) : e x = A x := rfl
-  have hcont : Continuous e.symm := by
-    apply continuous_def.2
+    change P (x - Q x + Q y) + Q (x - Q x + Q y) = y
+    simp only [map_add, map_sub, pq, qq, sub_zero, add_zero, sub_self, zero_add]
+    exact h
+  have inj : Function.Injective T := by
+    intro x y h
+    change P x + Q x = P y + Q y at h
+    have q := congrArg Q h
+    simp only [map_add, qp, qq, zero_add] at q
+    rw [q] at h
+    have eq := fix (x - y) (by rw [map_sub, add_right_cancel h, sub_self])
+    rw [map_sub, q, sub_self] at eq
+    exact sub_eq_zero.mp eq.symm
+  let e := LinearEquiv.ofBijective T.toLinearMap ⟨inj, sur⟩
+  have ce : Continuous e.symm := by
+    apply continuous_def.mpr
     intro s hs
-    have hsets : e.symm ⁻¹' s = A '' s := by
-      ext y
-      constructor
-      · intro hy
-        exact ⟨e.symm y, hy, (he _).symm.trans (e.apply_symm_apply y)⟩
-      · rintro ⟨x, hx, rfl⟩
-        change e.symm (A x) ∈ s
-        rwa [← he, e.symm_apply_apply]
-    rw [hsets]
-    exact hopen s hs
-  let B : E →L[ℝ] E := ⟨e.symm.toLinearMap, hcont⟩
-  have hB (y : E) : B y = e.symm y := rfl
-  have hBA (x : E) : B (A x) = x := by rw [hB, ← he, e.symm_apply_apply]
-  have hBP (x : E) : B (P x) = x - Q x := by
-    have h : A (x - Q x) = P x := by
-      rw [hA, map_sub, hPQ, sub_zero, map_sub, hQQ, sub_self, add_zero]
-    rw [← h, hBA]
-  let G : E →L[ℝ] ℝ := (d - d.comp Q).comp B
-  have hG (x : E) : G (P x) = d x - d (Q x) := by
-    change d (B (P x)) - d (Q (B (P x))) = _
-    rw [hBP, map_sub Q, hQQ, sub_self, map_zero, sub_zero, map_sub]
-  have hnorm (x : E) (hx : P x = 0) : G x = 0 := by
-    have h : A x = x := by rw [hA, hx, zero_add, hfix x hx]
-    have hBx := hBA x
-    rw [h] at hBx
-    change d (B x) - d (Q (B x)) = 0
-    rw [hBx, hfix x hx, sub_self]
+    have pre : e.symm ⁻¹' s = T '' s := by
+      ext x
+      exact ⟨fun hx => ⟨e.symm x, hx, e.apply_symm_apply x⟩, by
+        rintro ⟨z,hz,rfl⟩
+        change e.symm (e z) ∈ s
+        simpa using hz⟩
+    rw [pre]
+    exact op s hs
+  let R : E →L[ℝ] E := ⟨e.symm.toLinearMap, ce⟩
+  have rp (x : E) : R (P x) = x - Q x := by
+    apply inj
+    rw [show T (R (P x)) = P x from e.apply_symm_apply _]
+    simp [T, pq, qq]
+  have rq (x : E) (hx : P x = 0) : R x = x := by
+    apply inj
+    rw [show T (R x) = x from e.apply_symm_apply _]
+    simp [T, hx, fix x hx]
+  have sol (c : E →L[ℝ] ℝ) (hc : ∀ x, P x = 0 → d x = c x) :
+      ∀ x, ((d - c).comp R) (P x) = d x - c x := by
+    intro x
+    simp only [ContinuousLinearMap.comp_apply, rp, map_sub,
+      ContinuousLinearMap.sub_apply, hc (Q x) (pq x), sub_self, sub_zero]
   constructor
-  · refine ⟨G, ⟨hG, hnorm⟩, ?_⟩
-    intro F hF
-    ext y
-    obtain ⟨x, rfl⟩ := hsurj y
-    rw [hA, map_add, map_add, hF.1, hG, hF.2 _ (hPQ x), hnorm _ (hPQ x)]
+  · refine ⟨(d - d.comp Q).comp R, ⟨sol _ ?_, ?_⟩, ?_⟩
+    · intro x hx
+      simp [fix x hx]
+    · intro x hx
+      simp [rq x hx, fix x hx]
+    · rintro G ⟨gp,gk⟩
+      ext y
+      obtain ⟨x,h⟩ := split y
+      conv_lhs => rw [← h, map_add, gp, gk _ (pq y), add_zero]
+      conv_rhs => rw [← h, map_add]
+      rw [sol (d.comp Q) (by intro z hz; simp [fix z hz])]
+      simp [rq _ (pq y), qq]
   · intro c
     constructor
-    · rintro ⟨F, hF⟩ x hx
-      have h := hF x
-      rw [hx, map_zero] at h
-      exact sub_eq_zero.mp h.symm
-    · intro hc
-      refine ⟨(d - c).comp B, ?_⟩
-      intro x
-      change d (B (P x)) - c (B (P x)) = _
-      rw [hBP, map_sub, map_sub, hc _ (hPQ x)]
-      ring
+    · rintro ⟨G,h⟩ x hx
+      exact sub_eq_zero.mp (by rw [← h, hx, map_zero])
+    · exact fun hc => ⟨_, sol c hc⟩

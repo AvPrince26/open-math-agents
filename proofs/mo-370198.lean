@@ -1,148 +1,116 @@
 import OMAStatements.S_mo_370198
 
+noncomputable section
 open TopCat TopologicalSpace CategoryTheory Opposite AlgebraicGeometry
-open OMA.S_mo_370198
+namespace OMA.S_mo_370198
 
-namespace OMA.P_mo_370198
+private lemma natural {Y : Scheme} {E F : Y.Modules} (a : E ⟶ F)
+    {W U : Y.Opens} (i : W ≤ U) (t : Γ(E, U)) :
+    F.presheaf.map (homOfLE i).op ((a.app U).hom t) =
+      (a.app W).hom (E.presheaf.map (homOfLE i).op t) := by
+  exact ConcreteCategory.congr_hom (a.mapPresheaf.naturality (homOfLE i).op).symm t
 
-lemma zero_off {Y : Scheme} (T : Y.Modules) (y : Y)
-    (hoff : ∀ p : Y, p ≠ y → Subsingleton (T.presheaf.stalk p))
-    {V : Y.Opens} (hV : y ∉ V) (t : Γ(T, V)) : t = 0 := by
-  apply Presheaf.section_ext ⟨T.presheaf, T.isSheaf⟩
-  intro p hp
-  letI := hoff p (fun e => hV (e ▸ hp))
-  exact Subsingleton.elim _ _
+private lemma lastPower {R M : Type*} [CommRing R] [AddCommGroup M] [Module R M]
+    (s : R) (t : M) (ht : t ≠ 0) (n : ℕ) (hn : s ^ n • t = 0) :
+    ∃ k : ℕ, s ^ k • t ≠ 0 ∧ s • (s ^ k • t) = 0 := by
+  induction n with
+  | zero => simp [ht] at hn
+  | succ n ih =>
+    by_cases h : s ^ n • t = 0
+    · exact ih h
+    · exact ⟨n, h, by rw [← mul_smul, ← pow_succ']; exact hn⟩
 
-lemma extend_section {Y : Scheme} (T : Y.Modules) (y : Y)
-    (hc : IsClosed ({y} : Set Y))
-    (hoff : ∀ p : Y, p ≠ y → Subsingleton (T.presheaf.stalk p))
-    {V : Y.Opens} (hy : y ∈ V) (t : Γ(T, V)) :
-    ∃ q : Γ(T, (⊤ : Y.Opens)), T.presheaf.map (homOfLE (le_top : V ≤ ⊤)).op q = t := by
-  classical
-  let C : Y.Opens := ⟨({y} : Set Y)ᶜ, hc.isOpen_compl⟩
-  let W : Bool → Y.Opens := fun b => bif b then C else V
-  let f : (b : Bool) → Γ(T, W b)
-    | false => t
-    | true => 0
-  have cover : (⊤ : Y.Opens) ≤ iSup W := by
-    intro p _
-    rw [Opens.mem_iSup]
-    by_cases hp : p = y
-    · exact ⟨false, hp.symm ▸ hy⟩
-    · exact ⟨true, hp⟩
-  have compat : Presheaf.IsCompatible T.presheaf W f := by
+private lemma extendZero {Y : Scheme} (F : Y.Modules) (U V : Y.Opens)
+    (cover : U ⊔ V = ⊤) (z : Γ(F, U))
+    (hz : ∀ (W : Y.Opens) (i : W ≤ U), W ≤ V →
+      F.presheaf.map (homOfLE i).op z = 0) :
+    ∃ w : Γ(F, ⊤), F.presheaf.map (homOfLE (show U ≤ ⊤ from le_top)).op w = z ∧
+      F.presheaf.map (homOfLE (show V ≤ ⊤ from le_top)).op w = 0 := by
+  let H : TopCat.Sheaf Ab Y.toTopCat := ⟨F.presheaf, F.isSheaf⟩
+  let C : Bool → Y.Opens := fun b => cond b U V
+  let v : (b : Bool) → Γ(F, C b) := fun b => match b with
+    | true => z
+    | false => 0
+  have cv : ⊤ ≤ iSup C := cover ▸ (show U ⊔ V ≤ iSup C from
+    sup_le (le_iSup C true) (le_iSup C false))
+  have compat : TopCat.Presheaf.IsCompatible F.presheaf C v := by
     intro i j
     cases i <;> cases j
-    · congr 1
-    · have h : y ∉ W false ⊓ W true := fun hy' => hy'.2 rfl
-      exact (zero_off T y hoff h _).trans (zero_off T y hoff h _).symm
-    · have h : y ∉ W true ⊓ W false := fun hy' => hy'.1 rfl
-      exact (zero_off T y hoff h _).trans (zero_off T y hoff h _).symm
-    · congr 1
-  obtain ⟨q, hq, _⟩ :=
-    Sheaf.existsUnique_gluing' (⟨T.presheaf, T.isSheaf⟩ : Sheaf Ab Y)
-      W ⊤ (fun _ => homOfLE le_top) cover f compat
-  exact ⟨q, hq false⟩
+    · rfl
+    · exact (map_zero _).trans (hz (V ⊓ U) inf_le_right inf_le_left).symm
+    · exact (hz (U ⊓ V) inf_le_left inf_le_right).trans (map_zero _).symm
+    · rfl
+  obtain ⟨w, hw, _⟩ := H.existsUnique_gluing' C ⊤ (fun _ => homOfLE le_top) cv v compat
+  exact ⟨w, hw true, hw false⟩
 
-lemma restrict_app {Y : Scheme} {M N : Y.Modules} (f : M ⟶ N)
-    {V W : Y.Opens} (i : V ⟶ W) (x : Γ(M, W)) :
-    N.presheaf.map i.op ((f.app W).hom x) =
-      (f.app V).hom (M.presheaf.map i.op x) :=
-  (f.mapPresheaf.naturality_apply i.op x).symm
-
-end OMA.P_mo_370198
-
-open OMA.P_mo_370198
+end OMA.S_mo_370198
+open OMA.S_mo_370198
 
 theorem OMA.solution : type_of% @OMA.S_mo_370198.main := by
-  classical
-  intro Y E F G a d y hc U hu hy s hs ha frame hd hq T j hj ht hoff hinj
-  obtain ⟨v, hv⟩ := exists_ne (0 : T.presheaf.stalk y)
-  obtain ⟨V, hVU, hyV, t, htv⟩ := T.presheaf.exists_le_germ_eq v hy
-  obtain ⟨q, hqV⟩ := extend_section T y hc hoff hyV t
-  let x : Γ(T, U) := T.presheaf.map (homOfLE le_top).op q
-  have hx : x ≠ 0 := by
-    intro hx0
-    apply hv
-    calc
-      v = T.presheaf.germ V y hyV t := htv.symm
-      _ = T.presheaf.germ ⊤ y (by simp) q := by
-        rw [← hqV]
-        exact T.presheaf.germ_res_apply (homOfLE (le_top : V ≤ ⊤)) y hyV q
-      _ = T.presheaf.germ U y hy x :=
-        (T.presheaf.germ_res_apply (homOfLE (le_top : U ≤ ⊤)) y hy q).symm
-      _ = 0 := by
-        rw [hx0]
-        exact map_zero (T.presheaf.germ U y hy).hom
-  let z : Γ(F, U) := (a.app U).hom ((j.app U).hom x)
-  let i : Y.basicOpen s ⟶ U := homOfLE (Y.basicOpen_le s)
-  have hz : F.presheaf.map i.op z = 0 := by
-    dsimp [z]
-    rw [restrict_app, restrict_app, zero_off T y hoff hs (T.presheaf.map i.op x)]
-    simp
-  obtain ⟨e, he⟩ := hq s
-  have hloc : LocalizedModule.mkLinearMap (Submonoid.powers s) Γ(F, U) z = 0 := by
-    rw [← he z]
-    change e (F.presheaf.map i.op z) = 0
-    rw [hz, map_zero]
-  obtain ⟨r, hr⟩ :=
-    (IsLocalizedModule.eq_zero_iff (Submonoid.powers s)
-      (LocalizedModule.mkLinearMap (Submonoid.powers s) Γ(F, U))).mp hloc
-  obtain ⟨n, hn⟩ := (Submonoid.mem_powers_iff _ _).mp r.property
-  have hzpow : s ^ n • x = 0 := by
-    apply hj
-    apply ha
-    change a.app U (j.app U (s ^ n • x)) = a.app U (j.app U 0)
-    rw [Scheme.Modules.Hom.app_smul, Scheme.Modules.Hom.app_smul]
-    change s ^ n • z = (a.app U).hom ((j.app U).hom 0)
-    rw [map_zero, map_zero, hn]
-    exact hr
-  have hw : ∃ w : Γ(T, U), w ≠ 0 ∧ s • w = 0 := by
-    clear hz hloc hr hn
-    induction n with
-    | zero => exact False.elim (hx (by simpa using hzpow))
-    | succ n ih =>
-      by_cases h : s ^ n • x = 0
-      · exact ih h
-      · exact ⟨s ^ n • x, h, by rwa [smul_smul, ← pow_succ']⟩
-  obtain ⟨w, hw, hsw⟩ := hw
-  obtain ⟨b, hb⟩ := extend_section T y hc hoff hy w
-  let D := j ≫ a ≫ d
-  have hD : (D.app ⊤).hom b = 0 := by
-    apply Presheaf.section_ext ⟨G.presheaf, G.isSheaf⟩
+  intro Y E F G a d y hc U _hu hy s hs ha frame hd hq T j hj ht hoff
+  let V : Y.Opens := ⟨{y}ᶜ, hc.isOpen_compl⟩
+  have cover (W : Y.Opens) (h : y ∈ W) : W ⊔ V = ⊤ := by
+    apply top_unique
+    intro p _
+    by_cases hp : p = y
+    · exact Or.inl (hp.symm ▸ h)
+    · exact Or.inr hp
+  have away (W : Y.Opens) (h : y ∉ W) (z : Γ(T, W)) : z = 0 := by
+    apply TopCat.Presheaf.section_ext (⟨T.presheaf, T.isSheaf⟩ : TopCat.Sheaf Ab Y.toTopCat) W z 0
     intro p hp
-    by_cases hpU : p ∈ U
-    · apply G.presheaf.germ_ext U hpU (homOfLE le_top) (homOfLE le_top)
-      change G.presheaf.map (homOfLE (le_top : U ≤ ⊤)).op ((D.app ⊤).hom b) = _
-      rw [restrict_app, hb]
-      have hdw : (d.app U).hom ((a.app U).hom ((j.app U).hom w)) = 0 := by
-        apply frame.injective
-        rw [hd, map_zero]
-        change s • a.app U (j.app U w) = 0
-        rw [← Scheme.Modules.Hom.app_smul, ← Scheme.Modules.Hom.app_smul]
-        change (a.app U).hom ((j.app U).hom (s • w)) = 0
-        rw [hsw, map_zero, map_zero]
-      change (d.app U).hom ((a.app U).hom ((j.app U).hom w)) =
-        (G.presheaf.map (homOfLE (le_top : U ≤ ⊤)).op).hom 0
-      rw [hdw, map_zero]
-    · let C : Y.Opens := ⟨({y} : Set Y)ᶜ, hc.isOpen_compl⟩
-      have hpC : p ∈ C := fun h => hpU ((show p = y from h).symm ▸ hy)
-      apply G.presheaf.germ_ext C hpC (homOfLE le_top) (homOfLE le_top)
-      change G.presheaf.map (homOfLE (le_top : C ≤ ⊤)).op ((D.app ⊤).hom b) =
-        (G.presheaf.map (homOfLE (le_top : C ≤ ⊤)).op).hom 0
-      rw [restrict_app, zero_off T y hoff (show y ∉ C from fun h => h rfl)
-        (T.presheaf.map (homOfLE (le_top : C ≤ ⊤)).op b)]
-      rw [map_zero, map_zero]
-  have hglobal : (d.app ⊤).hom ((a.app ⊤).hom ((j.app ⊤).hom b)) = (d.app ⊤).hom 0 := by
-    rw [map_zero]
-    exact hD
-  have hlocal : F.presheaf.map (homOfLE (le_top : U ≤ ⊤)).op
-      ((a.app ⊤).hom ((j.app ⊤).hom b)) = 0 := by
-    rw [hinj hglobal]
-    exact map_zero (F.presheaf.map _).hom
-  rw [restrict_app, restrict_app, hb] at hlocal
-  apply hw
-  apply hj
-  apply ha
-  rw [map_zero, map_zero]
-  exact hlocal
+    exact (hoff p (fun e => h (e ▸ hp))).elim _ _
+  obtain ⟨g, hg⟩ := exists_ne (0 : T.presheaf.stalk y)
+  obtain ⟨B, hb, b, hbg⟩ := T.presheaf.exists_germ_eq g
+  obtain ⟨q, hqB, _⟩ := extendZero T B V (cover B hb) b
+    (fun W _ i => away W (fun h => (i h) rfl) _)
+  let u : Γ(T, U) := T.presheaf.map (homOfLE (show U ≤ ⊤ from le_top)).op q
+  have ug : T.presheaf.germ U y hy u = g := by
+    unfold u
+    rw [T.presheaf.germ_res_apply, ← T.presheaf.germ_res_apply
+      (homOfLE (show B ≤ ⊤ from le_top)) y hb q, hqB, hbg]
+  have un : u ≠ 0 := by
+    intro h
+    rw [h, map_zero] at ug
+    exact hg ug.symm
+  let t := (j.app U).hom u
+  have tn : t ≠ 0 := fun h => un (hj (h.trans (map_zero _).symm))
+  have supp (W : Y.Opens) (i : W ≤ U) (h : y ∉ W) :
+      E.presheaf.map (homOfLE i).op t = 0 := by
+    unfold t
+    rw [natural j i u, away W h (T.presheaf.map (homOfLE i).op u), map_zero]
+  let x := (a.app U).hom t
+  have hx : x ≠ 0 := fun h => tn (ha (h.trans (map_zero _).symm))
+  have vanish (W : Y.Opens) (i : W ≤ U) (h : y ∉ W) :
+      F.presheaf.map (homOfLE i).op x = 0 := by
+    rw [show x = _ from rfl, natural a i t, supp W i h, map_zero]
+  obtain ⟨e, he⟩ := hq s
+  have hl := (he x).symm
+  rw [vanish _ _ hs, map_zero] at hl
+  obtain ⟨⟨r, hr⟩, hkill⟩ := (IsLocalizedModule.eq_zero_iff (Submonoid.powers s) _).mp hl
+  obtain ⟨n, rfl⟩ := (Submonoid.mem_powers_iff _ _).mp hr
+  obtain ⟨k, hk, hk'⟩ := lastPower s x hx n hkill
+  have cv := cover U hy
+  obtain ⟨w, hw, hv⟩ := extendZero F U V cv (s ^ k • x) (by
+    intro W i j
+    rw [F.map_smul, vanish W i (fun h => (j h) rfl), smul_zero])
+  have dz : (d.app U).hom (s ^ k • x) = 0 :=
+    frame.injective (by rw [hd, hk', map_zero])
+  have dw : (d.app ⊤).hom w = 0 := by
+    let H : TopCat.Sheaf Ab Y.toTopCat := ⟨G.presheaf, G.isSheaf⟩
+    let C : Bool → Y.Opens := fun b => cond b U V
+    have hC : ⊤ ≤ iSup C := cv ▸ (show U ⊔ V ≤ iSup C from
+      sup_le (le_iSup C true) (le_iSup C false))
+    apply H.eq_of_locally_eq' C ⊤ (fun _ => homOfLE le_top) hC
+    intro b
+    change G.presheaf.map (homOfLE (show C b ≤ ⊤ from le_top)).op ((d.app ⊤).hom w) =
+      G.presheaf.map (homOfLE (show C b ≤ ⊤ from le_top)).op 0
+    rw [natural, map_zero]
+    cases b
+    · change (d.app V).hom _ = 0
+      rw [hv, map_zero]
+    · change (d.app U).hom _ = 0
+      rw [hw, dz]
+  intro inj
+  have wz := inj (dw.trans (map_zero _).symm)
+  rw [wz, map_zero] at hw
+  exact hk hw.symm

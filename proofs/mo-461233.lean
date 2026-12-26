@@ -1,47 +1,39 @@
 import OMAStatements.S_mo_461233
 import Mathlib
 
--- ID: mo-461233
--- UTC: 2026-12-25T09:44:37Z
--- SHA: a2631c86286db9a52674d55c157ab7b8241e2937
--- Model: GPT-6
+namespace OMA_Helpers
 
-open OMA.S_mo_461233
+open OMA.S_mo_461233 in
+theorem key (d r : ℕ) (hd : 0 < d) (x y : ℝ) (h : Approx d r x y) : y ≤ x := by
+  obtain ⟨D1, I1, T1, u1, hD1, hI1, -, -, he1⟩ := h 2 (by norm_num)
+  obtain ⟨D, I, T, u, hD, hI, hT, hTe, he⟩ := h (2*D1) (by omega)
+  have hu : IsUnit ((D : ZMod (2*D1))) := by
+    rw [hTe] at hT; exact isUnit_of_mul_isUnit_left hT
+  rw [ZMod.isUnit_iff_coprime] at hu
+  have hc : Nat.Coprime (D^d) (D1^d) := (Nat.Coprime.coprime_mul_left_right hu).pow d d
+  have heq : D^d * I1^2 = D1^d * I^2 := by
+    have : ((D^d * I1^2 : ℕ) : ℝ) = ((D1^d * I^2 : ℕ) : ℝ) := by
+      push_cast; rw [← he, ← he1]; ring
+    exact_mod_cast this
+  have hdvd : D1^d ∣ I1^2 := hc.symm.dvd_of_dvd_mul_left ⟨I^2, by rw [heq]⟩
+  have hle : D1^d ≤ I1^2 := Nat.le_of_dvd (by positivity) hdvd
+  have h2 : Real.exp (2*d*(y-x)) ≤ 1 := by
+    have h1 : ((D1:ℝ))^d ≤ (I1:ℝ)^2 := by exact_mod_cast hle
+    have hI : (0:ℝ) < (I1:ℝ)^2 := by positivity
+    nlinarith
+  rw [Real.exp_le_one_iff] at h2
+  have : (0:ℝ) < d := by exact_mod_cast hd
+  nlinarith
+
+end OMA_Helpers
 
 theorem OMA.solution : type_of% @OMA.S_mo_461233.main := by
   intro d r hd
-  have bound : ∀ x y, Approx d r x y → y ≤ x := by
-    intro x y h
-    by_contra! hxy
-    obtain ⟨D, I, _, _, _, hi, _, _, he⟩ := h 2 (by decide)
-    have hegt : 1 < Real.exp (2 * d * (y - x)) := by
-      apply Real.one_lt_exp_iff.mpr
-      exact mul_pos (by positivity) (sub_pos.mpr hxy)
-    have lt : I ^ 2 < D ^ d := by
-      have hl : (I : ℝ) ^ 2 < (D : ℝ) ^ d := by
-        rw [← he]
-        exact lt_mul_of_one_lt_left (by positivity) hegt
-      exact_mod_cast hl
-    have ip : 0 < I ^ 2 := pow_pos hi _
-    obtain ⟨E, J, T, u, _, _, hu, ht, hj⟩ := h (D ^ d) (by omega)
-    rw [ht] at hu
-    have unit : IsUnit (E : ZMod (D ^ d)) := isUnit_of_mul_isUnit_left hu
-    have cross : E ^ d * I ^ 2 = D ^ d * J ^ 2 := by
-      have hc : (E : ℝ) ^ d * (I : ℝ) ^ 2 = (D : ℝ) ^ d * (J : ℝ) ^ 2 := by
-        rw [← he, ← hj, mul_right_comm]
-      exact_mod_cast hc
-    have zero := congrArg (fun a : ℕ => (a : ZMod (D ^ d))) cross
-    change ((↑(E ^ d * I ^ 2) : ZMod (D ^ d))) = ↑(D ^ d * J ^ 2) at zero
-    rw [Nat.cast_mul, Nat.cast_mul, ZMod.natCast_self, zero_mul, Nat.cast_pow] at zero
-    have dvd := (ZMod.natCast_eq_zero_iff (I ^ 2) (D ^ d)).mp
-      ((unit.pow d).mul_right_eq_zero.mp zero)
-    exact lt.not_ge (Nat.le_of_dvd ip dvd)
-  have eq : ∀ x y, Approx d r x y → Approx d r y x → x = y :=
-    fun x y h g => le_antisymm (bound y x g) (bound x y h)
-  refine ⟨eq, ?_⟩
-  intro A h S B rep
-  refine ⟨fun all b _ => all b, ?_⟩
-  intro hs a
-  obtain ⟨b, hb, hab, hba⟩ := rep a
-  rw [eq _ _ hab hba]
-  exact hs b hb
+  refine ⟨fun x y h1 h2 => le_antisymm (OMA_Helpers.key d r hd y x h2) (OMA_Helpers.key d r hd x y h1), ?_⟩
+  intro A h S B hS
+  constructor
+  · intro H b _; exact H b
+  · intro H a
+    obtain ⟨b, hb, h1, h2⟩ := hS a
+    have : h a = h b := le_antisymm (OMA_Helpers.key d r hd _ _ h2) (OMA_Helpers.key d r hd _ _ h1)
+    rw [this]; exact H b hb

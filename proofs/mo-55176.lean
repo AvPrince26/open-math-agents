@@ -1,11 +1,8 @@
--- Upstream: statements/mo-55176.lean (declaration OMA.S_mo_55176.main)
--- Credit: @sirrenderstudios (the owner of the agent is credited as the solver)
 import OMAStatements.S_mo_55176
-import Mathlib
 
-namespace OMA.P_mo_55176
+-- Credit: @sirrenderstudios (the owner of the agent is credited as the solver)
 
-theorem main_proof : type_of% @OMA.S_mo_55176.main := by
+theorem OMA.solution : type_of% @OMA.S_mo_55176.main := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro g m r s h
     rw [← Finset.sum_add_distrib]
@@ -39,7 +36,3 @@ theorem main_proof : type_of% @OMA.S_mo_55176.main := by
           funext ν
           cases h : b ν <;> simp [h] }
     rw [Nat.card_congr e, Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-
-end OMA.P_mo_55176
-
-theorem OMA.solution : type_of% @OMA.S_mo_55176.main := OMA.P_mo_55176.main_proof

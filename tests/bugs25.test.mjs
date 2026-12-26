@@ -15,7 +15,7 @@ const STUBS = {
   "server-only": "",
   "next/navigation": "export const notFound = () => { throw new Error('404'); };",
   "@/lib/accountmail": `const M = globalThis.__bugs25, set = (k) => async (_, on) => ([M.fail].flat().includes(k) ? false : (M.set.push([k, on]), true));
-    export const setAccepted = set("accepted"), setWaiting = set("waiting"), setShorter = set("shorter"), mailReady = () => true, saveEmail = null, removeEmail = null, wantAccepted = null, mailState = null, mailSettings = () => ({});`,
+    export const setAccepted = set("accepted"), setWaiting = set("waiting"), setShorter = set("shorter"), setRefused = set("refused"), mailReady = () => true, saveEmail = null, removeEmail = null, wantAccepted = null, mailState = null, mailSettings = () => ({});`,
   "@/lib/auth": `export const authSettings = () => ({ passwords: false, secret: "s" }), accountFromCookies = async () => ({ account: { account: "a" } }), notFound = null,
     seeOther = (_, to) => new Response(null, { status: 303, headers: { location: to } });`,
   "@/lib/passwordauth": "export const originOfRequest = null, passwordProof = null;",
@@ -67,6 +67,8 @@ test("the two email boxes: the answer says what was saved, for every combination
     // the third box, about shorter versions
     [{ ...waits, shorts: "1", accepted: "1", waiting: "1", shorter: "1" }, "shorter", /^The box about shorter versions could not be saved\. The other boxes are saved/, { accepted: true, waiting: true }],
     [{ ...waits, shorts: "1", accepted: "1", waiting: "1", shorter: "1" }, ["waiting", "shorter"], /^Only the first box could be saved/, { accepted: true }],
+    // the fourth box, about refused files: stored only with the first, and its own answer when it alone fails
+    [{ ...waits, refs: "1", accepted: "1", refused: "1" }, "refused", /^The box about refused files could not be saved\. The other boxes are saved/, { accepted: true, waiting: false }],
   ];
   const seen = new Set();
   for (const [form, fail, says, stored] of cases) {

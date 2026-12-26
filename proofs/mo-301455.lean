@@ -1,5 +1,6 @@
 import OMAStatements.S_mo_301455
 import Mathlib
+-- Credit: @mk1over137-source
 -- ID: mo-301455
 -- UTC: 2026-12-25T12:52:00Z
 -- SHA: d543c8eb6d2325ff48fdb3015d5413d174db0516

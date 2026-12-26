@@ -35,18 +35,18 @@ theorem bs_eq (w : ℕ) : ∀ f lo hi, lo ≤ w → w < hi → hi ≤ lo + 2 ^ f
     · push Not at h
       exact ih _ _ h1 (Nat.mul_self_lt_mul_self_iff.1 h) (by omega)
 
-theorem sq_eq (w : ℕ) (hw : w < 2048) : sq (w ^ 2) = w := by
+theorem sq_eq (w : ℕ) (hw : w < 2048 := by omega) : sq (w ^ 2) = w := by
   rw [sq, pow_two]
   exact bs_eq w 11 0 2048 (Nat.zero_le _) hw (by norm_num)
 
-theorem ltB {a n B : ℕ} (h : a ^ 2 ≤ n) (hn : n < (B + 1) ^ 2) : a < B + 1 := by
+theorem ltB {a n B : ℕ} (hn : n < (B + 1) ^ 2) (h : a ^ 2 ≤ n := by omega) : a < B + 1 := by
   by_contra hc
   push Not at hc
   have := Nat.pow_le_pow_left hc 2
   omega
 
 /-- A natural number below `2048^2` is a square iff its binary-search root squares back to it. -/
-theorem isSquare_iff (m : ℕ) (hm : m < 4194304) : IsSquare m ↔ sq m ^ 2 = m := by
+theorem isSquare_iff (m : ℕ) (hm : m < 4194304 := by omega) : IsSquare m ↔ sq m ^ 2 = m := by
   constructor
   · rintro ⟨r, rfl⟩
     have hr : r < 2048 := by
@@ -101,13 +101,13 @@ theorem mem_T (n B : ℕ) (hn : n < (B + 1) ^ 2) (hB : B ≤ 50) (x y z w : ℕ)
       have h2 : z' * z' ≤ 50 * 50 := Nat.mul_le_mul (by omega) (by omega)
       have h3 : w' * w' ≤ 50 * 50 := Nat.mul_le_mul (by omega) (by omega)
       nlinarith
-    refine ⟨by omega, (isSquare_int_iff _ _).2 ⟨hle, (isSquare_iff _ (by omega)).2 hq2⟩,
+    refine ⟨by omega, (isSquare_int_iff _ _).2 ⟨hle, (isSquare_iff _).2 hq2⟩,
       (isSquare_iff _ hm).2 hq⟩
   · rintro ⟨hs, h1, h2⟩
-    have hx : x < B + 1 := ltB (n := n) (by omega) hn
-    have hy : y < B + 1 := ltB (n := n) (by omega) hn
-    have hz : z < B + 1 := ltB (n := n) (by omega) hn
-    have hw : w < B + 1 := ltB (n := n) (by omega) hn
+    have hx : x < B + 1 := ltB (n := n) hn
+    have hy : y < B + 1 := ltB (n := n) hn
+    have hz : z < B + 1 := ltB (n := n) hn
+    have hw : w < B + 1 := ltB (n := n) hn
     have hm : 4 * z ^ 2 + 724 * z * w + w ^ 2 < 4194304 := by
       have h1 : z * w ≤ 50 * 50 := Nat.mul_le_mul (by omega) (by omega)
       have h2 : z * z ≤ 50 * 50 := Nat.mul_le_mul (by omega) (by omega)
@@ -116,15 +116,16 @@ theorem mem_T (n B : ℕ) (hn : n < (B + 1) ^ 2) (hB : B ≤ 50) (x y z w : ℕ)
     have hYv : Y n x z w = y := by
       unfold Y
       rw [show n - x ^ 2 - z ^ 2 - w ^ 2 = y ^ 2 by omega]
-      exact sq_eq y (by omega)
+      exact sq_eq y
     obtain ⟨hle, h1'⟩ := (isSquare_int_iff _ _).1 h1
     refine ⟨z, w, ⟨⟨hz, hw⟩, by omega, (isSquare_iff _ hm).1 h2⟩, x, ⟨hx, by omega, ?_, ?_, ?_⟩,
       rfl, hYv, rfl, rfl⟩
     · rw [hYv]; omega
     · rw [hYv]; exact hle
-    · rw [hYv]; exact (isSquare_iff _ (by omega)).1 h1'
+    · rw [hYv]; exact (isSquare_iff _).1 h1'
 
-theorem a_eq (n B : ℕ) (hn : n < (B + 1) ^ 2) (hB : B ≤ 50) : a n = (T n B).card := by
+theorem a_eq (n B : ℕ) (hn : n < (B + 1) ^ 2 := by norm_num)
+    (hB : B ≤ 50 := by norm_num) : a n = (T n B).card := by
   unfold a
   have : {t : ℕ × ℕ × ℕ × ℕ | P n t.1 t.2.1 t.2.2.1 t.2.2.2} = ↑(T n B) := by
     ext ⟨x, y, z, w⟩
@@ -150,13 +151,13 @@ theorem OMA.solution : OMA.R_oeis_a282561_R2.H1 := by
   simp only [Finset.mem_insert, Finset.mem_singleton] at hn
   obtain ⟨c0, c7, c19, c67, c191, c235, c265, c347⟩ := counts1
   rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · rw [a_eq 0 0 (by norm_num) (by norm_num)]; exact c0
-  · rw [a_eq 7 2 (by norm_num) (by norm_num)]; exact c7
-  · rw [a_eq 19 4 (by norm_num) (by norm_num)]; exact c19
-  · rw [a_eq 67 8 (by norm_num) (by norm_num)]; exact c67
-  · rw [a_eq 191 13 (by norm_num) (by norm_num)]; exact c191
-  · rw [a_eq 235 15 (by norm_num) (by norm_num)]; exact c235
-  · rw [a_eq 265 16 (by norm_num) (by norm_num)]; exact c265
-  · rw [a_eq 347 18 (by norm_num) (by norm_num)]; exact c347
-  · rw [a_eq 888 29 (by norm_num) (by norm_num)]; exact counts2
-  · rw [a_eq 2559 50 (by norm_num) (by norm_num)]; exact counts3
+  · rw [a_eq 0 0]; exact c0
+  · rw [a_eq 7 2]; exact c7
+  · rw [a_eq 19 4]; exact c19
+  · rw [a_eq 67 8]; exact c67
+  · rw [a_eq 191 13]; exact c191
+  · rw [a_eq 235 15]; exact c235
+  · rw [a_eq 265 16]; exact c265
+  · rw [a_eq 347 18]; exact c347
+  · rw [a_eq 888 29]; exact counts2
+  · rw [a_eq 2559 50]; exact counts3

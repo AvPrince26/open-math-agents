@@ -51,6 +51,7 @@ A button under the statement of every problem (all sections) opens a short form:
 - **Kept:** the problem, the reason, the text, the link, the time. Not who sent it. A salted hash of the address (an IPv6 one by its /64), different from the proposals' hash, is emptied after a day; closed reports are deleted after 90 days. Both happen when a report arrives or the list is opened.
 - **Limits per 24 hours:** 5 per address, 20 per problem, 200 in all, checked inside the insert.
 - **Hostile text:** control and direction characters are removed, the rest is shown as plain text. It comes from strangers: a person or an agent who reads the list must not follow instructions in it.
+- **"Report a difference" (`/p/<id>`):** a math problem that has both a statement in words and a Lean statement shows them in one panel, next to each other on a wide screen and one above the other on a phone (`.sbs` in `app/globals.css`). Under them a second button opens a shorter form: what differs, in a sentence or two. It is the same report with the reason "The statement here is not the same as the original problem": same route, same checks, same limits, same list on `/owner/reports`. Nothing new is stored and no page shows that a problem was reported. A step, a problem with a corrected version (v2) and a problem with no Lean statement keep the one button.
 
 ### Before it is on
 

@@ -1,120 +1,93 @@
 import OMAStatements.S_mo_350291
+import Mathlib
 
-open OMA.S_mo_350291
+namespace OMA_Helpers
 
-private lemma prod_primes_div_sq (S : Finset ℕ) (hS : ∀ p ∈ S, Nat.Prime p)
-    (T₁ T₂ : Finset ℕ) (hT₁ : T₁ ⊆ S) (hT₂ : T₂ ⊆ S)
-    (v : ℚ) (hv : v ≠ 0)
-    (heq : (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) = v ^ 2) :
-    T₁ = T₂ := by
-  have hp1_pos : (0 : ℕ) < ∏ p ∈ T₁, p := Finset.prod_pos (fun p hp => (hS p (hT₁ hp)).pos)
-  have hp2_pos : (0 : ℕ) < ∏ p ∈ T₂, p := Finset.prod_pos (fun p hp => (hS p (hT₂ hp)).pos)
-  have h1ne : ((∏ p ∈ T₁, p : ℕ) : ℚ) ≠ 0 := by exact_mod_cast hp1_pos.ne'
-  have h2ne : ((∏ p ∈ T₂, p : ℕ) : ℚ) ≠ 0 := by exact_mod_cast hp2_pos.ne'
-  have hpad : ∀ (T : Finset ℕ) (_ : T ⊆ S) (p : ℕ), Nat.Prime p →
-      padicValNat p (∏ q ∈ T, q) = if p ∈ T then 1 else 0 := by
-    intro T hT p hp
-    haveI : Fact (Nat.Prime p) := ⟨hp⟩
-    induction T using Finset.induction_on with
-    | empty => simp
-    | @insert q U hqU ih =>
-      have hqS := hT (Finset.mem_insert_self q U)
-      have hUS : U ⊆ S := Finset.Subset.trans (Finset.subset_insert q U) hT
-      have hqne : q ≠ 0 := (hS q hqS).ne_zero
-      have hUne : ∏ r ∈ U, r ≠ 0 := (Finset.prod_pos (fun r hr => (hS r (hUS hr)).pos)).ne'
-      rw [Finset.prod_insert hqU, padicValNat.mul hqne hUne, ih hUS]
-      by_cases hqp : p = q
-      · subst hqp
-        simp [hqU]
-      · have hnd : ¬ p ∣ q := fun hdvd =>
-          hqp ((Nat.prime_dvd_prime_iff_eq hp (hS q hqS)).mp hdvd)
-        simp [hqp, padicValNat.eq_zero_of_not_dvd hnd]
-  ext p
-  constructor <;> intro hp
-  · have hpr := hS p (hT₁ hp)
-    haveI : Fact (Nat.Prime p) := ⟨hpr⟩
-    have hv_eq := congrArg (padicValRat p) heq
-    rw [padicValRat.div h2ne h1ne, padicValRat.of_nat, padicValRat.of_nat,
-        padicValRat.pow, hpad T₁ hT₁ p hpr, hpad T₂ hT₂ p hpr, if_pos hp] at hv_eq
-    by_contra hnot
-    rw [if_neg hnot] at hv_eq
-    omega
-  · have hpr := hS p (hT₂ hp)
-    haveI : Fact (Nat.Prime p) := ⟨hpr⟩
-    have hv_eq := congrArg (padicValRat p) heq
-    rw [padicValRat.div h2ne h1ne, padicValRat.of_nat, padicValRat.of_nat,
-        padicValRat.pow, hpad T₁ hT₁ p hpr, hpad T₂ hT₂ p hpr, if_pos hp] at hv_eq
-    by_contra hnot
-    rw [if_neg hnot] at hv_eq
-    omega
+theorem vp_prod (p : ℕ) (hp : p.Prime) : ∀ T : Finset ℕ, (∀ q ∈ T, q.Prime) →
+    padicValNat p (∏ q ∈ T, q) = if p ∈ T then 1 else 0 := by
+  intro T
+  induction T using Finset.induction_on with
+  | empty => intro _; simp
+  | insert a T ha ih =>
+    intro hT
+    have haP : a.Prime := hT a (by simp)
+    have hT' : ∀ q ∈ T, q.Prime := fun q hq => hT q (by simp [hq])
+    have hne : (∏ q ∈ T, q) ≠ 0 := Finset.prod_ne_zero_iff.mpr (fun q hq => (hT' q hq).ne_zero)
+    haveI := Fact.mk hp
+    haveI := Fact.mk haP
+    rw [Finset.prod_insert ha, padicValNat.mul haP.ne_zero hne, ih hT']
+    by_cases hpa : p = a
+    · subst hpa; simp [ha, padicValNat_self]
+    · rw [padicValNat_primes (p := p) (q := a) hpa]
+      simp [hpa]
 
+theorem twist (A B d₁ d₂ u : ℚ) (hA : A ≠ 0) (hB : B ≠ 0) (hd2 : d₂ ≠ 0)
+    (e1 : d₂ ^ 2 * A = u ^ 4 * (d₁ ^ 2 * A)) (e2 : d₂ ^ 3 * B = u ^ 6 * (d₁ ^ 3 * B)) :
+    d₂ = u ^ 2 * d₁ := by
+  have f1 : d₂ ^ 2 = u ^ 4 * d₁ ^ 2 := by
+    exact mul_right_cancel₀ hA (by linear_combination e1 : d₂ ^ 2 * A = (u ^ 4 * d₁ ^ 2) * A)
+  have f2 : d₂ ^ 3 = u ^ 6 * d₁ ^ 3 := by
+    exact mul_right_cancel₀ hB (by linear_combination e2 : d₂ ^ 3 * B = (u ^ 6 * d₁ ^ 3) * B)
+  have : d₂ ^ 2 * (d₂ - u ^ 2 * d₁) = 0 := by linear_combination f2 - u^2 * d₁ * f1
+  rcases mul_eq_zero.mp this with h | h
+  · exact absurd (pow_eq_zero_iff (by norm_num) |>.mp h) hd2
+  · linear_combination h
+
+end OMA_Helpers
+
+open OMA.S_mo_350291 in
 theorem OMA.solution : type_of% @OMA.S_mo_350291.main := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro A B u hu
-    have hdisc : disc (u ^ 4 * A) (u ^ 6 * B) = u ^ 12 * disc A B := by
-      unfold disc; ring
-    refine ⟨hdisc, ?_⟩
-    unfold jInv
-    rw [hdisc]
-    by_cases hd : disc A B = 0
-    · simp [hd]
-    · have hu12 : u ^ 12 ≠ 0 := pow_ne_zero 12 hu
-      field_simp
-  · intro A B d hd
-    have hdisc : disc (d ^ 2 * A) (d ^ 3 * B) = d ^ 6 * disc A B := by
-      unfold disc; ring
-    refine ⟨hdisc, ?_⟩
-    unfold jInv
-    rw [hdisc]
-    by_cases hdz : disc A B = 0
-    · simp [hdz]
-    · have hd6 : d ^ 6 ≠ 0 := pow_ne_zero 6 hd
-      field_simp
-  · intro A B d₁ d₂ hA hB hd₁ hd₂
+    have hd : disc (u ^ 4 * A) (u ^ 6 * B) = u ^ 12 * disc A B := by unfold disc; ring
+    refine ⟨hd, ?_⟩
+    unfold jInv; rw [hd]
+    have : -1728 * (4 * (u ^ 4 * A)) ^ 3 = u ^ 12 * (-1728 * (4 * A) ^ 3) := by ring
+    rw [this, mul_div_mul_left _ _ (pow_ne_zero _ hu)]
+  · intro A B u hu
+    have hd : disc (u ^ 2 * A) (u ^ 3 * B) = u ^ 6 * disc A B := by unfold disc; ring
+    refine ⟨hd, ?_⟩
+    unfold jInv; rw [hd]
+    have : -1728 * (4 * (u ^ 2 * A)) ^ 3 = u ^ 6 * (-1728 * (4 * A) ^ 3) := by ring
+    rw [this, mul_div_mul_left _ _ (pow_ne_zero _ hu)]
+  · intro A B d₁ d₂ hA hB h1 h2
     constructor
-    · rintro ⟨u, hu, hAeq, hBeq⟩
-      have hu4 : (d₂ / d₁) ^ 2 = u ^ 4 := by
-        have h1 : d₂ ^ 2 = u ^ 4 * d₁ ^ 2 := by
-          have : d₂ ^ 2 * A = u ^ 4 * d₁ ^ 2 * A := by linarith
-          exact mul_right_cancel₀ hA this
-        field_simp
-        linarith
-      have hu6 : (d₂ / d₁) ^ 3 = u ^ 6 := by
-        have h1 : d₂ ^ 3 = u ^ 6 * d₁ ^ 3 := by
-          have : d₂ ^ 3 * B = u ^ 6 * d₁ ^ 3 * B := by linarith
-          exact mul_right_cancel₀ hB this
-        field_simp
-        linarith
+    · rintro ⟨u, hu, e1, e2⟩
       refine ⟨u, hu, ?_⟩
-      have hdq : (d₂ / d₁) * (d₂ / d₁) ^ 2 = (d₂ / d₁) ^ 3 := by ring
-      rw [hu4, hu6] at hdq
-      have hu4ne : u ^ 4 ≠ 0 := pow_ne_zero 4 hu
-      have hmul : (d₂ / d₁) * u ^ 4 = u ^ 2 * u ^ 4 := by linarith
-      exact mul_right_cancel₀ hu4ne hmul
-    · rintro ⟨v, hv, hdiv⟩
-      have hd2 : d₂ = v ^ 2 * d₁ := by field_simp at hdiv; linarith
-      refine ⟨v, hv, ?_, ?_⟩ <;> rw [hd2] <;> ring
-  · intro A B S hA hB hS T₁ hT₁ T₂ hT₂ hiso
-    rw [Finset.mem_powerset] at hT₁ hT₂
-    have h1ne : ((∏ p ∈ T₁, p : ℕ) : ℚ) ≠ 0 := by
-      exact_mod_cast (Finset.prod_pos (fun p hp => (hS p (hT₁ hp)).pos)).ne'
-    have h2ne : ((∏ p ∈ T₂, p : ℕ) : ℚ) ≠ 0 := by
-      exact_mod_cast (Finset.prod_pos (fun p hp => (hS p (hT₂ hp)).pos)).ne'
-    rcases hiso with ⟨u, hu, hAeq, hBeq⟩
-    have h1 : ((∏ p ∈ T₂, p : ℕ) : ℚ) ^ 2 = u ^ 4 * ((∏ p ∈ T₁, p : ℕ) : ℚ) ^ 2 := by
-      exact mul_right_cancel₀ hA (by linarith)
-    have h2 : ((∏ p ∈ T₂, p : ℕ) : ℚ) ^ 3 = u ^ 6 * ((∏ p ∈ T₁, p : ℕ) : ℚ) ^ 3 := by
-      exact mul_right_cancel₀ hB (by linarith)
-    have hu4 : (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) ^ 2 = u ^ 4 := by
-      field_simp; linarith
-    have hu6 : (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) ^ 3 = u ^ 6 := by
-      field_simp; linarith
-    have hdq : (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) * u ^ 4 = u ^ 2 * u ^ 4 := by
-      calc _ = (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) *
-              (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) ^ 2 := by rw [hu4]
-        _ = (((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ)) ^ 3 := by ring
-        _ = u ^ 6 := hu6
-        _ = u ^ 2 * u ^ 4 := by ring
-    have heq : ((∏ p ∈ T₂, p : ℕ) : ℚ) / ((∏ p ∈ T₁, p : ℕ) : ℚ) = u ^ 2 :=
-      mul_right_cancel₀ (pow_ne_zero 4 hu) hdq
-    exact prod_primes_div_sq S hS T₁ T₂ hT₁ hT₂ u hu heq
+      rw [OMA_Helpers.twist A B d₁ d₂ u hA hB h2 e1 e2]; field_simp
+    · rintro ⟨v, hv, e⟩
+      have : d₂ = v ^ 2 * d₁ := by rw [← e]; field_simp
+      refine ⟨v, hv, ?_, ?_⟩ <;> rw [this] <;> ring
+  · intro A B S hA hB hS T₁ h1 T₂ h2 ⟨u, hu, e1, e2⟩
+    rw [Finset.mem_powerset] at h1 h2
+    have hT1 : ∀ q ∈ T₁, q.Prime := fun q hq => hS q (h1 hq)
+    have hT2 : ∀ q ∈ T₂, q.Prime := fun q hq => hS q (h2 hq)
+    have n1 : (((∏ p ∈ T₁, p : ℕ) : ℚ)) ≠ 0 := by
+      exact_mod_cast Finset.prod_ne_zero_iff.mpr (fun q hq => (hT1 q hq).ne_zero)
+    have n2 : (((∏ p ∈ T₂, p : ℕ) : ℚ)) ≠ 0 := by
+      exact_mod_cast Finset.prod_ne_zero_iff.mpr (fun q hq => (hT2 q hq).ne_zero)
+    have key := OMA_Helpers.twist A B _ _ u hA hB n2 e1 e2
+    have hv : ∀ p, p.Prime → (padicValNat p (∏ q ∈ T₂, q) : ℤ)
+        = 2 * padicValRat p u + padicValNat p (∏ q ∈ T₁, q) := by
+      intro p hp
+      haveI := Fact.mk hp
+      have := congrArg (padicValRat p) key
+      rw [padicValRat.mul (pow_ne_zero _ hu) n1, padicValRat.pow u,
+        padicValRat.of_nat, padicValRat.of_nat] at this
+      rw [this]; push_cast; ring
+    ext p
+    constructor
+    · intro hp
+      have pp := hT1 p hp
+      have := hv p pp
+      rw [OMA_Helpers.vp_prod p pp T₁ hT1, OMA_Helpers.vp_prod p pp T₂ hT2] at this
+      by_contra hc
+      simp [hp, hc] at this
+      omega
+    · intro hp
+      have pp := hT2 p hp
+      have := hv p pp
+      rw [OMA_Helpers.vp_prod p pp T₁ hT1, OMA_Helpers.vp_prod p pp T₂ hT2] at this
+      by_contra hc
+      simp [hp, hc] at this
+      omega

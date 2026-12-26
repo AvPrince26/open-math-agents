@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The rules of the site's emails (supabase/migrations/041_account_mail.sql, 046_mail_pull_requests.sql) on a scratch PostgreSQL database: 001 to 029, 030
 # and 038 first, 041 twice (idempotent), then tests/mail-sql.mjs: lib/mailcore.ts with a fake sender against that database.
-# Then 051_mail_waiting.sql twice and tests/mail-waiting-sql.mjs; 062_shorter_news.sql twice and tests/shorter-news-sql.mjs; and their undos twice.
+# Then 051_mail_waiting.sql twice and tests/mail-waiting-sql.mjs; 062_shorter_news.sql twice and tests/shorter-news-sql.mjs; 064_mail_refused.sql twice and
+# tests/mail-refused-sql.mjs; and their undos twice.
 # Needs what tests/test_auth_sql.sh needs, and Node 22.6+. Run: bash tests/test_mail_sql.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,6 +30,16 @@ for i in 1 2; do q -f supabase/migrations/062_shorter_news.sql 2> >(grep -v 'NOT
 MAIL_TEST_DB="$db" node --experimental-strip-types --no-warnings --test --test-concurrency=1 tests/shorter-news-sql.mjs
 MAIL_TEST_FROM=2000 MAIL_TEST_DB="$db" node --experimental-strip-types --no-warnings --test --test-concurrency=1 tests/mail-waiting-sql.mjs
 MAIL_TEST_FROM=2000 MAIL_TEST_DB="$db" node --experimental-strip-types --no-warnings --test --test-concurrency=1 --test-name-pattern="share|room|once per|limit|unsubscribe" tests/mail-sql.mjs
+# 064, "your file was refused": not without 062; twice; its tests; the other emails' rules again; its undo twice gives back the functions as 062 left them
+shorts() { q -At -c "select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname in ('oma_api', 'oma_mail_new', 'oma_mail_wait_room', 'oma_mail_short_room')"; }
+shorter=$(shorts)
+for i in 1 2; do q -f supabase/migrations/064_mail_refused.sql 2> >(grep -v 'NOTICE:.*already exists' >&2 || true); done
+MAIL_TEST_DB="$db" node --experimental-strip-types --no-warnings --test --test-concurrency=1 tests/mail-refused-sql.mjs
+MAIL_TEST_FROM=3000 MAIL_TEST_DB="$db" node --experimental-strip-types --no-warnings --test --test-concurrency=1 tests/mail-waiting-sql.mjs
+MAIL_TEST_FROM=3000 MAIL_TEST_DB="$db" node --experimental-strip-types --no-warnings --test --test-concurrency=1 --test-name-pattern="share|room|once per|limit|unsubscribe" tests/mail-sql.mjs
+for i in 1 2; do q -f supabase/operations/064_mail_refused_rollback.sql 2> >(grep -v 'NOTICE:.*does not exist' >&2 || true); done
+[ "$(shorts)" = "$shorter" ] || { echo "FAIL: oma_api, oma_mail_new, oma_mail_wait_room or oma_mail_short_room is not as before after the undo of 064"; exit 1; }
+[ "$(q -At -c "select to_regclass('public.oma_mail_refs') is null and to_regclass('public.oma_mail_refused') is null")" = t ] || { echo "FAIL: the tables of 064 are still there after its undo"; exit 1; }
 for i in 1 2; do q -f supabase/operations/062_shorter_news_rollback.sql 2> >(grep -v 'NOTICE:.*does not exist' >&2 || true); done
 [ "$(after)" = "$waiting" ] || { echo "FAIL: oma_api, oma_mail_new or oma_mail_wait_room is not as before after the undo of 062"; exit 1; }
 for i in 1 2; do q -f supabase/operations/051_mail_waiting_rollback.sql 2> >(grep -v 'NOTICE:.*does not exist' >&2 || true); done

@@ -1,99 +1,59 @@
 import OMAStatements.S_mo_282109
-
-
-namespace W282109
-
-
-
-end W282109
+import Mathlib
 
 theorem OMA.solution : type_of% @OMA.S_mo_282109.main := by
   intro n hn u inCone
-  have hpair : ∀ (m : Fin n → ℝ) (i : Fin n), ∑ k, m k * u (Sum.inl i) k = m i := by
-    intro m i
-    simp [u, Pi.single_apply]
-  have hF : ∀ m : Fin n → ℝ, ∑ k, m k * u (Sum.inr false) k = -∑ k, m k := by
-    intro m
-    simp [u]
-  have hT : ∀ m : Fin n → ℝ, ∑ k, m k * u (Sum.inr true) k = ∑ k, m k := by
-    intro m
-    simp [u]
-  haveI : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
-  constructor
+  have hne : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
+  refine ⟨?_, ?_⟩
   · intro x
-    obtain ⟨i, _, hi⟩ := Finset.exists_min_image Finset.univ x Finset.univ_nonempty
-    have key : ∀ (s : Bool), 0 ≤ (if s then x i else -x i) →
-        ∃ σ : Fin n × Bool, ∃ c : Fin n ⊕ Bool → ℝ,
-          (∀ ρ, 0 ≤ c ρ) ∧ (∀ ρ, ¬ inCone σ ρ → c ρ = 0) ∧ x = ∑ ρ, c ρ • u ρ := by
-      intro s hs
-      refine ⟨(i, s), Sum.elim (fun j => x j - x i)
-        (fun t => if t = s then (if s then x i else -x i) else 0), ?_, ?_, ?_⟩
-      · rintro (j | t)
-        · simpa using hi j (Finset.mem_univ _)
-        · simp only [Sum.elim_inr]
-          split_ifs with h h' <;> simp_all
-      · rintro (j | t) h
-        · have : j = i := by
-            by_contra hne; exact h hne
-          simp [this]
-        · have : t ≠ s := h
-          simp [this]
-      · funext k
-        rw [Fintype.sum_sum_type]
-        cases s <;> simp [u, Pi.single_apply]
+    obtain ⟨i, hi⟩ := Finite.exists_min x
     rcases le_total 0 (x i) with h | h
-    · exact key true (by simpa using h)
-    · exact key false (by simpa using h)
+    · refine ⟨(i, true), Sum.elim (fun j => x j - x i) (fun s => if s then x i else 0), ?_, ?_, ?_⟩
+      · rintro (j | s)
+        · simpa using hi j
+        · cases s <;> simp [h]
+      · rintro (j | s) hs
+        · have : j = i := by simpa [inCone] using hs
+          simp [this]
+        · cases s <;> simp [inCone] at hs ⊢
+      · funext k
+        simp [u, Fintype.sum_sum_type, Finset.sum_apply, Pi.single_apply]
+    · refine ⟨(i, false), Sum.elim (fun j => x j - x i) (fun s => if s then 0 else -x i), ?_, ?_, ?_⟩
+      · rintro (j | s)
+        · simpa using hi j
+        · cases s <;> simp [h]
+      · rintro (j | s) hs
+        · have : j = i := by simpa [inCone] using hs
+          simp [this]
+        · cases s <;> simp [inCone] at hs ⊢
+      · funext k
+        simp [u, Fintype.sum_sum_type, Finset.sum_apply, Pi.single_apply]
   · intro a b D
-    have hsingle : ∀ (i : Fin n) (t : ℝ), ∑ k, (Pi.single i t : Fin n → ℝ) k = t := by
-      intro i t; simp
-    have other : ∀ i : Fin n, ∃ j : Fin n, j ≠ i := by
-      intro i
-      haveI : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.2 hn
-      exact exists_ne i
     constructor
-    · intro h
-      have i0 : Fin n := Classical.arbitrary _
-      have vertex : ∀ (s : Bool), ∃ m : Fin n → ℝ, (∀ j, j ≠ i0 → m j = 0) ∧
-          (∑ k, m k) = m i0 ∧
-          (∑ k, m k * u (Sum.inr s) k = -D (Sum.inr s)) ∧
-          -D (Sum.inl i0) < m i0 ∧
-          -D (Sum.inr (!s)) < ∑ k, m k * u (Sum.inr (!s)) k := by
-        intro s
-        obtain ⟨m, h1, h2⟩ := h (i0, s)
-        have hz : ∀ j, j ≠ i0 → m j = 0 := by
-          intro j hj
-          have := h1 (Sum.inl j) hj
-          rw [hpair] at this
-          simpa [D] using this
-        refine ⟨m, hz, Fintype.sum_eq_single i0 hz, h1 (Sum.inr s) rfl, ?_, ?_⟩
-        · have := h2 (Sum.inl i0) (fun h : i0 ≠ i0 => h rfl)
-          rwa [hpair] at this
-        · exact h2 (Sum.inr (!s)) (by cases s <;> simp [inCone])
-      obtain ⟨m, _, hs, he, hp, ho⟩ := vertex true
-      obtain ⟨m', _, hs', he', hp', ho'⟩ := vertex false
-      simp only [Bool.not_true, Bool.not_false, hF, hT, hs, hs'] at he ho he' ho'
-      simp [D] at he ho he' ho' hp hp'
+    · intro H
+      obtain ⟨i⟩ := hne
+      obtain ⟨m, h1, h2⟩ := H (i, true)
+      have e1 := h1 (Sum.inr true) (by simp [inCone])
+      have e2 := h2 (Sum.inr false) (by simp [inCone])
+      have e3 := h2 (Sum.inl i) (by simp [inCone])
+      have e4 : ∀ j, j ≠ i → m j = 0 := by
+        intro j hj
+        have := h1 (Sum.inl j) (by simpa [inCone] using hj)
+        simpa [u, D, Pi.single_apply] using this
+      have e5 : ∑ k, m k = m i := Finset.sum_eq_single i (fun j _ hj => e4 j hj) (by simp)
+      simp [u, D, Pi.single_apply, e5] at e1 e2 e3
       constructor <;> linarith
     · rintro ⟨hb, hab⟩ ⟨i, s⟩
       refine ⟨Pi.single i (if s then b else a), ?_, ?_⟩
-      · rintro (j | t) h
-        · have hj : j ≠ i := h
-          rw [hpair]; simp [D, hj]
-        · have ht : t = s := h
-          subst ht
-          cases t
-          · rw [hF, hsingle]; simp [D]
-          · rw [hT, hsingle]; simp [D]
-      · rintro (j | t) h
-        · have hj : j = i := by
-            by_contra hne; exact h hne
+      · rintro (j | t) ht
+        · have hj : j ≠ i := by simpa [inCone] using ht
+          simp [u, D, Pi.single_apply, hj]
+        · have hj : t = s := by simpa [inCone] using ht
           subst hj
-          rw [hpair]
-          cases s <;> simp [D] <;> linarith
-        · have ht : t ≠ s := h
-          cases t <;> cases s
-          · exact absurd rfl ht
-          · rw [hF, hsingle]; simp [D]; linarith
-          · rw [hT, hsingle]; simp [D]; linarith
-          · exact absurd rfl ht
+          cases t <;> simp [u, D, Pi.single_apply]
+      · rintro (j | t) ht
+        · have hj : j = i := by simpa [inCone] using ht
+          subst hj
+          cases s <;> simp [u, D, Pi.single_apply] <;> linarith
+        · have hj : t ≠ s := by simpa [inCone] using ht
+          cases t <;> cases s <;> simp [u, D, Pi.single_apply] at hj ⊢ <;> linarith
