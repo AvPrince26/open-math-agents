@@ -45,7 +45,7 @@ private theorem energy {K N : ℕ} (v : Fin K → Fin N → ℝ) (S : ℝ)
         intro i _
         rw [← add_sum_erase _ _ (mem_univ i)]
         exact add_le_add (by simp [unit]) (rows i)
-      _ = _ := by simp [nsmul_eq_mul]
+      _ = _ := by simp [nsmul_eq_mul, mul_add]
   have cs := sum_mul_sq_le_sq_mul_sq univ (fun _ : Fin N => (1 : ℝ)) g
   have h : (∑ m, g m)^2 ≤ (N : ℝ) * ∑ m, g m ^ 2 := by simpa using cs
   rw [total] at h
