@@ -413,17 +413,17 @@ def common (L : α → Finset β) (i j : α) : ℝ :=
 def overlap (L : α → Finset β) (A : Matrix α α ℝ) (n m : ℕ) : ℝ :=
   ∑ i, ∑ j, common L i j * (A^n) i j * (A^m) j i
 
-lemma mark_pos (L : α → Finset β) (l : β) (i : α) : 0 ≤ mark L l i := by
+lemma mark_pos {δ η : Type} (L : δ → Finset η) (l : η) (i : δ) : 0 ≤ mark L l i := by
   unfold mark
   split <;> norm_num
 
-lemma mark_sum (L : α → Finset β) (i : α) : ∑ l, mark L l i = #(L i) := by
+lemma mark_sum {δ : Type} (L : δ → Finset β) (i : δ) : ∑ l, mark L l i = #(L i) := by
   simp [mark]
 
-lemma common_pos (L : α → Finset β) (i j : α) : 0 ≤ common L i j :=
+lemma common_pos {δ : Type} (L : δ → Finset β) (i j : δ) : 0 ≤ common L i j :=
   sum_nonneg fun l _ => mul_nonneg (mark_pos L l i) (mark_pos L l j)
 
-lemma common_ge (L : α → Finset β) {i j : α} {l : β} (hi : l ∈ L i) (hj : l ∈ L j) :
+lemma common_ge {δ : Type} (L : δ → Finset β) {i j : δ} {l : β} (hi : l ∈ L i) (hj : l ∈ L j) :
     1 ≤ common L i j := by
   have h := single_le_sum (s := univ) (f := fun t => mark L t i * mark L t j)
     (fun t _ => mul_nonneg (mark_pos L t i) (mark_pos L t j)) (mem_univ l)
@@ -556,15 +556,15 @@ def walkVal {n : ℕ} (x : Fin n → α) (y : α) (t : ℕ) : α :=
 def push {n : ℕ} (z : α) (x : Fin n → α) : Fin (n+1) → α :=
   Fin.cons z x
 
-lemma whead {n : ℕ} (x : Fin n → α) (y z : α) : walkVal (push z x) y 0 = z := by
+lemma whead {δ : Type} {n : ℕ} (x : Fin n → δ) (y z : δ) : walkVal (push z x) y 0 = z := by
   simp [walkVal,push,show (⟨0,by omega⟩ : Fin (n+1)) = 0 from rfl]
 
-lemma wsucc {n : ℕ} (x : Fin n → α) (y z : α) (t : ℕ) :
+lemma wsucc {δ : Type} {n : ℕ} (x : Fin n → δ) (y z : δ) (t : ℕ) :
     walkVal (push z x) y (t+1) = walkVal x y t := by
   unfold walkVal
   by_cases h : t < n
   · rw [dif_pos h, dif_pos (Nat.succ_lt_succ h)]
-    exact Fin.cons_succ (α := fun _ : Fin (n+1) => α) z x ⟨t,h⟩
+    exact Fin.cons_succ (α := fun _ : Fin (n+1) => δ) z x ⟨t,h⟩
   · rw [dif_neg h,dif_neg (by omega : ¬ t+1 < n+1)]
 
 lemma split_sum {n : ℕ} (f : (Fin (n+1) → α) → ℝ) :
@@ -637,8 +637,8 @@ lemma dbl_trace {n : ℕ} {i j : Fin n} (h : i < j) (A P : Matrix α α ℝ) :
     pow_succ', pow_succ',Nat.add_sub_cancel]
   simp only [mul_assoc]
 
-lemma dbl_weight {n : ℕ} [NeZero n] {i j : Fin n} (h : i < j)
-    (L : α → Finset β) (l : β) (A : Matrix α α ℝ) (x : Fin n → α) :
+lemma dbl_weight {η : Type} {n : ℕ} [NeZero n] {i j : Fin n} (h : i < j)
+    (L : α → Finset η) (l : η) (A : Matrix α α ℝ) (x : Fin n → α) :
     cycWt (fun s : Fin n => if s = i ∨ s = j then Matrix.diagonal (mark L l)*A else A) x =
       mark L l (x i) * mark L l (x j) * cycWt (fun _ => A) x := by
   have e (s : Fin n) :
@@ -822,7 +822,10 @@ lemma nb_mem {r : α → β → Prop} {t : Finset β} {i : α} {j : β} :
 lemma block_flip (r : α → β → Prop) (s : Finset α) (t : Finset β) :
     #(block r s t) = #(block (flip r) t s) := by
   apply card_bij' (fun e _ => e.swap) (fun e _ => e.swap)
-  all_goals rintro ⟨i,j⟩ h <;> simp only [Prod.swap_prod_mk, block_mem] at h ⊢ <;> first | rfl | exact ⟨h.2.1,h.1,h.2.2⟩
+  all_goals
+    rintro ⟨i,j⟩ h
+    simp only [Prod.swap_prod_mk, block_mem] at h ⊢
+  all_goals exact ⟨h.2.1,h.1,h.2.2⟩
 
 lemma block_count (r : α → β → Prop) (s : Finset α) (t : Finset β) :
     (#(block r s t) : ℝ) = ∑ i ∈ s, (#(nb r t i) : ℝ) := by
@@ -863,9 +866,9 @@ lemma trim (r : α → β → Prop) (s : Finset α) (t : Finset β) (a b : ℝ)
 end HMST
 namespace HMST
 open scoped Classical
-variable {α : Type} [Fintype α]
+variable {α : Type}
 
-variable {β : Type} [Fintype β]
+variable {β : Type}
 
 variable {k : ℕ} [NeZero k]
 
@@ -884,7 +887,8 @@ lemma fin_next (i : Fin k) : (i+1).val = if i.val+1 = k then 0 else i.val+1 := b
 lemma evenNext (i : Fin k) : evenPos i + 1 = oddPos i := by
   apply Fin.ext
   rw [fin_next]
-  split <;> simp only [evenPos,oddPos] at * <;> omega
+  split <;> simp only [evenPos,oddPos] at *
+  omega
 
 lemma oddNext (i : Fin k) : oddPos i + 1 = evenPos (i+1) := by
   apply Fin.ext
@@ -895,7 +899,7 @@ lemma oddNext (i : Fin k) : oddPos i + 1 = evenPos (i+1) := by
 
 def atPos : Fin k ⊕ Fin k → Fin (k+k) := Sum.elim oddPos evenPos
 
-lemma atPos_inj : Function.Injective (atPos (k := k)) := by
+lemma atPos_inj {m : ℕ} : Function.Injective (atPos (k := m)) := by
   rintro (i|i) (j|j) h <;> simp [atPos,evenPos,oddPos,Fin.ext_iff] at h ⊢ <;> omega
 
 def alt {γ δ : Type} (r : γ → δ → Prop) : γ ⊕ δ → γ ⊕ δ → Prop
@@ -985,6 +989,8 @@ lemma lift_rare {δ : Type} (t : Finset α) (p : α → Prop) (e : ↥t ↪ δ)
     refine ⟨⟨v,hv.1.1⟩,?_,rfl⟩
     simp only [mem_filter]
     exact ⟨⟨mem_attach _ _,hv.1.2⟩,(h _).mpr hv.2⟩
+
+variable [Fintype β]
 
 lemma bicycle (s t : Finset α) (r : α → α → Prop) (L : α → Finset β)
     (dis : ∀ i ∈ s, ∀ j ∈ t, r i j → Disjoint (L i) (L j))
@@ -1109,8 +1115,15 @@ def slot : V k → Slots k
   | .inr (fst i) => .inr (.inr i,1)
   | .inr (snd i) => .inr (.inr i,2)
 
-lemma slot_inj : Function.Injective (slot (k := k)) := by
-  rintro (a|a) (b|b) <;> cases a <;> cases b <;> simp [slot]
+lemma slot_inj {m : ℕ} : Function.Injective (slot (k := m)) := by
+  let decode : Slots m → V m
+    | .inl false => .inl hub
+    | .inl true => .inr hub
+    | .inr (.inl i,j) => ![.inr (mid i),.inl (fst i),.inl (snd i)] j
+    | .inr (.inr i,j) => ![.inl (mid i),.inr (fst i),.inr (snd i)] j
+  have inv : Function.LeftInverse decode slot := by
+    rintro (a|a) <;> cases a <;> rfl
+  exact inv.injective
 
 lemma star_copy (G : SimpleGraph α) {c w : α} (cw : c ≠ w) (x y : Fin k → Tri α)
     (xs : ∀ i, Star G c w (x i)) (ys : ∀ i, Star G w c (y i))
@@ -1170,32 +1183,17 @@ lemma fiber_bound (s : Finset α) (t : Finset β) (f : α → β) (b : ℝ)
   rw [card_eq_sum_card_fiberwise (f := f) (t := t) (s := s) (fun _ h => hf _ h),Nat.cast_sum]
   simpa using sum_le_sum hs
 
-lemma fiber_lower (s : Finset α) (t : Finset β) (f : α → β) (b : ℝ)
-    (hf : ∀ i ∈ s, f i ∈ t)
-    (hs : ∀ j ∈ t, b ≤ (#{i ∈ s | f i = j} : ℝ)) :
-    #t * b ≤ (#s : ℝ) := by
-  rw [card_eq_sum_card_fiberwise (f := f) (t := t) (s := s) (fun _ h => hf _ h),Nat.cast_sum]
-  simpa using sum_le_sum hs
-
 lemma by_inj (s : Finset α) (t : Finset β) (f : α → β)
     (hf : ∀ i ∈ s, f i ∈ t) (he : ∀ i ∈ s, ∀ j ∈ s, f i = f j → i = j) :
     (#s : ℝ) ≤ (#t : ℝ) :=
   Nat.cast_le.mpr (card_le_card_of_injOn f (fun _ h => hf _ h) (fun _ h _ g e => he _ h _ g e))
-
-lemma bound_union (s : Finset α) (p q : α → Prop) [DecidablePred p] [DecidablePred q]
-    (h : ∀ i ∈ s, p i ∨ q i) :
-    (#s : ℝ) ≤ #(s.filter p) + (#(s.filter q) : ℝ) := by
-  have he : s ⊆ s.filter p ∪ s.filter q := by
-    intro i hi
-    simp [hi,h _ hi]
-  exact_mod_cast (card_le_card he).trans (card_union_le _ _)
 
 lemma bound3 (s : Finset α) (p q r : α → Prop) [DecidablePred p] [DecidablePred q]
     [DecidablePred r] (h : ∀ i ∈ s, p i ∨ q i ∨ r i) :
     (#s : ℝ) ≤ (#(s.filter p) : ℝ) + #(s.filter q) + #(s.filter r) := by
   have he : s ⊆ s.filter p ∪ s.filter q ∪ s.filter r := by
     intro i hi
-    simp [hi,or_assoc,h _ hi]
+    simp [hi,h _ hi]
   exact_mod_cast (card_le_card he).trans ((card_union_le _ _).trans
     (Nat.add_le_add_right (card_union_le _ _) _))
 
@@ -1217,7 +1215,7 @@ lemma low_card (G : SimpleGraph α) (s : Finset α) {D : ℝ} (h : 0 ≤ D) (x y
 lemma low_mem {G : SimpleGraph α} {s : Finset α} {D : ℝ} {x y z : α} :
     z ∈ low G s D x y ↔ z ∈ s ∧ G.Adj x z ∧ G.Adj y z ∧ (#(co G s x y) : ℝ) ≤ D := by
   unfold low
-  split <;> simp_all [co,and_assoc]
+  split <;> simp_all [co]
 
 lemma co_comm (G : SimpleGraph α) (s : Finset α) (x y : α) :
     co G s x y = co G s y x := by
@@ -1288,7 +1286,7 @@ def capDeg (G : SimpleGraph α) (s t : Finset α) (a : ℝ) :=
   ∀ x ∈ s, (#(nb G.Adj t x) : ℝ) ≤ a
 
 lemma stars_size (G : SimpleGraph α) (s t : Finset α) {a b : ℝ}
-    (ha : 0 ≤ a) (h1 : capDeg G s t a) (h2 : capDeg G t s b)
+    (_ha : 0 ≤ a) (h1 : capDeg G s t a) (h2 : capDeg G t s b)
     {w : α} (hw : w ∈ t) (c : α) : (#(stars G s t w c) : ℝ) ≤ b * a^2 := by
   refine (fiber_bound _ (nb G.Adj s w) Prod.fst (a^2) ?_ ?_).trans
     (mul_le_mul_of_nonneg_right (h2 w hw) (sq_nonneg _))
@@ -1418,7 +1416,11 @@ lemma grow_mem {G : SimpleGraph α} {s t : Finset α} {D : ℝ} {q : β → α}
       x ∉ L p ∧ (#(co G t (q p.2) x) : ℝ) ≤ D := by
   rw [grow,prepend_mem]
   simp only [choices,mem_sdiff,nb_mem,discard,mem_filter]
-  grind
+  constructor
+  · rintro ⟨h,⟨⟨hx,hg⟩,hn⟩,hd⟩
+    exact ⟨h,hx,hg,hn,le_of_not_gt (fun g => hd ⟨⟨hx,hg⟩,g⟩)⟩
+  · rintro ⟨h,hx,hg,hn,hd⟩
+    exact ⟨h,⟨⟨hx,hg⟩,hn⟩,fun e => hd.not_gt e.2⟩
 
 lemma bundle_next {G : SimpleGraph α} {s t : Finset α} {q : β → α}
     {P : Finset (α × β)} {m b : ℝ} (h : Bundle G t s q P m)
@@ -1656,7 +1658,15 @@ lemma pair_loss (G : SimpleGraph α) (s t : Finset α) (D E : ℝ) (hd : 0 ≤ D
   have sub : S ⊆ U ∪ (I (inside p) ∪ I (later p)) ∪ (J (inside p) ∪ J (later p)) := by
     intro q hq
     simp only [U,I,J,mem_union,mem_filter,hq,true_and,sep]
-    grind
+    by_cases hx : inside p = inside q
+    · exact .inl (.inr (.inl hx.symm))
+    by_cases hy : inside p = later q
+    · exact .inr (.inl hy.symm)
+    by_cases hz : later p = inside q
+    · exact .inl (.inr (.inr hz.symm))
+    by_cases hw : later p = later q
+    · exact .inr (.inr hw.symm)
+    exact .inl (.inl ⟨hx,hy,hz,hw⟩)
   have z := (card_le_card sub).trans ((card_union_le _ _).trans (Nat.add_le_add
     ((card_union_le _ _).trans (Nat.add_le_add_left (card_union_le _ _) _)) (card_union_le _ _)))
   have g : (#S : ℝ) ≤ (#U : ℝ) + (#(I (inside p)) + (#(I (later p)) : ℝ)) +
@@ -1701,13 +1711,17 @@ lemma paired_aux {G : SimpleGraph α} {s t : Finset α} {D E : ℝ} {w a x j y b
     ⟨p.amem,mem_product.mpr ⟨p.xmem,q.xmem⟩⟩,⟨p.aw.symm,p.xa.symm,q.xa.symm,xy,?_⟩⟩,
     mem_filter.mpr ⟨mem_product.mpr ⟨p.zmem,mem_product.mpr ⟨p.jmem,q.jmem⟩⟩,
       ⟨p.zc.symm,p.zj,q.zj,jb,?_⟩⟩,dw.2.2.2.2,?_,?_,?_⟩
-  · simp only [labs,mem_insert,mem_singleton]; grind
-  · have := p.zc.ne
-    simp only [labs,mem_insert,mem_singleton]; grind
+  · simp only [labs,mem_insert,mem_singleton,not_or]
+    exact ⟨⟨dw.1,dw.2.1,dw'.2.1⟩,Ne.symm da.2.2.2,Ne.symm dx.2.2,Ne.symm dy.2.2⟩
+  · simp only [labs,mem_insert,mem_singleton,not_or]
+    exact ⟨⟨p.zc.ne.symm,Ne.symm dj.2,Ne.symm db.2⟩,dw.2.2.2.1,dw.2.2.1,dw'.2.2.1⟩
   · apply Finset.disjoint_left.mpr
-    intro u hu hv
-    simp only [labs,mem_insert,mem_singleton] at hu hv
-    grind
+    intro u hu
+    simp only [labs,mem_insert,mem_singleton,not_or] at hu ⊢
+    rcases hu with rfl|rfl|rfl
+    · exact ⟨da.2.2.1,da.2.1,da'.2.1⟩
+    · exact ⟨dx.2.1,dx.1,xb⟩
+    · exact ⟨dy.2.1,jy.symm,dy.1⟩
   · have h1 := p.xz
     have h2 := q.xz
     rw [co_comm] at h1 h2
@@ -1743,7 +1757,7 @@ lemma aux_total (G : SimpleGraph α) (s t : Finset α) (D E : ℝ) :
     have e : boundary p = boundary r := Prod.ext (Prod.ext hw ha) (Prod.ext hz hc)
     exact Prod.ext (same_six e hx hj) (same_six (hq.symm.trans (e.trans hu)) hy hb)
 
-lemma paired_lower {e a b u P Q : ℝ} (he : 0 < e) (hu : 0 ≤ u)
+lemma paired_lower {e a b u P Q : ℝ} (he : 0 < e) (_hu : 0 ≤ u)
     (hp : e*a^2*b^2 ≤ 2*P) (hq : 8*e*u ≤ a^2*b^2)
     (hc : P^2 ≤ e^2*(Q + P*(2*u))) :
     (a*b)^4 ≤ 8*Q := by
@@ -2321,7 +2335,11 @@ lemma remove_hubs (G : SimpleGraph α) (U : Finset α) (A : ℝ) :
       (block G.Adj H U ∪ block G.Adj U H) := by
     rintro ⟨x,y⟩ h
     simp only [mem_union,block_mem,mem_sdiff] at h ⊢
-    grind
+    by_cases hx : x ∈ H
+    · exact .inr (.inl ⟨hx,h.2⟩)
+    by_cases hy : y ∈ H
+    · exact .inr (.inr ⟨h.1,hy,h.2.2⟩)
+    exact .inl ⟨⟨h.1,hx⟩,⟨h.2.1,hy⟩,h.2.2⟩
   have h := (card_le_card hs).trans ((card_union_le _ _).trans
     (Nat.add_le_add_left (card_union_le _ _) _))
   rw [block_sym G U H] at h
@@ -2464,7 +2482,7 @@ lemma all_edges [Fintype α] (G : SimpleGraph α) [DecidableRel G.Adj] :
   rw [block_count]
   simp only [eq,← Nat.cast_sum,G.sum_degrees_eq_twice_card_edges,Nat.cast_mul,Nat.cast_ofNat]
 
-lemma obtain_rating {p C H d : ℝ} (hp : 1 ≤ p) (hc : 0 < C) (hh : 0 < H)
+lemma obtain_rating {p C H d : ℝ} (hp : 1 ≤ p) (hc : 0 < C) (_hh : 0 < H)
     (hlarge : (C*H)^200000 ≤ p) (he : p ≤ C*d) :
     H^200000 ≤ d^200000 / (p^2)^99999 := by
   have hp0 : 0 < p := by linarith
@@ -2496,7 +2514,7 @@ lemma end_contradiction (C Z : ℝ) (hc : 0 < C) (hz : 100000000 ≤ Z)
     rw [Fintype.card_fin]
     exact Nat.sub_lt he Nat.one_pos
   obtain ⟨G,inst,hfree,hg⟩ := (lt_extremalNumber_iff _ _).mp hlt
-  letI := inst
+  let _ := inst
   have hy : e ≤ #G.edgeFinset := by omega
   have hG : (p : ℝ)^2 * (p-1:ℝ) ≤ C * (#G.edgeFinset : ℝ) :=
     bound.trans (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hy) hc.le)
