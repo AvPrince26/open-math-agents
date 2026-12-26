@@ -10,9 +10,9 @@ private lemma exists_frob_period (p : ℕ) [Fact p.Prime] (x : AlgebraicClosure 
   let E : IntermediateField (ZMod p) (AlgebraicClosure (ZMod p)) :=
     IntermediateField.adjoin (ZMod p) ({x} : Set (AlgebraicClosure (ZMod p)))
   have hx : IsIntegral (ZMod p) x := Algebra.IsIntegral.isIntegral x
-  haveI : FiniteDimensional (ZMod p) E := IntermediateField.adjoin.finiteDimensional hx
-  haveI : Finite E := Module.finite_of_finite (ZMod p)
-  haveI : Fintype E := Fintype.ofFinite E
+  have : FiniteDimensional (ZMod p) E := IntermediateField.adjoin.finiteDimensional hx
+  have : Finite E := Module.finite_of_finite (ZMod p)
+  have : Fintype E := Fintype.ofFinite E
   let d : ℕ := Module.finrank (ZMod p) E
   have hcard : Fintype.card E = p ^ d := by
     have h := Module.card_eq_pow_finrank (K := ZMod p) (V := E)
@@ -54,12 +54,16 @@ private lemma rational_of_periodic (a : ℕ → ℚ) {T : ℕ} (hT : 0 < T)
   let den : Polynomial ℚ := 1 - Polynomial.X ^ T
   refine ⟨num, den, ?_, ?_⟩
   · have hcoeff : den.coeff 0 = 1 := by
-      simp [den, Polynomial.coeff_sub, Polynomial.coeff_X_pow, hT.ne']
+      simp [den, Polynomial.coeff_sub, Polynomial.coeff_X_pow, hT.ne]
     rw [hcoeff]
     exact one_ne_zero
-  · ext k
-    rw [show den.toPowerSeries = 1 - PowerSeries.X ^ T by
-      simp [den, Polynomial.toPowerSeries]]
+  · change ((den : Polynomial ℚ) : PowerSeries ℚ) * PowerSeries.mk a =
+      ((num : Polynomial ℚ) : PowerSeries ℚ)
+    have hden : ((den : Polynomial ℚ) : PowerSeries ℚ) = 1 - PowerSeries.X ^ T := by
+      simp only [den, Polynomial.coe_sub, Polynomial.coe_one, Polynomial.coe_pow,
+        Polynomial.coe_X]
+    rw [hden]
+    ext k
     rw [sub_mul, one_mul, map_sub, PowerSeries.coeff_mk]
     have hshift :
         PowerSeries.coeff k (PowerSeries.X ^ T * PowerSeries.mk a) =
@@ -69,8 +73,9 @@ private lemma rational_of_periodic (a : ℕ → ℚ) {T : ℕ} (hT : 0 < T)
       · simp [h, PowerSeries.coeff_mk]
       · simp [h]
     rw [hshift]
-    have hnum : PowerSeries.coeff k num.toPowerSeries = if k < T then a k else 0 := by
-      rw [Polynomial.coeff_toPowerSeries]
+    have hnum : PowerSeries.coeff k ((num : Polynomial ℚ) : PowerSeries ℚ) =
+        if k < T then a k else 0 := by
+      rw [Polynomial.coeff_coe]
       simp only [num, Polynomial.finset_sum_coeff, Polynomial.coeff_C_mul,
         Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero]
       by_cases hk : k < T
@@ -103,7 +108,7 @@ theorem OMA.solution : OMA.R_mo_50672_R1_H3_R1.H3 := by
   have hF_per : ∀ n : ℕ, F (n + T) = F n := by
     intro n
     ext z
-    simp only [F, Set.mem_setOf_eq]
+    simp only [F, Set.mem_ofPred_eq]
     constructor
     · rintro ⟨hzS, hm⟩
       have hzs : z ∈ s := hS.mem_toFinset.mpr hzS
