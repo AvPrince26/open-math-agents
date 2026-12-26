@@ -5,13 +5,13 @@ open OMA.S_oeis_a249669
 private def value (i : ℕ) : ℕ := (0x7c9f87eefdaf9ff3be37c5f79ee7db7b0f57eabd47a7f4be8bcdf93f1fe27c277eefbdefbc76fed9da7b3762ebbd73ab751ea1d3ba1741e7fcf39972de55ca793724e47c838f717e2bc4787f0be11c1b81efddf3bcf76eeadd1b9f72ee4dbfb676b6d5da7b3f666cad93b1f606bbd65abb55ea8d2fa5349e8dd17a2b44685d09a073fe7eceb9c335667ccd98f3065ecb195328e4ec939172063fc698c71762ac4f89311621c3f85b09e12c1b83303e04c077fafedfabf17caf7debbd1796f1ddcbb375aea5d0b9771ee2dbbb736e2db5afb5b6b2d55a3b3d676cdd9ab2b652c7589b05602be57aaef5ceb8d6ead759eb155eab3556a9550a95526a3543a835029dd35a694ca97d2ca574a292d20a3b4728cd16a2343a82d049fd3ee7ccf59e73be74ce79cd392704dd9b73626bcd29a3332644c69852fe5ecba96f2ce584ae95b2a252c9e93926e4cc9291b2324548790d20e4047d8f11de3a4728e31be34c638c51822fc5a8b315a29c5189d12e254458891061fc3886d0d619c328610b214c2784908e10c1e83b06a0bc1582904a07c0e8170260440680b00e01401802 >>> (11*i)) &&& 2047
 
 private def test (x : ℕ) : Bool :=
-  if x ≤ 45 then decide x.Prime else x.gcd (Nat.factorial 45) == 1
+  if x ≤ 45 then decide x.Prime else x.gcd 0x4e0ea0cebbd7cd1981890784d6b3c8385e98a0000000000 == 1
 
 private theorem test_eq (x : ℕ) (hx : x < 2025) : test x = true ↔ x.Prime := by
   unfold test
   split
   · exact iff_of_eq (decide_eq_true_eq (p := x.Prime))
-  · rw [beq_iff_eq]
+  · rw [beq_iff_eq, show 0x4e0ea0cebbd7cd1981890784d6b3c8385e98a0000000000 = Nat.factorial 45 by decide +kernel]
     constructor
     · intro h
       have hc := Nat.coprime_iff_gcd_eq_one.mpr h
