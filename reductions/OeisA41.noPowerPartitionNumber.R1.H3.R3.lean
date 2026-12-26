@@ -166,7 +166,7 @@ theorem digit_lift (b p : ℕ) (hp : p.Prime) :
   have he : b^p = u^p + p^2 * (z + u*q*c) := by
     calc
       b^p = (u+p*q)^p := congrArg (fun t : ℕ => t^p) hb
-      _ = _ := by rw [hc, hz]; ring
+      _ = _ := by rw [hc, hz, Nat.cast_id]; ring
   rw [he, Nat.add_mul_mod_self_left]
 
 /-- Bases below the exponent are read directly from the partition value. -/
