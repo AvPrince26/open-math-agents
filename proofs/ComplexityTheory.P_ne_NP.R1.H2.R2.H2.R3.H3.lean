@@ -18,21 +18,12 @@ open Computability Turing ComplexityTheory BitstringEncoding
 
 private inductive PPK | inp | tmp | out deriving DecidableEq
 
-private instance : Fintype PPK :=
-  Fintype.ofEquiv (Fin 3)
-    { toFun := fun i => match i.1 with | 0 => .inp | 1 => .tmp | _ => .out
-      invFun := fun | .inp => 0 | .tmp => 1 | .out => 2
-      left_inv := fun ⟨i, hi⟩ => by interval_cases i <;> rfl
-      right_inv := fun k => by cases k <;> rfl }
+private instance : Fintype PPK := ⟨{.inp, .tmp, .out}, fun x => by cases x <;> simp⟩
 
 private inductive PLab | undel | drain | revToK0 | finish deriving DecidableEq
 
 private instance : Fintype PLab :=
-  Fintype.ofEquiv (Fin 4)
-    { toFun := fun i => match i.1 with | 0 => .undel | 1 => .drain | 2 => .revToK0 | _ => .finish
-      invFun := fun | .undel => 0 | .drain => 1 | .revToK0 => 2 | .finish => 3
-      left_inv := fun ⟨i, hi⟩ => by interval_cases i <;> rfl
-      right_inv := fun l => by cases l <;> rfl }
+  ⟨{.undel, .drain, .revToK0, .finish}, fun x => by cases x <;> simp⟩
 
 section NegProjMachine
 
@@ -41,11 +32,9 @@ variable (M : TM2ComputableInPolyTime
   (BitstringEncoding.toEncoding : Encoding (List Bool) Bool).encode
   (BitstringEncoding.toEncoding : Encoding Bool Bool).encode L)
 
-local instance : DecidableEq M.tm.K := M.tm.kDecidableEq
 local instance : Fintype M.tm.K := M.tm.kFin
 local instance : Fintype M.tm.Λ := M.tm.ΛFin
 local instance : Fintype M.tm.σ := M.tm.σFin
-local instance : Fintype (M.tm.Γ M.tm.k₀) := M.tm.Γk₀Fin
 
 private abbrev PK := PPK ⊕ M.tm.K
 private abbrev PΓ : PK M → Type
@@ -139,7 +128,6 @@ private def mkPStk (inp tmp out : List Bool) (sM : ∀ k : M.tm.K, List (M.tm.Γ
 private def empM : ∀ k : M.tm.K, List (M.tm.Γ k) := fun _ => []
 
 private def mkK0Stk (xs : List (M.tm.Γ M.tm.k₀)) : ∀ k : M.tm.K, List (M.tm.Γ k) :=
-  let : DecidableEq M.tm.K := M.tm.kDecidableEq
   fun k => if h : k = M.tm.k₀ then h ▸ xs else []
 
 private lemma mkK0Stk_nil : mkK0Stk M [] = empM M := by
@@ -148,37 +136,27 @@ private lemma mkK0Stk_nil : mkK0Stk M [] = empM M := by
   · rfl
 
 private lemma update_mkPStk_inp (inp tmp out inp' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
-    let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
     Function.update (mkPStk M inp tmp out sM) (.inl .inp) inp' = mkPStk M inp' tmp out sM := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
   funext j; rcases j with j | j
   · cases j <;> simp [Function.update, mkPStk]
   · simp [Function.update, mkPStk]
 
 private lemma update_mkPStk_tmp (inp tmp out tmp' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
-    let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
     Function.update (mkPStk M inp tmp out sM) (.inl .tmp) tmp' = mkPStk M inp tmp' out sM := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
   funext j; rcases j with j | j
   · cases j <;> simp [Function.update, mkPStk]
   · simp [Function.update, mkPStk]
 
 private lemma update_mkPStk_out (inp tmp out out' : List Bool) (sM : ∀ k, List (M.tm.Γ k)) :
-    let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
     Function.update (mkPStk M inp tmp out sM) (.inl .out) out' = mkPStk M inp tmp out' sM := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
   funext j; rcases j with j | j
   · cases j <;> simp [Function.update, mkPStk]
   · simp [Function.update, mkPStk]
 
 private lemma update_mkPStk_inr (inp tmp out : List Bool) (sM : ∀ k, List (M.tm.Γ k))
     (k : M.tm.K) (v : List (M.tm.Γ k)) :
-    let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
-    let : DecidableEq M.tm.K := M.tm.kDecidableEq
     Function.update (mkPStk M inp tmp out sM) (.inr k) v =
       mkPStk M inp tmp out (Function.update sM k v) := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
-  let : DecidableEq M.tm.K := M.tm.kDecidableEq
   funext j; rcases j with j | j
   · cases j <;> simp [Function.update, mkPStk]
   · simp only [Function.update, mkPStk, Sum.inr.injEq]; split_ifs with h
@@ -190,7 +168,6 @@ private lemma run_undel (rest : List Bool) :
       pStepIter M (xs.length + 1)
         ⟨some (.inl .undel), .inl none, mkPStk M (delimit xs ++ rest) acc [] (empM M)⟩ =
       some ⟨some (.inl .drain), .inl none, mkPStk M rest (xs.reverse ++ acc) [] (empM M)⟩ := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
   intro xs; induction xs with
   | nil =>
     intro acc
@@ -213,7 +190,6 @@ private lemma run_drain (acc : List Bool) :
       pStepIter M (ys.length + 1)
         ⟨some (.inl .drain), .inl none, mkPStk M ys acc [] (empM M)⟩ =
       some ⟨some (.inl .revToK0), .inl none, mkPStk M [] acc [] (empM M)⟩ := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
   intro ys; induction ys with
   | nil =>
     rw [show ([] : List Bool).length + 1 = 1 from rfl]
@@ -234,8 +210,6 @@ private lemma run_revToK0 :
           mkPStk M [] xs [] (mkK0Stk M (acc.map M.inputAlphabet.invFun))⟩ =
       some ⟨some (.inr M.tm.main), .inr M.tm.initialState,
         mkPStk M [] [] [] (mkK0Stk M ((xs.reverse ++ acc).map M.inputAlphabet.invFun))⟩ := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
-  let : DecidableEq M.tm.K := M.tm.kDecidableEq
   intro xs; induction xs with
   | nil =>
     intro acc
@@ -271,8 +245,6 @@ private lemma stepAux_lift (q : TM2.Stmt M.tm.Γ M.tm.Λ M.tm.σ) :
     ∀ (v : M.tm.σ) (S : ∀ k, List (M.tm.Γ k)),
       TM2.stepAux (liftStmt M q) (.inr v) (mkPStk M [] [] [] S) =
       liftCfg M (TM2.stepAux q v S) := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
-  let : DecidableEq M.tm.K := M.tm.kDecidableEq
   induction q with
   | push k f q ih =>
     intro v S
@@ -326,8 +298,6 @@ private lemma step_finish (b : Bool) :
     pStepIter M 1
       (liftCfg M (haltList M.tm (List.map M.outputAlphabet.invFun [b]))) =
     some (haltList (negProjTM M) (List.map (Equiv.refl Bool).invFun [!b])) := by
-  let : DecidableEq (PK M) := (negProjTM M).kDecidableEq
-  let : DecidableEq M.tm.K := M.tm.kDecidableEq
   refine pStepIter_succ M 0 _ _ ?_
   simp only [liftCfg, haltList, TM2.step, negProjProg, TM2.stepAux, mkPStk, dite_true,
     List.map_cons, List.map_nil, pOpt, update_mkPStk_inr, update_mkPStk_out]
