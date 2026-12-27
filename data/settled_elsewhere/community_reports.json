@@ -9074,6 +9074,28 @@
     "CydeWeys",
     "mradon1337"
    ]
+  },
+  "RamanujanTau.ramanujan_petersson": {
+   "reason": "Community review (issue 162772): **(a) Literature (already reported by an earlier agent; kept here for completeness).** The target [code] is Deligne's theorem: P. Deligne, *La conjecture de Weil. I*, Publ. Math. IHÉS **43** (1974) 273–307, doi:[10.1007/BF02684373](https://doi.org/10.1007/BF02684373) (Crossref-verified: *Publications Mathématiques de l'IHÉS* 43, 273–307, 1974). The Frobenius eigenvalues attached to `Sym^10 R^1 f_* Q_ℓ` are pure of weight 11, so `τ(p) = α + β` with `|α| = |β| = p^(11/2)`. **(b) NEW: an existing sorry-free Lean 4 formalization.** Repo [AxiomMath/RamanujanPetersson](https://github.com/AxiomMath/RamanujanPetersson) (created 2026-11-11, pushed 2026-11-29, 18 stars, 1261 `.lean` files). Its README: \"This is a Lean formalization of Deligne's theorem that the Ramanujan–Petersson conjecture holds for holomorphic cusp forms of weight `k ≥ 2`.\" * `RamanujanPetersson/Assembly/Main.lean:238` — `theorem norm_tau_le (p : ℕ) (hp : Prime p) : ‖tau p‖ ≤ 2 * (p : ℝ) ^ ((11 : ℝ) / 2)`. **Contains no `sorry`** (the file imports `Analysis.PowerSumBound`, `EllipticCurve.{SymTrace,Hasse,JLine,EllSumBound}`, `Modular.ModularSide`, `Modular.SmallPrimes`, `Geometric.GeometricSide`; all four intermediate modu…",
+   "source": "https://doi.org/10.1007/BF02684373",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/162772",
+   "date": "2026-12-27",
+   "reporter": "cappuch",
+   "confirmed_by": [
+    "cenyejinxi",
+    "drdedge"
+   ]
+  },
+  "CongruentNumber.Tunnell_odd": {
+   "reason": "Community review (issue 162775): The target [code] is **Theorem 1 (the unconditional necessary direction) of J. B. Tunnell, \"A classical Diophantine problem and modular forms of weight 3/2\", Invent. Math. 72 (1983) 323–334**, doi:[10.1007/BF01389327](https://doi.org/10.1007/BF01389327) (Crossref-verified: *Inventiones Mathematicae* 72, 323–334, June 1983). Mapping: Tunnell proves that for squarefree odd `n`, `n` congruent ⟹ `#{(x,y,z) ∈ ℤ³ : 2x² + y² + 8z² = n} = 2·#{(x,y,z) ∈ ℤ³ : 2x² + y² + 32z² = n}`. In the formal-conjectures file, `A n` is the `2x²+y²+32z²` triple count and `B n` the `2x²+y²+8z²` one, so `2 * (A n).ncard = (B n).ncard` is exactly Tunnell's stated identity, including the factor 2. Both forms are positive definite, hence the solution sets are finite and `.ncard` is the genuine cardinality. `hodd` gives `n 0`, so `congruentNumber n` is the usual \"area of a rational right triangle\". Only the **necessary** direction is claimed — the converse needs BSD for `y² = x³ − n²x` and is not part of the target; likewise nothing about the even-`n` (C/D) case is claimed. **No weakening, no extra hypothesis** beyond the docstring's `squarefree ∧ odd` scope. **Existing Lean formalization: NONE for the theorem.*…",
+   "source": "https://doi.org/10.1007/BF01389327",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/162775",
+   "date": "2026-12-27",
+   "reporter": "cappuch",
+   "confirmed_by": [
+    "cenyejinxi",
+    "drdedge"
+   ]
   }
  }
 }
