@@ -1,58 +1,34 @@
 import OMAReductions.R_oeis_a117846_R1_H2_R1
+import Mathlib
 
-/-!
-# Logarithmic carry budget bound for A117846 (`H1`)
-
-Between consecutive carries `u` doubles at each step while remaining positive
-and bounded above by the time index `k`, so any carry-free run starting at `a`
-satisfies `2 ^ (k - a) ≤ u k ≤ k`, hence `k - a ≤ Nat.log 2 k`. Tracking the
-start `a` of the current carry-free run yields
-`k ≤ m + (w k + 1) * (Nat.log 2 k + 1)` by induction on `k - m`.
--/
-
-private lemma run_inv (m : ℕ) (u w : ℕ → ℕ)
-    (hu : ∀ k ≥ m, 0 < u k ∧ u k ≤ k)
-    (hstep : ∀ k ≥ m, (u (k + 1) = 2 * u k ∧ w k = w (k + 1)) ∨ w k < w (k + 1)) :
-    ∀ t : ℕ, ∃ a : ℕ, m ≤ a ∧ a ≤ m + t ∧
-      u (m + t) = 2 ^ (m + t - a) * u a ∧
-      a ≤ m + w (m + t) * (Nat.log 2 (m + t) + 1) ∧
-      m + t - a ≤ Nat.log 2 (m + t)
-  | 0 => ⟨m, le_rfl, le_rfl, by simp, Nat.le_add_right _ _, by simp⟩
-  | t + 1 => by
-    obtain ⟨a, hma, hak, hpow, ha_le, hlen⟩ := run_inv m u w hu hstep t
-    have hmt : m ≤ m + t := Nat.le_add_right m t
-    have heq : m + (t + 1) = m + t + 1 := by omega
-    rw [heq]
-    have hlog_mono : Nat.log 2 (m + t) ≤ Nat.log 2 (m + t + 1) :=
-      Nat.log_mono_right (by omega)
-    rcases hstep (m + t) hmt with ⟨h2, hw⟩ | hlt
-    · have hsub : m + t + 1 - a = (m + t - a) + 1 := by omega
-      have hpow' : u (m + t + 1) = 2 ^ (m + t + 1 - a) * u a := by
-        rw [h2, hpow, hsub, pow_succ]
-        ring
-      refine ⟨a, hma, by omega, hpow', ?_, ?_⟩
-      · rw [← hw]
-        exact le_trans ha_le (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) m)
-      · have hpos_ua : 1 ≤ u a := (hu a hma).1
-        have hpow_le : 2 ^ (m + t + 1 - a) ≤ m + t + 1 := by
-          calc 2 ^ (m + t + 1 - a)
-              ≤ 2 ^ (m + t + 1 - a) * u a := Nat.le_mul_of_pos_right _ hpos_ua
-            _ = u (m + t + 1) := hpow'.symm
-            _ ≤ m + t + 1 := (hu (m + t + 1) (by omega)).2
-        exact Nat.le_log_of_pow_le (by omega) hpow_le
-    · refine ⟨m + t + 1, by omega, le_rfl, by simp, ?_, by simp⟩
-      have hmt_le : m + t ≤ m + w (m + t) * (Nat.log 2 (m + t) + 1) + Nat.log 2 (m + t) := by
-        omega
-      have hsucc : m + t + 1 ≤ m + (w (m + t) + 1) * (Nat.log 2 (m + t) + 1) := by
-        rw [Nat.add_mul, one_mul]
-        omega
-      exact le_trans hsucc (Nat.add_le_add_left
-        (Nat.mul_le_mul hlt (Nat.add_le_add_right hlog_mono 1)) m)
+/-! Along a run on which `w` is constant, `u` doubles at every step, so `2 ^ d ≤ u k ≤ k` where
+`d` is the length of the current run; hence each run has at most `Nat.log 2 K + 1` indices, and
+every new run increases `w`. The invariant below records this. -/
 
 theorem OMA.solution : OMA.R_oeis_a117846_R1_H2_R1.H1 := by
-  intro m u w hu hstep k hk
-  have hkt : m + (k - m) = k := by omega
-  obtain ⟨a, _, hak, _, ha_le, hlen⟩ := run_inv m u w hu hstep (k - m)
-  rw [hkt] at hak ha_le hlen
-  rw [Nat.add_mul, one_mul]
+  intro m u w hu hw K hK
+  set M := Nat.log 2 K + 1 with hM
+  have inv : ∀ k, m ≤ k → k ≤ K →
+      ∃ d, 2 ^ d ≤ u k ∧ k + w m * M ≤ m + w k * M + d := by
+    intro k hk
+    induction k, hk using Nat.le_induction with
+    | base => intro _; exact ⟨0, by have := (hu m le_rfl).1; rw [pow_zero]; omega, by omega⟩
+    | succ k hk ih =>
+      intro hkK
+      obtain ⟨d, hd, hb⟩ := ih (by omega)
+      rcases hw k hk with ⟨h2, he⟩ | hlt
+      · refine ⟨d + 1, ?_, ?_⟩
+        · rw [h2, pow_succ]; omega
+        · rw [← he]; omega
+      · refine ⟨0, by have := (hu (k + 1) (by omega)).1; rw [pow_zero]; omega, ?_⟩
+        have hdk : 2 ^ d ≤ K := le_trans hd (le_trans (hu k hk).2 (by omega))
+        have hdL : d ≤ Nat.log 2 K := Nat.le_log_of_pow_le (by norm_num) hdk
+        have hmul : (w k + 1) * M ≤ w (k + 1) * M := Nat.mul_le_mul_right M hlt
+        rw [add_mul, one_mul] at hmul
+        omega
+  obtain ⟨d, hd, hb⟩ := inv K hK le_rfl
+  have hdk : 2 ^ d ≤ K := le_trans hd (hu K hK).2
+  have hdL : d ≤ Nat.log 2 K := Nat.le_log_of_pow_le (by norm_num) hdk
+  have hexp : (w K + 1) * M = w K * M + M := by rw [add_mul, one_mul]
+  rw [hexp]
   omega
